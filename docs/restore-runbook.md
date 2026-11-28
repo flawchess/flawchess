@@ -13,7 +13,7 @@ losing the Hetzner account, and a compromised server deleting its own backups.
 | Where | Backblaze B2 (EU), buckets `flawchess-db-daily` and `flawchess-db-monthly` |
 | Retention | 14 daily backups; the first complete backup of each month is kept 12 months |
 | Data loss window | up to 24 hours (no WAL archiving) |
-| Recovery time | **not measured yet**; fill in from the first restore drill |
+| Recovery time | Drill 2026-11-28: **12 minutes** from download to a checked database (6 GB dump, 5 min download, 7 min restore) on the owner's PC with durability switched off. A real restore on the server was not timed; plan for about an hour, plus the time to get a server |
 | Encryption | `age`, to a public key. The private key is in 1Password only |
 | Tamper resistance | Object Lock (governance mode) on both buckets; the server's key cannot delete or bypass it |
 | Watched by | the morning health check (`bin/health_check.sh`, section "Offsite DB backup") |
@@ -283,5 +283,6 @@ around them (new server, stopping the app) have not been rehearsed.
 
 ## Costs
 
-About 26 backups of roughly 10 GB each, around 260 GB, at $6.95 per TB a month: under $2 a month. A monthly
+About 26 backups of roughly 6 GB each (first run 2026-11-28), around 160 GB, at $6.95 per TB a month: a
+little over $1 a month. A monthly
 drill download is inside B2's free egress allowance (three times the stored amount).

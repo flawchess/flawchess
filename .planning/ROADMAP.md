@@ -141,7 +141,7 @@
 | 263. v2.32 phase | 10/10 | Complete | 2026-11-24 |
 | 252. standalone | 6/10 | In progress (prod re-walk, benchmark repair, §5 zones) | - |
 | 264. standalone | 1/1 | Complete (merged to main, not deployed) | 2026-11-28 |
-| 265. standalone | 1/1 | Code complete, owner setup open (UAT.md) | 2026-11-28 |
+| 265. standalone | 1/1 | Complete (deployed; first scheduled run pending) | 2026-11-28 |
 
 ## Active Phases
 
@@ -215,7 +215,7 @@ check, and has been restored once with the time recorded. Closes quality-assessm
 acceptance criteria in `phases/265-offsite-db-backups/CONTEXT.md`.
 
 **Depends on**: the owner's one-time B2 account, bucket, key and host setup (`docs/restore-runbook.md`).
-**Status**: Code done 2026-11-28 (local acceptance AC-1 to AC-6 and AC-11, independent review). Owner legs AC-7 to AC-10 open in `phases/265-offsite-db-backups/UAT.md`; the backup is not running in prod until they are done.
+**Status**: Code done 2026-11-28 (local acceptance AC-1 to AC-6 and AC-11, independent review). Deployed 2026-11-28 (#522); first prod backup and first restore drill passed the same day, cron installed. Only AC-10 (the first scheduled run, 2026-11-29 00:15 UTC) is open in `phases/265-offsite-db-backups/UAT.md`.
 
 ## Backlog
 

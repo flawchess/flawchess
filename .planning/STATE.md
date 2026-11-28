@@ -20,7 +20,7 @@ Last activity: 2026-11-26 - Closed v2.30 Blunder Check & Facepalm Score (247–2
 
 Open threads carried forward (not blockers):
 
-- Phase 265 (offsite DB backups, SEED-261128-hlo): code done 2026-11-28, but **no backup runs in prod yet**. Owner legs in `phases/265-offsite-db-backups/UAT.md`: B2 account, buckets and keys, server install after the next deploy, first manual run (size, duration, vacuum impact), lock test, first restore drill (write the recovery time into `docs/restore-runbook.md`).
+- Phase 265 (offsite DB backups, SEED-261128-hlo): deployed 2026-11-28, first prod backup (6.0 GB, 11 min) and first restore drill (12 min, counts equal prod) passed, cron installed. Open: confirm the first scheduled run of 2026-11-29 00:15 UTC in the morning health check (AC-10), then repeat `bin/restore_drill.sh` monthly (the health check warns after 35 days). rclone on the server is from rclone.org and needs manual updates.
 
 - Workflow trial (SEED-261122-v4c, closed): after two or three vanilla phases (264 onward), judge the trial on wall-clock time per phase, rework found by the review, and escaped defects per phase against the GSD baseline (phases 244–251, about 1.1 defect fixes per phase) in `seeds/closed/SEED-261122-v4c-...md`. Compare like with like (a new interactive flow against 249, a data or scoring phase against 247, 248 and 250). Then drop "on trial" from `CLAUDE.md`, or reinstall GSD with the command in the seed.
 
