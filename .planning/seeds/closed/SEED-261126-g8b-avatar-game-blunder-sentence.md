@@ -1,6 +1,8 @@
 ---
 id: SEED-261126-g8b
-status: promoted
+status: closed
+closed: 2026-11-29
+closed_reason: implemented by Phase 264, squash-merged to main 2026-11-28 (85acdeaf6), deployed 2026-11-28 in release #520 (02e3f3aa9)
 promoted_to: Phase 264 (2026-11-26)
 planted: 2026-11-26
 planted_during: ad-hoc design discussion after the 2026-11-26 release (no active phase)
@@ -13,9 +15,9 @@ scope: small-to-medium phase (reveal schema field, one shared copy resolver, two
 After a personalized puzzle or a blunder-check window, the avatar should say what the blunder in
 the game actually was, when we know: the tactic it allowed or missed, and whether it gave away
 material or passed up winning material. The analysis board's move strip already shows this for a
-flaw (`frontend/src/lib/moveInfo.ts`, `frontend/src/lib/explainBar.ts`).
+flaw (`../../../frontend/src/lib/moveInfo.ts`, `frontend/src/lib/explainBar.ts`).
 
-**Promoted 2026-11-26 to Phase 264** (`.planning/ROADMAP.md`, Active Phases; decisions in
+**Promoted 2026-11-26 to Phase 264** (`../../ROADMAP.md`, Active Phases; decisions in
 `.planning/phases/264-avatar-game-blunder-sentence/CONTEXT.md`).
 
 ## Why This Matters
@@ -35,7 +37,7 @@ The user has to work out from the engine lines why their move was a blunder, whi
 
 Blunder check already says "The blunder loses material." / "allows checkmate." / "misses a chance
 to win material." / "misses checkmate." (`TYPE_LINE_COPY` in
-`frontend/src/lib/blunderCheckSolution.ts`), decided by `blunder_feedback` in
+`../../../frontend/src/lib/blunderCheckSolution.ts`), decided by `blunder_feedback` in
 `app/services/blunder_check_feedback.py`.
 
 ## Proposed Shape

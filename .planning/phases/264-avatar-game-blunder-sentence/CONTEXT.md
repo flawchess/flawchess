@@ -4,7 +4,7 @@ Status: **locked, 2026-11-26**. All decisions (D-01 to D-18) are confirmed by th
 for the plan and the implementation.
 
 Branch: `phase/264-avatar-game-blunder-sentence`. Seed:
-`.planning/seeds/SEED-261126-g8b-avatar-game-blunder-sentence.md` (coverage numbers and the ideas
+`../../seeds/closed/SEED-261126-g8b-avatar-game-blunder-sentence.md` (coverage numbers and the ideas
 already ruled out live there and are not reopened here).
 
 ## Goal

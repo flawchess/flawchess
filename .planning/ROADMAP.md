@@ -140,7 +140,7 @@
 | 257-262. v2.31 phases | 50/50 | Complete | 2026-11-23 |
 | 263. v2.32 phase | 10/10 | Complete | 2026-11-24 |
 | 252. standalone | 6/10 | In progress (prod re-walk, benchmark repair, §5 zones) | - |
-| 264. standalone | 1/1 | Complete (merged to main, not deployed) | 2026-11-28 |
+| 264. standalone | 1/1 | Complete (deployed in #520) | 2026-11-28 |
 | 265. standalone | 1/1 | Complete (deployed; first scheduled run pending) | 2026-11-28 |
 
 ## Active Phases
