@@ -41,7 +41,7 @@ import { ChartTooltipBox } from '@/components/ui/chart-tooltip-box';
 import { GemIcon } from '@/components/icons/GemIcon';
 import { GreatMoveIcon } from '@/components/icons/GreatMoveIcon';
 import { bestMoveDotSpec } from '@/lib/bestMoveDot';
-import { FACEPALM_TYPE_LABEL, toFacepalmPct } from '@/lib/facepalm';
+import { toFacepalmPct, typeLinePartText } from '@/lib/facepalm';
 import { BlunderIcon, FacepalmBlunderIcon } from '@/components/icons/SeverityGlyphIcon';
 import { flawMarkerColor } from '@/lib/flawDotColor';
 import { flawMoveCategory } from '@/lib/moveStatsCounts';
@@ -597,9 +597,10 @@ interface TooltipTactic {
 /**
  * Flaw detail of the eval-chart tooltip: the verdict line, then the tactic rows and tag rows. Colour
  * is on the icons only (orientation colour on a tactic icon, the tag colour on a tag icon); every
- * label is neutral text (260-G1). A scored blunder without a tactic row names its facepalm type in
- * words ("allowed loss" / "missed win"), since nothing else says it; with a tactic row the
- * "missed:" / "allowed:" prefix already does. Exported for the unit test.
+ * label is neutral text (260-G1). A scored blunder without a tactic row names what it loses or
+ * misses in the strip's words ("loses material", 266 D-15), since nothing else says it; with a
+ * tactic row the "missed:" / "allowed:" prefix already does, and a blunder without a type line
+ * names none. Exported for the unit test.
  */
 export function FlawTooltipDetail({
   marker,
@@ -610,20 +611,19 @@ export function FlawTooltipDetail({
   tactics: TooltipTactic[];
   tags: FlawTag[];
 }): React.ReactElement {
-  const showType =
-    tactics.length === 0 &&
-    marker.severity === 'blunder' &&
-    marker.facepalm_score != null &&
-    marker.facepalm_type != null;
+  const typeLine =
+    tactics.length === 0 && marker.severity === 'blunder' && marker.facepalm_score != null
+      ? (marker.type_line ?? null)
+      : null;
   return (
     <>
       <FlawTooltipVerdict marker={marker} />
-      {showType && marker.facepalm_type != null && (
+      {typeLine !== null && (
         <div
           className={`${TOOLTIP_TEXT_INDENT_CLASS} text-foreground`}
           data-testid="eval-chart-tooltip-facepalm-type"
         >
-          {FACEPALM_TYPE_LABEL[marker.facepalm_type].toLowerCase()}
+          {typeLinePartText(typeLine)}
         </div>
       )}
       {(tactics.length > 0 || tags.length > 0) && (

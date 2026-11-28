@@ -7,6 +7,7 @@
  */
 
 import type { UserResult } from '@/types/api';
+import type { BlunderTypeLine } from '@/types/blunderCheck';
 import type { TimeControlBucket } from '@/types/endgames';
 import type { TacticFamily } from '@/lib/tacticComparisonMeta';
 
@@ -199,6 +200,11 @@ export interface FlawMarker {
    * facepalm_score (null/absent whenever the score is). Mirrors backend FlawMarker.facepalm_type.
    */
   facepalm_type?: FacepalmType | null;
+  /**
+   * 266 D-14: what the blunder loses or misses, in the avatar's four-way wording; null/absent
+   * without a score or below the minimum swing. Mirrors backend FlawMarker.type_line.
+   */
+  type_line?: BlunderTypeLine | null;
 }
 
 /** First ply of middlegame and endgame phases (at most two phase lines). */
@@ -327,6 +333,8 @@ export interface FlawListItem {
    * no chip. Mirrors backend FlawListItem.facepalm_type.
    */
   facepalm_type: FacepalmType | null;
+  /** 266 D-15: the type line the chip's popover names. Mirrors backend FlawListItem.type_line. */
+  type_line?: BlunderTypeLine | null;
 }
 
 /** Response for GET /api/library/flaws — paginated per-flaw list (mirrors LibraryFlawsResponse). */

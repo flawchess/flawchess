@@ -7,6 +7,8 @@ library_repository directly.
 import datetime
 from typing import Annotated, Literal
 
+import chess
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,6 +19,8 @@ from app.repositories import library_repository
 from app.repositories.library_repository import FlawSeverityFilter
 from app.schemas.library import (
     FacepalmComparisonResponse,
+    FacepalmScoreRequest,
+    FacepalmScoreResponse,
     FlawComparisonResponse,
     FlawStatsResponse,
     GameFlawCard,
@@ -27,6 +31,7 @@ from app.schemas.library import (
 )
 from app.schemas.normalization import Color, Platform, TimeControlBucket
 from app.services import library_service
+from app.services.facepalm_live import live_facepalm
 from app.users import current_active_user
 
 router = APIRouter(prefix="/library", tags=["library"])
@@ -461,3 +466,28 @@ async def get_tactic_lines(
     if result is None:
         raise HTTPException(status_code=404, detail="Flaw not found")
     return result
+
+
+@router.post("/facepalm-score", response_model=FacepalmScoreResponse)
+async def post_facepalm_score(
+    _user: Annotated[User, Depends(current_active_user)],
+    body: FacepalmScoreRequest,
+) -> FacepalmScoreResponse:
+    """Facepalm score and type of a blunder tried out in an Analysis sideline (Phase 266).
+
+    Stateless: the browser sends its own engine lines and Maia probabilities, the server runs the
+    stored-flaw model over them (no DB, no engine). Both fields are null when the lines are too
+    short to tell. current_active_user only enforces "logged in".
+    """
+    result = live_facepalm(
+        chess.Board(body.fen),
+        body.played_uci,
+        best_pv=body.best_pv,
+        refutation_pv=body.refutation_pv,
+        played_prob=body.played_prob,
+        best_prob=body.best_prob,
+        reply_prob=body.reply_prob,
+    )
+    return FacepalmScoreResponse(
+        facepalm_score=result.score, facepalm_type=result.type, type_line=result.type_line
+    )

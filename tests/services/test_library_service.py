@@ -3004,3 +3004,126 @@ class TestOpponentFacepalmMarker:
 
         assert card.severity_counts is not None
         assert card.severity_counts["blunder"] == 1
+
+
+class TestStoredBlunderTypeLine:
+    """A scored stored blunder names what it loses on the game card and the Flaws list, by the
+    puzzle reveal's rule on the same stored lines (Phase 266 D-14, D-15, AC-7, AC-8)."""
+
+    # Ruy Lopez; white's 4.Ba4 at ply 6 stands in for the blunder (the reveal tests' fixture).
+    _PGN = "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 *"
+    _PLY = 6
+    # Black wins the bishop for a pawn: swing 2, "loses material".
+    _SWING_TWO_PV = "b7b5 b1c3 b5a4 c3a4 g8f6 d2d3 f8e7 e1g1"
+    # Black wins a pawn and keeps it: swing 1, below the floor, no type line.
+    _SWING_ONE_PV = "g8f6 d2d3 f6e4 e1g1 e4f6 b1c3 f8e7 h2h3"
+
+    async def _seed(self, session: Any, uid: int, refutation_pv: str) -> Any:
+        from sqlalchemy import update
+
+        from app.models.game import Game as GameModel
+        from app.models.game_position import GamePosition as PosModel
+        from app.services.blunder_check_rules import FACEPALM_LIBRARY_LAMBDA, FACEPALM_STATS_MIN
+        from app.services.flaws_service import BLUNDER_DROP
+        from tests.facepalm_seed import SEED_FACEPALM_MARGIN, facepalm_fact_columns
+
+        prev_cp, curr_cp = _cp_for_white_drop(BLUNDER_DROP)
+        game = cast(
+            GameModel,
+            await _seed_db_game(session, user_id=uid, user_color="white", ply_count=10),
+        )
+        game.pgn = self._PGN
+        for ply in range(9):
+            await _seed_db_pos(
+                session, game=game, ply=ply, eval_cp=prev_cp if ply < self._PLY else curr_cp
+            )
+        await session.execute(
+            update(PosModel)
+            .where(PosModel.game_id == game.id, PosModel.ply == self._PLY + 1)
+            .values(pv=refutation_pv)
+        )
+        facts = facepalm_fact_columns(
+            FACEPALM_STATS_MIN + SEED_FACEPALM_MARGIN,
+            lam=FACEPALM_LIBRARY_LAMBDA,
+            facepalm_type="allowed_loss",
+        )
+        await _seed_db_flaw(session, game=game, ply=self._PLY, severity=2, facts=facts)
+        await session.flush()
+        return game
+
+    async def _flaws(self, session: Any, uid: int) -> Any:
+        from app.services.library_service import get_library_flaws
+
+        return await get_library_flaws(
+            session,
+            uid,
+            severity=[],
+            tags=[],
+            time_control=None,
+            platform=None,
+            rated=None,
+            opponent_type="all",
+            from_date=None,
+            to_date=None,
+            color=None,
+            offset=0,
+            limit=100,
+        )
+
+    @pytest.mark.asyncio
+    async def test_marker_and_flaw_item_carry_the_type_line(self, db_session: object) -> None:
+        from sqlalchemy.ext.asyncio import AsyncSession
+
+        from app.services.blunder_check_feedback import stored_type_line
+        from app.services.library_service import get_library_game
+        from tests.conftest import ensure_test_user
+
+        session = cast(AsyncSession, db_session)
+        uid = 99872
+        await ensure_test_user(session, uid)
+        game = await self._seed(session, uid, self._SWING_TWO_PV)
+
+        card = await get_library_game(session, game_id=game.id)
+        assert card is not None and card.flaw_markers is not None
+        marker = next(fm for fm in card.flaw_markers if fm.ply == self._PLY)
+        assert marker.facepalm_score is not None
+        assert marker.type_line == "allowed_material"
+        # The same line the puzzle reveal computes for this blunder.
+        assert marker.type_line == stored_type_line(
+            self._PGN,
+            self._PLY,
+            loss=1.0,
+            missed=0.0,
+            refutation_pv=self._SWING_TWO_PV,
+            best_line=None,
+        )
+        # Other markers never get one.
+        assert all(fm.type_line is None for fm in card.flaw_markers if fm.ply != self._PLY)
+
+        flaws = (await self._flaws(session, uid)).flaws
+        assert [(f.ply, f.type_line) for f in flaws] == [(self._PLY, "allowed_material")]
+        assert flaws[0].facepalm_score is not None
+
+    @pytest.mark.asyncio
+    async def test_a_swing_below_the_floor_gives_a_score_without_a_type_line(
+        self, db_session: object
+    ) -> None:
+        from sqlalchemy.ext.asyncio import AsyncSession
+
+        from app.services.library_service import get_library_game
+        from tests.conftest import ensure_test_user
+
+        session = cast(AsyncSession, db_session)
+        uid = 99873
+        await ensure_test_user(session, uid)
+        game = await self._seed(session, uid, self._SWING_ONE_PV)
+
+        card = await get_library_game(session, game_id=game.id)
+        assert card is not None and card.flaw_markers is not None
+        marker = next(fm for fm in card.flaw_markers if fm.ply == self._PLY)
+        assert marker.facepalm_score is not None
+        assert marker.type_line is None
+
+        flaws = (await self._flaws(session, uid)).flaws
+        assert [(f.ply, f.type_line) for f in flaws] == [(self._PLY, None)]
+        assert flaws[0].facepalm_score is not None

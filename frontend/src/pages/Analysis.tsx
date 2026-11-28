@@ -68,6 +68,7 @@ import { EngineReadyGate } from '@/components/bots/EngineReadyGate';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { useGameOverlay } from '@/hooks/useGameOverlay';
 import { useLiveMoveFlaw } from '@/hooks/useLiveMoveFlaw';
+import { useLiveFacepalm, withFacepalmMarker } from '@/hooks/analysis/useLiveFacepalm';
 import { useTacticLines, useLibraryGame } from '@/hooks/useLibrary';
 import { buildGameAnalysisUrl, buildPositionShareUrl } from '@/lib/analysisUrl';
 import type { PasteParseResult, PastedGameHeaders } from '@/lib/pastedGame';
@@ -1371,6 +1372,38 @@ export default function Analysis() {
     });
   }, [liveFlawActive, currentNodeId, liveFlaw]);
 
+  // Phase 266: a sideline blunder also gets a facepalm score and type, like a stored one. The
+  // hook reads the lines and Maia curves the board already has and asks the server once per
+  // (position, move, rating).
+  // Review fix: gate on the FINISHED search (`!isAnalyzing`), not on a non-null eval. The engine
+  // commits eval and lines from the first info line, so the eval gate sent a one-move line: the
+  // score came back null (and stuck) or read a missed win as zero. The engine empties `pvLines`
+  // and sets `currentFen` in the same commit when the position changes, and new lines only arrive
+  // while `isAnalyzing` is true, so this pairing is always the final line of `position`.
+  const completedPv = useMemo(
+    () =>
+      engineEnabled && engine.currentFen === position && !engine.isAnalyzing && engine.pvLines.length > 0
+        ? engine.pvLines[0]?.moves
+        : undefined,
+    [engineEnabled, engine.currentFen, engine.isAnalyzing, engine.pvLines, position],
+  );
+  const liveFacepalmByNode = useLiveFacepalm({
+    isLiveBlunder: liveFlawActive && liveFlaw.squareMarkers[0]?.severity === 'blunder',
+    currentNodeId,
+    nodes,
+    rootFen,
+    parentFen,
+    position,
+    completedPv,
+    maiaCurveByFen,
+    pinnedEloForMover,
+  });
+  // The live flaw as drawn: its blunder marker becomes "???" at or above the facepalm cut.
+  const liveFlawShown = useMemo(
+    () => withFacepalmMarker(liveFlaw, currentNodeId !== null ? liveFacepalmByNode.get(currentNodeId) : undefined),
+    [liveFlaw, currentNodeId, liveFacepalmByNode],
+  );
+
   // Gem-move detection. Broader gate than
   // liveFlawActive — coverage is required on EVERY visited node, mainline AND free
   // variations, both colors — so this deliberately has NO isGameMode/isOnMainLine/
@@ -1610,8 +1643,9 @@ export default function Analysis() {
     nodes,
     isGameMode,
     gameData,
-    liveFlaw,
+    liveFlaw: liveFlawShown,
     liveFlawByNode,
+    liveFacepalmByNode,
     gemByNode,
     setGemByNode,
     sweepGemByPly: sweep.gemByPly,
@@ -1652,7 +1686,7 @@ export default function Analysis() {
       fcArrowCount: fcArrows,
       sfArrowCount: sfArrows,
       gameOverlaySquareMarkers: gameOverlay.squareMarkers,
-      liveFlawSquareMarkers: liveFlaw.squareMarkers,
+      liveFlawSquareMarkers: liveFlawShown.squareMarkers,
       resolveMarkerFor,
       storedBestGoodByPly,
     });

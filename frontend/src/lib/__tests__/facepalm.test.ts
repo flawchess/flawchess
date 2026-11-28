@@ -33,16 +33,18 @@ describe('facepalmScoreMeaning', () => {
 describe('facepalmScoreLabel', () => {
   it('names a facepalm blunder "Facepalm N%, type"', () => {
     const score = (FACEPALM_HIGH_CUTOFF + 10) / PCT_SCALE;
-    expect(facepalmScoreLabel(score, 'allowed_loss')).toBe(
-      `Facepalm blunder, facepalm score ${toFacepalmPct(score)}%, allowed loss`,
+    expect(facepalmScoreLabel(score, 'allowed_material')).toBe(
+      `Facepalm blunder, facepalm score ${toFacepalmPct(score)}%, loses material`,
     );
   });
 
   it('names an ordinary blunder "Blunder, facepalm score N%, type"', () => {
     const score = (FACEPALM_HIGH_CUTOFF - 10) / PCT_SCALE;
-    expect(facepalmScoreLabel(score, 'missed_win')).toBe(
-      `Blunder, facepalm score ${toFacepalmPct(score)}%, missed win`,
+    expect(facepalmScoreLabel(score, 'missed_mate')).toBe(
+      `Blunder, facepalm score ${toFacepalmPct(score)}%, missed checkmate`,
     );
+    // No type line: the name ends with the score.
+    expect(facepalmScoreLabel(score, null)).toBe(`Blunder, facepalm score ${toFacepalmPct(score)}%`);
   });
 });
 

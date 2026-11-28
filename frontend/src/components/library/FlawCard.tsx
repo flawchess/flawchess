@@ -110,7 +110,7 @@ function FlawSeverityChip({ flaw }: { flaw: FlawListItem }) {
     <FacepalmBadgePopover
       testId={`facepalm-badge-${flaw.game_id}-${flaw.ply}`}
       score={score}
-      type={type}
+      typeLine={flaw.type_line ?? null}
     >
       {badge}
     </FacepalmBadgePopover>

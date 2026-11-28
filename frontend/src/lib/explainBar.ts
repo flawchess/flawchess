@@ -8,10 +8,11 @@
  * eslint `max-depth` (4) well clear.
  */
 
-import type { FacepalmType, FlawMarker, FlawSeverity, TacticLinesResponse } from '@/types/library';
+import type { BlunderTypeLine } from '@/types/blunderCheck';
+import type { FlawMarker, FlawSeverity, TacticLinesResponse } from '@/types/library';
 import { flawKey, type OpenLine, type TacticRef } from '@/lib/analysisTactics';
 import { resolveVisibleTactic } from '@/lib/tacticComparisonMeta';
-import { toFacepalmPct } from '@/lib/facepalm';
+import { toFacepalmPct, typeLinePartText } from '@/lib/facepalm';
 import { TAC_ALLOWED, TAC_MISSED } from '@/lib/theme';
 
 /** allowed_moves[0] is the prepended flaw move, already on the main line. */
@@ -64,10 +65,11 @@ export interface ExplainTactic {
   text: string;
 }
 
-/** What the headline's facepalm popover needs: the raw 0..1 score, the type and whose blunder. */
+/** What the headline's facepalm popover needs: the raw 0..1 score, the type line and whose blunder. */
 export interface ExplainFacepalmBadge {
   score: number;
-  type: FacepalmType;
+  /** What the blunder loses or misses (266 D-15); null: the popover names none. */
+  typeLine: BlunderTypeLine | null;
   byOpponent: boolean;
 }
 
@@ -88,6 +90,12 @@ export interface ExplainHeadline {
    * score). Without it the badge is a plain severity glyph, again matching the move list.
    */
   facepalmBadge?: ExplainFacepalmBadge;
+  /**
+   * Phase 266: what the blunder loses or misses, in the avatar's words ("loses material"), for
+   * sideline and stored blunders alike. The strip then shows the score in parentheses after the
+   * badge ("Qc5 ??? (92%): loses material").
+   */
+  typeText?: string;
 }
 
 export type ExplainBarState =
@@ -169,15 +177,19 @@ function explainTactics(marker: FlawMarker): ExplainTactic[] {
 }
 
 /** The facepalm fields of a blunder's headline; empty for a mistake or an unscored blunder. */
-function facepalmFields(marker: FlawMarker): Pick<ExplainHeadline, 'facepalmPct' | 'facepalmBadge'> {
+function facepalmFields(
+  marker: FlawMarker,
+): Pick<ExplainHeadline, 'facepalmPct' | 'facepalmBadge' | 'typeText'> {
   const score = marker.facepalm_score;
   if (marker.severity !== 'blunder' || score == null) return {};
-  const type = marker.facepalm_type;
+  const typeLine = marker.type_line ?? null;
   return {
     facepalmPct: toFacepalmPct(score),
-    // Same gate as the move list (useAnalysisGemMarkers): the popover names the type, so score and
-    // type travel together. Either color: the popover switches its wording for the opponent.
-    ...(type != null ? { facepalmBadge: { score, type, byOpponent: !marker.is_user } } : {}),
+    // 266 D-14: a stored blunder names what it loses before its score, like a sideline one.
+    ...(typeLine !== null ? { typeText: typeLinePartText(typeLine) } : {}),
+    // Same gate as the move list (useAnalysisGemMarkers): score and type travel together. Either
+    // color: the popover switches its wording for the opponent.
+    ...(marker.facepalm_type != null ? { facepalmBadge: { score, typeLine, byOpponent: !marker.is_user } } : {}),
   };
 }
 

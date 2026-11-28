@@ -5,7 +5,7 @@ with a phase's `SUMMARY.md` (see `CLAUDE.md` "Project Management"). The GSD-era 
 with its accumulated decisions, quick-task log and metrics up to the v2.32 close, is archived
 as `milestones/STATE-through-v2.32.md`.
 
-Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 266.
+Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 267.
 
 ## Current Position
 
@@ -14,7 +14,9 @@ Plan: 252-07 (prod re-walk feed, benchmark line repair alongside, prod retag) an
 
 Status: v2.30, v2.31 and v2.32 closed 2026-11-26; Phase 252 still executing
 
-Phase 264 (avatar comments on the game blunder, SEED-261126-g8b) is done: squash-merged to `main` 2026-11-28 after the owner approved the spot-check (AC-13), with D-19 to D-25 amended during implementation (move and icon as the subject, facepalm score sentence on every scored line, "Also fine" in the verdict). Not deployed; it ships with the next release (CHANGELOG [Unreleased]).
+Phase 264 (avatar comments on the game blunder, SEED-261126-g8b) is done: squash-merged to `main` 2026-11-28 after the owner approved the spot-check (AC-13), with D-19 to D-25 amended during implementation (move and icon as the subject, facepalm score sentence on every scored line, "Also fine" in the verdict). Deployed 2026-11-28 in release #520; SEED-261126-g8b closed.
+
+Phase 266 (facepalm score for sideline blunders, SEED-261128-lf7) is done: squash-merged to `main` 2026-11-28 with the type line on stored blunders, the popover wording and the strip layout (D-14 to D-20, owner decisions of the same day). AC-1 to AC-8 pass, two independent reviews. Not deployed; it ships with the next release (CHANGELOG [Unreleased]).
 
 Last activity: 2026-11-26 - Closed v2.30 Blunder Check & Facepalm Score (247–251, 253–256), v2.31 Facepalm Refits & Move Quality (257–262) and v2.32 Foldable & Tablet Layouts (263), each tagged on a production forward-port with a GitHub release
 

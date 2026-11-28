@@ -7,7 +7,7 @@
 import type { ReactNode } from 'react';
 import { ChipPopover } from '@/components/library/ChipPopover';
 import { facepalmScoreLabel } from '@/lib/facepalm';
-import type { FacepalmType } from '@/types/library';
+import type { BlunderTypeLine } from '@/types/blunderCheck';
 import { FacepalmExplanation } from './FacepalmExplanation';
 
 interface FacepalmBadgePopoverProps {
@@ -15,18 +15,18 @@ interface FacepalmBadgePopoverProps {
   testId: string;
   /** Raw 0..1 facepalm score. */
   score: number;
-  /** Facepalm type; named in the aria-label and the popover body (257 D-10). */
-  type: FacepalmType;
+  /** The blunder's type line; named in the aria-label and the popover body (266 D-15). */
+  typeLine: BlunderTypeLine | null;
   /** The severity chip. */
   children: ReactNode;
 }
 
-export function FacepalmBadgePopover({ testId, score, type, children }: FacepalmBadgePopoverProps) {
+export function FacepalmBadgePopover({ testId, score, typeLine, children }: FacepalmBadgePopoverProps) {
   return (
     <ChipPopover
       testId={testId}
-      ariaLabel={facepalmScoreLabel(score, type)}
-      content={<FacepalmExplanation score={score} type={type} />}
+      ariaLabel={facepalmScoreLabel(score, typeLine)}
+      content={<FacepalmExplanation score={score} typeLine={typeLine} />}
     >
       {children}
     </ChipPopover>

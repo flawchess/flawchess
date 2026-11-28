@@ -2,32 +2,35 @@
  * The Facepalm score explanation, shared by every surface that shows the score:
  * the Flaws card severity chip popover (FacepalmBadgePopover) and the analysis move-list
  * "??" / "???" glyph (FacepalmGlyphBadge). One copy, so the wording never drifts.
- * 257 D-10: one line names the facepalm type in words.
+ * 266 D-15: one line names what the blunder loses or misses, in the same words as the analysis
+ * move strip and the avatar; a blunder the strip names no type for has no such line.
  */
 
 import { Gauge } from 'lucide-react';
 import { FacepalmBlunderIcon } from '@/components/icons/SeverityGlyphIcon';
 import {
   FACEPALM_HIGH_CUTOFF,
-  FACEPALM_TYPE_LABEL,
-  FACEPALM_TYPE_SENTENCE,
   type FacepalmAudience,
   facepalmScoreMeaning,
   isFacepalmBlunder,
   toFacepalmPct,
+  typeLineSentence,
 } from '@/lib/facepalm';
-import type { FacepalmType } from '@/types/library';
+import type { BlunderTypeLine } from '@/types/blunderCheck';
 
 interface FacepalmExplanationProps {
   /** Raw 0..1 facepalm score. */
   score: number;
-  /** Facepalm type of the blunder; named in its own line. */
-  type: FacepalmType;
+  /**
+   * What the blunder loses or misses, in the strip's and the avatar's four-way wording (266
+   * D-15); null (too small a swing to name) leaves the line out.
+   */
+  typeLine: BlunderTypeLine | null;
   /** Whose blunder it is: switches "your" to "their". Default 'self'. */
   audience?: FacepalmAudience;
 }
 
-export function FacepalmExplanation({ score, type, audience = 'self' }: FacepalmExplanationProps) {
+export function FacepalmExplanation({ score, typeLine, audience = 'self' }: FacepalmExplanationProps) {
   return (
     <>
       <p className="flex items-center gap-1 font-bold">
@@ -41,9 +44,7 @@ export function FacepalmExplanation({ score, type, audience = 'self' }: Facepalm
           ? `Facepalm blunder: a facepalm score of ${FACEPALM_HIGH_CUTOFF}% or more.`
           : `${FACEPALM_HIGH_CUTOFF}% or more counts as a facepalm blunder.`}
       </p>
-      <p data-testid="facepalm-explanation-type">
-        <span className="font-bold">{FACEPALM_TYPE_LABEL[type]}</span>: {FACEPALM_TYPE_SENTENCE[type]}
-      </p>
+      {typeLine !== null && <p data-testid="facepalm-explanation-type">{typeLineSentence(typeLine)}</p>}
       <p>{facepalmScoreMeaning(audience)}</p>
     </>
   );

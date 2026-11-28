@@ -120,6 +120,30 @@ describe('resolveExplainBarState', () => {
     });
   });
 
+  it('names what a stored blunder loses before its score, and hands the popover the same line (266 D-14)', () => {
+    const score = FACEPALM_HIGH_CUTOFF / PCT_SCALE;
+    const state = resolveExplainBarState(
+      inputs({
+        flawMarkers: [
+          marker({ ply: 10, facepalm_score: score, facepalm_type: 'allowed_loss', type_line: 'allowed_material' }),
+        ],
+      }),
+    );
+    expect(state).toMatchObject({
+      kind: 'explain',
+      typeText: 'loses material',
+      facepalmBadge: { score, typeLine: 'allowed_material', byOpponent: false },
+    });
+  });
+
+  it('names no type for a stored blunder without a type line', () => {
+    const score = FACEPALM_HIGH_CUTOFF / PCT_SCALE;
+    const state = resolveExplainBarState(
+      inputs({ flawMarkers: [marker({ ply: 10, facepalm_score: score, facepalm_type: 'missed_win', type_line: null })] }),
+    );
+    expect(state).not.toHaveProperty('typeText');
+  });
+
   it('carries the whole-percent score on a facepalm blunder at the cut', () => {
     const score = FACEPALM_HIGH_CUTOFF / PCT_SCALE;
     const state = resolveExplainBarState(
@@ -128,7 +152,7 @@ describe('resolveExplainBarState', () => {
     expect(state).toMatchObject({
       kind: 'explain',
       facepalmPct: toFacepalmPct(score),
-      facepalmBadge: { score, type: 'missed_win', byOpponent: false },
+      facepalmBadge: { score, typeLine: null, byOpponent: false },
     });
   });
 
@@ -140,7 +164,7 @@ describe('resolveExplainBarState', () => {
     expect(state).toMatchObject({
       kind: 'explain',
       facepalmPct: toFacepalmPct(score),
-      facepalmBadge: { score, type: 'allowed_loss', byOpponent: true },
+      facepalmBadge: { score, typeLine: null, byOpponent: true },
     });
   });
 

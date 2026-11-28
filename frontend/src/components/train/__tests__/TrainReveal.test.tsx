@@ -1248,7 +1248,7 @@ describe('TrainReveal', () => {
     expect(line.textContent).not.toContain('Game move');
     // 264 D-23: the glyph opens the facepalm popover with the reveal's live score and type.
     expect(within(line).getByTestId('train-game-move-facepalm-popover').getAttribute('aria-label')).toBe(
-      'Facepalm blunder, facepalm score 85%, allowed loss, what the score means',
+      'Facepalm blunder, facepalm score 85%, loses material, what the score means',
     );
   });
 

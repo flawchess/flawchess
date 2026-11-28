@@ -18,11 +18,17 @@ Phase 264 shares both halves with the personalized puzzle reveal, which has no s
 computes the line for its one row: `stored_type_line_facts` is the replay step for one blunder of
 one PGN (blunder check's composer calls it per window), `type_line_of` the decision without a
 facepalm score, and `stored_type_line` the two chained.
+
+Phase 266 (D-14, D-15) puts the same line on the Library and Analysis surfaces:
+`stored_type_lines` is `stored_type_line` for several blunders of one game with one PGN replay.
+A cheaper rule on the stored `material_loss` / `material_missed` means was measured and dropped:
+it disagreed with this one on 21% of 2,000 prod blunders (2026-11-28), at any threshold.
 """
 
 from __future__ import annotations
 
 import io
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Final, Literal
 
@@ -207,6 +213,48 @@ def stored_type_line(
     facts = stored_type_line_facts(
         pgn, blunder_ply, refutation_pv=refutation_pv, best_line=best_line, facepalm_type=side
     )
+    return _type_line_for(side, facts.swing, facts.mate)
+
+
+@dataclass(frozen=True)
+class StoredBlunder:
+    """One stored blunder's inputs to its type line: `game_flaws.material_loss` /
+    `material_missed`, the `pv` at ply + 1 and the `pv` (else `best_move`) at the flaw ply."""
+
+    loss: float | None
+    missed: float | None
+    refutation_pv: str | None
+    best_line: str | None
+
+
+def stored_type_lines(pgn: str, blunders: Mapping[int, StoredBlunder]) -> dict[int, TypeLine]:
+    """The type lines of several blunders of one game, by ply, with one PGN replay (266 D-14).
+
+    Gives each ply exactly what `stored_type_line` gives it; plies without a line (no side, a
+    swing below the floor, a ply past the mainline) are absent, and a bad PGN gives none.
+    """
+    parsed = mainline(pgn) if blunders else None
+    if parsed is None:
+        return {}
+    board, moves = parsed
+    lines: dict[int, TypeLine] = {}
+    for ply, move in enumerate(moves):
+        blunder = blunders.get(ply)
+        # The walkers copy the board, so the running one can be handed in.
+        line = None if blunder is None else _blunder_type_line(board, move, blunder)
+        if line is not None:
+            lines[ply] = line
+        board.push(move)
+    return lines
+
+
+def _blunder_type_line(
+    board: chess.Board, played: chess.Move, blunder: StoredBlunder
+) -> TypeLine | None:
+    side = facepalm_type_of(blunder.loss, 0.0 if blunder.missed is None else blunder.missed)
+    if side is None:
+        return None
+    facts = type_line_facts(board, played.uci(), blunder.refutation_pv, blunder.best_line, side)
     return _type_line_for(side, facts.swing, facts.mate)
 
 

@@ -153,4 +153,44 @@ describe('resolveMoveInfo', () => {
     );
     expect(info).toEqual({ kind: 'quality', san: 'Nf3', quality: 'blunder', facepalm: true });
   });
+  it('gives a live-scored sideline blunder the flaw headline (Phase 266)', () => {
+    const entry = {
+      missedMotif: null,
+      allowedMotif: null,
+      missedDepth: null,
+      allowedDepth: null,
+      ply: -1,
+      severity: 'blunder' as const,
+      facepalmScore: 0.769,
+      facepalmType: 'allowed_loss' as const,
+      facepalmByOpponent: true,
+      facepalmTypeLine: 'allowed_material' as const,
+    };
+    const info = resolveMoveInfo(inputs({ san: 'Qf6', landingPly: -1, moveListMarker: entry }));
+    expect(info).toEqual({
+      kind: 'flaw',
+      headline: {
+        san: 'Qf6',
+        severity: 'blunder',
+        tactics: [],
+        facepalmPct: 76,
+        facepalmBadge: { score: 0.769, typeLine: 'allowed_material', byOpponent: true },
+        // The avatar's wording for the type line (gameBlunderSentence).
+        typeText: 'loses material',
+      },
+    });
+    // A type line too small to name leaves the score alone.
+    const unnamed = resolveMoveInfo(
+      inputs({ san: 'Qf6', landingPly: -1, moveListMarker: { ...entry, facepalmTypeLine: null } }),
+    );
+    expect(unnamed?.kind === 'flaw' ? unnamed.headline.typeText : 'x').toBeUndefined();
+    // An unscored sideline blunder keeps the worded badge.
+    const unscored = { ...entry, facepalmScore: undefined, facepalmType: undefined };
+    const plain = resolveMoveInfo(
+      inputs({ san: 'Qf6', landingPly: -1, moveListMarker: unscored, lastMoveMarker: { square: 'f6', severity: 'blunder' } }),
+    );
+    expect(plain).toMatchObject({ kind: 'quality', quality: 'blunder' });
+    // On the main line the stored markers stay the source, never the live entry.
+    expect(resolveMoveInfo(inputs({ san: 'Qf6', landingPly: 10, moveListMarker: entry }))).toMatchObject({ kind: 'quality' });
+  });
 });

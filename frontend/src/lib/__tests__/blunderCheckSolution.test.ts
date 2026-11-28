@@ -331,7 +331,7 @@ describe('solutionCopy feedback (Phase 261 D-03 to D-09)', () => {
     // D-25: the snapshot score (0.5 here) follows as its own sentence.
     ['allowed_material', 'Game move: loses material. Fairly easy to spot (facepalm score 50%).'],
     ['allowed_mate', 'Game move: allows checkmate. Fairly easy to spot (facepalm score 50%).'],
-    ['missed_material', 'Game move: missed a chance to win material. Fairly easy to spot (facepalm score 50%).'],
+    ['missed_material', 'Game move: missed a material win. Fairly easy to spot (facepalm score 50%).'],
     ['missed_mate', 'Game move: missed checkmate. Fairly easy to spot (facepalm score 50%).'],
   ])('type line %s is the game-move line "%s", not a feedback sentence', (typeLine, sentence) => {
     const copy = solutionCopy(solution({ feedback: feedbackOf({ type_line: typeLine }) }));
@@ -399,6 +399,7 @@ describe('solutionCopy feedback (Phase 261 D-03 to D-09)', () => {
       quality: 'blunder',
       facepalmScore: 0.5,
       facepalmType: 'allowed_loss',
+      facepalmTypeLine: 'allowed_material',
       byOther: false,
     });
     const foreign = solutionCopy(solution({ is_own: false, feedback: feedbackOf({ score: 0.7, facepalm_type: 'missed_win' }) }));

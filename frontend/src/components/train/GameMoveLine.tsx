@@ -51,7 +51,7 @@ function SubjectBadge({ head, inert }: { head: GameMoveHead; inert: boolean }): 
       <span data-testid="game-move-quality" data-quality={quality} data-facepalm={isFacepalmBlunder(facepalmScore) ? 'true' : undefined}>
         <FacepalmGlyphBadge
           score={facepalmScore}
-          type={facepalmType}
+          typeLine={head.facepalmTypeLine}
           byOpponent={head.byOther}
           className={SUBJECT_ICON_CLASS}
           testId={GAME_MOVE_FACEPALM_POPOVER_TESTID}
