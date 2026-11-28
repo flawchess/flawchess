@@ -22,6 +22,7 @@ import { ChessBoard } from '@/components/board/ChessBoard';
 import type { BoardArrow, SquareMarker } from '@/components/board/ChessBoard';
 import { BlunderCheckBetterMove } from '@/components/train/blunder-check/BlunderCheckBetterMove';
 import { BlunderCheckPointsFlash } from '@/components/train/blunder-check/BlunderCheckPointsFlash';
+import { playCoins } from '@/components/train/pointsFlight';
 import { BlunderCheckSolution } from '@/components/train/blunder-check/BlunderCheckSolution';
 import { BlunderCheckTimerRing } from '@/components/train/blunder-check/BlunderCheckTimerRing';
 import {
@@ -37,7 +38,6 @@ import { useMoveTimer } from '@/hooks/useMoveTimer';
 import type { TrainGradingEngine } from '@/hooks/useTrainGradingEngine';
 import { useWakeLock } from '@/hooks/useWakeLock';
 import {
-  BANK_COIN_INTERVAL_MS,
   BANK_HOLD_MS,
   CLEARED_SOUND_DELAY_MS,
   COIN_SOUND_MS,
@@ -141,12 +141,6 @@ function playAnswerSound(response: AnswerResponse): void {
   } else playSound('game-loss');
 }
 
-/** The pot being banked: one coin per point dropping into the total, each overlapping the last. */
-function playBankCoins(points: number): void {
-  for (let coin = 0; coin < points; coin += 1) {
-    setTimeout(() => playSound('pot-gain'), coin * BANK_COIN_INTERVAL_MS);
-  }
-}
 
 /**
  * Next on a solution banks the window's pot first: the pot badge slides into the banked
@@ -174,7 +168,8 @@ function useBankOnNext(
   const handleNext = useCallback((): void => {
     // A second click during the hold must not skip a window.
     if (position === null || banking) return;
-    if (pot > 0) playBankCoins(pot);
+    // The pot being banked: one coin per point dropping into the total, each overlapping the last.
+    if (pot > 0) playCoins(pot);
     if (pot <= 0 || prefersReducedMotion()) {
       dispatch({ type: 'NEXT_WINDOW' });
       return;

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { TrainVerdictDetails } from '@/components/train/TrainVerdictDetails';
 import { TrainVerdictStrip } from '@/components/train/TrainVerdictStrip';
+import { trainPointsColors } from '@/components/train/trainPointsColors';
 import { PERSONA_REGISTRY } from '@/lib/personas/personaRegistry';
 import { verdictClauseParts, verdictCopy, verdictStripLine } from '@/lib/trainBotCopy';
 import type { VerdictClauseInput } from '@/lib/trainBotCopy';
@@ -77,6 +78,25 @@ function renderStrip(onExpand?: () => void): void {
 }
 
 describe('TrainVerdictStrip', () => {
+  it('colors the total like the board badge: orange 1, yellow 2, green 3, gray 0', () => {
+    /** jsdom reports an inline color as it was set; normalise both sides the same way. */
+    const css = (color: string): string => {
+      const probe = document.createElement('div');
+      probe.style.backgroundColor = color;
+      return probe.style.backgroundColor;
+    };
+    for (const points of [0, 1, 2, 3]) {
+      render(
+        <TrainVerdictStrip persona={PERSONA} points={points} line="line">
+          <span />
+        </TrainVerdictStrip>,
+      );
+      const pill = screen.getByTestId('train-verdict-strip-points');
+      expect(pill.style.backgroundColor).toBe(css(trainPointsColors(points).bg));
+      cleanup();
+    }
+  });
+
   it('starts collapsed with the avatar, the total and the one-line clause, and sends nothing on mount', () => {
     renderStrip();
     const strip = screen.getByTestId('train-verdict-strip');

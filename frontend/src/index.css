@@ -426,6 +426,30 @@
   animation: train-points-pop 2.4s ease-in-out forwards;
 }
 
+/* Personalized-puzzle points badge (TrainPointsFlash): pops in over the board and holds there
+   while the verdict sound plays, then flies and shrinks into the session score. --fly-x /
+   --fly-y are the measured offset, the duration is set inline (TRAIN_POINTS_FLIGHT_MS), the
+   64% stop starts the flight (past the PartialScore clip) and the 92% stop is the landing
+   (TRAIN_POINTS_LAND_MS). Same centring convention as train-points-pop; ends invisible. */
+@keyframes train-points-fly {
+  0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
+  8%   { opacity: 1; transform: translate(-50%, -50%) scale(1.15); }
+  13%  { transform: translate(-50%, -50%) scale(1); }
+  64%  { opacity: 1; transform: translate(-50%, -50%) scale(1); animation-timing-function: cubic-bezier(0.5, 0, 0.75, 0.6); }
+  92%  { opacity: 1; transform: translate(calc(-50% + var(--fly-x)), calc(-50% + var(--fly-y))) scale(0.45); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--fly-x)), calc(-50% + var(--fly-y))) scale(0.3); }
+}
+
+.animate-train-points-fly {
+  animation: train-points-fly 1.9s linear forwards;
+}
+
+/* The session score's number pops as the badge lands (the span is re-keyed per landing). */
+.animate-train-score-land {
+  display: inline-block;
+  animation: blunder-check-pot-gain 0.4s cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
 /* Blunder-check forfeit chip (BlunderCheckPointsFlash): the "-N" of "Good"-call points taken
    away pops in over the board, then drops and fades. Same convention as
    train-points-pop: the centring translate is part of the keyframes and the chip ends

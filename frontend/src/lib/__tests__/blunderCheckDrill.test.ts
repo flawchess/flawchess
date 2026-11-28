@@ -575,6 +575,11 @@ describe('answering', () => {
     expect(flashFor(lost)).toEqual({ amount: 4, variant: 'forfeit' });
   });
 
+  it('REGRESSION: a false alarm (nothing earned, pot kept) flashes a neutral +0, not a green gain', () => {
+    const response = graded({ result: 'false_alarm', points_awarded: 0, points_forfeited: 0 });
+    expect(flashFor(response)).toEqual({ amount: 0, variant: 'neutral' });
+  });
+
   it('ignores a grade that arrives outside the grading phase', () => {
     const prompt = atPrompt();
     expect(drillReducer(prompt, { type: 'ANSWER_GRADED', response: graded() })).toBe(prompt);

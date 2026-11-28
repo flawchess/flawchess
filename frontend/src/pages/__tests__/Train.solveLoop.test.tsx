@@ -511,7 +511,7 @@ describe('Train solve loop (end-to-end tracer)', () => {
     expect(exitFlush).not.toHaveBeenCalled();
   }, 15000);
 
-  it('a resumed session with server-recorded solved_results shows the resumed score and max, not a restart from zero', async () => {
+  it('a resumed session with server-recorded solved_results shows the resumed score, not a restart from zero', async () => {
     const REMAINING_FEN = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3';
     const RESUMED_SESSION_ID = 3;
     // The resumed score comes entirely from the session response's own
@@ -551,9 +551,8 @@ describe('Train solve loop (end-to-end tracer)', () => {
     fireEvent.click(screen.getByTestId('btn-train-resume'));
 
     await waitFor(() => expect(screen.getByTestId('train-session-score')).not.toBeNull());
-    const text = screen.getByTestId('train-session-score').textContent ?? '';
-    expect(text).toContain('10');
-    expect(text).toContain('21'); // 7 already-solved x TRAIN_POINTS_PER_PUZZLE (3)
+    // The resumed score at once: a restored solve flies nothing in.
+    expect(screen.getByTestId('train-session-score').textContent).toBe('10 pts');
   });
 
   it('REGRESSION: a completed session with server-recorded solved_results shows the correct non-zero score on a device that never saw the original solve responses', async () => {

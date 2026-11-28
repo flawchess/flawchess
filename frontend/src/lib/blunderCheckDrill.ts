@@ -399,13 +399,10 @@ export function flashFor(response: AnswerResponse): FeedbackFlash {
   }
   // A timeout on a good move with an empty pot moves no points, and a missed blunder keeps the
   // pot (quick 261123-lb8): both are still shown, so the answer does not pass silently.
-  if (
-    response.result === 'timeout_safe' ||
-    response.result === 'missed' ||
-    response.result === 'timeout_blunder'
-  ) {
-    return { amount: 0, variant: 'neutral' };
-  }
+  // Bug fix: this listed the zero-point results one by one and missed `false_alarm` (a
+  // "Blunder" call on a good move ends the window and keeps the pot), which fell through to a
+  // green "+0" gain badge that then flew into the pot. Any answer that earned nothing is neutral.
+  if (response.points_awarded === 0) return { amount: 0, variant: 'neutral' };
   return { amount: response.points_awarded, variant: 'gain' };
 }
 
@@ -548,8 +545,6 @@ export const COIN_SOUND_MS = 500;
  */
 export const CLEARED_SOUND_DELAY_MS = POINTS_FLIGHT_LAND_MS + COIN_SOUND_MS;
 
-/** Banking the pot plays one coin per point in it, one every BANK_COIN_INTERVAL_MS, so they overlap. */
-export const BANK_COIN_INTERVAL_MS = 150;
 /**
  * How long Next waits while the pot badge slides into the banked total, the total counts
  * up (BlunderCheckScore) and the coins sound, before the next window loads.
