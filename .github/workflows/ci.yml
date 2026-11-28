@@ -233,6 +233,22 @@ jobs:
           docker run --rm -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
             caddy:2.11.6 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
+      # The CSP was flipped from report-only to enforcing on 2026-11-28 (F-03
+      # of the 2026-11-28 quality report). A silent revert to
+      # Content-Security-Policy-Report-Only still validates, so assert the
+      # enforcing header and its framing protection explicitly.
+      - name: CSP enforcing guard
+        run: |
+          if grep -q 'Content-Security-Policy-Report-Only' deploy/Caddyfile; then
+            echo "FAIL: deploy/Caddyfile ships a report-only CSP; it must be enforcing"
+            exit 1
+          fi
+          if ! grep -Eq '^\s*Content-Security-Policy "[^"]*frame-ancestors '"'"'none'"'"'' deploy/Caddyfile; then
+            echo "FAIL: enforcing Content-Security-Policy with frame-ancestors 'none' missing from deploy/Caddyfile"
+            exit 1
+          fi
+          echo "PASS: enforcing CSP with frame-ancestors 'none' present"
+
       - name: Build image for vulnerability scan
         run: docker build -t flawchess:ci .
 
