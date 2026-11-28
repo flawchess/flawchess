@@ -83,6 +83,10 @@ packages:
   - ufw
   - fail2ban
   - unattended-upgrades
+  # Offsite DB backup (Phase 265). The keys, the config in /etc/flawchess-backup
+  # and the cron file are set up by hand: docs/restore-runbook.md
+  # rclone comes from rclone.org instead: apt's 1.60 cannot use restricted B2 keys.
+  - age
 
 runcmd:
   # --- Docker ---

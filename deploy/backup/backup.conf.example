@@ -1,0 +1,25 @@
+# Config for the offsite DB backup scripts (Phase 265). A shell fragment that
+# is sourced, so keep it to plain VAR="value" lines. No secret belongs in this
+# file; the B2 keys live in the rclone config next to it.
+#
+# Server:      /etc/flawchess-backup/backup.conf      (bin/backup_db.sh)
+# Owner's PC:  ~/.config/flawchess/backup.conf        (bin/health_check.sh,
+#                                                      bin/restore_drill.sh)
+# Setup steps: docs/restore-runbook.md
+
+# rclone paths of the two buckets. "b2" is the remote name in the rclone config.
+DAILY_REMOTE="b2:flawchess-db-daily"
+MONTHLY_REMOTE="b2:flawchess-db-monthly"
+
+# Server: /etc/flawchess-backup/rclone.conf
+# PC:     /home/<you>/.config/flawchess/backup-rclone.conf
+RCLONE_CONFIG="/etc/flawchess-backup/rclone.conf"
+
+# --- Server only ---
+# The age PUBLIC key (age1...). The private key stays in 1Password.
+AGE_RECIPIENT="age1replace_me"
+
+# --- Owner's PC only ---
+# A command that prints the age PRIVATE key. It is read through a pipe on each
+# use and never written to disk.
+# AGE_IDENTITY_CMD='op read "op://<vault>/<item>/<field>"'

@@ -17,6 +17,16 @@ CURL_TIMEOUT_S=15
 LONG_QUERY_MIN=5
 STUCK_IMPORT_HOURS=2
 WORKER_QUIET_HOURS=1
+# Offsite DB backup (Phase 265). One missed night is a WARN, two are a FAIL.
+BACKUP_CONF="${BACKUP_CONF:-$HOME/.config/flawchess/backup.conf}"
+BACKUP_WARN_HOURS=26
+BACKUP_FAIL_HOURS=50
+BACKUP_FUTURE_TOLERANCE_HOURS=-1
+BACKUP_MONTHLY_GRACE_DAY=2
+RESTORE_DRILL_MARKER="${XDG_STATE_HOME:-$HOME/.local/state}/flawchess/last-restore-drill"
+RESTORE_DRILL_MAX_DAYS=35
+SECONDS_PER_HOUR=3600
+SECONDS_PER_DAY=86400
 
 cd "$(dirname "$0")/.."
 
@@ -68,6 +78,74 @@ gh pr list -R "$REPO" --author "app/renovate" --state open \
   --json number,title,createdAt,autoMergeRequest,statusCheckRollup \
   --jq '.[] | "  #\(.number) opened \(.createdAt[:10]) automerge=\(.autoMergeRequest != null) checks=\([.statusCheckRollup[]? | .conclusion // .status] | unique | join(",")) | \(.title)"' 2>&1
 
+# Reads B2 with the read-only key on this PC, not through the server: the
+# server must not be able to vouch for its own backups. Backups expire by age
+# in B2, so a dead cron that nobody notices empties the daily bucket in two
+# weeks; this probe is what notices. Only folders with a manifest count as
+# backups (see bin/backup_lib.sh).
+backup_section() {
+  local stamps newest age_h month drill_ts drill_days
+  if ! command -v rclone >/dev/null || [ ! -r "$BACKUP_CONF" ]; then
+    echo "WARN not configured on this machine (rclone or $BACKUP_CONF missing), see docs/restore-runbook.md"
+    return
+  fi
+  source bin/backup_lib.sh
+  # Bound every rclone call: with the defaults an unreachable B2 retries for
+  # many minutes and would stall the whole health check.
+  export RCLONE_RETRIES=1 RCLONE_LOW_LEVEL_RETRIES=2 RCLONE_CONTIMEOUT=10s RCLONE_TIMEOUT=30s
+  backup_load_conf "$BACKUP_CONF" || return
+  if ! stamps=$(backup_list_stamps "$DAILY_REMOTE"); then
+    echo "FAIL could not list $DAILY_REMOTE"
+    return
+  fi
+  newest=$(tail -1 <<<"$stamps")
+  if [ -z "$newest" ]; then
+    echo "FAIL no complete daily backup in $DAILY_REMOTE"
+  else
+    age_h=$(( ($(date +%s) - $(backup_stamp_epoch "$newest")) / SECONDS_PER_HOUR ))
+    # The age comes from the folder name. A name in the future (clock skew, or
+    # a planted folder) would otherwise read as fresh forever.
+    if [ "$age_h" -lt "$BACKUP_FUTURE_TOLERANCE_HOURS" ]; then
+      echo "FAIL newest daily backup $newest is dated in the future"
+    elif [ "$age_h" -ge "$BACKUP_FAIL_HOURS" ]; then
+      echo "FAIL newest daily backup $newest is ${age_h}h old (limit ${BACKUP_FAIL_HOURS}h)"
+    elif [ "$age_h" -ge "$BACKUP_WARN_HOURS" ]; then
+      echo "WARN newest daily backup $newest is ${age_h}h old (expected under ${BACKUP_WARN_HOURS}h)"
+    else
+      echo "PASS newest daily backup $newest is ${age_h}h old"
+    fi
+    echo "complete daily backups: $(wc -l <<<"$stamps")"
+    rclone cat "$DAILY_REMOTE/$newest/$BACKUP_MANIFEST_NAME" 2>&1 | sed 's/^/  /'
+  fi
+
+  month=$(date -u +%Y-%m)
+  if ! stamps=$(backup_list_stamps "$MONTHLY_REMOTE"); then
+    echo "FAIL could not list $MONTHLY_REMOTE"
+  elif grep -q "^$month-" <<<"$stamps"; then
+    echo "PASS monthly backup for $month present ($(grep -c . <<<"$stamps") monthly backups in total)"
+  elif [ "$(date -u +%-d)" -ge "$BACKUP_MONTHLY_GRACE_DAY" ]; then
+    echo "WARN no monthly backup for $month yet"
+  else
+    echo "PASS no monthly backup for $month yet (expected by day $BACKUP_MONTHLY_GRACE_DAY)"
+  fi
+
+  if [ -r "$RESTORE_DRILL_MARKER" ]; then
+    drill_ts=$(cut -d' ' -f1 "$RESTORE_DRILL_MARKER")
+    drill_days=$(( ($(date +%s) - $(date -d "$drill_ts" +%s)) / SECONDS_PER_DAY ))
+    if [ "$drill_days" -gt "$RESTORE_DRILL_MAX_DAYS" ]; then
+      echo "WARN last restore drill was $drill_days days ago ($(cat "$RESTORE_DRILL_MARKER")); run bin/restore_drill.sh"
+    else
+      echo "PASS last restore drill $drill_days days ago ($(cat "$RESTORE_DRILL_MARKER"))"
+    fi
+  else
+    echo "WARN no restore drill recorded on this machine; run bin/restore_drill.sh"
+  fi
+}
+
+section "Offsite DB backup (Backblaze B2)"
+# Subshell: a broken config file must not end the whole health check.
+( backup_section ) || echo "FAIL the backup check aborted (see the error above; broken $BACKUP_CONF?)"
+
 section "Server (via ssh)"
 # Everything below runs on the server and only reads. sudo is needed for the
 # unattended-upgrades log, the kernel journal and dpkg --audit.
@@ -111,6 +189,10 @@ for c in $(docker compose ps -aq); do
   docker inspect --format '{{.Name}} restarts={{.RestartCount}} oom_killed={{.State.OOMKilled}} started={{.State.StartedAt}}' "$c"
 done
 echo "docker live-restore: $(docker info --format '{{.LiveRestoreEnabled}}')"
+
+sub "Last DB backup run (journal, 26h)"
+sudo journalctl -t flawchess-backup --since "-26h" --no-pager -o cat 2>/dev/null | tail -12
+echo "(end)"
 
 sub "Backend log warnings/errors (docker keeps only ~1h; Sentry is the source of truth)"
 docker compose logs --since 24h --no-color backend 2>&1 | grep -E "WARNING|ERROR|CRITICAL|Traceback" | tail -10

@@ -5,7 +5,7 @@ with a phase's `SUMMARY.md` (see `CLAUDE.md` "Project Management"). The GSD-era 
 with its accumulated decisions, quick-task log and metrics up to the v2.32 close, is archived
 as `milestones/STATE-through-v2.32.md`.
 
-Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 265.
+Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 266.
 
 ## Current Position
 
@@ -19,6 +19,8 @@ Phase 264 (avatar comments on the game blunder, SEED-261126-g8b) is done: squash
 Last activity: 2026-11-26 - Closed v2.30 Blunder Check & Facepalm Score (247–251, 253–256), v2.31 Facepalm Refits & Move Quality (257–262) and v2.32 Foldable & Tablet Layouts (263), each tagged on a production forward-port with a GitHub release
 
 Open threads carried forward (not blockers):
+
+- Phase 265 (offsite DB backups, SEED-261128-hlo): code done 2026-11-28, but **no backup runs in prod yet**. Owner legs in `phases/265-offsite-db-backups/UAT.md`: B2 account, buckets and keys, server install after the next deploy, first manual run (size, duration, vacuum impact), lock test, first restore drill (write the recovery time into `docs/restore-runbook.md`).
 
 - Workflow trial (SEED-261122-v4c, closed): after two or three vanilla phases (264 onward), judge the trial on wall-clock time per phase, rework found by the review, and escaped defects per phase against the GSD baseline (phases 244–251, about 1.1 defect fixes per phase) in `seeds/closed/SEED-261122-v4c-...md`. Compare like with like (a new interactive flow against 249, a data or scoring phase against 247, 248 and 250). Then drop "on trial" from `CLAUDE.md`, or reinstall GSD with the command in the seed.
 

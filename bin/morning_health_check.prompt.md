@@ -25,6 +25,8 @@ FAIL (prod impaired, act now):
 - ssh to the server fails
 - disk >= 90%
 - a fix you applied did not work
+- the "Offsite DB backup" section prints a FAIL line (no complete backup for two nights, or the
+  bucket cannot be read)
 
 WARN (look at it soon):
 - a security header MISSING
@@ -39,6 +41,10 @@ WARN (look at it soon):
   workers idle whenever there is no backlog, so quiet workers with nothing waiting are normal and
   not worth a mention.
 - deployed server HEAD != origin/production
+- the "Offsite DB backup" section prints a WARN line (last night's backup missing, no monthly copy,
+  restore drill overdue, or the check is not configured). For a missing backup, quote the "Last DB
+  backup run" journal lines from the server section as the evidence. There is no automatic fix:
+  the owner re-runs `bin/backup_db.sh` on the server.
 - latest CI run on main failed, or an open Renovate PR whose checks failed or that has been open
   more than 7 days
 - a new Sentry issue with > 20 events, or a clear spike
