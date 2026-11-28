@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { TrainVerdictDetails } from '@/components/train/TrainVerdictDetails';
 import { TrainVerdictStrip } from '@/components/train/TrainVerdictStrip';
-import { trainPointsColors } from '@/components/train/TrainPointsFlash';
+import { trainPointsColors } from '@/components/train/trainPointsColors';
 import { PERSONA_REGISTRY } from '@/lib/personas/personaRegistry';
 import { verdictClauseParts, verdictCopy, verdictStripLine } from '@/lib/trainBotCopy';
 import type { VerdictClauseInput } from '@/lib/trainBotCopy';

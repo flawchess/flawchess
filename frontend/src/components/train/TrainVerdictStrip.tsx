@@ -13,7 +13,7 @@
 import { useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { trainPointsColors } from '@/components/train/TrainPointsFlash';
+import { trainPointsColors } from '@/components/train/trainPointsColors';
 import { TrainScoreChip } from '@/components/train/TrainVerdictDetails';
 import { trackFeature } from '@/lib/analytics';
 import type { PanelTarget } from '@/lib/analytics';
