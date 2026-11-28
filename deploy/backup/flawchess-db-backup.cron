@@ -1,0 +1,9 @@
+# Nightly offsite DB backup (Phase 265). Install as /etc/cron.d/flawchess-db-backup
+# (root:root, mode 644), see docs/restore-runbook.md.
+#
+# 00:15 UTC with a 75 minute ceiling: it has to be done before the apt run at
+# 01:30 UTC and the reboot at 02:15 UTC (docs/production-runbook.md "Automatic
+# updates"). Output goes to journald: journalctl -t flawchess-backup
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+15 0 * * * deploy cd /opt/flawchess && timeout -k 30s 75m bin/backup_db.sh 2>&1 | logger -t flawchess-backup

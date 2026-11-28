@@ -207,15 +207,21 @@ Want to help out? You can run a standalone Stockfish worker to support the FlawC
 
 ## Backups & Recovery
 
-The production VM is backed up by Hetzner's **automatic daily whole-server backup** feature with a 7-day rolling retention. Snapshots are managed by Hetzner and stored off the VM — a full disk loss can be recovered from the previous day's snapshot via the Hetzner Cloud Console.
+Two independent layers:
 
-- **Frequency:** daily, managed by Hetzner
-- **Retention:** 7 days (rolling)
-- **Scope:** full server image (PostgreSQL data volume included)
-- **RPO:** up to 24 hours
-- **PITR:** not enabled (point-in-time recovery would require WAL archiving in addition to the daily snapshot)
+1. **Hetzner whole-server snapshots:** daily, 7-day rolling retention, managed by Hetzner. The fast path
+   after a disk or server loss.
+2. **Offsite logical dumps on Backblaze B2:** a nightly `pg_dump` of both databases and the roles, encrypted
+   with [age](https://age-encryption.org) to a key that is not on the server, and stored under Object Lock
+   with a server key that cannot delete. 14 daily backups, and the first backup of each month is kept for
+   12 months. This layer covers damage noticed after day 7, losing the Hetzner account, and a compromised
+   server.
 
-For deeper data-corruption scenarios that slip past 7 days (e.g. a silent bug that corrupts rows across weeks), a logical `pg_dump` retained separately would be a useful second layer but is not currently configured.
+- **Data loss window:** up to 24 hours (no WAL archiving, no point-in-time recovery)
+- **Monitoring:** the morning health check fails when the newest complete backup is too old
+- **Restore test:** `bin/restore_drill.sh` restores a backup into a throwaway container, run monthly
+
+Setup, the restore procedure and key handling: [docs/restore-runbook.md](docs/restore-runbook.md).
 
 ## Changelog & Releases
 

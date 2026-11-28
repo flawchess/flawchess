@@ -1,0 +1,15 @@
+# rclone config for the offsite DB backups (Phase 265). Mode 600.
+#
+# Server (/etc/flawchess-backup/rclone.conf): the WRITE key, capabilities
+#   listBuckets, listFiles, readFiles, writeFiles
+#   and never deleteFiles or bypassGovernance.
+# Owner's PC (~/.config/flawchess/backup-rclone.conf): the READ-ONLY key,
+#   listBuckets, listFiles, readFiles.
+#
+# hard_delete stays off: the server key could not delete anyway, and the bucket
+# lifecycle rules do the expiring.
+
+[b2]
+type = b2
+account = <applicationKeyId>
+key = <applicationKey>
