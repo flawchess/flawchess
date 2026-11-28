@@ -103,6 +103,8 @@ export type MovesCardProps = {
   fen: string;
   /** Builds the move-tree PGN for the menu's Copy PGN item (lazy, on click). */
   getPgn: () => string;
+  /** Builds the shown position's /analysis URL for the menu's Share/Copy link item. */
+  getShareUrl: () => string;
   variationTreeProps: Omit<VariationTreePanelProps, 'variant'>;
   /** Contextual row under the move list: the Explain bar (D-03). */
   footer?: ReactNode;
@@ -115,11 +117,11 @@ export type MovesCardProps = {
 // longer sit in a footer band here — they moved under the board inside
 // DesktopBoardStage (hugging the board like the mid layout). The optional footer is a
 // shrink-0 row (the Explain bar) that shrinks the tree's scroller, not the column.
-export function MovesCard({ onOpenPasteModal, fen, getPgn, variationTreeProps, footer }: MovesCardProps): ReactElement {
+export function MovesCard({ onOpenPasteModal, fen, getPgn, getShareUrl, variationTreeProps, footer }: MovesCardProps): ReactElement {
   return (
     <Card data-testid="analysis-movelist-card" className="relative flex min-h-0 flex-1 flex-col">
       <CardHeader size="compact" data-testid="analysis-movelist-header">
-        <MoveListHeaderContent onOpenPasteModal={onOpenPasteModal} fen={fen} getPgn={getPgn} />
+        <MoveListHeaderContent onOpenPasteModal={onOpenPasteModal} fen={fen} getPgn={getPgn} getShareUrl={getShareUrl} />
       </CardHeader>
       <VariationTreePanel variant="responsive" {...variationTreeProps} />
       {footer}

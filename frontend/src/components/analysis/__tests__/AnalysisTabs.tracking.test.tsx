@@ -129,9 +129,12 @@ describe('AnalysisTabs tab-switch tracking', () => {
 describe('MoveListHeaderContent PGN/FEN menu', () => {
   const SHOWN_FEN = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2';
   const TREE_PGN = '[Result "*"]\n\n1. e4 e5 *\n';
+  const SHARE_PATH = '/analysis?game_id=3257944&ply=24';
   let getPgn: ReturnType<typeof vi.fn<() => string>>;
+  let getShareUrl: ReturnType<typeof vi.fn<() => string>>;
   beforeEach(() => {
     getPgn = vi.fn(() => TREE_PGN);
+    getShareUrl = vi.fn(() => SHARE_PATH);
   });
 
   /** Radix DropdownMenu opens on pointerdown or Enter, never on a bare click. */
@@ -141,7 +144,7 @@ describe('MoveListHeaderContent PGN/FEN menu', () => {
 
   it('opening the menu alone sends nothing and does not open the paste modal', () => {
     const onOpenPasteModal = vi.fn();
-    render(<MoveListHeaderContent onOpenPasteModal={onOpenPasteModal} fen={SHOWN_FEN} getPgn={getPgn} />);
+    render(<MoveListHeaderContent onOpenPasteModal={onOpenPasteModal} fen={SHOWN_FEN} getPgn={getPgn} getShareUrl={getShareUrl} />);
     openMenu();
     expect(screen.getByTestId('analysis-menu-import')).toBeTruthy();
     expect(onOpenPasteModal).not.toHaveBeenCalled();
@@ -151,7 +154,7 @@ describe('MoveListHeaderContent PGN/FEN menu', () => {
 
   it('Import opens the paste modal and sends one board-tool paste-open', () => {
     const onOpenPasteModal = vi.fn();
-    render(<MoveListHeaderContent onOpenPasteModal={onOpenPasteModal} fen={SHOWN_FEN} getPgn={getPgn} />);
+    render(<MoveListHeaderContent onOpenPasteModal={onOpenPasteModal} fen={SHOWN_FEN} getPgn={getPgn} getShareUrl={getShareUrl} />);
     openMenu();
     fireEvent.click(screen.getByTestId('analysis-menu-import'));
     expect(onOpenPasteModal).toHaveBeenCalledTimes(1);
@@ -163,7 +166,7 @@ describe('MoveListHeaderContent PGN/FEN menu', () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     const onOpenPasteModal = vi.fn();
-    render(<MoveListHeaderContent onOpenPasteModal={onOpenPasteModal} fen={SHOWN_FEN} getPgn={getPgn} />);
+    render(<MoveListHeaderContent onOpenPasteModal={onOpenPasteModal} fen={SHOWN_FEN} getPgn={getPgn} getShareUrl={getShareUrl} />);
     openMenu();
     await act(async () => {
       fireEvent.click(screen.getByTestId('analysis-menu-copy-fen'));
@@ -178,7 +181,7 @@ describe('MoveListHeaderContent PGN/FEN menu', () => {
   it('Copy PGN writes the built PGN and sends one board-tool pgn-copy', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-    render(<MoveListHeaderContent onOpenPasteModal={vi.fn()} fen={SHOWN_FEN} getPgn={getPgn} />);
+    render(<MoveListHeaderContent onOpenPasteModal={vi.fn()} fen={SHOWN_FEN} getPgn={getPgn} getShareUrl={getShareUrl} />);
     openMenu();
     await act(async () => {
       fireEvent.click(screen.getByTestId('analysis-menu-copy-pgn'));
@@ -193,12 +196,80 @@ describe('MoveListHeaderContent PGN/FEN menu', () => {
   it('Copy FEN survives a rejected clipboard write', async () => {
     const writeText = vi.fn().mockRejectedValue(new Error('denied'));
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-    render(<MoveListHeaderContent onOpenPasteModal={vi.fn()} fen={SHOWN_FEN} getPgn={getPgn} />);
+    render(<MoveListHeaderContent onOpenPasteModal={vi.fn()} fen={SHOWN_FEN} getPgn={getPgn} getShareUrl={getShareUrl} />);
     openMenu();
     await act(async () => {
       fireEvent.click(screen.getByTestId('analysis-menu-copy-fen'));
     });
     expect(writeText).toHaveBeenCalledWith(SHOWN_FEN);
+  });
+});
+
+describe('MoveListHeaderContent share/copy link', () => {
+  const SHARE_PATH = '/analysis?game_id=3257944&ply=24';
+  const SHARE_URL = `${window.location.origin}${SHARE_PATH}`;
+  const originalMatchMedia = window.matchMedia;
+  let writeText: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  });
+  afterEach(() => {
+    Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+    window.matchMedia = originalMatchMedia;
+  });
+
+  /** A touch device with the Web Share API (phone). */
+  function mockPhone(share: ReturnType<typeof vi.fn>): void {
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true });
+    window.matchMedia = vi.fn((query: string) => ({ matches: query === '(pointer: coarse)' }) as MediaQueryList);
+  }
+
+  function renderAndClick(): Promise<void> {
+    render(<MoveListHeaderContent onOpenPasteModal={vi.fn()} fen="fen" getPgn={() => 'pgn'} getShareUrl={() => SHARE_PATH} />);
+    fireEvent.keyDown(screen.getByTestId('analysis-btn-paste'), { key: 'Enter' });
+    return act(async () => {
+      fireEvent.click(screen.getByTestId('analysis-menu-share-link'));
+    });
+  }
+
+  it('desktop: copies the absolute link and sends one board-tool link-copy', async () => {
+    await renderAndClick();
+    expect(writeText).toHaveBeenCalledWith(SHARE_URL);
+    expect(track).toHaveBeenCalledTimes(1);
+    expect(track).toHaveBeenCalledWith('board-tool', { page: 'analysis', target: 'link-copy' });
+  });
+
+  it('desktop with navigator.share still copies (share sheet is for touch devices)', async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true });
+    await renderAndClick();
+    expect(share).not.toHaveBeenCalled();
+    expect(writeText).toHaveBeenCalledWith(SHARE_URL);
+  });
+
+  it('phone: opens the share sheet with the absolute link and sends one board-tool link-share', async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    mockPhone(share);
+    await renderAndClick();
+    expect(share).toHaveBeenCalledWith({ url: SHARE_URL });
+    expect(writeText).not.toHaveBeenCalled();
+    expect(track).toHaveBeenCalledTimes(1);
+    expect(track).toHaveBeenCalledWith('board-tool', { page: 'analysis', target: 'link-share' });
+  });
+
+  it('phone: a dismissed share sheet does nothing more', async () => {
+    mockPhone(vi.fn().mockRejectedValue(new DOMException('cancelled', 'AbortError')));
+    await renderAndClick();
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it('phone: a failed share falls back to copying, without a second event', async () => {
+    mockPhone(vi.fn().mockRejectedValue(new DOMException('no activation', 'NotAllowedError')));
+    await renderAndClick();
+    expect(writeText).toHaveBeenCalledWith(SHARE_URL);
+    expect(track).toHaveBeenCalledTimes(1);
   });
 });
 

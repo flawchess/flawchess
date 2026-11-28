@@ -389,6 +389,8 @@ export const BOARD_TOOL_TARGETS = [
   'paste-load',
   'fen-copy',
   'pgn-copy',
+  'link-copy',
+  'link-share',
   'line-expand',
   'line-delete',
   'elo-reset',

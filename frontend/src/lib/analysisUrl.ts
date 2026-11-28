@@ -134,6 +134,32 @@ export function buildAnalysisFenUrl(fen: string, orientation?: 'white' | 'black'
   return orientation ? `${url}&${ORIENTATION_PARAM}=${orientation}` : url;
 }
 
+export type PositionShareInput = {
+  /** The game shown in ?game_id= game mode; null in free play. */
+  gameId: number | null;
+  /** Index of the shown position's node in the game's main line, or null when the
+   *  board is at the root or on a sideline (including grafted tactic lines). */
+  mainLinePly: number | null;
+  /** Full FEN of the shown position. */
+  fen: string;
+  /** Current board orientation (after any manual flip). */
+  orientation: 'white' | 'black';
+};
+
+/**
+ * Relative /analysis URL that reopens the shown position, for the Share/Copy link
+ * menu item. A game-mode main-line position links as `?game_id=&ply=` so the
+ * recipient gets the whole game. Everything else falls back to a `?fen=` snapshot
+ * with the current orientation: sidelines and grafted lines (which `?ply=` cannot
+ * express), the game's start position (an omitted `?ply=` opens mainLine[0], one
+ * move in, not the start), and free play. Game mode ignores `?orientation=` (it
+ * orients from the owner's colour), so the game link carries none.
+ */
+export function buildPositionShareUrl({ gameId, mainLinePly, fen, orientation }: PositionShareInput): string {
+  if (gameId !== null && mainLinePly !== null) return buildGameAnalysisUrl(gameId, mainLinePly);
+  return buildAnalysisFenUrl(fen, orientation);
+}
+
 /**
  * Parses a `?fen=` param value: decodes it and validates via chess.js. An
  * invalid, empty, or null value returns null (defensive guard so a

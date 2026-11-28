@@ -43,7 +43,7 @@ function renderMenu() {
     {
       path: '/analysis',
       element: (
-        <AnalysisMoreMenu onFlip={onFlip} onOpenPasteModal={onOpenPasteModal} fen="fen" getPgn={() => 'pgn'} />
+        <AnalysisMoreMenu onFlip={onFlip} onOpenPasteModal={onOpenPasteModal} fen="fen" getPgn={() => 'pgn'} getShareUrl={() => '/analysis?game_id=1&ply=2'} />
       ),
     },
     { path: '/library', element: <div data-testid="library-page" /> },
@@ -84,6 +84,7 @@ describe('AnalysisMoreMenu', () => {
       'analysis-menu-import',
       'analysis-menu-copy-pgn',
       'analysis-menu-copy-fen',
+      'analysis-menu-share-link',
       'analysis-menu-settings',
       'analysis-menu-flip',
     ]);
