@@ -35,6 +35,7 @@ import { TacticLineChip } from '@/components/analysis/TacticLineChip';
 import { isFacepalmBlunder } from '@/lib/facepalm';
 import { moveLabel } from '@/lib/moveNumberLabel';
 import { cn } from '@/lib/utils';
+import type { BlunderTypeLine } from '@/types/blunderCheck';
 import type { FacepalmType, FlawSeverity } from '@/types/library';
 import { trackFeature } from '@/lib/analytics';
 
@@ -146,7 +147,7 @@ function MoveListMarker({
     return (
       <FacepalmGlyphBadge
         score={flaw.facepalmScore}
-        type={flaw.facepalmType}
+        typeLine={flaw.facepalmTypeLine ?? null}
         byOpponent={flaw.facepalmByOpponent}
         className={className}
       />
@@ -213,6 +214,11 @@ export interface FlawMarkerEntry {
   facepalmType?: FacepalmType;
   /** True when the opponent played the scored blunder: switches the popover wording. */
   facepalmByOpponent?: boolean;
+  /**
+   * Phase 266: what the blunder loses or misses, in the avatar's four-way wording, on stored
+   * and live sideline blunders. The strip names it before the score and the popover in its body.
+   */
+  facepalmTypeLine?: BlunderTypeLine | null;
   /**
    * True when this node's arrival move is a "gem" — renders
    * GemIcon instead of the severity glyph. Mutually exclusive with `severity` by

@@ -9,7 +9,7 @@
  * presets and its summary are gone (Phase 260 D-10).
  */
 
-import type { FacepalmType } from '@/types/library';
+import type { BlunderTypeLine } from '@/types/blunderCheck';
 
 // ─── Named constants (no magic numbers) ─────────────────────────────────────
 
@@ -87,33 +87,41 @@ export function isFacepalmBlunder(score: number | null | undefined): boolean {
   return score != null && toFacepalmPct(score) >= FACEPALM_HIGH_CUTOFF;
 }
 
-// ─── Facepalm type copy (257 D-10) ───────────────────────────────────────────
-
-/** 257 D-10: short type name, shown lower-cased in aria-labels and the eval-chart tooltip. */
-export const FACEPALM_TYPE_LABEL: Record<FacepalmType, string> = {
-  missed_win: 'Missed win',
-  allowed_loss: 'Allowed loss',
-};
+// ─── Type line copy (Phase 264 D-15, shared since Phase 266 D-15) ────────────
 
 /**
- * The accessible name of a facepalm popover trigger: "Facepalm blunder, facepalm score N%, type" on a facepalm blunder and
- * "Blunder, facepalm score N%, type" on any other scored blunder, so a screen reader never calls an
- * ordinary blunder a facepalm. Shared by the Flaws card chip and the analysis move-list glyph
- * (plan 260-09) so the two never drift.
+ * What a blunder loses or misses, in the avatar's four-way wording. One table for the avatar's
+ * game-move line, the analysis move strip, the eval chart tooltip and the facepalm popover, so a
+ * blunder reads the same on every surface.
  */
-export function facepalmScoreLabel(score: number, type: FacepalmType): string {
-  const pct = toFacepalmPct(score);
-  const typeName = FACEPALM_TYPE_LABEL[type].toLowerCase();
-  return isFacepalmBlunder(score)
-    ? `Facepalm blunder, facepalm score ${pct}%, ${typeName}`
-    : `Blunder, facepalm score ${pct}%, ${typeName}`;
+const TYPE_PART_COPY: Record<BlunderTypeLine, string> = {
+  allowed_material: 'loses material',
+  allowed_mate: 'allows checkmate',
+  missed_material: 'missed a material win',
+  missed_mate: 'missed checkmate',
+};
+
+/** The type line as a part of a longer line ("loses material"). */
+export function typeLinePartText(typeLine: BlunderTypeLine): string {
+  return TYPE_PART_COPY[typeLine];
+}
+
+/** The type line as its own sentence, for the facepalm popover ("Loses material."). */
+export function typeLineSentence(typeLine: BlunderTypeLine): string {
+  const text = TYPE_PART_COPY[typeLine];
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
 }
 
 /**
- * 257 D-10: what the type means, in one mover-neutral sentence (so the opponent variant needs no
- * second wording). No probability words (D-05). Read as `${LABEL}: ${SENTENCE}`.
+ * The accessible name of a facepalm popover trigger: "Facepalm blunder, facepalm score N%" on a
+ * facepalm blunder and "Blunder, facepalm score N%" on any other scored blunder, so a screen
+ * reader never calls an ordinary blunder a facepalm, followed by the type line when the blunder
+ * has one (", loses material"). Shared by the Flaws card chip and the analysis move-list glyph
+ * (plan 260-09) so the two never drift.
  */
-export const FACEPALM_TYPE_SENTENCE: Record<FacepalmType, string> = {
-  missed_win: 'the best move won material or led to checkmate, and was not played.',
-  allowed_loss: 'the move gave away material or allowed checkmate.',
-};
+export function facepalmScoreLabel(score: number, typeLine: BlunderTypeLine | null): string {
+  const pct = toFacepalmPct(score);
+  const head = isFacepalmBlunder(score) ? 'Facepalm blunder' : 'Blunder';
+  const typeName = typeLine === null ? '' : `, ${TYPE_PART_COPY[typeLine]}`;
+  return `${head}, facepalm score ${pct}%${typeName}`;
+}

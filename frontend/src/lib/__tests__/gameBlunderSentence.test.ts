@@ -44,7 +44,7 @@ describe('gameBlunderSentence: the seed table (AC-1)', () => {
     // Type part.
     ['P1', { typeLine: 'allowed_material' }, 'Game move: loses material.'],
     ['P2', { typeLine: 'allowed_mate' }, 'Game move: allows checkmate.'],
-    ['P3', { typeLine: 'missed_material' }, 'Game move: missed a chance to win material.'],
+    ['P3', { typeLine: 'missed_material' }, 'Game move: missed a material win.'],
     ['P4', { typeLine: 'missed_mate' }, 'Game move: missed checkmate.'],
     ['P5/P6', { typeLine: null }, null],
     // Both parts.
@@ -53,14 +53,14 @@ describe('gameBlunderSentence: the seed table (AC-1)', () => {
     [
       'C3',
       { missedTactic: MISSED_FORK, typeLine: 'missed_material' },
-      'Game move: missed fork in 2, missed a chance to win material.',
+      'Game move: missed fork in 2, missed a material win.',
     ],
     ['C4', { missedTactic: MISSED_FORK, typeLine: 'missed_mate' }, 'Game move: missed fork in 2, missed checkmate.'],
     ['C5', { missedTactic: MISSED_FORK, typeLine: 'allowed_material' }, 'Game move: missed fork in 2, loses material.'],
     [
       'C6',
       { allowedTactic: ALLOWED_FORK, typeLine: 'missed_material' },
-      'Game move: allowed fork in 2, missed a chance to win material.',
+      'Game move: allowed fork in 2, missed a material win.',
     ],
     [
       'C7',
@@ -93,7 +93,7 @@ describe('gameBlunderSentence: a hanging-piece tag covers the material type part
     ['allowed + allows checkmate', { allowedTactic: slot('hanging-piece', 1), typeLine: 'allowed_mate' }, 'Game move: allowed hanging-piece in 1, allows checkmate.'],
     // Sides differ: both shown, as for checkmate (C10b).
     ['missed + loses material', { missedTactic: slot('hanging-piece', 1), typeLine: 'allowed_material' }, 'Game move: missed hanging-piece in 1, loses material.'],
-    ['allowed + misses material', { allowedTactic: slot('hanging-piece', 2), typeLine: 'missed_material' }, 'Game move: allowed hanging-piece in 2, missed a chance to win material.'],
+    ['allowed + misses material', { allowedTactic: slot('hanging-piece', 2), typeLine: 'missed_material' }, 'Game move: allowed hanging-piece in 2, missed a material win.'],
     // Another tag on the same side does not cover it.
     ['allowed fork + loses material', { allowedTactic: slot('fork', 2), typeLine: 'allowed_material' }, 'Game move: allowed fork in 2, loses material.'],
   ])('%s', (_name, overrides, expected) => {
@@ -268,7 +268,7 @@ describe('gameBlunderSentence: the facepalm score part (D-23, D-25, partly rever
 
   it.each<[string, Partial<GameBlunderInput>, string]>([
     ['tag only', { allowedTactic: ALLOWED_FORK }, 'Game move: allowed fork in 2. Hard to spot (facepalm score 23%).'],
-    ['type only', { typeLine: 'missed_material' }, 'Game move: missed a chance to win material. Hard to spot (facepalm score 23%).'],
+    ['type only', { typeLine: 'missed_material' }, 'Game move: missed a material win. Hard to spot (facepalm score 23%).'],
     [
       'tag and type',
       { missedTactic: MISSED_FORK, allowedTactic: ALLOWED_PIN, typeLine: 'allowed_material' },

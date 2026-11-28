@@ -29,7 +29,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   render(
     <>
-      <FacepalmBadgePopover testId={TEST_ID} score={0.946} type="allowed_loss">
+      <FacepalmBadgePopover testId={TEST_ID} score={0.946} typeLine="allowed_material">
         <span>Blunder</span>
       </FacepalmBadgePopover>
       <button type="button" data-testid="other-button">
@@ -70,27 +70,25 @@ function focusEl(el: HTMLElement): void {
 
 describe('FacepalmBadgePopover content and name', () => {
   it('names the trigger with Facepalm, the percent and the type', () => {
-    expect(trigger().getAttribute('aria-label')).toBe('Facepalm blunder, facepalm score 94%, allowed loss');
+    expect(trigger().getAttribute('aria-label')).toBe('Facepalm blunder, facepalm score 94%, loses material');
   });
 
   it('names a below-cut trigger a blunder, not a facepalm', () => {
     cleanup();
     const score = (FACEPALM_HIGH_CUTOFF - 10) / PCT_SCALE;
     render(
-      <FacepalmBadgePopover testId="facepalm-badge-8-30" score={score} type="missed_win">
+      <FacepalmBadgePopover testId="facepalm-badge-8-30" score={score} typeLine="missed_mate">
         <span>Blunder</span>
       </FacepalmBadgePopover>,
     );
     expect(screen.getByTestId('facepalm-badge-8-30').getAttribute('aria-label')).toBe(
-      facepalmScoreLabel(score, 'missed_win'),
+      facepalmScoreLabel(score, 'missed_mate'),
     );
   });
 
   it('names the type in the popover body', () => {
     focusEl(trigger());
-    expect(screen.getByTestId('facepalm-explanation-type').textContent).toBe(
-      'Allowed loss: the move gave away material or allowed checkmate.',
-    );
+    expect(screen.getByTestId('facepalm-explanation-type').textContent).toBe('Loses material.');
   });
 
   it('is closed on render', () => {

@@ -18,10 +18,12 @@ internal *_hash columns (CLAUDE.md V5).
 import datetime
 from typing import Final, Literal
 
-from pydantic import BaseModel
+import chess
+from pydantic import BaseModel, Field, field_validator
 
 from app.schemas.normalization import TimeControlBucket
 from app.services.flaw_delta_zones import FlawDeltaMetric, FlawPhaseMetric, FlawTempoMetric
+from app.services.blunder_check_feedback import TypeLine
 from app.services.facepalm_score import FacepalmType
 
 # FacepalmMetric / FACEPALM_METRICS live in the registry module (same note as FlawTempoMetric).
@@ -104,6 +106,48 @@ class FlawMarker(BaseModel):
     # 257 D-08: missed win / allowed loss of the same row. Same source and same blunder gate as
     # facepalm_score, null whenever the score is null.
     facepalm_type: FacepalmType | None = None
+    # 266 D-14: what the blunder loses or misses, in the avatar's four-way wording; the puzzle
+    # reveal's rule on the same stored lines. Null without a score or below the minimum swing.
+    type_line: TypeLine | None = None
+
+
+# Bounds of POST /library/facepalm-score (Phase 266). A FEN is at most ~90 characters; a UCI move
+# 4 or 5. The lines are browser engine PVs: the score reads 9 plies, a deep search reports a few
+# dozen, so the cap only keeps a hostile payload small.
+_MAX_FEN_LENGTH = 100
+_MAX_UCI_LENGTH = 5
+_MAX_PV_LENGTH = 600
+
+
+class FacepalmScoreRequest(BaseModel):
+    """Raw inputs of one live blunder from the analysis board (266 D-05)."""
+
+    # Full FEN of the position before the move (the blunderer to move).
+    fen: str = Field(max_length=_MAX_FEN_LENGTH)
+    played_uci: str = Field(max_length=_MAX_UCI_LENGTH)
+    # Engine line of the position before the move, best move first (space-joined UCI).
+    best_pv: str = Field(max_length=_MAX_PV_LENGTH)
+    # Engine line of the position after the move, the opponent's reply first.
+    refutation_pv: str = Field(max_length=_MAX_PV_LENGTH)
+    # Maia probabilities at the blunderer's rating: the played move, the best move, the reply.
+    played_prob: float = Field(ge=0.0, le=1.0)
+    best_prob: float | None = Field(default=None, ge=0.0, le=1.0)
+    reply_prob: float | None = Field(default=None, ge=0.0, le=1.0)
+
+    @field_validator("fen")
+    @classmethod
+    def _fen_parses(cls, value: str) -> str:
+        chess.Board(value)  # ValueError becomes a 422
+        return value
+
+
+class FacepalmScoreResponse(BaseModel):
+    """Score and type of a live blunder; both null when it is not scorable."""
+
+    facepalm_score: float | None
+    facepalm_type: FacepalmType | None
+    # The avatar's four-way type wording (Phase 264); None when unscored or the swing is too small.
+    type_line: TypeLine | None
 
 
 class PhaseTransitions(BaseModel):
@@ -254,6 +298,8 @@ class FlawListItem(BaseModel):
     # 257 D-08: missed win / allowed loss of the same row, from facepalm_type_expr (D-02). Null
     # whenever facepalm_score is null, so a chip always has both.
     facepalm_type: FacepalmType | None = None
+    # 266 D-15: the four-way type line the chip's popover names, as on FlawMarker.type_line.
+    type_line: TypeLine | None = None
 
 
 class LibraryFlawsResponse(BaseModel):

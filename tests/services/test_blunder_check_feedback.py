@@ -297,3 +297,39 @@ def test_reveal_and_blunder_check_give_the_same_type_line(pgn: str, ply: int, pv
         pgn, ply, loss=3.0, missed=0.0, refutation_pv=pv, best_line=None
     )
     assert reveal == window.type_line
+
+
+# ---------------------------------------------------------------------------
+# Phase 266 D-14: several blunders of one game with one replay
+# ---------------------------------------------------------------------------
+
+
+def test_stored_type_lines_match_the_single_blunder_rule_per_ply() -> None:
+    """One replay for the whole game gives each ply what `stored_type_line` gives it; plies
+    without a line (below the floor, unknown loss, past the mainline) are absent."""
+    blunders = {
+        _RUY_PLY: feedback.StoredBlunder(3.0, 0.0, _RUY_SWING_TWO_PV, None),
+        # A second blunder of the same game, with a line that only wins a pawn: no line.
+        _RUY_PLY + 2: feedback.StoredBlunder(1.0, 0.0, "f6e4 d2d3 e4f6 b1c3 f8e7 h2h3", None),
+        _RUY_PLY + 3: feedback.StoredBlunder(None, None, _RUY_SWING_TWO_PV, None),
+        99: feedback.StoredBlunder(3.0, 0.0, _RUY_SWING_TWO_PV, None),
+    }
+    lines = feedback.stored_type_lines(_RUY_PGN, blunders)
+    assert lines == {_RUY_PLY: "allowed_material"}
+    for ply, blunder in blunders.items():
+        single = feedback.stored_type_line(
+            _RUY_PGN,
+            ply,
+            loss=blunder.loss,
+            missed=blunder.missed,
+            refutation_pv=blunder.refutation_pv,
+            best_line=blunder.best_line,
+        )
+        assert lines.get(ply) == single
+
+
+def test_stored_type_lines_mate_and_bad_pgn() -> None:
+    mate = {_SCHOLARS_PLY: feedback.StoredBlunder(9.0, 0.0, _SCHOLARS_MATE_PV, None)}
+    assert feedback.stored_type_lines(_SCHOLARS_PGN, mate) == {_SCHOLARS_PLY: "allowed_mate"}
+    assert feedback.stored_type_lines("not a pgn", mate) == {}
+    assert feedback.stored_type_lines(_SCHOLARS_PGN, {}) == {}

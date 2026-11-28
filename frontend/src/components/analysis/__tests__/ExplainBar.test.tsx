@@ -29,7 +29,7 @@ afterEach(() => {
 const FACEPALM_PCT = toFacepalmPct(FACEPALM_HIGH_CUTOFF / 100);
 const ORDINARY_BLUNDER_SCORE = (FACEPALM_HIGH_CUTOFF - 30) / 100;
 const ORDINARY_BLUNDER_PCT = toFacepalmPct(ORDINARY_BLUNDER_SCORE);
-const FACEPALM_BADGE = { score: FACEPALM_HIGH_CUTOFF / 100, type: 'missed_win', byOpponent: false } as const;
+const FACEPALM_BADGE = { score: FACEPALM_HIGH_CUTOFF / 100, typeLine: 'missed_material', byOpponent: false } as const;
 
 const EXPLAIN_BLUNDER: ExplainBarState = {
   kind: 'explain',
@@ -153,12 +153,27 @@ describe('ExplainBar explain state', () => {
     expect(screen.queryByTestId('analysis-explain-tactics')).toBeNull();
   });
 
+  it('a blunder with a type part carries its score in parentheses after the badge (266 D-17)', () => {
+    renderBar({
+      ...EXPLAIN_BLUNDER,
+      san: 'Qd2',
+      facepalmPct: FACEPALM_PCT,
+      facepalmBadge: FACEPALM_BADGE,
+      typeText: 'loses material',
+    });
+    // The badge's popover trigger already names the score for a screen reader.
+    expect(screen.getByTestId('analysis-explain-headline').textContent).toBe(
+      `Qd2??? (${FACEPALM_PCT}%): loses material`,
+    );
+    expect(screen.getByTestId('analysis-explain-facepalm').textContent).toBe(` (${FACEPALM_PCT}%)`);
+  });
+
   it('an ordinary blunder without tactics names its score under the plain blunder badge', () => {
     renderBar({
       ...EXPLAIN_BLUNDER,
       san: 'Qf6+',
       facepalmPct: ORDINARY_BLUNDER_PCT,
-      facepalmBadge: { score: ORDINARY_BLUNDER_SCORE, type: 'allowed_loss', byOpponent: false },
+      facepalmBadge: { score: ORDINARY_BLUNDER_SCORE, typeLine: 'allowed_material', byOpponent: false },
     });
     expect(screen.getByTestId('analysis-explain-headline').textContent).toBe(
       `Qf6+??: Facepalm score ${ORDINARY_BLUNDER_PCT}%`,

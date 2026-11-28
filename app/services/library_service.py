@@ -70,6 +70,11 @@ from app.schemas.library import (
     FlawTempoMetric,
 )
 from app.services.best_move_candidates import classify_best_move, mover_color_for_ply
+from app.services.blunder_check_feedback import (
+    StoredBlunder,
+    TypeLine,
+    stored_type_lines,
+)
 from app.services.canonical_slice_sql import RECENCY_WINDOW_MONTHS, RECENT_GAMES_PER_TC_CAP
 from app.services.facepalm_zones import FACEPALM_METRICS, facepalm_zone
 from app.services.flaw_delta_zones import (
@@ -179,6 +184,7 @@ def _build_eval_series(
     best_moves_by_ply: dict[int, GameBestMove] | None = None,
     opening_ply_count: int = 0,
     facepalm_by_ply: dict[int, FacepalmChipValue] | None = None,
+    type_line_by_ply: Mapping[int, TypeLine] | None = None,
 ) -> tuple[list[EvalPoint], list[FlawMarker], PhaseTransitions]:
     """Compute white-perspective ES line, flaw markers, and phase transitions.
 
@@ -213,6 +219,8 @@ def _build_eval_series(
                        facepalm score plus its 257 D-02 type) from game_flaws (scored
                        rows of both sides, 260 D-24). None/missing entry ->
                        FlawMarker.facepalm_score and .facepalm_type stay null.
+        type_line_by_ply: Optional dict mapping a scored flaw ply -> its four-way type line
+                       (266 D-14); read under the same blunder gate as the score.
 
     Returns:
         (eval_series, flaw_markers, phase_transitions) tuple where:
@@ -414,6 +422,7 @@ def _build_eval_series(
                 # null whenever the score is null.
                 facepalm_score=facepalm.score if facepalm is not None else None,
                 facepalm_type=facepalm.facepalm_type if facepalm is not None else None,
+                type_line=(type_line_by_ply or {}).get(pos.ply) if facepalm is not None else None,
             )
         )
 
@@ -591,6 +600,35 @@ def _build_tactic_by_ply_entry(
     )
 
 
+def _facepalm_type_lines(
+    game: Game,
+    positions: list[GamePosition],
+    facepalm_by_ply: Mapping[int, FacepalmChipValue] | None,
+) -> dict[int, TypeLine]:
+    """The type line of every scored flaw ply of one game, from its stored lines (266 D-14).
+
+    The puzzle reveal's exact rule (`stored_type_line`), with one PGN replay for the whole game:
+    `pv` at ply + 1 is the refutation, `pv` (else `best_move`) at the flaw ply the best line. A
+    ply without a position row gets no line, as in the reveal.
+    """
+    if not facepalm_by_ply or not game.pgn:
+        return {}
+    pos_by_ply = {p.ply: p for p in positions}
+    blunders: dict[int, StoredBlunder] = {}
+    for ply, chip in facepalm_by_ply.items():
+        at = pos_by_ply.get(ply)
+        if at is None:
+            continue
+        after = pos_by_ply.get(ply + 1)
+        blunders[ply] = StoredBlunder(
+            loss=chip.loss,
+            missed=chip.missed,
+            refutation_pv=after.pv if after is not None else None,
+            best_line=at.pv or at.best_move,
+        )
+    return stored_type_lines(game.pgn, blunders)
+
+
 def _build_card(
     game: Game,
     flaw_rows: list[GameFlaw],
@@ -644,7 +682,8 @@ def _build_card(
 
     facepalm_by_ply maps a flaw ply to its facepalm score and type, computed by the repository
     query (fetch_page_facepalm_scores, library lambda); never derived in Python here (D-01).
-    A ply without an entry (every non-blunder, every unscored blunder) gets neither.
+    A ply without an entry (every non-blunder, every unscored blunder) gets neither. The type
+    line of a scored blunder is replayed here from the game's stored lines (266 D-14).
     """
     severity_counts: SeverityCounts | None
     chips: list[FlawTag]
@@ -719,6 +758,7 @@ def _build_card(
                 best_moves_by_ply=best_moves_by_ply,
                 opening_ply_count=find_opening_ply_count(moves_data) if moves_data else 0,
                 facepalm_by_ply=facepalm_by_ply or None,
+                type_line_by_ply=_facepalm_type_lines(game, positions, facepalm_by_ply),
             )
             eval_series_data = eval_series_val
             flaw_marker_data = flaw_marker_val

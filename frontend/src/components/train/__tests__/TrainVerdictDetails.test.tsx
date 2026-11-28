@@ -50,7 +50,7 @@ function head(overrides: Partial<GameMoveHead>): GameMoveHead {
   return { ...NO_GAME_MOVE_HEAD, ...overrides };
 }
 
-const SCORED = { facepalmScore: 0.85, facepalmType: 'allowed_loss' } as const;
+const SCORED = { facepalmScore: 0.85, facepalmType: 'allowed_loss', facepalmTypeLine: 'allowed_material' } as const;
 
 function renderDetails(overrides: Partial<TrainVerdictDetailsProps> = {}): void {
   render(
@@ -125,7 +125,7 @@ describe('TrainVerdictDetails', () => {
     renderDetails({ gameMove: GAME_MOVE, gameMoveHead: head({ san: 'Ne7', quality: 'blunder', ...SCORED }) });
     const trigger = screen.getByTestId('train-game-move-facepalm-popover');
     expect(trigger.getAttribute('role')).toBe('button');
-    expect(trigger.getAttribute('aria-label')).toBe('Facepalm blunder, facepalm score 85%, allowed loss, what the score means');
+    expect(trigger.getAttribute('aria-label')).toBe('Facepalm blunder, facepalm score 85%, loses material, what the score means');
     expect(screen.getByTestId('game-move-quality').contains(trigger)).toBe(true);
     // The badge keeps the strip's alignment classes.
     expect(trigger.querySelector('svg')?.getAttribute('class')).toContain('-top-0.5');

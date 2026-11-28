@@ -18,7 +18,20 @@ from dataclasses import dataclass
 from typing import Any, Final, Literal, NamedTuple, Protocol
 
 import chess
-from sqlalchemy import Select, Subquery, and_, case, exists, func, not_, or_, select, text, true
+from sqlalchemy import (
+    Select,
+    Subquery,
+    and_,
+    case,
+    exists,
+    func,
+    not_,
+    or_,
+    select,
+    text,
+    true,
+    tuple_,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute, aliased, defer
 from sqlalchemy.sql.elements import ColumnElement
@@ -40,6 +53,7 @@ from app.repositories.query_utils import (
     mover_is_white_at_ply,
     player_only_gate,
 )
+from app.services.blunder_check_feedback import StoredBlunder, TypeLine, stored_type_lines
 from app.services.blunder_check_rules import FACEPALM_LIBRARY_LAMBDA, FACEPALM_STATS_MIN
 from app.services.facepalm_score import (
     FacepalmType,
@@ -1104,6 +1118,7 @@ def _build_flaw_item(
     *,
     facepalm_score: float | None,
     facepalm_type: FacepalmType | None,
+    type_line: TypeLine | None,
     tactic_families: Sequence[str],
     orientation: TacticOrientation,
     min_tactic_depth: int | None,
@@ -1125,6 +1140,7 @@ def _build_flaw_item(
     `facepalm_score` is the chip value the query computed with the library-lambda expression
     (D-01): never read from the stored column, never recomputed in Python. `facepalm_type` is the
     257 D-02 type of the same row from `facepalm_type_expr`; it is nulled with the score below.
+    `type_line` is the row's four-way type line (266 D-15), nulled the same way.
     """
     row_decided_lost = is_decided_lost(
         pos_before.eval_cp if pos_before else None,
@@ -1213,7 +1229,63 @@ def _build_flaw_item(
         # so the reader nulls the type with the score: a chip needs both, and a typed row
         # without a score would otherwise leak a type next to no score.
         facepalm_type=facepalm_type if facepalm_score is not None else None,
+        type_line=type_line if facepalm_score is not None else None,
     )
+
+
+async def _fetch_flaw_type_lines(
+    session: AsyncSession,
+    user_id: int,
+    scored: Sequence[tuple[GameFlaw, GamePosition | None]],
+) -> dict[tuple[int, int], TypeLine]:
+    """(game_id, ply) -> type line for the scored flaws of one Flaws page (266 D-15).
+
+    `scored` pairs each scored flaw row with its position row at the flaw ply. The page query
+    defers `games.pgn` and never joins ply + 1, so both are read here for the page's rows only:
+    two id-list statements, then one PGN replay per game (`stored_type_lines`), the same rule as
+    the game card's markers and the puzzle reveal.
+    """
+    wanted = [(flaw, at) for flaw, at in scored if at is not None]
+    if not wanted:
+        return {}
+    game_ids = sorted({flaw.game_id for flaw, _ in wanted})
+    pgn_by_game = {
+        game_id: pgn
+        for game_id, pgn in (
+            await session.execute(
+                select(Game.id, Game.pgn).where(Game.user_id == user_id, Game.id.in_(game_ids))
+            )
+        ).all()
+    }
+    refutation_by_key = {
+        (game_id, ply - 1): pv
+        for game_id, ply, pv in (
+            await session.execute(
+                select(GamePosition.game_id, GamePosition.ply, GamePosition.pv).where(
+                    GamePosition.user_id == user_id,
+                    tuple_(GamePosition.game_id, GamePosition.ply).in_(
+                        [(flaw.game_id, flaw.ply + 1) for flaw, _ in wanted]
+                    ),
+                )
+            )
+        ).all()
+    }
+    blunders_by_game: dict[int, dict[int, StoredBlunder]] = {}
+    for flaw, at in wanted:
+        blunders_by_game.setdefault(flaw.game_id, {})[flaw.ply] = StoredBlunder(
+            loss=flaw.material_loss,
+            missed=flaw.material_missed,
+            refutation_pv=refutation_by_key.get((flaw.game_id, flaw.ply)),
+            best_line=at.pv or at.best_move,
+        )
+    lines: dict[tuple[int, int], TypeLine] = {}
+    for game_id, blunders in blunders_by_game.items():
+        pgn = pgn_by_game.get(game_id)
+        if not pgn:
+            continue
+        for ply, line in stored_type_lines(pgn, blunders).items():
+            lines[(game_id, ply)] = line
+    return lines
 
 
 def _flaw_position_lateral(
@@ -1407,6 +1479,15 @@ async def query_flaws(
         .limit(limit)
     )
     rows = (await session.execute(paged_stmt)).all()
+    type_lines = await _fetch_flaw_type_lines(
+        session,
+        user_id,
+        [
+            (flaw, pos_at)
+            for flaw, _game, pos_at, _before, _two, chip, _ftype in rows
+            if chip is not None
+        ],
+    )
 
     items: list[FlawListItem] = [
         _build_flaw_item(
@@ -1417,6 +1498,7 @@ async def query_flaws(
             pos_two_before,
             facepalm_score=chip,
             facepalm_type=facepalm_type_from_sql(ftype),
+            type_line=type_lines.get((flaw.game_id, flaw.ply)),
             tactic_families=tactic_families or (),
             orientation=orientation,
             min_tactic_depth=min_tactic_depth,
@@ -1494,10 +1576,15 @@ async def fetch_page_game_flaws_both_colors(
 
 
 class FacepalmChipValue(NamedTuple):
-    """257 D-08: the marker value of one scored owner-side blunder (score plus its type)."""
+    """257 D-08: the marker value of one scored blunder (score plus its type).
+
+    `loss` / `missed` are the row's stored material inputs, which the type line needs (266 D-14).
+    """
 
     score: float
     facepalm_type: FacepalmType
+    loss: float | None = None
+    missed: float | None = None
 
 
 async def fetch_page_facepalm_scores(
@@ -1526,19 +1613,23 @@ async def fetch_page_facepalm_scores(
         GameFlaw.ply,
         score.label("score"),
         facepalm_type_expr().label("ftype"),
+        GameFlaw.material_loss,
+        GameFlaw.material_missed,
     ).where(
         GameFlaw.user_id == user_id,
         GameFlaw.game_id.in_(game_ids),
         score.isnot(None),
     )
     result: dict[int, dict[int, FacepalmChipValue]] = {}
-    for game_id, ply, value, ftype in (await session.execute(stmt)).all():
+    for game_id, ply, value, ftype, loss, missed in (await session.execute(stmt)).all():
         narrowed = facepalm_type_from_sql(ftype)
         if narrowed is None:
             # Cannot happen while the score is non-NULL: the score needs a known loss and the
             # type is NULL only for an unknown loss. Skip rather than emit a typeless chip.
             continue
-        result.setdefault(game_id, {})[ply] = FacepalmChipValue(float(value), narrowed)
+        result.setdefault(game_id, {})[ply] = FacepalmChipValue(
+            float(value), narrowed, loss, missed
+        )
     return result
 
 

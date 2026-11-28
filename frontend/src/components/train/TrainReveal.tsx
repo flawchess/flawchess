@@ -359,6 +359,7 @@ export function TrainReveal({
     quality: gameChip?.quality ?? (gradeUnavailable ? 'blunder' : null),
     facepalmScore: gameMoveFacepalmScore,
     facepalmType: flaw?.facepalm_type ?? null,
+    facepalmTypeLine: flaw?.type_line ?? null,
     byOther: verdict.source === 'foreign_blunder',
   };
   // Review fix (D-23): the score part speaks about a blunder, so it follows the glyph. When the

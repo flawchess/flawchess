@@ -554,7 +554,7 @@ describe('VariationTree', () => {
     // 260-G2: the icon is the whole marker, no gauge icon and no percent text in the move list.
     expect(trigger.textContent).toBe('??');
     expect(trigger.getAttribute('aria-label')).toBe(
-      `${facepalmScoreLabel(belowCutScore, 'allowed_loss')}, what the score means`,
+      `${facepalmScoreLabel(belowCutScore, null)}, what the score means`,
     );
     expect(desktop.querySelector('svg.lucide-gauge')).toBeNull();
     expect(desktop.textContent).not.toContain(`${toFacepalmPct(belowCutScore)}%`);
@@ -627,7 +627,7 @@ describe('VariationTree', () => {
     const trigger = screen.getAllByTestId('facepalm-glyph-popover')[0] as HTMLElement;
     expect(trigger.textContent).toBe('???');
     expect(trigger.getAttribute('aria-label')).toBe(
-      `${facepalmScoreLabel(atCutScore, 'allowed_loss')}, what the score means`,
+      `${facepalmScoreLabel(atCutScore, null)}, what the score means`,
     );
     // 257 D-22: the "???" glyph opens the facepalm explanation, naming the cut.
     fireEvent.click(trigger);

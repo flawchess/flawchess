@@ -30,7 +30,7 @@
  */
 
 import { tacticSlotsText, type ExplainOrientation, type TacticSlotInput } from '@/lib/explainBar';
-import { FACEPALM_HARD_TO_SPOT_BELOW, FACEPALM_HIGH_CUTOFF, toFacepalmPct } from '@/lib/facepalm';
+import { FACEPALM_HARD_TO_SPOT_BELOW, FACEPALM_HIGH_CUTOFF, toFacepalmPct, typeLinePartText } from '@/lib/facepalm';
 import { resolveVisibleTactic } from '@/lib/tacticComparisonMeta';
 import type { TrainMoveQuality } from '@/lib/trainArrows';
 import type { BlunderTypeLine } from '@/types/blunderCheck';
@@ -60,14 +60,6 @@ const PART_SEPARATOR = ', ';
 /** Between the tag and type parts and the score, which starts its own sentence (D-25). */
 const SENTENCE_SEPARATOR = '. ';
 
-/** What the blunder loses or misses, as the line's last item (D-15). */
-const TYPE_PART_COPY: Record<BlunderTypeLine, string> = {
-  allowed_material: 'loses material',
-  allowed_mate: 'allows checkmate',
-  missed_material: 'missed a chance to win material',
-  missed_mate: 'missed checkmate',
-};
-
 const TYPE_PART_SIDE: Record<BlunderTypeLine, ExplainOrientation> = {
   allowed_material: 'allowed',
   allowed_mate: 'allowed',
@@ -86,8 +78,10 @@ export interface GameMoveHead {
    * (`isFacepalmBlunder`) and, with the type, makes the badge open the facepalm popover (D-23).
    */
   facepalmScore: number | null;
-  /** The blunder's facepalm type, named in the popover; null when unknown. */
+  /** The blunder's facepalm type; with the score it makes the badge a popover. Null when unknown. */
   facepalmType: FacepalmType | null;
+  /** What the blunder loses or misses, named in the popover (266 D-15); null: not named. */
+  facepalmTypeLine: BlunderTypeLine | null;
   /** Someone else's blunder (a foreign puzzle or window): the popover says "their level". */
   byOther: boolean;
 }
@@ -98,6 +92,7 @@ export const NO_GAME_MOVE_HEAD: GameMoveHead = {
   quality: null,
   facepalmScore: null,
   facepalmType: null,
+  facepalmTypeLine: null,
   byOther: false,
 };
 
@@ -193,7 +188,7 @@ function tagAndTypeParts(input: GameBlunderInput): GameBlunderPart[] {
     ...tactic,
   }));
   if (input.typeLine === null) return parts;
-  if (!typePartCovered(input.typeLine, missed, allowed)) parts.push({ kind: 'type', text: TYPE_PART_COPY[input.typeLine] });
+  if (!typePartCovered(input.typeLine, missed, allowed)) parts.push({ kind: 'type', text: typeLinePartText(input.typeLine) });
   return parts;
 }
 

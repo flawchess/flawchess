@@ -12,6 +12,7 @@ import type { SquareMarker } from '@/components/board/boardMarkers';
 import type { FlawMarkerEntry } from '@/components/analysis/VariationTree';
 import type { FlawMarker } from '@/types/library';
 import { explainHeadline, type ExplainHeadline } from '@/lib/explainBar';
+import { toFacepalmPct, typeLinePartText } from '@/lib/facepalm';
 
 /** The board badges the strip can name, in the board's precedence order. */
 export type MoveInfoQuality =
@@ -83,6 +84,23 @@ function moveRarity(quality: MoveInfoQuality | null, entry: FlawMarkerEntry | un
   return undefined;
 }
 
+/** The flaw headline of a live-scored sideline blunder, or null when the entry carries no score. */
+function liveFacepalmHeadline(san: string, entry: FlawMarkerEntry | undefined): ExplainHeadline | null {
+  if (entry?.severity !== 'blunder' || entry.facepalmScore == null || entry.facepalmType == null) return null;
+  return {
+    san,
+    severity: 'blunder',
+    tactics: [],
+    facepalmPct: toFacepalmPct(entry.facepalmScore),
+    ...(entry.facepalmTypeLine != null ? { typeText: typeLinePartText(entry.facepalmTypeLine) } : {}),
+    facepalmBadge: {
+      score: entry.facepalmScore,
+      typeLine: entry.facepalmTypeLine ?? null,
+      byOpponent: entry.facepalmByOpponent ?? false,
+    },
+  };
+}
+
 /** The badge a square marker draws, following boardMarkers' precedence. */
 function markerQuality(marker: SquareMarker): MoveInfoQuality | null {
   if (marker.severity != null) return marker.severity;
@@ -105,6 +123,10 @@ export function resolveMoveInfo(inputs: MoveInfoInputs): MoveInfo | null {
   if (headline !== null && (headline.tactics.length > 0 || headline.facepalmPct != null)) {
     return { kind: 'flaw', headline };
   }
+  // Phase 266: a sideline blunder scored live reads like a stored one ("Qf6 ??: Facepalm score
+  // 76%"). Off the main line only: there the stored headline above is the source.
+  const live = landingPly < 0 ? liveFacepalmHeadline(san, moveListMarker) : null;
+  if (live !== null) return { kind: 'flaw', headline: live };
   const quality = lastMoveMarker !== undefined ? markerQuality(lastMoveMarker) : null;
   const rarity = moveRarity(quality, moveListMarker);
   return {

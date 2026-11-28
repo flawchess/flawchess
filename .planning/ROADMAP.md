@@ -217,6 +217,16 @@ acceptance criteria in `phases/265-offsite-db-backups/CONTEXT.md`.
 **Depends on**: the owner's one-time B2 account, bucket, key and host setup (`docs/restore-runbook.md`).
 **Status**: Code done 2026-11-28 (local acceptance AC-1 to AC-6 and AC-11, independent review). Deployed 2026-11-28 (#522); first prod backup and first restore drill passed the same day, cron installed. Only AC-10 (the first scheduled run, 2026-11-29 00:15 UTC) is open in `phases/265-offsite-db-backups/UAT.md`.
 
+### Phase 266: Facepalm score for sideline blunders on the analysis board (SEED-261128-lf7)
+
+**Goal**: A move tried in an Analysis sideline that grades as a live blunder gets a facepalm score and type
+(allowed loss or missed win) from a stateless backend endpoint, shown in the move info strip, the move list and
+on the board like a stored blunder. No tactic tags, no Train solution screen. Decisions and acceptance criteria
+in `phases/266-live-facepalm-sidelines/CONTEXT.md`.
+
+**Depends on**: nothing.
+**Status**: Done, squash-merged to `main` 2026-11-28 (AC-1 to AC-8 pass, two independent reviews).
+
 ## Backlog
 
 ### Phase 999.6: Opening Risk & Drawishness (BACKLOG)

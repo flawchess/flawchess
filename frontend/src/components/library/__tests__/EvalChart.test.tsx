@@ -16,7 +16,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { cloneElement, isValidElement } from 'react';
 import type { ReactElement } from 'react';
-import { FACEPALM_HIGH_CUTOFF, FACEPALM_TYPE_LABEL, toFacepalmPct } from '@/lib/facepalm';
+import { FACEPALM_HIGH_CUTOFF, toFacepalmPct, typeLinePartText } from '@/lib/facepalm';
 import {
   MAIA_ACCENT,
   GREAT_ACCENT,
@@ -309,26 +309,35 @@ describe('FlawTooltipDetail (260-G1)', () => {
     };
   }
 
-  it.each(['allowed_loss', 'missed_win'] as const)(
-    'names the %s type in words when the blunder has no tactic row',
-    (type) => {
+  it.each(['allowed_material', 'allowed_mate', 'missed_material', 'missed_mate'] as const)(
+    'names the %s type line in the strip\'s words when the blunder has no tactic row',
+    (typeLine) => {
       render(
         <FlawTooltipDetail
-          marker={detailMarker({ facepalm_score: ABOVE_CUT, facepalm_type: type })}
+          marker={detailMarker({ facepalm_score: ABOVE_CUT, facepalm_type: 'allowed_loss', type_line: typeLine })}
           tactics={[]}
           tags={[]}
         />,
       );
-      expect(screen.getByTestId('eval-chart-tooltip-facepalm-type').textContent).toBe(
-        FACEPALM_TYPE_LABEL[type].toLowerCase(),
-      );
+      expect(screen.getByTestId('eval-chart-tooltip-facepalm-type').textContent).toBe(typeLinePartText(typeLine));
     },
   );
+
+  it('names no type for a scored blunder without a type line (266 D-15)', () => {
+    render(
+      <FlawTooltipDetail
+        marker={detailMarker({ facepalm_score: ABOVE_CUT, facepalm_type: 'missed_win', type_line: null })}
+        tactics={[]}
+        tags={[]}
+      />,
+    );
+    expect(screen.queryByTestId('eval-chart-tooltip-facepalm-type')).toBeNull();
+  });
 
   it('drops the type line and renders a neutral tactic row with a coloured icon when a tactic exists', () => {
     render(
       <FlawTooltipDetail
-        marker={detailMarker({ facepalm_score: ABOVE_CUT, facepalm_type: 'allowed_loss' })}
+        marker={detailMarker({ facepalm_score: ABOVE_CUT, facepalm_type: 'allowed_loss', type_line: 'allowed_material' })}
         tactics={[{ orientation: 'allowed', motif: 'fork', family: 'fork', depth: 1 }]}
         tags={[]}
       />,
@@ -357,7 +366,7 @@ describe('FlawTooltipDetail (260-G1)', () => {
   it('shows no type line for a mistake without tactics', () => {
     render(
       <FlawTooltipDetail
-        marker={detailMarker({ severity: 'mistake', facepalm_score: ABOVE_CUT, facepalm_type: 'allowed_loss' })}
+        marker={detailMarker({ severity: 'mistake', facepalm_score: ABOVE_CUT, facepalm_type: 'allowed_loss', type_line: 'allowed_material' })}
         tactics={[]}
         tags={[]}
       />,

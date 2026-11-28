@@ -22,6 +22,7 @@ import type {
 } from '@/types/stats';
 import type { OutOfOpeningStatsResponse } from '@/types/openingOut';
 import type { EndgameGamesResponse, EndgameRankedStatsResponse, EndgameStatsResponse } from '@/types/endgames';
+import type { FacepalmScoreRequest, FacepalmScoreResponse } from '@/lib/liveFacepalm';
 import type { FlawSeverityFilter, GameFlawCard, LibraryGamesResponse, FlawStatsResponse, LibraryFlawsResponse, FlawComparisonResponse, FacepalmComparisonResponse, TacticComparisonResponse, TacticLinesResponse } from '@/types/library';
 import type { OpponentStrengthRange } from '@/types/api';
 import { rangeToQueryParams } from '@/lib/opponentStrength';
@@ -667,6 +668,11 @@ export const libraryApi = {
     apiClient
       .get<TacticLinesResponse>(`/library/flaws/${gameId}/${ply}/tactic-lines`)
       .then(r => r.data),
+
+  // Phase 266: score and type of a blunder tried out in an Analysis sideline. Stateless on the
+  // server: the body carries the browser's own engine lines and Maia probabilities.
+  postFacepalmScore: (body: FacepalmScoreRequest) =>
+    apiClient.post<FacepalmScoreResponse>('/library/facepalm-score', body).then(r => r.data),
 
   // Takes no query params.
   getGame: (gameId: number) =>

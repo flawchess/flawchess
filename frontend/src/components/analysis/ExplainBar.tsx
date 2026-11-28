@@ -214,7 +214,7 @@ function HeadlineBadge({ headline }: { headline: ExplainHeadline }): ReactElemen
   return (
     <FacepalmGlyphBadge
       score={badge.score}
-      type={badge.type}
+      typeLine={badge.typeLine}
       byOpponent={badge.byOpponent}
       className={HEADLINE_BADGE_CLASS}
       testId={HEADLINE_FACEPALM_POPOVER_TESTID}
@@ -231,6 +231,7 @@ function HeadlineBadge({ headline }: { headline: ExplainHeadline }): ReactElemen
  * One inline text flow: move, badge and colon, then the tactics on the same first line, wrapping
  * under the move. A blunder (facepalm "???" or plain "??") names its facepalm score only when it has
  * no tactics: the two together overflowed the two lines next to the buttons and clipped the tactic.
+ * With a type part the score sits in parentheses after the badge, without one it is spelled out.
  * The score is neutral text, never tinted. At most two lines; normal wrapping only breaks at spaces and
  * after hyphens ("discovered-|attack"), and line-clamp ellipsizes the rest.
  * leading-tight!: the unlayered mobile .text-sm bump in index.css (line-height 1.5rem)
@@ -241,6 +242,11 @@ function HeadlineBadge({ headline }: { headline: ExplainHeadline }): ReactElemen
 function Headline({ headline }: { headline: ExplainHeadline }): ReactElement {
   const hasTactics = headline.tactics.length > 0;
   const showScore = headline.facepalmPct != null && !hasTactics;
+  // With a type part the score moves into parentheses after the badge ("Qc5 ??? (92%): loses
+  // material"): the long missed-material wording with "Facepalm score 92%" needed three lines next to
+  // the Best / Punish buttons and the clamp cut the score off (266 D-17, owner 2026-11-28).
+  const typeText = showScore ? headline.typeText : undefined;
+  const scoreText = `Facepalm score ${headline.facepalmPct}%`;
   return (
     <span
       data-testid="analysis-explain-headline"
@@ -256,12 +262,25 @@ function Headline({ headline }: { headline: ExplainHeadline }): ReactElement {
           {headline.san ?? SEVERITY_NOUN[headline.severity]}
         </span>
         <HeadlineBadge headline={headline} />
+        {typeText !== undefined && (
+          <span data-testid="analysis-explain-facepalm" className="text-foreground">
+            {' '}
+            ({headline.facepalmPct}%)
+          </span>
+        )}
         {(showScore || hasTactics) && ':'}
       </span>
       {(showScore || hasTactics) && ' '}
-      {showScore && (
+      {/* Phase 266: what the blunder loses or misses, in the avatar's words. */}
+      {typeText !== undefined && (
+        <span data-testid="analysis-explain-type" className="text-foreground">
+          {typeText}
+        </span>
+      )}
+      {/* No type part: the score is the headline's only item, so it is spelled out. */}
+      {showScore && typeText === undefined && (
         <span data-testid="analysis-explain-facepalm" className="whitespace-nowrap text-foreground">
-          Facepalm score {headline.facepalmPct}%
+          {scoreText}
         </span>
       )}
       <TacticText tactics={headline.tactics} />

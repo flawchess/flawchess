@@ -19,7 +19,6 @@ import type { ReactNode } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import {
   FACEPALM_HIGH_CUTOFF,
-  FACEPALM_TYPE_SENTENCE,
   facepalmScoreMeaning,
   toFacepalmPct,
 } from '@/lib/facepalm';
@@ -519,7 +518,14 @@ describe('FlawCard', () => {
   const TRIGGER_TESTID = 'facepalm-badge-7-24';
 
   function scoredBlunder(score: number, type: 'missed_win' | 'allowed_loss' | null = 'allowed_loss'): FlawListItem {
-    return makeFlaw({ severity: 'blunder', facepalm_score: score, facepalm_type: type, game_id: 7, ply: 24 });
+    return makeFlaw({
+      severity: 'blunder',
+      facepalm_score: score,
+      facepalm_type: type,
+      type_line: type === null ? null : 'allowed_material',
+      game_id: 7,
+      ply: 24,
+    });
   }
 
   describe('One severity chip and the facepalm popover (260-G2)', () => {
@@ -547,18 +553,16 @@ describe('FlawCard', () => {
       );
     });
 
-    it('opens the popover on a facepalm with the percent and the allowed-loss sentence', () => {
+    it('opens the popover on a facepalm with the percent and the type line', () => {
       render(<FlawCard flaw={scoredBlunder(ABOVE_CUT_SCORE)} />);
       const trigger = screen.getAllByTestId(TRIGGER_TESTID)[0] as HTMLElement;
       fireEvent.click(trigger);
       const popover = screen.getByTestId(`${TRIGGER_TESTID}-popover`);
       expect(popover.textContent).toContain(`Facepalm score ${toFacepalmPct(ABOVE_CUT_SCORE)}%`);
-      expect(popover.textContent).toContain(
-        `Allowed loss: ${FACEPALM_TYPE_SENTENCE.allowed_loss}`,
-      );
+      expect(screen.getByTestId('facepalm-explanation-type').textContent).toBe('Loses material.');
       expect(popover.textContent).toContain(facepalmScoreMeaning());
       expect(trigger.getAttribute('aria-label')).toBe(
-        `Facepalm blunder, facepalm score ${toFacepalmPct(ABOVE_CUT_SCORE)}%, allowed loss`,
+        `Facepalm blunder, facepalm score ${toFacepalmPct(ABOVE_CUT_SCORE)}%, loses material`,
       );
     });
 

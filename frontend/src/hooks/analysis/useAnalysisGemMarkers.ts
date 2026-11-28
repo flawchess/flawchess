@@ -59,6 +59,7 @@ import { resolveGemVerdict } from '@/lib/gemSweep';
 import { classifyGem, summarizeForGem, LIVE_EVAL_CACHE_MAX } from '@/lib/gemMove';
 import { nearestByElo, type MoveGrade } from '@/lib/moveQuality';
 import { sideToMoveFromFen, type MoverColor } from '@/lib/liveFlaw';
+import type { LiveFacepalm } from '@/lib/liveFacepalm';
 
 /** `ply` of a move-list entry for a free-variation node, which has no game ply. */
 const NO_GAME_PLY = -1;
@@ -152,6 +153,8 @@ export interface UseAnalysisGemMarkersOptions {
   // stays in Analysis.tsx) ──────────────────────────────────────────────
   liveFlaw: LiveMoveFlaw;
   liveFlawByNode: Map<NodeId, FlawSeverity>;
+  /** Phase 266: score and type of sideline blunders (useLiveFacepalm); null = asked, not scorable. */
+  liveFacepalmByNode: Map<NodeId, LiveFacepalm | null>;
 
   // ── Sticky per-node gem RESOLUTION state — the `useState` call itself
   // stays in Analysis.tsx (see file header for why); this hook reads the
@@ -297,6 +300,29 @@ function applyBookMarkers(
 }
 
 /**
+ * The facepalm fields of a live sideline blunder's move-list entry (Phase 266): the same three
+ * fields a stored blunder carries, so its "??" / "???" glyph opens the same popover. Empty for a
+ * mistake or an unscored blunder. The mover is whoever is NOT to move in the node's own position;
+ * "by opponent" follows the gem rule (game mode, and not the user's color).
+ */
+function liveFacepalmFields(
+  node: MoveNode,
+  severity: FlawSeverity,
+  entry: LiveFacepalm | null | undefined,
+  isGameMode: boolean,
+  userColor: string | undefined,
+): Pick<FlawMarkerEntry, 'facepalmScore' | 'facepalmType' | 'facepalmByOpponent' | 'facepalmTypeLine'> {
+  if (severity !== 'blunder' || entry == null) return {};
+  const mover: MoverColor = sideToMoveFromFen(node.fen) === 'white' ? 'black' : 'white';
+  return {
+    facepalmScore: entry.score,
+    facepalmType: entry.type,
+    facepalmByOpponent: isGameMode && userColor != null && mover !== userColor,
+    facepalmTypeLine: entry.typeLine,
+  };
+}
+
+/**
  * Derives the move-list/board gem-marker resolution state. See the file
  * header for scope and ownership notes.
  */
@@ -311,6 +337,7 @@ export function useAnalysisGemMarkers(
     gameData,
     liveFlaw,
     liveFlawByNode,
+    liveFacepalmByNode,
     gemByNode,
     setGemByNode,
     sweepGemByPly,
@@ -355,6 +382,7 @@ export function useAnalysisGemMarkers(
                 facepalmScore: fm.facepalm_score,
                 facepalmType: fm.facepalm_type,
                 facepalmByOpponent: !fm.is_user,
+                facepalmTypeLine: fm.type_line ?? null,
               }
             : {}),
           ply: fm.ply,
@@ -493,13 +521,15 @@ export function useAnalysisGemMarkers(
     const addLive = (nodeId: NodeId, severity: FlawSeverity): void => {
       if (merged.has(nodeId)) return; // game/PV flaw entry wins (keeps its tactic chips)
       if (mainLineSet.has(nodeId)) return; // stale id reused as a main-line node after reload
-      if (!nodes.has(nodeId)) return; // node deleted (e.g. a collapsed PV fork)
+      const node = nodes.get(nodeId);
+      if (node === undefined) return; // node deleted (e.g. a collapsed PV fork)
       merged.set(nodeId, {
         missedMotif: null,
         allowedMotif: null,
         missedDepth: null,
         allowedDepth: null,
         severity,
+        ...liveFacepalmFields(node, severity, liveFacepalmByNode.get(nodeId), isGameMode, gameData?.user_color),
         ply: NO_GAME_PLY, // free-move entries carry no game ply
       });
     };
@@ -583,6 +613,9 @@ export function useAnalysisGemMarkers(
     liveFlaw,
     currentNodeId,
     liveFlawByNode,
+    liveFacepalmByNode,
+    isGameMode,
+    gameData?.user_color,
     mainLine,
     nodes,
     gemByNode,
