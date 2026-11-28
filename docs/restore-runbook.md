@@ -42,7 +42,7 @@ Dumps do not contain indexes, so a restore rebuilds them. That is most of the re
 | Server write key (`listBuckets, listFiles, readFiles, writeFiles`) | `/etc/flawchess-backup/rclone.conf` on the server, 1Password | Delete the key in the B2 console, create a new one, replace the file. No backup is affected |
 | Read-only key (`listBuckets, listFiles, readFiles`) | `~/.config/flawchess/backup-rclone.conf` on the owner's PC, 1Password | Same as above |
 | `age` private key | 1Password only | **Lost: every existing backup is unreadable, with no recovery.** Keep a second copy outside 1Password (printed, or in the emergency kit). Leaked: create a new key pair, put the new public key on the server; old backups stay readable by whoever holds the old key until they expire |
-| `age` public key | `/etc/flawchess-backup/backup.conf` on the server | Not a secret |
+| `age` public key | `deploy/backup/backup.conf.example` in the repo, `/etc/flawchess-backup/backup.conf` on the server | Not a secret. `age-keygen -y` derives it from the private key |
 
 ## One-time setup
 
@@ -128,7 +128,7 @@ cd /opt/flawchess
 install -m 600 deploy/backup/backup.conf.example /etc/flawchess-backup/backup.conf
 install -m 600 deploy/backup/rclone.conf.example /etc/flawchess-backup/rclone.conf
 nano /etc/flawchess-backup/rclone.conf     # the SERVER WRITE key
-nano /etc/flawchess-backup/backup.conf     # AGE_RECIPIENT = the age public key
+grep AGE_RECIPIENT /etc/flawchess-backup/backup.conf   # already the public key, compare with 1Password
 ```
 
 The scripts reach the server through a normal deploy, so this step needs a release that contains Phase 265.

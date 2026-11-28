@@ -16,8 +16,10 @@ MONTHLY_REMOTE="b2:flawchess-db-monthly"
 RCLONE_CONFIG="/etc/flawchess-backup/rclone.conf"
 
 # --- Server only ---
-# The age PUBLIC key (age1...). The private key stays in 1Password.
-AGE_RECIPIENT="age1replace_me"
+# The age PUBLIC key of the FlawChess backup key pair (created 2026-11-28). It
+# can only encrypt, so it is safe in a public repo. The private key stays in
+# 1Password. After a key rotation, replace it here and on the server.
+AGE_RECIPIENT="age1an7wqmg0vzt6ccu4h3t02rywxuy55qrm56yss3ry3s9ruw43c3jqqcdtcw"
 
 # --- Owner's PC only ---
 # A command that prints the age PRIVATE key. It is read through a pipe on each
