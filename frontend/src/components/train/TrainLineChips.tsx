@@ -88,11 +88,14 @@ function LineChip({
       // Same hover cue as the move list's FlawChip (pointer, lift, brightened
       // background) so the chips read as tappable, and the active chip is
       // filled, not just ringed, so it reads as the selection.
+      // `ring-inset`: bug fix. An outer ring is drawn 2px outside the button, and the short
+      // side layout's overflow-y-auto scroller (trainSideLayout.ts) clips x as well, so the
+      // leftmost active chip lost its left edge. Inset keeps the ring inside the chip's box.
       className={cn(
         'flex min-w-0 cursor-pointer flex-col items-start gap-0.5 rounded-md border px-2 py-1.5 text-left text-sm',
         'transition-all hover:-translate-y-px',
         active
-          ? 'border-brand-brown bg-brand-brown/25 ring-2 ring-brand-brown hover:bg-brand-brown/30'
+          ? 'border-brand-brown bg-brand-brown/25 ring-2 ring-inset ring-brand-brown hover:bg-brand-brown/30'
           : 'border-border bg-card hover:bg-accent',
       )}
     >

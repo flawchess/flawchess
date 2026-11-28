@@ -26,6 +26,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 - Analysis: the move quality badge in the move info strip sat a couple of pixels too low next to the move.
 - Analysis on mobile: a blunder, gem or great-move tooltip opened from the move list now closes when you scroll the move list, instead of sliding up over the chessboard.
+- Train: on some screen sizes (short landscape screens), the selected move chip on the left was cut off at its left edge.
 
 ## [v2.32] Foldable & Tablet Layouts — 2026-11-26
 
