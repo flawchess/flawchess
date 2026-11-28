@@ -17,7 +17,7 @@ losing the Hetzner account, and a compromised server deleting its own backups.
 | Encryption | `age`, to a public key. The private key is in 1Password only |
 | Tamper resistance | Object Lock (governance mode) on both buckets; the server's key cannot delete or bypass it |
 | Watched by | the morning health check (`bin/health_check.sh`, section "Offsite DB backup") |
-| Restore test | `bin/restore_drill.sh` on the owner's PC, monthly |
+| Restore test | `bin/restore_drill.sh` on the owner's PC, monthly by a systemd user timer (needs one 1Password approval) |
 
 One backup is one folder named by its UTC start time:
 
@@ -202,6 +202,16 @@ drill even if the script says PASS.
 
 The script records the drill in `~/.local/state/flawchess/last-restore-drill`; the morning health check
 warns when that is older than 35 days.
+
+**Monthly timer.** `bin/restore_drill.sh install` sets up a systemd user timer that makes the drill due at
+19:00 Zurich on the 1st (or at the next boot after that). 1Password asks for approval each time it hands
+out the key to a background job, so the drill cannot run unattended. It waits until the screen is
+unlocked (up to three days), shows a desktop notification and the 1Password prompt, and runs by itself
+once the prompt is approved. An unanswered prompt is repeated 15 minutes later, three times in all. The
+phone gets one push with the result, PASS or FAIL with the step it stopped at; after a FAIL, run the
+drill by hand. The lock-screen check is for Cinnamon; on another desktop the prompt comes at once.
+Inspect with `systemctl --user list-timers flawchess-restore-drill.timer` and
+`journalctl --user -u flawchess-restore-drill`.
 
 ## Re-running a missed backup
 
