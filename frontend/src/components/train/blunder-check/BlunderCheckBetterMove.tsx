@@ -312,7 +312,12 @@ export function BlunderCheckBetterMove({
           />
           {flashAmount !== null && (
             // A +0 shows too: the better-move step always tells the user what it was worth.
-            <BlunderCheckPointsFlash amount={flashAmount} variant="gain" />
+            // Bug fix: a +0 used to be passed as a gain, a green badge flying into the pot;
+            // nothing earned is the gray neutral badge, as after a graded answer.
+            <BlunderCheckPointsFlash
+              amount={flashAmount}
+              variant={flashAmount > 0 ? 'gain' : 'neutral'}
+            />
           )}
         </>
       )}

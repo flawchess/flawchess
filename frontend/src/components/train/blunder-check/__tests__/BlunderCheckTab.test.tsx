@@ -16,8 +16,8 @@ import { StrictMode, useState } from 'react';
 import type { ReactElement } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { COIN_INTERVAL_MS } from '@/components/train/pointsFlight';
 import {
-  BANK_COIN_INTERVAL_MS,
   BANK_HOLD_MS,
   COIN_SOUND_MS,
   FEEDBACK_DISPLAY_MS,
@@ -1640,7 +1640,7 @@ describe('better move and solution (D-12, D-14, D-17)', () => {
     playSound.mockClear();
     fireEvent.click(screen.getByTestId('btn-train-next'));
     const pot = 3;
-    await advance(pot * BANK_COIN_INTERVAL_MS);
+    await advance(pot * COIN_INTERVAL_MS);
     expect(playSound.mock.calls.filter(([event]) => event === 'pot-gain')).toHaveLength(pot);
     expect(startWindow).toHaveBeenLastCalledWith(7, 1);
     expect(screen.getByTestId('blunder-check-points').textContent).toBe('3 pts');
@@ -1857,6 +1857,10 @@ describe('better move and solution (D-12, D-14, D-17)', () => {
     expect(engine.gradeMove).not.toHaveBeenCalled();
     expect(submitBetterMove).toHaveBeenCalledWith(7, 0, { played_uci: 'g1f3', client_tier: 'wrong' });
     expect(screen.getByTestId('blunder-check-points-flash').textContent).toBe('+0');
+    // REGRESSION: a +0 is the gray neutral badge, not a green gain flying into the pot.
+    expect(screen.getByTestId('blunder-check-points-flash').getAttribute('data-flash-variant')).toBe(
+      'neutral',
+    );
     expect(playSound).toHaveBeenCalledWith('game-loss');
   });
 

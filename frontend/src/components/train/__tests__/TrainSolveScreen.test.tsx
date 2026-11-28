@@ -21,6 +21,8 @@ import { useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
 import { Chess } from 'chess.js';
 import { TrainSolveScreen } from '@/components/train/TrainSolveScreen';
+import { TRAIN_POINTS_LAND_MS } from '@/components/train/TrainPointsFlash';
+import { COIN_INTERVAL_MS } from '@/components/train/pointsFlight';
 import { useMobileBoardControls } from '@/lib/mobileBoardControls';
 import { PublishedRevealBar } from '@/components/train/__tests__/PublishedRevealBar';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -2220,7 +2222,7 @@ describe('TrainSolveScreen — progress, last move, grading state, engine failur
     expect(screen.queryByTestId('board-btn-mute')).toBeNull();
   });
 
-  it('a live 3-point solve plays the per-puzzle score-full sound and pops the "Points: +3" flash over the board', async () => {
+  it('a live 3-point solve plays the per-puzzle score-full sound and pops the "+3" badge over the board', async () => {
     const { playSound } = await import('@/lib/sounds');
     vi.mocked(playSound).mockClear();
     await renderScreen(makePuzzle());
@@ -2231,8 +2233,11 @@ describe('TrainSolveScreen — progress, last move, grading state, engine failur
     });
     await waitFor(() => expect(screen.getByTestId('train-points-flash')).not.toBeNull());
     expect(screen.getByTestId('train-points-flash').textContent).toBe('+3');
-    // The pop carries the verdict bot's face.
-    expect(screen.getByTestId('train-points-flash-avatar')).not.toBeNull();
+    // The badge is the points alone (the verdict bot speaks in the bubble below).
+    expect(screen.queryByTestId('train-points-flash-avatar')).toBeNull();
+    // The points are still on the board: the score adds them up once the badge lands.
+    expect(screen.getByTestId('train-session-score').textContent).toBe('0 pts');
+    expect(playSound).not.toHaveBeenCalledWith('pot-gain');
     // The per-puzzle perfect score has its own clip. It must
     // NOT be 'game-win' — that is reserved for the green session verdict and
     // bot-game wins, and reusing it here made one puzzle sound like the whole
@@ -2386,21 +2391,30 @@ describe('TrainSolveScreen — progress, last move, grading state, engine failur
 
   // ─── Running session score on the progress bar ──────────
 
-  it('train-session-score is absent on the first puzzle of a fresh session before any solve', async () => {
+  it('train-session-score shows "0 pts" on the first puzzle of a fresh session, so the badge has a target', async () => {
     await renderScreen(makePuzzle(), makeSession({ solved_count: 0 }));
-    expect(screen.queryByTestId('train-session-score')).toBeNull();
+    expect(screen.getByTestId('train-session-score').textContent).toBe('0 pts');
   });
 
-  it('driving one puzzle to a correct-guess good-move verdict shows the accumulated score and a max of one times TRAIN_POINTS_PER_PUZZLE (3)', async () => {
+  it('driving one puzzle to a correct-guess good-move verdict lands its 3 points in the score with three coins', async () => {
+    const { playSound } = await import('@/lib/sounds');
+    vi.mocked(playSound).mockClear();
     await renderScreen(makePuzzle(), makeSession({ solved_count: 0 }));
+    // Only timeouts are faked, once the screen is up (see the re-check test above).
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     fireEvent.click(screen.getByTestId('btn-train-guess-critical'));
     await act(async () => {
       fireEvent.click(screen.getByTestId('drop-e2e4')); // exact match -> guess + good move
+      await vi.advanceTimersByTimeAsync(0);
     });
-    await waitFor(() => expect(screen.getByTestId('train-session-score')).not.toBeNull());
-    const text = screen.getByTestId('train-session-score').textContent ?? '';
-    expect(text).toContain('3'); // score: correct_guess (1) + good move (2) = 3 points
-    expect(text).toContain('3'); // max: 1 puzzle x TRAIN_POINTS_PER_PUZZLE (3) = 3
+    expect(screen.getByTestId('train-points-flash').textContent).toBe('+3');
+    expect(screen.getByTestId('train-session-score').textContent).toBe('0 pts');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TRAIN_POINTS_LAND_MS + 2 * COIN_INTERVAL_MS);
+    });
+    // score: correct_guess (1) + good move (2) = 3 points, no "/ max" any more.
+    expect(screen.getByTestId('train-session-score').textContent).toBe('3 pts');
+    expect(vi.mocked(playSound).mock.calls.filter(([event]) => event === 'pot-gain')).toHaveLength(3);
   });
 
   it('train-progress, train-progress-bar and train-session-score share one compact row', async () => {

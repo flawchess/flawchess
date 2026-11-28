@@ -21,12 +21,15 @@ in `YYYY-MM-DD` (Europe/Zurich).
 - Analysis: the move info strip under the move list shows a blunder's tactic instead of squeezing it in after the Facepalm score, which used to cut the tactic off. A blunder without a tactic now shows its Facepalm score, ordinary "??" blunders included, and tapping its "??" / "???" badge opens the same Facepalm explanation as in the move list.
 - Analysis: on a gem or great move the move info strip says how rare it is at the current ELO ("Gem, rarely found at 1614 ELO", "Great move, often missed at 1614 ELO"), and tapping its badge opens the gem or great-move explanation with the Maia probability. The gem explanation now says players "rarely find" it instead of "almost never", and great moves say players "often miss" them.
 - Train: each training mode now has one card with its Start button, a one-sentence description that is always visible, and its settings behind a Settings toggle (they used to be split between the streak card and separate settings rows). On desktop the mode cards sit on the left, the session streak above the training schedule on the right.
+- Personalized puzzles: the points badge over the board now flies into the session score, as in Blunder Check. The verdict sound plays first while the badge sits on the board, then one coin drops per point as it lands. The score reads "x pts" (it used to read "x / y pts") and shows from the first puzzle on. The badge no longer carries the avatar, and a 0-point puzzle shows a gray "+0".
+- Personalized puzzles: the move's "+1" for an inaccuracy in the avatar's verdict is yellow, the same yellow as a partial score on the board. On phones, the points in the one-line verdict take the board badge's colors too (orange 1, yellow 2, green 3, gray 0).
 
 ### Fixed
 
 - Analysis: the move quality badge in the move info strip sat a couple of pixels too low next to the move.
 - Analysis on mobile: a blunder, gem or great-move tooltip opened from the move list now closes when you scroll the move list, instead of sliding up over the chessboard.
 - Train: on some screen sizes (short landscape screens), the selected move chip on the left was cut off at its left edge.
+- Blunder Check: a false alarm and a better move that earned nothing showed a green "+0" that flew into the score; they now show the gray "+0".
 
 ## [v2.32] Foldable & Tablet Layouts — 2026-11-26
 

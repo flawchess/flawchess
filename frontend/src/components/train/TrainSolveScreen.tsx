@@ -30,7 +30,7 @@
  * is requested before the solve POST resolves.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactElement } from 'react';
 import { Chess, type Move } from 'chess.js';
 import { Loader2 } from 'lucide-react';
@@ -109,7 +109,6 @@ import type {
 import { cn } from '@/lib/utils';
 import { personaForId } from '@/lib/personas/personaRegistry';
 import type { Persona } from '@/lib/personas/personaRegistry';
-import { placeholderAvatarFor, resolveAvatarSrc } from '@/lib/personas/personaAvatars';
 import { useTrainSettings } from '@/hooks/useTrainSettings';
 import { SettingsSheetButton } from '@/components/settings/SettingsSheetButton';
 import { useTrainOnboarding } from '@/hooks/useTrainOnboarding';
@@ -136,6 +135,8 @@ import type {
 } from '@/lib/trainArrows';
 import type { PvLine } from '@/hooks/uciParser';
 import { scorePuzzle, TRAIN_POINTS_PER_PUZZLE } from '@/lib/trainScore';
+import { TrainPointsFlash, TrainSessionScore } from '@/components/train/TrainPointsFlash';
+import type { TrainPointsFlashState } from '@/components/train/TrainPointsFlash';
 import type { TrainMoveTier } from '@/lib/trainScore';
 import { buildPhoneGradePayload, instantServerTier } from '@/lib/trainPhoneGrade';
 import { shouldRecheck } from '@/lib/trainRecheck';
@@ -149,12 +150,6 @@ import {
   TRAIN_SIDE_ROW_GAP_CLASS,
 } from '@/lib/trainSideLayout';
 import {
-  SEV_INACCURACY,
-  SEV_MISTAKE,
-  ZONE_DANGER,
-  ZONE_SUCCESS,
-  TRAIN_POINTS_FG_ON_DARK,
-  TRAIN_POINTS_FG_ON_LIGHT,
   STOCKFISH_ACCENT,
   TOUR_SPOTLIGHT_CLASS,
 } from '@/lib/theme';
@@ -230,22 +225,6 @@ const TRAIN_BOARD_BOTTOM_GUTTER_PX = 40;
  * copy is split into short steps that each fit above the fold at 375x667 (see
  * `STEPPER_COPY_MAX_CHARS` in trainBotCopy.ts for the calibrated budget).
  */
-
-/**
- * Pill background+foreground for the
- * "Points: +N" reveal flash — dark green for a perfect 3, yellow for 2
- * (an inaccuracy still earned the guess point plus one move point), orange
- * for 1, red for 0. Yellow needs its own near-black foreground
- * (`TRAIN_POINTS_FG_ON_LIGHT`) — `SEV_INACCURACY` is a light amber that
- * near-white text cannot clear — while the three dark tiers share
- * `TRAIN_POINTS_FG_ON_DARK`.
- */
-const TRAIN_POINTS_FLASH_COLORS: Record<number, { bg: string; fg: string }> = {
-  0: { bg: ZONE_DANGER, fg: TRAIN_POINTS_FG_ON_DARK },
-  1: { bg: SEV_MISTAKE, fg: TRAIN_POINTS_FG_ON_DARK },
-  2: { bg: SEV_INACCURACY, fg: TRAIN_POINTS_FG_ON_LIGHT },
-  3: { bg: ZONE_SUCCESS, fg: TRAIN_POINTS_FG_ON_DARK },
-};
 
 /**
  * The horizontal space the eval-bar column plus
@@ -406,31 +385,6 @@ function guessButtons(onGuess: (guess: Guess) => void): ReactElement {
         {GUESS_LABELS.several}
       </Button>
     </div>
-  );
-}
-
-/** The verdict bot's face inside the points pop over the board. 40px. */
-const POINTS_FLASH_AVATAR_CLASS = 'size-10';
-
-function PointsFlashAvatar({ persona }: { persona: Persona }): ReactElement {
-  const avatar = placeholderAvatarFor(persona);
-  const avatarSrc = resolveAvatarSrc(persona);
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        'flex shrink-0 items-center justify-center overflow-hidden rounded-full text-xl',
-        POINTS_FLASH_AVATAR_CLASS,
-      )}
-      style={{ backgroundColor: avatar.tint }}
-      data-testid="train-points-flash-avatar"
-    >
-      {avatarSrc !== undefined ? (
-        <img src={avatarSrc} alt="" className="h-full w-full object-cover" />
-      ) : (
-        avatar.emoji
-      )}
-    </span>
   );
 }
 
@@ -725,12 +679,12 @@ export function TrainSolveScreen({
   // known lines. It also caps the live secondary arrows drawn under the line
   // pointer on a stepped known line.
   const { sfArrows } = useEngineDisplaySettings();
-  // The points earned by a LIVE solve, shown as a short
-  // "Points: +N" pop animation over the board as the reveal opens. Set by the
-  // result-sound effect below (so it can never fire for a restored reveal),
-  // cleared on puzzle transition. The element's CSS animation ends at
-  // opacity 0 with fill-mode forwards, so no unmount timer is needed.
-  const [pointsFlash, setPointsFlash] = useState<number | null>(null);
+  // The points earned by a LIVE solve: the "+N" badge over the board that flies into the
+  // session score (TrainPointsFlash). Set by the result-sound effect below (so it can never
+  // fire for a restored reveal), cleared on puzzle transition. The badge's CSS animation
+  // ends at opacity 0 with fill-mode forwards, so no unmount timer is needed.
+  const [pointsFlash, setPointsFlash] = useState<TrainPointsFlashState | null>(null);
+  const pointsFlashIdRef = useRef(0);
   // Board orientation. Defaults to the solver's own
   // color (a black-to-move puzzle starts flipped, as it always has) and is
   // toggled by the desktop controls row's flip button. Reset on every puzzle
@@ -1577,14 +1531,17 @@ export function TrainSolveScreen({
   // mounted may sound.
   const liveSolveResponse = trainSession.lastSolveResponse;
   const soundedSolveRef = useRef<SolveResponse | null>(liveSolveResponse);
-  useEffect(() => {
+  // A layout effect: the session score already counts the points in the render that brings
+  // the response, and the flash must hold them back (TrainSessionScore) before that paints.
+  useLayoutEffect(() => {
     if (liveSolveResponse === null || soundedSolveRef.current === liveSolveResponse) return;
     soundedSolveRef.current = liveSolveResponse;
     const points = scorePuzzle(liveSolveResponse.correct_guess, liveSolveResponse.move_quality);
     playSound(
       points === TRAIN_POINTS_PER_PUZZLE ? 'score-full' : points > 0 ? 'score-partial' : 'game-loss',
     );
-    setPointsFlash(points);
+    pointsFlashIdRef.current += 1;
+    setPointsFlash({ points, id: pointsFlashIdRef.current });
   }, [liveSolveResponse]);
 
   // As the reveal opens (the solve POST has actually succeeded), the
@@ -1600,14 +1557,6 @@ export function TrainSolveScreen({
   const handleNext = onNext ?? trainSession.advance;
 
 
-  // The badge's color pair for the current pointsFlash tier,
-  // falling back to the 0-point entry (never an unreadable bg/fg pair) when
-  // pointsFlash holds a value outside the known 0-3 range. The `!` is safe:
-  // key 0 is always present in TRAIN_POINTS_FLASH_COLORS by construction.
-  const pointsFlashColors =
-    pointsFlash !== null
-      ? (TRAIN_POINTS_FLASH_COLORS[pointsFlash] ?? TRAIN_POINTS_FLASH_COLORS[0]!)
-      : undefined;
 
   // A chip tap. The tree jumps the board to the puzzle position
   // with that chip's arrow lit (unless the board is already on its line); the
@@ -1842,7 +1791,7 @@ export function TrainSolveScreen({
         </>
       );
 
-  // One compact row — "n of m", the bar, "x / y pts".
+  // One compact row — "n of m", the bar, "x pts".
   // On phones (below `sm`) the mobile header is suppressed during play,
   // so the row spans only the board and the settings cogwheel takes the
   // corner above the eval-bar slot (same `w-5` + `gap-2` geometry as the
@@ -1861,14 +1810,12 @@ export function TrainSolveScreen({
             style={{ width: `${progressFraction * 100}%` }}
           />
         </div>
-        {/* The running session score, right end of the progress
-            row — only once at least one puzzle has actually been scored, so
-            the first puzzle of a fresh session never shows "0 / 0 pts". */}
-        {trainSession.sessionSolvedCount > 0 && (
-          <p className="shrink-0 text-sm font-semibold" data-testid="train-session-score">
-            {trainSession.sessionScore} / {trainSession.sessionSolvedCount * TRAIN_POINTS_PER_PUZZLE} pts
-          </p>
-        )}
+        {/* The running session score, right end of the progress row. Always shown (from
+            "0 pts"): the points badge flies into it. */}
+        <TrainSessionScore
+          score={trainSession.sessionScore}
+          landing={pointsFlash !== null && pointsFlash.points > 0 ? pointsFlash : null}
+        />
       </div>
         {/* The h-8 tap target overhangs the 20px slot on all sides (-my-1.5
             keeps the row at its text height, so the board is not pushed down). */}
@@ -2015,23 +1962,10 @@ export function TrainSolveScreen({
             id="chessboard"
           />
           {tourOverlay}
-          {/* Short "Points: +N" pop over the board as the
-              reveal opens. Centering lives in the keyframes' translate(-50%,-50%)
-              (NOT Tailwind translate utilities — the animation would overwrite
-              them mid-flight); the animation ends at opacity 0 and holds there
-              (fill-mode forwards), so the element lingers invisibly (and
-              pointer-events-none) until the next puzzle clears the state. */}
+          {/* The "+N" badge over the board as the reveal opens: it holds while the verdict
+              sound plays, then flies into the session score (TrainPointsFlash). */}
           {pointsFlash !== null && (
-            <div
-              className="animate-train-points-pop pointer-events-none absolute left-1/2 top-1/2 z-10 flex select-none items-center gap-3 whitespace-nowrap rounded-full py-1.5 pl-1.5 pr-6 text-2xl font-bold shadow-lg"
-              style={{ backgroundColor: pointsFlashColors?.bg, color: pointsFlashColors?.fg }}
-              data-testid="train-points-flash"
-            >
-              {/* The pop carries the verdict bot's face — the same bot that
-                  speaks the verdict bubble below. */}
-              {verdictBot !== null && <PointsFlashAvatar persona={verdictBot} />}
-              <span>+{pointsFlash}</span>
-            </div>
+            <TrainPointsFlash key={pointsFlash.id} points={pointsFlash.points} />
           )}
         </div>
         {/* The slot is ALWAYS present — that is

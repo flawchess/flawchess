@@ -13,6 +13,7 @@
 import { useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { trainPointsColors } from '@/components/train/TrainPointsFlash';
 import { TrainScoreChip } from '@/components/train/TrainVerdictDetails';
 import { trackFeature } from '@/lib/analytics';
 import type { PanelTarget } from '@/lib/analytics';
@@ -92,7 +93,13 @@ export function TrainVerdictStrip({
             avatar.emoji
           )}
         </span>
-        <TrainScoreChip points={points} testid="train-verdict-strip-points" />
+        {/* The board badge's colors (orange 1, yellow 2, green 3, gray 0), so the strip's
+            total reads the same as the "+N" that flew into the score. */}
+        <TrainScoreChip
+          points={points}
+          testid="train-verdict-strip-points"
+          override={trainPointsColors(points)}
+        />
         <span className="min-w-0 flex-1 truncate text-sm font-medium" data-testid="train-verdict-strip-line">
           {line}
         </span>

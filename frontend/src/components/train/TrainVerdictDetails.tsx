@@ -18,25 +18,55 @@ import { GameMoveLine, GameMoveLinePlaceholder, VerdictExtras } from '@/componen
 import type { GameBlunderPart, GameMoveHead } from '@/lib/gameBlunderSentence';
 import { returnPhrase } from '@/lib/trainBotCopy';
 import type { VerdictClauseParts, VerdictCopy } from '@/lib/trainBotCopy';
-import { TRAIN_VERDICT_CORRECT, TRAIN_VERDICT_INCORRECT } from '@/lib/theme';
+import {
+  SEV_INACCURACY,
+  TRAIN_POINTS_FG_ON_DARK,
+  TRAIN_POINTS_FG_ON_LIGHT,
+  TRAIN_VERDICT_CORRECT,
+  TRAIN_VERDICT_INCORRECT,
+} from '@/lib/theme';
+import { MOVE_TIER_POINTS } from '@/lib/trainScore';
 import type { SolveResponse } from '@/types/train';
 
 /**
  * The reveal's score chip. It always states what the line actually SCORED
  * (guess: 0 or 1; move: 0, 1 for an inaccuracy, or 2), so the reveal and the
- * "Points: +N" flash over the board add up to the same total. Green whenever
- * anything was earned, red at zero. Shared by the verdict clause's inline
- * guess/move pills, the same "+N" scoring language.
+ * "+N" badge over the board add up to the same total. Green when the full `max`
+ * was earned (or anything, without a `max`), yellow for a partial score (the move
+ * pill's +1 for an inaccuracy, the same yellow as the board badge's partial score,
+ * owner 2026-11-28), red at zero. Shared by the verdict clause's inline guess/move
+ * pills, the same "+N" scoring language.
  */
-export function TrainScoreChip({ points, testid }: { points: number; testid: string }): ReactElement {
+export function TrainScoreChip({
+  points,
+  testid,
+  max,
+  override,
+}: {
+  points: number;
+  testid: string;
+  /** The most this line can score; a score between 0 and it is partial. */
+  max?: number;
+  /**
+   * Colors that replace the tone's: the phone strip's puzzle total takes the board
+   * badge's (`trainPointsColors`).
+   */
+  override?: { bg: string; fg: string };
+}): ReactElement {
+  const partial = max !== undefined && points > 0 && points < max;
+  let colors = { backgroundColor: TRAIN_VERDICT_INCORRECT, color: TRAIN_POINTS_FG_ON_DARK };
+  if (override !== undefined) colors = { backgroundColor: override.bg, color: override.fg };
+  else if (partial) colors = { backgroundColor: SEV_INACCURACY, color: TRAIN_POINTS_FG_ON_LIGHT };
+  else if (points > 0) colors = { backgroundColor: TRAIN_VERDICT_CORRECT, color: TRAIN_POINTS_FG_ON_DARK };
   return (
     <span
       // rounded-full + slightly wider padding: the same pill shape as the
       // "Points: +N" flash over the board, so the two surfaces read as the
       // same scoring language.
-      className="shrink-0 rounded-full px-2 py-0.5 text-sm font-semibold text-white"
-      style={{ backgroundColor: points > 0 ? TRAIN_VERDICT_CORRECT : TRAIN_VERDICT_INCORRECT }}
+      className="shrink-0 rounded-full px-2 py-0.5 text-sm font-semibold"
+      style={colors}
       data-testid={testid}
+      data-score-tone={partial ? 'partial' : points > 0 ? 'earned' : 'missed'}
     >
       +{points}
     </span>
@@ -91,7 +121,7 @@ function VerdictParagraph({
       {opening.opener} <span data-testid="train-bot-fact">{clause.fact}</span> {clause.guessLabel}{' '}
       <TrainScoreChip points={clause.guessPoints} testid="train-bot-pill-guess" />
       {clause.joiner}
-      {clause.moveLabel} <TrainScoreChip points={clause.movePoints} testid="train-bot-pill-move" />.
+      {clause.moveLabel} <TrainScoreChip points={clause.movePoints} testid="train-bot-pill-move" max={MOVE_TIER_POINTS.good} />.
       {alsoFineSanList !== '' && (
         <>
           {' '}
