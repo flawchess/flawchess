@@ -88,17 +88,21 @@ flawchess.com {
         Cross-Origin-Opener-Policy "same-origin"
         Cross-Origin-Embedder-Policy "require-corp"
 
-        # Report-only CSP (D-07): reports violations to Sentry via both the
-        # legacy report-uri directive and the newer report-to/
-        # Reporting-Endpoints mechanism; enforces nothing. Directive-by-
-        # directive evidence is in 216-RESEARCH.md Pattern 3. Flip to an
-        # enforcing Content-Security-Policy header only after reviewing a
-        # few weeks of Sentry violation reports. Browsers post these reports
-        # straight to Sentry, so the SDK's filters don't apply: Google
-        # Translate noise (translate.google.com, fonts.gstatic.com,
-        # www.gstatic.com) is dropped by "Additional ignored sources" under
-        # Sentry Project Settings > Security Headers > CSP.
-        Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' https://analytics.flawchess.com 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://*.ingest.de.sentry.io https://analytics.flawchess.com https://fonts.googleapis.com blob:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; report-uri https://o4511084502450176.ingest.de.sentry.io/api/4511084868272208/security/?sentry_key=5ac850dda8e5ec8b838c6dfbf50fc89d; report-to csp-endpoint"
+        # Enforcing CSP. Shipped report-only on 2026-09-04 (D-07; directive-
+        # by-directive evidence in 216-RESEARCH.md Pattern 3) and flipped on
+        # 2026-11-28 after 12 weeks of prod reports in which every violation
+        # came from a browser extension or browser feature, none from our
+        # own code: moz-extension inline scripts, Yandex Browser images,
+        # data: fonts injected in Opera/Chrome, Google Translate assets.
+        # Violations still go to Sentry via both the legacy report-uri
+        # directive and report-to/Reporting-Endpoints, now as blocked rather
+        # than would-be-blocked. Browsers post these reports straight to
+        # Sentry, so the SDK's filters don't apply: Google Translate noise
+        # (translate.google.com, fonts.gstatic.com, www.gstatic.com) is
+        # dropped by "Additional ignored sources" under Sentry Project
+        # Settings > Security Headers > CSP. A new third-party origin (a CDN,
+        # an embed, avatar images) must be added here or it will be blocked.
+        Content-Security-Policy "default-src 'self'; script-src 'self' https://analytics.flawchess.com 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://*.ingest.de.sentry.io https://analytics.flawchess.com https://fonts.googleapis.com blob:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; report-uri https://o4511084502450176.ingest.de.sentry.io/api/4511084868272208/security/?sentry_key=5ac850dda8e5ec8b838c6dfbf50fc89d; report-to csp-endpoint"
         Reporting-Endpoints "csp-endpoint=\"https://o4511084502450176.ingest.de.sentry.io/api/4511084868272208/security/?sentry_key=5ac850dda8e5ec8b838c6dfbf50fc89d\""
     }
 

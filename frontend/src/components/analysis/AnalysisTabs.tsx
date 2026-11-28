@@ -1,5 +1,5 @@
 import type { Dispatch, ReactElement, ReactNode, SetStateAction } from 'react';
-import { ArrowLeftRight, ChartNoAxesColumn, ChessKnight, ChevronDown, ClipboardPaste, Copy, Cpu, User } from 'lucide-react';
+import { ArrowLeftRight, ChartNoAxesColumn, ChessKnight, ChevronDown, ClipboardPaste, Copy, Cpu, Link, Share2, User } from 'lucide-react';
 import { toast } from 'sonner';
 import { Card, CardHeader, CardBody } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -501,10 +501,13 @@ export type MoveListHeaderContentProps = {
   fen: string;
   /** Builds the PGN of the whole move tree. A callback, so the text is only built on click. */
   getPgn: () => string;
+  /** Builds the relative /analysis URL of the shown position (built on click). */
+  getShareUrl: () => string;
 };
 
-async function copyToClipboard(text: string, label: 'FEN' | 'PGN', target: 'fen-copy' | 'pgn-copy'): Promise<void> {
-  trackFeature('board-tool', { target });
+type CopyLabel = 'FEN' | 'PGN' | 'Link';
+
+async function writeClipboard(text: string, label: CopyLabel): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
     toast.success(`${label} copied`);
@@ -515,12 +518,49 @@ async function copyToClipboard(text: string, label: 'FEN' | 'PGN', target: 'fen-
   }
 }
 
+async function copyToClipboard(text: string, label: 'FEN' | 'PGN', target: 'fen-copy' | 'pgn-copy'): Promise<void> {
+  trackFeature('board-tool', { target });
+  await writeClipboard(text, label);
+}
+
 /**
- * The PGN/FEN items (import, copy PGN, copy FEN), shared by `PgnFenMenu` (desktop/mid
+ * Touch devices with the Web Share API get the OS share sheet; everything else
+ * (desktop, including desktop browsers that do ship navigator.share) copies the link.
+ */
+function prefersShareSheet(): boolean {
+  return (
+    typeof navigator.share === 'function' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches
+  );
+}
+
+async function shareLink(path: string, viaShareSheet: boolean): Promise<void> {
+  const url = new URL(path, window.location.origin).toString();
+  if (!viaShareSheet) {
+    trackFeature('board-tool', { target: 'link-copy' });
+    await writeClipboard(url, 'Link');
+    return;
+  }
+  trackFeature('board-tool', { target: 'link-share' });
+  try {
+    await navigator.share({ url });
+  } catch (err) {
+    // AbortError: the user dismissed the share sheet, nothing to do. Any other
+    // failure (e.g. NotAllowedError without transient activation) falls back to copying.
+    if (err instanceof DOMException && err.name === 'AbortError') return;
+    await writeClipboard(url, 'Link');
+  }
+}
+
+/**
+ * The PGN/FEN items (import, copy PGN, copy FEN, share/copy link), shared by `PgnFenMenu` (desktop/mid
  * move-list header) and the phone footer's `AnalysisMoreMenu`. Available in every
  * layout, including ?game_id= game mode (the whole flow must work at 375px).
  */
-export function PgnFenMenuItems({ onOpenPasteModal, fen, getPgn }: MoveListHeaderContentProps): ReactElement {
+export function PgnFenMenuItems({ onOpenPasteModal, fen, getPgn, getShareUrl }: MoveListHeaderContentProps): ReactElement {
+  const viaShareSheet = prefersShareSheet();
+  const LinkIcon = viaShareSheet ? Share2 : Link;
   return (
     <>
       <DropdownMenuItem
@@ -546,6 +586,13 @@ export function PgnFenMenuItems({ onOpenPasteModal, fen, getPgn }: MoveListHeade
       >
         <Copy aria-hidden="true" />
         Copy FEN
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        data-testid="analysis-menu-share-link"
+        onSelect={() => void shareLink(getShareUrl(), viaShareSheet)}
+      >
+        <LinkIcon aria-hidden="true" />
+        {viaShareSheet ? 'Share link' : 'Copy link'}
       </DropdownMenuItem>
     </>
   );

@@ -13,11 +13,11 @@ losing the Hetzner account, and a compromised server deleting its own backups.
 | Where | Backblaze B2 (EU), buckets `flawchess-db-daily` and `flawchess-db-monthly` |
 | Retention | 14 daily backups; the first complete backup of each month is kept 12 months |
 | Data loss window | up to 24 hours (no WAL archiving) |
-| Recovery time | **not measured yet**; fill in from the first restore drill |
+| Recovery time | Drill 2026-11-28: **12 minutes** from download to a checked database (6 GB dump, 5 min download, 7 min restore) on the owner's PC with durability switched off. A real restore on the server was not timed; plan for about an hour, plus the time to get a server |
 | Encryption | `age`, to a public key. The private key is in 1Password only |
 | Tamper resistance | Object Lock (governance mode) on both buckets; the server's key cannot delete or bypass it |
 | Watched by | the morning health check (`bin/health_check.sh`, section "Offsite DB backup") |
-| Restore test | `bin/restore_drill.sh` on the owner's PC, monthly |
+| Restore test | `bin/restore_drill.sh` on the owner's PC, monthly by a systemd user timer (needs one 1Password approval) |
 
 One backup is one folder named by its UTC start time:
 
@@ -203,6 +203,16 @@ drill even if the script says PASS.
 The script records the drill in `~/.local/state/flawchess/last-restore-drill`; the morning health check
 warns when that is older than 35 days.
 
+**Monthly timer.** `bin/restore_drill.sh install` sets up a systemd user timer that makes the drill due at
+19:00 Zurich on the 1st (or at the next boot after that). 1Password asks for approval each time it hands
+out the key to a background job, so the drill cannot run unattended. It waits until the screen is
+unlocked (up to three days), shows a desktop notification and the 1Password prompt, and runs by itself
+once the prompt is approved. An unanswered prompt is repeated 15 minutes later, three times in all. The
+phone gets one push with the result, PASS or FAIL with the step it stopped at; after a FAIL, run the
+drill by hand. The lock-screen check is for Cinnamon; on another desktop the prompt comes at once.
+Inspect with `systemctl --user list-timers flawchess-restore-drill.timer` and
+`journalctl --user -u flawchess-restore-drill`.
+
 ## Re-running a missed backup
 
 A deploy or reboot during the dump makes that night's run fail (the health check shows a WARN and the
@@ -283,5 +293,6 @@ around them (new server, stopping the app) have not been rehearsed.
 
 ## Costs
 
-About 26 backups of roughly 10 GB each, around 260 GB, at $6.95 per TB a month: under $2 a month. A monthly
+About 26 backups of roughly 6 GB each (first run 2026-11-28), around 160 GB, at $6.95 per TB a month: a
+little over $1 a month. A monthly
 drill download is inside B2's free egress allowance (three times the stored amount).

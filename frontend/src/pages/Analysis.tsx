@@ -69,7 +69,7 @@ import { useUserProfile } from '@/hooks/useUserProfile';
 import { useGameOverlay } from '@/hooks/useGameOverlay';
 import { useLiveMoveFlaw } from '@/hooks/useLiveMoveFlaw';
 import { useTacticLines, useLibraryGame } from '@/hooks/useLibrary';
-import { buildGameAnalysisUrl } from '@/lib/analysisUrl';
+import { buildGameAnalysisUrl, buildPositionShareUrl } from '@/lib/analysisUrl';
 import type { PasteParseResult, PastedGameHeaders } from '@/lib/pastedGame';
 import { buildAnalysisPgn, gamePgnHeaders } from '@/lib/pgn';
 import { takePastedGameHandoff } from '@/lib/pastedGameHandoff';
@@ -2210,8 +2210,25 @@ export default function Analysis() {
     const gameHeaders = isGameMode && gameData != null ? gamePgnHeaders(gameData) : null;
     return buildAnalysisPgn({ nodes, mainLine, rootFen, headers: pastedHeaders?.headers ?? gameHeaders });
   };
+  // Share/Copy link: the shown position, built on click. Only an exact main-line node
+  // links by ply; the root and sidelines fall back to a ?fen= snapshot (see
+  // buildPositionShareUrl).
+  const getShareUrl = (): string => {
+    const mainLineIdx = currentNodeId !== null && isOnMainLine(currentNodeId) ? mainLine.indexOf(currentNodeId) : -1;
+    return buildPositionShareUrl({
+      gameId: isGameMode ? gameId : null,
+      mainLinePly: mainLineIdx >= 0 ? mainLineIdx : null,
+      fen: position,
+      orientation: boardFlipped ? 'black' : 'white',
+    });
+  };
   const moveListHeaderContent = (
-    <MoveListHeaderContent onOpenPasteModal={() => setPasteModalOpen(true)} fen={position} getPgn={getPgn} />
+    <MoveListHeaderContent
+      onOpenPasteModal={() => setPasteModalOpen(true)}
+      fen={position}
+      getPgn={getPgn}
+      getShareUrl={getShareUrl}
+    />
   );
   // Mobile: icon-only menu under the SF eval bar instead of the move-list header.
   const phoneMoreMenu = (
@@ -2220,6 +2237,7 @@ export default function Analysis() {
       onOpenPasteModal={() => setPasteModalOpen(true)}
       fen={position}
       getPgn={getPgn}
+      getShareUrl={getShareUrl}
     />
   );
   // The phone frame's board-controls footer (hasPhoneFooter): in flow at the end of the
@@ -2767,6 +2785,7 @@ export default function Analysis() {
               onOpenPasteModal={() => setPasteModalOpen(true)}
               fen={position}
               getPgn={getPgn}
+              getShareUrl={getShareUrl}
               variationTreeProps={movesCardVariationTreeProps}
               footer={<ExplainBar placement="desktop" {...explainBarControls} moveInfo={moveInfo} />}
             />

@@ -7,6 +7,7 @@ import {
   buildAnalysisFenUrl,
   parseAnalysisFenParam,
   parseAnalysisOrientationParam,
+  buildPositionShareUrl,
 } from './analysisUrl';
 
 describe('buildTrainPuzzleAnalysisUrl', () => {
@@ -208,5 +209,35 @@ describe('parseAnalysisOrientationParam', () => {
     const url = buildAnalysisLineUrl(['e4', 'e5'], 'black');
     const orientationParam = new URLSearchParams(url.split('?')[1]).get('orientation');
     expect(parseAnalysisOrientationParam(orientationParam)).toBe('black');
+  });
+});
+
+describe('buildPositionShareUrl', () => {
+  const FEN = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';
+
+  it('links a game-mode main-line position by game_id and ply, without orientation', () => {
+    expect(buildPositionShareUrl({ gameId: 3257944, mainLinePly: 24, fen: FEN, orientation: 'black' })).toBe(
+      '/analysis?game_id=3257944&ply=24',
+    );
+  });
+
+  it('keeps ply 0 (the first move) as an explicit ply', () => {
+    expect(buildPositionShareUrl({ gameId: 7, mainLinePly: 0, fen: FEN, orientation: 'white' })).toBe(
+      '/analysis?game_id=7&ply=0',
+    );
+  });
+
+  it('falls back to a fen snapshot with orientation for a game-mode sideline or the start', () => {
+    const url = buildPositionShareUrl({ gameId: 7, mainLinePly: null, fen: FEN, orientation: 'black' });
+    const params = new URLSearchParams(url.split('?')[1]);
+    expect(params.get('game_id')).toBeNull();
+    expect(parseAnalysisFenParam(params.get('fen'))).toBe(FEN);
+    expect(params.get('orientation')).toBe('black');
+  });
+
+  it('uses a fen snapshot in free play', () => {
+    expect(buildPositionShareUrl({ gameId: null, mainLinePly: 3, fen: FEN, orientation: 'white' })).toBe(
+      buildAnalysisFenUrl(FEN, 'white'),
+    );
   });
 });
