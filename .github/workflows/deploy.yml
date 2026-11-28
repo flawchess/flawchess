@@ -100,8 +100,12 @@ jobs:
 
           FAIL=0
           for h in strict-transport-security x-content-type-options referrer-policy \
-                   permissions-policy content-security-policy-report-only; do
-            if echo "$RESPONSE_HEADERS" | grep -qi "$h"; then
+                   permissions-policy content-security-policy; do
+            # Anchored to "^name:" so the enforced CSP is not satisfied by a
+            # content-security-policy-report-only header. The CSP flipped from
+            # report-only to enforced on 2026-11-28 and this list was missed,
+            # failing that release's health check on a correct deploy.
+            if echo "$RESPONSE_HEADERS" | grep -qi "^$h:"; then
               echo "PASS: $h present"
             else
               echo "FAIL: $h missing"
