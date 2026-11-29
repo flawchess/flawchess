@@ -106,15 +106,6 @@ export function useIsTrainBandBar(): boolean {
   return isSideBand && !isTooShort;
 }
 
-/** True when the Train side column scrolls inside a frame as tall as the board column
- * (SIDE_SCROLL_FRAME_CLASS): on short screens, and in the landscape band where the solution uses
- * the bottom bar. Elsewhere the side column is in the page flow. */
-export function useIsTrainFramedSide(): boolean {
-  const isShortSide = useIsTrainShortSide();
-  const isBandBar = useIsTrainBandBar();
-  return isShortSide || isBandBar;
-}
-
 /** The bottom gutter of the Train drills' height fit (`useFitBoardToViewport`), given the
  * drill's own default. */
 export function useTrainBoardGutter(defaultPx: number): number {

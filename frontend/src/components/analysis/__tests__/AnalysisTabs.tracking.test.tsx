@@ -15,7 +15,21 @@ import { useState } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 import { TabsContent } from '@/components/ui/tabs';
-import { AnalysisTabs, MoveListHeaderContent } from '../AnalysisTabs';
+import { AnalysisTabs, PgnFenMenuItems, type PgnFenMenuItemsProps } from '../AnalysisTabs';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+
+/** The PGN/FEN items in a bare menu: in the app they sit in AnalysisMoreMenu, whose router
+ *  and settings dependencies these tracking tests don't need. */
+function PgnFenMenuHarness(props: PgnFenMenuItemsProps) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger data-testid="pgn-fen-harness-trigger">PGN/FEN</DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <PgnFenMenuItems {...props} />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 import { EloSelector } from '../EloSelector';
 import { TemperatureSelector, TEMPERATURE_DEFAULT, sliderPositionToTemperature } from '../TemperatureSelector';
 import { MAIA_ELO_LADDER } from '@/lib/maiaEncoding';
@@ -174,7 +188,7 @@ describe('AnalysisTabs two-column tab set (Phase 267)', () => {
   });
 });
 
-describe('MoveListHeaderContent PGN/FEN menu', () => {
+describe('PgnFenMenuItems', () => {
   const SHOWN_FEN = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2';
   const TREE_PGN = '[Result "*"]\n\n1. e4 e5 *\n';
   const SHARE_PATH = '/analysis?game_id=3257944&ply=24';
@@ -187,12 +201,12 @@ describe('MoveListHeaderContent PGN/FEN menu', () => {
 
   /** Radix DropdownMenu opens on pointerdown or Enter, never on a bare click. */
   function openMenu(): void {
-    fireEvent.keyDown(screen.getByTestId('analysis-btn-paste'), { key: 'Enter' });
+    fireEvent.keyDown(screen.getByTestId('pgn-fen-harness-trigger'), { key: 'Enter' });
   }
 
   it('opening the menu alone sends nothing and does not open the paste modal', () => {
     const onOpenPasteModal = vi.fn();
-    render(<MoveListHeaderContent onOpenPasteModal={onOpenPasteModal} fen={SHOWN_FEN} getPgn={getPgn} getShareUrl={getShareUrl} />);
+    render(<PgnFenMenuHarness onOpenPasteModal={onOpenPasteModal} fen={SHOWN_FEN} getPgn={getPgn} getShareUrl={getShareUrl} />);
     openMenu();
     expect(screen.getByTestId('analysis-menu-import')).toBeTruthy();
     expect(onOpenPasteModal).not.toHaveBeenCalled();
@@ -202,7 +216,7 @@ describe('MoveListHeaderContent PGN/FEN menu', () => {
 
   it('Import opens the paste modal and sends one board-tool paste-open', () => {
     const onOpenPasteModal = vi.fn();
-    render(<MoveListHeaderContent onOpenPasteModal={onOpenPasteModal} fen={SHOWN_FEN} getPgn={getPgn} getShareUrl={getShareUrl} />);
+    render(<PgnFenMenuHarness onOpenPasteModal={onOpenPasteModal} fen={SHOWN_FEN} getPgn={getPgn} getShareUrl={getShareUrl} />);
     openMenu();
     fireEvent.click(screen.getByTestId('analysis-menu-import'));
     expect(onOpenPasteModal).toHaveBeenCalledTimes(1);
@@ -214,7 +228,7 @@ describe('MoveListHeaderContent PGN/FEN menu', () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     const onOpenPasteModal = vi.fn();
-    render(<MoveListHeaderContent onOpenPasteModal={onOpenPasteModal} fen={SHOWN_FEN} getPgn={getPgn} getShareUrl={getShareUrl} />);
+    render(<PgnFenMenuHarness onOpenPasteModal={onOpenPasteModal} fen={SHOWN_FEN} getPgn={getPgn} getShareUrl={getShareUrl} />);
     openMenu();
     await act(async () => {
       fireEvent.click(screen.getByTestId('analysis-menu-copy-fen'));
@@ -229,7 +243,7 @@ describe('MoveListHeaderContent PGN/FEN menu', () => {
   it('Copy PGN writes the built PGN and sends one board-tool pgn-copy', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-    render(<MoveListHeaderContent onOpenPasteModal={vi.fn()} fen={SHOWN_FEN} getPgn={getPgn} getShareUrl={getShareUrl} />);
+    render(<PgnFenMenuHarness onOpenPasteModal={vi.fn()} fen={SHOWN_FEN} getPgn={getPgn} getShareUrl={getShareUrl} />);
     openMenu();
     await act(async () => {
       fireEvent.click(screen.getByTestId('analysis-menu-copy-pgn'));
@@ -244,7 +258,7 @@ describe('MoveListHeaderContent PGN/FEN menu', () => {
   it('Copy FEN survives a rejected clipboard write', async () => {
     const writeText = vi.fn().mockRejectedValue(new Error('denied'));
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-    render(<MoveListHeaderContent onOpenPasteModal={vi.fn()} fen={SHOWN_FEN} getPgn={getPgn} getShareUrl={getShareUrl} />);
+    render(<PgnFenMenuHarness onOpenPasteModal={vi.fn()} fen={SHOWN_FEN} getPgn={getPgn} getShareUrl={getShareUrl} />);
     openMenu();
     await act(async () => {
       fireEvent.click(screen.getByTestId('analysis-menu-copy-fen'));
@@ -253,7 +267,7 @@ describe('MoveListHeaderContent PGN/FEN menu', () => {
   });
 });
 
-describe('MoveListHeaderContent share/copy link', () => {
+describe('PgnFenMenuItems share/copy link', () => {
   const SHARE_PATH = '/analysis?game_id=3257944&ply=24';
   const SHARE_URL = `${window.location.origin}${SHARE_PATH}`;
   const originalMatchMedia = window.matchMedia;
@@ -275,8 +289,8 @@ describe('MoveListHeaderContent share/copy link', () => {
   }
 
   function renderAndClick(): Promise<void> {
-    render(<MoveListHeaderContent onOpenPasteModal={vi.fn()} fen="fen" getPgn={() => 'pgn'} getShareUrl={() => SHARE_PATH} />);
-    fireEvent.keyDown(screen.getByTestId('analysis-btn-paste'), { key: 'Enter' });
+    render(<PgnFenMenuHarness onOpenPasteModal={vi.fn()} fen="fen" getPgn={() => 'pgn'} getShareUrl={() => SHARE_PATH} />);
+    fireEvent.keyDown(screen.getByTestId('pgn-fen-harness-trigger'), { key: 'Enter' });
     return act(async () => {
       fireEvent.click(screen.getByTestId('analysis-menu-share-link'));
     });

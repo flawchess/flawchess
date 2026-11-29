@@ -42,12 +42,12 @@ const onOpenPasteModal = vi.fn();
 let dispose: (() => void) | null = null;
 
 /** A real browser router: Leave reads the entry index the router keeps in history.state. */
-function renderMenu() {
+function renderMenu(trigger: 'labelled' | 'tile' = 'labelled') {
   const router = createBrowserRouter([
     {
       path: '/analysis',
       element: (
-        <AnalysisMoreMenu onFlip={onFlip} onOpenPasteModal={onOpenPasteModal} fen="fen" getPgn={() => 'pgn'} getShareUrl={() => '/analysis?game_id=1&ply=2'} />
+        <AnalysisMoreMenu trigger={trigger} onFlip={onFlip} onOpenPasteModal={onOpenPasteModal} fen="fen" getPgn={() => 'pgn'} getShareUrl={() => '/analysis?game_id=1&ply=2'} />
       ),
     },
     { path: '/library', element: <div data-testid="library-page" /> },
@@ -95,6 +95,19 @@ describe('AnalysisMoreMenu', () => {
     ]);
     expect(track).toHaveBeenCalledTimes(1);
     expect(track).toHaveBeenCalledWith('panel-open', { page: 'analysis', target: 'analysis-more' });
+  });
+
+  it('desktop tile trigger: no Settings or Feedback item (the header holds both)', () => {
+    renderMenu('tile');
+    openMenu();
+    expect(screen.getAllByRole('menuitem').map((item) => item.getAttribute('data-testid'))).toEqual([
+      'analysis-menu-leave',
+      'analysis-menu-import',
+      'analysis-menu-copy-pgn',
+      'analysis-menu-copy-fen',
+      'analysis-menu-share-link',
+      'analysis-menu-flip',
+    ]);
   });
 
   it('Flip flips once and keeps the board-tool flip event', () => {

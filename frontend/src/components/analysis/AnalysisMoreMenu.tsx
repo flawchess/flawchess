@@ -1,9 +1,16 @@
 import { useState } from 'react';
 import type { ReactElement } from 'react';
-import { ArrowLeft, EllipsisVertical, MessageSquare, Repeat2, Settings } from 'lucide-react';
+import { ArrowLeft, EllipsisVertical, MessageSquare, Settings } from 'lucide-react';
 import { useNavigate } from 'react-router';
-import { PgnFenMenuItems, type MoveListHeaderContentProps } from '@/components/analysis/AnalysisTabs';
-import { LABELLED_BUTTON_CLASS } from '@/components/board/BoardControls';
+import { PgnFenMenuItems, type PgnFenMenuItemsProps } from '@/components/analysis/AnalysisTabs';
+import {
+  BOARD_CONTROL_ICONS,
+  LABELLED_BUTTON_CLASS,
+  TILE_BUTTON_CLASS,
+  TILE_BUTTON_VARIANT,
+  TILE_ICON_CLASS,
+  TILE_ICON_STROKE,
+} from '@/components/board/BoardControls';
 import { FeedbackModal } from '@/components/feedback/FeedbackModal';
 import { SettingsSheet } from '@/components/settings/SettingsSheetButton';
 import { Button } from '@/components/ui/button';
@@ -32,18 +39,28 @@ function hasInAppHistory(): boolean {
   return typeof state.idx === 'number' && state.idx > 0;
 }
 
-export type AnalysisMoreMenuProps = MoveListHeaderContentProps & {
+export type AnalysisMoreMenuProps = PgnFenMenuItemsProps & {
   onFlip: () => void;
+  /**
+   * Trigger shape. 'labelled' (default): the phone/tablet footer's icon-over-label column.
+   * 'tile': an icon-only tile matching the desktop controls bar (`size="tile"`), where the
+   * menu stands in for the flip button and the move-list header's old PGN/FEN dropdown.
+   */
+  trigger?: 'labelled' | 'tile';
 };
 
 /**
- * The last column of the phone footer on /analysis. It stands in for the page header
- * (exit, settings, feedback), which phones drop to give the tab panel its height, and also
- * holds the PGN/FEN tools and board flip. Feedback is here because the page hides the bottom
+ * The last column of the board controls on /analysis, in every layout. On the phone footer it
+ * stands in for the page header (exit, settings, feedback), which phones drop to give the tab
+ * panel its height. From lg (the 'tile' trigger) the header is back, so Settings and Feedback
+ * drop out (the header holds both); Leave stays. It also holds the PGN/FEN tools and
+ * board flip. Feedback is here because the page hides the bottom
  * bar, so the More drawer's Feedback item is out of reach (Phase 267 UAT). Opens upward, so the last item is nearest the thumb;
  * Leave sits at the far end, behind a separator.
  */
-export function AnalysisMoreMenu({ onFlip, ...pgnFenProps }: AnalysisMoreMenuProps): ReactElement {
+const FlipIcon = BOARD_CONTROL_ICONS.flip;
+
+export function AnalysisMoreMenu({ onFlip, trigger = 'labelled', ...pgnFenProps }: AnalysisMoreMenuProps): ReactElement {
   const navigate = useNavigate();
   const [open, setOpen] = useTrackedOpen(() => trackFeature('panel-open', { target: 'analysis-more' }));
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -71,15 +88,27 @@ export function AnalysisMoreMenu({ onFlip, ...pgnFenProps }: AnalysisMoreMenuPro
     <>
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            className={cn(LABELLED_BUTTON_CLASS, 'hover:bg-accent')}
-            aria-label="More analysis options"
-            data-testid="analysis-btn-more"
-          >
-            <EllipsisVertical className="h-5 w-5" aria-hidden="true" />
-            <span className="text-sm">More</span>
-          </Button>
+          {trigger === 'tile' ? (
+            <Button
+              variant={TILE_BUTTON_VARIANT}
+              size="icon"
+              className={TILE_BUTTON_CLASS}
+              aria-label="More analysis options"
+              data-testid="analysis-btn-more"
+            >
+              <EllipsisVertical className={TILE_ICON_CLASS} strokeWidth={TILE_ICON_STROKE} aria-hidden="true" />
+            </Button>
+          ) : (
+            <Button
+              variant="ghost"
+              className={cn(LABELLED_BUTTON_CLASS, 'hover:bg-accent')}
+              aria-label="More analysis options"
+              data-testid="analysis-btn-more"
+            >
+              <EllipsisVertical className="h-5 w-5" aria-hidden="true" />
+              <span className="text-sm">More</span>
+            </Button>
+          )}
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="end" data-testid="analysis-more-menu">
           <DropdownMenuItem data-testid="analysis-menu-leave" onSelect={leave}>
@@ -88,22 +117,27 @@ export function AnalysisMoreMenu({ onFlip, ...pgnFenProps }: AnalysisMoreMenuPro
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <PgnFenMenuItems {...pgnFenProps} />
-          <DropdownMenuItem data-testid="analysis-menu-settings" onSelect={openSettings}>
-            <Settings aria-hidden="true" />
-            Settings
-          </DropdownMenuItem>
-          <DropdownMenuItem data-testid="analysis-menu-feedback" onSelect={openFeedback}>
-            <MessageSquare aria-hidden="true" />
-            Feedback
-          </DropdownMenuItem>
+          {/* Phones/tablets only: from lg the header holds Settings and Feedback. */}
+          {trigger === 'labelled' && (
+            <>
+              <DropdownMenuItem data-testid="analysis-menu-settings" onSelect={openSettings}>
+                <Settings aria-hidden="true" />
+                Settings
+              </DropdownMenuItem>
+              <DropdownMenuItem data-testid="analysis-menu-feedback" onSelect={openFeedback}>
+                <MessageSquare aria-hidden="true" />
+                Feedback
+              </DropdownMenuItem>
+            </>
+          )}
           <DropdownMenuItem data-testid="analysis-menu-flip" onSelect={flip}>
-            <Repeat2 aria-hidden="true" />
+            <FlipIcon aria-hidden="true" />
             Flip board
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <SettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} />
-      <FeedbackModal open={feedbackOpen} onOpenChange={setFeedbackOpen} />
+      {trigger === 'labelled' && <SettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} />}
+      {trigger === 'labelled' && <FeedbackModal open={feedbackOpen} onOpenChange={setFeedbackOpen} />}
     </>
   );
 }

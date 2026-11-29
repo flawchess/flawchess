@@ -1,15 +1,15 @@
 /**
  * TrainRevealActionBar — the action controls of the Train reveal. Rewind
- * (keeps sidelines), back and forward, then Analyze and Next. Flip is in the
- * desktop controls row only: on phones and tablets the board always faces the
- * user's side on a solution screen (Phase 249 UAT).
+ * (keeps sidelines), back and forward, then Analyze and Next. There is no flip:
+ * the board always faces the user's side on a solution screen (Phase 249 UAT; the
+ * desktop flip tile gave way to Analyze).
  *
  * Phones, foldables and tablets get one bar (`TrainRevealActionBar`) in the fixed
  * bottom bar (`MobileBottomBar` renders it from the published
  * `mobileBoardControls` payload). Desktop splits it across the sidebar:
- * `TrainRevealControlsRow` (the board controls with flip) between the line chips and the
- * move list, and `TrainRevealFooter` (Analyze left of Next, half the column
- * each) at the foot of the column.
+ * `TrainRevealControlsRow` (the board-control tiles plus an Analyze tile) between the line
+ * chips and the move list, and `TrainRevealFooter` (Next, the column's full width) at the
+ * foot of the column.
  *
  * Analyze is an internal router Link: its analytics event fires from the
  * click handler (`onAnalyzeClick`), never through `data-umami-event`, which
@@ -19,9 +19,13 @@
 import type { ReactElement } from 'react';
 import { Link } from 'react-router';
 import { ArrowRight, Search } from 'lucide-react';
-import { BoardControls, LABELLED_BUTTON_CLASS } from '@/components/board/BoardControls';
+import {
+  BoardControls,
+  LABELLED_BUTTON_CLASS,
+  TILE_BUTTON_CLASS,
+  TILE_BUTTON_VARIANT,
+} from '@/components/board/BoardControls';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { TOUR_SPOTLIGHT_CLASS } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
@@ -32,8 +36,6 @@ interface RevealControlsProps {
   canRewind: boolean;
   canGoBack: boolean;
   canGoForward: boolean;
-  /** Flips the board. Desktop controls row only: the button renders when this is supplied. */
-  onFlip?: () => void;
   className?: string;
 }
 
@@ -46,32 +48,25 @@ interface RevealNavProps extends RevealControlsProps {
   spotlightAnalyze?: boolean;
 }
 
-export interface TrainRevealActionBarProps extends Omit<RevealNavProps, 'onFlip'> {
+export interface TrainRevealActionBarProps extends RevealNavProps {
   onNext: () => void;
 }
 
-/** The framed container matches the `h-8` footer buttons; the controls fill its inner height. */
-const FRAMED_CONTAINER_CLASS = 'h-8 min-w-0 flex-1 px-1';
-/** Framed controls share the container's width, for a wide hit area. */
-const FRAMED_CONTROL_BUTTON_CLASS = 'h-full flex-1';
 
-type AnalyzeLinkProps = Pick<RevealNavProps, 'analyzeTo' | 'onAnalyzeClick' | 'spotlightAnalyze'> & {
-  className?: string;
-};
+type AnalyzeLinkProps = Pick<RevealNavProps, 'analyzeTo' | 'onAnalyzeClick' | 'spotlightAnalyze'>;
 
-/** The outline Analyze button (desktop footer). */
-function FramedAnalyze({
-  analyzeTo,
-  onAnalyzeClick,
-  spotlightAnalyze = false,
-  className,
-}: AnalyzeLinkProps): ReactElement | null {
+/** The Analyze tile's share of the row: wider than a control tile so its label fits beside
+ *  the icon (about 125px of the ~365px desktop column). */
+const ANALYZE_TILE_CLASS = 'flex-[1.6] gap-1.5 px-2';
+
+/** Desktop controls row: Analyze as one more tile, labelled, at the end of the bar. */
+function TileAnalyze({ analyzeTo, onAnalyzeClick, spotlightAnalyze = false }: AnalyzeLinkProps): ReactElement | null {
   if (analyzeTo === null) return null;
   return (
     <Button
       asChild
-      variant="brand-outline"
-      className={cn(className, spotlightAnalyze && TOUR_SPOTLIGHT_CLASS)}
+      variant={TILE_BUTTON_VARIANT}
+      className={cn(TILE_BUTTON_CLASS, ANALYZE_TILE_CLASS, spotlightAnalyze && TOUR_SPOTLIGHT_CLASS)}
     >
       <Link
         to={analyzeTo}
@@ -79,77 +74,54 @@ function FramedAnalyze({
         aria-label="Analyze this position"
         onClick={onAnalyzeClick}
       >
-        <Search className="mr-1 h-4 w-4" />
-        Analyze
+        <Search className="size-5" strokeWidth={2.5} aria-hidden="true" />
+        <span className="text-sm">Analyze</span>
       </Link>
     </Button>
   );
 }
 
-/** The three board controls in the charcoal frame. */
-function FramedControls({
+/** Desktop sidebar: the board-control tiles and the Analyze tile, between the line chips and
+ *  the move list they step. */
+export function TrainRevealControlsRow({
   onRewind,
   onBack,
   onForward,
   canRewind,
   canGoBack,
   canGoForward,
-  onFlip,
-}: RevealControlsProps): ReactElement {
+  className,
+  ...analyze
+}: RevealControlsProps & AnalyzeLinkProps): ReactElement {
   return (
-    <Card data-testid="train-reveal-controls-frame" className={FRAMED_CONTAINER_CLASS}>
+    <div data-testid="train-reveal-controls-row" className={cn('flex items-center', className)}>
       <BoardControls
-        flat
+        size="tile"
         onReset={onRewind}
         onBack={onBack}
         onForward={onForward}
         canReset={canRewind}
         canGoBack={canGoBack}
         canGoForward={canGoForward}
-        onFlip={onFlip}
-        buttonClassName={FRAMED_CONTROL_BUTTON_CLASS}
-        className="h-full w-full"
+        infoSlot={<TileAnalyze {...analyze} />}
+        className="min-w-0 flex-1"
       />
-    </Card>
-  );
-}
-
-/** Desktop sidebar: the board controls with flip, between the line chips and the move list they step. */
-export function TrainRevealControlsRow(props: RevealControlsProps): ReactElement {
-  return (
-    <div
-      data-testid="train-reveal-controls-row"
-      className={cn('flex items-center gap-2', props.className)}
-    >
-      <FramedControls {...props} />
     </div>
   );
 }
 
-/** One half of the desktop footer: `basis-0` keeps the two buttons equally wide. */
-const FOOTER_BUTTON_CLASS = 'h-8 min-w-0 flex-1 basis-0';
-
-/**
- * Desktop sidebar: Analyze left of Next at the foot of the column, half its
- * width each. Without an Analyze target Next takes the whole row.
- */
+/** Desktop sidebar: Next alone at the foot of the column, its full width (Analyze is a tile in
+ *  the controls row). */
 export function TrainRevealFooter({
   onNext,
   className,
-  ...analyze
-}: AnalyzeLinkProps & { onNext: () => void }): ReactElement {
+}: {
+  onNext: () => void;
+  className?: string;
+}): ReactElement {
   return (
-    <div
-      data-testid="train-reveal-actions-footer"
-      className={cn('flex w-full items-center gap-2', className)}
-    >
-      <FramedAnalyze {...analyze} className={FOOTER_BUTTON_CLASS} />
-      <Button
-        variant="default"
-        className={FOOTER_BUTTON_CLASS}
-        data-testid="btn-train-next"
-        onClick={onNext}
-      >
+    <div data-testid="train-reveal-actions-footer" className={cn('flex w-full items-center', className)}>
+      <Button variant="default" className="h-8 w-full" data-testid="btn-train-next" onClick={onNext}>
         Next
       </Button>
     </div>

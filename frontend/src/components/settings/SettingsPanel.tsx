@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from 'react';
-import { FastForward } from 'lucide-react';
+import { BOARD_CONTROL_ICONS } from '@/components/board/BoardControls';
 import { LeaderboardPrivacyCard } from '@/components/settings/LeaderboardPrivacyCard';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
@@ -164,6 +164,8 @@ function EngineSwitchRow({ engine, testId, ariaLabel, description }: EngineSwitc
 }
 
 /** The one settings panel, rendered by the desktop settings dialog and the mobile settings sheet. */
+const FastForwardIcon = BOARD_CONTROL_ICONS.fastForward;
+
 export function SettingsPanel() {
   const muted = useMuted();
   const { fcLines, fcArrows, sfLines, sfArrows } = useEngineDisplaySettings();
@@ -267,7 +269,7 @@ export function SettingsPanel() {
             onCheckedChange={handleJumpChange}
           />
           <p className="text-sm text-muted-foreground">
-            <FastForward className="inline size-4 align-text-bottom" aria-hidden="true" /> Fast forward on
+            <FastForwardIcon className="inline size-4 align-text-bottom" aria-hidden="true" /> Fast forward on
             the analysis board stops only at your own key moments, not your opponent's.
           </p>
         </CardBody>

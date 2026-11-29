@@ -118,7 +118,6 @@ import {
 import { takeoverBoardBlockMaxWidth } from '@/lib/analysisTakeoverBoard';
 import { BoardRow, DesktopBoardStage } from '@/components/analysis/AnalysisBoardStage';
 import { StockfishCard, PasteModalNode } from '@/components/analysis/AnalysisDesktopCards';
-import { Card } from '@/components/ui/card';
 import {
   forkPlyForOrientation,
   flawKey,
@@ -436,12 +435,12 @@ export default function Analysis() {
     goBack,
     goForward,
     goToNode,
+    goToRoot,
     loadMainLine,
     isOnMainLine,
     insertPvLine,
     playUciLine,
     deleteSubtree,
-    clearAllSidelines,
     isOnPvLine,
     containerRef,
   } = useAnalysisBoard(STARTING_FEN);
@@ -1770,36 +1769,11 @@ export default function Analysis() {
   // ── Handlers ──────────────────────────────────────────────────────────────────
 
   // Game mode Reset → clear every sideline, reset multi-line state, navigate to entry ply.
-  const handleReset = isGameMode
-    ? () => {
-        clearAllSidelines();
-        setOpenLines(new Map());
-        setPendingFlaw(null);
-        setLiveFlawByNode(new Map()); // drop persisted sideline glyphs on reset
-        setGemByNode(new Map()); // re-derives instantly from the FEN caches on revisit
-        // Bounds guard on initialPly — out-of-bounds is a no-op.
-        const nodeId = mainLine[initialPly ?? 0];
-        if (nodeId !== undefined) goToNode(nodeId);
-      }
-    : () => {
-        setLiveFlawByNode(new Map());
-        setGemByNode(new Map());
-        if (mainLine.length > 0) {
-          // Opening-line free play (?line=): keep the seeded opening as the main
-          // line, drop any exploration sidelines, and return to the end of the
-          // line (the entry point) — mirrors game mode's clear-and-return reset.
-          clearAllSidelines();
-          const endId = mainLine[mainLine.length - 1];
-          if (endId !== undefined) goToNode(endId);
-        } else {
-          // Bare free play (no line): wipe back to the empty start position.
-          // Also drops the ephemeral pasted headers, if any — this
-          // is the one Reset path that actually clears the loaded game (the
-          // mainLine.length > 0 branch above just returns to its end).
-          loadMainLine([], rootFen);
-          setPastedHeaders(null);
-        }
-      };
+  // Reset goes to the starting position (ply 0, currentNodeId null) in every mode and keeps the
+  // whole tree, sidelines included: a pure jump, like the |‹ button elsewhere. Bug fix: it used to
+  // land on the entry ply in game mode (mainLine[initialPly ?? 0], i.e. ply 1 when the URL had no
+  // ?ply=) and on the END of the line in opening-line/free play, clearing sidelines on the way.
+  const handleReset = goToRoot;
 
   const canReset = currentNodeId !== null;
 
@@ -2243,11 +2217,6 @@ export default function Analysis() {
     setTemperature,
   };
 
-  // Move-list header row content: the Moves tab's card header from lg (below lg the
-  // phone footer's More menu holds the same PGN/FEN items; the whole flow must work at
-  // 375px). Rendered
-  // unconditionally, including ?game_id= game mode. `<MoveListHeaderContent>`
-  // is extracted to src/components/analysis/AnalysisTabs.tsx.
   // Copy PGN: the whole move tree (sidelines as variations). Headers prefer the
   // pasted PGN (the more recently loaded source, same precedence as the player
   // bars), then the fetched game. Built lazily on click, never per render.
@@ -2267,17 +2236,12 @@ export default function Analysis() {
       orientation: boardFlipped ? 'black' : 'white',
     });
   };
-  const moveListHeaderContent = (
-    <MoveListHeaderContent
-      onOpenPasteModal={() => setPasteModalOpen(true)}
-      fen={position}
-      getPgn={getPgn}
-      getShareUrl={getShareUrl}
-    />
-  );
-  // Mobile: icon-only menu under the SF eval bar instead of the move-list header.
-  const phoneMoreMenu = (
+  // The board controls' More menu (leave, PGN/FEN tools, settings, feedback, flip), the last
+  // column of the bar in every layout: a labelled column in the phone footer, an icon tile on
+  // the desktop bar. It replaced the move-list header's PGN/FEN dropdown and the desktop flip button.
+  const moreMenu = (trigger: 'labelled' | 'tile') => (
     <AnalysisMoreMenu
+      trigger={trigger}
       onFlip={() => setBoardFlipped((f) => !f)}
       onOpenPasteModal={() => setPasteModalOpen(true)}
       fen={position}
@@ -2304,31 +2268,28 @@ export default function Analysis() {
         canFastForward={fastForward.canFastForward}
         flat
         labels
-        infoSlot={phoneMoreMenu}
+        infoSlot={moreMenu('labelled')}
       />
     </div>
   );
 
   // From lg: the board controls at the bottom of the right panel, under every tab (Phase 267
-  // UAT, like chess.com). Charcoal container (Card) to match the panel's cards. Below lg the
-  // phone footer above holds them.
+  // UAT, like chess.com). Separate tiles with large chevrons: the earlier ghost buttons in a
+  // charcoal card were small and easy to miss. Below lg the phone footer above holds them.
   const desktopBoardControls = (
-    <Card className="w-full px-1">
-      <BoardControls
-        onBack={goBack}
-        onForward={goForward}
-        onReset={handleReset}
-        onFlip={() => setBoardFlipped((f) => !f)}
-        canGoBack={currentNodeId !== null}
-        canReset={canReset}
-        canGoForward={canGoForward}
-        isGameMode={isGameMode}
-        onFastForwardStart={fastForward.start}
-        canFastForward={fastForward.canFastForward}
-        flat
-        size="wide"
-      />
-    </Card>
+    <BoardControls
+      onBack={goBack}
+      onForward={goForward}
+      onReset={handleReset}
+      canGoBack={currentNodeId !== null}
+      canReset={canReset}
+      canGoForward={canGoForward}
+      isGameMode={isGameMode}
+      onFastForwardStart={fastForward.start}
+      canFastForward={fastForward.canFastForward}
+      size="tile"
+      infoSlot={moreMenu('tile')}
+    />
   );
 
   // The "Moves" tab content's remount key — see MovesTab's own doc comment
@@ -2394,7 +2355,7 @@ export default function Analysis() {
       movesTab={
         <MovesTab
           moveListKey={moveListKey}
-          moveListHeaderContent={hasPhoneFooter ? null : moveListHeaderContent}
+          moveListHeaderContent={hasPhoneFooter ? null : <MoveListHeaderContent />}
           variationTree={
             <VariationTreePanel
               variant="vertical"

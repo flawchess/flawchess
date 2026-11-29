@@ -17,12 +17,10 @@ import { Card } from '@/components/ui/card';
 import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { FLAWCHESS_ENGINE_ACCENT, FLAW_FIXED_GLOW } from '@/lib/theme';
 
-/** Thumbnail size — small enough to sit beside the heading/subline without
- * pushing the reveal panel wider than the board column. Mobile gets a 50%
- * larger board: the reveal column is full-width there, so a 48px position
- * reads as an unidentifiable smudge on a phone. */
-const FLAW_FIXED_THUMB_SIZE = 48;
-const FLAW_FIXED_THUMB_SIZE_MOBILE = 72;
+/** Thumbnail size on phones and tablets: at 48px the position read as an unidentifiable smudge
+ * on a phone. Desktop shows no thumbnail: the board beside the reveal already shows the game,
+ * and the thumbnail made the banner tall enough to push Next below a short window. */
+const FLAW_FIXED_THUMB_SIZE = 72;
 
 export interface TrainFlawFixedBannerProps {
   fen: string;
@@ -42,9 +40,8 @@ function isRenderableFen(fen: string): boolean {
 }
 
 export function TrainFlawFixedBanner({ fen, flipped }: TrainFlawFixedBannerProps): ReactElement {
-  const showThumbnail = isRenderableFen(fen);
   const isDesktop = useIsDesktop();
-  const thumbSize = isDesktop ? FLAW_FIXED_THUMB_SIZE : FLAW_FIXED_THUMB_SIZE_MOBILE;
+  const showThumbnail = !isDesktop && isRenderableFen(fen);
 
   return (
     <Card
@@ -56,7 +53,7 @@ export function TrainFlawFixedBanner({ fen, flipped }: TrainFlawFixedBannerProps
     >
       {showThumbnail && (
         <div data-testid="train-flaw-fixed-thumb">
-          <MiniBoard fen={fen} size={thumbSize} flipped={flipped} />
+          <MiniBoard fen={fen} size={FLAW_FIXED_THUMB_SIZE} flipped={flipped} />
         </div>
       )}
       <div className="min-w-0">

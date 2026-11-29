@@ -84,8 +84,8 @@ describe('TrainRevealActionBar', () => {
     expect(props.onNext).toHaveBeenCalledTimes(1);
   });
 
-  // The desktop sidebar split (Phase 249 UAT): the controls in one row, Analyze and Next in the footer.
-  it('the desktop controls row holds only the framed controls: no Analyze or Next, flip on request', () => {
+  // The desktop sidebar split (Phase 249 UAT): the controls and the Analyze tile in one row, Next in the footer.
+  it('the desktop controls row holds the board controls and the Analyze tile, no flip and no Next', () => {
     const props = makeProps();
     render(
       <MemoryRouter>
@@ -95,58 +95,37 @@ describe('TrainRevealActionBar', () => {
       </MemoryRouter>,
     );
     const row = screen.getByTestId('train-reveal-controls-row');
-    const frame = screen.getByTestId('train-reveal-controls-frame');
-    expect(frame.contains(screen.getByTestId('board-btn-reset'))).toBe(true);
-    expect(frame.contains(screen.getByTestId('board-btn-forward'))).toBe(true);
-    expect(row.contains(frame)).toBe(true);
-    expect(screen.queryByTestId('btn-train-analyze')).toBeNull();
+    const analyze = screen.getByTestId('btn-train-analyze');
+    expect(row.contains(screen.getByTestId('board-btn-reset'))).toBe(true);
+    expect(row.contains(screen.getByTestId('board-btn-forward'))).toBe(true);
+    expect(row.contains(analyze)).toBe(true);
+    expect(analyze.textContent).toContain('Analyze');
+    expect(analyze.getAttribute('href')).toBe('/analysis/100?ply=19');
     expect(screen.queryByTestId('board-btn-flip')).toBeNull();
     expect(screen.queryByTestId('btn-train-next')).toBeNull();
+    fireEvent.click(analyze);
+    expect(props.onAnalyzeClick).toHaveBeenCalledTimes(1);
   });
 
-  it('the desktop controls row shows flip when given a handler', () => {
-    const onFlip = vi.fn();
+  it('the desktop controls row without an Analyze target has no Analyze tile', () => {
     render(
       <MemoryRouter>
         <TooltipProvider>
-          <TrainRevealControlsRow {...makeProps()} onFlip={onFlip} />
+          <TrainRevealControlsRow {...makeProps({ analyzeTo: null })} />
         </TooltipProvider>
       </MemoryRouter>,
     );
-    const flip = screen.getByTestId('board-btn-flip');
-    expect(screen.getByTestId('train-reveal-controls-frame').contains(flip)).toBe(true);
-    fireEvent.click(flip);
-    expect(onFlip).toHaveBeenCalledTimes(1);
-  });
-
-  it('the desktop footer puts Analyze left of Next, equally wide', () => {
-    const onNext = vi.fn();
-    const onAnalyzeClick = vi.fn();
-    render(
-      <MemoryRouter>
-        <TrainRevealFooter onNext={onNext} analyzeTo="/analysis" onAnalyzeClick={onAnalyzeClick} />
-      </MemoryRouter>,
-    );
-    const analyze = screen.getByTestId('btn-train-analyze');
-    const next = screen.getByTestId('btn-train-next');
-    expect(Array.from(screen.getByTestId('train-reveal-actions-footer').children)).toEqual([analyze, next]);
-    for (const button of [analyze, next]) {
-      expect(button.className).toContain('flex-1');
-      expect(button.className).toContain('basis-0');
-    }
-    fireEvent.click(analyze);
-    fireEvent.click(next);
-    expect(onAnalyzeClick).toHaveBeenCalledTimes(1);
-    expect(onNext).toHaveBeenCalledTimes(1);
-  });
-
-  it('the desktop footer without an Analyze target is Next alone', () => {
-    render(
-      <MemoryRouter>
-        <TrainRevealFooter onNext={vi.fn()} analyzeTo={null} onAnalyzeClick={vi.fn()} />
-      </MemoryRouter>,
-    );
     expect(screen.queryByTestId('btn-train-analyze')).toBeNull();
-    expect(screen.getByTestId('train-reveal-actions-footer').children).toHaveLength(1);
+    expect(screen.getByTestId('board-btn-forward')).toBeTruthy();
+  });
+
+  it('the desktop footer is Next alone, full width', () => {
+    const onNext = vi.fn();
+    render(<TrainRevealFooter onNext={onNext} />);
+    const next = screen.getByTestId('btn-train-next');
+    expect(Array.from(screen.getByTestId('train-reveal-actions-footer').children)).toEqual([next]);
+    expect(next.className).toContain('w-full');
+    fireEvent.click(next);
+    expect(onNext).toHaveBeenCalledTimes(1);
   });
 });

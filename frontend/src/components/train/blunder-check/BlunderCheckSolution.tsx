@@ -3,7 +3,7 @@
  *
  * Laid out like the personalized-puzzle reveal on phones and desktop (Phase 249 UAT): the
  * shared stage (progress row, board, eval bar), the reveal actions (rewind, back, forward,
- * Analyze, Next: split across the side column on desktop, with flip in its controls row; in the
+ * Analyze, Next: split across the side column on desktop, Analyze as a tile in its controls row; in the
  * fixed bottom bar on phones, foldables and tablets) and a panel with the host's verdict card,
  * the Your / Best / Game line chips (`TrainLineChips`), the one move list (`TrainMoveTreeList`)
  * and the game footer. The board follows the reveal move
@@ -36,6 +36,7 @@ import { TRAIN_MOVE_TREE_HEIGHT_CLASS, TrainMoveTreeList } from '@/components/tr
 import { TrainRevealControlsRow, TrainRevealFooter } from '@/components/train/TrainRevealActionBar';
 import { GameMoveLine, VerdictExtras } from '@/components/train/GameMoveLine';
 import { TrainScoreChip } from '@/components/train/TrainVerdictDetails';
+import { blunderCheckPointsColors } from '@/components/train/trainPointsColors';
 import { TrainVerdictCard, TrainVerdictStrip } from '@/components/train/TrainVerdictStrip';
 import { useBoardNavigationInput } from '@/hooks/useBoardNavigationInput';
 import { useIsTrainBandBar, useIsTrainShortSide, useIsTrainSideLayout } from '@/hooks/useIsDesktop';
@@ -288,9 +289,8 @@ function SolutionShell({
   footer,
   boardRef,
 }: SolutionShellProps): ReactElement {
-  // The board opens facing the user's side; the side-layout controls row can flip it.
-  const [flipped, setFlipped] = useState(orientation === 'black');
-  const handleFlip = useCallback(() => setFlipped((previous) => !previous), []);
+  // The solution screen always faces the user's side (no flip control).
+  const flipped = orientation === 'black';
   // Same gate as BlunderCheckStage: the stage renders `underBoard` (the game info) only in the
   // side layout and this panel drops the footer from the side column there, so a mismatch
   // shows the game info twice or never.
@@ -301,6 +301,7 @@ function SolutionShell({
   // column's controls row and footer (desktop, and phones held sideways).
   const actionsInSide = isSideLayout && !isBandBar;
   const { onRewind, onBack, onForward, canRewind, canGoBack, canGoForward } = nav;
+  const totalPoints = solutionCopyPoints(copy);
   const mobileControls = useMemo<Parameters<typeof usePublishMobileBoardControls>[0]>(
     () =>
       actionsInSide
@@ -340,7 +341,8 @@ function SolutionShell({
       canRewind={canRewind}
       canGoBack={canGoBack}
       canGoForward={canGoForward}
-      onFlip={handleFlip}
+      analyzeTo={analyzeTo}
+      onAnalyzeClick={onAnalyzeClick}
     />
   );
 
@@ -380,7 +382,8 @@ function SolutionShell({
           ) : (
             <TrainVerdictStrip
               persona={persona}
-              points={solutionCopyPoints(copy)}
+              points={totalPoints}
+              pointsColors={blunderCheckPointsColors(totalPoints)}
               line={copy.heading}
               panelTarget="blunder-check-verdict-strip"
             >
@@ -391,14 +394,9 @@ function SolutionShell({
           {/* The side layout shows the game info under the board instead (underBoard), except
               on a short screen and above the bottom bar, where the board gets the height. */}
           {(!isSideLayout || isShortSide || isBandBar) && footer}
-          {/* Analyze and Next are the side column's footer, on the board's bottom edge. */}
+          {/* Next is the side column's footer, on the board's bottom edge (Analyze is a tile in the controls row). */}
           {actionsInSide && (
-            <TrainRevealFooter
-              onNext={onNext}
-              analyzeTo={analyzeTo}
-              onAnalyzeClick={onAnalyzeClick}
-              className={BLUNDER_CHECK_SIDE_FOOTER_CLASS}
-            />
+            <TrainRevealFooter onNext={onNext} className={BLUNDER_CHECK_SIDE_FOOTER_CLASS} />
           )}
         </div>
       }

@@ -203,8 +203,18 @@ export function MoveExplorer({
                         These are the moves that occurred next in the position shown on the board, over all the games that match the current filter settings. Moves with fewer than {MIN_GAMES_FOR_RELIABLE_STATS} games are dimmed.
                       </p>
                       <p>
-                        On desktop, click a move to play it. On mobile, tap to highlight (shows the arrow on the board), then tap again to play.
+                        On desktop, click a move to play it. On mobile, tap to highlight (shows the arrow on the board), then tap again to play. You can also play moves on the board by clicking or tapping squares, or by dragging pieces.
                       </p>
+                      {/* Merged in from the chessboard info icon that sat beside the board
+                          controls (removed): the arrows show these same moves. */}
+                      <p>
+                        The arrows on the board show these moves. Bigger means more frequent. Color reflects the score, but only when there are enough games to trust it:
+                      </p>
+                      <ul className="list-disc pl-5 space-y-1">
+                        <li>Green: Score ≥ 55%</li>
+                        <li>Red: Score ≤ 45%</li>
+                        <li>Faint grey: Score between 45% and 55%, or too few games to call it</li>
+                      </ul>
                     </div>
                   </InfoPopover>
                 </span>

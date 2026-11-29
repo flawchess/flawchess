@@ -3,11 +3,9 @@ import { SlidersHorizontal, Bookmark, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
 import { RouteDot } from '@/components/feature-route/RouteDot';
-import { InfoPopover } from '@/components/ui/info-popover';
 import { ChessBoard, type BoardArrow } from '@/components/board/ChessBoard';
 import { MoveList } from '@/components/board/MoveList';
 import { BoardControls } from '@/components/board/BoardControls';
-import { ChessboardInfoCopy } from './ChessboardInfoCopy';
 import { useFitBoardToViewport } from '@/hooks/useFitBoardToViewport';
 import { useIsTrainSideBand } from '@/hooks/useIsDesktop';
 import { cn } from '@/lib/utils';
@@ -174,11 +172,11 @@ export function OpeningsMobileBoardPanel({
           onFlip={onFlip}
           canGoBack={canGoBack}
           canGoForward={canGoForward}
-          size="wide"
+          size="tile"
         />
       </div>
       {/* Settings column: stacked 44px buttons — filters, played-as, bookmarks,
-          analyze (Moves + Games subtabs), info */}
+          analyze (Moves + Games subtabs). Board-arrow help is in the Move column's info popover. */}
       <div className="flex flex-col gap-1 w-11" data-testid="openings-mobile-settings-column">
         <Tooltip content="Open filters" side="left">
           <Button
@@ -232,11 +230,6 @@ export function OpeningsMobileBoardPanel({
             </Button>
           </Tooltip>
         )}
-        <div className="flex h-11 w-11 items-center justify-center">
-          <InfoPopover ariaLabel="Chessboard info" testId="chessboard-info-mobile" side="left">
-            <ChessboardInfoCopy />
-          </InfoPopover>
-        </div>
       </div>
       {besideBoard && (
         <div className="flex min-w-45 flex-1 flex-col gap-1" data-testid="openings-mobile-beside-board">

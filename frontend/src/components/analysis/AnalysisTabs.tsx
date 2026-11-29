@@ -1,9 +1,8 @@
 import type { Dispatch, ReactElement, ReactNode, SetStateAction } from 'react';
-import { ArrowLeftRight, ChartNoAxesColumn, ChessKnight, ChevronDown, ClipboardPaste, Copy, Cpu, Link, Share2, User } from 'lucide-react';
+import { ArrowLeftRight, ChartNoAxesColumn, ChessKnight, ClipboardPaste, Copy, Cpu, Link, Share2, User } from 'lucide-react';
 import { toast } from 'sonner';
 import { Card, CardHeader, CardBody } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { InfoPopover } from '@/components/ui/info-popover';
 import { cn } from '@/lib/utils';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
@@ -115,13 +114,11 @@ export type BoardControlsProps = {
   flat?: boolean;
   /** Icon-over-label columns for the mobile footer. */
   labels?: boolean;
-  size?: 'sm' | 'wide' | 'md' | 'lg';
+  size?: 'sm' | 'wide' | 'md' | 'lg' | 'tile';
   onBack: () => void;
   onForward: () => void;
   onReset: () => void;
-  /** Omitted on phones: the footer's More menu (`infoSlot`) holds the flip there. */
-  onFlip?: () => void;
-  /** Extra column at the end of the bar (the phone footer's More menu). */
+  /** Extra column at the end of the bar: the More menu, which holds the flip in every layout. */
   infoSlot?: ReactNode;
   canGoBack: boolean;
   canReset: boolean;
@@ -136,7 +133,7 @@ export type BoardControlsProps = {
   canFastForward: boolean;
 };
 
-// Board controls — shared. From lg they are the right panel's pinned footer (flat, wide); the
+// Board controls — shared. From lg they are the right panel's pinned footer (tile); the
 // phone footer passes flat with no size so the buttons fill the width like the main nav.
 export function BoardControls({
   flat = false,
@@ -145,7 +142,6 @@ export function BoardControls({
   onBack,
   onForward,
   onReset,
-  onFlip,
   infoSlot,
   canGoBack,
   canReset,
@@ -159,7 +155,6 @@ export function BoardControls({
       onBack={onBack}
       onForward={onForward}
       onReset={onReset}
-      onFlip={onFlip}
       infoSlot={infoSlot}
       canGoBack={canGoBack}
       canReset={canReset}
@@ -482,9 +477,9 @@ export function FlawChessCard({
   );
 }
 
-// ─── MoveListHeaderContent ──────────────────────────────────────────────────────
+// ─── PGN/FEN menu items ─────────────────────────────────────────────────────────
 
-export type MoveListHeaderContentProps = {
+export type PgnFenMenuItemsProps = {
   onOpenPasteModal: () => void;
   /** Full FEN of the position shown on the board (side to move, castling, ep, counters). */
   fen: string;
@@ -543,11 +538,11 @@ async function shareLink(path: string, viaShareSheet: boolean): Promise<void> {
 }
 
 /**
- * The PGN/FEN items (import, copy PGN, copy FEN, share/copy link), shared by `PgnFenMenu` (the
- * move-list header) and the phone footer's `AnalysisMoreMenu`. Available in every
- * layout, including ?game_id= game mode (the whole flow must work at 375px).
+ * The PGN/FEN items (import, copy PGN, copy FEN, share/copy link) of the board controls'
+ * `AnalysisMoreMenu`. Available in every layout, including ?game_id= game mode (the whole
+ * flow must work at 375px).
  */
-export function PgnFenMenuItems({ onOpenPasteModal, fen, getPgn, getShareUrl }: MoveListHeaderContentProps): ReactElement {
+export function PgnFenMenuItems({ onOpenPasteModal, fen, getPgn, getShareUrl }: PgnFenMenuItemsProps): ReactElement {
   const viaShareSheet = prefersShareSheet();
   const LinkIcon = viaShareSheet ? Share2 : Link;
   return (
@@ -587,34 +582,13 @@ export function PgnFenMenuItems({ onOpenPasteModal, fen, getPgn, getShareUrl }: 
   );
 }
 
-// The labelled PGN/FEN menu in the move-list header from lg. The phone frame has no
-// move-list header: its footer's More menu holds the same items.
-function PgnFenMenu(props: MoveListHeaderContentProps): ReactElement {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        {/* -my-1.5: the h-8 button keeps its tap target but no longer sets the header
-            row height, so the Moves header matches the Stockfish/FlawChess/Maia headers
-            (whose tallest content is a 20px text line). */}
-        <Button variant="ghost" size="default" className="-my-1.5 ml-auto gap-1" data-testid="analysis-btn-paste">
-          PGN/FEN
-          <ChevronDown className="h-4 w-4" aria-hidden="true" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" data-testid="analysis-pgn-fen-menu">
-        <PgnFenMenuItems {...props} />
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-// Move-list header row content: the MovesTab card header from lg.
-export function MoveListHeaderContent(props: MoveListHeaderContentProps): ReactElement {
+// Move-list header row content: the MovesTab card header from lg. Title only: the PGN/FEN
+// items live in the board controls' More menu (AnalysisMoreMenu) in every layout.
+export function MoveListHeaderContent(): ReactElement {
   return (
     <>
       <ArrowLeftRight className="h-4 w-4" aria-hidden />
       Moves
-      <PgnFenMenu {...props} />
     </>
   );
 }
@@ -806,7 +780,7 @@ export function EvalTab({
 
 export type MovesTabProps = {
   moveListKey: string;
-  /** Header row content; null drops the header (phone frame, where the PGN/FEN menu sits in the footer's More menu). */
+  /** Header row content; null drops the header (phone frame, where the tab bar names the tab). */
   moveListHeaderContent: ReactNode;
   variationTree: ReactNode;
   /** Two-column layout: the eval chart (or the Analyzing pill) under the move list. Null on
@@ -816,8 +790,7 @@ export type MovesTabProps = {
   footer: ReactNode;
 };
 
-// The "Moves" tab content: a charcoal card with an optional CardHeader (the PGN/FEN menu, from
-// lg only), the vertical variation tree (flexible height), the eval chart (two-column layout)
+// The "Moves" tab content: a charcoal card with an optional CardHeader (from lg only), the vertical variation tree (flexible height), the eval chart (two-column layout)
 // and the move-info strip as its footer. Shared by both layouts.
 //
 // Bug fix (bot-game live analysis): when the live poll lands analysis on a game the

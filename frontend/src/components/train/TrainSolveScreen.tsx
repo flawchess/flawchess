@@ -58,7 +58,6 @@ import { useFitBoardToViewport } from '@/hooks/useFitBoardToViewport';
 import {
   useIsTrainBandBar,
   useIsTrainShortSide,
-  useIsTrainFramedSide,
   useIsTrainSideLayout,
   useTrainBoardGutter,
 } from '@/hooks/useIsDesktop';
@@ -141,9 +140,7 @@ import type { TrainMoveTier } from '@/lib/trainScore';
 import { buildPhoneGradePayload, instantServerTier } from '@/lib/trainPhoneGrade';
 import { shouldRecheck } from '@/lib/trainRecheck';
 import {
-  SHORT_SIDE_FOOTER_RESET_CLASS,
   SIDE_SCROLL_FRAME_CLASS,
-  SHORT_SIDE_STICKY_FOOTER_CLASS,
   SHORT_SIDE_TOP_RESET_CLASS,
   STACKED_BOARD_ROW_CAP_CLASS,
   TRAIN_SIDE_COLUMN_WIDTH_CLASS,
@@ -240,11 +237,18 @@ const TRAIN_EVAL_BAR_CHROME_PX = 28;
  */
 const GAME_INFO_SLOT_CLASS = 'min-h-11 w-full';
 /**
- * Analyze and Next, the reveal column's footer. The column stretches to the board column's
- * full height, which ends with the game-info slot (44px) and its 12px gap, so
- * this bottom margin puts the footer back on the board's bottom edge.
+ * The desktop reveal frame's bottom margin: the frame stretches to the board column's full
+ * height, which ends with the game-info slot (44px) and its 12px gap, so this margin ends the
+ * frame, and with it Next, on the board's bottom edge.
  */
-const NEXT_FOOTER_CLASS = `mt-auto mb-14 ${SHORT_SIDE_FOOTER_RESET_CLASS} ${SHORT_SIDE_STICKY_FOOTER_CLASS}`;
+const GAME_INFO_SLOT_OFFSET_CLASS = 'mb-14';
+/**
+ * Next, the reveal column's footer. Next is only in the side column on desktop and on short
+ * screens, where the column always scrolls inside its frame, so the footer always pins to the
+ * frame's bottom edge. Bug fix (desktop, about 1280x700): the column was in the page flow there,
+ * and a long verdict or the "Flaw fixed!" banner pushed Next below the window.
+ */
+const NEXT_FOOTER_CLASS = 'mt-auto sticky bottom-0 z-10 bg-background pt-2';
 /**
  * The side layout's right column before the reveal (the bot bubble). Same box as
  * TrainReveal's own root, which replaces it, so the board never moves.
@@ -686,12 +690,11 @@ export function TrainSolveScreen({
   const [pointsFlash, setPointsFlash] = useState<TrainPointsFlashState | null>(null);
   const pointsFlashIdRef = useRef(0);
   // Board orientation. Defaults to the solver's own
-  // color (a black-to-move puzzle starts flipped, as it always has) and is
-  // toggled by the desktop controls row's flip button. Reset on every puzzle
+  // color (a black-to-move puzzle starts flipped, as it always has); the reveal has
+  // no flip control (its desktop row holds Analyze instead). Reset on every puzzle
   // transition by the same effect that resets the rest of the solve state —
   // orientation is a per-position affordance, not a session preference.
   const [flipped, setFlipped] = useState(puzzle.side_to_move === 'black');
-  const handleFlipBoard = useCallback(() => setFlipped((prev) => !prev), []);
   // The board column shrinks to whatever vertical room the viewport
   // actually leaves (see useFitBoardToViewport) — measured, not a hard-coded
   // chrome estimate, so the button row below the board always keeps its
@@ -848,8 +851,8 @@ export function TrainSolveScreen({
   /**
    * Rewind brings the board back to the puzzle position in one tap: the tree
    * rewinds to its root (the default chip is lit again) and its sidelines stay listed. The
-   * board orientation is left alone: flip is its own control (desktop controls row), and a
-   * puzzle transition still restores the solver-colour default (per-puzzle effect).
+   * board orientation is left alone: a puzzle transition restores the solver-colour default
+   * (per-puzzle effect).
    */
   const { goToRoot: revealGoToRoot, goBack: revealGoBack, goForward: revealGoForward } = revealTree;
   const handleRewind = useCallback((): void => {
@@ -947,8 +950,10 @@ export function TrainSolveScreen({
     if (tourActive) puzzleTelemetry.markTourActive();
   }, [tourActive, puzzleTelemetry]);
   const isShortSide = useIsTrainShortSide();
-  const isFramedSide = useIsTrainFramedSide();
   const actionsInSide = isSideLayout && !isBandBar;
+  // The desktop side layout keeps the game info in a slot under the board; elsewhere it sits in
+  // the reveal column.
+  const hasGameInfoSlot = isSideLayout && !isShortSide && !isBandBar;
   const gutterPx = useTrainBoardGutter(TRAIN_BOARD_BOTTOM_GUTTER_PX);
   const boardMaxWidthPx = useFitBoardToViewport({
     columnRef,
@@ -1866,7 +1871,9 @@ export function TrainSolveScreen({
             canRewind={revealCanReset}
             canGoBack={revealCanGoBack}
             canGoForward={revealCanGoForward}
-            onFlip={handleFlipBoard}
+            analyzeTo={analyzeTo}
+            onAnalyzeClick={handleBarAnalyzeClick}
+            spotlightAnalyze={tourTarget === 'analyze'}
           />
         ) : undefined
       }
@@ -1874,13 +1881,7 @@ export function TrainSolveScreen({
       header={isShortSide ? progressRow : undefined}
       nextButton={
         verdict !== null && actionsInSide ? (
-          <TrainRevealFooter
-            onNext={handleBarNext}
-            analyzeTo={analyzeTo}
-            onAnalyzeClick={handleBarAnalyzeClick}
-            spotlightAnalyze={tourTarget === 'analyze'}
-            className={NEXT_FOOTER_CLASS}
-          />
+          <TrainRevealFooter onNext={handleBarNext} className={NEXT_FOOTER_CLASS} />
         ) : undefined
       }
     />
@@ -1999,7 +2000,7 @@ export function TrainSolveScreen({
           249 UAT). The slot is always there, so the height-fitted board is the
           same size before and after the reveal fills it. Above the bottom bar (and on a
           short screen) it is in the reveal column, and the board gets the slot's height. */}
-      {isSideLayout && !isShortSide && !isBandBar && (
+      {hasGameInfoSlot && (
         <div className={GAME_INFO_SLOT_CLASS} data-testid="train-game-info-slot">
           {verdict !== null && showReveal && (
             <TrainRevealGameFooter
@@ -2020,11 +2021,14 @@ export function TrainSolveScreen({
         </div>
       )}
       {showReveal &&
-        (isFramedSide ? (
-          // Short side layout and the landscape band: the reveal column scrolls inside a frame
-          // as tall as the board, so a long verdict or the "Flaw fixed!" banner never makes the
-          // page scroll the board away.
-          <div className={SIDE_SCROLL_FRAME_CLASS} data-testid="train-reveal-side-frame">
+        (isSideLayout ? (
+          // Side layout: the reveal column scrolls inside a frame as tall as the board, so a long
+          // verdict or the "Flaw fixed!" banner never makes the page scroll the board away or
+          // pushes Next below the window.
+          <div
+            className={cn(SIDE_SCROLL_FRAME_CLASS, hasGameInfoSlot && GAME_INFO_SLOT_OFFSET_CLASS)}
+            data-testid="train-reveal-side-frame"
+          >
             {revealNode}
           </div>
         ) : (

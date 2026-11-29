@@ -14,6 +14,7 @@ import { useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { trainPointsColors } from '@/components/train/trainPointsColors';
+import type { PointsColors } from '@/components/train/trainPointsColors';
 import { TrainScoreChip } from '@/components/train/TrainVerdictDetails';
 import { trackFeature } from '@/lib/analytics';
 import type { PanelTarget } from '@/lib/analytics';
@@ -29,6 +30,11 @@ export interface TrainVerdictStripProps {
   persona: Persona;
   /** The total for the puzzle, from `scorePuzzle` (never summed here). */
   points: number;
+  /**
+   * The total pill's colors; defaults to the puzzle board badge's 0-3 scale
+   * (`trainPointsColors`). Blunder check passes its own (window totals exceed 3).
+   */
+  pointsColors?: PointsColors;
   /** The one-line clause, from `verdictStripLine`. */
   line: string;
   /** Called once per collapsed -> open transition (the board owner's telemetry). */
@@ -44,6 +50,7 @@ export interface TrainVerdictStripProps {
 export function TrainVerdictStrip({
   persona,
   points,
+  pointsColors,
   line,
   onExpand,
   spotlight = false,
@@ -98,7 +105,7 @@ export function TrainVerdictStrip({
         <TrainScoreChip
           points={points}
           testid="train-verdict-strip-points"
-          override={trainPointsColors(points)}
+          override={pointsColors ?? trainPointsColors(points)}
         />
         <span className="min-w-0 flex-1 truncate text-sm font-medium" data-testid="train-verdict-strip-line">
           {line}
