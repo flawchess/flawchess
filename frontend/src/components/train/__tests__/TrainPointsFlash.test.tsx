@@ -6,8 +6,9 @@ import {
   TrainPointsFlash,
   TrainSessionScore,
 } from '@/components/train/TrainPointsFlash';
-import type { TrainPointsFlashState } from '@/components/train/TrainPointsFlash';
+import type { TrainPointsFlashState, TrainPointsPace } from '@/components/train/TrainPointsFlash';
 import { COIN_INTERVAL_MS } from '@/components/train/pointsFlight';
+import { POINTS_FLIGHT_LAND_MS } from '@/lib/blunderCheckDrill';
 import { TRAIN_POINTS_NEUTRAL_BG, ZONE_SUCCESS } from '@/lib/theme';
 
 // With motion, so the gain measures a flight.
@@ -29,7 +30,7 @@ async function advance(ms: number): Promise<void> {
 }
 
 function coins(): number {
-  return playSound.mock.calls.filter(([event]) => event === 'pot-gain').length;
+  return playSound.mock.calls.filter(([event]) => event === 'coin').length;
 }
 
 function scoreText(): string | null {
@@ -37,12 +38,24 @@ function scoreText(): string | null {
 }
 
 /** A badge over a board, with the session score it flies into. */
-function Stage({ score, flash }: { score: number; flash: TrainPointsFlashState | null }) {
+function Stage({
+  score,
+  flash,
+  pace,
+}: {
+  score: number;
+  flash: TrainPointsFlashState | null;
+  pace?: TrainPointsPace;
+}) {
   return (
     <>
-      <TrainSessionScore score={score} landing={flash !== null && flash.points > 0 ? flash : null} />
+      <TrainSessionScore
+        score={score}
+        landing={flash !== null && flash.points > 0 ? flash : null}
+        pace={pace}
+      />
       <div style={{ position: 'relative' }}>
-        {flash !== null && <TrainPointsFlash key={flash.id} points={flash.points} />}
+        {flash !== null && <TrainPointsFlash key={flash.id} points={flash.points} pace={pace} />}
       </div>
     </>
   );
@@ -100,6 +113,46 @@ describe('TrainPointsFlash + TrainSessionScore', () => {
     expect(scoreText()).toBe('3 pts');
     await advance(TRAIN_POINTS_LAND_MS + 3 * COIN_INTERVAL_MS);
     expect(coins()).toBe(0);
+  });
+});
+
+describe('blunder-check pace', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    playSound.mockClear();
+  });
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it('lands at the drill\'s faster landing time, with one coin per point', async () => {
+    const { rerender } = render(<Stage score={4} flash={null} pace="blunder-check" />);
+    rerender(<Stage score={6} flash={{ points: 2, id: '7:0:3' }} pace="blunder-check" />);
+    expect(scoreText()).toBe('4 pts');
+    await advance(POINTS_FLIGHT_LAND_MS - 1);
+    expect(scoreText()).toBe('4 pts');
+    await advance(1 + COIN_INTERVAL_MS);
+    expect(scoreText()).toBe('6 pts');
+    expect(coins()).toBe(2);
+  });
+
+  it('every gain is green (a 1-point Good call is no partial score), a 0 is gray', () => {
+    const { rerender } = render(<Stage score={1} flash={{ points: 1, id: 'a' }} pace="blunder-check" />);
+    expect(screen.getByTestId('train-points-flash').style.backgroundColor).toBe(toRgb(ZONE_SUCCESS));
+    rerender(<Stage score={1} flash={{ points: 0, id: 'b' }} pace="blunder-check" />);
+    const zero = screen.getByTestId('train-points-flash');
+    expect(zero.style.backgroundColor).toBe(toRgb(TRAIN_POINTS_NEUTRAL_BG));
+    expect(zero.className).toContain('animate-blunder-check-points-pop');
+  });
+
+  it('a landing rebuilt on every render (same id) keeps its timer and lands once', async () => {
+    const { rerender } = render(<Stage score={5} flash={{ points: 1, id: 'x' }} pace="blunder-check" />);
+    await advance(POINTS_FLIGHT_LAND_MS / 2);
+    rerender(<Stage score={5} flash={{ points: 1, id: 'x' }} pace="blunder-check" />);
+    await advance(POINTS_FLIGHT_LAND_MS / 2 + 1);
+    expect(scoreText()).toBe('5 pts');
+    expect(coins()).toBe(1);
   });
 });
 

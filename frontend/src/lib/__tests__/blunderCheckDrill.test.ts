@@ -6,10 +6,8 @@ import {
   MOVE_REPLY_DELAY_MS,
   PROMPT_ANIMATION_BUDGET_MS,
   applyUcis,
-  bankingProgress,
   drillProgress,
   drillReducer,
-  flashFor,
   initialDrillState,
   moveSoundFor,
 } from '@/lib/blunderCheckDrill';
@@ -67,7 +65,6 @@ function graded(overrides: Partial<AnswerResponse> = {}): AnswerResponse {
     move_index: 1,
     result: 'correct_safe',
     points_awarded: 1,
-    points_forfeited: 0,
     window_points: 1,
     session_points: 5,
     window_ended: false,
@@ -192,7 +189,6 @@ describe('lead-in', () => {
     expect(prompt.prompt).toEqual({ move_index: 1, move_uci: 'b8c6' });
     expect(prompt.timerMs).toBe(FIRST_TIMER_MS);
     expect(prompt.window.shownUcis).toEqual(LEAD_IN);
-    expect(prompt.window.windowPoints).toBe(0);
     expect(prompt.sessionPoints).toBe(4);
   });
 
@@ -218,7 +214,7 @@ describe('ready gate (L-01, L-05)', () => {
     expect(state.sessionPoints).toBe(4);
     const progress = drillProgress(state);
     expect(progress?.position).toBe(0);
-    expect(progress?.pot).toBe(0);
+    expect(progress).toMatchObject({ total: 4, landing: null });
   });
 
   it('nothing plays and nothing is answerable on the gate', () => {
@@ -277,8 +273,7 @@ describe('ready gate (L-01, L-05)', () => {
         reply_uci: 'f1b5',
         result: 'correct_safe' as const,
         points_awarded: 1,
-        points_forfeited: 0,
-      },
+          },
     ];
     const beginning = drillReducer(gate(), { type: 'READY_CONFIRMED' });
     const state = asPhase(
@@ -318,16 +313,14 @@ describe('resume (D-18)', () => {
               reply_uci: 'f1b5',
               result: 'correct_safe',
               points_awarded: 1,
-              points_forfeited: 0,
-            },
+                      },
             {
               move_index: 2,
               move_uci: 'a7a6',
               reply_uci: null,
               result: 'correct_safe',
               points_awarded: 1,
-              points_forfeited: 0,
-            },
+                      },
           ],
           prompt: { move_index: 3, move_uci: 'g8f6' },
           timer_remaining_ms: RESUMED_TIMER_MS,
@@ -339,7 +332,6 @@ describe('resume (D-18)', () => {
     expect(state.window.shownUcis).toEqual([...LEAD_IN, 'b8c6', 'f1b5', 'a7a6']);
     expect(state.timerMs).toBe(RESUMED_TIMER_MS);
     expect(state.prompt.move_index).toBe(3);
-    expect(state.window.windowPoints).toBe(2);
   });
 
   it('returns to the better-move step when the caught blunder is still waiting for it', () => {
@@ -354,16 +346,14 @@ describe('resume (D-18)', () => {
               reply_uci: 'f1b5',
               result: 'correct_safe',
               points_awarded: 1,
-              points_forfeited: 0,
-            },
+                      },
             {
               move_index: 2,
               move_uci: 'a7a6',
               reply_uci: null,
               result: 'caught',
               points_awarded: 3,
-              points_forfeited: 0,
-            },
+                      },
           ],
           prompt: { move_index: 2, move_uci: 'a7a6' },
           timer_remaining_ms: 0,
@@ -380,7 +370,6 @@ describe('resume (D-18)', () => {
     expect(state.outcome).toBe('caught');
     expect(state.graded.points_awarded).toBe(3);
     expect(state.sessionPoints).toBe(8);
-    expect(state.window.windowPoints).toBe(4);
   });
 });
 
@@ -403,7 +392,7 @@ describe('answering', () => {
     expect(drillReducer(leadIn, { type: 'ANSWER_SUBMITTED', answer: 'safe' })).toBe(leadIn);
   });
 
-  it('a graded answer shows feedback with the server points and a gain flash', () => {
+  it('a graded answer shows feedback with the server points', () => {
     const feedback = asPhase(
       run(
         [
@@ -414,21 +403,18 @@ describe('answering', () => {
       ),
       'feedback',
     );
-    expect(flashFor(feedback.graded)).toEqual({ amount: 1, variant: 'gain' });
-    expect(feedback.window.windowPoints).toBe(1);
+    expect(feedback.graded.points_awarded).toBe(1);
     expect(feedback.sessionPoints).toBe(5);
   });
 
-  it('the progress row keeps the open pot apart from the banked total', () => {
-    // No pot before a window is open: the session total is all banked.
+  it('the progress row shows the session total, with a gain landing in it straight away', () => {
     expect(drillProgress(run([{ type: 'SESSION_READY', session: SESSION }]))).toMatchObject({
-      banked: 4,
-      pot: null,
-      potEvent: null,
+      total: 4,
+      landing: null,
     });
-    expect(drillProgress(atPrompt())).toMatchObject({ banked: 4, pot: 0, potEvent: null });
+    expect(drillProgress(atPrompt())).toMatchObject({ total: 4, landing: null });
 
-    // A safe call drops its point into the pot, not into the total.
+    // A safe call's point lands in the total (no pot holds it back since 2026-11-29).
     const feedback = run(
       [
         { type: 'ANSWER_SUBMITTED', answer: 'safe' },
@@ -436,149 +422,67 @@ describe('answering', () => {
       ],
       atPrompt(),
     );
-    const gain = { banked: 4, pot: 1, potEvent: { kind: 'gain', amount: 1 } };
-    expect(drillProgress(feedback)).toMatchObject(gain);
+    const gain = drillProgress(feedback);
+    expect(gain).toMatchObject({ total: 5, landing: { points: 1 } });
     // Kept through the move + reply, gone at the next prompt.
     const advancing = drillReducer(feedback, { type: 'FEEDBACK_DONE' });
-    expect(drillProgress(advancing)).toMatchObject(gain);
+    expect(drillProgress(advancing)).toEqual(gain);
     const nextPrompt = run([{ type: 'ADVANCE_TICK' }, { type: 'ADVANCE_TICK' }], advancing);
-    expect(drillProgress(nextPrompt)).toMatchObject({ banked: 4, pot: 1, potEvent: null });
+    expect(drillProgress(nextPrompt)).toMatchObject({ total: 5, landing: null });
   });
 
-  it('a timeout on the blunder busts the pot without lowering the banked total', () => {
-    const start = run(
+  it('two equal gains of one window land under different ids', () => {
+    const first = run(
       [
         { type: 'ANSWER_SUBMITTED', answer: 'safe' },
-        { type: 'ANSWER_GRADED', response: graded({ window_points: 2, session_points: 6 }) },
-        { type: 'FEEDBACK_DONE' },
-        { type: 'ADVANCE_TICK' },
-        { type: 'ADVANCE_TICK' },
+        { type: 'ANSWER_GRADED', response: graded({ window_points: 1, session_points: 5 }) },
       ],
       atPrompt(),
     );
-    expect(drillProgress(start)).toMatchObject({ banked: 4, pot: 2 });
-    const missed = run(
+    const second = run(
       [
-        { type: 'ANSWER_SUBMITTED', answer: 'safe' },
-        {
-          type: 'ANSWER_GRADED',
-          response: graded({
-            result: 'timeout_blunder',
-            points_awarded: 0,
-            points_forfeited: 2,
-            window_points: 0,
-            session_points: 4,
-            window_ended: true,
-            outcome: 'missed',
-            reply_uci: null,
-            next_prompt: null,
-            timer_remaining_ms: null,
-          }),
-        },
-      ],
-      start,
-    );
-    expect(drillProgress(missed)).toMatchObject({
-      banked: 4,
-      pot: 0,
-      potEvent: { kind: 'bust', amount: 2 },
-      windowOver: false,
-    });
-    // The solution keeps the empty pot up as a lost one, with nothing to bank.
-    const loading = drillProgress(drillReducer(missed, { type: 'FEEDBACK_DONE' }));
-    expect(loading).toMatchObject({ banked: 4, pot: 0, potEvent: null, windowOver: true });
-    expect(loading && bankingProgress(loading)).toMatchObject({ banked: 4, potEvent: null });
-  });
-
-  it('a missed call keeps the pot: no bust, the pot stays as it was', () => {
-    const start = run(
-      [
-        { type: 'ANSWER_SUBMITTED', answer: 'safe' },
-        { type: 'ANSWER_GRADED', response: graded({ window_points: 2, session_points: 6 }) },
         { type: 'FEEDBACK_DONE' },
         { type: 'ADVANCE_TICK' },
         { type: 'ADVANCE_TICK' },
-      ],
-      atPrompt(),
-    );
-    const missed = run(
-      [
         { type: 'ANSWER_SUBMITTED', answer: 'safe' },
         {
           type: 'ANSWER_GRADED',
-          response: graded({
-            result: 'missed',
-            points_awarded: 0,
-            points_forfeited: 0,
-            window_points: 2,
-            session_points: 6,
-            window_ended: true,
-            outcome: 'missed',
-            reply_uci: null,
-            next_prompt: null,
-            timer_remaining_ms: null,
-            better_move: { fen: START_FEN, key_uci: 'd2d4', server_graded_moves: [] },
-          }),
+          response: graded({ move_index: 2, window_points: 2, session_points: 6 }),
         },
       ],
-      start,
+      first,
     );
-    expect(drillProgress(missed)).toMatchObject({
-      banked: 4,
-      pot: 2,
-      potEvent: null,
-      windowOver: false,
-    });
+    const firstId = drillProgress(first)?.landing?.id;
+    const secondId = drillProgress(second)?.landing?.id;
+    expect(firstId).toBeDefined();
+    expect(secondId).toBeDefined();
+    expect(secondId).not.toBe(firstId);
   });
 
-  it('a forfeit flashes the forfeited amount and lowers the server session total', () => {
-    const feedback = asPhase(
-      run(
+  it.each(['missed', 'timeout_blunder', 'timeout_safe', 'false_alarm'] as const)(
+    'an answer that earned nothing (%s) lands nothing and keeps the total',
+    (result) => {
+      const ended = result !== 'timeout_safe';
+      const feedback = run(
         [
           { type: 'ANSWER_SUBMITTED', answer: 'safe' },
           {
             type: 'ANSWER_GRADED',
             response: graded({
-              result: 'timeout_blunder',
+              result,
               points_awarded: 0,
-              points_forfeited: 2,
               window_points: 0,
-              session_points: 2,
-              window_ended: true,
-              outcome: 'missed',
-              next_prompt: null,
-              timer_remaining_ms: null,
+              session_points: 4,
+              window_ended: ended,
+              outcome: ended ? (result === 'false_alarm' ? 'false_alarm' : 'missed') : null,
             }),
           },
         ],
         atPrompt(),
-      ),
-      'feedback',
-    );
-    expect(flashFor(feedback.graded)).toEqual({ amount: 2, variant: 'forfeit' });
-    expect(feedback.sessionPoints).toBe(2);
-  });
-
-  it('a timeout on a good move flashes its one-point forfeit, or a neutral +0 on an empty pot', () => {
-    const penalised = graded({ result: 'timeout_safe', points_awarded: 0, points_forfeited: 1 });
-    expect(flashFor(penalised)).toEqual({ amount: 1, variant: 'forfeit' });
-    const response = graded({ result: 'timeout_safe', points_awarded: 0, points_forfeited: 0 });
-    expect(flashFor(response)).toEqual({ amount: 0, variant: 'neutral' });
-  });
-
-  it('a missed blunder that forfeits nothing flashes a neutral +0, a timeout on it forfeits the pot', () => {
-    for (const result of ['missed', 'timeout_blunder'] as const) {
-      const kept = graded({ result, points_awarded: 0, points_forfeited: 0 });
-      expect(flashFor(kept)).toEqual({ amount: 0, variant: 'neutral' });
-    }
-    const lost = graded({ result: 'timeout_blunder', points_awarded: 0, points_forfeited: 4 });
-    expect(flashFor(lost)).toEqual({ amount: 4, variant: 'forfeit' });
-  });
-
-  it('REGRESSION: a false alarm (nothing earned, pot kept) flashes a neutral +0, not a green gain', () => {
-    const response = graded({ result: 'false_alarm', points_awarded: 0, points_forfeited: 0 });
-    expect(flashFor(response)).toEqual({ amount: 0, variant: 'neutral' });
-  });
+      );
+      expect(drillProgress(feedback)).toMatchObject({ total: 4, landing: null });
+    },
+  );
 
   it('ignores a grade that arrives outside the grading phase', () => {
     const prompt = atPrompt();
@@ -790,13 +694,11 @@ describe('better move and solution (D-12, D-14, D-17)', () => {
       'better_move_feedback',
     );
     expect(gradedState.sessionPoints).toBe(9);
-    expect(gradedState.window.windowPoints).toBe(5);
     expect(gradedState.betterMove).toBe(BETTER_GRADED);
-    // The catch and the better move are still in the pot ...
+    // The better move's points land in the session total straight away.
     expect(drillProgress(gradedState)).toMatchObject({
-      banked: 4,
-      pot: 5,
-      potEvent: { kind: 'gain', amount: BETTER_GRADED.points_awarded },
+      total: 9,
+      landing: { points: BETTER_GRADED.points_awarded },
     });
 
     const loading = asPhase(
@@ -804,22 +706,14 @@ describe('better move and solution (D-12, D-14, D-17)', () => {
       'solution_loading',
     );
     expect(loading.sessionPoints).toBe(9);
-    expect(drillProgress(loading)).toMatchObject({ banked: 4, pot: 5, potEvent: null });
+    expect(drillProgress(loading)).toMatchObject({ total: 9, landing: null });
 
     const solution = asPhase(
       drillReducer(loading, { type: 'SOLUTION_LOADED', solution: BLUNDER_SOLUTION }),
       'solution',
     );
     expect(solution.solution).toBe(BLUNDER_SOLUTION);
-    // ... stay there on the solution, which shows what the window was worth ...
-    const shown = drillProgress(solution);
-    expect(shown).toMatchObject({ banked: 4, pot: 5, potEvent: null, windowOver: true });
-    // ... and are banked on Next.
-    expect(shown && bankingProgress(shown)).toMatchObject({
-      banked: 9,
-      pot: null,
-      potEvent: { kind: 'bank', amount: 5 },
-    });
+    expect(drillProgress(solution)).toMatchObject({ total: 9, landing: null });
 
     const next = asPhase(drillReducer(solution, { type: 'NEXT_WINDOW' }), 'loading_window');
     expect(next.position).toBe(1);
@@ -958,8 +852,7 @@ describe('WINDOW_LOADED after a stale prompt (server state wins)', () => {
               reply_uci: 'f1b5',
               result: 'correct_safe',
               points_awarded: 1,
-              points_forfeited: 0,
-            },
+                      },
           ],
           prompt: { move_index: 2, move_uci: 'a7a6' },
           timer_remaining_ms: RESUMED_TIMER_MS,
@@ -993,7 +886,6 @@ describe('mid-sequence Ready gate and ended resume (quick 261119-x7t)', () => {
     reply_uci: 'f1b5',
     result: 'correct_safe',
     points_awarded: 1,
-    points_forfeited: 0,
   } as const;
   const MOVE_TWO_TIMED_OUT = {
     move_index: 2,
@@ -1001,7 +893,6 @@ describe('mid-sequence Ready gate and ended resume (quick 261119-x7t)', () => {
     reply_uci: 'b5a4',
     result: 'timeout_blunder',
     points_awarded: 0,
-    points_forfeited: 1,
   } as const;
   /** The server settled a stale move 1 as a timeout, so the gate stands before move 2. */
   const MID_GATE = windowStart({

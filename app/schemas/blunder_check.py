@@ -72,7 +72,6 @@ class AnsweredMove(BaseModel):
     reply_uci: str | None
     result: AnswerResultWire
     points_awarded: int
-    points_forfeited: int
 
 
 class BetterMoveTask(BaseModel):
@@ -131,7 +130,6 @@ class AnswerResponse(BaseModel):
     move_index: int
     result: AnswerResultWire
     points_awarded: int
-    points_forfeited: int
     window_points: int
     session_points: int
     window_ended: bool

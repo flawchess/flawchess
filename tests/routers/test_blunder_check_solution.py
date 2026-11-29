@@ -385,8 +385,8 @@ async def test_better_move_after_a_miss_is_graded_and_scored_like_after_a_catch(
         await _ok(s, 2, "safe")
         missed = await _ok(s, 3, miss)
         key = missed["better_move"]["key_uci"]
-        # A timeout on the blunder forfeits the pot, a "safe" call keeps it.
-        kept = 2 * SAFE_POINTS if miss == "safe" else 0
+        # Either miss scores 0 and keeps the safe points (no pot since 2026-11-29).
+        kept = 2 * SAFE_POINTS
         resp = await _better_move(s, 0, key, client_tier="wrong")
         again = await _better_move(s, 0, key)
         window = await _window_row(test_engine, s.session_id, 0)
@@ -500,7 +500,7 @@ async def test_solution_missed_window_before_and_after_the_better_move(test_engi
     assert data["kind"] == "blunder" and data["outcome"] == "missed"
     assert data["better_move_uci"] is None and data["better_move_tier"] is None
     assert data["game_id"] == window.game_id and data["is_own"] is True
-    # A "safe" call kept the pot, so it is all safe points; the miss itself earned nothing.
+    # The safe calls kept their points; the miss itself earned nothing.
     assert (data["safe_points"], data["blunder_points"], data["better_move_points"]) == (
         2 * SAFE_POINTS,
         0,
@@ -525,7 +525,7 @@ async def test_solution_missed_window_before_and_after_the_better_move(test_engi
 
 
 @pytest.mark.asyncio
-async def test_solution_missed_after_a_timeout_has_no_safe_points(test_engine, clock) -> None:
+async def test_solution_missed_after_a_timeout_keeps_the_safe_points(test_engine, clock) -> None:
     async with _setup(test_engine, [_BLUNDER_AT_THREE]) as s:
         await _started(s)
         await _ok(s, 1, "safe")
@@ -534,12 +534,13 @@ async def test_solution_missed_after_a_timeout_has_no_safe_points(test_engine, c
         await _better_move(s, 0, missed["better_move"]["key_uci"])
         resp = await _solution(s.token, s.session_id, 0)
     data = resp.json()
+    # A timeout on the blunder used to forfeit the safe points; since 2026-11-29 it scores 0.
     assert (data["safe_points"], data["blunder_points"], data["better_move_points"]) == (
-        0,
+        2 * SAFE_POINTS,
         0,
         BETTER_MOVE_POINTS,
     )
-    assert data["window_points"] == BETTER_MOVE_POINTS
+    assert data["window_points"] == 2 * SAFE_POINTS + BETTER_MOVE_POINTS
 
 
 @pytest.mark.asyncio

@@ -1,6 +1,6 @@
 /**
- * The personalized puzzle points' colors, shared by the board badge (TrainPointsFlash) and
- * the phone verdict strip's pill (owner 2026-11-28), so both read the same. Kept out of
+ * The Train points' colors, shared by the board badge (TrainPointsFlash) and the phone verdict
+ * strip's pill (owner 2026-11-28), so both read the same. Kept out of
  * TrainPointsFlash.tsx so that file exports only components (react-refresh).
  *
  * Green for 3, yellow for 2, orange for 1, gray for 0. Yellow needs its own near-black
@@ -36,6 +36,17 @@ const TRAIN_POINTS_FLASH_COLORS: Record<number, PointsColors> = {
  */
 export function trainPointsColors(points: number): PointsColors {
   return TRAIN_POINTS_FLASH_COLORS[points] ?? TRAIN_POINTS_FLASH_COLORS[0]!;
+}
+
+/** The full puzzle score, whose green a blunder-check gain badge takes. */
+const PUZZLE_FULL_POINTS = 3;
+
+/**
+ * A blunder-check board badge's colors: every gain (a Good call, a catch, a better move) in the
+ * full-score green, since a correct call is not a partial score; gray at 0.
+ */
+export function blunderCheckFlashColors(points: number): PointsColors {
+  return trainPointsColors(points > 0 ? PUZZLE_FULL_POINTS : 0);
 }
 
 /**

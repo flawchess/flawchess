@@ -19,8 +19,8 @@ Deletion semantics (LOCKED):
 Tuning metrics (D-19): no Umami event is needed, the tables carry everything.
   - Sessions started/finished: `blunder_check_sessions.status`, `started_at`, `completed_at`.
   - Window outcomes: `blunder_check_windows.outcome`, `points_scored`, `points_possible`.
-  - Abandonment after a forfeit: an open session whose last answered answer row has
-    `points_forfeited > 0` and no later answer row.
+  - `blunder_check_answers.points_forfeited` is historical: timeouts took points out of the
+    sequence's pot until the pot was removed (owner decision 2026-11-29). New rows write 0.
   - Per-answer timing: `client_elapsed_ms` vs `server_elapsed_ms`.
 """
 

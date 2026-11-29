@@ -1,7 +1,7 @@
 """Pure grading rules for the blunder-check drill (Phase 249, D-12, D-13, D-17, D-18).
 
 No DB access here: the service feeds these functions rows it already loaded, so every
-point, forfeit and timeout is decided by one tested state machine. The server is the only
+point and timeout is decided by one tested state machine. The server is the only
 grader (D-16: the key never leaves the server before the window ends).
 
 Window move math (snapshot built by `blunder_check_selection.build_snapshot`):
@@ -22,11 +22,7 @@ import chess
 
 from app.models.blunder_check import AnswerKind, AnswerResult, WindowOutcome
 from app.models.drill_solve import DrillMoveQuality, DrillSource
-from app.services.blunder_check_rules import (
-    BLUNDER_POINTS,
-    SAFE_POINTS,
-    SAFE_TIMEOUT_PENALTY_POINTS,
-)
+from app.services.blunder_check_rules import BLUNDER_POINTS, SAFE_POINTS
 from app.services.train_score import MOVE_QUALITY_TIER, MoveTier
 from app.services.train_pool import (
     ServerGradedMove,
@@ -92,11 +88,10 @@ OUTCOME_NAME_BY_VALUE: Final[dict[WindowOutcome, OutcomeName]] = {
 
 @dataclass(frozen=True)
 class AnswerGrade:
-    """The verdict for one answer: points, forfeit, and whether/how the window ends."""
+    """The verdict for one answer: points, and whether/how the window ends."""
 
     result: AnswerResultName
     points_awarded: int
-    points_forfeited: int
     window_ends: bool
     outcome: OutcomeName | None
     better_move: bool
@@ -107,17 +102,15 @@ class AnswerGrade:
 # ---------------------------------------------------------------------------
 
 
-def _grade_blunder_move(answer: AnswerKindName, window_points: int) -> AnswerGrade:
+def _grade_blunder_move(answer: AnswerKindName) -> AnswerGrade:
     """The prompt on the blunder itself: flagging it is the only way to earn the catch points."""
     if answer == "blunder":
-        return AnswerGrade("caught", BLUNDER_POINTS, 0, True, "caught", True)
-    if answer == "safe":
-        # Fix (quick 261123-lb8 D-02): a "safe" call on the blunder used to forfeit the window's
-        # accumulated safe points, which made Score % roughly the catch rate. It forfeits nothing
-        # now; only a timeout on the blunder does (stalling must cost). Both misses get the
-        # better-move task (D-03), graded exactly like after a catch.
-        return AnswerGrade("missed", 0, 0, True, "missed", True)
-    return AnswerGrade("timeout_blunder", 0, window_points, True, "missed", True)
+        return AnswerGrade("caught", BLUNDER_POINTS, True, "caught", True)
+    # Both misses get the better-move task (quick 261123-lb8 D-03), graded exactly like after a
+    # catch. A timeout scores 0 like a "safe" call: since the sequence pot is gone (owner,
+    # 2026-11-29) nothing is held back that a timeout could take away.
+    result: AnswerResultName = "missed" if answer == "safe" else "timeout_blunder"
+    return AnswerGrade(result, 0, True, "missed", True)
 
 
 def grade_answer(
@@ -125,29 +118,28 @@ def grade_answer(
     is_blunder_move: bool,
     is_last_judged_move: bool,
     answer: AnswerKindName,
-    window_points: int,
 ) -> AnswerGrade:
-    """Grade one answer. `window_points` is what the window has accumulated before it.
+    """Grade one answer. Points are awarded per answer and never taken back.
 
-    A false alarm ends the window and keeps the safe points; a timeout on a safe move
-    scores 0, takes `SAFE_TIMEOUT_PENALTY_POINTS` out of the accumulated safe points (never
-    below 0) and lets the window continue (D-13, revised). A "safe" call on the blunder keeps the
-    safe points; only a timeout on the blunder forfeits all of them (quick 261123-lb8).
-    The window clears only when the last judged move of a herring is answered.
+    A false alarm ends the window; a timeout on a safe move scores 0 and lets the window
+    continue (D-13, revised); a "safe" call or a timeout on the blunder scores 0 and leads to
+    the better-move task. The window clears only when the last judged move of a herring is
+    answered.
+
+    Fix (owner decision 2026-11-29): timeouts used to take points out of the sequence's pot (one on a
+    good move, all of them on the blunder), the only remaining way to lose the pot, and in
+    prod they cost under 1% of points. Points are now final when awarded, so the pot and its
+    banking are gone. A timeout is still never better than answering: "safe" scores at least
+    as much on every move.
     """
     if is_blunder_move:
-        return _grade_blunder_move(answer, window_points)
+        return _grade_blunder_move(answer)
     if answer == "blunder":
-        return AnswerGrade("false_alarm", 0, 0, True, "false_alarm", False)
+        return AnswerGrade("false_alarm", 0, True, "false_alarm", False)
     outcome: OutcomeName | None = "cleared" if is_last_judged_move else None
     if answer == "timeout":
-        # Fix: a timeout on a safe move used to forfeit the whole accumulated pot, so a slow
-        # answer on a herring's last move scored 0 for the sequence while a wrong "blunder"
-        # call kept the pot. It costs a fixed penalty now, so not deciding is still worse
-        # than deciding.
-        penalty = min(SAFE_TIMEOUT_PENALTY_POINTS, window_points)
-        return AnswerGrade("timeout_safe", 0, penalty, is_last_judged_move, outcome, False)
-    return AnswerGrade("correct_safe", SAFE_POINTS, 0, is_last_judged_move, outcome, False)
+        return AnswerGrade("timeout_safe", 0, is_last_judged_move, outcome, False)
+    return AnswerGrade("correct_safe", SAFE_POINTS, is_last_judged_move, outcome, False)
 
 
 # ---------------------------------------------------------------------------

@@ -20,7 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, ReactElement } from 'react';
 import { Chess } from 'chess.js';
 import { ChessBoard } from '@/components/board/ChessBoard';
-import { BlunderCheckPointsFlash } from '@/components/train/blunder-check/BlunderCheckPointsFlash';
+import { TrainPointsFlash } from '@/components/train/TrainPointsFlash';
 import { BlunderCheckStage } from '@/components/train/blunder-check/BlunderCheckStage';
 import { TRAIN_BUTTON_CLASS } from '@/components/train/buttonStyles';
 import { TrainBotBubble } from '@/components/train/TrainBotBubble';
@@ -312,12 +312,9 @@ export function BlunderCheckBetterMove({
           />
           {flashAmount !== null && (
             // A +0 shows too: the better-move step always tells the user what it was worth.
-            // Bug fix: a +0 used to be passed as a gain, a green badge flying into the pot;
+            // Bug fix: a +0 used to be passed as a gain, a green badge flying into the score;
             // nothing earned is the gray neutral badge, as after a graded answer.
-            <BlunderCheckPointsFlash
-              amount={flashAmount}
-              variant={flashAmount > 0 ? 'gain' : 'neutral'}
-            />
+            <TrainPointsFlash points={flashAmount} pace="blunder-check" />
           )}
         </>
       )}

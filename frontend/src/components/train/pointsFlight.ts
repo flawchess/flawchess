@@ -1,6 +1,6 @@
 /**
- * The points badge's flight from the board to a score in the progress row, shared by the
- * blunder-check drill (into the pot badge) and personalized puzzles (into the session score).
+ * The points badge's flight from the board to the session score in the progress row, shared
+ * by the blunder-check drill and personalized puzzles.
  *
  * The badge pops in at the centre of its positioned parent (the board), then flies and
  * shrinks into the target. The flight's end point is measured at mount, from the badge's
@@ -75,11 +75,11 @@ export function flightStyle(offset: FlightOffset, durationMs: number): CSSProper
 export const COIN_INTERVAL_MS = 150;
 
 /**
- * One coin (`pot-gain`) per point, COIN_INTERVAL_MS apart: points landing in a score. Here,
+ * One coin (`coin`) per point, COIN_INTERVAL_MS apart: points landing in a score. Here,
  * not in lib/sounds, so a test that mocks `playSound` hears the coins too.
  */
 export function playCoins(count: number): void {
   for (let coin = 0; coin < count; coin += 1) {
-    setTimeout(() => playSound('pot-gain'), coin * COIN_INTERVAL_MS);
+    setTimeout(() => playSound('coin'), coin * COIN_INTERVAL_MS);
   }
 }

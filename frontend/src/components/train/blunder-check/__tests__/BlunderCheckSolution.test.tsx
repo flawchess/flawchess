@@ -179,9 +179,8 @@ function scriptedEngine() {
 const PROGRESS: DrillProgress = {
   position: 0,
   windowCount: 6,
-  banked: 0,
-  pot: null,
-  potEvent: null,
+  total: 0,
+  landing: null,
 };
 const PERSONA = pickPuzzleHost(true, () => 0);
 

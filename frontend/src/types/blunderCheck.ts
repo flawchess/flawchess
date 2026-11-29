@@ -53,7 +53,6 @@ export interface AnsweredMove {
   reply_uci: string | null;
   result: AnswerResult;
   points_awarded: number;
-  points_forfeited: number;
 }
 
 /** Window start (or reload) and begin: the lead-in, the answered moves so far and the single open prompt. */
@@ -110,7 +109,6 @@ export interface AnswerResponse {
   move_index: number;
   result: AnswerResult;
   points_awarded: number;
-  points_forfeited: number;
   window_points: number;
   session_points: number;
   window_ended: boolean;

@@ -50,7 +50,6 @@ from app.services.blunder_check_rules import (
     BLUNDER_POINTS,
     LEAD_IN_PLIES,
     SAFE_POINTS,
-    SAFE_TIMEOUT_PENALTY_POINTS,
     SlotPlan,
     WindowShape,
 )
@@ -89,7 +88,6 @@ _ANSWER_KEYS = {
     "move_index",
     "result",
     "points_awarded",
-    "points_forfeited",
     "window_points",
     "session_points",
     "window_ended",
@@ -451,42 +449,41 @@ async def test_herring_window_all_safe_clears_with_replies(test_engine, clock) -
 
 
 @pytest.mark.asyncio
-async def test_missed_blunder_keeps_the_pot_and_offers_the_better_move(test_engine, clock) -> None:
-    """Quick 261123-lb8 D-02/D-03: a "safe" call on the blunder forfeits nothing, task offered."""
+async def test_missed_blunder_keeps_the_safe_points_and_offers_the_better_move(
+    test_engine, clock
+) -> None:
+    """Quick 261123-lb8 D-02/D-03: a "safe" call on the blunder scores 0, task offered."""
     async with _setup(test_engine, [_BLUNDER_AT_THREE]) as s:
         await _started(s)
         await _ok(s, 1, "safe")
         await _ok(s, 2, "safe")
         missed = await _ok(s, 3, "safe")
         window = await _window_row(test_engine, s.session_id, 0)
-    pot = 2 * SAFE_POINTS
+    safe_points = 2 * SAFE_POINTS
     assert set(missed) == _ANSWER_KEYS and not (_all_keys(missed) & _FORBIDDEN_KEYS)
-    assert missed["result"] == "missed"
-    assert missed["points_forfeited"] == 0 and missed["points_awarded"] == 0
-    assert missed["window_points"] == pot and missed["session_points"] == pot
+    assert missed["result"] == "missed" and missed["points_awarded"] == 0
+    assert missed["window_points"] == safe_points and missed["session_points"] == safe_points
     assert missed["window_ended"] is True and missed["outcome"] == "missed"
     # The reply stays hidden until the solution, exactly like after a catch.
     assert missed["reply_uci"] is None
     assert missed["better_move"]["key_uci"] == window.key_uci
-    assert window.outcome == int(WindowOutcome.MISSED) and window.points_scored == pot
+    assert window.outcome == int(WindowOutcome.MISSED) and window.points_scored == safe_points
 
 
 @pytest.mark.asyncio
-async def test_timeout_on_safe_costs_the_penalty_and_the_window_continues(
-    test_engine, clock
-) -> None:
+async def test_timeout_on_safe_scores_zero_and_the_window_continues(test_engine, clock) -> None:
     async with _setup(test_engine, [_BLUNDER_AT_THREE]) as s:
         await _started(s)
         await _ok(s, 1, "safe")
         timed_out = await _ok(s, 2, "timeout")
         caught = await _ok(s, 3, "blunder")
     assert timed_out["result"] == "timeout_safe"
+    # The safe point before the timeout stays: points are never taken back (owner, 2026-11-29).
     assert timed_out["points_awarded"] == 0
-    assert timed_out["points_forfeited"] == SAFE_TIMEOUT_PENALTY_POINTS
-    assert timed_out["window_points"] == 0
+    assert timed_out["window_points"] == SAFE_POINTS
     assert timed_out["window_ended"] is False and timed_out["next_prompt"]["move_index"] == 3
     assert caught["result"] == "caught" and caught["points_awarded"] == BLUNDER_POINTS
-    assert caught["window_points"] == BLUNDER_POINTS
+    assert caught["window_points"] == SAFE_POINTS + BLUNDER_POINTS
     assert caught["better_move"]["key_uci"] is not None
 
 
@@ -498,10 +495,10 @@ async def test_timeout_on_the_blunder_counts_as_missed(test_engine, clock) -> No
         await _ok(s, 2, "safe")
         result = await _ok(s, 3, "timeout")
         window = await _window_row(test_engine, s.session_id, 0)
-    # A timeout on the blunder still forfeits the pot (stalling must cost) and offers the task.
+    # A timeout on the blunder scores 0 like a miss, keeps the safe points and offers the task.
     assert result["result"] == "timeout_blunder"
     assert result["outcome"] == "missed" and result["window_ended"] is True
-    assert result["points_forfeited"] == 2 * SAFE_POINTS and result["window_points"] == 0
+    assert result["points_awarded"] == 0 and result["window_points"] == 2 * SAFE_POINTS
     assert result["better_move"]["key_uci"] == window.key_uci
 
 
@@ -516,7 +513,7 @@ async def test_false_alarm_keeps_safe_points_and_the_blunder_is_never_served_aga
         window = await _window_row(test_engine, s.session_id, 0)
         rows = await _answer_rows(test_engine, window.id)
         assert alarm["result"] == "false_alarm" and alarm["points_awarded"] == 0
-        assert alarm["window_points"] == SAFE_POINTS and alarm["points_forfeited"] == 0
+        assert alarm["window_points"] == SAFE_POINTS
         assert alarm["window_ended"] is True and alarm["outcome"] == "false_alarm"
         assert alarm["reply_uci"] is None
         assert window.outcome == int(WindowOutcome.FALSE_ALARM)
@@ -587,7 +584,6 @@ async def test_ceiling_reload_after_answers_returns_answered_moves_and_real_time
             "reply_uci": mainline[31],
             "result": "correct_safe",
             "points_awarded": SAFE_POINTS,
-            "points_forfeited": 0,
         }
     ]
     assert reload_body["prompt"] == {"move_index": 2, "move_uci": mainline[32]}
@@ -993,7 +989,7 @@ async def test_stale_resume_settles_the_prompt_and_reopens_on_a_gate(test_engine
     assert body["better_move"] is None
     assert body["prompt"] == {"move_index": 3, "move_uci": mainline[34]}
     assert body["timer_remaining_ms"] == _FULL_TIMER_MS
-    assert body["window_points"] == 0 and body["session_points"] == 0
+    assert body["window_points"] == SAFE_POINTS and body["session_points"] == SAFE_POINTS
     assert body["answered"] == [
         {
             "move_index": 1,
@@ -1001,7 +997,6 @@ async def test_stale_resume_settles_the_prompt_and_reopens_on_a_gate(test_engine
             "reply_uci": mainline[31],
             "result": "correct_safe",
             "points_awarded": SAFE_POINTS,
-            "points_forfeited": 0,
         },
         {
             "move_index": 2,
@@ -1009,7 +1004,6 @@ async def test_stale_resume_settles_the_prompt_and_reopens_on_a_gate(test_engine
             "reply_uci": mainline[33],
             "result": "timeout_safe",
             "points_awarded": 0,
-            "points_forfeited": SAFE_TIMEOUT_PENALTY_POINTS,
         },
     ]
     # No row for move 3 yet: its absence is the gate.
@@ -1017,10 +1011,11 @@ async def test_stale_resume_settles_the_prompt_and_reopens_on_a_gate(test_engine
     settled = rows[1]
     assert settled.answer == int(AnswerKind.TIMEOUT)
     assert settled.result == int(AnswerResult.TIMEOUT_SAFE)
-    assert settled.points_forfeited == SAFE_TIMEOUT_PENALTY_POINTS
+    # The column is historical (the pot is gone): new rows write 0.
+    assert settled.points_forfeited == 0
     assert settled.client_elapsed_ms is None
     assert settled.server_elapsed_ms == _ABANDON_S * MS_PER_SECOND
-    assert window.outcome is None and window.points_scored == 0
+    assert window.outcome is None and window.points_scored == SAFE_POINTS
 
 
 @pytest.mark.asyncio
@@ -1047,7 +1042,7 @@ async def test_stale_resume_ready_issues_the_next_move_with_a_full_clock(
     assert rows[2].prompted_at == _T0 + datetime.timedelta(seconds=_ABANDON_S + _GATE_STUDY_S)
     # Graded on its merits: the clock started at Ready, not at the abandoned prompt.
     assert final["result"] == "correct_safe" and final["outcome"] == "cleared"
-    assert final["window_points"] == SAFE_POINTS
+    assert final["window_points"] == 2 * SAFE_POINTS
 
 
 @pytest.mark.asyncio
@@ -1070,10 +1065,10 @@ async def test_stale_timeout_on_the_blunder_ends_the_window(test_engine, clock) 
     assert body["better_move"]["key_uci"] == window.key_uci and body["timer_remaining_ms"] == 0
     assert body["prompt"] == {"move_index": 3, "move_uci": mainline[40]}
     assert body["answered"][-1]["result"] == "timeout_blunder"
-    assert body["answered"][-1]["points_forfeited"] == 2 * SAFE_POINTS
+    assert body["answered"][-1]["points_awarded"] == 0
     assert len(body["answered"]) == 3
-    assert body["window_points"] == 0 and body["session_points"] == 0
-    assert window.outcome == int(WindowOutcome.MISSED) and window.points_scored == 0
+    assert body["window_points"] == 2 * SAFE_POINTS and body["session_points"] == 2 * SAFE_POINTS
+    assert window.outcome == int(WindowOutcome.MISSED) and window.points_scored == 2 * SAFE_POINTS
     assert rows[2].answer == int(AnswerKind.TIMEOUT)
     # A second start resumes the same task; begin stays 409 window_ended.
     assert again.status_code == 200, again.text
@@ -1104,8 +1099,7 @@ async def test_stale_ceiling_boundary_keeps_the_open_prompt_until_one_second_pas
     gate = past_ceiling.json()
     assert gate["awaiting_ready"] is True and gate["prompt"]["move_index"] == 2
     assert [m["result"] for m in gate["answered"]] == ["timeout_safe"]
-    # An empty pot: the settled timeout takes nothing, never below 0.
-    assert gate["answered"][0]["points_forfeited"] == 0 and gate["window_points"] == 0
+    assert gate["answered"][0]["points_awarded"] == 0 and gate["window_points"] == 0
     assert [row.move_index for row in rows_past] == [1]
     assert rows_past[0].result == int(AnswerResult.TIMEOUT_SAFE)
 
@@ -1143,9 +1137,9 @@ async def test_stale_timeout_on_a_herrings_last_move_clears_the_window(test_engi
     body = resp.json()
     assert body["awaiting_ready"] is False and body["outcome"] == "cleared"
     assert body["answered"][-1]["result"] == "timeout_safe"
-    assert body["answered"][-1]["points_forfeited"] == SAFE_TIMEOUT_PENALTY_POINTS
-    assert body["window_points"] == SAFE_POINTS and body["better_move"] is None
-    assert window.outcome == int(WindowOutcome.CLEARED) and window.points_scored == SAFE_POINTS
+    assert body["answered"][-1]["points_awarded"] == 0
+    assert body["window_points"] == 2 * SAFE_POINTS and body["better_move"] is None
+    assert window.outcome == int(WindowOutcome.CLEARED) and window.points_scored == 2 * SAFE_POINTS
 
 
 async def _current_position(token: str) -> int | None:
@@ -1197,8 +1191,8 @@ async def test_stale_concurrent_double_resume_settles_once(test_engine, clock) -
     assert first.status_code == 200 and second.status_code == 200, (first.text, second.text)
     assert first.json() == second.json() == third.json()
     assert first.json()["awaiting_ready"] is True and first.json()["prompt"]["move_index"] == 3
-    # A double settle would have taken a second point (-1) or answered the row twice.
-    assert window.points_scored == 0
+    # A double settle would have answered the row twice; the timeout keeps move 1's point.
+    assert window.points_scored == SAFE_POINTS
     assert [row.move_index for row in rows] == [1, 2]
     assert rows[1].result == int(AnswerResult.TIMEOUT_SAFE)
 
@@ -1221,7 +1215,7 @@ async def test_stale_resume_racing_a_late_answer_grades_the_prompt_once(test_eng
         assert late.json()["detail"] == "stale_prompt"
     assert rows[1].answered_at is not None
     assert rows[1].result == int(AnswerResult.TIMEOUT_SAFE)
-    assert window.points_scored == 0
+    assert window.points_scored == SAFE_POINTS
     assert len([row for row in rows if row.move_index == 2]) == 1
 
 

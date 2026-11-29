@@ -21,8 +21,7 @@ import axios from 'axios';
 import { ChessBoard } from '@/components/board/ChessBoard';
 import type { BoardArrow, SquareMarker } from '@/components/board/ChessBoard';
 import { BlunderCheckBetterMove } from '@/components/train/blunder-check/BlunderCheckBetterMove';
-import { BlunderCheckPointsFlash } from '@/components/train/blunder-check/BlunderCheckPointsFlash';
-import { playCoins } from '@/components/train/pointsFlight';
+import { TrainPointsFlash } from '@/components/train/TrainPointsFlash';
 import { BlunderCheckSolution } from '@/components/train/blunder-check/BlunderCheckSolution';
 import { BlunderCheckTimerRing } from '@/components/train/blunder-check/BlunderCheckTimerRing';
 import {
@@ -38,9 +37,7 @@ import { useMoveTimer } from '@/hooks/useMoveTimer';
 import type { TrainGradingEngine } from '@/hooks/useTrainGradingEngine';
 import { useWakeLock } from '@/hooks/useWakeLock';
 import {
-  BANK_HOLD_MS,
   CLEARED_SOUND_DELAY_MS,
-  COIN_SOUND_MS,
   FEEDBACK_DISPLAY_MS,
   LEAD_IN_PLY_INTERVAL_MS,
   LEAD_IN_START_DELAY_MS,
@@ -50,9 +47,7 @@ import {
   SESSION_MOVED_DETAILS,
   STALE_PROMPT_DETAIL,
   applyUcis,
-  bankingProgress,
   drillProgress,
-  flashFor,
   moveSoundFor,
   timerZone,
 } from '@/lib/blunderCheckDrill';
@@ -61,7 +56,6 @@ import type {
   DrillProgress,
   DrillState,
   DrillWindow,
-  FeedbackFlash,
 } from '@/lib/blunderCheckDrill';
 import { useTrainProgress } from '@/hooks/useTrainProgress';
 import { prefersReducedMotion } from '@/lib/confetti';
@@ -119,11 +113,10 @@ function showsPromptArrow(state: InWindowState): boolean {
 }
 
 /**
- * The server's grade as a sound (D-12). A catch gets the Train full-score sound; a lost pot
- * (a timeout on the blunder with a pot) gets the pot's own tumble; a wrong answer where no points
- * moved (a "safe" call on the blunder keeps the pot) and a timeout on a good move (the pot
- * survives it), the 0-points sound. A "Good" call is silent here: its sound is
- * the coin, played as its point lands in the pot (BlunderCheckScore), like every gain's. The
+ * The server's grade as a sound (D-12). A catch gets the Train full-score sound; every answer
+ * that earned nothing (a miss, a false alarm, a timeout) the 0-points sound. A "Good" call is
+ * silent here: its sound is the coin, played as its point lands in the session score
+ * (TrainSessionScore), like every gain's. The
  * "Good" call that clears a herring (every move called good) gets the full-score sound too, but
  * only once that last point's coin has sounded (Phase 249 UAT): the two used to play over
  * each other.
@@ -132,64 +125,18 @@ function playAnswerSound(response: AnswerResponse): void {
   if (response.result === 'caught') playSound('score-full');
   // A timeout on a herring's last move also clears it, but earned nothing: no fanfare.
   else if (response.outcome === 'cleared' && response.result === 'correct_safe') {
-    // Without motion nothing flies, so the coin plays at once (BlunderCheckScore).
-    const delay = prefersReducedMotion() ? COIN_SOUND_MS : CLEARED_SOUND_DELAY_MS;
-    setTimeout(() => playSound('score-full'), delay);
-  } else if (response.result === 'correct_safe') return;
-  else if (response.points_forfeited > 0 && response.result !== 'timeout_safe') {
-    playSound('pot-bust');
-  } else playSound('game-loss');
+    setTimeout(() => playSound('score-full'), CLEARED_SOUND_DELAY_MS);
+  } else if (response.result !== 'correct_safe') playSound('game-loss');
 }
 
 
 /**
- * Next on a solution banks the window's pot first: the pot badge slides into the banked
- * total, which counts up, with the coins' sound; the next window loads once that is done
- * (BANK_HOLD_MS). An empty pot, or reduced motion, moves on at once.
+ * The points flash of the graded answer, kept up through the move + reply so it can finish.
+ * A 0 shows too (a gray "+0"), so an answer that earned nothing does not pass silently.
  */
-function useBankOnNext(
-  state: DrillState,
-  dispatch: DrillDispatch,
-): { banking: boolean; handleNext: () => void } {
-  // The window whose pot is being banked; cleared as the hold ends, so a later session's
-  // window at the same position does not start out banking.
-  const [bankingPosition, setBankingPosition] = useState<number | null>(null);
-  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (holdTimer.current !== null) clearTimeout(holdTimer.current);
-    },
-    [],
-  );
-  const position = state.phase === 'solution' ? state.window.position : null;
-  const pot = state.phase === 'solution' ? state.window.windowPoints : 0;
-  const banking = position !== null && bankingPosition === position;
-
-  const handleNext = useCallback((): void => {
-    // A second click during the hold must not skip a window.
-    if (position === null || banking) return;
-    // The pot being banked: one coin per point dropping into the total, each overlapping the last.
-    if (pot > 0) playCoins(pot);
-    if (pot <= 0 || prefersReducedMotion()) {
-      dispatch({ type: 'NEXT_WINDOW' });
-      return;
-    }
-    setBankingPosition(position);
-    holdTimer.current = setTimeout(() => {
-      holdTimer.current = null;
-      setBankingPosition(null);
-      dispatch({ type: 'NEXT_WINDOW' });
-    }, BANK_HOLD_MS);
-  }, [position, pot, banking, dispatch]);
-
-  return { banking, handleNext };
-}
-
-/** The flash to show for the graded answer, kept up through the move + reply so it can finish. */
-function flashOf(state: InWindowState): FeedbackFlash | null {
+function flashOf(state: InWindowState): number | null {
   if (state.phase !== 'feedback' && state.phase !== 'advancing') return null;
-  const flash = flashFor(state.graded);
-  return flash.amount > 0 || flash.variant === 'neutral' ? flash : null;
+  return state.graded.points_awarded;
 }
 
 /** The `detail` of a 409 answer, else null. */
@@ -338,7 +285,7 @@ function useWindowBeginner(
 
 /**
  * Fetches the ended window's solution. A failure keeps the screen with a Retry: the window has
- * ended and its points are banked, so there is nothing to reset (D-14).
+ * ended and its points are final, so there is nothing to reset (D-14).
  */
 function useSolutionLoader(
   state: DrillState,
@@ -661,11 +608,7 @@ function WindowView({
             id="chessboard"
           />
           {flash !== null && (
-            <BlunderCheckPointsFlash
-              key={promptKey}
-              amount={flash.amount}
-              variant={flash.variant}
-            />
+            <TrainPointsFlash key={promptKey} points={flash} pace="blunder-check" />
           )}
         </>
       )}
@@ -854,7 +797,7 @@ export function BlunderCheckDrill({
   useAfterAnswerTicks(state, dispatch);
   const { remainingMs, lowTime, handleAnswer } = useAnswering(state, dispatch, api);
   const solutionLoader = useSolutionLoader(state, dispatch, session.solution.mutateAsync);
-  const { banking, handleNext } = useBankOnNext(state, dispatch);
+  const handleNext = useCallback((): void => dispatch({ type: 'NEXT_WINDOW' }), [dispatch]);
   const handleReady = useCallback((): void => dispatch({ type: 'READY_CONFIRMED' }), [dispatch]);
 
   // A random bot hosts each window (the personalized-puzzle host draw, without the tour's
@@ -879,9 +822,8 @@ export function BlunderCheckDrill({
     [state, persona.id],
   );
 
-  const liveProgress = drillProgress(state);
-  if (liveProgress === null) return null;
-  const progress: DrillProgress = banking ? bankingProgress(liveProgress) : liveProgress;
+  const progress = drillProgress(state);
+  if (progress === null) return null;
 
   switch (state.phase) {
     case 'loading_window':
