@@ -1,11 +1,12 @@
 import type { ReactElement, ReactNode } from 'react';
-import { SkipBack, ChevronLeft, ChevronRight, Repeat2, FastForward } from 'lucide-react';
+import { ChevronFirst, ChevronLeft, ChevronRight, ChevronsRight, Repeat2 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { trackFeature } from '@/lib/analytics';
 
-type BoardControlsSize = 'sm' | 'wide' | 'md' | 'lg' | 'xl';
+type BoardControlsSize = 'sm' | 'wide' | 'md' | 'lg' | 'xl' | 'tile';
 
 interface BoardControlsProps {
   onBack: () => void;
@@ -52,7 +53,7 @@ interface BoardControlsProps {
    * right beside it, and two "Next" labels read as the same action.
    */
   forwardLabel?: string;
-  /** Button size. 'sm' = h-8 w-8 (desktop), 'wide' = h-8 w-16 (horizontal bar under the board), 'md' = h-9 w-9 (mobile slim row), 'lg' = h-11 w-11 (mobile vertical column), 'xl' = each button fills an equal share of the bar at a 48px tap target (bot play, matching that page's other action buttons). Defaults to 'lg' when vertical, 'sm' otherwise. */
+  /** Button size. 'sm' = h-8 w-8 (desktop), 'wide' = h-8 w-16 (horizontal bar under the board), 'md' = h-9 w-9 (mobile slim row), 'lg' = h-11 w-11 (mobile vertical column), 'xl' = each button fills an equal share of the bar at a 48px tap target (bot play, matching that page's other action buttons), 'tile' = separate 48px tiles with a resting fill and large heavy chevrons (the /analysis desktop panel, like chess.com). Defaults to 'lg' when vertical, 'sm' otherwise. */
   size?: BoardControlsSize;
   /** Explicit Tailwind size classes for the buttons. Overrides `size` when provided — use when width and height need to be decoupled (e.g. `h-9 w-11`). */
   buttonClassName?: string;
@@ -68,6 +69,35 @@ const SIZE_CLASSES: Record<BoardControlsSize, string> = {
   md: 'h-9 w-9',
   lg: 'h-11 w-11',
   xl: 'flex-1 h-12',
+  tile: '',
+};
+
+/**
+ * One 'tile' button's size: an equal share of the bar at a 48px height. Its look (resting fill,
+ * brighter hover) is the Button `board-tile` variant (TILE_BUTTON_VARIANT). Both are exported for
+ * a caller's own column in the bar (the /analysis More menu trigger).
+ */
+export const TILE_BUTTON_CLASS = 'h-12 flex-1';
+export const TILE_BUTTON_VARIANT = 'board-tile';
+/** Tile icon size and stroke: large, heavy chevrons. Exported with TILE_BUTTON_CLASS. */
+export const TILE_ICON_CLASS = 'size-6.5';
+export const TILE_ICON_STROKE = 2.75;
+/** Default lucide stroke width, used by every non-tile bar. */
+const DEFAULT_ICON_STROKE = 2;
+
+type BoardControlIcon = 'reset' | 'back' | 'forward' | 'fastForward' | 'flip';
+
+/**
+ * The bar's glyphs, one chevron family (|‹ ‹ › ») plus Repeat2 for flip. Exported so
+ * copy that names a control by its icon (the Train reveal tour, Settings, the More menus'
+ * Flip item) draws exactly what the bar shows.
+ */
+export const BOARD_CONTROL_ICONS: Record<BoardControlIcon, LucideIcon> = {
+  reset: ChevronFirst,
+  back: ChevronLeft,
+  forward: ChevronRight,
+  fastForward: ChevronsRight,
+  flip: Repeat2,
 };
 
 /**
@@ -79,10 +109,20 @@ const SIZE_CLASSES: Record<BoardControlsSize, string> = {
 export const LABELLED_BUTTON_CLASS = 'h-auto flex-1 flex-col gap-1 px-1 py-2';
 
 interface BoardControlsLayout {
+  variant: 'ghost' | typeof TILE_BUTTON_VARIANT;
   buttonSizeClass: string;
   surfaceClass: string;
   iconSize: string;
+  iconStroke: number;
 }
+
+const TILE_LAYOUT: BoardControlsLayout = {
+  variant: TILE_BUTTON_VARIANT,
+  buttonSizeClass: TILE_BUTTON_CLASS,
+  surfaceClass: 'gap-1.5',
+  iconSize: TILE_ICON_CLASS,
+  iconStroke: TILE_ICON_STROKE,
+};
 
 /** All of the bar's class-resolution branching, kept out of the component body. */
 function resolveLayout(
@@ -90,6 +130,7 @@ function resolveLayout(
 ): BoardControlsLayout {
   const { flat = false, labels = false, vertical = false, size, buttonClassName } = props;
   const resolvedSize = size ?? (vertical ? 'lg' : 'sm');
+  if (resolvedSize === 'tile' && !buttonClassName) return TILE_LAYOUT;
   // flat (mobile /analysis footer) reads like the main nav bar: each control fills an
   // equal share of the width (flex-1) with a tall 48px tap target, unless the caller
   // pins an explicit size/buttonClassName (larger tap targets).
@@ -99,10 +140,10 @@ function resolveLayout(
   // Match the main nav icon size (h-5) on the flat mobile bar and the 48px 'xl'
   // bar; keep h-4 on the smaller desktop/vertical pills.
   const iconSize = labels || navStyle || resolvedSize === 'xl' ? 'h-5 w-5' : 'h-4 w-4';
-  if (labels) return { buttonSizeClass: LABELLED_BUTTON_CLASS, surfaceClass, iconSize };
+  if (labels) return { variant: 'ghost', buttonSizeClass: LABELLED_BUTTON_CLASS, surfaceClass, iconSize, iconStroke: DEFAULT_ICON_STROKE };
   const buttonSizeClass =
     buttonClassName ?? (navStyle ? 'flex-1 h-12' : SIZE_CLASSES[resolvedSize]);
-  return { buttonSizeClass, surfaceClass, iconSize };
+  return { variant: 'ghost', buttonSizeClass, surfaceClass, iconSize, iconStroke: DEFAULT_ICON_STROKE };
 }
 
 interface ControlButtonProps {
@@ -131,11 +172,11 @@ function ControlButton({
   return (
     <Tooltip content={tooltip}>
       <Button
-        variant="ghost"
+        variant={layout.variant}
         // A labelled control is a column, not a square, so it must not take the
         // fixed-size `icon` variant.
         size={label === null ? 'icon' : undefined}
-        className={cn(layout.buttonSizeClass, 'hover:bg-accent')}
+        className={cn(layout.variant === 'ghost' && 'hover:bg-accent', layout.buttonSizeClass)}
         onClick={onClick}
         disabled={disabled}
         aria-label={tooltip}
@@ -147,6 +188,9 @@ function ControlButton({
     </Tooltip>
   );
 }
+
+const { reset: ResetIcon, back: BackIcon, forward: ForwardIcon, fastForward: FastForwardIcon, flip: FlipIcon } =
+  BOARD_CONTROL_ICONS;
 
 export function BoardControls({
   onBack,
@@ -186,7 +230,7 @@ export function BoardControls({
         label={label('Start')}
         tooltip="Reset to start"
         testId="board-btn-reset"
-        icon={<SkipBack className={layout.iconSize} />}
+        icon={<ResetIcon className={layout.iconSize} strokeWidth={layout.iconStroke} />}
         onClick={onReset}
         disabled={!(canReset ?? canGoBack)}
       />
@@ -195,7 +239,7 @@ export function BoardControls({
         label={label('Back')}
         tooltip="Previous move"
         testId="board-btn-back"
-        icon={<ChevronLeft className={layout.iconSize} />}
+        icon={<BackIcon className={layout.iconSize} strokeWidth={layout.iconStroke} />}
         onClick={onBack}
         disabled={!canGoBack}
       />
@@ -204,7 +248,7 @@ export function BoardControls({
         label={label(forwardLabel)}
         tooltip="Next move"
         testId="board-btn-forward"
-        icon={<ChevronRight className={layout.iconSize} />}
+        icon={<ForwardIcon className={layout.iconSize} strokeWidth={layout.iconStroke} />}
         onClick={onForward}
         disabled={!canGoForward}
       />
@@ -214,7 +258,7 @@ export function BoardControls({
           label={label('Jump')}
           tooltip="Fast forward to next key moment"
           testId="board-btn-fast-forward"
-          icon={<FastForward className={layout.iconSize} />}
+          icon={<FastForwardIcon className={layout.iconSize} strokeWidth={layout.iconStroke} />}
           onClick={onFastForward}
           disabled={!canFastForward}
         />
@@ -225,7 +269,7 @@ export function BoardControls({
           label={label('Flip')}
           tooltip="Flip board"
           testId="board-btn-flip"
-          icon={<Repeat2 className={layout.iconSize} />}
+          icon={<FlipIcon className={layout.iconSize} strokeWidth={layout.iconStroke} />}
           onClick={() => {
             onFlip();
             trackFeature('board-tool', { target: 'flip' });

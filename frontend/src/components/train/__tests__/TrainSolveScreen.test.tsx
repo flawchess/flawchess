@@ -2186,16 +2186,17 @@ describe('TrainSolveScreen — progress, last move, grading state, engine failur
     tapListMove(0);
     await waitFor(() => expect(reset().disabled).toBe(false));
 
-    // Desktop: the controls row (with flip) sits in the reveal column above the
-    // move list; Analyze and Next are the column's footer.
+    // Desktop: the controls row (with the Analyze tile, no flip) sits in the reveal column
+    // above the move list; Next alone is the column's footer.
     const row = screen.getByTestId('train-reveal-controls-row');
     const footer = screen.getByTestId('train-reveal-actions-footer');
     const analyzeBtn = screen.getByTestId('btn-train-analyze');
     const nextBtn = screen.getByTestId('btn-train-next');
     // The row owns the controls; the verdict bubble carries copy only.
     expect(row.contains(reset())).toBe(true);
-    expect(row.contains(screen.getByTestId('board-btn-flip'))).toBe(true);
-    expect(Array.from(footer.children)).toEqual([analyzeBtn, nextBtn]);
+    expect(row.contains(analyzeBtn)).toBe(true);
+    expect(screen.queryByTestId('board-btn-flip')).toBeNull();
+    expect(Array.from(footer.children)).toEqual([nextBtn]);
     expect(screen.getByTestId('train-reveal').contains(footer)).toBe(true);
     expect(screen.getByTestId('train-reveal').querySelector('[data-testid="train-reveal-footer"]')).toBeNull();
     expect(
@@ -4132,7 +4133,7 @@ describe('TrainSolveScreen — progress, last move, grading state, engine failur
       expect(bubble.contains(screen.getByTestId('btn-train-next'))).toBe(false);
       expect(screen.getByTestId('train-reveal').contains(screen.getByTestId('btn-train-next'))).toBe(true);
       expect(
-        screen.getByTestId('train-reveal-actions-footer').contains(screen.getByTestId('btn-train-analyze')),
+        screen.getByTestId('train-reveal-controls-row').contains(screen.getByTestId('btn-train-analyze')),
       ).toBe(true);
       expect(screen.queryByTestId('board-btn-mute')).toBeNull();
     });

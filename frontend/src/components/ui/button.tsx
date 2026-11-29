@@ -24,6 +24,11 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",
+        // Board-controls tile (the /analysis desktop bar): a resting white-overlay fill with a
+        // hairline edge, so it reads as a button before any hover, and a BRIGHTER fill on
+        // hover/open (ghost's dark:hover:bg-muted/50 darkened it). Same classes in both themes.
+        "board-tile":
+          "border-card-edge bg-white/7 text-neutral-300 hover:bg-white/14 hover:text-foreground active:bg-white/20 aria-expanded:bg-white/14 aria-expanded:text-foreground",
       },
       size: {
         default:

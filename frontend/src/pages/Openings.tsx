@@ -58,7 +58,6 @@ import { useOpeningsHandlers } from './openings/useOpeningsHandlers';
 import { OpeningsDesktopSidebar } from './openings/OpeningsDesktopSidebar';
 import { OpeningsMobileDrawers } from './openings/OpeningsMobileDrawers';
 import { useOpeningsChartData } from './openings/useOpeningsChartData';
-import { ChessboardInfoCopy } from './openings/ChessboardInfoCopy';
 import { OpeningsMobileBoardPanel, OpeningsMobileOpeningLine } from './openings/OpeningsMobileBoardPanel';
 import { useIsOpeningLineBesideBoard } from './openings/useIsOpeningLineBesideBoard';
 import { ExplorerTab } from './openings/ExplorerTab';
@@ -653,12 +652,7 @@ export function OpeningsPage() {
                   onFlip={() => setBoardFlipped((f) => !f)}
                   canGoBack={chess.currentPly > 0}
                   canGoForward={chess.currentPly < chess.moveHistory.length}
-                  size="wide"
-                  infoSlot={
-                    <InfoPopover ariaLabel="Chessboard info" testId="chessboard-info" side="top">
-                      <ChessboardInfoCopy />
-                    </InfoPopover>
-                  }
+                  size="tile"
                 />
                 <div className="flex items-center gap-2 px-1 text-sm min-h-[1.25rem]">
                   {chess.opening ? (

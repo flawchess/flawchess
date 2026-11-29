@@ -787,12 +787,10 @@ describe('herring solution', () => {
     expect(position()).toBe(FEN);
   });
 
-  it('the desktop flip button turns the board around', () => {
+  it('the desktop controls row ends in the Analyze tile, with no flip button', () => {
     renderSolution(herringSolution(), scriptedEngine());
-    const board = (): HTMLElement => screen.getByTestId('board-mock');
-    const before = board().getAttribute('data-flipped');
-    fireEvent.click(screen.getByTestId('board-btn-flip'));
-    expect(board().getAttribute('data-flipped')).not.toBe(before);
+    expect(screen.queryByTestId('board-btn-flip')).toBeNull();
+    expect(screen.getByTestId('train-reveal-controls-row').contains(screen.getByTestId('btn-train-analyze'))).toBe(true);
   });
 
   it('a foreign herring shows the neutral line and never the library card', () => {

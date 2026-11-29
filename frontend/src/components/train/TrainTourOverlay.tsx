@@ -21,8 +21,8 @@
  */
 import { Fragment } from 'react';
 import type { ReactElement } from 'react';
-import { ChevronLeft, ChevronRight, SkipBack } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { BOARD_CONTROL_ICONS } from '@/components/board/BoardControls';
 import { TrainBotAvatar } from '@/components/train/TrainBotBubble';
 import type { Persona } from '@/lib/personas/personaRegistry';
 import { TOUR_ICON_TOKEN } from '@/lib/trainBotCopy';
@@ -31,9 +31,9 @@ import { TRAIN_BUBBLE_BORDER } from '@/lib/theme';
 
 /** The bar's own icons (BoardControls), so the copy shows exactly what the bar does. */
 const TOUR_ICONS: Record<TourIcon, { Icon: LucideIcon; label: string }> = {
-  rewind: { Icon: SkipBack, label: 'Rewind' },
-  back: { Icon: ChevronLeft, label: 'Back' },
-  forward: { Icon: ChevronRight, label: 'Forward' },
+  rewind: { Icon: BOARD_CONTROL_ICONS.reset, label: 'Rewind' },
+  back: { Icon: BOARD_CONTROL_ICONS.back, label: 'Back' },
+  forward: { Icon: BOARD_CONTROL_ICONS.forward, label: 'Forward' },
 };
 
 const TOKEN_TO_ICON = new Map<string, TourIcon>(

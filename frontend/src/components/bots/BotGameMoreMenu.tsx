@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { ReactElement } from 'react';
-import { ArrowLeft, EllipsisVertical, Repeat2, Settings } from 'lucide-react';
-import { LABELLED_BUTTON_CLASS } from '@/components/board/BoardControls';
+import { ArrowLeft, EllipsisVertical, Settings } from 'lucide-react';
+import { BOARD_CONTROL_ICONS, LABELLED_BUTTON_CLASS } from '@/components/board/BoardControls';
 import { SettingsSheet } from '@/components/settings/SettingsSheetButton';
 import { Button } from '@/components/ui/button';
 import {
@@ -26,6 +26,8 @@ interface BotGameMoreMenuProps {
  * and also holds board flip. Same shape as `AnalysisMoreMenu`: opens upward, so the last
  * item is nearest the thumb, and leaving sits at the far end behind a separator.
  */
+const FlipIcon = BOARD_CONTROL_ICONS.flip;
+
 export function BotGameMoreMenu({ onLeave, onFlip }: BotGameMoreMenuProps): ReactElement {
   const [open, setOpen] = useTrackedOpen(() => trackFeature('panel-open', { target: 'bot-game-more' }));
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -65,7 +67,7 @@ export function BotGameMoreMenu({ onLeave, onFlip }: BotGameMoreMenuProps): Reac
             Settings
           </DropdownMenuItem>
           <DropdownMenuItem data-testid="board-btn-flip" onSelect={flip}>
-            <Repeat2 aria-hidden="true" />
+            <FlipIcon aria-hidden="true" />
             Flip board
           </DropdownMenuItem>
         </DropdownMenuContent>

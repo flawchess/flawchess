@@ -2439,6 +2439,25 @@ describe('Live-polling analysis board with an in-place pending pill', () => {
     expect(lastSweepGradingCall()?.enabled).toBe(false);
   });
 
+  it('Reset to start goes to the starting position (ply 0), not the first move, and keeps the tree and sidelines', () => {
+    libraryGameState.data = buildGame({ moves: ['e4', 'e5'] });
+    renderAnalysis('/analysis?game_id=1');
+    const desktopTree = () => screen.getByTestId('variation-tree-desktop');
+    // A sideline after 1. e4: c5 instead of e5 (node 2).
+    fireEvent.click(within(desktopTree()).getByTestId('variation-node-0'));
+    playMove('c7', 'c5');
+    expect(within(desktopTree()).getByTestId('variation-node-2').getAttribute('aria-current')).toBe('step');
+
+    fireEvent.click(screen.getByTestId('board-btn-reset'));
+
+    // Root: no move is current, Reset/Back disable, and the main line and the sideline are kept.
+    expect(within(desktopTree()).queryAllByText(/./, { selector: '[aria-current="step"]' })).toHaveLength(0);
+    expect(screen.getByTestId('board-btn-reset')).toHaveProperty('disabled', true);
+    expect(screen.getByTestId('board-btn-back')).toHaveProperty('disabled', true);
+    expect(within(desktopTree()).getByTestId('variation-node-1')).toBeTruthy();
+    expect(within(desktopTree()).getByTestId('variation-node-2')).toBeTruthy();
+  });
+
   it('when the card flips from unanalyzed to analyzed with an IDENTICAL moves array, loadMainLine does not re-fire — the cursor and a user-built sideline survive, and the pill is replaced by the eval chart', () => {
     libraryGameState.data = buildGame({
       analysis_state: 'no_engine_analysis',
@@ -3764,14 +3783,18 @@ describe('Explain bar placement', () => {
     expect(renderAtHeight(430).className).not.toMatch(/\bfixed\b/);
   });
 
-  it('mid from lg (1024-1199px): the in-column controls and the PGN/FEN menu stay, no phone footer', () => {
+  it('mid from lg (1024-1199px): the in-column controls end in the More menu, no phone footer', () => {
     stubMatchMedia((q) => /max-width:\s*1199px/.test(q) || /min-width:\s*1024px/.test(q));
     seedOwnerBlunderLines();
     renderAnalysis('/analysis?game_id=1&ply=2');
 
     expect(screen.queryByTestId('analysis-mobile-footer')).toBeNull();
-    expect(screen.getByTestId('board-btn-flip')).toBeTruthy();
-    expect(screen.getByTestId('analysis-btn-paste')).toBeTruthy();
+    const controls = screen.getByTestId('analysis-board-controls');
+    expect(within(controls).getByTestId('analysis-btn-more')).toBeTruthy();
+    // The More menu replaced the desktop flip button and the move-list header's PGN/FEN dropdown.
+    expect(screen.queryByTestId('board-btn-flip')).toBeNull();
+    expect(screen.queryByTestId('analysis-btn-paste')).toBeNull();
+    expect(within(screen.getByTestId('analysis-movelist-header')).queryByRole('button')).toBeNull();
   });
 
   it('D-08: an inaccuracy ply offers no Best / Punish even with usable tactic-line data', () => {

@@ -157,12 +157,12 @@ export interface TrainRevealProps {
    * telemetry. The Umami event itself is sent by the strip. */
   onStripExpand?: () => void;
   /**
-   * Desktop only: the board controls (`TrainRevealControlsRow`),
+   * Desktop only: the board controls and the Analyze tile (`TrainRevealControlsRow`),
    * rendered between the chips and the move list.
    */
   controlsRow?: ReactNode;
   /**
-   * Desktop only: Analyze and Next (`TrainRevealFooter`), this column's footer. The
+   * Desktop only: Next (`TrainRevealFooter`), this column's footer. The
    * column is at least as tall as the board, so its `mt-auto` pins it to the
    * board's bottom edge whenever the content fits.
    */

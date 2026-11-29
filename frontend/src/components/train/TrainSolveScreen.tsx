@@ -240,7 +240,7 @@ const TRAIN_EVAL_BAR_CHROME_PX = 28;
  */
 const GAME_INFO_SLOT_CLASS = 'min-h-11 w-full';
 /**
- * Analyze and Next, the reveal column's footer. The column stretches to the board column's
+ * Next, the reveal column's footer. The column stretches to the board column's
  * full height, which ends with the game-info slot (44px) and its 12px gap, so
  * this bottom margin puts the footer back on the board's bottom edge.
  */
@@ -686,12 +686,11 @@ export function TrainSolveScreen({
   const [pointsFlash, setPointsFlash] = useState<TrainPointsFlashState | null>(null);
   const pointsFlashIdRef = useRef(0);
   // Board orientation. Defaults to the solver's own
-  // color (a black-to-move puzzle starts flipped, as it always has) and is
-  // toggled by the desktop controls row's flip button. Reset on every puzzle
+  // color (a black-to-move puzzle starts flipped, as it always has); the reveal has
+  // no flip control (its desktop row holds Analyze instead). Reset on every puzzle
   // transition by the same effect that resets the rest of the solve state —
   // orientation is a per-position affordance, not a session preference.
   const [flipped, setFlipped] = useState(puzzle.side_to_move === 'black');
-  const handleFlipBoard = useCallback(() => setFlipped((prev) => !prev), []);
   // The board column shrinks to whatever vertical room the viewport
   // actually leaves (see useFitBoardToViewport) — measured, not a hard-coded
   // chrome estimate, so the button row below the board always keeps its
@@ -848,8 +847,8 @@ export function TrainSolveScreen({
   /**
    * Rewind brings the board back to the puzzle position in one tap: the tree
    * rewinds to its root (the default chip is lit again) and its sidelines stay listed. The
-   * board orientation is left alone: flip is its own control (desktop controls row), and a
-   * puzzle transition still restores the solver-colour default (per-puzzle effect).
+   * board orientation is left alone: a puzzle transition restores the solver-colour default
+   * (per-puzzle effect).
    */
   const { goToRoot: revealGoToRoot, goBack: revealGoBack, goForward: revealGoForward } = revealTree;
   const handleRewind = useCallback((): void => {
@@ -1866,7 +1865,9 @@ export function TrainSolveScreen({
             canRewind={revealCanReset}
             canGoBack={revealCanGoBack}
             canGoForward={revealCanGoForward}
-            onFlip={handleFlipBoard}
+            analyzeTo={analyzeTo}
+            onAnalyzeClick={handleBarAnalyzeClick}
+            spotlightAnalyze={tourTarget === 'analyze'}
           />
         ) : undefined
       }
@@ -1874,13 +1875,7 @@ export function TrainSolveScreen({
       header={isShortSide ? progressRow : undefined}
       nextButton={
         verdict !== null && actionsInSide ? (
-          <TrainRevealFooter
-            onNext={handleBarNext}
-            analyzeTo={analyzeTo}
-            onAnalyzeClick={handleBarAnalyzeClick}
-            spotlightAnalyze={tourTarget === 'analyze'}
-            className={NEXT_FOOTER_CLASS}
-          />
+          <TrainRevealFooter onNext={handleBarNext} className={NEXT_FOOTER_CLASS} />
         ) : undefined
       }
     />

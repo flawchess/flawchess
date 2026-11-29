@@ -685,7 +685,7 @@ const TOUR_CHIPS =
   'Same moves share a chip. Tap or click a chip to show its line.';
 // The bar's buttons are named by icon tokens, which the tour renders as the
 // bar's real lucide icons (`TourCopy`). Don't use glyphs: they drift from the
-// bar (⏮ has two triangles, the bar's rewind (SkipBack) one). The icons are the
+// bar (glyph sets render differently per platform). The icons are the
 // pointer, so the copy names no location (the phone bar sits at the bottom of
 // the screen, not under the board).
 const TOUR_STEP =
