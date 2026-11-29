@@ -14,10 +14,11 @@ import {
   TRAIN_POINTS_FG_ON_DARK,
   TRAIN_POINTS_FG_ON_LIGHT,
   TRAIN_POINTS_NEUTRAL_BG,
+  TRAIN_VERDICT_CORRECT,
   ZONE_SUCCESS,
 } from '@/lib/theme';
 
-interface PointsColors {
+export interface PointsColors {
   bg: string;
   fg: string;
 }
@@ -35,4 +36,16 @@ const TRAIN_POINTS_FLASH_COLORS: Record<number, PointsColors> = {
  */
 export function trainPointsColors(points: number): PointsColors {
   return TRAIN_POINTS_FLASH_COLORS[points] ?? TRAIN_POINTS_FLASH_COLORS[0]!;
+}
+
+/**
+ * A blunder-check window total's colors: green when the window earned anything, gray at 0.
+ * Bug fix: the phone strip used `trainPointsColors` here too, whose 0-3 puzzle scale has no
+ * entry for a window total above 3 (calls, better move and earlier calls add up), so a +5
+ * window fell back to the 0-point gray. The green is the verdict's inline "+N" pills' green.
+ */
+export function blunderCheckPointsColors(points: number): PointsColors {
+  return points > 0
+    ? { bg: TRAIN_VERDICT_CORRECT, fg: TRAIN_POINTS_FG_ON_DARK }
+    : TRAIN_POINTS_FLASH_COLORS[0]!;
 }

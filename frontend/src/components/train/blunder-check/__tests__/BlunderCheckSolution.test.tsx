@@ -9,6 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { blunderCheckPointsColors } from '@/components/train/trainPointsColors';
+import { TRAIN_VERDICT_CORRECT } from '@/lib/theme';
 import { buildTrainPuzzleAnalysisUrl } from '@/lib/analysisUrl';
 import { playSound } from '@/lib/sounds';
 import { applyUcis } from '@/lib/blunderCheckDrill';
@@ -435,6 +437,13 @@ describe('own copy and actions', () => {
   });
 });
 
+/** jsdom reports an inline color as it was set; normalise both sides the same way. */
+function cssColor(color: string): string {
+  const probe = document.createElement('div');
+  probe.style.backgroundColor = color;
+  return probe.style.backgroundColor;
+}
+
 describe('verdict strip below desktop (Phase 251 UAT)', () => {
   it('shows the total and the heading collapsed, and unfolds the full verdict on tap', () => {
     viewport.desktop = false;
@@ -443,6 +452,11 @@ describe('verdict strip below desktop (Phase 251 UAT)', () => {
     expect(screen.queryByTestId('train-verdict-card')).toBeNull();
     // 3 for the call + 2 for the better move + 2 for the earlier calls.
     expect(screen.getByTestId('train-verdict-strip-points').textContent).toBe('+7');
+    // Bug fix: a window total above the puzzle's 0-3 scale was gray; it is green when earned.
+    expect(screen.getByTestId('train-verdict-strip-points').style.backgroundColor).toBe(
+      cssColor(blunderCheckPointsColors(7).bg),
+    );
+    expect(blunderCheckPointsColors(7).bg).toBe(TRAIN_VERDICT_CORRECT);
     expect(screen.getByTestId('train-verdict-strip-line').textContent).toBe('Blunder caught');
     expect(screen.queryByTestId('blunder-check-solution-summary')).toBeNull();
 

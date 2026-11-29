@@ -36,6 +36,7 @@ import { TRAIN_MOVE_TREE_HEIGHT_CLASS, TrainMoveTreeList } from '@/components/tr
 import { TrainRevealControlsRow, TrainRevealFooter } from '@/components/train/TrainRevealActionBar';
 import { GameMoveLine, VerdictExtras } from '@/components/train/GameMoveLine';
 import { TrainScoreChip } from '@/components/train/TrainVerdictDetails';
+import { blunderCheckPointsColors } from '@/components/train/trainPointsColors';
 import { TrainVerdictCard, TrainVerdictStrip } from '@/components/train/TrainVerdictStrip';
 import { useBoardNavigationInput } from '@/hooks/useBoardNavigationInput';
 import { useIsTrainBandBar, useIsTrainShortSide, useIsTrainSideLayout } from '@/hooks/useIsDesktop';
@@ -300,6 +301,7 @@ function SolutionShell({
   // column's controls row and footer (desktop, and phones held sideways).
   const actionsInSide = isSideLayout && !isBandBar;
   const { onRewind, onBack, onForward, canRewind, canGoBack, canGoForward } = nav;
+  const totalPoints = solutionCopyPoints(copy);
   const mobileControls = useMemo<Parameters<typeof usePublishMobileBoardControls>[0]>(
     () =>
       actionsInSide
@@ -380,7 +382,8 @@ function SolutionShell({
           ) : (
             <TrainVerdictStrip
               persona={persona}
-              points={solutionCopyPoints(copy)}
+              points={totalPoints}
+              pointsColors={blunderCheckPointsColors(totalPoints)}
               line={copy.heading}
               panelTarget="blunder-check-verdict-strip"
             >
