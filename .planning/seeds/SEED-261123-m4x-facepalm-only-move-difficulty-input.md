@@ -59,6 +59,51 @@ and that most peers fail to meet. `maia_best_prob` (0.32) is not read on an allo
 relative form below ("Maia mass on moves as bad or worse than the played one") is high here, so it
 would pull the score down.
 
+### Counter-example: not an only-move position, and the relative form is depth-sensitive (added 2026-11-29)
+
+Prod game 822423, ply 31 (https://flawchess.com/analysis?game_id=822423&ply=31): Black (1349
+chess.com rapid, pinned Elo 1507) has a knight on c3 attacked by `Qb3`. Black plays `16...Nfe4`,
+which defends it, and `17.Bxe4` removes the defender. The facepalm score is 89%.
+
+| Term | Contribution to z |
+|---|---|
+| Intercept | -1.79 |
+| Played prob 0.109 | +1.32 |
+| Material loss 2.90 | +2.58 |
+| Missed 1.45 (lambda 1) | +0.58 |
+| Reply prob 0.467 (allowed loss, so the reply is the key move) | -0.60 |
+| z | +2.09, score 0.890 |
+
+Stockfish depth 20 over all 46 legal moves (Black's view) with the Maia policy at 1507:
+
+| Move | Eval | Maia |
+|---|---|---|
+| `cxb4` (best) | +1.44 | 5% |
+| `c4` | +0.51 | 10% |
+| `cxd4` | -0.19 | 9% |
+| `Nce4` | -0.37 | 64% |
+| `Nfe4` (played) | -1.54 | 11% |
+
+Three moves keep the advantage, and the peer favourite `Nce4` simply saves the knight. The player
+picked a defence that fails to a two-move tactic, so this is not the "every move loses the same
+material" case of the two examples above.
+
+Each candidate added to the shipped shape, refitted on the 268 labels (same recipe as below):
+
+| Extra term | Value here | Score |
+|---|---|---|
+| None (base refit) | | 0.890 |
+| Maia mass on blunders | 0.77 | 0.831 |
+| Mass on moves as bad or worse, depth 14 | 0.77 | 0.754 |
+| Mass on moves as bad or worse, depth 20 | 0.13 | 0.936 |
+
+- Plain mass is high because `Nce4` is also a blunder by ES loss (0.16), though a much smaller one,
+  so plain mass would lower the score for the wrong reason.
+- The relative form gets it right at depth 20 (few peers do as badly, so the score rises).
+- At depth 14 `Nce4` lands 0.048 ES below the played loss, just inside the 0.05 tolerance, and the
+  relative form flips from 0.13 to 0.77. A cheaper write-time recipe (see Cost Notes) has to be
+  checked against this: the tolerance band makes the relative form sensitive to engine depth.
+
 No stored column holds the Maia mass on losing moves. `maia_pre_spread` was tested on 2026-11-15
 and dropped. Reading `maia_best_prob` on allowed-loss rows does not help either (it gives about
 86% here, and its coefficient on allowed-loss label rows fits near zero).
@@ -113,9 +158,11 @@ Do not act on 268 labels. Revisit when the exploration arm has collected enough 
 
 - The measurement took about 7 s per position at depth 14, multipv over all legal moves, 12 threads.
   A prod-wide backfill at that cost is not realistic; a write-time input needs a cheaper recipe
-  (lower depth, or only the moves covering most of the Maia mass).
+  (lower depth, or only the moves covering most of the Maia mass). Lower depth can flip the relative
+  form (counter-example above, depth 14 vs 20); verify a cheap recipe against deep evals first.
 - The throwaway scripts and the per-row table are in gitignored `temp/blunder-check/maia-mass/`
-  (`mass.py` computes, `fit2.py` compares). They may be gone; both are short to rewrite.
+  (`mass.py` computes, `fit2.py` compares; `one.py` and `apply_one.py` did the 822423 counter-example).
+  They may be gone; all are short to rewrite.
 
 ## Related
 
