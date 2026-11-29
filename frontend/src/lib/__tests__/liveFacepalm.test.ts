@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { Chess } from 'chess.js';
 
 import type { MoveCurvePoint } from '@/hooks/useMaiaEngine';
-import { buildLiveFacepalmRequest, type LiveFacepalmInputs } from '@/lib/liveFacepalm';
+import {
+  bestLineCandidate,
+  buildLiveFacepalmRequest,
+  isBetterBestLine,
+  type LiveFacepalmInputs,
+} from '@/lib/liveFacepalm';
 
 // 1. e4 e5 2. Qh5 Nc6 3. Bc4, Black to move: 3... Nf6 allows Qxf7#.
 const game = new Chess();
@@ -85,5 +90,58 @@ describe('buildLiveFacepalmRequest', () => {
       pinnedElo: 1500,
     });
     expect(request).toMatchObject({ played_uci: 'a7a8n', best_prob: 0.9, reply_prob: 0.3 });
+  });
+});
+
+// A best line of `plies` moves (the moves themselves do not matter to the gate).
+function line(plies: number, depth: number, evalMate: number | null = null) {
+  return { moves: Array.from({ length: plies }, () => 'e2e4'), depth, evalMate };
+}
+
+describe('buildLiveFacepalmRequest with a partial Maia ladder', () => {
+  it('reads a rung within 100 Elo of the rating and waits when the nearest is farther', () => {
+    // A position left before Maia finished its ladder keeps only the rungs it had.
+    expect(buildLiveFacepalmRequest(inputs({ pinnedElo: 1300 }))).not.toBeNull();
+    expect(buildLiveFacepalmRequest(inputs({ pinnedElo: 1500 }))).toBeNull();
+  });
+});
+
+describe('bestLineCandidate', () => {
+  it('keeps a finished line whatever its depth or length', () => {
+    expect(bestLineCandidate(line(1, 3), true)).toMatchObject({ depth: 3, finished: true });
+  });
+
+  it('keeps a running search line once it is deep and long enough', () => {
+    // Regression: only finished lines were kept, so a blunder played before the parent's 1.5 s
+    // search ended was never scored and stayed a plain "??".
+    expect(bestLineCandidate(line(9, 12), false)).toMatchObject({ depth: 12, finished: false });
+  });
+
+  it('drops a shallow or short running line, but not a short mate line', () => {
+    expect(bestLineCandidate(line(12, 11), false)).toBeUndefined();
+    expect(bestLineCandidate(line(8, 16), false)).toBeUndefined();
+    expect(bestLineCandidate(line(3, 16, 2), false)).toMatchObject({ finished: false });
+  });
+
+  it('has nothing without a line', () => {
+    expect(bestLineCandidate(undefined, true)).toBeUndefined();
+    expect(bestLineCandidate(line(0, 20), true)).toBeUndefined();
+  });
+});
+
+describe('isBetterBestLine', () => {
+  const partial = (depth: number) => ({ moves: ['e2e4'], depth, finished: false });
+  const finished = (depth: number) => ({ moves: ['e2e4'], depth, finished: true });
+
+  it('prefers finished lines, then deeper ones', () => {
+    expect(isBetterBestLine(partial(12), undefined)).toBe(true);
+    expect(isBetterBestLine(partial(14), partial(12))).toBe(true);
+    expect(isBetterBestLine(finished(10), partial(14))).toBe(true);
+    expect(isBetterBestLine(finished(18), finished(20))).toBe(true);
+  });
+
+  it('never lets a restarted search replace a finished line or a deeper partial one', () => {
+    expect(isBetterBestLine(partial(16), finished(14))).toBe(false);
+    expect(isBetterBestLine(partial(12), partial(14))).toBe(false);
   });
 });

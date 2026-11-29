@@ -1,11 +1,10 @@
 import type { ReactElement, ReactNode } from 'react';
-import type { LucideIcon } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 
 /**
- * Engine-card header: a Switch + accented icon/label row. Shared by
- * `AnalysisTabs.tsx`'s `FlawChessCard` and `AnalysisDesktopCards.tsx`'s
- * `StockfishCard`.
+ * Engine-card header: a Switch + accented label row, used by `AnalysisTabs.tsx`'s
+ * `FlawChessCard`. The Stockfish strip lost its header in Phase 267 (the switch is
+ * in Settings), and with it the last caller of the old `icon` prop.
  */
 export function EngineToggleHeader({
   checked,
@@ -13,7 +12,6 @@ export function EngineToggleHeader({
   accent,
   testId,
   ariaLabel,
-  icon: Icon,
   children,
 }: {
   checked: boolean;
@@ -21,8 +19,6 @@ export function EngineToggleHeader({
   accent: string;
   testId: string;
   ariaLabel: string;
-  /** Omitted on mobile, where the header row is too tight for an icon. */
-  icon?: LucideIcon;
   children: ReactNode;
 }): ReactElement {
   return (
@@ -36,8 +32,7 @@ export function EngineToggleHeader({
       />
       {/* min-w-0 + truncate: on narrow phones (iPhone SE) the FlawChess label
           ("FlawChess, 1591 ELO, 400 Nodes") wrapped to two lines; ellipsize instead. */}
-      <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium" style={{ color: accent }}>
-        {Icon && <Icon className="size-4 shrink-0" aria-hidden="true" />}
+      <span className="flex min-w-0 items-center text-sm font-medium" style={{ color: accent }}>
         <span className="truncate">{children}</span>
       </span>
     </>

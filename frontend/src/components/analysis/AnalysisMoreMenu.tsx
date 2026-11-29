@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import type { ReactElement } from 'react';
-import { ArrowLeft, EllipsisVertical, Repeat2, Settings } from 'lucide-react';
+import { ArrowLeft, EllipsisVertical, MessageSquare, Repeat2, Settings } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { PgnFenMenuItems, type MoveListHeaderContentProps } from '@/components/analysis/AnalysisTabs';
 import { LABELLED_BUTTON_CLASS } from '@/components/board/BoardControls';
+import { FeedbackModal } from '@/components/feedback/FeedbackModal';
 import { SettingsSheet } from '@/components/settings/SettingsSheetButton';
 import { Button } from '@/components/ui/button';
 import {
@@ -37,14 +38,16 @@ export type AnalysisMoreMenuProps = MoveListHeaderContentProps & {
 
 /**
  * The last column of the phone footer on /analysis. It stands in for the page header
- * (exit, settings), which phones drop to give the tab panel its height, and also holds
- * the PGN/FEN tools and board flip. Opens upward, so the last item is nearest the thumb;
+ * (exit, settings, feedback), which phones drop to give the tab panel its height, and also
+ * holds the PGN/FEN tools and board flip. Feedback is here because the page hides the bottom
+ * bar, so the More drawer's Feedback item is out of reach (Phase 267 UAT). Opens upward, so the last item is nearest the thumb;
  * Leave sits at the far end, behind a separator.
  */
 export function AnalysisMoreMenu({ onFlip, ...pgnFenProps }: AnalysisMoreMenuProps): ReactElement {
   const navigate = useNavigate();
   const [open, setOpen] = useTrackedOpen(() => trackFeature('panel-open', { target: 'analysis-more' }));
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   const leave = (): void => {
     if (hasInAppHistory()) void navigate(-1);
@@ -54,6 +57,10 @@ export function AnalysisMoreMenu({ onFlip, ...pgnFenProps }: AnalysisMoreMenuPro
     setSettingsOpen(true);
     // Opens SettingsSheet directly, not through SettingsSheetButton.
     trackFeature('panel-open', { target: 'settings' });
+  };
+  const openFeedback = (): void => {
+    setFeedbackOpen(true);
+    trackFeature('panel-open', { target: 'feedback' });
   };
   const flip = (): void => {
     onFlip();
@@ -85,6 +92,10 @@ export function AnalysisMoreMenu({ onFlip, ...pgnFenProps }: AnalysisMoreMenuPro
             <Settings aria-hidden="true" />
             Settings
           </DropdownMenuItem>
+          <DropdownMenuItem data-testid="analysis-menu-feedback" onSelect={openFeedback}>
+            <MessageSquare aria-hidden="true" />
+            Feedback
+          </DropdownMenuItem>
           <DropdownMenuItem data-testid="analysis-menu-flip" onSelect={flip}>
             <Repeat2 aria-hidden="true" />
             Flip board
@@ -92,6 +103,7 @@ export function AnalysisMoreMenu({ onFlip, ...pgnFenProps }: AnalysisMoreMenuPro
         </DropdownMenuContent>
       </DropdownMenu>
       <SettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} />
+      <FeedbackModal open={feedbackOpen} onOpenChange={setFeedbackOpen} />
     </>
   );
 }

@@ -4,6 +4,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { RouterProvider, createBrowserRouter } from 'react-router';
 
 vi.mock('@/components/settings/LeaderboardPrivacyCard', () => ({ LeaderboardPrivacyCard: () => null }));
+// FeedbackModal's useFeedback mutation needs a QueryClient; the menu tests only open the modal.
+vi.mock('@/hooks/useFeedback', () => ({
+  useFeedback: () => ({ mutate: vi.fn(), isPending: false, isError: false, isSuccess: false, error: null }),
+}));
 
 import { AnalysisMoreMenu } from '../AnalysisMoreMenu';
 
@@ -86,6 +90,7 @@ describe('AnalysisMoreMenu', () => {
       'analysis-menu-copy-fen',
       'analysis-menu-share-link',
       'analysis-menu-settings',
+      'analysis-menu-feedback',
       'analysis-menu-flip',
     ]);
     expect(track).toHaveBeenCalledTimes(1);
@@ -111,6 +116,17 @@ describe('AnalysisMoreMenu', () => {
     expect(router.state.location.pathname).toBe('/analysis');
     expect(track).toHaveBeenCalledTimes(1);
     expect(track).toHaveBeenCalledWith('panel-open', { page: 'analysis', target: 'settings' });
+  });
+
+  it('Feedback opens the feedback modal in place and sends one panel-open feedback', async () => {
+    const router = renderMenu();
+    openMenu();
+    track.mockClear();
+    fireEvent.click(screen.getByTestId('analysis-menu-feedback'));
+    expect(await screen.findByTestId('feedback-modal')).toBeTruthy();
+    expect(router.state.location.pathname).toBe('/analysis');
+    expect(track).toHaveBeenCalledTimes(1);
+    expect(track).toHaveBeenCalledWith('panel-open', { page: 'analysis', target: 'feedback' });
   });
 
   it('Import opens the paste modal', () => {

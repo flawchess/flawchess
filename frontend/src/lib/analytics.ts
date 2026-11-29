@@ -406,6 +406,7 @@ export const PANEL_TARGETS = [
   'bookmarks',
   'bookmark-suggestions',
   'settings',
+  'feedback',
   'more-drawer',
   'analysis-more',
   'bot-game-more',

@@ -131,7 +131,10 @@ export function PlayerBar({
       data-testid={testId}
       className="flex items-center justify-between gap-2 px-1 text-sm text-foreground"
     >
-      <span className="truncate min-w-0">
+      {/* py-0.5: the clock badge's own padding, so a row without a clock is as tall as one with
+          it. At the Analysis root no move has a %clk yet; the badge appeared at ply 1, the row
+          grew 4px and the height-fitted board shrank (Phase 267 UAT). */}
+      <span className="truncate min-w-0 py-0.5">
         {!hasClock && <>{isWhite ? '■' : '□'} </>}
         {name ?? '?'}
         {ratingLabel !== undefined ? (

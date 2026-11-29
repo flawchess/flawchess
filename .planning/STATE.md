@@ -5,7 +5,7 @@ with a phase's `SUMMARY.md` (see `CLAUDE.md` "Project Management"). The GSD-era 
 with its accumulated decisions, quick-task log and metrics up to the v2.32 close, is archived
 as `milestones/STATE-through-v2.32.md`.
 
-Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 267.
+Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 268.
 
 ## Current Position
 
@@ -18,9 +18,13 @@ Phase 264 (avatar comments on the game blunder, SEED-261126-g8b) is done: squash
 
 Phase 266 (facepalm score for sideline blunders, SEED-261128-lf7) is done: squash-merged to `main` 2026-11-28 with the type line on stored blunders, the popover wording and the strip layout (D-14 to D-20, owner decisions of the same day). AC-1 to AC-8 pass, two independent reviews. Deployed 2026-11-29 in release #524.
 
+Phase 267 (two-column + tabs layout for /analysis, SEED-261129-pi6) is done: squash-merged to `main` 2026-11-29 after three owner UAT rounds (board controls in the right panel from lg, Stockfish switch in Settings, no strip line cap, 64px eval chart, Feedback as a nav item instead of the floating button, Maia card "Human Move Probability" with a chart that fills the tab). AC-1 to AC-13 pass, `/code-review` found five nits (two fixed, two not defects, one deferred). Not deployed yet. SEED-261129-pi6 done; follow-up idea SEED-261129-q3s (board/tabs splitter on the portrait analysis page).
+
 Last activity: 2026-11-26 - Closed v2.30 Blunder Check & Facepalm Score (247–251, 253–256), v2.31 Facepalm Refits & Move Quality (257–262) and v2.32 Foldable & Tablet Layouts (263), each tagged on a production forward-port with a GitHub release
 
 Open threads carried forward (not blockers):
+
+- Phase 267 follow-ups: device check on the Fold8 inner screen in landscape (`docs/mobile-foldable-layout.md`); `feedback.source` stays `floating_button` for all user-opened feedback (nav, drawer, analysis More menu), a new value needs a `ck_feedback_source` migration.
 
 - Phase 265 (offsite DB backups, SEED-261128-hlo): deployed 2026-11-28, first prod backup (6.0 GB, 11 min) and first restore drill (12 min, counts equal prod) passed, cron installed. Open: confirm the first scheduled run of 2026-11-29 00:15 UTC in the morning health check (AC-10), then repeat `bin/restore_drill.sh` monthly (the health check warns after 35 days). rclone on the server is from rclone.org and needs manual updates.
 

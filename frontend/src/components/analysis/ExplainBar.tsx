@@ -1,5 +1,6 @@
 /**
- * ExplainBar — the contextual flaw bar (SEED-208) under the move list. Presentational
+ * ExplainBar — the move-info strip (SEED-208): the move list card's footer in every layout, on the
+ * Moves tab only (Phase 267 D-04). Presentational
  * only; state comes from `useExplainBar`, and Umami tracking lives in that hook's click
  * handlers.
  *
@@ -19,7 +20,6 @@
 import type { ReactElement, ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, Star, Swords } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { MoveQualityIcon } from '@/components/icons/MoveQualityIcon';
 import { FacepalmBlunderIcon } from '@/components/icons/SeverityGlyphIcon';
@@ -37,16 +37,9 @@ import type {
 } from '@/lib/explainBar';
 import type { ExplainLineStepper } from '@/hooks/analysis/useExplainBar';
 
-type ExplainBarPlacement = 'desktop' | 'mid' | 'mobile';
-
-// desktop: footer row inside the move-list Card. mid: its own Card under the board
-// controls. mobile: a row directly above analysis-mobile-footer, mirroring that footer's
-// border and background.
-const PLACEMENT_CLASS: Record<ExplainBarPlacement, string> = {
-  desktop: 'border-t border-border px-2 py-2',
-  mid: 'w-full px-2 py-2',
-  mobile: 'border-t border-border bg-background px-2 py-2',
-};
+/** The footer row of the move list card. One layout since Phase 267 (D-04): the strip used to
+ *  sit in its own card under the board controls (768-1199px) and above the phone footer. */
+const FOOTER_ROW_CLASS = 'border-t border-border px-2 py-2';
 
 /** Headline fallback when the marker has no SAN (the badge alone would read as nothing). */
 const SEVERITY_NOUN: Record<ExplainSeverity, string> = {
@@ -89,11 +82,9 @@ type ExplainBarProps = {
   onOpenLine: (orientation: ExplainOrientation) => void;
   onGotIt: () => void;
   stepper: ExplainLineStepper;
-  placement: ExplainBarPlacement;
   /**
    * What to show when there are no Best / Punish lines for the current move (lib/moveInfo.ts):
-   * the move and its badge, no buttons. Passed by the mid and desktop placements only; phones
-   * keep the flaw-only bar.
+   * the move and its badge, no buttons. Every layout passes it, phones included (Phase 267 D-16).
    */
   moveInfo?: MoveInfo | null;
 };
@@ -172,25 +163,20 @@ function LineStepper({ stepper }: { stepper: ExplainLineStepper }): ReactElement
 type BarShellProps = {
   state: 'explain' | 'got-it' | 'info';
   orientation?: ExplainOrientation;
-  placement: ExplainBarPlacement;
   children: ReactNode;
 };
 
 /** Same root, classes and row structure for both states, so the swap never shifts the row height. */
-function BarShell({ state, orientation, placement, children }: BarShellProps): ReactElement {
-  // The mid placement is a charcoal Card (matches the BoardControls Card it sits under);
-  // the other placements are plain rows.
-  const Root = placement === 'mid' ? Card : 'div';
+function BarShell({ state, orientation, children }: BarShellProps): ReactElement {
   return (
-    <Root
+    <div
       data-testid="analysis-explain-bar"
       data-state={state}
       data-orientation={orientation}
-      data-placement={placement}
-      className={cn('flex shrink-0 items-center gap-2', PLACEMENT_CLASS[placement])}
+      className={cn('flex shrink-0 items-center gap-2', FOOTER_ROW_CLASS)}
     >
       {children}
-    </Root>
+    </div>
   );
 }
 
@@ -351,29 +337,42 @@ function MoveInfoHeadline({ info }: { info: Extract<MoveInfo, { kind: 'quality' 
   );
 }
 
+/** Label of the root node, where there is no move to describe. */
+const START_LABEL = 'Starting position';
+
+/** The button-less strip's content for the current node. */
+function MoveInfoContent({ info }: { info: MoveInfo }): ReactElement {
+  if (info.kind === 'flaw') return <Headline headline={info.headline} />;
+  if (info.kind === 'quality') return <MoveInfoHeadline info={info} />;
+  return (
+    <span data-testid="analysis-move-info-start" className="min-w-0 flex-1 text-sm leading-tight! text-muted-foreground">
+      {START_LABEL}
+    </span>
+  );
+}
+
 export function ExplainBar({
   state,
   onOpenLine,
   onGotIt,
   stepper,
-  placement,
   moveInfo = null,
 }: ExplainBarProps): ReactElement | null {
   if (state.kind === 'hidden') {
     if (moveInfo === null) return null;
     return (
-      <BarShell state="info" placement={placement}>
+      <BarShell state="info">
         {/* min-h-9: the lg buttons' height (36px), so the button-less row is as tall as the Best /
             Punish row and the strip keeps its height from move to move. */}
         <span className="flex min-h-9 min-w-0 flex-1 items-center">
-          {moveInfo.kind === 'flaw' ? <Headline headline={moveInfo.headline} /> : <MoveInfoHeadline info={moveInfo} />}
+          <MoveInfoContent info={moveInfo} />
         </span>
       </BarShell>
     );
   }
   if (state.kind === 'got-it') {
     return (
-      <BarShell state="got-it" orientation={state.line.orientation} placement={placement}>
+      <BarShell state="got-it" orientation={state.line.orientation}>
         {/* No headline (no mistake/blunder marker at the line's ply): a spacer keeps the
             stepper and Got it on the right. */}
         {state.headline !== null ? <Headline headline={state.headline} /> : <span className="flex-1" />}
@@ -385,7 +384,7 @@ export function ExplainBar({
     );
   }
   return (
-    <BarShell state="explain" placement={placement}>
+    <BarShell state="explain">
       <Headline headline={state} />
       {LINE_ORDER.map((orientation) => (
         <LineButton

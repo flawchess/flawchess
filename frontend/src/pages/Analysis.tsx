@@ -72,6 +72,7 @@ import { useUserProfile } from '@/hooks/useUserProfile';
 import { useGameOverlay } from '@/hooks/useGameOverlay';
 import { useLiveMoveFlaw } from '@/hooks/useLiveMoveFlaw';
 import { useLiveFacepalm, withFacepalmMarker } from '@/hooks/analysis/useLiveFacepalm';
+import { bestLineCandidate } from '@/lib/liveFacepalm';
 import { useTacticLines, useLibraryGame } from '@/hooks/useLibrary';
 import { buildGameAnalysisUrl, buildPositionShareUrl } from '@/lib/analysisUrl';
 import type { PasteParseResult, PastedGameHeaders } from '@/lib/pastedGame';
@@ -92,12 +93,7 @@ import { TEMPERATURE_DEFAULT } from '@/components/analysis/TemperatureSelector';
 import type { HoveredQualityMove } from '@/components/analysis/MaiaMoveQualityBar';
 import { ChessBoard } from '@/components/board/ChessBoard';
 import type { SquareMarker } from '@/components/board/ChessBoard';
-import {
-  BOARD_MAX_WIDTH,
-  BOARD_EVAL_BARS_ALLOWANCE_PX,
-  EVAL_SLIDER_SLACK_PX,
-  DESKTOP_BOARD_SIZE_REDUCTION_PX,
-} from '@/components/board/boardSize';
+import { BOARD_MAX_WIDTH, BOARD_EVAL_BARS_ALLOWANCE_PX } from '@/components/board/boardSize';
 import {
   AnalysisPlayerBar,
   BoardHeaderRow,
@@ -121,12 +117,8 @@ import {
 } from '@/components/analysis/AnalysisTabs';
 import { takeoverBoardBlockMaxWidth } from '@/lib/analysisTakeoverBoard';
 import { BoardRow, DesktopBoardStage } from '@/components/analysis/AnalysisBoardStage';
-import {
-  StockfishCard,
-  MovesCard,
-  DesktopMaiaPanel,
-  PasteModalNode,
-} from '@/components/analysis/AnalysisDesktopCards';
+import { StockfishCard, PasteModalNode } from '@/components/analysis/AnalysisDesktopCards';
+import { Card } from '@/components/ui/card';
 import {
   forkPlyForOrientation,
   flawKey,
@@ -152,7 +144,12 @@ import { GEM_MAIA_MAX_PROB, LIVE_EVAL_CACHE_MAX } from '@/lib/gemMove';
 import { useGemSweep } from '@/hooks/useGemSweep';
 import { selectSweepCandidates, type SweepCandidate } from '@/lib/gemSweep';
 import { useAnalysisGemMarkers } from '@/hooks/analysis/useAnalysisGemMarkers';
-import { useBoardStageSize } from '@/hooks/analysis/useBoardStageSize';
+import {
+  useBoardStageSize,
+  DESKTOP_BOARD_MAX_PX,
+  PANEL_MIN_WIDTH_PX,
+  PANEL_MAX_WIDTH_PX,
+} from '@/hooks/analysis/useBoardStageSize';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -169,13 +166,13 @@ const TERMINAL_EVAL_DEPTH = 99;
  *  is exactly the magic number the root CLAUDE.md forbids. */
 const EVAL_BAR_NEUTRAL_FRACTION = 0.5;
 
-/** Below this width the page renders its mobile takeover layout. Set to Tailwind's `md`
- *  (768px) — MUST stay in sync with the shell's height-lock unlock band in ProtectedLayout
- *  (App.tsx uses `md:max-desk3col:` so [0,768) stays locked for the takeover's footer chain,
- *  [768,1200) scrolls for the two-column layout). Note this is now above the shell's `sm`
- *  chrome breakpoint (640px). The app frame switches at lg (1024px), so below it the page
- *  page has no header and renders the phone footer, in the takeover and in the mid-range
- *  two-column layout alike (see `hasPhoneFooter`). */
+/** Below this width the page renders its phone takeover layout, from it the two-column layout
+ *  (board column | Stockfish strip above the tabs). Tailwind's `md` (768px): MUST stay in sync
+ *  with the shell's height lock in ProtectedLayout (App.tsx locks [0,768) for the takeover's
+ *  footer chain and unlocks `md:` and up, where the two-column layout fits itself to the
+ *  screen). The app frame switches at lg (1024px), so below lg the page has no header and
+ *  renders the phone footer, in the takeover and the two-column layout alike (see
+ *  `hasPhoneFooter`). Phase 267 removed the 3-column layout that took over at 1200px. */
 const MOBILE_BREAKPOINT_PX = 768;
 
 /** The shortest screen on which the two-column layout (below lg) pins its phone footer: the
@@ -186,42 +183,19 @@ const MOBILE_BREAKPOINT_PX = 768;
  *
  *  Bug fix (Galaxy Z Fold8 landscape with a larger display zoom, 816x528 inside the OS bars):
  *  this used the `short` variant (560px), so the foldable scrolled like a phone. */
-const MID_PINNED_FOOTER_MIN_HEIGHT_PX = 502;
+const PINNED_FOOTER_MIN_HEIGHT_PX = 502;
 /** The two-column layout's phone footer, pinned like the app's bottom tab bar. */
-const MID_PINNED_FOOTER_CLASS = 'fixed inset-x-0 bottom-0 z-40';
+const PINNED_FOOTER_CLASS = 'fixed inset-x-0 bottom-0 z-40';
 /** Bottom padding that lets the page end above the pinned footer (71px tall plus the safe area),
  *  with a 5px gap. useBoardStageSize reads it back as the footer's share of the height. */
-const MID_PINNED_FOOTER_CLEARANCE_CLASS = 'pb-safe-offset-19';
-/** The tab panel's height when it fills the screen down to the pinned footer: the viewport less
- *  MID_PINNED_FOOTER_CLEARANCE_CLASS (0.5rem + 4.75rem) and the safe areas. */
-const MID_PHONE_FOOTER_PANEL_HEIGHT =
-  '100dvh - 5.25rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)';
+const PINNED_FOOTER_CLEARANCE_CLASS = 'pb-safe-offset-19';
 
-/** The desk3col grid breakpoint (mirrors `--breakpoint-desk3col: 1200px` in index.css):
- *  at/above this width the locked desktop 3-column grid engages; between
- *  MOBILE_BREAKPOINT_PX and this width the page uses the mid-range two-column layout
- *  (board + eval chart | tabbed panel). Same literal as
- *  useBoardStageSize.ts's BOARD_WIDTH_LOCK_MIN_PX, kept as its own
- *  named constant since it gates a different concern (which layout tree renders, not the
- *  board's height lock). */
-const DESK3COL_BREAKPOINT_PX = 1200;
-
-/** Fixed width (px) of each side-panel grid track. Mirrors the `360px` literals in the
- *  `desk3col:grid-cols-[360px_1fr_360px]` template and `desk3col:w-[360px]` columns below. */
-const SIDE_COLUMN_WIDTH_PX = 360;
-/** Gutter (px) between the three desktop columns — mirrors the grid's `gap-4`. */
-const DESKTOP_GRID_GAP_PX = 16;
-/** Max width of the desktop 3-column grid: two side panels + two gutters + the board group
- *  at its ceiling (board max + flanking eval bars + the two slider-slack margins). Past this
- *  the grid stops stretching and centers itself, so extra viewport width falls to the window
- *  margins instead of inflating the fluid center track and pulling the side panels away from
- *  the board. */
-const DESKTOP_GRID_MAX_WIDTH_PX =
-  SIDE_COLUMN_WIDTH_PX * 2 +
-  DESKTOP_GRID_GAP_PX * 2 +
-  (BOARD_MAX_WIDTH - DESKTOP_BOARD_SIZE_REDUCTION_PX) +
-  BOARD_EVAL_BARS_ALLOWANCE_PX +
-  EVAL_SLIDER_SLACK_PX * 2;
+/** The eval chart's height in the two-column Moves tab, every width. D-10 had 140px from lg; it
+ *  dropped to the foldables' 64px (where 140px left 816x528 one move row) when the board
+ *  controls moved into the right panel from lg (Phase 267 UAT), so the move list keeps its rows
+ *  on a 1280x720 viewport. And in the phones' Eval tab. */
+const MOVES_TAB_EVAL_CHART_HEIGHT_CLASS = 'h-[64px]';
+const PHONE_EVAL_TAB_CHART_HEIGHT_CLASS = 'h-[120px]';
 
 /**
  * Floor for the free-run Stockfish MultiPV. The free run's
@@ -267,36 +241,30 @@ const CLEARED_FLAWCHESS_OUTPUT: Pick<
 /** Stable empty marker list for the board while the page state lags the board (see `boardIsAhead`). */
 const NO_SQUARE_MARKERS: SquareMarker[] = [];
 
-type AnalysisLayoutMode = 'mobile' | 'mid' | 'desktop';
+type AnalysisLayoutMode = 'mobile' | 'twoColumn';
 
 /**
- * Which of the three analysis layouts to render, chosen by viewport width:
- *   • 'mobile'  (< MOBILE_BREAKPOINT_PX)   — full tab takeover, board on top.
- *   • 'mid'     (MOBILE..desk3col)         — two equal columns: board |
- *                                             tabbed panel (Moves | Eval | Maia | FlawChess | Stats).
- *   • 'desktop' (>= desk3col)              — the locked 3-column grid.
+ * Which of the two analysis layouts to render, chosen by viewport width:
+ *   • 'mobile'    (< MOBILE_BREAKPOINT_PX) — full tab takeover, board on top.
+ *   • 'twoColumn' (>= MOBILE_BREAKPOINT_PX) — board column | Stockfish strip above the tabs
+ *                                             Moves | Maia | FlawChess | Stats.
  * Driven by JS (not CSS) so the board / eval-chart / variation-tree mount EXACTLY once —
  * a CSS `hidden` split would duplicate their stable `id`/`data-testid`s and the engine board.
- * Exactly one of the three return branches renders, so those shared nodes never coexist.
  */
+const MOBILE_LAYOUT_QUERY = `(max-width: ${MOBILE_BREAKPOINT_PX - 1}px)`;
+
+function computeLayoutMode(): AnalysisLayoutMode {
+  if (typeof window === 'undefined') return 'twoColumn';
+  return window.matchMedia(MOBILE_LAYOUT_QUERY).matches ? 'mobile' : 'twoColumn';
+}
+
 function useAnalysisLayoutMode(): AnalysisLayoutMode {
-  const compute = (): AnalysisLayoutMode => {
-    if (typeof window === 'undefined') return 'desktop';
-    if (window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT_PX - 1}px)`).matches) return 'mobile';
-    if (window.matchMedia(`(max-width: ${DESK3COL_BREAKPOINT_PX - 1}px)`).matches) return 'mid';
-    return 'desktop';
-  };
-  const [mode, setMode] = useState<AnalysisLayoutMode>(compute);
+  const [mode, setMode] = useState<AnalysisLayoutMode>(computeLayoutMode);
   useEffect(() => {
-    const mqMobile = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT_PX - 1}px)`);
-    const mqMid = window.matchMedia(`(max-width: ${DESK3COL_BREAKPOINT_PX - 1}px)`);
-    const update = () => setMode(compute());
-    mqMobile.addEventListener('change', update);
-    mqMid.addEventListener('change', update);
-    return () => {
-      mqMobile.removeEventListener('change', update);
-      mqMid.removeEventListener('change', update);
-    };
+    const mq = window.matchMedia(MOBILE_LAYOUT_QUERY);
+    const update = () => setMode(computeLayoutMode());
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
   }, []);
   return mode;
 }
@@ -363,13 +331,13 @@ export default function Analysis() {
 
   const layoutMode = useAnalysisLayoutMode();
   const isMobile = layoutMode === 'mobile';
-  const isMid = layoutMode === 'mid';
+  const isTwoColumn = layoutMode === 'twoColumn';
   // Below lg the app shell has no header on this page (the nav header shows from lg), so the
   // page renders the phone footer, whose More menu holds the exit and settings.
   const isDesktopFrame = useIsDesktop();
-  const hasPhoneFooter = isMobile || (isMid && !isDesktopFrame);
-  const isTooShortToPinFooter = useIsShorterThan(MID_PINNED_FOOTER_MIN_HEIGHT_PX);
-  const hasPinnedFooter = isMid && hasPhoneFooter && !isTooShortToPinFooter;
+  const hasPhoneFooter = isMobile || !isDesktopFrame;
+  const isTooShortToPinFooter = useIsShorterThan(PINNED_FOOTER_MIN_HEIGHT_PX);
+  const hasPinnedFooter = isTwoColumn && hasPhoneFooter && !isTooShortToPinFooter;
 
   // The same non-dismissible gate Bots.tsx mounts,
   // now on the analysis board too. The lazy initializer form is load-bearing
@@ -396,14 +364,11 @@ export default function Analysis() {
     () => engineGateRequired() && engineEnabled && maiaEnabled && flawChessEnabled,
   );
 
-  // Every engine on/off switch (desktop cards and mobile tabs) persists
-  // through the store and reports through these handlers. Tracking lives ONLY here,
-  // so hydrating a stored value from storage sends no event. All three
-  // engines default ON and persist across visits.
-  const handleStockfishToggle = useCallback((on: boolean): void => {
-    setEngineToggle('stockfish', on);
-    trackFeature('toggle', { target: 'engine-stockfish', value: onOff(on) });
-  }, []);
+  // Every engine on/off switch persists through the store. All three are in Settings
+  // (SettingsPanel.tsx); the Maia and FlawChess card headers keep their own switch too,
+  // reporting through these handlers with the same events as Settings (the Stockfish strip lost
+  // its header in the Phase 267 UAT). Tracking lives ONLY in the handlers, so hydrating a stored
+  // value sends no event. All three engines default ON and persist across visits.
   const handleMaiaToggle = useCallback((on: boolean): void => {
     setEngineToggle('maia', on);
     trackFeature('toggle', { target: 'engine-maia', value: onOff(on) });
@@ -441,11 +406,6 @@ export default function Analysis() {
     Map<string, { rootNodeId: NodeId; ply: number; orientation: 'missed' | 'allowed' }>
   >(() => new Map());
   const [pendingFlaw, setPendingFlaw] = useState<PendingFlaw | null>(null);
-
-  // Desktop-only hover-highlight from the tags panel onto
-  // the eval chart's markers — mirrors LibraryGameCard's highlightedPlies. Not passed
-  // on mobile (the chart lives on a different tab there).
-  const [tagsHighlightedPlies, setTagsHighlightedPlies] = useState<Set<number> | null>(null);
 
   // The moves of the move-quality bar's currently-hovered segment
   // (SAN + severity color), drawn as board arrows. Null when nothing is hovered.
@@ -1465,6 +1425,16 @@ export default function Analysis() {
         : undefined,
     [engineEnabled, engine.currentFen, engine.isAnalyzing, engine.pvLines, position],
   );
+  // The shown position's line as the best line of the next move played from it: unlike the
+  // refutation line it may come from a running search once that is deep enough, so a blunder
+  // played before the 1.5 s search ends still gets a score (bestLineCandidate).
+  const facepalmBestLine = useMemo(
+    () =>
+      engineEnabled && engine.currentFen === position
+        ? bestLineCandidate(engine.pvLines[0], !engine.isAnalyzing)
+        : undefined,
+    [engineEnabled, engine.currentFen, engine.isAnalyzing, engine.pvLines, position],
+  );
   const liveFacepalmByNode = useLiveFacepalm({
     isLiveBlunder: liveFlawActive && liveFlaw.squareMarkers[0]?.severity === 'blunder',
     currentNodeId,
@@ -1473,7 +1443,10 @@ export default function Analysis() {
     parentFen,
     position,
     completedPv,
+    bestLine: facepalmBestLine,
     maiaCurveByFen,
+    // Partial ladders too (the complete-only cache above serves gem detection).
+    currentMaiaCurve: maiaEnabled && maia.resultFen === position ? maia.perElo : undefined,
     pinnedEloForMover,
   });
   // The live flaw as drawn: its blunder marker becomes "???" at or above the facepalm cut.
@@ -1770,13 +1743,12 @@ export default function Analysis() {
       storedBestGoodByPly,
     });
 
-  // The strip's move info on moves without Best / Punish lines (mid and desktop only; phones
-  // keep the flaw-only strip). Reads the same badge the board draws on the move's target square.
+  // The strip's move info on moves without Best / Punish lines, in every layout (phones too
+  // since Phase 267 D-16). Reads the same badge the board draws on the move's target square.
   const moveInfo = useMemo(
     () =>
       resolveMoveInfo({
         isGameMode,
-        fastForwardRunning,
         san: currentNodeId !== null ? (nodes.get(currentNodeId)?.san ?? null) : null,
         landingPly: currentMainlinePly,
         flawMarkers: gameData?.flaw_markers,
@@ -1785,7 +1757,6 @@ export default function Analysis() {
       }),
     [
       isGameMode,
-      fastForwardRunning,
       currentNodeId,
       nodes,
       currentMainlinePly,
@@ -2091,12 +2062,13 @@ export default function Analysis() {
   // effect) lives in useBoardStageSize — see its file header for scope
   // notes and why it's not a duplicate of
   // useFitBoardToViewport/useMiniBoardSize.
-  const { boardStageRef, boardWidth, boardStageHeight } = useBoardStageSize({
+  const { boardStageRef, boardWidth, boardStageHeight, fillHeight } = useBoardStageSize({
     layoutMode,
     containerRef,
     isGameMode,
-    isColumnBoardWide: isMid && hasPhoneFooter,
-    hasPinnedFooter,
+    isDesktopFrame,
+    // A phone held sideways keeps its footer in flow and scrolls (see PINNED_FOOTER_MIN_HEIGHT_PX).
+    fitsHeight: isDesktopFrame || hasPinnedFooter,
     gameData,
   });
 
@@ -2166,7 +2138,7 @@ export default function Analysis() {
       flipped={boardFlipped}
       arrows={boardIsAhead ? undefined : boardArrows}
       squareMarkers={boardIsAhead ? NO_SQUARE_MARKERS : boardSquareMarkers}
-      maxWidth={BOARD_MAX_WIDTH}
+      maxWidth={isTwoColumn && isDesktopFrame ? DESKTOP_BOARD_MAX_PX : BOARD_MAX_WIDTH}
       heightRef={heightRef}
       // Shorten the piece slide ONLY while a fast-forward run
       // is in flight. The `undefined` branch is load-bearing — normal
@@ -2214,8 +2186,8 @@ export default function Analysis() {
 
   // `desktopBoardStage` is extracted to `<DesktopBoardStage>`
   // (src/components/analysis/AnalysisBoardStage.tsx); its props are built
-  // once as a prop bag here (mirroring `flawChessCardProps` below) and spread at
-  // its two readers below (mid layout, desktop layout).
+  // once as a prop bag here (mirroring `flawChessCardProps` below) and spread in the
+  // two-column layout below.
   const desktopBoardStageProps = {
     boardStageRef,
     boardWidth,
@@ -2228,53 +2200,10 @@ export default function Analysis() {
     topPlayerColor,
     bottomPlayerColor,
     sharedPlayerBarProps: { pastedHeaders, gameData, playerClocks, position },
-    boardControlsProps: hasPhoneFooter ? null : {
-      onBack: goBack,
-      onForward: goForward,
-      onReset: handleReset,
-      onFlip: () => setBoardFlipped((f) => !f),
-      canGoBack: currentNodeId !== null,
-      canReset,
-      canGoForward,
-      isGameMode,
-      onFastForwardStart: fastForward.start,
-      canFastForward: fastForward.canFastForward,
-    },
-    isMid,
-    evalChartReady,
-    evalPending,
-    evalChartPanelProps: {
-      highlightedPlies: tagsHighlightedPlies,
-      evalChartReady,
-      evalPending,
-      gameId,
-      gameData,
-      initialPly,
-      onActivePlyChange: handleEvalChartPlyChange,
-      evalChartPly,
-      tagCommandedPly,
-      tagCommandSeq,
-    },
-    tagsPanelProps: {
-      evalChartReady,
-      gameData,
-      mainLine,
-      openLines,
-      goToNode,
-      onPvChipClick: handlePvChipClick,
-      setMoveListTopAlignSeq,
-      setTagCommandedPly,
-      setTagCommandSeq,
-      setTagsHighlightedPlies,
-    },
-    // Rendered only in the mid layout (DesktopBoardStage ignores it elsewhere).
-    explainBar: <ExplainBar placement="mid" {...explainBarControls} moveInfo={moveInfo} />,
-    reserveExplainBarSlot: isMid && hasPhoneFooter && isGameMode,
   };
 
-  // Shared ELO slider: drives BOTH the FlawChess and Maia engines, so on desktop it
-  // sits BETWEEN the two cards; each mobile tab (FlawChess / Maia) renders
-  // its own copy since they're separate screens. The FlawChess card header still
+  // Shared ELO slider: drives BOTH the FlawChess and Maia engines; the FlawChess and
+  // Maia tabs each render a copy since they're separate screens (D-13). The FlawChess card header still
   // reflects the value ("FlawChess Engine (N ELO)"). The reset control snaps back to
   // the players' rating once the user has dragged off it.
   const eloSelector = (
@@ -2286,11 +2215,8 @@ export default function Analysis() {
     />
   );
 
-  // FlawChess Engine card props shared by both readers (desktop human column, mobile
-  // "FlawChess" tab) — only `footer` differs between them (mobile passes the
-  // ELO slider so it sits inside the card; desktop omits it, the slider is a standalone
-  // row between the two cards there). `<FlawChessCard>` is extracted to
-  // src/components/analysis/AnalysisTabs.tsx.
+  // FlawChess Engine card props for the FlawChess tab (both layouts). `<FlawChessCard>` is
+  // extracted to src/components/analysis/AnalysisTabs.tsx.
   const flawChessCardProps = {
     flawChessEnabled,
     setFlawChessEnabled: handleFlawChessToggle,
@@ -2317,10 +2243,9 @@ export default function Analysis() {
     setTemperature,
   };
 
-  // Move-list header row content: shared between the
-  // mobile/mid movesTab header just below and the desktop movesCard CardHeader
-  // further down (so the Paste trigger reaches every layout, not just
-  // desktop; the whole flow must work at 375px). Rendered
+  // Move-list header row content: the Moves tab's card header from lg (below lg the
+  // phone footer's More menu holds the same PGN/FEN items; the whole flow must work at
+  // 375px). Rendered
   // unconditionally, including ?game_id= game mode. `<MoveListHeaderContent>`
   // is extracted to src/components/analysis/AnalysisTabs.tsx.
   // Copy PGN: the whole move tree (sidelines as variations). Headers prefer the
@@ -2384,18 +2309,86 @@ export default function Analysis() {
     </div>
   );
 
-  // The mobile "Moves" tab content's remount key — see MovesTab's own doc comment
+  // From lg: the board controls at the bottom of the right panel, under every tab (Phase 267
+  // UAT, like chess.com). Charcoal container (Card) to match the panel's cards. Below lg the
+  // phone footer above holds them.
+  const desktopBoardControls = (
+    <Card className="w-full px-1">
+      <BoardControls
+        onBack={goBack}
+        onForward={goForward}
+        onReset={handleReset}
+        onFlip={() => setBoardFlipped((f) => !f)}
+        canGoBack={currentNodeId !== null}
+        canReset={canReset}
+        canGoForward={canGoForward}
+        isGameMode={isGameMode}
+        onFastForwardStart={fastForward.start}
+        canFastForward={fastForward.canFastForward}
+        flat
+        size="wide"
+      />
+    </Card>
+  );
+
+  // The "Moves" tab content's remount key — see MovesTab's own doc comment
   // (AnalysisTabs.tsx) for the bot-game live-analysis remount bug this fixes.
   const moveListKey = isGameMode ? (evalChartReady ? 'moves-analyzed' : 'moves-pending') : 'moves';
 
-  // The full tabbed panel (Moves | Eval | Maia | FlawChess [| Stats]) — the mobile
-  // takeover's whole body AND the mid-range layout's right column (both reuse it
-  // verbatim; only one layout tree renders at a time, so the Tabs mount exactly
-  // once). `<AnalysisTabs>` and its tab-content pieces are extracted to
+  const tagsPanelProps = {
+    evalChartReady,
+    gameData,
+    mainLine,
+    openLines,
+    goToNode,
+    onPvChipClick: handlePvChipClick,
+    setMoveListTopAlignSeq,
+    setTagCommandedPly,
+    setTagCommandSeq,
+  };
+  const evalChartPanelNode = (heightClass: string) => (
+    <EvalChartPanel
+      heightClass={heightClass}
+      evalChartReady={evalChartReady}
+      evalPending={evalPending}
+      gameId={gameId}
+      gameData={gameData}
+      initialPly={initialPly}
+      onActivePlyChange={handleEvalChartPlyChange}
+      evalChartPly={evalChartPly}
+      tagCommandedPly={tagCommandedPly}
+      tagCommandSeq={tagCommandSeq}
+    />
+  );
+  const hasEvalChartSlot = evalChartReady || evalPending;
+
+  // The Stockfish card: the two-column layout's strip, pinned above the tab bar (D-02). It shows
+  // the full Stockfish lines setting at every two-column width; D-12's caps (3 from lg, 1 below)
+  // hid the lines the user picked (Phase 267 UAT). The body reserves that many lines' height
+  // (D-09). No header: the on/off switch is in Settings (Phase 267 UAT).
+  const stockfishStrip = (
+    <StockfishCard
+      sfLines={sfLines}
+      engineEnabled={engineEnabled}
+      engineLoading={engineLoading}
+      reconciledPvLines={reconciledPvLines}
+      isAnalyzing={engine.isAnalyzing}
+      currentPly={currentPly}
+      position={position}
+      boardFlipped={boardFlipped}
+      onMoveClick={playUciLine}
+    />
+  );
+
+  // The full tabbed panel: the phone takeover's whole body (Moves | Eval | Maia | FlawChess
+  // [| Stats]) AND the two-column layout's right column (the Stockfish strip pinned above
+  // Moves | Maia | FlawChess [| Stats], Phase 267). Only one layout tree renders at a time, so
+  // the Tabs mount exactly once. `<AnalysisTabs>` and its tab-content pieces are extracted to
   // src/components/analysis/AnalysisTabs.tsx.
   const analysisTabs = (
     <AnalysisTabs
-      alignToBoard={isMid}
+      pinnedStrip={isTwoColumn ? stockfishStrip : undefined}
+      pinnedFooter={hasPhoneFooter ? undefined : desktopBoardControls}
       evalChartReady={evalChartReady}
       evalPending={evalPending}
       movesTab={
@@ -2426,58 +2419,39 @@ export default function Analysis() {
               onDeleteLine={deleteSubtree}
             />
           }
+          // Two-column layout: the eval chart under the move list (D-03, D-10). Phones keep
+          // it in their Eval tab.
+          evalChart={
+            isTwoColumn && hasEvalChartSlot
+              ? evalChartPanelNode(MOVES_TAB_EVAL_CHART_HEIGHT_CLASS)
+              : null
+          }
+          // The move-info strip, the card footer in every layout (D-04, D-16).
+          footer={<ExplainBar {...explainBarControls} moveInfo={moveInfo} />}
         />
       }
       evalTab={
-        <EvalTab
-          mobileEngineLines={
-            <MobileEngineLines
-              sfLines={sfLines}
-              engineLoading={engineLoading}
-              engineEnabled={engineEnabled}
-              reconciledPvLines={reconciledPvLines}
-              isAnalyzing={engine.isAnalyzing}
-              currentPly={currentPly}
-              position={position}
-              boardFlipped={boardFlipped}
-              onMoveClick={playUciLine}
-            />
-          }
-          evalChartReady={evalChartReady}
-          evalPending={evalPending}
-          evalChartPanel={
-            (evalChartReady || evalPending) && (
-              <EvalChartPanel
-                heightClass="h-[120px]"
-                evalChartReady={evalChartReady}
-                evalPending={evalPending}
-                gameId={gameId}
-                gameData={gameData}
-                initialPly={initialPly}
-                onActivePlyChange={handleEvalChartPlyChange}
-                evalChartPly={evalChartPly}
-                tagCommandedPly={tagCommandedPly}
-                tagCommandSeq={tagCommandSeq}
+        isMobile ? (
+          <EvalTab
+            mobileEngineLines={
+              <MobileEngineLines
+                sfLines={sfLines}
+                engineLoading={engineLoading}
+                engineEnabled={engineEnabled}
+                reconciledPvLines={reconciledPvLines}
+                isAnalyzing={engine.isAnalyzing}
+                currentPly={currentPly}
+                position={position}
+                boardFlipped={boardFlipped}
+                onMoveClick={playUciLine}
               />
-            )
-          }
-          tagsPanel={
-            evalChartReady && (
-              <TagsPanel
-                section="tags"
-                evalChartReady={evalChartReady}
-                gameData={gameData}
-                mainLine={mainLine}
-                openLines={openLines}
-                goToNode={goToNode}
-                onPvChipClick={handlePvChipClick}
-                setMoveListTopAlignSeq={setMoveListTopAlignSeq}
-                setTagCommandedPly={setTagCommandedPly}
-                setTagCommandSeq={setTagCommandSeq}
-              />
-            )
-          }
-        />
+            }
+            evalChartReady={evalChartReady}
+            evalPending={evalPending}
+            evalChartPanel={hasEvalChartSlot && evalChartPanelNode(PHONE_EVAL_TAB_CHART_HEIGHT_CLASS)}
+            tagsPanel={evalChartReady && <TagsPanel section="tags" {...tagsPanelProps} />}
+          />
+        ) : null
       }
       humanTab={
         <HumanTab
@@ -2504,25 +2478,14 @@ export default function Analysis() {
         />
       }
       flawChessTab={
-        <FlawChessTab flawChessCard={<FlawChessCard {...flawChessCardProps} footer={eloSelector} compact />} />
+        <FlawChessTab flawChessCard={<FlawChessCard {...flawChessCardProps} footer={eloSelector} />} />
       }
       statsTab={
         <StatsTab
           evalChartReady={evalChartReady}
-          tagsPanel={
-            <TagsPanel
-              section="stats"
-              evalChartReady={evalChartReady}
-              gameData={gameData}
-              mainLine={mainLine}
-              openLines={openLines}
-              goToNode={goToNode}
-              onPvChipClick={handlePvChipClick}
-              setMoveListTopAlignSeq={setMoveListTopAlignSeq}
-              setTagCommandedPly={setTagCommandedPly}
-              setTagCommandSeq={setTagCommandSeq}
-            />
-          }
+          // Two-column layout: the accuracy table AND the Missed/Allowed/Context chips (D-11).
+          // Phones keep the chips in their Eval tab.
+          tagsPanel={<TagsPanel section={isTwoColumn ? 'panel' : 'stats'} {...tagsPanelProps} />}
           evalPending={evalPending}
           gameId={gameId}
           leased={gameData?.active_eval_status === 'leased'}
@@ -2530,64 +2493,6 @@ export default function Analysis() {
       }
     />
   );
-
-  // ── Shared desktop/mid cards ──────────────────────────────────────────────────
-  // `stockfishCard`/`movesCard`/`desktopMaiaPanel`/`pasteModalNode` are extracted to
-  // `<StockfishCard>`/`<MovesCard>`/`<DesktopMaiaPanel>`/`<PasteModalNode>`
-  // (src/components/analysis/AnalysisDesktopCards.tsx), constructed once here
-  // as prop bags (mirroring `flawChessCardProps`) and spread at each
-  // reader — the mid-range two-column layout and the desktop 3-column layout (single
-  // mount — only one return branch renders).
-  const stockfishCardProps = {
-    sfLines,
-    engineEnabled,
-    setEngineEnabled: handleStockfishToggle,
-    reconciledBestEval,
-    engineLoading,
-    reconciledPvLines,
-    isAnalyzing: engine.isAnalyzing,
-    currentPly,
-    position,
-    boardFlipped,
-    onMoveClick: playUciLine,
-  };
-
-  const movesCardVariationTreeProps = {
-    nodes,
-    mainLine,
-    currentNodeId,
-    rootPly,
-    isGameMode,
-    initialAlignPly,
-    topAlignSeq: moveListTopAlignSeq,
-    onNodeClick: goToNode,
-    decorations: sidelineNodeColors,
-    pvNodeIds,
-    flawMarkerByNodeId: moveListMarkers,
-    onPvChipClick: handlePvChipClick,
-    activePvKeys,
-    pvFetchPending: contextualPending,
-    pvFetchError: contextualError,
-    onDeleteLine: deleteSubtree,
-  };
-
-  const desktopMaiaPanelProps = {
-    selectedElo,
-    perElo: maia.perElo,
-    isLadderComplete: maia.isLadderComplete,
-    playedSan,
-    // Same reconciled-emphasis threading as the mobile Maia tab.
-    bestSan: reconciledBestSan ?? bestSan,
-    shownSans,
-    qualityBySan: qualityBySanWithGem,
-    mover: sideToMoveFromFen(position),
-    engineTopLines,
-    onHoverMovesChange: setHoveredQualityMoves,
-    isOpponentToMove,
-    onPlayMove: playProseMove,
-    enabled: maiaEnabled,
-    onToggleEnabled: handleMaiaToggle,
-  };
 
   const pasteModalNodeProps = {
     pasteModalOpen,
@@ -2628,40 +2533,31 @@ export default function Analysis() {
       />
     ) : null;
 
-  // ── Mid-range two-column layout (MOBILE_BREAKPOINT_PX .. desk3col) ─────────────
-  // Two columns split 60/40:
-  //   • left (60%):  the board (JS-sized to the column width), its flanking eval bars, the
-  //            player rows, and from lg the board controls (below lg they are the phone
-  //            footer, pinned under both columns). (No eval chart here — mobile parity:
-  //            it lives in the Eval tab; desktopBoardStage suppresses it when isMid.)
-  //   • right (40%): the full tabbed panel (Moves | Eval | Maia | FlawChess | Stats) — the
-  //            SAME analysisTabs the mobile takeover renders, reused verbatim. The eval
-  //            chart sits in the Eval tab below the Stockfish lines, exactly as on mobile.
-  // The page scrolls (no viewport height lock in this band, per the shell's
-  // `md:max-desk3col:` unlock). The tab panel is wrapped in a board-height box so each
-  // tab's internal scroller has a definite height (an unbounded flex-1 parent renders
-  // the move tree empty).
-  if (isMid) {
-    // Right-column tab panel is bounded to the FULL board-stage height (board + caps +
-    // player rows + controls), so the tabs run the whole height of the board block and
-    // bottom out at the controls card — not clipped short at the board's edge. A bounded
-    // height is also what lets each tab's internal scroller resolve (an unbounded `flex-1`
-    // parent renders the move-tree list empty — the same reason the desktop movesCard
-    // needs a height-bounded flex parent). Falls back to the bare board height, then to
-    // auto, until the stage measures (a brief first-paint transient).
-    // Below lg it also fills the space down to the pinned phone footer when that is more.
-    const tabPanelBasePx = Math.round(boardStageHeight || boardWidth);
-    // Below lg the board is fitted to the screen height, so it can be narrower than its 60%:
-    // the column is then exactly the board group and the tabs take the rest of the row. Same
-    // condition as useBoardStageSize's isColumnBoardWide.
-    const boardColumnStyle: CSSProperties | undefined =
-      hasPhoneFooter && boardWidth > 0
-        ? { gridTemplateColumns: `${boardWidth + BOARD_EVAL_BARS_ALLOWANCE_PX}px minmax(0, 1fr)` }
-        : undefined;
-    const tabPanelHeightStyle: CSSProperties | undefined =
-      tabPanelBasePx === 0
-        ? undefined
-        : { height: hasPhoneFooter ? `max(${tabPanelBasePx}px, ${MID_PHONE_FOOTER_PANEL_HEIGHT})` : tabPanelBasePx };
+  // ── Two-column layout (from MOBILE_BREAKPOINT_PX) ────────────────────────────────
+  //   • left:  the board column, only as wide as the board group: the board (JS-sized to the
+  //            height left on screen, useBoardStageSize), its flanking eval bars and the
+  //            player rows.
+  //   • right: the Stockfish strip pinned above the tabs Moves | Maia | FlawChess [| Stats],
+  //            and from lg the board controls pinned below them (below lg the controls are
+  //            the phone footer, pinned under both columns).
+  //            360-560px wide from lg (D-08); below lg it takes what the board leaves, up to
+  //            560px. The pair is centred, surplus width goes to the margins.
+  // The page does not scroll unless the board hits its floor: the right panel is given the
+  // measured height down to the page's bottom padding, so each tab's internal scroller has a
+  // definite height (an unbounded flex-1 parent renders the move tree empty).
+  if (isTwoColumn) {
+    // The panel fills the screen below its top; falls back to the board group's height until
+    // the stage measures (a brief first-paint transient), and never ends above the board
+    // group when the board is at its floor and the page scrolls.
+    const panelBasePx = Math.max(fillHeight, Math.round(boardStageHeight || boardWidth));
+    // No Feedback-button clearance any more: Feedback is a nav item since the Phase 267 UAT, so the
+    // panel (and the move list in it) runs down to the page's bottom padding.
+    const panelStyle: CSSProperties | undefined = panelBasePx === 0 ? undefined : { height: panelBasePx };
+    const panelMinPx = isDesktopFrame ? PANEL_MIN_WIDTH_PX : 0;
+    const boardColumnTrack = boardWidth > 0 ? `${boardWidth + BOARD_EVAL_BARS_ALLOWANCE_PX}px` : 'minmax(0, 1fr)';
+    const gridStyle: CSSProperties = {
+      gridTemplateColumns: `${boardColumnTrack} minmax(${panelMinPx}px, ${PANEL_MAX_WIDTH_PX}px)`,
+    };
     return (
       <div
         data-testid="analysis-page"
@@ -2672,10 +2568,9 @@ export default function Analysis() {
         <main
           className={cn(
             'mx-auto w-full px-4 md:px-6',
-            hasPhoneFooter ? 'pt-2' : 'pt-4 pb-20',
-            hasPhoneFooter && (hasPinnedFooter ? MID_PINNED_FOOTER_CLEARANCE_CLASS : 'pb-4'),
+            hasPhoneFooter ? 'pt-2' : 'pt-4 pb-4',
+            hasPhoneFooter && (hasPinnedFooter ? PINNED_FOOTER_CLEARANCE_CLASS : 'pb-4'),
           )}
-          style={{ maxWidth: DESKTOP_GRID_MAX_WIDTH_PX }}
         >
           {/* Game load error (CLAUDE.md isError branch). */}
           {isGameMode && gameError && (
@@ -2683,26 +2578,14 @@ export default function Analysis() {
               Failed to load game. Something went wrong. Please try again in a moment.
             </p>
           )}
-          {/* Two columns split 60/40: the board stage on the left (60%), the full
-              tabbed panel (Moves | Eval | Maia | FlawChess | Stats) on the right (40%) —
-              the same tabs the mobile takeover uses, reused verbatim via analysisTabs. */}
-          <div
-            className="grid grid-cols-[3fr_2fr] items-start gap-4"
-            style={boardColumnStyle}
-          >
-            {/* Left column — the board stage (board + board controls, JS-sized to the
-                column width). The controls live inside desktopBoardStage under the board;
-                the eval chart is NOT here — it lives in the right column's Eval tab
-                (mobile parity), so desktopBoardStage omits it under the board when isMid. */}
+          <div data-testid="analysis-two-column" className="grid items-start justify-center gap-4" style={gridStyle}>
             <div className="flex min-w-0 flex-col gap-2"><DesktopBoardStage {...desktopBoardStageProps} /></div>
-            {/* Right column — the tabbed panel, bounded to the board height so its
-                tabs scroll internally instead of stretching the page. */}
-            <div className="flex min-h-0 min-w-0 flex-col" style={tabPanelHeightStyle}>
+            <div data-testid="analysis-right-panel" className="flex min-h-0 min-w-0 flex-col" style={panelStyle}>
               {analysisTabs}
             </div>
           </div>
         </main>
-        {hasPhoneFooter && phoneFooterNode(hasPinnedFooter ? MID_PINNED_FOOTER_CLASS : '')}
+        {hasPhoneFooter && phoneFooterNode(hasPinnedFooter ? PINNED_FOOTER_CLASS : '')}
       </div>
     );
   }
@@ -2713,247 +2596,81 @@ export default function Analysis() {
   // live at the top of the Eval tab (not above the board). The shell renders no header
   // and no bottom nav here (ProtectedLayout); the footer's More menu holds the exit,
   // settings, PGN/FEN tools and flip.
-  if (isMobile) {
-    return (
-      <div
-        data-testid="analysis-page"
-        // pt-safe: no header above on phones, so the page itself clears the notch.
-        className="flex min-h-0 flex-1 flex-col bg-background pt-safe"
-      >
-        {pasteModalNode}
-        {engineGateNode}
-        {/* Board + eval bar. */}
-        {/* Board block: source caps + top player, board, bottom player. Free play has no players — the caps show alone. */}
-        <div
-          className="mx-auto flex w-full shrink-0 flex-col gap-1 px-2 pt-2"
-          // Caps the block, so the board fills it and the SF eval bar and the clocks stay on the
-          // board's edge. By height too, so the tabs keep a minimum (analysisTakeoverBoard.ts).
-          style={{
-            maxWidth: takeoverBoardBlockMaxWidth({ hasPlayerRows: showPlayerBars, hasExplainBar: isGameMode }),
-          }}
-        >
-          <BoardHeaderRow
-            flawChessEnabled={flawChessEnabled}
-            showPlayerBars={showPlayerBars}
-            color={topPlayerColor}
-            pastedHeaders={pastedHeaders}
-            gameData={gameData}
-            playerClocks={playerClocks}
-            position={position}
-          />
-          <BoardRow
-            leftEvalBar={leftEvalBarNode()}
-            board={chessBoardNode()}
-            rightEvalBar={rightEvalBarNode()}
-            containerRef={containerRef}
-          />
-          {showPlayerBars && (
-            <BoardFooterRow
-              player={
-                <AnalysisPlayerBar
-                  color={bottomPlayerColor}
-                  pastedHeaders={pastedHeaders}
-                  gameData={gameData}
-                  playerClocks={playerClocks}
-                  position={position}
-                />
-              }
-            />
-          )}
-        </div>
-
-        {/* Game load error (CLAUDE.md isError branch). */}
-        {isGameMode && gameError && (
-          <p className="shrink-0 px-3 py-2 text-sm text-muted-foreground">
-            Failed to load game. Something went wrong. Please try again in a moment.
-          </p>
-        )}
-
-        {/* Tab view — fills all vertical space between the board and the footer.
-            Bounded chart height inside the Eval tab (not h-full): the board already
-            dominates the viewport, so a greedy chart pushed the board-controls footer
-            off-screen when the mobile browser's URL bar shrank the height. h-[120px]
-            (the established mobile chart height) keeps the footer visible. A single
-            Tabs tree serves both states —
-            the Stats trigger/content render whenever the game is analyzed OR being
-            analyzed (evalChartReady || evalPending), showing an Analyzing pill
-            during analysis then the panel once evals land, so
-            the Tabs subtree itself never remounts when a game-mode card transitions
-            from unanalyzed to analyzed via the live poll (no cursor/variation-tree
-            loss). Free play and an idle unanalyzed game just omit the Stats tab. */}
-        {analysisTabs}
-
-        {/* D-03: the Explain bar sits directly above the footer because the footer's 5
-            BoardControls columns are at their limit on a 360px phone. The AnalysisTabs
-            root is flex-1 min-h-0, so it absorbs this row's height. Never mount the bar
-            inside MovesTab / AnalysisTabs: that component is shared by mobile and mid and
-            would double-render on mobile. */}
-        <ExplainBar placement="mobile" {...explainBarControls} />
-
-        {/* In-flow board-controls footer — replaces the suppressed mobile nav bar. */}
-        {phoneFooterNode('shrink-0')}
-      </div>
-    );
-  }
-
   return (
-    <div data-testid="analysis-page" className="flex min-h-0 flex-1 flex-col bg-background">
+    <div
+      data-testid="analysis-page"
+      // pt-safe: no header above on phones, so the page itself clears the notch.
+      className="flex min-h-0 flex-1 flex-col bg-background pt-safe"
+    >
       {pasteModalNode}
       {engineGateNode}
-      {/* No max-w-7xl at desk3col+, to reclaim horizontal space
-          for the fluid grid; min-h-0/flex/h-full complete the min-h-0 chain from the
-          App shell down into the grid row below. */}
-      <main className="mx-auto w-full flex-1 px-4 py-2 pb-20 md:py-6 md:pb-6 md:px-6 desk3col:flex desk3col:h-full desk3col:min-h-0 desk3col:flex-col">
-        {/* Cap the grid at its natural full-board width and center it
-            (desk3col:mx-auto). Below the cap the fluid `1fr` center track still shrinks the
-            board; above it the grid stops growing, so surplus width lands in the window
-            margins and the side panels stay hugged to the board+bars instead of drifting
-            apart. maxWidth is harmless below desk3col (stacked column, always narrower).
-            desk3col:w-full gives the grid a definite width so the `1fr` track keeps a real
-            basis; without it a bare mx-auto collapses the flex item to content width and
-            starves the board's width measurement. */}
-        <div
-          className="flex flex-col gap-4 desk3col:mx-auto desk3col:grid desk3col:h-full desk3col:min-h-0 desk3col:w-full desk3col:grid-cols-[360px_1fr_360px]"
-          style={{ maxWidth: DESKTOP_GRID_MAX_WIDTH_PX }}
-        >
+      {/* Board + eval bar. */}
+      {/* Board block: source caps + top player, board, bottom player. Free play has no players — the caps show alone. */}
+      <div
+        className="mx-auto flex w-full shrink-0 flex-col gap-1 px-2 pt-2"
+        // Caps the block, so the board fills it and the SF eval bar and the clocks stay on the
+        // board's edge. By height too, so the tabs keep a minimum (analysisTakeoverBoard.ts).
+        style={{
+          maxWidth: takeoverBoardBlockMaxWidth({ hasPlayerRows: showPlayerBars, hasExplainBar: isGameMode }),
+        }}
+      >
+        <BoardHeaderRow
+          flawChessEnabled={flawChessEnabled}
+          showPlayerBars={showPlayerBars}
+          color={topPlayerColor}
+          pastedHeaders={pastedHeaders}
+          gameData={gameData}
+          playerClocks={playerClocks}
+          position={position}
+        />
+        <BoardRow
+          leftEvalBar={leftEvalBarNode()}
+          board={chessBoardNode()}
+          rightEvalBar={rightEvalBarNode()}
+          containerRef={containerRef}
+        />
+        {showPlayerBars && (
+          <BoardFooterRow
+            player={
+              <AnalysisPlayerBar
+                color={bottomPlayerColor}
+                pastedHeaders={pastedHeaders}
+                gameData={gameData}
+                playerClocks={playerClocks}
+                position={position}
+              />
+            }
+          />
+        )}
+      </div>
 
-          {/* Maia column ──────────────────────────────────────────────────── */}
-          {/* 3-column layout: left = Maia surfaces, matching the
-              existing right panel's ~360px width (trade-off: narrower chart,
-              fewer x-axis ticks, accepted for the thematic left-grouping). */}
-          <div
-            data-testid="analysis-human-column"
-            className="flex w-full shrink-0 flex-col gap-4 min-w-0 desk3col:w-[360px] desk3col:min-h-0 desk3col:h-full desk3col:overflow-y-auto"
-          >
-            {/* Invisible spacer mirroring the board column's top player bar so the
-                column's top card aligns with the board top (not the player-bar top) —
-                same trick as the engine column. Desktop only; -mb-2 trims this
-                column's gap-4 to the board column's gap-2. */}
-            {showPlayerBars && (
-              <div aria-hidden="true" className="hidden desk3col:block desk3col:invisible desk3col:-mb-2">
-                <AnalysisPlayerBar
-                  color={topPlayerColor}
-                  pastedHeaders={pastedHeaders}
-                  gameData={gameData}
-                  playerClocks={playerClocks}
-                  position={position}
-                />
-              </div>
-            )}
-            <FlawChessCard {...flawChessCardProps} />
-            {/* Shared ELO slider between the two cards: it drives both the
-                FlawChess and Maia engines, so it sits in the gap rather than inside
-                either card. */}
-            {eloSelector}
-            <DesktopMaiaPanel {...desktopMaiaPanelProps} />
-          </div>
+      {/* Game load error (CLAUDE.md isError branch). */}
+      {isGameMode && gameError && (
+        <p className="shrink-0 px-3 py-2 text-sm text-muted-foreground">
+          Failed to load game. Something went wrong. Please try again in a moment.
+        </p>
+      )}
 
-          {/* Board column ──────────────────────────────────────────────────── */}
-          {/* Fluid `1fr` grid track holding the JS-sized board stage (caps + players +
-              board/eval-bars + eval chart). All sizing/scroll behavior lives inside
-              desktopBoardStage (defined above) so this middle track is just its slot. */}
-          <DesktopBoardStage {...desktopBoardStageProps} />
+      {/* Tab view — fills all vertical space between the board and the footer.
+          Bounded chart height inside the Eval tab (not h-full): the board already
+          dominates the viewport, so a greedy chart pushed the board-controls footer
+          off-screen when the mobile browser's URL bar shrank the height. h-[120px]
+          (the established mobile chart height) keeps the footer visible. A single
+          Tabs tree serves both states —
+          the Stats trigger/content render whenever the game is analyzed OR being
+          analyzed (evalChartReady || evalPending), showing an Analyzing pill
+          during analysis then the panel once evals land, so
+          the Tabs subtree itself never remounts when a game-mode card transitions
+          from unanalyzed to analyzed via the live poll (no cursor/variation-tree
+          loss). Free play and an idle unanalyzed game just omit the Stats tab. */}
+      {/* The move-info strip is the Moves tab's card footer (Phase 267 D-04), no longer a
+          row above the phone footer: the board cap still reserves its height
+          (analysisTakeoverBoard.ts), so the Moves tab keeps its move rows and the other
+          tabs gain that height (D-16). */}
+      {analysisTabs}
 
-          {/* Side panel: engine + variation tree + controls. Narrower than the board
-              column and stretched to the board column's
-              height. overflow-hidden (not -y-auto): the column NEVER shows its own
-              scrollbar — a too-tall stack is clipped at the viewport bottom, matching the
-              board column's clip-don't-scroll rule. The move list
-              keeps its own internal scroller, so no moves are lost. */}
-          <div className="flex w-full shrink-0 flex-col gap-4 min-w-0 desk3col:w-[360px] desk3col:min-h-0 desk3col:h-full desk3col:overflow-hidden">
-
-            {/* Spacer mirroring the board column's top player bar so the engine card
-                top aligns with the board top (not the player-bar top). Desktop only
-                (desk3col) where the columns sit side by side; invisible keeps its
-                height. -mb-2 trims this column's gap-4 down to the board column's
-                gap-2 so the spacer→card gap equals the bar→board gap. */}
-            {showPlayerBars && (
-              <div aria-hidden="true" className="hidden desk3col:block desk3col:invisible desk3col:-mb-2">
-                <AnalysisPlayerBar
-                  color={topPlayerColor}
-                  pastedHeaders={pastedHeaders}
-                  gameData={gameData}
-                  playerClocks={playerClocks}
-                  position={position}
-                />
-              </div>
-            )}
-
-            {/* Game load error (CLAUDE.md isError branch). */}
-            {isGameMode && gameError && (
-              <p className="text-sm text-muted-foreground p-2">
-                Failed to load game. Something went wrong. Please try again in a moment.
-              </p>
-            )}
-
-            {/* Board-height region: the engine + moves cards together span exactly the
-                board's height at desk3col, so the moves card's bottom border lands on the
-                board's bottom edge. The board controls sit under the board
-                in the center column (not in the moves card footer). `--analysis-board-h` is
-                the JS-measured board size; the desk3col:h-[var(...)] only binds it on the
-                3-column desktop layout, leaving the stacked mobile layout at natural height.
-                The tags panel below then sits beside the bottom player bar + eval chart. */}
-            <div
-              className="flex min-h-0 flex-col gap-4 desk3col:h-[var(--analysis-board-h)] desk3col:shrink-0"
-              style={{ '--analysis-board-h': boardWidth ? `${boardWidth}px` : undefined } as CSSProperties}
-            >
-            {/* Engine info + lines + move list (desktop side panel). stockfishCard is also
-                referenced in the mobile/mid Eval tab via mobileEngineLines; movesCard is
-                desktop-only (mid/mobile show the move tree in the Moves tab). */}
-            <StockfishCard {...stockfishCardProps} />
-            <MovesCard
-              onOpenPasteModal={() => setPasteModalOpen(true)}
-              fen={position}
-              getPgn={getPgn}
-              getShareUrl={getShareUrl}
-              variationTreeProps={movesCardVariationTreeProps}
-              footer={<ExplainBar placement="desktop" {...explainBarControls} moveInfo={moveInfo} />}
-            />
-            </div>
-
-            {/* Invisible spacer mirroring the board column's BOTTOM player bar so the
-                Accuracies (MoveStats) card top aligns with the board-controls top:
-                the board-height region above already lands its bottom on the
-                board's bottom edge, but the board controls sit one player-bar lower (below
-                the footer bar). This spacer drops the stats card by exactly that footer-bar
-                height. desk3col:-my-2 trims the column's gap-4 on BOTH sides of the spacer
-                down to the board column's gap-2, so the net offset is the bar height alone.
-                Same trick as the top spacer; game mode only (free play has no player bars
-                and no stats card). */}
-            {isGameMode && gameData && (
-              <div aria-hidden="true" className="hidden desk3col:block desk3col:invisible desk3col:-my-2">
-                <AnalysisPlayerBar
-                  color={bottomPlayerColor}
-                  pastedHeaders={pastedHeaders}
-                  gameData={gameData}
-                  playerClocks={playerClocks}
-                  position={position}
-                />
-              </div>
-            )}
-            {/* MoveStats card (Accuracies + two-sided category table) lives in the
-                right column. The Missed/Allowed/Context tags sit under the eval
-                chart in the board column (see analysis-board-tags), so this
-                column shows the stats card only. withHighlight=true — its
-                hover/cycle state still wires back onto the eval chart. */}
-            <TagsPanel
-              withHighlight
-              section="stats"
-              evalChartReady={evalChartReady}
-              gameData={gameData}
-              mainLine={mainLine}
-              openLines={openLines}
-              goToNode={goToNode}
-              onPvChipClick={handlePvChipClick}
-              setMoveListTopAlignSeq={setMoveListTopAlignSeq}
-              setTagCommandedPly={setTagCommandedPly}
-              setTagCommandSeq={setTagCommandSeq}
-              setTagsHighlightedPlies={setTagsHighlightedPlies}
-            />
-          </div>
-
-        </div>
-      </main>
+      {/* In-flow board-controls footer — replaces the suppressed mobile nav bar. */}
+      {phoneFooterNode('shrink-0')}
     </div>
   );
 }

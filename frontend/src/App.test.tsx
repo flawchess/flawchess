@@ -45,6 +45,11 @@ vi.mock('@/components/settings/LeaderboardPrivacyCard', () => ({
   LeaderboardPrivacyCard: () => null,
 }));
 
+// The Feedback nav item mounts FeedbackModal, whose useFeedback mutation needs a QueryClient.
+vi.mock('@/hooks/useFeedback', () => ({
+  useFeedback: () => ({ mutate: vi.fn(), isPending: false, isError: false, isSuccess: false, error: null }),
+}));
+
 vi.mock('@/hooks/useReadiness', () => ({
   useReadiness: () => ({
     tier1: tier1State,
@@ -1730,5 +1735,32 @@ describe('nav and drawer tracking', () => {
     fireEvent.click(screen.getByTestId('drawer-settings'));
     expect(track).toHaveBeenCalledTimes(1);
     expect(track).toHaveBeenCalledWith('panel-open', { page: 'library', target: 'settings' });
+  });
+
+  it('NavHeader: Feedback sits right after Analysis and before the superuser items, opens the modal and sends one panel-open feedback', async () => {
+    profileState = fullProfile(true);
+    tier1State = true;
+    renderNavHeader();
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' });
+    const ids = Array.from(nav.children).map((el) => el.getAttribute('data-testid'));
+    expect(ids.slice(ids.indexOf('nav-analysis'))).toEqual(['nav-analysis', 'btn-nav-feedback', 'nav-admin', 'nav-activity']);
+
+    fireEvent.click(screen.getByTestId('btn-nav-feedback'));
+    expect(await screen.findByTestId('feedback-modal')).toBeTruthy();
+    expect(track).toHaveBeenCalledTimes(1);
+    expect(track).toHaveBeenCalledWith('panel-open', { page: 'library', target: 'feedback' });
+  });
+
+  it('MobileMoreDrawer: Feedback sits right after Analysis, opens the modal and sends one panel-open feedback', async () => {
+    profileState = fullProfile(false);
+    tier1State = true;
+    renderMobileMoreDrawer();
+    const analysis = screen.getByTestId('drawer-nav-analysis').closest('a')!;
+    expect(analysis.nextElementSibling?.getAttribute('data-testid')).toBe('btn-drawer-feedback');
+
+    fireEvent.click(screen.getByTestId('btn-drawer-feedback'));
+    expect(await screen.findByTestId('feedback-modal')).toBeTruthy();
+    expect(track).toHaveBeenCalledTimes(1);
+    expect(track).toHaveBeenCalledWith('panel-open', { page: 'library', target: 'feedback' });
   });
 });

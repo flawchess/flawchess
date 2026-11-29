@@ -1,50 +1,67 @@
 // @vitest-environment jsdom
 /**
- * The mid layout below lg has a footer pinned to the viewport: the board must leave room for
- * the rows around it (players, Explain bar) above that footer. jsdom has no layout, so the
- * boxes are stubbed with the sizes measured on a Galaxy Z Fold8 in landscape (933x617 between
- * the OS status bar and taskbar).
+ * The two-column layout fits its board to the height left on screen (Phase 267): below lg above
+ * the pinned phone footer, from lg above the page's bottom padding, with the board column's width
+ * share as the other bound. jsdom has no layout, so the boxes are stubbed. The phone-frame sizes
+ * were measured on a Galaxy Z Fold8 in landscape (933x617 between the OS status bar and taskbar).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { useRef } from 'react';
 import { useBoardStageSize } from '../useBoardStageSize';
 
-const VIEWPORT_HEIGHT = 617;
 const STAGE_TOP = 8;
-/** `<main>` without its padding; the board column may take 60% of it less the 16px gap. */
+/** `<main>` without its padding. */
 const MAIN_WIDTH = 885;
 const STAGE_WIDTH = 521;
 const FOOTER_CLEARANCE = 76;
-/** Group height minus board height: source caps, player rows, Explain bar slot, gaps. */
+const DESKTOP_BOTTOM_PADDING = 16;
+/** Group height minus board height: source caps, player rows, controls, gaps. */
 const CHROME = 138;
 const BOARD_BOX = 441;
+const GAP = 16;
+const EVAL_BARS = 56;
+const PANEL_MIN = 360;
+const PHONE_FRAME_COLUMN_SHARE = 0.6;
 
+let viewportHeight = 617;
+let mainWidth = MAIN_WIDTH;
 let stageWidth = STAGE_WIDTH;
 
-function Probe({ isColumnBoardWide = true, hasPinnedFooter }: { isColumnBoardWide?: boolean; hasPinnedFooter: boolean }) {
+function Probe({
+  isDesktopFrame = false,
+  fitsHeight = true,
+  bottomPadding = FOOTER_CLEARANCE,
+}: {
+  isDesktopFrame?: boolean;
+  fitsHeight?: boolean;
+  bottomPadding?: number;
+}) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const { boardStageRef, boardWidth } = useBoardStageSize({
-    layoutMode: 'mid',
+  const { boardStageRef, boardWidth, fillHeight } = useBoardStageSize({
+    layoutMode: 'twoColumn',
     containerRef,
     isGameMode: true,
-    isColumnBoardWide,
-    hasPinnedFooter,
+    isDesktopFrame,
+    fitsHeight,
     gameData: undefined,
   });
   return (
-    <main style={{ paddingBottom: FOOTER_CLEARANCE }}>
+    <main style={{ paddingBottom: bottomPadding }}>
       <div ref={boardStageRef} data-box="stage">
         <div data-box="group">
           <div ref={containerRef} data-box="board" />
         </div>
       </div>
       <output data-testid="board-width">{boardWidth}</output>
+      <output data-testid="fill-height">{fillHeight}</output>
     </main>
   );
 }
 
 beforeEach(() => {
+  viewportHeight = 617;
+  mainWidth = MAIN_WIDTH;
   stageWidth = STAGE_WIDTH;
   vi.stubGlobal(
     'matchMedia',
@@ -59,11 +76,11 @@ beforeEach(() => {
   );
   const heights: Record<string, number> = { group: BOARD_BOX + CHROME, board: BOARD_BOX };
   vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(function (this: Element) {
-    if (this === document.documentElement) return VIEWPORT_HEIGHT;
+    if (this === document.documentElement) return viewportHeight;
     return heights[(this as HTMLElement).dataset.box ?? ''] ?? 0;
   });
   vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function (this: Element) {
-    return this.tagName === 'MAIN' ? MAIN_WIDTH : stageWidth;
+    return this.tagName === 'MAIN' ? mainWidth : stageWidth;
   });
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top: STAGE_TOP } as DOMRect);
 });
@@ -78,28 +95,51 @@ function boardWidth(): number {
   return Number(screen.getByTestId('board-width').textContent);
 }
 
-describe('useBoardStageSize: mid layout with a pinned footer', () => {
+describe('useBoardStageSize: below lg (pinned phone footer)', () => {
   it('fits the board and the rows around it above the footer', () => {
-    render(<Probe hasPinnedFooter />);
-    expect(boardWidth()).toBe(VIEWPORT_HEIGHT - STAGE_TOP - CHROME - FOOTER_CLEARANCE);
+    render(<Probe />);
+    expect(boardWidth()).toBe(viewportHeight - STAGE_TOP - CHROME - FOOTER_CLEARANCE);
+    expect(Number(screen.getByTestId('fill-height').textContent)).toBe(viewportHeight - STAGE_TOP - FOOTER_CLEARANCE);
   });
 
-  it('is width-driven from lg', () => {
-    render(<Probe isColumnBoardWide={false} hasPinnedFooter={false} />);
-    expect(boardWidth()).toBe(BOARD_BOX);
-  });
-
-  it('is width-driven below lg with the footer in flow (a phone held sideways)', () => {
+  it('is width-driven with the footer in flow (a phone held sideways)', () => {
     stageWidth = 300;
-    render(<Probe hasPinnedFooter={false} />);
-    expect(Math.floor(boardWidth())).toBe(BOARD_BOX);
+    render(<Probe fitsHeight={false} />);
+    expect(boardWidth()).toBe(Math.floor((MAIN_WIDTH - GAP) * PHONE_FRAME_COLUMN_SHARE - EVAL_BARS));
   });
 
   it('takes its width budget from the page, not from its own column', () => {
     // The column is only as wide as the board: a budget read from it would shrink the board
     // a bit more on every measurement.
     stageWidth = 300;
-    render(<Probe hasPinnedFooter />);
-    expect(boardWidth()).toBe(VIEWPORT_HEIGHT - STAGE_TOP - CHROME - FOOTER_CLEARANCE);
+    render(<Probe />);
+    expect(boardWidth()).toBe(viewportHeight - STAGE_TOP - CHROME - FOOTER_CLEARANCE);
+  });
+
+  it('stops at the 280px floor on a very short screen (the page scrolls)', () => {
+    viewportHeight = 400;
+    render(<Probe />);
+    expect(boardWidth()).toBe(280);
+  });
+});
+
+describe('useBoardStageSize: from lg (D-08)', () => {
+  it('fits the height left above the page bottom padding', () => {
+    mainWidth = 2000;
+    render(<Probe isDesktopFrame bottomPadding={DESKTOP_BOTTOM_PADDING} />);
+    expect(boardWidth()).toBe(viewportHeight - STAGE_TOP - CHROME - DESKTOP_BOTTOM_PADDING);
+  });
+
+  it('leaves the right panel its 360px minimum', () => {
+    viewportHeight = 2000;
+    render(<Probe isDesktopFrame bottomPadding={DESKTOP_BOTTOM_PADDING} />);
+    expect(boardWidth()).toBe(MAIN_WIDTH - GAP - PANEL_MIN - EVAL_BARS);
+  });
+
+  it('stops at the 960px desktop ceiling', () => {
+    viewportHeight = 3000;
+    mainWidth = 4000;
+    render(<Probe isDesktopFrame bottomPadding={DESKTOP_BOTTOM_PADDING} />);
+    expect(boardWidth()).toBe(960);
   });
 });

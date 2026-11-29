@@ -1,11 +1,9 @@
 /**
  * Move info for the Analysis strip (the Explain bar's row) on moves that offer no Best / Punish
- * lines. In the mid layout the strip's height is kept free on every move so the height-fitted
- * board never resizes, which left an empty gap under the board on every move but a flaw. The
- * strip now always describes the current move there (and on desktop): a mistake or blunder gets
- * its usual headline (move, badge, tactics, facepalm score), any other move the badge the board
- * shows on its target square and a word for it. Phones keep the flaw-only strip (owner,
- * 2026-11-26), since there it costs the tab panel height.
+ * lines. The strip renders on every game-mode node, the root included, so the height-fitted board
+ * never resizes between moves: a mistake or blunder gets its usual headline (move, badge, tactics,
+ * facepalm score), any other move the badge the board shows on its target square and a word for
+ * it, the root a "Starting position" label. Every layout, phones included (Phase 267 D-16).
  */
 
 import type { SquareMarker } from '@/components/board/boardMarkers';
@@ -26,6 +24,11 @@ export type MoveInfoQuality =
   | 'book';
 
 export type MoveInfo =
+  /**
+   * The root (no move yet). The strip still renders there: without it the footer appeared at
+   * ply 1 and the height-fitted board shrank (Phase 267 UAT).
+   */
+  | { kind: 'start' }
   /** A main-line mistake or blunder: the same headline the Best / Punish row shows. */
   | { kind: 'flaw'; headline: ExplainHeadline }
   /** Any other move: its SAN and board badge (null when the board shows none). */
@@ -50,7 +53,6 @@ export interface MoveRarity {
 
 export interface MoveInfoInputs {
   isGameMode: boolean;
-  fastForwardRunning: boolean;
   /** SAN of the move that led to the current node; null at the root. */
   san: string | null;
   /** Main-line ply of the current node, -1 off the main line. */
@@ -114,9 +116,11 @@ function markerQuality(marker: SquareMarker): MoveInfoQuality | null {
 
 /** What the strip says about the current move, or null when it has nothing to say. */
 export function resolveMoveInfo(inputs: MoveInfoInputs): MoveInfo | null {
-  const { isGameMode, fastForwardRunning, san, landingPly, flawMarkers, lastMoveMarker, moveListMarker } = inputs;
-  // Same gate as the Best / Punish row: game mode only, and quiet during a Jump run.
-  if (!isGameMode || fastForwardRunning || san === null) return null;
+  const { isGameMode, san, landingPly, flawMarkers, lastMoveMarker, moveListMarker } = inputs;
+  // Game mode only. Unlike the Best / Punish row it stays on during a Jump run: the strip
+  // vanishing mid-run resized the height-fitted board (Phase 267 UAT).
+  if (!isGameMode) return null;
+  if (san === null) return { kind: 'start' };
   const headline = landingPly >= 0 ? explainHeadline(flawMarkers, landingPly) : null;
   // A flaw headline with tactics or a facepalm score says more than the badge's word; a bare
   // one ("Nxd6 ?") reads better as the worded badge, like every other move.

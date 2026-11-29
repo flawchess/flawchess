@@ -231,6 +231,13 @@ export interface EngineLinesProps {
    * wrapping rows). Font size no longer differs between the two.
    */
   compact?: boolean;
+  /**
+   * The two-column layout's pinned Stockfish strip (with `compact`): a collapsed line is clipped
+   * instead of scrolling, since the horizontal scrollbar added 10px to a row whenever the line
+   * overflowed and the strip changed height between moves (Phase 267 AC-3). An expanded line
+   * wraps, so the chevron still shows the whole PV (the strip grows on that click only).
+   */
+  pinned?: boolean;
 }
 
 interface PvLineRowProps {
@@ -244,6 +251,14 @@ interface PvLineRowProps {
   onMoveClick: (uciMoves: string[]) => void;
   addSeparator: boolean;
   compact: boolean;
+  pinned: boolean;
+}
+
+/** The move chips' row: wrapping (desktop cards, an expanded pinned line), clipped (a collapsed
+ *  pinned line) or scrolling sideways (the phones' compact lines). */
+function chipRowClass(compact: boolean, pinned: boolean, expanded: boolean): string {
+  if (!compact || (pinned && expanded)) return 'flex-wrap';
+  return pinned ? 'flex-nowrap overflow-hidden' : 'flex-nowrap overflow-x-auto thin-scrollbar';
 }
 
 /** Renders a single PV line as one row: eval badge + move chips. */
@@ -257,6 +272,7 @@ function PvLineRow({
   onMoveClick,
   addSeparator,
   compact,
+  pinned,
 }: PvLineRowProps) {
   // Per-line expand toggle: collapsed shows the first MAX_PLIES moves; the chevron
   // reveals the whole PV. State persists across the engine's
@@ -302,10 +318,7 @@ function PvLineRow({
           never wrap (deterministic single-row height) — horizontal scroll if too
           wide. Desktop: wrap. */}
       <div
-        className={cn(
-          'flex min-w-0 flex-1 items-center gap-1',
-          compact ? 'flex-nowrap overflow-x-auto thin-scrollbar' : 'flex-wrap',
-        )}
+        className={cn('flex min-w-0 flex-1 items-center gap-1', chipRowClass(compact, pinned, expanded))}
       >
       {/* PV move chips — inline on the same row as the badge. */}
       {moves.map((uciMove, moveIndex) => {
@@ -407,6 +420,7 @@ export function EngineLines({
   flipped = false,
   onMoveClick,
   compact = false,
+  pinned = false,
 }: EngineLinesProps) {
   const visibleLines = pvLines.slice(0, maxLines);
   // Same pure grade pass, on the same lines and FEN, as the board arrows and icons, so a
@@ -442,6 +456,7 @@ export function EngineLines({
             onMoveClick={onMoveClick}
             addSeparator={lineIndex > 0}
             compact={compact}
+            pinned={pinned}
           />
         );
       })}

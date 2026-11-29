@@ -228,6 +228,16 @@ in `phases/266-live-facepalm-sidelines/CONTEXT.md`.
 **Depends on**: nothing.
 **Status**: Done, squash-merged to `main` 2026-11-28 (AC-1 to AC-8 pass, two independent reviews). Deployed 2026-11-29 (#524).
 
+### Phase 267: Two-column + tabs layout for /analysis on desktop (SEED-261129-pi6)
+
+**Goal**: From 768px up, `/analysis` uses one two-column layout: board column (controls in the right panel from lg, per owner UAT),
+and a right panel with a pinned Stockfish strip above the tabs Moves (move list + eval chart) | Maia | FlawChess |
+Stats (Accuracy + tag chips). The 3-column desktop layout is deleted; nothing is clipped at 1280x800 and 1920x1080.
+On phones only the move-info strip moves into the Moves tab. Decisions and acceptance criteria in `phases/267-analysis-desktop-two-column/CONTEXT.md`.
+
+**Depends on**: nothing.
+**Status**: Done, squash-merged to `main` 2026-11-29 (AC-1 to AC-13 pass after three owner UAT rounds, `/code-review` nits fixed or recorded). Not deployed yet.
+
 ## Backlog
 
 ### Phase 999.6: Opening Risk & Drawishness (BACKLOG)

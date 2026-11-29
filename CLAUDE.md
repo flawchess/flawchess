@@ -129,7 +129,7 @@ Background async tasks (not blocking the API). chess.com fetches monthly archive
 Vanilla Claude Code with a written record in `.planning/` (SEED-261122-v4c, on trial since 2026-11-26). Open GSD was uninstalled on 2026-11-26; its artifacts up to Phase 263 stay in `.planning/` as history.
 **Record** (what was done and why):
 
-- **Seeds** live in `.planning/seeds/` with the existing frontmatter. Refine a seed in place (`/grill-me`); never start a second document for the same idea.
+- **Seeds** live in `.planning/seeds/` with the existing frontmatter. `/explore` shapes an idea and ends with a discuss step that settles its open decisions (numbered, each with a recommendation); refine a seed in place, never start a second document for the same idea. `/grill-me` is an opt-in stress test the owner starts; never run or suggest it unprompted.
 - **Promotion**: a promoted seed gets `.planning/phases/NNN-slug/` (numbering continues from 264), an entry in `ROADMAP.md`, a "Promoted" line in the seed, and a `phase/NNN-slug` branch.
 - **`CONTEXT.md` before code**: locked decisions with their reasons, what is deferred, and numbered **acceptance criteria**: observable outcomes, each mapped to a test or a named manual check. Write it to disk before any `/clear`.
 - **One plan per phase, executed inline** in the main session. Save the plan in the phase folder only when the phase spans sessions. Subagents only for independent parallel work. `RESEARCH.md` only for real unknowns (a new library, an algorithm choice). No PATTERNS, VALIDATION or per-plan PLAN files.
