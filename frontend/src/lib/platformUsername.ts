@@ -49,3 +49,18 @@ export function extractPlatformUsername(input: string, platform: UsernamePlatfor
   const match = trimmed.match(PLATFORM_REGEXES[platform]);
   return match?.[1] ?? trimmed;
 }
+
+/** Mirrors `ImportRequest.username` max_length in app/schemas/imports.py. */
+const MAX_USERNAME_LENGTH = 100;
+
+/**
+ * Whether an (already extracted) username can plausibly be a platform handle.
+ *
+ * WHY (FLAWCHESS-9W): a user pasted a whole PGN into the username field; the
+ * API answered 422 (max_length) and the page showed the raw axios message
+ * "Request failed with status code 422". No handle contains whitespace, so
+ * this catches pasted PGNs/sentences up front with a readable message.
+ */
+export function isPlausibleUsername(username: string): boolean {
+  return username.length <= MAX_USERNAME_LENGTH && !/\s/.test(username);
+}

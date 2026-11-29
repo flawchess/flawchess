@@ -39,6 +39,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ### Fixed
 
+- Import: pasting something that is not a username (for example a whole PGN) into a username field now says so and points to "Import Single Game (PGN/FEN)", instead of showing "Request failed with status code 422".
 - Train: on a desktop window that is not very tall, the Next button of a puzzle solution no longer slips below the window when the "Flaw fixed!" card or a long verdict appears. The solution column now ends at the bottom of the board, keeps Next there and scrolls its content above it. The "Flaw fixed!" card on desktop drops its small board, since the big board right next to it already shows the game.
 - Analysis: "Reset to start" now goes to the starting position and keeps your variations. It used to stop at the first move of a game (or at the move a link opened), at the end of an opening line, and cleared the variations.
 - Analysis: a blunder tried out in a variation now gets its facepalm score when it is played soon after the position before it, instead of staying a plain "??" without a score or popover. The score used to wait until the engine and Maia had fully finished on the position before the move; it now starts once the engine has searched deep enough and Maia has a rating close to the player's.
