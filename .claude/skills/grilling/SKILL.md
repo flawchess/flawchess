@@ -1,6 +1,6 @@
 ---
 name: grilling
-description: Grill the user relentlessly about a plan, decision, or idea. Use when the user wants to stress-test their thinking, or uses any 'grill' trigger phrases.
+description: Grill the user relentlessly about a plan, decision, or idea. Opt-in only - run it solely when the user explicitly asks to be grilled (typing /grill-me or /grilling, or asking for a grilling in so many words). Never start or suggest it on your own; settling a seed's open decisions belongs to /explore's discuss step.
 ---
 
 <!-- Vendored from mattpocock/skills (MIT, (c) 2026 Matt Pocock), skills/productivity/grilling,
