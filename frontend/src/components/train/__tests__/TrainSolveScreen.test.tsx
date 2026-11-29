@@ -2240,7 +2240,7 @@ describe('TrainSolveScreen — progress, last move, grading state, engine failur
     expect(screen.queryByTestId('train-points-flash-avatar')).toBeNull();
     // The points are still on the board: the score adds them up once the badge lands.
     expect(screen.getByTestId('train-session-score').textContent).toBe('0 pts');
-    expect(playSound).not.toHaveBeenCalledWith('pot-gain');
+    expect(playSound).not.toHaveBeenCalledWith('coin');
     // The per-puzzle perfect score has its own clip. It must
     // NOT be 'game-win' — that is reserved for the green session verdict and
     // bot-game wins, and reusing it here made one puzzle sound like the whole
@@ -2417,7 +2417,7 @@ describe('TrainSolveScreen — progress, last move, grading state, engine failur
     });
     // score: correct_guess (1) + good move (2) = 3 points, no "/ max" any more.
     expect(screen.getByTestId('train-session-score').textContent).toBe('3 pts');
-    expect(vi.mocked(playSound).mock.calls.filter(([event]) => event === 'pot-gain')).toHaveLength(3);
+    expect(vi.mocked(playSound).mock.calls.filter(([event]) => event === 'coin')).toHaveLength(3);
   });
 
   it('train-progress, train-progress-bar and train-session-score share one compact row', async () => {

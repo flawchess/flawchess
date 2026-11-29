@@ -16,7 +16,7 @@
 import { useRef } from 'react';
 import type { CSSProperties, ReactElement, ReactNode, RefObject } from 'react';
 import { SettingsSheetButton } from '@/components/settings/SettingsSheetButton';
-import { BlunderCheckScore } from '@/components/train/blunder-check/BlunderCheckScore';
+import { TrainSessionScore } from '@/components/train/TrainPointsFlash';
 import { useFitBoardToViewport } from '@/hooks/useFitBoardToViewport';
 import {
   useIsTrainBandBar,
@@ -52,14 +52,16 @@ const GAME_INFO_SLOT_CLASS = 'min-h-5 w-full';
  */
 export const BLUNDER_CHECK_SIDE_FOOTER_CLASS = `mt-auto mb-8 ${SHORT_SIDE_FOOTER_RESET_CLASS} ${SHORT_SIDE_STICKY_FOOTER_CLASS}`;
 /**
- * The side column, right of the board. `trainside:mt-[34px]` top-aligns its content with
- * the top of the board: the progress row is 22px tall here (the pot badge, 26px less its
- * `-my-0.5`) plus the pinned block's 12px `gap-3`. Bug fix (Phase 249 UAT): it was 46px
- * and sat the bubble about 12px low. TrainReveal's row has no badge, so it uses 32px.
+ * The side column, right of the board. `trainside:mt-[36px]` top-aligns its content with
+ * the top of the board: the progress row is one `text-sm` line, 24px in the phone frame (the
+ * side layout only runs below `lg`), plus the pinned block's 12px `gap-3`. Bug fix (Phase 249
+ * UAT): it was 46px and sat the bubble about 12px low. Bug fix (2026-11-29, measured at
+ * 933x617): it was 34px, sized for a 22px row, but the row was 26px with the pot badge (and
+ * is 24px without it), which sat the bubble 4px high.
  * `trainside:self-stretch` makes it as tall as the board column, so a footer with
  * BLUNDER_CHECK_SIDE_FOOTER_CLASS (the solution's Next) lands on the board's bottom edge.
  */
-export const BLUNDER_CHECK_SIDE_CLASS = `flex w-full flex-col gap-4 trainside:mt-[34px] trainside:self-stretch ${SHORT_SIDE_TOP_RESET_CLASS} trainside:short:flex-1 ${TRAIN_SIDE_COLUMN_WIDTH_CLASS}`;
+export const BLUNDER_CHECK_SIDE_CLASS = `flex w-full flex-col gap-4 trainside:mt-[36px] trainside:self-stretch ${SHORT_SIDE_TOP_RESET_CLASS} trainside:short:flex-1 ${TRAIN_SIDE_COLUMN_WIDTH_CLASS}`;
 
 /** Short side layout: the scroller that stacks the progress row over the side panel, inside a
  * SIDE_SCROLL_FRAME_CLASS frame as tall as the board column. `overflow-x-hidden`: bug fix
@@ -68,8 +70,8 @@ export const BLUNDER_CHECK_SIDE_CLASS = `flex w-full flex-col gap-4 trainside:mt
 const SHORT_SIDE_STACK_CLASS = 'absolute inset-0 flex flex-col gap-3 overflow-y-auto overflow-x-hidden';
 
 /**
- * The compact progress row: "n of m", the bar, the pot at risk and the banked points
- * (BlunderCheckScore). On phones the mobile
+ * The compact progress row: "n of m", the bar and the session's points (TrainSessionScore,
+ * where the board's gain badges land). On phones the mobile
  * header is hidden during the drill, so the settings cog takes the corner above the
  * eval-bar slot. From sm up, the landscape side-layout band included, the desktop nav
  * header's cog is the settings entry, so this one stays hidden.
@@ -92,11 +94,7 @@ function BlunderCheckProgress({ progress }: { progress: DrillProgress }): ReactE
             style={{ width: `${fraction * PERCENT}%` }}
           />
         </div>
-        {/* Re-keyed as Next starts banking the pot: the total's count-up belongs to a mount. */}
-        <BlunderCheckScore
-          key={progress.potEvent?.kind === 'bank' ? 'banking' : 'open'}
-          progress={progress}
-        />
+        <TrainSessionScore score={progress.total} landing={progress.landing} pace="blunder-check" />
       </div>
       <div className="flex w-5 shrink-0 justify-center lg:hidden">
         <SettingsSheetButton

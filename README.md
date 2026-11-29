@@ -112,7 +112,7 @@ clip on its own, only as part of a larger work such as this app.
 
 **3. Everything else** (`Capture.mp3`, `Check.mp3`, `Checkmate.mp3`,
 `GameStart.mp3`, `Defeat.mp3`, `Notify.mp3`, `FullScore.mp3`,
-`PartialScore.mp3`, `WinChime.mp3`, `PotBust.mp3`) — the self-authored, synthesized "Walnut"
+`PartialScore.mp3`, `WinChime.mp3`) — the self-authored, synthesized "Walnut"
 set (wood clicks and marimba), released CC0 (no attribution required). Each
 clip was level-matched to the clip it replaced, so the relative loudness of the
 set is unchanged. This replaced a mix of sounddino cuts and lila `sfx` clips
@@ -124,9 +124,8 @@ single puzzle plays `FullScore.mp3` instead, so one puzzle does not sound like
 the whole session. Keep the distinction if either is re-cut: they are
 deliberately at the same level, so only the phrase separates them.
 
-The blunder-check clip `PotBust.mp3` (the pot lost) is rendered by
-`scripts/synth_pot_sounds.py`; re-run it to change it. Points landing in the pot
-play `Coin.mp3`, and banking the pot plays three of them, overlapping.
+Points landing in the Train session score (blunder check and personalized
+puzzles) play `Coin.mp3`, one per point, overlapping.
 
 `Question.mp3` (the blunder-check question) is the first two tones of the Walnut
 low-time clip that `LowTime.mp3` used to be (that pair played twice; the clip is

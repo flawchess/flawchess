@@ -33,7 +33,6 @@ from app.services.blunder_check_rules import (
     MAX_BLUNDER_POSITION,
     OWN_BLUNDER_SHARE,
     SAFE_POINTS,
-    SAFE_TIMEOUT_PENALTY_POINTS,
     WINDOW_LENGTHS,
     MoveJudgement,
     blunder_es,
@@ -94,7 +93,7 @@ class TestConstants:
     def test_named_constants(self) -> None:
         assert BETTER_MOVE_POINTS == 1
         assert BLUNDER_CHECK_SESSION_WINDOWS == 6
-        assert (SAFE_POINTS, BLUNDER_POINTS, SAFE_TIMEOUT_PENALTY_POINTS) == (1, 2, 1)
+        assert (SAFE_POINTS, BLUNDER_POINTS) == (1, 2)
         # The better move is graded like a puzzle but worth at most 1 point; an inaccuracy gets
         # full credit. The puzzle scale (train_score.MOVE_TIER_POINTS) is separate.
         assert dict(BETTER_MOVE_TIER_POINTS) == {"good": 1, "inaccuracy": 1, "wrong": 0}

@@ -137,7 +137,6 @@ class AnsweredMoveData:
     reply_uci: str | None
     result: AnswerResultName
     points_awarded: int
-    points_forfeited: int
 
 
 @dataclass(frozen=True)
@@ -201,7 +200,6 @@ class AnswerOutcome:
     move_index: int
     result: AnswerResultName
     points_awarded: int
-    points_forfeited: int
     window_points: int
     session_points: int
     window_ended: bool
@@ -383,7 +381,6 @@ def _answered_move(window: BlunderCheckWindow, row: BlunderCheckAnswer) -> Answe
         reply_uci=uci_at(window_ucis(window.move_ucis), _lead_start(window), row.ply + 1),
         result=RESULT_NAME_BY_VALUE[AnswerResult(row.result)],
         points_awarded=row.points_awarded,
-        points_forfeited=row.points_forfeited,
     )
 
 
@@ -525,7 +522,7 @@ async def _resume_after_settle(
 ) -> WindowStart:
     """The resume payload after a stale prompt was settled: the ended window, else the Ready gate."""
     # The in-memory window is stale after the SQL UPDATE (same hand-computed total as `answer_prompt`).
-    window_points = window.points_scored + grade.points_awarded - grade.points_forfeited
+    window_points = window.points_scored + grade.points_awarded
     rows = await blunder_check_repository.answers_for_window(session, window_id=window.id)
     if grade.window_ends and grade.outcome is not None:
         # A stale timeout on the blunder gets the better-move task too (quick 261123-lb8 D-03):
@@ -701,7 +698,6 @@ async def _persist_grade(
         answer=ANSWER_KIND_BY_NAME[answer],
         result=RESULT_BY_NAME[grade.result],
         points_awarded=grade.points_awarded,
-        points_forfeited=grade.points_forfeited,
         client_elapsed_ms=client_elapsed_ms,
         server_elapsed_ms=server_elapsed_ms,
         answered_at=now_utc,
@@ -712,7 +708,7 @@ async def _persist_grade(
     await blunder_check_repository.apply_window_result(
         session,
         window_id=window.id,
-        points_delta=grade.points_awarded - grade.points_forfeited,
+        points_delta=grade.points_awarded,
         outcome=None if grade.outcome is None else OUTCOME_BY_NAME[grade.outcome],
         ended_at=now_utc,
     )
@@ -730,7 +726,6 @@ def _grade_row(
         is_blunder_move=row.ply == window.blunder_ply,
         is_last_judged_move=row.move_index == window.window_length,
         answer=effective_answer(answer, server_elapsed_ms),
-        window_points=window.points_scored,
     )
 
 
@@ -829,7 +824,6 @@ async def _build_outcome(
         move_index=row.move_index,
         result=grade.result,
         points_awarded=grade.points_awarded,
-        points_forfeited=grade.points_forfeited,
         window_points=window_points,
         session_points=await blunder_check_repository.session_points(
             session, session_id=window.session_id
@@ -876,7 +870,7 @@ async def answer_prompt(
         window=window,
         row=row,
         grade=grade,
-        window_points=window_points + grade.points_awarded - grade.points_forfeited,
+        window_points=window_points + grade.points_awarded,
         now_utc=now_utc,
     )
 

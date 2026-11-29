@@ -16,6 +16,7 @@
  */
 
 import { Chess } from 'chess.js';
+import type { TrainPointsFlashState } from '@/components/train/TrainPointsFlash';
 import { applyUciMoveFen } from '@/lib/engine/treeCommon';
 import type { SoundEvent } from '@/lib/sounds';
 import type {
@@ -111,17 +112,6 @@ export interface DrillWindow {
   priorUci: string | null;
   /** The full per-move countdown (the ring's 100%), from the server's move_timer_seconds. */
   moveTimerMs: number;
-  windowPoints: number;
-}
-
-/**
- * The points flash after a graded answer: a forfeit when points were taken away, a neutral
- * "+0" when nothing moved but the answer still counts (a missed blunder keeps the pot; a timeout
- * on a good move with nothing in the pot to take), else a gain.
- */
-export interface FeedbackFlash {
-  amount: number;
-  variant: 'gain' | 'forfeit' | 'neutral';
 }
 
 /** Fields every in-window phase carries. */
@@ -272,7 +262,6 @@ function endedWindowResumed(
     move_index: last.move_index,
     result: last.result,
     points_awarded: last.points_awarded,
-    points_forfeited: last.points_forfeited,
     window_points: response.window_points,
     session_points: response.session_points,
     window_ended: true,
@@ -294,7 +283,6 @@ function endedWindowResumed(
       shownUcis: [...response.lead_in_ucis, ...answeredUcis(response.answered.slice(0, -1))],
       priorUci: response.prior_uci,
       moveTimerMs: response.move_timer_seconds * MS_PER_SECOND,
-      windowPoints: response.window_points,
     },
     prompt: response.prompt,
     graded,
@@ -340,7 +328,6 @@ function windowFromServer(
       : [],
     priorUci: response.prior_uci,
     moveTimerMs: response.move_timer_seconds * MS_PER_SECOND,
-    windowPoints: response.window_points,
   };
   const common = {
     session,
@@ -392,28 +379,14 @@ function answerSubmitted(state: DrillState): DrillState {
   return { phase: 'grading', session, sessionPoints, window, prompt };
 }
 
-/** The flash of a graded answer; the drill derives it for the feedback and the move + reply. */
-export function flashFor(response: AnswerResponse): FeedbackFlash {
-  if (response.points_forfeited > 0) {
-    return { amount: response.points_forfeited, variant: 'forfeit' };
-  }
-  // A timeout on a good move with an empty pot moves no points, and a missed blunder keeps the
-  // pot (quick 261123-lb8): both are still shown, so the answer does not pass silently.
-  // Bug fix: this listed the zero-point results one by one and missed `false_alarm` (a
-  // "Blunder" call on a good move ends the window and keeps the pot), which fell through to a
-  // green "+0" gain badge that then flew into the pot. Any answer that earned nothing is neutral.
-  if (response.points_awarded === 0) return { amount: 0, variant: 'neutral' };
-  return { amount: response.points_awarded, variant: 'gain' };
-}
-
 function answerGraded(state: DrillState, response: AnswerResponse): DrillState {
   if (state.phase !== 'grading') return state;
   return {
     phase: 'feedback',
     session: state.session,
-    // Always the server's totals (Pitfall 13): a forfeit visibly lowers them.
+    // Always the server's totals (Pitfall 13).
     sessionPoints: response.session_points,
-    window: { ...state.window, windowPoints: response.window_points },
+    window: state.window,
     prompt: state.prompt,
     graded: response,
   };
@@ -471,7 +444,6 @@ function betterMoveGraded(state: DrillState, response: BetterMoveResponse): Dril
     ...state,
     phase: 'better_move_feedback',
     sessionPoints: response.session_points,
-    window: { ...state.window, windowPoints: response.window_points },
     betterMove: response,
   };
 }
@@ -527,17 +499,17 @@ function sessionFinished(state: DrillState, result: SessionResultResponse): Dril
 export const BLUNDER_CHECK_BOARD_MAX_WIDTH_PX = 600;
 
 /**
- * The gain badge's flight from the board to the pot badge in the progress row
- * (BlunderCheckPointsFlash): it pops in over the board, then flies and shrinks into the
- * header. The whole animation takes POINTS_FLIGHT_MS; the badge reaches the pot at
- * POINTS_FLIGHT_LAND_MS (the keyframes' landing stop), which is when the pot adds the
- * points up and the coin sound plays. Both stay under FEEDBACK_DISPLAY_MS: a window's last
+ * The gain badge's flight from the board to the session total in the progress row
+ * (TrainPointsFlash, blunder-check pace): it pops in over the board, then flies and shrinks into the
+ * header. The whole animation takes POINTS_FLIGHT_MS; the badge reaches the total at
+ * POINTS_FLIGHT_LAND_MS (the keyframes' landing stop), which is when the total adds the
+ * points up and the coins play. Both stay under FEEDBACK_DISPLAY_MS: a window's last
  * answer swaps the screen when the feedback ends.
  */
 export const POINTS_FLIGHT_MS = 850;
 export const POINTS_FLIGHT_LAND_MS = 780;
 
-/** Length of the coin clip (`pot-gain`, Coin.mp3). */
+/** Length of the coin clip (`coin`, Coin.mp3). */
 export const COIN_SOUND_MS = 500;
 /**
  * A cleared herring's full-score sound waits for the last point's coin: the coin plays as
@@ -545,68 +517,46 @@ export const COIN_SOUND_MS = 500;
  */
 export const CLEARED_SOUND_DELAY_MS = POINTS_FLIGHT_LAND_MS + COIN_SOUND_MS;
 
-/**
- * How long Next waits while the pot badge slides into the banked total, the total counts
- * up (BlunderCheckScore) and the coins sound, before the next window loads.
- */
-export const BANK_HOLD_MS = 1200;
-
-/**
- * What just happened to the pot, for the progress row's animation: points dropped in, the
- * pot lost points (all of them for a timeout on the blunder, one for a timeout on a good move),
- * or the pot was banked into the total (on Next, see `bankingProgress`).
- */
-export interface PotEvent {
-  kind: 'gain' | 'bust' | 'bank';
-  amount: number;
-}
-
 /** What the progress row above the board shows. */
 export interface DrillProgress {
   position: number;
   windowCount: number;
-  /** The points that can no longer be lost: the session's total without the open pot. */
-  banked: number;
-  /**
-   * The window's points, apart from the total until Next banks them; null between windows.
-   */
-  pot: number | null;
-  potEvent: PotEvent | null;
-  /** The window is over and its solution is up (or loading): an empty pot is a lost one. */
-  windowOver: boolean;
+  /** The session's points, the server's number (it already counts a gain still in the air). */
+  total: number;
+  /** The gain flying into the total right now, or null. */
+  landing: TrainPointsFlashState | null;
 }
 
-/** The pot event of a graded answer: a forfeit busts the pot, awarded points drop into it. */
-function answerPotEvent(graded: AnswerResponse): PotEvent | null {
-  if (graded.points_forfeited > 0) return { kind: 'bust', amount: graded.points_forfeited };
-  if (graded.points_awarded > 0) return { kind: 'gain', amount: graded.points_awarded };
-  return null;
-}
+/** The id suffix of a better move's landing (answered moves use their move index). */
+const BETTER_MOVE_LANDING_ID = 'better';
 
-/** The pot event of the phase on screen, or null when nothing just happened to the pot. */
-function potEventOf(state: Extract<DrillState, { window: DrillWindow }>): PotEvent | null {
+/**
+ * The gain of the phase on screen, or null when no points are flying in.
+ *
+ * Owner decision 2026-11-29: points used to wait in the sequence's pot and were banked into the
+ * total on Next, because a timeout could still take them away. Timeouts now just score 0, so
+ * every point is final when awarded and flies straight into the total, as in personalized
+ * puzzles.
+ */
+function landingOf(state: Extract<DrillState, { window: DrillWindow }>): TrainPointsFlashState | null {
+  const prefix = `${state.session.sessionId}:${state.window.position}`;
   switch (state.phase) {
-    // Kept through the move + reply, so the pot's animation is not cut short.
+    // Kept through the move + reply, so the landing is not cut short.
     case 'feedback':
     case 'advancing':
-      return answerPotEvent(state.graded);
+      return state.graded.points_awarded > 0
+        ? { points: state.graded.points_awarded, id: `${prefix}:${state.graded.move_index}` }
+        : null;
     case 'better_move_feedback':
       return state.betterMove.points_awarded > 0
-        ? { kind: 'gain', amount: state.betterMove.points_awarded }
+        ? { points: state.betterMove.points_awarded, id: `${prefix}:${BETTER_MOVE_LANDING_ID}` }
         : null;
     default:
       return null;
   }
 }
 
-/**
- * The progress of the running session, or null on the start, error and end screens.
- *
- * The server's session total already counts the open window's points (a forfeit lowers it).
- * The row shows them apart instead: the pot is what a timeout on the blunder would take away, the
- * banked total is safe. The pot stays on screen through the solution, so the user sees what
- * the window was worth, and is banked on Next (`bankingProgress`).
- */
+/** The progress of the running session, or null on the start, error and end screens. */
 export function drillProgress(state: DrillState): DrillProgress | null {
   switch (state.phase) {
     // The end screen (session_end) carries its own points and Score %.
@@ -619,32 +569,17 @@ export function drillProgress(state: DrillState): DrillProgress | null {
       return {
         position: state.position,
         windowCount: state.session.windowCount,
-        banked: state.sessionPoints,
-        pot: null,
-        potEvent: null,
-        windowOver: false,
+        total: state.sessionPoints,
+        landing: null,
       };
     default:
       return {
         position: state.window.position,
         windowCount: state.session.windowCount,
-        banked: state.sessionPoints - state.window.windowPoints,
-        pot: state.window.windowPoints,
-        potEvent: potEventOf(state),
-        windowOver: state.phase === 'solution_loading' || state.phase === 'solution',
+        total: state.sessionPoints,
+        landing: landingOf(state),
       };
   }
-}
-
-/** The progress row while Next banks the pot: the pot is handed over to the total. */
-export function bankingProgress(progress: DrillProgress): DrillProgress {
-  const pot = progress.pot ?? 0;
-  return {
-    ...progress,
-    banked: progress.banked + pot,
-    pot: null,
-    potEvent: pot > 0 ? { kind: 'bank', amount: pot } : null,
-  };
 }
 
 const UCI_SQUARE_LENGTH = 2;

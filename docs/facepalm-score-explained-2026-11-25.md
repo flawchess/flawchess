@@ -19,7 +19,7 @@ A blunder list that mixes both kinds buries the lessons you can act on under the
 
 > **How easy should this blunder have been to see, for a player at your level?**
 
-The answer is a number from 0% to 100%. Low means "probably hard to see, don't beat yourself up." High means "you should have caught this." A blunder that scores **70% or more** is a **facepalm blunder** and gets the `???` mark instead of the usual `??`.
+The answer is a number from 0% to 100%. Low means "probably hard to see, don't beat yourself up." High means "you should have caught this." We define a blunder that scores **70% or more** as a **facepalm blunder** which gets the `???` mark instead of the usual `??`.
 
 ---
 
@@ -29,7 +29,7 @@ The score does not look at the position with any chess understanding of its own.
 
 **The engine lines (Stockfish).** For every blunder there are two lines: the line that punishes the move you played, and the line that starts with the best move you could have played instead. These tell us *what actually happens* on the board.
 
-**The human-move model (Maia).** Maia is a neural network trained on millions of human games. Give it a position and a rating, and it returns how likely a player of that rating is to play each legal move. It is the opposite of Stockfish: it predicts what people do, not what is best. The score asks Maia three questions, always at the rating of the player who blundered:
+**The human-move model (Maia).** Maia-3 ([Monroe et al., "Chessformer: A Unified Architecture for Chess Modeling", ICLR 2026](https://arxiv.org/abs/2605.19091)) is a neural network trained on Lichess blitz games played from January 2023 to July 2025, resampled so that every rating level is equally represented. Give it a position and a rating, and it returns how likely a player of that rating is to play each legal move. It is the opposite of Stockfish: it predicts what people do, not what is best. The score asks Maia three questions, always at the rating of the player who blundered:
 
 1. How likely was the move you actually played?
 2. How likely was the best move?
@@ -85,20 +85,22 @@ The score is a weighted sum of the ingredients, squeezed into the 0% to 100% ran
 - **the key move is likely for a player at your level** (the punishing reply for an allowed loss, the best move for a missed win);
 - **the move you played is unusual for your level.** If a large share of your peers would play the same move, it is a typical trap for your rating and the score goes down. If almost nobody would, you went out of your way to find it.
 
-Some illustrative cases, computed with the current model:
+Some illustrative cases, computed with the current model. "Your move" is how likely a player at your level is to play the move you played; "key move" is the punishing reply for an allowed loss and the best move for a missed win.
 
-| Blunder | Facepalm score |
-|---|---|
-| Hang a rook (or more) with an unusual move; the capture is obvious (90% likely) | 98% |
-| Hang a piece with a natural-looking move; the capture is obvious (90%) | 79% |
-| Same piece, same move, but the refutation is hard to find (5%) | 30% |
-| Lose a pawn to an obvious reply (80%) | 41% |
-| Miss a quick mate or a rook; the winning move was obvious (70%) | 76% |
-| Miss winning a piece; the winning move was obvious (70%) | 59% |
-| Miss winning a piece; the winning move was very hard to find (3%) | 3% |
-| No material at stake in either line; the best move was a coin flip (50%) | 14% |
+| Blunder | Your move | Key move | Facepalm score |
+|---|---|---|---|
+| Hang a rook (or more); the capture is obvious | 10% | 90% | 98% |
+| Hang a piece with a natural-looking move; the capture is obvious | 40% | 90% | 79% |
+| Same piece, same move, but the refutation is hard to find | 40% | 5% | 30% |
+| Lose a pawn to an obvious reply | 30% | 80% | 41% |
+| Miss a quick mate or a rook; the winning move was obvious | 10% | 70% | 76% |
+| Miss winning a piece; the winning move was obvious | 10% | 70% | 59% |
+| Miss winning a piece; the winning move was very hard to find | 20% | 3% | 3% |
+| No material at stake in either line; the best move was a coin flip | 30% | 50% | 14% |
 
-A few things worth noticing. Dropping a single pawn rarely reaches the 70% line, however obvious. A missed win has to be both large and obvious to qualify. And a purely positional blunder (no material in sight) almost never counts as a facepalm, which matches the feeling: you do not slap your forehead over a subtly worse pawn structure.
+The "your move" column matters more than it looks. The same lost pawn to the same 80% reply scores 41% when 30% of your peers would play your move, 66% when only 5% would, and 79% when only 1% would.
+
+A few things worth noticing. Dropping a single pawn rarely reaches the 70% line, however obvious: it takes a move almost nobody at your level would play. A missed win has to be both large and obvious to qualify. And a purely positional blunder (no material in sight) almost never counts as a facepalm, which matches the feeling: you do not slap your forehead over a subtly worse pawn structure.
 
 ---
 
@@ -106,7 +108,7 @@ A few things worth noticing. Dropping a single pawn rarely reaches the 70% line,
 
 The weights were not chosen by hand and not learned from game results. They were fitted to human judgment.
 
-The site owner went through several hundred of his own blunders one by one and labeled each as **fair** ("yes, I should have seen that") or **unfair** ("no reasonable chance at my level"). A handful were marked undecided and left out. The 268 clear cases, split almost evenly between the two labels, are the training set. A standard statistical method (logistic regression) then found the weights that best separate fair from unfair.
+The site owner went through several hundred blunders one by one and labeled each as **fair** ("a player at this level should have seen that") or **unfair** ("no reasonable chance at this level"). The blunders come from the games of 176 different FlawChess players, rated from below 200 to about 2000 (median 1200), so the judging was always done for the rating of the player who blundered. A handful were marked undecided and left out, and a few had an engine line too short to count material. The 268 clear cases, split almost evenly between the two labels, are the training set. A standard statistical method (logistic regression) then found the weights that best separate fair from unfair.
 
 The *shape* of the formula (which ingredients, which key move for which type) was fixed in advance from chess reasoning. Only the weights were fitted. This was deliberate: with a few hundred labels, letting the data choose the shape as well would mostly fit noise.
 
@@ -122,7 +124,7 @@ How well does it work? If you pick one fair and one unfair blunder at random, th
 
 **It knows nothing about the clock.** Hanging a piece with three seconds left scores the same as hanging it with ten minutes. Time trouble is described separately by the tempo tags (low-clock, hasty, unrushed).
 
-**It is one person's taste, generalized.** The labels come from a single player. The rating adjustment happens through Maia, not through labels from players of every level. The ranking holds up well on unseen blunders, but individual scores will sometimes disagree with your own feeling, especially in the 40% to 70% middle.
+**It is one person's taste, generalized.** The blunders come from players of many levels, but every label is one person's judgment of what a player at that level should see. The rating adjustment itself happens through Maia: the formula has no rating term, only Maia's probabilities at your rating. The ranking holds up well on unseen blunders, but individual scores will sometimes disagree with your own feeling, especially in the 40% to 70% middle. This is meant to change: Blunder Check is collecting answers from many players of different levels on blunders across the whole score range (see section 8), and a future refit can use whether players at a given rating actually spot a blunder in place of one person's judgment.
 
 **Some blunders have no score.** Mistakes and inaccuracies are never scored, only blunders. A blunder is also left unscored when the stored engine line is too short to tell what happens, or when the human-move model has not been run on the game yet.
 
@@ -132,11 +134,13 @@ How well does it work? If you pick one fair and one unfair blunder at random, th
 
 **On every blunder.** In the Library, on game cards and on the analysis board, a blunder shows as `?? Blunder` or `??? Facepalm`. Hover or tap it to see the exact score and the type (missed win or allowed loss). Your opponents' blunders are scored too, at *their* rating.
 
+**On sideline moves.** On the analysis board, a blunder you play yourself off the game's main line is scored live, with the same formula, at the rating of the side that moved. It gets the same `??` or `???` mark, and the strip under the board says what it does, for example "Qd2 ??? (99%): loses material".
+
 **As a filter.** The Flaws filter has separate Facepalm and Blunder tags. Facepalm lists the blunders at 70% or more, Blunder lists the rest. Select both for all blunders.
 
 **In your statistics.** Library Stats shows your facepalm blunders per 100 of your moves, next to your opponents' in the same games, in total and split into missed wins and allowed losses. The comparison is always like with like: your missed wins against their missed wins, never against their allowed losses. The gap is set against the typical range among FlawChess players for that time control, so you can tell a real difference from noise. The Flaws Timeline shows facepalm blunders as a darker band inside the blunders area, so you can watch the avoidable share change over time.
 
-**In training.** Blunder Check shows short sequences from real games (your own and those of other players at your level) and asks, before each move is played, whether it is a good move or a blunder. The blunders it serves are picked by facepalm score: they have to reach the 70% line for the player who made them. This is the main point of the score. A drill built from blunders nobody could have seen would teach frustration. One built from blunders that *should* have been seen trains the habit of checking before you move.
+**In training.** Blunder Check shows short sequences from real games (your own and those of other players at your level) and asks, before each move is played, whether it is a good move or a blunder. Most of the blunders it serves are picked by facepalm score: they have to reach the 70% line for the player who made them. This is the main point of the score. A drill built from blunders nobody could have seen would teach frustration. One built from blunders that *should* have been seen trains the habit of checking before you move. About one blunder in five is drawn at random from all scored blunders, whatever their score, so the answers show how often players at each level spot blunders of every difficulty. That is the data for refitting the score on many players' judgments.
 
 ---
 

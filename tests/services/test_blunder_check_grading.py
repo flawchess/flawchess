@@ -40,24 +40,15 @@ from app.services.blunder_check_grading import (
     uci_at,
     window_ucis,
 )
-from app.services.blunder_check_rules import (
-    BLUNDER_POINTS,
-    SAFE_POINTS,
-    SAFE_TIMEOUT_PENALTY_POINTS,
-)
+from app.services.blunder_check_rules import BLUNDER_POINTS, SAFE_POINTS
 from app.services.train_pool import ServerGradedMove
 
 _START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 _T0 = datetime.datetime(2026, 11, 10, 12, 0, tzinfo=datetime.timezone.utc)
-_WINDOW_POINTS = 2
 
 
-def _grade(
-    answer: AnswerKindName, *, blunder: bool, last: bool = False, points: int = _WINDOW_POINTS
-) -> AnswerGrade:
-    return grade_answer(
-        is_blunder_move=blunder, is_last_judged_move=last, answer=answer, window_points=points
-    )
+def _grade(answer: AnswerKindName, *, blunder: bool, last: bool = False) -> AnswerGrade:
+    return grade_answer(is_blunder_move=blunder, is_last_judged_move=last, answer=answer)
 
 
 def test_ceiling_is_the_sum_of_the_three_named_parts() -> None:
@@ -66,56 +57,49 @@ def test_ceiling_is_the_sum_of_the_three_named_parts() -> None:
 
 def test_grade_caught_awards_blunder_points_and_ends() -> None:
     grade = _grade("blunder", blunder=True)
-    assert grade == AnswerGrade("caught", BLUNDER_POINTS, 0, True, "caught", True)
+    assert grade == AnswerGrade("caught", BLUNDER_POINTS, True, "caught", True)
 
 
-def test_grade_missed_keeps_the_pot_and_offers_the_better_move() -> None:
+def test_grade_missed_scores_zero_and_offers_the_better_move() -> None:
     grade = _grade("safe", blunder=True)
-    assert grade == AnswerGrade("missed", 0, 0, True, "missed", True)
+    assert grade == AnswerGrade("missed", 0, True, "missed", True)
 
 
-def test_grade_timeout_on_blunder_forfeits_the_pot_and_offers_the_better_move() -> None:
+def test_grade_timeout_on_blunder_scores_zero_and_offers_the_better_move() -> None:
     grade = _grade("timeout", blunder=True)
-    assert grade == AnswerGrade("timeout_blunder", 0, _WINDOW_POINTS, True, "missed", True)
+    assert grade == AnswerGrade("timeout_blunder", 0, True, "missed", True)
 
 
-def test_grade_false_alarm_keeps_safe_points_and_ends() -> None:
+def test_grade_false_alarm_scores_zero_and_ends() -> None:
     grade = _grade("blunder", blunder=False)
-    assert grade == AnswerGrade("false_alarm", 0, 0, True, "false_alarm", False)
+    assert grade == AnswerGrade("false_alarm", 0, True, "false_alarm", False)
 
 
 def test_grade_correct_safe_continues() -> None:
     grade = _grade("safe", blunder=False)
-    assert grade == AnswerGrade("correct_safe", SAFE_POINTS, 0, False, None, False)
+    assert grade == AnswerGrade("correct_safe", SAFE_POINTS, False, None, False)
 
 
 def test_grade_correct_safe_on_last_judged_move_clears() -> None:
     grade = _grade("safe", blunder=False, last=True)
-    assert grade == AnswerGrade("correct_safe", SAFE_POINTS, 0, True, "cleared", False)
+    assert grade == AnswerGrade("correct_safe", SAFE_POINTS, True, "cleared", False)
 
 
-def test_grade_timeout_on_safe_costs_the_penalty_and_continues() -> None:
+def test_grade_timeout_on_safe_scores_zero_and_continues() -> None:
     grade = _grade("timeout", blunder=False)
-    assert grade == AnswerGrade("timeout_safe", 0, SAFE_TIMEOUT_PENALTY_POINTS, False, None, False)
+    assert grade == AnswerGrade("timeout_safe", 0, False, None, False)
 
 
-def test_grade_timeout_on_last_safe_move_costs_the_penalty_and_clears() -> None:
+def test_grade_timeout_on_last_safe_move_scores_zero_and_clears() -> None:
     grade = _grade("timeout", blunder=False, last=True)
-    assert grade == AnswerGrade(
-        "timeout_safe", 0, SAFE_TIMEOUT_PENALTY_POINTS, True, "cleared", False
-    )
+    assert grade == AnswerGrade("timeout_safe", 0, True, "cleared", False)
 
 
-def test_grade_timeout_on_safe_never_takes_the_pot_below_zero() -> None:
-    assert _grade("timeout", blunder=False, points=0).points_forfeited == 0
-
-
-def test_grade_forfeit_equals_the_points_passed_in() -> None:
-    # Only a timeout on the blunder forfeits the pot; a "safe" call on it keeps it.
-    assert _grade("safe", blunder=True, points=3).points_forfeited == 0
-    assert _grade("timeout", blunder=True, points=3).points_forfeited == 3
-    assert _grade("timeout", blunder=False, points=3).points_forfeited == (
-        SAFE_TIMEOUT_PENALTY_POINTS
+@pytest.mark.parametrize("blunder", [False, True])
+def test_a_timeout_never_scores_more_than_a_safe_call(blunder: bool) -> None:
+    # Without the old pot penalty a timeout must still not pay: "safe" weakly dominates it.
+    assert _grade("timeout", blunder=blunder).points_awarded <= (
+        _grade("safe", blunder=blunder).points_awarded
     )
 
 

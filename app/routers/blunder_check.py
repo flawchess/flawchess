@@ -232,7 +232,6 @@ def _start_response(start: blunder_check_service.WindowStart) -> WindowStartResp
                 reply_uci=move.reply_uci,
                 result=move.result,
                 points_awarded=move.points_awarded,
-                points_forfeited=move.points_forfeited,
             )
             for move in start.answered
         ],
@@ -265,7 +264,6 @@ def _answer_response(outcome: blunder_check_service.AnswerOutcome) -> AnswerResp
         move_index=outcome.move_index,
         result=outcome.result,
         points_awarded=outcome.points_awarded,
-        points_forfeited=outcome.points_forfeited,
         window_points=outcome.window_points,
         session_points=outcome.session_points,
         window_ended=outcome.window_ended,

@@ -402,7 +402,7 @@
   animation: train-points-pop 2.4s ease-in-out forwards;
 }
 
-/* Personalized-puzzle points badge (TrainPointsFlash): pops in over the board and holds there
+/* Personalized-puzzle points badge (TrainPointsFlash, puzzle pace): pops in over the board and holds there
    while the verdict sound plays, then flies and shrinks into the session score. --fly-x /
    --fly-y are the measured offset, the duration is set inline (TRAIN_POINTS_FLIGHT_MS), the
    64% stop starts the flight (past the PartialScore clip) and the 92% stop is the landing
@@ -420,47 +420,31 @@
   animation: train-points-fly 1.9s linear forwards;
 }
 
-/* The session score's number pops as the badge lands (the span is re-keyed per landing). */
+/* The session score's number pops as the badge lands (the span is re-keyed per landing).
+   Shared by personalized puzzles and blunder check (TrainSessionScore). */
+@keyframes train-score-land {
+  0%   { transform: scale(1); }
+  35%  { transform: scale(1.45); }
+  100% { transform: scale(1); }
+}
+
 .animate-train-score-land {
   display: inline-block;
-  animation: blunder-check-pot-gain 0.4s cubic-bezier(0.34, 1.4, 0.64, 1);
+  animation: train-score-land 0.4s cubic-bezier(0.34, 1.4, 0.64, 1);
 }
 
-/* Blunder-check forfeit chip (BlunderCheckPointsFlash): the "-N" of "Good"-call points taken
-   away pops in over the board, then drops and fades. Same convention as
-   train-points-pop: the centring translate is part of the keyframes and the chip ends
-   invisible (forwards fill). */
-@keyframes blunder-check-forfeit {
-  0%   { opacity: 0; transform: translate(-50%, -80%) scale(0.6); }
-  20%  { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
-  40%  { transform: translate(-50%, -50%) scale(1); }
-  100% { opacity: 0; transform: translate(-50%, 90%) scale(0.9); }
-}
-
-.animate-blunder-check-forfeit {
-  animation: blunder-check-forfeit 1.2s ease-in forwards;
-}
-
-/* Blunder-check neutral chip (BlunderCheckPointsFlash): the gray "+0" of a timeout on a good
-   move with an empty pot. Train's points pop in place, shortened to fit the answer feedback (the screen swaps
-   after a window's last answer). */
-.animate-blunder-check-neutral {
+/* Blunder-check points pop (TrainPointsFlash, blunder-check pace): the gray "+0" of an answer
+   that earned nothing, or a gain without motion. Train's points pop in place, shortened to fit
+   the answer feedback (the screen swaps after a window's last answer). */
+.animate-blunder-check-points-pop {
   animation: train-points-pop 0.85s ease-in-out forwards;
 }
 
-/* Blunder-check pot chip and banked total (BlunderCheckScore). These elements sit in the
-   progress row's normal flow, so the keyframes carry no centring translate. The component
-   omits the classes under prefers-reduced-motion.
-   - points-fly: the board's gain badge (BlunderCheckPointsFlash) pops in at the board's
-     centre, then flies and shrinks to the pot badge; --fly-x / --fly-y are the measured
-     offset, the duration is set inline (POINTS_FLIGHT_MS) and the 92% stop is the landing
-     (POINTS_FLIGHT_LAND_MS). Like train-points-pop it carries the centring translate and
-     ends invisible.
-   - pot-gain: the pot's "+N" pops as the badge lands (the span is re-keyed per amount).
-   - pot-bust: the chip shakes as the pot is lost.
-   - pot-bank: the chip slides toward the total and ends invisible (forwards fill),
-     still holding its place so the progress bar does not jump.
-   - total-bank: the total swells as the pot arrives, delayed to the end of the slide. */
+/* Blunder-check gain badge (TrainPointsFlash, blunder-check pace): it pops in at the board's centre, then
+   flies and shrinks to the session score (TrainSessionScore); --fly-x / --fly-y are the
+   measured offset, the duration is set inline (POINTS_FLIGHT_MS) and the 92% stop is the
+   landing (POINTS_FLIGHT_LAND_MS). Like train-points-pop it carries the centring translate and
+   ends invisible. Faster than train-points-fly: the drill's feedback is short. */
 @keyframes blunder-check-points-fly {
   0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
   16%  { opacity: 1; transform: translate(-50%, -50%) scale(1.15); }
@@ -472,30 +456,6 @@
 
 .animate-blunder-check-points-fly {
   animation: blunder-check-points-fly 0.85s linear forwards;
-}
-
-@keyframes blunder-check-pot-gain {
-  0%   { transform: scale(1); }
-  35%  { transform: scale(1.45); }
-  100% { transform: scale(1); }
-}
-
-.animate-blunder-check-pot-gain {
-  display: inline-block;
-  animation: blunder-check-pot-gain 0.4s cubic-bezier(0.34, 1.4, 0.64, 1);
-}
-
-@keyframes blunder-check-pot-bust {
-  0%, 100% { transform: translateX(0) rotate(0); }
-  15%  { transform: translateX(-5px) rotate(-3deg); }
-  30%  { transform: translateX(5px) rotate(3deg); }
-  45%  { transform: translateX(-4px) rotate(-2deg); }
-  60%  { transform: translateX(4px) rotate(2deg); }
-  80%  { transform: translateX(-2px) rotate(0); }
-}
-
-.animate-blunder-check-pot-bust {
-  animation: blunder-check-pot-bust 0.55s ease-in-out;
 }
 
 /* Blunder-check countdown ring: one hard shake as the low-time sound plays. The class
@@ -513,27 +473,6 @@
 
 .animate-blunder-check-timer-shake {
   animation: blunder-check-timer-shake 0.7s ease-in-out;
-}
-
-@keyframes blunder-check-pot-bank {
-  0%   { opacity: 1; transform: translateX(0) scale(1); }
-  25%  { opacity: 1; transform: translateX(0) scale(1.12); }
-  100% { opacity: 0; transform: translateX(70%) scale(0.6); }
-}
-
-.animate-blunder-check-pot-bank {
-  animation: blunder-check-pot-bank 0.5s ease-in forwards;
-}
-
-@keyframes blunder-check-total-bank {
-  0%   { transform: scale(1); }
-  40%  { transform: scale(1.35); }
-  100% { transform: scale(1); }
-}
-
-.animate-blunder-check-total-bank {
-  transform-origin: right center;
-  animation: blunder-check-total-bank 0.45s ease-out 0.25s;
 }
 
 /* Train score-screen result badge entrance. Unlike train-points-pop above,

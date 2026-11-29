@@ -182,8 +182,6 @@ BLUNDER_CHECK_SESSION_WINDOWS: int = 6
 # the catch rate; replaying 86 prod sessions under the new rules gives mean 63%.
 SAFE_POINTS: int = 1
 BLUNDER_POINTS: int = 2
-# A timeout on a good move takes this many points out of the sequence's pot (never below 0).
-SAFE_TIMEOUT_PENALTY_POINTS: int = 1
 # The better move is graded like a personalized puzzle (249 D-17: good / inaccuracy / wrong), but
 # worth at most 1 point here, not the puzzle's 2 / 1 / 0 (train_score.MOVE_TIER_POINTS stays for
 # puzzles). An inaccuracy gets full credit to keep the points integer at a 1 : 2 : 1 ratio.

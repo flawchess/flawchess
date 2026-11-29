@@ -16,14 +16,13 @@ import { StrictMode, useState } from 'react';
 import type { ReactElement } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { COIN_INTERVAL_MS } from '@/components/train/pointsFlight';
 import {
-  BANK_HOLD_MS,
   COIN_SOUND_MS,
   FEEDBACK_DISPLAY_MS,
   LEAD_IN_PLY_INTERVAL_MS,
   LEAD_IN_START_DELAY_MS,
   MOVE_REPLY_DELAY_MS,
+  POINTS_FLIGHT_LAND_MS,
   applyUcis,
 } from '@/lib/blunderCheckDrill';
 import { buildTrainPuzzleAnalysisUrl } from '@/lib/analysisUrl';
@@ -344,7 +343,7 @@ describe('composing on mount', () => {
     await waitFor(() =>
       expect(screen.getByTestId('blunder-check-window-counter').textContent).toBe('3 of 6'),
     );
-    expect(screen.getByTestId('blunder-check-points').textContent).toBe('5 pts');
+    expect(screen.getByTestId('train-session-score').textContent).toBe('5 pts');
     expect(composeOrResumeSession).toHaveBeenCalledTimes(1);
   });
 
@@ -556,7 +555,6 @@ const ANSWERED_FIRST_MOVE: WindowStartResponse['answered'] = [
     reply_uci: REPLY_UCI,
     result: 'correct_safe',
     points_awarded: 1,
-    points_forfeited: 0,
   },
 ];
 /** The position before the judged move: 1. e4 e5 played, white to move. */
@@ -620,7 +618,6 @@ function gradedAnswer(overrides: Partial<AnswerResponse> = {}): AnswerResponse {
     move_index: 1,
     result: 'correct_safe',
     points_awarded: 1,
-    points_forfeited: 0,
     window_points: 1,
     session_points: 1,
     window_ended: false,
@@ -632,6 +629,9 @@ function gradedAnswer(overrides: Partial<AnswerResponse> = {}): AnswerResponse {
     ...overrides,
   };
 }
+
+/** Just past the gain badge's landing: the coin is queued at the landing itself (a 0 ms timer). */
+const LANDED_MS = POINTS_FLIGHT_LAND_MS + 1;
 
 /** Moves fake time forward and lets the resulting promises and renders settle. */
 async function advance(ms: number): Promise<void> {
@@ -750,10 +750,10 @@ describe('window loop', () => {
     expect(call?.[1]).toBe(0);
     expect(call?.[2]).toMatchObject({ move_index: 1, answer: 'safe' });
     expect(typeof call?.[2].client_elapsed_ms).toBe('number');
-    // The server's point is shown straight away, over the board; it is still flying to the pot.
-    expect(screen.getByTestId('blunder-check-points-flash').textContent).toBe('+1');
-    expect(screen.getByTestId('blunder-check-pot-amount').textContent).toBe('+0');
-    expect(screen.getByTestId('blunder-check-points').textContent).toBe('0 pts');
+    // The server's point is shown straight away, over the board; it is still flying to the
+    // session score, which counts it only once it lands.
+    expect(screen.getByTestId('train-points-flash').textContent).toBe('+1');
+    expect(screen.getByTestId('train-session-score').textContent).toBe('0 pts');
     // Feedback: the move is still not on the board.
     expect(boardFen()).toBe(applyUcis(START_FEN, LEAD_IN));
 
@@ -774,7 +774,6 @@ describe('window loop', () => {
       gradedAnswer({
         result: 'false_alarm',
         points_awarded: 0,
-        points_forfeited: 0,
         window_points: 0,
         session_points: 3,
         window_ended: true,
@@ -808,9 +807,7 @@ describe('window loop', () => {
     expect(getSolution).toHaveBeenCalledWith(7, 0);
     expect(screen.getByTestId('blunder-check-solution-heading')).not.toBeNull();
     expect(screen.queryByTestId('blunder-check-btn-safe')).toBeNull();
-    // An empty pot stays up on the solution as a red +0.
-    expect(screen.getByTestId('blunder-check-pot').getAttribute('data-pot-state')).toBe('lost');
-    expect(screen.getByTestId('blunder-check-pot').textContent).toBe('+0');
+    expect(screen.getByTestId('train-session-score').textContent).toBe('3 pts');
 
     startWindow.mockImplementation(async () =>
       windowStart({ position: 1, session_points: 3 }),
@@ -867,8 +864,8 @@ describe('window loop', () => {
     await advance(50);
     const rules = screen.getByTestId('blunder-check-ready-rules').textContent ?? '';
     expect(rules).toContain('Sequences of moves are replayed on the board.');
-    // The flow, not the scoring: the pot rules stay in the settings row.
-    expect(rules).not.toContain('pot');
+    // The flow, not the scoring: the point rules stay in the settings row.
+    expect(rules).not.toContain('point');
     expect(rules).toMatch(/You have \d+ seconds\./);
     // The side and turn line stays its own element under the rules.
     expect(screen.getByTestId('blunder-check-ready-copy')).not.toBeNull();
@@ -942,7 +939,6 @@ describe('window loop', () => {
             reply_uci: REPLY_UCI,
             result: 'timeout_safe',
             points_awarded: 0,
-            points_forfeited: 0,
           },
         ],
         prompt: { move_index: 2, move_uci: NEXT_PROMPT_UCI },
@@ -988,7 +984,6 @@ describe('window loop', () => {
             reply_uci: REPLY_UCI,
             result: 'timeout_blunder',
             points_awarded: 0,
-            points_forfeited: 0,
           },
         ],
         timer_remaining_ms: 0,
@@ -1070,53 +1065,46 @@ describe('timer, timeouts and points', () => {
     expect(answer).toHaveBeenCalledTimes(1);
   });
 
-  it('a timeout on a good move costs one point without the pot-bust sound', async () => {
-    answer.mockImplementation(async () =>
-      gradedAnswer({
-        result: 'timeout_safe',
-        points_awarded: 0,
-        points_forfeited: 1,
-        window_points: 1,
-        session_points: 4,
-      }),
-    );
-    await reachFirstPrompt();
+  it.each([
+    ['a good move', 'timeout_safe', false],
+    ['the blunder', 'timeout_blunder', true],
+  ] as const)(
+    'a timeout on %s shows a gray +0 and keeps the session total',
+    async (_label, result, ended) => {
+      answer.mockImplementation(async () =>
+        gradedAnswer({
+          result,
+          points_awarded: 0,
+          window_points: 0,
+          session_points: 5,
+          window_ended: ended,
+          outcome: ended ? 'missed' : null,
+          reply_uci: ended ? null : REPLY_UCI,
+          next_prompt: ended ? null : { move_index: 2, move_uci: NEXT_PROMPT_UCI },
+          timer_remaining_ms: ended ? null : FRESH_TIMER_MS,
+        }),
+      );
+      await reachFirstPrompt();
+      expect(screen.getByTestId('train-session-score').textContent).toBe('5 pts');
 
-    await advance(FRESH_TIMER_MS);
+      await advance(FRESH_TIMER_MS);
 
-    expect(screen.getByTestId('blunder-check-points-flash').textContent).toBe('-1');
-    expect(playSound).not.toHaveBeenCalledWith('pot-bust');
-    expect(playSound).toHaveBeenCalledWith('game-loss');
-  });
-
-  it('a timeout on a good move with an empty pot shows a neutral +0', async () => {
-    answer.mockImplementation(async () =>
-      gradedAnswer({
-        result: 'timeout_safe',
-        points_awarded: 0,
-        points_forfeited: 0,
-        window_points: 0,
-        session_points: 3,
-      }),
-    );
-    await reachFirstPrompt();
-
-    await advance(FRESH_TIMER_MS);
-
-    const flash = screen.getByTestId('blunder-check-points-flash');
-    expect(flash.textContent).toBe('+0');
-    expect(flash.getAttribute('data-flash-variant')).toBe('neutral');
-    expect(screen.getByTestId('blunder-check-pot').getAttribute('data-pot-state')).not.toBe('bust');
-    expect(playSound).not.toHaveBeenCalledWith('pot-bust');
-    expect(playSound).toHaveBeenCalledWith('game-loss');
-  });
+      // Owner decision 2026-11-29: a timeout scores 0 and takes nothing away (no pot to lose).
+      const flash = screen.getByTestId('train-points-flash');
+      expect(flash.textContent).toBe('+0');
+      expect(flash.getAttribute('data-flash-points')).toBe('0');
+      expect(screen.getByTestId('train-session-score').textContent).toBe('5 pts');
+      expect(playSound).toHaveBeenCalledWith('game-loss');
+      await advance(LANDED_MS);
+      expect(playSound).not.toHaveBeenCalledWith('coin');
+    },
+  );
 
   it('a timeout on the last good move clears the sequence without the full-score sound', async () => {
     answer.mockImplementation(async () =>
       gradedAnswer({
         result: 'timeout_safe',
         points_awarded: 0,
-        points_forfeited: 0,
         window_ended: true,
         outcome: 'cleared',
         reply_uci: null,
@@ -1132,52 +1120,25 @@ describe('timer, timeouts and points', () => {
     expect(playSound).not.toHaveBeenCalledWith('score-full');
   });
 
-  it('a forfeit shows the discarded points, busts the pot and plays the pot-bust sound', async () => {
-    answer.mockImplementation(async () =>
-      gradedAnswer({
-        result: 'timeout_blunder',
-        points_awarded: 0,
-        points_forfeited: 2,
-        window_points: 0,
-        session_points: 3,
-        window_ended: true,
-        outcome: 'missed',
-        reply_uci: null,
-        next_prompt: null,
-        timer_remaining_ms: null,
-      }),
-    );
-    await reachFirstPrompt();
-    expect(screen.getByTestId('blunder-check-points').textContent).toBe('5 pts');
-
-    await advance(FRESH_TIMER_MS);
-
-    expect(screen.getByTestId('blunder-check-points-flash').textContent).toBe('-2');
-    expect(screen.getByTestId('blunder-check-pot').getAttribute('data-pot-state')).toBe('bust');
-    expect(screen.getByTestId('blunder-check-pot').textContent).toBe('-2');
-    expect(screen.getByTestId('blunder-check-points').textContent).toBe('3 pts');
-    expect(playSound).toHaveBeenCalledWith('pot-bust');
-  });
-
-  it('a correct Good shows +1, which lands in the pot with the coin sound', async () => {
-    answer.mockImplementation(async () => gradedAnswer());
+  it('a correct Good shows +1, which lands in the session score with the coin sound', async () => {
+    answer.mockImplementation(async () => gradedAnswer({ session_points: 6 }));
     await reachFirstPrompt();
 
     fireEvent.click(screen.getByTestId('blunder-check-btn-safe'));
     await advance(0);
 
-    expect(screen.getByTestId('blunder-check-points-flash').textContent).toBe('+1');
-    // In the air: the pot has not counted it and the coin has not dropped.
-    expect(screen.getByTestId('blunder-check-pot-amount').textContent).toBe('+0');
-    expect(playSound).not.toHaveBeenCalledWith('pot-gain');
+    expect(screen.getByTestId('train-points-flash').textContent).toBe('+1');
+    // In the air: the score has not counted it and the coin has not dropped.
+    expect(screen.getByTestId('train-session-score').textContent).toBe('5 pts');
+    expect(playSound).not.toHaveBeenCalledWith('coin');
 
-    // These tests run with reduced motion (see the confetti mock): no flight, it lands next.
-    await advance(1);
+    // These tests run with reduced motion (see the confetti mock): the badge pops in place, but
+    // the score still adds it up at the landing time, as in personalized puzzles.
+    await advance(LANDED_MS);
 
-    // Landed: the pot adds it up and the coin drops.
-    expect(screen.getByTestId('blunder-check-pot-amount').textContent).toBe('+1');
-    expect(screen.getByTestId('blunder-check-points').textContent).toBe('0 pts');
-    expect(playSound).toHaveBeenCalledWith('pot-gain');
+    // Landed: the score adds it up and the coin drops.
+    expect(screen.getByTestId('train-session-score').textContent).toBe('6 pts');
+    expect(playSound).toHaveBeenCalledWith('coin');
   });
 
   it('the Good that clears a herring plays the full-score sound after its coin, an earlier Good does not', async () => {
@@ -1199,9 +1160,9 @@ describe('timer, timeouts and points', () => {
     );
     await reachFirstPrompt();
     fireEvent.click(screen.getByTestId('blunder-check-btn-safe'));
-    await advance(1);
+    await advance(LANDED_MS);
     // The last point's coin sounds first; the full-score sound waits for it to finish.
-    expect(playSound).toHaveBeenCalledWith('pot-gain');
+    expect(playSound).toHaveBeenCalledWith('coin');
     expect(playSound).not.toHaveBeenCalledWith('score-full');
     await advance(COIN_SOUND_MS);
     expect(playSound).toHaveBeenCalledWith('score-full');
@@ -1242,33 +1203,12 @@ describe('timer, timeouts and points', () => {
     fireEvent.click(screen.getByTestId('blunder-check-btn-blunder'));
     await advance(0);
 
-    expect(screen.getByTestId('blunder-check-points-flash').textContent).toBe('+3');
+    expect(screen.getByTestId('train-points-flash').textContent).toBe('+3');
     expect(playSound).toHaveBeenCalledWith('score-full');
-    expect(playSound).not.toHaveBeenCalledWith('pot-gain');
+    expect(playSound).not.toHaveBeenCalledWith('coin');
 
-    await advance(1);
-    expect(playSound).toHaveBeenCalledWith('pot-gain');
-  });
-
-  it('a missed blunder that loses the pot plays the pot-bust sound', async () => {
-    answer.mockImplementation(async () =>
-      gradedAnswer({
-        result: 'missed',
-        points_awarded: 0,
-        points_forfeited: 1,
-        window_ended: true,
-        outcome: 'missed',
-        reply_uci: null,
-        next_prompt: null,
-        timer_remaining_ms: null,
-      }),
-    );
-    await reachFirstPrompt();
-
-    fireEvent.click(screen.getByTestId('blunder-check-btn-safe'));
-    await advance(0);
-
-    expect(playSound).toHaveBeenCalledWith('pot-bust');
+    await advance(LANDED_MS);
+    expect(playSound).toHaveBeenCalledWith('coin');
   });
 
   it('D-18: a reload resumes on the prompt with the server remaining time, not a fresh 10 s', async () => {
@@ -1345,7 +1285,7 @@ describe('timer, timeouts and points', () => {
     expect(boardFen()).toBe(applyUcis(START_FEN, [...LEAD_IN, PROMPT_UCI, REPLY_UCI]));
     expect(boardArrows()).toBe('f1c4');
     expect(screen.getByTestId('blunder-check-timer').textContent).toBe('9');
-    expect(screen.getByTestId('blunder-check-points').textContent).toBe('6 pts');
+    expect(screen.getByTestId('train-session-score').textContent).toBe('6 pts');
     expect(buttonDisabled('blunder-check-btn-safe')).toBe(false);
   });
 
@@ -1541,21 +1481,19 @@ describe('better move and solution (D-12, D-14, D-17)', () => {
     // The move that led here keeps its squares lit (the caught blunder was never played).
     expect(screen.getByTestId('board-mock').getAttribute('data-last-move')).toBe('e7e5');
     expect(engine.startGrading).toHaveBeenCalledWith(PRE_BLUNDER_FEN, KEY_UCI);
-    // The header still shows the server's points for the caught blunder, in the pot.
-    expect(screen.getByTestId('blunder-check-pot-amount').textContent).toBe('+2');
-    expect(screen.getByTestId('blunder-check-points').textContent).toBe('0 pts');
-    // Its badge landed there during the feedback, with the coin.
-    expect(playSound).toHaveBeenCalledWith('pot-gain');
+    // The catch's points are already in the session score: its badge landed there during the
+    // feedback, with the coin.
+    expect(screen.getByTestId('train-session-score').textContent).toBe('2 pts');
+    expect(playSound).toHaveBeenCalledWith('coin');
   });
 
-  /** A "safe" call (or a timeout) on the blunder: the pot is kept, the better move is offered. */
-  const MISSED = (result: 'missed' | 'timeout_blunder', forfeited: number): AnswerResponse =>
+  /** A "safe" call (or a timeout) on the blunder: 0 points, the better move is offered. */
+  const MISSED = (result: 'missed' | 'timeout_blunder'): AnswerResponse =>
     gradedAnswer({
       result,
       points_awarded: 0,
-      points_forfeited: forfeited,
-      window_points: 2 - forfeited,
-      session_points: 2 - forfeited,
+      window_points: 2,
+      session_points: 2,
       window_ended: true,
       outcome: 'missed',
       reply_uci: null,
@@ -1565,7 +1503,7 @@ describe('better move and solution (D-12, D-14, D-17)', () => {
     });
 
   it('a missed blunder shows the better-move board with the missed copy, and the solution loads only after the better move is graded', async () => {
-    answer.mockImplementation(async () => MISSED('missed', 0));
+    answer.mockImplementation(async () => MISSED('missed'));
     await reachFirstPrompt();
     fireEvent.click(screen.getByTestId('blunder-check-btn-safe'));
     await advance(0);
@@ -1596,7 +1534,7 @@ describe('better move and solution (D-12, D-14, D-17)', () => {
   });
 
   it('a timeout on the blunder names it a blunder before asking for the better move', async () => {
-    answer.mockImplementation(async () => MISSED('timeout_blunder', 2));
+    answer.mockImplementation(async () => MISSED('timeout_blunder'));
     await reachFirstPrompt();
     fireEvent.click(screen.getByTestId('blunder-check-btn-safe'));
     await advance(0);
@@ -1617,63 +1555,43 @@ describe('better move and solution (D-12, D-14, D-17)', () => {
     expect(engine.gradeMove).not.toHaveBeenCalled();
     expect(submitBetterMove).toHaveBeenCalledTimes(1);
     expect(submitBetterMove).toHaveBeenCalledWith(7, 0, { played_uci: KEY_UCI, client_tier: 'good' });
-    expect(screen.getByTestId('blunder-check-points-flash').textContent).toBe('+1');
+    expect(screen.getByTestId('train-points-flash').textContent).toBe('+1');
     expect(playSound).toHaveBeenCalledWith('score-full');
-    // The server's totals replace the client's: the +2 lands in the pot, nothing is banked yet.
-    await advance(1);
-    expect(screen.getByTestId('blunder-check-pot-amount').textContent).toBe('+3');
-    expect(screen.getByTestId('blunder-check-points').textContent).toBe('0 pts');
+    // The server's totals replace the client's: the +1 lands in the session score.
+    expect(screen.getByTestId('train-session-score').textContent).toBe('2 pts');
+    await advance(LANDED_MS);
+    expect(screen.getByTestId('train-session-score').textContent).toBe('3 pts');
 
     await advance(FEEDBACK_DISPLAY_MS);
     await advance(50);
 
     expect(getSolution).toHaveBeenCalledWith(7, 0);
     expect(screen.getByTestId('blunder-check-solution-heading').textContent).toBe('Blunder caught');
-    // The solution keeps the pot up, so the user sees what the window was worth.
-    expect(screen.getByTestId('blunder-check-pot').getAttribute('data-pot-state')).toBe('open');
-    expect(screen.getByTestId('blunder-check-pot-amount').textContent).toBe('+3');
-    expect(screen.getByTestId('blunder-check-points').textContent).toBe('0 pts');
+    expect(screen.getByTestId('train-session-score').textContent).toBe('3 pts');
     expect(screen.getByTestId('btn-train-analyze')).not.toBeNull();
-
-    // Next banks it: one overlapping coin per point (3 here), and the next window starts with it in the total.
-    startWindow.mockImplementation(async () => windowStart({ position: 1, session_points: 3 }));
-    playSound.mockClear();
-    fireEvent.click(screen.getByTestId('btn-train-next'));
-    const pot = 3;
-    await advance(pot * COIN_INTERVAL_MS);
-    expect(playSound.mock.calls.filter(([event]) => event === 'pot-gain')).toHaveLength(pot);
-    expect(startWindow).toHaveBeenLastCalledWith(7, 1);
-    expect(screen.getByTestId('blunder-check-points').textContent).toBe('3 pts');
   });
 
-  it('with motion, Next holds the solution while the pot is banked, and a second click is ignored', async () => {
+  it('Next moves on at once: the points are in the total already, nothing is banked', async () => {
+    // Bug guard for the pot removal (owner decision 2026-11-29): Next used to hold the solution
+    // while the pot slid into the total, with a run of coins.
     reducedMotion.current = false;
     try {
       await reachBetterMove();
       await playBoardMove('d2', 'd4');
       await advance(FEEDBACK_DISPLAY_MS);
       await advance(50);
-      expect(screen.getByTestId('blunder-check-pot-amount').textContent).toBe('+3');
+      expect(screen.getByTestId('train-session-score').textContent).toBe('3 pts');
       startWindow.mockImplementation(async () => windowStart({ position: 1, session_points: 3 }));
       const startsBefore = startWindow.mock.calls.length;
 
       playSound.mockClear();
       fireEvent.click(screen.getByTestId('btn-train-next'));
-      fireEvent.click(screen.getByTestId('btn-train-next'));
       await advance(50);
 
-      // The pot badge is handed over to the total; the solution is still up. The second
-      // click started no second run of coins.
-      expect(playSound.mock.calls.filter(([event]) => event === 'pot-gain')).toHaveLength(1);
-      expect(screen.getByTestId('blunder-check-pot').getAttribute('data-pot-state')).toBe('bank');
-      expect(screen.getByTestId('blunder-check-solution-heading')).not.toBeNull();
-      expect(startWindow).toHaveBeenCalledTimes(startsBefore);
-
-      await advance(BANK_HOLD_MS);
-      await advance(50);
       expect(startWindow).toHaveBeenCalledTimes(startsBefore + 1);
       expect(startWindow).toHaveBeenLastCalledWith(7, 1);
-      expect(screen.getByTestId('blunder-check-points').textContent).toBe('3 pts');
+      expect(playSound).not.toHaveBeenCalledWith('coin');
+      expect(screen.getByTestId('train-session-score').textContent).toBe('3 pts');
     } finally {
       reducedMotion.current = true;
     }
@@ -1732,9 +1650,8 @@ describe('better move and solution (D-12, D-14, D-17)', () => {
     expect(onImmersiveChange).toHaveBeenLastCalledWith(true);
     await advance(50);
     expect(screen.getByTestId('blunder-check-solution-heading').textContent).toBe('Blunder caught');
-    // The restored solution still holds its pot: Next banks it.
-    expect(screen.getByTestId('blunder-check-pot-amount').textContent).toBe('+3');
-    expect(screen.getByTestId('blunder-check-points').textContent).toBe('0 pts');
+    // The restored solution shows the session total with the window's points in it.
+    expect(screen.getByTestId('train-session-score').textContent).toBe('3 pts');
     expect(getSolution).toHaveBeenCalledTimes(1);
 
     // Next still continues the session from the restored solution.
@@ -1831,7 +1748,7 @@ describe('better move and solution (D-12, D-14, D-17)', () => {
       played_uci: 'g1f3',
       client_tier: 'inaccuracy',
     });
-    expect(screen.getByTestId('blunder-check-points-flash').textContent).toBe('+1');
+    expect(screen.getByTestId('train-points-flash').textContent).toBe('+1');
     expect(playSound).toHaveBeenCalledWith('score-partial');
   });
 
@@ -1856,11 +1773,11 @@ describe('better move and solution (D-12, D-14, D-17)', () => {
 
     expect(engine.gradeMove).not.toHaveBeenCalled();
     expect(submitBetterMove).toHaveBeenCalledWith(7, 0, { played_uci: 'g1f3', client_tier: 'wrong' });
-    expect(screen.getByTestId('blunder-check-points-flash').textContent).toBe('+0');
-    // REGRESSION: a +0 is the gray neutral badge, not a green gain flying into the pot.
-    expect(screen.getByTestId('blunder-check-points-flash').getAttribute('data-flash-variant')).toBe(
-      'neutral',
-    );
+    expect(screen.getByTestId('train-points-flash').textContent).toBe('+0');
+    // REGRESSION: a +0 is the gray badge that pops in place, not a green gain flying away.
+    const flash = screen.getByTestId('train-points-flash');
+    expect(flash.getAttribute('data-flash-points')).toBe('0');
+    expect(flash.className).toContain('animate-blunder-check-points-pop');
     expect(playSound).toHaveBeenCalledWith('game-loss');
   });
 

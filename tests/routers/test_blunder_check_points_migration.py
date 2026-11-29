@@ -126,7 +126,7 @@ async def test_migration_round_trips_on_open_unended_blunder_windows_only(
             await _started(a, 1)
             await _ok(a, 1, "safe", position=1)
             await _ok(a, 2, "safe", position=1)
-            # Session B: one safe call, then a timeout on a good move (pot 1 -> 0).
+            # Session B: one safe call, then a timeout on a good move (scores 0, keeps the 1).
             await _started(b, 0)
             await _ok(b, 1, "safe")
             await _ok(b, 2, "timeout")
@@ -163,9 +163,9 @@ async def test_migration_round_trips_on_open_unended_blunder_windows_only(
             assert (a_id, 0, 1, 2, 3) in windows_new
             assert (a_id, 1, None, 2, 5) in windows_new
             assert (a_id, 2, None, 0, 3) in windows_new
-            assert (b_id, 0, None, 0, 5) in windows_new
+            assert (b_id, 0, None, 1, 5) in windows_new
             assert (a_id, 1, 1, 1, 0) in answers_new and (a_id, 1, 2, 1, 0) in answers_new
-            assert (b_id, 0, 1, 1, 0) in answers_new and (b_id, 0, 2, 0, 1) in answers_new
+            assert (b_id, 0, 1, 1, 0) in answers_new and (b_id, 0, 2, 0, 0) in answers_new
             assert completed_before[2] is None and completed_before[3] == _COMPLETED_SESSION_POINTS
 
             # After the downgrade: unended blunder windows of open sessions are back on the old
@@ -173,7 +173,7 @@ async def test_migration_round_trips_on_open_unended_blunder_windows_only(
             old_scale = {row[:2]: row for row in old_windows}
             assert old_scale[(a_id, 1)] == (a_id, 1, None, 2, 7)
             assert old_scale[(a_id, 2)] == (a_id, 2, None, 0, 5)
-            assert old_scale[(b_id, 0)] == (b_id, 0, None, 0, 7)
+            assert old_scale[(b_id, 0)] == (b_id, 0, None, 1, 7)
             # The ended window of A and the unended window of the completed session are untouched.
             assert old_scale[(a_id, 0)] == (a_id, 0, 1, 2, 3)
             assert old_scale[(completed_id, 0)] == completed_before

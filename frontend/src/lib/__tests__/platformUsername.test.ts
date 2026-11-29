@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractPlatformUsername } from '@/lib/platformUsername';
+import { extractPlatformUsername, isPlausibleUsername } from '@/lib/platformUsername';
 
 describe('extractPlatformUsername', () => {
   describe('chess.com', () => {
@@ -53,5 +53,19 @@ describe('extractPlatformUsername', () => {
         'https://lichess.org/@/foo',
       );
     });
+  });
+});
+
+describe('isPlausibleUsername', () => {
+  it('accepts a normal handle', () => {
+    expect(isPlausibleUsername('DaniAbd1')).toBe(true);
+  });
+
+  it('rejects a pasted PGN (FLAWCHESS-9W)', () => {
+    expect(isPlausibleUsername('[Site "Chess.com"] [White "a"] 1. e4 e5')).toBe(false);
+  });
+
+  it('rejects a string over the API max length', () => {
+    expect(isPlausibleUsername('a'.repeat(101))).toBe(false);
   });
 });

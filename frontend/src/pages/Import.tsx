@@ -32,7 +32,7 @@ import { cn } from '@/lib/utils';
 import type { UserProfile } from '@/types/users';
 import { useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
-import { extractPlatformUsername } from '@/lib/platformUsername';
+import { extractPlatformUsername, isPlausibleUsername } from '@/lib/platformUsername';
 import { PasteModal } from '@/components/analysis/PasteModal';
 import type { PasteParseResult } from '@/lib/pastedGame';
 import { savePastedGameHandoff } from '@/lib/pastedGameHandoff';
@@ -349,9 +349,15 @@ export function ImportPage({ onImportStarted, activeJobIds, onJobDismissed }: Im
         : extractPlatformUsername(lichessUsername, 'lichess');
     if (!username) return;
 
-    // Clear previous error for this platform
-    if (platform === 'chess.com') setChessComError(null);
-    else setLichessError(null);
+    const setError = platform === 'chess.com' ? setChessComError : setLichessError;
+    if (!isPlausibleUsername(username)) {
+      // FLAWCHESS-9W: a pasted PGN got a raw "status code 422" message.
+      setError(
+        `That doesn't look like a ${platform} username. To analyze a single game, use "Import Single Game (PGN/FEN)" below.`,
+      );
+      return;
+    }
+    setError(null);
 
     try {
       const result = await trigger.mutateAsync({ platform, username });
@@ -373,8 +379,7 @@ export function ImportPage({ onImportStarted, activeJobIds, onJobDismissed }: Im
         extra: { platform },
       });
       const message = err instanceof Error ? err.message : 'Import failed. Please check the username and try again.';
-      if (platform === 'chess.com') setChessComError(message);
-      else setLichessError(message);
+      setError(message);
     }
   };
 
