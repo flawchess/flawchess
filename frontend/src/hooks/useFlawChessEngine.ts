@@ -10,12 +10,13 @@
  * section below).
  */
 
-import { useRef, useState, useCallback, useEffect } from 'react';
+import { startTransition, useRef, useState, useCallback, useEffect } from 'react';
 import * as Sentry from '@sentry/react';
 import { isReportedMaiaWorkerError } from '@/lib/maiaWorkerErrors';
 import { mctsSearch } from '@/lib/engine/mctsSearch';
 import { createWorkerPool, computePoolSize, type WorkerPool } from '@/lib/engine/workerPool';
 import { createMaiaQueue, type MaiaQueue } from '@/lib/engine/maiaQueue';
+import { withMainThreadSlicing } from '@/lib/engine/mainThreadSlice';
 import { DEFAULT_POLICY_TEMPERATURE } from '@/lib/engine/policyTemperature';
 import type { EngineSnapshot, SearchBudget, EngineProviders, RankedLine } from '@/lib/engine/types';
 
@@ -311,15 +312,18 @@ export function useFlawChessEngine({
       clearTimeout(pendingTimerRef.current);
       pendingTimerRef.current = null;
     }
+    // Snapshots are committed as React transitions (here and at the end of the
+    // search below): interruptible and batched, so a running search never
+    // delays the board. See the matching note in useStockfishEngine.ts.
     if (sinceLast > RAPID_STEP_DEBOUNCE_MS) {
       lastCommitAtRef.current = now;
-      setSnapshot(next);
+      startTransition(() => setSnapshot(next));
       return;
     }
     pendingTimerRef.current = setTimeout(() => {
       pendingTimerRef.current = null;
       lastCommitAtRef.current = Date.now();
-      setSnapshot(next);
+      startTransition(() => setSnapshot(next));
     }, RAPID_STEP_DEBOUNCE_MS - sinceLast);
   }, []); // stable — only accesses refs and a stable state setter
 
@@ -377,9 +381,12 @@ export function useFlawChessEngine({
     // whatever slots are idle at call time; every other leaf, and every
     // provider without gradeRoot, uses the plain
     // grade() path (mctsSearch.ts's dispatchExpansion routing).
+    // `grade` is time-sliced: with warm caches the search otherwise runs hundreds
+    // of milliseconds of tree bookkeeping in one main-thread task, right inside
+    // the piece slide of a navigation (see mainThreadSlice.ts).
     const providers: EngineProviders = {
       policy: queue.policy,
-      grade: pool.grade,
+      grade: withMainThreadSlicing(pool.grade),
       gradeRoot: pool.gradeRoot,
     };
 
@@ -392,8 +399,10 @@ export function useFlawChessEngine({
           pendingTimerRef.current = null;
         }
         lastCommitAtRef.current = Date.now();
-        setSnapshot(finalSnapshot);
-        setIsSearching(false);
+        startTransition(() => {
+          setSnapshot(finalSnapshot);
+          setIsSearching(false);
+        });
       })
       .catch((err: unknown) => {
         // A rejection (worker crash, or grade()/policy() throwing after a

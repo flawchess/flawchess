@@ -31,7 +31,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { useId } from 'react';
+import { memo, useId } from 'react';
 import { ChartContainer, ChartTooltip } from '@/components/ui/chart';
 import { ChartTooltipBox } from '@/components/ui/chart-tooltip-box';
 import { MoveQualityIcon } from '@/components/icons/MoveQualityIcon';
@@ -639,14 +639,68 @@ function MaiaChartSkeleton({ heightClass }: { heightClass: string }): React.Reac
   );
 }
 
+/** Same SAN + same eval: `MoveQualityEval` and `EngineLine` are flat records. */
+function sameEval(
+  a: { evalCp: number | null; evalMate: number | null },
+  b: { evalCp: number | null; evalMate: number | null },
+): boolean {
+  return a.evalCp === b.evalCp && a.evalMate === b.evalMate;
+}
+
+function sameQualityMap(
+  a: Map<string, MoveQualityEval>,
+  b: Map<string, MoveQualityEval>,
+): boolean {
+  if (a === b) return true;
+  if (a.size !== b.size) return false;
+  for (const [san, info] of a) {
+    const other = b.get(san);
+    if (other === undefined || other.quality !== info.quality || !sameEval(info, other)) return false;
+  }
+  return true;
+}
+
+function sameEngineLines(a: EngineLine[], b: EngineLine[]): boolean {
+  if (a === b) return true;
+  return a.length === b.length && a.every((line, i) => line.san === b[i]?.san && sameEval(line, b[i]));
+}
+
+/**
+ * Props comparator for the memoized chart. The parent (the Analysis page) re-renders
+ * on every live-engine update and hands over fresh but content-identical arrays and
+ * maps (`shownSans`, `qualityBySan`, `engineTopLines`, the `[]` fallback for
+ * `perElo`), so a reference comparison would never skip. `perElo` itself is compared
+ * by reference (each Maia result is a new array) except for the empty case.
+ */
+export function movesByRatingPropsEqual(
+  a: MovesByRatingChartProps,
+  b: MovesByRatingChartProps,
+): boolean {
+  return (
+    (a.perElo === b.perElo || (a.perElo.length === 0 && b.perElo.length === 0)) &&
+    a.playedSan === b.playedSan &&
+    a.bestSan === b.bestSan &&
+    a.selectedElo === b.selectedElo &&
+    a.tieredSan === b.tieredSan &&
+    a.heightClass === b.heightClass &&
+    a.shownSans.length === b.shownSans.length &&
+    a.shownSans.every((san, i) => san === b.shownSans[i]) &&
+    sameQualityMap(a.qualityBySan, b.qualityBySan) &&
+    sameEngineLines(a.engineTopLines, b.engineTopLines)
+  );
+}
+
 /**
  * "Moves by Rating" chart: one probability line per shown candidate move over the
  * Maia ELO ladder (caller-selected `shownSans`), colored by Stockfish-graded
  * quality, with a "you are here" reference line at the selected ELO. Renders a
  * minimal placeholder while `perElo` is empty (Maia not yet ready for this
  * position).
+ *
+ * Memoized: recharts re-rendering this chart on every engine update was about a
+ * third of the main-thread time per navigated ply on /analysis.
  */
-export function MovesByRatingChart({
+export const MovesByRatingChart = memo(function MovesByRatingChart({
   perElo,
   playedSan,
   bestSan,
@@ -742,4 +796,4 @@ export function MovesByRatingChart({
       </ChartContainer>
     </div>
   );
-}
+}, movesByRatingPropsEqual);

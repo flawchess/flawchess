@@ -588,11 +588,18 @@ export function ChessBoard({ position, onPieceDrop, flipped = false, lastMove, l
     [position, flipped, boardStyle, showAnimations, animationDurationInMs, squareStyles, squareRenderer, handleLibrarySquareClick, handlePieceDrop, id],
   );
 
+  // Performance fix: the library board (64 squares + pieces, dnd-kit wiring) is not
+  // memoized, so every parent re-render re-rendered all of it. On /analysis the live
+  // engines commit ~15 page renders per navigated ply, and those landed inside the
+  // 300ms piece slide and made it stutter. A stable element identity lets React skip
+  // the whole library subtree unless `options` really changed.
+  const libraryBoard = useMemo(() => <Chessboard options={options} />, [options]);
+
   return (
     <div ref={containerRef} className="w-full" data-testid="chessboard">
       {boardWidth > 0 && (
       <div style={{ position: 'relative', width: boardWidth, height: boardWidth, touchAction: 'none', borderRadius: '0.5rem', overflow: 'hidden' }}>
-        <Chessboard options={options} />
+        {libraryBoard}
         <ArrowOverlay arrows={arrows} markers={squareMarkers} boardWidth={boardWidth} flipped={flipped} />
       </div>
       )}

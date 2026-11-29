@@ -57,7 +57,7 @@
  * every request answered.
  */
 
-import { useRef, useState, useCallback, useEffect, useMemo } from 'react';
+import { startTransition, useRef, useState, useCallback, useEffect, useMemo } from 'react';
 import * as Sentry from '@sentry/react';
 import {
   buildPolicyMoveContext,
@@ -475,13 +475,19 @@ export function useMaiaEngine({
             // at issue time, by design), so it always reports.
             const isStaleLiveResult = req.live && msg.fen !== currentFenRef.current;
             if (!isStaleLiveResult) logMaiaPhaseTiming(req.phase, performance.now() - issuedAt);
-            // Only paint it if it still matches the on-screen position (stale guard).
-            if (msg.fen === currentFenRef.current) setLatestResult(merged);
-            if (inFlightRef.current === req) {
-              inFlightRef.current = null;
-              setIsAnalyzing(false);
-            }
-            pumpRef.current();
+            // Committed as a React transition (a ladder lands in several partial
+            // results, each a full re-render of the Analysis page): interruptible
+            // and batched, so it never delays the board. See the matching note in
+            // useStockfishEngine.ts. The refs are still written synchronously.
+            startTransition(() => {
+              // Only paint it if it still matches the on-screen position (stale guard).
+              if (msg.fen === currentFenRef.current) setLatestResult(merged);
+              if (inFlightRef.current === req) {
+                inFlightRef.current = null;
+                setIsAnalyzing(false);
+              }
+              pumpRef.current();
+            });
           } catch (err) {
             // 8XN-1: a throw here (e.g. a malformed rung crashing
             // softmaxPolicyByContext inside mergeMaiaResult) previously left

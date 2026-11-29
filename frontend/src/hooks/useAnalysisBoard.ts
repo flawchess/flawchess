@@ -54,6 +54,13 @@ export interface AnalysisBoardState {
 
 /** Public return contract of the hook. */
 export interface AnalysisBoardReturn {
+  /**
+   * The raw tree state the fields below are read from. Stable identity between
+   * state changes, so a caller can hand it to `useDeferredValue` and derive a
+   * lagging view with `getPosition` / `getLastMove` (the Analysis page does, to
+   * keep its heavy re-render off the piece slide).
+   */
+  state: AnalysisBoardState;
   position: string;
   currentNodeId: NodeId | null;
   nodes: Map<NodeId, MoveNode>;
@@ -149,13 +156,15 @@ function buildNode(
   return { id, san, fen, from, to, parentId };
 }
 
-function getPosition(s: AnalysisBoardState): string {
+/** FEN shown for a tree state (exported for callers that derive a view from `state`). */
+export function getPosition(s: AnalysisBoardState): string {
   if (s.currentNodeId === null) return s.rootFen;
   const node = s.nodes.get(s.currentNodeId);
   return node ? node.fen : s.rootFen;
 }
 
-function getLastMove(s: AnalysisBoardState): { from: string; to: string } | null {
+/** Last-move squares for a tree state, null at the root. */
+export function getLastMove(s: AnalysisBoardState): { from: string; to: string } | null {
   if (s.currentNodeId === null) return null;
   const node = s.nodes.get(s.currentNodeId);
   return node ? { from: node.from, to: node.to } : null;
@@ -790,6 +799,7 @@ export function useAnalysisBoard(
   const lastMove = getLastMove(state);
 
   return {
+    state,
     position,
     currentNodeId: state.currentNodeId,
     nodes: state.nodes,

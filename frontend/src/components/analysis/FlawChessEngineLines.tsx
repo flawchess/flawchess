@@ -23,7 +23,7 @@
  * `EngineLines.tsx`.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Cpu, User } from 'lucide-react';
 
 import type { RankedLine } from '@/lib/engine/types';
@@ -328,7 +328,14 @@ function RankedLineRow({
   const moves = expanded ? line.modalPath : line.modalPath.slice(0, MAX_PLIES);
   // SAN labels + per-step FENs (replayed from baseFen). Null SAN falls back to
   // raw UCI; null FEN skips the hover preview for that (and every later) chip.
-  const steps = replayPvLine(baseFen, moves);
+  // Memoized on the move list's CONTENT: every engine snapshot hands over fresh
+  // arrays, and replaying the line through chess.js on each of them was a
+  // measurable part of the per-ply render cost on /analysis.
+  const movesKey = moves.join(' ');
+  const steps = useMemo(
+    () => replayPvLine(baseFen, movesKey === '' ? [] : movesKey.split(' ')),
+    [baseFen, movesKey],
+  );
 
   return (
     <div

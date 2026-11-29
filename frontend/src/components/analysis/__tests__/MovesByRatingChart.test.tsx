@@ -41,10 +41,11 @@ import {
   MOVE_LABEL_LINE_HEIGHT,
   MovesByRatingChart,
   MovesByRatingTooltipContent,
+  movesByRatingPropsEqual,
   spreadLabels,
   type EndLabelDatum,
 } from '../MovesByRatingChart';
-import type { MoveQualityEval } from '../MovesByRatingChart';
+import type { MoveQualityEval, MovesByRatingChartProps } from '../MovesByRatingChart';
 import type { MoveCurvePoint } from '@/hooks/useMaiaEngine';
 import { MOVE_QUALITY_BLUNDER, MOVE_QUALITY_PENDING } from '@/lib/theme';
 import * as THEME from '@/lib/theme';
@@ -641,5 +642,43 @@ describe('per-rating tier coloring of the tiered line', () => {
     );
     const cells = screen.getByTestId('moves-by-rating-tooltip-row-Qg5+').querySelectorAll('td');
     expect(cells[2]?.textContent).toBe('Gem');
+  });
+});
+
+describe('movesByRatingPropsEqual (memo comparator)', () => {
+  const perElo = makePerElo();
+  const base = (): MovesByRatingChartProps => ({
+    perElo,
+    playedSan: 'Ne4',
+    bestSan: 'O-O',
+    selectedElo: 1500,
+    shownSans: [...SHOWN_SANS],
+    qualityBySan: makeQualityBySan(),
+    engineTopLines: [{ san: 'O-O', evalCp: 45, evalMate: null }],
+  });
+
+  it('treats fresh arrays and maps with the same content as equal', () => {
+    expect(movesByRatingPropsEqual(base(), base())).toBe(true);
+  });
+
+  it('treats two empty perElo arrays as equal (the hook hands out a new [] each render)', () => {
+    expect(movesByRatingPropsEqual({ ...base(), perElo: [] }, { ...base(), perElo: [] })).toBe(true);
+  });
+
+  it.each<[string, Partial<MovesByRatingChartProps>]>([
+    ['a new Maia result', { perElo: makePerElo() }],
+    ['a different shown move', { shownSans: [...SHOWN_SANS.slice(0, -1), 'Kh1'] }],
+    ['a reordered shown list', { shownSans: [...SHOWN_SANS].reverse() }],
+    ['a regraded move', { qualityBySan: makeQualityBySan().set('e4', { quality: 'best', evalCp: 30, evalMate: null }) }],
+    ['a new eval for a graded move', { qualityBySan: makeQualityBySan().set('e4', { quality: 'good', evalCp: 31, evalMate: null }) }],
+    ['a newly graded move', { qualityBySan: makeQualityBySan().set('a3', { quality: 'good', evalCp: 0, evalMate: null }) }],
+    ['a new engine line eval', { engineTopLines: [{ san: 'O-O', evalCp: 50, evalMate: null }] }],
+    ['a dropped engine line', { engineTopLines: [] }],
+    ['a new best move', { bestSan: 'e4' }],
+    ['a new played move', { playedSan: null }],
+    ['a moved ELO slider', { selectedElo: 1600 }],
+    ['a new tier move', { tieredSan: 'O-O' }],
+  ])('re-renders on %s', (_label, change) => {
+    expect(movesByRatingPropsEqual(base(), { ...base(), ...change })).toBe(false);
   });
 });
