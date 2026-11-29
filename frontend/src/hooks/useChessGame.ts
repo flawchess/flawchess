@@ -4,6 +4,8 @@ import { useBoardNavigationInput } from '@/hooks/useBoardNavigationInput';
 import { computeHashes, hashToString } from '@/lib/zobrist';
 import { findOpening, preloadOpenings } from '@/lib/openings';
 import { MAX_EXPLORER_PLY } from '@/lib/explorer';
+import { playSound, unlockAudio } from '@/lib/sounds';
+import { classifySanSound } from '@/lib/moveSound';
 import type { ZobristHashes } from '@/lib/zobrist';
 import type { Opening } from '@/lib/openings';
 import type { MatchSide, Color } from '@/types/api';
@@ -148,6 +150,30 @@ export function useChessGame(): ChessGameState {
     preloadOpenings();
   }, []);
 
+  // ── Move sounds (same behaviour as the analysis board) ──────────────────────
+  // prevShownRef: the previously shown { position, ply }, seeded from the
+  // rehydrated state so mount (and a sessionStorage restore) stays silent.
+  const prevShownRef = useRef<{ position: string; ply: number }>({
+    position: initial.position,
+    ply: initial.currentPly,
+  });
+  // silentHistoryRef: a loadMoves claim, naming the exact history array it
+  // loaded. Programmatic jumps (bookmark, deep link, "open in explorer") stay
+  // silent, like the analysis board's loadMainLine; matching by array identity
+  // means a stale claim never swallows a later real move's sound.
+  const silentHistoryRef = useRef<string[] | null>(null);
+  // unlockedRef: one-shot guard for the iOS/WebKit playback unlock.
+  const unlockedRef = useRef(false);
+
+  /** Called at the top of every command reached from a real gesture (drop,
+   * next-move click, control button, arrow key, move-list click); never from
+   * loadMoves. See useAnalysisBoard's unlockAudioOnce. */
+  const unlockAudioOnce = useCallback((): void => {
+    if (unlockedRef.current) return;
+    unlockedRef.current = true;
+    unlockAudio();
+  }, []);
+
   /**
    * Replay moveHistory[0..ply-1] on a fresh Chess instance and sync all state.
    * Extracts the last move's from/to squares for board highlighting.
@@ -185,6 +211,7 @@ export function useChessGame(): ChessGameState {
       // Hard cap: do not allow advancing past the index boundary.
       // Silent rejection snaps the board piece back, same as an illegal move.
       if (currentPly >= MAX_EXPLORER_PLY) return false;
+      unlockAudioOnce();
 
       const chess = chessRef.current;
       try {
@@ -220,40 +247,44 @@ export function useChessGame(): ChessGameState {
         return false;
       }
     },
-    [currentPly],
+    [currentPly, unlockAudioOnce],
   );
 
   const goToMove = useCallback(
     (ply: number) => {
+      unlockAudioOnce();
       setMoveHistory((prev) => {
         const target = Math.max(0, Math.min(ply, prev.length));
         replayTo(prev, target);
         return prev;
       });
     },
-    [replayTo],
+    [replayTo, unlockAudioOnce],
   );
 
   const goForward = useCallback(() => {
+    unlockAudioOnce();
     setMoveHistory((prev) => {
       if (currentPly < prev.length) {
         replayTo(prev, currentPly + 1);
       }
       return prev;
     });
-  }, [currentPly, replayTo]);
+  }, [currentPly, replayTo, unlockAudioOnce]);
 
   const goBack = useCallback(() => {
+    unlockAudioOnce();
     setMoveHistory((prev) => {
       if (currentPly > 0) {
         replayTo(prev, currentPly - 1);
       }
       return prev;
     });
-  }, [currentPly, replayTo]);
+  }, [currentPly, replayTo, unlockAudioOnce]);
 
   const loadMoves = useCallback(
     (sans: string[]) => {
+      silentHistoryRef.current = sans;
       setMoveHistory(sans);
       replayTo(sans, sans.length);
     },
@@ -261,6 +292,7 @@ export function useChessGame(): ChessGameState {
   );
 
   const reset = useCallback(() => {
+    unlockAudioOnce();
     const chess = new Chess();
     chessRef.current = chess;
     setPosition(STARTING_FEN);
@@ -268,7 +300,33 @@ export function useChessGame(): ChessGameState {
     setCurrentPly(0);
     setHashes(computeHashes(chess));
     setLastMove(null);
-  }, []);
+  }, [unlockAudioOnce]);
+
+  /**
+   * Move-sound emission. Fires once per COMMITTED change of the shown
+   * position, never inside a setState updater (StrictMode double-invokes
+   * those in dev and would double-play). A forward step classifies the
+   * landing SAN (move/capture/check); a backward step or reset plays the
+   * plain move sound, as on the analysis board. playSound honours the
+   * Sound switch in Settings.
+   */
+  useEffect(() => {
+    const prev = prevShownRef.current;
+    prevShownRef.current = { position, ply: currentPly };
+
+    const silent = silentHistoryRef.current;
+    if (silent !== null) {
+      silentHistoryRef.current = null;
+      if (silent === moveHistory) return;
+    }
+
+    if (prev.position === position) return; // history changed, board did not
+
+    const landingSan = currentPly > 0 ? moveHistory[currentPly - 1] : undefined;
+    playSound(
+      landingSan !== undefined && currentPly > prev.ply ? classifySanSound(landingSan) : 'move',
+    );
+  }, [position, currentPly, moveHistory]);
 
   const getHashForOpenings = useCallback(
     (matchSide: MatchSide, color: Color): string => {

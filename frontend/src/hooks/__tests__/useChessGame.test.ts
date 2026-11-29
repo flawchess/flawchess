@@ -28,6 +28,13 @@ vi.mock('@/lib/openings', () => ({
   findOpening: vi.fn(() => Promise.resolve(null)),
 }));
 
+// Navigation now plays move sounds (covered in useChessGameSounds.test.ts);
+// jsdom has no media playback, so keep the real module out of these tests.
+vi.mock('@/lib/sounds', () => ({
+  playSound: vi.fn(),
+  unlockAudio: vi.fn(),
+}));
+
 /** Legal from the standard start, and long enough to browse several plies. */
 const MOVES = ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'];
 

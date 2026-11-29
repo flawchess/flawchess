@@ -19,6 +19,7 @@ import { Chess } from 'chess.js';
 import { useBoardNavigationInput } from '@/hooks/useBoardNavigationInput';
 import { playSound, unlockAudio } from '@/lib/sounds';
 import type { SoundEvent } from '@/lib/sounds';
+import { classifySanSound } from '@/lib/moveSound';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -168,21 +169,6 @@ export function getLastMove(s: AnalysisBoardState): { from: string; to: string }
   if (s.currentNodeId === null) return null;
   const node = s.nodes.get(s.currentNodeId);
   return node ? { from: node.from, to: node.to } : null;
-}
-
-/**
- * Classify a stored SAN into the move-sound taxonomy: check marker (`+`/`#`)
- * wins, then capture marker (`x`), else a plain move. No `Chess` instance is
- * needed — chess.js already writes both markers into the SAN it returns from
- * `move()`, and this reproduces that same `inCheck / captured / plain`
- * precedence from the string alone. Castling (`O-O`/`O-O-O`) has no
- * dedicated clip in `SOUND_FILES`, so it deliberately falls through to the
- * plain move event.
- */
-function classifySanSound(san: string): SoundEvent {
-  if (san.includes('+') || san.includes('#')) return 'check';
-  if (san.includes('x')) return 'capture';
-  return 'move';
 }
 
 /**
