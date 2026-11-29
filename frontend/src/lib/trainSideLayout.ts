@@ -92,17 +92,25 @@ const SIDE_SCROLL_FRAME_MARKER = 'train-side-frame';
 
 /**
  * Framed side layout: the side column (a reveal's verdict, lines, move list and Analyze / Next)
- * sits in a frame as tall as the board column and scrolls inside it. Used on short screens and in
- * the landscape band where the solution uses the bottom bar (`useIsTrainFramedSide`).
+ * sits in a frame as tall as the board column and scrolls inside it. Used by the puzzle reveal in
+ * every side layout (TrainSolveScreen).
  * Bug fix (iPhone 16 landscape, 852x393): the page scrolled about 200px and Next sat below the
  * fold. Bug fix (Fold8 landscape, 933x617): a puzzle solution with the "Flaw fixed!" banner made
- * the page 71px taller than the screen, so the board scrolled away under the bottom bar.
+ * the page 71px taller than the screen, so the board scrolled away under the bottom bar. Bug fix
+ * (desktop, about 1280x700): the column was in the page flow there, and the banner pushed Next
+ * below the window.
  */
 export const SIDE_SCROLL_FRAME_CLASS = `${SIDE_SCROLL_FRAME_MARKER} relative w-full self-stretch ${TRAIN_SIDE_COLUMN_WIDTH_CLASS}`;
 /** The scroller inside SIDE_SCROLL_FRAME_CLASS. Gated on being the frame's direct child, so it is
- * inert wherever the column is not framed (desktop, portrait). */
+ * inert wherever the column is not framed (portrait, blunder check).
+ *
+ * Desktop: the scroller reaches 24px past the frame on each side (auto width, uncapped by the column width
+ * class), padded back by the same amount, so the content keeps the frame's width while the
+ * "Flaw fixed!" glow (24px) and the tour spotlight are not cut at the column's edges (a scroller
+ * clips everything outside its box). The board side has the row's 32px gap for it. Literal
+ * class: Tailwind scans the source. */
 export const SIDE_SCROLLER_CLASS =
-  '[.train-side-frame>&]:absolute [.train-side-frame>&]:inset-0 [.train-side-frame>&]:overflow-y-auto';
+  'thin-scrollbar [.train-side-frame>&]:absolute [.train-side-frame>&]:inset-0 [.train-side-frame>&]:overflow-y-auto lg:[.train-side-frame>&]:-inset-x-6 lg:[.train-side-frame>&]:w-auto lg:[.train-side-frame>&]:max-w-none lg:[.train-side-frame>&]:px-6';
 /** The side column's footer (Analyze / Next), pinned to the scroller's bottom edge. */
 export const SHORT_SIDE_STICKY_FOOTER_CLASS =
   'trainside:short:sticky trainside:short:bottom-0 trainside:short:z-10 trainside:short:bg-background trainside:short:pt-2';
