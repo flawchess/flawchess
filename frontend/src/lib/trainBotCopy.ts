@@ -856,7 +856,7 @@ export const BLUNDER_CHECK_RULES: readonly string[] = [
   'Some sequences have no blunder at all, so you can never tell when one is coming.',
   `Every correct Good call earns ${BLUNDER_CHECK_SAFE_POINTS} point.`,
   `Catch the blunder for ${BLUNDER_CHECK_CATCH_POINTS} points. Caught or missed, you then get to find a better move for ${BLUNDER_CHECK_BETTER_MOVE_POINTS} more.`,
-  'A false alarm ends the sequence, and running out of time scores nothing. Points you have earned are never taken away.',
+  'A false alarm ends the sequence, and running out of time scores nothing.',
 ];
 
 /** What happens in a blunder-check sequence, listed on the Ready gate of a user's very first

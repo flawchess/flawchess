@@ -452,7 +452,7 @@ describe('How it works (Phase 251 UAT)', () => {
     const how = screen.getByTestId('train-mode-how-blunder-check');
     expect(screen.queryByTestId('btn-train-mode-how-blunder-check')).toBeNull();
     expect(how.textContent).toContain('A false alarm ends the sequence');
-    expect(how.textContent).toContain('Points you have earned are never taken away.');
+    expect(how.textContent).not.toContain('never taken away');
     expect(how.textContent).not.toMatch(/\bpot\b/);
     // The motivation line sits above the rules and links GM Noël Studer's video, tracked as outbound.
     const video = screen.getByTestId('train-mode-blunder-check-video-link');
