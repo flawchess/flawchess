@@ -142,6 +142,7 @@
 | 252. standalone | 6/10 | In progress (prod re-walk, benchmark repair, §5 zones) | - |
 | 264. standalone | 1/1 | Complete (deployed in #520) | 2026-11-28 |
 | 265. standalone | 1/1 | Complete (deployed; first scheduled run pending) | 2026-11-28 |
+| 266. standalone | 1/1 | Complete (deployed in #524) | 2026-11-29 |
 
 ## Active Phases
 
@@ -225,7 +226,7 @@ on the board like a stored blunder. No tactic tags, no Train solution screen. De
 in `phases/266-live-facepalm-sidelines/CONTEXT.md`.
 
 **Depends on**: nothing.
-**Status**: Done, squash-merged to `main` 2026-11-28 (AC-1 to AC-8 pass, two independent reviews).
+**Status**: Done, squash-merged to `main` 2026-11-28 (AC-1 to AC-8 pass, two independent reviews). Deployed 2026-11-29 (#524).
 
 ## Backlog
 

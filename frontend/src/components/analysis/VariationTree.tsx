@@ -17,7 +17,7 @@
  * React auto-escapes all JSX children — no unsafe HTML injection.
  */
 
-import { useRef, useEffect, Fragment } from 'react';
+import { memo, useRef, useEffect, Fragment } from 'react';
 import type { ReactNode } from 'react';
 import { X } from 'lucide-react';
 import type { NodeId, MoveNode } from '@/hooks/useAnalysisBoard';
@@ -659,9 +659,9 @@ function previewToItems(
 /**
  * Convert a single flat sibling block into chip items, wrapped in single
  * parentheses: the FIRST chip's numberLabel gets a leading "(", the LAST chip's
- * trailing gets the severity glyph, a closing ")", and — for a free-move block
- * only — the × delete affordance (flat siblings: one paren level, no
- * double-paren case).
+ * trailing gets the severity glyph, and its `after` slot (outside the move
+ * button) gets the closing ")" and — for a free-move block only — the × delete
+ * affordance (flat siblings: one paren level, no double-paren case).
  */
 function siblingBlockToChips(
   block: SiblingBlock,
@@ -688,14 +688,11 @@ function siblingBlockToChips(
 
     const flaw = flawMarkerByNodeId?.get(nodeId);
 
-    const trailing = isLast && !hasPreview ? (
-      <span className="text-muted-foreground select-none inline-flex items-center">
-        <MoveListMarker flaw={flaw} className="inline h-4 w-4 ml-0.5 align-middle" />
-        <BlockClosing block={block} onDeleteLine={onDeleteLine} />
-      </span>
-    ) : (
-      <MoveListMarker flaw={flaw} className="inline h-4 w-4 ml-0.5 align-middle" />
-    );
+    // The closing ")" and x go in the `after` slot, outside the move button. They
+    // used to ride in `trailing`, which HorizontalMoveList renders inside the move
+    // <button>: that nested the delete <button> in another <button>, which is
+    // invalid HTML (React warns, and browsers and assistive tech may mis-handle it).
+    const closesBlock = isLast && !hasPreview;
 
     items.push({
       key: nodeId,
@@ -705,7 +702,12 @@ function siblingBlockToChips(
       isCurrent: nodeId === currentNodeId,
       testId: `variation-node-${nodeId}`,
       ariaLabel: `Move ${label ?? ''} ${node.san}`.trim(),
-      trailing,
+      trailing: <MoveListMarker flaw={flaw} className="inline h-4 w-4 ml-0.5 align-middle" />,
+      after: closesBlock ? (
+        <span className="text-muted-foreground select-none inline-flex items-center">
+          <BlockClosing block={block} onDeleteLine={onDeleteLine} />
+        </span>
+      ) : undefined,
     });
   });
 
@@ -1101,8 +1103,12 @@ function VerticalTree({
  * onDeleteLine enable inline tactic chip expansion and free-move × deletion —
  * one indent level only, no recursive nesting, no promote-to-mainline. All of
  * these props are optional.
+ *
+ * Memoized: the Analysis page re-renders on every live-engine update (many per
+ * second while a search runs), and none of them touch the move list. Callers
+ * must keep callback and collection props referentially stable.
  */
-export function VariationTree(props: VariationTreeProps) {
+export const VariationTree = memo(function VariationTree(props: VariationTreeProps) {
   // `variant='vertical'` forces the paired vertical list at every width (mobile
   // analysis Moves tab); the default `'responsive'` keeps the breakpoint split.
   if (props.variant === 'vertical') {
@@ -1149,4 +1155,4 @@ export function VariationTree(props: VariationTreeProps) {
       </div>
     </div>
   );
-}
+});

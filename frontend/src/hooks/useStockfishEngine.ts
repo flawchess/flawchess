@@ -11,7 +11,7 @@
  * Search control: adaptive debounce + go movetime 1500 nodes 2000000 + stopPendingRef.
  */
 
-import { useRef, useState, useCallback, useEffect } from 'react';
+import { startTransition, useRef, useState, useCallback, useEffect } from 'react';
 import * as Sentry from '@sentry/react';
 import { workerErrorContext } from '@/lib/engine/workerErrorContext';
 import { dedupePvLinesByFirstMove, parseInfoLine } from './uciParser';
@@ -582,7 +582,8 @@ export function useStockfishEngine({
         if (pvCommitTimerRef.current !== null) return; // trailing commit already scheduled
         pvCommitTimerRef.current = setTimeout(() => {
           pvCommitTimerRef.current = null;
-          commitPvSnapshotNow();
+          // Same low priority as the message handler below (see the note there).
+          startTransition(commitPvSnapshotNow);
         }, PV_COMMIT_THROTTLE_MS);
       }
 
@@ -679,8 +680,16 @@ export function useStockfishEngine({
         }
       }
 
+      // Performance fix: engine output is committed as a React TRANSITION. Each
+      // commit re-renders the whole consuming page (Analysis: ~15 per navigated
+      // ply across its engines), and at default priority those renders ran as
+      // blocking tasks that queued up ahead of the board's own update, so the
+      // piece slide started late and stuttered while a search was running.
+      // As transitions they are interruptible, batch with each other, and yield
+      // to a navigation. Final state is unchanged: React applies queued updates
+      // in the order they were dispatched, whatever their priority.
       worker.onmessage = (e: MessageEvent<string>) => {
-        handleLine(e.data);
+        startTransition(() => handleLine(e.data));
       };
 
       // Kick off UCI initialisation — the engine will respond with 'uciok'.

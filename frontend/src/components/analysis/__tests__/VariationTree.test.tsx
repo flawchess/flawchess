@@ -963,11 +963,17 @@ describe('VariationTree', () => {
       ).toBeTruthy();
     });
 
-    it('a sideline without a preview keeps its ")" and x on its own last chip', () => {
+    it('a sideline without a preview keeps its ")" and x next to its own last chip', () => {
       renderWrap();
       const sidelineChip = screen.getByTestId('variation-node-4');
-      expect(sidelineChip.textContent).toContain(')');
-      expect(sidelineChip.contains(screen.getByTestId('btn-delete-line-4'))).toBe(true);
+      const x = screen.getByTestId('btn-delete-line-4');
+      // Same chip group as the last move, but never nested inside the move
+      // <button> (a <button> in a <button> is invalid HTML).
+      const group = sidelineChip.parentElement!;
+      expect(group.textContent).toContain(')');
+      expect(group.contains(x)).toBe(true);
+      expect(sidelineChip.contains(x)).toBe(false);
+      expect(x.closest('button:not([data-testid^="btn-delete-line-"])')).toBeNull();
     });
   });
 });

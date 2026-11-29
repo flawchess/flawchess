@@ -24,7 +24,7 @@
  * already graded for the current FEN.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Sentry from '@sentry/react';
 import { workerErrorContext } from '@/lib/engine/workerErrorContext';
 import { Chess } from 'chess.js';
@@ -480,8 +480,12 @@ export function useStockfishGradingEngine({
         }
       }
 
+      // Engine output is committed as a React transition: this hook commits on
+      // EVERY info line, each one a full re-render of the consuming page. See the
+      // matching note in useStockfishEngine.ts (interruptible, batched, same
+      // final state).
       worker.onmessage = (e: MessageEvent<string>) => {
-        handleLine(e.data);
+        startTransition(() => handleLine(e.data));
       };
 
       // Mirror workerPool.createSlot — an async

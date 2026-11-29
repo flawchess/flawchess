@@ -34,11 +34,12 @@
  *   move-list tactic chip grafts the PV as an in-tree sideline with a depth overlay.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, RefObject } from 'react';
 import { useNavigate } from 'react-router';
 import { Chess } from 'chess.js';
-import { useAnalysisBoard } from '@/hooks/useAnalysisBoard';
+import { getLastMove, getPosition, useAnalysisBoard } from '@/hooks/useAnalysisBoard';
+import { PIECE_SLIDE_QUIET_MS, useMaiaQuietDuringSlide, useSlideSettledValue } from '@/hooks/analysis/useSlideSettledValue';
 import { useAnalysisRouteParams } from '@/hooks/analysis/useAnalysisRouteParams';
 import { useAnalysisEngineLines } from '@/hooks/analysis/useAnalysisEngineLines';
 import { useAnalysisRouteSeeding } from '@/hooks/analysis/useAnalysisRouteSeeding';
@@ -49,6 +50,7 @@ import { ExplainBar } from '@/components/analysis/ExplainBar';
 import { resolveMoveInfo } from '@/lib/moveInfo';
 import { useAnalysisBoardArrows } from '@/hooks/analysis/useAnalysisBoardArrows';
 import { useStockfishEngine } from '@/hooks/useStockfishEngine';
+import type { StockfishEngineState } from '@/hooks/useStockfishEngine';
 import { useStockfishGradingEngine } from '@/hooks/useStockfishGradingEngine';
 import { useMaiaEngine } from '@/hooks/useMaiaEngine';
 import { nextLineFen } from '@/lib/nextLineFen';
@@ -62,6 +64,7 @@ import {
 } from '@/hooks/useMaiaEloDefault';
 import { useIsDesktop, useIsShorterThan } from '@/hooks/useIsDesktop';
 import { useFlawChessEngine } from '@/hooks/useFlawChessEngine';
+import type { FlawChessEngineState } from '@/hooks/useFlawChessEngine';
 import { useEngineAssetStatus } from '@/hooks/useEngineAssets';
 import { engineGateRequired } from '@/lib/engine/engineAssetProgress';
 import { EngineReadyGate } from '@/components/bots/EngineReadyGate';
@@ -88,6 +91,7 @@ import { lineHasVisibleMotif } from '@/lib/tacticOrientation';
 import { TEMPERATURE_DEFAULT } from '@/components/analysis/TemperatureSelector';
 import type { HoveredQualityMove } from '@/components/analysis/MaiaMoveQualityBar';
 import { ChessBoard } from '@/components/board/ChessBoard';
+import type { SquareMarker } from '@/components/board/ChessBoard';
 import {
   BOARD_MAX_WIDTH,
   BOARD_EVAL_BARS_ALLOWANCE_PX,
@@ -243,6 +247,25 @@ const ANALYSIS_FREE_RUN_MIN_MULTIPV = 2;
  * must be exactly ONE such array in the module.
  */
 const NO_EXTRA_ROOT_MOVES: string[] = [];
+
+/**
+ * The output the two free-running engine hooks hold right after they clear it for
+ * a new position, with stable array identities (see STALE VIEW at the
+ * `useStockfishEngine` call).
+ */
+const CLEARED_STOCKFISH_OUTPUT: Pick<StockfishEngineState, 'evalCp' | 'evalMate' | 'pvLines' | 'depth'> = {
+  evalCp: null,
+  evalMate: null,
+  pvLines: [],
+  depth: 0,
+};
+const CLEARED_FLAWCHESS_OUTPUT: Pick<
+  FlawChessEngineState,
+  'rankedLines' | 'nodesEvaluated' | 'budgetExhausted'
+> = { rankedLines: [], nodesEvaluated: 0, budgetExhausted: false };
+
+/** Stable empty marker list for the board while the page state lags the board (see `boardIsAhead`). */
+const NO_SQUARE_MARKERS: SquareMarker[] = [];
 
 type AnalysisLayoutMode = 'mobile' | 'mid' | 'desktop';
 
@@ -446,14 +469,9 @@ export default function Analysis() {
   // ── All hooks (unconditional, React rules) ────────────────────────────────────
 
   const {
-    position,
-    currentNodeId,
-    nodes,
-    mainLine,
-    pvNodeIds,
-    nextId,
-    rootFen,
-    lastMove,
+    state: liveBoardState,
+    position: boardPosition,
+    lastMove: boardLastMove,
     makeMove,
     goBack,
     goForward,
@@ -467,6 +485,48 @@ export default function Analysis() {
     isOnPvLine,
     containerRef,
   } = useAnalysisBoard(STARTING_FEN);
+
+  // Performance fix (slow piece slide while the engines work): the board is driven
+  // by the LIVE tree state (`boardPosition` / `boardLastMove`), everything else on
+  // this page by a DEFERRED copy of it. A navigation used to render this whole page
+  // three times in one task (the navigation itself, then twice more for the state
+  // the four engine hooks reset from their effects) before the browser could paint
+  // the first frame of the slide, and the engines' result commits then kept landing
+  // inside it. Now the urgent render only moves the pieces; the page catches up in
+  // a deferred render React can interrupt, and the engine restart follows that.
+  // All tree fields come from the same deferred object, so they stay consistent
+  // with each other. Board overlays computed from the deferred state are hidden
+  // while it lags (`boardIsAhead`), so no arrow of the previous position is ever
+  // drawn on the new one.
+  const pageBoardState = useDeferredValue(liveBoardState);
+  const { currentNodeId, nodes, mainLine, pvNodeIds, nextId, rootFen } = pageBoardState;
+  const position = getPosition(pageBoardState);
+  const lastMove = useMemo(() => getLastMove(pageBoardState), [pageBoardState]);
+  const boardIsAhead = pageBoardState !== liveBoardState;
+
+  // Bug fix (piece slide jerky at its start and end on phones, smooth on cached
+  // positions and during a fast-forward run). Two parts:
+  //
+  // 1. Maia inference is held for the length of the slide (`holdMaiaDispatch`).
+  //    This is the part that fixed it on the phone: with WebGPU the inference
+  //    shares the GPU with the compositor drawing the slide. Pausing only the
+  //    three engines below, even from the urgent render, changed nothing there.
+  //    The hold sits at the shared worker's dispatch point, so it also stalls the
+  //    FlawChess search's policy calls, and it needs no render: the Maia hook
+  //    keeps its `fen`, so a cached position still shows its chart at once.
+  // 2. Stockfish, the FlawChess Engine and the grading engine stay idle until
+  //    the slide is over, through the same `fen: null` suppression as a
+  //    fast-forward run (see FAST-FORWARD SUPPRESSION below). This is NOT what
+  //    made the slide smooth; it is kept so that lines and arrows appear once
+  //    the piece has landed, not while it moves. `settledBoardPosition` follows
+  //    the LIVE board position once it has been unchanged for the length of a
+  //    slide. It is compared with the page's deferred `position`, so the urgent
+  //    render that starts the slide does no engine work (comparing with the live
+  //    position tripled the keypress-to-slide delay).
+  useMaiaQuietDuringSlide(boardPosition);
+  const settledBoardPosition = useSlideSettledValue(boardPosition, PIECE_SLIDE_QUIET_MS);
+  const pieceSliding = settledBoardPosition !== position;
+  const enginesSuppressed = fastForwardRunning || pieceSliding;
 
   // Engine hook must run unconditionally (React rules).
   // The standalone Stockfish search runs whenever its own switch (`engineEnabled`)
@@ -502,11 +562,23 @@ export default function Analysis() {
   //
   // RAPID_STEP_DEBOUNCE_MS itself is deliberately NOT retuned: the fix is
   // suppression for the duration of a run, not a different debounce.
-  const engine = useStockfishEngine({
-    fen: engineEnabled && !fastForwardRunning ? position : null,
+  //
+  // STALE VIEW: the hook clears its output from an effect, one
+  // commit after its `fen` changes. That commit used to run before the browser
+  // could paint; now that the page follows the board in a deferred render it may
+  // paint first, which would draw the previous position's arrows and lines on the
+  // new one. So until the hook's `currentFen` matches the `fen` passed in, this
+  // page reads the cleared state the hook is about to commit anyway.
+  const engineFen = engineEnabled && !enginesSuppressed ? position : null;
+  const liveEngine = useStockfishEngine({
+    fen: engineFen,
     enabled: engineEnabled,
     multiPv: Math.max(ANALYSIS_FREE_RUN_MIN_MULTIPV, sfLines, sfArrows),
   });
+  const engine =
+    liveEngine.currentFen === engineFen
+      ? liveEngine
+      : { ...liveEngine, ...CLEARED_STOCKFISH_OUTPUT, currentFen: engineFen };
 
   // focusedFlaw: the open (or pending) line the board is currently "in" — its subtree
   // contains currentNodeId, OR its fork node equals currentNodeId (so the depth arrow
@@ -746,13 +818,19 @@ export default function Analysis() {
   // `&& !fastForwardRunning`: see the FAST-FORWARD SUPPRESSION block at the
   // `useStockfishEngine` call above. `enabled` is untouched on purpose — it owns
   // the MCTS provider + worker pool lifecycle ("created once per enabled-lifetime").
-  const flawChessEngine = useFlawChessEngine({
-    fen: flawChessEnabled && !fastForwardRunning ? position : null,
+  // Read through the same stale view as `engine` above (see STALE VIEW there).
+  const flawChessFen = flawChessEnabled && !enginesSuppressed ? position : null;
+  const liveFlawChessEngine = useFlawChessEngine({
+    fen: flawChessFen,
     enabled: flawChessEnabled,
     elo: selectedElo,
     policyTemperature: temperature,
     extraRootMoves,
   });
+  const flawChessEngine =
+    liveFlawChessEngine.currentFen === flawChessFen
+      ? liveFlawChessEngine
+      : { ...liveFlawChessEngine, ...CLEARED_FLAWCHESS_OUTPUT, currentFen: flawChessFen };
 
   // Ply the move list top-aligns on first open: the plain entry ply, which is the node the
   // board navigates to. A deep link never opens a tactic line on its own (it used to, when
@@ -1044,7 +1122,7 @@ export default function Analysis() {
   // `gradingEnabled` alone, so the worker is never alive-but-positionless in any
   // state that outlives a run.
   const grading = useStockfishGradingEngine({
-    fen: gradingEnabled && !fastForwardRunning ? position : null,
+    fen: gradingEnabled && !enginesSuppressed ? position : null,
     candidateSans: unionSans,
     enabled: gradingEnabled,
   });
@@ -1599,7 +1677,8 @@ export default function Analysis() {
     sweepKey: gameId,
     candidates: sweepCandidates,
     pinnedEloForPly,
-    liveBusy: liveEnginesBusy || fastForwardRunning,
+    // `enginesSuppressed`, not only a run: the slide pause idles the engines too.
+    liveBusy: liveEnginesBusy || enginesSuppressed,
     userColor: sweepUserColor,
   });
 
@@ -1816,7 +1895,9 @@ export default function Analysis() {
 
   // Inline chip click: toggle off (same chip) or open a new line. Only one line is
   // open at a time (UAT): opening a chip closes every previously open line first.
-  const handlePvChipClick = (
+  // useCallback: a prop of the memoized VariationTree, so its identity must hold
+  // across the engine-driven re-renders (see the memo's comment there).
+  const handlePvChipClick = useCallback((
     nodeId: NodeId,
     flaw: { ply: number; orientation: 'missed' | 'allowed' },
   ): void => {
@@ -1843,7 +1924,7 @@ export default function Analysis() {
     const forkNodeId = mainLine[forkPlyForOrientation(flaw.ply, flaw.orientation)];
     if (forkNodeId !== undefined) goToNode(forkNodeId);
     void nodeId; // nodeId passed for API symmetry with VariationTree; ply identifies the flaw
-  };
+  }, [openLines, deleteSubtree, mainLine, goToNode]);
 
   // EvalChart scrub callback: navigate the board to the scrubbed main-line ply.
   // Scrubbing works from a sideline too: goToNode only moves the
@@ -1954,10 +2035,12 @@ export default function Analysis() {
   useEffect(() => {
     // Written in an effect, not during render, so a StrictMode/concurrent
     // double-render cannot make the hold path order-dependent.
-    if (!fastForwardRunning && liveLeftWhiteFraction !== null) {
-      setHeldLeftWhiteFraction(liveLeftWhiteFraction);
+    // As a transition: this follows every FlawChess/Maia snapshot, and at default
+    // priority each write was one more blocking re-render of the whole page.
+    if (!enginesSuppressed && liveLeftWhiteFraction !== null) {
+      startTransition(() => setHeldLeftWhiteFraction(liveLeftWhiteFraction));
     }
-  }, [fastForwardRunning, liveLeftWhiteFraction]);
+  }, [enginesSuppressed, liveLeftWhiteFraction]);
 
   // Precedence chain — DO NOT REORDER. `terminalWhiteFraction` must keep winning
   // over the held value so landing a run on a checkmate or draw fills the bar to
@@ -1967,7 +2050,7 @@ export default function Analysis() {
   // throughout a run even while every engine is suppressed.
   const leftEvalBarWhiteFraction =
     terminalWhiteFraction ??
-    (fastForwardRunning ? heldLeftWhiteFraction : null) ??
+    (enginesSuppressed ? heldLeftWhiteFraction : null) ??
     liveLeftWhiteFraction ??
     EVAL_BAR_NEUTRAL_FRACTION;
   const leftEvalBarAccent = flawChessEnabled ? FLAWCHESS_ENGINE_ACCENT : MAIA_ACCENT;
@@ -2063,23 +2146,26 @@ export default function Analysis() {
   const chessBoardNode = (heightRef?: RefObject<HTMLElement | null>) => (
     <ChessBoard
       id="analysis-board"
-      position={position}
+      position={boardPosition}
       onPieceDrop={makeMove}
-      lastMove={lastMove}
+      lastMove={boardLastMove}
       // Precomputed overlay (main line) wins; else the live free-move classification,
       // which also covers free-play mode. Default green (MOVE_HIGHLIGHT_GOOD): a played
       // move is assumed OK until the engine proves otherwise, so engine-line (PV) moves and
       // not-yet-graded moves read green instead of the shared yellow fallback. The engine
       // still overrides to red/orange on a blunder/mistake (and yellow on an inaccuracy).
+      // While the board is ahead of the page, the colors below still describe the
+      // previous move, so the new one starts on the default.
       lastMoveColor={
-        lastMoveTierColor ??
-        gameOverlay.lastMoveHighlightColor ??
-        liveFlaw.lastMoveHighlightColor ??
-        MOVE_HIGHLIGHT_GOOD
+        (boardIsAhead
+          ? undefined
+          : (lastMoveTierColor ??
+            gameOverlay.lastMoveHighlightColor ??
+            liveFlaw.lastMoveHighlightColor)) ?? MOVE_HIGHLIGHT_GOOD
       }
       flipped={boardFlipped}
-      arrows={boardArrows}
-      squareMarkers={boardSquareMarkers}
+      arrows={boardIsAhead ? undefined : boardArrows}
+      squareMarkers={boardIsAhead ? NO_SQUARE_MARKERS : boardSquareMarkers}
       maxWidth={BOARD_MAX_WIDTH}
       heightRef={heightRef}
       // Shorten the piece slide ONLY while a fast-forward run

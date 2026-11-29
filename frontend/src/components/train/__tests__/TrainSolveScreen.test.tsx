@@ -1737,11 +1737,13 @@ describe('TrainSolveScreen — progress, last move, grading state, engine failur
     await waitForReveal();
 
     const board = () => screen.getByTestId('chessboard');
+    // Wait for the COMPLETE reveal (You + Game on d2d4, Best on e2e4), not just the
+    // first arrow: the arrows land over more than one render, and a count snapshotted
+    // at "> 0" could catch 2 of 3 and then fail the equality checks below.
+    const fullArrowCount = 3;
     await waitFor(() =>
-      expect(Number(board().getAttribute('data-arrows-count'))).toBeGreaterThan(0),
+      expect(Number(board().getAttribute('data-arrows-count'))).toBe(fullArrowCount),
     );
-    const fullArrowCount = Number(board().getAttribute('data-arrows-count'));
-    expect(fullArrowCount).toBeGreaterThan(1); // a genuinely multi-arrow reveal
     // The reveal opens on the You (= Game) chip.
     await waitFor(() => expectLitArrows(board(), ['d2d4']));
 

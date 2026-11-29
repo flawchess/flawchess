@@ -21,7 +21,7 @@
  * All engine strings are rendered as React children (auto-escaped).
  */
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Chess } from 'chess.js';
 import { ChevronDown } from 'lucide-react';
 
@@ -267,7 +267,14 @@ function PvLineRow({
   const moves = expanded ? line.moves : line.moves.slice(0, MAX_PLIES);
   // SAN labels + per-step FENs (replayed from baseFen). Null SAN falls back to raw
   // UCI; null FEN skips the hover preview for that (and every later) chip.
-  const steps = replayPvLine(baseFen, moves);
+  // Memoized on the move list's CONTENT: every engine snapshot hands over fresh
+  // arrays, and replaying the line through chess.js on each of them was a
+  // measurable part of the per-ply render cost on /analysis.
+  const movesKey = moves.join(' ');
+  const steps = useMemo(
+    () => replayPvLine(baseFen, movesKey === '' ? [] : movesKey.split(' ')),
+    [baseFen, movesKey],
+  );
   // Badge matches the board arrow: solid blue best move, later lines fade with their
   // grade like the arrow and icon. White text (BADGE_CLASS) stays legible on both fills.
   const badgeColor = lineIndex === 0 ? STOCKFISH_BADGE_PRIMARY : stockfishSecondaryBadgeColor(grade);

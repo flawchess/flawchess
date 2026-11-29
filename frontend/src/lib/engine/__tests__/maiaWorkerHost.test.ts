@@ -15,7 +15,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as Sentry from '@sentry/react';
-import { acquireMaiaWorker, resetMaiaWorkerHostForTests, MAIA_WORKER_PATH } from '../maiaWorkerHost';
+import { acquireMaiaWorker, holdMaiaDispatch, resetMaiaWorkerHostForTests, MAIA_WORKER_PATH } from '../maiaWorkerHost';
 import { getEngineAssetsSnapshot, resetEngineAssetsForTests } from '../engineAssetProgress';
 import { ensureOrtRuntime, fetchWasmOnlyOrtRuntime } from '../ortRuntimeSource';
 import { ENGINE_ASSET_CACHE_NAME, ENGINE_ASSET_VERSION_QUERY } from '../engineAssetCache';
@@ -209,6 +209,30 @@ describe('maiaWorkerHost', () => {
 
     expect(analyzeMessages(createdWorkers[0]!)).toHaveLength(2);
     expect(analyzeMessages(createdWorkers[0]!)[1]?.fen).toBe(TEST_FEN_2);
+  });
+
+  it('holdMaiaDispatch keeps requests off the worker until the hold ends, then dispatches the queue', () => {
+    vi.useFakeTimers();
+    try {
+      const HOLD_MS = 350;
+      const chart = acquireMaiaWorker({ source: 'maia-worker', priority: true });
+      void chart.analyze(TEST_FEN, [1500]);
+      driveReady(createdWorkers[0]!);
+      expect(analyzeMessages(createdWorkers[0]!)).toHaveLength(1);
+
+      // Held: the in-flight request finishes, but the next one is not sent.
+      holdMaiaDispatch(HOLD_MS);
+      void chart.analyze(TEST_FEN_2, [1500]);
+      createdWorkers[0]!.simulateMessage(buildResultMessage(TEST_FEN, [1500]));
+      vi.advanceTimersByTime(HOLD_MS - 1);
+      expect(analyzeMessages(createdWorkers[0]!)).toHaveLength(1);
+
+      vi.advanceTimersByTime(1);
+      expect(analyzeMessages(createdWorkers[0]!)).toHaveLength(2);
+      expect(analyzeMessages(createdWorkers[0]!)[1]?.fen).toBe(TEST_FEN_2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a priority request jumps queued background requests but never preempts the in-flight one', async () => {
