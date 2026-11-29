@@ -30,6 +30,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ### Fixed
 
+- Analysis: a blunder tried out in a variation now gets its facepalm score when it is played soon after the position before it, instead of staying a plain "??" without a score or popover. The score used to wait until the engine and Maia had fully finished on the position before the move; it now starts once the engine has searched deep enough and Maia has a rating close to the player's.
 - Analysis: stepping through a game while the engines are still working is smoother. The piece now starts sliding right away instead of waiting for the engine cards, the Maia chart and the move list to redraw, and a running search no longer freezes the page for a moment after a move. The arrows and the engine lines of the new position follow a moment later.
 - Analysis: pieces no longer stutter at the start and end of their slide on phones. The engines and the Maia chart now wait until the piece has landed before they start on the new position, so their lines and arrows appear right after the move instead of during it.
 - Analysis: the move quality badge in the move info strip sat a couple of pixels too low next to the move.

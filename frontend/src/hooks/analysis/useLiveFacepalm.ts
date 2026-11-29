@@ -7,10 +7,13 @@
  * score once per (position, move, rating) and exposes the answers per node, so the move list, the
  * board and the strip can show it like a stored blunder.
  *
- * No engine of its own and no extra search: the best line is the parent position's final rank-1
- * line, remembered here while the board sat on the parent; the refutation line is the shown
- * position's final line. With the Maia card off there are no probabilities and the blunder stays
- * unscored.
+ * No engine of its own and no extra search: the best line is the parent position's rank-1 line,
+ * remembered here while the board sat on the parent; the refutation line is the shown position's
+ * final line. The parent line may come from a search that had not finished yet, once it is deep
+ * enough (lib/liveFacepalm bestLineCandidate): a finished-only parent line left every blunder
+ * played within the 1.5 s search unscored, a plain "??" with no score in the strip. Maia likewise:
+ * a parent left before its ladder completed still serves once it has a rung near the mover's
+ * rating. With the Maia card off there are no probabilities and the blunder stays unscored.
  *
  * Keyed by position, not by node id (review fix): `loadMainLine` restarts node ids at 0 on every
  * paste or game load, so an id-keyed cache handed one tree's score to another tree's move. The
@@ -29,7 +32,12 @@ import type { MoveCurvePoint } from '@/hooks/useMaiaEngine';
 import { isFacepalmBlunder } from '@/lib/facepalm';
 import { LIVE_EVAL_CACHE_MAX } from '@/lib/gemMove';
 import { sideToMoveFromFen, type MoverColor } from '@/lib/liveFlaw';
-import { buildLiveFacepalmRequest, type LiveFacepalm } from '@/lib/liveFacepalm';
+import {
+  buildLiveFacepalmRequest,
+  isBetterBestLine,
+  type BestLineCandidate,
+  type LiveFacepalm,
+} from '@/lib/liveFacepalm';
 
 export interface UseLiveFacepalmOptions {
   /** True when the current node's move is a live-graded blunder (never a stored one). */
@@ -48,8 +56,19 @@ export interface UseLiveFacepalmOptions {
    * move long, which leaves the score unscored or reads a missed win as zero.
    */
   completedPv: readonly string[] | undefined;
+  /**
+   * Rank-1 line of the shown position as a best line for the moves played from it
+   * (bestLineCandidate): the finished line, or a running search's once it is deep enough.
+   */
+  bestLine: BestLineCandidate | undefined;
   /** Complete Maia curves by FEN (Analysis.tsx's retention cache). */
   maiaCurveByFen: Map<string, MoveCurvePoint[]>;
+  /**
+   * The shown position's Maia curve as it stands, possibly a partial ladder; undefined until it
+   * belongs to `position`. Kept here for positions left before their ladder completed, since the
+   * score reads only the rung near the mover's rating (buildLiveFacepalmRequest).
+   */
+  currentMaiaCurve: MoveCurvePoint[] | undefined;
   pinnedEloForMover: (mover: MoverColor) => number;
 }
 
@@ -103,23 +122,35 @@ export function useLiveFacepalm(options: UseLiveFacepalmOptions): Map<NodeId, Li
     parentFen,
     position,
     completedPv,
+    bestLine,
     maiaCurveByFen,
+    currentMaiaCurve,
     pinnedEloForMover,
   } = options;
 
   // Answers by score key; null = asked, not scorable (or the request failed, D-10).
   const [scoreByKey, setScoreByKey] = useState<Map<string, LiveFacepalm | null>>(() => new Map());
-  // Every position's final line, kept while the board sits on it: it is the BEST line of
+  // Every position's best usable line, kept while the board sits on it: it is the BEST line of
   // whatever move is played from there next. A ref: only the request effect below reads it.
-  const pvByFenRef = useRef<Map<string, readonly string[]>>(new Map());
+  const pvByFenRef = useRef<Map<string, BestLineCandidate>>(new Map());
+  // Every position's latest Maia curve, complete or not: the fallback when the complete-only
+  // retention cache has none (a blunder played before the parent's ladder finished).
+  const partialCurveByFenRef = useRef<Map<string, MoveCurvePoint[]>>(new Map());
   // Keys already asked about (answered or in flight): one request per key, never a retry.
   // Capped like the answers, so an evicted answer can be asked for again.
   const requestedRef = useRef<Map<string, true>>(new Map());
 
   useEffect(() => {
-    if (completedPv === undefined || completedPv.length === 0) return;
-    setCapped(pvByFenRef.current, position, completedPv);
-  }, [position, completedPv]);
+    if (currentMaiaCurve === undefined || currentMaiaCurve.length === 0) return;
+    setCapped(partialCurveByFenRef.current, position, currentMaiaCurve);
+  }, [position, currentMaiaCurve]);
+
+  useEffect(() => {
+    if (bestLine === undefined) return;
+    // A revisit restarts the search: its shallow lines must not replace a finished one.
+    if (!isBetterBestLine(bestLine, pvByFenRef.current.get(position))) return;
+    setCapped(pvByFenRef.current, position, bestLine);
+  }, [position, bestLine]);
 
   useEffect(() => {
     if (!isLiveBlunder || currentNodeId === null || parentFen === null) return;
@@ -132,10 +163,10 @@ export function useLiveFacepalm(options: UseLiveFacepalmOptions): Map<NodeId, Li
       parentFen,
       childFen: position,
       played: node,
-      parentPv: pvByFenRef.current.get(parentFen),
+      parentPv: pvByFenRef.current.get(parentFen)?.moves,
       childPv: completedPv,
-      parentCurve: maiaCurveByFen.get(parentFen),
-      childCurve: maiaCurveByFen.get(position),
+      parentCurve: maiaCurveByFen.get(parentFen) ?? partialCurveByFenRef.current.get(parentFen),
+      childCurve: maiaCurveByFen.get(position) ?? currentMaiaCurve,
       pinnedElo,
     });
     if (request === null) return; // an input is still on its way; a later render retries
@@ -159,7 +190,17 @@ export function useLiveFacepalm(options: UseLiveFacepalmOptions): Map<NodeId, Li
         Sentry.captureException(error, { tags: { source: 'live-facepalm' } });
         store(null);
       });
-  }, [isLiveBlunder, currentNodeId, nodes, parentFen, position, completedPv, maiaCurveByFen, pinnedEloForMover]);
+  }, [
+    isLiveBlunder,
+    currentNodeId,
+    nodes,
+    parentFen,
+    position,
+    completedPv,
+    maiaCurveByFen,
+    currentMaiaCurve,
+    pinnedEloForMover,
+  ]);
 
   // The answers for the nodes of the CURRENT tree.
   return useMemo(() => {

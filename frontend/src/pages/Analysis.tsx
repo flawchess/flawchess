@@ -72,6 +72,7 @@ import { useUserProfile } from '@/hooks/useUserProfile';
 import { useGameOverlay } from '@/hooks/useGameOverlay';
 import { useLiveMoveFlaw } from '@/hooks/useLiveMoveFlaw';
 import { useLiveFacepalm, withFacepalmMarker } from '@/hooks/analysis/useLiveFacepalm';
+import { bestLineCandidate } from '@/lib/liveFacepalm';
 import { useTacticLines, useLibraryGame } from '@/hooks/useLibrary';
 import { buildGameAnalysisUrl, buildPositionShareUrl } from '@/lib/analysisUrl';
 import type { PasteParseResult, PastedGameHeaders } from '@/lib/pastedGame';
@@ -1465,6 +1466,16 @@ export default function Analysis() {
         : undefined,
     [engineEnabled, engine.currentFen, engine.isAnalyzing, engine.pvLines, position],
   );
+  // The shown position's line as the best line of the next move played from it: unlike the
+  // refutation line it may come from a running search once that is deep enough, so a blunder
+  // played before the 1.5 s search ends still gets a score (bestLineCandidate).
+  const facepalmBestLine = useMemo(
+    () =>
+      engineEnabled && engine.currentFen === position
+        ? bestLineCandidate(engine.pvLines[0], !engine.isAnalyzing)
+        : undefined,
+    [engineEnabled, engine.currentFen, engine.isAnalyzing, engine.pvLines, position],
+  );
   const liveFacepalmByNode = useLiveFacepalm({
     isLiveBlunder: liveFlawActive && liveFlaw.squareMarkers[0]?.severity === 'blunder',
     currentNodeId,
@@ -1473,7 +1484,10 @@ export default function Analysis() {
     parentFen,
     position,
     completedPv,
+    bestLine: facepalmBestLine,
     maiaCurveByFen,
+    // Partial ladders too (the complete-only cache above serves gem detection).
+    currentMaiaCurve: maiaEnabled && maia.resultFen === position ? maia.perElo : undefined,
     pinnedEloForMover,
   });
   // The live flaw as drawn: its blunder marker becomes "???" at or above the facepalm cut.
