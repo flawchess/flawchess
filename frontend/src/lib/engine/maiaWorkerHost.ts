@@ -297,8 +297,37 @@ function enqueue(req: QueuedRequest): void {
   dispatchNext();
 }
 
-/** Dispatches the head of `queue` to the worker, if idle and ready. */
+/**
+ * While set, `dispatchNext()` sends nothing: see `holdMaiaDispatch`. The timer
+ * resumes dispatch when the hold runs out.
+ */
+let dispatchHoldTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Keeps new inferences off the worker for `durationMs`; queued requests are
+ * dispatched when the hold ends. The request already in flight finishes
+ * normally. A second call restarts the hold.
+ *
+ * Bug fix (jerky piece slide on phones): on WebGPU the inference shares the GPU
+ * with the compositor that draws the board's piece slide. On the analysis board
+ * a navigation used to start the chart's inferences, the next ply's prefetch and
+ * the FlawChess search's policy calls right inside the slide, which made it
+ * stutter at its start and end on Android (Chrome and Brave, Galaxy Z Fold8)
+ * while cached positions, which need no inference, slid smoothly. The page now
+ * calls this when the board position changes. Holding at this one dispatch
+ * point covers every consumer of the shared worker and needs no React render.
+ */
+export function holdMaiaDispatch(durationMs: number): void {
+  if (dispatchHoldTimer !== null) clearTimeout(dispatchHoldTimer);
+  dispatchHoldTimer = setTimeout(() => {
+    dispatchHoldTimer = null;
+    dispatchNext();
+  }, durationMs);
+}
+
+/** Dispatches the head of `queue` to the worker, if idle, ready and not held. */
 function dispatchNext(): void {
+  if (dispatchHoldTimer !== null) return;
   if (inFlight !== null) return;
   if (!worker || !isReady) return;
   const next = queue.shift();
@@ -870,6 +899,10 @@ function resetModuleState(): void {
   // no longer match, so it constructs nothing into this torn-down state.
   spawnGeneration += 1;
   spawnInFlight = false;
+  if (dispatchHoldTimer !== null) {
+    clearTimeout(dispatchHoldTimer);
+    dispatchHoldTimer = null;
+  }
   const remainingQueue = queue.splice(0, queue.length);
   for (const req of remainingQueue) req.reject(new Error('Maia worker terminated'));
   if (inFlight) {

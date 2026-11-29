@@ -14,6 +14,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { PIECE_SLIDE_QUIET_MS } from '@/hooks/analysis/useSlideSettledValue';
 import { Profiler } from 'react';
 import { MemoryRouter, useNavigate } from 'react-router';
 import {
@@ -467,6 +468,18 @@ function renderAnalysis(initialPath = '/analysis') {
 }
 
 // ── Tests ──────────────────────────────────────────────────────────────────────
+
+/**
+ * The page keeps its engines idle (`fen: null`) for PIECE_SLIDE_QUIET_MS after a
+ * board move, so anything that needs the engines to see the new position waits
+ * that pause out first.
+ */
+const SLIDE_WAIT_MARGIN_MS = 50;
+async function waitOutPieceSlide(): Promise<void> {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, PIECE_SLIDE_QUIET_MS + SLIDE_WAIT_MARGIN_MS));
+  });
+}
 
 describe('Analysis page shell', () => {
   it('renders shell with required testids', () => {
@@ -2774,7 +2787,7 @@ describe('Analysis-board Stockfish root injection', () => {
     expect(lastFlawChessCall()?.extraRootMoves).toEqual(['e2e4']);
   });
 
-  it('resets to the sentinel on FEN change and clears the latch, so a later disagreement on the NEW position injects again', () => {
+  it('resets to the sentinel on FEN change and clears the latch, so a later disagreement on the NEW position injects again', async () => {
     const clientWidthSpy = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400);
 
     engineState.isReady = true;
@@ -2798,6 +2811,7 @@ describe('Analysis-board Stockfish root injection', () => {
     ];
     flawChessState.rankedLines = [fcLine('d7d6')];
     fireEvent.click(screen.getByTestId('square-e4'));
+    await waitOutPieceSlide();
 
     // The latch cleared for the new position, so this fresh disagreement
     // injects again rather than staying latched/stuck at the sentinel.
@@ -2878,7 +2892,7 @@ describe('Analysis-board Stockfish root injection', () => {
     expect(second).toBe(first);
   });
 
-  it('does NOT commit a spurious latch from a stale previous-position pvLines/rankedLines pairing that is coincidentally ALSO legal in the new position', () => {
+  it('does NOT commit a spurious latch from a stale previous-position pvLines/rankedLines pairing that is coincidentally ALSO legal in the new position', async () => {
     // Reproduces this race: this effect can run
     // in the SAME passive-effect flush as useFlawChessEngine's/
     // useStockfishEngine's OWN FEN-reset effects, whose setState calls only
@@ -2944,6 +2958,7 @@ describe('Analysis-board Stockfish root injection', () => {
     // spurious latch commits.
     fireEvent.click(screen.getByTestId('square-d7'));
     fireEvent.click(screen.getByTestId('square-d5'));
+    await waitOutPieceSlide();
 
     // Now simulate the hooks' own async reset finally landing for the new
     // position (post 1.d4 d5): fresh, correct data showing NO real

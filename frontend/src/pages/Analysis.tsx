@@ -39,6 +39,7 @@ import type { CSSProperties, RefObject } from 'react';
 import { useNavigate } from 'react-router';
 import { Chess } from 'chess.js';
 import { getLastMove, getPosition, useAnalysisBoard } from '@/hooks/useAnalysisBoard';
+import { PIECE_SLIDE_QUIET_MS, useMaiaQuietDuringSlide, useSlideSettledValue } from '@/hooks/analysis/useSlideSettledValue';
 import { useAnalysisRouteParams } from '@/hooks/analysis/useAnalysisRouteParams';
 import { useAnalysisEngineLines } from '@/hooks/analysis/useAnalysisEngineLines';
 import { useAnalysisRouteSeeding } from '@/hooks/analysis/useAnalysisRouteSeeding';
@@ -503,6 +504,30 @@ export default function Analysis() {
   const lastMove = useMemo(() => getLastMove(pageBoardState), [pageBoardState]);
   const boardIsAhead = pageBoardState !== liveBoardState;
 
+  // Bug fix (piece slide jerky at its start and end on phones, smooth on cached
+  // positions and during a fast-forward run). Two parts:
+  //
+  // 1. Maia inference is held for the length of the slide (`holdMaiaDispatch`).
+  //    This is the part that fixed it on the phone: with WebGPU the inference
+  //    shares the GPU with the compositor drawing the slide. Pausing only the
+  //    three engines below, even from the urgent render, changed nothing there.
+  //    The hold sits at the shared worker's dispatch point, so it also stalls the
+  //    FlawChess search's policy calls, and it needs no render: the Maia hook
+  //    keeps its `fen`, so a cached position still shows its chart at once.
+  // 2. Stockfish, the FlawChess Engine and the grading engine stay idle until
+  //    the slide is over, through the same `fen: null` suppression as a
+  //    fast-forward run (see FAST-FORWARD SUPPRESSION below). This is NOT what
+  //    made the slide smooth; it is kept so that lines and arrows appear once
+  //    the piece has landed, not while it moves. `settledBoardPosition` follows
+  //    the LIVE board position once it has been unchanged for the length of a
+  //    slide. It is compared with the page's deferred `position`, so the urgent
+  //    render that starts the slide does no engine work (comparing with the live
+  //    position tripled the keypress-to-slide delay).
+  useMaiaQuietDuringSlide(boardPosition);
+  const settledBoardPosition = useSlideSettledValue(boardPosition, PIECE_SLIDE_QUIET_MS);
+  const pieceSliding = settledBoardPosition !== position;
+  const enginesSuppressed = fastForwardRunning || pieceSliding;
+
   // Engine hook must run unconditionally (React rules).
   // The standalone Stockfish search runs whenever its own switch (`engineEnabled`)
   // is on, independently of the FlawChess Engine: the two engines pick very
@@ -544,7 +569,7 @@ export default function Analysis() {
   // paint first, which would draw the previous position's arrows and lines on the
   // new one. So until the hook's `currentFen` matches the `fen` passed in, this
   // page reads the cleared state the hook is about to commit anyway.
-  const engineFen = engineEnabled && !fastForwardRunning ? position : null;
+  const engineFen = engineEnabled && !enginesSuppressed ? position : null;
   const liveEngine = useStockfishEngine({
     fen: engineFen,
     enabled: engineEnabled,
@@ -794,7 +819,7 @@ export default function Analysis() {
   // `useStockfishEngine` call above. `enabled` is untouched on purpose — it owns
   // the MCTS provider + worker pool lifecycle ("created once per enabled-lifetime").
   // Read through the same stale view as `engine` above (see STALE VIEW there).
-  const flawChessFen = flawChessEnabled && !fastForwardRunning ? position : null;
+  const flawChessFen = flawChessEnabled && !enginesSuppressed ? position : null;
   const liveFlawChessEngine = useFlawChessEngine({
     fen: flawChessFen,
     enabled: flawChessEnabled,
@@ -1097,7 +1122,7 @@ export default function Analysis() {
   // `gradingEnabled` alone, so the worker is never alive-but-positionless in any
   // state that outlives a run.
   const grading = useStockfishGradingEngine({
-    fen: gradingEnabled && !fastForwardRunning ? position : null,
+    fen: gradingEnabled && !enginesSuppressed ? position : null,
     candidateSans: unionSans,
     enabled: gradingEnabled,
   });
@@ -1652,7 +1677,8 @@ export default function Analysis() {
     sweepKey: gameId,
     candidates: sweepCandidates,
     pinnedEloForPly,
-    liveBusy: liveEnginesBusy || fastForwardRunning,
+    // `enginesSuppressed`, not only a run: the slide pause idles the engines too.
+    liveBusy: liveEnginesBusy || enginesSuppressed,
     userColor: sweepUserColor,
   });
 
@@ -2011,10 +2037,10 @@ export default function Analysis() {
     // double-render cannot make the hold path order-dependent.
     // As a transition: this follows every FlawChess/Maia snapshot, and at default
     // priority each write was one more blocking re-render of the whole page.
-    if (!fastForwardRunning && liveLeftWhiteFraction !== null) {
+    if (!enginesSuppressed && liveLeftWhiteFraction !== null) {
       startTransition(() => setHeldLeftWhiteFraction(liveLeftWhiteFraction));
     }
-  }, [fastForwardRunning, liveLeftWhiteFraction]);
+  }, [enginesSuppressed, liveLeftWhiteFraction]);
 
   // Precedence chain — DO NOT REORDER. `terminalWhiteFraction` must keep winning
   // over the held value so landing a run on a checkmate or draw fills the bar to
@@ -2024,7 +2050,7 @@ export default function Analysis() {
   // throughout a run even while every engine is suppressed.
   const leftEvalBarWhiteFraction =
     terminalWhiteFraction ??
-    (fastForwardRunning ? heldLeftWhiteFraction : null) ??
+    (enginesSuppressed ? heldLeftWhiteFraction : null) ??
     liveLeftWhiteFraction ??
     EVAL_BAR_NEUTRAL_FRACTION;
   const leftEvalBarAccent = flawChessEnabled ? FLAWCHESS_ENGINE_ACCENT : MAIA_ACCENT;

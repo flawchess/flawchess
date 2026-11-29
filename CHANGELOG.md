@@ -31,6 +31,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 ### Fixed
 
 - Analysis: stepping through a game while the engines are still working is smoother. The piece now starts sliding right away instead of waiting for the engine cards, the Maia chart and the move list to redraw, and a running search no longer freezes the page for a moment after a move. The arrows and the engine lines of the new position follow a moment later.
+- Analysis: pieces no longer stutter at the start and end of their slide on phones. The engines and the Maia chart now wait until the piece has landed before they start on the new position, so their lines and arrows appear right after the move instead of during it.
 - Analysis: the move quality badge in the move info strip sat a couple of pixels too low next to the move.
 - Analysis on mobile: a blunder, gem or great-move tooltip opened from the move list now closes when you scroll the move list, instead of sliding up over the chessboard.
 - Train: on some screen sizes (short landscape screens), the selected move chip on the left was cut off at its left edge.
