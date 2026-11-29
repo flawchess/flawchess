@@ -51,8 +51,8 @@ const FEATURES: {
     icon: Search,
     heading: 'Game and Tactic Analysis',
     desc: [
-        'Run Stockfish over your entire chess.com and lichess history.',
-        'Every mistake is tagged with the tactic behind it (fork, pin, skewer, and 20+ motifs), and you can filter your whole history by tactic, depth, and severity.',
+        'Run Stockfish over thousands of your chess.com and lichess games.',
+        'Every mistake is tagged with the tactic behind it (fork, pin, skewer, and 20+ motifs), and you can filter your games by tactic, depth, and severity.',
         'Spot your facepalm blunders: the ones that should have been easy to see at your level.',
         'Track your blunder rate over time, and see how often you fall for each tactic versus your opponents.',
         'Discover gem moves: the only good move in a position that most players at your rating would miss.',

@@ -20,6 +20,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 - Blunder Check: the solution's verdict now reads "Your call was right" or "Your call was wrong" with its points (or "Time ran out before your call"), instead of "Qe5 was a blunder. You missed it", since the blunder is named on the new line below.
 - Train: on the puzzle verdict, "Back in 4 days." and the other return notes moved below the divider, next to "Also fine, e.g. ...".
+- Home page: the Game and Tactic Analysis section no longer claims Stockfish runs over your entire chess.com and lichess history, since imports are capped per time control. It now says "thousands of your games".
 - Home page: Personalized Training is now the first feature shown, followed by Game and Tactic Analysis, the FlawChess Engine and the bots. The training description is shorter, and the FAQ order follows the new layout.
 - Sign In and Register: in landscape (tablets, unfolded foldables, laptops) the logo moves into its own column beside the form, so the form is no longer cut off at the bottom. In portrait the logo sits beside the FlawChess title, so the Log In button fits on small phones without scrolling.
 - Analysis: the move info strip under the move list shows a blunder's tactic instead of squeezing it in after the Facepalm score, which used to cut the tactic off. A blunder without a tactic now shows its Facepalm score, ordinary "??" blunders included, and tapping its "??" / "???" badge opens the same Facepalm explanation as in the move list.
