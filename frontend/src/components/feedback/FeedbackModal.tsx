@@ -19,9 +19,11 @@ import type { FeedbackSource } from '@/types/feedback';
 interface FeedbackModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Textarea placeholder; defaults to DEFAULT_FEEDBACK_PLACEHOLDER (the floating button's). */
+  /** Textarea placeholder; defaults to DEFAULT_FEEDBACK_PLACEHOLDER (the Feedback nav item's). */
   placeholder?: string;
-  /** Submission origin sent to the server; defaults to the floating button. */
+  /** Submission origin sent to the server. Defaults to 'floating_button', which since the Phase
+   *  267 UAT means the user-opened Feedback nav item (header or More drawer): the floating button
+   *  is gone, and renaming the value would need a migration of ck_feedback_source. */
   source?: FeedbackSource;
 }
 

@@ -1,10 +1,11 @@
+import type { ReactElement, ReactNode } from 'react';
 import { FastForward } from 'lucide-react';
 import { LeaderboardPrivacyCard } from '@/components/settings/LeaderboardPrivacyCard';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { trackEvent } from '@/lib/analytics';
+import { onOff, trackEvent, trackFeature } from '@/lib/analytics';
 import {
   ARROW_COUNT_OPTIONS,
   DEFAULT_FC_ARROWS,
@@ -13,10 +14,13 @@ import {
   LINE_COUNT_OPTIONS,
   resetAllSettings,
   setCountSetting,
+  setEngineToggle,
   setJumpOwnMovesOnly,
   useEngineDisplaySettings,
+  useEngineToggles,
   useJumpOwnMovesOnly,
   type CountSettingId,
+  type EngineToggleId,
   type SettingId,
 } from '@/lib/engineSettings';
 import { setMuted, useMuted } from '@/lib/sounds';
@@ -83,6 +87,8 @@ interface EngineSectionProps {
   lines: number;
   arrows: number;
   groupPrefix: string;
+  /** Optional first row (the engine's on/off switch). */
+  toggle?: ReactNode;
 }
 
 function EngineSection({
@@ -94,11 +100,13 @@ function EngineSection({
   lines,
   arrows,
   groupPrefix,
+  toggle,
 }: EngineSectionProps) {
   return (
     <Card as="section" data-testid={testId}>
       <CardHeader as="h2" size="compact">{title}</CardHeader>
       <CardBody className="space-y-3">
+        {toggle}
         <CountToggleGroup
           id={linesId}
           label="Lines"
@@ -117,6 +125,41 @@ function EngineSection({
         <p className="text-sm text-muted-foreground">{ZERO_ARROWS_HELPER}</p>
       </CardBody>
     </Card>
+  );
+}
+
+/** Umami `toggle` target per engine switch: the names the old card-header switches sent. */
+const ENGINE_TOGGLE_TARGETS = {
+  stockfish: 'engine-stockfish',
+  maia: 'engine-maia',
+  flawChess: 'engine-flawchess',
+} as const satisfies Record<EngineToggleId, string>;
+
+interface EngineSwitchRowProps {
+  engine: EngineToggleId;
+  testId: string;
+  ariaLabel: string;
+  description: string;
+}
+
+/**
+ * An engine on/off switch. They moved here from the analysis board's Stockfish strip header and
+ * the Maia and FlawChess card headers, which were dropped to give the tabs their height
+ * (Phase 267 UAT). Same store and the same Umami `toggle` events as the old header switches, so
+ * the history continues. Not part of Reset: the engine switches are left alone by
+ * `resetAllSettings`.
+ */
+function EngineSwitchRow({ engine, testId, ariaLabel, description }: EngineSwitchRowProps): ReactElement {
+  const checked = useEngineToggles()[engine];
+  const handleChange = (on: boolean): void => {
+    setEngineToggle(engine, on);
+    trackFeature('toggle', { target: ENGINE_TOGGLE_TARGETS[engine], value: onOff(on) });
+  };
+  return (
+    <div className="flex items-center gap-2">
+      <Switch data-testid={testId} aria-label={ariaLabel} checked={checked} onCheckedChange={handleChange} />
+      <p className="text-sm text-muted-foreground">{description}</p>
+    </div>
   );
 }
 
@@ -173,7 +216,27 @@ export function SettingsPanel() {
         lines={sfLines}
         arrows={sfArrows}
         groupPrefix="settings-sf"
+        toggle={
+          <EngineSwitchRow
+            engine="stockfish"
+            testId="settings-stockfish-switch"
+            ariaLabel="Stockfish on the analysis board"
+            description="Stockfish lines, arrows and eval bar on the analysis board."
+          />
+        }
       />
+
+      <Card as="section" data-testid="settings-section-maia">
+        <CardHeader as="h2" size="compact">Maia</CardHeader>
+        <CardBody>
+          <EngineSwitchRow
+            engine="maia"
+            testId="settings-maia-switch"
+            ariaLabel="Maia on the analysis board"
+            description="Human move predictions (the Maia chart) on the analysis board."
+          />
+        </CardBody>
+      </Card>
 
       <EngineSection
         testId="settings-section-flawchess"
@@ -184,6 +247,14 @@ export function SettingsPanel() {
         lines={fcLines}
         arrows={fcArrows}
         groupPrefix="settings-fc"
+        toggle={
+          <EngineSwitchRow
+            engine="flawChess"
+            testId="settings-flawchess-switch"
+            ariaLabel="FlawChess engine on the analysis board"
+            description="FlawChess engine lines and arrows on the analysis board."
+          />
+        }
       />
 
       <Card as="section" data-testid="settings-section-jump">

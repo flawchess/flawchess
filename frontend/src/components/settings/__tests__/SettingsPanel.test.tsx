@@ -3,15 +3,22 @@
  * SettingsPanel.test.tsx: the panel contract, including the
  * legacy persisted mute value and the Umami once-per-real-change rule.
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SettingsPanel } from '@/components/settings/SettingsPanel';
-import { JUMP_OWN_MOVES_STORAGE_KEY, SETTINGS_STORAGE_KEYS } from '@/lib/engineSettings';
+import { ENGINE_TOGGLE_STORAGE_KEYS, JUMP_OWN_MOVES_STORAGE_KEY, SETTINGS_STORAGE_KEYS } from '@/lib/engineSettings';
 import { MUTE_KEY } from '@/lib/sounds';
 
-const { trackEventMock } = vi.hoisted(() => ({ trackEventMock: vi.fn() }));
-vi.mock('@/lib/analytics', () => ({ trackEvent: trackEventMock }));
+const { trackEventMock, trackFeatureMock } = vi.hoisted(() => ({
+  trackEventMock: vi.fn(),
+  trackFeatureMock: vi.fn(),
+}));
+vi.mock('@/lib/analytics', () => ({
+  trackEvent: trackEventMock,
+  trackFeature: trackFeatureMock,
+  onOff: (on: boolean) => (on ? 'on' : 'off'),
+}));
 
 // The real card needs a QueryClientProvider; this suite renders the panel bare.
 vi.mock('@/components/settings/LeaderboardPrivacyCard', () => ({
@@ -83,6 +90,53 @@ describe('Sound switch (legacy mute key)', () => {
     fireEvent.click(sw);
     expect(localStorage.getItem(MUTE_KEY)).toBe('1');
     expect(trackEventMock).toHaveBeenLastCalledWith('settings-change', { setting: 'sound', value: 'off' });
+  });
+});
+
+describe('Stockfish switch', () => {
+  it('sits in the Stockfish section, defaults to on, and persists each toggle with the engine toggle event', () => {
+    trackFeatureMock.mockClear();
+    render(<SettingsPanel />);
+    const sw = within(screen.getByTestId('settings-section-stockfish')).getByTestId('settings-stockfish-switch');
+    expect(sw.getAttribute('aria-checked')).toBe('true');
+
+    fireEvent.click(sw);
+    expect(localStorage.getItem(ENGINE_TOGGLE_STORAGE_KEYS.stockfish)).toBe('0');
+    expect(sw.getAttribute('aria-checked')).toBe('false');
+    // Same event as the analysis strip's old header switch, so the Umami history continues.
+    expect(trackFeatureMock).toHaveBeenLastCalledWith('toggle', { target: 'engine-stockfish', value: 'off' });
+
+    fireEvent.click(sw);
+    expect(localStorage.getItem(ENGINE_TOGGLE_STORAGE_KEYS.stockfish)).toBe('1');
+    expect(trackFeatureMock).toHaveBeenCalledTimes(2);
+    expect(trackFeatureMock).toHaveBeenLastCalledWith('toggle', { target: 'engine-stockfish', value: 'on' });
+  });
+
+  it('stays out of Reset to defaults', () => {
+    localStorage.setItem(ENGINE_TOGGLE_STORAGE_KEYS.stockfish, '0');
+    render(<SettingsPanel />);
+    expect((screen.getByTestId('btn-settings-reset') as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('Maia and FlawChess switches', () => {
+  it.each([
+    ['settings-section-maia', 'settings-maia-switch', 'maia', 'engine-maia'],
+    ['settings-section-flawchess', 'settings-flawchess-switch', 'flawChess', 'engine-flawchess'],
+  ] as const)('%s holds %s, persisting each toggle with the old header event', (section, testId, key, target) => {
+    trackFeatureMock.mockClear();
+    render(<SettingsPanel />);
+    const sw = within(screen.getByTestId(section)).getByTestId(testId);
+    expect(sw.getAttribute('aria-checked')).toBe('true');
+
+    fireEvent.click(sw);
+    expect(localStorage.getItem(ENGINE_TOGGLE_STORAGE_KEYS[key])).toBe('0');
+    expect(trackFeatureMock).toHaveBeenLastCalledWith('toggle', { target, value: 'off' });
+
+    fireEvent.click(sw);
+    expect(localStorage.getItem(ENGINE_TOGGLE_STORAGE_KEYS[key])).toBe('1');
+    expect(trackFeatureMock).toHaveBeenCalledTimes(2);
+    expect(trackFeatureMock).toHaveBeenLastCalledWith('toggle', { target, value: 'on' });
   });
 });
 

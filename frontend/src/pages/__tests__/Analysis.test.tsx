@@ -26,7 +26,7 @@ import {
   STOCKFISH_SECONDARY_LINE,
 } from '@/lib/theme';
 import { stockfishSecondaryArrowColor } from '@/lib/engineArrowGrades';
-import { ENGINE_TOGGLE_STORAGE_KEYS, SETTINGS_STORAGE_KEYS } from '@/lib/engineSettings';
+import { ENGINE_TOGGLE_STORAGE_KEYS, SETTINGS_STORAGE_KEYS, setEngineToggle } from '@/lib/engineSettings';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { GameFlawCard, EvalPoint, TacticLinesResponse } from '@/types/library';
@@ -366,12 +366,14 @@ vi.mock('@/lib/sounds', () => ({
 // "Square width not found" (dist/index.esm.js:5317) on every position change.
 // This preserves the pre-existing test behaviour exactly: the old gate was
 // `!('ontouchstart' in window)`, and jsdom DOES define `ontouchstart`, so
-// animations were already off in this environment. Every other query keeps
-// `matches: false`, which is what yields the desktop layout below.
+// animations were already off in this environment. `(min-width: 1024px)` answers TRUE
+// as well, so the default render is the desktop frame's two-column layout (board controls
+// under the board, move-list header); every other query keeps `matches: false`.
+const DESKTOP_FRAME_QUERY = /min-width:\s*1024px/;
 Object.defineProperty(window, 'matchMedia', {
   writable: true,
   value: vi.fn().mockImplementation((query: string) => ({
-    matches: /pointer:\s*coarse/.test(query),
+    matches: /pointer:\s*coarse/.test(query) || DESKTOP_FRAME_QUERY.test(query),
     media: query,
     onchange: null,
     addEventListener: vi.fn(),
@@ -467,6 +469,24 @@ function renderAnalysis(initialPath = '/analysis') {
   );
 }
 
+/**
+ * Opens a tab of the analysis panel. The Maia and FlawChess cards live on their own tabs in
+ * both layouts since Phase 267, and Radix only mounts the active tab's content.
+ */
+function openAnalysisTab(tab: 'moves' | 'eval' | 'human' | 'flawchess' | 'stats'): void {
+  fireEvent.mouseDown(screen.getByTestId(`analysis-tab-${tab}`), { button: 0, ctrlKey: false });
+}
+
+/**
+ * Flips a Maia or FlawChess engine switch. The switches live in Settings since the Phase 267
+ * UAT dropped the card headers, so the tests drive the store the Settings switch writes; the
+ * page re-renders through its `useEngineToggles` subscription.
+ */
+function toggleEngine(engine: 'maia' | 'flawChess'): void {
+  const isOn = localStorage.getItem(ENGINE_TOGGLE_STORAGE_KEYS[engine]) !== '0';
+  act(() => setEngineToggle(engine, !isOn));
+}
+
 // ── Tests ──────────────────────────────────────────────────────────────────────
 
 /**
@@ -524,7 +544,8 @@ describe('Analysis page shell', () => {
     // enabled (mutual exclusion, default ON), so the Stockfish card's own
     // loading skeleton only shows once FlawChess is toggled off.
     renderAnalysis();
-    fireEvent.click(screen.getByTestId('btn-analysis-flawchess-toggle'));
+    openAnalysisTab('flawchess');
+    toggleEngine('flawChess');
 
     // The loading skeleton (a content-loading animation, not "Loading engine…" text)
     // must appear in the engine card.
@@ -579,6 +600,9 @@ describe('Analysis page: engine toggle tracking', () => {
     expect(track).not.toHaveBeenCalled();
 
     // Engines start enabled, so the first click turns the engine off.
+    openAnalysisTab('flawchess');
+    // Opening the tab is its own (tab-switch) event; this test counts the toggle events.
+    track.mockClear();
     fireEvent.click(screen.getByTestId('btn-analysis-flawchess-toggle'));
     expect(track).toHaveBeenCalledTimes(1);
     expect(track).toHaveBeenCalledWith('toggle', {
@@ -594,6 +618,16 @@ describe('Analysis page: engine toggle tracking', () => {
       target: 'engine-flawchess',
       value: 'on',
     });
+  });
+
+  it('sends nothing on render or when an engine switch changes in Settings', () => {
+    renderAnalysis();
+    expect(track).not.toHaveBeenCalled();
+    // A change made in Settings reports there (SettingsPanel.test.tsx); the page seeing the
+    // store change sends nothing more.
+    toggleEngine('flawChess');
+    toggleEngine('maia');
+    expect(track).not.toHaveBeenCalled();
   });
 });
 
@@ -614,15 +648,17 @@ describe('Analysis page: persisted engine switches', () => {
   it('restores a persisted-off FlawChess switch silently', () => {
     localStorage.setItem(ENGINE_TOGGLE_STORAGE_KEYS.flawChess, '0');
     renderAnalysis();
-    expect(screen.getByTestId('btn-analysis-flawchess-toggle').getAttribute('aria-checked')).toBe('false');
-    expect(lastFlawChessCall()?.enabled).toBe(false);
     // Hydration from storage is not a user action: no toggle event.
     expect(track).not.toHaveBeenCalled();
+    openAnalysisTab('flawchess');
+    expect(screen.getByTestId('btn-analysis-flawchess-toggle').getAttribute('aria-checked')).toBe('false');
+    expect(lastFlawChessCall()?.enabled).toBe(false);
   });
 
   it('keeps a switched-off Maia engine off after a remount', () => {
     const first = renderAnalysis();
-    fireEvent.click(screen.getByTestId('btn-analysis-maia-toggle'));
+    openAnalysisTab('human');
+    toggleEngine('maia');
     expect(localStorage.getItem(ENGINE_TOGGLE_STORAGE_KEYS.maia)).toBe('0');
     first.unmount();
     maiaCalls.length = 0;
@@ -873,7 +909,8 @@ describe('Maia eval bar perspective', () => {
     maiaState.expectedScoreAtSelectedElo = 0.8;
     // Black to move (after 1. e4).
     renderAnalysis('/analysis?line=e2e4');
-    fireEvent.click(screen.getByTestId('btn-analysis-flawchess-toggle'));
+    openAnalysisTab('flawchess');
+    toggleEngine('flawChess');
 
     expect(maiaWhiteFillPercent()).toBeCloseTo(20, 1);
   });
@@ -882,7 +919,8 @@ describe('Maia eval bar perspective', () => {
     maiaState.expectedScoreAtSelectedElo = 0.8;
     // White to move (after 1. e4 e5 2. Nf3 Nf6 — both knights out).
     renderAnalysis('/analysis?line=e2e4,e7e5,g1f3,g8f6');
-    fireEvent.click(screen.getByTestId('btn-analysis-flawchess-toggle'));
+    openAnalysisTab('flawchess');
+    toggleEngine('flawChess');
 
     expect(maiaWhiteFillPercent()).toBeCloseTo(80, 1);
   });
@@ -893,6 +931,7 @@ describe('FlawChess Engine card header node count', () => {
     flawChessState.nodesEvaluated = 137;
     renderAnalysis();
 
+    openAnalysisTab('flawchess');
     const header = screen.getByTestId('analysis-flawchess-info').textContent ?? '';
     expect(header).toMatch(/FlawChess, \d+ ELO, 137 Nodes/);
   });
@@ -901,6 +940,7 @@ describe('FlawChess Engine card header node count', () => {
     flawChessState.nodesEvaluated = 0;
     renderAnalysis();
 
+    openAnalysisTab('flawchess');
     const header = screen.getByTestId('analysis-flawchess-info').textContent ?? '';
     expect(header).toMatch(/FlawChess, \d+ ELO/);
     expect(header).not.toContain('Nodes');
@@ -909,10 +949,38 @@ describe('FlawChess Engine card header node count', () => {
   it('omits the node suffix when the engine is toggled off', () => {
     flawChessState.nodesEvaluated = 137;
     renderAnalysis();
-    fireEvent.click(screen.getByTestId('btn-analysis-flawchess-toggle'));
+    openAnalysisTab('flawchess');
+    toggleEngine('flawChess');
 
     expect(screen.getByTestId('analysis-flawchess-info').textContent).not.toContain('Nodes');
   });
+});
+
+describe('Maia and FlawChess card headers (Phase 267 UAT)', () => {
+  // A headerless trial below lg was reverted (owner): the title and info icon tell a new user
+  // what each card is. Both frames keep the header with its switch and the info icon.
+  for (const [frame, wrap] of [
+    ['desktop frame', (run: () => void) => run()],
+    ['phone frame', withMobileLayout],
+  ] as const) {
+    it(`keeps both headers with their switches and info icons on the ${frame}`, () => {
+      wrap(() => {
+        renderAnalysis();
+
+        openAnalysisTab('human');
+        const maiaHeader = screen.getByTestId('maia-human-header');
+        expect(maiaHeader.textContent).toContain('Human Move Probability');
+        expect(within(maiaHeader).getByTestId('btn-analysis-maia-toggle')).toBeTruthy();
+        expect(within(maiaHeader).getByTestId('maia-info-popover')).toBeTruthy();
+        expect(within(screen.getByTestId('maia-human-footer')).getByTestId('analysis-elo-selector')).toBeTruthy();
+
+        openAnalysisTab('flawchess');
+        const fcHeader = screen.getByTestId('analysis-flawchess-info');
+        expect(within(fcHeader).getByTestId('btn-analysis-flawchess-toggle')).toBeTruthy();
+        expect(within(fcHeader).getByTestId('flawchess-info-popover')).toBeTruthy();
+      });
+    });
+  }
 });
 
 describe('FlawChess Engine eval-bar precedence', () => {
@@ -928,22 +996,24 @@ describe('FlawChess Engine eval-bar precedence', () => {
   it('falls back to the Maia eval bar in the left slot once the FlawChess Engine is toggled off', () => {
     renderAnalysis();
 
-    fireEvent.click(screen.getByTestId('btn-analysis-flawchess-toggle'));
+    openAnalysisTab('flawchess');
+    toggleEngine('flawChess');
 
     expect(screen.getByTestId('analysis-maia-eval-bar')).toBeTruthy();
     expect(screen.queryByTestId('analysis-flawchess-eval-bar')).toBeNull();
   });
 
-  it('renders the FlawChess card above the Maia panel by default', () => {
+  it('renders the FlawChess card and the Maia panel on their own tabs (no 3-column human column)', () => {
     renderAnalysis();
+    expect(screen.queryByTestId('analysis-human-column')).toBeNull();
 
-    const flawChessCard = screen.getByTestId('analysis-flawchess-panel');
-    const maiaPanel = screen.getByTestId('maia-human-panel');
+    openAnalysisTab('flawchess');
+    expect(screen.getByTestId('analysis-flawchess-panel')).toBeTruthy();
+    expect(screen.queryByTestId('maia-human-panel')).toBeNull();
 
-    // DOCUMENT_POSITION_FOLLOWING: maiaPanel comes AFTER flawChessCard in the DOM.
-    const maiaFollowsFlawChess =
-      flawChessCard.compareDocumentPosition(maiaPanel) & Node.DOCUMENT_POSITION_FOLLOWING;
-    expect(maiaFollowsFlawChess).toBeTruthy();
+    openAnalysisTab('human');
+    expect(screen.getByTestId('maia-human-panel')).toBeTruthy();
+    expect(screen.queryByTestId('analysis-flawchess-panel')).toBeNull();
   });
 });
 
@@ -957,7 +1027,8 @@ describe('Grading run gating', () => {
     expect(lastCall?.fen).not.toBeNull();
 
     // (maiaEnabled=false, flawChessEnabled=true) — OR gating keeps it enabled.
-    fireEvent.click(screen.getByTestId('btn-analysis-maia-toggle'));
+    openAnalysisTab('human');
+    toggleEngine('maia');
     lastCall = lastPrimaryGradingCall();
     expect(lastCall?.enabled).toBe(true);
     expect(lastCall?.fen).not.toBeNull();
@@ -965,13 +1036,15 @@ describe('Grading run gating', () => {
     // (maiaEnabled=false, flawChessEnabled=false) — both off, the run is
     // disabled; fen/enabled stay paired on the SAME condition (the worker
     // must never be alive-but-positionless).
-    fireEvent.click(screen.getByTestId('btn-analysis-flawchess-toggle'));
+    openAnalysisTab('flawchess');
+    toggleEngine('flawChess');
     lastCall = lastPrimaryGradingCall();
     expect(lastCall?.enabled).toBe(false);
     expect(lastCall?.fen).toBeNull();
 
     // (maiaEnabled=true, flawChessEnabled=false) — OR gating re-enables it.
-    fireEvent.click(screen.getByTestId('btn-analysis-maia-toggle'));
+    openAnalysisTab('human');
+    toggleEngine('maia');
     lastCall = lastPrimaryGradingCall();
     expect(lastCall?.enabled).toBe(true);
     expect(lastCall?.fen).not.toBeNull();
@@ -1000,7 +1073,8 @@ describe('Grading run gating', () => {
       { moves: ['e2e4'], evalCp: 25, evalMate: null, depth: 18 },
     ];
 
-    fireEvent.click(screen.getByTestId('btn-analysis-maia-toggle'));
+    openAnalysisTab('human');
+    toggleEngine('maia');
 
     lastCall = lastPrimaryGradingCall();
     expect(lastCall?.candidateSans).toContain('Nf3');
@@ -1035,6 +1109,7 @@ describe('Reconciled eval provenance', () => {
     // The FC card's badge aria-label carries "objectively <cp>" — under
     // grading-first precedence it must read the grading run's +0.8, never
     // the free run's shallower +3.1.
+    openAnalysisTab('flawchess');
     const badge = screen.getByLabelText(/Line 1: practically/);
     expect(badge.getAttribute('aria-label')).toContain('objectively +0.8');
     expect(badge.getAttribute('aria-label')).not.toContain('objectively +3.1');
@@ -1063,6 +1138,7 @@ describe('Reconciled eval provenance', () => {
     // (Nf3, cp 300) — NOT the free-run bestSan (e4, cp 20) — so the position
     // verdict's prose names Nf3 as the accurate/best move and demotes e4 to
     // "objectively looser" (a non-best label), never the reverse.
+    openAnalysisTab('human');
     const verdictEls = screen.getAllByTestId('maia-position-verdict');
     expect(verdictEls.length).toBeGreaterThan(0);
     const text = verdictEls[0]!.textContent ?? '';
@@ -1104,6 +1180,7 @@ describe('Reconciled eval provenance', () => {
 
     renderAnalysis();
 
+    openAnalysisTab('flawchess');
     const sentence = screen.getByTestId('flawchess-verdict-sentence');
     expect(sentence.textContent).toContain('+1.3');
     expect(sentence.textContent).toContain('+0.4');
@@ -1136,6 +1213,7 @@ describe('Reconciled eval provenance', () => {
     // Aligned tier (FC and SF both play e4) — the sentence cites ONE eval for
     // the shared pick. It must be the reconciled grading value (+0.8), never
     // the stale free-run value (+2.0) a raw engine.pvLines[0] read would show.
+    openAnalysisTab('flawchess');
     const sentence = screen.getByTestId('flawchess-verdict-sentence');
     expect(sentence.textContent).toContain('+0.8');
     expect(sentence.textContent).not.toContain('+2.0');
@@ -1166,9 +1244,6 @@ describe('Reconciled eval provenance', () => {
     // The demoted free-run pick is line 2 with ITS reconciled eval.
     expect(screen.getByTestId('engine-line-1-move-0').textContent).toBe('e4');
     expect(screen.getByLabelText('Line 2: +0.2')).toBeTruthy();
-    // Headline depth describes line 1's own grade, not the free run's
-    // shallower search.
-    expect(screen.getByTestId('analysis-engine-info').textContent).toContain('Depth 22');
   });
 
   it('the sf-0 board arrow follows the reconciled-argmax square, not the free run\'s own pick, when a Maia/FC-only candidate is the global argmax', () => {
@@ -1327,20 +1402,40 @@ describe('Settings drive search breadth, grading union and arrows', () => {
     expect(sans).toEqual(expect.arrayContaining(['e4', 'd4', 'Nf3', 'c4']));
   });
 
-  it('with Maia and FlawChess off, the Stockfish card still reaches 5 rows from the free run at SF lines 5', () => {
+  it('with Maia and FlawChess off, the phone Eval tab still reaches 5 rows from the free run at SF lines 5', () => {
+    localStorage.setItem(SETTINGS_STORAGE_KEYS.sfLines, '5');
+    engineState.isReady = true;
+    engineState.isAnalyzing = false;
+    engineState.pvLines = FIVE_FREE_RUN_LINES;
+
+    withMobileLayout(() => {
+      renderAnalysis();
+      openAnalysisTab('human');
+      toggleEngine('maia');
+      openAnalysisTab('flawchess');
+      toggleEngine('flawChess');
+      openAnalysisTab('eval');
+
+      for (let line = 0; line < 5; line++) {
+        expect(screen.getByTestId(`engine-line-${line}-move-0`)).toBeTruthy();
+      }
+      expect(screen.queryByTestId('engine-line-5-move-0')).toBeNull();
+    });
+  });
+
+  // Phase 267 UAT: D-12 capped the strip at 3 from lg, so SF lines 4 and 5 showed only 3.
+  it('the pinned Stockfish strip shows every line of the SF lines setting from lg (5 of 5)', () => {
     localStorage.setItem(SETTINGS_STORAGE_KEYS.sfLines, '5');
     engineState.isReady = true;
     engineState.isAnalyzing = false;
     engineState.pvLines = FIVE_FREE_RUN_LINES;
 
     renderAnalysis();
-    fireEvent.click(screen.getByTestId('btn-analysis-maia-toggle'));
-    fireEvent.click(screen.getByTestId('btn-analysis-flawchess-toggle'));
-
+    const strip = screen.getByTestId('analysis-stockfish-strip');
     for (let line = 0; line < 5; line++) {
-      expect(screen.getByTestId(`engine-line-${line}-move-0`)).toBeTruthy();
+      expect(within(strip).getByTestId(`engine-line-${line}-move-0`)).toBeTruthy();
     }
-    expect(screen.queryByTestId('engine-line-5-move-0')).toBeNull();
+    expect(within(strip).queryByTestId('engine-line-5-move-0')).toBeNull();
   });
 
   it('SF arrows 2 with two graded candidates draw one solid and one translucent Stockfish arrow, distinct squares', () => {
@@ -1416,64 +1511,157 @@ describe('Settings drive search breadth, grading union and arrows', () => {
   });
 });
 
-describe('Analysis desktop layout', () => {
-  it('renders the MoveStats section in the right column (after the engine card) and the tags below the eval chart', () => {
-    libraryGameState.data = buildGame();
+describe('Analysis two-column layout (Phase 267)', () => {
+  const tabIds = (): string[] =>
+    screen.getAllByRole('tab').map((t) => (t.getAttribute('data-testid') ?? '').replace('analysis-tab-', ''));
 
+  it('AC-1: board column | Stockfish strip above Moves | Maia | FlawChess | Stats, no Eval tab, no 3-column tree', () => {
+    libraryGameState.data = buildGame();
     renderAnalysis('/analysis?game_id=1');
 
-    const engineCard = screen.getByTestId('analysis-engine-card');
-    // The right column shows the MoveStats (Accuracies + category table)
-    // section only; the Missed/Allowed/Context tags moved to the board column,
-    // below the eval chart (analysis-board-tags).
-    const statsSection = screen.getByTestId('analysis-move-stats-section');
+    const grid = screen.getByTestId('analysis-two-column');
+    const panel = screen.getByTestId('analysis-right-panel');
+    expect(grid.children).toHaveLength(2);
+    expect(grid.children[0]!.contains(screen.getByTestId('analysis-board'))).toBe(true);
+    expect(grid.children[1]).toBe(panel);
 
-    // DOCUMENT_POSITION_FOLLOWING: the stats section comes AFTER the engine card in
-    // the DOM — it stays in the right column, appended after boardControls().
-    const statsFollowEngineCard =
-      engineCard.compareDocumentPosition(statsSection) & Node.DOCUMENT_POSITION_FOLLOWING;
-    expect(statsFollowEngineCard).toBeTruthy();
-
-    // The tags now live in the board column below the eval chart, and BEFORE the
-    // engine card (the middle column precedes the right column in the grid).
-    const boardTags = screen.getByTestId('analysis-board-tags');
-    const tagsPrecedeEngineCard =
-      engineCard.compareDocumentPosition(boardTags) & Node.DOCUMENT_POSITION_PRECEDING;
-    expect(tagsPrecedeEngineCard).toBeTruthy();
+    const strip = within(panel).getByTestId('analysis-stockfish-strip');
+    expect(within(strip).getByTestId('analysis-engine-card')).toBeTruthy();
+    const tabList = within(panel).getByRole('tablist');
+    expect(strip.compareDocumentPosition(tabList) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(tabIds()).toEqual(['moves', 'human', 'flawchess', 'stats']);
+    expect(screen.queryByTestId('analysis-human-column')).toBeNull();
+    // Board controls at the bottom of the right panel from lg (Phase 267 UAT), after the tab
+    // list, not under the board and not in a phone footer.
+    const controls = within(panel).getByTestId('analysis-board-controls');
+    expect(within(controls).getByTestId('board-btn-forward')).toBeTruthy();
+    expect(tabList.compareDocumentPosition(controls) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(grid.children[0] as HTMLElement).queryByTestId('board-btn-forward')).toBeNull();
+    expect(screen.queryByTestId('analysis-mobile-footer')).toBeNull();
   });
 
-  it('carries the desk3col 3-column grid-cols class on the grid row', () => {
+  it('AC-1: free play has no Stats tab', () => {
     renderAnalysis();
-
-    // Traverse from a stable desktop-tree anchor up to the grid row rather than
-    // adding a new testid purely for this assertion — analysis-human-column's
-    // parent IS the grid row per the current DOM structure.
-    const humanColumn = screen.getByTestId('analysis-human-column');
-    const gridRow = humanColumn.parentElement;
-    expect(gridRow?.className).toContain('desk3col:grid-cols-[360px_1fr_360px]');
+    expect(tabIds()).toEqual(['moves', 'human', 'flawchess']);
   });
 
-  // Mutation-proof coverage: useBoardStageSize's measured
-  // board width is otherwise indistinguishable from a hardcoded 0 in every
-  // OTHER test in this file — jsdom's zero-layout clientWidth (see the
-  // structural-only comment above) makes computeBoardSize's own zero-budget guard return 0
-  // regardless of whether the real measurement code runs at all. Stub a
-  // nonzero measured width (mirrors the sf-0 arrow test's own clientWidthSpy
-  // pattern) so the board's actual pixel size proves the ResizeObserver
-  // measurement path — not a mocked/hardcoded value — drives it.
-  it('sizes the board from the measured stage width via computeBoardSize (mutation-proof: a hardcoded 0 would fail this)', () => {
-    const clientWidthSpy = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(800);
-    try {
+  it('AC-3: the strip shows on every tab and keeps its DOM node across tab switches', () => {
+    libraryGameState.data = buildGame();
+    renderAnalysis('/analysis?game_id=1');
+
+    const strip = screen.getByTestId('analysis-stockfish-strip');
+    for (const tab of ['human', 'flawchess', 'stats', 'moves'] as const) {
+      openAnalysisTab(tab);
+      expect(screen.getByTestId('analysis-stockfish-strip')).toBe(strip);
+      expect(strip.isConnected).toBe(true);
+    }
+  });
+
+  it('the board controls show on every tab and keep their DOM node across tab switches', () => {
+    libraryGameState.data = buildGame();
+    renderAnalysis('/analysis?game_id=1');
+
+    const controls = screen.getByTestId('analysis-board-controls');
+    for (const tab of ['human', 'flawchess', 'stats', 'moves'] as const) {
+      openAnalysisTab(tab);
+      expect(screen.getByTestId('analysis-board-controls')).toBe(controls);
+      expect(within(controls).getByTestId('board-btn-forward')).toBeTruthy();
+    }
+  });
+
+  it('AC-4: the Moves card holds the move list, then the eval chart, then the move-info strip', () => {
+    libraryGameState.data = buildGame();
+    renderAnalysis('/analysis?game_id=1');
+
+    const card = screen.getByTestId('analysis-movelist-card');
+    const order = Array.from(card.children).map((el) => el.getAttribute('data-testid'));
+    expect(order).toEqual([
+      'analysis-movelist-header',
+      'analysis-variation-tree',
+      'analysis-eval-chart',
+      'analysis-explain-bar',
+    ]);
+    expect(within(screen.getByTestId('analysis-eval-chart')).getByTestId('analysis-eval-chart-slider')).toBeTruthy();
+  });
+
+  it('AC-4: free play has no eval chart, the move list takes the space', () => {
+    renderAnalysis();
+    expect(screen.getByTestId('analysis-movelist-card')).toBeTruthy();
+    expect(screen.queryByTestId('analysis-eval-chart')).toBeNull();
+  });
+
+  it('AC-4: an unanalyzed game has no chart, a pending one shows the Analyzing state in its slot', () => {
+    const unanalyzed = {
+      analysis_state: 'no_engine_analysis' as const,
+      severity_counts: null,
+      chips: [],
+      eval_series: null,
+      flaw_markers: null,
+      phase_transitions: null,
+      moves: ['e4', 'e5'],
+    };
+    libraryGameState.data = buildGame({ ...unanalyzed, active_eval_status: null });
+    renderAnalysis('/analysis?game_id=1');
+    expect(screen.queryByTestId('analysis-eval-chart')).toBeNull();
+    cleanup();
+
+    libraryGameState.data = buildGame({ ...unanalyzed, active_eval_status: 'pending' });
+    renderAnalysis('/analysis?game_id=1');
+    expect(within(screen.getByTestId('analysis-eval-chart')).getByTestId('analyzing-1')).toBeTruthy();
+  });
+
+  it('D-11: the Stats tab holds the accuracy table and the Missed/Allowed/Context chips', () => {
+    libraryGameState.data = buildGame({ chips: ['lucky'] });
+    renderAnalysis('/analysis?game_id=1');
+    openAnalysisTab('stats');
+    const stats = screen.getByRole('tabpanel');
+    // section="panel": both blocks in one panel, like the Library game card.
+    const panel = within(stats).getByTestId('analysis-tags-panel');
+    expect(within(panel).getByTestId('move-stats-accuracy-white-1')).toBeTruthy();
+    expect(within(panel).getByTestId('analysis-tags-block-1')).toBeTruthy();
+    expect(within(panel).getByTestId('context-column-1')).toBeTruthy();
+  });
+
+  // Mutation-proof coverage: useBoardStageSize's measured board width is otherwise
+  // indistinguishable from a hardcoded 0 in every OTHER test in this file (jsdom has no
+  // layout). Stub the measured boxes so the board's pixel size proves the measurement path:
+  // from lg the board takes the row less the panel's 360px minimum (D-08), and the height
+  // left on screen.
+  describe('board size from the measured boxes (D-08)', () => {
+    let widthSpy: ReturnType<typeof vi.spyOn>;
+    let heightSpy: ReturnType<typeof vi.spyOn>;
+    const stubBoxes = (width: number, height: number): void => {
+      widthSpy = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(width);
+      heightSpy = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(height);
+    };
+    afterEach(() => {
+      widthSpy.mockRestore();
+      heightSpy.mockRestore();
+    });
+
+    it('width-bound: 800 - 16 gap - 360 panel minimum - 56 eval bars = 368', () => {
+      stubBoxes(800, 700);
       renderAnalysis();
       const board = screen.getByTestId('analysis-board');
-      // computeBoardSize(800 - BOARD_EVAL_BARS_ALLOWANCE_PX(56) - EVAL_SLIDER_SLACK_PX(12)*2 = 720,
-      // Infinity, BOARD_MAX_WIDTH=540) === 540 (the width-budget-vs-maxWidth clamp) — a
-      // hardcoded 0 (or any value not derived from the 800px stub) would fail here.
-      expect(board.style.width).toBe('540px');
-      expect(board.style.height).toBe('540px');
-    } finally {
-      clientWidthSpy.mockRestore();
-    }
+      expect(board.style.width).toBe('368px');
+      expect(board.style.height).toBe('368px');
+      expect(screen.getByTestId('analysis-two-column').style.gridTemplateColumns).toBe(
+        '424px minmax(360px, 560px)',
+      );
+    });
+
+    it('height-bound: the board fills the 700px left on screen, the panel fills the same height (no Feedback-button clearance since the nav item)', () => {
+      stubBoxes(2000, 700);
+      renderAnalysis();
+      expect(screen.getByTestId('analysis-board').style.width).toBe('700px');
+      expect(screen.getByTestId('analysis-right-panel').style.height).toBe('700px');
+    });
+
+    it('a very large screen stops at the 960px desktop ceiling', () => {
+      stubBoxes(3000, 1500);
+      renderAnalysis();
+      expect(screen.getByTestId('analysis-board').style.width).toBe('960px');
+    });
   });
 });
 
@@ -1597,8 +1785,10 @@ describe('Gem moves', () => {
   // toggle-forcing pattern above (mutating the mutable mock objects alone does not
   // trigger a React re-render).
   function forceRerenderAtCurrentPosition(): void {
-    fireEvent.click(screen.getByTestId('btn-analysis-maia-toggle'));
-    fireEvent.click(screen.getByTestId('btn-analysis-maia-toggle'));
+    openAnalysisTab('human');
+    toggleEngine('maia');
+    toggleEngine('maia');
+    openAnalysisTab('moves');
   }
 
   // The violet gem SquareMarker renders as a MAIA_ACCENT-filled circle inside the
@@ -1997,9 +2187,12 @@ describe('Gem moves', () => {
 
     // Move the ELO slider to the ladder max (2600) — Radix's End key clamps to it
     // (mirrors EloSelector.test.tsx's own Home-key clamp-to-min precedent).
+    openAnalysisTab('human');
     const eloThumb = within(screen.getByTestId('analysis-elo-selector')).getByRole('slider');
     eloThumb.focus();
     fireEvent.keyDown(eloThumb, { key: 'End' });
+    // The move list is on the Moves tab (Phase 267: the slider sits on the Maia tab).
+    openAnalysisTab('moves');
 
     // Both badges persist — the resolution is a one-way sticky latch; the
     // board no longer re-derives C1 live (it tracks gemByNode, not a live memo).
@@ -2019,9 +2212,12 @@ describe('Gem moves', () => {
     // Move the ELO slider to the ladder max (2600):
     // this used to re-derive the gem's rung (nearestByElo against the live
     // selectedElo); it must now do nothing to an already-resolved gem's rung.
+    openAnalysisTab('human');
     const eloThumb = within(screen.getByTestId('analysis-elo-selector')).getByRole('slider');
     eloThumb.focus();
     fireEvent.keyDown(eloThumb, { key: 'End' });
+    // The move list is on the Moves tab (Phase 267: the slider sits on the Maia tab).
+    openAnalysisTab('moves');
 
     // The badge survives the slider change (existing sticky-latch
     // guarantee)...
@@ -2166,8 +2362,10 @@ describe('Live-polling analysis board with an in-place pending pill', () => {
   // already-mutated libraryGameState.data is re-read on the next render
   // (mirrors the Gem-moves block's forceRerenderAtCurrentPosition).
   function forceRerender(): void {
-    fireEvent.click(screen.getByTestId('btn-analysis-maia-toggle'));
-    fireEvent.click(screen.getByTestId('btn-analysis-maia-toggle'));
+    openAnalysisTab('human');
+    toggleEngine('maia');
+    toggleEngine('maia');
+    openAnalysisTab('moves');
   }
 
   function playMove(from: string, to: string): void {
@@ -2654,7 +2852,8 @@ describe('Analysis-board Stockfish root injection', () => {
 
     // Force a re-render (toggling an unrelated switch) — the sentinel's
     // reference must be unchanged.
-    fireEvent.click(screen.getByTestId('btn-analysis-maia-toggle'));
+    openAnalysisTab('human');
+    toggleEngine('maia');
     const second = lastFlawChessCall()?.extraRootMoves;
     expect(second).toBe(first);
   });
@@ -2724,7 +2923,8 @@ describe('Analysis-board Stockfish root injection', () => {
       { moves: ['g1f3'], evalCp: 32, evalMate: null, depth: 19 },
       { moves: ['e2e4'], evalCp: 26, evalMate: null, depth: 19 },
     ];
-    fireEvent.click(screen.getByTestId('btn-analysis-maia-toggle'));
+    openAnalysisTab('human');
+    toggleEngine('maia');
 
     const after = lastFlawChessCall()?.extraRootMoves;
     expect(after).toBe(before);
@@ -2745,7 +2945,8 @@ describe('Analysis-board Stockfish root injection', () => {
     // The search has now incorporated both injected moves into rankedLines —
     // the latch must hold and NOT reset extraRootMoves to the sentinel.
     flawChessState.rankedLines = [fcLine('d2d4'), fcLine('e2e4'), fcLine('g1f3')];
-    fireEvent.click(screen.getByTestId('btn-analysis-maia-toggle'));
+    openAnalysisTab('human');
+    toggleEngine('maia');
 
     expect(lastFlawChessCall()?.extraRootMoves).toEqual(['e2e4', 'g1f3']);
   });
@@ -2837,7 +3038,8 @@ describe('Analysis-board Stockfish root injection', () => {
     // Latch an injection first, exactly as the earlier latch test does.
     expect(lastFlawChessCall()?.extraRootMoves).toEqual(['e2e4', 'g1f3']);
 
-    fireEvent.click(screen.getByTestId('btn-analysis-engine-toggle'));
+    // The Stockfish switch lives in Settings (Phase 267 UAT): flip the store it writes.
+    act(() => setEngineToggle('stockfish', false));
     expect(lastFlawChessCall()?.extraRootMoves).toEqual([]);
 
     // Navigate to a new position while the switch stays off — must stay at
@@ -2863,7 +3065,8 @@ describe('Analysis-board Stockfish root injection', () => {
     renderAnalysis();
     expect(lastFlawChessCall()?.extraRootMoves).toEqual(['e2e4', 'g1f3']);
 
-    fireEvent.click(screen.getByTestId('btn-analysis-flawchess-toggle'));
+    openAnalysisTab('flawchess');
+    toggleEngine('flawChess');
     expect(lastFlawChessCall()?.extraRootMoves).toEqual([]);
 
     fireEvent.click(screen.getByTestId('square-e2'));
@@ -2883,11 +3086,13 @@ describe('Analysis-board Stockfish root injection', () => {
     flawChessState.rankedLines = [fcLine('d2d4')];
 
     renderAnalysis();
-    fireEvent.click(screen.getByTestId('btn-analysis-engine-toggle'));
+    // The Stockfish switch lives in Settings (Phase 267 UAT): flip the store it writes.
+    act(() => setEngineToggle('stockfish', false));
     const first = lastFlawChessCall()?.extraRootMoves;
     expect(first).toEqual([]);
 
-    fireEvent.click(screen.getByTestId('btn-analysis-maia-toggle'));
+    openAnalysisTab('human');
+    toggleEngine('maia');
     const second = lastFlawChessCall()?.extraRootMoves;
     expect(second).toBe(first);
   });
@@ -2975,7 +3180,8 @@ describe('Analysis-board Stockfish root injection', () => {
     // which is exactly "the hook has caught up to the current position".
     engineState.currentFen = null;
     flawChessState.currentFen = null;
-    fireEvent.click(screen.getByTestId('btn-analysis-maia-toggle'));
+    openAnalysisTab('human');
+    toggleEngine('maia');
 
     // With the fix: no spurious latch ever committed for the post-1.d4
     // d5 position, so once genuinely-fresh (non-disagreeing) data lands, the
@@ -3010,6 +3216,7 @@ describe('Analysis-board Stockfish root injection', () => {
 
     renderAnalysis();
 
+    openAnalysisTab('flawchess');
     fireEvent.focus(screen.getByTestId('flawchess-verdict-move-Nf3'));
     const tooltip = screen.getByTestId('flawchess-verdict-tooltip-Nf3').textContent ?? '';
     expect(tooltip).toMatch(/FlawChess \(practical\)/);
@@ -3453,52 +3660,81 @@ describe('Explain bar placement', () => {
     );
   }
 
-  it('mobile (360px): one bar directly above the footer, Best flips it to got-it', () => {
+  /** The strip is the Moves tab's card footer, and only the Moves tab has it (Phase 267 D-04). */
+  function expectStripIsMovesCardFooter(): HTMLElement {
+    const bars = screen.getAllByTestId('analysis-explain-bar');
+    expect(bars).toHaveLength(1);
+    const bar = bars[0]!;
+    const card = screen.getByTestId('analysis-movelist-card');
+    expect(bar.parentElement).toBe(card);
+    expect(card.lastElementChild).toBe(bar);
+    return bar;
+  }
+
+  function expectNoStripOnOtherTabs(tabs: readonly ('human' | 'flawchess' | 'stats' | 'eval')[]): void {
+    for (const tab of tabs) {
+      openAnalysisTab(tab);
+      expect(screen.queryByTestId('analysis-explain-bar')).toBeNull();
+    }
+    openAnalysisTab('moves');
+    expect(screen.getByTestId('analysis-explain-bar')).toBeTruthy();
+  }
+
+  it('mobile (360px): the strip is the Moves card footer, not a row above the phone footer; Best flips it to got-it', () => {
     stubMatchMedia((q) => /max-width/.test(q));
     clientWidthSpy = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(360);
     seedOwnerBlunderLines();
     renderAnalysis('/analysis?game_id=1&ply=2');
 
-    const bars = screen.getAllByTestId('analysis-explain-bar');
-    expect(bars).toHaveLength(1);
-    const bar = bars[0]!;
-    expect(bar.getAttribute('data-placement')).toBe('mobile');
-    expect(screen.getByTestId('analysis-mobile-footer').previousElementSibling).toBe(bar);
+    const bar = expectStripIsMovesCardFooter();
+    expect(screen.getByTestId('analysis-mobile-footer').previousElementSibling).not.toBe(bar);
 
     fireEvent.click(within(bar).getByTestId('btn-analysis-explain-best'));
     expect(bar.getAttribute('data-state')).toBe('got-it');
   });
 
-  it('move info: mid describes a move without lines, mobile keeps the flaw-only bar', () => {
-    // ply=1 (1. e4) has no flaw, so there is no Best / Punish offer.
-    stubMatchMedia((q) => /max-width:\s*1199px/.test(q));
-    seedOwnerBlunderLines();
-    renderAnalysis('/analysis?game_id=1&ply=1');
-    const midBar = screen.getByTestId('analysis-explain-bar');
-    expect(midBar.getAttribute('data-placement')).toBe('mid');
-    expect(midBar.getAttribute('data-state')).toBe('info');
-    expect(within(midBar).getByTestId('analysis-move-info-headline')).toBeTruthy();
-    cleanup();
-
+  it('mobile (360px): the strip shows on the Moves tab only', () => {
     stubMatchMedia((q) => /max-width/.test(q));
     clientWidthSpy = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(360);
     seedOwnerBlunderLines();
-    renderAnalysis('/analysis?game_id=1&ply=1');
-    expect(screen.queryByTestId('analysis-explain-bar')).toBeNull();
-  });
-
-  it('mid (768-1199px): one bar, placed under the board controls, no MovesCard', () => {
-    stubMatchMedia((q) => /max-width:\s*1199px/.test(q));
-    seedOwnerBlunderLines();
     renderAnalysis('/analysis?game_id=1&ply=2');
 
-    const bars = screen.getAllByTestId('analysis-explain-bar');
-    expect(bars).toHaveLength(1);
-    expect(bars[0]!.getAttribute('data-placement')).toBe('mid');
-    expect(screen.queryByTestId('analysis-movelist-card')).toBeNull();
+    expectStripIsMovesCardFooter();
+    expectNoStripOnOtherTabs(['eval', 'human', 'flawchess', 'stats']);
   });
 
-  it('mid below lg (768-1023px, unfolded foldables): the phone footer replaces the in-column controls', () => {
+  it('move info: every layout describes a move without lines, phones included (D-16)', () => {
+    // ply=1 (1. e4) has no flaw, so there is no Best / Punish offer.
+    const layouts: ((q: string) => boolean)[] = [
+      (q) => /max-width/.test(q), // phone takeover
+      () => false, // two-column, phone frame (768-1023px)
+      (q) => DESKTOP_FRAME_QUERY.test(q), // two-column, desktop frame
+    ];
+    for (const matches of layouts) {
+      stubMatchMedia(matches);
+      seedOwnerBlunderLines();
+      renderAnalysis('/analysis?game_id=1&ply=1');
+      const bar = expectStripIsMovesCardFooter();
+      expect(bar.getAttribute('data-state')).toBe('info');
+      expect(within(bar).getByTestId('analysis-move-info-headline')).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it('two-column (768px and up): one strip, the Moves card footer, on the Moves tab only', () => {
+    for (const matches of [() => false, (q: string) => DESKTOP_FRAME_QUERY.test(q)]) {
+      stubMatchMedia(matches);
+      seedOwnerBlunderLines();
+      renderAnalysis('/analysis?game_id=1&ply=2');
+
+      expectStripIsMovesCardFooter();
+      expect(screen.queryByTestId('analysis-tab-eval')).toBeNull();
+      expectNoStripOnOtherTabs(['human', 'flawchess', 'stats']);
+      cleanup();
+    }
+  });
+
+  it('two-column below lg (768-1023px, unfolded foldables): the phone footer replaces the in-column controls', () => {
     stubMatchMedia((q) => /max-width:\s*1199px/.test(q));
     seedOwnerBlunderLines();
     renderAnalysis('/analysis?game_id=1&ply=2');
@@ -3511,7 +3747,7 @@ describe('Explain bar placement', () => {
     expect(screen.queryByTestId('analysis-btn-paste')).toBeNull();
   });
 
-  it('mid below lg: the footer is pinned, except on a phone held sideways (816x528 is a zoomed foldable)', () => {
+  it('two-column below lg: the footer is pinned, except on a phone held sideways (816x528 is a zoomed foldable)', () => {
     /** `max-height` queries match as in a viewport this tall. */
     const renderAtHeight = (height: number): HTMLElement => {
       stubMatchMedia((q) => {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * ExplainBar component coverage: states, static copy, the Best / Punish buttons, the
- * line stepper, the three placements and the absence of in-component analytics (tracking
+ * line stepper, the move list card footer row and the absence of in-component analytics (tracking
  * lives in useExplainBar).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -59,7 +59,6 @@ type Handlers = {
 
 function renderBar(
   state: ExplainBarState,
-  placement: 'desktop' | 'mid' | 'mobile' = 'desktop',
   stepper: ExplainLineStepper = makeStepper(),
 ): Handlers {
   const onOpenLine = vi.fn();
@@ -70,7 +69,6 @@ function renderBar(
       onOpenLine={onOpenLine}
       onGotIt={onGotIt}
       stepper={stepper}
-      placement={placement}
     />,
   );
   return { onOpenLine, onGotIt, stepper };
@@ -283,7 +281,7 @@ describe('ExplainBar got-it state', () => {
 
   it('stepper buttons call their handlers and follow canBack/canForward', () => {
     const stepper = makeStepper({ canBack: false });
-    renderBar(GOT_IT_MISSED, 'desktop', stepper);
+    renderBar(GOT_IT_MISSED, stepper);
     const back = screen.getByTestId('btn-analysis-explain-line-back') as HTMLButtonElement;
     const forward = screen.getByTestId('btn-analysis-explain-line-forward') as HTMLButtonElement;
     expect(back.disabled).toBe(true);
@@ -301,28 +299,13 @@ describe('ExplainBar got-it state', () => {
 
 });
 
-describe('ExplainBar placements', () => {
-  it('desktop: a plain footer row (border-t), not a Card', () => {
-    renderBar(EXPLAIN_BLUNDER, 'desktop');
+describe('ExplainBar footer row', () => {
+  it('is a plain border-t row (the move list card footer in every layout, Phase 267 D-04)', () => {
+    renderBar(EXPLAIN_BLUNDER);
     const bar = screen.getByTestId('analysis-explain-bar');
-    expect(bar.getAttribute('data-placement')).toBe('desktop');
     expect(bar.className).toContain('border-t');
     expect(bar.className).not.toContain('charcoal-texture');
-  });
-
-  it('mid: the root is a charcoal Card', () => {
-    renderBar(EXPLAIN_BLUNDER, 'mid');
-    const bar = screen.getByTestId('analysis-explain-bar');
-    expect(bar.getAttribute('data-placement')).toBe('mid');
-    expect(bar.className).toContain('charcoal-texture');
-  });
-
-  it('mobile: a bg-background row mirroring the mobile footer', () => {
-    renderBar(EXPLAIN_BLUNDER, 'mobile');
-    const bar = screen.getByTestId('analysis-explain-bar');
-    expect(bar.getAttribute('data-placement')).toBe('mobile');
-    expect(bar.className).toContain('bg-background');
-    expect(bar.className).not.toContain('charcoal-texture');
+    expect(bar.hasAttribute('data-placement')).toBe(false);
   });
 });
 
@@ -334,7 +317,6 @@ describe('ExplainBar move info (no Best / Punish lines)', () => {
         onOpenLine={vi.fn()}
         onGotIt={vi.fn()}
         stepper={makeStepper()}
-        placement="mid"
         moveInfo={moveInfo}
       />,
     );
@@ -360,6 +342,14 @@ describe('ExplainBar move info (no Best / Punish lines)', () => {
     expect(screen.queryByTestId('analysis-move-info-gem-popover')).toBeNull();
   });
 
+  it('labels the root in a button-less info row, so ply 0 keeps the strip height', () => {
+    renderInfo({ kind: 'start' });
+    const bar = screen.getByTestId('analysis-explain-bar');
+    expect(bar.dataset.state).toBe('info');
+    expect(within(bar).getByTestId('analysis-move-info-start').textContent).toBe('Starting position');
+    expect(within(bar).queryByTestId('btn-analysis-explain-best')).toBeNull();
+  });
+
   it('renders nothing when hidden and no move info is passed', () => {
     render(
       <ExplainBar
@@ -367,7 +357,6 @@ describe('ExplainBar move info (no Best / Punish lines)', () => {
         onOpenLine={vi.fn()}
         onGotIt={vi.fn()}
         stepper={makeStepper()}
-        placement="mid"
         moveInfo={null}
       />,
     );
@@ -381,7 +370,6 @@ describe('ExplainBar move info (no Best / Punish lines)', () => {
         onOpenLine={vi.fn()}
         onGotIt={vi.fn()}
         stepper={makeStepper()}
-        placement="mid"
         moveInfo={{ kind: 'quality', san: 'Nf3', quality: 'best', facepalm: false }}
       />,
     );
@@ -402,7 +390,6 @@ describe('ExplainBar move info (no Best / Punish lines)', () => {
         onOpenLine={vi.fn()}
         onGotIt={vi.fn()}
         stepper={makeStepper()}
-        placement="desktop"
         moveInfo={{
           kind: 'flaw',
           headline: { san: 'Qh5', severity: 'blunder', tactics: [{ orientation: 'allowed', text: 'allowed fork' }] },
@@ -421,7 +408,6 @@ describe('ExplainBar move info (no Best / Punish lines)', () => {
         onOpenLine={vi.fn()}
         onGotIt={vi.fn()}
         stepper={makeStepper()}
-        placement="mid"
         moveInfo={{ kind: 'quality', san: 'Nf3', quality: 'best', facepalm: false }}
       />,
     );

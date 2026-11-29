@@ -14,6 +14,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { useState } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
+import { TabsContent } from '@/components/ui/tabs';
 import { AnalysisTabs, MoveListHeaderContent } from '../AnalysisTabs';
 import { EloSelector } from '../EloSelector';
 import { TemperatureSelector, TEMPERATURE_DEFAULT, sliderPositionToTemperature } from '../TemperatureSelector';
@@ -123,6 +124,53 @@ describe('AnalysisTabs tab-switch tracking', () => {
     fireEvent.mouseDown(screen.getByTestId(`analysis-tab-${tab}`), { button: 0, ctrlKey: false });
     expect(track).toHaveBeenCalledTimes(1);
     expect(track).toHaveBeenCalledWith('tab-switch', { page: 'analysis', target: tab });
+  });
+});
+
+// Phase 267: the two-column layout drops the Eval tab and pins the Stockfish strip above the
+// tab bar. Its tabs keep their targets (AC-12), and the strip never fires a tab-switch.
+function renderTwoColumnTabs() {
+  return render(
+    <AnalysisTabs
+      evalChartReady
+      evalPending={false}
+      pinnedStrip={<div data-testid="strip-content" />}
+      movesTab={<TabsContent value="moves" data-testid="moves-content" />}
+      evalTab={null}
+      humanTab={<TabsContent value="human" data-testid="human-content" />}
+      flawChessTab={<TabsContent value="flawchess" data-testid="flawchess-content" />}
+      statsTab={<TabsContent value="stats" data-testid="stats-content" />}
+    />,
+  );
+}
+
+describe('AnalysisTabs two-column tab set (Phase 267)', () => {
+  it('has no Eval tab and keeps the strip above the tab bar', () => {
+    renderTwoColumnTabs();
+    expect(screen.queryByTestId('analysis-tab-eval')).toBeNull();
+    const strip = screen.getByTestId('analysis-stockfish-strip');
+    expect(strip.compareDocumentPosition(screen.getByRole('tablist')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it.each(['human', 'flawchess', 'stats', 'moves'] as const)('sends one tab-switch for the %s tab', (tab) => {
+    renderTwoColumnTabs();
+    // Moves is the default tab, so open another one first.
+    if (tab === 'moves') {
+      fireEvent.mouseDown(screen.getByTestId('analysis-tab-human'), { button: 0, ctrlKey: false });
+      track.mockClear();
+    }
+    fireEvent.mouseDown(screen.getByTestId(`analysis-tab-${tab}`), { button: 0, ctrlKey: false });
+    expect(track).toHaveBeenCalledTimes(1);
+    expect(track).toHaveBeenCalledWith('tab-switch', { page: 'analysis', target: tab });
+  });
+
+  it('keeps the same strip node across tab switches (no remount)', () => {
+    renderTwoColumnTabs();
+    const strip = screen.getByTestId('strip-content');
+    for (const tab of ['human', 'flawchess', 'stats', 'moves'] as const) {
+      fireEvent.mouseDown(screen.getByTestId(`analysis-tab-${tab}`), { button: 0, ctrlKey: false });
+      expect(screen.getByTestId('strip-content')).toBe(strip);
+    }
   });
 });
 

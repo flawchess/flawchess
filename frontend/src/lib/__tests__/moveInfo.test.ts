@@ -22,7 +22,6 @@ function marker(overrides: Partial<FlawMarker>): FlawMarker {
 function inputs(overrides: Partial<MoveInfoInputs> = {}): MoveInfoInputs {
   return {
     isGameMode: true,
-    fastForwardRunning: false,
     san: 'Nf3',
     landingPly: 10,
     flawMarkers: [],
@@ -32,10 +31,13 @@ function inputs(overrides: Partial<MoveInfoInputs> = {}): MoveInfoInputs {
 }
 
 describe('resolveMoveInfo', () => {
-  it('is null outside game mode, during a Jump run and at the root', () => {
+  it('is null outside game mode', () => {
     expect(resolveMoveInfo(inputs({ isGameMode: false }))).toBeNull();
-    expect(resolveMoveInfo(inputs({ fastForwardRunning: true }))).toBeNull();
-    expect(resolveMoveInfo(inputs({ san: null }))).toBeNull();
+    expect(resolveMoveInfo(inputs({ isGameMode: false, san: null }))).toBeNull();
+  });
+
+  it('labels the root, so the strip keeps its height from ply 0 to ply 1', () => {
+    expect(resolveMoveInfo(inputs({ san: null, landingPly: 0 }))).toEqual({ kind: 'start' });
   });
 
   it('names the board badge on the move target square', () => {

@@ -1,102 +1,73 @@
 /**
- * useBoardStageSize — the desktop/mid board-stage sizing cluster of
- * `Analysis()` (see `useAnalysisBoardArrows.ts` and `useAnalysisGemMarkers.ts`
- * for the sibling hooks).
+ * useBoardStageSize — the board-stage sizing cluster of `Analysis()` for the two-column
+ * layout (768px and up; see `useAnalysisBoardArrows.ts` and `useAnalysisGemMarkers.ts` for
+ * the sibling hooks).
  *
- * Owns `boardStageRef`, `boardWidth`, `boardStageHeight` and the
- * `ResizeObserver`-driven measurement effect that fits the board into the
- * locked desktop/mid layout's available width/height budget (including the
- * 20px desktop reduction and the mid-layout tab-panel height match). Neither
- * `useFitBoardToViewport.ts` nor `useMiniBoardSize.ts` does this job:
- * `useFitBoardToViewport` fits a board COLUMN into a short viewport via a
- * completely different budget (column chrome vs. viewport height, no
- * width/height "locked" band concept), and `useMiniBoardSize` only resolves a
- * fixed desktop size vs. a flat 50%-viewport mobile fraction. Neither measures
- * a stage element via `ResizeObserver` against `computeBoardSize`'s
- * width/height dual-constraint solver the way this cluster does.
+ * Owns `boardStageRef`, `boardWidth`, `boardStageHeight`, `fillHeight` and the
+ * `ResizeObserver`-driven measurement effect. Phase 267 made the two-column layout the
+ * desktop layout too (the 3-column grid with its 1200px lock is gone), so one rule sizes the
+ * board everywhere from 768px: it fits the height left on screen below the stage (less
+ * `<main>`'s bottom padding) and the board column's share of the width. The one exception is a
+ * phone held sideways below lg, whose footer stays in flow: the page scrolls there and the
+ * board is width-driven.
  *
- * `BOARD_WIDTH_LOCK_MIN_PX`/`BOARD_HEIGHT_LOCK_MIN_PX` below are owned here
- * (this hook is their only reader); `Analysis.tsx`'s `DESK3COL_BREAKPOINT_PX`
- * shares the 1200 literal for a different concern (which layout tree renders).
- * `BOARD_EVAL_BARS_ALLOWANCE_PX`, `EVAL_SLIDER_SLACK_PX` and
- * `DESKTOP_BOARD_SIZE_REDUCTION_PX` are shared: `Analysis.tsx`'s
- * `DESKTOP_GRID_MAX_WIDTH_PX` calc and the desktop board-group JSX also read
- * them, and they are not independent knobs — this hook subtracts the allowance
- * from the stage width to compute `boardWidth`, while `AnalysisBoardStage.tsx`
- * adds it back to that same `boardWidth` for the board group's `maxWidth`.
- * A page-level module can't be the shared home (hooks must not depend on
- * page-level modules), so all three live in `boardSize.ts` (already imported
- * here for `BOARD_MAX_WIDTH`/`BOARD_MIN_WIDTH`/`computeBoardSize`) and every
- * reader imports from there.
+ * Neither `useFitBoardToViewport.ts` nor `useMiniBoardSize.ts` does this job: they size a
+ * board column from its own chrome, not a two-column grid whose board column is only as wide
+ * as the board.
  *
- * `AnalysisLayoutMode` below is a private duplicate of `Analysis.tsx`'s
- * page-local type of the same name — this hook only ever compares/re-runs on
- * it (never branches on a specific value), so the duplicate is a type-safety
- * convenience, not new logic.
+ * `BOARD_EVAL_BARS_ALLOWANCE_PX` is shared with `Analysis.tsx` and `AnalysisBoardStage.tsx`:
+ * this hook subtracts it from the width budget to compute `boardWidth`, and they add it back
+ * for the board column's width, so it lives in `boardSize.ts`.
  */
 
 import { useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
-import {
-  BOARD_MAX_WIDTH,
-  BOARD_MIN_WIDTH,
-  BOARD_EVAL_BARS_ALLOWANCE_PX,
-  EVAL_SLIDER_SLACK_PX,
-  DESKTOP_BOARD_SIZE_REDUCTION_PX,
-  computeBoardSize,
-} from '@/components/board/boardSize';
+import { BOARD_MAX_WIDTH, BOARD_EVAL_BARS_ALLOWANCE_PX } from '@/components/board/boardSize';
 import type { GameFlawCard } from '@/types/library';
 
-/** Private duplicate of `Analysis.tsx`'s `AnalysisLayoutMode` — see this file's header. */
-type AnalysisLayoutMode = 'mobile' | 'mid' | 'desktop';
+/** Private duplicate of `Analysis.tsx`'s `AnalysisLayoutMode`: only an effect-rerun trigger. */
+type AnalysisLayoutMode = 'mobile' | 'twoColumn';
 
-/** The board's height budget only binds in the locked desktop layout, i.e. at/above the
- *  desk3col width breakpoint AND at/above the `deskshort` height-unlock threshold. Both mirror
- *  the CSS tokens in index.css (`--breakpoint-desk3col: 1200px`, `deskshort` = max-height
- *  879.98px at min-width 1200px). Outside that band the page scrolls, so the board is width-driven. */
-const BOARD_WIDTH_LOCK_MIN_PX = 1200;
-const BOARD_HEIGHT_LOCK_MIN_PX = 880;
+/** The board's floor under height pressure; under it the page scrolls. Below BOARD_MIN_WIDTH
+ *  on purpose: an unfolded foldable has about 617px of height once the OS bars are gone, and a
+ *  short desktop window is better served by a smaller board than by a scrolling page. */
+const HEIGHT_FIT_BOARD_MIN_PX = 280;
 
-/** The mid layout's floor under height pressure when the phone footer is pinned; under it the
- *  page scrolls. Below BOARD_MIN_WIDTH on purpose: an unfolded foldable has about 617px of
- *  height once the OS status bar and taskbar are gone. */
-const PINNED_FOOTER_BOARD_MIN_PX = 280;
+/** The board ceiling from lg, where the board is limited by the height (D-08). Well above
+ *  BOARD_MAX_WIDTH: a 1080p screen leaves about 750px for the board. */
+export const DESKTOP_BOARD_MAX_PX = 960;
 
-/** The board column's largest share of the row in the mid layout below lg, and the gap between
- *  the columns (Analysis.tsx's `gap-4`). The column itself is only as wide as the board, so the
- *  tabs take the rest; a share of the page, not of the column, keeps that from feeding back. */
-const MID_BOARD_COLUMN_MAX_SHARE = 0.6;
-const MID_COLUMN_GAP_PX = 16;
+/** Gap between the two columns (Analysis.tsx's `gap-4`). */
+const TWO_COLUMN_GAP_PX = 16;
+/** The right panel's width range from lg (D-08). Below lg the panel takes what the board leaves. */
+export const PANEL_MIN_WIDTH_PX = 360;
+export const PANEL_MAX_WIDTH_PX = 560;
 
-/** Width the board column may take in the mid layout below lg. */
-function maxMidBoardColumnWidth(main: HTMLElement): number {
+/** The board column's largest share of the row below lg. A share of the page, not of the
+ *  column, since the column itself is only as wide as the board (no feedback loop). */
+const PHONE_FRAME_BOARD_COLUMN_MAX_SHARE = 0.6;
+
+/** `<main>`'s content width (its padding removed) less the gap between the columns. */
+function rowWidth(main: HTMLElement): number {
   const { paddingLeft, paddingRight } = window.getComputedStyle(main);
   const padding = (parseFloat(paddingLeft) || 0) + (parseFloat(paddingRight) || 0);
-  return (main.clientWidth - padding - MID_COLUMN_GAP_PX) * MID_BOARD_COLUMN_MAX_SHARE;
+  return main.clientWidth - padding - TWO_COLUMN_GAP_PX;
 }
 
-/**
- * The mid layout's board size when the phone footer is pinned (below lg): the screen height
- * left between the stage's top and the footer, less the rows around the board. `<main>`'s
- * bottom padding is the footer's height plus a gap (and the safe area), see Analysis.tsx.
- *
- * Bug fix (Galaxy Z Fold8 landscape, 933x617 inside the OS bars): the board was sized by width
- * alone, so the Explain bar under it was cut off by the footer. DevTools presets hid this,
- * because they give the page the full 933x704 screen.
- */
-function pinnedFooterBoardSize(
-  stage: HTMLElement,
-  main: HTMLElement | null,
-  widthBudget: number,
-  chrome: number,
-): number {
-  const clearance = main ? parseFloat(window.getComputedStyle(main).paddingBottom) || 0 : 0;
+/** Width the board itself may take: from lg the row less the panel's minimum (D-08), below lg
+ *  the column's share of the row. Either way less the eval bars beside the board. */
+function boardWidthBudget(main: HTMLElement, isDesktopFrame: boolean): number {
+  const row = rowWidth(main);
+  const column = isDesktopFrame ? row - PANEL_MIN_WIDTH_PX : row * PHONE_FRAME_BOARD_COLUMN_MAX_SHARE;
+  return column - BOARD_EVAL_BARS_ALLOWANCE_PX;
+}
+
+/** Screen height from the stage's top down to `<main>`'s bottom padding (the pinned footer's
+ *  clearance below lg, the page's bottom padding from lg). */
+function heightBelowStage(stage: HTMLElement, main: HTMLElement): number {
+  const clearance = parseFloat(window.getComputedStyle(main).paddingBottom) || 0;
   const stageTop = stage.getBoundingClientRect().top + window.scrollY;
-  const heightBudget = document.documentElement.clientHeight - stageTop - chrome - clearance;
-  return Math.max(
-    0,
-    Math.floor(Math.min(widthBudget, BOARD_MAX_WIDTH, Math.max(PINNED_FOOTER_BOARD_MIN_PX, heightBudget))),
-  );
+  return Math.max(0, document.documentElement.clientHeight - stageTop - clearance);
 }
 
 export interface UseBoardStageSizeOptions {
@@ -105,125 +76,74 @@ export interface UseBoardStageSizeOptions {
    *  chrome-free board box height the effect subtracts to derive non-board "chrome". */
   containerRef: RefObject<HTMLDivElement | null>;
   isGameMode: boolean;
-  /** The mid layout below lg, whose board column is only as wide as the board: the width budget
-   *  comes from `<main>` there, since one read from the column would shrink the board a bit more
-   *  on every measurement. */
-  isColumnBoardWide: boolean;
-  /** The mid layout below lg, whose board-controls footer is pinned to the viewport. False on
-   *  a phone held sideways: the footer is in flow there and the page scrolls, so the board is
-   *  width-driven. */
-  hasPinnedFooter: boolean;
+  /** lg and up: the D-08 width rule and the larger board ceiling. */
+  isDesktopFrame: boolean;
+  /** Fit the board to the screen height. False on a phone held sideways below lg, whose
+   *  footer stays in flow: the page scrolls there, so the board is width-driven. */
+  fitsHeight: boolean;
   /** Whole game object, read only as an effect-rerun trigger (see the effect's own
    *  comment) — the board-group chrome mounts asynchronously once the game loads, so a
-   *  transition needs a re-measure even though the ResizeObserver watches the fixed-size
-   *  stage box and never fires on that inner growth alone. */
+   *  transition needs a re-measure even though the ResizeObserver watches the stage box. */
   gameData: GameFlawCard | undefined;
 }
 
 export interface UseBoardStageSizeResult {
   boardStageRef: RefObject<HTMLDivElement | null>;
   boardWidth: number;
-  /** Full rendered height of the board group (caps + board + player rows + controls, plus
-   *  the eval chart on desktop) — only consumed by the mid layout's tab-panel height match. */
+  /** Full rendered height of the board group (caps + board + player rows + controls). */
   boardStageHeight: number;
+  /** Screen height from the stage's top to `<main>`'s bottom padding: the right panel fills it. */
+  fillHeight: number;
 }
 
-/**
- * Fits the board into the locked desktop/mid layout's available width/height
- * budget. See the file header for scope and why this is genuinely new.
- */
+/** Fits the board into the two-column layout. See the file header. */
 export function useBoardStageSize(options: UseBoardStageSizeOptions): UseBoardStageSizeResult {
-  const { layoutMode, containerRef, isGameMode, isColumnBoardWide, hasPinnedFooter, gameData } = options;
+  const { layoutMode, containerRef, isGameMode, isDesktopFrame, fitsHeight, gameData } = options;
 
-  // Desktop board sizing: the stage box is a fixed-size, locked
-  // band that never resizes with the board — inside it, the board fits to whichever of
-  // width or height binds first via computeBoardSize, the same helper ChessBoard uses.
-  // The height budget only binds inside the locked band; outside it the page scrolls and
-  // the board is width-driven.
   const boardStageRef = useRef<HTMLDivElement>(null);
   const [boardWidth, setBoardWidth] = useState(0);
-  // Full rendered height of the board group (caps + board + player rows + controls,
-  // plus the eval chart on desktop). Only consumed by the mid layout, where the left
-  // column IS this group, so the right-column tab panel can be sized to match it exactly
-  // (taller than the bare board — otherwise the tabs stop at the board's bottom edge and
-  // the Maia chart / verdict get clipped short of the controls).
   const [boardStageHeight, setBoardStageHeight] = useState(0);
+  const [fillHeight, setFillHeight] = useState(0);
   useEffect(() => {
     const stage = boardStageRef.current;
-    if (!stage) return; // mobile tree: the desktop stage is not mounted; boardWidth is unused there.
+    if (!stage) return; // phone tree: the stage is not mounted; boardWidth is unused there.
+    const main = stage.closest('main');
+    if (!main) return;
     const measure = (): void => {
       const el = boardStageRef.current;
       if (!el) return;
-      // Desktop layout = the ≥1200px band (the desk3col 3-column grid). The height
-      // budget only additionally binds once tall enough (`locked`).
-      const isDesktopWidth = window.matchMedia(`(min-width:${BOARD_WIDTH_LOCK_MIN_PX}px)`).matches;
-      const locked =
-        isDesktopWidth && window.matchMedia(`(min-height:${BOARD_HEIGHT_LOCK_MIN_PX}px)`).matches;
-      // Non-board "chrome" (source caps + player rows + eval chart + gaps) shares the board's
-      // vertical budget, so subtract it. Derived from the DOM as (group height − board box
-      // height) rather than the boardWidth STATE, so it carries no stale closure and settles
-      // in one pass: group height = chrome + board box height, so the difference is exactly
-      // the chrome regardless of the current board size.
+      // Non-board "chrome" (source caps + player rows + controls + gaps) shares the board's
+      // vertical budget. Derived from the DOM as (group height − board box height) rather than
+      // the boardWidth STATE, so it carries no stale closure and settles in one pass.
       const group = el.firstElementChild;
       const boardBoxHeight = containerRef.current?.clientHeight ?? 0;
       const chrome = group ? Math.max(0, group.clientHeight - boardBoxHeight) : 0;
-      // Full group height (board + caps + player rows + controls) — the mid layout sizes
-      // its right-column tab panel to this so the tabs run the full height of the board
-      // block, bottoming out at the board-controls card rather than the board's edge.
       setBoardStageHeight(group ? group.clientHeight : 0);
-      // Reserve the bars allowance AND both slider-slack margins so the board group ends up
-      // narrower than its track and centers with EVAL_SLIDER_SLACK_PX of breathing room on
-      // each side — room the eval-chart slider's thumb overhang needs to avoid being clipped.
-      const main = el.closest('main');
-      const columnWidth = isColumnBoardWide && main ? maxMidBoardColumnWidth(main) : el.clientWidth;
-      const widthBudget = columnWidth - BOARD_EVAL_BARS_ALLOWANCE_PX - EVAL_SLIDER_SLACK_PX * 2;
-      if (hasPinnedFooter) {
-        setBoardWidth(pinnedFooterBoardSize(el, main, widthBudget, chrome));
-        return;
-      }
-      const heightBudget = locked ? el.clientHeight - chrome : Infinity;
-      const raw = computeBoardSize(widthBudget, heightBudget, BOARD_MAX_WIDTH);
-      // Draw the desktop board 20px smaller than its natural fit (floored at
-      // BOARD_MIN_WIDTH). Applied to the final size so it's visible whichever constraint
-      // binds; mid/mobile (isDesktopWidth false) are untouched.
-      const desktopBoard = Math.max(BOARD_MIN_WIDTH, raw - DESKTOP_BOARD_SIZE_REDUCTION_PX);
-      // Bug fix: in a ~35px viewport band just above the desk3col breakpoint the fluid 1fr
-      // track is narrow enough that widthBudget drops below BOARD_MIN_WIDTH. The floor above
-      // then pins the board at 420 while the group (board + BOARD_EVAL_BARS_ALLOWANCE_PX)
-      // exceeds the track, so desk3col:overflow-hidden clipped the two flanking eval bars to
-      // slivers. widthBudget already reserves the bars + slider slack, so cap the floored
-      // board to it: the board shrinks below the readability floor in that narrow band
-      // (accepted trade-off) rather than the bars getting cut off. raw=0 (zero-budget guard)
-      // keeps board 0 so ChessBoard's `boardWidth > 0` render gate still fires.
-      setBoardWidth(isDesktopWidth ? Math.min(desktopBoard, widthBudget) : raw);
+      const fill = heightBelowStage(el, main);
+      setFillHeight(Math.round(fill));
+      const widthBudget = boardWidthBudget(main, isDesktopFrame);
+      const ceiling = isDesktopFrame ? DESKTOP_BOARD_MAX_PX : BOARD_MAX_WIDTH;
+      const heightBudget = fitsHeight ? Math.max(HEIGHT_FIT_BOARD_MIN_PX, fill - chrome) : Infinity;
+      setBoardWidth(Math.max(0, Math.floor(Math.min(widthBudget, ceiling, heightBudget))));
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(stage);
-    // Below lg the stage is as wide as the board, so only `<main>` follows the page's width.
-    const main = stage.closest('main');
-    if (isColumnBoardWide && main) observer.observe(main);
-    // A viewport resize that crosses the width/height lock thresholds also flips the
-    // `locked` branch above; observe window resize too so those crossings recompute even
-    // if the stage's own box happens not to change on the same frame.
+    // The stage is as wide as the board, so only `<main>` follows the page's width.
+    observer.observe(main);
+    // A viewport height change does not resize the stage or `<main>`, so listen to it too.
     window.addEventListener('resize', measure);
     return () => {
       observer.disconnect();
       window.removeEventListener('resize', measure);
     };
     // containerRef is a stable ref object; listed to satisfy exhaustive-deps without churn.
-    // isGameMode/gameData: the board-group chrome (player bars + eval chart) mounts
-    // ASYNChronously once the game loads, but the ResizeObserver watches the fixed-size
-    // stage box and never fires on that inner growth — so without a re-measure here the
-    // board stays sized for the pre-load (chrome-less) group and the now-taller group
-    // overflows the stage, producing a spurious vertical scrollbar. Re-run
-    // on those transitions so the height budget re-subtracts the real chrome and refits.
-    // layoutMode (not just isMobile): the desktop stage mounts in BOTH the mid and desktop
-    // trees, so crossing the desk3col breakpoint remounts it — re-run to re-observe the new
-    // stage node (else the observer stays bound to the unmounted one and boardWidth goes stale).
-    // isColumnBoardWide/hasPinnedFooter: crossing lg, or the footer's minimum screen height,
-    // inside the mid layout switches the budgets.
-  }, [layoutMode, containerRef, isGameMode, isColumnBoardWide, hasPinnedFooter, gameData]);
+    // isGameMode/gameData: the board-group chrome (player bars) mounts ASYNChronously once the
+    // game loads, so re-run on those transitions to re-subtract the real chrome and refit.
+    // layoutMode: crossing 768px swaps the layout tree and remounts the stage.
+    // isDesktopFrame/fitsHeight: crossing lg, or the footer's minimum screen height, switches
+    // the budgets.
+  }, [layoutMode, containerRef, isGameMode, isDesktopFrame, fitsHeight, gameData]);
 
-  return { boardStageRef, boardWidth, boardStageHeight };
+  return { boardStageRef, boardWidth, boardStageHeight, fillHeight };
 }

@@ -18,20 +18,9 @@ export const BOARD_MAX_WIDTH = 540;
  *  desktop analysis board row: 2×(w-5 bar = 20px) + 2×(gap-2 = 8px). Shared so
  *  `useBoardStageSize.ts` (subtracts it from the stage width to compute `boardWidth`) and
  *  `Analysis.tsx`/`AnalysisBoardStage.tsx` (add it back to that `boardWidth` for the board
- *  group's `maxWidth`) use one bound: independent copies could silently disagree and clip
+ *  column's width) use one bound: independent copies could silently disagree and clip
  *  the eval bars. */
 export const BOARD_EVAL_BARS_ALLOWANCE_PX = 56;
-
-/** Per-side horizontal slack (px) left between the analysis board group and its center
- *  track, so the EvalChart slider's thumb overhang doesn't get clipped.
- *  Lives next to `BOARD_EVAL_BARS_ALLOWANCE_PX` (see its doc comment) instead of as a
- *  private per-file copy. */
-export const EVAL_SLIDER_SLACK_PX = 12;
-
-/** Desktop-only analysis board-size reduction: draws the board 20px smaller than its
- *  natural fit. Lives next to `BOARD_EVAL_BARS_ALLOWANCE_PX` (see its doc comment)
- *  instead of as a private per-file copy. */
-export const DESKTOP_BOARD_SIZE_REDUCTION_PX = 20;
 
 /**
  * Compute the board's pixel size given a width budget, a height budget, and

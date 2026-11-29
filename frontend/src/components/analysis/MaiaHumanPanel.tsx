@@ -1,17 +1,17 @@
 /**
  * MaiaHumanPanel — the "human" surface bundle for the analysis page: a charcoal
- * Card whose header reads "<User> Maia, Human Move Probability <info>"
- * and whose body holds the Moves-by-Rating chart (the ELO slider lives outside the
- * card on desktop — it drives both engines, not just Maia).
+ * Card whose body holds the Moves-by-Rating chart and the move-quality bar, and whose
+ * footer row (the ELO slider) stays in view while the body scrolls.
  *
- * The header info tooltip carries the compact Maia attribution: it links to the
- * maia3 source repo (the AGPL offer-source, in shortened form) and to maiachess.com.
- * The formal AGPL-3.0 notice lives in the README/LICENSE.
+ * Header "<switch> Human Move Probability <info>" in every layout: the title and the info
+ * icon tell a new user what the chart is (owner, Phase 267 UAT, after a headerless trial
+ * below lg). The switch shows when the caller wires `onToggleEnabled`; the Settings Maia
+ * card holds the same switch. The info tooltip carries the compact Maia attribution: it
+ * links to the maia3 source repo (the AGPL offer-source, in shortened form) and to
+ * maiachess.com. The formal AGPL-3.0 notice lives in the README/LICENSE.
  *
- * Reused by the desktop/mid layout (DesktopMaiaPanel) and the mobile Maia tab
- * (HumanTab).
+ * Rendered by the Maia tab (HumanTab) in both layouts.
  */
-import { User } from 'lucide-react';
 import { MovesByRatingChart } from '@/components/analysis/MovesByRatingChart';
 import type { MoveQualityEval, EngineLine } from '@/components/analysis/MovesByRatingChart';
 import { MaiaMoveQualityBar } from '@/components/analysis/MaiaMoveQualityBar';
@@ -19,8 +19,9 @@ import { useEngineUnsupportedNotice } from '@/components/analysis/EngineUnsuppor
 import type { HoveredQualityMove } from '@/components/analysis/MaiaMoveQualityBar';
 import { Card, CardHeader, CardBody } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
-import { InfoPopover } from '@/components/ui/info-popover';
 import { MAIA_ACCENT } from '@/lib/theme';
+import { InfoPopover } from '@/components/ui/info-popover';
+import { cn } from '@/lib/utils';
 import type { MoveCurvePoint } from '@/hooks/useMaiaEngine';
 import type { MoverColor } from '@/lib/liveFlaw';
 import { onlyGoodMoveSan } from '@/lib/gemMove';
@@ -62,29 +63,27 @@ export interface MaiaHumanPanelProps {
    *  the opponent rather than "you". */
   isOpponentToMove?: boolean;
   className?: string;
-  /** Mobile compact mode: use a shorter chart to reclaim vertical space.
-   * The header matches desktop (full title + info tooltip); it is dropped
-   * only when compact AND no toggle is wired. */
-  compact?: boolean;
-  /**
-   * The header toggle Switch's checked state. Provided
-   * together with `onToggleEnabled` from Analysis.tsx's `maiaEnabled` state.
-   * When BOTH are omitted, the header renders without a switch (and, in
-   * `compact` mode, without a header row).
-   */
+  /** The Maia switch. Off: the body says so instead of a skeleton that would pulse forever. */
   enabled?: boolean;
-  /** Fired when the header Switch is toggled — wire directly to `setMaiaEnabled`. */
+  /** The header switch. Omitted, the header has no switch. */
   onToggleEnabled?: (enabled: boolean) => void;
   /**
-   * Optional footer rendered at the bottom of the card body: on mobile the
-   * shared ELO slider lives inside each card, so the Maia tab passes it here. On
-   * desktop the slider sits between the cards instead, so this is omitted.
+   * Optional footer below the card body: the Maia tab passes the shared ELO slider.
+   * It never scrolls; the body above it does when the card is height-bounded.
    */
   footer?: React.ReactNode;
 }
 
-/** Shorter chart on mobile (compact); desktop keeps MovesByRatingChart's default. */
-const COMPACT_CHART_HEIGHT_CLASS = 'h-48';
+/**
+ * Chart height: what the card body leaves after a fixed reserve for the move-quality bar
+ * and its verdict (96px measured, plus the 12px gap; `100cqh` is the body's content box, so
+ * its padding is already out), between a floor and a ceiling. Measured against the body's height
+ * (`100cqh`, the body is a size container), not against what the verdict leaves, so the
+ * chart keeps its size from move to move while the verdict's line count changes. Below the
+ * floor the body scrolls. Replaces the fixed 192px chart, which alone filled the tab on the
+ * foldable's inner screen in portrait (Phase 267 UAT).
+ */
+const FILL_CHART_HEIGHT_CLASS = 'h-[clamp(7rem,calc(100cqh-7rem),20rem)]';
 
 /** Header info tooltip: what the chart shows + compact Maia attribution. */
 function MaiaInfoTooltip(): React.ReactElement {
@@ -147,45 +146,45 @@ export function MaiaHumanPanel({
   isOpponentToMove = false,
   onPlayMove,
   className,
-  compact = false,
-  enabled,
+  enabled = true,
   onToggleEnabled,
   footer,
 }: MaiaHumanPanelProps): React.ReactElement {
-  // The header Switch only renders when the caller wires both
-  // enabled/onToggleEnabled (Analysis.tsx always does) — omitting them keeps the
-  // "compact drops the header" behavior.
-  const showToggle = onToggleEnabled !== undefined;
   // On a device that can never start Maia (no WASM SIMD)
   // the chart's skeleton would pulse forever — say why instead.
   const unsupportedNotice = useEngineUnsupportedNotice('maia');
-  const toggleSwitch = showToggle && (
-    <Switch
-      checked={enabled ?? true}
-      onCheckedChange={onToggleEnabled}
-      aria-label="Toggle Maia"
-      data-testid="btn-analysis-maia-toggle"
-      style={enabled ? { backgroundColor: MAIA_ACCENT } : undefined}
-    />
+  const offNotice = enabled ? null : (
+    <div className="flex h-full items-center px-2 text-sm text-muted-foreground" data-testid="maia-off-notice">
+      Maia is off.
+    </div>
   );
   return (
-    <Card className={className} data-testid="maia-human-panel">
-      {/* Violet header pairs with the violet Maia eval bar. Rendered
-          identically on desktop and mobile — full title + info tooltip (the mobile
-          "Maia" tab shows the same header + tooltip as desktop). Dropped when
-          compact AND no toggle is wired. */}
-      {(!compact || showToggle) && (
-        <CardHeader size="compact" data-testid="maia-human-header" style={{ color: MAIA_ACCENT }}>
-          {toggleSwitch}
-          {!compact && <User aria-hidden="true" className="h-4 w-4" />}
-          <span>Maia, Human Move Probability</span>
-          <MaiaInfoTooltip />
-        </CardHeader>
-      )}
-      {/* The ELO slider sits between this card and the FlawChess card on desktop; on
-          mobile the caller passes it as `footer` so it lives inside the card. */}
-      <CardBody className="flex flex-col gap-3 p-3">
-        {unsupportedNotice ?? (
+    // flex-1: the card fills the tab, so the body has a height for the chart to fill and
+    // the ELO slider sits at the tab's foot, as on the FlawChess tab.
+    <Card className={cn('flex min-h-0 flex-1 flex-col', className)} data-testid="maia-human-panel">
+      {/* Violet header pairs with the violet Maia eval bar. "Human Move Probability"
+          fits one line in the foldable-landscape panel; the longer "Maia, Human Move
+          Probability" wrapped there (Phase 267 UAT). truncate as a last resort. */}
+      <CardHeader size="compact" data-testid="maia-human-header" style={{ color: MAIA_ACCENT }}>
+        {onToggleEnabled !== undefined && (
+          <Switch
+            checked={enabled}
+            onCheckedChange={onToggleEnabled}
+            aria-label="Toggle Maia"
+            data-testid="btn-analysis-maia-toggle"
+            style={enabled ? { backgroundColor: MAIA_ACCENT } : undefined}
+          />
+        )}
+        <span className="min-w-0 truncate">Human Move Probability</span>
+        <MaiaInfoTooltip />
+      </CardHeader>
+      {/* Only the body scrolls: the card is a flex column whose footer keeps its height,
+          so the slider stays in view when the tab is too short for the chart and verdict
+          (foldable landscape and portrait, Phase 267 UAT). The parent must give the card a
+          bounded height. `[container-type:size]` makes the body the container that the
+          chart's `100cqh` height reads. */}
+      <CardBody className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 thin-scrollbar [container-type:size]">
+        {unsupportedNotice ?? offNotice ?? (
           <>
             <MovesByRatingChart
               perElo={perElo}
@@ -196,7 +195,7 @@ export function MaiaHumanPanel({
               qualityBySan={qualityBySan}
               engineTopLines={engineTopLines}
               tieredSan={onlyGoodMoveSan(qualityBySan, bestSan, mover)}
-              heightClass={compact ? COMPACT_CHART_HEIGHT_CLASS : undefined}
+              heightClass={FILL_CHART_HEIGHT_CLASS}
             />
             {/* Move-quality bar below the chart: the shown
                 candidates' Maia mass split by Stockfish-graded severity. */}
@@ -213,8 +212,14 @@ export function MaiaHumanPanel({
             />
           </>
         )}
-        {footer}
       </CardBody>
+      {/* The ELO slider. Same padding as the FlawChess card's slider row (owner, Phase 267
+          UAT). */}
+      {footer !== undefined && (
+        <div className="shrink-0 px-2 pb-2" data-testid="maia-human-footer">
+          {footer}
+        </div>
+      )}
     </Card>
   );
 }

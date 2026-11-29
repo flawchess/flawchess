@@ -1,9 +1,10 @@
 ---
 id: SEED-261129-pi6
-status: dormant
+status: promoted
 planted: 2026-11-29
 planted_during: explore session on the /analysis desktop layout (no active phase), prompted by the owner's 1080p-class laptop screenshots (temp/analysis-board.png vs temp/analysis-board-below-1200px.png)
-trigger_when: next frontend/UX phase on /analysis, or sooner since it affects nearly every desktop analysis session
+trigger_when: promoted the same day
+promoted_to: Phase 267 (2026-11-29)
 scope: one medium frontend phase, no backend. Mostly reuses the existing mid-range two-column tree plus a Moves-tab rework and deleting the 3-column tree; browser UAT at 1280x800, 1920x1080 and the foldable sizes. Decisions settled 2026-11-29; only exact sizes are left to tune after UAT.
 ---
 
@@ -14,6 +15,9 @@ surface at once, but on the screens most visitors use it is clipped at the botto
 cluttered. The mid-range two-column layout (board | tabbed panel, 768–1199px today) is much
 cleaner. Make it the desktop layout, with a Stockfish strip pinned above the tabs so the
 on-every-move information stays visible.
+
+Promoted to Phase 267 on 2026-11-29; decisions and acceptance criteria live in
+`.planning/phases/267-analysis-desktop-two-column/CONTEXT.md`.
 
 ## Why This Matters
 
@@ -57,7 +61,8 @@ One two-column layout from 768px up (foldables in landscape, tablets, laptops, d
     Library game card.
 - **Delete the desk3col tree**: invisible spacers, the `desk3col` breakpoint,
   `DESKTOP_GRID_MAX_WIDTH_PX` and friends. Two layout trees instead of three.
-- **Phones (<768) unchanged**, including their Eval tab: the strip doesn't fit there.
+- **Phones (<768)** keep their Eval tab (the strip doesn't fit there); only the move-info strip
+  moves into the Moves tab's move list footer, as everywhere else (owner, amended 2026-11-29).
 
 Owner's own review loop, for what to prioritise: move list, eval chart and Stockfish lines on
 every move; the Maia chart often (possibly developer validation); the FlawChess card rarely,
@@ -74,7 +79,7 @@ Owner's answers unless marked as a default:
 - **D1 Short screens** (owner): foldables in landscape get the same layout as desktop, with the
   strip and the eval chart under the move list. Phones keep the Eval tab as it is today. The
   move-info strip sits at the bottom of the move list card and shows on the Moves tab only (not
-  on Maia, FlawChess or Stats). Default, overridable: the strip shows 3 lines from `lg` and 1
+  on Maia, FlawChess or Stats), on every layout including phones (amended the same day). Default, overridable: the strip shows 3 lines from `lg` and 1
   line below it (foldables, tablets), following the "switch at `lg`" rule; check at 933x617 and
   816x528 in UAT and raise to more lines if the move list keeps enough rows.
 - **D2 Column widths** (owner, adjust after seeing it): board limited by height; right panel

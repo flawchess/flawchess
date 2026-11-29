@@ -24,8 +24,9 @@ const BOARD_BLOCK_EXTRA_PX = BOARD_EVAL_BARS_ALLOWANCE_PX + 16;
 const BASE_CHROME_PX = 151;
 /** Added by the two player rows. */
 const PLAYER_ROWS_PX = 40;
-/** The Explain bar. Reserved even while it is hidden, so the board keeps its size from move to
- *  move. */
+/** The move-info strip (Explain bar). Reserved even while it is hidden, so the board keeps its
+ *  size from move to move. Since Phase 267 the strip is the Moves tab's card footer, so the Moves
+ *  tab keeps the move rows it had and the other tabs get this height (D-16). */
 const EXPLAIN_BAR_PX = 57;
 /** What the tab panel keeps: its 8px padding and a bit over three 28px move rows. */
 const TAB_PANEL_MIN_PX = 100;

@@ -10,13 +10,13 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { VariationTree } from '@/components/analysis/VariationTree';
 import type { VariationTreeProps } from '@/components/analysis/VariationTree';
 import { BoardControls as BoardControlsBase } from '@/components/board/BoardControls';
-import { EngineToggleHeader } from '@/components/analysis/EngineToggleHeader';
 import { EngineLines, EngineLinesSkeleton, engineLinesMinHeightPx } from '@/components/analysis/EngineLines';
 import { FlawChessEngineLines } from '@/components/analysis/FlawChessEngineLines';
 import { FlawChessAgreementVerdict } from '@/components/analysis/FlawChessAgreementVerdict';
 import { useEngineUnsupportedNotice } from '@/components/analysis/EngineUnsupportedNotice';
 import { MaiaHumanPanel } from '@/components/analysis/MaiaHumanPanel';
 import { EloSelector } from '@/components/analysis/EloSelector';
+import { EngineToggleHeader } from '@/components/analysis/EngineToggleHeader';
 import { TemperatureSelector } from '@/components/analysis/TemperatureSelector';
 import type { HoveredQualityMove } from '@/components/analysis/MaiaMoveQualityBar';
 import type { MoveQualityEval, EngineLine } from '@/components/analysis/MovesByRatingChart';
@@ -34,14 +34,13 @@ import type { UseMaiaEngineState } from '@/hooks/useMaiaEngine';
 import type { GameFlawCard } from '@/types/library';
 
 /**
- * AnalysisTabs — the mobile/mid tabbed panel (Moves | Eval | Maia | FlawChess |
- * Stats) and the shared render fragments it composes.
+ * AnalysisTabs — the tabbed panel and the shared render fragments it composes. Phones
+ * (<768px) get Moves | Eval | Maia | FlawChess | Stats; the two-column layout (768px and up)
+ * gets a pinned Stockfish strip above Moves | Maia | FlawChess | Stats, with the eval chart
+ * merged into the Moves tab (Phase 267).
  *
- * Several of these fragments (`VariationTreePanel`, `BoardControls`,
- * `EvalChartPanel`, `TagsPanel`, `EloSelectorPanel`, `FlawChessCard`,
- * `MoveListHeaderContent`) are also consumed by the desktop board-stage/cards
- * components `AnalysisBoardStage.tsx`/`AnalysisDesktopCards.tsx`, which import
- * from here rather than duplicating.
+ * `BoardControls`, `VariationTreePanel` and `MoveListHeaderContent` are also used by the page,
+ * which imports them from here.
  */
 
 /** Header info tooltip for the FlawChess Engine card. */
@@ -86,9 +85,7 @@ export type VariationTreePanelProps = Omit<
   pvFetchError: NonNullable<VariationTreeProps['pvFetchError']>;
 };
 
-// VariationTree props — shared between the desktop side panel and the mobile Moves
-// tab. The mobile tab passes variant="vertical" to fill the space; props are
-// otherwise identical.
+// VariationTree props for the Moves tab (variant="vertical" fills the space).
 export function VariationTreePanel({
   isGameMode,
   initialAlignPly,
@@ -139,9 +136,8 @@ export type BoardControlsProps = {
   canFastForward: boolean;
 };
 
-// Board controls — shared. Desktop/mid render them under the board in
-// DesktopBoardStage (flat, wide); the mobile footer passes flat with no size so the
-// buttons fill the width like the main nav.
+// Board controls — shared. From lg they are the right panel's pinned footer (flat, wide); the
+// phone footer passes flat with no size so the buttons fill the width like the main nav.
 export function BoardControls({
   flat = false,
   labels = false,
@@ -181,7 +177,6 @@ export function BoardControls({
 
 export type EvalChartPanelProps = {
   heightClass: string;
-  highlightedPlies?: Set<number> | null;
   evalChartReady: boolean;
   evalPending: boolean;
   gameId: number | null;
@@ -193,13 +188,12 @@ export type EvalChartPanelProps = {
   tagCommandSeq: number;
 };
 
-// The eval-chart element (game mode only) — placed below the board on desktop,
-// inside the Eval tab on mobile. Renders the eval chart when ready, the
+// The eval-chart element (game mode only) — in the Moves tab of the two-column layout, inside
+// the Eval tab on phones. Renders the eval chart when ready, the
 // pending/leased pill while analysis is in flight, or null otherwise (free play,
 // or a card with no active job).
 export function EvalChartPanel({
   heightClass,
-  highlightedPlies,
   evalChartReady,
   evalPending,
   gameId,
@@ -241,7 +235,6 @@ export function EvalChartPanel({
         syncPly={evalChartPly}
         commandedPly={tagCommandedPly}
         commandSeq={tagCommandSeq}
-        highlightedPlies={highlightedPlies}
       />
     );
   }
@@ -254,7 +247,6 @@ export function EvalChartPanel({
 // ─── TagsPanel ──────────────────────────────────────────────────────────────────
 
 export type TagsPanelProps = {
-  withHighlight?: boolean;
   section?: 'panel' | 'stats' | 'tags';
   evalChartReady: boolean;
   gameData: GameFlawCard | undefined;
@@ -265,14 +257,14 @@ export type TagsPanelProps = {
   setMoveListTopAlignSeq: Dispatch<SetStateAction<number>>;
   setTagCommandedPly: Dispatch<SetStateAction<number | null>>;
   setTagCommandSeq: Dispatch<SetStateAction<number>>;
-  setTagsHighlightedPlies?: Dispatch<SetStateAction<Set<number> | null>>;
 };
 
 // The flaw-tags panel (game mode only) — MoveStats card + Missed |
 // Allowed | Context tags. Cycling a cell/chip reuses the exact goToNode pattern the
 // move list uses — a single call auto-syncs board + move list + eval-chart crosshair.
+// Chip hover no longer highlights eval-chart markers: the chart and the chips sit on
+// different tabs since Phase 267 (D-11, accepted loss).
 export function TagsPanel({
-  withHighlight = false,
   section = 'panel',
   evalChartReady,
   gameData,
@@ -283,7 +275,6 @@ export function TagsPanel({
   setMoveListTopAlignSeq,
   setTagCommandedPly,
   setTagCommandSeq,
-  setTagsHighlightedPlies,
 }: TagsPanelProps): ReactElement | null {
   if (!evalChartReady || !gameData) return null;
   return (
@@ -322,7 +313,6 @@ export function TagsPanel({
         setTagCommandedPly(restPly);
         setTagCommandSeq((s) => s + 1);
       }}
-      onHighlightChange={withHighlight ? setTagsHighlightedPlies : undefined}
     />
   );
 }
@@ -352,8 +342,6 @@ export function EloSelectorPanel({ value, onChange, defaultElo, onReset }: EloSe
 
 export type FlawChessCardProps = {
   footer?: ReactNode;
-  /** Mobile tab: drop the header icon to save horizontal space. */
-  compact?: boolean;
   flawChessEnabled: boolean;
   setFlawChessEnabled: (enabled: boolean) => void;
   /** FlawChess lines setting (1-5): card rows and skeleton rows. */
@@ -382,14 +370,11 @@ export type FlawChessCardProps = {
   setTemperature: (temperature: number) => void;
 };
 
-// FlawChess Engine card — a fixed-height charcoal Card stacked
-// directly above MaiaHumanPanel, reused verbatim in BOTH the desktop human column
-// and the mobile "FlawChess" tab (mobile-parity). `footer`: mobile passes
-// the ELO slider so it sits inside the card; desktop omits it (the slider is a
-// standalone row between the two cards there).
+// FlawChess Engine card — a charcoal Card filling the FlawChess tab in both layouts, its header
+// carrying the switch (also in Settings), the ELO and node count, and the info icon. `footer`:
+// the ELO slider, inside the card.
 export function FlawChessCard({
   footer,
-  compact = false,
   flawChessEnabled,
   setFlawChessEnabled,
   fcLines,
@@ -418,7 +403,9 @@ export function FlawChessCard({
   // card would stay blank (or on its skeleton) forever.
   const unsupportedNotice = useEngineUnsupportedNotice('flawchess');
   return (
-    <Card data-testid="analysis-flawchess-panel">
+    // flex-1 on the card and the body: the ELO slider sits at the tab's foot, at the same
+    // height as on the Maia tab.
+    <Card className="flex min-h-0 flex-1 flex-col" data-testid="analysis-flawchess-panel">
       <CardHeader size="compact" data-testid="analysis-flawchess-info" className="font-normal text-muted-foreground">
         <EngineToggleHeader
           checked={flawChessEnabled}
@@ -426,7 +413,6 @@ export function FlawChessCard({
           accent={FLAWCHESS_ENGINE_ACCENT}
           testId="btn-analysis-flawchess-toggle"
           ariaLabel="Toggle FlawChess Engine"
-          icon={compact ? undefined : ChessKnight}
         >
           {/* ELO = the mover's rating (or the slider override), the strength the
               engine is playing at. Nodes = the running MCTS expansion
@@ -438,7 +424,10 @@ export function FlawChessCard({
         </EngineToggleHeader>
         <FlawChessInfoTooltip />
       </CardHeader>
-      <CardBody className="p-2" style={{ minHeight: engineLinesMinHeightPx(fcLines) }}>
+      <CardBody
+        className="min-h-0 flex-1 overflow-y-auto p-2 thin-scrollbar"
+        style={{ minHeight: engineLinesMinHeightPx(fcLines) }}
+      >
         {unsupportedNotice ? (
           unsupportedNotice
         ) : flawChessLoading ? (
@@ -485,10 +474,10 @@ export function FlawChessCard({
             </div>
           </>
         )}
-        {/* Mobile-only ELO slider inside the card; always shown, even when
-            the engine is off, since it also drives the Maia surfaces. */}
-        {footer !== undefined && <div className="mt-2">{footer}</div>}
       </CardBody>
+      {/* The ELO slider, below the scrolling body so it stays in view (Phase 267 UAT);
+          always shown, even when the engine is off, since it also drives Maia. */}
+      {footer !== undefined && <div className="shrink-0 px-2 pb-2">{footer}</div>}
     </Card>
   );
 }
@@ -554,7 +543,7 @@ async function shareLink(path: string, viaShareSheet: boolean): Promise<void> {
 }
 
 /**
- * The PGN/FEN items (import, copy PGN, copy FEN, share/copy link), shared by `PgnFenMenu` (desktop/mid
+ * The PGN/FEN items (import, copy PGN, copy FEN, share/copy link), shared by `PgnFenMenu` (the
  * move-list header) and the phone footer's `AnalysisMoreMenu`. Available in every
  * layout, including ?game_id= game mode (the whole flow must work at 375px).
  */
@@ -598,8 +587,8 @@ export function PgnFenMenuItems({ onOpenPasteModal, fen, getPgn, getShareUrl }: 
   );
 }
 
-// The labelled PGN/FEN menu in the move-list header on desktop/mid. Phones have no
-// move-list header: their footer's More menu holds the same items.
+// The labelled PGN/FEN menu in the move-list header from lg. The phone frame has no
+// move-list header: its footer's More menu holds the same items.
 function PgnFenMenu(props: MoveListHeaderContentProps): ReactElement {
   return (
     <DropdownMenu>
@@ -619,8 +608,7 @@ function PgnFenMenu(props: MoveListHeaderContentProps): ReactElement {
   );
 }
 
-// Move-list header row content: shared between the mid MovesTab header and the
-// desktop MovesCard CardHeader.
+// Move-list header row content: the MovesTab card header from lg.
 export function MoveListHeaderContent(props: MoveListHeaderContentProps): ReactElement {
   return (
     <>
@@ -677,8 +665,14 @@ export function HumanTab({
   eloSelector,
 }: HumanTabProps): ReactElement {
   return (
-    <TabsContent value="human" className="min-h-0 overflow-y-auto thin-scrollbar">
-      <div className="flex flex-col gap-3 px-3">
+    // A flex chain down to the card bounds its height, so the card's body scrolls under a
+    // fixed ELO slider instead of the whole tab scrolling (Phase 267 UAT). The tab's own
+    // overflow stays as a fallback for heights below the card's footer. flex-1 down the
+    // chain: the card fills the tab, so the chart can size from it.
+    // No horizontal padding: the card spans the full tab width, like the Moves card and the
+    // board controls (Phase 267 UAT).
+    <TabsContent value="human" className="flex min-h-0 flex-col overflow-y-auto thin-scrollbar">
+      <div className="flex min-h-0 flex-1 flex-col gap-3">
         <MaiaHumanPanel
           selectedElo={selectedElo}
           perElo={maiaPerElo}
@@ -698,7 +692,6 @@ export function HumanTab({
           onPlayMove={onPlayMove}
           enabled={maiaEnabled}
           onToggleEnabled={setMaiaEnabled}
-          compact
           footer={eloSelector}
         />
       </div>
@@ -717,8 +710,9 @@ export type FlawChessTabProps = {
 // mobile, since this is a separate screen from the Maia tab.
 export function FlawChessTab({ flawChessCard }: FlawChessTabProps): ReactElement {
   return (
-    <TabsContent value="flawchess" className="min-h-0 overflow-y-auto thin-scrollbar">
-      <div className="flex flex-col gap-3 px-3">{flawChessCard}</div>
+    // Same flex chain as HumanTab: the card body scrolls under the fixed ELO slider.
+    <TabsContent value="flawchess" className="flex min-h-0 flex-col overflow-y-auto thin-scrollbar">
+      <div className="flex min-h-0 flex-1 flex-col gap-3">{flawChessCard}</div>
     </TabsContent>
   );
 }
@@ -812,15 +806,19 @@ export function EvalTab({
 
 export type MovesTabProps = {
   moveListKey: string;
-  /** Header row content; null drops the header (mobile, where the PGN/FEN menu sits under the SF eval bar). */
+  /** Header row content; null drops the header (phone frame, where the PGN/FEN menu sits in the footer's More menu). */
   moveListHeaderContent: ReactNode;
   variationTree: ReactNode;
+  /** Two-column layout: the eval chart (or the Analyzing pill) under the move list. Null on
+   *  phones (their Eval tab holds it), in free play and on an unanalyzed game (D-03, D-10). */
+  evalChart: ReactNode;
+  /** The move-info strip (ExplainBar), the card's footer in every layout (D-04). */
+  footer: ReactNode;
 };
 
-// The mobile "Moves" tab content — an optional CardHeader (carrying the PGN/FEN
-// menu; mid only, mobile passes null to save vertical space) over the vertical variation tree in a charcoal container, matching the
-// surrounding tab surfaces. Shared across the mobile tab layouts and the mid-range
-// right column.
+// The "Moves" tab content: a charcoal card with an optional CardHeader (the PGN/FEN menu, from
+// lg only), the vertical variation tree (flexible height), the eval chart (two-column layout)
+// and the move-info strip as its footer. Shared by both layouts.
 //
 // Bug fix (bot-game live analysis): when the live poll lands analysis on a game the
 // user is viewing on the Moves tab, the move-quality icons did NOT appear in place
@@ -828,16 +826,34 @@ export type MovesTabProps = {
 // the subtree on the analysis-ready transition (moveListKey) reproduces that
 // remount exactly when analysis lands, so the icons show without a manual tab
 // switch.
-export function MovesTab({ moveListKey, moveListHeaderContent, variationTree }: MovesTabProps): ReactElement {
+export function MovesTab({
+  moveListKey,
+  moveListHeaderContent,
+  variationTree,
+  evalChart,
+  footer,
+}: MovesTabProps): ReactElement {
   return (
     <TabsContent value="moves" className="flex min-h-0 flex-1 flex-col pb-2">
-      <div key={moveListKey} className="charcoal-texture flex min-h-0 flex-1 flex-col rounded-md">
+      <div
+        key={moveListKey}
+        data-testid="analysis-movelist-card"
+        className="charcoal-texture flex min-h-0 flex-1 flex-col rounded-md"
+      >
         {moveListHeaderContent != null && (
           <CardHeader size="compact" data-testid="analysis-movelist-header" className="rounded-t-md">
             {moveListHeaderContent}
           </CardHeader>
         )}
         {variationTree}
+        {evalChart != null && (
+          // No overflow clip: the slider thumb's overhang fits in the px-3 padding, and clipping
+          // one axis would make the other scroll, cutting off the chart's ply tooltip.
+          <div data-testid="analysis-eval-chart" className="shrink-0 border-t border-border px-3 pt-2">
+            {evalChart}
+          </div>
+        )}
+        {footer}
       </div>
     </TabsContent>
   );
@@ -853,14 +869,16 @@ export type StatsTabProps = {
   leased: boolean;
 };
 
-// The mobile "Stats" tab content — the MoveStats / accuracy card (game mode only).
+// The "Stats" tab content (game mode only): the accuracy table, plus the Missed/Allowed/Context
+// chips in the two-column layout (phones keep the chips in their Eval tab).
 // While analysis is still in flight the tab shows the SAME Analyzing pill the Eval
 // tab uses, then swaps to the panel once evals land — so the tab is present the
 // whole time instead of only popping into existence once evals arrive.
 export function StatsTab({ evalChartReady, tagsPanel, evalPending, gameId, leased }: StatsTabProps): ReactElement {
   return (
     <TabsContent value="stats" className="min-h-0 overflow-y-auto thin-scrollbar">
-      <div className="px-2 pt-1">
+      {/* No horizontal padding: full tab width, like the Moves card (Phase 267 UAT). */}
+      <div className="pt-1">
         {evalChartReady ? (
           tagsPanel
         ) : evalPending && gameId != null ? (
@@ -877,20 +895,24 @@ export type AnalysisTabsProps = {
   evalChartReady: boolean;
   evalPending: boolean;
   movesTab: ReactNode;
-  evalTab: ReactNode;
+  /** Phones only; null in the two-column layout, which has no Eval tab (D-03). */
+  evalTab: ReactNode | null;
   humanTab: ReactNode;
   flawChessTab: ReactNode;
   statsTab: ReactNode;
-  /** The two-column layout: the strip is as tall as the row above the board, so the
-   *  tab content starts at the board's top edge. */
-  alignToBoard?: boolean;
+  /** Two-column layout: the Stockfish strip, pinned above the tab bar. Mounted outside every
+   *  TabsContent, so it shows on every tab and never remounts on a tab switch (D-02). */
+  pinnedStrip?: ReactNode;
+  /** From lg: the board controls, pinned under the tab content at the bottom of the panel, like
+   *  chess.com. Mounted outside every TabsContent, so they stay put on a tab switch (Phase 267
+   *  UAT; below lg they are the phone footer). */
+  pinnedFooter?: ReactNode;
 };
 
-/** Padding and gap around the tab strip. Aligned: no top padding, so the 32px strip and the 4px
- *  gap make up the 36px above the board (BOARD_HEADER_ROW_MIN_CLASS plus its 8px gap, see
- *  AnalysisBoardStage.tsx). */
+/** Padding and gap around the tab bar. With the pinned strip the panel starts at the top of the
+ *  board column, so it has no top padding. */
 const TABS_SPACING_CLASS = 'gap-2 pt-2';
-const TABS_SPACING_ALIGNED_CLASS = 'gap-1';
+const TABS_SPACING_PINNED_CLASS = 'gap-2';
 
 /**
  * Tab trigger classes: the icons hide (and the padding tightens) once the strip is narrower
@@ -905,11 +927,19 @@ const FOUR_TABS_TRIGGER_CLASS =
 /** With the Stats tab. */
 const FIVE_TABS_TRIGGER_CLASS =
   'gap-1 px-1 @max-[calc(140px+14.5em)]:px-0.5 @max-[calc(140px+14.5em)]:[&_svg]:hidden';
+/** The two-column layout's sets, without the Eval tab (its label is about 1.9em). */
+const THREE_TABS_NO_EVAL_TRIGGER_CLASS =
+  'gap-1 px-1 @max-[calc(84px+10.3em)]:px-0.5 @max-[calc(84px+10.3em)]:[&_svg]:hidden';
+const FOUR_TABS_NO_EVAL_TRIGGER_CLASS =
+  'gap-1 px-1 @max-[calc(112px+12.6em)]:px-0.5 @max-[calc(112px+12.6em)]:[&_svg]:hidden';
 
-// The full tabbed panel (Moves | Eval | Maia | FlawChess [| Stats]) — the mobile
-// takeover's whole body AND the mid-range layout's right column (both reuse it
-// verbatim; only one layout tree renders at a time, so the Tabs mount exactly
-// once). Needs a height-bounded flex parent so each tab's internal scroller
+function triggerClassFor(hasEvalTab: boolean, hasStatsTab: boolean): string {
+  if (hasEvalTab) return hasStatsTab ? FIVE_TABS_TRIGGER_CLASS : FOUR_TABS_TRIGGER_CLASS;
+  return hasStatsTab ? FOUR_TABS_NO_EVAL_TRIGGER_CLASS : THREE_TABS_NO_EVAL_TRIGGER_CLASS;
+}
+
+// The full tabbed panel — the phone takeover's whole body AND the two-column layout's right
+// column (only one layout tree renders at a time, so the Tabs mount exactly once). Needs a height-bounded flex parent so each tab's internal scroller
 // resolves. The Stats trigger/content render whenever the game is analyzed OR
 // still being analyzed (evalChartReady || evalPending) — present with an
 // Analyzing pill during analysis, then the panel once evals land; free play / idle
@@ -923,10 +953,12 @@ export function AnalysisTabs({
   humanTab,
   flawChessTab,
   statsTab,
-  alignToBoard = false,
+  pinnedStrip,
+  pinnedFooter,
 }: AnalysisTabsProps): ReactElement {
   const hasStatsTab = evalChartReady || evalPending;
-  const triggerClass = hasStatsTab ? FIVE_TABS_TRIGGER_CLASS : FOUR_TABS_TRIGGER_CLASS;
+  const hasEvalTab = evalTab !== null;
+  const triggerClass = triggerClassFor(hasEvalTab, hasStatsTab);
   return (
     // Radix fires onValueChange on user selection only, never on mount.
     <Tabs
@@ -936,9 +968,14 @@ export function AnalysisTabs({
       }}
       className={cn(
         'flex min-h-0 flex-1 flex-col px-2',
-        alignToBoard ? TABS_SPACING_ALIGNED_CLASS : TABS_SPACING_CLASS,
+        pinnedStrip !== undefined ? TABS_SPACING_PINNED_CLASS : TABS_SPACING_CLASS,
       )}
     >
+      {pinnedStrip !== undefined && (
+        <div data-testid="analysis-stockfish-strip" className="shrink-0">
+          {pinnedStrip}
+        </div>
+      )}
       <TabsList variant="underline" className="@container w-full shrink-0 text-sm">
         <TabsTrigger value="moves" data-testid="analysis-tab-moves" className={triggerClass}>
           <ArrowLeftRight aria-hidden="true" />
@@ -946,10 +983,12 @@ export function AnalysisTabs({
         </TabsTrigger>
         {/* Engine-colored tab nav: Eval = Stockfish blue, Maia = violet, FlawChess =
             gold — matching each surface's accent (theme.ts). */}
-        <TabsTrigger value="eval" data-testid="analysis-tab-eval" className={triggerClass} style={{ color: STOCKFISH_ACCENT }}>
-          <Cpu aria-hidden="true" />
-          Eval
-        </TabsTrigger>
+        {hasEvalTab && (
+          <TabsTrigger value="eval" data-testid="analysis-tab-eval" className={triggerClass} style={{ color: STOCKFISH_ACCENT }}>
+            <Cpu aria-hidden="true" />
+            Eval
+          </TabsTrigger>
+        )}
         <TabsTrigger value="human" data-testid="analysis-tab-human" className={triggerClass} style={{ color: MAIA_ACCENT }}>
           <User aria-hidden="true" />
           Maia
@@ -971,10 +1010,15 @@ export function AnalysisTabs({
         )}
       </TabsList>
       {movesTab}
-      {evalTab}
+      {hasEvalTab && evalTab}
       {humanTab}
       {flawChessTab}
       {hasStatsTab && statsTab}
+      {pinnedFooter !== undefined && (
+        <div data-testid="analysis-board-controls" className="shrink-0">
+          {pinnedFooter}
+        </div>
+      )}
     </Tabs>
   );
 }

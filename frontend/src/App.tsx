@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState, useCallback, useEffect, useRef } from 'react';
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { Navigate, Outlet, Route, BrowserRouter as Router, Routes, useLocation, useSearchParams } from 'react-router';
 import * as Sentry from "@sentry/react";
 import { Link } from 'react-router';
@@ -11,7 +11,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
-import { BookOpenIcon, MenuIcon, LogOutIcon, TrophyIcon, DoorOpen, Shield, FolderOpen, Bot, Puzzle, Search, Activity, Settings as SettingsIcon } from 'lucide-react';
+import { BookOpenIcon, MenuIcon, LogOutIcon, TrophyIcon, DoorOpen, Shield, FolderOpen, Bot, Puzzle, Search, Activity, MessageSquare, Settings as SettingsIcon } from 'lucide-react';
 import {
   Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerClose,
 } from '@/components/ui/drawer';
@@ -25,7 +25,7 @@ import { BotGameMobileBar } from '@/components/bots/BotGameMobileBar';
 import { TrainRevealActionBar } from '@/components/train/TrainRevealActionBar';
 import { AuthProvider, useAuth } from '@/hooks/useAuth';
 import { InstallPromptBanner } from '@/components/install/InstallPromptBanner';
-import { FeedbackButton } from '@/components/feedback/FeedbackButton';
+import { FeedbackModal } from '@/components/feedback/FeedbackModal';
 import { FeedbackAskModalHost } from '@/components/feedback/FeedbackAskModalHost';
 import { ImpersonationPill } from '@/components/admin/ImpersonationPill';
 import { useUserProfile } from '@/hooks/useUserProfile';
@@ -130,6 +130,19 @@ const ADMIN_NAV_ITEM = { to: '/admin', label: 'Admin', Icon: Shield } as const;
 // Hosted Activity Pulse dashboard, superuser-only like ADMIN_NAV_ITEM above —
 // same conditional-append pattern on both nav surfaces below.
 const ACTIVITY_NAV_ITEM = { to: '/activity', label: 'Activity', Icon: Activity } as const;
+type NavItem = (typeof NAV_ITEMS)[number] | typeof ADMIN_NAV_ITEM | typeof ACTIVITY_NAV_ITEM;
+
+// Feedback opens a modal, it is not a route, so it is a button, not a NAV_ITEMS entry. Both nav
+// surfaces render it right after the main items (after Analysis), before the superuser items.
+// It replaced the floating bottom-right button (Phase 267 UAT): that one covered the analysis
+// panel's bottom edge on desktop and was hidden on phones, which now reach it in the More drawer.
+// Testids are btn-*, not nav-*/drawer-nav-*: the exact-order nav tests collect those link prefixes.
+const FEEDBACK_LABEL = 'Feedback';
+
+/** Opens the feedback modal from a nav surface. One Umami panel-open per open (D-03: a user tap). */
+function trackFeedbackOpen(): void {
+  trackFeature('panel-open', { target: 'feedback' });
+}
 
 // Titles in the phone header. Pages without it (HEADERLESS_ROUTES) need no entry.
 const ROUTE_TITLES: Record<string, string> = {
@@ -257,8 +270,38 @@ export function NavHeader() {
   const { data: profile } = useUserProfile();
   const ind = useNavIndicators();
   const { navUnlocked } = ind;
-  // Admin and Activity tabs appended (rightmost) for superusers, absent otherwise.
-  const navItems = profile?.is_superuser ? [...NAV_ITEMS, ADMIN_NAV_ITEM, ACTIVITY_NAV_ITEM] : NAV_ITEMS;
+  // Admin and Activity tabs appended (rightmost, after Feedback) for superusers, absent otherwise.
+  const superuserItems: readonly NavItem[] = profile?.is_superuser ? [ADMIN_NAV_ITEM, ACTIVITY_NAV_ITEM] : [];
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const openFeedback = (): void => {
+    setFeedbackOpen(true);
+    trackFeedbackOpen();
+  };
+
+  const renderNavLink = ({ to, label, Icon }: NavItem): ReactNode => {
+    const locked = isNavLocked(to, navUnlocked);
+    return (
+      <Link
+        key={to}
+        to={to}
+        data-testid={`nav-${to.slice(1)}`}
+        aria-disabled={locked || undefined}
+        title={locked ? IMPORT_REQUIRED_MESSAGE : undefined}
+        onClick={locked ? (e) => e.preventDefault() : undefined}
+        className={cn(
+          'relative flex items-center gap-1.5 px-3 text-sm transition-colors',
+          locked && 'opacity-40 cursor-not-allowed',
+          isNavActive(to, location.pathname)
+            ? 'font-medium bg-white/10 text-foreground'
+            : 'text-muted-foreground hover:text-foreground'
+        )}
+      >
+        <Icon className="h-4 w-4" aria-hidden="true" />
+        {label}
+        <NavIndicator to={to} ind={ind} mobile={false} />
+      </Link>
+    );
+  };
 
   return (
     <header
@@ -272,30 +315,17 @@ export function NavHeader() {
             <span className="text-lg tracking-tight text-foreground font-brand">FlawChess</span>
           </Link>
           <nav aria-label="Main navigation" className="flex items-stretch h-full">
-            {navItems.map(({ to, label, Icon }) => {
-              const locked = isNavLocked(to, navUnlocked);
-              return (
-              <Link
-                key={to}
-                to={to}
-                data-testid={`nav-${to.slice(1)}`}
-                aria-disabled={locked || undefined}
-                title={locked ? IMPORT_REQUIRED_MESSAGE : undefined}
-                onClick={locked ? (e) => e.preventDefault() : undefined}
-                className={cn(
-                  'relative flex items-center gap-1.5 px-3 text-sm transition-colors',
-                  locked && 'opacity-40 cursor-not-allowed',
-                  isNavActive(to, location.pathname)
-                    ? 'font-medium bg-white/10 text-foreground'
-                    : 'text-muted-foreground hover:text-foreground'
-                )}
-              >
-                <Icon className="h-4 w-4" aria-hidden="true" />
-                {label}
-                <NavIndicator to={to} ind={ind} mobile={false} />
-              </Link>
-              );
-            })}
+            {NAV_ITEMS.map(renderNavLink)}
+            <button
+              type="button"
+              onClick={openFeedback}
+              data-testid="btn-nav-feedback"
+              className="relative flex cursor-pointer items-center gap-1.5 px-3 text-sm text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <MessageSquare className="h-4 w-4" aria-hidden="true" />
+              {FEEDBACK_LABEL}
+            </button>
+            {superuserItems.map(renderNavLink)}
           </nav>
         </div>
         <div className="flex items-center gap-2">
@@ -320,6 +350,7 @@ export function NavHeader() {
           </Button>
         </div>
       </div>
+      <FeedbackModal open={feedbackOpen} onOpenChange={setFeedbackOpen} />
     </header>
   );
 }
@@ -564,9 +595,42 @@ export function MobileMoreDrawer({ open, onOpenChange }: { open: boolean; onOpen
   // Lock, route dot and Train badge come from the same hook as the header and the
   // bottom bar, so the drawer can never disagree with them.
   const { navUnlocked, routeNav, trainBadgeLabel } = useNavIndicators();
-  // Admin entry surfaced in the More drawer (not the bottom bar) for superusers.
-  const navItems = profile?.is_superuser ? [...NAV_ITEMS, ADMIN_NAV_ITEM, ACTIVITY_NAV_ITEM] : NAV_ITEMS;
+  // Admin entry surfaced in the More drawer (not the bottom bar) for superusers, after Feedback.
+  const superuserItems: readonly NavItem[] = profile?.is_superuser ? [ADMIN_NAV_ITEM, ACTIVITY_NAV_ITEM] : [];
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  // Opens the feedback modal in place of this drawer, as Settings does below.
+  const openFeedback = (): void => {
+    onOpenChange(false);
+    setFeedbackOpen(true);
+    trackFeedbackOpen();
+  };
+
+  const renderDrawerLink = ({ to, label, Icon }: NavItem): ReactNode => {
+    const locked = isNavLocked(to, navUnlocked);
+    return (
+      <DrawerClose key={to} asChild>
+        <Link
+          to={to}
+          data-testid={`drawer-nav-${to.slice(1)}`}
+          aria-disabled={locked || undefined}
+          title={locked ? IMPORT_REQUIRED_MESSAGE : undefined}
+          onClick={locked ? (e) => e.preventDefault() : () => trackMoreDrawerNav(to)}
+          className={cn(
+            'relative flex items-center gap-2 rounded-md px-3 py-2 text-base',
+            locked && 'opacity-40 cursor-not-allowed',
+            isNavActive(to, location.pathname) ? 'text-primary font-medium' : 'text-foreground',
+          )}
+        >
+          <Icon className="h-4 w-4" aria-hidden="true" />
+          {label}
+          {routeNav === to && !(to === '/train' && trainBadgeLabel != null) && (
+            <RouteDot testid={`${to.slice(1)}-notification-dot-drawer`} variant="corner" />
+          )}
+        </Link>
+      </DrawerClose>
+    );
+  };
   const openSettings = (): void => {
     onOpenChange(false);
     setSettingsOpen(true);
@@ -590,31 +654,17 @@ export function MobileMoreDrawer({ open, onOpenChange }: { open: boolean; onOpen
               and foldable landscape. */}
           <div className="min-h-0 flex-1 overflow-y-auto px-4">
             <nav className="grid grid-cols-2 gap-1 landscape:grid-cols-4">
-              {navItems.map(({ to, label, Icon }) => {
-                const locked = isNavLocked(to, navUnlocked);
-                return (
-                <DrawerClose key={to} asChild>
-                  <Link
-                    to={to}
-                    data-testid={`drawer-nav-${to.slice(1)}`}
-                    aria-disabled={locked || undefined}
-                    title={locked ? IMPORT_REQUIRED_MESSAGE : undefined}
-                    onClick={locked ? (e) => e.preventDefault() : () => trackMoreDrawerNav(to)}
-                    className={cn(
-                      'relative flex items-center gap-2 rounded-md px-3 py-2 text-base',
-                      locked && 'opacity-40 cursor-not-allowed',
-                      isNavActive(to, location.pathname) ? 'text-primary font-medium' : 'text-foreground',
-                    )}
-                  >
-                    <Icon className="h-4 w-4" aria-hidden="true" />
-                    {label}
-                    {routeNav === to && !(to === '/train' && trainBadgeLabel != null) && (
-                      <RouteDot testid={`${to.slice(1)}-notification-dot-drawer`} variant="corner" />
-                    )}
-                  </Link>
-                </DrawerClose>
-                );
-              })}
+              {NAV_ITEMS.map(renderDrawerLink)}
+              <button
+                type="button"
+                onClick={openFeedback}
+                data-testid="btn-drawer-feedback"
+                className="flex items-center gap-2 rounded-md px-3 py-2 text-base text-foreground"
+              >
+                <MessageSquare className="h-4 w-4" aria-hidden="true" />
+                {FEEDBACK_LABEL}
+              </button>
+              {superuserItems.map(renderDrawerLink)}
             </nav>
           </div>
           <div className="mx-4 mt-2 flex shrink-0 items-center justify-between gap-1 border-t border-border pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
@@ -645,6 +695,7 @@ export function MobileMoreDrawer({ open, onOpenChange }: { open: boolean; onOpen
         </DrawerContent>
       </Drawer>
       <SettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} />
+      <FeedbackModal open={feedbackOpen} onOpenChange={setFeedbackOpen} />
     </>
   );
 }
@@ -770,48 +821,29 @@ function ProtectedLayout() {
   if (isAnalysisRoute) {
     return (
       <>
-        {/* The shell is LOCKED (h-[100dvh]) by default. This covers both the
-            mobile tab-takeover UI (Analysis renders it below
-            MOBILE_BREAKPOINT_PX = 768px — its tab content relies on this to
-            fill the space above the in-flow board-controls footer) AND the
-            desktop 3-column grid (>=desk3col) so its move list / board+chart
-            column scroll internally instead of the page.
-            Three range-scoped variants UNLOCK it: `md:max-desk3col:` (the
-            768-desk3col two-column band — that layout is a scrolling page),
+        {/* The shell is LOCKED (h-[100dvh]) below md: the phone tab-takeover UI
+            (Analysis renders it below MOBILE_BREAKPOINT_PX = 768px) relies on it to
+            fill the space above the in-flow board-controls footer.
+            Two variants UNLOCK it: `md:` (the two-column layout, which sizes its
+            board and right panel to the height left on screen itself, so it fits
+            without scrolling unless the board hits its floor) and
             `short:landscape:` (<560px tall and wider than high, e.g. a phone held
             sideways; a small phone in portrait, iPhone SE in Safari at 375x553,
-            must keep the lock or its tab panel collapses to its padding) and
-            `deskshort:` (>=desk3col wide AND <880px tall: below that the locked
-            3-column grid no longer fits and would clip content with no scroll
-            path). deskshort must stay width-scoped: unlocking the mobile
-            takeover collapses its tab panel (see index.css).
-            The unlock lower bound (`md:` = 768px) MUST track MOBILE_BREAKPOINT_PX
-            in Analysis.tsx: below it the mobile takeover renders and needs the
-            lock; at/above it the two-column layout scrolls. Applied at this shell
-            level only — the min-h-0 chain further down does not repeat it.
-            A compound range variant (`md:max-desk3col:`) is used rather than a
-            bare `md:` because `desk3col:` (a custom @theme breakpoint) compiles
-            to an EARLIER media block than the built-in `md:` in this Tailwind
-            build, so a bare `md:h-auto` would win the cascade at >=1200px and
-            silently keep desktop unlocked. Scoping to the explicit [768,1200)
-            range sidesteps that ordering dependency entirely. */}
-        <div className="flex flex-col h-[100dvh] md:max-desk3col:h-auto md:max-desk3col:block short:landscape:h-auto short:landscape:block deskshort:h-auto deskshort:block">
+            must keep the lock or its tab panel collapses to its padding).
+            The `md:` bound MUST track MOBILE_BREAKPOINT_PX in Analysis.tsx.
+            Applied at this shell level only — the min-h-0 chain further down does
+            not repeat it. Phase 267 removed the 3-column desktop grid and its
+            desk3col/deskshort variants. */}
+        <div className="flex flex-col h-[100dvh] md:h-auto md:block short:landscape:h-auto short:landscape:block">
           <NavHeader />
-          <main className="flex-1 min-h-0 flex flex-col md:max-desk3col:block md:max-desk3col:flex-none short:landscape:block short:landscape:flex-none deskshort:block deskshort:flex-none">
+          <main className="flex-1 min-h-0 flex flex-col md:block md:flex-none short:landscape:block short:landscape:flex-none">
             <Outlet />
           </main>
         </div>
         <InstallPromptBanner />
-        {/* The floating feedback button overlaps the analysis tab content
-            (e.g. the ELO slider) in the mobile takeover, so it's hidden across that
-            range (below md = MOBILE_BREAKPOINT_PX) on this route; shown at/above md
-            (two-column + desktop layouts) where there's room. */}
-        <div className="hidden md:block">
-          <FeedbackButton />
-        </div>
-        {/* The milestone ask's modal opens on every viewport (phones
-            included, where the button above is hidden), so it sits outside the
-            wrapper. Renders nothing while closed. */}
+        {/* The milestone ask's modal opens on every viewport. Renders nothing while closed.
+            Feedback itself is a nav item (NavHeader, MobileMoreDrawer) since Phase 267's UAT
+            dropped the floating button. */}
         <FeedbackAskModalHost />
       </>
     );
@@ -830,10 +862,6 @@ function ProtectedLayout() {
       {!hideBottomBar && <MobileBottomBar onMoreClick={() => setMoreOpen(true)} />}
       <MobileMoreDrawer open={moreOpen} onOpenChange={setMoreOpen} />
       <InstallPromptBanner />
-      {/* The floating feedback bubble sits over the board's bottom right corner
-          and the result dialog's actions, so it's hidden on both immersive
-          board screens (`playActive`: a live bot game, the Train solve loop). */}
-      {!playActive && <FeedbackButton />}
       {/* The milestone ask's modal must not be gated on `playActive`
           (it opens from a bubble, never during play) and renders nothing while
           closed. */}

@@ -916,85 +916,97 @@ function VerticalTree({
     const isCurrent = nodeId === currentNodeId;
     const decoColor = !isCurrent ? decorations?.get(nodeId) : undefined;
 
-    // Flaw marker for mainLine nodes only (not sideline nodes) — drives the
-    // tactic chips, which stay main-line-only.
-    const flaw = !isVariation ? flawMarkerByNodeId?.get(nodeId) : undefined;
-    const hasTacticChip = flaw != null && (flaw.missedMotif != null || flaw.allowedMotif != null);
-    // Severity glyph source: main-line nodes use their flaw entry; sideline/free nodes read
-    // the same map (moveListMarkers) for ANY node, not only the current one — so the live
-    // blunder/mistake glyph persists on every explored sideline move instead of vanishing when
-    // the user steps forward. The variation entries come from the
-    // per-node live-flaw cache merged in by Analysis.tsx.
-    const severityFlaw = flaw ?? flawMarkerByNodeId?.get(nodeId);
-    // Show the blunder/mistake/gem glyph whenever it warrants one, even when a tactic
-    // chip is also present (icon + chip read as complementary).
-
-    // Tactic chips render on their OWN line below the move, so the
-    // move text stays scannable and the pills don't crowd the SAN.
+    // Severity glyph source: one map (moveListMarkers) for ANY node, main line or
+    // sideline — so the live blunder/mistake glyph persists on every explored sideline
+    // move instead of vanishing when the user steps forward. The variation entries come
+    // from the per-node live-flaw cache merged in by Analysis.tsx. The glyph shows even
+    // when the move also has a tactic chip (icon + chip read as complementary); the
+    // chips themselves render on their own line below the row (renderChipLine).
+    const severityFlaw = flawMarkerByNodeId?.get(nodeId);
     return (
-      <span className="inline-flex flex-col items-start gap-1">
-        <span className="inline-flex items-center gap-0.5">
-          <button
-            ref={isCurrent ? activeRef : undefined}
-            data-testid={`variation-node-${nodeId}`}
-            aria-label={`Move ${label} ${node.san}`}
-            aria-current={isCurrent ? 'step' : undefined}
-            onClick={() => onNodeClick(nodeId)}
-            className={cn(
-              'text-sm font-mono px-1 py-0.5 rounded cursor-pointer transition-colors hover:bg-accent',
-              isCurrent && 'bg-primary text-primary-foreground hover:bg-primary/90',
-              !isCurrent && isVariation && !decoColor && 'text-muted-foreground',
-              decoColor && 'font-bold',
-            )}
-            style={decoColor ? { color: decoColor } : undefined}
-          >
-            {node.san}
-          </button>
-          {/* Non-tactic blunder/mistake severity glyph (or the gem badge with its
-              rule popover) stays inline with the SAN — it reads as standard move
-              annotation (e.g. "Qh4 ??"). */}
-          <MoveListMarker flaw={severityFlaw} className="h-4 w-4 inline-block shrink-0" />
-        </span>
-        {/* Tactic pill chips on a new line below the move. Extra
-            vertical gap + bottom padding keep stacked chips from crowding each other
-            and the next row. */}
-        {hasTacticChip && (flaw.missedMotif != null || flaw.allowedMotif != null) && (
-          <span className="inline-flex items-center flex-wrap gap-1 pb-1">
-            {flaw.missedMotif != null && (
-              <TacticLineChip
-                key={`flaw-inline-tag-missed-${nodeId}`}
-                testId={`flaw-inline-tag-missed-${nodeId}`}
-                className="ml-1"
-                motif={flaw.missedMotif}
-                orientation="missed"
-                // The missed chip's fetch/fork ply is its flaw's ply, even though the
-                // chip is rendered on the decision node one ply earlier.
-                ply={flaw.missedPly ?? flaw.ply}
-                depth={flaw.missedDepth}
-                activePvKeys={activePvKeys}
-                pvFetchPending={pvFetchPending}
-                pvFetchError={pvFetchError}
-                onClick={(ref) => onPvChipClick?.(nodeId, ref)}
-              />
-            )}
-            {flaw.allowedMotif != null && (
-              <TacticLineChip
-                key={`flaw-inline-tag-allowed-${nodeId}`}
-                testId={`flaw-inline-tag-allowed-${nodeId}`}
-                className="ml-1"
-                motif={flaw.allowedMotif}
-                orientation="allowed"
-                ply={flaw.ply}
-                depth={flaw.allowedDepth}
-                activePvKeys={activePvKeys}
-                pvFetchPending={pvFetchPending}
-                pvFetchError={pvFetchError}
-                onClick={(ref) => onPvChipClick?.(nodeId, ref)}
-              />
-            )}
-          </span>
-        )}
+      <span className="inline-flex items-center gap-0.5">
+        <button
+          ref={isCurrent ? activeRef : undefined}
+          data-testid={`variation-node-${nodeId}`}
+          aria-label={`Move ${label} ${node.san}`}
+          aria-current={isCurrent ? 'step' : undefined}
+          onClick={() => onNodeClick(nodeId)}
+          className={cn(
+            'text-sm font-mono px-1 py-0.5 rounded cursor-pointer transition-colors hover:bg-accent',
+            isCurrent && 'bg-primary text-primary-foreground hover:bg-primary/90',
+            !isCurrent && isVariation && !decoColor && 'text-muted-foreground',
+            decoColor && 'font-bold',
+          )}
+          style={decoColor ? { color: decoColor } : undefined}
+        >
+          {node.san}
+        </button>
+        {/* Non-tactic blunder/mistake severity glyph (or the gem badge with its
+            rule popover) stays inline with the SAN — it reads as standard move
+            annotation (e.g. "Qh4 ??"). */}
+        <MoveListMarker flaw={severityFlaw} className="h-4 w-4 inline-block shrink-0" />
       </span>
+    );
+  };
+
+  // The missed/allowed tactic pills of one main-line move, or null when it has none.
+  // Main line only: sideline moves never carry tactic chips.
+  const renderTacticChips = (nodeId: NodeId | undefined): ReactNode => {
+    if (nodeId === undefined) return null;
+    const flaw = flawMarkerByNodeId?.get(nodeId);
+    if (flaw == null || (flaw.missedMotif == null && flaw.allowedMotif == null)) return null;
+    return (
+      <>
+        {flaw.missedMotif != null && (
+          <TacticLineChip
+            testId={`flaw-inline-tag-missed-${nodeId}`}
+            motif={flaw.missedMotif}
+            orientation="missed"
+            // The missed chip's fetch/fork ply is its flaw's ply, even though the
+            // chip is rendered on the decision node one ply earlier.
+            ply={flaw.missedPly ?? flaw.ply}
+            depth={flaw.missedDepth}
+            activePvKeys={activePvKeys}
+            pvFetchPending={pvFetchPending}
+            pvFetchError={pvFetchError}
+            onClick={(ref) => onPvChipClick?.(nodeId, ref)}
+          />
+        )}
+        {flaw.allowedMotif != null && (
+          <TacticLineChip
+            testId={`flaw-inline-tag-allowed-${nodeId}`}
+            motif={flaw.allowedMotif}
+            orientation="allowed"
+            ply={flaw.ply}
+            depth={flaw.allowedDepth}
+            activePvKeys={activePvKeys}
+            pvFetchPending={pvFetchPending}
+            pvFetchError={pvFetchError}
+            onClick={(ref) => onPvChipClick?.(nodeId, ref)}
+          />
+        )}
+      </>
+    );
+  };
+
+  // Tactic chips of a main-line row on their own line below the SANs, spanning both
+  // move columns. They used to sit inside each half-width move cell, where two long
+  // chips ("discovered-attack 3" on both sides) overflowed: white's ran into black's
+  // and black's pushed past the list's right edge, adding a horizontal scrollbar
+  // (Phase 267 UAT). Now each side is a wrapping group: white's group takes at least
+  // the white half (wider if one chip needs it); black's group takes at least the black
+  // half and is pushed right by `ml-auto`, so it starts at the black column when both
+  // fit on one line and wraps onto its own right-aligned line when they don't.
+  const renderChipLine = (row: DesktopRow): ReactNode => {
+    const whiteChips = renderTacticChips(row.whiteNodeId);
+    const blackChips = renderTacticChips(row.blackNodeId);
+    if (whiteChips == null && blackChips == null) return null;
+    const groupClass = 'flex flex-wrap items-center gap-1 basis-1/2 shrink-0 px-1';
+    return (
+      <div className="flex flex-wrap gap-y-1 pl-8 pb-1">
+        <div className={groupClass}>{whiteChips}</div>
+        {blackChips != null && <div className={cn(groupClass, 'ml-auto')}>{blackChips}</div>}
+      </div>
     );
   };
 
@@ -1006,18 +1018,21 @@ function VerticalTree({
     const whiteLabel = `${row.moveNumber}.`;
     const blackLabel = `${row.moveNumber}...`;
     return (
-      <div className={cn('flex items-start min-h-[28px]', rowBg)}>
-        <span className="w-8 shrink-0 py-0.5 text-sm text-muted-foreground select-none">
-          {row.moveNumber}.
-        </span>
-        <div className="flex-1 min-w-0">
-          {row.whiteNodeId !== undefined &&
-            renderMoveButton(row.whiteNodeId, whiteLabel, isVariation)}
+      <div className={rowBg}>
+        <div className="flex items-start min-h-[28px]">
+          <span className="w-8 shrink-0 py-0.5 text-sm text-muted-foreground select-none">
+            {row.moveNumber}.
+          </span>
+          <div className="flex-1 min-w-0">
+            {row.whiteNodeId !== undefined &&
+              renderMoveButton(row.whiteNodeId, whiteLabel, isVariation)}
+          </div>
+          <div className="flex-1 min-w-0">
+            {row.blackNodeId !== undefined &&
+              renderMoveButton(row.blackNodeId, blackLabel, isVariation)}
+          </div>
         </div>
-        <div className="flex-1 min-w-0">
-          {row.blackNodeId !== undefined &&
-            renderMoveButton(row.blackNodeId, blackLabel, isVariation)}
-        </div>
+        {!isVariation && renderChipLine(row)}
       </div>
     );
   };
