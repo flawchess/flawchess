@@ -129,7 +129,7 @@ describe('ExplainBar explain state', () => {
     expect(within(tactics).queryAllByRole('button')).toHaveLength(0);
   });
 
-  it('a facepalm with tactics shows the tactics, not the score (no room for both)', () => {
+  it('a facepalm with tactics carries its score in parentheses, then the tactics (no type part)', () => {
     renderBar({
       ...EXPLAIN_BLUNDER,
       san: 'Qf6+',
@@ -137,15 +137,17 @@ describe('ExplainBar explain state', () => {
       facepalmBadge: FACEPALM_BADGE,
       tactics: [{ orientation: 'missed', text: 'missed checkmate in 7' }],
     });
-    expect(screen.getByTestId('analysis-explain-headline').textContent).toBe('Qf6+???: missed checkmate in 7');
-    expect(screen.queryByTestId('analysis-explain-facepalm')).toBeNull();
+    expect(screen.getByTestId('analysis-explain-headline').textContent).toBe(
+      `Qf6+??? (${FACEPALM_PCT}%): missed checkmate in 7`,
+    );
+    expect(screen.queryByTestId('analysis-explain-kind')).toBeNull();
     const tactic = screen.getByTestId('analysis-explain-tactics').querySelector<HTMLElement>('[data-orientation="missed"]');
     expect(tactic?.style.color).not.toBe('');
   });
 
-  it('a facepalm without tactics names its score, in neutral text', () => {
+  it('a facepalm without tactics carries its score in parentheses and reads Facepalm, in neutral text', () => {
     renderBar({ ...EXPLAIN_BLUNDER, san: 'Qf6+', facepalmPct: FACEPALM_PCT, facepalmBadge: FACEPALM_BADGE });
-    expect(screen.getByTestId('analysis-explain-headline').textContent).toBe(`Qf6+???: Facepalm score ${FACEPALM_PCT}%`);
+    expect(screen.getByTestId('analysis-explain-headline').textContent).toBe(`Qf6+??? (${FACEPALM_PCT}%): Facepalm`);
     const score = screen.getByTestId('analysis-explain-facepalm');
     expect(score.getAttribute('style')).toBeNull();
     expect(screen.queryByTestId('analysis-explain-tactics')).toBeNull();
@@ -166,7 +168,7 @@ describe('ExplainBar explain state', () => {
     expect(screen.getByTestId('analysis-explain-facepalm').textContent).toBe(` (${FACEPALM_PCT}%)`);
   });
 
-  it('an ordinary blunder without tactics names its score under the plain blunder badge', () => {
+  it('an ordinary blunder without tactics carries its score and reads Blunder', () => {
     renderBar({
       ...EXPLAIN_BLUNDER,
       san: 'Qf6+',
@@ -174,8 +176,13 @@ describe('ExplainBar explain state', () => {
       facepalmBadge: { score: ORDINARY_BLUNDER_SCORE, typeLine: 'allowed_material', byOpponent: false },
     });
     expect(screen.getByTestId('analysis-explain-headline').textContent).toBe(
-      `Qf6+??: Facepalm score ${ORDINARY_BLUNDER_PCT}%`,
+      `Qf6+?? (${ORDINARY_BLUNDER_PCT}%): Blunder`,
     );
+  });
+
+  it('a blunder one percent below the facepalm cut reads Blunder', () => {
+    renderBar({ ...EXPLAIN_BLUNDER, san: 'exd6', facepalmPct: FACEPALM_HIGH_CUTOFF - 1 });
+    expect(screen.getByTestId('analysis-explain-kind').textContent).toBe('Blunder');
   });
 
   it('the badge of a scored blunder opens the facepalm explanation, like the move list', async () => {
@@ -188,7 +195,7 @@ describe('ExplainBar explain state', () => {
     renderBar({ ...EXPLAIN_BLUNDER, san: 'Qf6+', facepalmPct: ORDINARY_BLUNDER_PCT });
     expect(screen.queryByTestId('analysis-explain-facepalm-popover')).toBeNull();
     expect(screen.getByTestId('analysis-explain-headline').textContent).toBe(
-      `Qf6+??: Facepalm score ${ORDINARY_BLUNDER_PCT}%`,
+      `Qf6+?? (${ORDINARY_BLUNDER_PCT}%): Blunder`,
     );
   });
 
@@ -246,7 +253,7 @@ describe('ExplainBar got-it state', () => {
     ]);
   });
 
-  it('the got-it headline follows the same rule: tactics win over the facepalm score', () => {
+  it('the got-it headline follows the same rule: score in parentheses, then the tactics', () => {
     renderBar({
       ...GOT_IT_MISSED,
       headline: {
@@ -257,7 +264,9 @@ describe('ExplainBar got-it state', () => {
         tactics: [{ orientation: 'missed', text: 'missed checkmate in 7' }],
       },
     });
-    expect(screen.getByTestId('analysis-explain-headline').textContent).toBe('Qf6+???: missed checkmate in 7');
+    expect(screen.getByTestId('analysis-explain-headline').textContent).toBe(
+      `Qf6+??? (${FACEPALM_PCT}%): missed checkmate in 7`,
+    );
   });
 
   it('without a headline shows only the line stepper and Got it, no line buttons', () => {

@@ -9,7 +9,7 @@
  *   - Punish: the refutation of the mistake (the ALLOWED line).
  * One row: the headline (move, severity badge and the tactics as colored text, e.g.
  * "c3 [blunder badge]: missed discovered-attack in 2"; a blunder without tactics names its facepalm
- * score instead, "Qf6+ [facepalm badge]: Facepalm score 76%", up to two lines) then both buttons. Inside a
+ * score instead, "Qf6+ [facepalm badge] (76%): Facepalm", up to two lines) then both buttons. Inside a
  * line the headline stays and the buttons become a line stepper then Got it (the other
  * line's button is hidden there).
  * Clickable tactic chips live in the move list only.
@@ -21,6 +21,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, Star, Swords } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { FACEPALM_HIGH_CUTOFF } from '@/lib/facepalm';
 import { MoveQualityIcon } from '@/components/icons/MoveQualityIcon';
 import { FacepalmBlunderIcon } from '@/components/icons/SeverityGlyphIcon';
 import { BookIcon } from '@/components/icons/BookIcon';
@@ -211,13 +212,20 @@ function HeadlineBadge({ headline }: { headline: ExplainHeadline }): ReactElemen
   );
 }
 
+/** The headline's kind word for a scored blunder without a type part: Facepalm at or above the cut. */
+function blunderKindWord(facepalmPct: number | undefined): string {
+  return facepalmPct != null && facepalmPct >= FACEPALM_HIGH_CUTOFF ? 'Facepalm' : SEVERITY_NOUN.blunder;
+}
+
 /**
  * Same headline in both states, so it stays put when a line opens or closes.
  *
  * One inline text flow: move, badge and colon, then the tactics on the same first line, wrapping
- * under the move. A blunder (facepalm "???" or plain "??") names its facepalm score only when it has
- * no tactics: the two together overflowed the two lines next to the buttons and clipped the tactic.
- * With a type part the score sits in parentheses after the badge, without one it is spelled out.
+ * under the move. A scored blunder (facepalm "???" or plain "??") always carries its score in
+ * parentheses after the badge, also with tactics ("c3 ?? (40%): missed discovered-attack in 2").
+ * The type part and the kind word only show without tactics: next to a tactic they overflowed the
+ * two lines next to the buttons and clipped it. Without a type part the kind word follows
+ * the colon ("exd6 ?? (2%): Blunder", "Facepalm" at or above the cut).
  * The score is neutral text, never tinted. At most two lines; normal wrapping only breaks at spaces and
  * after hyphens ("discovered-|attack"), and line-clamp ellipsizes the rest.
  * leading-tight!: the unlayered mobile .text-sm bump in index.css (line-height 1.5rem)
@@ -227,12 +235,16 @@ function HeadlineBadge({ headline }: { headline: ExplainHeadline }): ReactElemen
  */
 function Headline({ headline }: { headline: ExplainHeadline }): ReactElement {
   const hasTactics = headline.tactics.length > 0;
-  const showScore = headline.facepalmPct != null && !hasTactics;
-  // With a type part the score moves into parentheses after the badge ("Qc5 ??? (92%): loses
-  // material"): the long missed-material wording with "Facepalm score 92%" needed three lines next to
-  // the Best / Punish buttons and the clamp cut the score off (266 D-17, owner 2026-11-28).
-  const typeText = showScore ? headline.typeText : undefined;
-  const scoreText = `Facepalm score ${headline.facepalmPct}%`;
+  const showScore = headline.facepalmPct != null;
+  // The words after the colon: tactics win, the type part / kind word only fill in without them.
+  const showWords = showScore && !hasTactics;
+  // The score sits in parentheses after the badge ("Qc5 ??? (92%): loses material"): the long
+  // missed-material wording with "Facepalm score 92%" needed three lines next to the Best / Punish
+  // buttons and the clamp cut the score off (266 D-17, owner 2026-11-28). Without a type part the
+  // spelled-out "Facepalm score 2%" still got cut off on small screens, so the kind word replaces
+  // it ("exd6 ?? (2%): Blunder", owner 2026-11-30).
+  const typeText = showWords ? headline.typeText : undefined;
+  const kindText = blunderKindWord(headline.facepalmPct);
   return (
     <span
       data-testid="analysis-explain-headline"
@@ -248,7 +260,7 @@ function Headline({ headline }: { headline: ExplainHeadline }): ReactElement {
           {headline.san ?? SEVERITY_NOUN[headline.severity]}
         </span>
         <HeadlineBadge headline={headline} />
-        {typeText !== undefined && (
+        {showScore && (
           <span data-testid="analysis-explain-facepalm" className="text-foreground">
             {' '}
             ({headline.facepalmPct}%)
@@ -263,10 +275,10 @@ function Headline({ headline }: { headline: ExplainHeadline }): ReactElement {
           {typeText}
         </span>
       )}
-      {/* No type part: the score is the headline's only item, so it is spelled out. */}
-      {showScore && typeText === undefined && (
-        <span data-testid="analysis-explain-facepalm" className="whitespace-nowrap text-foreground">
-          {scoreText}
+      {/* No type part: the kind word (Blunder / Facepalm) stands in for it. */}
+      {showWords && typeText === undefined && (
+        <span data-testid="analysis-explain-kind" className="text-foreground">
+          {kindText}
         </span>
       )}
       <TacticText tactics={headline.tactics} />

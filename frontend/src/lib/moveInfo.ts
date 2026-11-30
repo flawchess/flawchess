@@ -127,8 +127,8 @@ export function resolveMoveInfo(inputs: MoveInfoInputs): MoveInfo | null {
   if (headline !== null && (headline.tactics.length > 0 || headline.facepalmPct != null)) {
     return { kind: 'flaw', headline };
   }
-  // Phase 266: a sideline blunder scored live reads like a stored one ("Qf6 ??: Facepalm score
-  // 76%"). Off the main line only: there the stored headline above is the source.
+  // Phase 266: a sideline blunder scored live reads like a stored one ("Qf6 ??? (76%):
+  // Facepalm"). Off the main line only: there the stored headline above is the source.
   const live = landingPly < 0 ? liveFacepalmHeadline(san, moveListMarker) : null;
   if (live !== null) return { kind: 'flaw', headline: live };
   const quality = lastMoveMarker !== undefined ? markerQuality(lastMoveMarker) : null;
