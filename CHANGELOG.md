@@ -52,6 +52,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 - Analysis on mobile: a blunder, gem or great-move tooltip opened from the move list now closes when you scroll the move list, instead of sliding up over the chessboard.
 - Train: on some screen sizes (short landscape screens), the selected move chip on the left was cut off at its left edge.
 - Blunder Check: a false alarm and a better move that earned nothing showed a green "+0" that flew into the score; they now show the gray "+0".
+- Train: on a puzzle solution, a blank gap no longer sits above Next when the board is made smaller with the corner grip. The space kept free for the Stockfish lines at the puzzle position is gone; Next stays at the bottom of the column either way.
 
 ## [v2.32] Foldable & Tablet Layouts — 2026-11-26
 
