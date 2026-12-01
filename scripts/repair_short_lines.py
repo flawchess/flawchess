@@ -11,6 +11,9 @@ Subcommands:
     feed     Just-in-time tier-4 re-walk feeder (D-11): NULLs repaired flaw lines newest first
              in small windows so the fleet's flaw-blob lane rebuilds them, judges the D-10
              8-week gate on the drain rate it measures and guards the evals (D-05/D-12).
+             `--pass node0` (D-16) instead NULLs opening lines (node-0 ply <= DEDUP_MAX_PLY)
+             whose node 0 has a best eval but no second-best move in a position with more
+             than one legal move; it keeps its own `-node0` work list and feed state.
     measure-flips  Read-only D-05 measurement: share of stored mistake/blunder classifications
              that flip under an exact re-search, next to an exact-vs-exact control.
     status   Read-only progress: work-list size, repair and feed cursors, in-flight games.
@@ -54,6 +57,7 @@ Usage:
     uv run python scripts/repair_short_lines.py repair --db prod --pilot --engines 8
     uv run python scripts/repair_short_lines.py repair --db prod --engines 8 --throttle-ms 50
     uv run python scripts/repair_short_lines.py repair --db benchmark --scope lane --pilot
+    uv run python scripts/repair_short_lines.py feed --db prod --pass node0 --dry-run
 """
 
 from __future__ import annotations
@@ -69,11 +73,11 @@ import statistics
 import sys
 import tempfile
 import time
-from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Literal, Protocol, TypedDict
+from typing import Any, Literal, Protocol, TypedDict
 
 import chess
 import chess.pgn
@@ -110,6 +114,9 @@ from scripts.benchmarks.chapter5 import FULL_ANALYSIS_TRANCHES  # noqa: E402
 
 DbTarget = Literal["dev", "benchmark", "prod"]
 Scope = Literal["all", "lane"]
+# Which lines `feed` NULLs: `short` = the D-03 short-line re-walk, `node0` = the D-16 pass over
+# opening lines whose node 0 lost its second-best move.
+FeedPass = Literal["short", "node0"]
 
 # ─── Constants (CLAUDE.md: no magic numbers) ──────────────────────────────────
 
@@ -174,6 +181,13 @@ FEED_POLL_S: float = 120.0
 FEED_GATE_MIN_HOURS: float = 6.0
 # Share of completed fed games whose eval or flaw-set fingerprint changed (D-05/D-12 guard).
 FEED_MAX_EVAL_CHANGE_SHARE: float = 0.005
+# D-16: a node 0 needs at least this many legal moves to have a second-best move at all. A
+# single-legal-move node stores su = '' just like a dropped second move, so SQL cannot tell the
+# two apart; feeding it would re-NULL the same line on every restart.
+NODE0_MIN_LEGAL_MOVES: int = 2
+# The tier-4 lease (_build_flaw_blob_lease_positions) writes a `[]` sentinel for a line whose pv
+# walk from node 0 has fewer nodes than this; feeding such a line would trade a real blob for [].
+NODE0_MIN_WALK_NODES: int = 2
 SECONDS_PER_HOUR: float = 3_600.0
 HOURS_PER_WEEK: float = 168.0
 
@@ -497,11 +511,21 @@ def _state_path(state_dir: Path, db: DbTarget, scope: Scope, kind: str) -> Path:
     return state_dir / f"{db}-{scope}-{kind}.json"
 
 
+def _pass_kind(kind: str, feed_pass: FeedPass) -> str:
+    """State-file kind of a feed pass: the short pass keeps the original names, node0 gets its
+    own `-node0` files so it never touches the short-line work list or feed state."""
+    return kind if feed_pass == "short" else f"{kind}-{feed_pass}"
+
+
 async def load_or_freeze_work_list(
-    session_maker: async_sessionmaker[AsyncSession], db: DbTarget, scope: Scope, state_dir: Path
+    session_maker: async_sessionmaker[AsyncSession],
+    db: DbTarget,
+    scope: Scope,
+    state_dir: Path,
+    kind: str = "worklist",
 ) -> list[int]:
     """The frozen work list: written once at the first run, reused afterwards (D-04)."""
-    path = _state_path(state_dir, db, scope, "worklist")
+    path = _state_path(state_dir, db, scope, kind)
     stored = _read_state(path)
     if stored is not None:
         game_ids = stored["game_ids"]
@@ -1236,16 +1260,167 @@ _CLEAR_BLOBS_COMPLETED_SQL = sa.text(
 )
 
 
+def _rewalk_lines(rows: Iterable[Any]) -> list[RewalkLine]:
+    lines: list[RewalkLine] = []
+    for r in rows:
+        line: FlawBlobLine = "missed" if r.line == "missed" else "allowed"
+        lines.append(RewalkLine(int(r.game_id), int(r.user_id), int(r.ply), line))
+    return lines
+
+
 async def select_rewalk_lines(session: AsyncSession, game_ids: Sequence[int]) -> list[RewalkLine]:
     """Lines of `game_ids` that need a re-walk (D-03 predicate), missed and allowed."""
     if not game_ids:
         return []
-    result = await session.execute(_select_rewalk_sql(), _rewalk_params(game_ids))
-    lines: list[RewalkLine] = []
-    for r in result:
-        line: FlawBlobLine = "missed" if r.line == "missed" else "allowed"
-        lines.append(RewalkLine(int(r.game_id), int(r.user_id), int(r.ply), line))
-    return lines
+    return _rewalk_lines(await session.execute(_select_rewalk_sql(), _rewalk_params(game_ids)))
+
+
+# ─── Feeder: the D-16 node-0 pass ─────────────────────────────────────────────
+
+_NODE0_OFFSET: dict[FlawBlobLine, int] = {line: offset for line, _, offset in _REWALK_LINE_COLUMNS}
+
+
+def _node0_predicate(blob: str) -> str:
+    """SQL predicate: a non-empty blob whose node 0 has a best eval (b or bm) but neither s nor
+    sm (D-16). `->>` yields NULL for a missing key and for a JSON null alike. The CASE shields
+    jsonb_array_length from a JSON-null scalar. The legal-move count is checked in Python."""
+    node0 = f"{blob} -> 0"
+    length = f"(CASE WHEN jsonb_typeof({blob}) = 'array' THEN jsonb_array_length({blob}) END)"
+    return (
+        f"{length} > 0"
+        f" AND ({node0} ->> 'b' IS NOT NULL OR {node0} ->> 'bm' IS NOT NULL)"
+        f" AND {node0} ->> 's' IS NULL AND {node0} ->> 'sm' IS NULL"
+    )
+
+
+def _select_node0_sql() -> sa.TextClause:
+    parts = [
+        f"SELECT f.game_id, f.user_id, f.ply, '{line}' AS line, gp.pv FROM game_flaws f"
+        f"{_REWALK_ELIGIBLE_JOINS}"
+        " LEFT JOIN game_positions gp ON gp.user_id = f.user_id AND gp.game_id = f.game_id"
+        f" AND gp.ply = f.ply + {offset}"
+        " WHERE f.game_id = ANY(CAST(:game_ids AS bigint[]))"
+        f" AND f.ply + {offset} <= CAST(:dedup_max_ply AS integer)"
+        f" AND {_node0_predicate(f'f.{column}')}"
+        for line, column, offset in _REWALK_LINE_COLUMNS
+    ]
+    return sa.text(" UNION ALL ".join(parts) + " ORDER BY game_id, ply, line")
+
+
+def _null_node0_sql(column: str) -> sa.TextClause:
+    """NULL the given (user, game, flaw ply) keys of one line column. The predicate is
+    re-evaluated so a line rebuilt since the selection is left alone (idempotent)."""
+    return sa.text(
+        f"UPDATE game_flaws f SET {column} = NULL"
+        " FROM unnest(CAST(:user_ids AS integer[]), CAST(:game_ids AS bigint[]),"
+        " CAST(:plies AS integer[])) AS k(user_id, game_id, ply)"
+        " WHERE f.user_id = k.user_id AND f.game_id = k.game_id AND f.ply = k.ply"
+        f" AND {_node0_predicate(f'f.{column}')}"
+        " RETURNING f.game_id"
+    )
+
+
+def _node0_rebuildable(boards: Mapping[int, chess.Board], node0_ply: int, pv: str | None) -> bool:
+    """True when the tier-4 lane can rebuild this line WITH a second move at node 0.
+
+    Mirrors _build_flaw_blob_lease_positions: it has no board for the game's final position
+    (replay_boards does, so the next ply's board proves a move follows) and writes a `[]`
+    sentinel for a pv walk under NODE0_MIN_WALK_NODES nodes. A node with fewer than
+    NODE0_MIN_LEGAL_MOVES legal moves has no second move to find.
+    """
+    board = boards.get(node0_ply)
+    if board is None or node0_ply + 1 not in boards:
+        return False
+    if board.legal_moves.count() < NODE0_MIN_LEGAL_MOVES:
+        return False
+    return len(_walk_pv_boards(board, pv, PV_CAP_PLIES)) >= NODE0_MIN_WALK_NODES
+
+
+def _drop_unfeedable_nodes(
+    candidates: Sequence[RewalkLine],
+    pgns: Mapping[int, str],
+    pvs: Mapping[tuple[int, int], str | None],
+) -> list[RewalkLine]:
+    """Keep the candidate lines the lease can rebuild with a node-0 second move (pvs is keyed
+    by (game_id, node-0 ply)). A PGN that does not replay drops its lines: they cannot be
+    judged."""
+    wanted: dict[int, set[int]] = {}
+    for cand in candidates:
+        node0_ply = cand.ply + _NODE0_OFFSET[cand.line]
+        wanted.setdefault(cand.game_id, set()).update((node0_ply, node0_ply + 1))
+    boards = {
+        game_id: replay_boards(pgns.get(game_id, ""), plies) for game_id, plies in wanted.items()
+    }
+    kept: list[RewalkLine] = []
+    for cand in candidates:
+        node0_ply = cand.ply + _NODE0_OFFSET[cand.line]
+        pv = pvs.get((cand.game_id, node0_ply))
+        if _node0_rebuildable(boards[cand.game_id], node0_ply, pv):
+            kept.append(cand)
+    return kept
+
+
+async def select_node0_lines(session: AsyncSession, game_ids: Sequence[int]) -> list[RewalkLine]:
+    """Lines of `game_ids` whose node 0 lost its second-best move (D-16), missed and allowed."""
+    if not game_ids:
+        return []
+    rows = list(
+        await session.execute(
+            _select_node0_sql(), {"game_ids": list(game_ids), "dedup_max_ply": DEDUP_MAX_PLY}
+        )
+    )
+    candidates = _rewalk_lines(rows)
+    if not candidates:
+        return []
+    pvs: dict[tuple[int, int], str | None] = {
+        (int(r.game_id), int(r.ply) + _NODE0_OFFSET[cand.line]): r.pv
+        for r, cand in zip(rows, candidates, strict=True)
+    }
+    wanted = sorted({cand.game_id for cand in candidates})
+    pgns = {
+        int(r.id): str(r.pgn) for r in await session.execute(_SELECT_PGN_SQL, {"game_ids": wanted})
+    }
+    return _drop_unfeedable_nodes(candidates, pgns, pvs)
+
+
+async def _select_pass_lines(
+    session: AsyncSession, game_ids: Sequence[int], feed_pass: FeedPass
+) -> list[RewalkLine]:
+    if feed_pass == "node0":
+        return await select_node0_lines(session, game_ids)
+    return await select_rewalk_lines(session, game_ids)
+
+
+async def _null_pass_lines(
+    session: AsyncSession,
+    feed_pass: FeedPass,
+    locked: Sequence[int],
+    candidates: Sequence[RewalkLine],
+) -> tuple[dict[FlawBlobLine, int], dict[int, int]]:
+    """NULL the pass's lines under the held locks. Returns (lines per line kind, lines per game).
+
+    The short pass re-evaluates its predicate over the locked games; the node0 pass NULLs only
+    the explicit keys that survived the Python legal-move filter.
+    """
+    counts: dict[FlawBlobLine, int] = {"missed": 0, "allowed": 0}
+    by_game: dict[int, int] = {}
+    for line, column, offset in _REWALK_LINE_COLUMNS:
+        if feed_pass == "node0":
+            keys = [c for c in candidates if c.line == line]
+            if not keys:
+                continue
+            sql = _null_node0_sql(column)
+            params: Mapping[str, object] = {
+                "user_ids": [c.user_id for c in keys],
+                "game_ids": [c.game_id for c in keys],
+                "plies": [c.ply for c in keys],
+            }
+        else:
+            sql, params = _null_line_sql(column, offset), _rewalk_params(locked)
+        for r in await session.execute(sql, params):
+            by_game[int(r.game_id)] = by_game.get(int(r.game_id), 0) + 1
+            counts[line] += 1
+    return counts, by_game
 
 
 # D-12 / D-05 guard: md5 over every ply's eval and over the flaw set (ply, severity). The
@@ -1275,9 +1450,13 @@ async def game_fingerprints(
 
 
 async def feed_window(
-    session: AsyncSession, game_ids: Sequence[int], *, dry_run: bool
+    session: AsyncSession,
+    game_ids: Sequence[int],
+    *,
+    dry_run: bool,
+    feed_pass: FeedPass = "short",
 ) -> FeedWindowResult:
-    """NULL the repaired lines of one window of games in ONE transaction (D-11).
+    """NULL the pass's lines of one window of games in ONE transaction (D-11).
 
     Per-game advisory locks (ascending id, only games that have a candidate line) are taken
     before the UPDATEs, the same key the submit path takes, so a worker submit and the
@@ -1285,10 +1464,10 @@ async def feed_window(
     which tier 4 cannot see). games.blobs_completed_at is cleared only for games that got a
     line NULLed. `dry_run` runs the selection only and writes nothing.
     """
-    candidates = await select_rewalk_lines(session, game_ids)
-    by_game: dict[int, int] = {}
-    counts: dict[FlawBlobLine, int] = {"missed": 0, "allowed": 0}
+    candidates = await _select_pass_lines(session, game_ids, feed_pass)
     if dry_run or not candidates:
+        by_game: dict[int, int] = {}
+        counts: dict[FlawBlobLine, int] = {"missed": 0, "allowed": 0}
         for cand in candidates:
             by_game[cand.game_id] = by_game.get(cand.game_id, 0) + 1
             counts[cand.line] += 1
@@ -1298,11 +1477,7 @@ async def feed_window(
         await session.execute(_LOCK_SQL, {"lock_key": _game_write_lock_key(game_id)})
     # Under the lock (a submit takes the same one) and before the write: the pre-feed truth.
     fingerprints = await game_fingerprints(session, locked)
-    params = _rewalk_params(locked)
-    for line, column, offset in _REWALK_LINE_COLUMNS:
-        for r in await session.execute(_null_line_sql(column, offset), params):
-            by_game[int(r.game_id)] = by_game.get(int(r.game_id), 0) + 1
-            counts[line] += 1
+    counts, by_game = await _null_pass_lines(session, feed_pass, locked, candidates)
     if by_game:
         await session.execute(_CLEAR_BLOBS_COMPLETED_SQL, {"game_ids": sorted(by_game)})
     await session.commit()
@@ -1483,6 +1658,7 @@ class FeedOptions:
     poll_s: float
     clock: Callable[[], float]
     state_dir: Path
+    feed_pass: FeedPass = "short"
     after_poll_hook: PollHook | None = None
     max_polls: int | None = None
 
@@ -1502,6 +1678,15 @@ def _feed_limit(options: FeedOptions, work_size: int) -> int:
     if options.pilot:
         return min(work_size, math.ceil(PILOT_FRACTION * work_size))
     return work_size
+
+
+def _feed_fence(options: FeedOptions, limit: int) -> int:
+    """How far the feeder may go right now. The short pass never passes the repair cursor
+    (D-11: never feed a game the repair has not reached); the node0 pass has no repair
+    behind it and runs to the limit."""
+    if options.feed_pass == "node0":
+        return limit
+    return min(limit, _load_cursor(options.state_dir, options.db, options.scope))
 
 
 async def _poll_in_flight(
@@ -1547,7 +1732,7 @@ async def _feed_next_window(
     window: Sequence[int],
 ) -> None:
     async with session_maker() as session:
-        result = await feed_window(session, window, dry_run=False)
+        result = await feed_window(session, window, dry_run=False, feed_pass=options.feed_pass)
     now = options.clock()
     if state["first_fed_at"] is None and result.games_fed:
         state["first_fed_at"] = now
@@ -1602,7 +1787,7 @@ def _next_window(
 ) -> Sequence[int] | None:
     """The next window to feed, or None when nothing should be fed right now: the window cap
     is reached, enough fed games are still pending (low water), or the feeder reached the
-    repair cursor (D-11: never feed a game the repair has not reached)."""
+    fence (_feed_fence: the repair cursor for the short pass)."""
     if options.windows is not None and run.windows_fed >= options.windows:
         return None
     if len(state["in_flight"]) >= options.low_water or state["index"] >= fence:
@@ -1634,7 +1819,9 @@ async def _feed_loop(
     work_list: Sequence[int],
 ) -> list[GateResult]:
     """Poll, check the gates, top up the pending window, wait. Returns the final gates."""
-    state_path = _state_path(options.state_dir, options.db, options.scope, "feed-state")
+    state_path = _state_path(
+        options.state_dir, options.db, options.scope, _pass_kind("feed-state", options.feed_pass)
+    )
     limit = _feed_limit(options, len(work_list))
     gates: list[GateResult] = []
     while not _stop_requested:
@@ -1644,7 +1831,7 @@ async def _feed_loop(
         if _tripped(gates):
             run.stop_reason = "gate tripped"
             return gates
-        fence = min(limit, _load_cursor(options.state_dir, options.db, options.scope))
+        fence = _feed_fence(options, limit)
         window = _next_window(options, state, run, work_list, fence)
         if window is not None:
             await _feed_next_window(session_maker, options, state, run, window)
@@ -1673,15 +1860,12 @@ async def _feed_dry_run(
     or persisting anything. Returns a throwaway state carrying the would-NULL counts."""
     preview = _new_feed_state()
     preview["index"] = state["index"]
-    fence = min(
-        _feed_limit(options, len(work_list)),
-        _load_cursor(options.state_dir, options.db, options.scope),
-    )
+    fence = _feed_fence(options, _feed_limit(options, len(work_list)))
     windows = 0
     while preview["index"] < fence and (options.windows is None or windows < options.windows):
         window = work_list[preview["index"] : min(preview["index"] + options.batch_games, fence)]
         async with session_maker() as session:
-            result = await feed_window(session, window, dry_run=True)
+            result = await feed_window(session, window, dry_run=True, feed_pass=options.feed_pass)
         preview["index"] += len(window)
         preview["lines_nulled_missed"] += result.lines_nulled_missed
         preview["lines_nulled_allowed"] += result.lines_nulled_allowed
@@ -1694,15 +1878,19 @@ async def _feed_dry_run(
 def _report_failed_feed(exc: Exception, options: FeedOptions) -> None:
     """A DB error aborted a feed step (rolled back by its session). Capture once, grouped."""
     sentry_sdk.set_tag("source", "line_repair")
-    sentry_sdk.set_context("line_repair_feed", {"db": options.db, "scope": options.scope})
+    sentry_sdk.set_context(
+        "line_repair_feed",
+        {"db": options.db, "scope": options.scope, "feed_pass": options.feed_pass},
+    )
     sentry_sdk.capture_exception(exc)
     print(f"repair_short_lines: feed step failed ({type(exc).__name__}); stopping.", flush=True)
 
 
 def _feed_mode(options: FeedOptions) -> str:
-    if options.dry_run:
-        return "dryrun"
-    return "pilot" if options.pilot else "full"
+    """Report name segment: dryrun/pilot/full, prefixed by the pass unless it is the short one
+    (so the short-line report names stay as they were)."""
+    mode = "dryrun" if options.dry_run else "pilot" if options.pilot else "full"
+    return mode if options.feed_pass == "short" else f"{options.feed_pass}-{mode}"
 
 
 def write_feed_report(
@@ -1790,6 +1978,7 @@ async def run_feed(
     state_dir: Path | None = None,
     poll_s: float = FEED_POLL_S,
     clock: Callable[[], float] = time.time,
+    feed_pass: FeedPass = "short",
     _after_poll_hook: PollHook | None = None,
     _max_polls: int | None = None,
 ) -> int:
@@ -1814,6 +2003,7 @@ async def run_feed(
         poll_s=poll_s,
         clock=clock,
         state_dir=state_dir if state_dir is not None else STATE_DIR,
+        feed_pass=feed_pass,
         after_poll_hook=_after_poll_hook,
         max_polls=_max_polls,
     )
@@ -1831,9 +2021,13 @@ async def run_feed(
         session_maker = async_sessionmaker(owned_engine, expire_on_commit=False)
     started_at = datetime.now(timezone.utc)
     run = FeedRunStats()
-    state_path = _state_path(options.state_dir, db, scope, "feed-state")
+    state_path = _state_path(options.state_dir, db, scope, _pass_kind("feed-state", feed_pass))
     try:
-        work_list = await load_or_freeze_work_list(session_maker, db, scope, options.state_dir)
+        # The node0 work list is frozen fresh at its first run (its own file), so games analysed
+        # after the short-line list was frozen are included.
+        work_list = await load_or_freeze_work_list(
+            session_maker, db, scope, options.state_dir, _pass_kind("worklist", feed_pass)
+        )
         state = _read_feed_state(state_path)
         try:
             if dry_run:
@@ -2201,13 +2395,15 @@ async def run_status(
     *,
     db: DbTarget,
     scope: Scope = "all",
+    feed_pass: FeedPass = "short",
     session_maker: async_sessionmaker[AsyncSession] | None = None,
     state_dir: Path | None = None,
     report_dir: Path | None = None,
 ) -> int:
     """Print the repair and feed progress. SELECTs only; never freezes a work list."""
     state_root = state_dir if state_dir is not None else STATE_DIR
-    work = _read_state(_state_path(state_root, db, scope, "worklist"))
+    print(f"feed pass: {feed_pass}")
+    work = _read_state(_state_path(state_root, db, scope, _pass_kind("worklist", feed_pass)))
     if work is None:
         print(f"work list size: not frozen yet ({db}/{scope}: run repair or feed first)")
     else:
@@ -2215,7 +2411,7 @@ async def run_status(
         assert isinstance(game_ids, list)
         print(f"work list size: {len(game_ids)}")
     print(f"repair cursor: {_load_cursor(state_root, db, scope)}")
-    feed = _read_feed_state(_state_path(state_root, db, scope, "feed-state"))
+    feed = _read_feed_state(_state_path(state_root, db, scope, _pass_kind("feed-state", feed_pass)))
     print(f"feed cursor: {feed['index']}")
     in_flight = [g["game_id"] for g in feed["in_flight"]]
     print(f"in flight: {len(in_flight)}")
@@ -2277,6 +2473,13 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     feed.add_argument("--batch-games", type=int, default=FEED_BATCH_GAMES, dest="batch_games")
     feed.add_argument("--low-water", type=int, default=FEED_LOW_WATER, dest="low_water")
     feed.add_argument("--dry-run", action="store_true", dest="dry_run", help="select, never write")
+    feed.add_argument(
+        "--pass",
+        choices=["short", "node0"],
+        default="short",
+        dest="feed_pass",
+        help="short: the short-line re-walk; node0: opening lines without a node-0 second move (D-16)",
+    )
     feed.add_argument("--report-dir", type=Path, default=None, dest="report_dir")
     flips = sub.add_parser(
         "measure-flips", help="measure the stored-vs-exact classification flip share (read-only)"
@@ -2288,6 +2491,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     status = sub.add_parser("status", help="print repair and feed progress (read-only)")
     status.add_argument("--db", required=True, choices=["dev", "benchmark", "prod"])
     status.add_argument("--scope", choices=["all", "lane"], default="all")
+    status.add_argument("--pass", choices=["short", "node0"], default="short", dest="feed_pass")
     args = parser.parse_args(argv)
     # measure-flips has no --scope (it samples the whole DB), so read it defensively.
     if getattr(args, "scope", "all") == "lane" and args.db != "benchmark":
@@ -2309,10 +2513,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 batch_games=args.batch_games,
                 low_water=args.low_water,
                 report_dir=args.report_dir,
+                feed_pass=args.feed_pass,
             )
         )
     if args.command == "status":
-        return asyncio.run(run_status(db=args.db, scope=args.scope))
+        return asyncio.run(run_status(db=args.db, scope=args.scope, feed_pass=args.feed_pass))
     if args.command == "measure-flips":
         return asyncio.run(
             run_measure_flips(

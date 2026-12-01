@@ -352,7 +352,7 @@ function SolutionShell({
       testId="blunder-check-solution"
       boardRef={boardRef}
       evalBar={renderEvalBar?.(flipped)}
-      renderBoard={(boardMaxWidthPx) => (
+      renderBoard={(boardMaxWidthPx, boardResize) => (
         <ChessBoard
           position={board.fen}
           flipped={flipped}
@@ -362,6 +362,7 @@ function SolutionShell({
           arrows={board.arrows ?? []}
           onPieceDrop={board.onPieceDrop ?? (() => false)}
           maxWidth={boardMaxWidthPx}
+          resize={boardResize}
           id="chessboard"
         />
       )}

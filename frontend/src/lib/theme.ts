@@ -7,6 +7,10 @@
 // Board square colors (warm wood tones)
 export const BOARD_DARK_SQUARE = '#B68965';
 export const BOARD_LIGHT_SQUARE = '#F0DAB7';
+/** The board resize grip's lines (Phase 268): a dark brown that reads on the light corner square. */
+export const BOARD_RESIZE_GRIP_COLOR = '#5C3A21';
+/** The translucent circle behind the grip while hovered or dragged (lichess look). */
+export const BOARD_RESIZE_GRIP_HOVER_BG = 'rgba(191, 87, 0, 0.7)';
 
 export const darkSquareStyle = { backgroundColor: BOARD_DARK_SQUARE } as const;
 export const lightSquareStyle = { backgroundColor: BOARD_LIGHT_SQUARE } as const;

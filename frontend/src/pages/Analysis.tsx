@@ -141,11 +141,13 @@ import type { NodeId, MoveNode } from '@/hooks/useAnalysisBoard';
 import type { MoveCurvePoint } from '@/hooks/useMaiaEngine';
 import { GEM_MAIA_MAX_PROB, LIVE_EVAL_CACHE_MAX } from '@/lib/gemMove';
 import { useGemSweep } from '@/hooks/useGemSweep';
+import { useBoardResize } from '@/hooks/useBoardResize';
 import { selectSweepCandidates, type SweepCandidate } from '@/lib/gemSweep';
 import { useAnalysisGemMarkers } from '@/hooks/analysis/useAnalysisGemMarkers';
 import {
   useBoardStageSize,
   DESKTOP_BOARD_MAX_PX,
+  HEIGHT_FIT_BOARD_MIN_PX,
   PANEL_MIN_WIDTH_PX,
   PANEL_MAX_WIDTH_PX,
 } from '@/hooks/analysis/useBoardStageSize';
@@ -2036,7 +2038,7 @@ export default function Analysis() {
   // effect) lives in useBoardStageSize — see its file header for scope
   // notes and why it's not a duplicate of
   // useFitBoardToViewport/useMiniBoardSize.
-  const { boardStageRef, boardWidth, boardStageHeight, fillHeight } = useBoardStageSize({
+  const { boardStageRef, boardFitWidth, boardStageHeight, fillHeight } = useBoardStageSize({
     layoutMode,
     containerRef,
     isGameMode,
@@ -2044,6 +2046,19 @@ export default function Analysis() {
     // A phone held sideways keeps its footer in flow and scrolls (see PINNED_FOOTER_MIN_HEIGHT_PX).
     fitsHeight: isDesktopFrame || hasPinnedFooter,
     gameData,
+  });
+  // From lg the board is the screen fit up to DESKTOP_BOARD_MAX_PX, or the size the user picked
+  // with the corner grip (Phase 268); below lg the stage's own fit as before.
+  const {
+    columnPx: boardWidth,
+    defaultColumnPx: defaultBoardWidth,
+    resize: boardResize,
+  } = useBoardResize({
+    page: 'analysis',
+    fitPx: boardFitWidth,
+    defaultMaxPx: DESKTOP_BOARD_MAX_PX,
+    minPx: HEIGHT_FIT_BOARD_MIN_PX,
+    enabled: isTwoColumn && isDesktopFrame,
   });
 
   // Left eval bar — FlawChess Engine (brown) when enabled, else Maia
@@ -2112,7 +2127,10 @@ export default function Analysis() {
       flipped={boardFlipped}
       arrows={boardIsAhead ? undefined : boardArrows}
       squareMarkers={boardIsAhead ? NO_SQUARE_MARKERS : boardSquareMarkers}
-      maxWidth={isTwoColumn && isDesktopFrame ? DESKTOP_BOARD_MAX_PX : BOARD_MAX_WIDTH}
+      // From lg the stage box is exactly the board's size (a grip size may exceed the default
+      // ceiling), so the board fills it.
+      maxWidth={isTwoColumn && isDesktopFrame ? Math.max(boardWidth, DESKTOP_BOARD_MAX_PX) : BOARD_MAX_WIDTH}
+      resize={boardResize}
       heightRef={heightRef}
       // Shorten the piece slide ONLY while a fast-forward run
       // is in flight. The `undefined` branch is load-bearing — normal
@@ -2515,9 +2533,12 @@ export default function Analysis() {
     // panel (and the move list in it) runs down to the page's bottom padding.
     const panelStyle: CSSProperties | undefined = panelBasePx === 0 ? undefined : { height: panelBasePx };
     const panelMinPx = isDesktopFrame ? PANEL_MIN_WIDTH_PX : 0;
+    // D-06 (Phase 268): what the user takes off the default board with the grip goes to the
+    // panel's cap, so a smaller board widens the panel instead of leaving empty margins.
+    const panelMaxPx = PANEL_MAX_WIDTH_PX + Math.max(0, defaultBoardWidth - boardWidth);
     const boardColumnTrack = boardWidth > 0 ? `${boardWidth + BOARD_EVAL_BARS_ALLOWANCE_PX}px` : 'minmax(0, 1fr)';
     const gridStyle: CSSProperties = {
-      gridTemplateColumns: `${boardColumnTrack} minmax(${panelMinPx}px, ${PANEL_MAX_WIDTH_PX}px)`,
+      gridTemplateColumns: `${boardColumnTrack} minmax(${panelMinPx}px, ${panelMaxPx}px)`,
     };
     return (
       <div

@@ -5,7 +5,7 @@ with a phase's `SUMMARY.md` (see `CLAUDE.md` "Project Management"). The GSD-era 
 with its accumulated decisions, quick-task log and metrics up to the v2.32 close, is archived
 as `milestones/STATE-through-v2.32.md`.
 
-Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 268.
+Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 269.
 
 ## Current Position
 
@@ -20,9 +20,13 @@ Phase 266 (facepalm score for sideline blunders, SEED-261128-lf7) is done: squas
 
 Phase 267 (two-column + tabs layout for /analysis, SEED-261129-pi6) is done: squash-merged to `main` 2026-11-29 after three owner UAT rounds (board controls in the right panel from lg, Stockfish switch in Settings, no strip line cap, 64px eval chart, Feedback as a nav item instead of the floating button, Maia card "Human Move Probability" with a chart that fills the tab). AC-1 to AC-13 pass, `/code-review` found five nits (two fixed, two not defects, one deferred). Not deployed yet. SEED-261129-pi6 done; follow-up idea SEED-261129-q3s (board/tabs splitter on the portrait analysis page).
 
-Last activity: 2026-11-26 - Closed v2.30 Blunder Check & Facepalm Score (247–251, 253–256), v2.31 Facepalm Refits & Move Quality (257–262) and v2.32 Foldable & Tablet Layouts (263), each tagged on a production forward-port with a GitHub release
+Phase 268 (desktop boards fit the screen + corner resize grip, SEED-261201-r7k) is done: squash-merged to `main` 2026-12-01. AC-1 to AC-13 pass, `/code-review` found seven issues (all fixed), the owner kept the 880px default ceiling (D-10) and the grip feel on centred pages. Not deployed yet. SEED-261201-r7k closed; SEED-261129-q3s (phone-portrait splitter) stays open and should reuse `lib/boardSizePreference.ts`.
+
+Last activity: 2026-12-01 - Closed Phase 268 (desktop board fit + resize grip), squash-merged to main
 
 Open threads carried forward (not blockers):
+
+- Phase 268 follow-up: a few weeks after the release, read the `option-change` / `board-size` Umami events to decide whether the grip stays.
 
 - Phase 267 follow-ups: device check on the Fold8 inner screen in landscape (`docs/mobile-foldable-layout.md`); `feedback.source` stays `floating_button` for all user-opened feedback (nav, drawer, analysis More menu), a new value needs a `ck_feedback_source` migration.
 

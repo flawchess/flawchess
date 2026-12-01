@@ -6,7 +6,7 @@ import { Tooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { trackFeature } from '@/lib/analytics';
 
-type BoardControlsSize = 'sm' | 'wide' | 'md' | 'lg' | 'xl' | 'tile';
+type BoardControlsSize = 'sm' | 'wide' | 'md' | 'lg' | 'tile';
 
 interface BoardControlsProps {
   onBack: () => void;
@@ -53,7 +53,7 @@ interface BoardControlsProps {
    * right beside it, and two "Next" labels read as the same action.
    */
   forwardLabel?: string;
-  /** Button size. 'sm' = h-8 w-8 (desktop), 'wide' = h-8 w-16 (horizontal bar under the board), 'md' = h-9 w-9 (mobile slim row), 'lg' = h-11 w-11 (mobile vertical column), 'xl' = each button fills an equal share of the bar at a 48px tap target (bot play, matching that page's other action buttons), 'tile' = separate 48px tiles with a resting fill and large heavy chevrons (the /analysis desktop panel, like chess.com). Defaults to 'lg' when vertical, 'sm' otherwise. */
+  /** Button size. 'sm' = h-8 w-8 (desktop), 'wide' = h-8 w-16 (horizontal bar under the board), 'md' = h-9 w-9 (mobile slim row), 'lg' = h-11 w-11 (mobile vertical column), 'tile' = separate 48px tiles with a resting fill and large heavy chevrons (the /analysis desktop panel, the opening explorer, bot play on desktop). Defaults to 'lg' when vertical, 'sm' otherwise. */
   size?: BoardControlsSize;
   /** Explicit Tailwind size classes for the buttons. Overrides `size` when provided — use when width and height need to be decoupled (e.g. `h-9 w-11`). */
   buttonClassName?: string;
@@ -68,7 +68,6 @@ const SIZE_CLASSES: Record<BoardControlsSize, string> = {
   wide: 'h-8 w-16',
   md: 'h-9 w-9',
   lg: 'h-11 w-11',
-  xl: 'flex-1 h-12',
   tile: '',
 };
 
@@ -137,9 +136,9 @@ function resolveLayout(
   const navStyle = flat && !buttonClassName && !size;
   // flat drops the charcoal pill so the bar reads like the main nav.
   const surfaceClass = flat ? '' : 'rounded-lg charcoal-texture';
-  // Match the main nav icon size (h-5) on the flat mobile bar and the 48px 'xl'
-  // bar; keep h-4 on the smaller desktop/vertical pills.
-  const iconSize = labels || navStyle || resolvedSize === 'xl' ? 'h-5 w-5' : 'h-4 w-4';
+  // Match the main nav icon size (h-5) on the flat mobile bar; keep h-4 on the
+  // smaller desktop/vertical pills.
+  const iconSize = labels || navStyle ? 'h-5 w-5' : 'h-4 w-4';
   if (labels) return { variant: 'ghost', buttonSizeClass: LABELLED_BUTTON_CLASS, surfaceClass, iconSize, iconStroke: DEFAULT_ICON_STROKE };
   const buttonSizeClass =
     buttonClassName ?? (navStyle ? 'flex-1 h-12' : SIZE_CLASSES[resolvedSize]);

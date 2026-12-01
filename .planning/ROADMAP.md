@@ -238,6 +238,16 @@ On phones only the move-info strip moves into the Moves tab. Decisions and accep
 **Depends on**: nothing.
 **Status**: Done, squash-merged to `main` 2026-11-29 (AC-1 to AC-13 pass after three owner UAT rounds, `/code-review` nits fixed or recorded). Not deployed yet.
 
+### Phase 268: Desktop boards that fit the screen, with a resize grip (SEED-261201-r7k)
+
+**Goal**: On desktop the main boards of Analysis, Openings, Bots, Train solve and Blunder check fit the screen
+without page scroll, and mouse users get a lichess-style grip in the board's bottom-right corner to pick their own
+size, stored per page in localStorage. Coordinates move to the lichess layout on every board. Decisions and
+acceptance criteria in `phases/268-desktop-board-fit-resize-grip/CONTEXT.md`.
+
+**Depends on**: nothing.
+**Status**: Done, squash-merged to `main` 2026-12-01 (AC-1 to AC-13 pass, `/code-review` found seven issues, all fixed; owner kept the 880px ceiling and the grip feel). Not deployed yet.
+
 ## Backlog
 
 ### Phase 999.6: Opening Risk & Drawishness (BACKLOG)

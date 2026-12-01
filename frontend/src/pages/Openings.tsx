@@ -56,6 +56,7 @@ import { useSidebarState } from './openings/useSidebarState';
 import { useTabReset } from './openings/useTabReset';
 import { useOpeningsHandlers } from './openings/useOpeningsHandlers';
 import { OpeningsDesktopSidebar } from './openings/OpeningsDesktopSidebar';
+import { useOpeningsDesktopBoardSize } from './openings/useOpeningsDesktopBoardSize';
 import { OpeningsMobileDrawers } from './openings/OpeningsMobileDrawers';
 import { useOpeningsChartData } from './openings/useOpeningsChartData';
 import { OpeningsMobileBoardPanel, OpeningsMobileOpeningLine } from './openings/OpeningsMobileBoardPanel';
@@ -119,6 +120,13 @@ export function OpeningsPage() {
   // property read off an object once one of them is used as a JSX `ref`, which
   // would flag all ~30 other `chess.*` reads on this page.
   const { desktopBoardRef, mobileBoardRef } = chess;
+  const {
+    columnRef: desktopBoardColumnRef,
+    boardRef: desktopBoardFitRef,
+    boardPx: desktopBoardPx,
+    resize: desktopBoardResize,
+    columnStyle: desktopBoardColumnStyle,
+  } = useOpeningsDesktopBoardSize();
   const [boardFlipped, setBoardFlipped] = useState(false);
 
   // ── Filter state (shared across pages) ───────────────────────────────────────
@@ -633,9 +641,16 @@ export function OpeningsPage() {
           showPlayedAsDot={showPlayedAsDot}
         >
             <div className="flex flex-row items-start gap-6">
-              <div className={getBoardContainerClassName(activeTab)} data-testid="openings-board-container">
+              <div
+                ref={desktopBoardColumnRef}
+                className={getBoardContainerClassName(activeTab)}
+                style={desktopBoardColumnStyle}
+                data-testid="openings-board-container"
+              >
                 {/* Wraps the board only (not BoardControls): this ref scopes wheel
-                    navigation to the board surface — see useBoardNavigationInput. */}
+                    navigation to the board surface — see useBoardNavigationInput. The
+                    outer ref measures the board for the height fit. */}
+                <div ref={desktopBoardFitRef}>
                 <div ref={desktopBoardRef}>
                   <ChessBoard
                     position={chess.position}
@@ -643,7 +658,10 @@ export function OpeningsPage() {
                     flipped={boardFlipped}
                     lastMove={chess.lastMove}
                     arrows={boardArrows}
+                    maxWidth={desktopBoardPx}
+                    resize={desktopBoardResize}
                   />
+                </div>
                 </div>
                 <BoardControls
                   onBack={chess.goBack}

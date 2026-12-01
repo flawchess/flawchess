@@ -92,6 +92,11 @@ smaller and the tabs taller, down the reverse.
 
 ## Related
 
+- SEED-261201-r7k (desktop board fit and corner resize grip, 2026-12-01): considered as a
+  replacement for this seed and set aside, since its grip is mouse-only and leaves the
+  phone-portrait problem open. If it ships first, this splitter should reuse its stored-size
+  model (localStorage, size per page in px, clamped to the screen fit) instead of a second one,
+  with the splitter bar as the touch grip.
 - `.planning/phases/267-analysis-desktop-two-column/CONTEXT.md` D-16, D-18 (amended)
 - `frontend/src/lib/analysisTakeoverBoard.ts` (the board cap this extends)
 - `docs/mobile-foldable-layout.md`, Analysis section (open item for this seed)

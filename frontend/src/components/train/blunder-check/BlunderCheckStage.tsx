@@ -18,7 +18,10 @@ import type { CSSProperties, ReactElement, ReactNode, RefObject } from 'react';
 import { SettingsSheetButton } from '@/components/settings/SettingsSheetButton';
 import { TrainSessionScore } from '@/components/train/TrainPointsFlash';
 import { useFitBoardToViewport } from '@/hooks/useFitBoardToViewport';
+import { useBoardResize, type BoardResizeHandle } from '@/hooks/useBoardResize';
+import { DESKTOP_BOARD_DEFAULT_MAX_PX, DESKTOP_BOARD_FIT_MAX_PX } from '@/lib/boardSizePreference';
 import {
+  useIsDesktop,
   useIsTrainBandBar,
   useIsTrainShortSide,
   useIsTrainSideLayout,
@@ -127,8 +130,9 @@ export function BlunderCheckStageMessage({
 
 interface BlunderCheckStageProps {
   progress: DrillProgress;
-  /** The board and its overlays, given the width the board may take. */
-  renderBoard: (boardMaxWidthPx: number) => ReactNode;
+  /** The board and its overlays, given the width the board may take and, on a desktop with a
+   *  mouse, the corner resize grip's handle for `ChessBoard`'s `resize` prop (Phase 268). */
+  renderBoard: (boardMaxWidthPx: number, resize: BoardResizeHandle | undefined) => ReactNode;
   /** The eval bar; an empty frame fills the slot when absent, so the board never resizes. */
   evalBar?: ReactNode;
   /** Under the board, inside the pinned block (the solution's action bar on tablets). */
@@ -175,13 +179,25 @@ export function BlunderCheckStage({
   // The landscape band's solutions use the bottom bar; its height is kept free on every screen.
   const isBandBar = useIsTrainBandBar();
   const gutterPx = useTrainBoardGutter(BOARD_BOTTOM_GUTTER_PX);
-  const columnMaxWidthPx = useFitBoardToViewport({
+  const isDesktop = useIsDesktop();
+  // Desktop: the screen fit up to DESKTOP_BOARD_DEFAULT_MAX_PX, or the user's grip size, one
+  // stored size for every Blunder check screen (Phase 268). The landscape band below lg keeps
+  // the 600px cap.
+  const fitPx = useFitBoardToViewport({
     columnRef,
     boardRef: boardRowRef,
-    maxPx: BLUNDER_CHECK_BOARD_MAX_WIDTH_PX,
+    maxPx: isDesktop ? DESKTOP_BOARD_FIT_MAX_PX : BLUNDER_CHECK_BOARD_MAX_WIDTH_PX,
     minPx: BOARD_MIN_WIDTH_PX,
     gutterPx,
     enabled: isSideLayout,
+  });
+  const { columnPx: columnMaxWidthPx, resize: boardResize } = useBoardResize({
+    page: 'blunder-check',
+    fitPx,
+    defaultMaxPx: DESKTOP_BOARD_DEFAULT_MAX_PX + EVAL_BAR_CHROME_PX,
+    minPx: BOARD_MIN_WIDTH_PX,
+    chromePx: EVAL_BAR_CHROME_PX,
+    enabled: isDesktop && isSideLayout,
   });
 
   // Bug fix (Phase 249 UAT): the side column used to exist on the solution screen only, so
@@ -230,7 +246,7 @@ export function BlunderCheckStage({
             className={`flex w-full flex-row items-stretch gap-2 ${STACKED_BOARD_ROW_CAP_CLASS}`}
           >
             <div className="relative min-w-0 flex-1">
-              {renderBoard(columnMaxWidthPx - EVAL_BAR_CHROME_PX)}
+              {renderBoard(columnMaxWidthPx - EVAL_BAR_CHROME_PX, boardResize)}
             </div>
             <div className="w-5 shrink-0">
               {evalBar ?? (

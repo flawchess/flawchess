@@ -50,6 +50,8 @@ import { PersonaDetailSurface } from '@/components/bots/PersonaDetailSurface';
 import { personaFor, type Persona } from '@/lib/personas/personaRegistry';
 import { useBotGame, type BotGameSettings } from '@/hooks/useBotGame';
 import { useFitBoardToViewport } from '@/hooks/useFitBoardToViewport';
+import { useBoardResize } from '@/hooks/useBoardResize';
+import { DESKTOP_BOARD_DEFAULT_MAX_PX, DESKTOP_BOARD_FIT_MAX_PX } from '@/lib/boardSizePreference';
 import { useIsDesktop, useIsTrainSideLayout } from '@/hooks/useIsDesktop';
 import { useResultDialogHold } from '@/hooks/useResultDialogHold';
 import { useUserProfile } from '@/hooks/useUserProfile';
@@ -67,18 +69,11 @@ import { playSound, unlockAudio } from '@/lib/sounds';
 import { buildAnalysisLineUrl, buildGameAnalysisUrl } from '@/lib/analysisUrl';
 import type { CurrentStrength } from '@/types/users';
 
-/** Max rendered width of the bot-game board, in px. Shared between the
- * `ChessBoard maxWidth` prop and the single-column stack's `max-width` so the
- * clock strips / board controls are ALWAYS exactly the board's width: capping
- * the column at this value means the container never exceeds the board, so the
- * board (sized to `min(container, this)`) fills the column edge-to-edge.
- *
- * Matches TRAIN_BOARD_MAX_WIDTH_PX. On a viewport too short for it,
- * `useFitBoardToViewport` shrinks the board below this ceiling — same
- * measured-chrome approach as the Train solve screen. */
-const BOT_BOARD_MAX_WIDTH_PX = 600;
+/* Desktop: the board fits the screen height (`useFitBoardToViewport`, same measured-chrome
+ * approach as the Train solve screen) up to DESKTOP_BOARD_DEFAULT_MAX_PX, or to the size the
+ * user picked with the corner grip (`useBoardResize`, Phase 268). It was capped at 600px. */
 
-/** The same cap below `lg`, high enough that only the screen binds the board there (the
+/** The cap below `lg`, high enough that only the screen binds the board there (the
  * stacked layout on an unfolded foldable or a tablet in portrait). */
 const BOT_BOARD_PHONE_FRAME_MAX_PX = 1000;
 
@@ -198,12 +193,19 @@ function BotsGame({
   // bottom padding) the board has to share the viewport with.
   const pageRef = useRef<HTMLDivElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
-  const boardPx = useFitBoardToViewport({
+  const fitPx = useFitBoardToViewport({
     columnRef: pageRef,
     boardRef,
-    maxPx: isDesktop ? BOT_BOARD_MAX_WIDTH_PX : BOT_BOARD_PHONE_FRAME_MAX_PX,
+    maxPx: isDesktop ? DESKTOP_BOARD_FIT_MAX_PX : BOT_BOARD_PHONE_FRAME_MAX_PX,
     minPx: BOT_BOARD_MIN_WIDTH_PX,
     gutterPx: isDesktop ? BOT_BOARD_BOTTOM_GUTTER_PX : BOT_BOARD_PHONE_FRAME_GUTTER_PX,
+  });
+  const { columnPx: boardPx, resize: boardResize } = useBoardResize({
+    page: 'bots',
+    fitPx,
+    defaultMaxPx: DESKTOP_BOARD_DEFAULT_MAX_PX,
+    minPx: BOT_BOARD_MIN_WIDTH_PX,
+    enabled: isDesktop,
   });
   // Suppress the mobile app header while the game board is on screen — the
   // board + clocks need the vertical space (ProtectedLayout reads this flag).
@@ -430,6 +432,7 @@ function BotsGame({
         flipped={flipped}
         lastMove={game.lastMove}
         maxWidth={boardPx}
+        resize={boardResize}
       />
     </div>
   );
@@ -441,9 +444,9 @@ function BotsGame({
       onFlip={handleFlip}
       canGoBack={viewedPly > 0}
       canGoForward={viewedPly < liveGamePly}
-      // 'xl': 48px tall, buttons spread across the full bar — same tap target
-      // as this page's Resign / Offer draw row right below it.
-      size="xl"
+      // 'tile': separate 48px tiles, the same board controls as the analysis board
+      // and the opening explorer, at the height of the Resign button beside it.
+      size="tile"
     />
   );
   // Move list (desktop side column only — hidden in the single-column layout).
@@ -482,7 +485,9 @@ function BotsGame({
       // cost ~36px, reclaimed here (8px top padding on mobile) plus the mobile stack's
       // `gap-2` and a halved BOT_BOARD_BOTTOM_GUTTER_PX. Keep that budget in
       // mind before adding height anywhere in this column.
-      className="mx-auto flex max-w-5xl flex-col gap-4 px-2 pt-safe-offset-2 pb-safe-offset-5 lg:py-4"
+      // Desktop widens to max-w-7xl so the height-fitted board is not cut by the page width
+      // (Phase 268): the side column keeps its 20rem.
+      className="mx-auto flex max-w-5xl flex-col gap-4 px-2 pt-safe-offset-2 pb-safe-offset-5 lg:max-w-7xl lg:py-4"
     >
       {isSideLayout ? (
         <BotGameDesktopLayout

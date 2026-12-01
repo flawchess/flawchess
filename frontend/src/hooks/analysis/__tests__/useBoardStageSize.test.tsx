@@ -38,7 +38,7 @@ function Probe({
   bottomPadding?: number;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const { boardStageRef, boardWidth, fillHeight } = useBoardStageSize({
+  const { boardStageRef, boardFitWidth, fillHeight } = useBoardStageSize({
     layoutMode: 'twoColumn',
     containerRef,
     isGameMode: true,
@@ -53,7 +53,7 @@ function Probe({
           <div ref={containerRef} data-box="board" />
         </div>
       </div>
-      <output data-testid="board-width">{boardWidth}</output>
+      <output data-testid="board-width">{boardFitWidth}</output>
       <output data-testid="fill-height">{fillHeight}</output>
     </main>
   );
@@ -136,10 +136,15 @@ describe('useBoardStageSize: from lg (D-08)', () => {
     expect(boardWidth()).toBe(MAIN_WIDTH - GAP - PANEL_MIN - EVAL_BARS);
   });
 
-  it('stops at the 960px desktop ceiling', () => {
+  // Phase 268: the 960px default ceiling and the user's grip size are applied by the page
+  // (useBoardResize), so the stage reports the full screen fit.
+  it('has no ceiling of its own from lg', () => {
     viewportHeight = 3000;
     mainWidth = 4000;
     render(<Probe isDesktopFrame bottomPadding={DESKTOP_BOTTOM_PADDING} />);
-    expect(boardWidth()).toBe(960);
+    expect(boardWidth()).toBe(
+      Math.min(mainWidth - GAP - PANEL_MIN - EVAL_BARS, viewportHeight - STAGE_TOP - CHROME - DESKTOP_BOTTOM_PADDING),
+    );
+    expect(boardWidth()).toBeGreaterThan(960);
   });
 });
