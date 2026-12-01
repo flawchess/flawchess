@@ -114,8 +114,14 @@ from pathlib import Path
 from typing import Any, Literal
 
 import sentry_sdk
+import sqlalchemy.exc
 from sqlalchemy import Row, or_, select, tuple_
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 
 # Bootstrap project root so `app.*` imports resolve when running as a script.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -797,6 +803,7 @@ async def _process_page(
     dry_run: bool,
     page_num: int,
     motif_counters: tuple[Counter[str], ...],
+    capture_errors: bool = True,
 ) -> tuple[list[Row[Any]], list[dict[str, object]]]:
     """Fetch, detect, and (if not dry_run) write one keyset-paged page of flaws.
 
@@ -860,9 +867,84 @@ async def _process_page(
                 last = flaws[-1]
                 ctx["last_game_id"] = last.game_id
                 ctx["last_ply"] = last.ply
-            sentry_sdk.set_context("retag_flaws", ctx)
-            sentry_sdk.capture_exception(exc)
+            # A connection error on a retry attempt that is not the last is not captured
+            # (CLAUDE.md: retry loops capture once, on the final failure); anything else is.
+            if capture_errors or not _is_connection_error(exc):
+                sentry_sdk.set_context("retag_flaws", ctx)
+                sentry_sdk.capture_exception(exc)
             raise
+
+
+# A page is one transaction and the keyset cursor only advances after it succeeds, so a page
+# that failed on a dropped connection can simply be redone. Added 2026-12-01: the operator's
+# home IP rotates and kills the SSH tunnel to prod, which used to end a multi-hour run.
+PAGE_RETRY_ATTEMPTS: int = 10
+PAGE_RETRY_DELAY_S: float = 30.0
+# A tunnel drop between a page's UPDATE and COMMIT orphans its transaction on prod, still
+# holding the row locks, and the page's retry would block on them. Postgres ends such a
+# session after this long idle in a transaction. A healthy page holds its transaction for
+# about 5 s (2,000 flaws at ~400 flaws/s, 2026-09 prod run), and the retry budget
+# ((PAGE_RETRY_ATTEMPTS - 1) * PAGE_RETRY_DELAY_S = 270 s) outlasts it.
+IDLE_IN_TRANSACTION_TIMEOUT_MS: int = 180_000
+
+
+def _make_engine(db: str) -> AsyncEngine:
+    """The run's engine: pre-ping drops dead pooled connections, and the server-side idle
+    timeout releases the locks of a transaction a dropped tunnel left behind."""
+    return create_async_engine(
+        db_url_for_target(db),
+        pool_pre_ping=True,
+        connect_args={
+            "server_settings": {
+                "idle_in_transaction_session_timeout": str(IDLE_IN_TRANSACTION_TIMEOUT_MS)
+            }
+        },
+    )
+
+
+def _is_connection_error(exc: BaseException) -> bool:
+    """A dropped or refused DB connection (worth retrying), not a bug in the page."""
+    if isinstance(exc, OSError):
+        return True
+    return isinstance(exc, sqlalchemy.exc.DBAPIError) and (
+        exc.connection_invalidated
+        or isinstance(exc, (sqlalchemy.exc.InterfaceError, sqlalchemy.exc.OperationalError))
+    )
+
+
+async def _process_page_with_retry(
+    session_maker: async_sessionmaker[AsyncSession],
+    *,
+    motif_counters: tuple[Counter[str], ...],
+    **page_args: Any,
+) -> tuple[list[Row[Any]], list[dict[str, object]]]:
+    """_process_page, redone after a connection error up to PAGE_RETRY_ATTEMPTS times.
+
+    The motif counters are restored before each retry: _process_page accumulates them
+    before its write, so a page that failed at the write must not be counted twice.
+    """
+    for attempt in range(1, PAGE_RETRY_ATTEMPTS + 1):
+        snapshot = [counter.copy() for counter in motif_counters]
+        last = attempt == PAGE_RETRY_ATTEMPTS
+        try:
+            return await _process_page(
+                session_maker,
+                motif_counters=motif_counters,
+                capture_errors=last,
+                **page_args,
+            )
+        except Exception as exc:
+            if last or not _is_connection_error(exc):
+                raise
+            for counter, saved in zip(motif_counters, snapshot, strict=True):
+                counter.clear()
+                counter.update(saved)
+            _log(
+                f"Page failed ({type(exc).__name__}); retry {attempt}/{PAGE_RETRY_ATTEMPTS - 1} "
+                f"in {PAGE_RETRY_DELAY_S:g} s"
+            )
+            await asyncio.sleep(PAGE_RETRY_DELAY_S)
+    raise AssertionError("unreachable: the last attempt returns or raises")
 
 
 async def run_backfill(
@@ -902,9 +984,7 @@ async def run_backfill(
         sentry_sdk.init(dsn=settings.SENTRY_DSN, environment=settings.ENVIRONMENT)
 
     if session_maker is None:
-        url = db_url_for_target(db)
-        engine = create_async_engine(url, pool_pre_ping=True)
-        session_maker = async_sessionmaker(engine, expire_on_commit=False)
+        session_maker = async_sessionmaker(_make_engine(db), expire_on_commit=False)
 
     worker_count = max(1, workers if workers is not None else (os.cpu_count() or 1))
 
@@ -953,7 +1033,7 @@ async def run_backfill(
                     break
                 page_size = min(page_size, remaining)
 
-            flaws, updates = await _process_page(
+            flaws, updates = await _process_page_with_retry(
                 session_maker,
                 user_id=user_id,
                 only_tagged=only_tagged,
