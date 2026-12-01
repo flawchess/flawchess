@@ -73,6 +73,12 @@ and 60,141 allowed node-0 gap lines (4.5% and 4.0% of opening lines), 59,577 gam
   (user 1670: 6,123 games, user 1671: 2,234) held tier 4 from about 10:00. Report:
   `reports/line-repair/feed-prod-all-node0-full-20261201T1359Z.md`, eval_changed 0. Tunnel
   reopened with `bin/prod_db_tunnel.sh` and the full pass relaunched from its state at 14:01Z.
+- It stopped the same way at 14:29Z (`reports/line-repair/feed-prod-all-node0-full-20261201T1429Z.md`).
+  Cause: the owner's home public IP rotated (.87 -> .182 -> .10), which silently kills a plain
+  `ssh -fN` tunnel. Relaunched at 14:31Z under `temp/line-repair/tunnel_keepalive.sh` (ssh -N
+  with keepalives in a reconnect loop) and `temp/line-repair/feed_supervisor.sh` (relaunch from
+  state after a failed DB step, max 30, never after a gate trip). A forced tunnel kill at
+  14:31:33Z reconnected in 5 s, and the idle feeder's next poll succeeded via `pool_pre_ping`.
 
 Preconditions met 2026-12-01: short-line feed EXIT 0 with 0 in flight
 (`reports/line-repair/feed-prod-all-full-20261201T0430Z.md`); server HEAD = origin/production =
