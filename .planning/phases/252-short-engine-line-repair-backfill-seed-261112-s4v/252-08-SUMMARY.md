@@ -36,6 +36,14 @@ Deviations, with the owner's decisions:
   fresh clock. 424 of the old 442 games had already drained after the restart; the 18 still
   pending drain on their own and drop out of the fingerprint check.
 
+- **Second pilot stopped on real capacity** (2026-12-01 12:27Z,
+  `reports/line-repair/feed-benchmark-lane-pilot-20261201T1227Z.md`): 435 games / 2,083 lines fed,
+  7 drained in 6 h, projected 372.6 weeks, eval_changed 0. Cause: the prod node-0 pass kept prod's
+  queue full, so the fleet never fell back to :8001 and only its pool-size-1 tick drained. The
+  "idle gaps" premise behind relaxing D-09 does not hold while a prod pass runs. Owner's decision:
+  resume after the prod node-0 pass drains, archiving this pilot state again (its clock would
+  include the wait) and relaunching pilot + full fresh, running during the engine-free prod retag.
+
 ## Task 2: full benchmark feed, then the benchmark retag (pending)
 
 The benchmark retag also waits for plan 10 Task 3 (node-0 pass on the lane).
