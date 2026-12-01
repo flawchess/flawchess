@@ -67,6 +67,12 @@ and 60,141 allowed node-0 gap lines (4.5% and 4.0% of opening lines), 59,577 gam
   24 of 16,443 allowed opening lines still lack a node-0 second move (0.07%, the filtered
   single-move / unrebuildable floor); 0 lines left NULL.
 - Full pass launched automatically on the pilot's exit 0 (`temp/line-repair/feed-prod-node0.log`).
+- Full pass stopped 2026-12-01 13:59Z with EXIT 3 (`failed_batches`, ConnectionRefusedError):
+  the local SSH tunnel died. Prod itself was up (no reboot since 2026-11-21). The cursor had
+  been at 433,562 (57,060 of ~131,500 lines drained) since about 12:28 because new imports
+  (user 1670: 6,123 games, user 1671: 2,234) held tier 4 from about 10:00. Report:
+  `reports/line-repair/feed-prod-all-node0-full-20261201T1359Z.md`, eval_changed 0. Tunnel
+  reopened with `bin/prod_db_tunnel.sh` and the full pass relaunched from its state at 14:01Z.
 
 Preconditions met 2026-12-01: short-line feed EXIT 0 with 0 in flight
 (`reports/line-repair/feed-prod-all-full-20261201T0430Z.md`); server HEAD = origin/production =
