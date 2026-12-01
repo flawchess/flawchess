@@ -1,0 +1,41 @@
+---
+phase: 252-short-engine-line-repair-backfill-seed-261112-s4v
+plan: 08
+status: in progress (Task 1 running; Task 2 pending)
+updated: 2026-12-01
+---
+
+# Plan 252-08 Summary: benchmark lane re-walk and retag
+
+## Task 1: :8001 on the new code, benchmark feed pilot (running)
+
+:8001 checks (2026-12-01, owner restarted it with `bin/run_benchmark_backend.sh`):
+
+- uvicorn pid 2571323, cwd `/home/aimfeld/Projects/Games/flawchess` on `main` at e454c06e7, which
+  contains the Phase 252 code (3de671271) and the node-0 drain fix 2f43ec19a;
+  `_tier4_blob_drain_tick` present in `app/services/eval_drain.py`.
+- Environment: EVAL_AUTO_DRAIN_ENABLED, BEST_MOVE_BACKFILL_ENABLED,
+  BENCHMARK_SELECTION_GATE_ENABLED, BENCHMARK_HOMOGENIZE_EVAL_SOURCE all true,
+  STOCKFISH_POOL_SIZE=1, DATABASE_URL on 5433/flawchess_benchmark.
+- Maia: startup log line `maia_engine: Maia ONNX session loaded — inference enabled` (owner
+  pasted the log).
+- Fallback workers seen in the benchmark `worker_heartbeats`: ai-slim, amalie-pc, amalie-nb
+  (schema version 3).
+
+Deviations, with the owner's decisions:
+
+- **D-09 order relaxed** (owner, 2026-12-01): the benchmark feed starts alongside the prod node-0
+  pass instead of after the prod retag. Workers fall back to :8001 only when prod has no work,
+  so the benchmark feed uses prod's idle gaps and does not slow the prod pass.
+- **Stale pilot state archived** (owner, 2026-12-01): the Nov-16 pilot (442 games fed, stopped
+  after 8 minutes, :8001 then down for 15 days) tripped the weeks gate on relaunch:
+  `reports/line-repair/feed-benchmark-lane-pilot-20261201T0625Z.md`, 1,906 lines drained over
+  360.6 h since the first feed, projected 652.8 weeks, eval_changed 0. The rate spans the idle
+  gap, not the fleet. `benchmark-lane-feed-state.json` was renamed to
+  `benchmark-lane-feed-state.stale-20261116.json` and the pilot relaunched at 06:27Z with a
+  fresh clock. 424 of the old 442 games had already drained after the restart; the 18 still
+  pending drain on their own and drop out of the fingerprint check.
+
+## Task 2: full benchmark feed, then the benchmark retag (pending)
+
+The benchmark retag also waits for plan 10 Task 3 (node-0 pass on the lane).

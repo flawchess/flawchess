@@ -55,7 +55,18 @@ Evidence:
 Prod size before the pass (read-only MCP, 2026-12-01, before the Python filter): 73,551 missed
 and 60,141 allowed node-0 gap lines (4.5% and 4.0% of opening lines), 59,577 games.
 
-## Task 2: prod node-0 pass (pending)
+## Task 2: prod node-0 pass (full pass running)
+
+- Dry run (`reports/line-repair/feed-prod-all-node0-dryrun-20261201T0621Z.md`): work list
+  1,116,101 games; 73,534 missed and 58,015 allowed lines in 57,745 games (the Python filter
+  dropped 2,143 of the SQL upper bound, 1.6%). About 4.2% of opening lines, under the ~10% hold.
+- Pilot (`reports/line-repair/feed-prod-all-node0-pilot-20261201T0630Z.md`): EXIT 0, newest
+  11,162 games, 688 games / 1,568 lines fed and drained in 8.5 min (4,888 games/h, 11,140
+  lines/h), NULL window p50 0.04 h, max 0.14 h, eval_changed 0, projected 0.083 weeks.
+- Pilot-slice check (prod MCP, newest 11,162 analysed non-guest games): 1 of 17,878 missed and
+  24 of 16,443 allowed opening lines still lack a node-0 second move (0.07%, the filtered
+  single-move / unrebuildable floor); 0 lines left NULL.
+- Full pass launched automatically on the pilot's exit 0 (`temp/line-repair/feed-prod-node0.log`).
 
 Preconditions met 2026-12-01: short-line feed EXIT 0 with 0 in flight
 (`reports/line-repair/feed-prod-all-full-20261201T0430Z.md`); server HEAD = origin/production =
