@@ -769,7 +769,7 @@ describe('Bots — mobile chrome removed, bottom bar wired', () => {
     renderBots();
     await startFromSetup();
 
-    // `BoardControls` (desktop-only "xl" row, incl. its view-Reset button)
+    // `BoardControls` (desktop-only tile row, incl. its view-Reset button)
     // and `GameControls` (desktop-only resign row) are not rendered inside
     // this suite's mobile layout at all — their mobile equivalents live in
     // `BotGameMobileBar`, mounted from `App.tsx` above the router, which

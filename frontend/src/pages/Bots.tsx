@@ -441,9 +441,9 @@ function BotsGame({
       onFlip={handleFlip}
       canGoBack={viewedPly > 0}
       canGoForward={viewedPly < liveGamePly}
-      // 'xl': 48px tall, buttons spread across the full bar — same tap target
-      // as this page's Resign / Offer draw row right below it.
-      size="xl"
+      // 'tile': separate 48px tiles, the same board controls as the analysis board
+      // and the opening explorer, at the height of the Resign button beside it.
+      size="tile"
     />
   );
   // Move list (desktop side column only — hidden in the single-column layout).
