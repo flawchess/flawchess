@@ -1524,6 +1524,339 @@ async def test_status_prints_the_progress_and_changes_no_row(
     assert await _count_cleared(session_factory, [drained, pending]) == 1  # untouched
 
 
+# ─── Feeder: the D-16 node-0 pass ─────────────────────────────────────────────
+
+_NODE0_USER_ID = 252_160
+_NODE0_GUEST_USER_ID = 252_161
+# Plies: 0 e4, 1 f5, 2 Qh5+, 3 g6, 4 Qxg6+, 5 hxg6. The position before ply 3 (black in
+# check after 2.Qh5+) has exactly one legal move, g7g6; the one before ply 2 has 31.
+_CHECK_PGN = "1. e4 f5 2. Qh5+ g6 3. Qxg6+ hxg6 *"
+_CHECK_FLAW_PLY = 2  # missed node 0 = ply 2 (31 moves), allowed node 0 = ply 3 (one move)
+_NODE0_BEST_CP = 30
+_NODE0_SECOND_CP = 10
+_SECOND_MATE = 4
+_NODE0_PV_PLIES = 4
+_SHORT_PGN = "1. e4 e5 2. Nf3 *"
+# 24 plies with no repeated position (a knight shuffle reaches fivefold repetition, which ends
+# the game for python-chess before the dedup bound).
+_LONG_PGN = (
+    "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O"
+    " 9. h3 Nb8 10. d4 Nbd7 11. Nbd2 Bb7 12. Bc2 Re8 *"
+)  # three moves: ply 3 is the final position (no move follows)
+
+
+def _node0_rows(pgn: str, *, without_pv: Sequence[int] = ()) -> list[SeedRow]:
+    """A row with a legal _NODE0_PV_PLIES-ply pv at every non-final ply of `pgn` (the node-0
+    pv the tier-4 lease walks), and a pv-less row at the final position."""
+    boards = replay_boards(pgn, range(DEDUP_MAX_PLY + 2))
+    return [
+        SeedRow(
+            ply=ply,
+            pv=None if ply in without_pv else _legal_line(board, None, _NODE0_PV_PLIES) or None,
+        )
+        for ply, board in sorted(boards.items())
+    ]
+
+
+def _node0_blob(**node0: Any) -> list[Any]:
+    """A 3-element blob whose node 0 has a best eval and, unless given, no second move."""
+    first = {"b": _NODE0_BEST_CP, "bm": None, "s": None, "sm": None, "su": ""}
+    first.update(node0)
+    return [first, {"n": 1}, {"n": 2}]
+
+
+async def _seed_node0_game(
+    seeder: Seeder,
+    maker: async_sessionmaker[AsyncSession],
+    *,
+    blob: list[Any] | None,
+    pgn: str = _CHECK_PGN,
+    flaw_plies: Sequence[int] = (_CHECK_FLAW_PLY,),
+    rows: list[SeedRow] | None = None,
+    user_id: int = _NODE0_USER_ID,
+    is_guest: bool = False,
+    played_at: datetime | None = None,
+    **marks: Any,
+) -> int:
+    """A claimable, blobbed game whose flaws' missed and allowed lines all carry `blob`, with a
+    usable node-0 pv at every ply unless `rows` says otherwise."""
+    game_id = await seeder.add_game(
+        user_id=user_id,
+        is_guest=is_guest,
+        pgn=pgn,
+        played_at=played_at,
+        rows=_node0_rows(pgn) if rows is None else rows,
+        flaw_plies=list(flaw_plies),
+        missed_blob=blob,
+        allowed_blob=blob,
+    )
+    await _mark_claimable(maker, game_id, **marks)
+    return game_id
+
+
+async def _node0_feed(
+    maker: async_sessionmaker[AsyncSession], game_ids: list[int], *, dry_run: bool = False
+) -> FeedWindowResult:
+    async with maker() as session:
+        return await feed_window(session, game_ids, dry_run=dry_run, feed_pass="node0")
+
+
+async def test_node0_feeds_the_gap_line_and_never_a_single_legal_move_node(
+    seeder: Seeder, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    game_id = await _seed_node0_game(seeder, session_factory, blob=_node0_blob())
+
+    result = await _node0_feed(session_factory, [game_id])
+
+    # The missed line's node 0 has 31 legal moves: fed. The allowed line's node 0 has one:
+    # su = '' there is the truth, not a dropped second move, so it is never fed (D-16).
+    assert (result.lines_nulled_missed, result.lines_nulled_allowed) == (1, 0)
+    state = await _blob_state(session_factory, game_id)
+    assert state["missed_null"] and state["missed_sql_null"]  # SQL NULL, not JSON null
+    assert not state["allowed_null"]  # D-03: the other line of the flaw stays
+    assert state["stamp_cleared"]
+
+
+async def test_node0_skips_nodes_with_a_second_move_without_a_best_eval_and_empty_blobs(
+    seeder: Seeder, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    blobs: list[list[Any] | None] = [
+        _node0_blob(s=_NODE0_SECOND_CP, su="d2d4"),
+        _node0_blob(sm=_SECOND_MATE, su="d2d4"),
+        _node0_blob(b=None, bm=None),  # no best eval at node 0: nothing to compare against
+        [],
+        None,
+    ]
+    ids = [await _seed_node0_game(seeder, session_factory, blob=blob) for blob in blobs]
+    with_mate_best = await _seed_node0_game(
+        seeder, session_factory, blob=_node0_blob(b=None, bm=_SECOND_MATE)
+    )
+
+    result = await _node0_feed(session_factory, [*ids, with_mate_best])
+
+    assert result.games_fed == [with_mate_best]  # a mate best eval counts as a best eval
+    assert await _count_cleared(session_factory, ids) == 0
+
+
+async def test_node0_skips_node0_plies_beyond_the_dedup_bound(
+    seeder: Seeder, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    # Flaw at DEDUP_MAX_PLY: the missed node 0 sits on the bound (fed), the allowed node 0 one
+    # ply past it (not fed). Both nodes have many legal moves and a usable pv.
+    game_id = await _seed_node0_game(
+        seeder, session_factory, blob=_node0_blob(), pgn=_LONG_PGN, flaw_plies=[DEDUP_MAX_PLY]
+    )
+
+    result = await _node0_feed(session_factory, [game_id])
+
+    assert (result.lines_nulled_missed, result.lines_nulled_allowed) == (1, 0)
+
+
+async def _node0_lines_null(
+    maker: async_sessionmaker[AsyncSession], game_id: int
+) -> dict[int, tuple[bool, bool]]:
+    """{flaw ply: (missed is NULL, allowed is NULL)} for every flaw of the game."""
+    async with maker() as session:
+        rows = await session.execute(
+            text(
+                "SELECT ply, missed_pv_lines IS NULL AS m, allowed_pv_lines IS NULL AS a"
+                " FROM game_flaws WHERE game_id = :gid"
+            ),
+            {"gid": game_id},
+        )
+        return {int(r.ply): (bool(r.m), bool(r.a)) for r in rows}
+
+
+async def test_node0_nulls_only_the_kept_flaw_of_a_column_in_a_two_flaw_game(
+    seeder: Seeder, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    # Flaw 2: missed node 0 = ply 2 (31 moves, fed), allowed node 0 = ply 3 (one move).
+    # Flaw 3: missed node 0 = ply 3 (one move), allowed node 0 = ply 4 (39 moves, fed).
+    # Each column holds one kept and one filtered key: the UPDATE must match the flaw ply.
+    game_id = await _seed_node0_game(
+        seeder, session_factory, blob=_node0_blob(), flaw_plies=[_CHECK_FLAW_PLY, 3]
+    )
+
+    result = await _node0_feed(session_factory, [game_id])
+
+    assert (result.lines_nulled_missed, result.lines_nulled_allowed) == (1, 1)
+    assert await _node0_lines_null(session_factory, game_id) == {
+        _CHECK_FLAW_PLY: (True, False),
+        3: (False, True),
+    }
+
+
+async def test_node0_never_feeds_a_line_the_lease_would_rebuild_as_an_empty_sentinel(
+    seeder: Seeder, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    # NULL pv at the missed node 0: the lease walks one node and writes [] (sentinel).
+    no_pv = await _seed_node0_game(
+        seeder,
+        session_factory,
+        blob=_node0_blob(),
+        rows=_node0_rows(_CHECK_PGN, without_pv=[_CHECK_FLAW_PLY]),
+    )
+    # Flaw on the last move: its allowed node 0 is the final position, which the lease
+    # cannot replay to, even with a pv stored there. Its missed node 0 is fed.
+    final_ply = 2
+    at_the_end = await _seed_node0_game(
+        seeder,
+        session_factory,
+        blob=_node0_blob(),
+        pgn=_SHORT_PGN,
+        flaw_plies=[final_ply],
+        rows=[
+            *_node0_rows(_SHORT_PGN)[:-1],
+            SeedRow(
+                ply=final_ply + 1,
+                pv=_legal_line(replay_boards(_SHORT_PGN, [3])[3], None, _NODE0_PV_PLIES),
+            ),
+        ],
+    )
+
+    result = await _node0_feed(session_factory, [no_pv, at_the_end])
+
+    assert result.games_fed == [at_the_end]
+    assert (result.lines_nulled_missed, result.lines_nulled_allowed) == (1, 0)
+    assert await _node0_lines_null(session_factory, at_the_end) == {final_ply: (True, False)}
+
+
+async def test_node0_update_rechecks_the_predicate_after_the_selection(
+    seeder: Seeder,
+    session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A worker rebuilds the line (node 0 now has a second move) between the selection and the
+    # locked UPDATE: the UPDATE must leave it and the game's stamp alone.
+    game_id = await _seed_node0_game(seeder, session_factory, blob=_node0_blob())
+    select = repair_module.select_node0_lines
+
+    async def select_then_rebuild(session: AsyncSession, game_ids: Sequence[int]) -> Any:
+        lines = await select(session, game_ids)
+        async with session_factory() as other:
+            await other.execute(
+                update(GameFlaw)
+                .where(GameFlaw.game_id == game_id)
+                .values(missed_pv_lines=_node0_blob(s=_NODE0_SECOND_CP, su="d2d4"))
+            )
+            await other.commit()
+        return lines
+
+    monkeypatch.setattr(repair_module, "select_node0_lines", select_then_rebuild)
+
+    result = await _node0_feed(session_factory, [game_id])
+
+    assert result.games_fed == [] and (result.lines_nulled_missed, result.lines_nulled_allowed) == (
+        0,
+        0,
+    )
+    assert not await _missed_is_null(session_factory, game_id)
+    assert await _count_cleared(session_factory, [game_id]) == 0
+
+
+async def test_node0_never_feeds_guest_or_unclaimable_games(
+    seeder: Seeder, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    guest = await _seed_node0_game(
+        seeder,
+        session_factory,
+        blob=_node0_blob(),
+        user_id=_NODE0_GUEST_USER_ID,
+        is_guest=True,
+    )
+    unclaimable = await _seed_node0_game(
+        seeder, session_factory, blob=_node0_blob(), full_evals_completed_at=None
+    )
+
+    result = await _node0_feed(session_factory, [guest, unclaimable])
+
+    assert result.games_fed == []
+    assert not await _missed_is_null(session_factory, guest)
+    assert not await _missed_is_null(session_factory, unclaimable)
+
+
+async def test_node0_feed_window_is_idempotent_and_dry_run_writes_nothing(
+    seeder: Seeder, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    game_id = await _seed_node0_game(seeder, session_factory, blob=_node0_blob())
+
+    preview = await _node0_feed(session_factory, [game_id], dry_run=True)
+    assert preview.lines_nulled_missed == 1 and not await _missed_is_null(session_factory, game_id)
+    await _node0_feed(session_factory, [game_id])
+    await _stamp_complete(session_factory, [game_id])
+    again = await _node0_feed(session_factory, [game_id])
+
+    assert again == FeedWindowResult(0, 0, [], {})
+    assert await _count_cleared(session_factory, [game_id]) == 0
+
+
+async def test_node0_run_keeps_its_own_state_and_never_touches_the_short_line_files(
+    seeder: Seeder,
+    session_factory: async_sessionmaker[AsyncSession],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Newest game in the DB, so it leads the freshly frozen node0 work list.
+    game_id = await _seed_node0_game(
+        seeder,
+        session_factory,
+        blob=_node0_blob(),
+        played_at=datetime.now(timezone.utc) + _ONE_DAY,
+    )
+    # Short-line files with a repair cursor of 0: the node0 pass is fenced by neither.
+    _write_feed_inputs(tmp_path, [_BOGUS_ID_BASE], repair_cursor=0)
+    short_state = repair_module._new_feed_state()
+    short_state["index"] = 1
+    _write_feed_state(_state_path(tmp_path, "dev", "all", "feed-state"), short_state)
+    short_files = sorted(tmp_path.glob("*.json"))
+    before = {path.name: path.read_bytes() for path in short_files}
+
+    exit_code = await run_feed(
+        db="dev",
+        feed_pass="node0",
+        windows=1,
+        session_maker=session_factory,
+        state_dir=tmp_path,
+        report_dir=tmp_path,
+        poll_s=0,
+        clock=_Clock(),
+        _max_polls=1,
+    )
+
+    assert exit_code == _EXIT_OK
+    assert await _missed_is_null(session_factory, game_id)
+    assert {path.name: path.read_bytes() for path in short_files} == before
+    node0_list = _read_state(_state_path(tmp_path, "dev", "all", "worklist-node0"))
+    assert node0_list is not None
+    node0_ids = node0_list["game_ids"]
+    assert isinstance(node0_ids, list) and node0_ids[0] == game_id
+    node0_state = _read_feed_state(_state_path(tmp_path, "dev", "all", "feed-state-node0"))
+    assert [g["game_id"] for g in node0_state["in_flight"]] == [game_id]
+    assert next(tmp_path.glob("feed-*.md")).name.startswith("feed-dev-all-node0-full-")
+
+    await run_status(
+        db="dev",
+        feed_pass="node0",
+        session_maker=session_factory,
+        state_dir=tmp_path,
+        report_dir=tmp_path,
+    )
+    out = capsys.readouterr().out
+    assert "feed pass: node0" in out and "in flight: 1" in out
+
+
+def test_feed_and_status_parse_the_pass_flag_with_short_as_the_default() -> None:
+    assert repair_module._parse_args(["feed", "--db", "dev"]).feed_pass == "short"
+    assert repair_module._parse_args(["feed", "--db", "dev", "--pass", "node0"]).feed_pass == (
+        "node0"
+    )
+    assert repair_module._parse_args(["status", "--db", "dev", "--pass", "node0"]).feed_pass == (
+        "node0"
+    )
+    with pytest.raises(SystemExit):
+        repair_module._parse_args(["feed", "--db", "dev", "--pass", "bogus"])
+
+
 # ─── measure-flips (D-05, D-10) ───────────────────────────────────────────────
 
 # Row plies 0..8 of _PGN: from ply 2 on every move swings the eval by 500 cp, so each is a
