@@ -5,10 +5,16 @@
  * the merged labels. ChipGroup fixtures are built directly.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render as rtlRender, screen, within, type RenderOptions } from '@testing-library/react';
 
 import { TrainLineChips } from '@/components/train/TrainLineChips';
 import type { ChipGroup, RoleKey } from '@/lib/trainRevealLines';
+import type { ReactElement } from 'react';
+import { TooltipProvider } from '@/components/ui/tooltip';
+
+// Radix tooltips need the provider the app mounts once at its root.
+const render = (ui: ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: TooltipProvider, ...options });
 
 afterEach(() => {
   cleanup();
@@ -82,8 +88,9 @@ describe('TrainLineChips', () => {
   it('labels the chip eval as the graded reading', () => {
     renderChips([chip({ key: 'your' })]);
     const pill = screen.getByTestId('train-chip-your-eval');
-    expect(pill.getAttribute('title')).toBe('Graded eval');
-    // The title never shows on touch and aria-label on a role-less span is not
+    // The hover label is the app's Tooltip, never a native title (OS-styled box).
+    expect(pill.getAttribute('title')).toBeNull();
+    // The tooltip never shows on touch and aria-label on a role-less span is not
     // announced reliably, so the label is real (visually hidden) text.
     expect(pill.getAttribute('aria-label')).toBeNull();
     const hidden = pill.querySelector('.sr-only');

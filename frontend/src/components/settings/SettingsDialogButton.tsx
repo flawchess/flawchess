@@ -5,6 +5,7 @@ import { SettingsPanel } from '@/components/settings/SettingsPanel';
 import { cn } from '@/lib/utils';
 import { trackFeature } from '@/lib/analytics';
 import { useTrackedOpen } from '@/hooks/useTrackedOpen';
+import { Tooltip } from '@/components/ui/tooltip';
 
 interface SettingsDialogButtonProps {
   testId: string;
@@ -26,18 +27,19 @@ export function SettingsDialogButton({ testId, className }: SettingsDialogButton
       {/* DialogTrigger, not a plain onClick button: Radix returns focus on close only
           to the trigger it registered, so a bare button left focus on <body> after
           Escape/Close. */}
-      <DialogTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className={cn(open ? 'bg-white/10 text-foreground' : 'text-muted-foreground hover:text-foreground', className)}
-          aria-label="Settings"
-          title="Settings"
-          data-testid={testId}
-        >
-          <Settings className="h-4 w-4" aria-hidden="true" />
-        </Button>
-      </DialogTrigger>
+      <Tooltip content="Settings">
+        <DialogTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            className={cn(open ? 'bg-white/10 text-foreground' : 'text-muted-foreground hover:text-foreground', className)}
+            aria-label="Settings"
+            data-testid={testId}
+          >
+            <Settings className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        </DialogTrigger>
+      </Tooltip>
       {/* aria-modal: Radix never sets it, and useBoardNavigationInput only suppresses
           arrow-key board stepping behind '[role="dialog"][aria-modal="true"]'
           (same fix as the mobile sheet). */}

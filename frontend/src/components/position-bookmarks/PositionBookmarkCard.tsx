@@ -117,15 +117,16 @@ export function PositionBookmarkCard({ bookmark, onLoad, onMatchSideChange }: Pr
       className="min-w-0 flex-1 bg-transparent text-sm font-medium outline-none border-b border-primary focus:border-primary"
     />
   ) : (
-    <button
-      className="min-w-0 flex-1 truncate cursor-text text-sm font-medium text-left bg-transparent border-none p-0"
-      onClick={handleLabelClick}
-      title={bookmark.label}
-      data-testid={`bookmark-label-${bookmark.id}`}
-      aria-label={`Edit bookmark label: ${bookmark.label}`}
-    >
-      {bookmark.label}
-    </button>
+    <Tooltip content={bookmark.label}>
+      <button
+        className="min-w-0 flex-1 truncate cursor-text text-sm font-medium text-left bg-transparent border-none p-0"
+        onClick={handleLabelClick}
+        data-testid={`bookmark-label-${bookmark.id}`}
+        aria-label={`Edit bookmark label: ${bookmark.label}`}
+      >
+        {bookmark.label}
+      </button>
+    </Tooltip>
   );
 
   const miniBoard = (

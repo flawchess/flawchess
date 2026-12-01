@@ -27,11 +27,16 @@ interface TooltipProps {
    * clipped rounded corners and no padding frame.
    */
   contentClassName?: string
+  /**
+   * "inverted" draws a dark box for a tooltip nested inside a white surface
+   * (a popover or another tooltip), where the default white box would vanish.
+   */
+  tone?: "default" | "inverted"
 }
 
 /** Hover tooltip with white-bg style matching InfoPopover.
  *  Replaces native `title=` attributes for consistent branding. */
-function Tooltip({ content, children, side = "top", align = "center", delayDuration, contentClassName }: TooltipProps) {
+function Tooltip({ content, children, side = "top", align = "center", delayDuration, contentClassName, tone = "default" }: TooltipProps) {
   // Suppress tooltip on touch interactions. Radix opens tooltips on hover
   // with a delay (setTimeout), so suppressing at the event level alone isn't
   // enough — the timer fires later and opens the tooltip. Instead we track
@@ -70,6 +75,7 @@ function Tooltip({ content, children, side = "top", align = "center", delayDurat
             "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95",
             "data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2",
             "data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
+            tone === "inverted" && "bg-background text-foreground ring-1 ring-border",
             contentClassName
           )}
         >

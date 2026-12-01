@@ -18,6 +18,7 @@ import type { CSSProperties } from 'react';
 import type { PointerEvent as ReactPointerEvent, ReactElement } from 'react';
 import type { BoardResizeHandle } from '@/hooks/useBoardResize';
 import { BOARD_RESIZE_GRIP_COLOR, BOARD_RESIZE_GRIP_HOVER_BG } from '../../lib/theme';
+import { Tooltip } from '@/components/ui/tooltip';
 
 /** The grip's hit area: a circle centred on the board's bottom-right corner (lichess look), so
  *  only its inner quarter lies over h1 and a click on most of that square still reaches the
@@ -186,54 +187,55 @@ export function BoardResizeGrip({ handle }: { handle: BoardResizeHandle }): Reac
   };
 
   return (
-    <button
-      type="button"
-      aria-label="Resize board"
-      title="Drag to resize the board, double-click to reset"
-      data-testid="board-resize-grip"
-      // No keyboard control in the first version (CONTEXT.md): keep it out of the tab order.
-      tabIndex={-1}
-      className={`group absolute cursor-nwse-resize rounded-full p-0 hover:bg-[var(--grip-hover-bg)] ${
-        isDragging ? 'bg-[var(--grip-hover-bg)]' : ''
-      }`}
-      style={
-        {
-          right: -GRIP_HIT_PX / 2,
-          bottom: -GRIP_HIT_PX / 2,
-          width: GRIP_HIT_PX,
-          height: GRIP_HIT_PX,
-          zIndex: GRIP_Z_INDEX,
-          touchAction: 'none',
-          '--grip-hover-bg': BOARD_RESIZE_GRIP_HOVER_BG,
-        } as CSSProperties
-      }
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerCancel={handleDragInterrupted}
-      onLostPointerCapture={handleDragInterrupted}
-      // The library listens for mouse and click events on its squares too.
-      onMouseDown={(e) => e.stopPropagation()}
-      onClick={(e) => e.stopPropagation()}
-      onContextMenu={(e) => e.stopPropagation()}
-      onDoubleClick={(e) => {
-        e.stopPropagation();
-        handleRef.current.onReset();
-      }}
-    >
-      <svg
-        aria-hidden="true"
-        width={GRIP_LINES_BOX_PX}
-        height={GRIP_LINES_BOX_PX}
-        viewBox={`0 0 ${GRIP_LINES_BOX_PX} ${GRIP_LINES_BOX_PX}`}
-        className="absolute top-0 left-0"
-        stroke={BOARD_RESIZE_GRIP_COLOR}
-        strokeWidth={1.75}
-        strokeLinecap="round"
+    <Tooltip content="Drag to resize the board, double-click to reset">
+      <button
+        type="button"
+        aria-label="Resize board"
+        data-testid="board-resize-grip"
+        // No keyboard control in the first version (CONTEXT.md): keep it out of the tab order.
+        tabIndex={-1}
+        className={`group absolute cursor-nwse-resize rounded-full p-0 hover:bg-[var(--grip-hover-bg)] ${
+          isDragging ? 'bg-[var(--grip-hover-bg)]' : ''
+        }`}
+        style={
+          {
+            right: -GRIP_HIT_PX / 2,
+            bottom: -GRIP_HIT_PX / 2,
+            width: GRIP_HIT_PX,
+            height: GRIP_HIT_PX,
+            zIndex: GRIP_Z_INDEX,
+            touchAction: 'none',
+            '--grip-hover-bg': BOARD_RESIZE_GRIP_HOVER_BG,
+          } as CSSProperties
+        }
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handleDragInterrupted}
+        onLostPointerCapture={handleDragInterrupted}
+        // The library listens for mouse and click events on its squares too.
+        onMouseDown={(e) => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
+        onContextMenu={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          handleRef.current.onReset();
+        }}
       >
-        <line x1="5" y1="14" x2="14" y2="5" />
-        <line x1="9.5" y1="14" x2="14" y2="9.5" />
-      </svg>
-    </button>
+        <svg
+          aria-hidden="true"
+          width={GRIP_LINES_BOX_PX}
+          height={GRIP_LINES_BOX_PX}
+          viewBox={`0 0 ${GRIP_LINES_BOX_PX} ${GRIP_LINES_BOX_PX}`}
+          className="absolute top-0 left-0"
+          stroke={BOARD_RESIZE_GRIP_COLOR}
+          strokeWidth={1.75}
+          strokeLinecap="round"
+        >
+          <line x1="5" y1="14" x2="14" y2="5" />
+          <line x1="9.5" y1="14" x2="14" y2="9.5" />
+        </svg>
+      </button>
+    </Tooltip>
   );
 }

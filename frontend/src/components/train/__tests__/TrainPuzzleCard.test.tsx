@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, render, screen, fireEvent } from '@testing-library/react';
+import { cleanup, render as rtlRender, screen, fireEvent, type RenderOptions } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import type { TrainArchiveItem } from '@/types/train';
 
@@ -31,6 +31,12 @@ vi.mock('@/lib/analytics', async () => {
 
 import { SEV_BLUNDER, SEV_MISTAKE } from '@/lib/theme';
 import { TrainPuzzleCard } from '../TrainPuzzleCard';
+import type { ReactElement } from 'react';
+import { TooltipProvider } from '@/components/ui/tooltip';
+
+// Radix tooltips need the provider the app mounts once at its root.
+const render = (ui: ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: TooltipProvider, ...options });
 
 const FEN = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2';
 

@@ -12,7 +12,7 @@
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render as rtlRender, screen, type RenderOptions } from '@testing-library/react';
 
 import { TabsContent } from '@/components/ui/tabs';
 import { AnalysisTabs, PgnFenMenuItems, type PgnFenMenuItemsProps } from '../AnalysisTabs';
@@ -34,6 +34,12 @@ import { EloSelector } from '../EloSelector';
 import { TemperatureSelector, TEMPERATURE_DEFAULT, sliderPositionToTemperature } from '../TemperatureSelector';
 import { MAIA_ELO_LADDER } from '@/lib/maiaEncoding';
 import { SLIDER_TRACK_DEBOUNCE_MS } from '@/hooks/useDebouncedTrackFeature';
+import type { ReactElement } from 'react';
+import { TooltipProvider } from '@/components/ui/tooltip';
+
+// Radix tooltips need the provider the app mounts once at its root.
+const render = (ui: ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: TooltipProvider, ...options });
 
 const SLIDER_WIDTH_PX = 1000;
 

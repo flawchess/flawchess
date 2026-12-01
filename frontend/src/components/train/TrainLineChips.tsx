@@ -20,6 +20,7 @@ import { BEST_MOVE_ARROW } from '@/lib/theme';
 import { chipArrowColor } from '@/lib/trainArrows';
 import { cn } from '@/lib/utils';
 import type { ChipGroup, RoleKey } from '@/lib/trainRevealLines';
+import { Tooltip } from '@/components/ui/tooltip';
 
 interface TrainLineChipsProps {
   chips: readonly ChipGroup[];
@@ -50,18 +51,19 @@ function ChipEval({ chip, testid }: { chip: ChipGroup; testid: string }): ReactE
   // not mistaken for the Stockfish row's live eval.
   const score = formatEval(chip.line.evalCp, chip.line.evalMate);
   return (
-    <span
-      className="rounded px-1.5 py-0.5 text-sm font-semibold text-white"
-      style={{ backgroundColor: BEST_MOVE_ARROW }}
-      data-testid={`${testid}-eval`}
-      title="Graded eval"
-    >
-      {/* `title` never shows on touch and `aria-label` on a role-less span is
-          not announced reliably (ARIA prohibits naming a generic role), so the label
-          is real visually hidden text that every screen reader reads. */}
-      <span className="sr-only">Graded eval </span>
-      {score}
-    </span>
+    <Tooltip content="Graded eval">
+      <span
+        className="rounded px-1.5 py-0.5 text-sm font-semibold text-white"
+        style={{ backgroundColor: BEST_MOVE_ARROW }}
+        data-testid={`${testid}-eval`}
+      >
+        {/* The hover tooltip never shows on touch and `aria-label` on a role-less span is
+            not announced reliably (ARIA prohibits naming a generic role), so the label
+            is real visually hidden text that every screen reader reads. */}
+        <span className="sr-only">Graded eval </span>
+        {score}
+      </span>
+    </Tooltip>
   );
 }
 

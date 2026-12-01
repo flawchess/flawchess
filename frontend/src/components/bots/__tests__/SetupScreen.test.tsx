@@ -7,7 +7,7 @@
  * jsdom supplies a real `localStorage`.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render as rtlRender, screen, within, type RenderOptions } from '@testing-library/react';
 
 import { SetupScreen } from '../SetupScreen';
 import {
@@ -15,6 +15,12 @@ import {
   writeSetupSettings,
   DEFAULT_BOT_SETUP_SETTINGS,
 } from '@/lib/botSetupSettings';
+import type { ReactElement } from 'react';
+import { TooltipProvider } from '@/components/ui/tooltip';
+
+// Radix tooltips need the provider the app mounts once at its root.
+const render = (ui: ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: TooltipProvider, ...options });
 
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
 

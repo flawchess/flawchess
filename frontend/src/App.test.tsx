@@ -1601,7 +1601,7 @@ describe('settings overlay entry', () => {
 
     const cogwheel = screen.getByTestId('nav-settings');
     expect(cogwheel.getAttribute('aria-label')).toBe('Settings');
-    expect(cogwheel.getAttribute('title')).toBe('Settings');
+    expect(cogwheel.getAttribute('title')).toBeNull();
     expect(cogwheel.getAttribute('href')).toBeNull();
 
     fireEvent.click(cogwheel);

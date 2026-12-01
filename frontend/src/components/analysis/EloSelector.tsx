@@ -13,6 +13,7 @@ import { InfoPopover } from '@/components/ui/info-popover';
 import { MAIA_ELO_LADDER } from '@/lib/maiaEncoding';
 import { trackFeature } from '@/lib/analytics';
 import { useDebouncedTrackFeature } from '@/hooks/useDebouncedTrackFeature';
+import { Tooltip } from '@/components/ui/tooltip';
 
 /** ChessGoals rating-comparison study backing the Lichess-Blitz normalization. */
 const CHESSGOALS_RATING_URL = 'https://chessgoals.com/rating-comparison/';
@@ -150,16 +151,17 @@ export function EloSelector({
         {value}
       </span>
       {canReset && (
-        <button
-          type="button"
-          onClick={handleReset}
-          aria-label={`Reset ELO to ${defaultElo}`}
-          title={`Reset to ${defaultElo}`}
-          data-testid="analysis-elo-selector-reset"
-          className="shrink-0 text-muted-foreground transition-colors hover:text-foreground focus:outline-none"
-        >
-          <RotateCcw className="h-4 w-4" />
-        </button>
+        <Tooltip content={`Reset to ${defaultElo}`}>
+          <button
+            type="button"
+            onClick={handleReset}
+            aria-label={`Reset ELO to ${defaultElo}`}
+            data-testid="analysis-elo-selector-reset"
+            className="shrink-0 text-muted-foreground transition-colors hover:text-foreground focus:outline-none"
+          >
+            <RotateCcw className="h-4 w-4" />
+          </button>
+        </Tooltip>
       )}
     </div>
   );

@@ -1351,7 +1351,9 @@ describe('TrainSolveScreen — progress, last move, grading state, engine failur
     render(
       <MemoryRouter>
         <QueryClientProvider client={queryClient}>
-          <Harness puzzle={makePuzzle()} />
+          <TooltipProvider>
+            <Harness puzzle={makePuzzle()} />
+          </TooltipProvider>
         </QueryClientProvider>
       </MemoryRouter>,
     );

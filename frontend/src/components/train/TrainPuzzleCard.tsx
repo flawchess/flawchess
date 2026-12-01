@@ -21,6 +21,7 @@ import {
   SEV_MISTAKE,
 } from '@/lib/theme';
 import type { ArchiveList, ArchiveSeverity, TrainArchiveItem } from '@/types/train';
+import { Tooltip } from '@/components/ui/tooltip';
 
 /**
  * One archived (mastered or parked) Train puzzle. A standalone sibling of
@@ -115,14 +116,15 @@ function MasteredMoveLine({
         {formatMoveNotation(ply, san)}
       </span>
       {/* The icon itself is aria-hidden, so the wrapper names the severity. */}
-      <span
-        role="img"
-        aria-label={capitalize(severity)}
-        title={capitalize(severity)}
-        data-testid="train-puzzle-severity-icon"
-      >
-        <MoveQualityIcon quality={severity} className="h-5 w-5" />
-      </span>
+      <Tooltip content={capitalize(severity)}>
+        <span
+          role="img"
+          aria-label={capitalize(severity)}
+          data-testid="train-puzzle-severity-icon"
+        >
+          <MoveQualityIcon quality={severity} className="h-5 w-5" />
+        </span>
+      </Tooltip>
     </div>
   );
 }

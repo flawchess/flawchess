@@ -248,10 +248,12 @@ function FlawDetails({ flaw }: { flaw: FlawListItem }) {
         </span>
       )}
       {/* A long name is cut off, the rating stays. */}
-      <span className="flex min-w-0 gap-1" title={opponentName}>
-        <span className="truncate">vs {opponentName}</span>
-        {opponentRating !== null && <span className="shrink-0">({opponentRating})</span>}
-      </span>
+      <Tooltip content={opponentName}>
+        <span className="flex min-w-0 gap-1">
+          <span className="truncate">vs {opponentName}</span>
+          {opponentRating !== null && <span className="shrink-0">({opponentRating})</span>}
+        </span>
+      </Tooltip>
       {flaw.played_at && <span className="truncate">{formatDate(flaw.played_at)}</span>}
     </div>
   );

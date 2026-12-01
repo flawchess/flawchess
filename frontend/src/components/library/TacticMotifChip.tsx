@@ -16,6 +16,7 @@ import {
   tacticMotifLabel,
   tacticMotifDefinition,
 } from '@/lib/tacticComparisonMeta';
+import { Tooltip } from '@/components/ui/tooltip';
 
 // Same highlight-bg helper as TagChip: bump the translucent alpha from 0.15 to 0.3
 // on hover/focus so the chip clearly reads as highlighted.
@@ -207,7 +208,7 @@ export function TacticMotifChip({
   // default for other orientations) so the crimson fill stays legible.
   const border = orientation === 'allowed' ? TAC_ALLOWED_BORDER : color;
 
-  return (
+  const chip = (
     <span
       className={cn(
         // text-xs deliberately deviates from the CLAUDE.md text-sm floor to match the
@@ -229,8 +230,6 @@ export function TacticMotifChip({
       role={interactive ? 'button' : undefined}
       tabIndex={interactive ? 0 : undefined}
       aria-label={ariaLabel}
-      // Native tooltip restores the full label when the visible text is truncated.
-      title={isLabelTruncated ? prefixedLabel : undefined}
       // aria-pressed only when used as a switch tag (selected prop provided).
       aria-pressed={selected}
       data-testid={testId}
@@ -269,4 +268,6 @@ export function TacticMotifChip({
       {fitWidth ? <span className="truncate">{visibleLabel}</span> : visibleLabel}
     </span>
   );
+  // The tooltip restores the full label when the visible text is truncated.
+  return isLabelTruncated ? <Tooltip content={prefixedLabel}>{chip}</Tooltip> : chip;
 }

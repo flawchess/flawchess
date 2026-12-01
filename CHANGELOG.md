@@ -20,6 +20,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ### Changed
 
+- Hover tooltips: the remaining hover hints (the board resize corner, the Settings cogwheel, locked menu links, the Train eval pill and mistake icon, the Elo reset button, bookmark labels, opponent names and shortened tactic chips) now use the app's white rounded tooltip instead of the browser's own box, whose look depended on the operating system.
 - Analysis: laptops and desktops now get the same two-column layout as tablets and unfolded foldables: the board on the left, sized to the screen height, and on the right the Stockfish lines pinned above the tabs Moves, Maia, FlawChess and Stats. The old three-column layout cut off the Accuracy table and the tags on most laptop screens; now nothing is cut off and the page does not scroll. The board controls sit at the bottom of the right column and stay put when you switch tabs. The Moves tab shows the move list, a compact eval chart under it and the move info strip at its bottom. Stockfish is switched on and off in Settings now, on every device; Maia and the FlawChess engine can be switched there too, besides the switches in their cards. The Maia card is titled "Human Move Probability", and its chart grows or shrinks with the space the tab has instead of a fixed height. The Stats tab holds the Accuracy table and the Missed, Allowed and Context tags together, as on the Library game cards. On phones the move info strip moved into the Moves tab, at the bottom of the move list, and now describes every move, not only mistakes and blunders. Long tactic tags in the move list wrap onto their own line instead of making the list scroll sideways.
 - Feedback moved from the floating button in the bottom-right corner into the menu: in the top navigation after Analysis on desktop, and in the More menu on phones (on the analysis board, its own More menu), where you could not send feedback before.
 - Blunder Check: the solution's verdict now reads "Your call was right" or "Your call was wrong" with its points (or "Time ran out before your call"), instead of "Qe5 was a blunder. You missed it", since the blunder is named on the new line below.
@@ -52,6 +53,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 - Analysis on mobile: a blunder, gem or great-move tooltip opened from the move list now closes when you scroll the move list, instead of sliding up over the chessboard.
 - Train: on some screen sizes (short landscape screens), the selected move chip on the left was cut off at its left edge.
 - Blunder Check: a false alarm and a better move that earned nothing showed a green "+0" that flew into the score; they now show the gray "+0".
+- Train: on a puzzle solution, a blank gap no longer sits above Next when the board is made smaller with the corner grip. The space kept free for the Stockfish lines at the puzzle position is gone; Next stays at the bottom of the column either way.
 
 ## [v2.32] Foldable & Tablet Layouts — 2026-11-26
 

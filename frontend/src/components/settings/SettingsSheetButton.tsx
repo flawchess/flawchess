@@ -12,6 +12,7 @@ import {
 import { SettingsPanel } from '@/components/settings/SettingsPanel';
 import { trackFeature } from '@/lib/analytics';
 import { useTrackedOpen } from '@/hooks/useTrackedOpen';
+import { Tooltip } from '@/components/ui/tooltip';
 
 interface SettingsSheetButtonProps {
   testId: string;
@@ -80,18 +81,19 @@ export function SettingsSheetButton({ testId, className }: SettingsSheetButtonPr
       open={open}
       onOpenChange={setOpen}
       trigger={
-        <DrawerTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            className={className}
-            aria-label="Settings"
-            title="Settings"
-            data-testid={testId}
-          >
-            <Settings className="size-5" aria-hidden="true" />
-          </Button>
-        </DrawerTrigger>
+        <Tooltip content="Settings">
+          <DrawerTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className={className}
+              aria-label="Settings"
+              data-testid={testId}
+            >
+              <Settings className="size-5" aria-hidden="true" />
+            </Button>
+          </DrawerTrigger>
+        </Tooltip>
       }
     />
   );
