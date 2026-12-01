@@ -3,10 +3,16 @@
  * SettingsDialogButton.test.tsx: the desktop settings modal opens the full panel,
  * closes on Escape, and hands keyboard focus back to the cogwheel (a plain onClick button left focus on <body>).
  */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render as rtlRender, screen, waitFor, type RenderOptions } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SettingsDialogButton } from '@/components/settings/SettingsDialogButton';
+import type { ReactElement } from 'react';
+import { TooltipProvider } from '@/components/ui/tooltip';
+
+// Radix tooltips need the provider the app mounts once at its root.
+const render = (ui: ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: TooltipProvider, ...options });
 
 // The real card needs a QueryClientProvider; this suite renders the panel bare.
 vi.mock('@/components/settings/LeaderboardPrivacyCard', () => ({

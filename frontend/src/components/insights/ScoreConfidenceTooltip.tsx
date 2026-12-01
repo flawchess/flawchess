@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { formatAbsoluteDate, formatRelativeDate } from '@/lib/relativeDate';
+import { Tooltip } from '@/components/ui/tooltip';
 
 type ConfidenceLevel = 'low' | 'medium' | 'high';
 
@@ -94,7 +95,9 @@ export function ScoreConfidenceTooltip({
       {lastPlayedAt && (
         <p>
           <strong>Last played</strong>:{' '}
-          <span title={formatAbsoluteDate(lastPlayedAt)}>{formatRelativeDate(lastPlayedAt)}</span>
+          <Tooltip content={formatAbsoluteDate(lastPlayedAt)} tone="inverted">
+            <span>{formatRelativeDate(lastPlayedAt)}</span>
+          </Tooltip>
         </p>
       )}
       <p className="opacity-70 italic">

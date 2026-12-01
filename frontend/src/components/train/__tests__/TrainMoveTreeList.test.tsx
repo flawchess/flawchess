@@ -140,7 +140,7 @@ describe('TrainLineChips + TrainMoveTreeList over the real tree hook', () => {
     expect(within(list()).queryByTestId('variation-preview-2')).toBeNull();
     // No eval pill in the move list; the chip keeps the frozen graded eval.
     expect(screen.queryByTestId('variation-preview-eval')).toBeNull();
-    expect(screen.getByTestId('train-chip-your-eval').getAttribute('title')).toBe('Graded eval');
+    expect(screen.getByTestId('train-chip-your-eval').getAttribute('title')).toBeNull();
 
     // Tapping the e5 preview token commits it: the board moves and e5 becomes a real node.
     fireEvent.click(screen.getByTestId('variation-preview-0'));

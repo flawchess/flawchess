@@ -7,7 +7,7 @@ import { QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { queryClient } from '@/lib/queryClient';
 import { Toaster } from '@/components/ui/sonner';
 import { toast } from 'sonner';
-import { TooltipProvider } from '@/components/ui/tooltip';
+import { Tooltip, TooltipProvider } from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
@@ -74,6 +74,12 @@ const TrainPage = lazy(() => import('./pages/Train'));
 const ActivityPage = lazy(() => import('./pages/activity/ActivityPage'));
 
 const IMPORT_REQUIRED_MESSAGE = 'Import your games first to unlock this feature.';
+
+/** Explains a locked nav link on hover; an unlocked link renders bare. */
+function LockedNavTooltip({ locked, children }: { locked: boolean; children: ReactNode }): ReactNode {
+  return locked ? <Tooltip content={IMPORT_REQUIRED_MESSAGE}>{children}</Tooltip> : children;
+}
+
 // Waiting-count badge display cap — anything above this
 // renders as `${NAV_BADGE_MAX_DISPLAY}+` rather than the exact count.
 const NAV_BADGE_MAX_DISPLAY = 99;
@@ -281,25 +287,25 @@ export function NavHeader() {
   const renderNavLink = ({ to, label, Icon }: NavItem): ReactNode => {
     const locked = isNavLocked(to, navUnlocked);
     return (
-      <Link
-        key={to}
-        to={to}
-        data-testid={`nav-${to.slice(1)}`}
-        aria-disabled={locked || undefined}
-        title={locked ? IMPORT_REQUIRED_MESSAGE : undefined}
-        onClick={locked ? (e) => e.preventDefault() : undefined}
-        className={cn(
-          'relative flex items-center gap-1.5 px-3 text-sm transition-colors',
-          locked && 'opacity-40 cursor-not-allowed',
-          isNavActive(to, location.pathname)
-            ? 'font-medium bg-white/10 text-foreground'
-            : 'text-muted-foreground hover:text-foreground'
-        )}
-      >
-        <Icon className="h-4 w-4" aria-hidden="true" />
-        {label}
-        <NavIndicator to={to} ind={ind} mobile={false} />
-      </Link>
+      <LockedNavTooltip key={to} locked={locked}>
+        <Link
+          to={to}
+          data-testid={`nav-${to.slice(1)}`}
+          aria-disabled={locked || undefined}
+          onClick={locked ? (e) => e.preventDefault() : undefined}
+          className={cn(
+            'relative flex items-center gap-1.5 px-3 text-sm transition-colors',
+            locked && 'opacity-40 cursor-not-allowed',
+            isNavActive(to, location.pathname)
+              ? 'font-medium bg-white/10 text-foreground'
+              : 'text-muted-foreground hover:text-foreground'
+          )}
+        >
+          <Icon className="h-4 w-4" aria-hidden="true" />
+          {label}
+          <NavIndicator to={to} ind={ind} mobile={false} />
+        </Link>
+      </LockedNavTooltip>
     );
   };
 
@@ -541,23 +547,23 @@ export function MobileBottomBar({ onMoreClick }: { onMoreClick: () => void }) {
       {BOTTOM_NAV_ITEMS.map(({ to, label, Icon }) => {
         const locked = isNavLocked(to, navUnlocked);
         return (
-        <Link
-          key={to}
-          to={to}
-          data-testid={`mobile-nav-${to.slice(1)}`}
-          aria-disabled={locked || undefined}
-          title={locked ? IMPORT_REQUIRED_MESSAGE : undefined}
-          onClick={locked ? (e) => e.preventDefault() : undefined}
-          className={cn(
-            'relative flex flex-1 flex-col items-center gap-1 py-2',
-            locked && 'opacity-40 cursor-not-allowed',
-            isNavActive(to, location.pathname) ? 'text-primary' : 'text-muted-foreground',
-          )}
-        >
-          <Icon className="h-5 w-5" aria-hidden="true" />
-          <span className="text-xs">{label}</span>
-          <NavIndicator to={to} ind={ind} mobile />
-        </Link>
+        <LockedNavTooltip key={to} locked={locked}>
+          <Link
+            to={to}
+            data-testid={`mobile-nav-${to.slice(1)}`}
+            aria-disabled={locked || undefined}
+            onClick={locked ? (e) => e.preventDefault() : undefined}
+            className={cn(
+              'relative flex flex-1 flex-col items-center gap-1 py-2',
+              locked && 'opacity-40 cursor-not-allowed',
+              isNavActive(to, location.pathname) ? 'text-primary' : 'text-muted-foreground',
+            )}
+          >
+            <Icon className="h-5 w-5" aria-hidden="true" />
+            <span className="text-xs">{label}</span>
+            <NavIndicator to={to} ind={ind} mobile />
+          </Link>
+        </LockedNavTooltip>
         );
       })}
       <button
@@ -609,26 +615,27 @@ export function MobileMoreDrawer({ open, onOpenChange }: { open: boolean; onOpen
   const renderDrawerLink = ({ to, label, Icon }: NavItem): ReactNode => {
     const locked = isNavLocked(to, navUnlocked);
     return (
-      <DrawerClose key={to} asChild>
-        <Link
-          to={to}
-          data-testid={`drawer-nav-${to.slice(1)}`}
-          aria-disabled={locked || undefined}
-          title={locked ? IMPORT_REQUIRED_MESSAGE : undefined}
-          onClick={locked ? (e) => e.preventDefault() : () => trackMoreDrawerNav(to)}
-          className={cn(
-            'relative flex items-center gap-2 rounded-md px-3 py-2 text-base',
-            locked && 'opacity-40 cursor-not-allowed',
-            isNavActive(to, location.pathname) ? 'text-primary font-medium' : 'text-foreground',
-          )}
-        >
-          <Icon className="h-4 w-4" aria-hidden="true" />
-          {label}
-          {routeNav === to && !(to === '/train' && trainBadgeLabel != null) && (
-            <RouteDot testid={`${to.slice(1)}-notification-dot-drawer`} variant="corner" />
-          )}
-        </Link>
-      </DrawerClose>
+      <LockedNavTooltip key={to} locked={locked}>
+        <DrawerClose asChild>
+          <Link
+            to={to}
+            data-testid={`drawer-nav-${to.slice(1)}`}
+            aria-disabled={locked || undefined}
+            onClick={locked ? (e) => e.preventDefault() : () => trackMoreDrawerNav(to)}
+            className={cn(
+              'relative flex items-center gap-2 rounded-md px-3 py-2 text-base',
+              locked && 'opacity-40 cursor-not-allowed',
+              isNavActive(to, location.pathname) ? 'text-primary font-medium' : 'text-foreground',
+            )}
+          >
+            <Icon className="h-4 w-4" aria-hidden="true" />
+            {label}
+            {routeNav === to && !(to === '/train' && trainBadgeLabel != null) && (
+              <RouteDot testid={`${to.slice(1)}-notification-dot-drawer`} variant="corner" />
+            )}
+          </Link>
+        </DrawerClose>
+      </LockedNavTooltip>
     );
   };
   const openSettings = (): void => {

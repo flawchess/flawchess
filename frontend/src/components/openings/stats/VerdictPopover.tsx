@@ -17,6 +17,7 @@ import {
   formatScorePercent,
   type OpeningVerdictReason,
 } from '@/lib/openingVerdict';
+import { Tooltip } from '@/components/ui/tooltip';
 
 const FOOTER_SEPARATOR = ' · ';
 /** A distance that rounds to 0.00 reads "about the same as an average game". */
@@ -190,7 +191,9 @@ export function ScoreVerdictPopover({
           {lastPlayedAt && (
             <li data-testid={`${testId}-last-played`}>
               Last played:{' '}
-              <span title={formatAbsoluteDate(lastPlayedAt)}>{formatRelativeDate(lastPlayedAt)}</span>
+              <Tooltip content={formatAbsoluteDate(lastPlayedAt)} tone="inverted">
+                <span>{formatRelativeDate(lastPlayedAt)}</span>
+              </Tooltip>
             </li>
           )}
         </ul>

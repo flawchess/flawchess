@@ -4,11 +4,17 @@
  * sheet holding the FULL SettingsPanel, changes persist live, close works, and
  * nothing navigates.
  */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render as rtlRender, screen, waitFor, type RenderOptions } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SettingsSheetButton } from '@/components/settings/SettingsSheetButton';
 import { SETTINGS_STORAGE_KEYS } from '@/lib/engineSettings';
+import type { ReactElement } from 'react';
+import { TooltipProvider } from '@/components/ui/tooltip';
+
+// Radix tooltips need the provider the app mounts once at its root.
+const render = (ui: ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: TooltipProvider, ...options });
 
 // The real card needs a QueryClientProvider; this suite renders the panel bare.
 vi.mock('@/components/settings/LeaderboardPrivacyCard', () => ({
@@ -52,7 +58,8 @@ describe('SettingsSheetButton', () => {
     render(<SettingsSheetButton testId="btn-test-settings" />);
     const trigger = screen.getByTestId('btn-test-settings');
     expect(trigger.getAttribute('aria-label')).toBe('Settings');
-    expect(trigger.getAttribute('title')).toBe('Settings');
+    // The hover label is the app's Tooltip, never a native title (OS-styled box).
+    expect(trigger.getAttribute('title')).toBeNull();
     expect(screen.queryByTestId('settings-sheet')).toBeNull();
   });
 

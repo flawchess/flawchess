@@ -5,8 +5,14 @@
  * Optional "Last played: <relative>" line.
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { render, cleanup } from '@testing-library/react';
+import { render as rtlRender, cleanup, type RenderOptions } from '@testing-library/react';
 import { ScoreConfidenceTooltip } from '../ScoreConfidenceTooltip';
+import type { ReactElement } from 'react';
+import { TooltipProvider } from '@/components/ui/tooltip';
+
+// Radix tooltips need the provider the app mounts once at its root.
+const render = (ui: ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: TooltipProvider, ...options });
 
 afterEach(() => {
   cleanup();

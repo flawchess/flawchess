@@ -2,13 +2,19 @@
 /**
  * Phase 268: lichess-layout coordinates (AC-8) and the corner resize grip (AC-3, AC-4, AC-9).
  */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render as rtlRender, screen, type RenderOptions } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChessBoard } from '../ChessBoard';
 import { BoardCoordinates } from '../BoardCoordinates';
 import { BoardResizeGrip } from '../BoardResizeGrip';
 import type { BoardResizeHandle } from '@/hooks/useBoardResize';
 import { BOARD_DARK_SQUARE, BOARD_LIGHT_SQUARE } from '@/lib/theme';
+import type { ReactElement } from 'react';
+import { TooltipProvider } from '@/components/ui/tooltip';
+
+// Radix tooltips need the provider the app mounts once at its root.
+const render = (ui: ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: TooltipProvider, ...options });
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const BOARD_PX = 400;

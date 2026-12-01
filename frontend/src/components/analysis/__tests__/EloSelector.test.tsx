@@ -4,10 +4,16 @@
  */
 
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render as rtlRender, screen, type RenderOptions } from '@testing-library/react';
 
 import { EloSelector } from '../EloSelector';
 import { MAIA_ELO_LADDER } from '@/lib/maiaEncoding';
+import type { ReactElement } from 'react';
+import { TooltipProvider } from '@/components/ui/tooltip';
+
+// Radix tooltips need the provider the app mounts once at its root.
+const render = (ui: ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: TooltipProvider, ...options });
 
 beforeAll(() => {
   Object.defineProperty(window, 'matchMedia', {
