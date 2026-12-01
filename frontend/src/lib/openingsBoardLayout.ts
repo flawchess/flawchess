@@ -17,7 +17,8 @@ import type { OpeningsTab } from '@/types/openingsTab';
  */
 export function getBoardContainerClassName(activeTab: OpeningsTab): string {
   const hideOnLg = activeTab === 'stats';
-  return `flex flex-col gap-2 w-[400px] shrink-0${hideOnLg ? ' lg:hidden' : ''}`;
+  // The width is set inline from the board's fitted size (useOpeningsDesktopBoardSize).
+  return `flex flex-col gap-2 shrink-0${hideOnLg ? ' lg:hidden' : ''}`;
 }
 
 /*
@@ -41,7 +42,8 @@ export function getBoardContainerClassName(activeTab: OpeningsTab): string {
 export const OPENINGS_SIDE_BOARD_MAX_PX = 720;
 /** Nor shrinks it below this; under it the page scrolls instead. */
 export const OPENINGS_SIDE_BOARD_MIN_PX = 200;
-/** Portrait keeps the board's own cap (the ChessBoard default and the desktop board width). */
+/** Portrait keeps the board's own cap (the ChessBoard default, and the desktop board width
+ * before Phase 268 fitted it to the screen). */
 export const OPENINGS_STACKED_BOARD_MAX_PX = 400;
 /** Height of the phone frame's fixed bottom tab bar (App.tsx MobileBottomBar, `main` pb-16). */
 const PHONE_BOTTOM_BAR_PX = 64;

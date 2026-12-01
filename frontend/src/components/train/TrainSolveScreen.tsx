@@ -55,7 +55,10 @@ import type {
 } from '@/types/train';
 import type { UseTrainSessionResult } from '@/hooks/useTrainSession';
 import { useFitBoardToViewport } from '@/hooks/useFitBoardToViewport';
+import { useBoardResize } from '@/hooks/useBoardResize';
+import { DESKTOP_BOARD_DEFAULT_MAX_PX, DESKTOP_BOARD_FIT_MAX_PX } from '@/lib/boardSizePreference';
 import {
+  useIsDesktop,
   useIsTrainBandBar,
   useIsTrainShortSide,
   useIsTrainSideLayout,
@@ -184,10 +187,10 @@ export interface TrainSolveScreenProps {
 const TRAIN_ENGINE_READY_TIMEOUT_MS = 15000;
 
 /**
- * Desktop board width: 50% larger than the 400px ChessBoard default.
- * Shared between the `ChessBoard maxWidth` prop and the board column's
- * `max-width` so the progress bar always spans exactly the board's width
- * (same pattern as Bots.tsx's BOT_BOARD_MAX_WIDTH_PX).
+ * The board column's cap in the landscape band below lg. On desktop the column fits the screen
+ * up to DESKTOP_BOARD_DEFAULT_MAX_PX, or the user's grip size (Phase 268). Shared between the
+ * `ChessBoard maxWidth` prop and the board column's `max-width` so the progress bar always
+ * spans exactly the board's width.
  */
 const TRAIN_BOARD_MAX_WIDTH_PX = 600;
 
@@ -955,13 +958,22 @@ export function TrainSolveScreen({
   // the reveal column.
   const hasGameInfoSlot = isSideLayout && !isShortSide && !isBandBar;
   const gutterPx = useTrainBoardGutter(TRAIN_BOARD_BOTTOM_GUTTER_PX);
-  const boardMaxWidthPx = useFitBoardToViewport({
+  const isDesktop = useIsDesktop();
+  const boardFitPx = useFitBoardToViewport({
     columnRef,
     boardRef,
-    maxPx: TRAIN_BOARD_MAX_WIDTH_PX,
+    maxPx: isDesktop ? DESKTOP_BOARD_FIT_MAX_PX : TRAIN_BOARD_MAX_WIDTH_PX,
     minPx: TRAIN_BOARD_MIN_WIDTH_PX,
     gutterPx,
     enabled: isSideLayout,
+  });
+  const { columnPx: boardMaxWidthPx, resize: boardResize } = useBoardResize({
+    page: 'train',
+    fitPx: boardFitPx,
+    defaultMaxPx: DESKTOP_BOARD_DEFAULT_MAX_PX + TRAIN_EVAL_BAR_CHROME_PX,
+    minPx: TRAIN_BOARD_MIN_WIDTH_PX,
+    chromePx: TRAIN_EVAL_BAR_CHROME_PX,
+    enabled: isDesktop && isSideLayout,
   });
   const [engineTimedOut, setEngineTimedOut] = useState(false);
   // Bumped by a manual engine retry so the readiness-timeout effect below
@@ -1960,6 +1972,7 @@ export function TrainSolveScreen({
             arrows={boardArrows}
             squareMarkers={boardMarkers}
             maxWidth={boardMaxWidthPx - TRAIN_EVAL_BAR_CHROME_PX}
+            resize={boardResize}
             id="chessboard"
           />
           {tourOverlay}

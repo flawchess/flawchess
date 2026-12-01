@@ -4,8 +4,6 @@ import { arrowSortKey, NEUTRAL_ARROW_COLOR } from '../../lib/arrowColor';
 import {
   darkSquareStyle,
   lightSquareStyle,
-  BOARD_DARK_SQUARE,
-  BOARD_LIGHT_SQUARE,
   MOVE_HIGHLIGHT_SQUARE,
   ARROW_OPACITY,
 } from '../../lib/theme';
@@ -14,6 +12,9 @@ import { DepthLabel, SquareMarkerGroup } from './boardMarkers';
 import type { SquareMarker } from './boardMarkers';
 import { squareToCoords, buildArrowPath, arrowMoveKey, dedupeArrowsByMove } from './arrowGeometry';
 import { computeBoardSize } from './boardSize';
+import { BoardCoordinates } from './BoardCoordinates';
+import { BoardResizeGrip } from './BoardResizeGrip';
+import type { BoardResizeHandle } from '@/hooks/useBoardResize';
 
 export interface BoardArrow {
   startSquare: string;
@@ -132,11 +133,12 @@ interface ChessBoardProps {
    * under vitest, where this duration is inert.
    */
   animationDurationInMs?: number;
+  /**
+   * The corner resize grip (Phase 268): present on the main desktop boards with a mouse, from
+   * `useBoardResize`. Omitted = no grip.
+   */
+  resize?: BoardResizeHandle;
 }
-
-// Coordinate labels use the opposite square's color for contrast
-const DARK_SQUARE_NOTATION: React.CSSProperties = { color: BOARD_LIGHT_SQUARE, fontWeight: 600 };
-const LIGHT_SQUARE_NOTATION: React.CSSProperties = { color: BOARD_DARK_SQUARE, fontWeight: 600 };
 
 const PIECE_NAMES: Record<string, string> = {
   wP: 'white pawn', wR: 'white rook', wN: 'white knight', wB: 'white bishop', wQ: 'white queen', wK: 'white king',
@@ -379,7 +381,7 @@ function ArrowOverlay({
   );
 }
 
-export function ChessBoard({ position, onPieceDrop, flipped = false, lastMove, lastMoveColor, arrows = [], squareMarkers = [], id, maxWidth = 400, heightRef, animationDurationInMs }: ChessBoardProps) {
+export function ChessBoard({ position, onPieceDrop, flipped = false, lastMove, lastMoveColor, arrows = [], squareMarkers = [], id, maxWidth = 400, heightRef, animationDurationInMs, resize }: ChessBoardProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   // Start at 0 so we don't mount react-chessboard until the container has measured.
   // Mounting with a non-zero width inside a display:none parent (e.g. the hidden
@@ -570,8 +572,9 @@ export function ChessBoard({ position, onPieceDrop, flipped = false, lastMove, l
       boardStyle,
       darkSquareStyle,
       lightSquareStyle,
-      darkSquareNotationStyle: DARK_SQUARE_NOTATION,
-      lightSquareNotationStyle: LIGHT_SQUARE_NOTATION,
+      // Coordinates are drawn by BoardCoordinates in the lichess layout (Phase 268 D-12): the
+      // library can only put rank numbers in the first file.
+      showNotation: false,
       id: id ?? 'chessboard',
       // Off only under vitest (jsdom has no layout; see showAnimations).
       showAnimations,
@@ -598,9 +601,15 @@ export function ChessBoard({ position, onPieceDrop, flipped = false, lastMove, l
   return (
     <div ref={containerRef} className="w-full" data-testid="chessboard">
       {boardWidth > 0 && (
-      <div style={{ position: 'relative', width: boardWidth, height: boardWidth, touchAction: 'none', borderRadius: '0.5rem', overflow: 'hidden' }}>
-        {libraryBoard}
-        <ArrowOverlay arrows={arrows} markers={squareMarkers} boardWidth={boardWidth} flipped={flipped} />
+      // The grip sits outside the clipped board box: its hover circle is centred on the board's
+      // corner and reaches past the board's edge, as on lichess.
+      <div style={{ position: 'relative', width: boardWidth, height: boardWidth }}>
+        <div style={{ position: 'relative', width: boardWidth, height: boardWidth, touchAction: 'none', borderRadius: '0.5rem', overflow: 'hidden' }}>
+          {libraryBoard}
+          <BoardCoordinates boardWidth={boardWidth} flipped={flipped} />
+          <ArrowOverlay arrows={arrows} markers={squareMarkers} boardWidth={boardWidth} flipped={flipped} />
+        </div>
+        {resize !== undefined && <BoardResizeGrip handle={resize} />}
       </div>
       )}
     </div>

@@ -34,8 +34,8 @@ describe('Openings board container className', () => {
     const statsClass = getBoardContainerClassName('stats');
     const explorerClass = getBoardContainerClassName('explorer');
     // Both contain the base flex layout classes
-    expect(statsClass).toMatch(/flex flex-col gap-2 w-\[400px\] shrink-0/);
-    expect(explorerClass).toMatch(/flex flex-col gap-2 w-\[400px\] shrink-0/);
+    expect(statsClass).toMatch(/flex flex-col gap-2 shrink-0/);
+    expect(explorerClass).toMatch(/flex flex-col gap-2 shrink-0/);
   });
 });
 

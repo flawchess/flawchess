@@ -47,6 +47,12 @@ export interface FitBoardToViewportOptions {
    * page is expected to scroll there instead. Defaults to `true`.
    */
   enabled?: boolean;
+  /**
+   * Measure while the page is scrolled. Only for a column that is never sticky: its
+   * document-relative top is then right at any scroll position. Openings desktop is a long
+   * scrolling page and would otherwise keep its first (unmeasured) fit. Defaults to `false`.
+   */
+  measureWhenScrolled?: boolean;
 }
 
 export function useFitBoardToViewport({
@@ -56,6 +62,7 @@ export function useFitBoardToViewport({
   minPx,
   gutterPx,
   enabled = true,
+  measureWhenScrolled = false,
 }: FitBoardToViewportOptions): number {
   const [fitPx, setFitPx] = useState(maxPx);
 
@@ -72,7 +79,11 @@ export function useFitBoardToViewport({
     // skip it while scrolled and keep the last good fit. (A resize taken while
     // scrolled therefore lands on the next measurement at scroll top; on mobile
     // the board is width-bound anyway, so a briefly stale fit is invisible.)
-    if (window.scrollY > 0) return;
+    if (window.scrollY > 0 && !measureWhenScrolled) return;
+    // A hidden column (the Openings desktop board on the Stats tab, `display: none`) measures
+    // 0 tall at the top of the page, which reads as a whole screen of room: keep the last good
+    // fit until it shows again (its ResizeObserver fires then).
+    if (column.offsetHeight === 0) return;
     const nonBoardHeight = column.offsetHeight - board.offsetHeight;
     // Document-relative (not viewport-relative) so a scrolled page measures
     // the same as an unscrolled one.
@@ -80,7 +91,7 @@ export function useFitBoardToViewport({
     const available =
       document.documentElement.clientHeight - columnTop - nonBoardHeight - gutterPx;
     setFitPx(Math.round(Math.min(maxPx, Math.max(minPx, available))));
-  }, [columnRef, boardRef, maxPx, minPx, gutterPx, enabled]);
+  }, [columnRef, boardRef, maxPx, minPx, gutterPx, enabled, measureWhenScrolled]);
 
   useLayoutEffect(() => {
     measure();

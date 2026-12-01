@@ -448,13 +448,14 @@ function SolutionLoadingView({
     <BlunderCheckStage
       progress={progress}
       testId="blunder-check-solution-loading-stage"
-      renderBoard={(boardMaxWidthPx) => (
+      renderBoard={(boardMaxWidthPx, boardResize) => (
         <ChessBoard
           position={fen}
           flipped={window.orientation === 'black'}
           lastMove={uciToSquares(lastUci ?? null)}
           onPieceDrop={() => false}
           maxWidth={boardMaxWidthPx}
+          resize={boardResize}
           id="chessboard"
         />
       )}
@@ -595,7 +596,7 @@ function WindowView({
     <BlunderCheckStage
       progress={progress}
       testId="blunder-check-window"
-      renderBoard={(boardMaxWidthPx) => (
+      renderBoard={(boardMaxWidthPx, boardResize) => (
         <>
           <ChessBoard
             position={fen}
@@ -605,6 +606,7 @@ function WindowView({
             squareMarkers={squareMarkers}
             onPieceDrop={handlePieceDrop}
             maxWidth={boardMaxWidthPx}
+            resize={boardResize}
             id="chessboard"
           />
           {flash !== null && (

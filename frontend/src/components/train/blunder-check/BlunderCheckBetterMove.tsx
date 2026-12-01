@@ -297,7 +297,7 @@ export function BlunderCheckBetterMove({
     <BlunderCheckStage
       progress={progress}
       testId="blunder-check-better-move"
-      renderBoard={(boardMaxWidthPx) => (
+      renderBoard={(boardMaxWidthPx, boardResize) => (
         <>
           <ChessBoard
             position={played?.fen ?? state.task.fen}
@@ -308,6 +308,7 @@ export function BlunderCheckBetterMove({
             squareMarkers={played === null ? blunderOverlay.markers : []}
             onPieceDrop={handleDrop}
             maxWidth={boardMaxWidthPx}
+            resize={boardResize}
             id="chessboard"
           />
           {flashAmount !== null && (

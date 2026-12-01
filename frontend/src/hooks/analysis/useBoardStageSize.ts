@@ -30,11 +30,13 @@ type AnalysisLayoutMode = 'mobile' | 'twoColumn';
 
 /** The board's floor under height pressure; under it the page scrolls. Below BOARD_MIN_WIDTH
  *  on purpose: an unfolded foldable has about 617px of height once the OS bars are gone, and a
- *  short desktop window is better served by a smaller board than by a scrolling page. */
-const HEIGHT_FIT_BOARD_MIN_PX = 280;
+ *  short desktop window is better served by a smaller board than by a scrolling page. Also the
+ *  floor of the resize grip's range (Phase 268). */
+export const HEIGHT_FIT_BOARD_MIN_PX = 280;
 
-/** The board ceiling from lg, where the board is limited by the height (D-08). Well above
- *  BOARD_MAX_WIDTH: a 1080p screen leaves about 750px for the board. */
+/** The default board ceiling from lg, where the board is limited by the height (D-08). Well
+ *  above BOARD_MAX_WIDTH: a 1080p screen leaves about 750px for the board. The resize grip can
+ *  take the board past it, up to the screen fit (Phase 268). */
 export const DESKTOP_BOARD_MAX_PX = 960;
 
 /** Gap between the two columns (Analysis.tsx's `gap-4`). */
@@ -89,7 +91,10 @@ export interface UseBoardStageSizeOptions {
 
 export interface UseBoardStageSizeResult {
   boardStageRef: RefObject<HTMLDivElement | null>;
-  boardWidth: number;
+  /** The largest board the stage fits: from lg the screen fit without a ceiling (the page
+   *  applies DESKTOP_BOARD_MAX_PX or the user's grip size, Phase 268), below lg capped at
+   *  BOARD_MAX_WIDTH. */
+  boardFitWidth: number;
   /** Full rendered height of the board group (caps + board + player rows + controls). */
   boardStageHeight: number;
   /** Screen height from the stage's top to `<main>`'s bottom padding: the right panel fills it. */
@@ -101,7 +106,7 @@ export function useBoardStageSize(options: UseBoardStageSizeOptions): UseBoardSt
   const { layoutMode, containerRef, isGameMode, isDesktopFrame, fitsHeight, gameData } = options;
 
   const boardStageRef = useRef<HTMLDivElement>(null);
-  const [boardWidth, setBoardWidth] = useState(0);
+  const [boardFitWidth, setBoardFitWidth] = useState(0);
   const [boardStageHeight, setBoardStageHeight] = useState(0);
   const [fillHeight, setFillHeight] = useState(0);
   useEffect(() => {
@@ -122,9 +127,9 @@ export function useBoardStageSize(options: UseBoardStageSizeOptions): UseBoardSt
       const fill = heightBelowStage(el, main);
       setFillHeight(Math.round(fill));
       const widthBudget = boardWidthBudget(main, isDesktopFrame);
-      const ceiling = isDesktopFrame ? DESKTOP_BOARD_MAX_PX : BOARD_MAX_WIDTH;
+      const ceiling = isDesktopFrame ? Infinity : BOARD_MAX_WIDTH;
       const heightBudget = fitsHeight ? Math.max(HEIGHT_FIT_BOARD_MIN_PX, fill - chrome) : Infinity;
-      setBoardWidth(Math.max(0, Math.floor(Math.min(widthBudget, ceiling, heightBudget))));
+      setBoardFitWidth(Math.max(0, Math.floor(Math.min(widthBudget, ceiling, heightBudget))));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -145,5 +150,5 @@ export function useBoardStageSize(options: UseBoardStageSizeOptions): UseBoardSt
     // the budgets.
   }, [layoutMode, containerRef, isGameMode, isDesktopFrame, fitsHeight, gameData]);
 
-  return { boardStageRef, boardWidth, boardStageHeight, fillHeight };
+  return { boardStageRef, boardFitWidth, boardStageHeight, fillHeight };
 }

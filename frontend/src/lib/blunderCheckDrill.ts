@@ -493,8 +493,9 @@ function sessionFinished(state: DrillState, result: SessionResultResponse): Dril
 }
 
 /**
- * The largest the drill board column grows to on desktop (the personalized-puzzle board
- * size, so both Train drills share one layout); phones use the full width.
+ * The largest the drill board column grows to in the landscape band below lg, and the width of
+ * the boardless session screens. On desktop the board fits the screen instead (Phase 268,
+ * BlunderCheckStage); phones use the full width.
  */
 export const BLUNDER_CHECK_BOARD_MAX_WIDTH_PX = 600;
 

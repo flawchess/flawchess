@@ -17,6 +17,7 @@ import { consumeAutoReloadMarker } from '@/lib/autoReload';
 import type { FilterState } from '@/components/filters/FilterPanel';
 import type { GameCap } from '@/hooks/useImportSettings';
 import type { BotSetupSettings } from '@/lib/botSetupSettings';
+import type { BoardSizePage } from '@/lib/boardSizePreference';
 import type { TimeControlPresetLabel } from '@/lib/botTimeControlPresets';
 import type { PlayStylePreset } from '@/lib/playStyle';
 import type { DeviceSubscribeResult } from '@/lib/push';
@@ -539,7 +540,11 @@ export type OptionChangeProps =
   | { target: 'library-stats-tc'; value: TimeControlBucket }
   // The Openings Stats White | Black switch (tracked only on a user click, never on
   // mount or restore).
-  | { target: 'opening-stats-color'; value: 'white' | 'black' };
+  | { target: 'opening-stats-color'; value: 'white' | 'black' }
+  // The board resize grip (Phase 268): one event per completed drag (the board width rounded
+  // to 100px, boardSizeBucket) or per double-click reset. `board` names the board, since the
+  // Train puzzles and the Blunder check share the /train page.
+  | { target: 'board-size'; value: `${number}` | 'reset'; board: BoardSizePage };
 
 /** Every action target keeps the bare shape except the reminder opt-in funnel, which carries source and outcome. */
 export type ActionProps =
