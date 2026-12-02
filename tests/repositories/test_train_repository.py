@@ -64,6 +64,7 @@ from app.models.game_flaw import GameFlaw
 from app.models.game_position import GamePosition
 from app.models.herring_pool import HerringPool
 from app.models.train_settings import TrainSettings
+from app.services.train_scheduler import DEFAULT_PUZZLES_PER_SESSION
 from app.repositories import train_repository
 from app.schemas.train import OnboardingStep, SolveRecheck
 from app.services.flaws_service import classify_severity
@@ -2210,54 +2211,10 @@ async def test_banded_item_not_reserved_when_due(db_session: AsyncSession) -> No
     assert item_row_after.due_date == due_date_before  # untouched
 
 
-@pytest.mark.asyncio
-async def test_waiting_count_excludes_banded_due_item(db_session: AsyncSession) -> None:
-    """get_waiting_puzzle_count's due-count statement excludes a
-    banded due item while still counting an admissible one -- not simply
-    zero, which would pass for the wrong reason."""
-    await ensure_test_user(db_session, _USER_ID)
-    settings_row = await train_repository.get_or_create_settings(db_session, user_id=_USER_ID)
-
-    admissible_game_id = await _seed_flaw_game(db_session, _USER_ID, "waiting-band-admissible")
-    db_session.add(
-        DrillItem(
-            user_id=_USER_ID,
-            game_id=admissible_game_id,
-            ply=2,
-            status=DrillStatus.ACTIVE,
-            streak=0,
-            due_date=_TODAY,
-            fail_count=0,
-            ever_correct=False,
-        )
-    )
-    banded_game_id = await _seed_flaw_game(
-        db_session, _USER_ID, "waiting-band-banded", missed_pv_lines=_BANDED_PV_LINES
-    )
-    db_session.add(
-        DrillItem(
-            user_id=_USER_ID,
-            game_id=banded_game_id,
-            ply=2,
-            status=DrillStatus.ACTIVE,
-            streak=0,
-            due_date=_TODAY,
-            fail_count=0,
-            ever_correct=False,
-        )
-    )
-    await db_session.flush()
-
-    count = await train_repository.get_waiting_puzzle_count(
-        db_session, user_id=_USER_ID, settings_row=settings_row, today=_TODAY
-    )
-    assert count == 1
-
-
 # ---------------------------------------------------------------------------
 # The second-best-still-winning re-serve sites.
 # Mirrors the dead-band tests immediately above: the entry gate
-# (pool_entry_stmt) and both re-serve sites (due_stmt, get_waiting_puzzle_count's
+# (pool_entry_stmt) and the re-serve site (due_stmt; get_waiting_puzzle_count's
 # due_count_stmt) must all apply the SAME second_best_not_winning_admissible
 # standard, read live from the flaw row and never snapshotted onto drill_items.
 # ---------------------------------------------------------------------------
@@ -2320,51 +2277,6 @@ async def test_still_winning_item_not_reserved_when_due(db_session: AsyncSession
     ).scalar_one()
     assert item_row_after.status == DrillStatus.ACTIVE  # skipped, never deleted or parked
     assert item_row_after.due_date == due_date_before  # untouched
-
-
-@pytest.mark.asyncio
-async def test_waiting_count_excludes_still_winning_due_item(db_session: AsyncSession) -> None:
-    """get_waiting_puzzle_count's due-count statement excludes a
-    still-winning due item while still counting an admissible one -- not
-    simply zero, which would pass for the wrong reason. Modeled on
-    test_waiting_count_excludes_banded_due_item."""
-    await ensure_test_user(db_session, _USER_ID)
-    settings_row = await train_repository.get_or_create_settings(db_session, user_id=_USER_ID)
-
-    admissible_game_id = await _seed_flaw_game(db_session, _USER_ID, "waiting-swin-admissible")
-    db_session.add(
-        DrillItem(
-            user_id=_USER_ID,
-            game_id=admissible_game_id,
-            ply=2,
-            status=DrillStatus.ACTIVE,
-            streak=0,
-            due_date=_TODAY,
-            fail_count=0,
-            ever_correct=False,
-        )
-    )
-    still_winning_game_id = await _seed_flaw_game(
-        db_session, _USER_ID, "waiting-swin-stillwinning", missed_pv_lines=_STILL_WINNING_PV_LINES
-    )
-    db_session.add(
-        DrillItem(
-            user_id=_USER_ID,
-            game_id=still_winning_game_id,
-            ply=2,
-            status=DrillStatus.ACTIVE,
-            streak=0,
-            due_date=_TODAY,
-            fail_count=0,
-            ever_correct=False,
-        )
-    )
-    await db_session.flush()
-
-    count = await train_repository.get_waiting_puzzle_count(
-        db_session, user_id=_USER_ID, settings_row=settings_row, today=_TODAY
-    )
-    assert count == 1
 
 
 @pytest.mark.asyncio
@@ -2764,15 +2676,19 @@ async def _seed_open_session_with_solves(
 
 
 @pytest.mark.asyncio
-async def test_waiting_count_zero_with_no_material(db_session: AsyncSession) -> None:
-    """No sessions, no material -> 0."""
+async def test_waiting_count_no_session_is_full_session_size(db_session: AsyncSession) -> None:
+    """No session, no own material -> the full session size (Phase 269 D-03).
+
+    Composition fills any own-material shortfall with foreign blunders, so a Start would
+    compose a full session; the badge counts that, not the own-material estimate.
+    """
     await ensure_test_user(db_session, _USER_ID)
     settings_row = await train_repository.get_or_create_settings(db_session, user_id=_USER_ID)
 
     count = await train_repository.get_waiting_puzzle_count(
         db_session, user_id=_USER_ID, settings_row=settings_row, today=_TODAY
     )
-    assert count == 0
+    assert count == settings_row.puzzles_per_session
 
 
 @pytest.mark.asyncio
@@ -2808,8 +2724,7 @@ async def test_waiting_count_untouched_session_reflects_resized_setting(
     Start (which recomposes via `_discard_if_untouched_and_resized`). The badge
     must predict that discard instead of reporting a count no session will serve.
 
-    Seeded with zero material, so falling through to branch 3 yields 0 — the
-    assertion is specifically "not the stale 12".
+    Falling through to branch 3 yields the new session size (Phase 269 D-03).
     """
     await ensure_test_user(db_session, _USER_ID)
     settings_row = await train_repository.get_or_create_settings(db_session, user_id=_USER_ID)
@@ -2828,7 +2743,7 @@ async def test_waiting_count_untouched_session_reflects_resized_setting(
         db_session, user_id=_USER_ID, settings_row=resized, today=_TODAY
     )
     assert count != 12, "badge still reporting the stale pre-resize session size"
-    assert count == 0
+    assert count == 5
 
 
 @pytest.mark.asyncio
@@ -2895,7 +2810,7 @@ async def test_waiting_count_expired_open_session_ignored_and_not_flipped(
     db_session: AsyncSession,
 ) -> None:
     """An open session whose expires_on is on/before today is ignored -> the
-    fresh-material estimate is used, and the row's status stays 'open'."""
+    full session size is reported, and the row's status stays 'open'."""
     await ensure_test_user(db_session, _USER_ID)
     settings_row = await train_repository.get_or_create_settings(db_session, user_id=_USER_ID)
     drill_session = await _seed_open_session_with_solves(
@@ -2906,12 +2821,12 @@ async def test_waiting_count_expired_open_session_ignored_and_not_flipped(
         solved_count=0,
         expires_on=_TODAY,  # today >= expires_on -> expired
     )
-    await _seed_flaw_game(db_session, _USER_ID, "waiting-expired-fresh")
 
     count = await train_repository.get_waiting_puzzle_count(
         db_session, user_id=_USER_ID, settings_row=settings_row, today=_TODAY
     )
-    assert count == 1  # the fresh-material estimate, never derived from the expired session
+    # The full session size, never derived from the expired session's 3.
+    assert count == settings_row.puzzles_per_session
 
     row = (
         await db_session.execute(select(DrillSession).where(DrillSession.id == drill_session.id))
@@ -2948,7 +2863,7 @@ async def test_waiting_count_completed_session_in_window_returns_zero(
 async def test_waiting_count_no_session_caps_at_puzzles_per_session(
     db_session: AsyncSession,
 ) -> None:
-    """No session in window with 20 eligible due items and puzzles_per_session=12 -> 12."""
+    """No session in window with 20 eligible due items and puzzles_per_session=12 -> 12 (the session size)."""
     await ensure_test_user(db_session, _USER_ID)
     settings_row = await train_repository.upsert_settings(
         db_session,
@@ -2988,7 +2903,7 @@ async def test_waiting_count_never_writes_a_session_or_solve_row(
     db_session: AsyncSession,
 ) -> None:
     """Row-count invariant: drill_sessions/drill_solves counts are unchanged
-    across the call, in the fresh-material case."""
+    across the call, in the no-session case."""
     await ensure_test_user(db_session, _USER_ID)
     settings_row = await train_repository.get_or_create_settings(db_session, user_id=_USER_ID)
     await _seed_flaw_game(db_session, _USER_ID, "waiting-invariant")
@@ -3003,7 +2918,7 @@ async def test_waiting_count_never_writes_a_session_or_solve_row(
     count = await train_repository.get_waiting_puzzle_count(
         db_session, user_id=_USER_ID, settings_row=settings_row, today=_TODAY
     )
-    assert count == 1
+    assert count == settings_row.puzzles_per_session
 
     sessions_after = (
         await db_session.execute(select(func.count()).select_from(DrillSession))
@@ -3049,7 +2964,8 @@ async def test_waiting_count_scoped_to_caller_user(db_session: AsyncSession) -> 
     count = await train_repository.get_waiting_puzzle_count(
         db_session, user_id=_USER_ID, settings_row=settings_row, today=_TODAY
     )
-    assert count == 0
+    # The caller's own no-session count, untouched by the other user's 5-puzzle open session.
+    assert count == settings_row.puzzles_per_session
 
 
 # ---------------------------------------------------------------------------
@@ -3205,19 +3121,35 @@ async def test_pool_state_no_material_when_nothing_exists(db_session: AsyncSessi
     )
 
     assert progress.pool_state == "no_material"
-    assert progress.waiting_count == 0
+    # Phase 269 D-03: with no session the waiting count is the full session size.
+    assert progress.waiting_count == DEFAULT_PUZZLES_PER_SESSION
     assert progress.next_due_date is None
 
 
 @pytest.mark.asyncio
-async def test_pool_state_exhausted_when_only_mastered_items_remain(
+async def test_pool_state_exhausted_when_todays_session_is_done(
     db_session: AsyncSession,
 ) -> None:
-    """Mastered-only drill_items, waiting_count 0, blob-pending 0 -> exhausted."""
+    """Mastered-only drill_items and today's session completed, blob-pending 0 -> exhausted.
+
+    Since Phase 269 D-03 the waiting count with no session is the full session size (a Start
+    composes foreign blunders), so the only `waiting_count == 0` path left is a done session.
+    """
     await ensure_test_user(db_session, _USER_ID)
     await _seed_drill_item_with_status(
         db_session, _USER_ID, "pool-state-mastered", status=DrillStatus.MASTERED
     )
+    db_session.add(
+        DrillSession(
+            user_id=_USER_ID,
+            session_date=_TODAY,
+            status="completed",
+            puzzle_count=1,
+            expires_on=_TODAY + datetime.timedelta(days=1),
+            completed_at=_NOW,
+        )
+    )
+    await db_session.flush()
 
     progress = await train_repository.get_progress(
         db_session, user_id=_USER_ID, now_utc=_PROGRESS_NOW
@@ -5257,7 +5189,19 @@ class TestBadgeVisible:
     async def test_zero_waiting_count_on_scheduled_day_is_hidden(
         self, db_session: AsyncSession
     ) -> None:
+        """Today's session done -> waiting 0 -> no badge, even on a scheduled day."""
         await ensure_test_user(db_session, _USER_ID)
+        db_session.add(
+            DrillSession(
+                user_id=_USER_ID,
+                session_date=_TODAY,
+                status="completed",
+                puzzle_count=1,
+                expires_on=_TODAY + datetime.timedelta(days=1),
+                completed_at=_NOW,
+            )
+        )
+        await db_session.flush()
 
         progress = await train_repository.get_progress(db_session, user_id=_USER_ID, now_utc=_NOW)
 
@@ -6464,3 +6408,50 @@ async def test_archive_excludes_active_and_other_users_items(db_session: AsyncSe
     assert mastered.total == 1
     assert [row.game_id for row in parked.rows] == [mine_parked]
     assert parked.total == 1
+
+
+# ---------------------------------------------------------------------------
+# read_current_session (Phase 269)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_read_current_session_expired_open_session_is_absent_and_not_flipped(
+    db_session: AsyncSession,
+) -> None:
+    """AC-3: an expired open session reads as None and the read never flips it to expired."""
+    await ensure_test_user(db_session, _USER_ID)
+    await train_repository.get_or_create_settings(db_session, user_id=_USER_ID)
+    drill_session = await _seed_open_session_with_solves(
+        db_session,
+        _USER_ID,
+        "current-expired",
+        puzzle_count=3,
+        solved_count=0,
+        expires_on=_TODAY,  # today >= expires_on -> expired
+    )
+
+    current = await train_repository.read_current_session(
+        db_session, user_id=_USER_ID, now_utc=_NOW
+    )
+
+    assert current.composed is None
+    row = (
+        await db_session.execute(select(DrillSession).where(DrillSession.id == drill_session.id))
+    ).scalar_one()
+    assert row.status == "open"
+
+
+@pytest.mark.asyncio
+async def test_read_current_session_without_settings_writes_nothing(
+    db_session: AsyncSession,
+) -> None:
+    """AC-1: a user with no settings row gets None and no settings row is created."""
+    await ensure_test_user(db_session, _USER_ID)
+
+    current = await train_repository.read_current_session(
+        db_session, user_id=_USER_ID, now_utc=_NOW
+    )
+
+    assert current.composed is None
+    assert await train_repository.get_settings(db_session, user_id=_USER_ID) is None

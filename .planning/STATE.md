@@ -5,7 +5,7 @@ with a phase's `SUMMARY.md` (see `CLAUDE.md` "Project Management"). The GSD-era 
 with its accumulated decisions, quick-task log and metrics up to the v2.32 close, is archived
 as `milestones/STATE-through-v2.32.md`.
 
-Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 269.
+Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 270.
 
 ## Current Position
 
@@ -22,9 +22,13 @@ Phase 267 (two-column + tabs layout for /analysis, SEED-261129-pi6) is done: squ
 
 Phase 268 (desktop boards fit the screen + corner resize grip, SEED-261201-r7k) is done: squash-merged to `main` 2026-12-01. AC-1 to AC-13 pass, `/code-review` found seven issues (all fixed), the owner kept the 880px default ceiling (D-10) and the grip feel on centred pages. Not deployed yet. SEED-261201-r7k closed; SEED-261129-q3s (phone-portrait splitter) stays open and should reuse `lib/boardSizePreference.ts`.
 
-Last activity: 2026-12-01 - Closed Phase 268 (desktop board fit + resize grip), squash-merged to main
+Phase 269 (compose the puzzles session on Start, SEED-261202-6uw) is done: squash-merged to `main` 2026-12-02. Visiting Train Today only reads (`GET /train/sessions/current`); Start/Resume composes and stamps `entered_at`; the badge counts the full session size before Start. AC-1 to AC-8 pass (browser UAT on a dev guest), `/code-review` found 3 defects and 5 nits, all fixed with revert-proven tests. Not deployed yet. SEED-261202-6uw closed.
+
+Last activity: 2026-12-02 - Closed Phase 269 (compose puzzles on Start), squash-merged to main
 
 Open threads carried forward (not blockers):
+
+- Phase 269 follow-up (`phases/269-compose-puzzles-on-start/UAT.md`): a few days after the release, read the `train.compose` Sentry span; p95 > 2 s opens a seed for faster composition. Also check post-release `drill_sessions` rows all carry `entered_at`. Known trade-offs: the badge can overcount when foreign blunders run short (D-03), and the "no own puzzles today" sentence now shows only after Start.
 
 - Phase 268 follow-up: a few weeks after the release, read the `option-change` / `board-size` Umami events to decide whether the grip stays.
 

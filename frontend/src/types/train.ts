@@ -108,6 +108,17 @@ export interface TrainSessionResponse {
 }
 
 /**
+ * Response for GET /train/sessions/current, the Today landing's read (Phase 269). It never
+ * composes: `session` is today's open or completed-in-window session, null when there is none
+ * yet (Start composes it). `today` is the user's local day, the date the landing's daily host
+ * persona is keyed on before a session exists.
+ */
+export interface CurrentSessionResponse {
+  today: string;
+  session: TrainSessionResponse | null;
+}
+
+/**
  * Body for POST /train/sessions/{session_id}/solve.
  *
  * The client asserts the three-way `move_quality` tier (grading happens
@@ -486,9 +497,9 @@ export interface TrainModesProgress {
  * show). `mastered_count`/`parked_count` are computed on the fly from
  * `drill_items` (unaffected by the tick snapshot).
  *
- * `waiting_count` is an upper-bound attention-signal estimate, never a
- * promise of exact session size — the start screen's own "N puzzles
- * waiting" line still comes from the real composed session. `next_due_date`
+ * `waiting_count` is the open session's unsolved remainder, 0 once today's
+ * session is done, else the full session size Start would compose (Phase 269
+ * D-03; a rare overcount when foreign blunders run short). `next_due_date`
  * is the earliest date an ACTIVE item will next resurface, or null when
  * nothing will (the "All caught up!" empty state's date).
  *

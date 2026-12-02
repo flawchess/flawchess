@@ -6,19 +6,18 @@
  *
  * Visiting /train never auto-starts a session — the landing
  * always shows a status line plus a single Start/Resume button, and the loop
- * begins only on that press. `useTrainSession.startSession()` is fired
- * automatically below once Today has been visited, but that is a status READ
- * (there is no separate preview endpoint — see useTrainSession.ts's module
- * docstring), not entering the loop: `hasEnteredLoop` is the only thing that
- * reveals `TrainSolveScreen`, and it flips only on a user press inside
- * `TrainStartScreen` (via `enterLoop`).
+ * begins only on that press. `useTrainSession.loadSession()` is fired
+ * automatically below once Today has been visited, but that is a READ that never
+ * composes (Phase 269; see useTrainSession.ts's module docstring), not entering
+ * the loop. The press (`enterLoop`) composes or resumes the session through
+ * `composeSession()` and only then flips `hasEnteredLoop`, the only thing that
+ * reveals `TrainSolveScreen`.
  *
- * Today latch (`todayVisited`): a deep link to /train/leaderboard must create
- * no session row (the activity dashboards read session rows as visits) and
- * load no grading engine. The session read and the Worker are therefore gated
- * on a one-way latch that flips the first time Today is active and never flips
- * back, so Today -> Leaderboard -> Today fires exactly one POST and constructs
- * exactly one Worker.
+ * Today latch (`todayVisited`): a deep link to /train/leaderboard must load no
+ * session and no grading engine. The session read and the Worker are therefore
+ * gated on a one-way latch that flips the first time Today is active and never
+ * flips back, so Today -> Leaderboard -> Today fires exactly one read and
+ * constructs exactly one Worker.
  *
  * The grading engine's Worker is created HERE, at the page level — session
  * scope, not per-puzzle — and threaded down to
@@ -92,8 +91,10 @@ export interface UseTrainLoopResult {
   showScoreScreen: boolean;
   restoredActive: boolean;
   restoredReveal: CachedTrainReveal | null;
-  /** Start/Resume press: stamps the session entered server-side, then reveals the loop. */
-  enterLoop: () => void;
+  /** Start/Resume press: composes or resumes the session (stamped entered server-side), then
+   * reveals the loop. `onEntered` runs once the loop is entered; `shouldEnter` can veto entry
+   * when the compose lands (another mode started meanwhile). */
+  enterLoop: (options?: { onEntered?: () => void; shouldEnter?: () => boolean }) => void;
   handleNext: () => void;
   handleRestoredNext: () => void;
   returnToLanding: () => void;
@@ -111,7 +112,7 @@ export function useTrainLoop({
   // Adjusted during render so the effect below sees the flipped value on the
   // first pass, with no extra frame. Deliberately STATE rather than a ref
   // latch: the StrictMode comment on the effect forbids a ref latch around
-  // `startSession`, and state feeding the effect's deps keeps its double-invoke
+  // `loadSession`, and state feeding the effect's deps keeps its double-invoke
   // recovery intact.
   const [todayVisited, setTodayVisited] = useState(isToday);
   if (isToday && !todayVisited) setTodayVisited(true);
@@ -143,7 +144,7 @@ export function useTrainLoop({
     setSessionStale(true);
   }
 
-  const { startSession, resetSolve } = trainSession;
+  const { loadSession, composeSession, resetSolve } = trainSession;
   useEffect(() => {
     // This only waits for the profile to resolve and for Today to have been
     // visited before firing the status read.
@@ -157,34 +158,40 @@ export function useTrainLoop({
     // re-subscribing never re-attaches, so the result freezes at
     // isPending:true and onSuccess never runs. The landing screen then sits
     // on "Loading…" forever, and a reload does not help. The second effect
-    // pass calling startSession() again IS the recovery: mutate() rebuilds
-    // the mutation and re-adds the live observer. Composition is idempotent
-    // server-side (it resumes the day's open session), so the extra dev-only
-    // call is free. `startSession` is stable (see useTrainSession), so this
+    // pass calling loadSession() again IS the recovery: mutate() rebuilds
+    // the mutation and re-adds the live observer. The read never writes a
+    // session, so the extra dev-only call is free. `loadSession` is stable
+    // (see useTrainSession), so this
     // runs once per mount in production, and again only if canTrain or
     // todayVisited flips.
     if (!canTrain || !todayVisited) return;
-    startSession();
-  }, [canTrain, todayVisited, startSession]);
+    loadSession();
+  }, [canTrain, todayVisited, loadSession]);
 
   // Deferred re-read after leaving the loop off Today, or after a settings
   // save that landed while another tab was showing. The re-read is load-bearing
-  // (`solved_count` is the compose-time value, see `returnToLanding`) and must
-  // wait for Today because D-06 forbids a POST on another tab.
+  // (`solved_count` is the compose-time value, see `returnToLanding`) and
+  // waits for Today, like the first read.
+  // Bug fix (Phase 269 review): a settings save debounced past a Start press used to re-read
+  // while the loop was starting or running, replacing the composed session with the read's
+  // null and dropping the player out of the loop. The flag is consumed without a read then;
+  // leaving the loop re-reads anyway (`returnToLanding`, or the off-Today teardown above).
+  const { isStarting } = trainSession;
   useEffect(() => {
     if (!isToday || !sessionStale) return;
     setSessionStale(false);
+    if (isStarting || hasEnteredLoop) return;
     resetSolve();
-    startSession();
-  }, [isToday, sessionStale, resetSolve, startSession]);
+    loadSession();
+  }, [isToday, sessionStale, isStarting, hasEnteredLoop, resetSolve, loadSession]);
 
   // Stable on purpose: it is passed down as `TrainScheduleSettings`'s `onSaved`,
   // which sits in the dependency list of that component's debounced save
   // effect, so a changing identity would re-run it and double-save while a save
-  // is in flight. It replaces passing `startSession` straight through: the
+  // is in flight. It replaces passing `loadSession` straight through: the
   // landing stays mounted but hidden on the other tabs, and a debounced save can
-  // fire `onSaved` there, which would POST off Today. This only flags the
-  // session stale; the effect above does the re-read once Today is active.
+  // fire `onSaved` there. This only flags the session stale; the effect above
+  // does the re-read once Today is active.
   const requestSessionReread = useCallback(() => {
     setSessionStale(true);
   }, []);
@@ -214,10 +221,28 @@ export function useTrainLoop({
     isSessionError: trainSession.isSessionError,
   });
 
-  function enterLoop(): void {
-    trainSession.markSessionEntered();
-    setHasEnteredLoop(true);
-  }
+  // Phase 269: the press composes (or resumes) the session; the read on mount never does. An
+  // empty composition (nothing servable) stays on the landing, which then shows the empty
+  // state. A failed compose is surfaced by `isStartError` on the launcher row; the rejection
+  // is handled here so it never reaches the console as unhandled.
+  //
+  // `onEntered` runs only when the loop is actually entered (not on an empty or failed compose),
+  // so the page records its feature-route step for a real start. `shouldEnter` is asked again
+  // when the compose lands: another mode started while it was in flight wins.
+  const enterLoop = useCallback(
+    (options?: { onEntered?: () => void; shouldEnter?: () => boolean }): void => {
+      composeSession().then(
+        (composed) => {
+          if (composed.puzzles.length === 0) return;
+          if (options?.shouldEnter !== undefined && !options.shouldEnter()) return;
+          setHasEnteredLoop(true);
+          options?.onEntered?.();
+        },
+        () => undefined,
+      );
+    },
+    [composeSession],
+  );
 
   function handleNext(): void {
     // A stale Analyze-click cache must never restore a puzzle the user has
@@ -261,7 +286,7 @@ export function useTrainLoop({
     // this keeps the page state honest to the "as a fresh page mount would"
     // contract above.
     trainSession.resetSolve();
-    startSession();
+    loadSession();
   }
 
   return {

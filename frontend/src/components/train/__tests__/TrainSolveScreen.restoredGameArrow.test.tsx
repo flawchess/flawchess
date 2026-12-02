@@ -194,9 +194,9 @@ const restored = {
 function Harness(): ReactElement {
   const trainSession = useTrainSession();
   const gradingEngine = useTrainGradingEngine({ enabled: true });
-  const { startSession } = trainSession;
+  const { composeSession } = trainSession;
   useEffect(() => {
-    startSession();
+    void composeSession().catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // Mirrors Train.tsx's `restoredActive` gate: the restored screen mounts only

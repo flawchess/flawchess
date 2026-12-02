@@ -246,6 +246,21 @@ class TrainSessionResponse(BaseModel):
     own_puzzle_count: int
 
 
+class CurrentSessionResponse(BaseModel):
+    """Response for GET /train/sessions/current — the Today landing's read (Phase 269).
+
+    `session` is today's open session or the completed session still inside its window, the
+    same shape `POST /train/sessions` returns; null when there is none yet (the landing then
+    shows Start with the count from `/train/progress`). The read never composes.
+
+    `today` is the user's local calendar day, the `session_date` a Start would compose under.
+    The landing's daily host persona is keyed on it, so it rotates before a session exists.
+    """
+
+    today: date
+    session: TrainSessionResponse | None
+
+
 # Per-puzzle telemetry boundary. Mirrored by the frontend in
 # frontend/src/lib/trainTelemetry.ts (plain integer literals, regex-parity-tested).
 # Schema version stamped as `v` on the SOLVE patch (a `Literal[1]` cannot reference it).
@@ -939,9 +954,9 @@ class TrainProgressResponse(BaseModel):
     streak/shield portion is persisted).
 
     `waiting_count`/`pool_state`/`next_due_date` are the server-side signals
-    the nav badge and the two empty states need: `waiting_count` is
-    an upper-bound estimate of puzzles waiting right now (never a promise of
-    exact session size — see
+    the nav badge and the two empty states need: `waiting_count` is the
+    unsolved remainder of the open session, 0 once today's session is done,
+    else the full session size Start would compose (Phase 269 D-03; see
     `app.repositories.train_repository.get_waiting_puzzle_count`).
     `pool_state` is the single discriminant the client branches on for the
     empty states: `"no_material"` means the user has never had any

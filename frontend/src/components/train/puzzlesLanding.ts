@@ -17,8 +17,8 @@ export interface PuzzlesLanding {
 
 /**
  * The puzzles row's progress. Without a landing the count left is the server's
- * `waiting_count` estimate, an upper bound that can exceed one session, so it is capped
- * at the session size.
+ * `remaining` (`waiting_count`: the session size before Start, Phase 269 D-03), capped at
+ * the session size as a guard.
  */
 export function puzzlesRowProgress(
   server: TrainModeProgress,

@@ -678,9 +678,9 @@ function Harness({
   const realEngine = useTrainGradingEngine({ enabled: true });
   const gradingEngine: TrainGradingEngine =
     gradeMoveOverride === undefined ? realEngine : { ...realEngine, gradeMove: gradeMoveOverride };
-  const { startSession } = trainSession;
+  const { composeSession } = trainSession;
   useEffect(() => {
-    startSession();
+    void composeSession().catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
@@ -712,9 +712,9 @@ function RemountHarness({
   const gradingEngine = useTrainGradingEngine({ enabled: true });
   const [visible, setVisible] = useState(true);
   const [remounted, setRemounted] = useState(false);
-  const { startSession } = trainSession;
+  const { composeSession } = trainSession;
   useEffect(() => {
-    startSession();
+    void composeSession().catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (

@@ -393,10 +393,11 @@ _SESSION_ABANDONED = (
     "(status = 'expired' OR (status = 'open' AND expires_on <= CAST(:today AS date)))"
 )
 
-# A puzzle session counts only if somebody actually started it. /train
-# composes and persists a drill_sessions row on page mount (a status read), so
-# an untouched row is a page view, not a session (230 of the 331 stale-open
-# prod rows). Started = completed, OR entered (Start/Resume pressed), OR has a
+# A puzzle session counts only if somebody actually started it. Until Phase 269
+# (2026-12) /train composed and persisted a drill_sessions row on page mount (a
+# status read), so an untouched row was a page view, not a session (230 of the
+# 331 stale-open prod rows). Since Phase 269 a row is composed on Start and
+# stamped entered, so the predicate only matters for older rows. Started = completed, OR entered (Start/Resume pressed), OR has a
 # solved puzzle. The completed and solve fallbacks are required because
 # entered_at exists only since 2026-09-27 and 384 completed rows have it NULL.
 # A pre-2026-09-27 expired row that was entered but has no solve cannot be told
@@ -576,10 +577,10 @@ async def fetch_train_funnel(
 
     Zero-solve cohort (`starters`): the first session the user actually
     ENTERED, i.e. has `entered_at` (Start/Resume pressed) or a solved puzzle.
-    Bug fix: this used the first `drill_sessions` row, but /train composes and
-    persists a session on page mount as a status read, so every landing-page
-    visitor counted as a zero-solve first session (47% in prod, mostly
-    bounces). `entered_at` was not backfilled, so only entered sessions
+    Bug fix: this used the first `drill_sessions` row, but until Phase 269 /train
+    composed and persisted a session on page mount as a status read, so every
+    landing-page visitor counted as a zero-solve first session (47% in prod,
+    mostly bounces). Since Phase 269 sessions are composed on Start. `entered_at` was not backfilled, so only entered sessions
     composed on or after the earliest stamp (`entered_since`) count; before
     any stamp exists the cohort is empty. `no_solve` looks only at that
     session's own `drill_solves` rows (`solved_at IS NOT NULL`).

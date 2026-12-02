@@ -291,8 +291,11 @@ function renderScreen(props: Partial<Parameters<typeof TrainStartScreen>[0]> = {
     <TestWrapper>
       <TrainStartScreen
         session={BASE_SESSION}
+        today={null}
         isLoading={false}
         isError={false}
+        isStarting={false}
+        isStartError={false}
         sessionScore={0}
         onSettingsSaved={onSettingsSaved}
         onRetry={onRetry}
@@ -331,7 +334,10 @@ describe('TrainStartScreen — refetch after a schedule save', () => {
   it('keeps the landing mounted, with Start disabled until the fresh session lands', () => {
     const props = {
       session: BASE_SESSION,
+      today: '2026-07-25',
       isError: false,
+      isStarting: false,
+      isStartError: false,
       sessionScore: 0,
       onSettingsSaved: vi.fn(),
       onRetry: vi.fn(),
@@ -364,6 +370,29 @@ describe('TrainStartScreen — refetch after a schedule save', () => {
     );
     expect(screen.getByTestId('filter-weekday-mo')).not.toBeNull();
     expect(screen.getByTestId('btn-train-start').hasAttribute('disabled')).toBe(false);
+  });
+});
+
+describe('TrainStartScreen — no session yet (Phase 269)', () => {
+  it('a re-read with no session keeps the landing mounted, Start disabled, never Loading', () => {
+    // Regression: a settings save re-reads the session; with no session yet that re-read used to
+    // blank the landing to "Loading…" and unmount the slider the player was dragging.
+    renderScreen({ session: null, today: '2026-07-25', isLoading: true });
+
+    expect(screen.queryByTestId('train-session-loading')).toBeNull();
+    expect(screen.getByTestId('filter-weekday-mo')).not.toBeNull();
+    expect(screen.getByTestId('btn-train-start').hasAttribute('disabled')).toBe(true);
+  });
+
+  it('the first read (no today yet) still shows Loading', () => {
+    renderScreen({ session: null, today: null, isLoading: true });
+    expect(screen.getByTestId('train-session-loading')).not.toBeNull();
+  });
+
+  it('no session after the read: Start is enabled and not the empty state', () => {
+    renderScreen({ session: null, today: '2026-07-25', isLoading: false });
+    expect(screen.getByTestId('btn-train-start').hasAttribute('disabled')).toBe(false);
+    expect(screen.queryByText('No puzzles available yet')).toBeNull();
   });
 });
 
@@ -1097,8 +1126,11 @@ describe('TrainStartScreen: isVisible gates the one-shot landing children', () =
   it('flipping isVisible keeps the schedule card on the same DOM node, so a pending save survives', () => {
     const props = {
       session: BASE_SESSION,
+      today: '2026-07-25',
       isLoading: false,
       isError: false,
+      isStarting: false,
+      isStartError: false,
       sessionScore: 0,
       onEnterLoop: vi.fn(),
       onSettingsSaved: vi.fn(),

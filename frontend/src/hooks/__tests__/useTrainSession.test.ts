@@ -23,6 +23,7 @@ vi.mock('@/api/client', async () => {
     ...actual,
     trainApi: {
       ...actual.trainApi,
+      getCurrentSession: vi.fn(),
       composeOrResumeSession: vi.fn(),
       solvePuzzle: vi.fn(),
     },
@@ -33,6 +34,7 @@ import { trainApi } from '@/api/client';
 import { useTrainSession } from '@/hooks/useTrainSession';
 import { TRAIN_PROGRESS_QUERY_KEY } from '@/hooks/useTrainProgress';
 import type {
+  CurrentSessionResponse,
   SolveRequest,
   SolveResponse,
   SolvedResult,
@@ -63,6 +65,11 @@ function makeSolvedResult(overrides: Partial<SolvedResult> = {}): SolvedResult {
     due_date: '2026-07-28',
     ...overrides,
   };
+}
+
+/** Wraps a session in the landing read's envelope (GET /train/sessions/current). */
+function currentOf(session: TrainSessionResponse | null): CurrentSessionResponse {
+  return { today: '2026-07-25', session };
 }
 
 function makeSession(overrides: Partial<TrainSessionResponse> = {}): TrainSessionResponse {
@@ -116,7 +123,9 @@ describe('useTrainSession — sessionSolvedCount', () => {
       }),
     );
     const { result } = renderHook(() => useTrainSession(), { wrapper: makeWrapper() });
-    act(() => result.current.startSession());
+    act(() => {
+      void result.current.composeSession().catch(() => undefined);
+    });
     await waitFor(() => expect(result.current.session).not.toBeNull());
     expect(result.current.sessionSolvedCount).toBe(3);
   });
@@ -136,7 +145,9 @@ describe('useTrainSession — sessionSolvedCount', () => {
       }),
     );
     const { result } = renderHook(() => useTrainSession(), { wrapper: makeWrapper() });
-    act(() => result.current.startSession());
+    act(() => {
+      void result.current.composeSession().catch(() => undefined);
+    });
     await waitFor(() => expect(result.current.session).not.toBeNull());
     // (1+2) + (0+1) + (1+0) = 5.
     expect(result.current.sessionScore).toBe(5);
@@ -161,7 +172,9 @@ describe('useTrainSession — sessionSolvedCount', () => {
     vi.mocked(trainApi.composeOrResumeSession).mockResolvedValue(makeSession({ solved_count: 0 }));
     vi.mocked(trainApi.solvePuzzle).mockResolvedValue(SOLVE_RESPONSE);
     const { result } = renderHook(() => useTrainSession(), { wrapper: makeWrapper() });
-    act(() => result.current.startSession());
+    act(() => {
+      void result.current.composeSession().catch(() => undefined);
+    });
     await waitFor(() => expect(result.current.session).not.toBeNull());
     expect(result.current.sessionSolvedCount).toBe(0);
 
@@ -180,7 +193,9 @@ describe('useTrainSession — sessionSolvedCount', () => {
     vi.mocked(trainApi.composeOrResumeSession).mockResolvedValue(makeSession({ solved_count: 0 }));
     vi.mocked(trainApi.solvePuzzle).mockRejectedValue(new Error('network down'));
     const { result } = renderHook(() => useTrainSession(), { wrapper: makeWrapper() });
-    act(() => result.current.startSession());
+    act(() => {
+      void result.current.composeSession().catch(() => undefined);
+    });
     await waitFor(() => expect(result.current.session).not.toBeNull());
 
     const body: SolveRequest = { position: 1, guess: 'critical', played_move: 'e2e4', move_quality: 'good' };
@@ -207,7 +222,9 @@ describe('useTrainSession — solvedOutcomes accumulator', () => {
   it('starts at [] for a fresh session (empty solved_results)', async () => {
     vi.mocked(trainApi.composeOrResumeSession).mockResolvedValue(makeSession({ solved_results: [] }));
     const { result } = renderHook(() => useTrainSession(), { wrapper: makeWrapper() });
-    act(() => result.current.startSession());
+    act(() => {
+      void result.current.composeSession().catch(() => undefined);
+    });
     await waitFor(() => expect(result.current.session).not.toBeNull());
     expect(result.current.solvedOutcomes).toEqual([]);
   });
@@ -221,7 +238,9 @@ describe('useTrainSession — solvedOutcomes accumulator', () => {
       due_date: '2026-08-05',
     });
     const { result } = renderHook(() => useTrainSession(), { wrapper: makeWrapper() });
-    act(() => result.current.startSession());
+    act(() => {
+      void result.current.composeSession().catch(() => undefined);
+    });
     await waitFor(() => expect(result.current.session).not.toBeNull());
 
     await act(async () => {
@@ -258,18 +277,22 @@ describe('useTrainSession — solvedOutcomes accumulator', () => {
       makeSession({ puzzles: [], solved_count: 2, solved_results: seeded }),
     );
     const { result } = renderHook(() => useTrainSession(), { wrapper: makeWrapper() });
-    act(() => result.current.startSession());
+    act(() => {
+      void result.current.composeSession().catch(() => undefined);
+    });
     await waitFor(() => expect(result.current.session).not.toBeNull());
 
     expect(result.current.solvedOutcomes).toEqual(seeded);
     expect(result.current.solvedOutcomes).toHaveLength(2);
   });
 
-  it('reseeds (never accumulates) on a fresh compose call — three live appends followed by a new startSession() reset to the new session\'s own seed', async () => {
+  it('reseeds (never accumulates) on a fresh compose call — three live appends followed by a new composeSession() reset to the new session\'s own seed', async () => {
     vi.mocked(trainApi.composeOrResumeSession).mockResolvedValue(makeSession({ solved_results: [] }));
     vi.mocked(trainApi.solvePuzzle).mockResolvedValue(SOLVE_RESPONSE);
     const { result } = renderHook(() => useTrainSession(), { wrapper: makeWrapper() });
-    act(() => result.current.startSession());
+    act(() => {
+      void result.current.composeSession().catch(() => undefined);
+    });
     await waitFor(() => expect(result.current.session).not.toBeNull());
 
     for (const position of [1, 2, 3]) {
@@ -285,9 +308,11 @@ describe('useTrainSession — solvedOutcomes accumulator', () => {
     expect(result.current.solvedOutcomes).toHaveLength(3);
 
     // The landing-screen re-fire (e.g. after a schedule-settings save):
-    // startSession() again, composing a session with its own empty seed.
+    // composeSession() again, composing a session with its own empty seed.
     vi.mocked(trainApi.composeOrResumeSession).mockResolvedValue(makeSession({ solved_results: [] }));
-    act(() => result.current.startSession());
+    act(() => {
+      void result.current.composeSession().catch(() => undefined);
+    });
     await waitFor(() => expect(result.current.solvedOutcomes).toHaveLength(0));
   });
 });
@@ -336,7 +361,9 @@ describe('useTrainSession — progress invalidation on every solve', () => {
     const { client, wrapper } = makeClientWrapper();
     const invalidate = vi.spyOn(client, 'invalidateQueries');
     const { result } = renderHook(() => useTrainSession(), { wrapper });
-    act(() => result.current.startSession());
+    act(() => {
+      void result.current.composeSession().catch(() => undefined);
+    });
     await waitFor(() => expect(result.current.session).not.toBeNull());
 
     await act(async () => {
@@ -358,7 +385,9 @@ describe('useTrainSession — progress invalidation on every solve', () => {
     const { client, wrapper } = makeClientWrapper();
     const invalidate = vi.spyOn(client, 'invalidateQueries');
     const { result } = renderHook(() => useTrainSession(), { wrapper });
-    act(() => result.current.startSession());
+    act(() => {
+      void result.current.composeSession().catch(() => undefined);
+    });
     await waitFor(() => expect(result.current.session).not.toBeNull());
 
     await act(async () => {
@@ -381,8 +410,12 @@ describe('useTrainSession — progress invalidation on every solve', () => {
     const { client, wrapper } = makeClientWrapper();
     const invalidate = vi.spyOn(client, 'invalidateQueries');
     const { result } = renderHook(() => useTrainSession(), { wrapper });
-    act(() => result.current.startSession());
+    act(() => {
+      void result.current.composeSession().catch(() => undefined);
+    });
     await waitFor(() => expect(result.current.session).not.toBeNull());
+    // The Start compose invalidates progress once too (Phase 269); count only the solves.
+    invalidate.mockClear();
 
     for (const position of [1, 2, 3]) {
       await act(async () => {
@@ -446,6 +479,7 @@ const RETRY_SOLVE_BODY: SolveRequest = {
 
 describe('useTrainSession — network retries (FLAWCHESS-24)', () => {
   beforeEach(() => {
+    vi.mocked(trainApi.getCurrentSession).mockReset();
     vi.mocked(trainApi.composeOrResumeSession).mockReset();
     vi.mocked(trainApi.solvePuzzle).mockReset();
     onlineManager.setOnline(true);
@@ -456,34 +490,34 @@ describe('useTrainSession — network retries (FLAWCHESS-24)', () => {
   });
 
   it('session: two ERR_NETWORK failures then success loads the session', async () => {
-    vi.mocked(trainApi.composeOrResumeSession)
+    vi.mocked(trainApi.getCurrentSession)
       .mockRejectedValueOnce(networkError())
       .mockRejectedValueOnce(networkError())
-      .mockResolvedValue(makeSession());
+      .mockResolvedValue(currentOf(makeSession()));
     const { result } = renderHook(() => useTrainSession(), { wrapper: makeRetryWrapper() });
-    act(() => result.current.startSession());
+    act(() => result.current.loadSession());
     await waitFor(() => expect(result.current.session).not.toBeNull());
     expect(result.current.isSessionError).toBe(false);
-    expect(trainApi.composeOrResumeSession).toHaveBeenCalledTimes(3);
+    expect(trainApi.getCurrentSession).toHaveBeenCalledTimes(3);
   });
 
   it('session: ERR_NETWORK forever errors after exactly 3 calls', async () => {
-    vi.mocked(trainApi.composeOrResumeSession).mockRejectedValue(networkError());
+    vi.mocked(trainApi.getCurrentSession).mockRejectedValue(networkError());
     const { result } = renderHook(() => useTrainSession(), { wrapper: makeRetryWrapper() });
-    act(() => result.current.startSession());
+    act(() => result.current.loadSession());
     await waitFor(() => expect(result.current.isSessionError).toBe(true));
-    expect(trainApi.composeOrResumeSession).toHaveBeenCalledTimes(3);
+    expect(trainApi.getCurrentSession).toHaveBeenCalledTimes(3);
   });
 
   it.each([
     ['an HTTP 500', serverError],
     ['a timeout (ECONNABORTED)', timeoutError],
   ])('session: %s errors after exactly 1 call', async (_label, makeError) => {
-    vi.mocked(trainApi.composeOrResumeSession).mockRejectedValue(makeError());
+    vi.mocked(trainApi.getCurrentSession).mockRejectedValue(makeError());
     const { result } = renderHook(() => useTrainSession(), { wrapper: makeRetryWrapper() });
-    act(() => result.current.startSession());
+    act(() => result.current.loadSession());
     await waitFor(() => expect(result.current.isSessionError).toBe(true));
-    expect(trainApi.composeOrResumeSession).toHaveBeenCalledTimes(1);
+    expect(trainApi.getCurrentSession).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -493,7 +527,9 @@ describe('useTrainSession — network retries (FLAWCHESS-24)', () => {
     vi.mocked(trainApi.composeOrResumeSession).mockResolvedValue(makeSession());
     vi.mocked(trainApi.solvePuzzle).mockRejectedValue(makeError());
     const { result } = renderHook(() => useTrainSession(), { wrapper: makeRetryWrapper() });
-    act(() => result.current.startSession());
+    act(() => {
+      void result.current.composeSession().catch(() => undefined);
+    });
     await waitFor(() => expect(result.current.session).not.toBeNull());
     await act(async () => {
       await expect(result.current.solvePuzzle(RETRY_SOLVE_BODY)).rejects.toThrow();
@@ -505,25 +541,25 @@ describe('useTrainSession — network retries (FLAWCHESS-24)', () => {
   it('session: going offline during the first attempt pauses the retry until reconnect', async () => {
     // The mock flips the device offline and then rejects, so the retry finds it offline and
     // waits (default networkMode). Offline BEFORE the first call would pause with zero calls.
-    vi.mocked(trainApi.composeOrResumeSession)
+    vi.mocked(trainApi.getCurrentSession)
       .mockImplementationOnce(() => {
         onlineManager.setOnline(false);
         return Promise.reject(networkError());
       })
-      .mockResolvedValue(makeSession());
+      .mockResolvedValue(currentOf(makeSession()));
     const { result } = renderHook(() => useTrainSession(), { wrapper: makeRetryWrapper() });
-    act(() => result.current.startSession());
-    await waitFor(() => expect(trainApi.composeOrResumeSession).toHaveBeenCalledTimes(1));
+    act(() => result.current.loadSession());
+    await waitFor(() => expect(trainApi.getCurrentSession).toHaveBeenCalledTimes(1));
     // Give the retry every chance to run; it must stay paused.
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(trainApi.composeOrResumeSession).toHaveBeenCalledTimes(1);
+    expect(trainApi.getCurrentSession).toHaveBeenCalledTimes(1);
     expect(result.current.isSessionError).toBe(false);
     expect(result.current.isSessionPending).toBe(true);
 
     act(() => onlineManager.setOnline(true));
     await waitFor(() => expect(result.current.session).not.toBeNull());
     expect(result.current.isSessionError).toBe(false);
-    expect(trainApi.composeOrResumeSession).toHaveBeenCalledTimes(2);
+    expect(trainApi.getCurrentSession).toHaveBeenCalledTimes(2);
   });
 
   it('solve: two ERR_NETWORK failures then success resolves and is counted once', async () => {
@@ -533,7 +569,9 @@ describe('useTrainSession — network retries (FLAWCHESS-24)', () => {
       .mockRejectedValueOnce(networkError())
       .mockResolvedValue(SOLVE_RESPONSE);
     const { result } = renderHook(() => useTrainSession(), { wrapper: makeRetryWrapper() });
-    act(() => result.current.startSession());
+    act(() => {
+      void result.current.composeSession().catch(() => undefined);
+    });
     await waitFor(() => expect(result.current.session).not.toBeNull());
     await act(async () => {
       await result.current.solvePuzzle(RETRY_SOLVE_BODY);
@@ -551,7 +589,9 @@ describe('useTrainSession — network retries (FLAWCHESS-24)', () => {
     vi.mocked(trainApi.composeOrResumeSession).mockResolvedValue(makeSession());
     vi.mocked(trainApi.solvePuzzle).mockRejectedValue(networkError());
     const { result } = renderHook(() => useTrainSession(), { wrapper: makeRetryWrapper() });
-    act(() => result.current.startSession());
+    act(() => {
+      void result.current.composeSession().catch(() => undefined);
+    });
     await waitFor(() => expect(result.current.session).not.toBeNull());
     act(() => onlineManager.setOnline(false));
     await act(async () => {
@@ -559,5 +599,110 @@ describe('useTrainSession — network retries (FLAWCHESS-24)', () => {
     });
     await waitFor(() => expect(result.current.isSolveError).toBe(true));
     expect(trainApi.solvePuzzle).toHaveBeenCalledTimes(3);
+  });
+});
+
+
+describe('useTrainSession — landing read vs Start compose (Phase 269)', () => {
+  beforeEach(() => {
+    vi.mocked(trainApi.getCurrentSession).mockReset();
+    vi.mocked(trainApi.composeOrResumeSession).mockReset();
+  });
+
+  it('loadSession reads without composing; no session yet leaves session null with today set', async () => {
+    vi.mocked(trainApi.getCurrentSession).mockResolvedValue(currentOf(null));
+    const { result } = renderHook(() => useTrainSession(), { wrapper: makeWrapper() });
+    expect(result.current.today).toBeNull();
+
+    act(() => result.current.loadSession());
+
+    await waitFor(() => expect(result.current.today).toBe('2026-07-25'));
+    expect(result.current.session).toBeNull();
+    expect(result.current.currentPuzzle).toBeNull();
+    expect(trainApi.composeOrResumeSession).not.toHaveBeenCalled();
+  });
+
+  it('loadSession seeds an open session for Resume', async () => {
+    vi.mocked(trainApi.getCurrentSession).mockResolvedValue(currentOf(makeSession()));
+    const { result } = renderHook(() => useTrainSession(), { wrapper: makeWrapper() });
+
+    act(() => result.current.loadSession());
+
+    await waitFor(() => expect(result.current.session).not.toBeNull());
+    expect(result.current.currentIndex).toBe(0);
+    expect(trainApi.composeOrResumeSession).not.toHaveBeenCalled();
+  });
+
+  it('composeSession resolves with the session and invalidates the progress query', async () => {
+    vi.mocked(trainApi.composeOrResumeSession).mockResolvedValue(makeSession());
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+    const wrapper = ({ children }: { children: ReactNode }): ReactNode =>
+      createElement(QueryClientProvider, { client: queryClient }, children);
+    const { result } = renderHook(() => useTrainSession(), { wrapper });
+
+    let composed: TrainSessionResponse | undefined;
+    await act(async () => {
+      composed = await result.current.composeSession();
+    });
+
+    expect(composed?.session_id).toBe(1);
+    expect(result.current.session?.session_id).toBe(1);
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: TRAIN_PROGRESS_QUERY_KEY });
+  });
+
+  it('a failed compose sets isStartError and leaves the read state alone', async () => {
+    vi.mocked(trainApi.composeOrResumeSession).mockRejectedValue(new Error('boom'));
+    const { result } = renderHook(() => useTrainSession(), { wrapper: makeWrapper() });
+
+    await act(async () => {
+      await expect(result.current.composeSession()).rejects.toThrow();
+    });
+
+    await waitFor(() => expect(result.current.isStartError).toBe(true));
+    expect(result.current.isSessionError).toBe(false);
+    expect(result.current.isStarting).toBe(false);
+  });
+
+  it('a read that lands after Start composed never overwrites the composed session', async () => {
+    // Regression: a read in flight when Start composed resolved with null afterwards and threw
+    // the player out of the loop.
+    let resolveRead: (value: CurrentSessionResponse) => void = () => undefined;
+    vi.mocked(trainApi.getCurrentSession).mockImplementationOnce(
+      () =>
+        new Promise<CurrentSessionResponse>((resolve) => {
+          resolveRead = resolve;
+        }),
+    );
+    vi.mocked(trainApi.composeOrResumeSession).mockResolvedValue(makeSession());
+    const { result } = renderHook(() => useTrainSession(), { wrapper: makeWrapper() });
+
+    act(() => result.current.loadSession());
+    await act(async () => {
+      await result.current.composeSession();
+    });
+    expect(result.current.session?.session_id).toBe(1);
+
+    await act(async () => {
+      resolveRead(currentOf(null));
+    });
+
+    expect(result.current.session?.session_id).toBe(1);
+    expect(result.current.currentPuzzle).not.toBeNull();
+    expect(result.current.today).toBe('2026-07-25');
+  });
+
+  it('a re-read after a failed Start clears the Start error', async () => {
+    vi.mocked(trainApi.composeOrResumeSession).mockRejectedValue(new Error('boom'));
+    vi.mocked(trainApi.getCurrentSession).mockResolvedValue(currentOf(null));
+    const { result } = renderHook(() => useTrainSession(), { wrapper: makeWrapper() });
+    await act(async () => {
+      await expect(result.current.composeSession()).rejects.toThrow();
+    });
+    await waitFor(() => expect(result.current.isStartError).toBe(true));
+
+    act(() => result.current.loadSession());
+
+    await waitFor(() => expect(result.current.isStartError).toBe(false));
   });
 });

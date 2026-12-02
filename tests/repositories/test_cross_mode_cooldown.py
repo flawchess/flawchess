@@ -4,8 +4,8 @@ A flaw served in either Train mode is ineligible in the other for CROSS_MODE_COO
 days after its last serve, in both directions:
 
 - puzzle side: a flaw in a blunder-check window dated inside the cooldown drops out of
-  `_select_candidates` (due and pool statements) and out of `get_waiting_puzzle_count`, without any
-  `drill_items.due_date` write (A7), so it resurfaces once the cooldown ends
+  `_select_candidates` (due and pool statements), without any `drill_items.due_date` write (A7),
+  so it resurfaces once the cooldown ends (the waiting count no longer filters, Phase 269 D-03)
 - blunder-check side: a flaw in a drill SR row of a session dated inside the cooldown is not
   composed as an own blunder window
 
@@ -163,22 +163,16 @@ async def _due_date(db_session: AsyncSession, game_id: int) -> datetime.date:
 
 @pytest.mark.asyncio
 async def test_cooldown_bc_serve_hides_due_puzzle(db_session: AsyncSession, puzzle_user) -> None:
-    """A due item served in a recent blunder-check window leaves composition and the count."""
+    """A due item served in a recent blunder-check window leaves composition."""
     cooled_game = await _seed_due_item(db_session, "cool-hidden")
     control_game = await _seed_due_item(db_session, "cool-control")
     await _seed_bc_serve(db_session, game_id=cooled_game, ply=_FLAW_PLY, days_ago=_INSIDE_DAYS)
-    settings_row = await train_repository.get_or_create_settings(db_session, user_id=_USER_ID)
-
-    waiting = await train_repository.get_waiting_puzzle_count(
-        db_session, user_id=_USER_ID, settings_row=settings_row, today=_TODAY
-    )
     composed = await train_repository.compose_and_materialize_session(
         db_session, user_id=_USER_ID, now_utc=_NOW
     )
 
     assert composed.session_id is not None
     assert await _composed_pairs(db_session, composed.session_id) == {(control_game, _FLAW_PLY)}
-    assert waiting == 1
     assert await _due_date(db_session, cooled_game) == _TODAY  # A7: never written
 
 
@@ -214,11 +208,6 @@ async def test_cooldown_unstarted_bc_window_does_not_cool_puzzle(
         db_session, game_id=unstarted_game, ply=_FLAW_PLY, days_ago=_INSIDE_DAYS, started=False
     )
     await _seed_bc_serve(db_session, game_id=started_game, ply=_FLAW_PLY, days_ago=_INSIDE_DAYS)
-    settings_row = await train_repository.get_or_create_settings(db_session, user_id=_USER_ID)
-
-    waiting = await train_repository.get_waiting_puzzle_count(
-        db_session, user_id=_USER_ID, settings_row=settings_row, today=_TODAY
-    )
     composed = await train_repository.compose_and_materialize_session(
         db_session, user_id=_USER_ID, now_utc=_NOW
     )
@@ -226,7 +215,6 @@ async def test_cooldown_unstarted_bc_window_does_not_cool_puzzle(
     assert composed.session_id is not None
     # Only the unstarted-window flaw stays eligible; the started one is cooled.
     assert await _composed_pairs(db_session, composed.session_id) == {(unstarted_game, _FLAW_PLY)}
-    assert waiting == 1
 
 
 @pytest.mark.asyncio
@@ -235,44 +223,12 @@ async def test_cooldown_hides_untracked_pool_flaw(db_session: AsyncSession, puzz
     cooled_game = await _seed_flaw_game(db_session, _USER_ID, "cool-pool-hidden", ply=_FLAW_PLY)
     open_game = await _seed_flaw_game(db_session, _USER_ID, "cool-pool-open", ply=_FLAW_PLY)
     await _seed_bc_serve(db_session, game_id=cooled_game, ply=_FLAW_PLY, days_ago=_INSIDE_DAYS)
-    settings_row = await train_repository.get_or_create_settings(db_session, user_id=_USER_ID)
-
-    waiting = await train_repository.get_waiting_puzzle_count(
-        db_session, user_id=_USER_ID, settings_row=settings_row, today=_TODAY
-    )
     composed = await train_repository.compose_and_materialize_session(
         db_session, user_id=_USER_ID, now_utc=_NOW
     )
 
     assert composed.session_id is not None
     assert await _composed_pairs(db_session, composed.session_id) == {(open_game, _FLAW_PLY)}
-    assert waiting == 1
-
-
-@pytest.mark.asyncio
-async def test_cooldown_waiting_count_mirrors_composition(
-    db_session: AsyncSession, puzzle_user
-) -> None:
-    """With cooled due and pool material present, the count equals what composition serves."""
-    cooled_due = await _seed_due_item(db_session, "cool-mirror-due")
-    await _seed_due_item(db_session, "cool-mirror-due-open")
-    cooled_pool = await _seed_flaw_game(db_session, _USER_ID, "cool-mirror-pool", ply=_FLAW_PLY)
-    await _seed_flaw_game(db_session, _USER_ID, "cool-mirror-pool-open", ply=_FLAW_PLY)
-    await _seed_bc_serve(db_session, game_id=cooled_due, ply=_FLAW_PLY, days_ago=_INSIDE_DAYS)
-    await _seed_bc_serve(db_session, game_id=cooled_pool, ply=_FLAW_PLY, days_ago=0)
-    settings_row = await train_repository.get_or_create_settings(db_session, user_id=_USER_ID)
-
-    waiting = await train_repository.get_waiting_puzzle_count(
-        db_session, user_id=_USER_ID, settings_row=settings_row, today=_TODAY
-    )
-    composed = await train_repository.compose_and_materialize_session(
-        db_session, user_id=_USER_ID, now_utc=_NOW
-    )
-
-    assert composed.session_id is not None
-    served = await _composed_pairs(db_session, composed.session_id)
-    assert len(served) == 2
-    assert waiting == len(served)
 
 
 @pytest.mark.asyncio

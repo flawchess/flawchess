@@ -778,9 +778,8 @@ def dead_band_admissible(missed_pv_lines_col: Any, ply_col: Any) -> ColumnElemen
     `Game.user_color` — every candidate row this predicate is ever applied to
     is already the user's OWN ply by construction (the player-only gate at
     pool entry), so ply parity and `Game.user_color` always agree for these
-    rows. This is what lets the SAME predicate serve
-    `get_waiting_puzzle_count`'s due-count statement, which deliberately
-    drops the `Game` join.
+    rows. This let the SAME predicate serve a `Game`-join-free COUNT
+    statement (`get_waiting_puzzle_count`'s due count, removed in Phase 269).
 
     The total-operator hazard `answer_key_present`'s docstring documents was
     checked and does not apply here: this predicate pairs a JSONB type test
@@ -840,8 +839,8 @@ def second_best_not_winning_admissible(
        and `app/services/forcing_line_gate.py`'s `PvNode` TypedDict restating
        the same convention). Mover POV is derived from ply parity via
        `mover_color_expr(ply_col)`, exactly as `dead_band_admissible` does it
-       — never `Game.user_color` — so this predicate can serve the
-       Game-join-free `get_waiting_puzzle_count` COUNT statement too.
+       — never `Game.user_color` — so this predicate also works without a
+       `Game` join.
     2. PLY OFFSET. `app/services/eval_apply.py`'s `_build_line_blobs` sets
        `node0_ply = flaw_ply` for the "missed" line (`node0_ply = flaw_ply if
        line == "missed" else flaw_ply + 1`) and reads `pos_eval[node0_ply]` /

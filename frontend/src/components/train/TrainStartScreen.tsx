@@ -1,8 +1,8 @@
 /**
  * TrainStartScreen: the pre-loop landing states for /train. `Train.tsx`
- * fetches session status automatically on mount (a status fetch, not a
- * "start": visiting must not jump straight into the solve loop) and renders
- * this component whenever the loop is not active.
+ * reads today's session automatically on mount (a read that never composes,
+ * Phase 269: visiting must not jump into the solve loop or create a session)
+ * and renders this component whenever the loop is not active. Start composes.
  *
  * State selection is a single ordered branch chain (`resolveLandingState`),
  * not scattered inline ternaries — the states are mutually exclusive and
@@ -64,8 +64,14 @@ import type { TrainSessionResponse } from '@/types/train';
 
 export interface TrainStartScreenProps {
   session: TrainSessionResponse | null;
+  /** The user's local day from the session read; null until the first read lands. */
+  today: string | null;
   isLoading: boolean;
   isError: boolean;
+  /** The puzzles Start/Resume is composing the session (spinner on the button). */
+  isStarting: boolean;
+  /** The last puzzles Start/Resume failed to compose. */
+  isStartError: boolean;
   /**
    * The session's score, seeded server-side from `TrainSessionResponse.solved_results`
    * — see `useTrainSession`'s `sessionScore` docstring. Only consumed by the
@@ -73,11 +79,10 @@ export interface TrainStartScreenProps {
    */
   sessionScore: number;
   /**
-   * Re-fires the session status fetch after a
-   * `TrainScheduleSettings` save actually persists, so an untouched session
-   * composed under a now-stale `puzzles_per_session` (or `weekday_mask`) is
-   * corrected on THIS visit rather than staying frozen until the next page
-   * load — see `TrainScheduleSettings`'s `onSaved` prop docstring.
+   * Re-fires the session read after a `TrainScheduleSettings` save actually
+   * persists, so an untouched session of a now-stale `puzzles_per_session`
+   * reads as none on THIS visit (the next Start recomposes it) rather than
+   * showing the old size until the next page load.
    */
   onSettingsSaved: () => void;
   /** Loads the session again from the error state's Retry button. */
@@ -162,6 +167,8 @@ type LandingState =
   | { kind: 'loading' }
   | { kind: 'error' }
   | { kind: 'empty' }
+  // No session yet (Phase 269): Start composes one. The count comes from `/train/progress`.
+  | { kind: 'none' }
   | { kind: 'completed'; score: number; nextSessionDate: string }
   | { kind: 'resume'; solved: number; total: number }
   | { kind: 'fresh'; puzzleCount: number };
@@ -176,6 +183,7 @@ type LandingState =
  */
 function resolveLandingState(
   session: TrainSessionResponse | null,
+  today: string | null,
   isLoading: boolean,
   isError: boolean,
   sessionScore: number,
@@ -184,8 +192,13 @@ function resolveLandingState(
   // session while the old one is still in hand; showing "Loading…"
   // then unmounted the whole landing mid-edit. The old session keeps
   // rendering instead, with Start disabled until the fresh one lands.
-  if (isLoading && session === null) return { kind: 'loading' };
+  // Bug fix (Phase 269 review): with no session yet, `session === null` is the normal pre-Start
+  // state, so a settings-save re-read blanked the landing and unmounted the slider mid-edit.
+  // Only a read that has never landed (`today === null`) shows Loading.
+  if (isLoading && session === null && today === null) return { kind: 'loading' };
   if (isError) return { kind: 'error' };
+  // The read landed and found no session: not empty, just not started yet.
+  if (session === null && today !== null) return { kind: 'none' };
   // Per TrainSessionResponse's own contract, session_id is null exactly when
   // no eligible puzzle was found (puzzle_count is then always 0 too).
   if (session === null || session.session_id === null) return { kind: 'empty' };
@@ -247,6 +260,7 @@ function resolveLandingState(
  */
 function TrainLandingHost({
   session,
+  today,
   isGuest,
   hasGames,
   feedbackAskDays,
@@ -254,6 +268,8 @@ function TrainLandingHost({
   showNoOwnDue,
 }: {
   session: TrainSessionResponse | null;
+  /** The user's local day, keying the daily host before a session exists. */
+  today: string | null;
   isGuest: boolean;
   hasGames: boolean;
   feedbackAskDays: number | null;
@@ -264,7 +280,8 @@ function TrainLandingHost({
 }): ReactElement {
   const { data: settings } = useTrainSettings();
   const host = landingHost({
-    sessionDate: session?.session_date ?? null,
+    // Phase 269: before Start there is no session, so the read's `today` keys the rotation.
+    sessionDate: session?.session_date ?? today,
     introSeenAt: settings?.intro_seen_at,
   });
   // A registered zero-game account gets the import ask in place of the
@@ -403,6 +420,8 @@ function TrainEmptyBody({
  * left. 'empty' and the load states carry none, so the row falls back to the server mode.
  */
 function puzzlesLandingFor(state: LandingState): PuzzlesLanding | undefined {
+  // 'none' (no session yet) also falls back to the server mode: its count is the session size
+  // Start would compose (Phase 269 D-03).
   switch (state.kind) {
     case 'completed':
       return { state: 'done', left: 0, pointsToday: state.score };
@@ -417,8 +436,11 @@ function puzzlesLandingFor(state: LandingState): PuzzlesLanding | undefined {
 
 export function TrainStartScreen({
   session,
+  today,
   isLoading,
   isError,
+  isStarting,
+  isStartError,
   sessionScore,
   onSettingsSaved,
   onRetry,
@@ -428,7 +450,7 @@ export function TrainStartScreen({
   isVisible,
   showRouteDot,
 }: TrainStartScreenProps): ReactElement {
-  const state = resolveLandingState(session, isLoading, isError, sessionScore);
+  const state = resolveLandingState(session, today, isLoading, isError, sessionScore);
   const progress = useTrainProgress();
   // D-13: the exhausted day. "Established" means the user has imported games and has finished a
   // puzzles session before (an assumption recorded for owner review). Strict `=== true`, so a
@@ -483,14 +505,17 @@ export function TrainStartScreen({
   }
 
   // The streak card and the mode cards render in every landing state, so both modes stay
-  // reachable. A re-fetch after a schedule save may replace the session, so the puzzles Start
-  // is disabled while loading, and while there is no session.
+  // reachable. A re-read after a schedule save may replace the session, so the puzzles Start
+  // is disabled while loading, while Start is composing, and when the composition came back
+  // empty.
   const todayCard = isVisible && <TrainStreakCard />;
   const modeCards = (
     <TrainModeSettings
       settingsDraft={settingsDraft}
       puzzlesLanding={puzzlesLandingFor(state)}
-      puzzlesStartDisabled={isLoading || state.kind === 'empty'}
+      puzzlesStartDisabled={isLoading || isStarting || state.kind === 'empty'}
+      puzzlesStarting={isStarting}
+      puzzlesStartError={isStartError && !isStarting}
       showRouteDot={showRouteDot}
       onTurnOn={handleTurnOn}
     />
@@ -520,6 +545,7 @@ export function TrainStartScreen({
       {isVisible && (
         <TrainLandingHost
           session={session}
+          today={today}
           isGuest={isGuest}
           hasGames={hasGames}
           feedbackAskDays={feedbackAskDays}

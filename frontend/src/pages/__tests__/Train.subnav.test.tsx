@@ -179,8 +179,16 @@ const DEFAULT_TRAIN_PROGRESS: TrainProgressResponse = {
   ...PHASE_251_PROGRESS_FIELDS,
 };
 
-const composeOrResumeSession = vi.fn(async (): Promise<TrainSessionResponse> => SESSION_RESPONSE);
-const markSessionEntered = vi.fn<(sessionId: number) => Promise<void>>(async () => undefined);
+// Phase 269: the mount reads GET /train/sessions/current and Start composes. `readSession` is
+// the session the read returns (its call count is the number of landing reads); the compose
+// resumes what the read last saw, like the server does for an open session.
+let lastReadSession: TrainSessionResponse | null = null;
+const readSession = vi.fn(async (): Promise<TrainSessionResponse | null> => SESSION_RESPONSE);
+const getCurrentSession = vi.fn(async () => {
+  lastReadSession = await readSession();
+  return { today: SESSION_RESPONSE.session_date, session: lastReadSession };
+});
+const composeOrResumeSession = vi.fn(async () => lastReadSession ?? SESSION_RESPONSE);
 const OPEN_BLUNDER_SESSION = null;
 const BLUNDER_SESSION_RESPONSE: BlunderCheckSessionResponse = {
   session_id: 7,
@@ -245,8 +253,8 @@ vi.mock('@/api/client', async () => {
   return {
     ...actual,
     trainApi: {
+      getCurrentSession: () => getCurrentSession(),
       composeOrResumeSession: () => composeOrResumeSession(),
-      markSessionEntered: (sessionId: number) => markSessionEntered(sessionId),
       solvePuzzle: vi.fn(),
       revealPuzzle: vi.fn(),
       getSettings: () => getSettings(),
@@ -395,9 +403,11 @@ beforeEach(() => {
       removeEventListener: vi.fn(),
     })),
   );
-  composeOrResumeSession.mockReset();
-  composeOrResumeSession.mockImplementation(async () => SESSION_RESPONSE);
-  markSessionEntered.mockClear();
+  readSession.mockReset();
+  readSession.mockImplementation(async () => SESSION_RESPONSE);
+  lastReadSession = null;
+  getCurrentSession.mockClear();
+  composeOrResumeSession.mockClear();
   getSettings.mockClear();
   getSettings.mockImplementation(async () => SETTINGS_RESPONSE);
   getArchive.mockReset();
@@ -418,27 +428,27 @@ afterEach(() => {
 });
 
 describe('Train layout: tabs and D-06 session rules', () => {
-  it('a /train/leaderboard deep link shows the tabs and board with no session POST and no Worker', async () => {
+  it('a /train/leaderboard deep link shows the tabs and board with no session read and no Worker', async () => {
     renderTrainPage(['/train/leaderboard']);
 
     await waitFor(() => expect(leaderboardPanelCard()).not.toBeNull());
     expect(screen.getByTestId('train-tabs')).not.toBeNull();
     // Let any would-be effect settle before asserting a count of zero.
     await act(async () => {});
-    expect(composeOrResumeSession).toHaveBeenCalledTimes(0);
+    expect(readSession).toHaveBeenCalledTimes(0);
     expect(WorkerCtor).toHaveBeenCalledTimes(0);
     expect(screen.queryByTestId('train-start-screen')).toBeNull();
   });
 
-  it('/train fires one POST and constructs one Worker', async () => {
+  it('/train fires one session read and constructs one Worker', async () => {
     renderTrainPage(['/train']);
 
     await waitFor(() => expect(screen.getByTestId('btn-train-start')).not.toBeNull());
     await waitFor(() => expect(WorkerCtor).toHaveBeenCalledTimes(1));
-    expect(composeOrResumeSession).toHaveBeenCalledTimes(1);
+    expect(readSession).toHaveBeenCalledTimes(1);
   });
 
-  it('Today -> Leaderboard -> Today keeps one POST and one Worker, with no Loading flash on return', async () => {
+  it('Today -> Leaderboard -> Today keeps one session read and one Worker, with no Loading flash on return', async () => {
     renderTrainPage(['/train']);
     await waitFor(() => expect(screen.getByTestId('btn-train-start')).not.toBeNull());
     await waitFor(() => expect(WorkerCtor).toHaveBeenCalledTimes(1));
@@ -453,7 +463,7 @@ describe('Train layout: tabs and D-06 session rules', () => {
     expect(screen.getByTestId('btn-train-start')).not.toBeNull();
 
     await act(async () => {});
-    expect(composeOrResumeSession).toHaveBeenCalledTimes(1);
+    expect(readSession).toHaveBeenCalledTimes(1);
     expect(WorkerCtor).toHaveBeenCalledTimes(1);
   });
 
@@ -571,7 +581,7 @@ const RESTORE_SESSION: TrainSessionResponse = {
   own_puzzle_count: 5,
 };
 
-/** Holds the next session compose open until `resolve` is called. */
+/** Holds the next session read open until `resolve` is called. */
 function holdNextCompose(): { resolve: (session: TrainSessionResponse) => void } {
   let resolve: (session: TrainSessionResponse) => void = () => undefined;
   // The executor runs synchronously, so `resolve` is bound before the mutation
@@ -579,7 +589,7 @@ function holdNextCompose(): { resolve: (session: TrainSessionResponse) => void }
   const pending = new Promise<TrainSessionResponse>((res) => {
     resolve = res;
   });
-  composeOrResumeSession.mockImplementationOnce(() => pending);
+  readSession.mockImplementationOnce(() => pending);
   return { resolve };
 }
 
@@ -620,19 +630,19 @@ describe('Train layout: D-06 immersive states', () => {
     expect(sessionStorage.getItem('train_reveal_cache')).toBeNull();
   });
 
-  it('shows the tabs for a cached reveal on /train/leaderboard, with no POST', async () => {
+  it('shows the tabs for a cached reveal on /train/leaderboard, with no session read', async () => {
     saveTrainRevealCache(makeCachedReveal(RESTORE_SESSION_ID));
     renderTrainPage(['/train/leaderboard']);
 
     await waitFor(() => expect(leaderboardPanelCard()).not.toBeNull());
     expect(screen.getByTestId('train-tabs')).not.toBeNull();
     await act(async () => {});
-    expect(composeOrResumeSession).toHaveBeenCalledTimes(0);
+    expect(readSession).toHaveBeenCalledTimes(0);
   });
 
   it('restored reveal, then Leaderboard: the solve screen is gone and the card shows', async () => {
     saveTrainRevealCache(makeCachedReveal(RESTORE_SESSION_ID));
-    composeOrResumeSession.mockImplementationOnce(async () => RESTORE_SESSION);
+    readSession.mockImplementationOnce(async () => RESTORE_SESSION);
     renderTrainPage(['/train']);
     await waitForReveal();
 
@@ -655,7 +665,7 @@ describe('Train layout: D-06 immersive states', () => {
     expect(screen.queryByTestId('train-tabs')).toBeNull();
   });
 
-  it('Back out of a running loop removes the solve screen with no POST, and the return re-reads once', async () => {
+  it('Back out of a running loop removes the solve screen with no session read, and the return re-reads once', async () => {
     renderTrainPage(['/train/leaderboard']);
     await waitFor(() => expect(leaderboardPanelCard()).not.toBeNull());
 
@@ -663,7 +673,7 @@ describe('Train layout: D-06 immersive states', () => {
     await waitFor(() => expect(screen.getByTestId('btn-train-start')).not.toBeNull());
     fireEvent.click(screen.getByTestId('btn-train-start'));
     await waitFor(() => expect(screen.getByTestId('chessboard')).not.toBeNull());
-    expect(composeOrResumeSession).toHaveBeenCalledTimes(1);
+    expect(readSession).toHaveBeenCalledTimes(1);
 
     navigateTo(-1);
 
@@ -671,11 +681,11 @@ describe('Train layout: D-06 immersive states', () => {
     expect(screen.queryByTestId('chessboard')).toBeNull();
     expect(screen.getByTestId('train-tabs')).not.toBeNull();
     await act(async () => {});
-    expect(composeOrResumeSession).toHaveBeenCalledTimes(1);
+    expect(readSession).toHaveBeenCalledTimes(1);
 
     navigateTo('/train');
 
-    await waitFor(() => expect(composeOrResumeSession).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(readSession).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.getByTestId('btn-train-start')).not.toBeNull());
     expect(screen.queryByTestId('chessboard')).toBeNull();
   });
@@ -727,7 +737,7 @@ describe('Train layout: D-16 tabs on the landing states', () => {
 
   it('shows the tabs in the empty state', async () => {
     getProgress.mockImplementation(async () => ({ ...DEFAULT_TRAIN_PROGRESS, pool_state: 'no_material' }));
-    composeOrResumeSession.mockImplementationOnce(async () => ({
+    readSession.mockImplementationOnce(async () => ({
       ...SESSION_RESPONSE,
       session_id: null,
       puzzle_count: 0,
@@ -741,8 +751,8 @@ describe('Train layout: D-16 tabs on the landing states', () => {
   });
 
   it('shows the tabs on a session error', async () => {
-    composeOrResumeSession.mockImplementationOnce(async () => {
-      throw new Error('compose failed');
+    readSession.mockImplementationOnce(async () => {
+      throw new Error('read failed');
     });
     renderTrainPage(['/train']);
 
@@ -751,15 +761,15 @@ describe('Train layout: D-16 tabs on the landing states', () => {
   });
 
   it('the session error has a Retry button that loads the session again', async () => {
-    composeOrResumeSession.mockImplementationOnce(async () => {
-      throw new Error('compose failed');
+    readSession.mockImplementationOnce(async () => {
+      throw new Error('read failed');
     });
     renderTrainPage(['/train']);
 
     fireEvent.click(await screen.findByTestId('btn-train-session-retry'));
 
     await waitFor(() => expect(screen.getByTestId('btn-train-start')).not.toBeNull());
-    expect(composeOrResumeSession).toHaveBeenCalledTimes(2);
+    expect(readSession).toHaveBeenCalledTimes(2);
   });
 
   it('shows the tabs on the Archive while its request fails', async () => {
@@ -932,7 +942,7 @@ describe('Train layout: D-03 the leaderboard card lives only on its tab', () => 
 });
 
 describe('Train layout: the Archive tab', () => {
-  it('a /train/archive deep link lists the card with no session POST and no Worker', async () => {
+  it('a /train/archive deep link lists the card with no session read and no Worker', async () => {
     renderTrainPage(['/train/archive']);
 
     await waitFor(() => expect(screen.getByTestId('train-archive-grid')).not.toBeNull());
@@ -943,14 +953,14 @@ describe('Train layout: the Archive tab', () => {
       offset: 0,
     });
     await act(async () => {});
-    expect(composeOrResumeSession).toHaveBeenCalledTimes(0);
+    expect(readSession).toHaveBeenCalledTimes(0);
     expect(WorkerCtor).toHaveBeenCalledTimes(0);
     // The card is a puzzle at ply 20: Analyze lands on the position before it.
     const analyze = screen.getByTestId('btn-train-puzzle-analyze');
     expect(analyze.getAttribute('href')).toBe('/analysis?game_id=100&ply=19');
   });
 
-  it('Archive -> Today -> Start, then Back, leaves no solve screen and no extra POST', async () => {
+  it('Archive -> Today -> Start, then Back, leaves no solve screen and no extra session read', async () => {
     renderTrainPage(['/train/archive']);
     await waitFor(() => expect(screen.getByTestId('train-archive-grid')).not.toBeNull());
 
@@ -958,7 +968,7 @@ describe('Train layout: the Archive tab', () => {
     await waitFor(() => expect(screen.getByTestId('btn-train-start')).not.toBeNull());
     fireEvent.click(screen.getByTestId('btn-train-start'));
     await waitFor(() => expect(screen.getByTestId('chessboard')).not.toBeNull());
-    expect(composeOrResumeSession).toHaveBeenCalledTimes(1);
+    expect(readSession).toHaveBeenCalledTimes(1);
 
     navigateTo(-1);
 
@@ -966,7 +976,7 @@ describe('Train layout: the Archive tab', () => {
     expect(screen.queryByTestId('chessboard')).toBeNull();
     await waitFor(() => expect(screen.getByTestId('train-archive-grid')).not.toBeNull());
     await act(async () => {});
-    expect(composeOrResumeSession).toHaveBeenCalledTimes(1);
+    expect(readSession).toHaveBeenCalledTimes(1);
   });
 
   it('/train/archive/parked?page=2 asks for parked at offset 24, and a remount repeats it with no session', async () => {
@@ -992,7 +1002,7 @@ describe('Train layout: the Archive tab', () => {
       offset: ARCHIVE_PAGE_SIZE_UNDER_TEST,
     });
     await act(async () => {});
-    expect(composeOrResumeSession).toHaveBeenCalledTimes(0);
+    expect(readSession).toHaveBeenCalledTimes(0);
     expect(WorkerCtor).toHaveBeenCalledTimes(0);
   });
 });
@@ -1030,7 +1040,7 @@ describe('Train layout: D-21 the Train step completes on Start or Resume', () =>
 
   it('clicking Resume on an open session posts done for train', async () => {
     profileState.route = ROUTE_TRAIN_CURRENT;
-    composeOrResumeSession.mockImplementation(async () => ({
+    readSession.mockImplementation(async () => ({
       ...SESSION_RESPONSE,
       puzzle_count: 2,
       requested_count: 2,

@@ -694,6 +694,16 @@ describe('mode cards: launcher row and pitch (D-08, D-09)', () => {
     expect(screen.queryByTestId('btn-train-start')).toBeNull();
   });
 
+  it('while the puzzles Start composes, the blunder-check Start is disabled too (Phase 269)', () => {
+    // Regression: a blunder-check Start during the compose mounted its drill, then the puzzle
+    // loop on top of it once the compose landed.
+    setModes({ remaining: 6, pending: 6 }, { state: 'pending', remaining: 6 });
+    renderHarness({ puzzlesStartDisabled: true, puzzlesStarting: true });
+
+    expect(screen.getByTestId('btn-train-blunder-check-start').hasAttribute('disabled')).toBe(true);
+    expect(screen.getByTestId('train-start-spinner')).not.toBeNull();
+  });
+
   it('puzzlesStartDisabled disables only the puzzles Start', () => {
     setModes({ remaining: 6, pending: 6 }, { state: 'pending', remaining: 6 });
     renderHarness({ puzzlesStartDisabled: true });
