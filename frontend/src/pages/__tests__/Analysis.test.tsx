@@ -1569,7 +1569,7 @@ describe('Analysis two-column layout (Phase 267)', () => {
     }
   });
 
-  it('AC-4: the Moves card holds the move list, then the eval chart, then the move-info strip', () => {
+  it('AC-4: the Moves card holds the move list, then the move-info strip, then the eval chart at the bottom', () => {
     libraryGameState.data = buildGame();
     renderAnalysis('/analysis?game_id=1');
 
@@ -1578,8 +1578,9 @@ describe('Analysis two-column layout (Phase 267)', () => {
     expect(order).toEqual([
       'analysis-movelist-header',
       'analysis-variation-tree',
-      'analysis-eval-chart',
+      // The chart sits under the strip so it stays put while the strip grows (Phase 270 follow-up).
       'analysis-explain-bar',
+      'analysis-eval-chart',
     ]);
     expect(within(screen.getByTestId('analysis-eval-chart')).getByTestId('analysis-eval-chart-slider')).toBeTruthy();
   });
@@ -3679,14 +3680,20 @@ describe('Explain bar placement', () => {
     );
   }
 
-  /** The strip is the Moves tab's card footer, and only the Moves tab has it (Phase 267 D-04). */
+  /**
+   * The strip sits at the bottom of the Moves tab's card, and only the Moves tab has it (Phase 267
+   * D-04). Only the eval chart may follow it (two-column layout), so the chart stays put while the
+   * strip grows (Phase 270 follow-up).
+   */
   function expectStripIsMovesCardFooter(): HTMLElement {
     const bars = screen.getAllByTestId('analysis-explain-bar');
     expect(bars).toHaveLength(1);
     const bar = bars[0]!;
     const card = screen.getByTestId('analysis-movelist-card');
     expect(bar.parentElement).toBe(card);
-    expect(card.lastElementChild).toBe(bar);
+    const after = bar.nextElementSibling;
+    expect(after === null || after.getAttribute('data-testid') === 'analysis-eval-chart').toBe(true);
+    expect(after?.nextElementSibling ?? null).toBeNull();
     return bar;
   }
 
