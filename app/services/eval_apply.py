@@ -24,7 +24,7 @@ import json
 from collections.abc import Awaitable, Callable, Collection, Coroutine, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Literal, TypeVar, cast
+from typing import Any, Literal, NamedTuple, TypeVar, cast
 
 import chess
 import chess.pgn
@@ -584,60 +584,160 @@ async def _batch_update_eval_rows(
     await session.execute(sql, params)
 
 
-def _is_engine_hole(
+EngineRowStatus = Literal["legit_null", "first_resolved", "resolved", "kept", "hole"]
+"""How one engine-game row stands after a submit, see `_classify_engine_row`."""
+
+
+def _is_dedup_hit(
     target: _FullPlyEvalTarget,
-    preserve_existing_evals: bool,
-    stored_eval_predates_engine: bool = False,
+    dedup_map: dict[int, tuple[int | None, int | None, str | None, str | None]],
 ) -> bool:
-    """Decide whether a NULL post-move eval is a genuine engine hole.
+    """True when `_resolve_full_eval` fills this target from the opening cache."""
+    return not target.is_terminal and target.ply <= _DEDUP_MAX_PLY and target.full_hash in dedup_map
 
-    Pure decision, no I/O.
 
-    Returns False (not a hole — do not count, do not overwrite) when:
-    - target.ends_game: the after-position is the game-over terminal, a
-      deliberately unevaluable position, not a transient failure.
-    - preserve_existing_evals and NOT stored_eval_predates_engine and the row
-      already carries a non-NULL DB eval: an incremental re-lease
-      omitted this position because it was already filled by a prior partial
-      submit; the worker's None here is "not resent," not a fresh failure.
+def _classify_engine_row(
+    target: _FullPlyEvalTarget,
+    next_target: _FullPlyEvalTarget | None,
+    next_eval: tuple[int | None, int | None],
+    next_best_move: str | None,
+    next_is_dedup_hit: bool,
+) -> EngineRowStatus:
+    """Classify row k of a plain engine game on the atomic-submit path (pure, no I/O).
 
-    stored_eval_predates_engine (tier3-branch-b-one-ply-stamp fix,
-    derive_raw_lichess_eval_game — homogenization-invariant, see its docstring):
-    True means this target's pre-existing DB eval_cp/eval_mate, if any, was
-    written by lichess IMPORT, never by this pipeline's own engine — the
-    "already resolved by a prior round" trust above does NOT apply, so a NULL
-    result here is a genuine hole even though the row's stale imported eval_cp
-    is non-NULL. Without this guard (the pre-fix behavior — this parameter
-    defaulted away entirely), a homogenized lichess-arm game's every un-leased
-    ply looked "already resolved" via its untouched import eval_cp, so
-    failed_ply_count came back 0 and the game was stamped complete after a
-    single analyzed ply regardless of length. Defaults to False (a genuine
-    engine game never has import-sourced data, so this is always correctly
-    False for that population — zero blast radius there).
+    Row k stores the eval of position k+1 (post-move), so the question is always about
+    position k+1: `next_target` is its target (None when it has neither a row nor a
+    terminal donor), `next_eval` / `next_best_move` are what THIS submit resolved for it,
+    and `next_is_dedup_hit` says the opening cache filled it.
 
-    Returns True (a genuine hole, counted toward failed_ply_count) otherwise.
+    Bug fix (SEED-261202-k8r, Phase 271): the old test (`_is_engine_hole`) read "row k
+    already has an eval" as "position k+1 was searched in an earlier round". That is
+    false for an import-time entry eval, which is the eval of position k itself (no
+    shift) and is written without any search of k+1. A failed search of entry+1 was
+    therefore no hole, the game stamped complete, the stale entry eval stayed and the
+    best move at entry+1 stayed NULL. The resolved signal is now the position's OWN best
+    move: one search yields the eval and the best move together, and the entry pass
+    never writes a best move.
+
+    Statuses:
+    - "legit_null": the move ends the game, there is no position k+1 to evaluate.
+    - "first_resolved": a worker resolved position k+1 for the first time. This is the
+      ONLY status that counts as progress (charge-free round). It always leaves a
+      permanent trace (a best move at row k+1, written with COALESCE and never cleared;
+      for the last row an eval at row k, never set back to NULL), so each row can reach
+      it at most once. That bound is what makes the retry loop terminate.
+    - "resolved": resolved in this submit, but not for the first time by a worker (a
+      repeat search, or an opening-cache fill).
+    - "kept": not resolved in this submit, but searched in an earlier round. The stored
+      eval is kept, no hole.
+    - "hole": not resolved in this submit and never searched. Counted.
+
+    Non-last rows: a worker result resolves position k+1 only when it carries an eval AND
+    a best move. An eval without a best move is still written by the caller, but the
+    position stays a hole and is retried: it leaves no best move behind, so counting it as
+    resolved would count the same row as progress in every round. A cache fill resolves
+    the position whatever its cached best move is (some cache rows have none), and never
+    counts as progress for the same reason.
+
+    Last row (position k+1 is the terminal donor, or absent): the terminal position has
+    no row and so no best move. The signal stays eval-based, as before the fix. An entry
+    eval on the last row plus a failed terminal search therefore stays undetected
+    (accepted, Phase 271 P-4).
     """
     if target.ends_game:
-        return False
-    if (
-        preserve_existing_evals
-        and not stored_eval_predates_engine
-        and (target.eval_cp is not None or target.eval_mate is not None)
-    ):
-        return False
-    return True
+        return "legit_null"
+    has_eval_now = next_eval[0] is not None or next_eval[1] is not None
+    has_stored_eval = target.eval_cp is not None or target.eval_mate is not None
+
+    if next_target is None or next_target.is_terminal:
+        if has_eval_now:
+            return "resolved" if has_stored_eval else "first_resolved"
+        return "kept" if has_stored_eval else "hole"
+
+    searched_before = next_target.stored_best_move is not None
+    if has_eval_now and next_is_dedup_hit:
+        return "resolved"
+    if has_eval_now and next_best_move is not None:
+        return "resolved" if searched_before else "first_resolved"
+    return "kept" if (has_stored_eval and searched_before) else "hole"
+
+
+START_POSITION_STATUS_KEY: int = -1
+"""Key of the start position's entry in `_engine_row_statuses`. Row k answers for position
+k + 1, so position 0 has no row that answers for it; it gets this pseudo-row."""
+
+
+def _classify_start_position(
+    start_target: _FullPlyEvalTarget,
+    best_move_now: str | None,
+    is_dedup_hit: bool,
+) -> EngineRowStatus:
+    """Was position 0 searched? (pure). Same statuses as `_classify_engine_row`.
+
+    The eval of position 0 is stored nowhere, so the only trace of its search is the best
+    move in row 0. Without this check a failed search of an uncached start position (a
+    custom start position, a cold cache) was never a hole and row 0 kept a NULL best move
+    for good (Phase 271 review finding)."""
+    if is_dedup_hit:
+        return "resolved"
+    searched_before = start_target.stored_best_move is not None
+    if best_move_now is not None:
+        return "resolved" if searched_before else "first_resolved"
+    return "kept" if searched_before else "hole"
+
+
+def _engine_row_statuses(
+    targets: Sequence[_FullPlyEvalTarget],
+    dedup_map: dict[int, tuple[int | None, int | None, str | None, str | None]],
+    engine_result_map: dict[int, tuple[int | None, int | None, str | None, str | None]],
+) -> dict[int, EngineRowStatus]:
+    """`_classify_engine_row` for every non-terminal row of one submit, plus the start
+    position under START_POSITION_STATUS_KEY (pure).
+
+    The single source for the hole count (`_apply_full_eval_results`), the progress count
+    (`_count_prior_holes`) and the Path C report, so the three cannot drift apart.
+    """
+    target_by_ply = {t.ply: t for t in targets}
+    statuses: dict[int, EngineRowStatus] = {}
+    start_target = target_by_ply.get(0)
+    if start_target is not None and not start_target.is_terminal:
+        statuses[START_POSITION_STATUS_KEY] = _classify_start_position(
+            start_target,
+            _resolve_full_eval(start_target, dedup_map, engine_result_map)[2],
+            _is_dedup_hit(start_target, dedup_map),
+        )
+    for target in targets:
+        if target.is_terminal:
+            continue
+        next_target = target_by_ply.get(target.ply + 1)
+        if next_target is None:
+            next_eval: tuple[int | None, int | None] = (None, None)
+            next_best_move: str | None = None
+        else:
+            cp, mate, next_best_move, _pv = _resolve_full_eval(
+                next_target, dedup_map, engine_result_map
+            )
+            next_eval = (cp, mate)
+        statuses[target.ply] = _classify_engine_row(
+            target,
+            next_target,
+            next_eval,
+            next_best_move,
+            next_target is not None and _is_dedup_hit(next_target, dedup_map),
+        )
+    return statuses
 
 
 def _is_lichess_best_move_hole(target: _FullPlyEvalTarget, preserve_existing_evals: bool) -> bool:
     """Decide whether a NULL best_move on a lichess-eval ply is a genuine hole.
 
-    The lichess-eval analog of `_is_engine_hole`. A lichess-eval game always re-leases
+    The lichess-eval analog of the engine-game hole test (`_classify_engine_row`). A lichess-eval game always re-leases
     its FULL position set (the redundancy filter is bypassed for these games in
     `_build_lease_positions`), so a NULL best_move normally means the worker genuinely
     FAILED this ply — a real hole that must hold the game back for a bounded Path-B retry.
 
-    The ONE exception (mirrors `_is_engine_hole`'s existing-eval guard): under an
-    incremental re-lease (preserve_existing_evals=True) a ply whose best_move was already
+    The ONE exception: under a
+    re-lease (preserve_existing_evals=True) a ply whose best_move was already
     written in a prior attempt can still be re-leased and transiently re-fail on the SAME
     ply that already has a good value stored. That is not a fresh failure, so it must not
     be counted — otherwise a game with complete best-move coverage burns an unneeded retry
@@ -655,15 +755,15 @@ def _count_prior_holes(
     targets: Sequence[_FullPlyEvalTarget],
     is_lichess_eval_game: bool,
     stored_eval_predates_engine: bool = False,
+    dedup_map: dict[int, tuple[int | None, int | None, str | None, str | None]] | None = None,
+    engine_result_map: (
+        dict[int, tuple[int | None, int | None, str | None, str | None]] | None
+    ) = None,
 ) -> int:
-    """Count plies that were ALREADY unresolved in the DB before this write.
+    """Count the plies that were unresolved BEFORE this write, for the progress test.
 
-    Mirrors `_is_engine_hole` / `_is_lichess_best_move_hole` exactly, but reads the
-    target's PRE-WRITE snapshot fields (`eval_cp`/`eval_mate`/`stored_best_move` —
-    the row's DB values loaded by `_collect_full_ply_targets` BEFORE this pass wrote
-    anything) instead of a post-write query. A post-write query would read the state
-    this same write just produced and could never show progress, so `targets` is the
-    ONLY correct source for the prior count. Pure — no I/O, no session.
+    `apply_completion_decision` treats a round as charge-free when the returned count is
+    larger than the round's `failed_ply_count`. Pure, no I/O, no session.
 
     lichess-eval games (is_lichess_eval_game=True) OR stored_eval_predates_engine=True
     (tier3-branch-b-one-ply-stamp fix — derive_raw_lichess_eval_game, homogenization-
@@ -671,21 +771,25 @@ def _count_prior_holes(
     reads False for it): a target counts as a prior hole when its `stored_best_move`
     is None (mirrors `_is_lichess_best_move_hole`'s resolved-ply signal) — eval_cp is
     NOT a trustworthy "already resolved" signal for either population, since it is
-    populated at IMPORT time, not by an engine call. Plain engine games (neither flag
-    set): a target counts when it is not `ends_game` and both `eval_cp` and
-    `eval_mate` are None (mirrors `_is_engine_hole`'s hole signal). The terminal
-    donor target has no game_positions row and is never counted.
+    populated at IMPORT time, not by an engine call. Read from the target's PRE-WRITE
+    snapshot. Unchanged by Phase 271.
+
+    Plain engine games: holes of this round plus the rows a worker resolved for the
+    first time in it (`_engine_row_statuses`).
+
+    Bug fix (Phase 271, found while moving the resolved signal to the best move): the
+    count used to be taken from the stored state alone, as the mirror image of the hole
+    test. With the best move as the signal that is not safe: a cached opening whose cache
+    row has no best move, or a worker result with an eval and no best move, would be a
+    prior hole in EVERY round without ever being a hole of the round. `failed < prior`
+    would then hold forever and a game with one permanently failing position would never
+    be charged an attempt and never reach Path C. Counting "first resolved by a worker"
+    directly makes the difference exactly the rows that left a permanent trace.
     """
-    prior_holes = 0
-    for target in targets:
-        if target.is_terminal:
-            continue
-        if is_lichess_eval_game or stored_eval_predates_engine:
-            if target.stored_best_move is None:
-                prior_holes += 1
-        elif not target.ends_game and target.eval_cp is None and target.eval_mate is None:
-            prior_holes += 1
-    return prior_holes
+    if is_lichess_eval_game or stored_eval_predates_engine:
+        return sum(1 for t in targets if not t.is_terminal and t.stored_best_move is None)
+    statuses = _engine_row_statuses(targets, dedup_map or {}, engine_result_map or {})
+    return sum(1 for status in statuses.values() if status in ("hole", "first_resolved"))
 
 
 async def _apply_full_eval_results(
@@ -699,17 +803,15 @@ async def _apply_full_eval_results(
 ) -> int:
     """Write POST-MOVE evals + best_move to GamePosition rows.
 
-    preserve_existing_evals: submit paths that use an INCREMENTAL re-lease
-    (only the still-missing positions are handed to the worker) pass True. An engine-game
-    row that already carries a non-NULL DB eval but resolves to None this pass — because
-    its filling position was omitted from the re-lease and the worker did not resend it —
-    is then treated as already-resolved: NOT counted as a hole and NOT overwritten. The
-    local drain leaves this False (it re-evaluates the whole game each tick), so its
-    behavior is unchanged (zero blast radius).
+    preserve_existing_evals: the atomic-submit path passes True. A position that fails in
+    this round but was searched in an earlier one is then not a hole and its stored eval
+    is kept (`_classify_engine_row`, status "kept"). Since Phase 271 the lease is full in
+    every round, so a position absent from the submit has FAILED in this round; it was
+    not left out on purpose. The local drain leaves this False (it re-evaluates the whole
+    game each tick and counts every NULL after-eval), so its behavior is unchanged.
 
     stored_eval_predates_engine (tier3-branch-b-one-ply-stamp fix — see
-    derive_raw_lichess_eval_game and `_is_engine_hole`'s docstrings): threaded through
-    to `_is_engine_hole` so a homogenized lichess-arm game's import-populated eval_cp
+    derive_raw_lichess_eval_game): a homogenized lichess-arm game's import-populated eval_cp
     (present even though is_lichess_eval_game reads False for it under
     BENCHMARK_HOMOGENIZE_EVAL_SOURCE) is never mistaken for "already resolved by a
     prior engine round." Defaults to False — zero blast radius for real engine games,
@@ -763,6 +865,19 @@ async def _apply_full_eval_results(
     eval_rows: list[tuple[int, int | None, int | None, str | None]] = []
     failed_ply_count = 0
 
+    # Plain engine game on the atomic-submit path: the hole decision comes from
+    # `_classify_engine_row` (best move as the resolved signal, Phase 271). The drain
+    # (preserve_existing_evals=False) and homogenized lichess-arm games
+    # (stored_eval_predates_engine=True) keep the plain rule: every NULL after-eval that
+    # is not the game-ending move is a hole.
+    row_statuses: dict[int, EngineRowStatus] | None = (
+        _engine_row_statuses(targets, dedup_map, engine_result_map)
+        if preserve_existing_evals and not stored_eval_predates_engine and not is_lichess_eval_game
+        else None
+    )
+    if row_statuses is not None and row_statuses.get(START_POSITION_STATUS_KEY) == "hole":
+        failed_ply_count += 1
+
     for target in targets:
         if target.is_terminal:
             # Eval-only donor: its eval already lives in pos_eval as the last
@@ -786,8 +901,7 @@ async def _apply_full_eval_results(
             # best-move-coverage lottery with a permanent NULL best_move and no
             # retry, on the SAME tick that stamps full_pv_completed_at.
             #
-            # The hole decision is gated through `_is_lichess_best_move_hole`
-            # (parity with the engine branch's `_is_engine_hole` below) so an
+            # The hole decision is gated through `_is_lichess_best_move_hole` so an
             # already-resolved ply that a re-lease worker transiently re-fails under
             # preserve_existing_evals is not miscounted as a fresh hole.
             if best_move is not None:
@@ -801,23 +915,26 @@ async def _apply_full_eval_results(
         # written whenever available, INDEPENDENT of the eval — an engine hole at the
         # after-position (ply + 1) must not drop this row's own best_move.
         eval_cp, eval_mate = _post_move_eval(pos_eval, ply)
+        has_eval = eval_cp is not None or eval_mate is not None
 
-        if eval_cp is None and eval_mate is None:
-            # Hole-vs-legitimate-NULL decision extracted to `_is_engine_hole`
-            # (ends_game / preserve_existing_evals cases return
-            # False; a genuine engine hole returns True — see that function's
-            # docstring for the full rationale). best_move is written whenever
-            # available in EVERY case here, independent of hole status —
-            # only failed_ply_count's increment is conditional on the hole decision.
-            if _is_engine_hole(target, preserve_existing_evals, stored_eval_predates_engine):
-                failed_ply_count += 1
-            if best_move is not None:
-                bm_only_rows.append((ply, best_move))
+        # The hole count is independent of the write below: a worker eval without a best
+        # move is written AND counted as a hole (see `_classify_engine_row`).
+        if row_statuses is not None:
+            is_hole = row_statuses[ply] == "hole"
         else:
+            is_hole = not has_eval and not target.ends_game
+        if is_hole:
+            failed_ply_count += 1
+
+        if has_eval:
             # Eval resolved: include best_move in the eval group (may be None — writing
             # NULL over NULL is safe; both values come from the same target pass so no
             # in-flight best_move is discarded).
             eval_rows.append((ply, eval_cp, eval_mate, best_move))
+        elif best_move is not None:
+            # No after-eval this round (hole, kept, or the game-ending move): the stored
+            # eval is left alone, the row's own best move is still written.
+            bm_only_rows.append((ply, best_move))
 
     # Emit batched UPDATEs — O(1) round-trips per game.
     # Empty lists are guarded inside each helper (no zero-row VALUES statement).
@@ -890,6 +1007,7 @@ async def apply_completion_decision(
     on_attempt_cap_reached: Callable[[int, int, int, str], None],
     maia_available: bool = False,
     prior_failed_ply_count: int | None = None,
+    pv_hole_count: int = 0,
 ) -> bool:
     """Apply the shared Path A/B'/B/C completion decision + guarded eval_jobs stamp.
 
@@ -899,7 +1017,8 @@ async def apply_completion_decision(
     writes commit atomically with the evals/flaws already written this tick).
 
     Decision tree:
-      A.  failed_ply_count == 0 -> no holes: stamp both completion markers, plus
+      A.  failed_ply_count == 0 AND pv_hole_count == 0 -> no holes: stamp both
+          completion markers, plus
           best_moves_completed_at IFF maia_available (guardrail — see
           maia_available below). full_eval_attempts unchanged.
       B'. made_progress -> the persistent DB hole count strictly
@@ -926,14 +1045,24 @@ async def apply_completion_decision(
     failed_ply_count < prior_failed_ply_count`) removes exactly that waste: a
     submit that reduces the game's persistent hole count is never charged.
 
-    Termination proof: under `preserve_existing_evals
-    =True` the write never replaces a non-NULL eval with NULL (see `_is_engine_hole`
-    / `_is_lichess_best_move_hole`), so `failed_ply_count < prior_failed_ply_count`
-    implies the game's persistent DB hole count strictly decreased. That count is
-    bounded below by 0, so at most `ply_count` charge-free (B') rounds can occur;
-    every round that does NOT reduce it charges an attempt (B/C), so the game
-    still reaches Path C after at most `ply_count + MAX_EVAL_ATTEMPTS` submits.
-    The retry loop still terminates.
+    Termination proof: `failed_ply_count < prior_failed_ply_count` holds only when
+    this round left a permanent trace in the DB. For a plain engine game the difference
+    is the number of rows a worker resolved for the first time (`_count_prior_holes`,
+    `_classify_engine_row` status "first_resolved"): each writes a best move that is
+    never cleared, so a row can contribute at most once. For lichess-eval games it is
+    the number of rows that gained a best move. Either way at most `ply_count`
+    charge-free (B') rounds can occur; every other round with holes charges an attempt
+    (B/C), so the game reaches Path C after at most `ply_count + MAX_EVAL_ATTEMPTS`
+    submits. The retry loop still terminates.
+
+    pv_hole_count (Phase 271, SEED-261202-k8r): the number of flaw lines whose node-0
+    position is searchable but has no pv in this submit (`_derive_atomic_sentinel_lines`).
+    Such a line used to be written as a permanent `[]`. It now blocks the stamp like an
+    eval hole, so the game is retried and the next full lease brings the pv. A pv hole is
+    NOT a persistent DB state, so it is deliberately kept OUT of the progress test: a
+    round with pv holes is charge-free only when it also resolved a position for the
+    first time, otherwise it is charged. At Path C the game is stamped with those lines
+    still NULL; tier 4 then finds no node-0 pv and writes the `[]` sentinel itself.
 
     prior_failed_ply_count contract: None means "unknown, charge as before" — any
     caller that does not thread it through (the drain lane: its
@@ -974,8 +1103,8 @@ async def apply_completion_decision(
     games_table = Game.__table__
     made_progress = prior_failed_ply_count is not None and failed_ply_count < prior_failed_ply_count
 
-    if failed_ply_count == 0:
-        # Path A: no holes — stamp both markers complete.
+    if failed_ply_count == 0 and pv_hole_count == 0:
+        # Path A: no eval holes and no pv holes — stamp both markers complete.
         await _mark_full_evals_completed(write_session, game_id)
         await _mark_full_pv_completed(write_session, game_id)
         if maia_available:
@@ -1758,11 +1887,47 @@ async def _build_flaw_multipv2_blobs(
     return blobs
 
 
+def _fall_back_to_stored_evals(
+    pos_eval: dict[int, tuple[int | None, int | None]],
+    targets: Sequence[_FullPlyEvalTarget],
+) -> None:
+    """Fill position evals this submit did not resolve from the stored row evals.
+
+    Row k stores the eval of position k+1, and `_apply_full_eval_results` leaves a stored
+    eval alone when the submit has none for it. Mutates `pos_eval` in place so a
+    classification on it sees the game as the write will leave it.
+    """
+    for target in targets:
+        if target.is_terminal or (target.eval_cp is None and target.eval_mate is None):
+            continue
+        if pos_eval.get(target.ply + 1, (None, None)) == (None, None):
+            pos_eval[target.ply + 1] = (target.eval_cp, target.eval_mate)
+
+
+class AtomicLineDerivation(NamedTuple):
+    """Result of `_derive_atomic_sentinel_lines`.
+
+    sentinel_lines: (flaw_ply, line) pairs that can never be walked; they get `[]`.
+    pv_hole_lines: (flaw_ply, line) pairs whose node-0 position is searchable but has no
+        pv in this submit; they stay NULL and hold the game back (Phase 271).
+    """
+
+    sentinel_lines: set[tuple[int, str]]
+    pv_hole_lines: set[tuple[int, str]]
+    stored_pv_lines: set[tuple[int, str]]
+    """Lines without a pv in this submit whose node-0 row already holds a walkable pv from
+    an earlier round. Not written by this submit (they stay NULL or keep what is stored)
+    and not a hole: tier 4 can walk them from the stored pv."""
+
+
 async def _derive_atomic_sentinel_lines(
     game_id: int,
     targets: Sequence[_FullPlyEvalTarget],
     engine_result_map: dict[int, tuple[int | None, int | None, str | None, str | None]],
-) -> set[tuple[int, str]]:
+    *,
+    is_plain_engine_game: bool = False,
+    dedup_map: dict[int, tuple[int | None, int | None, str | None, str | None]] | None = None,
+) -> AtomicLineDerivation:
     """Re-derive un-walkable (flaw_ply, line) pairs for one
     atomic-submit game, entirely from the worker's OWN submitted evals/PVs.
 
@@ -1784,24 +1949,68 @@ async def _derive_atomic_sentinel_lines(
     (the "flaw the server found but the worker did not blob" case) rather than
     incorrectly treating it as a structural `[]` sentinel.
 
+    is_plain_engine_game (Phase 271, SEED-261202-k8r; lichess-eval and homogenized games
+    pass False and keep the old behaviour) switches on two bug fixes.
+
+    1. The classification sees the evals the write will leave. `dedup_map` is applied with
+       the write's own priority (`_resolve_full_eval`: a cache hit beats the worker's
+       result), so a cached opening the worker also submitted, and failed, is classified
+       on its cached eval here as it is there. And stored evals are part of the
+       classification. The overlay used to take every row's
+       eval from this submit alone. A position that failed in this round but was
+       searched in an earlier one then looked un-analysed here, the flaw next to it was
+       not found, and its lines were never examined, while the write below (which keeps
+       the stored eval) did create the flaw. The eval map now falls back to the row's
+       stored eval wherever this submit has none, exactly as the write does.
+
+    2. A missing pv is a hole, not a sentinel. A line whose node-0 position had NO pv in
+       this submit used to be sentineled like an un-walkable one. Under the full lease every non-cached position
+    is searched in every round, so a missing pv means the search of that position failed
+       in THIS round (it may have succeeded in an earlier one, whose pv was discarded
+       unless the ply was already flaw-adjacent then). Writing `[]` made the loss
+       permanent, since tier 4 treats `[]` as done. Such a line now goes into
+       `pv_hole_lines` instead: it is not written, and the caller holds the game back for
+       another round. `[]` is kept for what truly cannot be walked: no start board, a
+       game-over node-0 position, or a pv that is present but has no legal first move.
+       One exception keeps the retries down: when the node-0 row already holds a
+       walkable pv from an earlier round, nothing is lost, tier 4 walks the line from
+       that pv. The line goes into `stored_pv_lines` (not written, not a hole).
+
     Opens and closes its own read session (positions with in-memory eval overlay,
     same pattern as _build_flaw_multipv2_blobs); makes no asyncio.gather calls at
     all (CLAUDE.md hard rule: AsyncSession is not safe for concurrent use — trivially
     satisfied here since there is no gather to begin with).
     """
     # overlay=True (same pattern as _build_flaw_multipv2_blobs).
-    pos_eval = _reconstruct_pos_eval(targets, {}, engine_result_map)
     targets_by_ply = {t.ply: t for t in targets}
+    stored_pv_by_ply: dict[int, str | None] = {}
+    if is_plain_engine_game:
+        pos_eval = {}
+        for target in targets:
+            cp, mate, _bm, _pv = _resolve_full_eval(target, dedup_map or {}, engine_result_map)
+            pos_eval[target.ply] = (cp, mate)
+        _fall_back_to_stored_evals(pos_eval, targets)
+    else:
+        pos_eval = _reconstruct_pos_eval(targets, {}, engine_result_map)
 
     async with async_session_maker() as session:
         flaw_result = await _classify_with_overlay(
             game_id, session, overlay=True, pos_eval=pos_eval
         )
+        if is_plain_engine_game and flaw_result:
+            pv_rows = await session.execute(
+                sa.select(GamePosition.ply, GamePosition.pv).where(
+                    GamePosition.game_id == game_id, GamePosition.pv.is_not(None)
+                )
+            )
+            stored_pv_by_ply = {row.ply: row.pv for row in pv_rows.all()}
     if flaw_result is None:
-        return set()
+        return AtomicLineDerivation(set(), set(), set())
 
     cap = engine_service.PV_CAP_PLIES
     sentinel_lines: set[tuple[int, str]] = set()
+    pv_hole_lines: set[tuple[int, str]] = set()
+    stored_pv_lines: set[tuple[int, str]] = set()
 
     for flaw in flaw_result:
         flaw_ply: int = flaw["ply"]
@@ -1811,11 +2020,20 @@ async def _derive_atomic_sentinel_lines(
                 sentinel_lines.add((flaw_ply, line))
                 continue
             pv = engine_result_map.get(node0_ply, (None, None, None, None))[3]
+            if is_plain_engine_game and not pv:
+                stored_walk = _walk_pv_boards(
+                    start_target.board, stored_pv_by_ply.get(node0_ply), cap
+                )
+                if len(stored_walk) >= 2:
+                    stored_pv_lines.add((flaw_ply, line))
+                else:
+                    pv_hole_lines.add((flaw_ply, line))
+                continue
             walk = _walk_pv_boards(start_target.board, pv, cap)
             if len(walk) < 2:
                 sentinel_lines.add((flaw_ply, line))
 
-    return sentinel_lines
+    return AtomicLineDerivation(sentinel_lines, pv_hole_lines, stored_pv_lines)
 
 
 FlawBlobLine = Literal["allowed", "missed"]
@@ -3242,7 +3460,10 @@ async def apply_full_eval(
     heartbeat_sf_version: str | None = None,
     heartbeat_worker_schema_version: int | None = None,
     heartbeat_n_evals: int = 0,
+    heartbeat_is_resubmit: bool = False,
+    heartbeat_n_plies_resent: int = 0,
     best_move_rows: Sequence[dict[str, Any]] | None = None,
+    pv_hole_count: int = 0,
 ) -> tuple[int, bool, int]:
     """Apply one game's full-ply evals -> authoritative classify (+ blobs) -> both
     completion markers, inside the CALLER's write_session (one commit).
@@ -3311,9 +3532,12 @@ async def apply_full_eval(
     response payload (a cheap indexed COUNT); the drain tick has no such need and
     defaults this off to avoid adding an unnecessary query to its per-tick cost.
 
+    pv_hole_count (Phase 271): flaw lines left NULL because their node-0 position had no
+    pv in this submit; passed straight to `apply_completion_decision`, see there. Only
+    `_apply_atomic_submit` passes a non-zero value.
+
     stored_eval_predates_engine (tier3-branch-b-one-ply-stamp fix): threaded to both
-    `_apply_full_eval_results` (via `_is_engine_hole`) and `_count_prior_holes` below
-    — see `_is_engine_hole`'s docstring. Only `_apply_atomic_submit` (the only caller
+    `_apply_full_eval_results` and `_count_prior_holes` below. Only `_apply_atomic_submit` (the only caller
     that ever passes preserve_existing_evals=True) needs to pass a real value; the
     drain tick's default (False) is inert because it never sets preserve_existing_evals.
 
@@ -3399,7 +3623,13 @@ async def apply_full_eval(
     # loop would never charge an attempt (breaking the no-infinite-loop invariant). Passing None
     # keeps the drain's existing per-submit charge with zero blast radius.
     prior_failed_ply_count = (
-        _count_prior_holes(targets, is_lichess_eval_game, stored_eval_predates_engine)
+        _count_prior_holes(
+            targets,
+            is_lichess_eval_game,
+            stored_eval_predates_engine,
+            dedup_map,
+            engine_result_map,
+        )
         if preserve_existing_evals
         else None
     )
@@ -3415,6 +3645,7 @@ async def apply_full_eval(
         on_attempt_cap_reached=on_attempt_cap_reached,
         maia_available=maia_available,
         prior_failed_ply_count=prior_failed_ply_count,
+        pv_hole_count=pv_hole_count,
     )
 
     if record_heartbeat:
@@ -3436,6 +3667,9 @@ async def apply_full_eval(
             n_evals=heartbeat_n_evals,
             n_holes=failed_ply_count,
             n_plies_leased=heartbeat_n_evals,
+            n_atomic_submits=1,
+            n_atomic_resubmits=1 if heartbeat_is_resubmit else 0,
+            n_plies_resent=heartbeat_n_plies_resent,
         )
 
     # _signal_flaw_completion is deliberately NOT called here: both pre-move call

@@ -41,6 +41,14 @@ WARN (look at it soon):
   workers idle whenever there is no backlog, so quiet workers with nothing waiting are normal and
   not worth a mention.
 - deployed server HEAD != origin/production
+- an eval-pipeline canary line ends in `WARN` (the three `[canary ...]` blocks of the database
+  section, engine games completed in the last 24 hours): (a) rows without a best move, (b) empty
+  flaw lines whose first position has no stored line, (c) too few flaws on the move into the
+  middlegame. It means newly analysed games are losing searches or flaw lines again
+  (SEED-261202-k8r, Phase 271). The "attempt-cap games" line never warns. Next step: list the
+  affected games with `SELECT game_id, ply FROM game_positions` for games completed in the window
+  where `best_move IS NULL` and the row is not the game's last, and check whether they share a
+  worker or an import.
 - the "Offsite DB backup" section prints a WARN line (last night's backup missing, no monthly copy,
   restore drill overdue, or the check is not configured). For a missing backup, quote the "Last DB
   backup run" journal lines from the server section as the evidence. There is no automatic fix:

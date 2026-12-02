@@ -5697,6 +5697,9 @@ class TestBatchedWriteRegression:
             board=board,
             eval_cp=999,
             eval_mate=None,
+            # Phase 271: the start position counts as searched only when row 0 holds its
+            # best move (Case 1 models a row an earlier engine round resolved).
+            stored_best_move="e2e4",
         )
         # Terminal donor at ply 1 (Cases 1/2 only — see _post_move_eval's
         # +1 shift): row 0's post-move eval is pos_eval[1]. Omitting a ply=1 target

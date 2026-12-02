@@ -126,7 +126,11 @@ def _patch_tactic_detection(*, fake_assemble: bool) -> Generator[None, None, Non
         mp.setattr(
             eval_remote_module,
             "_assemble_flaw_blobs_from_submit",
-            lambda game_id_arg, submit_evals, sentinel_lines: {2: (_FORCING_ALLOWED_BLOB, [])},
+            # Both lines blobbed, as a worker does: since Phase 271 a line that comes out
+            # empty without being a sentinel sends the whole flaw to tier 4.
+            lambda game_id_arg, submit_evals, sentinel_lines: {
+                2: (_FORCING_ALLOWED_BLOB, _FORCING_ALLOWED_BLOB)
+            },
         )
     try:
         yield
