@@ -10,7 +10,7 @@ Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next 
 ## Current Position
 
 Phase: 252 (Short Engine Line Repair Backfill, standalone, 6/10)
-Plan: 252-07 (prod re-walk feed, benchmark line repair alongside, prod retag) and 252-10 (node-0 second-move pass)
+Plan: 252-08 (benchmark lane re-walk running since 2026-12-02, about a week at ~226 games/h; then plan 10 Task 3 node-0 pass on the lane, the benchmark retag, and plan 09's §5 refresh). Prod is finished: short-line feed, node-0 pass and prod retag done 2026-12-02 (252-07 and 252-10 summaries).
 
 Status: v2.30, v2.31 and v2.32 closed 2026-11-26; Phase 252 still executing
 
