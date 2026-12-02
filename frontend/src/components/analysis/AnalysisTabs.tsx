@@ -226,6 +226,7 @@ export function EvalChartPanel({
         }
         sliderTestId="analysis-eval-chart-slider"
         disableHoverScrub
+        noInitialTooltip
         onActivePlyChange={onActivePlyChange}
         syncPly={evalChartPly}
         commandedPly={tagCommandedPly}
@@ -783,15 +784,17 @@ export type MovesTabProps = {
   /** Header row content; null drops the header (phone frame, where the tab bar names the tab). */
   moveListHeaderContent: ReactNode;
   variationTree: ReactNode;
-  /** Two-column layout: the eval chart (or the Analyzing pill) under the move list. Null on
+  /** Two-column layout: the eval chart (or the Analyzing pill) at the card's bottom, under the
+   *  move-info strip, so it stays put while the strip grows and shrinks. Null on
    *  phones (their Eval tab holds it), in free play and on an unanalyzed game (D-03, D-10). */
   evalChart: ReactNode;
-  /** The move-info strip (ExplainBar), the card's footer in every layout (D-04). */
+  /** The move-info strip (ExplainBar), under the move list in every layout (D-04); the card's
+   *  footer on phones, above the eval chart in the two-column layout. */
   footer: ReactNode;
 };
 
-// The "Moves" tab content: a charcoal card with an optional CardHeader (from lg only), the vertical variation tree (flexible height), the eval chart (two-column layout)
-// and the move-info strip as its footer. Shared by both layouts.
+// The "Moves" tab content: a charcoal card with an optional CardHeader (from lg only), the vertical variation tree (flexible height),
+// the move-info strip, and the eval chart at the bottom (two-column layout). Shared by both layouts.
 //
 // Bug fix (bot-game live analysis): when the live poll lands analysis on a game the
 // user is viewing on the Moves tab, the move-quality icons did NOT appear in place
@@ -819,14 +822,20 @@ export function MovesTab({
           </CardHeader>
         )}
         {variationTree}
-        {evalChart != null && (
-          // No overflow clip: the slider thumb's overhang fits in the px-3 padding, and clipping
-          // one axis would make the other scroll, cutting off the chart's ply tooltip.
-          <div data-testid="analysis-eval-chart" className="shrink-0 border-t border-border px-3 pt-2">
-            {evalChart}
-          </div>
-        )}
-        {footer}
+        {/* The strip and the chart on the header's lighter band, so they read as the card's
+            footer, apart from the move list (owner, 2026-12-02). */}
+        <div data-testid="analysis-movelist-footer" className="flex shrink-0 flex-col bg-card-band">
+          {footer}
+          {evalChart != null && (
+            // Under the strip, at the card's bottom: the strip grows by its Best / Punish row on a
+            // mistake or blunder, and above it the chart jumped by that row on every such move.
+            // No overflow clip: the slider thumb's overhang fits in the px-3 padding, and clipping
+            // one axis would make the other scroll, cutting off the chart's ply tooltip.
+            <div data-testid="analysis-eval-chart" className="shrink-0 border-t border-border px-3 pt-2">
+              {evalChart}
+            </div>
+          )}
+        </div>
       </div>
     </TabsContent>
   );

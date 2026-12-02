@@ -258,6 +258,17 @@ session size. Decisions and acceptance criteria in `phases/269-compose-puzzles-o
 **Depends on**: nothing.
 **Status**: Done, squash-merged to `main` 2026-12-02 (AC-1 to AC-8 pass, AC-9 prod span reading open in `UAT.md`; `/code-review` found 3 defects and 5 nits, all fixed). Not deployed yet.
 
+### Phase 270: Best / Punish on their own row in the move-info strip (SEED-261202-oqu)
+
+**Goal**: On `/analysis` the move-info strip shows its headline on the full width, one or two lines, with
+Best and Punish on a row underneath, so tactics and material lost or missed are no longer clipped on
+phones. The strip grows only when buttons are shown. Frontend only: Best on every move was split out to
+SEED-261202-b7t before implementation (D-17). Decisions and acceptance criteria in
+`phases/270-explain-strip-button-row/CONTEXT.md`.
+
+**Depends on**: nothing.
+**Status**: Done, squash-merged to `main` 2026-12-02 (AC-1 to AC-7 pass; AC-3 from 375x647 up per D-18; AC-9 to AC-11 moved to SEED-261202-b7t with D-17; that seed was deleted the same day, the idea is dropped). Not deployed yet.
+
 ## Backlog
 
 ### Phase 999.6: Opening Risk & Drawishness (BACKLOG)

@@ -194,6 +194,49 @@ function scrollActiveIntoView(el: HTMLElement, align: 'start' | 'nearest'): void
   }
 }
 
+/** True when `el` sat fully inside the scroller's box while the scroller was `height` tall. */
+function wasInView(el: HTMLElement, container: HTMLElement, height: number): boolean {
+  const elRect = el.getBoundingClientRect();
+  const top = container.getBoundingClientRect().top;
+  return elRect.top >= top && elRect.bottom <= top + height;
+}
+
+/**
+ * Keep the current move in view when the move list's scroller gets shorter.
+ *
+ * Bug fix (Phase 270 UAT): the move-info strip under the list grows by its Best / Punish row
+ * one render AFTER the move changed (the row waits for the tactic lines), so the
+ * scroll-into-view above had already run against the taller list and the strip then covered
+ * the current move (475x663: the move ended 6px under the list's new bottom edge). Only a
+ * shrink re-scrolls, and only when the move was in view before it: growing never hides the
+ * move, and a user who scrolled away from it is not pulled back (e.g. by a viewport resize).
+ * `nodes` re-attaches the observer once the current row exists, should it render after the
+ * cursor moved.
+ */
+function useKeepActiveInViewOnShrink(
+  activeRef: { current: HTMLElement | null },
+  currentNodeId: NodeId | null,
+  nodes: Map<NodeId, MoveNode>,
+): void {
+  useEffect(() => {
+    const el = activeRef.current;
+    if (el === null || typeof ResizeObserver === 'undefined') return;
+    const container = scrollableParent(el);
+    if (container === null) return;
+    let lastHeight = container.clientHeight;
+    const observer = new ResizeObserver(() => {
+      const height = container.clientHeight;
+      const previous = lastHeight;
+      lastHeight = height;
+      const active = activeRef.current;
+      if (height >= previous || active === null || !wasInView(active, container, previous)) return;
+      scrollActiveIntoView(active, 'nearest');
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [activeRef, currentNodeId, nodes]);
+}
+
 // ─── Props ───────────────────────────────────────────────────────────────────
 
 /** Flaw marker entry for a mainLine node — tactic motifs + non-tactic severity. */
@@ -875,6 +918,7 @@ function VerticalTree({
     }
     scrollActiveIntoView(el, 'nearest');
   }, [currentNodeId, topAlignSeq, initialNodeId, lastNodeId]);
+  useKeepActiveInViewOnShrink(activeRef, currentNodeId, nodes);
 
   if (mainLine.length === 0 && nodes.size === 0) {
     return (

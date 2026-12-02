@@ -145,6 +145,27 @@ describe('ExplainBar explain state', () => {
     expect(tactic?.style.color).not.toBe('');
   });
 
+  it('the type part follows the tactics, in neutral text, and no kind word', () => {
+    renderBar({
+      ...EXPLAIN_BLUNDER,
+      san: 'Nd7',
+      facepalmPct: ORDINARY_BLUNDER_PCT,
+      tactics: [
+        { orientation: 'missed', text: 'missed hanging-piece in 1' },
+        { orientation: 'allowed', text: 'allowed pin in 3' },
+      ],
+      typeText: 'loses material',
+    });
+    const headline = screen.getByTestId('analysis-explain-headline');
+    expect(headline.textContent).toBe(
+      `Nd7?? (${ORDINARY_BLUNDER_PCT}%): missed hanging-piece in 1, allowed pin in 3, loses material`,
+    );
+    // Last, so a clamped headline cuts the type part, never a tactic.
+    expect(headline.lastElementChild?.getAttribute('data-testid')).toBe('analysis-explain-type');
+    expect(screen.getByTestId('analysis-explain-type').getAttribute('style')).toBeNull();
+    expect(screen.queryByTestId('analysis-explain-kind')).toBeNull();
+  });
+
   it('a facepalm without tactics carries its score in parentheses and reads Facepalm, in neutral text', () => {
     renderBar({ ...EXPLAIN_BLUNDER, san: 'Qf6+', facepalmPct: FACEPALM_PCT, facepalmBadge: FACEPALM_BADGE });
     expect(screen.getByTestId('analysis-explain-headline').textContent).toBe(`Qf6+??? (${FACEPALM_PCT}%): Facepalm`);
@@ -245,7 +266,9 @@ describe('ExplainBar got-it state', () => {
     const bar = screen.getByTestId('analysis-explain-bar');
     const headline = within(bar).getByTestId('analysis-explain-headline');
     expect(headline.textContent).toBe('c3??: missed fork in 2');
-    expect(bar.firstElementChild).toBe(headline);
+    // Phase 270: the headline row first, the stepper and Done on the button row under it.
+    expect(bar.firstElementChild?.contains(headline)).toBe(true);
+    expect(within(bar).getByTestId('analysis-explain-buttons').contains(headline)).toBe(false);
     expect(within(bar).getAllByRole('button').map((b) => b.getAttribute('data-testid'))).toEqual([
       'btn-analysis-explain-line-back',
       'btn-analysis-explain-line-forward',
@@ -306,6 +329,80 @@ describe('ExplainBar got-it state', () => {
     expect(track).not.toHaveBeenCalled();
   });
 
+});
+
+describe('ExplainBar button row (Phase 270)', () => {
+  /** The bar's direct children: the headline row, then the button row when buttons show. */
+  function barRows(): Element[] {
+    return Array.from(screen.getByTestId('analysis-explain-bar').children);
+  }
+
+  it('stacks the full-width headline row above Best and Punish (D-01)', () => {
+    renderBar(EXPLAIN_BLUNDER);
+    const bar = screen.getByTestId('analysis-explain-bar');
+    expect(bar.className).toContain('flex-col');
+    const rows = barRows();
+    expect(rows).toHaveLength(2);
+    const [headlineRow, buttonRow] = rows;
+    expect(headlineRow?.contains(screen.getByTestId('analysis-explain-headline'))).toBe(true);
+    expect(within(headlineRow as HTMLElement).queryAllByRole('button')).toHaveLength(0);
+    expect(buttonRow?.getAttribute('data-testid')).toBe('analysis-explain-buttons');
+    expect(within(buttonRow as HTMLElement).getAllByRole('button').map((b) => b.getAttribute('data-testid'))).toEqual([
+      'btn-analysis-explain-best',
+      'btn-analysis-explain-punish',
+    ]);
+  });
+
+  it('gives Best and Punish equal halves of the row (D-14)', () => {
+    renderBar(EXPLAIN_BLUNDER);
+    for (const id of ['btn-analysis-explain-best', 'btn-analysis-explain-punish']) {
+      expect(screen.getByTestId(id).className).toContain('flex-1');
+    }
+  });
+
+  it('on a flaw with one unusable line shows both buttons, the unusable one disabled, Best on the left (AC-4)', () => {
+    renderBar({ ...EXPLAIN_BLUNDER, usable: { missed: false, allowed: true } });
+    const buttons = within(screen.getByTestId('analysis-explain-buttons')).getAllByRole('button') as HTMLButtonElement[];
+    expect(buttons.map((b) => [b.getAttribute('data-testid'), b.disabled])).toEqual([
+      ['btn-analysis-explain-best', true],
+      ['btn-analysis-explain-punish', false],
+    ]);
+  });
+
+  it('inside a line the button row holds the stepper and Done, under the headline (AC-6)', () => {
+    renderBar({
+      ...GOT_IT_MISSED,
+      headline: { san: 'c3', severity: 'blunder', tactics: [] },
+    });
+    const rows = barRows();
+    expect(rows).toHaveLength(2);
+    const buttonRow = rows[1] as HTMLElement;
+    expect(buttonRow.getAttribute('data-testid')).toBe('analysis-explain-buttons');
+    expect(within(buttonRow).getByTestId('analysis-explain-stepper')).toBeTruthy();
+    expect(within(buttonRow).getByTestId('btn-analysis-explain-got-it').className).toContain('flex-1');
+  });
+
+  it('inside a line without a headline shows the button row alone', () => {
+    renderBar(GOT_IT_MISSED);
+    const rows = barRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.getAttribute('data-testid')).toBe('analysis-explain-buttons');
+  });
+
+  it('a move without lines keeps the one-row strip: no button row (D-13)', () => {
+    render(
+      <ExplainBar
+        state={{ kind: 'hidden' }}
+        onOpenLine={vi.fn()}
+        onGotIt={vi.fn()}
+        stepper={makeStepper()}
+        moveInfo={{ kind: 'quality', san: 'Nf3', quality: 'inaccuracy', facepalm: false }}
+      />,
+    );
+    expect(barRows()).toHaveLength(1);
+    expect(screen.queryByTestId('analysis-explain-buttons')).toBeNull();
+    expect(screen.getByTestId('analysis-move-info-headline').textContent).toBe('Nf3?!: Inaccuracy');
+  });
 });
 
 describe('ExplainBar footer row', () => {

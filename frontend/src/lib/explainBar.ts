@@ -59,6 +59,52 @@ export function usableExplainLines(data: TacticLinesResponse, ply: number): Expl
   };
 }
 
+/** The strip's label for every named mate (`tacticMotifLabel`). */
+const CHECKMATE_LABEL = 'checkmate';
+
+/** A hanging-piece tag already says the piece goes, so it covers the material type part. */
+const HANGING_PIECE_LABEL = 'hanging-piece';
+
+/** The type parts that only restate a hanging piece: material, not mate. */
+const MATERIAL_TYPE_LINES: ReadonlySet<BlunderTypeLine> = new Set(['allowed_material', 'missed_material']);
+
+const TYPE_PART_SIDE: Record<BlunderTypeLine, ExplainOrientation> = {
+  allowed_material: 'allowed',
+  allowed_mate: 'allowed',
+  missed_material: 'missed',
+  missed_mate: 'missed',
+};
+
+/** What a shown tag says on its side, for the type-part rule below. */
+export interface ShownTagKind {
+  isCheckmate: boolean;
+  isHangingPiece: boolean;
+}
+
+export const NO_SHOWN_TAG: ShownTagKind = { isCheckmate: false, isHangingPiece: false };
+
+/** The kind of a shown tag from its motif label. */
+export function shownTagKind(motifLabel: string): ShownTagKind {
+  return { isCheckmate: motifLabel === CHECKMATE_LABEL, isHangingPiece: motifLabel === HANGING_PIECE_LABEL };
+}
+
+/**
+ * Whether a shown tag already says what the type part would (Phase 264 D-17, D-21), so the
+ * type part is left out: a checkmate tag covers any type part on its side, a hanging-piece tag
+ * the material one on its side. Parts on different sides are both shown. Shared by the strip
+ * and the avatar's game-move line, which differ only in which tags they show.
+ */
+export function typePartCovered(typeLine: BlunderTypeLine, missed: ShownTagKind, allowed: ShownTagKind): boolean {
+  const sameSide = TYPE_PART_SIDE[typeLine] === 'allowed' ? allowed : missed;
+  return sameSide.isCheckmate || (sameSide.isHangingPiece && MATERIAL_TYPE_LINES.has(typeLine));
+}
+
+/** The kind of the tag the strip shows for a slot (no depth cut, unlike the avatar). */
+function stripTagKind(orientation: ExplainOrientation, motif: string | null, depth: number | null): ShownTagKind {
+  const visible = resolveVisibleTactic(orientation, motif, depth, undefined, false);
+  return visible === null ? NO_SHOWN_TAG : shownTagKind(visible.motifLabel);
+}
+
 /** One tactic in the Explain headline, as text: "missed discovered-attack in 2". */
 export interface ExplainTactic {
   orientation: ExplainOrientation;
@@ -93,7 +139,8 @@ export interface ExplainHeadline {
   /**
    * Phase 266: what the blunder loses or misses, in the avatar's words ("loses material"), for
    * sideline and stored blunders alike. The strip then shows the score in parentheses after the
-   * badge ("Qc5 ??? (92%): loses material").
+   * badge ("Qc5 ??? (92%): loses material"), after the tags when there are any. Absent when a
+   * shown tag already says it (`typePartCovered`).
    */
   typeText?: string;
 }
@@ -176,6 +223,15 @@ function explainTactics(marker: FlawMarker): ExplainTactic[] {
   );
 }
 
+/** Whether one of the marker's shown tags already says what its type part would. */
+function markerTypePartCovered(marker: FlawMarker, typeLine: BlunderTypeLine): boolean {
+  return typePartCovered(
+    typeLine,
+    stripTagKind('missed', marker.missed_tactic_motif, marker.missed_tactic_depth),
+    stripTagKind('allowed', marker.allowed_tactic_motif, marker.allowed_tactic_depth),
+  );
+}
+
 /** The facepalm fields of a blunder's headline; empty for a mistake or an unscored blunder. */
 function facepalmFields(
   marker: FlawMarker,
@@ -185,8 +241,12 @@ function facepalmFields(
   const typeLine = marker.type_line ?? null;
   return {
     facepalmPct: toFacepalmPct(score),
-    // 266 D-14: a stored blunder names what it loses before its score, like a sideline one.
-    ...(typeLine !== null ? { typeText: typeLinePartText(typeLine) } : {}),
+    // 266 D-14: a stored blunder names what it loses, like a sideline one. Since the strip's
+    // headline has the full width (Phase 270) it shows next to the tags too, unless a tag
+    // already says it ("allowed checkmate in 2" needs no "allows checkmate").
+    ...(typeLine !== null && !markerTypePartCovered(marker, typeLine)
+      ? { typeText: typeLinePartText(typeLine) }
+      : {}),
     // Same gate as the move list (useAnalysisGemMarkers): score and type travel together. Either
     // color: the popover switches its wording for the opponent.
     ...(marker.facepalm_type != null ? { facepalmBadge: { score, typeLine, byOpponent: !marker.is_user } } : {}),

@@ -22,6 +22,8 @@ import type { TacticLinesResponse } from '@/types/library';
 import { toDisplayDepthForOrientation } from '@/lib/tacticDepth';
 import {
   TAC_MISSED,
+  TAC_MISSED_LABEL,
+  TAC_ALLOWED_LABEL,
   PAYOFF_MOVE_ARROW,
   BEST_MOVE_ARROW,
   FLAWCHESS_ENGINE_ARROW,
@@ -364,6 +366,52 @@ describe('useAnalysisBoardArrows — PV sideline overlay motif gate', () => {
 
     const { result } = renderHook(() => useAnalysisBoardArrows(options));
     expect(result.current.sidelineNodeColors.size).toBe(0);
+  });
+
+  // The countdown ends with a check mark on the punchline's target square, on the
+  // position right after the punchline (step into the PV == root display depth).
+  function resolvedMarkers(overrides: Partial<UseAnalysisBoardArrowsOptions>) {
+    const options = overlayOptions({
+      focusedLineHasMotif: true,
+      contextualOnStoredLine: true,
+      currentNodeId: 4,
+      lastMove: { from: 'b8', to: 'c6' },
+      ...overrides,
+    });
+    const { result } = renderHook(() => useAnalysisBoardArrows(options));
+    return result.current.boardSquareMarkers.filter((m) => m.labelIcon === 'check');
+  }
+  const ROOT_DISPLAY_DEPTH = toDisplayDepthForOrientation(MISSED_DEPTH, 'missed', false);
+
+  it('resolved position: check mark on the punchline square in the missed label color', () => {
+    const markers = resolvedMarkers({ contextualCurrentPly: ROOT_DISPLAY_DEPTH });
+    expect(markers).toEqual([
+      { square: 'c6', labelIcon: 'check', labelColor: TAC_MISSED_LABEL },
+    ]);
+  });
+
+  it('resolved position of an allowed tactic: allowed label color', () => {
+    const allowedDepth = toDisplayDepthForOrientation(MISSED_DEPTH, 'allowed', false);
+    const markers = resolvedMarkers({
+      focusedFlaw: { ply: 2, orientation: 'allowed' },
+      contextualTacticData: tacticLines({ allowed_depth: MISSED_DEPTH, allowed_motif: 'fork' }),
+      contextualCurrentPly: allowedDepth,
+    });
+    expect(markers.map((m) => m.labelColor)).toEqual([TAC_ALLOWED_LABEL]);
+  });
+
+  it('no check mark before the punchline or on the payoff moves after it', () => {
+    expect(resolvedMarkers({ contextualCurrentPly: ROOT_DISPLAY_DEPTH - 1 })).toEqual([]);
+    expect(resolvedMarkers({ contextualCurrentPly: ROOT_DISPLAY_DEPTH + 1 })).toEqual([]);
+  });
+
+  it('no check mark on a motif-less line (it has no countdown) or off the PV', () => {
+    expect(
+      resolvedMarkers({ contextualCurrentPly: ROOT_DISPLAY_DEPTH, focusedLineHasMotif: false }),
+    ).toEqual([]);
+    expect(
+      resolvedMarkers({ contextualCurrentPly: ROOT_DISPLAY_DEPTH, contextualOnStoredLine: false }),
+    ).toEqual([]);
   });
 
   it('gate false with null depth and ply index: still no fake "1" label', () => {

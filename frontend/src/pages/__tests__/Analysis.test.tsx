@@ -1569,18 +1569,21 @@ describe('Analysis two-column layout (Phase 267)', () => {
     }
   });
 
-  it('AC-4: the Moves card holds the move list, then the eval chart, then the move-info strip', () => {
+  it('AC-4: the Moves card holds the move list, then the move-info strip, then the eval chart at the bottom', () => {
     libraryGameState.data = buildGame();
     renderAnalysis('/analysis?game_id=1');
 
     const card = screen.getByTestId('analysis-movelist-card');
     const order = Array.from(card.children).map((el) => el.getAttribute('data-testid'));
-    expect(order).toEqual([
-      'analysis-movelist-header',
-      'analysis-variation-tree',
-      'analysis-eval-chart',
+    expect(order).toEqual(['analysis-movelist-header', 'analysis-variation-tree', 'analysis-movelist-footer']);
+    // The chart sits under the strip so it stays put while the strip grows (Phase 270 follow-up),
+    // both on the footer's band.
+    const footer = screen.getByTestId('analysis-movelist-footer');
+    expect(Array.from(footer.children).map((el) => el.getAttribute('data-testid'))).toEqual([
       'analysis-explain-bar',
+      'analysis-eval-chart',
     ]);
+    expect(footer.className).toContain('bg-card-band');
     expect(within(screen.getByTestId('analysis-eval-chart')).getByTestId('analysis-eval-chart-slider')).toBeTruthy();
   });
 
@@ -3679,14 +3682,23 @@ describe('Explain bar placement', () => {
     );
   }
 
-  /** The strip is the Moves tab's card footer, and only the Moves tab has it (Phase 267 D-04). */
+  /**
+   * The strip sits at the bottom of the Moves tab's card, and only the Moves tab has it (Phase 267
+   * D-04). Only the eval chart may follow it (two-column layout), so the chart stays put while the
+   * strip grows (Phase 270 follow-up).
+   */
   function expectStripIsMovesCardFooter(): HTMLElement {
     const bars = screen.getAllByTestId('analysis-explain-bar');
     expect(bars).toHaveLength(1);
     const bar = bars[0]!;
     const card = screen.getByTestId('analysis-movelist-card');
-    expect(bar.parentElement).toBe(card);
-    expect(card.lastElementChild).toBe(bar);
+    const footer = screen.getByTestId('analysis-movelist-footer');
+    expect(footer.parentElement).toBe(card);
+    expect(card.lastElementChild).toBe(footer);
+    expect(bar.parentElement).toBe(footer);
+    const after = bar.nextElementSibling;
+    expect(after === null || after.getAttribute('data-testid') === 'analysis-eval-chart').toBe(true);
+    expect(after?.nextElementSibling ?? null).toBeNull();
     return bar;
   }
 

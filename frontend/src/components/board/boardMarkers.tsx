@@ -76,6 +76,12 @@ export interface SquareMarker {
   /** Fill color for the depth label. Defaults to white. */
   labelColor?: string;
   /**
+   * Draws an icon in the depth-label slot instead of `label` text: 'check' ends the
+   * tactic countdown (..., 2, 1, ✓) on the resolved position. A stroked SVG check,
+   * because the font's U+2713 glyph renders thin next to the bold digits.
+   */
+  labelIcon?: 'check';
+  /**
    * An explicit group opacity. The Train reveal dims badges outside
    * the focused move instead of hiding them. Omitted = fully opaque (no
    * attribute rendered), so every other caller is unchanged.
@@ -92,6 +98,11 @@ const DEPTH_LABEL_MAX_PX = 22; // absolute font ceiling (≈ small-board square 
 const DEPTH_LABEL_OUTLINE_RATIO = 0.16; // stroke width as a fraction of the font px
 const DEPTH_LABEL_DEFAULT_FILL = 'white';
 const DEPTH_LABEL_CORNER_INSET = 0.08; // inset from the corner so the badge clears the piece
+// The check icon in the label slot, in lucide's 24-unit viewBox: sized a bit above the font
+// so the stroke matches the bold digits' visual weight, with a black under-stroke as outline.
+const DEPTH_CHECK_SIZE_RATIO = 1.15; // icon box as a fraction of the label font px
+const DEPTH_CHECK_STROKE = 4;
+const DEPTH_CHECK_OUTLINE_STROKE = 7;
 
 // Severity corner-marker geometry. GLYPH_VIEWBOX_DIAMETER is the SeverityGlyphIcon
 // circle diameter (r=11 in a 24-unit viewBox) so font sizing reuses SEVERITY_GLYPH ratios.
@@ -161,17 +172,35 @@ export function DepthLabel({
   color,
   sqSize,
   flipped,
+  icon,
 }: {
   square: string;
   label: string;
   color?: string;
   sqSize: number;
   flipped: boolean;
+  icon?: 'check';
 }) {
   const [tx, ty] = squareToCoords(square, flipped);
   const bx = (tx - 0.5 + DEPTH_LABEL_CORNER_INSET) * sqSize;
   const by = (ty - 0.5 + DEPTH_LABEL_CORNER_INSET) * sqSize;
   const fontPx = Math.min(DEPTH_LABEL_FONT * sqSize, DEPTH_LABEL_MAX_PX);
+  if (icon === 'check') {
+    const size = DEPTH_CHECK_SIZE_RATIO * fontPx;
+    return (
+      <g>
+        <Check x={bx} y={by} width={size} height={size} stroke="black" strokeWidth={DEPTH_CHECK_OUTLINE_STROKE} />
+        <Check
+          x={bx}
+          y={by}
+          width={size}
+          height={size}
+          stroke={color ?? DEPTH_LABEL_DEFAULT_FILL}
+          strokeWidth={DEPTH_CHECK_STROKE}
+        />
+      </g>
+    );
+  }
   return (
     <text
       x={bx}
@@ -317,13 +346,14 @@ export function SquareMarkerGroup({
   return (
     <g opacity={marker.opacity}>
       <SquareMarkerBadge marker={marker} sqSize={sqSize} flipped={flipped} />
-      {marker.label && (
+      {(marker.label || marker.labelIcon) && (
         <DepthLabel
           square={marker.square}
-          label={marker.label}
+          label={marker.label ?? ''}
           color={marker.labelColor}
           sqSize={sqSize}
           flipped={flipped}
+          icon={marker.labelIcon}
         />
       )}
     </g>

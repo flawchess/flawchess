@@ -5,12 +5,12 @@ with a phase's `SUMMARY.md` (see `CLAUDE.md` "Project Management"). The GSD-era 
 with its accumulated decisions, quick-task log and metrics up to the v2.32 close, is archived
 as `milestones/STATE-through-v2.32.md`.
 
-Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 270.
+Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 271.
 
 ## Current Position
 
 Phase: 252 (Short Engine Line Repair Backfill, standalone, 6/10)
-Plan: 252-07 (prod re-walk feed, benchmark line repair alongside, prod retag) and 252-10 (node-0 second-move pass)
+Plan: 252-08 (benchmark lane re-walk running since 2026-12-02, about a week at ~226 games/h; then plan 10 Task 3 node-0 pass on the lane, the benchmark retag, and plan 09's §5 refresh). Prod is finished: short-line feed, node-0 pass and prod retag done 2026-12-02 (252-07 and 252-10 summaries).
 
 Status: v2.30, v2.31 and v2.32 closed 2026-11-26; Phase 252 still executing
 
@@ -18,17 +18,20 @@ Phase 264 (avatar comments on the game blunder, SEED-261126-g8b) is done: squash
 
 Phase 266 (facepalm score for sideline blunders, SEED-261128-lf7) is done: squash-merged to `main` 2026-11-28 with the type line on stored blunders, the popover wording and the strip layout (D-14 to D-20, owner decisions of the same day). AC-1 to AC-8 pass, two independent reviews. Deployed 2026-11-29 in release #524.
 
-Phase 267 (two-column + tabs layout for /analysis, SEED-261129-pi6) is done: squash-merged to `main` 2026-11-29 after three owner UAT rounds (board controls in the right panel from lg, Stockfish switch in Settings, no strip line cap, 64px eval chart, Feedback as a nav item instead of the floating button, Maia card "Human Move Probability" with a chart that fills the tab). AC-1 to AC-13 pass, `/code-review` found five nits (two fixed, two not defects, one deferred). Not deployed yet. SEED-261129-pi6 done; follow-up idea SEED-261129-q3s (board/tabs splitter on the portrait analysis page).
+Phase 267 (two-column + tabs layout for /analysis, SEED-261129-pi6) is done: squash-merged to `main` 2026-11-29 after three owner UAT rounds (board controls in the right panel from lg, Stockfish switch in Settings, no strip line cap, 64px eval chart, Feedback as a nav item instead of the floating button, Maia card "Human Move Probability" with a chart that fills the tab). AC-1 to AC-13 pass, `/code-review` found five nits (two fixed, two not defects, one deferred). Deployed. SEED-261129-pi6 done; follow-up idea SEED-261129-q3s (board/tabs splitter on the portrait analysis page).
 
-Phase 268 (desktop boards fit the screen + corner resize grip, SEED-261201-r7k) is done: squash-merged to `main` 2026-12-01. AC-1 to AC-13 pass, `/code-review` found seven issues (all fixed), the owner kept the 880px default ceiling (D-10) and the grip feel on centred pages. Not deployed yet. SEED-261201-r7k closed; SEED-261129-q3s (phone-portrait splitter) stays open and should reuse `lib/boardSizePreference.ts`.
+Phase 268 (desktop boards fit the screen + corner resize grip, SEED-261201-r7k) is done: squash-merged to `main` 2026-12-01. AC-1 to AC-13 pass, `/code-review` found seven issues (all fixed), the owner kept the 880px default ceiling (D-10) and the grip feel on centred pages. Deployed 2026-12-01 (#532). SEED-261201-r7k closed; SEED-261129-q3s (phone-portrait splitter) stays open and should reuse `lib/boardSizePreference.ts`.
 
-Phase 269 (compose the puzzles session on Start, SEED-261202-6uw) is done: squash-merged to `main` 2026-12-02. Visiting Train Today only reads (`GET /train/sessions/current`); Start/Resume composes and stamps `entered_at`; the badge counts the full session size before Start. AC-1 to AC-8 pass (browser UAT on a dev guest), `/code-review` found 3 defects and 5 nits, all fixed with revert-proven tests. Not deployed yet. SEED-261202-6uw closed.
+Phase 269 (compose the puzzles session on Start, SEED-261202-6uw) is done: squash-merged to `main` 2026-12-02. Visiting Train Today only reads (`GET /train/sessions/current`); Start/Resume composes and stamps `entered_at`; the badge counts the full session size before Start. AC-1 to AC-8 pass (browser UAT on a dev guest), `/code-review` found 3 defects and 5 nits, all fixed with revert-proven tests. Deployed 2026-12-02 09:09 UTC (#534); the owner confirmed the Start flow works on prod. SEED-261202-6uw closed.
 
-Last activity: 2026-12-02 - Closed Phase 269 (compose puzzles on Start), squash-merged to main
+Phase 270 (Best / Punish on their own row in the move-info strip, SEED-261202-oqu) is done: squash-merged to `main` 2026-12-02. The strip's headline takes the full width with Best | Punish (or the line stepper and Done) on a row under it; the strip grows only when buttons show. Best on every move (D-09 to D-11) was split out before code to SEED-261202-b7t because `game_positions.pv` exists almost only at flaw plies (D-17); on the shortest phones the move list yields to the strip on flaw moves (D-18, owner). AC-1 to AC-7 pass (browser UAT, tests). Follow-ups on main the same day: eval chart under the strip, the strip and chart on a lighter footer band, the type part ("loses material") next to tactics, no load-time chart tooltip in Analysis (SUMMARY.md). Not deployed yet.
+
+Last activity: 2026-12-02 - Phase 270 closed, follow-ups pushed to main
 
 Open threads carried forward (not blockers):
 
-- Phase 269 follow-up (`phases/269-compose-puzzles-on-start/UAT.md`): a few days after the release, read the `train.compose` Sentry span; p95 > 2 s opens a seed for faster composition. Also check post-release `drill_sessions` rows all carry `entered_at`. Known trade-offs: the badge can overcount when foreign blunders run short (D-03), and the "no own puzzles today" sentence now shows only after Start.
+
+- Phase 269 follow-up (`phases/269-compose-puzzles-on-start/UAT.md`): a few days after the release, read the `train.compose` Sentry span; p95 > 2 s opens a seed for faster composition. The `entered_at` check passed on release day (only pre-deploy rows lack it); re-run it alongside the span read. Known trade-offs: the badge can overcount when foreign blunders run short (D-03), and the "no own puzzles today" sentence now shows only after Start.
 
 - Phase 268 follow-up: a few weeks after the release, read the `option-change` / `board-size` Umami events to decide whether the grip stays.
 

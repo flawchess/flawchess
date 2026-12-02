@@ -201,6 +201,33 @@ describe('EvalChart gem/great dot layer — mount smoke test', () => {
   });
 });
 
+describe('EvalChart initial tooltip reveal', () => {
+  const series: EvalPoint[] = [0, 1, 2, 3].map((ply) => evalPoint({ ply, es: 0.5 }));
+  function renderAt(noInitialTooltip: boolean): void {
+    render(
+      <EvalChart
+        gameId={7}
+        evalSeries={series}
+        flawMarkers={[]}
+        phaseTransitions={{ middlegame_ply: null, endgame_ply: null }}
+        moves={['e4', 'e5', 'Nf3', 'Nc6']}
+        initialPly={2}
+        noInitialTooltip={noInitialTooltip}
+      />,
+    );
+  }
+
+  it('opened on a ply, shows the tooltip once (the Flaws modal)', () => {
+    renderAt(false);
+    expect(screen.queryByTestId('eval-tooltip-7')).not.toBeNull();
+  });
+
+  it('with noInitialTooltip stays quiet on load (the analysis page, where it covered the move-info strip)', () => {
+    renderAt(true);
+    expect(screen.queryByTestId('eval-tooltip-7')).toBeNull();
+  });
+});
+
 /** jsdom normalizes color strings (oklch(0.50 ..) -> oklch(0.5 ..)); compare normalized forms. */
 function normalized(color: string): string {
   const probe = document.createElement('div');

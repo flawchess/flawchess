@@ -7,11 +7,15 @@
  * Phase 245 UAT replaced the single Explain button with two named lines:
  *   - Best: undo the mistake and play the better move (the MISSED line).
  *   - Punish: the refutation of the mistake (the ALLOWED line).
- * One row: the headline (move, severity badge and the tactics as colored text, e.g.
+ * The headline (move, severity badge and the tactics as colored text, e.g.
  * "c3 [blunder badge]: missed discovered-attack in 2"; a blunder without tactics names its facepalm
- * score instead, "Qf6+ [facepalm badge] (76%): Facepalm", up to two lines) then both buttons. Inside a
- * line the headline stays and the buttons become a line stepper then Got it (the other
- * line's button is hidden there).
+ * score instead, "Qf6+ [facepalm badge] (76%): Facepalm") takes the full width, up to two lines, with
+ * Best and Punish in equal halves on a row under it (Phase 270 D-01, D-14). Inside a line the
+ * headline stays and the row holds the line stepper then Done (the other line's button is hidden
+ * there). A move without lines keeps the one-row strip, so the strip only grows when buttons show
+ * (D-13). It is the move list card's footer: the phone board reserves a fixed one-row height for it
+ * (EXPLAIN_BAR_PX in lib/analysisTakeoverBoard.ts) and the wider layouts none, so the growth never
+ * resizes the board, it only shows fewer move rows.
  * Clickable tactic chips live in the move list only.
  * Copy is neutral (never "your move"): `is_user` is the game OWNER and the viewer may
  * be someone else.
@@ -57,11 +61,13 @@ const LINE_ORDER: readonly ExplainOrientation[] = ['missed', 'allowed'];
 
 const GOT_IT_LABEL = 'Done';
 
-/** Line stepper buttons: wider than the square icon-lg (size-9) to use the room the
- *  shorter, icon-less Done button frees up. */
-const STEPPER_BUTTON_CLASS = 'w-11';
+/** Every button on the button row takes an equal share of its half (D-14): Best | Punish, or
+ *  Back + Forward | Done inside a line. */
+const ROW_BUTTON_CLASS = 'min-w-0 flex-1';
 
 const TACTIC_SEPARATOR = ', ';
+/** Between the tactics and the type part, as in the avatar's game-move line. */
+const TYPE_SEPARATOR = ', ';
 
 /** Inline text (not a flex item), so it continues the headline's first line and wraps under the move. */
 function TacticText({ tactics }: { tactics: ExplainTactic[] }): ReactElement | null {
@@ -119,6 +125,7 @@ function LineButton({
       type="button"
       variant="brand-outline"
       size="lg"
+      className={ROW_BUTTON_CLASS}
       data-testid={testId}
       disabled={disabled}
       aria-busy={busy || undefined}
@@ -132,12 +139,12 @@ function LineButton({
 
 function LineStepper({ stepper }: { stepper: ExplainLineStepper }): ReactElement {
   return (
-    <div data-testid="analysis-explain-stepper" className="flex shrink-0 items-center gap-1">
+    <div data-testid="analysis-explain-stepper" className="flex min-w-0 flex-1 items-center gap-1">
       <Button
         type="button"
         variant="brand-outline"
         size="icon-lg"
-        className={STEPPER_BUTTON_CLASS}
+        className={ROW_BUTTON_CLASS}
         aria-label="Previous move in line"
         data-testid="btn-analysis-explain-line-back"
         disabled={!stepper.canBack}
@@ -149,7 +156,7 @@ function LineStepper({ stepper }: { stepper: ExplainLineStepper }): ReactElement
         type="button"
         variant="brand-outline"
         size="icon-lg"
-        className={STEPPER_BUTTON_CLASS}
+        className={ROW_BUTTON_CLASS}
         aria-label="Next move in line"
         data-testid="btn-analysis-explain-line-forward"
         disabled={!stepper.canForward}
@@ -167,24 +174,33 @@ type BarShellProps = {
   children: ReactNode;
 };
 
-/** Same root, classes and row structure for both states, so the swap never shifts the row height. */
+/** Same root and classes in every state: a column of the headline row and, with buttons, the button row. */
 function BarShell({ state, orientation, children }: BarShellProps): ReactElement {
   return (
     <div
       data-testid="analysis-explain-bar"
       data-state={state}
       data-orientation={orientation}
-      className={cn('flex shrink-0 items-center gap-2', FOOTER_ROW_CLASS)}
+      className={cn('flex shrink-0 flex-col gap-2', FOOTER_ROW_CLASS)}
     >
       {children}
     </div>
   );
 }
 
+/** The row under the headline: Best / Punish, or the line stepper and Done. */
+function ButtonRow({ children }: { children: ReactNode }): ReactElement {
+  return (
+    <div data-testid="analysis-explain-buttons" className="flex items-center gap-2">
+      {children}
+    </div>
+  );
+}
+
 // relative -top-0.5: align-text-bottom alone sat the 16px badge 2px low against the move's
-// capitals. A vertical-align offset would raise it past the tight line box and grow the row (a
-// height change between moves resizes the fitted board), and only the 2px above it are free
-// before the line-clamp overflow clips it; relative positioning moves it without touching layout.
+// capitals. A vertical-align offset would raise it past the tight line box and grow the row (the
+// strip's height would then change between moves), and only the 2px above it are free before the
+// line-clamp overflow clips it; relative positioning moves it without touching layout.
 const HEADLINE_BADGE_CLASS = 'relative -top-0.5 ml-1.5 inline-block size-4 align-text-bottom';
 
 /** Testid (and Umami popover-open target) of the headline badge's facepalm popover. */
@@ -223,27 +239,29 @@ function blunderKindWord(facepalmPct: number | undefined): string {
  * One inline text flow: move, badge and colon, then the tactics on the same first line, wrapping
  * under the move. A scored blunder (facepalm "???" or plain "??") always carries its score in
  * parentheses after the badge, also with tactics ("c3 ?? (40%): missed discovered-attack in 2").
- * The type part and the kind word only show without tactics: next to a tactic they overflowed the
- * two lines next to the buttons and clipped it. Without a type part the kind word follows
- * the colon ("exd6 ?? (2%): Blunder", "Facepalm" at or above the cut).
+ * The type part follows the tactics ("Nd7 ?? (40%): allowed pin in 3, loses material"), as in the
+ * avatar's game-move line, unless a tactic already says it (explainBar `typePartCovered`). It
+ * used to show only without tactics, when the headline shared its row with the buttons (owner,
+ * 2026-12-02, after Phase 270). Last, so a too-long headline clips the type part, never a tactic.
+ * With neither tactics nor a type part the kind word follows the colon ("exd6 ?? (2%): Blunder",
+ * "Facepalm" at or above the cut).
  * The score is neutral text, never tinted. At most two lines; normal wrapping only breaks at spaces and
  * after hyphens ("discovered-|attack"), and line-clamp ellipsizes the rest.
  * leading-tight!: the unlayered mobile .text-sm bump in index.css (line-height 1.5rem)
- * otherwise beats the utility, and two 24px lines outgrow the button row. max-h-10: the
- * mono move's font metrics add ~1px to the line box, which would make the row taller
- * than the button height.
+ * otherwise beats the utility, and two 24px lines would make the headline taller than the
+ * one-row strip's 36px. max-h-10: the mono move's font metrics add ~1px to the line box.
  */
 function Headline({ headline }: { headline: ExplainHeadline }): ReactElement {
   const hasTactics = headline.tactics.length > 0;
   const showScore = headline.facepalmPct != null;
-  // The words after the colon: tactics win, the type part / kind word only fill in without them.
-  const showWords = showScore && !hasTactics;
+  // The type part shows with or without tactics; the kind word only when nothing else follows.
+  const typeText = showScore ? headline.typeText : undefined;
+  const showKind = showScore && !hasTactics && typeText === undefined;
   // The score sits in parentheses after the badge ("Qc5 ??? (92%): loses material"): the long
   // missed-material wording with "Facepalm score 92%" needed three lines next to the Best / Punish
   // buttons and the clamp cut the score off (266 D-17, owner 2026-11-28). Without a type part the
   // spelled-out "Facepalm score 2%" still got cut off on small screens, so the kind word replaces
   // it ("exd6 ?? (2%): Blunder", owner 2026-11-30).
-  const typeText = showWords ? headline.typeText : undefined;
   const kindText = blunderKindWord(headline.facepalmPct);
   return (
     <span
@@ -269,19 +287,20 @@ function Headline({ headline }: { headline: ExplainHeadline }): ReactElement {
         {(showScore || hasTactics) && ':'}
       </span>
       {(showScore || hasTactics) && ' '}
-      {/* Phase 266: what the blunder loses or misses, in the avatar's words. */}
+      <TacticText tactics={headline.tactics} />
+      {/* Phase 266: what the blunder loses or misses, in the avatar's words, after the tactics. */}
       {typeText !== undefined && (
         <span data-testid="analysis-explain-type" className="text-foreground">
+          {hasTactics && TYPE_SEPARATOR}
           {typeText}
         </span>
       )}
-      {/* No type part: the kind word (Blunder / Facepalm) stands in for it. */}
-      {showWords && typeText === undefined && (
+      {/* Nothing else to say: the kind word (Blunder / Facepalm) stands in. */}
+      {showKind && (
         <span data-testid="analysis-explain-kind" className="text-foreground">
           {kindText}
         </span>
       )}
-      <TacticText tactics={headline.tactics} />
     </span>
   );
 }
@@ -349,6 +368,16 @@ function MoveInfoHeadline({ info }: { info: Extract<MoveInfo, { kind: 'quality' 
   );
 }
 
+/**
+ * The headline's full-width row. min-h-10: the two-line headline's cap (max-h-10, two 20px lines
+ * at the phone frame's 16px text-sm), so a one-line and a two-line headline give the strip the
+ * same height and the move list doesn't shift between such moves (Phase 270 review). The board
+ * is not involved: it never sizes from the strip's actual height (D-13, D-16).
+ */
+function HeadlineRow({ children }: { children: ReactNode }): ReactElement {
+  return <div className="flex min-h-10 min-w-0 items-center">{children}</div>;
+}
+
 /** Label of the root node, where there is no move to describe. */
 const START_LABEL = 'Starting position';
 
@@ -374,39 +403,53 @@ export function ExplainBar({
     if (moveInfo === null) return null;
     return (
       <BarShell state="info">
-        {/* min-h-9: the lg buttons' height (36px), so the button-less row is as tall as the Best /
-            Punish row and the strip keeps its height from move to move. */}
-        <span className="flex min-h-9 min-w-0 flex-1 items-center">
+        <HeadlineRow>
           <MoveInfoContent info={moveInfo} />
-        </span>
+        </HeadlineRow>
       </BarShell>
     );
   }
   if (state.kind === 'got-it') {
     return (
       <BarShell state="got-it" orientation={state.line.orientation}>
-        {/* No headline (no mistake/blunder marker at the line's ply): a spacer keeps the
-            stepper and Got it on the right. */}
-        {state.headline !== null ? <Headline headline={state.headline} /> : <span className="flex-1" />}
-        <LineStepper stepper={stepper} />
-        <Button type="button" variant="brand-outline" size="lg" data-testid="btn-analysis-explain-got-it" onClick={onGotIt}>
-          {GOT_IT_LABEL}
-        </Button>
+        {/* No headline (no mistake/blunder marker at the line's ply): the button row alone. */}
+        {state.headline !== null && (
+          <HeadlineRow>
+            <Headline headline={state.headline} />
+          </HeadlineRow>
+        )}
+        <ButtonRow>
+          <LineStepper stepper={stepper} />
+          <Button
+            type="button"
+            variant="brand-outline"
+            size="lg"
+            className={ROW_BUTTON_CLASS}
+            data-testid="btn-analysis-explain-got-it"
+            onClick={onGotIt}
+          >
+            {GOT_IT_LABEL}
+          </Button>
+        </ButtonRow>
       </BarShell>
     );
   }
   return (
     <BarShell state="explain">
-      <Headline headline={state} />
-      {LINE_ORDER.map((orientation) => (
-        <LineButton
-          key={orientation}
-          orientation={orientation}
-          disabled={state.pending !== null || !state.usable[orientation]}
-          busy={state.pending === orientation}
-          onOpenLine={onOpenLine}
-        />
-      ))}
+      <HeadlineRow>
+        <Headline headline={state} />
+      </HeadlineRow>
+      <ButtonRow>
+        {LINE_ORDER.map((orientation) => (
+          <LineButton
+            key={orientation}
+            orientation={orientation}
+            disabled={state.pending !== null || !state.usable[orientation]}
+            busy={state.pending === orientation}
+            onOpenLine={onOpenLine}
+          />
+        ))}
+      </ButtonRow>
     </BarShell>
   );
 }

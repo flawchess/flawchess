@@ -136,6 +136,42 @@ describe('resolveExplainBarState', () => {
     });
   });
 
+  describe('type part next to tags (after Phase 270, owner 2026-12-02)', () => {
+    const score = FACEPALM_HIGH_CUTOFF / PCT_SCALE;
+    function typeTextFor(overrides: Partial<FlawMarker>): string | undefined {
+      const state = resolveExplainBarState(
+        inputs({ flawMarkers: [marker({ ply: 10, facepalm_score: score, facepalm_type: 'allowed_loss', ...overrides })] }),
+      );
+      return state.kind === 'explain' ? state.typeText : 'not explain';
+    }
+
+    it('keeps the type part next to a tag that does not say it', () => {
+      expect(typeTextFor({ allowed_tactic_motif: 'fork', allowed_tactic_depth: 1, type_line: 'allowed_material' })).toBe(
+        'loses material',
+      );
+    });
+
+    it('drops it when a checkmate tag on the same side says it', () => {
+      expect(typeTextFor({ allowed_tactic_motif: 'mate', allowed_tactic_depth: 1, type_line: 'allowed_mate' })).toBeUndefined();
+    });
+
+    it('keeps it when the checkmate tag is on the other side', () => {
+      expect(typeTextFor({ missed_tactic_motif: 'mate', missed_tactic_depth: 1, type_line: 'allowed_material' })).toBe(
+        'loses material',
+      );
+    });
+
+    it('drops the material part under a hanging-piece tag on the same side, not a mate part', () => {
+      const hanging = { allowed_tactic_motif: 'hanging-piece', allowed_tactic_depth: 0 };
+      expect(typeTextFor({ ...hanging, type_line: 'allowed_material' })).toBeUndefined();
+      expect(typeTextFor({ ...hanging, type_line: 'allowed_mate' })).toBe('allows checkmate');
+    });
+
+    it('a deep checkmate tag the strip shows still covers it (the avatar depth cut does not apply)', () => {
+      expect(typeTextFor({ missed_tactic_motif: 'mate', missed_tactic_depth: 8, type_line: 'missed_mate' })).toBeUndefined();
+    });
+  });
+
   it('names no type for a stored blunder without a type line', () => {
     const score = FACEPALM_HIGH_CUTOFF / PCT_SCALE;
     const state = resolveExplainBarState(
