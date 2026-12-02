@@ -43,7 +43,7 @@ import type { PvLine } from '@/hooks/uciParser';
 import type { HoveredQualityMove } from '@/components/analysis/MaiaMoveQualityBar';
 import type { TacticLinesResponse } from '@/types/library';
 import { toDisplayDepthForOrientation } from '@/lib/tacticDepth';
-import { buildPvArrow } from '@/lib/tacticArrows';
+import { buildPvArrow, buildTacticResolvedMarker } from '@/lib/tacticArrows';
 import { uciToSquares } from '@/lib/sanToSquares';
 import {
   buildRankedEngineBadges,
@@ -196,6 +196,18 @@ function appendBookMarker(
     return withBestGood;
   }
   return [...withBestGood, { square: lastMove.to, book: true }];
+}
+
+/**
+ * The focused line's countdown start on the navigable analysis board: anchored=false
+ * drops the allowed +1 decision-anchor offset, so allowed reads like missed.
+ */
+function focusedRootDisplayDepth(
+  data: TacticLinesResponse,
+  orientation: TacticRef['orientation'],
+): number {
+  const depthRaw = orientation === 'missed' ? (data.missed_depth ?? 0) : (data.allowed_depth ?? 0);
+  return toDisplayDepthForOrientation(depthRaw, orientation, false);
 }
 
 /**
@@ -357,13 +369,7 @@ export function useAnalysisBoardArrows(
     const onPvPath = contextualOnStoredLine || (forkNodeId !== undefined && currentNodeId === forkNodeId);
     if (!onPvPath) return null;
 
-    const depthRaw =
-      orientation === 'missed'
-        ? (contextualTacticData.missed_depth ?? 0)
-        : (contextualTacticData.allowed_depth ?? 0);
-    // anchored=false: the analysis board is a navigable
-    // surface, so the allowed +1 decision-anchor offset is dropped (allowed reads like missed).
-    const rootDisplayDepth = toDisplayDepthForOrientation(depthRaw, orientation, false);
+    const rootDisplayDepth = focusedRootDisplayDepth(contextualTacticData, orientation);
 
     // Steps into the focused PV from the current node (0 at the fork position).
     const stepIntoPv = contextualCurrentPly;
@@ -398,6 +404,27 @@ export function useAnalysisBoardArrows(
     focusedPvLine,
     focusedLineHasMotif,
     nodes,
+  ]);
+
+  // The countdown's end: on the position right after the punchline (step == root depth)
+  // the punchline's target square gets a check mark in the counter slot. Without it the
+  // last numbered arrow ("1") vanishes and nothing marks where the tactic lands. Only the
+  // resolved position itself, not the payoff moves after it; motif-less lines have no
+  // countdown to end.
+  const tacticResolvedMarker = useMemo<SquareMarker | null>(() => {
+    if (!isGameMode || focusedFlaw == null || contextualTacticData == null) return null;
+    if (!focusedLineHasMotif || !contextualOnStoredLine || lastMove == null) return null;
+    const rootDisplayDepth = focusedRootDisplayDepth(contextualTacticData, focusedFlaw.orientation);
+    if (rootDisplayDepth <= 0 || contextualCurrentPly !== rootDisplayDepth) return null;
+    return buildTacticResolvedMarker(lastMove.to, focusedFlaw.orientation);
+  }, [
+    isGameMode,
+    focusedFlaw,
+    contextualTacticData,
+    focusedLineHasMotif,
+    contextualOnStoredLine,
+    contextualCurrentPly,
+    lastMove,
   ]);
 
   // Arrows for the move-quality bar's hovered segment — one per
@@ -566,17 +593,25 @@ export function useAnalysisBoardArrows(
   // Engine badges merged under the base markers.
   const engineArrowsVisible =
     engineEnabled && qualityHoverArrows === null && pvSidelineArrows === null;
-  const boardSquareMarkers = useMemo(
-    () =>
-      engineBadgeSquareMarkers(
-        baseSquareMarkers,
-        engineArrowsVisible,
-        stockfishArrowLines,
-        sfArrowCount,
-        stockfishGrades,
-      ),
-    [baseSquareMarkers, engineArrowsVisible, stockfishArrowLines, sfArrowCount, stockfishGrades],
-  );
+  // The tactic-resolved check is appended AFTER the engine-badge merge: it is label-only
+  // (top-left), so it must not make mergeEngineBadges drop a badge on the same square.
+  const boardSquareMarkers = useMemo(() => {
+    const merged = engineBadgeSquareMarkers(
+      baseSquareMarkers,
+      engineArrowsVisible,
+      stockfishArrowLines,
+      sfArrowCount,
+      stockfishGrades,
+    );
+    return tacticResolvedMarker ? [...merged, tacticResolvedMarker] : merged;
+  }, [
+    baseSquareMarkers,
+    engineArrowsVisible,
+    stockfishArrowLines,
+    sfArrowCount,
+    stockfishGrades,
+    tacticResolvedMarker,
+  ]);
 
   // Gem/great last-move square highlight: color the scrubbed move's from/to squares in
   // the tier's badge hue (violet gem / blue great "best move") instead of the generic
