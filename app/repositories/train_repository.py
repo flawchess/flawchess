@@ -24,7 +24,6 @@ from sqlalchemy import (
     and_,
     case,
     delete,
-    exists,
     func,
     literal,
     null,
@@ -1673,36 +1672,23 @@ async def expire_open_session(session: AsyncSession, *, user_id: int) -> bool:
     return moved is not None
 
 
-async def stamp_session_entered(
-    session: AsyncSession, *, user_id: int, session_id: int, now_utc: datetime.datetime
-) -> bool:
-    """Stamp `entered_at` the first time the user presses Start/Resume.
+async def _stamp_session_entered(
+    session: AsyncSession, *, session_id: int | None, now_utc: datetime.datetime
+) -> None:
+    """Stamp `entered_at` the first time Start/Resume reaches `compose_and_materialize_session`.
 
-    First-write-wins: a replayed or concurrent call never moves an existing
-    stamp. Scoped to `user_id` so another user's session id is a miss.
-
-    Args:
-        session: AsyncSession. Caller commits.
-        user_id: Authenticated user's internal PK (V4: never client-supplied).
-        session_id: The `drill_sessions` row to stamp.
-        now_utc: The current UTC instant (from the `dev_now_utc` dependency).
-
-    Returns:
-        False when the session does not exist or belongs to another user.
+    Phase 269 D-04: composition runs only on Start/Resume, so the compose call itself is the
+    "user pressed Start" signal the activity dashboard's first-session funnel counts; the
+    separate `POST /train/sessions/{id}/enter` call is gone. First-write-wins: a resume or a
+    concurrent call never moves an existing stamp. No-op for `session_id=None` (nothing composed).
     """
-    owned = await session.scalar(
-        select(DrillSession.id).where(
-            DrillSession.id == session_id, DrillSession.user_id == user_id
-        )
-    )
-    if owned is None:
-        return False
+    if session_id is None:
+        return
     await session.execute(
         update(DrillSession)
         .where(DrillSession.id == session_id, DrillSession.entered_at.is_(None))
         .values(entered_at=now_utc)
     )
-    return True
 
 
 async def open_session_for_user(session: AsyncSession, *, user_id: int) -> DrillSession | None:
@@ -1819,7 +1805,7 @@ async def blunder_check_cooled_pairs(
     without a flaw (herrings, `blunder_ply` NULL) and windows whose game was deleted
     (`game_id` NULL) carry nothing to cool.
 
-    Read by composition and by the waiting count so they filter the same set. The cooldown only
+    Read by composition (and, before Phase 269, by the waiting count). The cooldown only
     filters: `drill_items.due_date` is never written, so a cooled due item resurfaces
     most-overdue-first once the window passes (A7).
     """
@@ -1855,7 +1841,7 @@ def _not_cooled(
 async def get_waiting_puzzle_count(
     session: AsyncSession, *, user_id: int, settings_row: TrainSettingsRow, today: datetime.date
 ) -> int:
-    """Read-only estimate of puzzles waiting for the nav badge.
+    """Read-only count of puzzles waiting, for the nav badge and the landing's fresh count.
 
     NEVER calls `compose_and_materialize_session` and NEVER calls
     `expire_stale_sessions` — this whole function is a read. Takes
@@ -1866,6 +1852,7 @@ async def get_waiting_puzzle_count(
     Branch order, all sequential awaits (never `asyncio.gather` on this
     `AsyncSession`, CLAUDE.md):
 
+    0. Puzzles switched off (`puzzles_per_session == 0`) -> 0.
     1. An open session that is NOT expired -> its `puzzle_count` minus its
        solved `drill_solves` count (floored at 0, mirroring `_resume_session`'s
        solved-count predicate). An expired-but-still-`open` row is skipped in
@@ -1873,31 +1860,21 @@ async def get_waiting_puzzle_count(
        to `expire_stale_sessions`, never to this read path.
        EXCEPTION: an open session that `_is_untouched_and_resized` reports as
        doomed (zero solves + a `requested_count` that no longer matches the
-       current `puzzles_per_session`) falls through to branch 3 instead. The
-       next composition will discard and recompose it, so its frozen count is
-       already dead — reporting it made the badge advertise a size the user had
-       just changed away from. Predicting the discard is read-only; the delete
-       stays in `_discard_if_untouched_and_resized`.
+       current `puzzles_per_session`) falls through instead. The next
+       composition will discard and recompose it, so its frozen count is
+       already dead. Predicting the discard is read-only; the delete stays in
+       `_discard_if_untouched_and_resized`.
     2. Otherwise a completed session still inside its window -> 0 (the
        badge hides once today's session is done).
-    3. Otherwise an estimate of available fresh material, capped at
-       `settings_row.puzzles_per_session`: due `drill_items` (mirroring
-       `compose_and_materialize_session`'s `due_stmt` eligibility predicates
-       exactly, in COUNT-only form) + untracked `pool_entry_stmt` candidates
-       (excluding already-tracked `(game_id, ply)` pairs via a SQL `NOT
-       EXISTS` against `drill_items`, never materializing the pair set in
-       Python) + `herring_stmt(..., exclude_served=False)` candidates.
+    3. Otherwise `puzzles_per_session`: the session Start would compose.
 
-    Never imports `classify_puzzle_type`, a `missed_pv_lines` reader,
-    `fen_and_last_move_at_ply`, or any other answer-key/classification
-    helper — this function needs counts and dates only. Never issues
-    `session.add`/`session.flush`/INSERT/UPDATE/DELETE.
-
-    The returned number is an UPPER BOUND, never a promise of exact session
-    size: it applies composition's own eligibility predicates and the
-    `puzzles_per_session` cap, but skips per-puzzle FEN reconstruction — a
-    puzzle composition would later drop as unreconstructable can still be
-    counted here. That is acceptable for an attention signal.
+    Phase 269 D-03 (owner, 2026-12-02): branch 3 used to estimate own material
+    (due `drill_items` + untracked pool + herrings, capped at the session size).
+    That left out the foreign blunders composition fills every shortfall with
+    (Phase 263), so it undercounted users with thin own material: on prod no
+    session in the 14 days before 2026-12-02 came up short. Since the Today
+    mount no longer composes, this branch is what every user sees until Start,
+    so it reports the full session size and accepts a rare overcount.
 
     Args:
         session: AsyncSession.
@@ -1918,12 +1895,10 @@ async def get_waiting_puzzle_count(
         # by the next `compose_and_materialize_session` call
         # (`_discard_if_untouched_and_resized`). Reporting its frozen
         # `puzzle_count` here made the nav badge advertise a number the user had
-        # just changed and that no session would ever serve — the count only
-        # corrected itself once they pressed Start. Falling through to the
-        # fresh-material estimate below predicts the recomposition instead.
-        # A session with any recorded solve is NEVER resized (the predicate
-        # requires zero solves), so an in-progress session keeps counting down
-        # from its own frozen denominator.
+        # just changed and that no session would ever serve. A session with any
+        # recorded solve is NEVER resized (the predicate requires zero solves),
+        # so an in-progress session keeps counting down from its own frozen
+        # denominator.
         if not await _is_untouched_and_resized(
             session,
             drill_session=open_session,
@@ -1940,73 +1915,7 @@ async def get_waiting_puzzle_count(
     completed = await completed_session_in_window(session, user_id=user_id, today=today)
     if completed is not None:
         return 0
-
-    # Cross-mode cooldown (D-16): the same exclusion composition applies, so the count mirrors it.
-    cooled = await blunder_check_cooled_pairs(
-        session, user_id=user_id, since=today - datetime.timedelta(days=CROSS_MODE_COOLDOWN_DAYS)
-    )
-
-    # Due drill_items — mirrors compose_and_materialize_session's due_stmt
-    # eligibility exactly (status/due_date/flaw-row-presence/answer-key/
-    # dead-band/second-best-still-winning), minus the
-    # Game join (not needed for a count). dead_band_admissible and
-    # second_best_not_winning_admissible both derive mover color from ply
-    # parity rather than Game.user_color for exactly this reason — every
-    # candidate row here is already the user's own ply by construction.
-    # Leaving this arm unfiltered was considered and rejected: a user whose
-    # whole due set is banded/still-winning would otherwise see a badge for
-    # a session that composes empty (the dead-band and second-best checks hold
-    # the same standard — the value is read LIVE from the flaw row and is
-    # NEVER snapshotted onto drill_items).
-    due_count_stmt = (
-        select(func.count())
-        .select_from(DrillItem)
-        .outerjoin(
-            GameFlaw,
-            and_(
-                GameFlaw.user_id == DrillItem.user_id,
-                GameFlaw.game_id == DrillItem.game_id,
-                GameFlaw.ply == DrillItem.ply,
-            ),
-        )
-        .where(
-            DrillItem.user_id == user_id,
-            DrillItem.status == DrillStatus.ACTIVE,
-            DrillItem.due_date <= today,
-            GameFlaw.ply.isnot(None),
-            answer_key_present(GameFlaw.missed_pv_lines),
-            dead_band_admissible(GameFlaw.missed_pv_lines, GameFlaw.ply),
-            second_best_not_winning_admissible(GameFlaw.missed_pv_lines, GameFlaw.ply),
-            _not_cooled(DrillItem.game_id, DrillItem.ply, cooled),
-        )
-    )
-    due_count = (await session.execute(due_count_stmt)).scalar_one()
-
-    # Untracked pool_entry_stmt candidates — a NOT EXISTS against drill_items
-    # expressed in SQL, never materializing the pair set in Python.
-    pool_subq = pool_entry_stmt(user_id).subquery()
-    untracked_pool_stmt = (
-        select(func.count())
-        .select_from(pool_subq)
-        .where(
-            ~exists(
-                select(DrillItem.game_id).where(
-                    DrillItem.user_id == user_id,
-                    DrillItem.game_id == pool_subq.c.game_id,
-                    DrillItem.ply == pool_subq.c.ply,
-                )
-            ),
-            _not_cooled(pool_subq.c.game_id, pool_subq.c.ply, cooled),
-        )
-    )
-    untracked_pool_count = (await session.execute(untracked_pool_stmt)).scalar_one()
-
-    herring_count_stmt = select(func.count()).select_from(
-        herring_stmt(user_id, exclude_served=False).subquery()
-    )
-    herring_count = (await session.execute(herring_count_stmt)).scalar_one()
-
-    return min(settings_row.puzzles_per_session, due_count + untracked_pool_count + herring_count)
+    return settings_row.puzzles_per_session
 
 
 async def _open_unfinished_exists(
@@ -2373,14 +2282,11 @@ async def _discard_if_untouched_and_resized(
     (caller must fall through to fresh composition), False if it should be
     resumed exactly as-is.
 
-    Bug fix: `Train.tsx` auto-fires
-    `POST /train/sessions` as a status read on page MOUNT (see
-    `useTrainSession.ts`'s module docstring), which can happen BEFORE the
-    user has a chance to edit `TrainScheduleSettings` on the same visit.
-    Pressing Start/Resume never calls this endpoint again, so a session
-    materialized under a stale `puzzles_per_session` stayed frozen at the
-    old size for the rest of the day even after the user changed the
-    setting — "starting a session" kept showing the old requested count.
+    Bug fix: a session materialized under a stale `puzzles_per_session` stayed
+    frozen at the old size for the rest of the day even after the user changed
+    the setting. Until Phase 269 the Today mount composed, so this was the common
+    case; since then a session is composed on Start, and this covers a user who
+    pressed Start, left without solving, and then changed the size.
 
     Only a session with ZERO recorded solves is eligible: once any puzzle
     has been solved, `puzzle_count`/`session_id` are load-bearing for the
@@ -2868,6 +2774,29 @@ async def _backfill_foreign_blunders(
     return reconstructed[:shortfall]
 
 
+async def _open_session_is_stale(
+    session: AsyncSession,
+    *,
+    drill_session: DrillSession,
+    today: datetime.date,
+    n: int,
+    read_only: bool,
+) -> bool:
+    """Whether the open `drill_session` must not be handed back (see `_resolve_existing_session`).
+
+    Write path (`read_only=False`): the caller already expired stale rows, so only the
+    untouched-and-resized discard applies, and it deletes the row. Read path: an expired row
+    and an untouched resized row are both reported stale without any write.
+    """
+    if not read_only:
+        return await _discard_if_untouched_and_resized(
+            session, drill_session=drill_session, requested_count=n
+        )
+    if is_session_expired(drill_session.expires_on, today):
+        return True
+    return await _is_untouched_and_resized(session, drill_session=drill_session, requested_count=n)
+
+
 async def _resolve_existing_session(
     session: AsyncSession,
     *,
@@ -2876,9 +2805,19 @@ async def _resolve_existing_session(
     n: int,
     blob_pending_count: int,
     now_utc: datetime.datetime,
+    read_only: bool = False,
 ) -> ComposedSession | None:
     """Resolve a session `compose_and_materialize_session` should hand back
     as-is, or `None` to continue into fresh composition.
+
+    On the write path an open session it resumes is stamped entered (`_stamp_session_entered`).
+
+    `read_only=True` is the Today landing's read (`read_current_session`, Phase 269 D-05): the
+    caller has NOT run `expire_stale_sessions`, so an expired open row is treated as absent here
+    instead of flipped, and an untouched resized open session is only predicted
+    (`_is_untouched_and_resized`) instead of discarded. Both cases fall through to the completed
+    check and then to `None`; the next `POST` performs the expiry or the discard. The resume
+    path's lazy completion still runs (idempotent, keeps day credit correct).
 
     Extracted from `compose_and_materialize_session` — the "is there already
     a session to hand back?" decision:
@@ -2914,20 +2853,25 @@ async def _resolve_existing_session(
         if the caller must compose fresh.
     """
     open_session = await open_session_for_user(session, user_id=user_id)
+    if open_session is not None and await _open_session_is_stale(
+        session, drill_session=open_session, today=today, n=n, read_only=read_only
+    ):
+        open_session = None
     if open_session is not None:
-        if await _discard_if_untouched_and_resized(
-            session, drill_session=open_session, requested_count=n
-        ):
-            open_session = None
-        else:
-            return await _resume_session(
-                session,
-                user_id=user_id,
-                drill_session=open_session,
-                requested_count=n,
-                blob_pending_count=blob_pending_count,
-                now_utc=now_utc,
-            )
+        if not read_only:
+            # Start/Resume on an open session stamps it entered (Phase 269 D-04). Only here: a
+            # completed-in-window session handed back below is never stamped, since a stale
+            # landing's Start must not move a pre-269 completed row's NULL `entered_at`, which the
+            # activity funnel keys its cohort on.
+            await _stamp_session_entered(session, session_id=open_session.id, now_utc=now_utc)
+        return await _resume_session(
+            session,
+            user_id=user_id,
+            drill_session=open_session,
+            requested_count=n,
+            blob_pending_count=blob_pending_count,
+            now_utc=now_utc,
+        )
 
     # Step 3b (bug fix): a completed session still inside its window blocks
     # fresh composition — without this, a reload right after finishing a
@@ -3551,9 +3495,14 @@ async def compose_and_materialize_session(
 ) -> ComposedSession:
     """Compose or resume a Train session at the full 75/25 mix.
 
+    Runs only when the user presses Start or Resume (Phase 269): the Today landing reads the
+    current session through `read_current_session`, which never composes. Every path that hands
+    back an open or freshly composed session stamps its `entered_at` (`_stamp_session_entered`,
+    first write wins); a completed-in-window session is handed back unstamped.
+
     0. Puzzles switched off (`puzzles_per_session == 0`, D-04): right after the settings are
        resolved, return the empty `ComposedSession` (no session row, counts 0) before any other
-       read or write, so the Today mount's status read neither composes nor discards anything.
+       read or write, so a stray call neither composes nor discards anything.
     1. Resolve `train_settings` (create-on-first-touch), today's local date,
        and the `(sr_slots, herring_slots)` split (`compose_slots`).
     1b. Stamp the `pool_eligible_since` watermark if it is still NULL and
@@ -3637,10 +3586,9 @@ async def compose_and_materialize_session(
     today = local_today(settings_row.timezone, now_utc)
 
     if n == 0:
-        # Puzzles are switched off (D-04). POST /train/sessions runs on every Today mount as a
-        # status read, so without this guard the mount would try to compose an empty session or
-        # `_discard_if_untouched_and_resized` an untouched one whose frozen size no longer
-        # matches 0. Nothing is read or written: the settings PUT already closed any open
+        # Puzzles are switched off (D-04). Without this guard a call would try to compose an
+        # empty session or `_discard_if_untouched_and_resized` an untouched one whose frozen
+        # size no longer matches 0. Nothing is read or written: the settings PUT already closed any open
         # session (`expire_open_session`), and the eligibility stamp is owned by get_progress.
         return ComposedSession(
             session_id=None,
@@ -3728,7 +3676,59 @@ async def compose_and_materialize_session(
         today=today,
         has_material=True,
     )
+    await _stamp_session_entered(session, session_id=materialized.session_id, now_utc=now_utc)
     return await _attach_answer_keys(session, user_id=user_id, composed=materialized)
+
+
+@dataclass(frozen=True)
+class CurrentSession:
+    """`read_current_session`'s result: the user's local day and today's session, if any."""
+
+    today: datetime.date
+    composed: ComposedSession | None
+
+
+async def read_current_session(
+    session: AsyncSession, *, user_id: int, now_utc: datetime.datetime
+) -> CurrentSession:
+    """The Today landing's read of today's puzzles session; never composes (Phase 269 D-01).
+
+    `composed` is the open session (its unsolved puzzles, for Resume) or the completed session
+    still inside its window (for the recap), with answer keys attached exactly as
+    `compose_and_materialize_session` returns them. It is `None` when there is no session to
+    show: puzzles switched off, no settings row yet, no open or completed-in-window session, or
+    an open session the next `POST` would expire or discard (D-05). The landing then shows the
+    fresh state with the count from `/train/progress`. `today` is the user's local day (UTC
+    without a settings row, the same default `get_or_create_settings` would store).
+
+    Writes nothing except the resume path's idempotent lazy completion (see `_resume_session`):
+    no settings row is created, no session is composed, expired or discarded.
+
+    Args:
+        session: AsyncSession. Caller commits (the lazy completion may have written).
+        user_id: Authenticated user's internal PK (V4: never client-supplied).
+        now_utc: The current UTC instant (from the `dev_now_utc` dependency).
+    """
+    settings_row = await get_settings(session, user_id=user_id)
+    if settings_row is None:
+        return CurrentSession(today=now_utc.astimezone(datetime.timezone.utc).date(), composed=None)
+    today = local_today(settings_row.timezone, now_utc)
+    if settings_row.puzzles_per_session == 0:
+        return CurrentSession(today=today, composed=None)
+    blob_pending_count = (await session.execute(blob_pending_stmt(user_id))).scalar_one()
+    resolved = await _resolve_existing_session(
+        session,
+        user_id=user_id,
+        today=today,
+        n=settings_row.puzzles_per_session,
+        blob_pending_count=blob_pending_count,
+        now_utc=now_utc,
+        read_only=True,
+    )
+    if resolved is None:
+        return CurrentSession(today=today, composed=None)
+    composed = await _attach_answer_keys(session, user_id=user_id, composed=resolved)
+    return CurrentSession(today=today, composed=composed)
 
 
 # ---------------------------------------------------------------------------

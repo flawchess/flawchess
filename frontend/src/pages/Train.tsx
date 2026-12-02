@@ -20,7 +20,7 @@
  * its class, so nothing remounts.
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import type { ReactElement } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -159,6 +159,11 @@ export default function TrainPage(): ReactElement {
   // A drill left running on another tab would keep its timers going out of sight, so leaving
   // Today ends it (the session stays open server-side and resumes from the next Start).
   if (!isToday && blunderCheckActive) setBlunderCheckActive(false);
+  // Read when a puzzles compose lands, to veto entering the loop if a drill started meanwhile.
+  const blunderCheckActiveRef = useRef(blunderCheckActive);
+  useEffect(() => {
+    blunderCheckActiveRef.current = blunderCheckActive;
+  }, [blunderCheckActive]);
   // Set by BlunderCheckTab while a drill is on screen, so the page goes immersive like
   // the solve loop.
   const [blunderImmersive, setBlunderImmersive] = useState(false);
@@ -202,15 +207,21 @@ export default function TrainPage(): ReactElement {
   // D-21: the Train step completes on Start or Resume (fresh and resume
   // share this one handler), never on opening Train. useTrainLoop stays
   // route-agnostic. No Umami event: drill_sessions.entered_at already records the
-  // press server-side.
+  // press server-side (stamped by the compose the press runs).
   function handleEnterLoop(): void {
-    recordRouteStep({ action: 'done', step: 'train' });
     // Reverse hand-off: a drill host never stays mounted under the solve loop.
     setBlunderCheckActive(false);
-    loop.enterLoop();
+    loop.enterLoop({
+      // Phase 269 review: the press now composes, which can fail or come back empty, so the
+      // route step is recorded only once the loop is really entered.
+      onEntered: () => recordRouteStep({ action: 'done', step: 'train' }),
+      shouldEnter: () => !blunderCheckActiveRef.current,
+    });
   }
 
   function handleStartBlunderCheck(): void {
+    // The puzzles Start is composing; its launcher row disables this button, this is the backstop.
+    if (trainSession.isStarting) return;
     // No feature-route step and no Umami event: the session row records the press server-side.
     // Phase 251 UAT dropped the blunder-check route dot (the pending-puzzles badge already
     // points at Train).
@@ -276,15 +287,18 @@ export default function TrainPage(): ReactElement {
           {DEV_CLOCK_ENABLED && <TrainDevClock onChange={loop.returnToLanding} />}
           <TrainStartScreen
             session={trainSession.session}
-            // The session mutation is idle on the first commit, before the mount
-            // effect fires it, so `isSessionPending` alone would flash the
-            // empty state on every first Today click. No session and no error
-            // yet means the first load is still to come.
+            today={trainSession.today}
+            // The read is idle on the first commit, before the mount effect
+            // fires it, so `isSessionPending` alone would flash the no-session
+            // state on every first Today click. No `today` and no error yet
+            // means the first read is still to come.
             isLoading={
               trainSession.isSessionPending ||
-              (trainSession.session === null && !trainSession.isSessionError)
+              (trainSession.today === null && !trainSession.isSessionError)
             }
             isError={trainSession.isSessionError}
+            isStarting={trainSession.isStarting}
+            isStartError={trainSession.isStartError}
             sessionScore={trainSession.sessionScore}
             onSettingsSaved={loop.requestSessionReread}
             onRetry={loop.requestSessionReread}

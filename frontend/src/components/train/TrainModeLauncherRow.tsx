@@ -19,7 +19,7 @@
  * mode card, not in the row itself.
  */
 import type { ReactElement } from 'react';
-import { Check } from 'lucide-react';
+import { Check, Loader2 } from 'lucide-react';
 import { RouteDot } from '@/components/feature-route/RouteDot';
 import { Button } from '@/components/ui/button';
 import { TRAIN_BUTTON_CLASS } from '@/components/train/buttonStyles';
@@ -48,15 +48,23 @@ export interface TrainModeLauncherRowProps {
   pointsToday: number;
   /** Disables Start / Resume (the puzzles session is still loading). */
   disabled?: boolean;
+  /** Start / Resume is composing the session: a spinner shows inside the button. */
+  starting?: boolean;
+  /** Start / Resume failed: the status line says so, so the player knows to tap again. */
+  startError?: boolean;
   /** Puts the feature-route dot on the puzzles Start / Resume button. */
   showRouteDot?: boolean;
   /** Renders a Turn on button in the off state when passed. */
   onTurnOn?: (mode: TrainLauncherMode) => void;
 }
 
+/** Shown under the mode name when Start / Resume failed to compose the session. */
+const START_ERROR_COPY = "Couldn't start. Please try again.";
+
 /** The second line, or null when the badge already says it all (a count left). */
-function statusLine(progress: TrainModeProgress): string | null {
+function statusLine(progress: TrainModeProgress, startError: boolean): string | null {
   if (progress.state === 'off') return 'Off';
+  if (startError) return START_ERROR_COPY;
   if (progress.remaining <= 0) return 'Nothing waiting';
   return null;
 }
@@ -79,6 +87,8 @@ export function TrainModeLauncherRow({
   progress,
   pointsToday,
   disabled = false,
+  starting = false,
+  startError = false,
   showRouteDot = false,
   onTurnOn,
 }: TrainModeLauncherRowProps): ReactElement {
@@ -118,6 +128,7 @@ export function TrainModeLauncherRow({
         onClick={mode === 'puzzles' ? startPuzzles : startBlunderCheck}
         data-testid={startTestId(mode, progress)}
       >
+        {starting && <Loader2 className="size-4 animate-spin" aria-hidden="true" data-testid="train-start-spinner" />}
         {state === 'in_progress' ? 'Resume' : 'Start'}
         {mode === 'puzzles' && showRouteDot && (
           <RouteDot testid="train-start-notification-dot" variant="corner" />
@@ -126,7 +137,7 @@ export function TrainModeLauncherRow({
     );
   }
 
-  const status = statusLine(progress);
+  const status = statusLine(progress, startError);
   return (
     <div
       className={cn('flex items-center justify-between gap-3', isOff && 'opacity-60')}

@@ -248,6 +248,16 @@ acceptance criteria in `phases/268-desktop-board-fit-resize-grip/CONTEXT.md`.
 **Depends on**: nothing.
 **Status**: Done, squash-merged to `main` 2026-12-01 (AC-1 to AC-13 pass, `/code-review` found seven issues, all fixed; owner kept the 880px ceiling and the grip feel). Not deployed yet.
 
+### Phase 269: Compose the puzzles session on Start, not on page load (SEED-261202-6uw)
+
+**Goal**: Visiting Train Today no longer composes a puzzles session. The landing reads an existing session through
+a read-only `GET /train/sessions/current`; Start and Resume call `POST /train/sessions`, which composes or resumes
+and stamps `entered_at` (the `/enter` endpoint goes). With no open session the pending badge counts the full
+session size. Decisions and acceptance criteria in `phases/269-compose-puzzles-on-start/CONTEXT.md`.
+
+**Depends on**: nothing.
+**Status**: Done, squash-merged to `main` 2026-12-02 (AC-1 to AC-8 pass, AC-9 prod span reading open in `UAT.md`; `/code-review` found 3 defects and 5 nits, all fixed). Not deployed yet.
+
 ## Backlog
 
 ### Phase 999.6: Opening Risk & Drawishness (BACKLOG)

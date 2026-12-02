@@ -2,8 +2,8 @@
  * useTrainSession — the orchestrating hook for the Train session/solve loop
  * (mirrors useBotGame.ts's "one hook owns the loop" shape).
  *
- * Composes two TanStack Query mutations (`composeOrResumeSession`,
- * `solvePuzzle`) with the derived puzzle-queue state: the frozen `puzzles`
+ * Composes three TanStack Query mutations (`getCurrentSession`,
+ * `composeOrResumeSession`, `solvePuzzle`) with the derived puzzle-queue state: the frozen `puzzles`
  * array from the session response, and `currentIndex` seeded to 0 — NEVER
  * `solved_count` (see below).
  *
@@ -28,25 +28,21 @@
  * since `currentIndex` alone only counts progress WITHIN this frontend
  * session, not the puzzles already solved before it loaded.
  *
- * `POST /train/sessions` is the ONLY endpoint that can tell the landing
- * screen whether the user has a fresh/short/
- * resumable/completed/empty session — there is no separate preview GET. The
- * call is resume-safe (idempotent per local day, see
- * `compose_and_materialize_session`'s docstring), so `useTrainLoop` fires
- * `startSession()` automatically on the first Today visit as a STATUS fetch; "no
- * auto-start on visit" means never skipping straight into the solve loop
- * UI, not about avoiding this read. Pressing Start/Resume only flips local
- * loop-entry state — it does not call this again.
+ * Two calls, split in Phase 269 so a visit never composes a session:
  *
- * `startSession()` IS re-fired once more, from
- * `TrainScheduleSettings`'s `onSaved` callback (threaded through
- * `TrainStartScreen`'s `onSettingsSaved` prop to `useTrainLoop`'s
- * `requestSessionReread`) after a schedule-settings save actually persists. Without
- * this, an untouched session composed at mount under the OLD
- * `puzzles_per_session` would stay frozen at the stale size for the rest of the
- * visit even after the setting changed — the backend's own resize-discard
- * (`_discard_if_untouched_and_resized`) only runs on the NEXT compose call,
- * and nothing else on this page ever makes one.
+ * - `loadSession()` reads `GET /train/sessions/current`. `useTrainLoop` fires it
+ *   automatically on the first Today visit as a STATUS read. It returns today's
+ *   open or completed-in-window session, or null when there is none yet, plus the
+ *   user's local `today`. It never composes, expires or discards anything.
+ * - `composeSession()` is the Start/Resume press: `POST /train/sessions` resumes
+ *   the open session or composes a new one, stamps it entered server-side, and
+ *   resolves with the session the loop then plays.
+ *
+ * `loadSession()` is re-fired after a schedule-settings save (`TrainScheduleSettings`'s
+ * `onSaved`, threaded through `TrainStartScreen`'s `onSettingsSaved` prop to
+ * `useTrainLoop`'s `requestSessionReread`): an untouched open session whose size no
+ * longer matches the setting reads as null (the server predicts the discard the next
+ * Start performs), so the landing shows the new size instead of the stale one.
  *
  * `sessionScore`: seeded from the session response's `solved_results` — the server-returned
  * per-puzzle outcomes — via the same `scorePuzzle` + `aggregateSessionScore`
@@ -70,7 +66,7 @@
  * single network blip never reaches the user or Sentry.
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { trainApi } from '@/api/client';
 import { TRAIN_PROGRESS_QUERY_KEY } from '@/hooks/useTrainProgress';
@@ -95,16 +91,23 @@ export interface UseTrainSessionResult {
    * `session.solved_count` for that. */
   currentIndex: number | null;
   currentPuzzle: TrainPuzzle | null;
-  /** Fetch/resume today's session. Called once automatically by `useTrainLoop`
+  /** Read today's session (never composes). Called once automatically by `useTrainLoop`
    * on the first Today visit (a status read, not a loop-entry action — see module docstring). */
-  startSession: () => void;
-  /** Records the Start/Resume press server-side (fire-and-forget). The
-   * mount-time `startSession()` status read persists a session row too, so
-   * without this stamp the activity dashboard cannot tell a visitor from
-   * someone who started. */
-  markSessionEntered: () => void;
+  loadSession: () => void;
+  /** The Start/Resume press: resume or compose today's session and stamp it entered.
+   * Resolves with the session; rejects on failure (surfaced as `isStartError`). */
+  composeSession: () => Promise<TrainSessionResponse>;
+  /** The user's local day from the last read, null until the first read lands. Non-null
+   * with `session === null` means the read found no session yet. */
+  today: string | null;
+  /** The read is in flight. */
   isSessionPending: boolean;
+  /** The read failed. */
   isSessionError: boolean;
+  /** The Start/Resume compose is in flight. */
+  isStarting: boolean;
+  /** The last Start/Resume compose failed. */
+  isStartError: boolean;
   /** Session score, seeded from the response's `solved_results` (server data,
    * not device-local) and accumulated in memory during the loop — see module
    * docstring. 0 before any puzzle has been solved. */
@@ -132,7 +135,7 @@ export interface UseTrainSessionResult {
    * population), so the live append is what makes the
    * score screen truthful there; the seed is what makes it survive a
    * reload or a phone handoff. Reseeded (never accumulated) on every fresh
-   * `startSession()` call, exactly like `solvedPositions` above.
+   * `loadSession()` or `composeSession()` call, exactly like `solvedPositions` above.
    */
   solvedOutcomes: SolvedResult[];
   solvePuzzle: (body: SolveRequest) => Promise<SolveResponse>;
@@ -181,45 +184,79 @@ export function useTrainSession(): UseTrainSessionResult {
   // The live per-solve outcome
   // accumulator — see the `UseTrainSessionResult.solvedOutcomes` doc comment.
   const [solvedOutcomes, setSolvedOutcomes] = useState<SolvedResult[]>([]);
+  const [today, setToday] = useState<string | null>(null);
 
-  const sessionMutation = useMutation({
-    mutationFn: trainApi.composeOrResumeSession,
+  // Seeds every piece of loop state from a session the server returned (or clears it for
+  // none). Shared by the landing read and the Start/Resume compose.
+  function applySession(data: TrainSessionResponse | null): void {
+    setSession(data);
+    // ALWAYS seed at 0, never at solved_count — see
+    // module docstring. `puzzles` already starts at the resume point in
+    // both the fresh (full array) and resume (remaining-only array) cases.
+    setCurrentIndex(data !== null && data.puzzles.length > 0 ? 0 : null);
+    // Seed the score from the server's own solved_results via the shared
+    // scorePuzzle/aggregateSessionScore pair, not a device-local tally, so it
+    // is correct across devices.
+    const solvedResults = data?.solved_results ?? [];
+    setSessionScore(
+      aggregateSessionScore(solvedResults.map((r) => scorePuzzle(r.correct_guess, r.move_quality)))
+        .total,
+    );
+    // solved_results is now the authoritative record of what the server
+    // has recorded, so a solvedPositions set left over from an earlier
+    // loop on this same mount would double-count against the score just
+    // seeded above. Safe to clear unconditionally: both calls only fire
+    // from the landing screen (mount, the settings-saved re-read, and the
+    // Start/Resume press) — never mid-puzzle — so this can never strand
+    // advance()'s block-and-retry gate, since the puzzle in front of the
+    // user was never in solvedPositions to begin with.
+    setSolvedPositions(new Set());
+    // Reseed, never accumulate — same
+    // discipline as `setSolvedPositions` above, for the same reason.
+    // This covers the resume/reload/phone-handoff path; a session played
+    // straight through in one sitting starts here at `[]` and is filled
+    // live below.
+    setSolvedOutcomes(solvedResults);
+  }
+
+  // Bug fix (Phase 269 review): a landing read and the Start compose both seed the session, with
+  // no ordering between them. A read that was in flight when Start composed (or a settings-save
+  // re-read predicting the discard of the session just started) resolved with null afterwards
+  // and threw the player out of the loop. Every compose bumps this epoch; a read result whose
+  // epoch is stale is dropped.
+  const composeEpoch = useRef(0);
+
+  const readMutation = useMutation({
+    mutationFn: async () => {
+      const epoch = composeEpoch.current;
+      const current = await trainApi.getCurrentSession();
+      return { epoch, current };
+    },
+    // FLAWCHESS-24: repeat on a dropped connection (a read, so always safe). Default
+    // networkMode and retryDelay (1 s, then 2 s) on purpose: offline, the retry pauses and the
+    // landing loads by itself on reconnect, with no button needed.
+    retry: retryOnNetworkError,
+    onSuccess: ({ epoch, current }) => {
+      setToday(current.today);
+      if (epoch !== composeEpoch.current) return;
+      applySession(current.session);
+    },
+  });
+
+  const composeMutation = useMutation({
+    mutationFn: () => {
+      composeEpoch.current += 1;
+      return trainApi.composeOrResumeSession();
+    },
     // FLAWCHESS-24: repeat on a dropped connection. Safe because the compose is resume-safe: a
     // repeat finds the open session (and an overlapping first request is held off by the
     // uq_drill_sessions_user_open index, whose IntegrityError resumes the winner's session).
-    // Default networkMode and retryDelay (1 s, then 2 s) on purpose: offline, the retry pauses
-    // and the landing loads by itself on reconnect, with no button needed.
     retry: retryOnNetworkError,
     onSuccess: (data) => {
-      setSession(data);
-      // ALWAYS seed at 0, never at solved_count — see
-      // module docstring. `puzzles` already starts at the resume point in
-      // both the fresh (full array) and resume (remaining-only array) cases.
-      setCurrentIndex(data.puzzles.length > 0 ? 0 : null);
-      // Seed the score from the server's own solved_results via the shared
-      // scorePuzzle/aggregateSessionScore pair, not a device-local tally, so it
-      // is correct across devices.
-      setSessionScore(
-        aggregateSessionScore(
-          data.solved_results.map((r) => scorePuzzle(r.correct_guess, r.move_quality)),
-        ).total,
-      );
-      // solved_results is now the authoritative record of what the server
-      // has recorded, so a solvedPositions set left over from an earlier
-      // loop on this same mount would double-count against the score just
-      // seeded above. Safe to clear unconditionally: startSession only fires
-      // from the landing screen (mount, and the settings-saved
-      // re-fire) — never mid-puzzle — so this can never strand advance()'s
-      // block-and-retry gate, since the puzzle in front of the
-      // user was never in solvedPositions to begin with.
-      setSolvedPositions(new Set());
-      // Reseed, never accumulate — same
-      // discipline as `setSolvedPositions` above, for the same reason
-      // (startSession only fires from the landing screen, never mid-puzzle).
-      // This covers the resume/reload/phone-handoff path; a session played
-      // straight through in one sitting starts here at `[]` and is filled
-      // live below.
-      setSolvedOutcomes(data.solved_results);
+      applySession(data);
+      // The nav badge counted the full session size before Start (no session yet, Phase 269
+      // D-03); now that one exists it counts the composed session's own remainder.
+      void queryClient.invalidateQueries({ queryKey: TRAIN_PROGRESS_QUERY_KEY });
     },
   });
 
@@ -276,7 +313,7 @@ export function useTrainSession(): UseTrainSessionResult {
   });
 
   // Every callback below depends on the mutation's own `.mutate`/
-  // `.mutateAsync`/`.reset` rather than on the whole `sessionMutation` /
+  // `.mutateAsync`/`.reset` rather than on the whole `readMutation` / `composeMutation` /
   // `solveMutation` RESULT object, which is a NEW object on every render.
   // Those three are bound once in MutationObserver's constructor
   // (query-core mutationObserver.js `bindMethods`) and the observer is
@@ -288,16 +325,22 @@ export function useTrainSession(): UseTrainSessionResult {
   // effect that depends on it re-run every render, and the workaround for
   // that (a "fire only once" ref latch in useTrainLoop's mount effect) hung the
   // page under StrictMode — see that effect's comment for the full story.
-  const { mutate: mutateSession } = sessionMutation;
-  const startSession = useCallback(() => {
-    mutateSession();
-  }, [mutateSession]);
+  const { mutate: mutateRead } = readMutation;
+  const { mutateAsync: mutateComposeAsync, reset: resetCompose } = composeMutation;
+  // Read through a ref so `loadSession` keeps a stable identity (see above).
+  const composeFailedRef = useRef(false);
+  const composeFailed = composeMutation.isError;
+  useEffect(() => {
+    composeFailedRef.current = composeFailed;
+  }, [composeFailed]);
+  const loadSession = useCallback(() => {
+    // A failed Start's error line clears once the landing is read again. Only a failed compose
+    // is reset: resetting a pending one would hide its spinner before it lands.
+    if (composeFailedRef.current) resetCompose();
+    mutateRead();
+  }, [mutateRead, resetCompose]);
 
-  const { mutate: mutateEntered } = useMutation({ mutationFn: trainApi.markSessionEntered });
-  const sessionId = session?.session_id;
-  const markSessionEntered = useCallback(() => {
-    if (sessionId != null) mutateEntered(sessionId);
-  }, [sessionId, mutateEntered]);
+  const composeSession = useCallback(() => mutateComposeAsync(), [mutateComposeAsync]);
 
   const advance = useCallback(() => {
     // Block-and-retry: never advance past a puzzle whose solve has
@@ -348,10 +391,13 @@ export function useTrainSession(): UseTrainSessionResult {
     puzzles,
     currentIndex,
     currentPuzzle,
-    startSession,
-    markSessionEntered,
-    isSessionPending: sessionMutation.isPending,
-    isSessionError: sessionMutation.isError,
+    loadSession,
+    composeSession,
+    today,
+    isSessionPending: readMutation.isPending,
+    isSessionError: readMutation.isError,
+    isStarting: composeMutation.isPending,
+    isStartError: composeMutation.isError,
     sessionScore,
     // Base comes from solved_results.length (server-side, same source the
     // score numerator seeds from), not the separate solved_count field —

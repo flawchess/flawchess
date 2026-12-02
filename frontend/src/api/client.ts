@@ -29,6 +29,7 @@ import { rangeToQueryParams } from '@/lib/opponentStrength';
 import type { FeedbackRequest, FeedbackResponse } from '@/types/feedback';
 import type { StoreBotGameRequest, StoreBotGameResponse, PersonaWinsResponse } from '@/types/bots';
 import type {
+  CurrentSessionResponse,
   TrainSessionResponse,
   SolveRequest,
   SolveResponse,
@@ -335,10 +336,12 @@ export const botsApi = {
 // ─── Train API ────────────────────────────────────────────────────────────────
 
 export const trainApi = {
+  /** The landing's read of today's session; never composes (Phase 269). */
+  getCurrentSession: () =>
+    apiClient.get<CurrentSessionResponse>('/train/sessions/current').then(r => r.data),
+  /** Start/Resume: resumes the open session or composes one, and stamps it entered. */
   composeOrResumeSession: () =>
     apiClient.post<TrainSessionResponse>('/train/sessions').then(r => r.data),
-  markSessionEntered: (sessionId: number) =>
-    apiClient.post<void>(`/train/sessions/${sessionId}/enter`).then(() => undefined),
   solvePuzzle: (sessionId: number, data: SolveRequest) =>
     apiClient.post<SolveResponse>(`/train/sessions/${sessionId}/solve`, data).then(r => r.data),
   revealPuzzle: (sessionId: number, position: number) =>

@@ -5,14 +5,15 @@
  * are mocked so only useTrainLoop's own logic is under test.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import type { CachedTrainReveal } from '@/lib/trainRevealCache';
 import type { TrainSessionResponse } from '@/types/train';
 
 const mocks = vi.hoisted(() => ({
-  startSession: vi.fn(),
+  loadSession: vi.fn(),
   resetSolve: vi.fn(),
-  markSessionEntered: vi.fn(),
+  composeSession: vi.fn<() => Promise<TrainSessionResponse>>(),
+  isStarting: false,
   engineEnabled: vi.fn(),
 }));
 
@@ -24,9 +25,10 @@ vi.mock('@/hooks/useTrainSession', () => ({
     isSessionPending: false,
     lastSolveResponse: null,
     advance: vi.fn(),
-    startSession: mocks.startSession,
+    loadSession: mocks.loadSession,
     resetSolve: mocks.resetSolve,
-    markSessionEntered: mocks.markSessionEntered,
+    composeSession: mocks.composeSession,
+    isStarting: mocks.isStarting,
   }),
 }));
 
@@ -71,9 +73,11 @@ describe('resolveTrainImmersive', () => {
 
 describe('useTrainLoop', () => {
   beforeEach(() => {
-    mocks.startSession.mockClear();
+    mocks.loadSession.mockClear();
     mocks.resetSolve.mockClear();
     mocks.engineEnabled.mockClear();
+    mocks.composeSession.mockReset();
+    mocks.isStarting = false;
   });
   afterEach(() => {
     cleanup();
@@ -84,16 +88,16 @@ describe('useTrainLoop', () => {
     const { rerender } = renderHook((props) => useTrainLoop(props), {
       initialProps: { isToday: false, canTrain: true },
     });
-    expect(mocks.startSession).not.toHaveBeenCalled();
+    expect(mocks.loadSession).not.toHaveBeenCalled();
     expect(mocks.engineEnabled).toHaveBeenLastCalledWith(false);
 
     rerender({ isToday: true, canTrain: true });
-    expect(mocks.startSession).toHaveBeenCalledTimes(1);
+    expect(mocks.loadSession).toHaveBeenCalledTimes(1);
     expect(mocks.engineEnabled).toHaveBeenLastCalledWith(true);
 
     // One-way: leaving Today neither re-reads nor disables the engine.
     rerender({ isToday: false, canTrain: true });
-    expect(mocks.startSession).toHaveBeenCalledTimes(1);
+    expect(mocks.loadSession).toHaveBeenCalledTimes(1);
     expect(mocks.engineEnabled).toHaveBeenLastCalledWith(true);
   });
 
@@ -111,19 +115,83 @@ describe('useTrainLoop', () => {
     const { result, rerender } = renderHook((props) => useTrainLoop(props), {
       initialProps: { isToday: true, canTrain: true },
     });
-    expect(mocks.startSession).toHaveBeenCalledTimes(1);
+    expect(mocks.loadSession).toHaveBeenCalledTimes(1);
     rerender({ isToday: false, canTrain: true });
-    mocks.startSession.mockClear();
+    mocks.loadSession.mockClear();
 
     act(() => result.current.requestSessionReread());
-    expect(mocks.startSession).toHaveBeenCalledTimes(0);
+    expect(mocks.loadSession).toHaveBeenCalledTimes(0);
 
     rerender({ isToday: true, canTrain: true });
-    expect(mocks.startSession).toHaveBeenCalledTimes(1);
+    expect(mocks.loadSession).toHaveBeenCalledTimes(1);
     expect(mocks.resetSolve).toHaveBeenCalledTimes(1);
 
     // The flag is consumed: a further render does not re-read.
     rerender({ isToday: true, canTrain: true });
-    expect(mocks.startSession).toHaveBeenCalledTimes(1);
+    expect(mocks.loadSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('Start composes the session before entering the loop (Phase 269)', async () => {
+    mocks.composeSession.mockResolvedValue({ session_id: 9, puzzles: [{}] } as TrainSessionResponse);
+    const { result } = renderHook((props) => useTrainLoop(props), {
+      initialProps: { isToday: true, canTrain: true },
+    });
+    // The mount only reads; it never composes.
+    expect(mocks.loadSession).toHaveBeenCalledTimes(1);
+    expect(mocks.composeSession).not.toHaveBeenCalled();
+
+    act(() => result.current.enterLoop());
+
+    expect(mocks.composeSession).toHaveBeenCalledTimes(1);
+    // showLoop also needs a current puzzle, which the mocked session hook never has, so this
+    // pins the compose call; the page tests pin the loop itself.
+    await waitFor(() => expect(mocks.composeSession).toHaveBeenCalledTimes(1));
+  });
+
+  it('a failed Start compose is swallowed (surfaced by isStartError, never unhandled)', async () => {
+    mocks.composeSession.mockRejectedValue(new Error('boom'));
+    const { result } = renderHook((props) => useTrainLoop(props), {
+      initialProps: { isToday: true, canTrain: true },
+    });
+
+    act(() => result.current.enterLoop());
+
+    await waitFor(() => expect(mocks.composeSession).toHaveBeenCalledTimes(1));
+  });
+
+  it('a settings-save re-read is skipped while Start is composing (Phase 269 review)', () => {
+    // Regression: the re-read replaced the session Start had just composed with null.
+    const { result, rerender } = renderHook((props) => useTrainLoop(props), {
+      initialProps: { isToday: true, canTrain: true },
+    });
+    mocks.loadSession.mockClear();
+    mocks.isStarting = true;
+    rerender({ isToday: true, canTrain: true });
+
+    act(() => result.current.requestSessionReread());
+
+    expect(mocks.loadSession).not.toHaveBeenCalled();
+  });
+
+  it('onEntered runs only when the compose brings puzzles; shouldEnter can veto', async () => {
+    const onEntered = vi.fn();
+    const { result } = renderHook((props) => useTrainLoop(props), {
+      initialProps: { isToday: true, canTrain: true },
+    });
+
+    mocks.composeSession.mockResolvedValueOnce({ session_id: null, puzzles: [] } as unknown as TrainSessionResponse);
+    act(() => result.current.enterLoop({ onEntered }));
+    await waitFor(() => expect(mocks.composeSession).toHaveBeenCalledTimes(1));
+    await act(async () => undefined);
+    expect(onEntered).not.toHaveBeenCalled();
+
+    mocks.composeSession.mockResolvedValueOnce({ session_id: 9, puzzles: [{}] } as TrainSessionResponse);
+    act(() => result.current.enterLoop({ onEntered, shouldEnter: () => false }));
+    await act(async () => undefined);
+    expect(onEntered).not.toHaveBeenCalled();
+
+    mocks.composeSession.mockResolvedValueOnce({ session_id: 9, puzzles: [{}] } as TrainSessionResponse);
+    act(() => result.current.enterLoop({ onEntered }));
+    await waitFor(() => expect(onEntered).toHaveBeenCalledTimes(1));
   });
 });

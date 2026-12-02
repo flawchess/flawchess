@@ -148,6 +148,7 @@ from app.models.user import User
 from app.schemas.train import ServerGradedMove, SolveRequest, TrainPuzzle
 from app.services.train_scheduler import (
     CORRECT_RETRY_DAYS,
+    DEFAULT_PUZZLES_PER_SESSION,
     FAIL_RETRY_DAYS,
     MASTERY_STREAK_THRESHOLD,
 )
@@ -3621,14 +3622,14 @@ async def test_progress_returns_200_with_every_field(test_engine) -> None:
     assert body["streak_reset_notice"] is False
     assert body["mastered_count"] == 0
     assert body["parked_count"] == 0
-    assert body["waiting_count"] == 0
+    # Phase 269 D-03: with no session the waiting count is the full session size, since a
+    # Start composes foreign blunders even for an account without games.
+    assert body["waiting_count"] == DEFAULT_PUZZLES_PER_SESSION
     assert body["pool_state"] == "no_material"
     assert body["next_due_date"] is None
-    # waiting_count == 0 -> badge_visible is always
-    # False regardless of schedule; still assert its type here since a
-    # brand-new account is the cheapest place to pin "key present, boolean".
+    # Puzzles are waiting and the dense default mask schedules every day -> badge shown.
     assert isinstance(body["badge_visible"], bool)
-    assert body["badge_visible"] is False
+    assert body["badge_visible"] is True
 
 
 @pytest.mark.asyncio
@@ -3692,7 +3693,7 @@ async def test_guest_progress_200(test_engine) -> None:
 
 
 # ---------------------------------------------------------------------------
-# POST /train/sessions/{id}/enter — Start/Resume press stamp
+# Phase 269: GET /train/sessions/current never composes; POST stamps entered_at
 # ---------------------------------------------------------------------------
 
 
@@ -3704,9 +3705,96 @@ async def _entered_at(test_engine, session_id: int) -> datetime.datetime | None:
         )
 
 
+async def _session_row_count(test_engine, user_id: int) -> int:
+    session_maker = async_sessionmaker(test_engine, expire_on_commit=False)
+    async with session_maker() as session:
+        count = await session.scalar(
+            select(func.count()).select_from(DrillSession).where(DrillSession.user_id == user_id)
+        )
+    return int(count or 0)
+
+
+async def _get_current(token: str) -> httpx.Response:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        return await client.get(f"{ENDPOINT}/current", headers={"Authorization": f"Bearer {token}"})
+
+
 @pytest.mark.asyncio
-async def test_enter_session_stamps_once(test_engine) -> None:
-    """The first press stamps entered_at; a replay never moves it."""
+async def test_current_session_without_session_is_null_and_composes_nothing(test_engine) -> None:
+    """AC-1: no session -> null, and no drill_sessions row is written (also with settings)."""
+    user_id, token = await _register_and_login(f"train-cur-none-{uuid.uuid4().hex[:8]}@example.com")
+    await _get_progress(token)  # creates the settings row, as the Today page does
+
+    resp = await _get_current(token)
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["session"] is None
+    assert body["today"] == datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+    assert await _session_row_count(test_engine, user_id) == 0
+
+
+@pytest.mark.asyncio
+async def test_current_session_returns_open_session_without_stamping(test_engine) -> None:
+    """AC-2: an open session comes back with its puzzles; the read does not stamp entered_at."""
+    user_id, token = await _register_and_login(f"train-cur-open-{uuid.uuid4().hex[:8]}@example.com")
+    await _get_progress(token)
+    session_id = await _seed_session(
+        test_engine, user_id, [(None, 0, int(DrillSource.RED_HERRING))]
+    )
+
+    resp = await _get_current(token)
+
+    assert resp.status_code == 200
+    body = resp.json()["session"]
+    assert body["session_id"] == session_id
+    assert body["puzzle_count"] == 1
+    assert body["solved_count"] == 0
+    assert await _entered_at(test_engine, session_id) is None
+
+
+@pytest.mark.asyncio
+async def test_current_session_returns_completed_session_in_window(test_engine) -> None:
+    """AC-2: a completed session still in its window comes back for the recap."""
+    user_id, token = await _register_and_login(f"train-cur-done-{uuid.uuid4().hex[:8]}@example.com")
+    await _get_progress(token)
+    today = datetime.datetime.now(datetime.timezone.utc).date()
+    await _seed_completed_session_router(test_engine, user_id, today)
+
+    resp = await _get_current(token)
+
+    assert resp.status_code == 200
+    body = resp.json()["session"]
+    assert body is not None
+    assert body["session_id"] is not None
+    assert body["puzzles"] == []
+
+
+@pytest.mark.asyncio
+async def test_current_session_treats_untouched_resized_session_as_absent(test_engine) -> None:
+    """AC-3: an untouched session of a stale size reads as null and is NOT discarded by the read."""
+    user_id, token = await _register_and_login(f"train-cur-rsz-{uuid.uuid4().hex[:8]}@example.com")
+    await _get_progress(token)  # default puzzles_per_session differs from the seeded size
+    session_id = await _seed_session(
+        test_engine,
+        user_id,
+        [(None, 0, int(DrillSource.RED_HERRING))],
+        requested_count=DEFAULT_PUZZLES_PER_SESSION + 1,
+    )
+
+    resp = await _get_current(token)
+
+    assert resp.status_code == 200
+    assert resp.json()["session"] is None
+    assert await _session_row_count(test_engine, user_id) == 1  # the POST discards, not the read
+    assert await _entered_at(test_engine, session_id) is None
+
+
+@pytest.mark.asyncio
+async def test_post_session_stamps_entered_at_once_on_resume(test_engine) -> None:
+    """AC-4: Start/Resume (POST) stamps entered_at; a second POST never moves it."""
     user_id, token = await _register_and_login(f"train-enter-{uuid.uuid4().hex[:8]}@example.com")
     session_id = await _seed_session(
         test_engine, user_id, [(None, 0, int(DrillSource.RED_HERRING))]
@@ -3717,36 +3805,58 @@ async def test_enter_session_stamps_once(test_engine) -> None:
         transport=httpx.ASGITransport(app=app), base_url="http://test"
     ) as client:
         headers = {"Authorization": f"Bearer {token}"}
-        first = await client.post(f"{ENDPOINT}/{session_id}/enter", headers=headers)
-        assert first.status_code == 204
+        first = await client.post(ENDPOINT, headers=headers)
+        assert first.status_code == 200
+        assert first.json()["session_id"] == session_id
         stamped = await _entered_at(test_engine, session_id)
         assert stamped is not None
 
-        replay = await client.post(f"{ENDPOINT}/{session_id}/enter", headers=headers)
-        assert replay.status_code == 204
+        replay = await client.post(ENDPOINT, headers=headers)
+        assert replay.status_code == 200
     assert await _entered_at(test_engine, session_id) == stamped
 
 
 @pytest.mark.asyncio
-async def test_enter_session_rejects_other_users_session(test_engine) -> None:
-    """Another user's session id is a 404 and stays unstamped (IDOR guard)."""
-    owner_id, _ = await _register_and_login(f"train-enter-own-{uuid.uuid4().hex[:8]}@example.com")
-    _, intruder_token = await _register_and_login(
-        f"train-enter-oth-{uuid.uuid4().hex[:8]}@example.com"
+async def test_post_session_never_stamps_a_completed_session(test_engine) -> None:
+    """Review fix: a POST from a stale landing returns today's completed session unstamped.
+
+    A pre-269 completed row can carry a NULL entered_at (its fire-and-forget /enter failed); the
+    activity funnel keys its cohort on entered_at, so a late Start must not set it now.
+    """
+    user_id, token = await _register_and_login(
+        f"train-done-nostamp-{uuid.uuid4().hex[:8]}@example.com"
     )
-    session_id = await _seed_session(
-        test_engine, owner_id, [(None, 0, int(DrillSource.RED_HERRING))]
-    )
+    await _get_progress(token)
+    today = datetime.datetime.now(datetime.timezone.utc).date()
+    await _seed_completed_session_router(test_engine, user_id, today)
 
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
     ) as client:
-        resp = await client.post(
-            f"{ENDPOINT}/{session_id}/enter",
-            headers={"Authorization": f"Bearer {intruder_token}"},
-        )
-    assert resp.status_code == 404
+        resp = await client.post(ENDPOINT, headers={"Authorization": f"Bearer {token}"})
+
+    assert resp.status_code == 200
+    session_id = resp.json()["session_id"]
+    assert session_id is not None
     assert await _entered_at(test_engine, session_id) is None
+
+
+@pytest.mark.asyncio
+async def test_enter_endpoint_is_gone(test_engine) -> None:
+    """AC-5: the separate Start stamp endpoint was removed (Phase 269 D-04)."""
+    user_id, token = await _register_and_login(
+        f"train-enter-gone-{uuid.uuid4().hex[:8]}@example.com"
+    )
+    session_id = await _seed_session(
+        test_engine, user_id, [(None, 0, int(DrillSource.RED_HERRING))]
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        resp = await client.post(
+            f"{ENDPOINT}/{session_id}/enter", headers={"Authorization": f"Bearer {token}"}
+        )
+    assert resp.status_code in (404, 405)
 
 
 # ---------------------------------------------------------------------------

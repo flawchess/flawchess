@@ -367,8 +367,12 @@ export interface TrainModeSettingsProps {
   settingsDraft: TrainSettingsDraftApi;
   /** Today's puzzle session as the landing knows it; overrides the server's puzzles estimate. */
   puzzlesLanding?: PuzzlesLanding;
-  /** Disables the puzzles Start / Resume (the session is loading or has no puzzles). */
+  /** Disables the puzzles Start / Resume (the session is loading, composing or has no puzzles). */
   puzzlesStartDisabled?: boolean;
+  /** The puzzles Start / Resume is composing the session: a spinner on the button. */
+  puzzlesStarting?: boolean;
+  /** The last puzzles Start / Resume failed: an error line under the mode name. */
+  puzzlesStartError?: boolean;
   /** Puts the feature-route dot on the puzzles Start / Resume button. */
   showRouteDot?: boolean;
   /** Called by an off mode's Turn on button; no button renders without it. */
@@ -388,6 +392,8 @@ export function TrainModeSettings({
   settingsDraft,
   puzzlesLanding,
   puzzlesStartDisabled = false,
+  puzzlesStarting = false,
+  puzzlesStartError = false,
   showRouteDot = false,
   onTurnOn,
 }: TrainModeSettingsProps): ReactElement {
@@ -418,6 +424,8 @@ export function TrainModeSettings({
       progress={puzzlesRowProgress(modes.puzzles, puzzlesLanding)}
       pointsToday={puzzlesLanding?.pointsToday ?? 0}
       disabled={puzzlesStartDisabled}
+      starting={puzzlesStarting}
+      startError={puzzlesStartError}
       showRouteDot={showRouteDot}
       onTurnOn={onTurnOn}
     />
@@ -427,6 +435,9 @@ export function TrainModeSettings({
       mode="blunder_check"
       progress={modes.blunder_check}
       pointsToday={modes.blunder_check.points_today}
+      // Bug fix (Phase 269 review): while the puzzles Start composes, a blunder-check Start
+      // would mount its drill and then the puzzle loop on top when the compose landed.
+      disabled={puzzlesStarting}
       onTurnOn={onTurnOn}
     />
   );

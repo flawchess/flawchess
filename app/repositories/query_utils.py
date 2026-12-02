@@ -107,7 +107,7 @@ def mover_color_expr(ply_col: Any) -> ColumnElement[str]:
     column but no `Game` join can still name the mover — e.g. Train's dead-band
     predicate (`app/services/train_pool.py`'s `dead_band_admissible`), which is
     applied at a COUNT statement that deliberately drops the `Game` join
-    (`get_waiting_puzzle_count`'s due-count statement). This module is already
+    (`get_waiting_puzzle_count`'s due-count statement until Phase 269). This module is already
     documented as the single source of the ply-parity convention (see the module
     docstring above) — a second parity expression elsewhere is exactly what
     CLAUDE.md's "never hand-roll `ply % 2`" rule forbids. Its two output values

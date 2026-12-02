@@ -154,8 +154,8 @@ vi.mock('@/api/client', async () => {
   return {
     ...actual,
     trainApi: {
+      getCurrentSession: async () => ({ today: PUZZLE_SESSION.session_date, session: PUZZLE_SESSION }),
       composeOrResumeSession: async () => PUZZLE_SESSION,
-      markSessionEntered: async () => undefined,
       solvePuzzle: vi.fn(),
       revealPuzzle: vi.fn(),
       getSettings: async () => SETTINGS,

@@ -34,8 +34,9 @@ from app.models.user import User
 from app.repositories import push_repository, train_repository
 from app.repositories.blunder_check_repository import GameInfoRow
 from app.repositories.library_repository import VisibleTacticSlot
-from app.repositories.train_repository import RevealedFlaw, TrainSettingsRow
+from app.repositories.train_repository import ComposedSession, RevealedFlaw, TrainSettingsRow
 from app.schemas.train import (
+    CurrentSessionResponse,
     ArchiveList,
     ClaimMedalsRequest,
     GameInfo,
@@ -122,27 +123,8 @@ ARCHIVE_PAGE_SIZE_MAX: Final = 50
 _ARCHIVE_OFFSET_MAX: Final = 2**31 - 1
 
 
-@router.post("/sessions", response_model=TrainSessionResponse)
-async def compose_or_resume_session(
-    session: Annotated[AsyncSession, Depends(get_async_session)],
-    user: Annotated[User, Depends(current_active_user)],
-    now_utc: NowUtc,
-) -> TrainSessionResponse:
-    """Compose (or resume) a Train session: the user's SR items plus red herrings and other players' blunders.
-
-    The user id always comes from `current_active_user.id` — never from a
-    request body or path parameter (V4/IDOR guard).
-    """
-    try:
-        composed = await train_repository.compose_and_materialize_session(
-            session, user_id=user.id, now_utc=now_utc
-        )
-        await session.commit()
-    except Exception:
-        await session.rollback()
-        sentry_sdk.set_context("train", {"user_id": str(user.id)})
-        sentry_sdk.capture_exception()
-        raise
+def _session_response(composed: ComposedSession) -> TrainSessionResponse:
+    """Map a repository `ComposedSession` to the wire schema (shared by the read and the compose)."""
     puzzles: list[TrainPuzzle] = []
     for p in composed.puzzles:
         # `ComposedPuzzle.game_id` and `TrainPuzzle.game_id` are both
@@ -188,6 +170,63 @@ async def compose_or_resume_session(
         solved_results=solved_results,
         own_puzzle_count=composed.own_puzzle_count,
     )
+
+
+@router.get("/sessions/current", response_model=CurrentSessionResponse)
+async def read_current_session(
+    session: Annotated[AsyncSession, Depends(get_async_session)],
+    user: Annotated[User, Depends(current_active_user)],
+    now_utc: NowUtc,
+) -> CurrentSessionResponse:
+    """Today's puzzles session for the landing, null when none is open or done (Phase 269).
+
+    Never composes: the landing shows the fresh state from `/train/progress` on null, and the
+    session is composed by `POST /sessions` when the user presses Start. The user id always
+    comes from `current_active_user.id` (V4/IDOR guard).
+    """
+    try:
+        current = await train_repository.read_current_session(
+            session, user_id=user.id, now_utc=now_utc
+        )
+        # The resume path's lazy completion may have written (see `_resume_session`).
+        await session.commit()
+    except Exception:
+        await session.rollback()
+        sentry_sdk.set_context("train", {"user_id": str(user.id)})
+        sentry_sdk.capture_exception()
+        raise
+    return CurrentSessionResponse(
+        today=current.today,
+        session=None if current.composed is None else _session_response(current.composed),
+    )
+
+
+@router.post("/sessions", response_model=TrainSessionResponse)
+async def compose_or_resume_session(
+    session: Annotated[AsyncSession, Depends(get_async_session)],
+    user: Annotated[User, Depends(current_active_user)],
+    now_utc: NowUtc,
+) -> TrainSessionResponse:
+    """Compose (or resume) a Train session on Start/Resume: the user's SR items plus red herrings
+    and other players' blunders. Stamps the session's `entered_at` (Phase 269 D-04).
+
+    The user id always comes from `current_active_user.id` — never from a
+    request body or path parameter (V4/IDOR guard).
+    """
+    try:
+        # Phase 269 D-06: composition moved from the page mount to the Start press, so its
+        # latency is now on the user's click. The span separates it from the cheap reads.
+        with sentry_sdk.start_span(op="train.compose", name="compose_and_materialize_session"):
+            composed = await train_repository.compose_and_materialize_session(
+                session, user_id=user.id, now_utc=now_utc
+            )
+        await session.commit()
+    except Exception:
+        await session.rollback()
+        sentry_sdk.set_context("train", {"user_id": str(user.id)})
+        sentry_sdk.capture_exception()
+        raise
+    return _session_response(composed)
 
 
 @router.post("/sessions/{session_id}/solve", response_model=SolveResponse)
@@ -291,34 +330,6 @@ async def record_puzzle_review(
     if not found:
         await session.rollback()
         raise HTTPException(status_code=404, detail="Puzzle not found")
-    await session.commit()
-
-
-@router.post("/sessions/{session_id}/enter", status_code=204)
-async def mark_session_entered(
-    session_id: int,
-    session: Annotated[AsyncSession, Depends(get_async_session)],
-    user: Annotated[User, Depends(current_active_user)],
-    now_utc: NowUtc,
-) -> None:
-    """Record that the user pressed Start/Resume on this session.
-
-    `POST /sessions` runs on every /train page mount as a status read, so it
-    cannot tell a visitor from someone who actually started. This stamp is
-    what the activity dashboard's first-session funnel counts instead.
-    """
-    try:
-        found = await train_repository.stamp_session_entered(
-            session, user_id=user.id, session_id=session_id, now_utc=now_utc
-        )
-    except Exception:
-        await session.rollback()
-        sentry_sdk.set_context("train", {"user_id": str(user.id), "session_id": session_id})
-        sentry_sdk.capture_exception()
-        raise
-    if not found:
-        await session.rollback()
-        raise HTTPException(status_code=404, detail="Session not found")
     await session.commit()
 
 

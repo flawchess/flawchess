@@ -153,9 +153,17 @@ const SETTINGS_RESPONSE: TrainSettingsResponse = {
   has_mobile_subscription: false,
 };
 
-const composeOrResumeSession = vi.fn(async () => SESSION_RESPONSE);
+// Phase 269: the mount reads GET /train/sessions/current and Start composes. `readSession` is
+// the session the server's read returns (null: none yet); the compose resumes what the read
+// saw, like the server does for an open session, else returns a fresh SESSION_RESPONSE.
+let lastReadSession: TrainSessionResponse | null = null;
+const readSession = vi.fn(async (): Promise<TrainSessionResponse | null> => SESSION_RESPONSE);
+const getCurrentSession = vi.fn(async () => {
+  lastReadSession = await readSession();
+  return { today: '2026-07-25', session: lastReadSession };
+});
+const composeOrResumeSession = vi.fn(async () => lastReadSession ?? SESSION_RESPONSE);
 const solvePuzzle = vi.fn(async () => SOLVE_RESPONSE);
-const markSessionEntered = vi.fn<(sessionId: number) => Promise<void>>(async () => undefined);
 // The keepalive transport of every non-Next review flush
 // (fires from the deferred unmount flush at RTL cleanup, so it must exist).
 // Every review flush uses the keepalive transport (Next too);
@@ -221,8 +229,8 @@ vi.mock('@/api/client', async () => {
   return {
     ...actual,
     trainApi: {
+      getCurrentSession: () => getCurrentSession(),
       composeOrResumeSession: () => composeOrResumeSession(),
-      markSessionEntered: (sessionId: number) => markSessionEntered(sessionId),
       solvePuzzle: (sessionId: number, body: unknown) => solvePuzzle(sessionId, body),
       revealPuzzle: (sessionId: number, position: number) => revealPuzzle(sessionId, position),
       getSettings: () => getSettings(),
@@ -330,8 +338,10 @@ describe('Train solve loop (end-to-end tracer)', () => {
         removeEventListener: vi.fn(),
       })),
     );
+    lastReadSession = null;
+    readSession.mockClear();
+    getCurrentSession.mockClear();
     composeOrResumeSession.mockClear();
-    markSessionEntered.mockClear();
     solvePuzzle.mockClear();
     revealPuzzle.mockClear();
     nextFlush.mockClear();
@@ -358,13 +368,13 @@ describe('Train solve loop (end-to-end tracer)', () => {
   it('locks the board until a guess is committed, then grades exactly one move end to end', async () => {
     await renderTrainPage();
 
-    // Train.tsx fires the session status fetch automatically on
-    // mount (auto-entering the LOOP is forbidden, not this read — there is no
-    // separate preview endpoint, see useTrainSession.ts). The landing screen
-    // shows its loading state until that resolves.
+    // Train.tsx fires the session read automatically on mount (auto-entering
+    // the LOOP is forbidden, not this read). The landing screen shows its
+    // loading state until that resolves.
     await waitFor(() => expect(screen.getByTestId('btn-train-start')).not.toBeNull());
-    // The mount-time status read must not count as entering the session.
-    expect(markSessionEntered).not.toHaveBeenCalled();
+    // Phase 269: the mount only reads; it never composes (or stamps) a session.
+    expect(getCurrentSession).toHaveBeenCalledTimes(1);
+    expect(composeOrResumeSession).not.toHaveBeenCalled();
     // The landing asked for unclaimed medals (empty here), so
     // no medal dialog shows on the landing or once the loop is entered.
     await waitFor(() => expect(getUnclaimedMedals).toHaveBeenCalled());
@@ -373,12 +383,10 @@ describe('Train solve loop (end-to-end tracer)', () => {
 
     await waitFor(() => expect(screen.getByTestId('chessboard')).not.toBeNull());
     expect(screen.queryByTestId('train-medal-dialog')).toBeNull();
-    // Exactly one call total: the automatic mount-time status fetch IS the
-    // one call — pressing Start only reveals the already-loaded loop.
+    // Start composes (or resumes) exactly once; the server stamps the press for
+    // the activity dashboard in that same call.
     expect(composeOrResumeSession).toHaveBeenCalledTimes(1);
-    // ...and stamps the press server-side for the activity dashboard.
-    expect(markSessionEntered).toHaveBeenCalledTimes(1);
-    expect(markSessionEntered).toHaveBeenCalledWith(SESSION_RESPONSE.session_id);
+    expect(getCurrentSession).toHaveBeenCalledTimes(1);
 
     // Board-lock: a drop attempt BEFORE any guess is committed leaves the
     // rendered position unchanged.
@@ -426,6 +434,35 @@ describe('Train solve loop (end-to-end tracer)', () => {
     expect(revealPuzzle).toHaveBeenCalledWith(1, 1);
   }, 15000);
 
+  it('no session yet: the landing offers Start, which composes with a spinner and then enters the loop (Phase 269)', async () => {
+    readSession.mockResolvedValueOnce(null);
+    let resolveCompose: (session: TrainSessionResponse) => void = () => undefined;
+    composeOrResumeSession.mockImplementationOnce(
+      () =>
+        new Promise<TrainSessionResponse>((resolve) => {
+          resolveCompose = resolve;
+        }),
+    );
+    await renderTrainPage();
+
+    await waitFor(() => expect(screen.getByTestId('btn-train-start')).not.toBeNull());
+    expect(composeOrResumeSession).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('train-start-spinner')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('btn-train-start'));
+
+    await waitFor(() => expect(screen.getByTestId('train-start-spinner')).not.toBeNull());
+    expect((screen.getByTestId('btn-train-start') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByTestId('chessboard')).toBeNull();
+
+    await act(async () => {
+      resolveCompose(SESSION_RESPONSE);
+    });
+
+    await waitFor(() => expect(screen.getByTestId('chessboard')).not.toBeNull());
+    expect(composeOrResumeSession).toHaveBeenCalledTimes(1);
+  });
+
   it('resume: clicking "Resume session" enters the loop at the next unsolved puzzle', async () => {
     const REMAINING_FEN = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3';
     // Bug repro: the backend's resume path (load_session_puzzles)
@@ -434,7 +471,7 @@ describe('Train solve loop (end-to-end tracer)', () => {
     // seeds currentIndex from solved_count (7) indexes past the end of this
     // 1-entry array and never finds a puzzle, so the Resume click renders
     // nothing.
-    composeOrResumeSession.mockResolvedValueOnce({
+    readSession.mockResolvedValueOnce({
       session_id: 2,
       session_date: '2026-07-25',
       expires_on: '2026-07-26',
@@ -472,7 +509,7 @@ describe('Train solve loop (end-to-end tracer)', () => {
   // queryKey ["train-reveal", 69, 1].
   it('Next does not fetch the reveal for the next, unattempted puzzle (FLAWCHESS-64)', async () => {
     const NEXT_FEN = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3';
-    composeOrResumeSession.mockResolvedValueOnce({
+    readSession.mockResolvedValueOnce({
       session_id: 69,
       session_date: '2026-07-25',
       expires_on: '2026-07-26',
@@ -530,7 +567,7 @@ describe('Train solve loop (end-to-end tracer)', () => {
       { correct_guess: true, move_quality: 'wrong', source: 'sr_item', item_status: 'active', due_date: '2026-07-28' },
       { correct_guess: true, move_quality: 'wrong', source: 'sr_item', item_status: 'active', due_date: '2026-07-28' },
     ];
-    composeOrResumeSession.mockResolvedValueOnce({
+    readSession.mockResolvedValueOnce({
       session_id: RESUMED_SESSION_ID,
       session_date: '2026-07-25',
       expires_on: '2026-07-26',
@@ -576,7 +613,7 @@ describe('Train solve loop (end-to-end tracer)', () => {
       { correct_guess: true, move_quality: 'inaccuracy', source: 'sr_item', item_status: 'active', due_date: '2026-07-28' }, // 2
       { correct_guess: false, move_quality: 'inaccuracy', source: 'sr_item', item_status: 'active', due_date: '2026-07-28' }, // 0 + 1 = 1
     ]; // total = 3+3+3+2+2+1 = 14, max = 6 * TRAIN_POINTS_PER_PUZZLE (3) = 18
-    composeOrResumeSession.mockResolvedValueOnce({
+    readSession.mockResolvedValueOnce({
       session_id: 27,
       session_date: '2026-07-25',
       expires_on: '2026-07-26',
@@ -650,7 +687,7 @@ describe('Train solve loop (end-to-end tracer)', () => {
     saveTrainRevealCache(makeCachedReveal(SESSION_ID));
     // The resumed session no longer contains the solved puzzle — only the
     // remaining one — exactly the state a real back-navigation lands in.
-    composeOrResumeSession.mockResolvedValueOnce({
+    readSession.mockResolvedValueOnce({
       session_id: SESSION_ID,
       session_date: '2026-07-25',
       expires_on: '2026-07-26',
