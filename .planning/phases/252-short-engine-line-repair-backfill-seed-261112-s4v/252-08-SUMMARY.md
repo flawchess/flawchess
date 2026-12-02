@@ -44,6 +44,18 @@ Deviations, with the owner's decisions:
   resume after the prod node-0 pass drains, archiving this pilot state again (its clock would
   include the wait) and relaunching pilot + full fresh, running during the engine-free prod retag.
 
-## Task 2: full benchmark feed, then the benchmark retag (pending)
+- **Third launch** (2026-12-02 06:24Z, after the prod node-0 pass drained): pilot state archived
+  as `benchmark-lane-feed-state.stale-20261201.json` (428 fed games, 290 still pending, left to
+  drain untracked) and pilot + full relaunched. :8001 had been restarted by the owner about
+  2026-12-01 20:07Z (pid 3481447): same checkout on main with 2f43ec19a, same five flags,
+  benchmark DATABASE_URL; owner confirmed the startup line `maia_engine: Maia ONNX session
+  loaded — inference enabled`.
+
+- **Pilot passed** (`reports/line-repair/feed-benchmark-lane-pilot-20261202T0812Z.md`):
+  EXIT_BFEED_PILOT=0, 407 games / 1,868 lines fed and drained in 1.8 h (226 games/h,
+  1,037 lines/h), eval_changed 0, projected 1.06 weeks. The full lane feed started on the
+  pilot's exit 0. Capacity is the three home-LAN fallback workers plus :8001's own tick.
+
+## Task 2: full benchmark feed, then the benchmark retag (running)
 
 The benchmark retag also waits for plan 10 Task 3 (node-0 pass on the lane).
