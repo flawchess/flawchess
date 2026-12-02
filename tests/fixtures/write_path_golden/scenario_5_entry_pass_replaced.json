@@ -16,7 +16,7 @@
     "missed_tactic_piece": null,
     "missed_tactic_confidence": null,
     "missed_tactic_depth": null,
-    "allowed_pv_lines": [],
-    "missed_pv_lines": []
+    "allowed_pv_lines": null,
+    "missed_pv_lines": null
   }
 }

@@ -75,6 +75,9 @@ async def upsert_worker_heartbeat(
     n_evals: int,
     n_holes: int = 0,
     n_plies_leased: int = 0,
+    n_atomic_submits: int = 0,
+    n_atomic_resubmits: int = 0,
+    n_plies_resent: int = 0,
 ) -> None:
     """Upsert one worker_heartbeats row by advisory worker identity.
 
@@ -88,6 +91,10 @@ async def upsert_worker_heartbeat(
     load-bearing so the untouched entry and flaw-blob call sites can
     never inflate them, keeping holes_submitted/plies_leased a meaningful per-worker
     hole rate.
+
+    n_atomic_submits/n_atomic_resubmits/n_plies_resent (Phase 271) follow the same rule:
+    atomic lane only, default 0 everywhere else. They record rounds and the cost of the
+    full re-lease, see the WorkerHeartbeat column comments.
 
     evals_per_hour_1h/_24h are exponentially decayed rates updated atomically in the
     same statement (rate_new = rate_old * exp(-dt/tau) + n_evals/tau, see
@@ -117,6 +124,9 @@ async def upsert_worker_heartbeat(
         evals_submitted=n_evals,
         holes_submitted=n_holes,
         plies_leased=n_plies_leased,
+        atomic_submits=n_atomic_submits,
+        atomic_resubmits=n_atomic_resubmits,
+        plies_resent=n_plies_resent,
         evals_per_hour_1h=n_evals / RATE_TAU_1H_HOURS,
         evals_per_hour_24h=n_evals / RATE_TAU_24H_HOURS,
     )
@@ -136,6 +146,9 @@ async def upsert_worker_heartbeat(
             "evals_submitted": WorkerHeartbeat.evals_submitted + stmt.excluded.evals_submitted,
             "holes_submitted": WorkerHeartbeat.holes_submitted + stmt.excluded.holes_submitted,
             "plies_leased": WorkerHeartbeat.plies_leased + stmt.excluded.plies_leased,
+            "atomic_submits": WorkerHeartbeat.atomic_submits + stmt.excluded.atomic_submits,
+            "atomic_resubmits": (WorkerHeartbeat.atomic_resubmits + stmt.excluded.atomic_resubmits),
+            "plies_resent": WorkerHeartbeat.plies_resent + stmt.excluded.plies_resent,
             "evals_per_hour_1h": _decayed_rate(
                 WorkerHeartbeat.evals_per_hour_1h,
                 stmt.excluded.evals_per_hour_1h,

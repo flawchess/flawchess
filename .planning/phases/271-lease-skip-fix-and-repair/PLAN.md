@@ -1,0 +1,255 @@
+# Phase 271 plan: lease skip fix and backlog repair
+
+Written 2026-12-02 after a full read of the lease, submit and worker code and a first set of prod reads.
+`CONTEXT.md` holds the locked decisions (D-01 to D-19) and the acceptance criteria; this file holds the order of
+work, the design of the forward fix, and what the code read added. Status at the bottom is updated as work lands.
+
+## 1. What the code read added
+
+These are not in CONTEXT.md or the seed. F-1 and F-2 change the design of the fix.
+
+- **F-1 The mirror-image rule is not enough for termination.** `apply_completion_decision` treats a round as
+  charge-free when `failed < prior`. With the best move as the resolved signal, two cases make a row count as a
+  prior hole in every round while it is never a failed hole, so `failed < prior` holds forever and a game with one
+  permanently failing position never reaches Path C:
+  - a cached opening position whose cache row has no best move (prod: 3,637 of 2,473,888 confirmed rows, 175 of
+    them with a pv), because the dedup fill resolves the eval each round but never writes a best move;
+  - a worker result with an eval and no best move (allowed by `AtomicSubmitEval`, expected to be very rare).
+  Fix: progress is counted directly, not as a difference of two counts (section 3.2).
+- **F-2 A pv hole cannot go through the progress test.** A missing node-0 pv (P-2) is not a persistent database
+  state, so it cannot count as progress. It blocks the stamp and is always charged (section 3.3).
+- **F-3 The worker needs no change.** It submits every leased position, with an all-None tuple for a failed one
+  (after one retry at 15 s, 8 positions per cycle). No protocol change, no schema version bump. Games that are
+  mid-flight at deploy time heal on their own: their skipped positions count as holes under the new test and the
+  next lease is full.
+- **F-4 The local drain needs no change.** `_full_drain_tick` searches every non-cached position each tick and
+  passes `preserve_existing_evals=False`; it has no "already has an eval" skip. Settles that item of CONTEXT.
+- **F-5 The lease is not exclusive for tier 3.** Tier-3 picks are a lottery with no lease row, so several workers
+  can hold the same game at once. In the Caddy sample below 13 games drew 36 leases and 36 submits, mostly in
+  groups of identical size within a second. Not in scope here, but it means lease counts cannot be read as rounds.
+- **F-6 A line left NULL at Path C becomes `[]` on its own.** Tier 4 builds the walk from `game_positions.pv`, and
+  a NULL node-0 pv ends in the all-sentinel branch, which stamps `[]`. So P-3 needs no new write path. To be
+  confirmed by the AC-6 test before it is relied on.
+
+Found while building the fix (2026-12-03):
+
+- **F-7 The line pre-classification ignored stored evals (fixed in this phase).**
+  `_derive_atomic_sentinel_lines` classified on the evals of the current submit alone. A position that
+  failed in this round but was searched in an earlier one then looked un-analysed, the flaw next to it
+  was not found there, and its lines were never examined, while the write (which keeps the stored eval)
+  did create the flaw. Under the old code that was a third way to a lost line. The eval map now falls
+  back to the stored row evals, as the write does (`_fall_back_to_stored_evals`). The AC-4 test found it.
+- **F-8 A worker result has a pv exactly when it has a best move** (both come from the engine's pv), so
+  P-7 (eval without best move) and "missing pv" are the same event in production.
+- **F-9 A rare `[]` on a searchable line (fixed after the review, see 4a).** When one line of a flaw is a real
+  sentinel and the worker's local hint did not blob the sibling line, `_assemble_one_line_blob` writes
+  `[]` for the sibling although its node-0 pv exists. D-12 does not select it (the pv is there). Needs a
+  per-line NULL in the blob map; left out of this fix, to be decided with the repair selection.
+- **F-10 Not changed: lichess-eval and homogenized games keep the old `[]` rule** (claim 4). They can
+  still lose a line when a position that already has a best move fails in a later round. Seed measured
+  0.2 to 0.8% empty lines there.
+- **F-11 Tests that seeded "an earlier round" as evals without best moves** were updated to seed the
+  best move too, and the shared submit fixture now carries real pvs. Two golden write-path snapshots
+  changed from `[]` to NULL lines for the same reason (a submit with no pv at all).
+
+## 2. Proposals to confirm before any code
+
+P-1 to P-4 are from CONTEXT.md, with what the code read adds. P-5 to P-7 are new.
+
+| # | Proposal | Recommendation |
+|---|----------|----------------|
+| P-1 | Resolved signal: row k's eval proves that position k+1 was searched only when row k+1 has a best move | Confirm, with the F-1 change: one classifier function per row, used for the hole count and for progress, and a cached position counts as resolved by the dedup fill whatever its best move |
+| P-2 | A missing pv on a searchable node 0 is a hole, `[]` only for a line that cannot be walked | Confirm, with F-2: pv holes block the stamp and are charged an attempt, they never make a round charge-free |
+| P-3 | Path C keeps `[]` for a still-missing pv, and both leftovers are counted | Confirm. No new write: the line stays NULL at the stamp and tier 4 turns it into `[]` (F-6). The Path C log line gets the two counts; the lasting count is canary (a) and (b) on the database |
+| P-4 | The last row keeps the eval-based signal | Confirm. The dry run counts games with an entry on their last row |
+| P-5 | New: cached positions with no best move (F-1) | In the fix only make sure they cannot loop. Count the affected game rows in the dry run and decide then whether the repair searches them or the selection (D-11) and canary (a) exclude them |
+| P-6 | New: how D-16 is measured (section 4) | No counter-only deploy. Three counters on `worker_heartbeats` ship with the fix; the "before" side is what can be read today |
+| P-7 | New: an eval without a best move from the worker | The eval is written, the position still counts as a hole and is retried. Without this F-1 applies |
+
+## 3. Forward fix (first integration point, D-15)
+
+### 3.1 Lease side (D-02)
+
+`_lease_position_redundant` keeps only the cache test and loses its `target_by_ply` argument. The lichess-eval
+bypass and the empty-lease fallback in `_build_lease_positions` stay. Docstrings in both functions and the
+`preserve_existing_evals` text in `_apply_full_eval_results` are rewritten: the flag now means "a position that
+failed this round but was searched in an earlier one is not a hole", no longer "omitted on purpose".
+
+### 3.2 Submit side, resolved signal (D-03, P-1, P-4, P-7)
+
+One pure function classifies each non-terminal engine-game row k from this round's results and the row's stored
+state. Position k+1 is "resolved now" when it is a dedup hit, or the terminal donor with an eval, or a worker
+result with an eval and a best move. It was "resolved before" when row k has an eval and row k+1 has a stored best
+move; for the last row, when row k has an eval (P-4).
+
+| Status | Meaning | Counted as |
+|--------|---------|------------|
+| legit NULL | the move ends the game | nothing |
+| resolved now, first time by a worker | no stored best move at k+1 before this round | progress |
+| resolved now, again | already resolved before, or filled by the cache | nothing |
+| not resolved now, resolved before | failed this round only | nothing (eval kept) |
+| not resolved now, never resolved | includes an entry eval in row k with no best move at k+1 | hole |
+
+`failed_ply_count` is the number of holes. `prior_failed_ply_count` passed on is `holes + progress`, so
+`made_progress` is true exactly when a worker resolved a position for the first time. That writes a best move
+(COALESCE, never cleared), so each row gives progress at most once. Charge-free rounds are bounded by the row
+count and Path C is reached within `ply_count + MAX_EVAL_ATTEMPTS` submits (claim 3). `_is_engine_hole` and the
+engine branch of `_count_prior_holes` are replaced by this function; the lichess and homogenized branches are not
+touched (claim 4). The drain passes `preserve_existing_evals=False` and gets today's behaviour.
+
+### 3.3 Submit side, pv holes (D-03, P-2, P-3)
+
+`_derive_atomic_sentinel_lines` returns two sets. Sentinel lines as today, but only when there is no start board,
+the node-0 board is game-over, or a pv is present and walks fewer than 2 nodes. A line whose node-0 board is
+searchable and has no pv in this submit goes into the new pv-hole set and is left out of the blob map, so its
+column stays NULL.
+
+`apply_full_eval` gets `pv_hole_count`. The game is stamped on Path A only when holes and pv holes are both zero.
+A round with pv holes makes progress only through 3.2, otherwise it is charged. At Path C the game is stamped with
+the lines still NULL (F-6) and the report line carries the pv-hole count and the number of holes whose row holds a
+stored eval (stale entry evals).
+
+### 3.4 Counters (P-6, AC-8)
+
+Three BIGINT columns on `worker_heartbeats`, one migration, written in the existing heartbeat upsert on the atomic
+lane only: `atomic_submits`, `atomic_resubmits` (the game already had a stored best move on a non-cached row
+before this submit) and `plies_resent` (submitted positions that were already resolved before the round). The
+last one is the direct cost of the full re-lease, so the "is the full re-lease too expensive" question of D-02 is
+answered by `plies_resent / plies_leased` after the fix, with no need for a matching number from before.
+
+### 3.5 Tests
+
+| AC | Test |
+|----|------|
+| AC-1 | `_build_lease_positions`: an entry eval in row P, entry+1 is in the first lease |
+| AC-2 | re-lease after a partial round holds every non-cached position; existing cache-aware lease tests stay green |
+| AC-3 | `apply_full_eval`: entry eval in row P, search of P+1 failed: one hole, no stamp |
+| AC-4 | through `_apply_atomic_submit`: two rounds, a flaw's node 0 fails in round 2: game pending, line NULL, not `[]` |
+| AC-5 | `[]` still written for a game-over node 0 and for a pv that walks fewer than 2 nodes |
+| AC-6 | one permanently failing position reaches Path C within the cap; report counts; tier 4 then writes `[]` (F-6) |
+| AC-7 | the D-17 ground-truth pipeline test over all orderings, serial and `-n auto` |
+| claim 3 | new: a game with a cached opening without a best move plus one permanently failing position still reaches Path C (F-1), and the same with an eval-without-best-move result (P-7) |
+| claim 4 | existing lichess and homogenized tests unchanged and green |
+
+Each of AC-1, AC-3, AC-4 and AC-7 is proved by reverting its half of the fix and watching the test fail. The D-17
+test also covers the entry pass running after the full pass; if that ordering turns out to overwrite a post-move
+eval, it is a finding for this phase, not a test to weaken.
+
+### 3.6 Canaries and close of the first integration
+
+`bin/health_check.sh` canary section (D-18, AC-19) ships with the fix so the AC-9 numbers come from the same
+queries: EXPLAIN ANALYZE on prod first, thresholds as named constants, WARN only, a seeded bad row on dev.
+
+Then: independent review at higher effort against claims 1 to 5 (plus F-1 as an explicit attack on claim 3), every
+finding fixed or recorded, changelog bullet, full pre-merge gate, squash-merge. The deploy is the owner's call.
+After the deploy: AC-9 on release day and a week later, AC-8 "after" numbers from the counters.
+
+## 4. D-16 baseline: what can be read today
+
+Answer to "counter deploy, or `worker_heartbeats` and Sentry": neither gives the re-lease share.
+
+- **Sentry: nothing.** Traces for `/api/eval/remote/` are sampled at 0, Path C is a log warning, and prod drops
+  app INFO lines.
+- **`worker_heartbeats`: load and hole rate, not rounds.** `plies_leased` and `holes_submitted` are atomic-lane
+  only. Deltas over a window with completions from `games` give positions leased per completed game and holes per
+  leased position. There is no per-submit or per-game record, so first leases and re-leases cannot be split.
+- **`games.full_eval_attempts`: only rounds without progress.** A round that resolves anything is charge-free and
+  leaves no trace.
+- **Caddy access log: about 2 h 20 min of retention** (5 files of 50 MB), compressed response sizes, and tier-3
+  collisions (F-5) that look the same as re-lease rounds.
+
+Read on 2026-12-02 (queries and raw samples in `temp/phase-271/`):
+
+| Measure | Value | Note |
+|---------|-------|------|
+| Games completed in the last 24 h | 2,222 (1,496 engine games) | |
+| of these with `full_eval_attempts > 0` | 31 (1.4%); engine games 1 of 1,496 | lower bound on multi-round games |
+| Heartbeat totals, all time | 48.26M positions leased, 8.79M holes (18.2%) | not a current rate, includes the weak-worker period before SEED-076 |
+| Caddy, 19:35 to 21:54 UTC | 36 leases with work, 36 submits, 13 games completed | one import burst, 2.8 submits per game, mostly collisions |
+| Fleet | 6 workers seen in 3 h, queue empty outside import bursts | |
+
+Still to do for the "before" side: a second heartbeat sample at least a day after the first (T0 is saved per
+worker), which gives positions leased per completed game and holes per leased position for the current fleet.
+The share of multi-round games before the fix stays an estimate (seed: 14% of first-try games have an empty line,
+37 to 49% of games with a charged attempt).
+
+Canary values before the fix (prod, engine games completed in the 24 h before 2026-12-02 22:30 UTC,
+via `CANARY_NOT_BEFORE='2026-01-01 00:00:00+00' bin/health_check.sh`):
+
+| Canary | Value before the fix |
+|--------|----------------------|
+| (a) non-last rows without a best move | 1,751 of 83,809 (2.09%), 1,165 games, about 1.5 per game |
+| (b) `[]` lines whose node-0 row has no pv | 2,428 of 14,776 flaw lines (16.4%) |
+| (c) flaw at the middlegame entry ply | 42 of 1,104 games (3.8%); one ply before 98 (8.9%), one ply after 76 (6.9%) |
+
+Query runtimes on prod (EXPLAIN ANALYZE): 1.3 s, 0.5 s, 0.5 s. Canary (c) covers every middlegame entry,
+not only entries after ply 20, so its normal level is below the seed's 14 to 15%; the first week of
+post-fix data sets the thresholds (D-18).
+
+## 4a. Independent review of the forward fix (2026-12-03, AC-17 first half)
+
+A fresh reviewer at high effort attacked claims 1 to 5 on commit b0916f0d9, with throwaway tests for every
+break it claimed. Verdict: claims 3, 4 and 5 hold; claims 1 and 2 broken in edge cases, none a regression,
+nothing a must-fix. Outcome per finding (fixes in commit 5b2eb2e84, each with a test that fails when the
+fix is reverted):
+
+| # | Finding | Outcome |
+|---|---------|---------|
+| 1.1 | Position 0 is never checked: an uncached start position whose search failed stamped on Path A | Fixed: `_classify_start_position`; `test_failed_start_position_is_a_hole` |
+| 1.2 | A result with a best move and no eval turned a stale entry eval into "kept" on the next round | Fixed: such a result is treated as a failed search for plain engine games; `test_best_move_without_eval_does_not_mark_a_position_as_searched` |
+| 1.3 | A gap in `game_positions` rows falls into the last-row branch | Not fixed, hypothetical. To count in the dry run (`max(ply) + 1 <> count(*)`) |
+| 2.1 | A leased cached opening (unusable cached pv) that the worker failed: the write used the cached eval, the line pre-classification did not, so the flaw's pv hole went unseen | Fixed: the pre-classification applies the cache with the write's priority; `test_failed_cached_opening_with_unusable_pv_holds_the_game` |
+| 2.2 | F-9 is live (sentinel on one line, sibling written `[]` although walkable) | Fixed after all: a line that comes out empty without being a sentinel leaves the whole flaw to tier 4; `test_unwalkable_line_gets_its_sentinel_and_the_sibling_line_survives` |
+| 2.3 | The pv-hole rule ignored a node-0 pv stored by an earlier round: no data lost, but up to five wasted rounds and a Path C stamp | Fixed: such a line is left to tier 4 and does not hold the game; `test_node0_failing_with_a_stored_pv_does_not_hold_the_game` |
+| 3 note | Racing submits with the same snapshot are all charge-free, so the bound is per round wave | Unchanged from before the fix, still finite. Recorded |
+| b | Counters: the terminal donor is not in `plies_resent`; a failed position counts as resent; a tier-3 collision after a pending first submit counts as a resubmit; lichess-eval submits are in `atomic_submits` | Recorded. Read `plies_resent / plies_leased` as an upper bound on the cost of the full re-lease |
+| c | Canaries: empty window prints no row; `at_cap` also catches Path A games at 4 attempts; late duplicate submits on a complete game can still be charged and re-stamp it | Comment corrected. The duplicate-submit behaviour predates the fix; recorded |
+| d | Test blind spots: AC-5 asserted one line only; the fixture's ply 0 had no best move; no ordering compared a "kept" row with the truth; no final-position row | All four closed (AC-5 rewritten, fixture fixed, ordering `kept_rows_in_the_stamping_round`, final row added) |
+
+Consequence of 2.2 and 2.3 for F-9 above: F-9 is fixed, not just recorded. The golden snapshot of scenario 1
+changed because its fake now blobs both lines, as a worker does.
+
+P-5 measured (prod, engine games completed in the 24 h before 2026-12-03 00:10 UTC): of 1,075 non-last
+rows without a best move, 42 sit on a confirmed cache row that has no best move. All 42 have a cached pv,
+across 8 distinct positions. That is the floor canary (a) keeps after the fix, about 0.05% of rows, well
+under the provisional 0.5% threshold. The cached pv's first move is the missing best move, so the 175
+cache rows with a pv and no best move can be repaired with one UPDATE; to decide with the repair.
+
+## 5. Backlog repair (second integration point, after the canaries, D-14)
+
+Not detailed further until the fix is live; the order is fixed by D-04 and D-07.
+
+1. `scripts/repair_lease_skips.py` in the style of `repair_short_lines.py`: `--db prod|benchmark`, `--dry-run`,
+   `--pilot`, `--resume`, gates as named constants, selections D-11 and D-12, guests and lichess-eval games
+   excluded, the fresh-engine check with a control group as a mode (D-19).
+2. Dry run on prod and benchmark (AC-10): positions, lines, games, orphaned drill rows, split by ply <= 20; also
+   the P-4 count (entry on the last row) and the P-5 count (rows on cached positions without a best move).
+3. Settle from the dry run: the run estimate, the drill-row question (how the Train pool serves a drill row
+   without a `game_flaws` row), P-5.
+4. Independent review against claims 6 to 9, gate, merge.
+5. 1% pilot on prod with every D-07 gate and the D-19 check (AC-11, AC-20), then the prod run, then benchmark
+   (the Phase 252 re-walk is not touched; its plan 09 waits), tier-4 feed, retags with reports committed before
+   any re-run (AC-12 to AC-14).
+6. Benchmark regeneration of every entry-eval-based chapter and §5 (AC-15), owner spot-check (AC-16), second
+   changelog bullet, SUMMARY.md, STATE.md.
+
+Run limits: prod `max_connections` 50 with operator connections under about 25, the 02:15 UTC reboot, home IP
+rotation (keepalive and supervisor scripts from Phase 252).
+
+## 6. Status
+
+- 2026-12-02: plan written. Baseline T0 taken (section 4).
+- 2026-12-02: owner confirmed P-1 to P-7 as recommended. Forward fix started.
+- 2026-12-03: forward fix built (commit b0916f0d9 on the phase branch): lease, row classifier, pv holes,
+  F-7, counters and migration, canary section, AC-1 to AC-7 tests. Each part proven by revert: lease
+  (AC-1, AC-2, five D-17 orderings fail), resolved signal (AC-3, P-7 test, D-17 entry_then_entry_next_fails),
+  pv-hole rule and stored-eval fallback (AC-4, AC-6, D-17 complementary_failures and terminal_then_rest).
+  Owner authorised merge and deploy without confirmation (2026-12-03, before going offline). The backlog
+  repair is NOT covered by that and waits for the canaries and the owner.
+- 2026-12-03: independent review done, findings fixed (section 4a, commit 5b2eb2e84). Real-worker run on dev
+  with real Stockfish on an overloaded machine (worker log and queries in `temp/phase-271/`): of 26 enqueued
+  games 15 completed normally, with 0 `[]` lines among 152 flaws and 8 rows without a best move, all 8 on
+  cache rows that have none (P-5); 4 reached the attempt cap, 0 `[]` lines among 56 flaws, 1 row without a
+  best move beyond P-5. Full pre-merge gate green: 7,160 backend tests under `-n auto`, the touched files
+  also serially (167), ty, ruff, nesting depth, frontend lint, build, tests and knip. Squash-merged to main.
+

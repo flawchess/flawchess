@@ -88,6 +88,7 @@ from app.schemas.eval_remote import (
     FlawBlobSubmitResponse,
     LeasePosition,
 )
+from app.services.forcing_line_gate import PvNode
 from app.services.eval_apply import (
     _FullPlyEvalTarget,
     _apply_bestmove_submit,
@@ -97,6 +98,7 @@ from app.services.eval_apply import (
     _build_flaw_blob_lease_positions,
     _collect_full_ply_targets,
     _derive_atomic_sentinel_lines,
+    _engine_row_statuses,
     _fetch_dedup_evals,
     _parse_token,
     _signal_flaw_completion,
@@ -237,37 +239,36 @@ async def _fetch_cached_opening_hashes(
 
 def _lease_position_redundant(
     target: _FullPlyEvalTarget,
-    target_by_ply: dict[int, _FullPlyEvalTarget],
     cached_hashes: frozenset[int],
 ) -> bool:
     """True when the worker need not evaluate this lease position.
 
-    Two omission reasons, both making the position's eval available without a worker
-    round-trip:
+    The ONLY omission reason is the opening cache: an opening position
+    (ply <= DEDUP_MAX_PLY) whose full_hash is already in `opening_position_eval` with a
+    usable cached pv (`cached_pv_usable`, see `_fetch_cached_opening_hashes`). The submit
+    dedup_map fills its eval, best move and pv server-side. (Never applies to the terminal
+    donor: its full_hash is 0 and is never cached.)
 
-    - Cache-aware: an opening position (ply <= DEDUP_MAX_PLY) whose full_hash is already
-      in `opening_position_eval` with a usable cached pv (`cached_pv_usable`, see
-      `_fetch_cached_opening_hashes`) — the submit dedup_map fills it server-side. (Never
-      applies to the terminal donor: its full_hash is 0 and is never cached.)
-    - Incremental: position Q's eval is stored, post-move, at DB row Q-1. If
-      that row already carries an eval, or is the legit game-over NULL (ends_game), the
-      worker need not re-evaluate Q — the paired submit `preserve_existing_evals` guard
-      keeps it out of the whole-game hole count.
+    Bug fix (SEED-261202-k8r, Phase 271): this function also used to omit position Q when
+    row Q-1 already carried an eval ("incremental lease"). A stored eval does not prove
+    that position Q was searched:
+    - the import-time entry pass writes the eval of position P into row P (no shift), so
+      the first lease skipped position P+1 after every middlegame and endgame-span entry.
+      It was never searched, its best move stayed NULL and the flaw on the entry move was
+      booked on the next move;
+    - on a re-lease, the positions resolved in an earlier round were left out, so the
+      final round had no pv for them and a flaw first classified in that round got a
+      permanent `[]` line.
+    Every non-cached position is therefore leased in every round. The paired submit-side
+    rule is `_classify_engine_row` (eval_apply.py): a position absent from a submit has
+    failed in that round, it was never "omitted on purpose".
 
     The terminal eval-donor is NEVER redundant: it supplies the last played move's
     after-eval and must survive the filter.
     """
     if target.is_terminal:
         return False
-    ply = target.ply
-    if ply <= DEDUP_MAX_PLY and target.full_hash in cached_hashes:
-        return True
-    prev = target_by_ply.get(ply - 1)
-    if prev is not None and (
-        prev.eval_cp is not None or prev.eval_mate is not None or prev.ends_game
-    ):
-        return True
-    return False
+    return target.ply <= DEDUP_MAX_PLY and target.full_hash in cached_hashes
 
 
 def _merge_dedup_pv_into_engine_map(
@@ -320,40 +321,21 @@ def _build_lease_positions(
     own `include_terminal=not is_lichess_eval_game` — their %evals are never
     shifted, so no terminal eval-donor is ever needed there).
 
-    Cache-aware incremental lease: for ENGINE games, positions already
-    fillable server-side — cached openings (in `opening_position_eval`) and plies
-    whose DB row already has an eval — are omitted so a weak/slow worker never
-    re-grinds them (the exact repeated opening timeout that permanently stamped
-    user 218's games). See `_lease_position_redundant`. The terminal donor is
-    always kept, and if the filter empties the lease (e.g. a board-over game with
-    everything already resolved) we fall back to the full list so a claimed game
-    is never starved of the submit that triggers the server-side dedup fill.
+    Cache-aware lease: for ENGINE games, cached openings (in `opening_position_eval` with a
+    usable pv) are omitted so a weak/slow worker never re-grinds them (the exact repeated
+    opening timeout that permanently stamped user 218's games). Every other position is
+    leased in every round, see `_lease_position_redundant` for why the former "row already
+    has an eval" omission was removed (SEED-261202-k8r). The terminal donor is always kept,
+    and if the filter empties the lease (a board-over game whose every position is cached)
+    we fall back to the full list so a claimed game is never starved of the submit that
+    triggers the server-side dedup fill.
 
-    This redundancy filter's premise does NOT hold for lichess-eval games and is skipped for
-    them entirely (every position is always leased). `_lease_position_redundant`'s
-    "incremental" check treats an already-eval'd DB row as evidence a PRIOR worker round
-    already resolved that position (eval AND best_move together, since one engine call
-    always produces both) — true for engine games, but false for lichess-eval games, whose
-    %eval columns are populated at IMPORT time, never by an engine call, and carry no
-    best_move at all. Applying the engine-game redundancy premise here would filter a fresh
-    lichess-eval game's lease down to just ply 0 + nothing else (every OTHER ply's preceding
-    row already has an %eval from import) — ply 0 is always inside the opening book, so the
-    resulting submission could never produce a single out-of-book best-move candidate row,
-    defeating this game type's entire reason for reaching /atomic-lease in the first place.
-
-    BUG FIX: the bypass above used to gate on `is_lichess_eval_game` alone. Under
-    BENCHMARK_HOMOGENIZE_EVAL_SOURCE a homogenized lichess-eval game's
-    `is_lichess_eval_game` reads False (by design — see derive_is_lichess_eval_game), so the
-    bypass never fired even though the game's game_positions rows still carry
-    import-populated %evals (homogenization leaves them untouched). The redundancy filter
-    then filtered the lease down to exactly one position, and the game was later stamped
-    complete after that one ply — a bug that reproduced deterministically and independent of
-    game length (60/55/48/25/78/20/24/57-ply games all leased exactly 1 position).
-    `stored_eval_predates_engine` (derive_raw_lichess_eval_game — deliberately
-    homogenization-INVARIANT, see that function's docstring) is the fix: it stays True for a
-    homogenized lichess-eval game regardless of the flag, so the bypass fires whenever
-    EITHER signal says this game's stored %eval cannot be trusted as "a prior round of our
-    own engine already resolved this ply."
+    The cache filter is skipped for lichess-eval games (every position is always leased):
+    they never draw from the opening cache (dedup_map is empty for them at submit), so an
+    omitted opening would have nothing to fill it. `stored_eval_predates_engine`
+    (derive_raw_lichess_eval_game, deliberately homogenization-INVARIANT) keeps the same
+    full lease for a homogenized lichess-eval game, whose `is_lichess_eval_game` reads
+    False under BENCHMARK_HOMOGENIZE_EVAL_SOURCE (unchanged behaviour, kept as it was).
 
     Returns None on PGN parse failure (caller should return 204 — treat as no game).
     Returns a list of LeasePosition (may include an is_terminal=True entry).
@@ -396,10 +378,6 @@ def _build_lease_positions(
     terminal_ply = len(fen_by_ply)
     fen_by_ply[terminal_ply] = board.fen()
 
-    # Index non-terminal targets by ply so the redundancy check can inspect the DB row
-    # that each position's eval would fill (row Q-1, post-move shift).
-    target_by_ply = {t.ply: t for t in targets if not t.is_terminal}
-
     all_positions: list[LeasePosition] = []
     filtered_positions: list[LeasePosition] = []
     for t in targets:
@@ -415,7 +393,7 @@ def _build_lease_positions(
         if (
             is_lichess_eval_game
             or stored_eval_predates_engine
-            or not _lease_position_redundant(t, target_by_ply, cached_hashes)
+            or not _lease_position_redundant(t, cached_hashes)
         ):
             filtered_positions.append(pos)
 
@@ -1067,8 +1045,17 @@ def _report_path_c_attempt_cap_reached(
     *,
     worker_id: str,
     last_ip: str | None,
+    pv_hole_count: int = 0,
+    stale_eval_hole_count: int = 0,
 ) -> None:
     """Attempt-cap reporting for the atomic-submit lane.
+
+    pv_hole_count / stale_eval_hole_count (Phase 271): the two leftovers a Path C stamp
+    can carry. pv_hole_count is the number of flaw lines stamped without a node-0 pv
+    (tier 4 turns them into `[]`); stale_eval_hole_count is the number of holes whose
+    row still holds a stored eval that no search of the next position ever replaced
+    (an import-time entry eval). This line is a breadcrumb only; the lasting counts are
+    the canary queries in bin/health_check.sh.
 
     Deliberately logger.warning, not a Sentry event: this lane used
     sentry_sdk.capture_message, which fired ~30x/hour in production (FLAWCHESS-8B,
@@ -1089,13 +1076,72 @@ def _report_path_c_attempt_cap_reached(
     _ = source  # accepted for signature parity with the drain lane's callback
     logger.warning(
         "atomic-submit: stamping complete after MAX_EVAL_ATTEMPTS with residual holes "
-        "(game_id=%s hole_count=%s attempts=%s worker_id=%s last_ip=%s)",
+        "(game_id=%s hole_count=%s pv_hole_count=%s stale_eval_hole_count=%s attempts=%s "
+        "worker_id=%s last_ip=%s)",
         game_id,
         failed_ply_count,
+        pv_hole_count,
+        stale_eval_hole_count,
         new_attempts,
         worker_id,
         last_ip,
     )
+
+
+def _drop_unwritable_flaws(
+    flaw_pv_blobs: dict[int, tuple[list[PvNode], list[PvNode]]],
+    sentinel_lines: set[tuple[int, str]],
+    unwritable_lines: set[tuple[int, str]],
+    *,
+    is_plain_engine_game: bool,
+) -> None:
+    """Remove from the blob map every flaw this submit must not write (Phase 271).
+
+    `_assemble_flaw_blobs_from_submit` fills a line without a node-0 result with `[]`. For
+    a line that is not a real sentinel that would be the permanent loss this phase
+    removes, so the whole flaw is left out: a new flaw then gets NULL lines
+    (blobs_pending=True) and an existing one keeps what an earlier round stored.
+
+    `unwritable_lines` are the pv-hole lines (the game stays pending, the next round
+    rewrites them) and the lines that wait for tier 4 on a stored pv. For a plain engine
+    game the same applies to any line that came out empty without being a sentinel (the
+    worker's hint did not blob it while its sibling is one): left to tier 4, only the
+    line that cannot be walked gets `[]`. Mutates `flaw_pv_blobs` in place.
+    """
+    unwritable_flaw_plies = {flaw_ply for flaw_ply, _line in unwritable_lines}
+    if is_plain_engine_game:
+        unwritable_flaw_plies |= {
+            flaw_ply
+            for flaw_ply, (allowed_blob, missed_blob) in flaw_pv_blobs.items()
+            if (not allowed_blob and (flaw_ply, "allowed") not in sentinel_lines)
+            or (not missed_blob and (flaw_ply, "missed") not in sentinel_lines)
+        }
+    for flaw_ply in unwritable_flaw_plies:
+        flaw_pv_blobs.pop(flaw_ply, None)
+
+
+def _resubmit_telemetry(
+    targets: Sequence[_FullPlyEvalTarget],
+    worker_evaluated_plies: frozenset[int],
+    *,
+    game_already_complete: bool,
+) -> tuple[bool, int]:
+    """(is_resubmit, plies_resent) for the Phase 271 heartbeat counters (pure).
+
+    A resubmit is a submit for a game that already has a stored best move and is not
+    complete yet: a second or later round. (A duplicate submit for an already completed
+    game, possible because tier-3 picks are not exclusive, is not a retry round.)
+    plies_resent counts the submitted positions that were already resolved before the
+    round, which is what the full re-lease costs over the old incremental one.
+    """
+    rows = [t for t in targets if not t.is_terminal]
+    is_resubmit = not game_already_complete and any(t.stored_best_move is not None for t in rows)
+    if not is_resubmit:
+        return False, 0
+    resent = sum(
+        1 for t in rows if t.ply in worker_evaluated_plies and t.stored_best_move is not None
+    )
+    return True, resent
 
 
 async def _apply_atomic_submit(
@@ -1174,6 +1220,9 @@ async def _apply_atomic_submit(
         # Read the current retry count so the write phase can branch on
         # the same Path A/B/C bounded-retry invariant apply_full_eval uses.
         current_attempts: int = game.full_eval_attempts
+        # Phase 271 counters: a duplicate submit for an already completed game (tier-3
+        # picks are not exclusive) is not a retry round and must not count as one.
+        game_already_complete: bool = game.full_evals_completed_at is not None
 
         gp_result = await read_session.execute(
             select(
@@ -1212,6 +1261,17 @@ async def _apply_atomic_submit(
     engine_result_map: dict[int, tuple[int | None, int | None, str | None, str | None]] = {
         e.ply: (e.eval_cp, e.eval_mate, e.best_move, e.pv) for e in body.evals
     }
+    # Phase 271: for a plain engine game the resolved signal of a position is its best
+    # move (see eval_apply._classify_engine_row). A result with a best move but no eval is
+    # not a search result (the engine yields both from one info line); taken as sent, its
+    # best move would mark the position as searched while the row before it keeps a stale
+    # eval. It is treated as the failed search it is.
+    is_plain_engine_game = not is_lichess_eval_game and not stored_eval_predates_engine
+    if is_plain_engine_game:
+        engine_result_map = {
+            ply: (None, None, None, None) if cp is None and mate is None else (cp, mate, bm, pv)
+            for ply, (cp, mate, bm, pv) in engine_result_map.items()
+        }
 
     # Snapshot the plies the worker itself evaluated BEFORE the dedup-pv
     # merge below mutates engine_result_map with CACHED tuples for opening plies the
@@ -1274,13 +1334,42 @@ async def _apply_atomic_submit(
     # ── Re-derive un-walkable (flaw_ply, line) pairs server-side ────────
     # Entirely from the server's own authoritative classify + the worker's
     # submitted evals/PVs — independent of which tokens the worker submitted.
-    sentinel_lines = await _derive_atomic_sentinel_lines(game_id, targets, engine_result_map)
+    #
+    # Phase 271: for a plain engine game a searchable node-0 position without a pv in
+    # this submit is a pv hole, not a sentinel (see _derive_atomic_sentinel_lines).
+    # Lichess-eval and homogenized games keep the old rule, their handling is unchanged.
+    sentinel_lines, pv_hole_lines, stored_pv_lines = await _derive_atomic_sentinel_lines(
+        game_id,
+        targets,
+        engine_result_map,
+        is_plain_engine_game=is_plain_engine_game,
+        dedup_map=dedup_map,
+    )
 
     # Reassemble the worker's token-keyed blob_nodes into a {flaw_ply -> (allowed,
     # missed)} PvNode map. A flaw_ply with no submitted tokens and no sentinel entry
     # for either line is left out entirely — the classify call below (blobs_pending
     # =True) suppresses that flaw's tag to NULL rather than persisting it raw.
     flaw_pv_blobs = _assemble_flaw_blobs_from_submit(game_id, body.blob_nodes, sentinel_lines)
+    _drop_unwritable_flaws(
+        flaw_pv_blobs,
+        sentinel_lines,
+        pv_hole_lines | stored_pv_lines,
+        is_plain_engine_game=is_plain_engine_game,
+    )
+
+    # Phase 271 telemetry and Path C report inputs (pure, from the pre-write snapshot).
+    is_resubmit, plies_resent = _resubmit_telemetry(
+        targets, worker_evaluated_plies, game_already_complete=game_already_complete
+    )
+    row_statuses = (
+        _engine_row_statuses(targets, dedup_map, engine_result_map) if is_plain_engine_game else {}
+    )
+    stale_eval_hole_count = sum(
+        1
+        for t in targets
+        if row_statuses.get(t.ply) == "hole" and (t.eval_cp is not None or t.eval_mate is not None)
+    )
 
     # ── Best-move candidate rows ───────
     # A v2 worker runs its own targeted MultiPV-2 re-search for every played==best
@@ -1341,8 +1430,8 @@ async def _apply_atomic_submit(
         # dedup_map (fetched above, pre-write-session so the pv merge can run
         # before sentinel derivation) so cached opening plies the weak worker timed out on — and the cache-aware lease
         # omitted — are filled server-side BEFORE failed_ply_count is computed, and
-        # preserve_existing_evals keeps already-eval'd plies dropped from the incremental
-        # re-lease out of the hole count. Together they stop a fillable opening hole from
+        # preserve_existing_evals keeps a position that failed in this round but was
+        # searched in an earlier one out of the hole count. Together they stop a fillable opening hole from
         # reaching the attempt cap and permanently stamping the game incomplete (FLAWCHESS-8B).
         #
         # blobs_pending=True (a deliberate choice): tracing _classify_tactic_gated shows
@@ -1374,7 +1463,11 @@ async def _apply_atomic_submit(
                 # `on_attempt_cap_reached` signature — the drain lane has no worker
                 # identity to supply (and must keep its logger.warning, FLAWCHESS-5V).
                 on_attempt_cap_reached=functools.partial(
-                    _report_path_c_attempt_cap_reached, worker_id=worker_id, last_ip=last_ip
+                    _report_path_c_attempt_cap_reached,
+                    worker_id=worker_id,
+                    last_ip=last_ip,
+                    pv_hole_count=len(pv_hole_lines),
+                    stale_eval_hole_count=stale_eval_hole_count,
                 ),
                 preserve_existing_evals=True,
                 blobs_pending=True,
@@ -1385,7 +1478,10 @@ async def _apply_atomic_submit(
                 heartbeat_sf_version=body.sf_version,
                 heartbeat_worker_schema_version=body.worker_schema_version,
                 heartbeat_n_evals=len(body.evals),
+                heartbeat_is_resubmit=is_resubmit,
+                heartbeat_n_plies_resent=plies_resent,
                 best_move_rows=best_move_rows,
+                pv_hole_count=len(pv_hole_lines),
                 update_opening_cache=bool(cache_targets),
                 upsert_opening_cache_fn=_upsert_opening_cache,
                 engine_targets_for_cache=cache_targets,

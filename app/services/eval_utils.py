@@ -174,10 +174,10 @@ def derive_raw_lichess_eval_game(lichess_evals_at: datetime | None) -> bool:
     PIPELINE" -- true for a genuine engine game, but false for a homogenized
     lichess-arm game until our engine has actually overwritten that ply:
 
-    - `_lease_position_redundant` / `_build_lease_positions` (app/routers/eval_remote.py):
-      the incremental-lease redundancy filter.
-    - `_is_engine_hole` / `_count_prior_holes` (app/services/eval_apply.py): the
-      incremental-submit hole-counting guard (`preserve_existing_evals`).
+    - `_build_lease_positions` (app/routers/eval_remote.py): the lease's cache filter
+      (until Phase 271 also the "row already has an eval" omission, since removed).
+    - `_apply_full_eval_results` / `_count_prior_holes` (app/services/eval_apply.py): the
+      submit-side hole count under `preserve_existing_evals`.
 
     Under BENCHMARK_HOMOGENIZE_EVAL_SOURCE, is_lichess_eval_game reads False for a
     lichess-arm game, so trusting its import-populated eval_cp as

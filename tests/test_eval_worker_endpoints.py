@@ -1783,13 +1783,13 @@ _SIX_PLY_PGN_142: str = "1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 *"
 #   row 3 = pos_eval[4] = -480, row 4 = pos_eval[5] = 60, row 5 = pos_eval[6] = 30.
 # ply=0 eval is positional (no matching row; not stored).
 _BLUNDER_SUBMIT_EVALS_142: list[dict[str, object]] = [
-    {"ply": 0, "eval_cp": 0, "eval_mate": None, "best_move": None, "pv": None},
-    {"ply": 1, "eval_cp": 20, "eval_mate": None, "best_move": "e2e4", "pv": None},
-    {"ply": 2, "eval_cp": 30, "eval_mate": None, "best_move": "g1f3", "pv": None},
-    {"ply": 3, "eval_cp": -500, "eval_mate": None, "best_move": "b8c6", "pv": None},
-    {"ply": 4, "eval_cp": -480, "eval_mate": None, "best_move": "f1c4", "pv": None},
-    {"ply": 5, "eval_cp": 60, "eval_mate": None, "best_move": "f8c5", "pv": None},
-    {"ply": 6, "eval_cp": 30, "eval_mate": None, "best_move": None, "pv": None},  # terminal
+    {"ply": 0, "eval_cp": 0, "eval_mate": None, "best_move": "e2e4", "pv": "e2e4 e7e5"},
+    {"ply": 1, "eval_cp": 20, "eval_mate": None, "best_move": "e2e4", "pv": "e7e5 g1f3"},
+    {"ply": 2, "eval_cp": 30, "eval_mate": None, "best_move": "g1f3", "pv": "g1f3 b8c6"},
+    {"ply": 3, "eval_cp": -500, "eval_mate": None, "best_move": "b8c6", "pv": "b8c6 f1c4"},
+    {"ply": 4, "eval_cp": -480, "eval_mate": None, "best_move": "f1c4", "pv": "f1c4 f8c5"},
+    {"ply": 5, "eval_cp": 60, "eval_mate": None, "best_move": "f8c5", "pv": "f8c5 c2c3"},
+    {"ply": 6, "eval_cp": 30, "eval_mate": None, "best_move": None, "pv": "c2c3 g8f6"},  # terminal
 ]
 
 
@@ -3003,7 +3003,9 @@ class TestAtomicSubmitEndpoint:
         def _fake_assemble(
             game_id_arg: int, submit_evals: object, sentinel_lines: object
         ) -> dict[int, tuple[list[PvNode], list[PvNode]]]:
-            return {2: (forcing_allowed_blob, [])}
+            # Both lines blobbed, as a worker does: since Phase 271 a line that comes out
+            # empty without being a sentinel sends the whole flaw to tier 4.
+            return {2: (forcing_allowed_blob, forcing_allowed_blob)}
 
         monkeypatch.setattr(eval_remote_module, "_assemble_flaw_blobs_from_submit", _fake_assemble)
 
@@ -3465,6 +3467,9 @@ class TestAtomicSubmitEndpoint:
                     "full_hash": 51600 + p,
                     "eval_cp": _BLUNDER_SUBMIT_EVALS_142[p + 1]["eval_cp"] if p < 5 else None,
                     "eval_mate": _BLUNDER_SUBMIT_EVALS_142[p + 1]["eval_mate"] if p < 5 else None,
+                    # Phase 271: the row's own best move marks its position as searched
+                    # in an earlier round; an eval alone no longer does.
+                    "best_move": _BLUNDER_SUBMIT_EVALS_142[p]["best_move"],
                 }
                 for p in range(6)
             ],
@@ -3597,6 +3602,9 @@ class TestAtomicSubmitEndpoint:
                     "full_hash": 51700 + p,
                     "eval_cp": _BLUNDER_SUBMIT_EVALS_142[p + 1]["eval_cp"] if p < 5 else None,
                     "eval_mate": _BLUNDER_SUBMIT_EVALS_142[p + 1]["eval_mate"] if p < 5 else None,
+                    # Phase 271: the row's own best move marks its position as searched
+                    # in an earlier round; an eval alone no longer does.
+                    "best_move": _BLUNDER_SUBMIT_EVALS_142[p]["best_move"],
                 }
                 for p in range(6)
             ],
@@ -4164,7 +4172,7 @@ class TestAtomicSubmitEndpoint:
         job_id = await _seed_eval_job(eval_worker_session_maker, game_id, user_id, status="leased")
 
         evals = [
-            {"ply": p, "eval_cp": 10 + p, "eval_mate": None, "best_move": None, "pv": None}
+            {"ply": p, "eval_cp": 10 + p, "eval_mate": None, "best_move": "a2a3", "pv": None}
             for p in range(5)
         ]
         payload = {
@@ -4236,7 +4244,7 @@ class TestAtomicSubmitEndpoint:
         )
 
         evals = [
-            {"ply": p, "eval_cp": 10 + p, "eval_mate": None, "best_move": None, "pv": None}
+            {"ply": p, "eval_cp": 10 + p, "eval_mate": None, "best_move": "a2a3", "pv": None}
             for p in range(5)
         ]
         payload = {
@@ -4312,7 +4320,7 @@ class TestAtomicSubmitEndpoint:
         )
 
         evals = [
-            {"ply": p, "eval_cp": 10 + p, "eval_mate": None, "best_move": None, "pv": None}
+            {"ply": p, "eval_cp": 10 + p, "eval_mate": None, "best_move": "a2a3", "pv": None}
             for p in range(5)
         ]
         payload = {
@@ -5651,26 +5659,45 @@ async def _delete_opening_cache(
         await session.commit()
 
 
-def test_build_lease_positions_incremental_omits_already_evald() -> None:
-    """A ply whose DB row (row Q-1, post-move shift) already has an eval is
-    omitted from the re-lease; the terminal donor and genuine holes are kept."""
+def test_build_lease_positions_entry_eval_does_not_omit_next_position() -> None:
+    """AC-1 (Phase 271, SEED-261202-k8r): an import-time entry eval in row P must not
+    remove position P+1 from the FIRST lease.
+
+    The entry pass writes the eval of position P into row P (no shift). The old
+    incremental filter read it as "position P+1 already resolved", so P+1 was never
+    searched and its best move stayed NULL."""
     from app.routers.eval_remote import _build_lease_positions
 
-    # row 1 already eval'd → position 2 (whose eval fills row 1) is redundant.
+    entry_ply = 3
     gp_rows: list[tuple[int, int, int | None, int | None]] = [
-        (0, 100, None, None),
-        (1, 101, 50, None),
-        (2, 102, None, None),
-        (3, 103, None, None),
-        (4, 104, None, None),
-        (5, 105, None, None),
+        (p, 100 + p, 40 if p == entry_ply else None, None) for p in range(6)
     ]
     positions = _build_lease_positions(1, _SEED076_PGN, gp_rows)
     assert positions is not None
-    plies = {p.ply for p in positions}
-    assert 2 not in plies, "position 2 (fills already-eval'd row 1) must be omitted"
-    assert {0, 1, 3, 4, 5}.issubset(plies), "genuine holes must remain leased"
-    assert any(p.is_terminal for p in positions), "terminal donor must always be kept"
+    plies = [p.ply for p in positions]
+    assert entry_ply + 1 in plies, "entry+1 must be in the first lease"
+    assert plies == list(range(7)), "the first lease holds every position and the terminal"
+
+
+def test_build_lease_positions_release_is_full_except_cached_openings() -> None:
+    """AC-2 (Phase 271): a re-lease after a partial round holds every non-cached
+    position, including the ones an earlier round already resolved. Cached openings stay
+    omitted.
+
+    The old filter left out every position whose previous row had an eval, so the final
+    round carried no pv for them and a flaw first classified then got a permanent `[]`."""
+    from app.routers.eval_remote import _build_lease_positions
+
+    # Rows 0-3 filled by an earlier round, rows 4-5 still holes.
+    gp_rows: list[tuple[int, int, int | None, int | None]] = [
+        (p, 100 + p, 10 + p if p <= 3 else None, None) for p in range(6)
+    ]
+    cached = frozenset({102})  # position 2 is a cached opening
+    positions = _build_lease_positions(1, _SEED076_PGN, gp_rows, cached)
+    assert positions is not None
+    plies = [p.ply for p in positions]
+    assert plies == [0, 1, 3, 4, 5, 6], "only the cached opening may be omitted"
+    assert positions[-1].is_terminal, "terminal donor must always be kept"
 
 
 def test_build_lease_positions_cache_aware_omits_cached_opening() -> None:
@@ -5799,6 +5826,9 @@ async def test_atomic_submit_uncached_hole_bounded_by_path_c(
                 "full_hash": base + p,
                 "eval_cp": _BLUNDER_SUBMIT_EVALS_142[p + 1]["eval_cp"] if p >= 1 else None,
                 "eval_mate": _BLUNDER_SUBMIT_EVALS_142[p + 1]["eval_mate"] if p >= 1 else None,
+                # Phase 271: the row's own best move marks its position as searched in an
+                # earlier round; an eval alone no longer does.
+                "best_move": _BLUNDER_SUBMIT_EVALS_142[p]["best_move"],
             }
             for p in range(6)
         ],
@@ -5820,13 +5850,14 @@ async def test_atomic_submit_uncached_hole_bounded_by_path_c(
 
 
 @pytest.mark.asyncio
-async def test_atomic_submit_preserve_guard_omitted_evald_ply_not_hole(
+async def test_atomic_submit_failed_position_searched_before_is_not_a_hole(
     monkeypatch: pytest.MonkeyPatch,
     eval_worker_session_maker: async_sessionmaker[AsyncSession],
     eval_worker_test_user: int,
 ) -> None:
-    """An already-eval'd ply dropped from the incremental re-lease (worker
-    does not resend it) is NOT counted as a hole — the game still reaches Path A."""
+    """A position that fails in this round but was searched in an earlier one (its own
+    row has a best move, the row before it has the eval) is NOT a hole: the stored eval
+    is kept and the game reaches Path A."""
     from app.routers.eval_remote import _apply_atomic_submit
 
     monkeypatch.setattr(settings, "EVAL_OPERATOR_TOKEN", _TEST_TOKEN)
@@ -5835,25 +5866,91 @@ async def test_atomic_submit_preserve_guard_omitted_evald_ply_not_hole(
     user_id = eval_worker_test_user
     base = 76200
     game_id = await _insert_game(eval_worker_session_maker, user_id, pgn=_SEED076_PGN)
-    rows = [{"ply": p, "full_hash": base + p, "eval_cp": None, "eval_mate": None} for p in range(6)]
-    rows[1] = {"ply": 1, "full_hash": base + 1, "eval_cp": 45, "eval_mate": None}  # already eval'd
+    rows: list[dict[str, Any]] = [
+        {"ply": p, "full_hash": base + p, "eval_cp": None, "eval_mate": None} for p in range(6)
+    ]
+    # An earlier round resolved position 5: eval in row 4, best move in row 5.
+    rows[4] = {"ply": 4, "full_hash": base + 4, "eval_cp": 45, "eval_mate": None}
+    rows[5] = {**rows[5], "best_move": "f8c5"}
     await _insert_game_positions(eval_worker_session_maker, user_id, game_id, rows)
-    # Worker omits position 2 (which fills row 1) — row 1 already carries an eval.
-    partial = [e for e in _BLUNDER_SUBMIT_EVALS_142 if e["ply"] != 2]
+    # Position 5 fails this round (not flaw-adjacent: the flaw is at ply 2).
+    partial = [e for e in _BLUNDER_SUBMIT_EVALS_142 if e["ply"] != 5]
 
     try:
         resp = await _apply_atomic_submit(
             game_id, _atomic_request(game_id, partial), worker_id="test-worker", last_ip=None
         )
         assert resp.failed_ply_count == 0, (
-            f"already-eval'd row 1 must not be counted as a hole, got {resp.failed_ply_count}"
+            f"a position searched in an earlier round must not be a hole, got {resp}"
         )
         stamped = await _get_game_full_evals_completed_at(eval_worker_session_maker, game_id)
-        assert stamped is not None, "preserve guard must let the game reach Path A"
-        row1 = await _get_game_position(eval_worker_session_maker, game_id, 1)
-        assert row1 is not None and row1["eval_cp"] == 45, "existing eval must not be overwritten"
+        assert stamped is not None, "the game must reach Path A"
+        row4 = await _get_game_position(eval_worker_session_maker, game_id, 4)
+        assert row4 is not None and row4["eval_cp"] == 45, "existing eval must not be overwritten"
     finally:
         await _delete_games(eval_worker_session_maker, [game_id])
+        await _delete_opening_cache(eval_worker_session_maker, [base + p for p in range(6)])
+
+
+@pytest.mark.asyncio
+async def test_atomic_submit_entry_eval_does_not_hide_failed_next_position(
+    monkeypatch: pytest.MonkeyPatch,
+    eval_worker_session_maker: async_sessionmaker[AsyncSession],
+    eval_worker_test_user: int,
+) -> None:
+    """AC-3 (Phase 271, SEED-261202-k8r): row P holds an import-time entry eval and the
+    search of position P+1 failed. That is a hole and the game is NOT stamped.
+
+    Before the fix the stored eval in row P read as "position P+1 was resolved by an
+    earlier round": no hole, Path A, the stale no-shift eval stayed and the best move at
+    P+1 stayed NULL for good."""
+    from app.routers.eval_remote import _apply_atomic_submit
+
+    monkeypatch.setattr(settings, "EVAL_OPERATOR_TOKEN", _TEST_TOKEN)
+    _patch_router_session(monkeypatch, eval_worker_session_maker)
+
+    user_id = eval_worker_test_user
+    base = 76250
+    entry_ply = 4
+    game_id = await _insert_game(eval_worker_session_maker, user_id, pgn=_SEED076_PGN)
+    rows: list[dict[str, Any]] = [
+        {"ply": p, "full_hash": base + p, "eval_cp": None, "eval_mate": None} for p in range(6)
+    ]
+    rows[entry_ply] = {"ply": entry_ply, "full_hash": base + entry_ply, "eval_cp": 45}
+    await _insert_game_positions(eval_worker_session_maker, user_id, game_id, rows)
+    # The search of entry+1 fails: the worker submits it as an all-None result.
+    failed = [dict(e) for e in _BLUNDER_SUBMIT_EVALS_142]
+    for e in failed:
+        if e["ply"] == entry_ply + 1:
+            e.update({"eval_cp": None, "eval_mate": None, "best_move": None, "pv": None})
+
+    try:
+        resp = await _apply_atomic_submit(
+            game_id, _atomic_request(game_id, failed), worker_id="test-worker", last_ip=None
+        )
+        assert resp.failed_ply_count == 1, f"the unsearched entry+1 must be a hole, got {resp}"
+        assert resp.stamp_complete is False
+        stamped = await _get_game_full_evals_completed_at(eval_worker_session_maker, game_id)
+        assert stamped is None, "a game with an unsearched position must stay pending"
+
+        # The next round searches it: the stale entry eval is replaced, the game completes.
+        resp2 = await _apply_atomic_submit(
+            game_id,
+            _atomic_request(game_id, list(_BLUNDER_SUBMIT_EVALS_142)),
+            worker_id="test-worker",
+            last_ip=None,
+        )
+        assert resp2.failed_ply_count == 0 and resp2.stamp_complete is True
+        entry_row = await _get_game_position(eval_worker_session_maker, game_id, entry_ply)
+        assert entry_row is not None
+        assert entry_row["eval_cp"] == _BLUNDER_SUBMIT_EVALS_142[entry_ply + 1]["eval_cp"], (
+            "row P must hold the eval of position P+1, not the entry eval"
+        )
+        next_row = await _get_game_position(eval_worker_session_maker, game_id, entry_ply + 1)
+        assert next_row is not None and next_row["best_move"] is not None
+    finally:
+        await _delete_games(eval_worker_session_maker, [game_id])
+        await _delete_opening_cache(eval_worker_session_maker, [base + p for p in range(6)])
 
 
 @pytest.mark.asyncio
@@ -6584,7 +6681,7 @@ async def test_lease_shrinks_after_submit(
         target = _FullPlyEvalTarget(
             game_id=99, ply=3, full_hash=base + 2, board=board, eval_cp=None, eval_mate=None
         )
-        assert _lease_position_redundant(target, {}, cached_hashes) is True, (
+        assert _lease_position_redundant(target, cached_hashes) is True, (
             "the cached, pv-bearing opening position must be dropped from the lease"
         )
     finally:

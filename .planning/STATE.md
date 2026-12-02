@@ -5,12 +5,12 @@ with a phase's `SUMMARY.md` (see `CLAUDE.md` "Project Management"). The GSD-era 
 with its accumulated decisions, quick-task log and metrics up to the v2.32 close, is archived
 as `milestones/STATE-through-v2.32.md`.
 
-Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 271.
+Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 272.
 
 ## Current Position
 
 Phase: 252 (Short Engine Line Repair Backfill, standalone, 6/10)
-Plan: 252-08 (benchmark lane re-walk running since 2026-12-02, about a week at ~226 games/h; then plan 10 Task 3 node-0 pass on the lane, the benchmark retag, and plan 09's §5 refresh). Prod is finished: short-line feed, node-0 pass and prod retag done 2026-12-02 (252-07 and 252-10 summaries).
+Plan: 252-08 (benchmark lane re-walk running since 2026-12-02, about a week at ~226 games/h; then plan 10 Task 3 node-0 pass on the lane, the benchmark retag, and plan 09's §5 refresh). Prod is finished: short-line feed, node-0 pass and prod retag done 2026-12-02 (252-07 and 252-10 summaries). **Blocked (owner, 2026-12-02):** plan 09's §5 refresh and the phase close wait for SEED-261202-k8r's benchmark repair (the SEED-076 incremental lease drops flaws at entry plies and loses flaw lines on prod and the benchmark engine lane); the benchmark re-walk keeps running.
 
 Status: v2.30, v2.31 and v2.32 closed 2026-11-26; Phase 252 still executing
 
@@ -26,7 +26,9 @@ Phase 269 (compose the puzzles session on Start, SEED-261202-6uw) is done: squas
 
 Phase 270 (Best / Punish on their own row in the move-info strip, SEED-261202-oqu) is done: squash-merged to `main` 2026-12-02. The strip's headline takes the full width with Best | Punish (or the line stepper and Done) on a row under it; the strip grows only when buttons show. Best on every move (D-09 to D-11) was split out before code to SEED-261202-b7t because `game_positions.pv` exists almost only at flaw plies (D-17); on the shortest phones the move list yields to the strip on flaw moves (D-18, owner). AC-1 to AC-7 pass (browser UAT, tests). Follow-ups on main the same day: eval chart under the strip, the strip and chart on a lighter footer band, the type part ("loses material") next to tactics, no load-time chart tooltip in Analysis (SUMMARY.md). Not deployed yet.
 
-Last activity: 2026-12-02 - Phase 270 closed, follow-ups pushed to main
+Phase 271 (lease skip fix and backlog repair, SEED-261202-k8r): the forward fix is merged to `main` on 2026-12-03 (first integration point, D-15). `phases/271-lease-skip-fix-and-repair/PLAN.md` holds the design, the owner-confirmed proposals P-1 to P-7, the pre-fix canary values, the independent review and its outcome (section 4a). The phase stays open: SUMMARY.md is written at its end. Open threads: (1) AC-9 canaries on games completed after the deploy, on release day and a week later, then reset the provisional canary thresholds in `bin/health_check.sh`; (2) AC-8 "after" numbers from the new `worker_heartbeats` counters, plus a second pre-fix-comparable heartbeat sample (T0 in `temp/phase-271/`); (3) the benchmark lane on port 8001 still runs the old code and its DB lacks migration d5f7b9c1e486; it is restarted only when the Phase 252 re-walk allows (run `bin/benchmark_db.sh start` first); (4) the backlog repair (PLAN section 5) has NOT started and needs the owner: it writes prod data and waits for the canaries (D-14). SEED-261202-e4n waits for this phase's repair.
+
+Last activity: 2026-12-03 - Phase 271 forward fix merged to main
 
 Open threads carried forward (not blockers):
 

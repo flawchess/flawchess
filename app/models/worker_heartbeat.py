@@ -69,6 +69,20 @@ class WorkerHeartbeat(Base):
     # counters, same shape as submit_count/evals_submitted.
     holes_submitted: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     plies_leased: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    # Atomic-submit lane only (Phase 271): rounds and the cost of the full re-lease.
+    # atomic_resubmits = submits for a game that already had a stored best move and was
+    # not complete yet; plies_resent = submitted positions already resolved before the
+    # round. Read plies_resent against plies_leased, atomic_resubmits against
+    # atomic_submits.
+    atomic_submits: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0, server_default="0"
+    )
+    atomic_resubmits: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0, server_default="0"
+    )
+    plies_resent: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0, server_default="0"
+    )
     evals_per_hour_1h: Mapped[float] = mapped_column(
         Double,
         nullable=False,
