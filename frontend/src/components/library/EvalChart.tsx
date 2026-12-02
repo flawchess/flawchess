@@ -165,6 +165,12 @@ interface EvalChartProps {
    * (hover scrub stays). Touch scrub is unaffected either way.
    */
   disableHoverScrub?: boolean;
+  /**
+   * Skip the one-time tooltip reveal when opened on `initialPly` (the Flaws modal keeps it).
+   * The analysis page sets it: its move-info strip already describes the move, and the chart
+   * sits under that strip, so the revealed tooltip covered it until the first click.
+   */
+  noInitialTooltip?: boolean;
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -694,6 +700,7 @@ export function EvalChart({
   sliderTestId,
   syncPly,
   disableHoverScrub = false,
+  noInitialTooltip = false,
 }: EvalChartProps) {
   // The dot renderer gets the all-severity map so it can reveal inaccuracy dots on
   // demand (badge highlight or cycling) and hide them otherwise; the tooltip shows
@@ -968,11 +975,11 @@ export function EvalChart({
   // The Games subtab passes no initialPly, so this is a no-op there.
   const didRevealInitialTooltip = useRef(false);
   useEffect(() => {
-    if (initialPly == null || didRevealInitialTooltip.current) return;
+    if (noInitialTooltip || initialPly == null || didRevealInitialTooltip.current) return;
     didRevealInitialTooltip.current = true;
     setSliderFocused(true);
     if (!isTouch) sliderRef.current?.focus({ preventScroll: true });
-  }, [initialPly, isTouch]);
+  }, [initialPly, isTouch, noInitialTooltip]);
 
   // Tooltip content for activePly: move + eval, clock + move time, flaw detail for
   // any severity.

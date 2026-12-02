@@ -1575,13 +1575,15 @@ describe('Analysis two-column layout (Phase 267)', () => {
 
     const card = screen.getByTestId('analysis-movelist-card');
     const order = Array.from(card.children).map((el) => el.getAttribute('data-testid'));
-    expect(order).toEqual([
-      'analysis-movelist-header',
-      'analysis-variation-tree',
-      // The chart sits under the strip so it stays put while the strip grows (Phase 270 follow-up).
+    expect(order).toEqual(['analysis-movelist-header', 'analysis-variation-tree', 'analysis-movelist-footer']);
+    // The chart sits under the strip so it stays put while the strip grows (Phase 270 follow-up),
+    // both on the footer's band.
+    const footer = screen.getByTestId('analysis-movelist-footer');
+    expect(Array.from(footer.children).map((el) => el.getAttribute('data-testid'))).toEqual([
       'analysis-explain-bar',
       'analysis-eval-chart',
     ]);
+    expect(footer.className).toContain('bg-card-band');
     expect(within(screen.getByTestId('analysis-eval-chart')).getByTestId('analysis-eval-chart-slider')).toBeTruthy();
   });
 
@@ -3690,7 +3692,10 @@ describe('Explain bar placement', () => {
     expect(bars).toHaveLength(1);
     const bar = bars[0]!;
     const card = screen.getByTestId('analysis-movelist-card');
-    expect(bar.parentElement).toBe(card);
+    const footer = screen.getByTestId('analysis-movelist-footer');
+    expect(footer.parentElement).toBe(card);
+    expect(card.lastElementChild).toBe(footer);
+    expect(bar.parentElement).toBe(footer);
     const after = bar.nextElementSibling;
     expect(after === null || after.getAttribute('data-testid') === 'analysis-eval-chart').toBe(true);
     expect(after?.nextElementSibling ?? null).toBeNull();

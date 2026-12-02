@@ -226,6 +226,7 @@ export function EvalChartPanel({
         }
         sliderTestId="analysis-eval-chart-slider"
         disableHoverScrub
+        noInitialTooltip
         onActivePlyChange={onActivePlyChange}
         syncPly={evalChartPly}
         commandedPly={tagCommandedPly}
@@ -821,16 +822,20 @@ export function MovesTab({
           </CardHeader>
         )}
         {variationTree}
-        {footer}
-        {evalChart != null && (
-          // Under the strip, at the card's bottom: the strip grows by its Best / Punish row on a
-          // mistake or blunder, and above it the chart jumped by that row on every such move.
-          // No overflow clip: the slider thumb's overhang fits in the px-3 padding, and clipping
-          // one axis would make the other scroll, cutting off the chart's ply tooltip.
-          <div data-testid="analysis-eval-chart" className="shrink-0 border-t border-border px-3 pt-2">
-            {evalChart}
-          </div>
-        )}
+        {/* The strip and the chart on the header's lighter band, so they read as the card's
+            footer, apart from the move list (owner, 2026-12-02). */}
+        <div data-testid="analysis-movelist-footer" className="flex shrink-0 flex-col bg-card-band">
+          {footer}
+          {evalChart != null && (
+            // Under the strip, at the card's bottom: the strip grows by its Best / Punish row on a
+            // mistake or blunder, and above it the chart jumped by that row on every such move.
+            // No overflow clip: the slider thumb's overhang fits in the px-3 padding, and clipping
+            // one axis would make the other scroll, cutting off the chart's ply tooltip.
+            <div data-testid="analysis-eval-chart" className="shrink-0 border-t border-border px-3 pt-2">
+              {evalChart}
+            </div>
+          )}
+        </div>
       </div>
     </TabsContent>
   );
