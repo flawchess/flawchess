@@ -5,7 +5,7 @@ with a phase's `SUMMARY.md` (see `CLAUDE.md` "Project Management"). The GSD-era 
 with its accumulated decisions, quick-task log and metrics up to the v2.32 close, is archived
 as `milestones/STATE-through-v2.32.md`.
 
-Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 271.
+Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 272.
 
 ## Current Position
 
@@ -26,7 +26,9 @@ Phase 269 (compose the puzzles session on Start, SEED-261202-6uw) is done: squas
 
 Phase 270 (Best / Punish on their own row in the move-info strip, SEED-261202-oqu) is done: squash-merged to `main` 2026-12-02. The strip's headline takes the full width with Best | Punish (or the line stepper and Done) on a row under it; the strip grows only when buttons show. Best on every move (D-09 to D-11) was split out before code to SEED-261202-b7t because `game_positions.pv` exists almost only at flaw plies (D-17); on the shortest phones the move list yields to the strip on flaw moves (D-18, owner). AC-1 to AC-7 pass (browser UAT, tests). Follow-ups on main the same day: eval chart under the strip, the strip and chart on a lighter footer band, the type part ("loses material") next to tactics, no load-time chart tooltip in Analysis (SUMMARY.md). Not deployed yet.
 
-Last activity: 2026-12-02 - Phase 270 closed, follow-ups pushed to main
+Phase 271 (lease skip fix and backlog repair, SEED-261202-k8r) is promoted 2026-12-02: `phases/271-lease-skip-fix-and-repair/CONTEXT.md` written (D-01 to D-16, AC-1 to AC-18), branch `phase/271-lease-skip-fix-and-repair`, no plan and no code yet. Next: the plan, starting with the D-16 baseline measurement and the review of P-1 to P-4. The forward fix ships before the repair starts (D-14). SEED-261202-e4n (strict entry eval in the readers) waits for this phase's repair.
+
+Last activity: 2026-12-02 - Phase 271 promoted from SEED-261202-k8r
 
 Open threads carried forward (not blockers):
 

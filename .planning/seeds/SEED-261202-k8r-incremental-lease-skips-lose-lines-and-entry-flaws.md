@@ -1,6 +1,6 @@
 ---
 id: SEED-261202-k8r
-status: dormant
+status: promoted
 planted: 2026-12-02
 planted_during: Phase 252 final prod check (explore session); the check found ~8.5% empty `[]` line blobs on flaws after ply 20, traced to SEED-076
 trigger_when: Now. Both defects still produce bad rows on every newly analysed engine game, and Phase 252's benchmark §5 refresh (plan 09) waits on this phase's benchmark repair (D4)
@@ -8,6 +8,9 @@ scope: Forward fix small but two-sided (lease filter in `_lease_position_redunda
 ---
 
 # SEED-261202-k8r: Stop the incremental lease from losing flaw lines and entry-ply flaws, and repair the backlog
+
+Promoted 2026-12-02 to Phase 271 (`.planning/phases/271-lease-skip-fix-and-repair/`). Decisions are numbered anew
+there (D-01 to D-16); the forward-fix mechanism is listed as proposed (P-1 to P-4) until the plan is reviewed.
 
 Since SEED-076 (release #239, 2026-07-03 17:48Z) the atomic lease leaves out every position whose previous
 `game_positions` row already carries an eval. That one filter causes two separate data defects in engine-analysed

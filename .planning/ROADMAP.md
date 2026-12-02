@@ -269,6 +269,18 @@ SEED-261202-b7t before implementation (D-17). Decisions and acceptance criteria 
 **Depends on**: nothing.
 **Status**: Done, squash-merged to `main` 2026-12-02 (AC-1 to AC-7 pass; AC-3 from 375x647 up per D-18; AC-9 to AC-11 moved to SEED-261202-b7t with D-17; that seed was deleted the same day, the idea is dropped). Not deployed yet.
 
+### Phase 271: Stop the lease from losing flaw lines and entry-ply flaws, and repair the backlog (SEED-261202-k8r)
+
+**Goal**: Since 2026-07-03 the incremental eval lease skips positions it wrongly takes for resolved. Engine-analysed
+games lose flaw lines (permanent `[]`, no tactic tag) and the flaws on the moves into the middlegame and into each
+endgame span. This phase fixes the lease and the submit-side hole test, ships that first, and then repairs every
+affected game on prod and on the benchmark engine lane with a targeted operator script (search, re-classify, refill
+lines, retag). Decisions and acceptance criteria in `phases/271-lease-skip-fix-and-repair/CONTEXT.md`.
+
+**Depends on**: nothing. Phase 252's plan 09 (benchmark §5 refresh) and its close wait for this phase's benchmark
+repair.
+**Status**: Promoted 2026-12-02, CONTEXT written, no plan yet.
+
 ## Backlog
 
 ### Phase 999.6: Opening Risk & Drawishness (BACKLOG)
