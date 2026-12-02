@@ -66,6 +66,8 @@ const GOT_IT_LABEL = 'Done';
 const ROW_BUTTON_CLASS = 'min-w-0 flex-1';
 
 const TACTIC_SEPARATOR = ', ';
+/** Between the tactics and the type part, as in the avatar's game-move line. */
+const TYPE_SEPARATOR = ', ';
 
 /** Inline text (not a flex item), so it continues the headline's first line and wraps under the move. */
 function TacticText({ tactics }: { tactics: ExplainTactic[] }): ReactElement | null {
@@ -237,10 +239,12 @@ function blunderKindWord(facepalmPct: number | undefined): string {
  * One inline text flow: move, badge and colon, then the tactics on the same first line, wrapping
  * under the move. A scored blunder (facepalm "???" or plain "??") always carries its score in
  * parentheses after the badge, also with tactics ("c3 ?? (40%): missed discovered-attack in 2").
- * The type part and the kind word only show without tactics: next to a tactic they overflowed the
- * two lines when the buttons still shared the row and clipped it (D-08 keeps the rule for now).
- * Without a type part the kind word follows the colon ("exd6 ?? (2%): Blunder", "Facepalm" at or
- * above the cut).
+ * The type part follows the tactics ("Nd7 ?? (40%): allowed pin in 3, loses material"), as in the
+ * avatar's game-move line, unless a tactic already says it (explainBar `typePartCovered`). It
+ * used to show only without tactics, when the headline shared its row with the buttons (owner,
+ * 2026-12-02, after Phase 270). Last, so a too-long headline clips the type part, never a tactic.
+ * With neither tactics nor a type part the kind word follows the colon ("exd6 ?? (2%): Blunder",
+ * "Facepalm" at or above the cut).
  * The score is neutral text, never tinted. At most two lines; normal wrapping only breaks at spaces and
  * after hyphens ("discovered-|attack"), and line-clamp ellipsizes the rest.
  * leading-tight!: the unlayered mobile .text-sm bump in index.css (line-height 1.5rem)
@@ -250,14 +254,14 @@ function blunderKindWord(facepalmPct: number | undefined): string {
 function Headline({ headline }: { headline: ExplainHeadline }): ReactElement {
   const hasTactics = headline.tactics.length > 0;
   const showScore = headline.facepalmPct != null;
-  // The words after the colon: tactics win, the type part / kind word only fill in without them.
-  const showWords = showScore && !hasTactics;
+  // The type part shows with or without tactics; the kind word only when nothing else follows.
+  const typeText = showScore ? headline.typeText : undefined;
+  const showKind = showScore && !hasTactics && typeText === undefined;
   // The score sits in parentheses after the badge ("Qc5 ??? (92%): loses material"): the long
   // missed-material wording with "Facepalm score 92%" needed three lines next to the Best / Punish
   // buttons and the clamp cut the score off (266 D-17, owner 2026-11-28). Without a type part the
   // spelled-out "Facepalm score 2%" still got cut off on small screens, so the kind word replaces
   // it ("exd6 ?? (2%): Blunder", owner 2026-11-30).
-  const typeText = showWords ? headline.typeText : undefined;
   const kindText = blunderKindWord(headline.facepalmPct);
   return (
     <span
@@ -283,19 +287,20 @@ function Headline({ headline }: { headline: ExplainHeadline }): ReactElement {
         {(showScore || hasTactics) && ':'}
       </span>
       {(showScore || hasTactics) && ' '}
-      {/* Phase 266: what the blunder loses or misses, in the avatar's words. */}
+      <TacticText tactics={headline.tactics} />
+      {/* Phase 266: what the blunder loses or misses, in the avatar's words, after the tactics. */}
       {typeText !== undefined && (
         <span data-testid="analysis-explain-type" className="text-foreground">
+          {hasTactics && TYPE_SEPARATOR}
           {typeText}
         </span>
       )}
-      {/* No type part: the kind word (Blunder / Facepalm) stands in for it. */}
-      {showWords && typeText === undefined && (
+      {/* Nothing else to say: the kind word (Blunder / Facepalm) stands in. */}
+      {showKind && (
         <span data-testid="analysis-explain-kind" className="text-foreground">
           {kindText}
         </span>
       )}
-      <TacticText tactics={headline.tactics} />
     </span>
   );
 }

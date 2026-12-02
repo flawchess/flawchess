@@ -145,6 +145,27 @@ describe('ExplainBar explain state', () => {
     expect(tactic?.style.color).not.toBe('');
   });
 
+  it('the type part follows the tactics, in neutral text, and no kind word', () => {
+    renderBar({
+      ...EXPLAIN_BLUNDER,
+      san: 'Nd7',
+      facepalmPct: ORDINARY_BLUNDER_PCT,
+      tactics: [
+        { orientation: 'missed', text: 'missed hanging-piece in 1' },
+        { orientation: 'allowed', text: 'allowed pin in 3' },
+      ],
+      typeText: 'loses material',
+    });
+    const headline = screen.getByTestId('analysis-explain-headline');
+    expect(headline.textContent).toBe(
+      `Nd7?? (${ORDINARY_BLUNDER_PCT}%): missed hanging-piece in 1, allowed pin in 3, loses material`,
+    );
+    // Last, so a clamped headline cuts the type part, never a tactic.
+    expect(headline.lastElementChild?.getAttribute('data-testid')).toBe('analysis-explain-type');
+    expect(screen.getByTestId('analysis-explain-type').getAttribute('style')).toBeNull();
+    expect(screen.queryByTestId('analysis-explain-kind')).toBeNull();
+  });
+
   it('a facepalm without tactics carries its score in parentheses and reads Facepalm, in neutral text', () => {
     renderBar({ ...EXPLAIN_BLUNDER, san: 'Qf6+', facepalmPct: FACEPALM_PCT, facepalmBadge: FACEPALM_BADGE });
     expect(screen.getByTestId('analysis-explain-headline').textContent).toBe(`Qf6+??? (${FACEPALM_PCT}%): Facepalm`);

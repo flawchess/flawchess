@@ -29,7 +29,15 @@
  *   score part only an unscored blunder ends here.
  */
 
-import { tacticSlotsText, type ExplainOrientation, type TacticSlotInput } from '@/lib/explainBar';
+import {
+  NO_SHOWN_TAG,
+  shownTagKind,
+  tacticSlotsText,
+  typePartCovered,
+  type ExplainOrientation,
+  type ShownTagKind,
+  type TacticSlotInput,
+} from '@/lib/explainBar';
 import { FACEPALM_HARD_TO_SPOT_BELOW, FACEPALM_HIGH_CUTOFF, toFacepalmPct, typeLinePartText } from '@/lib/facepalm';
 import { resolveVisibleTactic } from '@/lib/tacticComparisonMeta';
 import type { TrainMoveQuality } from '@/lib/trainArrows';
@@ -46,26 +54,10 @@ export const GAME_MOVE_FALLBACK_SUBJECT = 'Game move';
 /** The deepest tag the avatar comments on, as the number the user sees ("in 5"). */
 export const MAX_COMMENTED_TACTIC_DEPTH = 5;
 
-/** The strip's label for every named mate (`tacticMotifLabel`). */
-const CHECKMATE_LABEL = 'checkmate';
-
-/** A hanging-piece tag already says the piece goes, so it suppresses the material type part. */
-const HANGING_PIECE_LABEL = 'hanging-piece';
-
-/** The type parts that only restate a hanging piece: material, not mate. */
-const MATERIAL_TYPE_LINES: ReadonlySet<BlunderTypeLine> = new Set(['allowed_material', 'missed_material']);
-
 const PART_SEPARATOR = ', ';
 
 /** Between the tag and type parts and the score, which starts its own sentence (D-25). */
 const SENTENCE_SEPARATOR = '. ';
-
-const TYPE_PART_SIDE: Record<BlunderTypeLine, ExplainOrientation> = {
-  allowed_material: 'allowed',
-  allowed_mate: 'allowed',
-  missed_material: 'missed',
-  missed_mate: 'missed',
-};
 
 /** The line's subject: the game move and how it is badged. */
 export interface GameMoveHead {
@@ -137,10 +129,8 @@ function facepalmScoreText(score: number, difficultySaid: boolean, ownSentence: 
   return ownSentence ? text.charAt(0).toUpperCase() + text.slice(1) : text;
 }
 
-interface CommentedSlot {
+interface CommentedSlot extends ShownTagKind {
   slot: TacticSlotInput | null;
-  isCheckmate: boolean;
-  isHangingPiece: boolean;
 }
 
 /** A slot after the avatar's cuts: the slot itself, null when left out, and whether it is a checkmate. */
@@ -148,24 +138,13 @@ function commentedSlot(
   orientation: ExplainOrientation,
   slot: TacticSlotInput | null,
 ): CommentedSlot {
-  const hidden = { slot: null, isCheckmate: false, isHangingPiece: false };
+  const hidden = { slot: null, ...NO_SHOWN_TAG };
   if (slot === null) return hidden;
   const visible = resolveVisibleTactic(orientation, slot.motif, slot.depth, undefined, false);
   if (visible === null) return hidden;
-  const isCheckmate = visible.motifLabel === CHECKMATE_LABEL;
+  const kind = shownTagKind(visible.motifLabel);
   const tooDeep = visible.depthLabel !== null && Number(visible.depthLabel) > MAX_COMMENTED_TACTIC_DEPTH;
-  const isHangingPiece = visible.motifLabel === HANGING_PIECE_LABEL;
-  return tooDeep && !isCheckmate ? hidden : { slot, isCheckmate, isHangingPiece };
-}
-
-/**
- * Whether a shown tag already says what the type part would (D-17, D-21): a checkmate tag
- * covers any type part on its side, a hanging-piece tag the material one on its side. Parts on
- * different sides are both shown.
- */
-function typePartCovered(typeLine: BlunderTypeLine, missed: CommentedSlot, allowed: CommentedSlot): boolean {
-  const sameSide = TYPE_PART_SIDE[typeLine] === 'allowed' ? allowed : missed;
-  return sameSide.isCheckmate || (sameSide.isHangingPiece && MATERIAL_TYPE_LINES.has(typeLine));
+  return tooDeep && !kind.isCheckmate ? hidden : { slot, ...kind };
 }
 
 /**
