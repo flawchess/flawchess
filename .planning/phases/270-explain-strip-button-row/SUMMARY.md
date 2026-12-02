@@ -63,11 +63,30 @@ AC-9 to AC-11 moved to SEED-261202-b7t (D-17).
 - The strip changes height one render after the move (the tactic-lines query), so anything that
   scrolls on move change has to react to size changes too.
 
+## Follow-ups on main after the merge (owner, 2026-12-02)
+
+Direct commits after the squash-merge, each driven by the owner looking at the new strip:
+
+- `835e29d1e` The eval chart moved under the strip, at the bottom of the Moves card, so it no longer
+  jumps when the strip grows. Browser check at 933x617 and 1280x800: chart top fixed (439 / 626px) on
+  plain and flaw moves, current move visible, no page scroll.
+- `2a2164d01` The headline names what a blunder loses or misses next to its tactics ("Ba6 ?? (43%):
+  allowed fork in 1, loses material"), revisiting the D-08 wording rule now that the headline has the
+  full width. The avatar's coverage rule (checkmate or hanging-piece tag on the same side) moved into
+  `explainBar.ts` and is shared; the strip applies it to the tags it shows. Owner spot-check on real
+  dev data: 174 scored blunders in 40 games, 28 changed, longest 65 characters, the three rendered at
+  375px fit two lines. Tests: `explainBar.test.ts` "type part next to tags", `ExplainBar.test.tsx`
+  "the type part follows the tactics, in neutral text, and no kind word".
+- `9d85846f2` The strip and the chart sit on the header's lighter band (`bg-card-band`,
+  `analysis-movelist-footer`). Analysis passes `noInitialTooltip` to `EvalChart`: with the chart under
+  the strip, the tooltip revealed when the page opens on a ply covered the move's description until
+  the first click. Test "with noInitialTooltip stays quiet on load" fails with the guard reverted.
+
 ## Deferred
 
 - Best on non-flaw moves: SEED-261202-b7t (options: pv else `best_move`, live Stockfish, store a pv
   per ply).
-- Headline wording now that it has the full width (CONTEXT Deferred).
+- Headline wording: the type part is done (follow-ups above); the spelled-out facepalm score stays out.
 
 ## Review
 

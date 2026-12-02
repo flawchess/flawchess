@@ -24,9 +24,9 @@ Phase 268 (desktop boards fit the screen + corner resize grip, SEED-261201-r7k) 
 
 Phase 269 (compose the puzzles session on Start, SEED-261202-6uw) is done: squash-merged to `main` 2026-12-02. Visiting Train Today only reads (`GET /train/sessions/current`); Start/Resume composes and stamps `entered_at`; the badge counts the full session size before Start. AC-1 to AC-8 pass (browser UAT on a dev guest), `/code-review` found 3 defects and 5 nits, all fixed with revert-proven tests. Deployed 2026-12-02 09:09 UTC (#534); the owner confirmed the Start flow works on prod. SEED-261202-6uw closed.
 
-Phase 270 (Best / Punish on their own row in the move-info strip, SEED-261202-oqu) is done: squash-merged to `main` 2026-12-02. The strip's headline takes the full width with Best | Punish (or the line stepper and Done) on a row under it; the strip grows only when buttons show. Best on every move (D-09 to D-11) was split out before code to SEED-261202-b7t because `game_positions.pv` exists almost only at flaw plies (D-17); on the shortest phones the move list yields to the strip on flaw moves (D-18, owner). AC-1 to AC-7 pass (browser UAT, tests). Not deployed yet.
+Phase 270 (Best / Punish on their own row in the move-info strip, SEED-261202-oqu) is done: squash-merged to `main` 2026-12-02. The strip's headline takes the full width with Best | Punish (or the line stepper and Done) on a row under it; the strip grows only when buttons show. Best on every move (D-09 to D-11) was split out before code to SEED-261202-b7t because `game_positions.pv` exists almost only at flaw plies (D-17); on the shortest phones the move list yields to the strip on flaw moves (D-18, owner). AC-1 to AC-7 pass (browser UAT, tests). Follow-ups on main the same day: eval chart under the strip, the strip and chart on a lighter footer band, the type part ("loses material") next to tactics, no load-time chart tooltip in Analysis (SUMMARY.md). Not deployed yet.
 
-Last activity: 2026-12-02 - Phase 270 squash-merged to main
+Last activity: 2026-12-02 - Phase 270 closed, follow-ups pushed to main
 
 Open threads carried forward (not blockers):
 
