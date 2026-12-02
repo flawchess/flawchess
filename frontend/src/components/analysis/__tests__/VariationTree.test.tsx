@@ -977,3 +977,69 @@ describe('VariationTree', () => {
     });
   });
 });
+
+describe('VariationTree keeps the current move in view when the list shrinks (Phase 270)', () => {
+  /** Captures the observer the tree attaches, so the test can fire a resize. */
+  let fireResize: (() => void) | null = null;
+  const realResizeObserver = globalThis.ResizeObserver;
+
+  afterEach(() => {
+    globalThis.ResizeObserver = realResizeObserver;
+    fireResize = null;
+  });
+
+  /** The current move's box; 60-88px sits inside the 100px scroller, 200-228px is scrolled away. */
+  function setup(activeBox: { top: number; bottom: number } = { top: 60, bottom: 88 }): {
+    scroller: HTMLDivElement;
+    setHeight: (h: number) => void;
+  } {
+    class CapturingResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        fireResize = () => cb([], this as unknown as ResizeObserver);
+      }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+    globalThis.ResizeObserver = CapturingResizeObserver as unknown as typeof ResizeObserver;
+    const { nodes, mainLine } = buildFixture();
+    const { container } = render(
+      <div data-testid="scroller" style={{ overflowY: 'auto' }}>
+        <VariationTree nodes={nodes} mainLine={mainLine} currentNodeId={3} onNodeClick={vi.fn()} />
+      </div>,
+    );
+    const scroller = container.querySelector<HTMLDivElement>('[data-testid="scroller"]')!;
+    let height = 100;
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, get: () => height });
+    // The current move sits at 60-88px; the scroller's box is 0..height.
+    scroller.getBoundingClientRect = () => ({ top: 0, bottom: height }) as DOMRect;
+    // The desktop tree holds the scrolled ref (the mobile path scrolls itself).
+    const active = scroller.querySelector<HTMLElement>('[data-testid="variation-tree-desktop"] [aria-current="step"]')!;
+    active.getBoundingClientRect = () => activeBox as DOMRect;
+    scroller.scrollTo = vi.fn();
+    // jsdom read 0 at mount (the stub above came later): one resize at 100px is the baseline.
+    fireResize!();
+    return { scroller, setHeight: (h) => { height = h; } };
+  }
+
+  it('re-scrolls when the strip under the list grows after the move changed', () => {
+    const { scroller, setHeight } = setup();
+    setHeight(50);
+    fireResize!();
+    expect(scroller.scrollTo).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not pull back a user who scrolled away from the current move (review)', () => {
+    const { scroller, setHeight } = setup({ top: 200, bottom: 228 });
+    setHeight(50);
+    fireResize!();
+    expect(scroller.scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('leaves the scroll alone when the list grows', () => {
+    const { scroller, setHeight } = setup();
+    setHeight(150);
+    fireResize!();
+    expect(scroller.scrollTo).not.toHaveBeenCalled();
+  });
+});

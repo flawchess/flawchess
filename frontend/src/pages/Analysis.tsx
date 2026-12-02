@@ -2646,9 +2646,9 @@ export default function Analysis() {
           from unanalyzed to analyzed via the live poll (no cursor/variation-tree
           loss). Free play and an idle unanalyzed game just omit the Stats tab. */}
       {/* The move-info strip is the Moves tab's card footer (Phase 267 D-04), no longer a
-          row above the phone footer: the board cap still reserves its height
-          (analysisTakeoverBoard.ts), so the Moves tab keeps its move rows and the other
-          tabs gain that height (D-16). */}
+          row above the phone footer: the board cap still reserves its one-row height
+          (analysisTakeoverBoard.ts), so the other tabs gain that height (D-16). Its Best /
+          Punish row (Phase 270) is not reserved and comes out of the move list. */}
       {analysisTabs}
 
       {/* In-flow board-controls footer — replaces the suppressed mobile nav bar. */}

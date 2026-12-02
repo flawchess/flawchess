@@ -30,7 +30,7 @@ Every page must work well on the screens below. Reference foldable: Samsung Gala
 - The measured rows come from device screenshots and reproduce them in an iframe (rest: same 88px OS bars). To re-measure, compare a known CSS distance, e.g. the 28px move rows, with the screenshot.
 - The OS bars sit outside the web view, so `env(safe-area-inset-*)` does not report them and CSS cannot subtract them. Size against the real viewport (`dvh`/`svh`, `useFitBoardToViewport`, measured boxes), never against a preset's height.
 - Usable heights land near 560px, the `short:` threshold meant for phones held sideways. Check that `short:` rules do the right thing at 816x528 and 375x553.
-- Slots that appear and disappear (Explain bar, bubble lines) need their height reserved, so a height-fitted board doesn't resize between moves.
+- Slots that appear and disappear (bubble lines, the Analysis move-info strip) need their height reserved in a height-fitted board's budget as a fixed amount, so the board doesn't resize between moves. Growth beyond the reserve may come out of a neighbour instead: the move-info strip's phone reserve is its one-row height (`EXPLAIN_BAR_PX`), and its Best / Punish row only changes how many move rows show (Phase 270 D-13).
 
 Not targets: phones and the cover screen in landscape. They must stay usable (nothing unreachable), but need no optimization.
 
