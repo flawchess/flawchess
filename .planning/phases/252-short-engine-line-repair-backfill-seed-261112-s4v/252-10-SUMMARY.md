@@ -55,7 +55,7 @@ Evidence:
 Prod size before the pass (read-only MCP, 2026-12-01, before the Python filter): 73,551 missed
 and 60,141 allowed node-0 gap lines (4.5% and 4.0% of opening lines), 59,577 games.
 
-## Task 2: prod node-0 pass (full pass running)
+## Task 2: prod node-0 pass (done 2026-12-02)
 
 - Dry run (`reports/line-repair/feed-prod-all-node0-dryrun-20261201T0621Z.md`): work list
   1,116,101 games; 73,534 missed and 58,015 allowed lines in 57,745 games (the Python filter
@@ -84,5 +84,17 @@ Preconditions met 2026-12-01: short-line feed EXIT 0 with 0 in flight
 (`reports/line-repair/feed-prod-all-full-20261201T0430Z.md`); server HEAD = origin/production =
 4721fb640; the 2f43ec19a `eval_drain.py` change reverse-applies cleanly to origin/production
 (squash releases, so `merge-base --is-ancestor` cannot show it).
+
+- **Drained 2026-12-02 06:21Z** (`reports/line-repair/feed-prod-all-node0-full-20261202T0621Z.md`):
+  EXIT_FEED_NODE0=0 (`grep -c '^EXIT_FEED_NODE0=0' temp/line-repair/feed-prod-node0.log` = 1),
+  `status --db prod --pass node0`: 0 in flight. 131,549 lines (73,534 missed, 58,015 allowed) in
+  57,745 games, exactly the dry-run selection; eval_changed 0; NULL window p50 0.04 h, p95 0.29 h,
+  max 17.7 h (import waits). One supervised restart after a tunnel drop (15:03Z).
+- **Before/after node-0 gap share** (prod MCP, non-guest analysed games, node-0 ply <= 20):
+  missed 73,551 / 1.65M (4.5%) -> 18 / 1,654,008 (0.001%); allowed 60,141 / 1.51M (4.0%) ->
+  2,133 / 1,516,877 (0.14%); 0 opening lines left NULL. The remainder is the filtered floor
+  (single-legal-move nodes, mostly the reply to a check on the allowed side, and lines the lease
+  cannot extend).
+- Prod retag (plan 07 Task 3 step 2) launched 2026-12-02 06:23Z.
 
 ## Task 3: benchmark lane node-0 pass (pending, after plan 08's feed)
