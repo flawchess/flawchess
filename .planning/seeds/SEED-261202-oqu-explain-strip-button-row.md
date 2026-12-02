@@ -10,7 +10,7 @@ scope: one phase, mostly frontend. ExplainBar puts its buttons on a row under th
 # SEED-261202-oqu: Best / Punish on their own row, the move-info strip headline gets its full width
 
 Promoted 2026-12-02 to Phase 270 (`.planning/phases/270-explain-strip-button-row/`). Best on every move
-(D-09) was split out to SEED-261202-b7t before implementation: the stored pv it relied on exists almost
+(D-09) was split out to SEED-261202-b7t (since deleted by the owner, idea dropped) before implementation: the stored pv it relied on exists almost
 only at mistakes, blunders and the ply after them (Phase 270 D-17).
 
 The move-info strip (`ExplainBar`) under the move list shares one row between the headline and the

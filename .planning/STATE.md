@@ -30,7 +30,6 @@ Last activity: 2026-12-02 - Phase 270 closed, follow-ups pushed to main
 
 Open threads carried forward (not blockers):
 
-- SEED-261202-b7t (Best on every move, split out of Phase 270): pick the data source (stored pv else `best_move`, live Stockfish, or a pv per ply in the drain) before promoting.
 
 - Phase 269 follow-up (`phases/269-compose-puzzles-on-start/UAT.md`): a few days after the release, read the `train.compose` Sentry span; p95 > 2 s opens a seed for faster composition. The `entered_at` check passed on release day (only pre-deploy rows lack it); re-run it alongside the span read. Known trade-offs: the badge can overcount when foreign blunders run short (D-03), and the "no own puzzles today" sentence now shows only after Start.
 

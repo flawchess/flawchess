@@ -64,7 +64,7 @@ Claude's defaults (owner may override):
 ## Scope cut before implementation (owner, 2026-12-02)
 
 - **D-17** D-09, D-10 and D-11 (Best on every move, the `best-line` endpoint, the info headline inside
-  a non-flaw Best line) are taken out of this phase and moved to SEED-261202-b7t. Reason: their premise
+  a non-flaw Best line) are taken out of this phase and moved to SEED-261202-b7t (the owner deleted that seed later the same day: Best on every move is dropped). Reason: their premise
   was wrong. `game_positions.pv` is not stored on most plies: in a 0.2% prod sample pv sits on about 16%
   of rows, and 99.5% of those are a mistake / blunder ply or the ply right after it (dev: 1,457 of
   96,927 pv rows elsewhere). `best_move` is on about 94% of rows. So Best "where a stored line exists"

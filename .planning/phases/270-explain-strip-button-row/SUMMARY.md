@@ -84,7 +84,7 @@ Direct commits after the squash-merge, each driven by the owner looking at the n
 
 ## Deferred
 
-- Best on non-flaw moves: SEED-261202-b7t (options: pv else `best_move`, live Stockfish, store a pv
+- Best on non-flaw moves: dropped. SEED-261202-b7t was deleted by the owner on 2026-12-02 (its options were: pv else `best_move`, live Stockfish, store a pv
   per ply).
 - Headline wording: the type part is done (follow-ups above); the spelled-out facepalm score stays out.
 

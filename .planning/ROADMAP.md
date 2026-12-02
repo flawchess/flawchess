@@ -267,7 +267,7 @@ SEED-261202-b7t before implementation (D-17). Decisions and acceptance criteria 
 `phases/270-explain-strip-button-row/CONTEXT.md`.
 
 **Depends on**: nothing.
-**Status**: Done, squash-merged to `main` 2026-12-02 (AC-1 to AC-7 pass; AC-3 from 375x647 up per D-18; AC-9 to AC-11 moved to SEED-261202-b7t with D-17). Not deployed yet.
+**Status**: Done, squash-merged to `main` 2026-12-02 (AC-1 to AC-7 pass; AC-3 from 375x647 up per D-18; AC-9 to AC-11 moved to SEED-261202-b7t with D-17; that seed was deleted the same day, the idea is dropped). Not deployed yet.
 
 ## Backlog
 
