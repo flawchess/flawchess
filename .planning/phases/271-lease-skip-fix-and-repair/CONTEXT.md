@@ -67,6 +67,43 @@ Settled at promotion, each with its reason:
   comparison in D-02's follow-up has a baseline. If a deploy only for the counter is too slow, a one-off count from
   `worker_heartbeats` and Sentry replaces it; the plan says which.
 
+Prevention, added 2026-12-02 (owner agreed to the direction; the limits are there so the safeguards cannot become a
+source of bugs themselves):
+
+- **D-17 A ground-truth pipeline test.** A fake engine returns an eval, a best move and a pv that are a
+  deterministic function of the FEN it is given. The test runs the real entry pass, lease and atomic submit over
+  the orderings that matter (entry pass before and after the full pass, two rounds, a failed position in either
+  round) and then asserts, row by row, that the stored eval and best move are the fake engine's answer for the
+  position that row is supposed to describe. It checks the result, not the mechanics, so a skipped or shifted
+  position fails it whatever the cause. Limits:
+  - The expected convention is written down in ONE helper in the test (today: a full-pass row holds the eval of
+    the next position, an entry-only row the eval of its own position). SEED-261202-e4n changes that helper, not
+    the test bodies.
+  - The fake pv is built from legal moves of the given board, at least two plies, so line walks behave as in prod.
+  - It adds to the existing tests and replaces none. It runs with Maia absent and uses no real Stockfish.
+  - It cleans up after itself: every non-guest game it inserts is deleted in a `finally` (the eval lottery is
+    global, memory: eval lottery test isolation), and it writes no `opening_position_eval` row that another test in
+    the same worker database could read (fresh positions, or the cache rows deleted in the same `finally`).
+  - It must pass serially as well as under `-n auto` (memory: serial CI hides isolation bugs).
+- **D-18 The canaries of AC-9 stay, as a section of `bin/health_check.sh`.** Read-only, in the existing database
+  block, over engine games completed in the last 24 hours (guests and lichess-eval games excluded): share of
+  non-last rows with a NULL best move, `[]` lines on a searchable node 0 with a NULL pv, and the flaw rate at
+  entry plies next to the rate one ply before and after. Limits:
+  - WARN only, never FAIL, and each line prints its count and its denominator, so a quiet day (few games) reads as
+    quiet and not as an alarm. Path C games are counted separately, since their leftovers are expected.
+  - Thresholds are named constants at the top of the script, set from the first week of post-fix data, not guessed.
+  - `games` has no index on the value of `full_evals_completed_at`. The queries are run with EXPLAIN ANALYZE on
+    prod once before they go into the script; the whole section must stay under a few seconds or it is cut down
+    (a sample of the day's games).
+  - The health-check skill's reading rules get one line on what a WARN here means and what to query next.
+- **D-19 The repair is checked against a fresh engine, with a control group.** At the pilot and after each full run
+  the script re-searches a random sample of repaired rows and compares the stored eval of row P with a fresh eval
+  of position P+1 and of position P; the stored value must sit with P+1. A control sample of rows the repair did
+  not select must be byte-identical before and after. This is the test that has settled every earlier off-by-one
+  here (memory: eval_cp has two ply conventions). Limits: medians with a tolerance, never equality (Stockfish is
+  not reproducible across runs with a warm hash); the comparison uses the same binary and node budget as the
+  repair; mate scores are compared by sign.
+
 ## Proposed, to confirm when the plan is reviewed
 
 These are the reviewer's recommendations from the seed. They are the working assumption, not owner decisions yet.
@@ -106,6 +143,9 @@ These are the reviewer's recommendations from the seed. They are the working ass
 - Tier 4 healing a missing node-0 pv (worker protocol change).
 - A full re-analysis of affected games.
 - Guest games and lichess-eval games.
+- A scheduled fresh-engine sample (D-19's check run daily on its own). The check exists as a mode of the repair
+  script; scheduling it is decided after this phase, when its false-alarm rate is known.
+- One ply convention for stored evals and a single accessor for readers (SEED-261202-e4n).
 
 ## Named claims for the independent review (D-13)
 
@@ -134,7 +174,7 @@ Repair script:
 | AC-4 | Two rounds, a position resolved in round 1 fails in round 2 and a flaw has its node 0 there: the game stays pending and no `[]` is written for that line | test through `_apply_atomic_submit`; fails with the fix reverted |
 | AC-5 | `[]` is still written for a mate or game-end node 0 and for a pv that walks fewer than 2 nodes | regression tests |
 | AC-6 | A game with one permanently failing position reaches Path C within the cap, and the Path C report counts its missing pvs and stale entry evals | test on `apply_completion_decision` plus the report fields |
-| AC-7 | A game finished in two rounds ends with a best move on every non-last row and a walkable or legitimately empty line on every flaw | end-to-end test on the atomic lane |
+| AC-7 | The ground-truth pipeline test (D-17) passes for every ordering: each row holds the fake engine's answer for its position, every non-last row has a best move, every flaw line is walkable or legitimately empty | the test, serial and `-n auto`; it fails with either half of the fix reverted |
 | AC-8 | Re-lease share, single-position failure rate and full-tier load are recorded before and after the fix | numbers and their queries in SUMMARY |
 | AC-9 | Canaries on games completed after the deploy, prod and benchmark, on release day and a week later: (a) NULL best move at entry+1 at the pre-release rate (1 of 795); (b) zero `[]` lines on a searchable node 0 with a NULL pv outside Path C games; (c) flaw rate at entry plies 14-15% | query results in SUMMARY |
 | AC-10 | The repair script's dry run prints the affected positions, lines, games and orphaned drill rows for prod and benchmark, split by ply <= 20 and after | dry-run output in SUMMARY |
@@ -146,6 +186,8 @@ Repair script:
 | AC-16 | Owner spot-check of a sample of repaired games: flaws that appeared at entry plies, flaws that left entry+1, tags on lines that were empty | owner leg, sample list in SUMMARY |
 | AC-17 | Two independent reviews (forward fix, repair script) attacked the named claims; every finding is fixed or recorded | review outcomes in SUMMARY |
 | AC-18 | `CHANGELOG.md` has a bullet for the fix and one for the repair, naming the shift in endgame conversion, parity and recovery counts (D-08) | diff |
+| AC-19 | `bin/health_check.sh` prints the canary section (D-18) with counts and denominators; each query's prod runtime is recorded; a seeded bad row on the dev DB turns the matching line to WARN | health-check output and EXPLAIN ANALYZE timings in SUMMARY |
+| AC-20 | Fresh-engine check (D-19) at the pilot and after the prod and benchmark runs: repaired rows sit with position P+1, the control sample is unchanged | check output in SUMMARY |
 
 The prod and benchmark runs (AC-11 to AC-14) are operator runs started by Claude from the owner's box, as in Phase
 252. The deploy of the forward fix and AC-16 stay with the owner.
