@@ -408,6 +408,46 @@ describe('VariationTree', () => {
     expect(screen.getAllByTestId('variation-node-20').length).toBeGreaterThan(0);
   });
 
+  // The tactic line's last move carries a check in the line's orientation color (the
+  // move-list twin of the board's tactic-resolved check), also when it is the current move.
+  it('(7b) tacticEnd draws one colored check right of that move only, desktop list only', () => {
+    const { nodes, mainLine, pvNodeIds } = buildPvFixture();
+    const color = 'rgb(1, 2, 3)';
+    render(
+      <VariationTree
+        nodes={nodes}
+        mainLine={mainLine}
+        currentNodeId={11} // parked ON the end move: the check keeps its color
+        pvNodeIds={pvNodeIds}
+        tacticEnd={{ nodeId: 11, color }}
+        onNodeClick={vi.fn()}
+      />,
+    );
+    const checks = screen.getAllByTestId('variation-tactic-end-check');
+    expect(checks).toHaveLength(1);
+    const check = checks[0]!;
+    expect(check.style.color).toBe(color);
+    expect(screen.getByTestId('variation-tree-desktop').contains(check)).toBe(true);
+    // Right of its own SAN button, inside the same move cell.
+    const button = check.parentElement!.querySelector('[data-testid="variation-node-11"]');
+    expect(button).not.toBeNull();
+    expect(button!.compareDocumentPosition(check) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('(7c) no tacticEnd: no check', () => {
+    const { nodes, mainLine, pvNodeIds } = buildPvFixture();
+    render(
+      <VariationTree
+        nodes={nodes}
+        mainLine={mainLine}
+        currentNodeId={3}
+        pvNodeIds={pvNodeIds}
+        onNodeClick={vi.fn()}
+      />,
+    );
+    expect(screen.queryByTestId('variation-tactic-end-check')).toBeNull();
+  });
+
   it('(8) the free-move line exposes btn-delete-line-{rootId} calling onDeleteLine; the tactic line has no ×', () => {
     const { nodes, mainLine, pvNodeIds } = buildPvFixture();
     const onDeleteLine = vi.fn();

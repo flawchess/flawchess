@@ -356,6 +356,8 @@ describe('useAnalysisBoardArrows — PV sideline overlay motif gate', () => {
     const { result } = renderHook(() => useAnalysisBoardArrows(options));
     expect(result.current.sidelineNodeColors.size).toBe(2);
     expect([...result.current.sidelineNodeColors.values()]).toEqual([TAC_MISSED, TAC_MISSED]);
+    // The move list's check sits on the last tinted move, in the same color.
+    expect(result.current.sidelineTacticEnd).toEqual({ nodeId: 4, color: TAC_MISSED });
   });
 
   it('gate false: plain unlabelled payoff arrow and no sideline tint', () => {
@@ -366,6 +368,7 @@ describe('useAnalysisBoardArrows — PV sideline overlay motif gate', () => {
 
     const { result } = renderHook(() => useAnalysisBoardArrows(options));
     expect(result.current.sidelineNodeColors.size).toBe(0);
+    expect(result.current.sidelineTacticEnd).toBeNull();
   });
 
   // The countdown ends with a check mark on the punchline's target square, on the

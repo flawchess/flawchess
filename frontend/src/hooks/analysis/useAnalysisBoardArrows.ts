@@ -287,9 +287,21 @@ export interface UseAnalysisBoardArrowsOptions {
   storedBestGoodByPly: Map<number, 'best' | 'good'>;
 }
 
+/** The move a tactic line ends on, and the orientation color of that line. */
+export interface TacticEndMark {
+  nodeId: NodeId;
+  color: string;
+}
+
 export interface UseAnalysisBoardArrowsResult {
   /** Move-list/sideline text coloring inside a focused PV. */
   sidelineNodeColors: Map<NodeId, string>;
+  /**
+   * The move that ends the focused tactic line (the last tinted sideline move), with the
+   * line's orientation color: the move list draws a check right of it, the move-list twin
+   * of the board's tactic-resolved check. Null when no tactic line is focused.
+   */
+  sidelineTacticEnd: TacticEndMark | null;
   /** The board's full arrow overlay, precedence-resolved (hover > PV sideline > engines, +next-move). */
   boardArrows: BoardArrow[] | undefined;
   /** The board's square-marker overlay (severity > gem/great > best/good > book). */
@@ -358,6 +370,13 @@ export function useAnalysisBoardArrows(
     }
     return colors;
   }, [isGameMode, focusedFlaw, contextualTacticData, focusedPvLine, focusedLineHasMotif]);
+
+  // The tinted run ends on the resolving move: that is where the move list puts its check.
+  // Derived from the tint map (Map keeps insertion order) so the two can never disagree.
+  const sidelineTacticEnd = useMemo<TacticEndMark | null>(() => {
+    const last = [...sidelineNodeColors].at(-1);
+    return last ? { nodeId: last[0], color: last[1] } : null;
+  }, [sidelineNodeColors]);
 
   // Board "tactic overlay" while navigating a PV sideline: the depth-countdown
   // arrow on the next stored PV move. Anchored to
@@ -626,5 +645,5 @@ export function useAnalysisBoardArrows(
     return undefined;
   }, [baseSquareMarkers, lastMove]);
 
-  return { sidelineNodeColors, boardArrows, boardSquareMarkers, lastMoveTierColor };
+  return { sidelineNodeColors, sidelineTacticEnd, boardArrows, boardSquareMarkers, lastMoveTierColor };
 }

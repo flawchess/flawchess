@@ -1714,7 +1714,7 @@ export default function Analysis() {
 
   // Board-overlay derivation (arrows + square markers, sideline move-list coloring,
   // last-move tier tint) lives in useAnalysisBoardArrows; see its file header.
-  const { sidelineNodeColors, boardArrows, boardSquareMarkers, lastMoveTierColor } =
+  const { sidelineNodeColors, sidelineTacticEnd, boardArrows, boardSquareMarkers, lastMoveTierColor } =
     useAnalysisBoardArrows({
       position,
       currentNodeId,
@@ -2386,6 +2386,7 @@ export default function Analysis() {
               topAlignSeq={moveListTopAlignSeq}
               onNodeClick={goToNode}
               decorations={sidelineNodeColors}
+              tacticEnd={sidelineTacticEnd}
               pvNodeIds={pvNodeIds}
               flawMarkerByNodeId={moveListMarkers}
               onPvChipClick={handlePvChipClick}
