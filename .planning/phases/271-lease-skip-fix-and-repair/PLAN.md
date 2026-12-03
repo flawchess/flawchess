@@ -384,3 +384,29 @@ Pre-merge gate on `fa97109eb` plus these notes: ruff, ty (app, tests, scripts, a
 tests under xdist, frontend lint, build, tests and knip, all green. The reviewer's scratch tests under
 `temp/lease-repair/review/` are renamed to `.py.txt` so pytest does not collect them.
 
+### 1% pilot on prod (2026-12-03, AC-11, AC-20)
+
+First prod write, started by the owner's go-ahead, run on ai-slim with 8 engines (12:30 to 13:38 UTC). Work list
+refrozen before the run (729,243 games); control snapshot of 2,000 untouched games taken first. Reports:
+`repair-pilot-prod-all-20261203T1338Z.md`, `check-prod-all-20261203T1438Z.md`, `census-prod-all-20261203T1438Z.md`.
+
+| | value |
+|---|---|
+| Games walked / written | 7,293 / 4,092 |
+| Searches (skipped positions + node 0) | 7,794 + 6,582 = 14,376, 0 failed |
+| Eval rows written / changed | 8,012 / 7,602 |
+| Best moves / pvs written | 8,012 / 14,602 |
+| Games re-classified | 3,916 |
+| Flaws added / removed / severity changed | 1,394 / 178 / 101 |
+| Flaw share on repaired middlegame-entry rows | 565 of 3,839 (14.7%) |
+| `[]` lines handed to tier 4 | 7,367 |
+| Drill rows on a removed flaw | 1 |
+| Concurrently changed, row-count or classify mismatches, failed batches | 0 |
+| Peak connections / commit latency ratio | 21 of 45 / 0.97 of 3 |
+| Projected days for the rest on ai-slim | 4.6 |
+
+Every D-07 gate passed. Census over the 7,293 pilot games afterwards: 0 skipped positions, 0 open lines without a
+node-0 pv (221 P-4 games, not in scope of the repair). D-19 check: 300 repaired rows re-searched, median distance
+to a fresh eval of the position after the move 8 cp, to the row's own position 21 cp; 0 of 2,000 control games
+changed. Next: the full prod run from the cursor (7,293), planned for the Windows box.
+
