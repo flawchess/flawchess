@@ -1949,6 +1949,45 @@ describe('session end screen (D-14)', () => {
     expect(screen.getByTestId('blunder-check-end-screen')).not.toBeNull();
   });
 
+  // Prod bug of 2026-12-03 (FLAWCHESS-DJ again): the session was resized from 6 to 12 on another
+  // page while this drill was running. The drill finished after its own last window, the server
+  // refused with 409 `windows_open`, and Retry could never succeed.
+  it('a 409 windows_open on finish carries on with the sequences the session grew by', async () => {
+    const grownWindowCount = 4;
+    const nextOpenPosition = 2;
+    finishSession.mockImplementationOnce(async () => {
+      throw httpError(HTTP_CONFLICT, 'windows_open');
+    });
+    getOpenSession.mockImplementation(async () => ({
+      ...TWO_WINDOW_SESSION,
+      window_count: grownWindowCount,
+      current_position: nextOpenPosition,
+    }));
+    await playTwoWindows();
+    await advance(50);
+
+    expect(finishSession).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('blunder-check-finish-error')).toBeNull();
+    expect(startWindow).toHaveBeenLastCalledWith(7, nextOpenPosition);
+    expect(screen.getByTestId('blunder-check-window-counter').textContent).toBe(
+      `${nextOpenPosition + 1} of ${grownWindowCount}`,
+    );
+    expect(buttonDisabled('blunder-check-btn-ready')).toBe(false);
+  });
+
+  it('a 409 windows_open whose resync fails keeps the retry copy', async () => {
+    finishSession.mockImplementation(async () => {
+      throw httpError(HTTP_CONFLICT, 'windows_open');
+    });
+    getOpenSession.mockImplementation(async () => {
+      throw httpError(HTTP_SERVER_ERROR);
+    });
+    await playTwoWindows();
+    await advance(50);
+
+    expect(screen.getByTestId('blunder-check-finish-error')).not.toBeNull();
+  });
+
   it('Done leaves the host, and the end screen is not immersive', async () => {
     finishSession.mockImplementation(async () => RESULT);
     const onImmersiveChange = vi.fn();

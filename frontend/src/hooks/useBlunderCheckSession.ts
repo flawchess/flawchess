@@ -11,7 +11,7 @@ import { useCallback } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { blunderCheckApi } from '@/api/client';
 import { TRAIN_PROGRESS_QUERY_KEY } from '@/hooks/useTrainProgress';
-import { RECOVERABLE_CONFLICT_DETAILS } from '@/lib/blunderCheckDrill';
+import { RECOVERABLE_CONFLICT_DETAILS, WINDOWS_OPEN_DETAIL } from '@/lib/blunderCheckDrill';
 import type {
   AnswerRequest,
   AnswerResponse,
@@ -26,6 +26,8 @@ import type {
 const OPEN_SESSION_QUERY_KEY = ['blunder-check', 'open-session'] as const;
 /** The drill recovers from these 409s by itself, so they stay out of Sentry (`lib/queryClient.ts`). */
 const DRILL_MUTATION_META = { expectedConflictDetails: RECOVERABLE_CONFLICT_DETAILS };
+/** The host resyncs a finish refused with open windows the same way (`BlunderCheckTab`). */
+const FINISH_MUTATION_META = { expectedConflictDetails: [WINDOWS_OPEN_DETAIL] };
 
 interface WindowRef {
   sessionId: number;
@@ -103,6 +105,7 @@ export function useBlunderCheckSession() {
   const finish = useMutation<SessionResultResponse, Error, number>({
     mutationFn: blunderCheckApi.finishSession,
     onSuccess: refreshOpenSession,
+    meta: FINISH_MUTATION_META,
   });
 
   return {
