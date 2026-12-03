@@ -253,3 +253,14 @@ rotation (keepalive and supervisor scripts from Phase 252).
   best move beyond P-5. Full pre-merge gate green: 7,160 backend tests under `-n auto`, the touched files
   also serially (167), ty, ruff, nesting depth, frontend lint, build, tests and knip. Squash-merged to main.
 
+- 2026-12-03: deployed. Release PR #536 (CI green), `bin/deploy.sh` finished about 23:56 UTC on 2026-12-02,
+  prod on 2eaf895e, alembic head d5f7b9c1e486, site 200, containers up, forward-port pushed.
+- 2026-12-03, 02:45 UTC, first canary reading (AC-9, release day). Only ONE engine game was analysed since
+  the deploy (game 3439995, a 47-ply bot game, imported 01:31 UTC; nobody else imported overnight), so this
+  is a smoke check, not a pass. Canary a: 0 of 47 non-last rows without a best move. Canary b: 0 of 42 flaw
+  lines empty without a pv. Canary c: 1 game, flaw at the entry present. Counters: 11 atomic submits,
+  0 resubmits, 0 plies resent, `full_eval_attempts` 0, so the game was stamped on its first round.
+  Side observation (F-5, not new): the idle fleet leased this one game 11 times within 6 seconds and all 11
+  submitted (Caddy log, 01:31:32 to 01:35:31 UTC). Each later submit overwrote evals, flaws and the
+  completion stamps, so `full_evals_completed_at` shows the last submit (01:35:29), not the first (01:32:12).
+  Harmless for correctness here, but it is 10 wasted analyses and it makes completion times read late.
