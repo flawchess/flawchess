@@ -233,6 +233,12 @@ Not detailed further until the fix is live; the order is fixed by D-04 and D-07.
 6. Benchmark regeneration of every entry-eval-based chapter and §5 (AC-15), owner spot-check (AC-16), second
    changelog bullet, SUMMARY.md, STATE.md.
 
+Where it runs (owner, 2026-12-03): the prod repair runs on the owner's faster Windows box under Git Bash, where
+earlier repair scripts already ran. This machine (ai-slim) keeps the Phase 252 re-walk and the benchmark-DB part,
+since that DB is local here. The script gets a shard option (`md5(id) % n`) so the prod run can also be split
+across both boxes. The script and its wrappers must therefore run under Git Bash (no `setsid`, no Linux-only
+tooling in the required path).
+
 Run limits: prod `max_connections` 50 with operator connections under about 25, the 02:15 UTC reboot, home IP
 rotation (keepalive and supervisor scripts from Phase 252).
 
