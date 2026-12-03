@@ -1051,7 +1051,8 @@ class PreparedBatch:
 
     game_ids: Sequence[int]
     todo: list[GameWork]
-    prepare_s: float
+    read_s: float  # database reads (candidates, rows, flaws, cache, drill rows)
+    search_s: float  # both engine passes
 
 
 async def prepare_batch(
@@ -1065,8 +1066,10 @@ async def prepare_batch(
     """Read, search and plan one batch. Writes nothing."""
     started = time.monotonic()
     works, dedup = await _read_batch(session_maker, game_ids, health)
+    read_s = time.monotonic() - started
     stats.candidate_games += len(works)
     jobs = [job for work in works for job in plan_skipped(work, dedup, stats)]
+    searching = time.monotonic()
     for result in await search_jobs(searcher, jobs, options.search_timeout_s):
         apply_skipped_result(result, stats)
     stats.searched_skipped += len(jobs)
@@ -1080,8 +1083,11 @@ async def prepare_batch(
     for work in works:
         drop_unfilled_lines(work)
     stats.eval_rows_changed += sum(w.evals_changed for w in works)
+    search_s = time.monotonic() - searching
+    reading = time.monotonic()
     await _count_orphans(session_maker, works, stats)
-    return PreparedBatch(game_ids, [w for w in works if w.writes], time.monotonic() - started)
+    read_s += time.monotonic() - reading
+    return PreparedBatch(game_ids, [w for w in works if w.writes], read_s, search_s)
 
 
 async def write_batch(
@@ -1313,7 +1319,8 @@ async def _process(
             print(
                 f"  {index}/{end} games, {stats.searched} searches,"
                 f" {stats.searched / max(elapsed, 1e-9):.1f}/s, {stats.games_written} written"
-                f" (search {written.prepare_s:.0f} s, write {write_s:.0f} s)",
+                f" (read {written.read_s:.0f} s, search {written.search_s:.0f} s,"
+                f" write {write_s:.0f} s)",
                 flush=True,
             )
             gates = evaluate_gates(
