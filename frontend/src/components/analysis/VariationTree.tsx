@@ -19,7 +19,7 @@
 
 import { memo, useRef, useEffect, Fragment } from 'react';
 import type { ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import type { NodeId, MoveNode } from '@/hooks/useAnalysisBoard';
 import { HorizontalMoveList } from '@/components/board/HorizontalMoveList';
 import type { HorizontalMoveItem } from '@/components/board/HorizontalMoveList';
@@ -372,6 +372,12 @@ export interface VariationTreeProps {
    * mobile decorations).
    */
   decorations?: Map<NodeId, string>;
+  /**
+   * The move that ends the focused tactic line, with that line's orientation color
+   * (crimson allowed / teal missed). The desktop list draws a check right of it, matching
+   * the check the board shows on the resolved position. Desktop only, like `decorations`.
+   */
+  tacticEnd?: { nodeId: NodeId; color: string } | null;
 
   // ── Flat sibling lines + flaw chips ───────────────────────
 
@@ -845,6 +851,9 @@ function WrapTree({
 
 // ─── Desktop sub-component ───────────────────────────────────────────────────
 
+/** Stroke of the tactic-end check: heavier than lucide's default 2 to match the bold SAN. */
+const TACTIC_END_CHECK_STROKE = 3.5;
+
 function VerticalTree({
   nodes,
   mainLine,
@@ -853,6 +862,7 @@ function VerticalTree({
   rootPly,
   onNodeClick,
   decorations,
+  tacticEnd,
   flawMarkerByNodeId,
   onPvChipClick,
   activePvKeys,
@@ -989,6 +999,17 @@ function VerticalTree({
             rule popover) stays inline with the SAN — it reads as standard move
             annotation (e.g. "Qh4 ??"). */}
         <MoveListMarker flaw={severityFlaw} className="h-4 w-4 inline-block shrink-0" />
+        {/* End of the tactic line: a check in the line's orientation color. It keeps its
+            color when this is the current move (the SAN itself turns primary then). */}
+        {tacticEnd?.nodeId === nodeId && (
+          <Check
+            data-testid="variation-tactic-end-check"
+            aria-label="End of tactic line"
+            className="h-4 w-4 shrink-0"
+            strokeWidth={TACTIC_END_CHECK_STROKE}
+            style={{ color: tacticEnd.color }}
+          />
+        )}
       </span>
     );
   };

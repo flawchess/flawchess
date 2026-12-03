@@ -17,6 +17,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 - The facepalm popover (analysis board, Flaws cards, Train) and the eval chart tooltip now say what the blunder did in the same words everywhere: loses material, allows checkmate, missed a material win or missed checkmate. When the swing is too small to name, they say nothing instead of guessing. The avatar's "missed a chance to win material" is now "missed a material win".
 - Openings: the explorer board now plays move sounds like the analysis board (a move, a capture or a check when you step forward, a move sound when you step back). Loading a bookmark or opening a position from elsewhere stays silent. The Sound switch in Settings turns them off.
 - Analysis: the More menu of the board controls has a "Copy link" item that copies a link to the position on the board. On a game's main line the link opens the whole game at that move, so the recipient can step through it; from a variation it opens the position itself. On phones the item reads "Share link" and opens the share sheet.
+- Analysis: in an open tactic line of the desktop move list, the move that ends the tactic now carries a check mark in the line's color (crimson for an allowed tactic, teal for a missed one), matching the check mark the board shows on that position.
 
 ### Changed
 
