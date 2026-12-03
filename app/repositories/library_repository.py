@@ -136,6 +136,18 @@ MIN_TACTIC_CHIP_CONFIDENCE: int = 70  # 0-100 scale matching tactic_confidence c
 _TACTIC_DEPTH_FULL_MIN: int = 0
 _TACTIC_DEPTH_FULL_MAX: int = 11
 
+
+def _open_ended_max(max_tactic_depth: int | None) -> int | None:
+    """The slider's top value means "this deep or deeper": no upper bound.
+
+    Bug fix: the bound used to be applied literally, so the full range [0, 11] with a
+    family selected dropped every tactic deeper than 11 on the anchored scale: all the
+    allowed mates at depth 11 (anchored 12), and every truncated mate now that its depth
+    comes from the engine's mate distance (2N - 2, e.g. 16 for a mate in 9).
+    """
+    return None if max_tactic_depth == _TACTIC_DEPTH_FULL_MAX else max_tactic_depth
+
+
 # Decision-anchored depth offset for the ALLOWED orientation.
 # missed_tactic_depth and allowed_tactic_depth both store the RAW 0-based detector
 # loop index within their own PV. The missed PV starts at the decision board
@@ -337,6 +349,7 @@ def _depth_in_range(
     expression reads naturally and a 0 offset compiles to the bare column.
     """
     anchored = depth_col + depth_offset if depth_offset else depth_col
+    max_tactic_depth = _open_ended_max(max_tactic_depth)
     bounds: list[Any] = []
     if min_tactic_depth is not None:
         bounds.append(anchored >= min_tactic_depth)
@@ -500,9 +513,10 @@ def tactic_slot_visible(
         # Apply the same decision-anchored offset as _depth_in_range.
         offset = ALLOWED_DECISION_DEPTH_OFFSET if orientation_kind == "allowed" else 0
         anchored = depth + offset
+        upper = _open_ended_max(max_tactic_depth)
         if min_tactic_depth is not None and anchored < min_tactic_depth:
             return False
-        if max_tactic_depth is not None and anchored > max_tactic_depth:
+        if upper is not None and anchored > upper:
             return False
 
     return True

@@ -219,6 +219,36 @@ class TestTacticSlotVisible:
             max_tactic_depth=_TACTIC_DEPTH_FULL_MAX,
         )
 
+    def test_top_of_range_is_open_ended(self) -> None:
+        """Regression: the slider's top value means "this deep or deeper".
+
+        An allowed mate at raw depth 11 (anchored 12) and a truncated mate at its
+        mate-distance depth (16 for a mate in 9) used to fall outside the full range as
+        soon as a family or a min bound activated the depth check.
+        """
+        for depth in (11, 16):
+            assert tactic_slot_visible(
+                _FORK_INT,
+                90,
+                depth,
+                orientation_kind="allowed",
+                tactic_families=["fork"],
+                tactic_orientation="either",
+                min_tactic_depth=_TACTIC_DEPTH_FULL_MIN,
+                max_tactic_depth=_TACTIC_DEPTH_FULL_MAX,
+            )
+            # The "High" preset [6, 11] keeps the deep tail too.
+            assert tactic_slot_visible(
+                _FORK_INT,
+                90,
+                depth,
+                orientation_kind="allowed",
+                tactic_families=[],
+                tactic_orientation="either",
+                min_tactic_depth=6,
+                max_tactic_depth=_TACTIC_DEPTH_FULL_MAX,
+            )
+
     def test_default_controls_shows_everything(self) -> None:
         """With all defaults (no families, either, no bounds) every confident slot passes."""
         for motif in (_FORK_INT, _DISCOVERED_ATTACK_INT):

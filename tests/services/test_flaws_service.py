@@ -10,6 +10,8 @@ Both-mover coverage: TestIsOpponentExpr (parity helper), TestClassifyBothColors
 Sign convention: eval_cp / eval_mate are white-perspective (Stockfish / python-chess).
 """
 
+from typing import Any
+
 import chess
 import pytest
 from sqlalchemy import literal, select
@@ -742,7 +744,7 @@ class TestFenMapEpCapture:
         sentinel_calls: list[chess.Board] = []
 
         def fake_detect_tactic_motif(
-            board_after_flaw: chess.Board, pv_str: str, has_forced_mate: bool = False
+            board_after_flaw: chess.Board, pv_str: str, forced_mate_in: int | None = None
         ) -> tuple[int | None, int | None, int | None, int | None]:
             sentinel_calls.append(board_after_flaw)
             return TacticMotifInt.FORK, chess.KNIGHT, TACTIC_CONFIDENCE_HIGH, 0
@@ -2445,29 +2447,29 @@ class TestDetectTacticForFlawOrientation:
 
 
 class TestDetectTacticForFlawForcedMatePov:
-    """Regression: has_forced_mate honors eval_mate's
+    """Regression: forced_mate_in honors eval_mate's
     white-perspective sign convention for black-POV flaws.
 
     GamePosition.eval_mate is stored white-perspective-absolute (positive = white
-    mates, negative = black mates). The has_forced_mate flag passed to
-    detect_tactic_motif must be True iff the POV side (the mover for 'missed', the
-    refuter for 'allowed') has the forced mate — which requires converting to that
-    side's POV before the sign test. The original wiring compared the raw
-    stored value against 0, inverting the result for every black-POV flaw (~half of
-    all plies). These tests pin the corrected conversion by capturing the flag value
-    detect_tactic_motif receives.
+    mates, negative = black mates). The forced_mate_in passed to detect_tactic_motif
+    must be the POV side's mate distance (the mover for 'missed', the refuter for
+    'allowed'), positive iff that side has the forced mate, which requires converting
+    to that side's POV. The original wiring compared the raw stored value against 0,
+    inverting the result for every black-POV flaw (~half of all plies). These tests
+    pin the corrected conversion by capturing the value detect_tactic_motif receives.
+    The detector also reads the distance itself to place a truncated mate's depth.
     """
 
     @staticmethod
     def _capture_forced_mate(
         monkeypatch: pytest.MonkeyPatch,
-    ) -> list[bool]:
-        captured: list[bool] = []
+    ) -> list[int | None]:
+        captured: list[int | None] = []
 
         def fake_detect_tactic_motif(
-            board: chess.Board, pv_str: str, has_forced_mate: bool = False
+            board: chess.Board, pv_str: str, forced_mate_in: int | None = None
         ) -> tuple[int | None, int | None, int | None, int | None]:
-            captured.append(has_forced_mate)
+            captured.append(forced_mate_in)
             return TacticMotifInt.MATE, None, TACTIC_CONFIDENCE_HIGH, 0
 
         monkeypatch.setattr(
@@ -2492,8 +2494,8 @@ class TestDetectTacticForFlawForcedMatePov:
             pv_by_ply={5: "d5c4"},
             orientation="missed",
         )
-        assert captured == [True], (
-            "black mover with a Black forced mate (eval_mate=-4) must set has_forced_mate=True"
+        assert captured == [4], (
+            "black mover with a Black forced mate (eval_mate=-4) must pass forced_mate_in=4"
         )
 
     def test_missed_black_pov_white_mate_does_not_set_flag(
@@ -2514,8 +2516,8 @@ class TestDetectTacticForFlawForcedMatePov:
             pv_by_ply={5: "d5c4"},
             orientation="missed",
         )
-        assert captured == [False], (
-            "black mover with only a White forced mate must leave has_forced_mate=False"
+        assert captured == [-4], (
+            "black mover with only a White forced mate must pass a negative forced_mate_in"
         )
 
     def test_allowed_black_refuter_forced_mate_sets_flag(
@@ -2534,8 +2536,8 @@ class TestDetectTacticForFlawForcedMatePov:
             positions=positions,
             orientation="allowed",
         )
-        assert captured == [True], (
-            "black refuter with a Black forced mate (eval_mate=-4) must set has_forced_mate=True"
+        assert captured == [4], (
+            "black refuter with a Black forced mate (eval_mate=-4) must pass forced_mate_in=4"
         )
 
     def test_missed_reads_the_eval_before_the_flaw_move(
@@ -2557,7 +2559,7 @@ class TestDetectTacticForFlawForcedMatePov:
             pv_by_ply={5: "d5c4"},
             orientation="missed",
         )
-        assert captured == [False]
+        assert captured == [None]
 
     def test_allowed_reads_the_eval_after_the_flaw_move(
         self, monkeypatch: pytest.MonkeyPatch
@@ -2577,7 +2579,7 @@ class TestDetectTacticForFlawForcedMatePov:
             positions=positions,
             orientation="allowed",
         )
-        assert captured == [False]
+        assert captured == [None]
 
 
 # ---------------------------------------------------------------------------
@@ -3437,3 +3439,66 @@ class TestMissedOrientationParity:
             n, fen_map_missing, positions, pv_by_ply=pv_by_ply, orientation="missed"
         )
         assert result_missing == baseline
+
+
+class TestTruncatedMateGateDepth:
+    """Regression: a mate cut off before its mating move is gated at the line's end.
+
+    The detector stores such a mate at its mating ply from the engine's mate distance
+    (2N - 2, e.g. 16 for a mate in 9), past the end of the 12-ply stored line. The
+    forcing-line gate rejects a firing index past the line, so on the benchmark DB a
+    dry run dropped ~360 MATE tags per 20k rows. The gate must see the line-end index
+    (11), the one it always saw for these mates, while the stored depth stays 16.
+    """
+
+    _LINE_PLIES = 12
+    _MATE_DEPTH = 16  # mate in 9 for the solver: its 9th move sits at index 2 * 9 - 2
+
+    @staticmethod
+    def _mate_blob(nodes: int) -> list[PvNode]:
+        """A white-solver line where White mates throughout; solver nodes are forced."""
+        blob: list[PvNode] = []
+        for i in range(nodes):
+            mate_in = 9 - i // 2
+            if i % 2 == 0:
+                blob.append({"b": None, "bm": mate_in, "s": 0, "sm": None, "su": "a2a3"})
+            else:
+                blob.append({"b": None, "bm": mate_in, "s": None, "sm": None, "su": "a7a6"})
+        return blob
+
+    def _classify(self, monkeypatch: pytest.MonkeyPatch, depth: int) -> tuple[int | None, ...]:
+        from types import SimpleNamespace
+
+        import app.services.flaws_service as fs
+
+        def fake_detect(*_args: object, **_kwargs: object) -> tuple[int, None, int, int]:
+            return int(TacticMotifInt.MATE), None, TACTIC_CONFIDENCE_HIGH, depth
+
+        monkeypatch.setattr(fs, "_detect_tactic_for_flaw", fake_detect)
+        pv = " ".join(["a2a3", "a7a6"] * (self._LINE_PLIES // 2))
+        # Allowed at ply 1: the refutation PV sits on row 2; the solver is White.
+        positions: list[Any] = [
+            SimpleNamespace(eval_mate=None, eval_cp=0, pv=None, move_san="e4"),
+            SimpleNamespace(eval_mate=9, eval_cp=None, pv=None, move_san="e5"),
+            SimpleNamespace(eval_mate=9, eval_cp=None, pv=pv, move_san="Qh5"),
+        ]
+        return fs._classify_tactic_gated(
+            1,
+            {1: chess.STARTING_FEN},
+            positions,
+            "allowed",
+            pv_blob=self._mate_blob(self._LINE_PLIES + 1),
+            pre_flaw_eval_cp=0,
+        )
+
+    def test_truncated_mate_keeps_its_tag_and_its_full_depth(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        motif, _piece, _conf, depth = self._classify(monkeypatch, self._MATE_DEPTH)
+        assert motif == int(TacticMotifInt.MATE), "the gate must not drop a truncated mate"
+        assert depth == self._MATE_DEPTH, "the stored depth is the mating ply, not the line end"
+
+    def test_same_verdict_as_at_the_line_end(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The control: the old line-end depth passes the same gate."""
+        motif, *_ = self._classify(monkeypatch, self._LINE_PLIES - 1)
+        assert motif == int(TacticMotifInt.MATE)

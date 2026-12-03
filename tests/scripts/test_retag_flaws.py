@@ -495,6 +495,52 @@ class TestRetagIdempotency:
         )
 
 
+class TestRetagOnlyMateScope:
+    """--only-mate re-tags only flaws carrying the generic MATE tag."""
+
+    @pytest.mark.asyncio
+    async def test_only_mate_skips_other_motifs_and_retags_mate_rows(
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        retag_fixture: tuple[int, int, int, int],
+        tmp_path: Path,
+    ) -> None:
+        """The fixture flaw is tagged HANGING_PIECE: an --only-mate write run leaves it
+        alone (a full run would suppress its missed tag). Re-seeded as MATE, the same run
+        re-derives it."""
+        from app.services.tactic_detector import TacticMotifInt
+        from scripts.retag_flaws import run_backfill
+
+        user_id, game_id, flaw_ply, _ = retag_fixture
+
+        async def run_only_mate() -> None:
+            await run_backfill(
+                db="dev",
+                user_id=user_id,
+                only_tagged=False,
+                only_mate=True,
+                dry_run=False,
+                limit=None,
+                workers=1,
+                margin=ONLY_MOVE_WIN_PROB_MARGIN,
+                session_maker=session_factory,
+                report_dir=tmp_path,
+            )
+
+        tags_before = await _read_flaw_tags(session_factory, user_id, game_id, flaw_ply)
+        await run_only_mate()
+        assert await _read_flaw_tags(session_factory, user_id, game_id, flaw_ply) == tags_before
+
+        await _reset_flaw_tags(
+            session_factory, user_id, game_id, flaw_ply, int(TacticMotifInt.MATE)
+        )
+        await run_only_mate()
+        tags = await _read_flaw_tags(session_factory, user_id, game_id, flaw_ply)
+        # The seeded MATE tags have no mate behind them, so the re-derivation drops them.
+        assert tags[0] != int(TacticMotifInt.MATE)
+        assert tags[4] != int(TacticMotifInt.MATE)
+
+
 # ---------------------------------------------------------------------------
 # Margin sensitivity — larger margin suppresses more tags (--margin tunability)
 # ---------------------------------------------------------------------------
@@ -752,10 +798,12 @@ class TestPreFlawEvalParity:
         # directly (for the already-winning-by-mate reject), even though the detector
         # itself is patched below -- so these stand-ins need a real eval_mate attribute,
         # not a bare object(). None -> no mate-derived reject (matches pre_flaw_eval_cp=0).
+        # It also reads the line's pv to keep the gate's firing index inside the line
+        # (a truncated mate's depth runs past it); None leaves the depth as it is.
         unused_positions: list[Any] = [
-            SimpleNamespace(eval_mate=None),
-            SimpleNamespace(eval_mate=None),
-            SimpleNamespace(eval_mate=None),
+            SimpleNamespace(eval_mate=None, pv=None),
+            SimpleNamespace(eval_mate=None, pv=None),
+            SimpleNamespace(eval_mate=None, pv=None),
         ]
         blob: Any = self._FORCING_ALLOWED
         credited = _classify_tactic_gated(

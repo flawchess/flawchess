@@ -606,6 +606,53 @@ class TestQueryFilteredGames:
         assert count == len(ids) == 2
 
     @pytest.mark.asyncio
+    async def test_family_filter_full_range_keeps_deep_mates(
+        self, db_session: AsyncSession
+    ) -> None:
+        """Regression: the full depth range is open-ended at the top.
+
+        With a family selected the depth bound is applied, and the old literal
+        `anchored <= 11` dropped every allowed mate at raw depth 11 (anchored 12) and
+        every truncated mate stored at its mate-distance depth (16 for a mate in 9).
+        """
+        from app.services.tactic_detector import TacticMotifInt
+
+        user_id = 99998
+        deep_games = []
+        for depth in (11, 16):
+            game = await _seed_game(db_session, user_id=user_id, user_color="white")
+            await _seed_game_flaw(
+                db_session,
+                game=game,
+                ply=2,
+                allowed_tactic_motif=int(TacticMotifInt.MATE),
+                allowed_tactic_confidence=90,
+                allowed_tactic_depth=depth,
+            )
+            deep_games.append(game)
+
+        games, count = await query_filtered_games(
+            db_session,
+            user_id=user_id,
+            time_control=None,
+            platform=None,
+            rated=None,
+            opponent_type="all",
+            from_date=None,
+            to_date=None,
+            flaw_severity=None,
+            tactic_families=["mate"],
+            tactic_orientation="either",
+            min_tactic_depth=0,  # full range (DEPTH_MIN)
+            max_tactic_depth=11,  # full range (DEPTH_MAX)
+            offset=0,
+            limit=20,
+        )
+        ids = {g.id for g in games}
+        assert {g.id for g in deep_games} <= ids
+        assert count == len(ids) == 2
+
+    @pytest.mark.asyncio
     async def test_tactic_filter_excludes_opponent_only_tactic(
         self, db_session: AsyncSession
     ) -> None:

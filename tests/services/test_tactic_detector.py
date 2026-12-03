@@ -2224,15 +2224,15 @@ def test_missed_no_suppression() -> None:
 
 
 # ---------------------------------------------------------------------------
-# has_forced_mate truncated-mate fallback.
+# forced_mate_in truncated-mate fallback.
 #
-# BUGFIX: has_forced_mate=True signals Stockfish reported a genuine
+# BUGFIX: a positive forced_mate_in signals Stockfish reported a genuine
 # eval_mate score, but every per-detector mate function bails via
 # `if not boards[-1].is_checkmate()` when the PV is capped at PV_CAP_PLIES=12
 # before reaching the mating position — so a real, deep forced mate previously
 # fell through to Tier 2+ untagged. This fixture (from _HARD_NEGATIVES above,
 # reused here for a verified-quiet 12-ply/PV_CAP_PLIES-length truncated line)
-# already asserts motif_int is None with has_forced_mate=False (the default),
+# already asserts motif_int is None with no forced_mate_in (the default),
 # which also proves boards[-1].is_checkmate() is False here — if it were True,
 # detect_generic_mate would already fire regardless of the flag. This is
 # exactly the "capped-before-mate" precondition the fallback branch requires.
@@ -2243,11 +2243,12 @@ _TRUNCATED_MATE_PV = "c4c3 g6g5 d5d4 g5g4 d4d3 g4g3 d3d2 g3g7 a8c8 g7d7 d2e2 d7e
 
 
 class TestHasForcedMateFallback:
-    """Truncated forced-mate PV tags generic MATE only when the flag is set."""
+    """Truncated forced-mate PV tags generic MATE only when the engine reports a pov mate."""
 
     def test_truncated_mate_with_flag_tags_mate(self) -> None:
-        """has_forced_mate=True on a truncated (non-checkmate-terminal) PV must
-        tag the generic MATE motif instead of falling through untagged."""
+        """A positive forced_mate_in on a truncated (non-checkmate-terminal) PV must
+        tag the generic MATE motif instead of falling through untagged, at the mating
+        ply from the engine's mate distance, not the last ply shown."""
         from app.services.tactic_detector import TACTIC_CONFIDENCE_HIGH
 
         board = chess.Board(_TRUNCATED_MATE_FEN)
@@ -2256,25 +2257,40 @@ class TestHasForcedMateFallback:
             "fixture precondition: PV must be truncated BEFORE reaching checkmate"
         )
 
+        mate_in = 9
         motif_int, _piece, conf, depth = detect_tactic_motif(
-            board, _TRUNCATED_MATE_PV, has_forced_mate=True
+            board, _TRUNCATED_MATE_PV, forced_mate_in=mate_in
         )
         assert motif_int == TacticMotifInt.MATE, (
-            f"expected TacticMotifInt.MATE with has_forced_mate=True, got motif_int={motif_int}"
+            f"expected TacticMotifInt.MATE with forced_mate_in={mate_in}, got {motif_int}"
         )
         assert conf == TACTIC_CONFIDENCE_HIGH
+        # Bug fix regression: the depth used to be len(moves) - 1 (11), the end of the
+        # capped line. pov's 9th move, the mating move, sits at index 2 * 9 - 2.
+        assert depth == 2 * mate_in - 2
+        assert depth > len(moves) - 1
+
+    def test_stale_short_mate_score_keeps_the_line_end(self) -> None:
+        """A mate distance shorter than the line shown (a stale score) never makes the
+        depth shallower than the last ply shown."""
+        board = chess.Board(_TRUNCATED_MATE_FEN)
+        _boards, moves = _parse_pv(board, _TRUNCATED_MATE_PV)
+        motif_int, _piece, _conf, depth = detect_tactic_motif(
+            board, _TRUNCATED_MATE_PV, forced_mate_in=2
+        )
+        assert motif_int == TacticMotifInt.MATE
         assert depth == len(moves) - 1
 
-    def test_truncated_mate_without_flag_returns_none(self) -> None:
-        """Flag-gate regression guard: the SAME truncated PV with has_forced_mate=False
-        (default) must NOT fire the fallback — returns None as before the fix."""
+    @pytest.mark.parametrize("forced_mate_in", [None, -4])
+    def test_truncated_mate_without_flag_returns_none(self, forced_mate_in: int | None) -> None:
+        """Gate regression guard: the SAME truncated PV with no mate score, or a mate for
+        the other side, must NOT fire the fallback."""
         board = chess.Board(_TRUNCATED_MATE_FEN)
         motif_int, piece, conf, depth = detect_tactic_motif(
-            board, _TRUNCATED_MATE_PV, has_forced_mate=False
+            board, _TRUNCATED_MATE_PV, forced_mate_in=forced_mate_in
         )
         assert motif_int is None, (
-            f"fallback must not fire without has_forced_mate=True, got "
-            f"{_INT_TO_MOTIF.get(motif_int)}"
+            f"fallback must not fire without a pov mate, got {_INT_TO_MOTIF.get(motif_int)}"
         )
         assert piece is None and conf is None and depth is None
 

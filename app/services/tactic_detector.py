@@ -2635,7 +2635,7 @@ def _dispatch_mate_tier(
     boards: list[chess.Board],
     moves: list[chess.Move],
     pov: chess.Color,
-    has_forced_mate: bool,
+    forced_mate_in: int | None,
 ) -> tuple[int, int | None, int, int | None] | None:
     """Tier 1: mate subtypes (always checked first, always wins).
 
@@ -2648,8 +2648,9 @@ def _dispatch_mate_tier(
         detector fires -- signalling the caller to fall through to the non-mate tiers.
     """
     # Mate branch eligibility. boards[-1].is_checkmate() is the fast path for
-    # complete PVs; has_forced_mate=True is the fallback for Stockfish-reported mates
-    # whose PV is truncated before the mating position.
+    # complete PVs; a positive forced_mate_in is the fallback for Stockfish-reported
+    # mates whose PV is truncated before the mating position.
+    has_forced_mate = forced_mate_in is not None and forced_mate_in > 0
     if not (boards[-1].is_checkmate() or has_forced_mate):
         return None
 
@@ -2675,7 +2676,7 @@ def _dispatch_mate_tier(
     if gm_fired:
         return TacticMotifInt.MATE, gm_piece, TACTIC_CONFIDENCE_HIGH, gm_depth
 
-    # BUGFIX: has_forced_mate=True means Stockfish reported a
+    # BUGFIX: a positive forced_mate_in means Stockfish reported a
     # genuine eval_mate score, but every per-detector mate function above (and
     # detect_generic_mate) bails out via `if not boards[-1].is_checkmate()` when
     # the PV is capped at PV_CAP_PLIES (engine.py) before reaching the mating
@@ -2684,8 +2685,13 @@ def _dispatch_mate_tier(
     # line, so tag the generic fallback only — do NOT suppress a real mate.
     # `moves` is guaranteed non-empty here (checked by the caller before this
     # function is invoked).
-    if has_forced_mate and not boards[-1].is_checkmate():
-        _fallback_depth = len(moves) - 1
+    if forced_mate_in is not None and forced_mate_in > 0 and not boards[-1].is_checkmate():
+        # Bug fix: the depth used to be len(moves) - 1, the last stored ply, so a mate in
+        # 9 capped at 12 plies read as a tactic that ends after 12 plies (the board's
+        # countdown hit "1" and checked a move that is not mate). The engine's mate
+        # distance gives the real mating ply: pov's N-th move sits at index 2N - 2. The
+        # max() keeps the old value if a stale mate score is shorter than the line shown.
+        _fallback_depth = max(len(moves) - 1, 2 * forced_mate_in - 2)
         _fallback_piece: int | None = None
         _last = boards[-1].piece_at(moves[-1].to_square)
         if _last is not None and _last.color == pov:
@@ -2788,7 +2794,7 @@ def _select_shallowest_candidate(candidates: list[_Candidate]) -> _Candidate | N
 def detect_tactic_motif(
     pv_start_board: chess.Board,
     pv_str: str,
-    has_forced_mate: bool = False,
+    forced_mate_in: int | None = None,
 ) -> tuple[int | None, int | None, int | None, int | None]:
     """Detect the highest-priority tactic motif from the refutation PV.
 
@@ -2797,12 +2803,13 @@ def detect_tactic_motif(
                         allowed pass, the pre-flaw board on the missed pass).
                         pv_start_board.turn is the refuting side (pov).
         pv_str: Space-joined UCI refutation line from game_positions.pv.
-        has_forced_mate: When True, the mate branch runs even when boards[-1].is_checkmate()
-                         is False. Required when Stockfish reports a mate-in-N score but the
-                         PV is truncated at PV_CAP_PLIES (~12) so the final board is not yet
-                         checkmate. The stored Stockfish score (eval_mate) is the authoritative
-                         gate; is_checkmate() is preserved as the fast path when the
-                         PV is short enough to show the final mating position.
+        forced_mate_in: Stockfish's mate distance at pv_start_board, in moves from pov's
+                         point of view (positive = pov mates). When positive, the mate
+                         branch runs even when boards[-1].is_checkmate() is False. Required
+                         when the PV is truncated at PV_CAP_PLIES (~12) so the final board is
+                         not yet checkmate. The stored Stockfish score (eval_mate) is the
+                         authoritative gate; is_checkmate() is preserved as the fast path
+                         when the PV is short enough to show the final mating position.
 
     Returns:
         (tactic_motif_int, tactic_piece, tactic_confidence, tactic_depth) where:
@@ -2810,10 +2817,9 @@ def detect_tactic_motif(
         - tactic_piece: chess.PieceType int (1-6) or None (per-motif semantics).
         - tactic_confidence: 0-100 or None when tactic_motif_int is None.
         - tactic_depth: raw half-move ply index from flaw_ply+1, or None.
-          Caveat (truncated-mate fallback): when `has_forced_mate=True` and
-          the PV was capped before reaching mate, this is the last-displayed-ply
-          approximation (len(moves)-1), not the true (unknown) mating ply — so it is
-          systematically shallower than a fully-resolved mate's depth.
+          Truncated-mate fallback: when `forced_mate_in` is positive and the PV was
+          capped before reaching mate, this is the mating ply from the engine's mate
+          distance (2 * forced_mate_in - 2), deeper than the last ply shown.
 
     Dispatch strategy: mates (Tier 1) short-circuit and always win.
     All non-mate detectors run and collect firings; the SHALLOWEST motif wins (depth primary);
@@ -2838,7 +2844,7 @@ def detect_tactic_motif(
 
     # --- Tier 1: mate subtypes (always checked first, always wins) ---
     # Mates never enter the candidate pool; they short-circuit the dispatcher immediately.
-    mate_result = _dispatch_mate_tier(boards, moves, pov, has_forced_mate)
+    mate_result = _dispatch_mate_tier(boards, moves, pov, forced_mate_in)
     if mate_result is not None:
         return mate_result
 

@@ -502,7 +502,10 @@ function slotPassesFilter(
   if (rangeActive) {
     if (depth == null) return false;
     const anchored = depth + (orientation === 'allowed' ? ALLOWED_DECISION_DEPTH_OFFSET : 0);
-    if (anchored < depthMin || anchored > depthMax) return false;
+    // The slider's top is open-ended, as in the backend's _open_ended_max: a truncated
+    // mate is stored at its mating ply (e.g. 16 for a mate in 9), past DEPTH_MAX.
+    const upperBounded = depthMax !== DEPTH_MAX;
+    if (anchored < depthMin || (upperBounded && anchored > depthMax)) return false;
   }
   return true;
 }
