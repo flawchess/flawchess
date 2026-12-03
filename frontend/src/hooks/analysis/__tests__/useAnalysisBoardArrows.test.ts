@@ -417,6 +417,63 @@ describe('useAnalysisBoardArrows — PV sideline overlay motif gate', () => {
     ).toEqual([]);
   });
 
+  // Truncated mates: the detector tags a forced mate whose stored PV is capped before the
+  // mating move as "mate", with its depth on the last stored ply. That ply is not mate, so
+  // neither the board nor the move list may mark the line as landed.
+  it('a mate line that stops before the mate gets no check, on the board or in the move list', () => {
+    const mateLine = tacticLines({ missed_motif: 'mate' });
+    const endFen = buildNodes().get(4)?.fen ?? START_FEN;
+    expect(
+      resolvedMarkers({
+        contextualTacticData: mateLine,
+        contextualCurrentPly: ROOT_DISPLAY_DEPTH,
+        position: endFen,
+      }),
+    ).toEqual([]);
+
+    const { result } = renderHook(() =>
+      useAnalysisBoardArrows(overlayOptions({ focusedLineHasMotif: true, contextualTacticData: mateLine })),
+    );
+    // The line keeps its tint: only the claim that it lands is dropped.
+    expect(result.current.sidelineNodeColors.size).toBe(2);
+    expect(result.current.sidelineTacticEnd).toBeNull();
+  });
+
+  it('a mate line that ends on checkmate gets its check on the board and in the move list', () => {
+    // Fool's mate: 1.f3 e5 2.g4 (nodes 0-2); the missed PV is 2...Qh4# (node 3).
+    const chess = new Chess();
+    const nodes = new Map<NodeId, MoveNode>();
+    (['f3', 'e5', 'g4', 'Qh4#'] as const).forEach((san, id) => {
+      const move = chess.move(san);
+      nodes.set(id, { id, san, fen: chess.fen(), from: move.from, to: move.to, parentId: id === 0 ? null : id - 1 });
+    });
+    const mateFen = nodes.get(3)?.fen ?? START_FEN;
+    const options = baseOptions({
+      isGameMode: true,
+      nodes,
+      mainLine: [0, 1, 2],
+      currentNodeId: 3,
+      position: mateFen,
+      lastMove: { from: 'd8', to: 'h4' },
+      currentMainlinePly: 2,
+      focusedFlaw: { ply: 3, orientation: 'missed' },
+      focusedPvLine: [3],
+      contextualTacticData: tacticLines({
+        missed_moves: ['Qh4#'],
+        missed_depth: 0,
+        missed_tactic_ply_index: 0,
+        missed_motif: 'mate',
+      }),
+      contextualOnStoredLine: true,
+      contextualCurrentPly: toDisplayDepthForOrientation(0, 'missed', false),
+    });
+    const { result } = renderHook(() => useAnalysisBoardArrows(options));
+    expect(result.current.sidelineTacticEnd).toEqual({ nodeId: 3, color: TAC_MISSED });
+    expect(result.current.boardSquareMarkers.filter((m) => m.labelIcon === 'check')).toEqual([
+      { square: 'h4', labelIcon: 'check', labelColor: TAC_MISSED_LABEL },
+    ]);
+  });
+
   it('gate false with null depth and ply index: still no fake "1" label', () => {
     const options = overlayOptions({
       focusedLineHasMotif: false,

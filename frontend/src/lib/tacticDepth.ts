@@ -15,7 +15,10 @@
 /** Slider domain minimum (depth, 0-based ply). 0 is selectable on both handles. */
 export const DEPTH_MIN = 0;
 
-/** Slider domain maximum. Dev-DB max tactic depth is 11. */
+/**
+ * Slider domain maximum. Open-ended: a range ending here also matches deeper tactics
+ * (truncated mates are stored at their mate-distance depth, which can exceed 11).
+ */
 export const DEPTH_MAX = 11;
 
 /** Step size in depth units. */
@@ -98,8 +101,8 @@ export interface TacticDepthValue {
 // inside the backend filter (and the on-screen display), so the preset domain
 // must remain the shared stored-unit scale to avoid double-counting the shift.
 //
-// The bands are disjoint and inclusive: displayed 1-based they read All 1-12,
-// Low 1-2, Mid 3-6, High 7-12.
+// The bands are disjoint and inclusive: displayed 1-based they read All 1+,
+// Low 1-2, Mid 3-6, High 7+ (the top of the range is open-ended).
 
 /** Upper edge of the Low preset (0-based depth; displays as 2). */
 const DEPTH_LOW_MAX = 1;
@@ -166,7 +169,11 @@ export function sliderToRange(lo: number, hi: number): TacticDepthValue {
 export function formatDepthSummary(value: TacticDepthValue): string {
   const lo = toDisplayDepth(value.min);
   const hi = toDisplayDepth(value.max);
-  const range = value.min === value.max ? `${lo}` : `${lo}-${hi}`;
+  // The top of the slider is open-ended ("this deep or deeper"): the backend drops the
+  // upper bound there, since a mate cut off before its mating move is stored at its full
+  // depth, which can run past the slider (e.g. 17 for a mate in 9).
+  const openEnded = value.max === DEPTH_MAX;
+  const range = openEnded ? `${lo}+` : value.min === value.max ? `${lo}` : `${lo}-${hi}`;
   const preset = derivePreset(value.min, value.max);
   return preset ? `${PRESET_LABELS[preset]}: ${range}` : range;
 }

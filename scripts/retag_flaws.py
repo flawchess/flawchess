@@ -222,6 +222,16 @@ def _parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--only-mate",
+        action="store_true",
+        dest="only_mate",
+        help=(
+            "Only re-tag flaws whose allowed or missed motif is the generic MATE tag, the "
+            "only tag the truncated-mate fallback produces. For a change to that fallback, "
+            "e.g. its depth (a mate cut off before the mating move)."
+        ),
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         dest="dry_run",
@@ -433,6 +443,7 @@ async def _fetch_flaw_page(
     only_tagged: bool,
     after: tuple[int, int, int] | None,
     limit: int,
+    only_mate: bool = False,
 ) -> list[Row[Any]]:
     """Fetch the next PK-ordered page of flaws after the `after` keyset cursor.
 
@@ -461,6 +472,13 @@ async def _fetch_flaw_page(
             or_(
                 GameFlaw.allowed_tactic_motif.isnot(None),
                 GameFlaw.missed_tactic_motif.isnot(None),
+            )
+        )
+    if only_mate:
+        stmt = stmt.where(
+            or_(
+                GameFlaw.allowed_tactic_motif == int(TacticMotifInt.MATE),
+                GameFlaw.missed_tactic_motif == int(TacticMotifInt.MATE),
             )
         )
     if after is not None:
@@ -797,6 +815,7 @@ async def _process_page(
     only_tagged: bool,
     after: tuple[int, int, int] | None,
     page_size: int,
+    only_mate: bool = False,
     margin: float,
     executor: ProcessPoolExecutor | None,
     worker_count: int,
@@ -830,6 +849,7 @@ async def _process_page(
                 session,
                 user_id=user_id,
                 only_tagged=only_tagged,
+                only_mate=only_mate,
                 after=after,
                 limit=page_size,
             )
@@ -954,6 +974,7 @@ async def run_backfill(
     only_tagged: bool,
     dry_run: bool,
     limit: int | None,
+    only_mate: bool = False,
     workers: int | None = None,
     throttle_ms: int = 0,
     margin: float = ONLY_MOVE_WIN_PROB_MARGIN,
@@ -966,6 +987,7 @@ async def run_backfill(
         db: DB target string ("dev", "benchmark", "prod").
         user_id: Scope to this user's flaws (None = all users).
         only_tagged: Only refresh flaws that already carry a tactic tag (see module docstring).
+        only_mate: Only refresh flaws tagged with the generic MATE motif (see --only-mate).
         dry_run: If True, recompute and count changed rows but do NOT write or commit.
         limit: Maximum number of flaw rows to process (None = no limit).
         workers: Parallel detection worker processes (None = CPU count, 1 = serial). Workers
@@ -993,6 +1015,8 @@ async def run_backfill(
     _log(f"Mode: {'--dry-run (no writes)' if dry_run else 'write'}")
     _log(f"Margin: {margin} (ONLY_MOVE_WIN_PROB_MARGIN default: {ONLY_MOVE_WIN_PROB_MARGIN})")
     _log(f"Scope: {'already-tagged flaws only' if only_tagged else 'all flaws'}")
+    if only_mate:
+        _log("Scope: generic MATE-tagged flaws only (--only-mate)")
     _log(f"Batch size: {FLAWS_PER_BATCH} flaw rows per commit")
     _log(f"Detection workers: {worker_count}{' (serial)' if worker_count == 1 else ''}")
     if throttle_ms:
@@ -1037,6 +1061,7 @@ async def run_backfill(
                 session_maker,
                 user_id=user_id,
                 only_tagged=only_tagged,
+                only_mate=only_mate,
                 after=after,
                 page_size=page_size,
                 margin=margin,
@@ -1108,6 +1133,7 @@ if __name__ == "__main__":
             db=db,
             user_id=args.user_id,
             only_tagged=args.only_tagged,
+            only_mate=args.only_mate,
             dry_run=args.dry_run,
             limit=args.limit,
             workers=args.workers,

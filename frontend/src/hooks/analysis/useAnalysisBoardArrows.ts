@@ -210,6 +210,34 @@ function focusedRootDisplayDepth(
   return toDisplayDepthForOrientation(depthRaw, orientation, false);
 }
 
+/** Generic mate plus every named mate ('back-rank-mate', 'smothered-mate', ...). */
+function isMateMotif(motif: string | null): boolean {
+  return motif === 'mate' || (motif?.endsWith('-mate') ?? false);
+}
+
+/**
+ * Whether the focused tactic line really lands on its resolving position, so the board and
+ * the move list may mark it with a check.
+ *
+ * Bug fix: a forced mate whose stored PV is capped before the mating move is still tagged
+ * "mate", with its depth set to the last stored ply (the detector's truncated-mate fallback,
+ * app/services/tactic_detector.py). The check then sat on a move that is not mate yet
+ * (e.g. a mate in 12 marked done after 12 plies). A mate tactic lands only on checkmate.
+ */
+function tacticLineLands(
+  data: TacticLinesResponse,
+  orientation: TacticRef['orientation'],
+  resolvedFen: string,
+): boolean {
+  const motif = orientation === 'missed' ? data.missed_motif : data.allowed_motif;
+  if (!isMateMotif(motif)) return true;
+  try {
+    return new Chess(resolvedFen).isCheckmate();
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Engine badges for the arrows actually drawn: only while the Stockfish
  * arrows are the visible overlay (not replaced by the move-quality hover or the
@@ -373,10 +401,14 @@ export function useAnalysisBoardArrows(
 
   // The tinted run ends on the resolving move: that is where the move list puts its check.
   // Derived from the tint map (Map keeps insertion order) so the two can never disagree.
+  // A truncated mate line keeps its tint but gets no check (see tacticLineLands).
   const sidelineTacticEnd = useMemo<TacticEndMark | null>(() => {
     const last = [...sidelineNodeColors].at(-1);
-    return last ? { nodeId: last[0], color: last[1] } : null;
-  }, [sidelineNodeColors]);
+    if (!last || focusedFlaw == null || contextualTacticData == null) return null;
+    const endNode = nodes.get(last[0]);
+    if (!endNode || !tacticLineLands(contextualTacticData, focusedFlaw.orientation, endNode.fen)) return null;
+    return { nodeId: last[0], color: last[1] };
+  }, [sidelineNodeColors, focusedFlaw, contextualTacticData, nodes]);
 
   // Board "tactic overlay" while navigating a PV sideline: the depth-countdown
   // arrow on the next stored PV move. Anchored to
@@ -435,6 +467,7 @@ export function useAnalysisBoardArrows(
     if (!focusedLineHasMotif || !contextualOnStoredLine || lastMove == null) return null;
     const rootDisplayDepth = focusedRootDisplayDepth(contextualTacticData, focusedFlaw.orientation);
     if (rootDisplayDepth <= 0 || contextualCurrentPly !== rootDisplayDepth) return null;
+    if (!tacticLineLands(contextualTacticData, focusedFlaw.orientation, position)) return null;
     return buildTacticResolvedMarker(lastMove.to, focusedFlaw.orientation);
   }, [
     isGameMode,
@@ -444,6 +477,7 @@ export function useAnalysisBoardArrows(
     contextualOnStoredLine,
     contextualCurrentPly,
     lastMove,
+    position,
   ]);
 
   // Arrows for the move-quality bar's hovered segment — one per

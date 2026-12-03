@@ -542,11 +542,7 @@ def _detect_tactic_for_flaw(
     if orientation == "missed":
         # Missed pass: board_before + flaw_ply PV; pov = the mover (board_before.turn).
         # No flaw move is pushed — the mover is evaluated on the decision position.
-        pv: str | None = None
-        if pv_by_ply is not None:
-            pv = pv_by_ply.get(n)
-        if pv is None and 0 <= n < len(positions):
-            pv = positions[n].pv
+        pv = _tactic_pv(n, positions, pv_by_ply, "missed")
         if not pv:
             return None, None, None, None
         # Dest-square gate: suppress when the flaw move and the best
@@ -579,7 +575,6 @@ def _detect_tactic_for_flaw(
         _pov_mate_missed = (
             _pov_mate(_pos_missed, _solver_color_for(n, "missed")) if _pos_missed else None
         )
-        has_forced_mate_missed = _pov_mate_missed is not None and _pov_mate_missed > 0
         # Detect against a board carrying the opponent's previous
         # move on the stack — parity with the allowed pass, which always carries the
         # flaw move. Falls back to the stackless board_before (identical position,
@@ -589,15 +584,11 @@ def _detect_tactic_for_flaw(
         # previous move doesn't change the position, but re-binding that gate risks a
         # subtle SAN-disambiguation difference.
         detection_board = _build_missed_board_with_stack(n, fen_map, positions) or board_before
-        return detect_tactic_motif(detection_board, pv, has_forced_mate=has_forced_mate_missed)
+        return detect_tactic_motif(detection_board, pv, forced_mate_in=_pov_mate_missed)
 
     # orientation == "allowed" (default):
     # Allowed pass: board_after_flaw + refutation PV (flaw_ply+1); pov = refuting side.
-    pv_allowed: str | None = None
-    if pv_by_ply is not None:
-        pv_allowed = pv_by_ply.get(n + 1)
-    if pv_allowed is None and n + 1 < len(positions):
-        pv_allowed = positions[n + 1].pv
+    pv_allowed = _tactic_pv(n, positions, pv_by_ply, "allowed")
     move_san_of_flaw: str | None = positions[n].move_san
 
     if not (pv_allowed and move_san_of_flaw):
@@ -625,13 +616,54 @@ def _detect_tactic_for_flaw(
         _pov_mate_allowed = (
             _pov_mate(_pos_allowed, _solver_color_for(n, "allowed")) if _pos_allowed else None
         )
-        has_forced_mate_allowed = _pov_mate_allowed is not None and _pov_mate_allowed > 0
-        return detect_tactic_motif(
-            board_after_flaw, pv_allowed, has_forced_mate=has_forced_mate_allowed
-        )
+        return detect_tactic_motif(board_after_flaw, pv_allowed, forced_mate_in=_pov_mate_allowed)
     except ValueError, chess.IllegalMoveError:
         # Malformed move_san or FEN — leave all four as None
         return None, None, None, None
+
+
+def _tactic_pv(
+    n: int,
+    positions: list[GamePosition],
+    pv_by_ply: Mapping[int, str] | None,
+    orientation: Literal["allowed", "missed"],
+) -> str | None:
+    """The PV the tactic detector reads for this flaw and orientation.
+
+    Missed: the line from the decision position, stored on the flaw's own row (ply n).
+    Allowed: the refutation from the board after the flaw move, one row later (n + 1).
+    The in-process drain passes fresh PVs via pv_by_ply; the persisted column is the
+    fallback.
+    """
+    ply = n if orientation == "missed" else n + 1
+    pv: str | None = pv_by_ply.get(ply) if pv_by_ply is not None else None
+    if pv is None and 0 <= ply < len(positions):
+        pv = positions[ply].pv
+    return pv
+
+
+def _gate_firing_depth(
+    depth: int | None,
+    n: int,
+    positions: list[GamePosition],
+    pv_by_ply: Mapping[int, str] | None,
+    orientation: Literal["allowed", "missed"],
+) -> int | None:
+    """The firing index the forcing-line gate checks: the depth, kept inside the line.
+
+    A mate cut off before its mating move is stored at the mating ply from the engine's
+    mate distance (2N - 2), past the end of the stored line. The gate reads nodes of the
+    stored line and rejects a firing index past it, so it gets the line's last ply, the
+    index it always got for these mates. Every other tag fires inside its line
+    (min() is a no-op). A tagged row parsed every PV token (a malformed PV gets no tag),
+    so the token count is the detector's move count.
+    """
+    if depth is None:
+        return None
+    pv = _tactic_pv(n, positions, pv_by_ply, orientation)
+    if not pv:
+        return depth
+    return min(depth, len(pv.split()) - 1)
 
 
 def _solver_color_for(
@@ -758,7 +790,7 @@ def _classify_tactic_gated(
             pv_blob,
             solver_color,
             pre_flaw_eval_cp,
-            firing_depth=depth,
+            firing_depth=_gate_firing_depth(depth, n, positions, pv_by_ply, orientation),
             margin=margin,
             motif_int=motif,
             pre_flaw_eval_mate=_pre_flaw_eval_mate(n, positions),

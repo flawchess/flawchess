@@ -720,6 +720,82 @@ async def _freeze_and_run(
     assert code == EXIT_OK
 
 
+# ─── (e2) pipelined batches ───────────────────────────────────────────────────
+
+
+async def test_pipelined_batches_repair_every_game_in_order(
+    seeder: Seeder,
+    maker: async_sessionmaker[AsyncSession],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Batch N+1 is searched while batch N is written; the end state and the cursor are
+    those of a serial run."""
+    monkeypatch.setattr(repair_module, "GAMES_PER_BATCH", 1)
+    game_ids = [await seeder.add_game() for _ in range(4)]
+    _freeze(tmp_path, game_ids)
+    events: list[str] = []
+    real_write = repair_module.write_games
+
+    async def logged_write(*args: Any, **kwargs: Any) -> Any:
+        events.append("write start")
+        try:
+            return await real_write(*args, **kwargs)
+        finally:
+            events.append("write end")
+
+    class Logging(FakeSearcher):
+        async def evaluate_nodes_with_pv(self, board: chess.Board, **kwargs: Any) -> Any:
+            events.append("search")
+            return await super().evaluate_nodes_with_pv(board, **kwargs)
+
+    monkeypatch.setattr(repair_module, "write_games", logged_write)
+    code, stats = await _repair(maker, tmp_path, Logging())
+    assert code == EXIT_OK and stats.games_written == 4 and stats.games_done == 4
+    for game_id in game_ids:
+        _assert_truth(await seeder.rows(game_id))
+    assert json.loads((tmp_path / "dev-all-cursor.json").read_text())["index"] == 4
+    # Writes never overlap each other, and a write follows the searches of its own batch.
+    assert "write start\nwrite start" not in "\n".join(events)
+    assert events[0] == "search" and events.count("write start") == 4
+
+
+async def test_failed_write_stops_before_the_next_batch_is_written(
+    seeder: Seeder,
+    maker: async_sessionmaker[AsyncSession],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The write of batch 2 fails while batch 3 is already searched: the cursor stays
+    after batch 1 and batch 3 is not written."""
+    monkeypatch.setattr(repair_module, "GAMES_PER_BATCH", 1)
+    game_ids = [await seeder.add_game() for _ in range(3)]
+    _freeze(tmp_path, game_ids)
+    real_write = repair_module.write_games
+    calls = 0
+
+    async def second_write_fails(*args: Any, **kwargs: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise repair_module.RowCountMismatch
+        return await real_write(*args, **kwargs)
+
+    monkeypatch.setattr(repair_module, "write_games", second_write_fails)
+    code, stats = await _repair(maker, tmp_path, FakeSearcher())
+    assert code == EXIT_GATE_TRIPPED and stats.failed_batches == 1 and calls == 2
+    assert json.loads((tmp_path / "dev-all-cursor.json").read_text())["index"] == 1
+    _assert_truth(await seeder.rows(game_ids[0]))
+    for game_id in game_ids[1:]:
+        assert (await seeder.rows(game_id))[_ENTRY_PLY + 1].best_move is None
+    # The same command resumes and finishes the rest.
+    monkeypatch.setattr(repair_module, "write_games", real_write)
+    code, _stats = await _repair(maker, tmp_path, FakeSearcher())
+    assert code == EXIT_OK
+    for game_id in game_ids:
+        _assert_truth(await seeder.rows(game_id))
+
+
 # ─── (f) scope ────────────────────────────────────────────────────────────────
 
 

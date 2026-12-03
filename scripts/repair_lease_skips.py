@@ -35,7 +35,8 @@ Rules:
       plies, cursors and md5 fingerprints, never an eval, a pv or a best move.
     * A game is written only while its rows and flaws still equal what this run read
       (md5 fingerprint, re-read under the per-game advisory lock the submit path takes).
-    * Single DB connection (prod keeps max_connections=50). Stop the worker on this box.
+    * Two DB connections (prod keeps max_connections=50): one writes a batch while the
+      other reads the next. Stop the worker on this box.
     * `--shard K/N` keeps the games with md5(id) % N == K, so two boxes can run disjoint
       parts; each shard has its own work list and cursor.
     * Runs under Git Bash on Windows: no Unix-only calls in the required path.
@@ -164,6 +165,8 @@ IMMEDIATE_GATES: frozenset[str] = frozenset(
 # (or left the scope). A high share means the live system is working on the same games.
 MAX_CONCURRENTLY_CHANGED_SHARE: float = 0.05
 MIN_CONCURRENT_SAMPLE: int = 400
+# One connection writes a batch while the other reads the next one (prod: max_connections=50).
+DB_CONNECTIONS: int = 2
 # A writer that cannot get its per-game advisory locks in this time fails the batch.
 LOCK_TIMEOUT_SQL = sa.text("SET LOCAL lock_timeout = '60s'")
 
@@ -1042,17 +1045,31 @@ async def _count_orphans(
         stats.drill_rows_orphaned += int(count.scalar_one())
 
 
-async def repair_batch(
+@dataclass
+class PreparedBatch:
+    """A batch after its read, searches and plan: everything but the write."""
+
+    game_ids: Sequence[int]
+    todo: list[GameWork]
+    read_s: float  # database reads (candidates, rows, flaws, cache, drill rows)
+    search_s: float  # both engine passes
+
+
+async def prepare_batch(
     session_maker: async_sessionmaker[AsyncSession],
     searcher: LineSearcher,
     game_ids: Sequence[int],
     stats: RepairStats,
     health: DbHealth,
     options: RunOptions,
-) -> None:
+) -> PreparedBatch:
+    """Read, search and plan one batch. Writes nothing."""
+    started = time.monotonic()
     works, dedup = await _read_batch(session_maker, game_ids, health)
+    read_s = time.monotonic() - started
     stats.candidate_games += len(works)
     jobs = [job for work in works for job in plan_skipped(work, dedup, stats)]
+    searching = time.monotonic()
     for result in await search_jobs(searcher, jobs, options.search_timeout_s):
         apply_skipped_result(result, stats)
     stats.searched_skipped += len(jobs)
@@ -1066,18 +1083,33 @@ async def repair_batch(
     for work in works:
         drop_unfilled_lines(work)
     stats.eval_rows_changed += sum(w.evals_changed for w in works)
+    search_s = time.monotonic() - searching
+    reading = time.monotonic()
     await _count_orphans(session_maker, works, stats)
-    todo = [w for w in works if w.writes]
+    read_s += time.monotonic() - reading
+    return PreparedBatch(game_ids, [w for w in works if w.writes], read_s, search_s)
+
+
+async def write_batch(
+    session_maker: async_sessionmaker[AsyncSession],
+    batch: PreparedBatch,
+    stats: RepairStats,
+    health: DbHealth,
+    options: RunOptions,
+) -> float:
+    """Write one prepared batch (a dry run only counts). Returns the seconds it took."""
+    started = time.monotonic()
     if options.dry_run:
-        _count_writes(todo, stats)
-        stats.lines_nulled += sum(len(w.lines_to_null) for w in todo)
+        _count_writes(batch.todo, stats)
+        stats.lines_nulled += sum(len(w.lines_to_null) for w in batch.todo)
     else:
-        for start in range(0, len(todo), GAMES_PER_WRITE_TX):
+        for start in range(0, len(batch.todo), GAMES_PER_WRITE_TX):
             rows = await write_games(
-                session_maker, todo[start : start + GAMES_PER_WRITE_TX], stats, health
+                session_maker, batch.todo[start : start + GAMES_PER_WRITE_TX], stats, health
             )
             _append_repaired_rows(options.target, rows)
-    stats.games_done += len(game_ids)
+    stats.games_done += len(batch.game_ids)
+    return time.monotonic() - started
 
 
 # ─── Gates and report ─────────────────────────────────────────────────────────
@@ -1243,40 +1275,74 @@ async def _process(
     stats: RepairStats,
     health: DbHealth,
 ) -> tuple[int, int]:
-    """Batch loop. Returns (games left after this run, cursor after the last commit)."""
+    """Batch loop. Returns (games left after this run, cursor after the last commit).
+
+    Pipelined: while batch N is written (round trips to the database, no CPU), batch N+1
+    is read and searched (CPU, a second connection). The order of everything that counts
+    is unchanged: a batch is written whole before the cursor moves past it and before its
+    gates are judged, and batch N+1 is written only after batch N passed them. Batches
+    hold disjoint games, and each write still takes the per-game lock and re-reads the
+    fingerprint. A prepared batch that is never written (stop, tripped gate, failed
+    write) is simply prepared again on the next run."""
     walk, index, end = _run_slice(options, work_list)
     digest = _work_list_digest(work_list)
     started = time.monotonic()
     batches = 0
-    while index < end and not _stop_requested:
-        game_ids = walk[index : min(index + GAMES_PER_BATCH, end)]
-        try:
-            await repair_batch(session_maker, searcher, game_ids, stats, health, options)
-        except Exception as exc:
+    next_start = index
+    writing: asyncio.Task[float] | None = None
+    written: PreparedBatch | None = None
+    stop = False
+    while not stop:
+        prepared: PreparedBatch | None = None
+        prepare_error: Exception | None = None
+        if next_start < end and not _stop_requested:
+            game_ids = walk[next_start : min(next_start + GAMES_PER_BATCH, end)]
+            try:
+                prepared = await prepare_batch(
+                    session_maker, searcher, game_ids, stats, health, options
+                )
+            except Exception as exc:
+                prepare_error = exc
+                failed_ids = game_ids
+        if writing is not None and written is not None:
+            try:
+                write_s = await writing
+            except Exception as exc:
+                stats.failed_batches += 1
+                _report_failed_batch(exc, options, written.game_ids)
+                break
+            index += len(written.game_ids)
+            batches += 1
+            if not options.dry_run:
+                _write_state(options.target.path("cursor"), {"index": index, "work_list": digest})
+            elapsed = time.monotonic() - started
+            print(
+                f"  {index}/{end} games, {stats.searched} searches,"
+                f" {stats.searched / max(elapsed, 1e-9):.1f}/s, {stats.games_written} written"
+                f" (read {written.read_s:.0f} s, search {written.search_s:.0f} s,"
+                f" write {write_s:.0f} s)",
+                flush=True,
+            )
+            gates = evaluate_gates(
+                stats,
+                remaining_games=len(work_list) - index,
+                elapsed_s=elapsed,
+                health=None if options.dry_run else health,
+            )
+            checkpoint = batches % GATE_CHECK_EVERY_BATCHES == 0
+            stop = not options.dry_run and _tripped(gates, None if checkpoint else IMMEDIATE_GATES)
+            writing = written = None
+        if prepare_error is not None:
             stats.failed_batches += 1
-            _report_failed_batch(exc, options, game_ids)
+            _report_failed_batch(prepare_error, options, failed_ids)
             break
-        index += len(game_ids)
-        batches += 1
-        if not options.dry_run:
-            _write_state(options.target.path("cursor"), {"index": index, "work_list": digest})
-            if options.throttle_ms:
-                await asyncio.sleep(options.throttle_ms / 1000)
-        elapsed = time.monotonic() - started
-        print(
-            f"  {index}/{end} games, {stats.searched} searches,"
-            f" {stats.searched / max(elapsed, 1e-9):.1f}/s, {stats.games_written} written",
-            flush=True,
-        )
-        gates = evaluate_gates(
-            stats,
-            remaining_games=len(work_list) - index,
-            elapsed_s=elapsed,
-            health=None if options.dry_run else health,
-        )
-        checkpoint = batches % GATE_CHECK_EVERY_BATCHES == 0
-        if not options.dry_run and _tripped(gates, None if checkpoint else IMMEDIATE_GATES):
+        if prepared is None or stop:
             break
+        next_start += len(prepared.game_ids)
+        written = prepared
+        writing = asyncio.create_task(write_batch(session_maker, prepared, stats, health, options))
+        if not options.dry_run and options.throttle_ms:
+            await asyncio.sleep(options.throttle_ms / 1000)
     return len(work_list) - (0 if options.sample is not None else index), index
 
 
@@ -1288,7 +1354,7 @@ def _open_engine(
     db: DbTarget,
 ) -> tuple[AsyncEngine, async_sessionmaker[AsyncSession]]:
     engine = create_async_engine(
-        db_url_for_target(db), pool_size=1, max_overflow=0, pool_pre_ping=True
+        db_url_for_target(db), pool_size=DB_CONNECTIONS, max_overflow=0, pool_pre_ping=True
     )
     print(f"Target: {engine.url.host}:{engine.url.port}/{engine.url.database} ({db})", flush=True)
     return engine, async_sessionmaker(engine, expire_on_commit=False)

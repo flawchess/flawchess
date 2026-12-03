@@ -133,12 +133,17 @@ describe('formatDepthSummary', () => {
   it('preset ranges render "Label: min-max"', () => {
     expect(formatDepthSummary({ min: 0, max: 1 })).toBe('Low: 1-2');
     expect(formatDepthSummary({ min: 2, max: 5 })).toBe('Mid: 3-6');
-    expect(formatDepthSummary({ min: 6, max: 11 })).toBe('High: 7-12');
-    expect(formatDepthSummary({ min: 0, max: 11 })).toBe('All: 1-12');
+    expect(formatDepthSummary({ min: 6, max: 11 })).toBe('High: 7+');
+    expect(formatDepthSummary({ min: 0, max: 11 })).toBe('All: 1+');
   });
 
   it('custom ranges render a bare "a-b"', () => {
     expect(formatDepthSummary({ min: 2, max: 4 })).toBe('3-5');
+  });
+
+  it('a range that reaches the top of the slider is open-ended', () => {
+    expect(formatDepthSummary({ min: 3, max: 11 })).toBe('4+');
+    expect(formatDepthSummary({ min: 11, max: 11 })).toBe('12+');
   });
 
   it('min === max renders a single number', () => {

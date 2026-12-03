@@ -107,6 +107,17 @@ describe('resolveVisibleTactic — live filter mirrors backend tactic_slot_visib
     expect(resolveVisibleTactic('allowed', SACRIFICE, 4, filter)).not.toBeNull();
   });
 
+  it('the top of the range is open-ended — FE↔BE parity with _open_ended_max', () => {
+    // High preset (6..11) with the mate family: a truncated mate stored at its mating ply
+    // (raw 16, a mate in 9) and an allowed mate at raw 11 (anchored 12) stay visible.
+    const filter = filterWith({ tacticFamilies: ['mate'], tacticDepthMin: 6, tacticDepthMax: 11 });
+    expect(resolveVisibleTactic('missed', 'mate', 16, filter)).not.toBeNull();
+    expect(resolveVisibleTactic('allowed', 'mate', 11, filter)).not.toBeNull();
+    // A max below the top keeps its hard bound.
+    const capped = filterWith({ tacticFamilies: ['mate'], tacticDepthMin: 6, tacticDepthMax: 10 });
+    expect(resolveVisibleTactic('missed', 'mate', 16, capped)).toBeNull();
+  });
+
   it('hides a slot with no depth once the range is active', () => {
     const filter = filterWith({ tacticDepthMin: 0, tacticDepthMax: 5 });
     expect(resolveVisibleTactic('missed', SACRIFICE, null, filter)).toBeNull();
