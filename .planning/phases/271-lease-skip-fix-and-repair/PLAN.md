@@ -270,3 +270,117 @@ rotation (keepalive and supervisor scripts from Phase 252).
   submitted (Caddy log, 01:31:32 to 01:35:31 UTC). Each later submit overwrote evals, flaws and the
   completion stamps, so `full_evals_completed_at` shows the last submit (01:35:29), not the first (01:32:12).
   Harmless for correctness here, but it is 10 wasted analyses and it makes completion times read late.
+- 2026-12-03, 07:50 UTC, second canary reading (AC-9, release day), games completed since the deploy: 221
+  engine games. Canary a: 10 of 10,823 non-last rows without a best move, 0.09% (before the fix 2.09%).
+  Canary b: 0 of 3,266 flaw lines empty without a pv (before 2,428 of 14,776). Canary c: 168 games with a
+  middlegame entry, flaw before 27, at the entry 38, after 35 (before the fix 98 / 42 / 76 of 1,104).
+  AC-8 counters: 304 atomic submits, 29 resubmits (9.5%), 965 plies resent; 3 of 221 games with
+  `full_eval_attempts` > 0 (baseline 31 of 2,222), 1 at the attempt cap. The week-later reading and the
+  threshold reset stay open.
+- 2026-12-03: repair script written on branch `phase/271-backlog-repair` (`scripts/repair_lease_skips.py`,
+  subcommands census, repair, check; 15 tests in `tests/scripts/test_repair_lease_skips.py`). Not reviewed
+  yet (claims 6 to 9), not merged. Dry run done on prod and benchmark, nothing written (AC-10). Reports in
+  `reports/lease-repair/`.
+
+### Dry run results (2026-12-03, AC-10)
+
+Full census (read-only SQL over the whole work list):
+
+| | prod | benchmark lane |
+|---|---|---|
+| games in scope (engine, non-guest, completed since 2026-07-03) | 729,015 | 84,422 |
+| games with anything to repair | 465,418 (64%) | 72,840 (86%) |
+| skipped positions (D-11) | 925,620 | 144,091 |
+| ... at ply <= 20 | 167,558 | 24,775 |
+| ... answered by the confirmed opening cache, no search (includes P-5) | 21,039 | 293 |
+| open lines (`[]`) whose node 0 has no pv (D-12) | 969,022 | 10,883 |
+| ... node 0 at ply <= 20 | 13,680 | 3 |
+| ... node 0 scored as a mate (legitimately empty) | 138,980 | 122 |
+| node-0 searches beyond the skipped positions | 629,458 | 53 |
+| searches for the stored state | 1,534,039 | 143,851 |
+| P-4: last played row is a phase or endgame-class entry | 23,542 (3.2%) | 2,876 (3.4%) |
+| games with row gaps (review 1.3) | 0 | 0 |
+
+Searched sample (random, real Stockfish at 1M nodes, 8 engines on a box at load 13, no writes):
+
+| | prod, 1,000 games | benchmark lane, 500 games |
+|---|---|---|
+| searches per game (incl. lines of flaws the re-classify adds) | 2.14 | 1.93 |
+| failed searches | 0 | 0 |
+| flaws added / removed / severity changed | 198 / 35 / 14 | 120 / 17 / 7 |
+| flaw share on repaired middlegame-entry rows (gate 10-20%, normal 14-15%) | 81 of 576, 14.1% | 53 of 423, 12.5% |
+| `[]` lines handed to tier 4 | 1,034 | 53 |
+| drill rows on a removed flaw | 0 | 0 |
+| projected run on this box, 8 engines, contended | 6.7 days | 0.5 days |
+
+Settled by the dry run:
+- Run estimate: about 1.56M searches on prod (2.14 x 729,015), 163,000 on benchmark. More than the 1.2M
+  working estimate because 40% of the searches are node-0 pvs of `[]` lines outside the skipped positions.
+- Extrapolated flaw changes on prod: about 144,000 added, 25,000 removed, 10,000 severity changes.
+- Drill rows: none orphaned in 1,000 games, so the Train pool question is small; the exact count comes
+  from the pilot report (counter `drill_rows_orphaned`).
+- P-5: handled in the script. A confirmed cache row answers the position without a search, its best move
+  taken from the pv when the cache row has none.
+- Row gaps (review 1.3): none in either database.
+- P-4 (entry on the last played row, 3.2%): unchanged, the repair selects by missing best move and the
+  terminal position has none. Recorded, not repaired.
+
+Design points before the pilot (the inline feed was decided on 2026-12-03: the owner left the call to Claude, and
+`--feed inline` stays the default for the reason given here):
+- Step 4 deviates from D-04: the script NULLs a repaired `[]` line in the same transaction that writes its
+  node-0 pv (`--feed inline`, the default), instead of the Phase 252 feeder. Reason: a `[]` line shows
+  nothing today, so there is no visible line to protect while tier 4 rebuilds it, and no window in which a
+  pv sits next to a `[]`. `--feed none` leaves the lines for a feeder pass (not built).
+- The benchmark lane backend on port 8001 still runs the pre-fix code, so the benchmark repair must wait
+  until it is restarted on the new code, or it refills.
+- On a writing run the worker on the repair box is stopped first (engine capacity).
+
+### Independent review of the repair script (2026-12-03, AC-17, claims 6 to 9)
+
+A fresh reviewer at high effort attacked claims 6 to 9 and reproduced its findings in tests under
+`temp/lease-repair/review/`. Verdict before the fixes: not ready for the pilot. Fixed in `fa97109eb`:
+
+| # | Finding | Outcome |
+|---|---------|---------|
+| F1 (claims 8, 9) | The search of a skipped position fails, then a node-0 search of the same row succeeds: best move and pv are written without the eval on the row before, and D-11 can never find the stale eval again | Fixed: `plan_node0` leaves a row without a best move for a later pass (`node0_deferred`). Test `test_failed_skipped_search_blocks_the_node0_search_of_that_row` |
+| F2 (claim 6) | Scope was checked only when the work list was frozen. The daily resweep clears the stamp of holed games mid-run; a stale list file is the other route | Fixed: the scope is part of every read and of the fingerprint under the write lock. Tests `test_out_of_scope_ids_in_the_list_are_never_written`, `test_game_leaving_the_scope_after_the_read_is_skipped` |
+| F3 (D-12) | A mate-scored node 0 was treated as legitimately empty. The live code has no such rule (1,481 of 1,482 such lines on dev carry real blobs) | Fixed: searched like the others; tier 4 writes `[]` again where the pv walks fewer than 2 nodes. This adds the 138,980 prod lines of the first census to the work |
+| F4 (claim 9) | The eval on row Q-1 is replaced whenever row Q has no best move; a correct eval there changes by engine noise | Counted in the census (`overwrite_non_entry`), see below. Every written value is a 1M-node eval of the right position |
+| F5 (claim 8) | The cursor was not tied to its work list; `--feed none` left `[]` lines that D-12 could never select again | Fixed: the cursor names its list and a mismatch stops the run; `--feed` removed (inline feed decided) |
+| F6 | Commit latency not an immediate gate; no gate on concurrently changed games; no lock timeout | Fixed: all three added |
+| F7 | `concat_ws` drops NULLs, so cp 3 and mate 3 fingerprinted alike | Fixed |
+| F8 | A game deleted between the fingerprint read and the UPDATE stops the run (fail-safe); a re-classify rewrites tactic columns of flaws with a NULL allowed line until the retag | Recorded; the retag is step 5 |
+
+Mutation checks after the fixes: each of nine guards removed in turn (F1 deferral, scope fragment, stored
+best-move guard, stored-pv guard, both `[]`-NULLing predicates, line state in the fingerprint, cursor digest,
+cp/mate in the fingerprint) fails at least one test; 22 tests pass with the guards in.
+
+Checked and found sound by the reviewer: the advisory lock key is the one the submit path and tier 4 take; evals
+go through the same `evaluate_nodes_with_pv` and score conversion as the worker; one connection, no session open
+during searches; `_classify_and_fill_oracle` with an empty engine map writes no pv and no blob.
+
+Census and dry run repeated with the fixed script (2026-12-03, read-only, reports in `reports/lease-repair/`):
+
+| | prod | benchmark lane |
+|---|---|---|
+| Games needing repair | 465,418 of 729,015 | 72,840 of 84,422 |
+| Searches for the stored state | 1,640,089 | 143,854 |
+| F4: skipped positions, not cached, behind a non-entry row that holds an eval | 362 | 0 |
+| Dry run sample | 1,000 games | 500 games |
+| Searches per game of the work list | 2.268 (about 1.65M) | 1.944 (about 164,000) |
+| Failed searches | 0 | 0 |
+| Flaws added / removed / severity changed | 192 / 39 / 12 | 124 / 15 / 8 |
+| Flaw share on repaired middlegame-entry rows | 82 of 576 (14.2%) | 13.2% |
+| `[]` lines handed to tier 4 | 1,200 | 55 |
+| Drill rows on a removed flaw | 0 | 0 |
+| Projected days on ai-slim (8 engines, contended) | 5.3 | 0.5 |
+| Gates | all PASS | all PASS |
+
+F4 settled: 362 of 904,581 searched skipped positions on prod (0.04%) and none on benchmark sit behind a row whose
+eval may already be the right one. The repair replaces it with a fresh 1M-node eval of the same position, so the
+change is engine noise on at most 362 rows. No code change.
+
+Pre-merge gate on `fa97109eb` plus these notes: ruff, ty (app, tests, scripts, analysis), depth gate, 7,182 backend
+tests under xdist, frontend lint, build, tests and knip, all green. The reviewer's scratch tests under
+`temp/lease-repair/review/` are renamed to `.py.txt` so pytest does not collect them.
+
