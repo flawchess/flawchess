@@ -121,6 +121,29 @@ jobs:
           stockfish --help | head -3
           echo "STOCKFISH_PATH=/usr/local/bin/stockfish" >> "$GITHUB_ENV"
 
+      # About 1 run in 25 since early November, tests/services/test_endgame_ranked_parity.py
+      # takes 500-750s instead of ~11s, with no code change. Log every statement
+      # over the threshold with its plan (auto_explain, actual row counts), any lock
+      # wait over deadlock_timeout (1s) and every automatic ANALYZE, so the next slow
+      # run names the query and tells a plan flip from a lock wait. Remove once the
+      # cause is fixed. ALTER SYSTEM + reload reaches the suite's new connections;
+      # LOAD first so the auto_explain.* settings are known to the server.
+      - name: Enable Postgres slow-statement logging
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+          SLOW_STATEMENT_THRESHOLD: 5s
+        run: |
+          docker exec "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U postgres \
+            -c "LOAD 'auto_explain'" \
+            -c "ALTER SYSTEM SET session_preload_libraries = 'auto_explain'" \
+            -c "ALTER SYSTEM SET auto_explain.log_min_duration = '${SLOW_STATEMENT_THRESHOLD}'" \
+            -c "ALTER SYSTEM SET auto_explain.log_analyze = on" \
+            -c "ALTER SYSTEM SET auto_explain.log_timing = off" \
+            -c "ALTER SYSTEM SET log_min_duration_statement = '${SLOW_STATEMENT_THRESHOLD}'" \
+            -c "ALTER SYSTEM SET log_lock_waits = on" \
+            -c "ALTER SYSTEM SET log_autovacuum_min_duration = 0" \
+            -c "SELECT pg_reload_conf()"
+
       - name: Run pytest
         env:
           DATABASE_URL_TEST: postgresql+asyncpg://postgres:postgres@localhost:5432/flawchess_test
@@ -128,6 +151,24 @@ jobs:
 
       - name: Tagger precision gate
         run: uv run pytest tests/scripts/tagger -v
+
+      # Prints the slow statements (with plans) and lock waits from the step above;
+      # the automatic ANALYZE timestamps only when there is something to correlate.
+      - name: Postgres slow statements and lock waits
+        if: always()
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker logs "$PG_CONTAINER" > /tmp/postgres.log 2>&1
+          awk '/^[0-9][0-9][0-9][0-9]-/ { show = ($0 ~ /duration: |still waiting for|acquired [A-Za-z]*Lock|deadlock detected/) } show' \
+            /tmp/postgres.log > /tmp/postgres-slow.log
+          if [ ! -s /tmp/postgres-slow.log ]; then
+            echo "No statement over the threshold and no lock wait."
+            exit 0
+          fi
+          cat /tmp/postgres-slow.log
+          echo "--- automatic ANALYZE runs (planner statistics refreshes) ---"
+          grep "automatic analyze of table \"[a-z0-9_]*\.public\." /tmp/postgres.log || true
 
   frontend:
     runs-on: ubuntu-latest
