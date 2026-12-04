@@ -5,7 +5,7 @@ with a phase's `SUMMARY.md` (see `CLAUDE.md` "Project Management"). The GSD-era 
 with its accumulated decisions, quick-task log and metrics up to the v2.32 close, is archived
 as `milestones/STATE-through-v2.32.md`.
 
-Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 273.
+Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 274.
 
 ## Current Position
 
@@ -30,7 +30,9 @@ Phase 271 (lease skip fix and backlog repair, SEED-261202-k8r): the forward fix 
 
 Phase 272 (more data canaries for the import and analysis pipeline, SEED-261204-w3p) is done: squash-merged to `main` 2026-12-04. The canary SQL of the daily health check lives in `bin/health_canaries.sql` (a, b, c unchanged; new: short lines, missing evals, count columns, opening cache, import completeness per platform, fill rates per pipeline-written column, three mirror checks), run in the same read-only psql call, with 85 seeded-row tests. AC-1 to AC-11 and AC-13 to AC-16 pass (prod run clean, 4 to 10 s for the section); two independent reviews, every finding fixed or recorded (`phases/272-pipeline-canaries/SUMMARY.md`). Nothing to deploy: the health check runs from the local checkout. Lichess-eval games are read over 24 h, not 7 days (cost). SEED-261204-w3p closed.
 
-Last activity: 2026-12-04 - Phase 272 closed (pipeline canaries, SEED-261204-w3p)
+Phase 273 (Threat Check, playable MVP on a beta-only Train tab, SEED-261204-z0n) is promoted 2026-12-04: `phases/273-threat-check-mvp/CONTEXT.md` holds D-01 to D-25 and AC-1 to AC-14. No plan and no code yet; branch `phase/273-threat-check-mvp` exists.
+
+Last activity: 2026-12-04 - Phase 273 promoted (Threat Check MVP, SEED-261204-z0n)
 
 Open threads carried forward (not blockers):
 

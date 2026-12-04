@@ -1,10 +1,10 @@
 ---
 id: SEED-261204-z0n
-status: dormant
+status: promoted
 planted: 2026-12-04
 planted_during: explore session on new training modes (no active phase; Phase 267 analysis two-column on its branch)
 trigger_when: when planning the next Train feature work, or once Blunder Check has about 4 weeks of retention data (from about 2026-12-17)
-scope: large, two phases like Blunder Check (MVP on a beta-only Train tab, then schedule/streak/leaderboards/launch). New pieces: a null-move threat grader, a window pool with a background fill job, arrow input on the board.
+scope: large, two phases like Blunder Check (MVP on a beta-only Train tab, then schedule/streak/leaderboards/launch). New pieces: a null-move threat grader (Python, with a pure core that is ported to TypeScript for SEED-261204-eji), on-demand window preparation one session ahead, arrow input on the board.
 ---
 
 # SEED-261204-z0n: Threat Check, spot the opponent's threat after every move
@@ -13,6 +13,9 @@ A third Train mode. Stretches of real games are replayed, and after every oppone
 draws the opponent's threat as an arrow, or answers "No threat", on a short timer. It trains the
 habit of asking "what does my opponent want?" before thinking about your own plans, the cause of
 most allowed-loss blunders, where Blunder Check catches the symptom.
+
+Promoted 2026-12-04 to Phase 273 (`.planning/phases/273-threat-check-mvp/`), the playable MVP. Decisions are
+numbered anew there (D-01 to D-25). Phase 2 (schedule, streak, leaderboards, launch) and Level 2 stay here.
 
 ## Why This Matters
 
@@ -54,6 +57,31 @@ MultiPV 4 on the null-move position. 125 positions dropped as in check, 224 as o
   (`scripts/gen_red_herring_pool.py`). Threat Check is the first Train mode that needs new engine
   work on each user's own games (Blunder Check selects from precomputed `game_flaws`).
 
+### Challenge round (2026-12-04, second explore session)
+
+Re-analysis of the same 1,091 positions (`temp/threat-check/threat_res2.json`) and a prod query.
+
+- **Blunder Check is used:** 36-49 users per week since launch (2026-11-16), 33 users on 3 or more
+  days (prod `blunder_check_sessions`, owner excluded). Enough to plan a second mode before
+  2026-12-17.
+- **Most threats are simple captures.** By the first move of the threat: takes an undefended piece
+  42% (ignored in the game 12%), takes a bigger defended piece 33% (12%), other capture 10% (52%),
+  quiet move 8% (22%), mate in 1 6% (29%), check 2% (40%). Ignored threats are 3.9% of all
+  positions.
+- **A quarter of positions are unclear** (Claude's reading of D2's grey zone): 18% lose >= 0.15 ES
+  by passing without 2 material in 4 plies (62% of those win no material at all), 7% lose >= 0.08
+  with some material. Clean no-threat positions are 54%. Rejecting a window on any unclear question
+  would keep 24% of 5-question windows (18% at 6).
+- **36% of threats come right after an opponent capture** (28% of all positions do).
+- **About 30% of game blunders had a threat already on the board** (27% at a played drop >= 0.10,
+  33% at >= 0.20); the rest created the problem with the move itself. So about three anchor
+  searches per accepted window.
+- **Load:** about 30 s CPU per session; at Blunder Check's volume (100-150 sessions a week) about
+  an hour of CPU per week.
+- **Bot games run fully in the browser** (`stockfish-18-lite-single` wasm via
+  `frontend/src/lib/engine/workerPool.ts`), so the live routine game (SEED-261204-eji) cannot use a
+  server pool and needs the grader client-side.
+
 ## The Idea
 
 Name: **Threat Check** (pairs with Blunder Check).
@@ -77,9 +105,15 @@ Alternatives set aside:
   the defender >= 0.15 ES AND mates or wins >= 2 material within 4 plies. Any qualifying move is
   accepted. All thresholds are named constants. Owner: unsure 4 plies is enough; it is the starting
   point, revisit in calibration (the depth table above says deeper adds 1-2 points).
-- **D2 Grey zone:** a window is not used if any question position nearly qualifies (for example wins
-  1 material, or costs 0.08-0.15 ES), so "No threat" is never arguably wrong. The supply cost is
-  measured in calibration.
+- **D2 Unclear positions (revised 2026-12-04, replaces window rejection):** the grader returns
+  three verdicts: threat (with the accepted moves), none, or unclear (nearly qualifies: for example
+  wins 1 material, or costs >= 0.15 ES without the material win, or 0.08-0.15 ES with some
+  material). On an unclear position the question is still asked and both answers are accepted:
+  "No threat", or an arrow matching one of the near-threat moves; any other arrow is wrong. Same
+  rule in the live routine game. Reasons: window rejection would discard about three of four
+  computed windows, cannot exist in a live game, and removes the tactically messy stretches. Cost:
+  about a quarter of questions cannot be failed with "No threat". Default (Claude, overridable):
+  an accepted answer on an unclear position scores 1 point.
 - **D3 Pre-existing threats count** (a piece still hanging from earlier). A real game does not care
   when the threat started.
 - **D4 Flow:**
@@ -97,18 +131,36 @@ Alternatives set aside:
 - **D5 Timer and input:** 10 s per question (named constant), timeout counts as wrong. Drag or
   tap-tap an opponent piece draws the arrow and submits; a large "No threat" button.
 - **D6 Scoring:** 1 point for a correct "No threat", 3 for a correct threat arrow, 0 otherwise; no
-  explicit forfeits. Score % = points / possible points. With D4b/D4c, always answering "No threat"
-  scores about 35% (5 questions, 22% threat rate); a perfect player 100%.
-- **D7 Sources:** the user's own games (user responding), favouring windows with a threat the user
-  ignored in the game; rating-matched windows from other users' games for guests and thin supply.
+  explicit forfeits. Score % = points / possible points. A perfect player scores 100%. The earlier
+  estimate that always answering "No threat" scores about 35% was for random windows; with anchored
+  windows (D7, D14) and unclear positions (D2) it has to be recomputed in calibration.
+- **D7 Sources (revised 2026-12-04):** every window is built around an anchor, a threat the
+  responding player ignored in the game (trivial ones included: a missed hanging piece is a real
+  miss), with some threat-free windows mixed in so a threat is not guaranteed. The user's own games
+  first; rating-matched windows from other users' games for guests, first sessions and thin supply.
+  The natural base rate is left to the live routine game (SEED-261204-eji).
   Serve once, no spaced repetition (Blunder Check precedent). Copy must not say "your game" for a
   stranger's game.
-- **D8 Compute:** a background job on prod tops up a per-trainer window pool when it runs low, plus
-  a shared pool of foreign windows by rating band. Pre-filter candidates from stored data (eval band
-  from stored evals; ignored-threat windows from `game_flaws.allowed_pv_lines`), then Stockfish only
-  confirms and grades. Move to a worker-fleet job type if prod CPU becomes a problem. Rejected: in
+- **D8 Compute (revised 2026-12-04; owner: compute as little unused work as possible):** a
+  background task on prod prepares windows on demand, one session ahead per active trainer,
+  triggered when a session is finished. Waste is at most one session per lapsed user. A shared pool
+  of foreign windows by rating band covers first sessions and guests; those are reusable across
+  users. Pre-filter candidates from stored data (eval band from stored evals; ignored-threat
+  anchors from `game_flaws.allowed_pv_lines`), then grade the anchor first and drop the candidate
+  after that one search if it is not a real ignored threat. No window is discarded for an unclear
+  question (D2). No worker-fleet job type; revisit only if prod CPU becomes a problem. Rejected: in
   the browser (client-side answer key is cheatable for leaderboards; about 30 s+ per window on a
-  phone); precomputing every opponent ply of every game (roughly doubles analysis cost).
+  phone); precomputing every opponent ply of every game (roughly doubles analysis cost); an
+  operator script filling a pool in Node (cannot compute on demand, new server-side tooling).
+- **D13 Grader architecture (2026-12-04):** the grader is Python, split into the engine searches and
+  a pure classification core (engine lines in, verdict out: ES conversion, material after 4 plies,
+  thresholds). Thresholds come from one Python registry and are generated into
+  `frontend/src/generated/` by a `scripts/gen_*.py` script. A committed fixture of recorded engine
+  lines with expected verdicts is tested from pytest now and from vitest when the core is ported to
+  TypeScript for the routine game. The own-ideas test (D10) is the same core without the null move.
+  Default (Claude, overridable): the arrow-input board with the "No threat" button, the scoring
+  rules and the solution view are built without ties to window or session state, so the routine
+  game can reuse them.
 - **D9 Rollout:** phase 1 = playable MVP on a beta-only Train tab; phase 2 = shared Train schedule,
   per-mode session size (0 allowed), streak, Points and Score % leaderboards, launch. Same split as
   Blunder Check (Phases 249-251).
@@ -123,6 +175,23 @@ Alternatives set aside:
   selection and leaderboards.
 - **D12 Full routine:** chaining all three steps belongs in a game against a bot, captured as
   SEED-261204-eji.
+- **D14 Window end (2026-12-04):** a window ends at its anchor, the threat the player ignored in the
+  game, as Blunder Check ends at the first blunder. After the anchor the game's own reply is the
+  blunder, so the replay would continue from a lost position. The anchor is always the last
+  question; variable window length and the threat-free windows (D7) keep it from being countable.
+- **D15 Overlap with Blunder Check (2026-12-04, revised the same day):** no exclusion in either
+  direction. Both modes draw from the same blunders in the user's games, but the overlap is too
+  small to matter: the median Blunder Check user has been served 5 own-game blunders (heaviest 81)
+  against roughly 440 own blunders with a tagged allowed tactic (prod, 65 users; 886 for both
+  players, halved, a rough proxy for anchor supply). About 1 window in 100 would repeat a stretch,
+  and a repeat is a weak spoiler. Revisit only if both modes turn out to concentrate on the same
+  blunders (for example the most recent or the most embarrassing).
+- **D16 First session (2026-12-04):** a trainer's first session comes from the shared pool of other
+  users' games while their own windows are prepared in the background. The shared pool keeps a
+  small minimum stock per rating band (named constant), the only work computed ahead of demand.
+- **Name (2026-12-04):** Threat Check stays. It pairs with Blunder Check, matches the Library's
+  threat-blindness stat and still fits Level 2. Set aside: Threat Scan (runner-up, breaks the
+  pairing), Threat Radar, Danger Check, Spot the Threat.
 
 Defaults (Claude, overridable):
 - No question when the defender is in check (null move illegal); the position plays through.
@@ -133,7 +202,12 @@ Defaults (Claude, overridable):
 ## Open Questions
 
 - **Calibration:** owner spot-check of about 30 positions for the D1/D2 thresholds and the 4-ply
-  limit, plus the grey-zone reject rate (supply).
+  limit, including unclear positions and threats right after an opponent capture ("recapture or
+  lose more").
+- **Anchor hit rate:** whether a filter on stored flaw data lifts the 30% of blunders that confirm
+  as an ignored threat. Measured when the selection is built.
+- **Transfer:** the drill asks the question for the player; whether that builds the unprompted
+  habit can only be read from trainers' threat-blindness stat over time.
 - **Phone arrow input:** only a device UAT will tell whether drag or tap-tap is fast enough under
   10 s.
 - **Level 2 input and scoring** (D10).

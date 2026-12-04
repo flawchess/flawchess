@@ -38,7 +38,25 @@ Play a normal game against a bot. On every move:
 Live scoring runs alongside the game: points for each routine step done right, so the player is
 scored on the process as well as on the result.
 
+## What Threat Check Settles For This Mode (2026-12-04, SEED-261204-z0n D2/D8/D13; Phase 273 D-03/D-14/D-24)
+
+- **Grader:** Threat Check builds it in Python with a pure classification core, generated
+  thresholds and a shared fixture. This mode ports only the core to TypeScript and runs the
+  searches on the existing in-browser worker pool (no extra wasm instance), during the player's
+  think time.
+- **Unclear positions:** the question is asked and both answers are accepted, the same rule as in
+  Threat Check. A live game cannot reject a position.
+- **Division of labour:** Threat Check concentrates on ignored threats; this mode trains the habit
+  at the natural rate (about 21% threats, most of them simple captures).
+- **Shared UI:** the arrow-input board with "No threat", the scoring rules and the solution view
+  are built in Threat Check without ties to its window or session state.
+
 ## Open Questions (for a dedicated /explore)
+
+- **Engine agreement:** does the lite wasm net give the same verdicts as native Stockfish at 400k
+  nodes? Re-run the 1,091 measured positions (`temp/threat-check/threat_res2.json`) through the
+  wasm build in Node.
+- **Phone search speed** for the grader's two searches per move (`engine-speed-probe.mjs`).
 
 - **Step 3 semantics:** the player picks a move and then confirms "safe"? A move they believe is
   unsafe would not be played, so the check is mostly about catching the moves they did not check.

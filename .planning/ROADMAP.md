@@ -294,6 +294,18 @@ games). No engine, no app code, no migration; prod only. Decisions and acceptanc
 thresholds that stayed where they were (the constants at the top of `bin/health_check.sh`).
 **Status**: Done, squash-merged to `main` 2026-12-04 (AC-1 to AC-11 and AC-13 to AC-16 pass; AC-12, the threshold reset after two weeks of readings, is open in `UAT.md`; two independent reviews, every finding fixed or recorded). No deploy needed.
 
+### Phase 273: Threat Check, playable MVP on a beta-only Train tab (SEED-261204-z0n)
+
+**Goal**: A third Train mode that trains asking "what does my opponent want?". Stretches of real games are
+replayed; after every opponent move the player draws the opponent's threat as an arrow or presses "No threat",
+on a 10-second timer. Windows end on a threat the player ignored in the game. Answers are graded on the server
+from a key prepared one session ahead per active trainer. The grader's classification core is built so the
+later routine game against a bot (SEED-261204-eji) can port it. Beta-only tab; schedule, streak and
+leaderboards are a second phase. Decisions and acceptance criteria in `phases/273-threat-check-mvp/CONTEXT.md`.
+
+**Depends on**: nothing.
+**Status**: Promoted 2026-12-04, CONTEXT written, no plan yet.
+
 ## Backlog
 
 ### Phase 999.6: Opening Risk & Drawishness (BACKLOG)
