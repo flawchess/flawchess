@@ -19,12 +19,12 @@ so its missed line starts at position 2 and its allowed line at position 3.
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, cast
 
 import pytest
 import pytest_asyncio
 import sqlalchemy as sa
-from sqlalchemy import delete, select
+from sqlalchemy import delete, event, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import settings
@@ -359,6 +359,58 @@ async def test_sentinel_derivation_rules(
         (last_ply, "missed"),
         (last_ply, "allowed"),
     }
+
+
+@pytest.mark.asyncio
+async def test_sentinel_derivation_writes_nothing_to_game_positions(
+    session_maker: async_sessionmaker[AsyncSession], user_id: int, test_engine: Any
+) -> None:
+    """FLAWCHESS-DT (prod, 2026-12-03): the derivation reads the game, it must not write.
+
+    The classify preamble overlays this submit's evals onto the loaded GamePosition rows.
+    While those rows were still attached to the read session, the stored-pv query that
+    Phase 271 added behind it autoflushed the overlay as one UPDATE per position. The
+    read session never commits, so nothing was kept, but the row locks were real: they
+    deadlocked against a concurrent write to the same game and the submit answered 500.
+    """
+    base_hash = 271_900
+    game_id = await _new_game(session_maker, user_id, base_hash)
+    targets = _collect_full_ply_targets(
+        game_id=game_id,
+        pgn_text=_SIX_PLY_PGN_142,
+        game_positions_rows=[(p, base_hash + p, None, None) for p in range(_SIX_PLY_COUNT)],
+        include_terminal=True,
+    )
+    engine_result_map: dict[int, tuple[int | None, int | None, str | None, str | None]] = {
+        int(str(e["ply"])): (
+            cast("int | None", e["eval_cp"]),
+            cast("int | None", e["eval_mate"]),
+            cast("str | None", e["best_move"]),
+            cast("str | None", e["pv"]),
+        )
+        for e in _BLUNDER_SUBMIT_EVALS_142
+    }
+    writes: list[str] = []
+
+    def _record_writes(
+        _conn: object, _cursor: object, statement: str, *_rest: object, **_kw: object
+    ) -> None:
+        if statement.lstrip().upper().startswith(("UPDATE", "INSERT", "DELETE")):
+            writes.append(statement)
+
+    event.listen(test_engine.sync_engine, "before_cursor_execute", _record_writes)
+    try:
+        derivation = await _derive_atomic_sentinel_lines(
+            game_id, targets, engine_result_map, is_plain_engine_game=True
+        )
+    finally:
+        event.remove(test_engine.sync_engine, "before_cursor_execute", _record_writes)
+        await _cleanup(session_maker, game_id, base_hash)
+
+    assert writes == [], "the read session flushed the eval overlay to the database"
+    # The flaw at ply 2 was classified (both node-0 pvs are in the submit, so no line is a
+    # hole or a sentinel): the overlay still reaches classify_game_flaws.
+    assert derivation.pv_hole_lines == set() and derivation.sentinel_lines == set()
 
 
 # ─── AC-6: Path C ─────────────────────────────────────────────────────────────

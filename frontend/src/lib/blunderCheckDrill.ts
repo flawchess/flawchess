@@ -187,6 +187,8 @@ export const STALE_PROMPT_DETAIL = 'stale_prompt';
 export const SESSION_MOVED_DETAILS: readonly string[] = ['window_ended', 'previous_window_open'];
 /** The 409 `detail` of a session that was finished elsewhere: nothing is left to play here. */
 export const SESSION_CLOSED_DETAIL = 'session_closed';
+/** The 409 `detail` of a finish refused because the session still has open windows (it grew elsewhere). */
+export const WINDOWS_OPEN_DETAIL = 'windows_open';
 /** Every 409 `detail` the drill recovers from by itself, so none of them is a bug to report. */
 export const RECOVERABLE_CONFLICT_DETAILS: readonly string[] = [
   STALE_PROMPT_DETAIL,

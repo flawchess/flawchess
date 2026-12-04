@@ -32,7 +32,13 @@ import { useBlunderCheckSession } from '@/hooks/useBlunderCheckSession';
 import { useTrainGradingEngine } from '@/hooks/useTrainGradingEngine';
 import { useTrainProgress } from '@/hooks/useTrainProgress';
 import { useTrainSettings } from '@/hooks/useTrainSettings';
-import { drillProgress, drillReducer, initialDrillState } from '@/lib/blunderCheckDrill';
+import {
+  drillProgress,
+  drillReducer,
+  initialDrillState,
+  WINDOWS_OPEN_DETAIL,
+} from '@/lib/blunderCheckDrill';
+import { isExpectedConflict } from '@/lib/queryClient';
 import {
   clearBlunderCheckSolutionCache,
   readBlunderCheckSolutionCache,
@@ -40,7 +46,7 @@ import {
 import { trackFeature } from '@/lib/analytics';
 import { unlockAudio } from '@/lib/sounds';
 import type { DrillEvent, DrillState } from '@/lib/blunderCheckDrill';
-import type { SessionResultResponse } from '@/types/blunderCheck';
+import type { BlunderCheckSessionResponse, SessionResultResponse } from '@/types/blunderCheck';
 import type { BlunderCheckLevel } from '@/types/train';
 
 const HTTP_CONFLICT = 409;
@@ -184,6 +190,33 @@ function useLevelGate(): LevelGate {
   };
 }
 
+const FINISH_RESYNC_DETAILS = [WINDOWS_OPEN_DETAIL];
+
+/**
+ * The session's server progress when a finish was refused because windows are still open,
+ * else null (any other failure, or nothing to carry on with: the caller shows the retry).
+ *
+ * Bug fix (prod, 2026-12-03, FLAWCHESS-DJ): the drill keeps the window count it was composed
+ * with. A session resized from 6 to 12 on another page left the drill finishing after its
+ * sixth window; the server answered 409 `windows_open` and Retry could never succeed. The
+ * drill now carries on with the windows the session grew by.
+ */
+async function openSessionAfterRefusedFinish(
+  error: unknown,
+  sessionId: number,
+  fetchOpenSession: () => Promise<BlunderCheckSessionResponse | null>,
+): Promise<BlunderCheckSessionResponse | null> {
+  if (!isExpectedConflict(error, FINISH_RESYNC_DETAILS)) return null;
+  try {
+    const open = await fetchOpenSession();
+    if (open === null || open.session_id !== sessionId) return null;
+    // Without an open window the resync would land straight back in the same finish.
+    return open.current_position === null ? null : open;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Finishes the session when the reducer reaches 'finishing' (after the last window's Next,
  * or on a resume where every window had already ended). The server answers the same result
@@ -193,6 +226,7 @@ function useFinishSession(
   state: DrillState,
   dispatch: Dispatch<DrillEvent>,
   finishAsync: (sessionId: number) => Promise<SessionResultResponse>,
+  fetchOpenSession: () => Promise<BlunderCheckSessionResponse | null>,
 ): { failed: boolean; retry: () => void } {
   const finishing = state.phase === 'finishing';
   const sessionId = state.phase === 'finishing' ? state.session.sessionId : 0;
@@ -206,14 +240,17 @@ function useFinishSession(
       (result) => {
         if (!cancelled) dispatch({ type: 'SESSION_FINISHED', result });
       },
-      () => {
-        if (!cancelled) setFailed(true);
+      async (error: unknown) => {
+        const open = await openSessionAfterRefusedFinish(error, sessionId, fetchOpenSession);
+        if (cancelled) return;
+        if (open === null) setFailed(true);
+        else dispatch({ type: 'SESSION_RESYNCED', session: open });
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [finishing, sessionId, attempt, finishAsync, dispatch]);
+  }, [finishing, sessionId, attempt, finishAsync, fetchOpenSession, dispatch]);
   return { failed, retry: () => setAttempt((count) => count + 1) };
 }
 
@@ -288,7 +325,12 @@ export function BlunderCheckTab({
   // composing host constructs none): it grades off-key better moves and searches the
   // solution lines.
   const gradingEngine = useTrainGradingEngine({ enabled: state.phase !== 'idle' });
-  const finishSession = useFinishSession(state, dispatch, session.finish.mutateAsync);
+  const finishSession = useFinishSession(
+    state,
+    dispatch,
+    session.finish.mutateAsync,
+    session.fetchOpenSession,
+  );
   // A synchronous guard: `compose.isPending` only flips after the next render, so a double
   // tap on the card's Start (or a StrictMode effect re-run) would otherwise send two
   // requests (T-249-29, T-251-22).

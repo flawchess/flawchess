@@ -1641,6 +1641,9 @@ async def _classify_with_overlay(
     every lichess game (observed once as "0% flaw-PV coverage for analyzed lichess
     games").
 
+    The overlaid rows are detached from `session` first, so the overlay can never be
+    flushed to the database (FLAWCHESS-DT, see the comment at the loop).
+
     Uses the caller's own `session` (managed by the caller — either a short-lived
     session opened just for this load, or an already-open session the caller is
     reusing) rather than opening one internally, since call sites differ in
@@ -1661,6 +1664,14 @@ async def _classify_with_overlay(
 
     if overlay:
         for pos in positions:
+            # Bug fix (FLAWCHESS-DT, prod 2026-12-03): the overlay is an in-memory
+            # scratch copy for classify_game_flaws, never a write. While the rows stayed
+            # attached, any later query on the same session autoflushed them as one
+            # UPDATE per position (the stored-pv query in _derive_atomic_sentinel_lines
+            # did, since Phase 271). The caller's read session never commits, so nothing
+            # was kept, but the row locks deadlocked against a concurrent write to the
+            # same game and the submit answered 500. Detached rows cannot be flushed.
+            session.expunge(pos)
             cp, mate = _post_move_eval(pos_eval or {}, pos.ply)
             pos.eval_cp = cp
             pos.eval_mate = mate

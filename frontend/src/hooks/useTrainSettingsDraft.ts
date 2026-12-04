@@ -9,10 +9,14 @@
  * their own drafts would overwrite each other's edit; one draft instance (owned by
  * `TrainStartScreen`) means an edit made in the same burst as another rides the same PUT.
  *
- * - The draft is seeded exactly once from the first resolved settings response and never
- *   re-seeded from a later refetch (our own cache write after a save must not reset it).
- * - `update(patch)` marks the draft edited; mounting and seeding never save.
- * - A save fires 600 ms after the last edit, only when the debounced draft differs from
+ * - The draft is seeded from the first resolved settings response and then follows the
+ *   server: on every later response, a field this page has no unsaved edit for takes the
+ *   server's value, and a field with an unsaved edit keeps the edit (`rebaseDraft`). So our
+ *   own cache write after a save never resets a newer edit, and a change made on another
+ *   page (a second tab, the installed PWA, another device) is adopted instead of fought.
+ * - Mounting, seeding and following the server never save: only `update(patch)` can make
+ *   the draft differ from the server.
+ * - A save fires 600 ms after the last edit, only when the settled draft differs from
  *   what the server last confirmed.
  * - `onSaved` is called after a save actually persists (see `TrainStartScreen`'s
  *   `onSettingsSaved`); it is held in a ref so a parent re-render with a new callback
@@ -78,11 +82,63 @@ function matchesServer(draft: EditableTrainSettings, data: TrainSettingsResponse
   );
 }
 
+function fromServer(data: TrainSettingsResponse): EditableTrainSettings {
+  return {
+    weekdayMask: data.weekday_mask,
+    puzzlesPerSession: data.puzzles_per_session,
+    blunderCheckPerSession: data.blunder_check_per_session,
+    blunderCheckLevel: data.blunder_check_level ?? null,
+    reminderEnabled: data.reminder_enabled,
+    reminderHour: data.reminder_hour,
+  };
+}
+
+/** The field of `draft` if this page edited it away from `base`, else the server's field. */
+function rebaseField<K extends keyof EditableTrainSettings>(
+  key: K,
+  draft: EditableTrainSettings,
+  base: EditableTrainSettings,
+  server: EditableTrainSettings,
+): EditableTrainSettings[K] {
+  return draft[key] === base[key] ? server[key] : draft[key];
+}
+
+/**
+ * Moves the draft from the server row it was last synced to (`base`) onto a newer one
+ * (`server`): unsaved edits stay, everything else follows the server. Returns the same
+ * object when nothing changes, so an unchanged draft does not restart the save debounce.
+ */
+function rebaseDraft(
+  draft: EditableTrainSettings,
+  base: EditableTrainSettings,
+  server: EditableTrainSettings,
+): EditableTrainSettings {
+  const next: EditableTrainSettings = {
+    weekdayMask: rebaseField('weekdayMask', draft, base, server),
+    puzzlesPerSession: rebaseField('puzzlesPerSession', draft, base, server),
+    blunderCheckPerSession: rebaseField('blunderCheckPerSession', draft, base, server),
+    blunderCheckLevel: rebaseField('blunderCheckLevel', draft, base, server),
+    reminderEnabled: rebaseField('reminderEnabled', draft, base, server),
+    reminderHour: rebaseField('reminderHour', draft, base, server),
+  };
+  // Two modes switched off from two pages would add up to both off, which the server rejects.
+  if (bothModesOff(next)) return server;
+  const unchanged =
+    next.weekdayMask === draft.weekdayMask &&
+    next.puzzlesPerSession === draft.puzzlesPerSession &&
+    next.blunderCheckPerSession === draft.blunderCheckPerSession &&
+    next.blunderCheckLevel === draft.blunderCheckLevel &&
+    next.reminderEnabled === draft.reminderEnabled &&
+    next.reminderHour === draft.reminderHour;
+  return unchanged ? draft : next;
+}
+
 export function useTrainSettingsDraft({ onSaved }: { onSaved?: () => void } = {}): TrainSettingsDraftApi {
   const { data, isPending, isError, save } = useTrainSettings();
 
   const [draft, setDraft] = useState<EditableTrainSettings | null>(null);
-  const hasEditedRef = useRef(false);
+  // The settings response the draft was last synced to (the base of its unsaved edits).
+  const [syncedData, setSyncedData] = useState<TrainSettingsResponse | undefined>(undefined);
   const [indicator, setIndicator] = useState<SettingsSaveIndicator>('idle');
   const savedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onSavedRef = useRef(onSaved);
@@ -90,28 +146,32 @@ export function useTrainSettingsDraft({ onSaved }: { onSaved?: () => void } = {}
     onSavedRef.current = onSaved;
   }, [onSaved]);
 
-  // Seed the local draft exactly once from the resolved settings, never re-seeded on a
-  // later background refetch (e.g. our own cache write after a save).
-  useEffect(() => {
-    if (data !== undefined && draft === null) {
-      setDraft({
-        weekdayMask: data.weekday_mask,
-        puzzlesPerSession: data.puzzles_per_session,
-        blunderCheckPerSession: data.blunder_check_per_session,
-        blunderCheckLevel: data.blunder_check_level ?? null,
-        reminderEnabled: data.reminder_enabled,
-        reminderHour: data.reminder_hour,
-      });
-    }
-  }, [data, draft]);
+  // Seed the draft from the first settings response, then follow every later one (a refetch,
+  // or our own cache write after a save). State is adjusted during render, not in an effect,
+  // so the save effect below never sees a draft that is behind the server.
+  //
+  // Bug fix (prod, 2026-12-03): the draft used to be seeded once and never followed the
+  // server, while the save effect re-ran whenever `data` changed. A second open Train page
+  // (another tab, the installed PWA, another device) therefore saved its old draft back as
+  // soon as it refetched a change made elsewhere: a blunder-check session shrunk from 12 to 6
+  // on the phone grew back to 12, and the phone's drill could not finish it.
+  if (data !== undefined && data !== syncedData) {
+    setSyncedData(data);
+    setDraft(
+      draft === null || syncedData === undefined
+        ? fromServer(data)
+        : rebaseDraft(draft, fromServer(syncedData), fromServer(data)),
+    );
+  }
 
   const debouncedDraft = useDebounce(draft, TRAIN_SETTINGS_SAVE_DEBOUNCE_MS);
 
-  // Fire the save only once the user has actually edited something, and only when the
-  // debounced draft differs from what the server last confirmed: mounting (seed effect
-  // above) must never itself trigger a save.
+  // Fire the save only for a settled draft (no edit, and no server change just merged in,
+  // still inside its debounce window) that differs from what the server last confirmed.
+  // Only `update` can make it differ, so mounting and seeding never save.
   useEffect(() => {
-    if (!hasEditedRef.current || debouncedDraft === null || data === undefined) return;
+    if (debouncedDraft === null || data === undefined) return;
+    if (debouncedDraft !== draft) return;
     if (matchesServer(debouncedDraft, data)) return;
     save(
       {
@@ -137,7 +197,7 @@ export function useTrainSettingsDraft({ onSaved }: { onSaved?: () => void } = {}
         },
       },
     );
-  }, [debouncedDraft, data, save]);
+  }, [debouncedDraft, draft, data, save]);
 
   useEffect(() => {
     return () => {
@@ -146,7 +206,6 @@ export function useTrainSettingsDraft({ onSaved }: { onSaved?: () => void } = {}
   }, []);
 
   const update = useCallback((patch: TrainSettingsPatch): void => {
-    hasEditedRef.current = true;
     setDraft((prev) => {
       if (prev === null) return prev;
       const next = { ...prev, ...(typeof patch === 'function' ? patch(prev) : patch) };
