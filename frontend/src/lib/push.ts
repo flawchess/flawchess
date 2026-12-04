@@ -93,13 +93,66 @@ export async function getDeviceSubscription(): Promise<PushSubscription | null> 
  * resolving `'default'` means the user closed the prompt without deciding
  * and the permission is still spendable, so the control must stay offered
  * Resolving `'denied'` means it is spent and the control must disappear.
+ *
+ * `'unavailable'` and `'unsupported'` are separate too: `'unsupported'` means
+ * the browser has no Push API at all (known up front, the control is never
+ * offered), `'unavailable'` means it has the API but `subscribe()` could not
+ * reach a push service (only discoverable by trying — see
+ * `subscribeToPushService`).
  */
 export type DeviceSubscribeResult =
   | { status: 'subscribed' }
   | { status: 'dismissed' }
   | { status: 'denied' }
   | { status: 'unsupported' }
+  | { status: 'unavailable' }
   | { status: 'error'; error: unknown };
+
+/** The `DOMException` name `PushManager.subscribe()` rejects with when it
+ * cannot register with its push service (Chrome: "Registration failed - push
+ * service not available", Firefox: "Error retrieving push subscription"). */
+const PUSH_SERVICE_UNREACHABLE_ERROR_NAME = 'AbortError';
+
+/** Duck-typed on `name` rather than `instanceof DOMException`, which is not
+ * reliable across realms and older engines. */
+function isPushServiceUnreachable(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  return (error as { name?: unknown }).name === PUSH_SERVICE_UNREACHABLE_ERROR_NAME;
+}
+
+/**
+ * Mints a new subscription, or resolves `null` when the browser has no
+ * reachable push service.
+ *
+ * FLAWCHESS-DW: a browser can expose the whole Push API (so `isPushSupported()`
+ * is true) and still have no push service behind it — Brave with Google push
+ * messaging off, Chromium builds without Google API keys, a network that
+ * blocks the push service. `subscribe()` then rejects with `AbortError`. That
+ * is an expected property of the user's browser, not a bug: reporting it filed
+ * a Sentry issue per affected browser, and the "Try again" copy it rendered
+ * sent one user through 20 retries of something that could not succeed. It now
+ * maps to `{ status: 'unavailable' }`, which callers render as its own message
+ * and which reaches analytics as its own `reminder-enable` outcome.
+ *
+ * Scoped to this one call on purpose. An `AbortError` from
+ * `requestPermission()`, `unsubscribe()` or the POST is not this condition and
+ * keeps reporting; so does every other rejection of `subscribe()` itself (e.g.
+ * `InvalidStateError` after a VAPID rotation, `NotAllowedError`).
+ */
+async function subscribeToPushService(
+  registration: ServiceWorkerRegistration,
+  vapidPublicKey: string,
+): Promise<PushSubscription | null> {
+  try {
+    return await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
+    });
+  } catch (error) {
+    if (isPushServiceUnreachable(error)) return null;
+    throw error;
+  }
+}
 
 /**
  * The shared "ensure this device is subscribed" routine: one code path, used
@@ -113,14 +166,17 @@ export type DeviceSubscribeResult =
  * possibly already spent and no retry short of a reload.
  * `requestPermission()` resolves per spec, but rejects for real in insecure
  * contexts and some embedded webviews. Every failure returns
- * `{ status: 'error' }`, which both callers render as a retryable state.
+ * `{ status: 'error' }`, which both callers render as a retryable state —
+ * except an unreachable push service, which returns `{ status: 'unavailable' }`
+ * and is not reported (see `subscribeToPushService`).
  *
  * Sentry: this function captures failures itself. Callers do not route the
  * result through a TanStack mutation (`useTrainReminderSlot` only calls its
  * `save()` mutation *after* a successful subscribe), so the global
  * `MutationCache.onError` never sees a subscribe failure. A manual capture in
- * the catch block of a hand-rolled async call is required, and the data
- * shows whether Brave's `AbortError` needs special-casing.
+ * the catch block of a hand-rolled async call is required. The one failure
+ * deliberately not captured is `subscribe()`'s `AbortError` (no reachable push
+ * service, e.g. Brave), handled in `subscribeToPushService`.
  *
  * Don't reuse `existing` without comparing its key: after a VAPID rotation a
  * device would hold a subscription the push service 403s forever — and the
@@ -167,10 +223,9 @@ export async function ensureDeviceSubscribed(
       if (existing !== null) {
         await existing.unsubscribe();
       }
-      subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
-      });
+      const minted = await subscribeToPushService(registration, vapidPublicKey);
+      if (minted === null) return { status: 'unavailable' };
+      subscription = minted;
     }
     await postSubscription(subscription);
     return { status: 'subscribed' };

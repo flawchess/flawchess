@@ -136,7 +136,9 @@ describe('ensureDeviceSubscribed — never rejects and reports', () => {
   });
 
   it('resolves to error when PushManager.subscribe() rejects, and reports it', async () => {
-    const boom = new DOMException('Registration failed', 'AbortError');
+    // Not an AbortError: e.g. Chrome's rejection when a subscription under a
+    // different applicationServerKey still exists.
+    const boom = new DOMException('Registration failed', 'InvalidStateError');
     stubBrowserGlobals({
       permission: 'granted',
       subscribe: vi.fn().mockRejectedValue(boom),
@@ -147,6 +149,66 @@ describe('ensureDeviceSubscribed — never rejects and reports', () => {
       error: boom,
     });
     expect(pushApi.subscribe).not.toHaveBeenCalled();
+    expect(Sentry.captureException).toHaveBeenCalledWith(boom, { tags: { source: 'push' } });
+  });
+
+  // FLAWCHESS-DW: a browser with the Push API but no reachable push service
+  // (Brave with Google push off, Chromium without API keys) is an expected
+  // condition of that browser, so it gets its own status and no Sentry event.
+  it('resolves to unavailable when PushManager.subscribe() rejects with AbortError, and does not report it', async () => {
+    stubBrowserGlobals({
+      permission: 'granted',
+      subscribe: vi
+        .fn()
+        .mockRejectedValue(
+          new DOMException('Registration failed - push service not available', 'AbortError'),
+        ),
+    });
+
+    await expect(ensureDeviceSubscribed(VAPID_KEY)).resolves.toEqual({ status: 'unavailable' });
+    expect(pushApi.subscribe).not.toHaveBeenCalled();
+    expect(Sentry.captureException).not.toHaveBeenCalled();
+  });
+
+  it('resolves to unavailable when the repair path re-subscribe rejects with AbortError', async () => {
+    const unsubscribe = vi.fn().mockResolvedValue(true);
+    stubBrowserGlobals({
+      permission: 'granted',
+      getSubscription: vi.fn().mockResolvedValue({
+        ...fakeSubscription,
+        options: { applicationServerKey: null },
+        unsubscribe,
+      }),
+      subscribe: vi.fn().mockRejectedValue(new DOMException('Registration failed', 'AbortError')),
+    });
+
+    await expect(ensureDeviceSubscribed(VAPID_KEY)).resolves.toEqual({ status: 'unavailable' });
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(Sentry.captureException).not.toHaveBeenCalled();
+  });
+
+  // The 'unavailable' mapping is scoped to the subscribe() call alone: an
+  // AbortError from any other step is not "no push service" and must report.
+  it('an AbortError from Notification.requestPermission() is still an error, and is reported', async () => {
+    const boom = new DOMException('aborted', 'AbortError');
+    stubBrowserGlobals({ requestPermission: vi.fn().mockRejectedValue(boom) });
+
+    await expect(ensureDeviceSubscribed(VAPID_KEY)).resolves.toEqual({
+      status: 'error',
+      error: boom,
+    });
+    expect(Sentry.captureException).toHaveBeenCalledWith(boom, { tags: { source: 'push' } });
+  });
+
+  it('an AbortError from POST /push/subscribe is still an error, and is reported', async () => {
+    const boom = new DOMException('aborted', 'AbortError');
+    vi.mocked(pushApi.subscribe).mockRejectedValue(boom);
+    stubBrowserGlobals({ permission: 'granted' });
+
+    await expect(ensureDeviceSubscribed(VAPID_KEY)).resolves.toEqual({
+      status: 'error',
+      error: boom,
+    });
     expect(Sentry.captureException).toHaveBeenCalledWith(boom, { tags: { source: 'push' } });
   });
 

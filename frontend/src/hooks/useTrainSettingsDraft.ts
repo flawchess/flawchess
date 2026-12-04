@@ -53,7 +53,12 @@ export type TrainSettingsPatch =
   | Partial<EditableTrainSettings>
   | ((prev: EditableTrainSettings) => Partial<EditableTrainSettings>);
 
-export type SettingsSaveIndicator = 'idle' | 'saved' | 'error' | 'reminder-error';
+export type SettingsSaveIndicator =
+  | 'idle'
+  | 'saved'
+  | 'error'
+  | 'reminder-error'
+  | 'reminder-unavailable';
 
 export interface TrainSettingsDraftApi {
   /** Null until the settings response has been seeded. */

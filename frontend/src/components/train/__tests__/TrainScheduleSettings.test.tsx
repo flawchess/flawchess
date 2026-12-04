@@ -141,6 +141,7 @@ function stubBrowserGlobals(options?: {
   permission?: NotificationPermission;
   requestPermission?: ReturnType<typeof vi.fn>;
   subscriptionUnsubscribe?: ReturnType<typeof vi.fn>;
+  subscribe?: ReturnType<typeof vi.fn>;
   omitPushManager?: boolean;
 }): { subscriptionUnsubscribe: ReturnType<typeof vi.fn> } {
   const subscriptionUnsubscribe = options?.subscriptionUnsubscribe ?? vi.fn();
@@ -158,7 +159,7 @@ function stubBrowserGlobals(options?: {
       ready: Promise.resolve({
         pushManager: {
           getSubscription: vi.fn().mockResolvedValue(null),
-          subscribe: vi.fn().mockResolvedValue(existingSubscription),
+          subscribe: options?.subscribe ?? vi.fn().mockResolvedValue(existingSubscription),
         },
       }),
     },
@@ -700,6 +701,42 @@ describe('TrainScheduleSettings', () => {
         expect(screen.getByTestId('train-reminder-error')).not.toBeNull();
       });
       expect(screen.getByText("Couldn't turn on reminders. Try again.")).not.toBeNull();
+      await advanceDebounce();
+      expect(trainApi.updateSettings).not.toHaveBeenCalled();
+    });
+
+    // FLAWCHESS-DW: no reachable push service is not a retryable error, so
+    // the indicator must not say "Try again".
+    it('toggling on with pushManager.subscribe rejecting with AbortError: the unavailable copy renders, not the "Try again" error, and zero updateSettings calls', async () => {
+      vi.mocked(trainApi.getSettings).mockResolvedValue(BASE_SETTINGS);
+      mockVapidConfigured();
+      stubBrowserGlobals({
+        subscribe: vi
+          .fn()
+          .mockRejectedValue(
+            new DOMException('Registration failed - push service not available', 'AbortError'),
+          ),
+      });
+
+      renderWithClient();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('filter-reminder-enabled')).not.toBeNull();
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('filter-reminder-enabled'));
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId('train-reminder-unavailable')).not.toBeNull();
+      });
+      expect(screen.getByTestId('train-reminder-unavailable').textContent).toBe(
+        "Notifications aren't available in this browser.",
+      );
+      expect(screen.queryByTestId('train-reminder-error')).toBeNull();
+      expect(screen.getByTestId('filter-reminder-enabled').hasAttribute('disabled')).toBe(false);
+      expect(screen.getByTestId('filter-reminder-enabled').getAttribute('aria-checked')).toBe('false');
+      expect(pushApi.subscribe).not.toHaveBeenCalled();
       await advanceDebounce();
       expect(trainApi.updateSettings).not.toHaveBeenCalled();
     });

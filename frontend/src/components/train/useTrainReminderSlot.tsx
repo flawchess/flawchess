@@ -67,7 +67,7 @@ import { ensureDeviceSubscribed, formatReminderHour, getDeviceSubscription } fro
 import type { DeviceSubscribeResult } from '@/lib/push';
 import type { TrainSettingsResponse } from '@/types/train';
 
-type ReminderButtonState = 'idle' | 'pending' | 'confirmed' | 'error';
+type ReminderButtonState = 'idle' | 'pending' | 'confirmed' | 'error' | 'unavailable';
 
 /**
  * The shared "couldn't subscribe" error copy.
@@ -82,6 +82,17 @@ type ReminderButtonState = 'idle' | 'pending' | 'confirmed' | 'error';
  * for a full sentence without colliding with "Done".
  */
 export const ERROR_COPY = "Couldn't turn on reminders. Try again.";
+
+/**
+ * The shared "this browser has no reachable push service" copy, for
+ * `ensureDeviceSubscribed`'s `'unavailable'` result (FLAWCHESS-DW).
+ *
+ * Deliberately not `ERROR_COPY`: "Try again" is a false promise here, since
+ * the condition belongs to the browser and a retry fails the same way. It
+ * also avoids "never": the same `AbortError` covers a push service that is
+ * only temporarily unreachable, so every control stays pressable.
+ */
+export const UNAVAILABLE_COPY = "Notifications aren't available in this browser.";
 
 export interface TrainReminderSlotResult {
   /** The row-cell control — a pressable button that belongs beside "Done"
@@ -305,6 +316,10 @@ export function useTrainReminderSlot(): TrainReminderSlotResult {
       setState('idle');
       return;
     }
+    if (result.status === 'unavailable') {
+      setState('unavailable');
+      return;
+    }
     // 'unsupported' or 'error'
     setState('error');
   };
@@ -322,14 +337,29 @@ export function useTrainReminderSlot(): TrainReminderSlotResult {
     </Button>
   );
 
-  const belowRow =
-    state === 'error' ? (
+  return { control, belowRow: failureBelowRow(state) };
+}
+
+/** The line under the row for the two failed-subscribe states; `null` otherwise. */
+function failureBelowRow(state: ReminderButtonState): ReactElement | null {
+  if (state === 'error') {
+    return (
       <p className="w-full text-sm text-muted-foreground" data-testid="train-reminder-error-line">
         {ERROR_COPY}
       </p>
-    ) : null;
-
-  return { control, belowRow };
+    );
+  }
+  if (state === 'unavailable') {
+    return (
+      <p
+        className="w-full text-sm text-muted-foreground"
+        data-testid="train-reminder-unavailable-line"
+      >
+        {UNAVAILABLE_COPY}
+      </p>
+    );
+  }
+  return null;
 }
 
 interface PlatformFlags {
