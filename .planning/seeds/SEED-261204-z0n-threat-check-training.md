@@ -136,8 +136,12 @@ Alternatives set aside:
   windows (D7, D14) and unclear positions (D2) it has to be recomputed in calibration.
 - **D7 Sources (revised 2026-12-04):** every window is built around an anchor, a threat the
   responding player ignored in the game (trivial ones included: a missed hanging piece is a real
-  miss), with some threat-free windows mixed in so a threat is not guaranteed. The user's own games
-  first; rating-matched windows from other users' games for guests, first sessions and thin supply.
+  miss), with some threat-free windows mixed in so a threat is not guaranteed. Origin (revised again
+  2026-12-04, after promotion; Phase 273 D-07): each window is drawn from the user's own games or from
+  rating-matched games of other users at 0.5 each, as in Blunder Check, threat-free windows included.
+  Reasons: an own game can be remembered, own anchors are finite and served once, and foreign windows
+  are reusable across users (half the preparation per trainer). Guests, first sessions and own slots
+  without supply get foreign windows. This replaces "own games first".
   The natural base rate is left to the live routine game (SEED-261204-eji).
   Serve once, no spaced repetition (Blunder Check precedent). Copy must not say "your game" for a
   stranger's game.
@@ -192,6 +196,23 @@ Alternatives set aside:
 - **Name (2026-12-04):** Threat Check stays. It pairs with Blunder Check, matches the Library's
   threat-blindness stat and still fits Level 2. Set aside: Threat Scan (runner-up, breaks the
   pairing), Threat Radar, Danger Check, Spot the Threat.
+- **D17 Reuse of the facepalm material analysis (2026-12-04, after promotion; Phase 273 D-26 to D-29):**
+  - The material half of the threat test is the facepalm quiet walk (`quiet_best_line_facts` in
+    `app/services/line_material.py`) on the null-move board, with the opponent as mover: "wins >= 2 within
+    4 plies" is `material_at(3) >= 2` at the first quiet point, "mates" is `opponent_mate_ply`. It already
+    handles pending recaptures, desperados, promotions and short lines, and the routine game
+    (SEED-261204-eji) ports one material rule to TypeScript.
+  - The decaying mean is not the threshold: it measures how visible a loss is (a knight won at depth 3
+    averages to about 1.45).
+  - The full facepalm score does not grade questions: it needs a played move, and a question has only a
+    hypothetical pass. Stored inputs serve anchor selection: type "allowed loss" with `material_loss >= 2`
+    as a filter. Never rank anchors by the score (Blunder Check's main arm selects at >= 0.70; see D15).
+  - Default (Claude, overridable): a win of >= 2 that first shows at depth 5 to 9 is unclear, for example
+    a discovered double attack delayed by one in-between move.
+  - Default (Claude, overridable): only the first move of the threat line is an accepted arrow. A pawn
+    attacking a piece is a threat (pawn takes); a pawn attacking a pawn is not. A bishop stepping behind
+    its own pawn is a threat at once only when the pawn push wins >= 2 by a double attack on two pieces,
+    and then the arrow is the pawn push.
 
 Defaults (Claude, overridable):
 - No question when the defender is in check (null move illegal); the position plays through.
@@ -205,7 +226,12 @@ Defaults (Claude, overridable):
   limit, including unclear positions and threats right after an opponent capture ("recapture or
   lose more").
 - **Anchor hit rate:** whether a filter on stored flaw data lifts the 30% of blunders that confirm
-  as an ignored threat. Measured when the selection is built.
+  as an ignored threat. Measured when the selection is built. One candidate needs no engine: replay
+  the stored refutation line from the position before the blunder with the player passing; if its
+  first move is legal there and the quiet walk still wins >= 2, the threat probably predated the
+  blunder.
+- **Difficulty order:** `game_flaws.maia_best_reply_prob` is a stored proxy for how visible a threat
+  is and could order windows from easy to hard. Not in the MVP.
 - **Transfer:** the drill asks the question for the player; whether that builds the unprompted
   habit can only be read from trainers' threat-blindness stat over time.
 - **Phone arrow input:** only a device UAT will tell whether drag or tap-tap is fast enough under
@@ -222,4 +248,5 @@ Defaults (Claude, overridable):
   serve-once and rollout.
 - SEED-184, SEED-261108-n9t: positions played out against bots.
 - `app/services/blunder_check_rules.py`, `frontend/src/lib/blunderCheckDrill.ts`,
-  `scripts/gen_red_herring_pool.py`, `app/services/engine.py`.
+  `scripts/gen_red_herring_pool.py`, `app/services/engine.py`, `app/services/line_material.py`,
+  `app/services/facepalm_score.py`.
