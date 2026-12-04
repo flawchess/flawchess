@@ -158,6 +158,22 @@ describe('TrainBotBubble', () => {
   });
 
   describe('sm+ layout', () => {
+    it('puts the avatar inside the bubble, with no name and no tail, when asked to', () => {
+      smUp = true;
+      const { container } = render(
+        <TrainBotBubble persona={PERSONA} state="prompt" avatarInside>
+          copy
+        </TrainBotBubble>,
+      );
+
+      const avatar = screen.getByTestId('train-bot-avatar');
+      const bubbleBox = screen.getByTestId('train-bot-copy').parentElement as HTMLElement;
+      expect(bubbleBox.contains(avatar)).toBe(true);
+      expect(screen.queryByTestId('train-bot-name')).toBeNull();
+      expect(container.querySelector('.rotate-45')).toBeNull();
+      expect(screen.getByTestId('train-bot-bubble').getAttribute('aria-label')).toBe(PERSONA.name);
+    });
+
     it('shows the visible name under the avatar column, beside the bubble, with the tail', () => {
       smUp = true;
       const { container } = render(
