@@ -452,6 +452,33 @@ describe('Sentry.init config', () => {
     expect(ignoreErrors.some((p) => p.test(unrelated))).toBe(false);
   });
 
+  it.each([
+    "AbortError: Failed to register a ServiceWorker for scope ('https://flawchess.com/') with script ('https://flawchess.com/sw.js'): Operation has been aborted",
+    "AbortError: Failed to register a ServiceWorker for scope ('https://flawchess.com/') with script ('https://flawchess.com/sw.js'): An unknown error occurred when fetching the script.",
+  ])('ignoreErrors matches a network-lost ServiceWorker registration (FLAWCHESS-AQ, FLAWCHESS-DS): %s', async (prodMessage) => {
+    const Sentry = await import('@sentry/react');
+    await import('@/instrument');
+
+    const initCall = vi.mocked(Sentry.init).mock.calls[0]?.[0];
+    const ignoreErrors = (initCall?.ignoreErrors ?? []) as RegExp[];
+    expect(ignoreErrors.some((p) => p.test(prodMessage))).toBe(true);
+  });
+
+  it('ignoreErrors does NOT swallow a ServiceWorker registration broken by a deploy', async () => {
+    const Sentry = await import('@sentry/react');
+    await import('@/instrument');
+
+    const initCall = vi.mocked(Sentry.init).mock.calls[0]?.[0];
+    const ignoreErrors = (initCall?.ignoreErrors ?? []) as RegExp[];
+    const brokenDeploy = [
+      "SecurityError: Failed to register a ServiceWorker for scope ('https://flawchess.com/') with script ('https://flawchess.com/sw.js'): The script has an unsupported MIME type ('text/html').",
+      "TypeError: Failed to register a ServiceWorker for scope ('https://flawchess.com/') with script ('https://flawchess.com/sw.js'): ServiceWorker script evaluation failed",
+    ];
+    for (const message of brokenDeploy) {
+      expect(ignoreErrors.some((p) => p.test(message))).toBe(false);
+    }
+  });
+
   it('ignoreErrors matches a browser-extension runtime.sendMessage rejection (FLAWCHESS-DH)', async () => {
     const Sentry = await import('@sentry/react');
     await import('@/instrument');

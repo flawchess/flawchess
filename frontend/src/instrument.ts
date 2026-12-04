@@ -276,6 +276,12 @@ Sentry.init({
     // TypeError reading "Script <url> load failed", so the pattern above never
     // matched it and all 6 events were Mobile Safari.
     /Script \S+\/sw\.js load failed/,
+    // FLAWCHESS-AQ, FLAWCHESS-DS: the same lost network at the first
+    // registration. The rejection comes out of the plugin-generated
+    // registerSW.js, which has no catch. Only these two endings are named:
+    // every other registration failure (a bad MIME type, a script that fails
+    // to evaluate) would be a broken deploy and must keep reaching Sentry.
+    /Failed to register a ServiceWorker .*(Operation has been aborted|An unknown error occurred when fetching the script)/,
     // FLAWCHESS-DH: `runtime.sendMessage` is a browser-extension API, never
     // called by our code. The rejection arrives with no stack frames, so the
     // extension filter in denyUrls below cannot match it.
