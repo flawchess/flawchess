@@ -74,6 +74,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { LoadError } from '@/components/ui/load-error';
 import { TRAIN_BUTTON_CLASS } from '@/components/train/buttonStyles';
 import { TrainInstallQr } from '@/components/train/TrainInstallQr';
+import { UNAVAILABLE_COPY } from '@/components/train/useTrainReminderSlot';
 import { useInstallPrompt } from '@/hooks/useInstallPrompt';
 import { usePushCapability } from '@/hooks/usePushCapability';
 import { ensureDeviceSubscribed, formatReminderHour, REMINDER_HOUR_OPTIONS } from '@/lib/push';
@@ -173,6 +174,16 @@ function SaveIndicator({ indicator }: { indicator: SettingsSaveIndicator }): Rea
     return (
       <span data-testid="train-reminder-error" className="ml-auto text-sm font-normal text-muted-foreground">
         Couldn&apos;t turn on reminders. Try again.
+      </span>
+    );
+  }
+  if (indicator === 'reminder-unavailable') {
+    return (
+      <span
+        data-testid="train-reminder-unavailable"
+        className="ml-auto text-sm font-normal text-muted-foreground"
+      >
+        {UNAVAILABLE_COPY}
       </span>
     );
   }
@@ -347,7 +358,9 @@ export function TrainScheduleSettings({
   const handleReminderToggle = (checked: boolean): void => {
     // The user's requested state, sent before any gating so switch-offs are kept.
     trackFeature('toggle', { target: 'train-reminder', value: onOff(checked) });
-    setIndicator((prev) => (prev === 'reminder-error' ? 'idle' : prev));
+    setIndicator((prev) =>
+      prev === 'reminder-error' || prev === 'reminder-unavailable' ? 'idle' : prev,
+    );
     if (!checked) {
       update({ reminderEnabled: false });
       return;
@@ -378,6 +391,10 @@ export function TrainScheduleSettings({
           return;
         }
         if (result.status === 'dismissed') return; // offer stays standing
+        if (result.status === 'unavailable') {
+          setIndicator('reminder-unavailable');
+          return;
+        }
         setIndicator('reminder-error'); // 'error' or 'unsupported'
       });
   };

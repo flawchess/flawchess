@@ -1117,7 +1117,12 @@ async def _apply_full_eval_lock_probe(
     Empty targets/engine_result_map is the point: the lock must be taken before
     any of the write work runs, so this probe needs no engine and no eval
     payload. Opens and commits its own session -- apply_full_eval does not own
-    session lifecycle, the caller does."""
+    session lifecycle, the caller does.
+
+    pv_hole_count=1 keeps the probe off Path A, so it never stamps the game. A probe
+    that stamped it would make the second of two probes for the same game stop right
+    after the lock as a repeat of finished work (eval_apply.DUPLICATE_SUBMIT) instead
+    of running the write body under it."""
     async with session_maker() as session:
         await apply_full_eval(
             session,
@@ -1131,6 +1136,7 @@ async def _apply_full_eval_lock_probe(
             current_attempts=0,
             source="remote_eval_worker",
             on_attempt_cap_reached=lambda *_args: None,
+            pv_hole_count=1,
         )
         await session.commit()
 

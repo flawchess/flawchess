@@ -31,7 +31,7 @@ import asyncio
 import inspect
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Literal
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import chess
@@ -1005,6 +1005,113 @@ class TestMarkerWrite:
                 assert bm_count == 0
         finally:
             # Idempotent — the game is already gone by the time we get here.
+            await _delete_games(full_drain_session_maker, [game_id])
+
+    async def test_full_drain_tick_discards_a_game_completed_meanwhile(
+        self,
+        full_drain_test_user: int,
+        full_drain_session_maker: async_sessionmaker[AsyncSession],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Prod 2026-12-04 (canary b): a tier-3 pick has no lease row, so a remote worker
+        can complete the game while the server pool is still searching it. The pool's late
+        result used to be written over the finished game: other evals, a charged attempt
+        when one of its searches had failed, and possibly a flaw with a line that could
+        never be filled. The tick now writes nothing and reports no processed game."""
+        from app.models.game import Game
+        from app.models.game_position import GamePosition
+
+        now = datetime.now(timezone.utc)
+        game_id = await _insert_game(
+            full_drain_session_maker,
+            full_drain_test_user,
+            pgn=_TWO_MOVE_PGN,
+            evals_completed_at=now,
+            full_evals_completed_at=None,
+        )
+        await _insert_game_positions(
+            full_drain_session_maker,
+            full_drain_test_user,
+            game_id,
+            [
+                {"ply": 0, "full_hash": 0xF0B0_0001, "eval_cp": None, "eval_mate": None},
+                {"ply": 1, "full_hash": 0xF0B0_0002, "eval_cp": None, "eval_mate": None},
+            ],
+        )
+
+        drain_module = _patch_drain_for_tick_tests(
+            monkeypatch, full_drain_session_maker, game_id, full_drain_test_user
+        )
+        # The pool's own result: the search of position 1 failed, the rest is fine. Applied
+        # to a pending game this is a hole and a charged attempt.
+        mock_evaluate = AsyncMock(
+            side_effect=[
+                (99, None, "e2e4", "e2e4 e7e5", None, None, ""),
+                (None, None, None, None, None, None, ""),
+                (30, None, "g1f3", "g1f3", None, None, ""),
+            ]
+        )
+        monkeypatch.setattr(drain_module.engine_service, "evaluate_nodes_multipv2", mock_evaluate)
+
+        other_workers_eval_cp = 777
+        other_workers_stamp = now - timedelta(seconds=5)
+
+        async def _other_worker_completes_the_game(
+            game_id_arg: int, *_args: Any, **_kwargs: Any
+        ) -> list[dict[str, Any]]:
+            # Runs after the pool's search and before its write session opens.
+            async with full_drain_session_maker() as session:
+                await session.execute(
+                    sa.update(GamePosition)
+                    .where(GamePosition.game_id == game_id_arg)
+                    .values(eval_cp=other_workers_eval_cp, best_move="a2a3")
+                )
+                await session.execute(
+                    sa.update(Game)
+                    .where(Game.id == game_id_arg)
+                    .values(
+                        full_evals_completed_at=other_workers_stamp,
+                        full_pv_completed_at=other_workers_stamp,
+                    )
+                )
+                await session.commit()
+            return []
+
+        monkeypatch.setattr(
+            drain_module, "_build_best_move_candidates", _other_worker_completes_the_game
+        )
+
+        try:
+            processed = await drain_module._full_drain_tick()
+            assert processed is False, "a discarded duplicate is not a processed game"
+
+            async with full_drain_session_maker() as verify_session:
+                game_row = (
+                    await verify_session.execute(
+                        select(Game.full_evals_completed_at, Game.full_eval_attempts).where(
+                            Game.id == game_id
+                        )
+                    )
+                ).one()
+                evals = (
+                    (
+                        await verify_session.execute(
+                            select(GamePosition.eval_cp)
+                            .where(GamePosition.game_id == game_id)
+                            .order_by(GamePosition.ply)
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+            assert game_row.full_evals_completed_at == other_workers_stamp, (
+                "the completion time must stay that of the worker that finished first"
+            )
+            assert game_row.full_eval_attempts == 0, "a duplicate must not be charged"
+            assert list(evals) == [other_workers_eval_cp, other_workers_eval_cp], (
+                "the first analysis must not be overwritten"
+            )
+        finally:
             await _delete_games(full_drain_session_maker, [game_id])
 
     async def test_marker_withheld_with_holes_under_cap(
@@ -2571,11 +2678,17 @@ class TestLichessBestMoveBackfill:
         """Concurrency safety (D-7 residual-duplicate acceptance): two workers
         picking the SAME backlog game (double-claim under the plain, non-locking
         residual-fallback SELECT) must not produce duplicate game_best_moves
-        rows — the (game_id, ply) upsert makes re-processing idempotent.
+        rows.
 
-        Simulated by forcing claim_eval_job to return the same game_id twice
-        (mocked claim, mirroring _patch_drain_for_tick_tests) and running two
-        full drain ticks back to back.
+        Simulated by forcing claim_eval_job to return the same game_id again
+        (mocked claim, mirroring _patch_drain_for_tick_tests) and running full
+        drain ticks back to back. The second tier-3 pick finds the game done and
+        writes nothing (eval_apply.DUPLICATE_SUBMIT). The third tick belongs to a
+        job that was active before the game was completed: the game was analysed
+        after the request, so the tick writes nothing and the job is completed.
+        The fourth belongs to a job created after the game was completed (a
+        requested re-analysis), so it is applied on top: the (game_id, ply) upsert
+        keeps that re-processing idempotent.
         """
         from app.models.game import Game
         from app.models.game_best_move import GameBestMove
@@ -2626,8 +2739,45 @@ class TestLichessBestMoveBackfill:
 
         monkeypatch.setattr(eval_apply_module, "score_move", lambda fen, elo, uci: 0.15)
 
+        from app.models.eval_jobs import TIER_EXPLICIT, EvalJob
+
+        async def _insert_leased_job() -> int:
+            async with full_drain_session_maker() as session:
+                job = EvalJob(
+                    tier=TIER_EXPLICIT,
+                    user_id=full_drain_test_user_117,
+                    game_id=game_id,
+                    status="leased",
+                )
+                session.add(job)
+                await session.commit()
+                return job.id
+
+        async def _job_status(job_id: int) -> str | None:
+            async with full_drain_session_maker() as session:
+                return await session.scalar(select(EvalJob.status).where(EvalJob.id == job_id))
+
+        # Active before the first tick completes the game.
+        job_before_completion = await _insert_leased_job()
+
+        # (which claim, whether the tick processes the game)
+        ticks: list[tuple[Literal["tier3", "job_before", "job_after"], bool]] = [
+            ("tier3", True),
+            ("tier3", False),
+            ("job_before", False),
+            ("job_after", True),
+        ]
         try:
-            for _ in range(2):
+            for claim_kind, expect_processed in ticks:
+                job_id: int | None = None
+                if claim_kind == "job_before":
+                    job_id = job_before_completion
+                elif claim_kind == "job_after":
+                    # One active job per game: the earlier one must be finished by now.
+                    assert await _job_status(job_before_completion) == "completed", (
+                        "the discarded tick must complete the job the game outran"
+                    )
+                    job_id = await _insert_leased_job()
                 drain_module = _patch_drain_for_tick_tests(
                     monkeypatch,
                     full_drain_session_maker,
@@ -2647,14 +2797,14 @@ class TestLichessBestMoveBackfill:
                         return_value=ClaimedJob(
                             game_id=game_id,
                             user_id=full_drain_test_user_117,
-                            tier=3,
+                            tier=3 if job_id is None else 1,
                             is_lichess_eval_game=True,
-                            job_id=None,
+                            job_id=job_id,
                         )
                     ),
                 )
                 processed = await drain_module._full_drain_tick()
-                assert processed is True
+                assert processed is expect_processed
 
             async with full_drain_session_maker() as verify:
                 bm_rows = (
@@ -2668,7 +2818,7 @@ class TestLichessBestMoveBackfill:
                 )
 
             assert len(bm_rows) == 1, (
-                "Two picks of the SAME backlog game must upsert on (game_id, ply), "
+                "Repeated picks of the SAME backlog game must upsert on (game_id, ply), "
                 f"not duplicate — expected exactly 1 row, got {len(bm_rows)}."
             )
             assert bm_rows[0].ply == 6
@@ -2714,17 +2864,23 @@ class TestBestMoveBackfill:
         full_drain_test_user_117: int,
         full_drain_session_maker: async_sessionmaker[AsyncSession],
         full_hash_base: int,
+        *,
+        full_pass_pending: bool = False,
     ) -> int:
+        """full_pass_pending=True seeds the game a tier-3 pick stands for: the full pass
+        not stamped yet. A tier-3 tick on a game that is already complete is a duplicate
+        and writes nothing (eval_apply.DUPLICATE_SUBMIT)."""
         from app.models.game import Game
 
         now = datetime.now(timezone.utc)
+        full_pass_stamp = None if full_pass_pending else now
         game_id = await _insert_game(
             full_drain_session_maker,
             full_drain_test_user_117,
             pgn=self._BACKFILL_PGN,
             evals_completed_at=now,
-            full_evals_completed_at=now,
-            full_pv_completed_at=now,
+            full_evals_completed_at=full_pass_stamp,
+            full_pv_completed_at=full_pass_stamp,
             lichess_evals_at=None,
         )
         async with full_drain_session_maker() as session:
@@ -2937,7 +3093,10 @@ class TestBestMoveBackfill:
         from app.services import maia_engine
 
         game_id = await self._seed_backfill_game(
-            full_drain_test_user_117, full_drain_session_maker, 0xB1F4_0000
+            full_drain_test_user_117,
+            full_drain_session_maker,
+            0xB1F4_0000,
+            full_pass_pending=True,
         )
 
         drain_module = _patch_drain_for_tick_tests(
@@ -3012,7 +3171,10 @@ class TestBestMoveBackfill:
         from tests.services.maia_fakes import fake_full_policy
 
         game_id = await self._seed_backfill_game(
-            full_drain_test_user_117, full_drain_session_maker, 0xB1F4_1000
+            full_drain_test_user_117,
+            full_drain_session_maker,
+            0xB1F4_1000,
+            full_pass_pending=True,
         )
         drain_module = _patch_drain_for_tick_tests(
             monkeypatch,
@@ -3079,7 +3241,10 @@ class TestBestMoveBackfill:
         from tests.services.maia_fakes import fake_full_policy
 
         game_id = await self._seed_backfill_game(
-            full_drain_test_user_117, full_drain_session_maker, 0xB1F4_2000
+            full_drain_test_user_117,
+            full_drain_session_maker,
+            0xB1F4_2000,
+            full_pass_pending=True,
         )
         drain_module = _patch_drain_for_tick_tests(
             monkeypatch,

@@ -1791,6 +1791,19 @@ _BLUNDER_SUBMIT_EVALS_142: list[dict[str, object]] = [
     {"ply": 5, "eval_cp": 60, "eval_mate": None, "best_move": "f8c5", "pv": "f8c5 c2c3"},
     {"ply": 6, "eval_cp": 30, "eval_mate": None, "best_move": None, "pv": "c2c3 g8f6"},  # terminal
 ]
+_TERMINAL_PLY_142: int = 6
+
+
+def _with_failed_terminal_search(evals: list[dict[str, object]]) -> list[dict[str, object]]:
+    """The same round with the search of the terminal position failed, as the worker
+    submits a timed-out position: all four fields None.
+
+    For two-round tests: the first round must leave a hole, so the game stays pending and
+    the second submit is a real retry. A second tier-3 submit for a game that is already
+    complete is a duplicate and is discarded (eval_remote._discard_duplicate_submit).
+    """
+    failed: dict[str, object] = {"eval_cp": None, "eval_mate": None, "best_move": None, "pv": None}
+    return [{**e, **failed} if e["ply"] == _TERMINAL_PLY_142 else dict(e) for e in evals]
 
 
 # ─── FlawBlob lease/submit schema tests ───────────────────
@@ -5980,13 +5993,15 @@ async def test_atomic_retry_preserves_existing_flaw_blobs_and_tags(
     preserved_allowed = [{"b": 10, "bm": None, "s": 5, "sm": None, "su": "e2e4"}]
     preserved_missed = [{"b": 20, "bm": None, "s": 8, "sm": None, "su": "d2d4"}]
     try:
-        # Attempt 1: full evals, no blobs → flaw row created at ply 2 (blobs NULL).
-        await _apply_atomic_submit(
+        # Attempt 1: evals with one hole (the terminal position), no blobs → flaw row
+        # created at ply 2 (blobs NULL), game left pending so attempt 2 is a real retry.
+        first = await _apply_atomic_submit(
             game_id,
-            _atomic_request(game_id, list(_BLUNDER_SUBMIT_EVALS_142)),
+            _atomic_request(game_id, _with_failed_terminal_search(_BLUNDER_SUBMIT_EVALS_142)),
             worker_id="test-worker",
             last_ip=None,
         )
+        assert first.stamp_complete is False, "attempt 1 must leave the game pending"
         # Simulate attempt 1 having blobbed + tagged the flaw (as an atomic worker would).
         async with eval_worker_session_maker() as s:
             await s.execute(
@@ -6003,12 +6018,13 @@ async def test_atomic_retry_preserves_existing_flaw_blobs_and_tags(
 
         # Attempt 2: full evals again, NO blobs → classify delete-then-insert would wipe
         # the flaw's blobs/tags; the snapshot+restore must preserve them.
-        await _apply_atomic_submit(
+        retry = await _apply_atomic_submit(
             game_id,
             _atomic_request(game_id, list(_BLUNDER_SUBMIT_EVALS_142)),
             worker_id="test-worker",
             last_ip=None,
         )
+        assert retry.duplicate is False and retry.stamp_complete is True
 
         async with eval_worker_session_maker() as verify:
             row = (
@@ -6075,19 +6091,24 @@ async def test_atomic_retry_snapshotted_ply_no_longer_flaw_does_not_raise(
     preserved_allowed = [{"b": 10, "bm": None, "s": 5, "sm": None, "su": "e2e4"}]
     try:
         # Attempt 1: blunder evals → flaw row created + blobbed at ply 2 (snapshot source).
-        await _apply_atomic_submit(
+        # The search of the terminal position (ply 6) failed, so the game stays pending
+        # and attempt 2 is a real retry. (A second tier-3 submit for a game that is
+        # already complete is a duplicate and is discarded.)
+        first = await _apply_atomic_submit(
             game_id,
-            _atomic_request(game_id, list(_BLUNDER_SUBMIT_EVALS_142)),
+            _atomic_request(game_id, _with_failed_terminal_search(_BLUNDER_SUBMIT_EVALS_142)),
             worker_id="test-worker",
             last_ip=None,
         )
+        assert first.stamp_complete is False, "attempt 1 must leave the game pending"
         async with eval_worker_session_maker() as s:
-            await s.execute(
+            updated = await s.execute(
                 sa.update(GameFlaw)
                 .where(GameFlaw.game_id == game_id, GameFlaw.ply == 2)
                 .values(allowed_pv_lines=preserved_allowed)
             )
             await s.commit()
+        assert cast(Any, updated).rowcount == 1, "attempt 1 must have created the ply-2 flaw"
 
         # Attempt 1's submit now ALSO seeds the opening cache
         # for this game's own opening plies. _resolve_full_eval's dedup-hit-wins

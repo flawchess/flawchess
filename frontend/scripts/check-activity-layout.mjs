@@ -178,6 +178,7 @@ function waveFrac(n, base, amp) {
 }
 
 const DATE_LABELS = generateDateLabels("2026-07-23", 33); // widest short() form, e.g. "23 Jul"
+const WEEK_LABELS = Array.from({ length: 12 }, (_, i) => generateDateLabels("2026-07-23", 78)[i * 7]);
 const RETENTION_LABELS = Array.from({ length: 14 }, (_, i) => "day-" + (i + 1));
 
 function buildCases(fc) {
@@ -512,6 +513,67 @@ function buildCases(fc) {
               sub: "No puzzles solved yet.",
               segments: [],
             },
+          ],
+        }),
+    },
+    {
+      chart: "flowChart",
+      name: "flowChart weekly user flow (12 weeks)",
+      invoke: (host) =>
+        fc.flowChart(host, {
+          labels: WEEK_LABELS,
+          h: 300,
+          up: [
+            { name: "Retained", values: wave(12, 4500, 800), color: "#B25A28" },
+            { name: "Resurrected", values: wave(12, 900, 300), color: "#3C63D8" },
+            { name: "New", values: wave(12, 2500, 900), color: "#0F8A7A" },
+          ],
+          down: [{ name: "Churned", values: wave(12, 3000, 1200), color: "#A8321F" }],
+        }),
+    },
+    {
+      chart: "flowChart",
+      name: "flowChart weekly user flow (all-time, 60 weeks)",
+      invoke: (host) =>
+        fc.flowChart(host, {
+          labels: generateDateLabels("2026-07-23", 60),
+          h: 300,
+          up: [{ name: "Retained", values: wave(60, 45, 8), color: "#B25A28" }],
+          down: [{ name: "Churned", values: wave(60, 30, 12), color: "#A8321F" }],
+        }),
+    },
+    {
+      chart: "lineChart",
+      name: "lineChart cohort retention (12 weeks)",
+      invoke: (host) =>
+        fc.lineChart(host, {
+          labels: Array.from({ length: 12 }, (_, i) => "week-" + (i + 1)),
+          h: 260,
+          every: 1,
+          pctAxis: true,
+          yMax: 0.8,
+          xfmt: (_lb, i) => String(i + 1),
+          xcap: "weeks since first visit",
+          fmt: (v) => Math.round(v * 100) + "%",
+          series: [
+            { name: "Sep 2026", values: waveFrac(12, 0.3, 0.1), color: "#B25A28" },
+            { name: "Oct 2026", values: waveFrac(8, 0.2, 0.05), color: "#0F8A7A" },
+            { name: "Nov 2026", values: waveFrac(3, 0.25, 0.05), color: "#3C63D8" },
+          ],
+        }),
+    },
+    {
+      chart: "barChart",
+      name: "barChart every=5 stacked (Train completions by account age)",
+      invoke: (host) =>
+        fc.barChart(host, {
+          labels: DATE_LABELS,
+          h: 240,
+          every: 5,
+          series: [
+            { name: "30+ days", values: wave(n, 25, 5), color: "#B25A28" },
+            { name: "7\u201329 days", values: wave(n, 4, 3), color: "#0F8A7A" },
+            { name: "Under 7 days", values: wave(n, 3, 3), color: "#3C63D8" },
           ],
         }),
     },

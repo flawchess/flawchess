@@ -328,6 +328,7 @@ export const REMINDER_ENABLE_OUTCOMES = [
   'dismissed',
   'denied',
   'unsupported',
+  'unavailable',
   'error',
   'install-instructions',
 ] as const satisfies readonly ReminderEnableOutcome[];

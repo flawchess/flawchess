@@ -119,9 +119,12 @@ def fake_payload(range_key: queries.SelectedRange = "all") -> queries.Payload:
         window_start_index=0,
         last_complete_index=0,
         activity=[],
+        growth=[],
+        cohort_retention=[],
         signups=[],
         bot=[],
         train=[],
+        train_tenure=[],
         train_funnel={},
         solves=[],
         puzzle_difficulty=[],
@@ -1818,3 +1821,190 @@ async def test_fetch_blunder_check_difficulty_splits_by_type_and_ownership(test_
         (0, 1): [2, 0, 1, 1, 0],
         (0, 0): [1, 0, 0, 0, 1],
     }
+
+
+# ---------------------------------------------------------------------------
+# Growth accounting, cohort retention, Train completions by tenure
+# ---------------------------------------------------------------------------
+
+# Far in the past on purpose: a seeded user's real middleware row (dated today)
+# then falls after every anchor below and never moves their first tracked day.
+# The rows are deleted again in `finally`, because a stray 2003 row would drag
+# `min(activity_date)` (the dashboard's data_start) back for every later test.
+_FLOW_ANCHOR = datetime.date(2003, 6, 28)
+
+
+@asynccontextmanager
+async def _seeded_activity(
+    test_engine, rows: typing.Sequence[tuple[int, datetime.date]]
+) -> AsyncGenerator[None, None]:
+    """Insert (user_id, activity_date) rows for the block, then remove them."""
+    maker = async_sessionmaker(test_engine, expire_on_commit=False)
+    user_ids = sorted({user_id for user_id, _ in rows})
+    async with maker() as session, session.begin():
+        for user_id, day in rows:
+            await session.execute(
+                text("INSERT INTO user_activity (user_id, activity_date) VALUES (:u, :d)"),
+                {"u": user_id, "d": day},
+            )
+    try:
+        yield
+    finally:
+        async with maker() as session, session.begin():
+            await session.execute(
+                text(
+                    "DELETE FROM user_activity"
+                    " WHERE user_id = ANY(:ids) AND activity_date < DATE '2004-01-01'"
+                ),
+                {"ids": user_ids},
+            )
+
+
+def _flow_by_week(rows: list[list[typing.Any]], is_guest: int) -> dict[str, list[int]]:
+    return {r[0]: [int(v) for v in r[2:]] for r in rows if r[1] == is_guest}
+
+
+@pytest.mark.asyncio
+async def test_fetch_growth_accounting_classifies_weekly_flow(test_engine):
+    """Three 7-day blocks ending on the anchor (2003-06-28).
+
+    Block 2 = 06-08..06-14, block 1 = 06-15..06-21, block 0 = 06-22..06-28.
+      A: active in all three   -> new, retained, retained
+      B: block 2 only          -> new, then churned in block 1
+      C: blocks 2 and 0        -> new, churned in block 1, resurrected in block 0
+      D: block 0 only          -> new in block 0
+      E: block 1 only, the day after the anchor too (must be ignored)
+                               -> new in block 1, churned in block 0
+    """
+    anchor = _FLOW_ANCHOR
+    window_start = anchor - datetime.timedelta(days=20)
+
+    def day(offset: int) -> datetime.date:
+        return anchor - datetime.timedelta(days=offset)
+
+    a, b, c, d, e = await _fresh_users(test_engine, 5, "flow")
+    seeds = [
+        (a, day(20)),
+        (a, day(19)),  # a second day in the same block counts once
+        (a, day(10)),
+        (a, day(0)),
+        (b, day(14)),
+        (c, day(16)),
+        (c, day(6)),
+        (d, day(3)),
+        (e, day(7)),
+        (e, day(-1)),
+    ]
+    async with _seeded_activity(test_engine, seeds):
+        async with test_engine.connect() as conn:
+            rows = await queries.fetch_growth_accounting(conn, window_start, anchor)
+            # A window one day too short for a third block drops the oldest one.
+            shorter = await queries.fetch_growth_accounting(
+                conn, window_start + datetime.timedelta(days=1), anchor
+            )
+            empty = await queries.fetch_growth_accounting(conn, day(5), anchor)
+
+    registered = _flow_by_week(rows, 0)
+    # [new, retained, resurrected, churned], oldest week first.
+    assert registered == {
+        day(14).isoformat(): [3, 0, 0, 0],
+        day(7).isoformat(): [1, 1, 0, 2],
+        day(0).isoformat(): [1, 1, 1, 1],
+    }
+    assert [r[0] for r in rows] == [day(14).isoformat()] * 2 + [day(7).isoformat()] * 2 + [
+        day(0).isoformat()
+    ] * 2
+    assert all(v == 0 for week in _flow_by_week(rows, 1).values() for v in week)
+    assert list(_flow_by_week(shorter, 0)) == [day(7).isoformat(), day(0).isoformat()]
+    assert empty == []
+
+
+def _retention_cells(
+    rows: list[list[typing.Any]], cohort: str, is_guest: int
+) -> dict[int, tuple[int, int]]:
+    return {int(r[2]): (int(r[3]), int(r[4])) for r in rows if r[0] == cohort and r[1] == is_guest}
+
+
+@pytest.mark.asyncio
+async def test_fetch_cohort_retention_buckets_weeks_and_respects_eligibility(test_engine):
+    """Cohort 2003-03, `today` 2003-03-24.
+
+      A: first day 03-01, back on 03-08 (day 7, week 1) and 03-15 (day 14, week 2)
+      B: first day 03-01, back on 03-09 (day 8, week 2) only
+      C: first day 03-10, back on 03-11 (week 1); week 2 ends 03-24 == today,
+         so C is not yet eligible for it
+    Week 3 ends 03-22 for A and B (eligible, nobody active); week 4 is open for all.
+    """
+    today = datetime.date(2003, 3, 24)
+    a, b, c = await _fresh_users(test_engine, 3, "cohort")
+    seeds = [
+        (a, datetime.date(2003, 3, 1)),
+        (a, datetime.date(2003, 3, 8)),
+        (a, datetime.date(2003, 3, 15)),
+        (b, datetime.date(2003, 3, 1)),
+        (b, datetime.date(2003, 3, 9)),
+        (c, datetime.date(2003, 3, 10)),
+        (c, datetime.date(2003, 3, 11)),
+    ]
+    window = (datetime.date(2003, 3, 1), datetime.date(2003, 3, 31))
+    async with _seeded_activity(test_engine, seeds):
+        async with test_engine.connect() as conn:
+            rows = await queries.fetch_cohort_retention(conn, *window, today=today)
+            # Entry-windowed: a window that starts after A and B entered keeps only C.
+            late = await queries.fetch_cohort_retention(
+                conn, datetime.date(2003, 3, 5), window[1], today=today
+            )
+
+    assert _retention_cells(rows, "2003-03", 0) == {1: (3, 2), 2: (2, 2), 3: (2, 0)}
+    assert _retention_cells(rows, "2003-03", 1) == {}
+    assert _retention_cells(late, "2003-03", 0) == {1: (1, 1)}
+
+
+def _tenure_row(rows: list[list[typing.Any]], day: datetime.date) -> list[int]:
+    for row in rows:
+        if row[0] == day.isoformat():
+            return [int(v) for v in row[1:]]
+    return [0, 0, 0]
+
+
+@pytest.mark.asyncio
+async def test_fetch_train_tenure_buckets_completed_sessions_by_account_age(test_engine):
+    """Completed sessions of both modes on 2031-03-10, bucketed by account age.
+
+    new user (created 6 days before)     : 1 completed puzzle session   -> new
+    settling user (7 days before)        : 1 completed Blunder Check    -> settling
+    settling user 2 (29 days before)     : 1 completed puzzle session   -> settling
+    established user (30 days before)    : 1 puzzle + 1 Blunder Check   -> established x2
+    another established user             : 1 expired puzzle session     -> not counted
+    """
+    day = _OUTCOME_DAY
+
+    async def read() -> list[int]:
+        async with test_engine.connect() as conn:
+            return _tenure_row(
+                await queries.fetch_train_tenure(conn, day, _OUTCOME_WINDOW_END), day
+            )
+
+    baseline = await read()
+    new, settling, settling2, established, quitter = await _fresh_users(test_engine, 5, "tenure")
+    ages = {new: 6, settling: 7, settling2: 29, established: 30, quitter: 400}
+    for user_id, age in ages.items():
+        created = datetime.datetime.combine(
+            day - datetime.timedelta(days=age), datetime.time(12, 0), tzinfo=datetime.timezone.utc
+        )
+        await _stamp_user(test_engine, user_id, created_at=created)
+    for user_id, status in ((new, "completed"), (settling2, "completed"), (quitter, "expired")):
+        await _seed_funnel_session(test_engine, user_id, day, status=status, solved=True)
+    await _seed_funnel_session(test_engine, established, day, status="completed", solved=True)
+    bc_ids = [
+        await _seed_bc_session(
+            test_engine, user_id, status="completed", session_date=day, expires_on=_FUTURE_EXPIRY
+        )
+        for user_id in (settling, established)
+    ]
+    try:
+        after = await read()
+    finally:
+        await delete_blunder_check_sessions(test_engine, bc_ids)
+
+    assert [a - b for a, b in zip(after, baseline, strict=True)] == [1, 2, 2]

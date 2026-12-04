@@ -26,14 +26,21 @@ import { useState, type ReactElement } from 'react';
 import { Bell } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { ERROR_COPY } from '@/components/train/useTrainReminderSlot';
+import { ERROR_COPY, UNAVAILABLE_COPY } from '@/components/train/useTrainReminderSlot';
 import { usePushCapability } from '@/hooks/usePushCapability';
 import { useReminderResurface } from '@/hooks/useReminderResurface';
 import { trackFeature } from '@/lib/analytics';
 import { ensureDeviceSubscribed } from '@/lib/push';
 import type { DeviceSubscribeResult } from '@/lib/push';
 
-type ResurfaceStatus = 'idle' | 'pending' | 'error';
+type ResurfaceStatus = 'idle' | 'pending' | 'error' | 'unavailable';
+
+/** The CTA's label per status: the two failure states replace it in place. */
+function turnOnLabel(status: ResurfaceStatus): string {
+  if (status === 'error') return ERROR_COPY;
+  if (status === 'unavailable') return UNAVAILABLE_COPY;
+  return 'Turn on reminders';
+}
 
 export function TrainReminderResurfaceBanner(): ReactElement | null {
   const { shouldResurface, dismiss, markSubscribed } = useReminderResurface();
@@ -87,6 +94,10 @@ export function TrainReminderResurfaceBanner(): ReactElement | null {
       setStatus('idle');
       return;
     }
+    if (result.status === 'unavailable') {
+      setStatus('unavailable');
+      return;
+    }
     // 'denied' | 'unsupported' | 'error'
     setStatus('error');
   };
@@ -115,7 +126,7 @@ export function TrainReminderResurfaceBanner(): ReactElement | null {
           disabled={status === 'pending'}
           onClick={() => void handleTurnOn()}
         >
-          {status === 'error' ? ERROR_COPY : 'Turn on reminders'}
+          {turnOnLabel(status)}
         </Button>
         <Button variant="ghost" size="sm" data-testid="btn-resurface-dismiss" onClick={handleDismiss}>
           Not now

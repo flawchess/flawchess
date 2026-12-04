@@ -380,6 +380,41 @@ describe('useTrainReminderSlot', () => {
     expect(trainApi.updateSettings).not.toHaveBeenCalled();
   });
 
+  // FLAWCHESS-DW: no reachable push service is not a retryable error, so it
+  // must not render the "Try again" copy.
+  it('pushManager.subscribe rejects with AbortError: the unavailable copy renders below the button instead of the "Try again" error copy, and updateSettings is never called', async () => {
+    vi.mocked(trainApi.getSettings).mockResolvedValue(BASE_SETTINGS);
+    vi.mocked(pushApi.getVapidPublicKey).mockResolvedValue({ application_server_key: VAPID_KEY });
+    stubBrowserGlobals({
+      subscribe: vi
+        .fn()
+        .mockRejectedValue(
+          new DOMException('Registration failed - push service not available', 'AbortError'),
+        ),
+    });
+
+    renderWithClient();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('btn-train-remind-me')).not.toBeNull();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('btn-train-remind-me'));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('train-reminder-unavailable-line')).not.toBeNull();
+    });
+    expect(screen.getByTestId('train-reminder-unavailable-line').textContent).toBe(
+      "Notifications aren't available in this browser.",
+    );
+    expect(screen.queryByTestId('train-reminder-error-line')).toBeNull();
+    expect((screen.getByTestId('btn-train-remind-me') as HTMLButtonElement).disabled).toBe(false);
+    expect(pushApi.subscribe).not.toHaveBeenCalled();
+    expect(trainApi.updateSettings).not.toHaveBeenCalled();
+  });
+
   it('trainApi.updateSettings rejects after a successful subscribe: the button keeps its "Remind me" label and the error copy renders below it (never claims reminders are on when the server did not confirm)', async () => {
     vi.mocked(trainApi.getSettings).mockResolvedValue(BASE_SETTINGS);
     vi.mocked(pushApi.getVapidPublicKey).mockResolvedValue({ application_server_key: VAPID_KEY });

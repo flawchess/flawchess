@@ -137,6 +137,28 @@ describe('TrainReminderResurfaceBanner', () => {
     });
   });
 
+  // FLAWCHESS-DW: no reachable push service gets its own label, never the
+  // "Try again" one.
+  it('on an unavailable subscribe, the label is replaced in place with the unavailable copy and the button stays pressable', async () => {
+    mockResurface();
+    mockPushCapability();
+    vi.mocked(ensureDeviceSubscribed).mockResolvedValue({ status: 'unavailable' });
+
+    render(<TrainReminderResurfaceBanner />);
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('btn-resurface-turn-on'));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('btn-resurface-turn-on').textContent).toBe(
+        "Notifications aren't available in this browser.",
+      );
+    });
+    expect((screen.getByTestId('btn-resurface-turn-on') as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByText("Couldn't turn on reminders. Try again.")).toBeNull();
+  });
+
   it('a dismissed subscribe prompt leaves the banner standing with no error copy', async () => {
     mockResurface();
     mockPushCapability();

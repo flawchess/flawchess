@@ -51,6 +51,12 @@ const MIN_TICK_GAP_PX=8; // whitespace required between two tick labels
 const TIP_EDGE_PX=10, TIP_ABOVE_PX=14, TIP_BELOW_PX=18, TIP_ABOVE_TOUCH_PX=24, TIP_BELOW_TOUCH_PX=40;
 const TAP_SLOP_PX=8; // finger travel beyond this is a drag or a scroll, not a tap
 const GBAR_LABEL_PX=13, GBAR_LABEL_PX_NARROW=12; // consistent with the 12/12.5px already used elsewhere in this file
+// flowChart counts people, so its gridlines must sit on whole numbers: the
+// axis never tops out below FLOW_MIN_TOP, and the tick count is whichever of
+// FLOW_TICK_CHOICES divides the top into a round step (15 -> 3 steps of 5,
+// where yAxis()'s fixed 4 would label 3.75 as "4" and 11.25 as "11").
+const FLOW_MIN_TOP=4, FLOW_TICK_CHOICES=[4,5,3], FLOW_ROUND_MANTISSAS=[1,2,2.5,5];
+const FLOW_BAR_MAX_W=46, FLOW_BAR_BAND_SHARE=.6; // weekly bars: few and wide, unlike the daily barChart
 const GBAR_LABEL_LINE_H=15, GBAR_LABEL_MAX_LINES=3, GBAR_LABEL_BASE=10;
 // Estimated text-box width. Not a real measurement — but it's the SAME
 // estimate every layout decision below is made with, so the harness in
@@ -290,6 +296,53 @@ function barChart(host,{labels,series,h=240,fmt=num,every=7,extra=null}){
     return tipRows(long(labels[i]),rows);
   },c);
 }
+/* ---------- diverging stacked bars: `up` series above zero, `down` below ---------- */
+// One step size for both directions, so a bar above and a bar below the zero
+// line compare by length. The space below zero is only as tall as the data needs.
+function flowTicks(top){
+  const round=t=>{ const step=top/t, m=step/Math.pow(10,Math.floor(Math.log10(step)));
+    return Number.isInteger(step)&&FLOW_ROUND_MANTISSAS.some(n=>Math.abs(m-n)<1e-9); };
+  return FLOW_TICK_CHOICES.find(round)||FLOW_TICK_CHOICES[0];
+}
+function flowChart(host,{labels,up,down,h=280,fmt=num,every=1,title=long,extra=null}){
+  const c=C(), {svg,w,narrow}=frame(host,h);
+  const x0=narrow?AXIS_LEFT_NARROW:AXIS_LEFT, x1=w-(narrow?AXIS_RIGHT_NARROW:AXIS_RIGHT), yTop=18,yBot=h-30;
+  const stack=(ss,i)=>ss.reduce((a,s)=>a+s.values[i],0);
+  const upMax=niceMax(Math.max(FLOW_MIN_TOP,...labels.map((_,i)=>stack(up,i))));
+  const upTicks=flowTicks(upMax), step=upMax/upTicks;
+  const downTicks=Math.ceil(Math.max(0,...labels.map((_,i)=>stack(down,i)))/step);
+  const span=upMax+downTicks*step;
+  const band=(x1-x0)/Math.max(1,labels.length), bw=Math.max(2,Math.min(FLOW_BAR_MAX_W,band*FLOW_BAR_BAND_SHARE));
+  const X=i=>x0+band*i+band/2;
+  const Y=v=>yTop+(yBot-yTop)*(upMax-v)/span;
+  for(let t=-downTicks;t<=upTicks;t++){
+    const v=t*step, y=Y(v);
+    svg.appendChild(el("line",{x1:x0,x2:x1,y1:y,y2:y,stroke:t?c.grid:c.rule,"stroke-width":1}));
+    const lb=el("text",{x:x0-8,y:y+4,"text-anchor":"end",fill:c.ink3,"font-size":12,"font-family":"IBM Plex Mono, monospace"});
+    // Magnitudes on both sides: the below-zero bars are counts too, and a
+    // minus sign pushes a "2.5k" tick out of the narrow-phone gutter.
+    lb.textContent=axisNum(Math.abs(v)); svg.appendChild(lb);
+  }
+  xAxis(svg,labels,X,yBot,c,every);
+  const draw=(ss,i,sign)=>{
+    let acc=0;
+    ss.forEach(s=>{
+      const v=s.values[i]; if(!v) return;
+      const yA=Y(sign*acc), yB=Y(sign*(acc+v)), top=Math.min(yA,yB);
+      const hgt=Math.max(1,Math.abs(yB-yA)-(acc?2:0));
+      // The 2px gap between stacked segments sits on the side facing zero.
+      svg.appendChild(el("rect",{x:X(i)-bw/2,y:sign>0?top:top+(acc?2:0),width:bw,height:hgt,fill:s.color,rx:Math.min(4,bw/2)}));
+      acc+=v;
+    });
+  };
+  labels.forEach((_,i)=>{ draw(up,i,1); draw(down,i,-1); });
+  hover(svg,x0,x1,yTop,yBot,labels.length,X,(i,dots)=>{
+    dots.appendChild(el("rect",{x:X(i)-bw/2-3,y:yTop,width:bw+6,height:yBot-yTop,fill:c.ink3,opacity:.09,rx:4}));
+    const rows=[...up,...down].map(s=>({c:s.color,k:s.name,v:fmt(s.values[i])}));
+    if(extra) rows.push(...extra(i));
+    return tipRows(title(labels[i]),rows);
+  },c);
+}
 /* ---------- horizontal bars ---------- */
 // Wide: label | bar | value on one line, sub-line below. Below
 // NARROW_CHART_WIDTH the sub-line (e.g. "12 players · 48% human score") runs
@@ -438,5 +491,5 @@ function table(host,head,rows){
   $(host).innerHTML='<table><thead><tr>'+head.map(h=>`<th>${h}</th>`).join("")+
     '</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map((v,i)=>`<td${i?' class="mono"':''}>${v}</td>`).join("")+'</tr>').join("")+'</tbody></table>';
 }
-window.__fc={lineChart,barChart,hbar,stackRows,funnel,gbar,sparkline,legend,table,C,num,pct,short,long,niceMax,textPx};
+window.__fc={lineChart,barChart,flowChart,hbar,stackRows,funnel,gbar,sparkline,legend,table,C,num,pct,short,long,niceMax,textPx};
 })();

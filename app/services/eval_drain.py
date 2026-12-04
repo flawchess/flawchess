@@ -28,7 +28,7 @@ import asyncio
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 import asyncpg
 import chess
@@ -1655,7 +1655,7 @@ async def _full_drain_tick() -> bool:
     # docstring for the full race and why no row lock is taken.
     async with async_session_maker() as write_session:
 
-        async def _write() -> tuple[int, bool, int]:
+        async def _write() -> tuple[int, bool, int] | Literal["duplicate"]:
             return await apply_full_eval(
                 write_session,
                 game_id=game_id,
@@ -1707,6 +1707,11 @@ async def _full_drain_tick() -> bool:
 
     if outcome is None:
         logger.info("full_eval_drain: game %s deleted before write, discarding tick", game_id)
+        return False
+    if isinstance(outcome, str):
+        # Another analysis completed this game while the pool was searching it
+        # (eval_apply.DUPLICATE_SUBMIT). No game data was written.
+        logger.info("full_eval_drain: game %s already complete, discarding tick", game_id)
         return False
 
     _failed_ply_count, stamp_complete, _flaws_written = outcome
