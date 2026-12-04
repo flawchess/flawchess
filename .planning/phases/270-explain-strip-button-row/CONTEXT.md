@@ -1,6 +1,6 @@
 # Phase 270: Best / Punish on their own row in the move-info strip (SEED-261202-oqu)
 
-Promoted 2026-12-02 from `.planning/seeds/SEED-261202-oqu-explain-strip-button-row.md`.
+Promoted 2026-12-02 from `.planning/seeds/closed/SEED-261202-oqu-explain-strip-button-row.md`.
 The seed holds the motivation, the code facts and the rejected shapes (buttons in the board controls,
 icon-only buttons); this file holds what is locked and how the phase is judged.
 

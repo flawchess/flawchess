@@ -1,6 +1,6 @@
 # Phase 270 SUMMARY: Best / Punish on their own row in the move-info strip
 
-Branch `phase/270-explain-strip-button-row`, 2026-12-02. Seed: `seeds/SEED-261202-oqu-explain-strip-button-row.md`.
+Branch `phase/270-explain-strip-button-row`, 2026-12-02. Seed: `seeds/closed/SEED-261202-oqu-explain-strip-button-row.md`.
 
 ## What shipped
 

@@ -13,6 +13,9 @@ Promoted 2026-12-02 to Phase 270 (`.planning/phases/270-explain-strip-button-row
 (D-09) was split out to SEED-261202-b7t (since deleted by the owner, idea dropped) before implementation: the stored pv it relied on exists almost
 only at mistakes, blunders and the ply after them (Phase 270 D-17).
 
+Closed 2026-12-04: Phase 270 is merged (`.planning/phases/270-explain-strip-button-row/SUMMARY.md`) and
+deployed in release #535.
+
 The move-info strip (`ExplainBar`) under the move list shares one row between the headline and the
 Best / Punish buttons. On a phone the buttons take more than half the row, so the headline is clipped
 just where it says something useful: the tactic or the material it lost or missed.
