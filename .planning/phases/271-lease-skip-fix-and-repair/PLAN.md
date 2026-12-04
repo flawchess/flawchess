@@ -281,6 +281,24 @@ rotation (keepalive and supervisor scripts from Phase 252).
   subcommands census, repair, check; 15 tests in `tests/scripts/test_repair_lease_skips.py`). Not reviewed
   yet (claims 6 to 9), not merged. Dry run done on prod and benchmark, nothing written (AC-10). Reports in
   `reports/lease-repair/`.
+- 2026-12-04: canary b warned in the morning health check: 1 empty line without a node-0 pv among 39,098 flaw
+  lines of the last 24 h (canary a 0.07%, canary c ok). Since the deploy: 2,667 engine games, 39,314 lines, this one
+  line. It is the missed line of the flaw at ply 20 in game 3445188 (user 1692, one of 777 games imported at
+  01:16 UTC): the row has a best move and no pv, the game is complete with `full_eval_attempts` 1. Cause: F-5. A
+  second analysis of the game (tier-3 picks are not exclusive) was written over the completed game. Its evals made
+  ply 20 a flaw, its own search of position 20 had failed, so Path B charged an attempt, but the game was already
+  stamped and stayed complete; tier 4 wrote `[]` 17 minutes later. Reproduced on the dev DB with the same end
+  state. Not a hole in the Phase 271 rules for a pending game. Which lane sent the late result (a remote worker
+  or the in-process drain) cannot be told from the data: both leave this state, no per-submit log survives.
+  Fix on branch `fix/duplicate-analysis-of-completed-game` (not merged, not deployed): `apply_full_eval` discards
+  a tier-3 result (no job id) for a game that is already done, checked under the per-game write lock, for both
+  lanes; the atomic submit also exits early from its read snapshot. Independent review done (named claims);
+  its findings: the in-process drain was unguarded (fixed by moving the check into `apply_full_eval`), the
+  predicate test covered 4 of 8 states (now 8), and two residuals that are NOT fixed and wait for the owner:
+  (1) a submit with a job id is still applied over a completed game (a tier-1 job whose game a tier-3 worker
+  finishes first; about 25 tier-1 jobs a day), with the same possible damage; (2) a game stamped at the attempt
+  cap no longer gets healed by a late complete duplicate (the daily resweep still re-arms eval holes). The one
+  damaged line is not in the repair worklist built on 2026-12-03.
 
 ### Dry run results (2026-12-03, AC-10)
 

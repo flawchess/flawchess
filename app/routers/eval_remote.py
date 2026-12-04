@@ -137,6 +137,7 @@ from app.services.eval_queue_service import (
     _claim_tier4_bestmove,
     _lease_tier4_blob,
     claim_eval_job,
+    derived_pick_is_done,
     release_job,
 )
 from app.services.eval_utils import (
@@ -1144,6 +1145,46 @@ def _resubmit_telemetry(
     return True, resent
 
 
+async def _discard_duplicate_submit(
+    game_id: int,
+    body: AtomicSubmitRequest,
+    *,
+    worker_id: str,
+    last_ip: str | None,
+) -> AtomicSubmitResponse:
+    """Answer a tier-3 submit for a game that is already done, writing no game data.
+
+    The reason is at `eval_apply.DUPLICATE_SUBMIT`. Only the heartbeat is written, with
+    the values an applied duplicate would have had (a submit, not a resubmit, no holes),
+    so last_seen and the throughput rates still see the worker.
+    """
+    async with async_session_maker() as session:
+        await upsert_worker_heartbeat(
+            session,
+            worker_id=worker_id,
+            last_ip=last_ip,
+            sf_version=body.sf_version,
+            worker_schema_version=body.worker_schema_version,
+            n_evals=len(body.evals),
+            n_plies_leased=len(body.evals),
+            n_atomic_submits=1,
+        )
+        await session.commit()
+    logger.info(
+        "atomic-submit: game already complete, duplicate discarded (game_id=%s worker_id=%s)",
+        game_id,
+        worker_id,
+    )
+    return AtomicSubmitResponse(
+        game_id=game_id,
+        flaws_written=0,
+        blobs_written=0,
+        failed_ply_count=0,
+        stamp_complete=False,
+        duplicate=True,
+    )
+
+
 async def _apply_atomic_submit(
     game_id: int,
     body: AtomicSubmitRequest,
@@ -1223,6 +1264,11 @@ async def _apply_atomic_submit(
         # Phase 271 counters: a duplicate submit for an already completed game (tier-3
         # picks are not exclusive) is not a retry round and must not count as one.
         game_already_complete: bool = game.full_evals_completed_at is not None
+        # A tier-3 derived pick carries no job id. When its game is already done, this
+        # submit is a duplicate from a second worker (see eval_apply.DUPLICATE_SUBMIT).
+        is_duplicate_at_read: bool = body.job_id is None and derived_pick_is_done(
+            game.lichess_evals_at, game.full_evals_completed_at, game.full_pv_completed_at
+        )
 
         gp_result = await read_session.execute(
             select(
@@ -1245,6 +1291,12 @@ async def _apply_atomic_submit(
         # (preserve_existing_evals=True below). No-op for engine games / first attempts.
         stored_best_move_by_ply: dict[int, str | None] = {row.ply: row.best_move for row in gp_all}
     # read_session closed — no sessions open during CPU work below
+
+    # The common duplicate is caught here, before the classification and the Maia work
+    # below. apply_full_eval repeats the check under the write lock for two submits that
+    # overlap; this early exit only saves work.
+    if is_duplicate_at_read:
+        return await _discard_duplicate_submit(game_id, body, worker_id=worker_id, last_ip=last_ip)
 
     targets = _collect_full_ply_targets(
         game_id=game_id,
@@ -1445,7 +1497,9 @@ async def _apply_atomic_submit(
         # commit maps to a 404 instead of an unhandled FK IntegrityError on
         # game_best_moves_game_id_fkey — see the helper's docstring for the full race and
         # why no row lock is taken.
-        async def _write() -> tuple[int, bool, int]:
+        async def _write() -> tuple[int, bool, int] | Literal["duplicate"]:
+            # Returns DUPLICATE_SUBMIT when another submit for this derived pick has
+            # committed since the read phase (checked there under the write lock).
             return await apply_full_eval(
                 write_session,
                 game_id=game_id,
@@ -1496,6 +1550,8 @@ async def _apply_atomic_submit(
             worker_id,
         )
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Game not found")
+    if isinstance(outcome, str):
+        return await _discard_duplicate_submit(game_id, body, worker_id=worker_id, last_ip=last_ip)
 
     failed_ply_count, stamp_complete, flaws_written = outcome
 

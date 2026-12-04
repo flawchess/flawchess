@@ -236,6 +236,9 @@ class AtomicSubmitResponse(BaseModel):
     failed_ply_count / stamp_complete expose the bounded-retry hole state
     (Path B) so the worker/operator can see when a submit left holes
     (stamp_complete=False) instead of that state being silently unobservable.
+
+    duplicate is True when nothing was written because another worker had already
+    completed this tier-3 game (stamp_complete is False then: this call stamped nothing).
     """
 
     game_id: int
@@ -243,6 +246,7 @@ class AtomicSubmitResponse(BaseModel):
     blobs_written: int
     failed_ply_count: int
     stamp_complete: bool
+    duplicate: bool = False
 
 
 # ─── Tier-4b dedicated lease/submit schema pair ──

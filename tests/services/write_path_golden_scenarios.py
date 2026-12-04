@@ -42,6 +42,7 @@ from tests.test_eval_worker_endpoints import (
     _insert_game,
     _insert_game_positions,
     _insert_opening_cache_with_pv,
+    _with_failed_terminal_search,
 )
 
 # ─── Named scenarios ──────────────────────────────────────────────────────────
@@ -147,12 +148,15 @@ async def _run_atomic_submit(
     layer, mirroring every TestAtomicSubmitEndpoint test)."""
     from app.routers.eval_remote import _apply_atomic_submit
 
-    await _apply_atomic_submit(
+    resp = await _apply_atomic_submit(
         game_id,
         _atomic_request(game_id, evals),
         worker_id="gen-write-path-golden",
         last_ip=None,
     )
+    # A discarded duplicate writes nothing, so a scenario built on one would compare the
+    # golden against the previous submit's state and pass without testing anything.
+    assert not resp.duplicate, "scenario submit was discarded as a duplicate of a complete game"
 
 
 # ─── Per-scenario setup (one fixed full_hash base per scenario avoids collision
@@ -219,8 +223,11 @@ async def _scenario_2(
     game_id = await _insert_game(session_maker, user_id, pgn=_SIX_PLY_PGN_142)
     await _insert_six_ply_positions(session_maker, user_id, game_id, base)
 
-    # Attempt 1: full evals, no blobs -> flaw row created at ply 2 (blobs NULL).
-    await _run_atomic_submit(session_maker, game_id, list(_BLUNDER_SUBMIT_EVALS_142))
+    # Attempt 1: evals with one hole (the terminal position), no blobs -> flaw row created
+    # at ply 2 (blobs NULL), game left pending.
+    await _run_atomic_submit(
+        session_maker, game_id, _with_failed_terminal_search(_BLUNDER_SUBMIT_EVALS_142)
+    )
     # Simulate attempt 1 having blobbed + tagged the flaw (as a real atomic worker would).
     async with session_maker() as s:
         await s.execute(
@@ -250,8 +257,11 @@ async def _scenario_3(
     game_id = await _insert_game(session_maker, user_id, pgn=_SIX_PLY_PGN_142)
     await _insert_six_ply_positions(session_maker, user_id, game_id, base)
 
-    # Attempt 1: blunder evals -> flaw row created + blobbed at ply 2 (snapshot source).
-    await _run_atomic_submit(session_maker, game_id, list(_BLUNDER_SUBMIT_EVALS_142))
+    # Attempt 1: blunder evals with one hole (the terminal position) -> flaw row created
+    # + blobbed at ply 2 (snapshot source), game left pending.
+    await _run_atomic_submit(
+        session_maker, game_id, _with_failed_terminal_search(_BLUNDER_SUBMIT_EVALS_142)
+    )
     async with session_maker() as s:
         await s.execute(
             sa.update(GameFlaw)

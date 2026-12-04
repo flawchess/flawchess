@@ -79,6 +79,7 @@ from app.services.flaws_service import (
     classify_game_flaws,
     count_game_severities,
 )
+from app.services.eval_queue_service import derived_pick_is_done
 from app.services.eval_utils import derive_is_lichess_eval_game
 from app.services.forcing_line_gate import PvNode
 from app.services.maia_engine import score_move
@@ -3434,6 +3435,42 @@ async def commit_unless_game_deleted(
     return result
 
 
+DUPLICATE_SUBMIT: Literal["duplicate"] = "duplicate"
+"""Returned by `apply_full_eval` instead of its outcome tuple when it wrote nothing: the
+caller holds a tier-3 derived pick (no job id) and the game is already done.
+
+What broke: the late result of a duplicate analysis was written over the completed game.
+Another worker's evals differ slightly, so a flaw could appear that the first analysis
+did not show. If the duplicate's own search of that flaw's node-0 position had failed,
+there was no pv for the line anywhere. `apply_completion_decision` then took Path B
+(charge an attempt, leave pending), but the game was already stamped: it stayed complete
+with the line NULL, and tier 4 turned it into a permanent `[]`. Discarding the duplicate
+also stops it from mixing two analyses' evals and from moving full_evals_completed_at to
+the time of the last duplicate.
+
+A submit with a job id is never discarded: an explicit job, also one for an analysed
+game, is requested work."""
+
+
+async def _derived_pick_is_done_now(write_session: AsyncSession, game_id: int) -> bool:
+    """Re-read, inside the write transaction, whether a tier-3 pick's game is done.
+
+    Call it after the per-game write lock is held: under READ COMMITTED this SELECT then
+    sees what a writer that held the lock before has committed. A missing row reads as
+    "not done"; the write that follows fails the way a deleted game does.
+    """
+    row = (
+        await write_session.execute(
+            select(
+                Game.lichess_evals_at, Game.full_evals_completed_at, Game.full_pv_completed_at
+            ).where(Game.id == game_id)
+        )
+    ).one_or_none()
+    return row is not None and derived_pick_is_done(
+        row.lichess_evals_at, row.full_evals_completed_at, row.full_pv_completed_at
+    )
+
+
 async def apply_full_eval(
     write_session: AsyncSession,
     *,
@@ -3475,7 +3512,7 @@ async def apply_full_eval(
     heartbeat_n_plies_resent: int = 0,
     best_move_rows: Sequence[dict[str, Any]] | None = None,
     pv_hole_count: int = 0,
-) -> tuple[int, bool, int]:
+) -> tuple[int, bool, int] | Literal["duplicate"]:
     """Apply one game's full-ply evals -> authoritative classify (+ blobs) -> both
     completion markers, inside the CALLER's write_session (one commit).
 
@@ -3554,7 +3591,8 @@ async def apply_full_eval(
 
     Returns:
         (failed_ply_count, stamp_complete, flaws_written) — flaws_written is 0
-        when count_flaws_written is False.
+        when count_flaws_written is False. Or DUPLICATE_SUBMIT when nothing was written
+        because this is a tier-3 pick (job_id None) for a game that is already done.
     """
     # Serialize same-game writers for the
     # whole write session before any row work runs — see the docstring paragraph
@@ -3563,6 +3601,14 @@ async def apply_full_eval(
         sa.text("SELECT pg_advisory_xact_lock(:lock_key)"),
         {"lock_key": _game_write_lock_key(game_id)},
     )
+
+    # Bug fix (prod, 2026-12-04, health-check canary b, game 3445188): tier-3 picks are a
+    # lottery without a lease row, so a second remote worker or the in-process drain can
+    # analyse a game that another one completes first. Its late result was applied on top
+    # of the finished game. See DUPLICATE_SUBMIT. Checked here, under the lock, so two
+    # writers that overlap are caught too: the second one sees the first one's commit.
+    if job_id is None and await _derived_pick_is_done_now(write_session, game_id):
+        return DUPLICATE_SUBMIT
 
     failed_ply_count = await _apply_full_eval_results(
         write_session,
