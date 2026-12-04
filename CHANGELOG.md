@@ -18,6 +18,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 - Openings: the explorer board now plays move sounds like the analysis board (a move, a capture or a check when you step forward, a move sound when you step back). Loading a bookmark or opening a position from elsewhere stays silent. The Sound switch in Settings turns them off.
 - Analysis: the More menu of the board controls has a "Copy link" item that copies a link to the position on the board. On a game's main line the link opens the whole game at that move, so the recipient can step through it; from a variation it opens the position itself. On phones the item reads "Share link" and opens the share sheet.
 - Analysis: in an open tactic line of the desktop move list, the move that ends the tactic now carries a check mark in the line's color (crimson for an allowed tactic, teal for a missed one), matching the check mark the board shows on that position.
+- Activity dashboard: three new cards. "Weekly user flow" shows each full week's active users as retained, resurrected and new, with churned users below the line. "Retention by entry month" shows the share of each month's new users who are active in week 1, 2, 3 and so on. "Completed sessions per day by account age" splits completed Train sessions of both modes into accounts under 7 days, 7 to 29 days and 30 days or older. The Stickiness (DAU ÷ MAU) tile is replaced by the net user flow of the last full week.
 
 ### Changed
 

@@ -32,6 +32,17 @@ export interface ActivityStatsPayload {
   window_start_index: number;
   last_complete_index: number;
   activity: number[][];
+  /**
+   * Weekly user flow, `fetch_growth_accounting`: [week_end, is_guest 0/1, new, retained,
+   * resurrected, churned]. Full 7-day weeks counted back from the last complete day, oldest
+   * first, one row per audience per week.
+   */
+  growth: (string | number)[][];
+  /**
+   * Week-N retention by entry month, `fetch_cohort_retention`: [cohort 'YYYY-MM', is_guest 0/1,
+   * week_n, eligible, active]. Weeks nobody is eligible for yet are absent.
+   */
+  cohort_retention: (string | number)[][];
   signups: (string | number | null)[][];
   bot: (string | number | null)[][];
   /**
@@ -39,6 +50,11 @@ export interface ActivityStatsPayload {
    * abandoned, open, puzzles_served]. Never-started sessions are excluded.
    */
   train: (string | number | null)[][];
+  /**
+   * Completed Train sessions (both modes) per day by account age, `fetch_train_tenure`:
+   * [day, under 7 days, 7-29 days, 30+ days].
+   */
+  train_tenure: (string | number)[][];
   train_funnel: {
     starters: number;
     zero_solve_users: number;

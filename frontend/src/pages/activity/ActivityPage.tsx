@@ -373,6 +373,21 @@ export default function ActivityPage() {
               <div className="tblwrap" id="t-actives"></div>
             </details>
           </div>
+          <div className="card" data-testid="activity-card-growth">
+            <h3 id="growth-title">Weekly user flow</h3>
+            <p className="note">
+              Each bar is one full week, counted back from the last complete day. Above the line:
+              users active that week, split into retained (also active the week before),
+              resurrected (back after at least a week away) and new (first tracked day). Below the
+              line: churned, active the week before and absent this week.
+            </p>
+            <div className="legend" id="growth-legend"></div>
+            <div className="chart" id="c-growth"></div>
+            <details className="data">
+              <summary data-testid="activity-details-growth">Show the numbers</summary>
+              <div className="tblwrap" id="t-growth"></div>
+            </details>
+          </div>
           <div className="card">
             <h3>New accounts per day</h3>
             <p className="note">Registered signups and guest sessions created, stacked.</p>
@@ -388,6 +403,21 @@ export default function ActivityPage() {
             </p>
             <div className="legend" id="ret-legend"></div>
             <div className="chart" id="c-retention"></div>
+          </div>
+          <div className="card" data-testid="activity-card-cohort">
+            <h3 id="cohort-title">Retention by entry month</h3>
+            <p className="note">
+              Share of each entry month's users active in week N after their first tracked day.
+              Each week is its own bucket, so a line that flattens is a group that stays. Only
+              users with the whole week behind them are counted, a point needs at least 20 of
+              them, and the five most recent months are shown.
+            </p>
+            <div className="legend" id="cohort-legend"></div>
+            <div className="chart" id="c-cohort"></div>
+            <details className="data">
+              <summary data-testid="activity-details-cohort">Show the numbers</summary>
+              <div className="tblwrap" id="t-cohort"></div>
+            </details>
           </div>
         </section>
 
@@ -495,6 +525,21 @@ export default function ActivityPage() {
               (started, not finished, window passed). Puzzle sessions nobody started are not
               counted, because opening the Train page composes one.
             </p>
+          </div>
+
+          <div className="card" data-testid="activity-card-train-tenure">
+            <h3>Completed sessions per day by account age</h3>
+            <p className="note">
+              Completed sessions of both modes, split by how old the account was on the day of the
+              session. A steady line carried by 30+ day accounts is a loyal core; one fed by
+              accounts under 7 days old depends on new signups.
+            </p>
+            <div className="legend" id="train-tenure-legend"></div>
+            <div className="chart" id="c-train-tenure"></div>
+            <details className="data">
+              <summary data-testid="activity-details-train-tenure">Show the numbers</summary>
+              <div className="tblwrap" id="t-train-tenure"></div>
+            </details>
           </div>
 
           <div className="mode-block" data-testid="activity-train-puzzles">

@@ -75,6 +75,9 @@ async def build_payload(
         # `now_utc.date()` the router's `_build_window_request` and
         # `resolve_window` use, so the dev-clock override carries through.
         today = now_utc.date()
+        # The last complete day: growth-accounting weeks are counted back from
+        # it so the current partial day never shortens the newest week.
+        last_complete = datetime.date.fromisoformat(window.days[window.last_complete_index])
         return queries.Payload(
             generated_at=now_utc.isoformat(),
             promoted_since=PROMOTED_AT_SINCE,
@@ -86,9 +89,14 @@ async def build_payload(
             activity=await queries.fetch_activity(
                 conn, window.lead_in_start, window.window_start, end
             ),
+            growth=await queries.fetch_growth_accounting(conn, window.window_start, last_complete),
+            cohort_retention=await queries.fetch_cohort_retention(
+                conn, window.window_start, end, today=today
+            ),
             signups=await queries.fetch_signups(conn, window.window_start, end),
             bot=await queries.fetch_bot_games(conn, window.window_start, end),
             train=await queries.fetch_train(conn, window.window_start, end, today=today),
+            train_tenure=await queries.fetch_train_tenure(conn, window.window_start, end),
             train_funnel=await queries.fetch_train_funnel(
                 conn, window.window_start, window.data_start, end
             ),

@@ -52,6 +52,17 @@ RANGE_WINDOW_DAYS: Final[dict[RangeKey, int | None]] = {
 # of data the client would have to plot and then hide.
 ROLLING_LEAD_IN_DAYS: Final[int] = 29
 
+# Growth accounting and cohort retention both count in 7-day blocks.
+DAYS_PER_WEEK: Final[int] = 7
+
+# How many weeks after the first tracked day the cohort retention curve follows.
+RETENTION_MAX_WEEKS: Final[int] = 12
+
+# Tenure buckets (days since account creation) for the completed-Train-sessions
+# split: below the first bound a user is "new", from the second on "established".
+TENURE_NEW_DAYS: Final[int] = 7
+TENURE_ESTABLISHED_DAYS: Final[int] = 30
+
 # promoted_at is stamped by app/services/guest_service.py on both promotion
 # paths (Google and email/password) in the same UPDATE that flips is_guest;
 # NULL means never promoted. Rows created before the column shipped were
@@ -107,9 +118,12 @@ class Payload(TypedDict):
     window_start_index: int
     last_complete_index: int
     activity: list[list[int]]
+    growth: list[list[Any]]
+    cohort_retention: list[list[Any]]
     signups: list[list[Any]]
     bot: list[list[Any]]
     train: list[list[Any]]
+    train_tenure: list[list[Any]]
     train_funnel: dict[str, Any]
     solves: list[list[Any]]
     puzzle_difficulty: list[list[Any]]
@@ -309,6 +323,130 @@ async def fetch_activity(
     return out
 
 
+async def fetch_growth_accounting(
+    conn: AsyncConnection, window_start: datetime.date, anchor: datetime.date
+) -> list[list[Any]]:
+    """Weekly user flow: [week_end, is_guest, new, retained, resurrected, churned].
+
+    Weeks are 7-day blocks counted BACK from `anchor` (the last complete day),
+    so every bar is a full week and the current partial day never deflates the
+    newest one. Only blocks that start on or after `window_start` are returned,
+    oldest first, with one row per audience (0 registered, 1 guest) per block,
+    zero-filled.
+
+    For a block: `new` users have their first tracked day in it, `retained`
+    were also active in the block before, `resurrected` were not but have an
+    earlier first tracked day, and `churned` were active in the block before
+    and are absent from this one. So active(block) = new + retained +
+    resurrected, and active(block) - active(previous) = new + resurrected -
+    churned. "First tracked day" is the first `user_activity` row, so accounts
+    older than the table count as new in the week tracking began.
+    """
+    blocks = ((anchor - window_start).days + 1) // DAYS_PER_WEEK
+    if blocks <= 0:
+        return []
+    rows = await _rows(
+        conn,
+        f"""
+        WITH blk AS (
+            -- One extra block in front of the oldest shown one: it is the
+            -- "previous week" that block's retained/churned counts need.
+            SELECT DISTINCT a.user_id, (CAST(:anchor AS date) - a.activity_date) / {DAYS_PER_WEEK} AS k
+            FROM user_activity a
+            WHERE a.activity_date <= CAST(:anchor AS date)
+              AND a.activity_date > CAST(:anchor AS date) - (:blocks + 1) * {DAYS_PER_WEEK}
+        ),
+        first_seen AS (
+            SELECT user_id, min(activity_date) AS first_day FROM user_activity GROUP BY 1
+        ),
+        flow AS (
+            SELECT b.k, b.user_id,
+                   CASE WHEN (CAST(:anchor AS date) - f.first_day) / {DAYS_PER_WEEK} = b.k
+                        THEN 1 ELSE 0 END AS is_new,
+                   CASE WHEN p.user_id IS NOT NULL THEN 1 ELSE 0 END AS is_retained,
+                   0 AS is_churned
+            FROM blk b
+            JOIN first_seen f ON f.user_id = b.user_id
+            LEFT JOIN blk p ON p.user_id = b.user_id AND p.k = b.k + 1
+            WHERE b.k < :blocks
+            UNION ALL
+            SELECT p.k - 1, p.user_id, 0, 0, 1
+            FROM blk p
+            WHERE p.k >= 1
+              AND NOT EXISTS (SELECT 1 FROM blk c WHERE c.user_id = p.user_id AND c.k = p.k - 1)
+        )
+        SELECT fl.k, CASE WHEN u.is_guest THEN 1 ELSE 0 END AS is_guest,
+               sum(fl.is_new) AS new,
+               sum(fl.is_retained) AS retained,
+               sum(1 - fl.is_new - fl.is_retained - fl.is_churned) AS resurrected,
+               sum(fl.is_churned) AS churned
+        FROM flow fl JOIN users u ON u.id = fl.user_id
+        GROUP BY 1, 2
+        """,
+        anchor=anchor,
+        blocks=blocks,
+    )
+    by_key = {(int(r[0]), int(r[1])): [int(v) for v in r[2:]] for r in rows}
+    out: list[list[Any]] = []
+    for k in range(blocks - 1, -1, -1):
+        week_end = (anchor - datetime.timedelta(days=k * DAYS_PER_WEEK)).isoformat()
+        for is_guest in (0, 1):
+            out.append([week_end, is_guest, *by_key.get((k, is_guest), [0, 0, 0, 0])])
+    return out
+
+
+async def fetch_cohort_retention(
+    conn: AsyncConnection,
+    window_start: datetime.date,
+    window_end: datetime.date,
+    *,
+    today: datetime.date,
+) -> list[list[Any]]:
+    """Week-N retention by entry month: [cohort 'YYYY-MM', is_guest, week_n, eligible, active].
+
+    A user is in the cohort of the month of their first tracked day, and is
+    `active` in week N when seen on any of days 7(N-1)+1 .. 7N after it. Unlike
+    the cumulative "Do they come back?" curve, each week is its own bucket, so
+    the line shows whether retention flattens or keeps falling. A user is
+    `eligible` for week N only once that whole week lies before `today`, so a
+    young cohort is never deflated by recency; (cohort, week) pairs nobody is
+    eligible for are absent.
+
+    Cohort card: windowed on the first tracked day (entry) only, bounded on
+    both sides; entrants are followed forward to `today`, not to `window_end`.
+    """
+    return _table(
+        await _rows(
+            conn,
+            f"""
+            WITH first_seen AS (
+                SELECT user_id, min(activity_date) AS first_day FROM user_activity GROUP BY 1
+            ),
+            cohort AS (
+                SELECT f.user_id, f.first_day, CASE WHEN u.is_guest THEN 1 ELSE 0 END AS is_guest
+                FROM first_seen f JOIN users u ON u.id = f.user_id
+                WHERE f.first_day >= CAST(:first AS date) AND f.first_day < CAST(:last AS date)
+            )
+            SELECT to_char(c.first_day, 'YYYY-MM') AS cohort, c.is_guest, w.n AS week_n,
+                   count(*) AS eligible,
+                   count(*) FILTER (WHERE EXISTS (
+                       SELECT 1 FROM user_activity a
+                       WHERE a.user_id = c.user_id
+                         AND a.activity_date > c.first_day + (w.n - 1) * {DAYS_PER_WEEK}
+                         AND a.activity_date <= c.first_day + w.n * {DAYS_PER_WEEK}
+                   )) AS active
+            FROM cohort c CROSS JOIN generate_series(1, {RETENTION_MAX_WEEKS}) AS w(n)
+            WHERE c.first_day + w.n * {DAYS_PER_WEEK} < CAST(:today AS date)
+            GROUP BY 1, 2, 3
+            ORDER BY 1, 3, 2
+            """,
+            first=window_start,
+            last=_end_exclusive(window_end),
+            today=today,
+        )
+    )
+
+
 async def fetch_signups(
     conn: AsyncConnection, window_start: datetime.date, window_end: datetime.date
 ) -> list[list[Any]]:
@@ -478,6 +616,52 @@ async def fetch_blunder_check_sessions(
             cutoff=window_start,
             last=_end_exclusive(window_end),
             today=today,
+        )
+    )
+
+
+async def fetch_train_tenure(
+    conn: AsyncConnection, window_start: datetime.date, window_end: datetime.date
+) -> list[list[Any]]:
+    """Completed Train sessions per day by account age: [day, new, settling, established].
+
+    Both modes together (Personalized Puzzles and Blunder Check). Tenure is the
+    session's day minus the account's creation day: `new` below
+    TENURE_NEW_DAYS, `established` from TENURE_ESTABLISHED_DAYS on, `settling`
+    in between. It separates a flat completions line carried by long-time users
+    from one fed by newcomers. `session_date` is the user's local day and
+    `created_at` is read in UTC, so a session can land one day off at a bucket
+    edge; that is accepted.
+    """
+    return _table(
+        await _rows(
+            conn,
+            """
+            WITH done AS (
+                SELECT user_id, session_date FROM drill_sessions
+                WHERE status = 'completed'
+                  AND session_date >= CAST(:cutoff AS date) AND session_date < CAST(:last AS date)
+                UNION ALL
+                SELECT user_id, session_date FROM blunder_check_sessions
+                WHERE status = 'completed'
+                  AND session_date >= CAST(:cutoff AS date) AND session_date < CAST(:last AS date)
+            ),
+            aged AS (
+                SELECT d.session_date,
+                       d.session_date - CAST(u.created_at AT TIME ZONE 'UTC' AS date) AS tenure
+                FROM done d JOIN users u ON u.id = d.user_id
+            )
+            SELECT session_date AS day,
+                   count(*) FILTER (WHERE tenure < :new_days) AS new,
+                   count(*) FILTER (WHERE tenure >= :new_days AND tenure < :est_days) AS settling,
+                   count(*) FILTER (WHERE tenure >= :est_days) AS established
+            FROM aged
+            GROUP BY 1 ORDER BY 1
+            """,
+            cutoff=window_start,
+            last=_end_exclusive(window_end),
+            new_days=TENURE_NEW_DAYS,
+            est_days=TENURE_ESTABLISHED_DAYS,
         )
     )
 

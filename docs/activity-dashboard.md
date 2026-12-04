@@ -1,7 +1,7 @@
 # Activity Pulse
 
 The superuser-only activity dashboard at **https://flawchess.com/activity**:
-rolling DAU/WAU/MAU, retention, the signup → import funnel, guest conversion,
+rolling DAU/WAU/MAU, weekly user flow, retention, the signup → import funnel, guest conversion,
 bot games, Train sessions (two modes, Personalized Puzzles and Blunder Check) and
 imports. An internal analytics page, not a product
 feature.
@@ -17,7 +17,7 @@ It ships with the SPA and reads the production database in-process.
 | `app/services/activity_stats.py` | `build_readonly_engine()`, `build_payload()`, `StatsCache`, and the two tuning constants (`CACHE_TTL_SECONDS`, `PROMOTED_AT_SINCE`) |
 | `app/routers/admin_activity.py` | `GET /api/admin/activity/stats`, gated on `current_superuser` |
 | `frontend/src/pages/activity/ActivityPage.tsx` | React host: page shell, data fetch, Refresh button |
-| `frontend/src/pages/activity/charts.js` | Chart toolkit: line, bar, grouped bar, horizontal bar, 100% stacked rows, funnel, sparkline. Classic script, not an ES module — the layout harness loads it via `vm.runInContext` |
+| `frontend/src/pages/activity/charts.js` | Chart toolkit: line, bar, diverging flow bar, grouped bar, horizontal bar, 100% stacked rows, funnel, sparkline. Classic script, not an ES module — the layout harness loads it via `vm.runInContext` |
 | `frontend/src/pages/activity/render.js` | Render layer. Exposes `window.__fcApp.mount() → {update, destroy}` |
 | `frontend/src/pages/activity/styles.css` | Stylesheet, every rule scoped under `.activity-dash` so it cannot leak into the SPA |
 | `frontend/src/types/activity.ts` | TypeScript mirror of the `Payload` TypedDict |
@@ -79,6 +79,17 @@ assertion group at a time; the default is `all`.
 - Activity tracking starts at the first row in `user_activity`; there is no
   history before it, so MAU fills its first window at the left edge.
 - The current day is always partial.
+- **Weekly user flow** counts full 7-day weeks back from the last complete day.
+  New + retained + resurrected is that week's active users, and new +
+  resurrected − churned is the change against the week before. "New" means the
+  first row in `user_activity`, so accounts older than the table show as new in
+  the week tracking began.
+- **Retention by entry month** is week-N retention (active on days 7(N−1)+1 to
+  7N after the first tracked day), not the cumulative "seen again within N
+  days" of the card above it. A point needs 20 users with that whole week
+  behind them (`MIN_COHORT_USERS` in `render.js`).
+- **Completed sessions by account age** uses `TENURE_NEW_DAYS` and
+  `TENURE_ESTABLISHED_DAYS` in `activity_queries.py`; both Train modes count.
 - A guest promoted to a registered account keeps its original row and
   `created_at` (`app/services/guest_service.py`), so it counts as registered in
   the funnel. Both promotion paths (Google and email/password) stamp

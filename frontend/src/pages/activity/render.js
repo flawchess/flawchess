@@ -4,9 +4,9 @@
 // #tip lookup: under the React host this script can evaluate before charts.js
 // has published window.__fc, and an eager destructure would freeze every chart
 // helper as undefined for the lifetime of the module.
-let lineChart,barChart,hbar,stackRows,funnel,gbar,sparkline,legend,table,C,num,short,long;
+let lineChart,barChart,flowChart,hbar,stackRows,funnel,gbar,sparkline,legend,table,C,num,short,long,niceMax;
 const bindCharts=()=>{
-  ({lineChart,barChart,hbar,stackRows,funnel,gbar,sparkline,legend,table,C,num,short,long}=window.__fc);
+  ({lineChart,barChart,flowChart,hbar,stackRows,funnel,gbar,sparkline,legend,table,C,num,short,long,niceMax}=window.__fc);
 };
 const $=s=>document.querySelector(s);
 let AUD="all";
@@ -28,7 +28,7 @@ const pctText=(n,d)=>d?Math.round(100*n/d)+"%":DASH;
    ActivityPage.tsx owns the fetching and calls update(). */
 let D=null, DAYS=[], NDAYS=0, ACT=[], SIGNUPS=[], BOT=[], TRAIN=[], TRAINFUN={}, SOLVES=[],
     IMPORTS=[], PERSONA=[], ELO=[], FUNNEL=[], CONV=null, PURGED=null,
-    BCSESS=[], BCWIN=[], BCDIFF=[], PZDIFF=[];
+    BCSESS=[], BCWIN=[], BCDIFF=[], PZDIFF=[], GROWTH=[], COHORT=[], TENURE=[];
 
 function apply(payload){
   D=payload;
@@ -44,8 +44,13 @@ function apply(payload){
   BCSESS=payload.blunder_check_sessions; BCWIN=payload.blunder_check_windows;
   BCDIFF=payload.blunder_check_difficulty;
   PZDIFF=payload.puzzle_difficulty;
+  // `||[]`: a long-running server process keeps serving the payload shape it
+  // was started with, so these keys can be missing until it restarts.
+  GROWTH=payload.growth||[]; COHORT=payload.cohort_retention||[]; TENURE=payload.train_tenure||[];
 }
-const keep=a=>AUD==="all"?true:AUD==="reg"?a.g===0:a.g===1;
+const keepGuestFlag=g=>AUD==="all"?true:AUD==="reg"?g===0:g===1;
+const keep=a=>keepGuestFlag(a.g);
+const audienceLabel=()=>AUD==="all"?"all users":AUD==="reg"?"registered accounts":"guest sessions";
 
 /* Drop every leading entry of `labels` (plus each parallel array in
    `arrays`) whose label sorts before the selected window's start. ISO dates
@@ -114,6 +119,50 @@ function retention(g){
   }
   return out;
 }
+/* Weekly flow for the selected audience, oldest week first:
+   [{end, fresh, retained, back, churned}]. The server sends one row per
+   audience per week, so "all users" is the sum of the two. */
+function growthWeeks(){
+  const by=new Map();
+  GROWTH.forEach(([end,g,fresh,retained,back,churned])=>{
+    if(!keepGuestFlag(g)) return;
+    const w=by.get(end)||{end,fresh:0,retained:0,back:0,churned:0};
+    w.fresh+=fresh; w.retained+=retained; w.back+=back; w.churned+=churned;
+    by.set(end,w);
+  });
+  return [...by.values()];
+}
+const signed=n=>(n>0?"+":n<0?"\u2212":"")+num(Math.abs(n));
+
+// A week-N point is plotted only when at least this many users have had the
+// whole week to come back; below it the share is noise.
+const MIN_COHORT_USERS=20;
+// One line per entry month, newest last; the palette has five series colours.
+const MAX_COHORT_LINES=5;
+const MONTHS=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const monthLabel=ym=>{ const [y,m]=ym.split("-"); return MONTHS[+m-1]+" "+y; };
+
+/* Week-N retention per entry month for the selected audience:
+   [{cohort, users, values}] with values[n-1] the share active in week n, cut
+   off at the first week with too few eligible users. */
+function cohortCurves(){
+  const by=new Map();
+  COHORT.forEach(([cohort,g,n,eligible,active])=>{
+    if(!keepGuestFlag(g)) return;
+    if(!by.has(cohort)) by.set(cohort,[]);
+    const weeks=by.get(cohort), cell=weeks[n-1]||(weeks[n-1]={eligible:0,active:0});
+    cell.eligible+=eligible; cell.active+=active;
+  });
+  return [...by.entries()].sort(([a],[b])=>a<b?-1:1).map(([cohort,weeks])=>{
+    const values=[];
+    for(const cell of weeks){
+      if(!cell||cell.eligible<MIN_COHORT_USERS) break;
+      values.push(cell.active/cell.eligible);
+    }
+    return {cohort,users:weeks[0]?weeks[0].eligible:0,values};
+  }).filter(c=>c.values.length).slice(-MAX_COHORT_LINES);
+}
+
 /* Per-day ratio of two parallel daily arrays. Daily on purpose, not rolling, so
    a change shows up in the rate the day it ships. A day with nothing to divide
    by is null: lineChart skips it, where a 0 would draw as a real drop. */
@@ -132,6 +181,14 @@ const totals=()=>({
   imported:IMPORTS.reduce((s,r)=>s+r[3],0),
 });
 
+/* Net change in weekly active users for the newest complete week. */
+function netFlowTile(){
+  const weeks=growthWeeks(), w=weeks[weeks.length-1];
+  if(!w) return {k:"Net weekly flow",v:DASH,m:"no complete week in the selected range"};
+  return {k:"Net flow · week to "+short(w.end),v:signed(w.fresh+w.back-w.churned),
+    m:`${w.fresh} new + ${w.back} back \u2212 ${w.churned} churned`};
+}
+
 function tiles(dau,wau,mau,days,last){
   const c=C(), T=totals();
   const span=n=>{ const from=days[Math.max(0,last-(n-1))];
@@ -140,7 +197,7 @@ function tiles(dau,wau,mau,days,last){
     {k:"DAU · "+short(days[last]),v:dau[last],m:"distinct users that day",spark:dau.slice(-30),color:c.s3},
     {k:"WAU · 7-day",v:wau[last],m:span(7),spark:wau.slice(-30),color:c.s2},
     {k:"MAU · 30-day",v:mau[last],m:span(30),spark:mau.slice(-30),color:c.s1},
-    {k:"Stickiness",v:pctText(dau[last],mau[last]),m:"DAU ÷ MAU"},
+    netFlowTile(),
     {k:"Bot games",v:T.botGames,m:`${pctText(T.botWins+T.botDraws/2,T.botGames)} human score · ${D.bot_players} players`},
     {k:"Puzzle sessions",v:T.sessions,m:`${pctText(T.done,T.done+T.abandoned)} completed, rest abandoned`},
   ];
@@ -223,6 +280,75 @@ function renderRetentionCard(){
     fmt:v=>Math.round(v*100)+"%",
     series:[{name:"Registered accounts",values:rr,color:c.s1,area:true},
             {name:"Guest sessions",values:rg,color:c.s5}]});
+}
+
+function renderGrowthCard(){
+  const c=C(), weeks=growthWeeks();
+  $("#growth-title").textContent="Weekly user flow \u2014 "+audienceLabel();
+  if(!weeks.length){
+    const note="The selected range holds no complete week.";
+    emptyNote("#c-growth",note); emptyNote("#t-growth",note);
+    $("#growth-legend").innerHTML="";
+    return;
+  }
+  const col=k=>weeks.map(w=>w[k]);
+  // Retained is the neutral base: s1 (brand brown) reads the same as the
+  // churned red next to it in the dark theme.
+  const up=[{name:"Retained",values:col("retained"),color:c.draw},
+            {name:"Resurrected",values:col("back"),color:c.s3},
+            {name:"New",values:col("fresh"),color:c.s2}];
+  const down=[{name:"Churned",values:col("churned"),color:c.loss}];
+  legend("#growth-legend",[...up,...down].map(s=>({name:s.name,color:s.color})));
+  flowChart($("#c-growth"),{labels:weeks.map(w=>w.end),h:300,up,down,
+    title:d=>"Week to "+long(d),
+    extra:i=>{ const w=weeks[i]; return [{k:"Active that week",v:num(w.fresh+w.retained+w.back)},
+      {k:"Net change",v:signed(w.fresh+w.back-w.churned)}]; }});
+  table("#t-growth",["Week to","Active","New","Retained","Resurrected","Churned","Net"],
+    weeks.map(w=>[long(w.end),w.fresh+w.retained+w.back,w.fresh,w.retained,w.back,w.churned,
+      signed(w.fresh+w.back-w.churned)]).reverse());
+}
+
+function renderCohortRetentionCard(){
+  const c=C(), curves=cohortCurves();
+  $("#cohort-title").textContent="Retention by entry month \u2014 "+audienceLabel();
+  if(!curves.length){
+    const note=`No entry month in the selected range has ${MIN_COHORT_USERS} users with a full week behind them yet.`;
+    emptyNote("#c-cohort",note); emptyNote("#t-cohort",note);
+    $("#cohort-legend").innerHTML="";
+    return;
+  }
+  const palette=[c.s1,c.s2,c.s3,c.s4,c.s5];
+  const longest=Math.max(...curves.map(k=>k.values.length));
+  const series=curves.map((k,i)=>({name:monthLabel(k.cohort),values:k.values,color:palette[i]}));
+  legend("#cohort-legend",series.map((s,i)=>({name:`${s.name} \u00b7 ${num(curves[i].users)} users`,color:s.color,line:1})));
+  const fmt=v=>Math.round(v*100)+"%";
+  lineChart($("#c-cohort"),{labels:Array.from({length:longest},(_,i)=>"week-"+(i+1)),h:260,every:1,
+    pctAxis:true,yMax:Math.min(1,niceMax(Math.max(...curves.flatMap(k=>k.values)))),
+    xfmt:(lb,i)=>String(i+1),xcap:"weeks since first visit",fmt,series});
+  table("#t-cohort",["Entry month","Users",...Array.from({length:longest},(_,i)=>"Wk "+(i+1))],
+    curves.map(k=>[monthLabel(k.cohort),num(k.users),
+      ...Array.from({length:longest},(_,i)=>i<k.values.length?fmt(k.values[i]):DASH)]).reverse());
+}
+
+/* `TENURE` rows are positional: [day, under 7 days, 7-29 days, 30+ days]. The
+   bucket bounds live in activity_queries.py (TENURE_NEW_DAYS,
+   TENURE_ESTABLISHED_DAYS); the labels here and in ActivityPage.tsx name them. */
+function renderTrainTenureCard(){
+  const c=C();
+  if(!TENURE.length){
+    const note="No completed Train sessions in the selected range.";
+    emptyNote("#c-train-tenure",note); emptyNote("#t-train-tenure",note);
+    $("#train-tenure-legend").innerHTML="";
+    return;
+  }
+  const t=expand(TENURE,3), [fresh,settling,established]=t.cols;
+  const series=[{name:"30+ days",values:established,color:c.s1},
+                {name:"7\u201329 days",values:settling,color:c.s2},
+                {name:"Under 7 days",values:fresh,color:c.s3}];
+  legend("#train-tenure-legend",series.map(s=>({name:s.name,color:s.color})));
+  barChart($("#c-train-tenure"),{labels:t.labels,h:240,every:5,series});
+  table("#t-train-tenure",["Date","Completed","30+ days","7\u201329 days","Under 7 days"],
+    TENURE.map(r=>[long(r[0]),r[1]+r[2]+r[3],r[3],r[2],r[1]]).reverse());
 }
 
 function renderFunnelCard(){
@@ -500,11 +626,14 @@ function render(){
   if(!D) return;
   chrome();
   renderActivesCard();
+  renderGrowthCard();
   renderSignupsCard();
   renderRetentionCard();
+  renderCohortRetentionCard();
   renderFunnelCard();
   renderConversionCard();
   renderBotCard();
+  renderTrainTenureCard();
   renderTrainCard();
   renderTrainFunnelCard();
   renderSolvesCard();
