@@ -1109,9 +1109,6 @@ async def _seed_lock_test_game(
     return game_id
 
 
-_LOCK_PROBE_JOB_ID: int = 2_147_000_118
-
-
 async def _apply_full_eval_lock_probe(
     session_maker: async_sessionmaker[AsyncSession],
     game_id: int,
@@ -1122,15 +1119,15 @@ async def _apply_full_eval_lock_probe(
     payload. Opens and commits its own session -- apply_full_eval does not own
     session lifecycle, the caller does.
 
-    The probe carries a job id (no eval_jobs row has it; the job stamp is a guarded
-    no-op). Without one it would be a tier-3 pick, and the second of two probes for the
-    same game would stop right after the lock as a duplicate of a completed game
-    (eval_apply.DUPLICATE_SUBMIT) instead of running the write body under it."""
+    pv_hole_count=1 keeps the probe off Path A, so it never stamps the game. A probe
+    that stamped it would make the second of two probes for the same game stop right
+    after the lock as a repeat of finished work (eval_apply.DUPLICATE_SUBMIT) instead
+    of running the write body under it."""
     async with session_maker() as session:
         await apply_full_eval(
             session,
             game_id=game_id,
-            job_id=_LOCK_PROBE_JOB_ID,
+            job_id=None,
             targets=[],
             dedup_map={},
             engine_result_map={},
@@ -1139,6 +1136,7 @@ async def _apply_full_eval_lock_probe(
             current_attempts=0,
             source="remote_eval_worker",
             on_attempt_cap_reached=lambda *_args: None,
+            pv_hole_count=1,
         )
         await session.commit()
 

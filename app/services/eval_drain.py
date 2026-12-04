@@ -1709,8 +1709,8 @@ async def _full_drain_tick() -> bool:
         logger.info("full_eval_drain: game %s deleted before write, discarding tick", game_id)
         return False
     if isinstance(outcome, str):
-        # A remote worker completed this tier-3 game while the pool was searching it
-        # (eval_apply.DUPLICATE_SUBMIT). Nothing was written.
+        # Another analysis completed this game while the pool was searching it
+        # (eval_apply.DUPLICATE_SUBMIT). No game data was written.
         logger.info("full_eval_drain: game %s already complete, discarding tick", game_id)
         return False
 

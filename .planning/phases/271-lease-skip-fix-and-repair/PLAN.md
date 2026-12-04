@@ -290,15 +290,21 @@ rotation (keepalive and supervisor scripts from Phase 252).
   stamped and stayed complete; tier 4 wrote `[]` 17 minutes later. Reproduced on the dev DB with the same end
   state. Not a hole in the Phase 271 rules for a pending game. Which lane sent the late result (a remote worker
   or the in-process drain) cannot be told from the data: both leave this state, no per-submit log survives.
-  Fix on branch `fix/duplicate-analysis-of-completed-game` (not merged, not deployed): `apply_full_eval` discards
-  a tier-3 result (no job id) for a game that is already done, checked under the per-game write lock, for both
-  lanes; the atomic submit also exits early from its read snapshot. Independent review done (named claims);
-  its findings: the in-process drain was unguarded (fixed by moving the check into `apply_full_eval`), the
-  predicate test covered 4 of 8 states (now 8), and two residuals that are NOT fixed and wait for the owner:
-  (1) a submit with a job id is still applied over a completed game (a tier-1 job whose game a tier-3 worker
-  finishes first; about 25 tier-1 jobs a day), with the same possible damage; (2) a game stamped at the attempt
-  cap no longer gets healed by a late complete duplicate (the daily resweep still re-arms eval holes). The one
-  damaged line is not in the repair worklist built on 2026-12-03.
+  Fix merged to `main` the same day (commit 726535b1a, full pre-merge gate, owner's go-ahead; not deployed):
+  `apply_full_eval` discards a tier-3 result (no job id) for a game that is already done, checked under the
+  per-game write lock, for both lanes; the atomic submit also exits early from its read snapshot. Independent
+  review done (named claims); its findings: the in-process drain was unguarded (fixed by moving the check into
+  `apply_full_eval`), the predicate test covered 4 of 8 states (now 8), and two residuals. (1) A submit with a
+  job id was still applied over a completed game (a tier-1 job whose game a tier-3 worker finishes first; about
+  25 tier-1 jobs a day), with the same possible damage: fixed in a follow-up commit on `main` the same day. A
+  job-id result for a done game is discarded unless the job is active and was created after the game was
+  completed (a requested re-analysis); on discard the job is completed, so it is not swept and analysed again.
+  Second independent review done: the rule holds, its test gaps are closed, the Path A job stamp is now
+  matched on the game too, and one case stays open on purpose (a job created after the game was completed,
+  for example a stale Analyze click, is still applied on top): SEED-261204-d7q. (2) A game stamped at the
+  attempt cap no longer gets healed by a late complete
+  duplicate (the daily resweep still re-arms eval holes): accepted. The one damaged line is not in the repair
+  worklist built on 2026-12-03.
 
 ### Dry run results (2026-12-03, AC-10)
 

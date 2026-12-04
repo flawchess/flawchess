@@ -79,7 +79,7 @@ from app.services.flaws_service import (
     classify_game_flaws,
     count_game_severities,
 )
-from app.services.eval_queue_service import derived_pick_is_done
+from app.services.eval_queue_service import derived_pick_done_at
 from app.services.eval_utils import derive_is_lichess_eval_game
 from app.services.forcing_line_gate import PvNode
 from app.services.maia_engine import score_move
@@ -1151,6 +1151,9 @@ async def apply_completion_decision(
             update(jobs_table)  # ty: ignore[invalid-argument-type]
             .where(
                 jobs_table.c.id == job_id,
+                # The job id is echoed by the worker. Matching the game too means a
+                # wrong id can never complete another game's job.
+                jobs_table.c.game_id == game_id,
                 jobs_table.c.status == "leased",
             )
             .values(status="completed", completed_at=now_ts)
@@ -3437,7 +3440,7 @@ async def commit_unless_game_deleted(
 
 DUPLICATE_SUBMIT: Literal["duplicate"] = "duplicate"
 """Returned by `apply_full_eval` instead of its outcome tuple when it wrote nothing: the
-caller holds a tier-3 derived pick (no job id) and the game is already done.
+game is already done and this result repeats finished work (`_repeats_finished_work`).
 
 What broke: the late result of a duplicate analysis was written over the completed game.
 Another worker's evals differ slightly, so a flaw could appear that the first analysis
@@ -3448,26 +3451,82 @@ with the line NULL, and tier 4 turned it into a permanent `[]`. Discarding the d
 also stops it from mixing two analyses' evals and from moving full_evals_completed_at to
 the time of the last duplicate.
 
-A submit with a job id is never discarded: an explicit job, also one for an analysed
-game, is requested work."""
+The same holds for an explicit job when the game was completed AFTER the job was
+created: a tier-3 worker drew the game while the job was pending or leased (the lottery
+does not skip games with an active job) and finished first. The job asked for an
+analysis and got one. Its own result is discarded and the job is completed, so it is
+not swept back to pending and analysed again. A job created after the game was
+completed is treated as a requested re-analysis and is applied.
+
+Known limit (SEED-261204-d7q): "created after the game was completed" is also what a
+stale Analyze click on an already analysed game looks like, and that result is applied
+on top as before. Closing it needs a decision on what re-analysis means."""
 
 
-async def _derived_pick_is_done_now(write_session: AsyncSession, game_id: int) -> bool:
-    """Re-read, inside the write transaction, whether a tier-3 pick's game is done.
+_ACTIVE_EVAL_JOB_STATUSES: tuple[str, ...] = ("pending", "leased")
 
-    Call it after the per-game write lock is held: under READ COMMITTED this SELECT then
-    sees what a writer that held the lock before has committed. A missing row reads as
-    "not done"; the write that follows fails the way a deleted game does.
+
+async def _repeats_finished_work(
+    write_session: AsyncSession, game_id: int, job_id: int | None
+) -> bool:
+    """Re-read, inside the write transaction, whether this result is for a game whose
+    analysis was already delivered. See DUPLICATE_SUBMIT.
+
+    Call it after the per-game write lock is held: under READ COMMITTED these SELECTs
+    then see what a writer that held the lock before has committed. A missing game row
+    reads as "not finished"; the write that follows fails the way a deleted game does.
+
+    - Game not done: never a duplicate.
+    - No job id (tier-3 pick), game done: a duplicate.
+    - Job id, game done: a duplicate unless the job is active and was created after the
+      game was completed (a requested re-analysis). A job that is no longer active, or
+      has no row, has nothing left to deliver.
     """
-    row = (
+    game_row = (
         await write_session.execute(
             select(
                 Game.lichess_evals_at, Game.full_evals_completed_at, Game.full_pv_completed_at
             ).where(Game.id == game_id)
         )
     ).one_or_none()
-    return row is not None and derived_pick_is_done(
-        row.lichess_evals_at, row.full_evals_completed_at, row.full_pv_completed_at
+    if game_row is None:
+        return False
+    done_at = derived_pick_done_at(
+        game_row.lichess_evals_at, game_row.full_evals_completed_at, game_row.full_pv_completed_at
+    )
+    if done_at is None:
+        return False
+    if job_id is None:
+        return True
+    job_row = (
+        await write_session.execute(
+            # game_id too: the job id is echoed by the worker and is not trusted to
+            # belong to this game.
+            select(EvalJob.status, EvalJob.created_at).where(
+                EvalJob.id == job_id, EvalJob.game_id == game_id
+            )
+        )
+    ).one_or_none()
+    if job_row is None or job_row.status not in _ACTIVE_EVAL_JOB_STATUSES:
+        return True
+    return done_at >= job_row.created_at
+
+
+async def _complete_job_delivered_by_other_work(
+    write_session: AsyncSession, game_id: int, job_id: int
+) -> None:
+    """Complete an active job whose game another analysis finished after the job was
+    created. Left active, it would be swept back to pending after the lease TTL, leased
+    again, and the whole game analysed once more only to be discarded."""
+    jobs_table = EvalJob.__table__
+    await write_session.execute(
+        update(jobs_table)  # ty: ignore[invalid-argument-type]
+        .where(
+            jobs_table.c.id == job_id,
+            jobs_table.c.game_id == game_id,
+            jobs_table.c.status.in_(_ACTIVE_EVAL_JOB_STATUSES),
+        )
+        .values(status="completed", completed_at=datetime.now(timezone.utc))
     )
 
 
@@ -3591,8 +3650,8 @@ async def apply_full_eval(
 
     Returns:
         (failed_ply_count, stamp_complete, flaws_written) — flaws_written is 0
-        when count_flaws_written is False. Or DUPLICATE_SUBMIT when nothing was written
-        because this is a tier-3 pick (job_id None) for a game that is already done.
+        when count_flaws_written is False. Or DUPLICATE_SUBMIT when no game data was
+        written because the game's analysis was already delivered.
     """
     # Serialize same-game writers for the
     # whole write session before any row work runs — see the docstring paragraph
@@ -3607,7 +3666,9 @@ async def apply_full_eval(
     # analyse a game that another one completes first. Its late result was applied on top
     # of the finished game. See DUPLICATE_SUBMIT. Checked here, under the lock, so two
     # writers that overlap are caught too: the second one sees the first one's commit.
-    if job_id is None and await _derived_pick_is_done_now(write_session, game_id):
+    if await _repeats_finished_work(write_session, game_id, job_id):
+        if job_id is not None:
+            await _complete_job_delivered_by_other_work(write_session, game_id, job_id)
         return DUPLICATE_SUBMIT
 
     failed_ply_count = await _apply_full_eval_results(

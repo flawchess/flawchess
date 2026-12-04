@@ -31,7 +31,7 @@ import asyncio
 import inspect
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Literal
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import chess
@@ -2683,9 +2683,12 @@ class TestLichessBestMoveBackfill:
         Simulated by forcing claim_eval_job to return the same game_id again
         (mocked claim, mirroring _patch_drain_for_tick_tests) and running full
         drain ticks back to back. The second tier-3 pick finds the game done and
-        writes nothing (eval_apply.DUPLICATE_SUBMIT). The third tick carries a job
-        id, so it is applied on top: the (game_id, ply) upsert keeps that
-        re-processing idempotent.
+        writes nothing (eval_apply.DUPLICATE_SUBMIT). The third tick belongs to a
+        job that was active before the game was completed: the game was analysed
+        after the request, so the tick writes nothing and the job is completed.
+        The fourth belongs to a job created after the game was completed (a
+        requested re-analysis), so it is applied on top: the (game_id, ply) upsert
+        keeps that re-processing idempotent.
         """
         from app.models.game import Game
         from app.models.game_best_move import GameBestMove
@@ -2736,15 +2739,45 @@ class TestLichessBestMoveBackfill:
 
         monkeypatch.setattr(eval_apply_module, "score_move", lambda fen, elo, uci: 0.15)
 
-        # (job id of the claim, whether the tick processes the game)
-        explicit_job_id = 2_147_000_117  # no eval_jobs row: the job stamp is a guarded no-op
-        ticks: list[tuple[int | None, bool]] = [
-            (None, True),
-            (None, False),
-            (explicit_job_id, True),
+        from app.models.eval_jobs import TIER_EXPLICIT, EvalJob
+
+        async def _insert_leased_job() -> int:
+            async with full_drain_session_maker() as session:
+                job = EvalJob(
+                    tier=TIER_EXPLICIT,
+                    user_id=full_drain_test_user_117,
+                    game_id=game_id,
+                    status="leased",
+                )
+                session.add(job)
+                await session.commit()
+                return job.id
+
+        async def _job_status(job_id: int) -> str | None:
+            async with full_drain_session_maker() as session:
+                return await session.scalar(select(EvalJob.status).where(EvalJob.id == job_id))
+
+        # Active before the first tick completes the game.
+        job_before_completion = await _insert_leased_job()
+
+        # (which claim, whether the tick processes the game)
+        ticks: list[tuple[Literal["tier3", "job_before", "job_after"], bool]] = [
+            ("tier3", True),
+            ("tier3", False),
+            ("job_before", False),
+            ("job_after", True),
         ]
         try:
-            for job_id, expect_processed in ticks:
+            for claim_kind, expect_processed in ticks:
+                job_id: int | None = None
+                if claim_kind == "job_before":
+                    job_id = job_before_completion
+                elif claim_kind == "job_after":
+                    # One active job per game: the earlier one must be finished by now.
+                    assert await _job_status(job_before_completion) == "completed", (
+                        "the discarded tick must complete the job the game outran"
+                    )
+                    job_id = await _insert_leased_job()
                 drain_module = _patch_drain_for_tick_tests(
                     monkeypatch,
                     full_drain_session_maker,

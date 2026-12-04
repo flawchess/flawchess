@@ -79,7 +79,11 @@ from app.models.eval_jobs import (
 from app.models.game import Game
 from app.models.user import User
 from app.services import blob_claim_lease
-from app.services.eval_utils import derive_is_lichess_eval_game, selection_gate_clause
+from app.services.eval_utils import (
+    derive_is_lichess_eval_game,
+    derive_raw_lichess_eval_game,
+    selection_gate_clause,
+)
 
 # ─── Module-level constants (no magic numbers) ────────────────────────────────
 
@@ -507,25 +511,37 @@ async def _es_weighted_game_pick(
     return row[0] if row is not None else None
 
 
+def derived_pick_done_at(
+    lichess_evals_at: datetime | None,
+    full_evals_completed_at: datetime | None,
+    full_pv_completed_at: datetime | None,
+) -> datetime | None:
+    """When a game left the tier-3 derived-pick predicate; None while it still matches (pure).
+
+    Lock-step with the union in `_claim_tier3_derived`: an engine game (branch a) is
+    pending while full_evals_completed_at IS NULL, a lichess-eval game (branch b) while
+    full_pv_completed_at IS NULL. Uses the RAW lichess signal, as the lottery SQL does.
+    If you change one, change both.
+
+    A derived pick has no lease row, so several workers can hold the same game at once.
+    A result that arrives after the game is done repeats work that is already finished;
+    `apply_full_eval` (eval_apply.py) discards it, for the remote lane and the drain.
+    """
+    if derive_raw_lichess_eval_game(lichess_evals_at):
+        return full_pv_completed_at
+    return full_evals_completed_at
+
+
 def derived_pick_is_done(
     lichess_evals_at: datetime | None,
     full_evals_completed_at: datetime | None,
     full_pv_completed_at: datetime | None,
 ) -> bool:
-    """True when a game no longer matches the tier-3 derived-pick predicate (pure).
-
-    Lock-step with the union in `_claim_tier3_derived`: an engine game (branch a) is
-    pending while full_evals_completed_at IS NULL, a lichess-eval game (branch b) while
-    full_pv_completed_at IS NULL. Reads the RAW lichess_evals_at, as the lottery SQL does.
-    If you change one, change both.
-
-    A derived pick has no lease row, so several workers can hold the same game at once.
-    A result that arrives after this turned True repeats work that is already finished;
-    `apply_full_eval` (eval_apply.py) discards it, for the remote lane and the drain.
-    """
-    if lichess_evals_at is None:
-        return full_evals_completed_at is not None
-    return full_pv_completed_at is not None
+    """True when a game no longer matches the tier-3 derived-pick predicate (pure)."""
+    return (
+        derived_pick_done_at(lichess_evals_at, full_evals_completed_at, full_pv_completed_at)
+        is not None
+    )
 
 
 async def _claim_tier3_derived(

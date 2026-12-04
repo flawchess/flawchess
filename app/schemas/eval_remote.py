@@ -237,8 +237,8 @@ class AtomicSubmitResponse(BaseModel):
     (Path B) so the worker/operator can see when a submit left holes
     (stamp_complete=False) instead of that state being silently unobservable.
 
-    duplicate is True when nothing was written because another worker had already
-    completed this tier-3 game (stamp_complete is False then: this call stamped nothing).
+    duplicate is True when no game data was written because another analysis had
+    already completed this game (stamp_complete is False then: this call stamped nothing).
     """
 
     game_id: int

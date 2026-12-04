@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timezone
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import pytest
 import pytest_asyncio
@@ -31,6 +31,7 @@ from sqlalchemy import delete, event, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import settings
+from app.models.eval_jobs import TIER_EXPLICIT, EvalJob
 from app.models.game import Game
 from app.models.game_flaw import GameFlaw
 from app.models.user import User
@@ -764,29 +765,161 @@ async def test_duplicate_submit_overlapping_the_first_is_discarded_under_the_loc
         await _delete_heartbeats(session_maker, workers)
 
 
+async def _insert_job(
+    session_maker: async_sessionmaker[AsyncSession],
+    user_id: int,
+    game_id: int,
+    status: Literal["pending", "leased", "completed"] = "leased",
+) -> int:
+    """A tier-1 job for the game, created now. Deleted with the game (cascade)."""
+    async with session_maker() as session:
+        job = EvalJob(tier=TIER_EXPLICIT, user_id=user_id, game_id=game_id, status=status)
+        session.add(job)
+        await session.commit()
+        return job.id
+
+
+async def _job_status(session_maker: async_sessionmaker[AsyncSession], job_id: int) -> str | None:
+    async with session_maker() as session:
+        return await session.scalar(select(EvalJob.status).where(EvalJob.id == job_id))
+
+
+async def _submit_for_job(game_id: int, evals: EvalDicts, job_id: int) -> AtomicSubmitResponse:
+    request = _atomic_request(game_id, evals).model_copy(update={"job_id": job_id})
+    return await _apply_atomic_submit(game_id, request, worker_id="w-271", last_ip=None)
+
+
 @pytest.mark.asyncio
-async def test_explicit_job_on_a_completed_game_is_still_applied(
-    session_maker: async_sessionmaker[AsyncSession], user_id: int
+@pytest.mark.parametrize("job_status", ["leased", "pending"])
+async def test_job_created_after_the_game_was_completed_is_still_applied(
+    job_status: Literal["leased", "pending"],
+    session_maker: async_sessionmaker[AsyncSession],
+    user_id: int,
 ) -> None:
-    """A submit that carries a job id is requested work (a tier-1 re-analysis of an
-    analysed game), not a lottery duplicate. It is applied as before."""
-    base = 272_200
-    # No eval_jobs row has this id; the job stamp is guarded by its own WHERE and is a no-op.
-    unknown_job_id = 2_147_000_271
+    """A job created for a game that is already analysed is a requested re-analysis, not
+    a repeat of finished work. Its result is applied. A pending job is active too: its
+    lease ran past the TTL and was swept while the worker was still searching."""
+    base = 272_200 + (0 if job_status == "leased" else 50)
     game_id = await _new_game(session_maker, user_id, base)
     try:
         first = await _submit(game_id, _evals(overrides=_NO_FLAW_YET))
         assert first.stamp_complete is True
         assert await _flaw_lines(session_maker, game_id, _FLAW_PLY) is None
 
-        request = _atomic_request(game_id, _evals()).model_copy(update={"job_id": unknown_job_id})
-        again = await _apply_atomic_submit(game_id, request, worker_id="w-271", last_ip=None)
+        job_id = await _insert_job(session_maker, user_id, game_id, job_status)
+        again = await _submit_for_job(game_id, _evals(), job_id)
         assert again.duplicate is False and again.stamp_complete is True
         assert await _flaw_lines(session_maker, game_id, _FLAW_PLY) is not None, (
             "the re-analysis must be applied: its evals make ply 2 a flaw"
         )
+        # Path A completes a leased job only; a swept one stays pending (as before).
+        expected = "completed" if job_status == "leased" else "pending"
+        assert await _job_status(session_maker, job_id) == expected
     finally:
         await _cleanup(session_maker, game_id, base)
+
+
+@pytest.mark.asyncio
+async def test_finished_job_created_after_the_game_was_completed_is_discarded(
+    session_maker: async_sessionmaker[AsyncSession], user_id: int
+) -> None:
+    """The status decides, not only the creation time: a job that is already completed
+    has nothing left to deliver, also when it was created after the game was done."""
+    base = 272_500
+    game_id = await _new_game(session_maker, user_id, base)
+    try:
+        first = await _submit(game_id, _evals(overrides=_NO_FLAW_YET))
+        assert first.stamp_complete is True
+        stamped_at = await _get_game_full_evals_completed_at(session_maker, game_id)
+
+        job_id = await _insert_job(session_maker, user_id, game_id, "completed")
+        late = await _submit_for_job(game_id, _evals(failed=(_ALLOWED_NODE0_PLY,)), job_id)
+        assert late.duplicate is True
+        await _assert_first_submit_untouched(session_maker, game_id, stamped_at)
+    finally:
+        await _cleanup(session_maker, game_id, base)
+
+
+@pytest.mark.asyncio
+async def test_job_id_of_another_game_is_never_completed_by_a_stamp(
+    session_maker: async_sessionmaker[AsyncSession], user_id: int
+) -> None:
+    """The job id is echoed by the worker. A result that stamps its game complete must
+    not complete the leased job of a different game it happens to name."""
+    base = 272_600
+    other_base = 272_650
+    game_id = await _new_game(session_maker, user_id, base)
+    other_game_id = await _new_game(session_maker, user_id, other_base)
+    other_games_job_id = await _insert_job(session_maker, user_id, other_game_id)
+    try:
+        resp = await _submit_for_job(game_id, _evals(), other_games_job_id)
+        assert resp.stamp_complete is True and resp.duplicate is False
+        assert await _job_status(session_maker, other_games_job_id) == "leased"
+    finally:
+        await _cleanup(session_maker, game_id, base)
+        await _cleanup(session_maker, other_game_id, other_base)
+
+
+@pytest.mark.asyncio
+async def test_job_whose_game_a_tier3_worker_completed_first_is_discarded(
+    session_maker: async_sessionmaker[AsyncSession], user_id: int
+) -> None:
+    """The lottery does not skip a game with an active job. A tier-3 worker draws the
+    game while the job is leased and completes it first. The job's own result then
+    repeats finished work: applied on top, it could do the same damage as a tier-3
+    duplicate. It is discarded, and the job is completed so that it is not swept back to
+    pending and the game analysed a third time."""
+    base = 272_300
+    game_id = await _new_game(session_maker, user_id, base)
+    try:
+        job_id = await _insert_job(session_maker, user_id, game_id)
+        first = await _submit(game_id, _evals(overrides=_NO_FLAW_YET), "w-271-tier3")
+        assert first.stamp_complete is True and first.duplicate is False
+        stamped_at = await _get_game_full_evals_completed_at(session_maker, game_id)
+        assert await _job_status(session_maker, job_id) == "leased", (
+            "a tier-3 submit does not know the job"
+        )
+
+        late = await _submit_for_job(game_id, _evals(failed=(_ALLOWED_NODE0_PLY,)), job_id)
+        assert late.duplicate is True and late.stamp_complete is False
+        await _assert_first_submit_untouched(session_maker, game_id, stamped_at)
+        assert await _job_status(session_maker, job_id) == "completed"
+    finally:
+        await _cleanup(session_maker, game_id, base)
+        await _delete_heartbeats(session_maker, ["w-271-tier3"])
+
+
+@pytest.mark.asyncio
+async def test_late_submit_for_a_job_that_is_no_longer_active_is_discarded(
+    session_maker: async_sessionmaker[AsyncSession], user_id: int
+) -> None:
+    """A lease that ran past its TTL is given to a second worker, and both submit. The
+    first result completes the game and the job; the second one finds the job finished
+    and is discarded. So is a result that names a job id without a row, or the active
+    job of another game: that job must stay untouched."""
+    base = 272_400
+    other_base = 272_450
+    unknown_job_id = 2_147_000_271
+    game_id = await _new_game(session_maker, user_id, base)
+    other_game_id = await _new_game(session_maker, user_id, other_base)
+    other_games_job_id = await _insert_job(session_maker, user_id, other_game_id)
+    try:
+        job_id = await _insert_job(session_maker, user_id, game_id)
+        first = await _submit_for_job(game_id, _evals(overrides=_NO_FLAW_YET), job_id)
+        assert first.stamp_complete is True and first.duplicate is False
+        assert await _job_status(session_maker, job_id) == "completed"
+        stamped_at = await _get_game_full_evals_completed_at(session_maker, game_id)
+
+        for late_job_id in (job_id, unknown_job_id, other_games_job_id):
+            late = await _submit_for_job(game_id, _evals(failed=(_ALLOWED_NODE0_PLY,)), late_job_id)
+            assert late.duplicate is True, f"job {late_job_id} has nothing left to deliver"
+            await _assert_first_submit_untouched(session_maker, game_id, stamped_at)
+        assert await _job_status(session_maker, other_games_job_id) == "leased", (
+            "a job id that belongs to another game must not be completed"
+        )
+    finally:
+        await _cleanup(session_maker, game_id, base)
+        await _cleanup(session_maker, other_game_id, other_base)
 
 
 _STAMP = datetime(2026, 12, 4, tzinfo=timezone.utc)

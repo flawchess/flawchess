@@ -1152,7 +1152,7 @@ async def _discard_duplicate_submit(
     worker_id: str,
     last_ip: str | None,
 ) -> AtomicSubmitResponse:
-    """Answer a tier-3 submit for a game that is already done, writing no game data.
+    """Answer a submit that repeats finished work for a game, writing no game data.
 
     The reason is at `eval_apply.DUPLICATE_SUBMIT`. Only the heartbeat is written, with
     the values an applied duplicate would have had (a submit, not a resubmit, no holes),
@@ -1498,8 +1498,9 @@ async def _apply_atomic_submit(
         # game_best_moves_game_id_fkey — see the helper's docstring for the full race and
         # why no row lock is taken.
         async def _write() -> tuple[int, bool, int] | Literal["duplicate"]:
-            # Returns DUPLICATE_SUBMIT when another submit for this derived pick has
-            # committed since the read phase (checked there under the write lock).
+            # Returns DUPLICATE_SUBMIT when the game's analysis was delivered by another
+            # submit, also one committed since the read phase (checked there under the
+            # write lock).
             return await apply_full_eval(
                 write_session,
                 game_id=game_id,
