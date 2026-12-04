@@ -1,6 +1,8 @@
 ---
 id: SEED-261204-w3p
-status: dormant
+status: promoted
+promoted_to: Phase 272
+promoted: 2026-12-04
 planted: 2026-12-04
 planted_during: explore session, no active phase for it (Phase 271 open; its canary b had just caught a duplicate-analysis overwrite)
 trigger_when: After Phase 271's week-later canary reading (AC-9, due about 2026-12-10), so the threshold reset there and the new canaries land in one change to the same file. Earlier if another pipeline defect is found by hand
@@ -8,6 +10,9 @@ scope: One small phase. SQL, `bin/health_check.sh`, the morning health-check pro
 ---
 
 # SEED-261204-w3p: More data canaries for the import and analysis pipeline
+
+Promoted 2026-12-04 to Phase 272 (`.planning/phases/272-pipeline-canaries/`). Decisions are numbered anew
+there (D-01 to D-14).
 
 The three canaries of Phase 271 guard one bug class (the lease skips). The other costly class (short stored
 lines, Phase 252) has no daily check, the import side has only liveness checks, and nothing is aimed at a

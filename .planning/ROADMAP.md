@@ -281,6 +281,19 @@ lines, retag). Decisions and acceptance criteria in `phases/271-lease-skip-fix-a
 repair.
 **Status**: Promoted 2026-12-02, CONTEXT written, no plan yet.
 
+### Phase 272: More data canaries for the import and analysis pipeline (SEED-261204-w3p)
+
+**Goal**: The daily health check notices within a day when newly imported or analysed games miss data or hold
+data that contradicts itself. Seven read-only SQL canaries join the three of Phase 271: regression guards for the
+known defect classes (short lines, missing evals, count mismatches, opening-cache disagreement, import field
+completeness) and mechanical checks for unpredicted ones (a fill-rate profile, mirror checks inside the same
+games). No engine, no app code, no migration; prod only. Decisions and acceptance criteria in
+`phases/272-pipeline-canaries/CONTEXT.md`.
+
+**Depends on**: nothing hard. Phase 271's week-later canary reading (AC-9, due about 2026-12-10) resets
+thresholds in the lines this phase moves; sequence the move after it or carry the reset over.
+**Status**: Promoted 2026-12-04, CONTEXT written, no plan yet.
+
 ## Backlog
 
 ### Phase 999.6: Opening Risk & Drawishness (BACKLOG)

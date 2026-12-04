@@ -5,7 +5,7 @@ with a phase's `SUMMARY.md` (see `CLAUDE.md` "Project Management"). The GSD-era 
 with its accumulated decisions, quick-task log and metrics up to the v2.32 close, is archived
 as `milestones/STATE-through-v2.32.md`.
 
-Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 272.
+Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 273.
 
 ## Current Position
 
@@ -28,7 +28,9 @@ Phase 270 (Best / Punish on their own row in the move-info strip, SEED-261202-oq
 
 Phase 271 (lease skip fix and backlog repair, SEED-261202-k8r): the forward fix is merged to `main` on 2026-12-03 (first integration point, D-15). `phases/271-lease-skip-fix-and-repair/PLAN.md` holds the design, the owner-confirmed proposals P-1 to P-7, the pre-fix canary values, the independent review and its outcome (section 4a). The phase stays open: SUMMARY.md is written at its end. It is live on prod since 2026-12-02 23:56 UTC (release #536). Open threads: (1) AC-9 canaries on games completed after the deploy: the first reading (02:45 UTC, one game only) is clean, see PLAN section 6; the second reading (221 games, 07:50 UTC on 2026-12-03) is clean too (0.09% rows without a best move, 0 empty lines, entry flaws back); a week-later reading is still due, then reset the provisional canary thresholds in `bin/health_check.sh`; (2) AC-8 "after" numbers from the new `worker_heartbeats` counters, plus a second pre-fix-comparable heartbeat sample (T0 in `temp/phase-271/`); (3) the benchmark lane on port 8001 still runs the old code and its DB lacks migration d5f7b9c1e486; it is restarted only when the Phase 252 re-walk allows (run `bin/benchmark_db.sh start` first); (4) the backlog repair: the script (`scripts/repair_lease_skips.py`) is merged to `main` on 2026-12-03 (second integration point) after the independent review of claims 6 to 9 (one blocker and four must-fix findings, all fixed, PLAN section 6) and a repeated census and dry run (1.65M searches on prod, entry flaw rate 14.2% in the sample, all gates pass). The inline feed is decided. Then the prod run, the benchmark run (after the lane backend restart), retags and the benchmark regeneration. The 1% pilot ran on prod on 2026-12-03 (7,293 games walked, 4,092 written, every gate and the D-19 check pass, PLAN section 6); the cursor stands at 7,293 in `temp/lease-repair/` on ai-slim. Next: the full prod run. SEED-261202-e4n waits for this phase's repair.
 
-Last activity: 2026-12-03 - Phase 271 forward fix deployed (release #536), first canary reading clean on one game
+Phase 272 (more data canaries for the import and analysis pipeline, SEED-261204-w3p): promoted 2026-12-04, `phases/272-pipeline-canaries/CONTEXT.md` written (D-01 to D-14, AC-1 to AC-16), branch `phase/272-pipeline-canaries` created, no plan and no code yet. Start after Phase 271's week-later canary reading (about 2026-12-10), which resets thresholds in the lines this phase moves.
+
+Last activity: 2026-12-04 - Phase 272 promoted (pipeline canaries, SEED-261204-w3p), no code yet
 
 Open threads carried forward (not blockers):
 
