@@ -38,6 +38,76 @@ CANARY_EMPTY_LINE_WARN_COUNT=0
 # before and after it; judged only from CANARY_MIN_ENTRY_GAMES games on.
 CANARY_ENTRY_FLAW_WARN_PCT_OF_NEIGHBOURS=50
 CANARY_MIN_ENTRY_GAMES=200
+# Canaries d to j (Phase 272, SEED-261204-w3p). The SQL of all canaries lives in
+# bin/health_canaries.sql, which explains each check; every CANARY_* constant here is
+# passed to it. All values below are PROVISIONAL, set from the single reading of
+# 2026-12-04 given in the comments: reset them from about two weeks of daily output
+# (Phase 272 AC-12), then drop this sentence.
+# Lichess-eval games get their own window. 24 h for now: a 7-day read took 15.9 s cold.
+CANARY_LICHESS_WINDOW_HOURS=24
+# Floors: a share whose denominator is below its floor is printed without a verdict.
+CANARY_MIN_FLAW_ROWS=1000
+CANARY_MIN_GAMES=100
+CANARY_MIN_EVAL_ROWS=20000
+CANARY_MIN_RESULT_GAMES=100
+CANARY_CACHE_MIN_ROWS=500
+CANARY_IMPORT_MIN_GAMES=50
+# (d) a stored line of this many plies or fewer is short; share among lines that can be
+# longer, in percent. Reading 0.15% (27% before the Phase 252 fix).
+CANARY_SHORT_LINE_MAX_PLIES=2
+CANARY_SHORT_LINE_WARN_PCT=1
+# The same share among lines that start on the game's last three rows. Reading 0.56%.
+CANARY_SHORT_END_LINE_WARN_PCT=3
+# (e) rows before the final position without an eval, in percent. Reading 0 of 163,142.
+CANARY_MISSING_EVAL_WARN_PCT=0
+# (f) games whose count columns differ from their flaw rows, and games with moves whose
+# count columns are NULL, in percent. Reading 0 of 3,214 for both.
+CANARY_COUNT_MISMATCH_WARN_PCT=0
+CANARY_NULL_COUNT_WARN_PCT=0
+# (g) opening-cache rows with a disagreement, with two or more, and with an empty eval,
+# best move or line, in percent of the rows touched. Reading 0.24%, 0.004% and 0. The
+# write path can insert a row without a line and heal it later, so not zero tolerance.
+CANARY_CACHE_DISAGREE_WARN_PCT=2
+CANARY_CACHE_REPEAT_DISAGREE_WARN_PCT=0.5
+CANARY_CACHE_EMPTY_WARN_PCT=0.5
+# (h) structural import defects (no positions, ply count, ply gaps, phase, SAN) as a
+# count per platform, and missing fields (clocks, clock gaps, bucket, rating, ECO) in
+# percent. Reading 0 everywhere on the day; over 14 days 0.14% of lichess games against
+# a human have no rating (anonymous opponents) and 0.05% of chess.com games no ECO.
+# Clocks are judged on games played in the last CANARY_CLOCK_MAX_AGE_DAYS days only.
+CANARY_IMPORT_STRUCTURE_WARN_COUNT=0
+CANARY_IMPORT_FIELD_WARN_PCT=5
+CANARY_CLOCK_MAX_AGE_DAYS=365
+# (i) fill rates, in percent of the rows where a value is due.
+# Rows a correct write cannot produce (eval on the final row, cp and mate together): 0.
+CANARY_IMPOSSIBLE_ROW_WARN_PCT=0
+# Games with moves without accuracy or ACPL: 0.47%.
+CANARY_NULL_ACCURACY_WARN_PCT=5
+# Games completed in the window that still wait for the blob pass, or for a Maia or
+# facepalm pass: 0 of 3,234 (only games completed in the last minute or two wait).
+CANARY_PENDING_PASS_WARN_PCT=10
+# Flaws without a stored line on the flaw row or the row after: 1 of 23,107.
+CANARY_MISSING_LINE_WARN_PCT=0.5
+# Line blobs NULL after the blob pass: 0. Line blobs `[]`: 0.06%.
+CANARY_NULL_BLOB_WARN_PCT=0.5
+CANARY_EMPTY_BLOB_WARN_PCT=1
+# Walkable lines WITH a tactic tag (a minimum): missed 7.9%, allowed 20.1%.
+CANARY_MISSED_TAGGED_MIN_PCT=3
+CANARY_ALLOWED_TAGGED_MIN_PCT=10
+# tempo NULL although the move has a clock: 1.46%.
+CANARY_NULL_TEMPO_WARN_PCT=5
+# Maia columns NULL with both sides rated: 0. Material columns NULL on a blunder: 0.15%.
+CANARY_NULL_MAIA_WARN_PCT=1
+CANARY_NULL_MATERIAL_WARN_PCT=2
+# (j.1) mean eval after Black's moves minus after White's, in cp (a minimum). Reading +50.
+CANARY_EVAL_GAP_MIN_CP=15
+# (j.2) flaws by White among all flaws, in percent (a band). Reading 49.4%.
+CANARY_WHITE_FLAW_SHARE_MIN_PCT=45
+CANARY_WHITE_FLAW_SHARE_MAX_PCT=55
+# (j.3) the eval before the last move agrees with the result, in percent (minimums).
+# Reading 92% of resignations, 100% of checkmates.
+CANARY_RESIGN_EVAL_AGREE_MIN_PCT=80
+CANARY_MATE_EVAL_AGREE_MIN_PCT=99
 # Offsite DB backup (Phase 265). One missed night is a WARN, two are a FAIL.
 BACKUP_CONF="${BACKUP_CONF:-$HOME/.config/flawchess/backup.conf}"
 BACKUP_WARN_HOURS=26
@@ -50,6 +120,17 @@ SECONDS_PER_HOUR=3600
 SECONDS_PER_DAY=86400
 
 cd "$(dirname "$0")/.."
+
+# bin/morning_health_check.sh sets HEALTH_CHECK_SNAPSHOT to a file under temp/health/
+# (gitignored), and the full output is appended there. It is a log to read the daily canary
+# values back from when their thresholds are reset (Phase 272 AC-12): no verdict is ever
+# taken from it, and a run by hand writes no file.
+# The script runs itself through a pipe for that: a `>(tee)` redirection is not waited
+# for at exit, and a reader that stops at the script's exit could lose the last lines.
+if [ -n "${HEALTH_CHECK_SNAPSHOT:-}" ] && [ -z "${HEALTH_CHECK_IN_SNAPSHOT:-}" ]; then
+  HEALTH_CHECK_IN_SNAPSHOT=1 bin/health_check.sh 2>&1 | tee -a "$HEALTH_CHECK_SNAPSHOT"
+  exit "${PIPESTATUS[0]}"
+fi
 
 section() { printf '\n## %s\n' "$1"; }
 
@@ -170,8 +251,16 @@ section "Offsite DB backup (Backblaze B2)"
 section "Server (via ssh)"
 # Everything below runs on the server and only reads. sudo is needed for the
 # unattended-upgrades log, the kernel journal and dpkg --audit.
-ssh -T -o ConnectTimeout=10 "$SSH_HOST" \
-  "LONG_QUERY_MIN=$LONG_QUERY_MIN STUCK_IMPORT_HOURS=$STUCK_IMPORT_HOURS WORKER_QUIET_HOURS=$WORKER_QUIET_HOURS CANARY_WINDOW_HOURS=$CANARY_WINDOW_HOURS CANARY_NOT_BEFORE='$CANARY_NOT_BEFORE' CANARY_CAP_ATTEMPTS=$CANARY_CAP_ATTEMPTS CANARY_NULL_BEST_MOVE_WARN_PCT=$CANARY_NULL_BEST_MOVE_WARN_PCT CANARY_EMPTY_LINE_WARN_COUNT=$CANARY_EMPTY_LINE_WARN_COUNT CANARY_ENTRY_FLAW_WARN_PCT_OF_NEIGHBOURS=$CANARY_ENTRY_FLAW_WARN_PCT_OF_NEIGHBOURS CANARY_MIN_ENTRY_GAMES=$CANARY_MIN_ENTRY_GAMES bash -s" <<'REMOTE'
+# The canary SQL (bin/health_canaries.sql) is read from this checkout and spliced into the
+# server's read-only psql input: the remote script is the head below, the file, and the
+# two closing lines. Every CANARY_* constant is passed along, quoted for the remote shell,
+# so the file's ${CANARY_...} placeholders expand there like the other variables do.
+canary_env=""
+for name in $(compgen -v CANARY_); do
+  canary_env+="$(printf '%s=%q ' "$name" "${!name}")"
+done
+{
+cat <<'REMOTE'
 set -uo pipefail
 cd /opt/flawchess
 sub() { printf '\n### %s\n' "$1"; }
@@ -259,77 +348,11 @@ FROM games WHERE full_pv_completed_at IS NULL AND lichess_evals_at IS NOT NULL;
 \echo [remote workers seen in the last 7 days]
 SELECT worker_id, last_ip, date_trunc('minute', now() - last_seen) AS last_seen_ago FROM worker_heartbeats
 WHERE last_seen > now() - interval '7 days' ORDER BY last_seen DESC;
--- Eval-pipeline canaries (Phase 271). Three read-only queries over engine games completed
--- in the window; each prints its count AND its denominator, so a quiet day reads as quiet
--- (a window without such games prints no row for a and b).
--- games has no index on the value of full_evals_completed_at: each query seq-scans it
--- (measured on prod 2026-12-02: 1.3 s, 0.5 s, 0.5 s). If they grow, sample the games.
-\echo [canary a: non-last rows without a best move, engine games completed in ${CANARY_WINDOW_HOURS} h]
-WITH g AS MATERIALIZED (
-  SELECT g.id, g.user_id, g.full_eval_attempts >= ${CANARY_CAP_ATTEMPTS} AS at_cap
-  FROM games g JOIN users u ON u.id = g.user_id
-  WHERE g.full_evals_completed_at > greatest(now() - interval '${CANARY_WINDOW_HOURS} hours', timestamptz '${CANARY_NOT_BEFORE}')
-    AND g.lichess_evals_at IS NULL AND NOT u.is_guest
-), p AS (
-  SELECT g.id, g.at_cap, gp.ply, gp.best_move, max(gp.ply) OVER (PARTITION BY gp.game_id) AS last_ply
-  FROM g JOIN game_positions gp ON gp.game_id = g.id AND gp.user_id = g.user_id
-), c AS (
-  SELECT at_cap, count(DISTINCT id) AS games,
-         count(*) FILTER (WHERE best_move IS NULL AND ply < last_ply) AS null_best_move,
-         count(*) FILTER (WHERE ply < last_ply) AS non_last_rows
-  FROM p GROUP BY at_cap
-)
-SELECT CASE WHEN at_cap THEN 'attempt-cap games' ELSE 'normal games' END AS kind, games,
-       null_best_move, non_last_rows,
-       round(100.0 * null_best_move / nullif(non_last_rows, 0), 2) AS pct,
-       CASE WHEN NOT at_cap AND 100.0 * null_best_move / nullif(non_last_rows, 0) > ${CANARY_NULL_BEST_MOVE_WARN_PCT}
-            THEN 'WARN' ELSE 'ok' END AS verdict
-FROM c ORDER BY at_cap;
-\echo [canary b: empty flaw lines whose node-0 row has no pv | all flaw lines]
-WITH g AS MATERIALIZED (
-  SELECT g.id, g.user_id, g.full_eval_attempts >= ${CANARY_CAP_ATTEMPTS} AS at_cap
-  FROM games g JOIN users u ON u.id = g.user_id
-  WHERE g.full_evals_completed_at > greatest(now() - interval '${CANARY_WINDOW_HOURS} hours', timestamptz '${CANARY_NOT_BEFORE}')
-    AND g.lichess_evals_at IS NULL AND NOT u.is_guest
-), l AS (
-  SELECT g.at_cap, f.user_id, f.game_id, f.ply AS node0, f.missed_pv_lines AS blob
-  FROM g JOIN game_flaws f ON f.user_id = g.user_id AND f.game_id = g.id
-  UNION ALL
-  SELECT g.at_cap, f.user_id, f.game_id, f.ply + 1, f.allowed_pv_lines
-  FROM g JOIN game_flaws f ON f.user_id = g.user_id AND f.game_id = g.id
-), c AS (
-  SELECT l.at_cap,
-         count(*) FILTER (WHERE jsonb_typeof(l.blob) = 'array' AND jsonb_array_length(l.blob) = 0
-                          AND gp.pv IS NULL) AS empty_without_pv,
-         count(*) AS flaw_lines
-  FROM l JOIN game_positions gp ON gp.user_id = l.user_id AND gp.game_id = l.game_id AND gp.ply = l.node0
-  GROUP BY l.at_cap
-)
-SELECT CASE WHEN at_cap THEN 'attempt-cap games' ELSE 'normal games' END AS kind, empty_without_pv, flaw_lines,
-       CASE WHEN NOT at_cap AND empty_without_pv > ${CANARY_EMPTY_LINE_WARN_COUNT} THEN 'WARN' ELSE 'ok' END AS verdict
-FROM c ORDER BY at_cap;
-\echo [canary c: games with a middlegame entry | flaw one ply before | at the entry | one ply after]
-WITH g AS MATERIALIZED (
-  SELECT g.id, g.user_id
-  FROM games g JOIN users u ON u.id = g.user_id
-  WHERE g.full_evals_completed_at > greatest(now() - interval '${CANARY_WINDOW_HOURS} hours', timestamptz '${CANARY_NOT_BEFORE}')
-    AND g.lichess_evals_at IS NULL AND NOT u.is_guest
-), e AS (
-  SELECT g.id, g.user_id, min(gp.ply) AS entry_ply
-  FROM g JOIN game_positions gp ON gp.game_id = g.id AND gp.user_id = g.user_id
-  WHERE gp.phase = 1 GROUP BY 1, 2
-), c AS (
-  SELECT count(*) AS games,
-         count(*) FILTER (WHERE EXISTS (SELECT 1 FROM game_flaws f WHERE f.user_id = e.user_id AND f.game_id = e.id AND f.ply = e.entry_ply - 1)) AS flaw_before,
-         count(*) FILTER (WHERE EXISTS (SELECT 1 FROM game_flaws f WHERE f.user_id = e.user_id AND f.game_id = e.id AND f.ply = e.entry_ply)) AS flaw_at,
-         count(*) FILTER (WHERE EXISTS (SELECT 1 FROM game_flaws f WHERE f.user_id = e.user_id AND f.game_id = e.id AND f.ply = e.entry_ply + 1)) AS flaw_after
-  FROM e
-)
-SELECT games, flaw_before, flaw_at, flaw_after,
-       CASE WHEN games >= ${CANARY_MIN_ENTRY_GAMES}
-                 AND 200.0 * flaw_at < ${CANARY_ENTRY_FLAW_WARN_PCT_OF_NEIGHBOURS} * (flaw_before + flaw_after)
-            THEN 'WARN' ELSE 'ok' END AS verdict
-FROM c;
-SQL
+\echo [data canaries: bin/health_canaries.sql, the runtime of each block follows it]
+\timing on
 REMOTE
-echo "(ssh exit $?)"
+cat bin/health_canaries.sql
+printf '%s\n' 'SQL'
+} | ssh -T -o ConnectTimeout=10 "$SSH_HOST" \
+  "LONG_QUERY_MIN=$LONG_QUERY_MIN STUCK_IMPORT_HOURS=$STUCK_IMPORT_HOURS WORKER_QUIET_HOURS=$WORKER_QUIET_HOURS $canary_env bash -s"
+echo "(ssh exit ${PIPESTATUS[1]})"

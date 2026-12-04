@@ -26,6 +26,8 @@ The phase is the one named in the request, or else the current `phase/NNN-slug` 
 
 5. **`SUMMARY.md`** in the phase folder: what shipped, every acceptance criterion with its evidence (a test name, a command and its output, a query result, a screenshot; "implemented" is not evidence), deviations from `CONTEXT.md` with the reason, what was learned, what is deferred. A criterion without evidence is reported as open, not passed.
 
+   **Data canary.** If the phase adds a column or a table that the import or analysis pipeline writes, it also adds that column's line to `bin/health_canaries.sql` (the fill rate under the condition that makes a value due, with the expected value stated in the constant's comment) and a seeded-row test in `tests/test_health_canaries.py`. Name the line in `SUMMARY.md`. A column that is broken from its first day has no healthy baseline to compare with, so the line has to exist when the column does (Phase 272, D-06). The health check runs this file from the local `main` against prod: a line that names a column prod does not have yet makes its whole block print `ERROR` (the morning check reports that as a WARN) until the release is deployed, so say in the report that the canary goes live with the deploy.
+
 6. **`STATE.md`**: update the current position and the open threads carried forward. Mark the phase done in `ROADMAP.md`.
 
 7. **`CHANGELOG.md`**: add the user-facing bullets under `## [Unreleased]`.

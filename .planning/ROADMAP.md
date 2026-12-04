@@ -291,8 +291,8 @@ games). No engine, no app code, no migration; prod only. Decisions and acceptanc
 `phases/272-pipeline-canaries/CONTEXT.md`.
 
 **Depends on**: nothing hard. Phase 271's week-later canary reading (AC-9, due about 2026-12-10) resets
-thresholds in the lines this phase moves; sequence the move after it or carry the reset over.
-**Status**: Promoted 2026-12-04, CONTEXT written, no plan yet.
+thresholds that stayed where they were (the constants at the top of `bin/health_check.sh`).
+**Status**: Done, squash-merged to `main` 2026-12-04 (AC-1 to AC-11 and AC-13 to AC-16 pass; AC-12, the threshold reset after two weeks of readings, is open in `UAT.md`; two independent reviews, every finding fixed or recorded). No deploy needed.
 
 ## Backlog
 

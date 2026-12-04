@@ -1,6 +1,6 @@
 # Phase 272: More data canaries for the import and analysis pipeline (SEED-261204-w3p)
 
-Promoted 2026-12-04 from `.planning/seeds/SEED-261204-w3p-more-pipeline-canaries.md`. The seed holds the
+Promoted 2026-12-04 from `.planning/seeds/closed/SEED-261204-w3p-more-pipeline-canaries.md`. The seed holds the
 evidence, the prod readings of 2026-12-04 and the alternatives set aside; this file holds what is locked for
 the build. A "canary" is a read-only SQL check in the daily health check that prints a count, its denominator
 and `ok` or `WARN`.

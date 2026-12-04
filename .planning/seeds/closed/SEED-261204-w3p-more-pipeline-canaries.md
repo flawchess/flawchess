@@ -14,6 +14,9 @@ scope: One small phase. SQL, `bin/health_check.sh`, the morning health-check pro
 Promoted 2026-12-04 to Phase 272 (`.planning/phases/272-pipeline-canaries/`). Decisions are numbered anew
 there (D-01 to D-14).
 
+Closed 2026-12-04: Phase 272 is merged (`.planning/phases/272-pipeline-canaries/SUMMARY.md`). Open question 1
+(the thresholds) is its AC-12 leg; question 3 was answered against the 7-day lichess-eval window (too slow).
+
 The three canaries of Phase 271 guard one bug class (the lease skips). The other costly class (short stored
 lines, Phase 252) has no daily check, the import side has only liveness checks, and nothing is aimed at a
 defect nobody has predicted yet. This seed adds cheap, read-only SQL canaries for the known classes and a
