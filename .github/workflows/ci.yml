@@ -121,13 +121,15 @@ jobs:
           stockfish --help | head -3
           echo "STOCKFISH_PATH=/usr/local/bin/stockfish" >> "$GITHUB_ENV"
 
-      # About 1 run in 25 since early November, tests/services/test_endgame_ranked_parity.py
-      # takes 500-750s instead of ~11s, with no code change. Log every statement
+      # Permanent diagnostic for intermittently slow test runs: log every statement
       # over the threshold with its plan (auto_explain, actual row counts), any lock
-      # wait over deadlock_timeout (1s) and every automatic ANALYZE, so the next slow
-      # run names the query and tells a plan flip from a lock wait. Remove once the
-      # cause is fixed. ALTER SYSTEM + reload reaches the suite's new connections;
-      # LOAD first so the auto_explain.* settings are known to the server.
+      # wait over deadlock_timeout (1s) and every automatic ANALYZE. The last step of
+      # this job prints them, so a slow run names the query and tells a bad plan from
+      # a lock wait. Example it was built for: test_endgame_ranked_parity.py stalled
+      # for 500-750s in about 1 run in 25 because autovacuum left pg_class saying
+      # 0 rows, which made the planner pick a nested loop (fixed in a0559bcc4).
+      # Measured overhead: none visible. ALTER SYSTEM + reload reaches the suite's
+      # new connections; LOAD first so the auto_explain.* settings are known.
       - name: Enable Postgres slow-statement logging
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
@@ -152,7 +154,7 @@ jobs:
       - name: Tagger precision gate
         run: uv run pytest tests/scripts/tagger -v
 
-      # Prints the slow statements (with plans) and lock waits from the step above;
+      # Prints the slow statements (with plans) and lock waits from the logging step;
       # the automatic ANALYZE timestamps only when there is something to correlate.
       - name: Postgres slow statements and lock waits
         if: always()
