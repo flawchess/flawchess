@@ -10,7 +10,7 @@ Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next 
 ## Current Position
 
 Phase: 252 (Short Engine Line Repair Backfill, standalone, 6/10)
-Plan: 252-08 (benchmark lane re-walk running since 2026-12-02, about a week at ~226 games/h; then plan 10 Task 3 node-0 pass on the lane, the benchmark retag, and plan 09's §5 refresh). Prod is finished: short-line feed, node-0 pass and prod retag done 2026-12-02 (252-07 and 252-10 summaries). **Blocked (owner, 2026-12-02):** plan 09's §5 refresh and the phase close wait for SEED-261202-k8r's benchmark repair (the SEED-076 incremental lease drops flaws at entry plies and loses flaw lines on prod and the benchmark engine lane); the benchmark re-walk keeps running.
+Plan: 252-08 (benchmark lane re-walk running since 2026-12-02, about a week at ~226 games/h; then plan 10 Task 3 node-0 pass on the lane, the benchmark retag, and plan 09's §5 refresh). Prod is finished: short-line feed, node-0 pass and prod retag done 2026-12-02 (252-07 and 252-10 summaries). **Blocked (owner, 2026-12-02):** plan 09's §5 refresh and the phase close wait for SEED-261202-k8r's benchmark repair (the SEED-076 incremental lease drops flaws at entry plies and loses flaw lines on prod and the benchmark engine lane); the benchmark re-walk keeps running. **Truncated-mate depth fix (2026-12-04):** prod retagged with `retag_flaws.py --only-mate` (149,380 rows, `reports/retag/retag-2026-12-04.md`). The benchmark needs no separate run: its planned full retag above delivers the fix, provided it runs with code from `1dcb752ef` onward. Benchmark reports don't read tactic depth.
 
 Status: v2.30, v2.31 and v2.32 closed 2026-11-26; Phase 252 still executing
 
