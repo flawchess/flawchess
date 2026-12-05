@@ -256,7 +256,7 @@ and stamps `entered_at` (the `/enter` endpoint goes). With no open session the p
 session size. Decisions and acceptance criteria in `phases/269-compose-puzzles-on-start/CONTEXT.md`.
 
 **Depends on**: nothing.
-**Status**: Done, squash-merged to `main` 2026-12-02 (AC-1 to AC-8 pass, AC-9 prod span reading open in `UAT.md`; `/code-review` found 3 defects and 5 nits, all fixed). Not deployed yet.
+**Status**: Done, squash-merged to `main` 2026-12-02 (AC-1 to AC-8 pass, AC-9 prod span reading open in `UAT.md`; `/code-review` found 3 defects and 5 nits, all fixed). Deployed 2026-12-02 in release #534.
 
 ### Phase 270: Best / Punish on their own row in the move-info strip (SEED-261202-oqu)
 
@@ -267,7 +267,7 @@ SEED-261202-b7t before implementation (D-17). Decisions and acceptance criteria 
 `phases/270-explain-strip-button-row/CONTEXT.md`.
 
 **Depends on**: nothing.
-**Status**: Done, squash-merged to `main` 2026-12-02 (AC-1 to AC-7 pass; AC-3 from 375x647 up per D-18; AC-9 to AC-11 moved to SEED-261202-b7t with D-17; that seed was deleted the same day, the idea is dropped). Not deployed yet.
+**Status**: Done, squash-merged to `main` 2026-12-02 (AC-1 to AC-7 pass; AC-3 from 375x647 up per D-18; AC-9 to AC-11 moved to SEED-261202-b7t with D-17; that seed was deleted the same day, the idea is dropped). Deployed 2026-12-02 in release #535; SEED-261202-oqu closed.
 
 ### Phase 271: Stop the lease from losing flaw lines and entry-ply flaws, and repair the backlog (SEED-261202-k8r)
 
@@ -280,6 +280,43 @@ lines, retag). Decisions and acceptance criteria in `phases/271-lease-skip-fix-a
 **Depends on**: nothing. Phase 252's plan 09 (benchmark §5 refresh) and its close wait for this phase's benchmark
 repair.
 **Status**: Promoted 2026-12-02, CONTEXT written, no plan yet.
+
+### Phase 272: More data canaries for the import and analysis pipeline (SEED-261204-w3p)
+
+**Goal**: The daily health check notices within a day when newly imported or analysed games miss data or hold
+data that contradicts itself. Seven read-only SQL canaries join the three of Phase 271: regression guards for the
+known defect classes (short lines, missing evals, count mismatches, opening-cache disagreement, import field
+completeness) and mechanical checks for unpredicted ones (a fill-rate profile, mirror checks inside the same
+games). No engine, no app code, no migration; prod only. Decisions and acceptance criteria in
+`phases/272-pipeline-canaries/CONTEXT.md`.
+
+**Depends on**: nothing hard. Phase 271's week-later canary reading (AC-9, due about 2026-12-10) resets
+thresholds that stayed where they were (the constants at the top of `bin/health_check.sh`).
+**Status**: Done, squash-merged to `main` 2026-12-04 (AC-1 to AC-11 and AC-13 to AC-16 pass; AC-12, the threshold reset after two weeks of readings, is open in `UAT.md`; two independent reviews, every finding fixed or recorded). No deploy needed.
+
+### Phase 273: Threat Check, playable MVP on a beta-only Train tab (SEED-261204-z0n)
+
+**Goal**: A third Train mode that trains asking "what does my opponent want?". Stretches of real games are
+replayed; after every opponent move the player draws the opponent's threat as an arrow or presses "No threat",
+on a 10-second timer. Windows end on a threat the player ignored in the game. Answers are graded on the server
+from a key prepared one session ahead per active trainer. The grader's classification core is built so the
+later routine game against a bot (SEED-261204-eji) can port it. Beta-only tab; schedule, streak and
+leaderboards are a second phase. Decisions and acceptance criteria in `phases/273-threat-check-mvp/CONTEXT.md`.
+
+**Depends on**: nothing.
+**Status**: Promoted 2026-12-04, CONTEXT written, no plan yet.
+
+### Phase 274: Refutation line for last-move flaws of lichess-eval games (SEED-261205-t3l)
+
+**Goal**: A flaw on the last move of a lichess-eval game gets its refutation line, like every other flaw. The
+lease, the submit and the local drain search the final position of lichess-eval games for its line only (never
+its eval), a failed search there holds the game for a retry, and an operator script gives the prod backlog its
+final-row pv and hands the `[]` lines to tier 4. Incident #23 in `DATA-GAPS.md`. The review added incident #24
+(tier 4 could not walk a line starting at the final row, any game) and a relink pass for it. Decisions and
+acceptance criteria in `phases/274-lichess-eval-terminal-line/CONTEXT.md`.
+
+**Depends on**: nothing.
+**Status**: Done 2026-12-05 (squash-merged to `main`; prod repair run open in `UAT.md`).
 
 ## Backlog
 

@@ -1508,13 +1508,13 @@ async def _full_drain_tick() -> bool:
         )
         gp_rows = [(r[0], r[1], r[2], r[3]) for r in pos_result.all()]
 
-        # Collect one target per ply. Engine games also get a terminal
-        # eval-donor: under post-move storage the last move's stored
-        # eval is the eval of the post-game position. Lichess games preserve their
-        # %evals (never shifted), so they need no terminal donor.
-        targets = _collect_full_ply_targets(
-            game_id, pgn_text, gp_rows, include_terminal=not is_lichess_eval_game
-        )
+        # Collect one target per ply plus the terminal. Engine games use it as the
+        # eval donor: under post-move storage the last move's stored eval is the eval of
+        # the post-game position. Every game uses its pv as the refutation line of a
+        # last-move flaw. Bug fix (Phase 274, SEED-261205-t3l): lichess-eval games used to
+        # skip the terminal (their %evals are never shifted), which left every last-move
+        # flaw with a permanent `[]` line. Their terminal eval is still never written.
+        targets = _collect_full_ply_targets(game_id, pgn_text, gp_rows, include_terminal=True)
 
         # Lichess-eval games get the SAME full-ply MultiPV-2 pass as any engine
         # game — every non-terminal ply is engine-evaluated, not just eval-holes +

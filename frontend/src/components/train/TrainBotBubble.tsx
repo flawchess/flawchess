@@ -51,6 +51,13 @@ const TRAIN_BOT_FLOAT_AVATAR_CLASS = 'size-10 text-xl';
 /** The large step's floated avatar: the 96/80 column ratio applied to 40px, about 48px, on the 4px grid. */
 const TRAIN_BOT_FLOAT_AVATAR_LARGE_CLASS = 'size-12 text-2xl';
 
+/**
+ * The floated avatar when a caller asks for it inside the bubble on a wide layout
+ * (`avatarInside`): 60px, the desktop verdict card's avatar (`TrainVerdictCard`), about
+ * three `text-sm` lines.
+ */
+const TRAIN_BOT_INSIDE_AVATAR_CLASS = 'size-15 text-3xl';
+
 export type TrainBotAvatarSize = 'default' | 'large';
 
 const AVATAR_SIZE_CLASS: Record<TrainBotAvatarSize, string> = {
@@ -87,6 +94,12 @@ export interface TrainBotBubbleProps {
    * under the board. The compact floated-avatar layout does not apply to it.
    */
   leading?: ReactNode;
+  /**
+   * Puts the avatar inside the bubble on every breakpoint (no name column, no tail), like
+   * the desktop verdict card. For long copy (the blunder-check rules), where the avatar
+   * column beside the bubble would narrow every line. Ignored with `leading`.
+   */
+  avatarInside?: boolean;
 }
 
 /** The persona's round avatar (art, or the emoji placeholder on its tint). */
@@ -123,6 +136,7 @@ export function TrainBotBubble({
   actions,
   avatarSize = 'default',
   leading,
+  avatarInside = false,
 }: TrainBotBubbleProps): ReactElement {
   const isSmUp = useIsSmUp();
   const isSideBand = useIsTrainSideBand();
@@ -132,7 +146,10 @@ export function TrainBotBubble({
   // an avatar + name column beside the bubble wrapped short copy onto four lines.
   // And a portrait foldable (640-767px wide in portrait), which reads like a phone.
   const isPortraitSmBand = useIsPortraitSmBand();
-  const compact = !sideBySide && (!isSmUp || isSideBand || isPortraitSmBand);
+  const narrow = !isSmUp || isSideBand || isPortraitSmBand;
+  const compact = !sideBySide && (narrow || avatarInside);
+  // A wide layout that floats the avatar only because the caller asked gets the larger one.
+  const floatAvatarClass = narrow ? FLOAT_AVATAR_SIZE_CLASS[avatarSize] : TRAIN_BOT_INSIDE_AVATAR_CLASS;
   const isNudge = state === 'drop-nudge';
   // `resolveBubbleState` ranks `intro` above `drop-nudge`, so a piece dropped
   // while Hilda's guess step is up keeps the intro copy: a nudge must not
@@ -184,7 +201,7 @@ export function TrainBotBubble({
         {compact && (
           <TrainBotAvatar
             persona={persona}
-            className={cn('float-left mr-3', FLOAT_AVATAR_SIZE_CLASS[avatarSize])}
+            className={cn('float-left mr-3', floatAvatarClass)}
           />
         )}
         <div className="text-sm" data-testid="train-bot-copy">

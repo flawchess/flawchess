@@ -41,6 +41,7 @@ import chess.pgn
 import pytest
 import pytest_asyncio
 from sqlalchemy import delete, select, text, update
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.game import Game
@@ -794,6 +795,40 @@ async def test_failed_write_stops_before_the_next_batch_is_written(
     assert code == EXIT_OK
     for game_id in game_ids:
         _assert_truth(await seeder.rows(game_id))
+
+
+async def test_script_connections_end_orphaned_transactions(
+    test_engine: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A tunnel drop mid-write left a prod backend idle in transaction holding the batch's
+    advisory locks, and every relaunch failed on the lock timeout. The script's own
+    connections ask Postgres to end such a session."""
+    url = test_engine.url.render_as_string(hide_password=False)
+    monkeypatch.setattr(repair_module, "db_url_for_target", lambda _db: url)
+    engine, session_maker = repair_module._open_engine("dev")
+    try:
+        async with session_maker() as session:
+            setting = await session.execute(
+                text("SELECT setting FROM pg_settings WHERE name = :name"),
+                {"name": "idle_in_transaction_session_timeout"},
+            )
+            value = setting.scalar_one()
+    finally:
+        await engine.dispose()
+    assert value == str(repair_module.IDLE_IN_TRANSACTION_TIMEOUT_MS)
+
+
+def test_failed_batch_line_names_the_driver_error(capsys: pytest.CaptureFixture[str]) -> None:
+    """The console line carries the driver message, not only "DBAPIError"."""
+    orig = Exception("canceling statement due to lock timeout\nCONTEXT: advisory lock")
+    exc = DBAPIError("SELECT pg_advisory_xact_lock(1)", None, orig)
+    options = repair_module.RunOptions(
+        Target("dev", "all", Shard(), Path(".")), False, False, None, None, 0, 1.0
+    )
+    repair_module._report_failed_batch(exc, options, [1])
+    line = capsys.readouterr().out
+    assert "DBAPIError: canceling statement due to lock timeout);" in line
+    assert "CONTEXT" not in line
 
 
 # ─── (f) scope ────────────────────────────────────────────────────────────────

@@ -2,7 +2,8 @@
 # Morning production health check: headless Claude runs bin/health_check.sh,
 # applies whitelisted fixes via bin/health_fix.sh, logs a row in the
 # "FlawChess Health" Claude Doc, and prints HEALTH_STATUS: OK|WARN|FAIL.
-# Reports land in temp/health/ (gitignored); WARN/FAIL or a broken run pops a
+# Reports land in temp/health/ (gitignored), each with the raw health_check.sh output as
+# <date>.snapshot.txt; WARN/FAIL or a broken run pops a
 # desktop notification and, once setup-push has run, a phone push via ntfy.sh.
 # Runs from a systemd user timer on the owner's PC.
 #
@@ -116,6 +117,9 @@ run_check() {
   done
 
   cd "$ROOT" || exit 1
+  # The raw output of bin/health_check.sh, next to the report: the report keeps only the
+  # findings, the snapshot keeps every canary value and runtime of the day.
+  export HEALTH_CHECK_SNAPSHOT="$REPORT_DIR/$today.snapshot.txt"
   "$CLAUDE_BIN" -p "$(cat "$PROMPT_FILE")" \
     --model "$MODEL" \
     --permission-mode dontAsk \

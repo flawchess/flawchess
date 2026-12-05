@@ -131,8 +131,8 @@ class Settings(BaseSettings):
     # (see app/services/eval_utils.py's derive_is_lichess_eval_game -- the
     # SINGLE derivation point all seven call sites route through). This makes
     # the drain write path store our own engine's eval_cp instead of
-    # preserving lichess's, restores the terminal eval donor
-    # (include_terminal=not is_lichess_eval_game in eval_drain.py), and lets
+    # preserving lichess's, writes the terminal's eval as the last move's
+    # after-eval (lichess-eval games search the terminal for its pv only), and lets
     # game_flaws classify from our Stockfish rather than lichess's imported
     # evals -- so a §6-style analyzed-vs-unanalyzed comparison is not
     # confounded by eval source. games.lichess_evals_at itself is

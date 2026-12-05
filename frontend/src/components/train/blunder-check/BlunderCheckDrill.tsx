@@ -498,6 +498,8 @@ function ReadyGateBubble({
       <TrainBotBubble
         persona={persona}
         state="prompt"
+        // The rules are long: with the avatar inside the bubble they get the full width.
+        avatarInside={showRules}
         actions={
           <Button
             variant="default"
@@ -512,8 +514,11 @@ function ReadyGateBubble({
       >
         {showRules && (
           <div className="mb-2 text-sm" data-testid="blunder-check-ready-rules">
-            <p className="font-medium">How it works:</p>
-            <ul className="list-disc pl-5">
+            {/* The heading sits beside the avatar floated inside the bubble, centered on its
+                height (40px, or 60px on wide layouts); the list clears it, so the bullets
+                never wrap around the avatar. */}
+            <p className="flex min-h-10 items-center font-medium lg:min-h-15">How it works:</p>
+            <ul className="clear-left list-disc pl-5">
               {blunderCheckIntroSteps(Math.round(rulesTimerMs / MS_PER_SECOND)).map((step) => (
                 <li key={step}>{step}</li>
               ))}

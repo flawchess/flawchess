@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 
 import httpx
 import pytest
-from sqlalchemy import delete
+from sqlalchemy import delete, text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.main import app
@@ -395,6 +395,15 @@ async def _seed_specs(session_maker, user_id: int, specs: list[_GameSpec], tag: 
                         clock_seconds=pos.clock_seconds,
                     )
                 )
+        await session.commit()
+        # Fix for a stall of 50-750s in about 1 CI run in 25: when autovacuum's ANALYZE
+        # lands right after a teardown deleted the previous user, pg_class says these
+        # tables have pages but 0 rows, so every row estimate becomes 1. The Stage A/B
+        # oracle CTE then picks a nested loop that re-runs its recent-games window
+        # once per position row (~270k times). Fresh statistics after seeding make
+        # the plan independent of autovacuum timing.
+        await session.execute(text("ANALYZE games"))
+        await session.execute(text("ANALYZE game_positions"))
         await session.commit()
     return in_slice_ids
 

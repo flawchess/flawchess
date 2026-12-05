@@ -169,6 +169,15 @@ MIN_CONCURRENT_SAMPLE: int = 400
 DB_CONNECTIONS: int = 2
 # A writer that cannot get its per-game advisory locks in this time fails the batch.
 LOCK_TIMEOUT_SQL = sa.text("SET LOCAL lock_timeout = '60s'")
+# A tunnel drop in the middle of a write transaction orphans it on prod: sshd on the server
+# never notices the dead client, so the backend sits "idle in transaction" holding the
+# batch's advisory locks indefinitely, and every relaunch then fails its first write on the
+# 60 s lock timeout (2026-12-04 Windows run: DBAPIError on each restart). Postgres ends such
+# a session after this long. A healthy write transaction is never idle for more than a
+# second or two (its searches all finish before it opens).
+IDLE_IN_TRANSACTION_TIMEOUT_MS: int = 120_000
+# Characters of the driver's error message printed on a failed batch.
+MAX_ERROR_DETAIL_CHARS: int = 200
 
 # D-19 check. Rows re-searched, control games fingerprinted.
 CHECK_SAMPLE_ROWS: int = 300
@@ -1264,7 +1273,14 @@ def _report_failed_batch(exc: Exception, options: RunOptions, game_ids: Sequence
         {"db": options.target.db, "first_game_id": game_ids[0], "games": len(game_ids)},
     )
     sentry_sdk.capture_exception(exc)
-    print(f"repair_lease_skips: batch failed ({type(exc).__name__}); stopping.", flush=True)
+    # The class name alone ("DBAPIError") hid whether it was a lock timeout or a dropped
+    # connection; the console line now carries the driver's first message line too.
+    lines = str(getattr(exc, "orig", None) or exc).splitlines() or [""]
+    detail = lines[0][:MAX_ERROR_DETAIL_CHARS]
+    print(
+        f"repair_lease_skips: batch failed ({type(exc).__name__}: {detail}); stopping.",
+        flush=True,
+    )
 
 
 async def _process(
@@ -1354,7 +1370,15 @@ def _open_engine(
     db: DbTarget,
 ) -> tuple[AsyncEngine, async_sessionmaker[AsyncSession]]:
     engine = create_async_engine(
-        db_url_for_target(db), pool_size=DB_CONNECTIONS, max_overflow=0, pool_pre_ping=True
+        db_url_for_target(db),
+        pool_size=DB_CONNECTIONS,
+        max_overflow=0,
+        pool_pre_ping=True,
+        connect_args={
+            "server_settings": {
+                "idle_in_transaction_session_timeout": str(IDLE_IN_TRANSACTION_TIMEOUT_MS)
+            }
+        },
     )
     print(f"Target: {engine.url.host}:{engine.url.port}/{engine.url.database} ({db})", flush=True)
     return engine, async_sessionmaker(engine, expire_on_commit=False)

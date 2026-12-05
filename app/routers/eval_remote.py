@@ -316,11 +316,10 @@ def _build_lease_positions(
     """Collect per-ply FEN positions from a game's PGN for the lease response.
 
     Replays the PGN once to build a ply->board.fen() map, then merges with the
-    target list from _collect_full_ply_targets (include_terminal=True for engine
-    games so the last played ply's after-eval can be resolved at submit time;
-    False for lichess-eval games, mirroring the submit side's
-    own `include_terminal=not is_lichess_eval_game` — their %evals are never
-    shifted, so no terminal eval-donor is ever needed there).
+    target list from _collect_full_ply_targets (include_terminal=True for every game,
+    mirroring the submit side: an engine game needs the terminal as the last move's
+    after-eval donor, and every game needs its pv as the refutation line of a last-move
+    flaw; Phase 274, SEED-261205-t3l).
 
     Cache-aware lease: for ENGINE games, cached openings (in `opening_position_eval` with a
     usable pv) are omitted so a weak/slow worker never re-grinds them (the exact repeated
@@ -350,7 +349,10 @@ def _build_lease_positions(
         game_id=game_id,
         pgn_text=pgn_text,
         game_positions_rows=gp_rows,
-        include_terminal=not is_lichess_eval_game,
+        # Bug fix (Phase 274, SEED-261205-t3l): lichess-eval games used to lease no
+        # terminal, so a flaw on their last move never got a refutation line (permanent
+        # `[]`). The terminal is leased for its pv; the submit never writes its eval.
+        include_terminal=True,
     )
     if not targets:
         return None
@@ -1302,7 +1304,9 @@ async def _apply_atomic_submit(
         game_id=game_id,
         pgn_text=pgn_text,
         game_positions_rows=gp_rows,
-        include_terminal=not is_lichess_eval_game,
+        # Phase 274: the terminal of a lichess-eval game supplies the pv of the final row
+        # (the line after a last-move flaw) and nothing else; see _build_lease_positions.
+        include_terminal=True,
         stored_best_move_by_ply=stored_best_move_by_ply,
     )
     game_length = sum(1 for t in targets if not t.is_terminal)
