@@ -138,6 +138,7 @@ Vanilla Claude Code with a written record in `.planning/` (SEED-261122-v4c, on t
 - **Long phases checkpoint to disk**: decisions and progress go into the phase folder before a `/clear` or a session end.
 - **Milestones** are not planned up front. A milestone is a label over a range of releases, written into `MILESTONES.md` after the fact.
 - **Small work** (a fix, a tweak, a tooling change) is a direct commit on `main` or a short branch. The commit message and the changelog bullet are the record.
+- **Data gaps** are registered in `.planning/DATA-GAPS.md`. When a bug or oversight is found that left stored data missing or wrong (prod or benchmark), add an entry right away, with the next number, on top of the overview table and of the Incidents section: discovery date, gap, size, cause (say whether it is one-ply-off), how it could have been prevented, DBs, seed/phase links, canary. Update its State when a repair run starts, finishes or leaves residue. Feature backfills of new columns are not incidents.
 
 **Quality**:
 

@@ -1,0 +1,499 @@
+# Data gaps: incident register
+
+Kept by hand. One entry per bug or oversight in the import and analysis pipeline that left stored data missing,
+wrong or incomplete and needed (or still needs) a repair. Feature backfills of new columns are not incidents and
+are not listed. First written 2026-12-05 from `.planning/` (seeds, phases, quick tasks, debug notes, STATE),
+`reports/` and the operator state in `temp/`.
+
+"Prevention" is a judgement written after the fact, not a recorded decision. "Not recorded" means the planning
+docs do not say; nothing was guessed. Canary letters refer to `bin/health_canaries.sql` (Phase 271: a, b, c;
+Phase 272: d to j), read by the daily morning health check on prod only. The benchmark DB has no daily canary
+(Phase 272 D-03).
+
+## Overview
+
+State: **open** (repair not finished), **running** (a repair run is live), **done**, **done, residue** (repaired
+with a known remainder), **not repaired** (fixed going forward only).
+
+| # | Incident | Discovered | One-ply? | DBs | Fix ran on | Phase / quick | Seed | Daily canary | State |
+|---|---|---|---|---|---|---|---|---|---|
+| 23 | [Last-move flaws of lichess-eval games have no refutation line](#23-last-move-flaws-of-lichess-eval-games-have-no-refutation-line) | 2026-12-05 | no | prod (benchmark not checked) | none | none | [t3l](seeds/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i (lichess-eval) | **open**, no fix yet |
+| 22 | [Duplicate analysis written over a completed game](#22-duplicate-analysis-written-over-a-completed-game) | 2026-12-04 | no | prod | none (1 line) | (271 follow-up) | [d7q](seeds/SEED-261204-d7q-reanalysis-of-completed-games.md) (open case) | b | fixed going forward, 1 line **not repaired** |
+| 21 | [Truncated forced mates got the wrong depth](#21-truncated-forced-mates-got-the-wrong-depth) | 2026-12-03 | no | both | single machine | none | none | none | prod **done**; benchmark waits for its retag |
+| 20 | [Lease skips: lost flaw lines and entry-ply flaws](#20-lease-skips-lost-flaw-lines-and-entry-ply-flaws) | 2026-12-02 | yes (defect 2) | both | single machine + fleet (tier 4) | 271 | [k8r](seeds/SEED-261202-k8r-incremental-lease-skips-lose-lines-and-entry-flaws.md) | a, b, c | **running** (prod), benchmark not started |
+| 19 | [Forced-mate flag read the wrong eval row](#19-forced-mate-flag-read-the-wrong-eval-row) | 2026-11-22 | **yes** | both | single machine | quick 261122-kos | none | none | prod **done**; benchmark waits for its retag |
+| 18 | [Short stored engine lines (1-2 plies)](#18-short-stored-engine-lines) | 2026-11-12 | no | both | single machine + fleet (tier 4) | 252 | [s4v](seeds/SEED-261112-s4v-short-stored-engine-lines.md) | d | prod **done**; benchmark **running** |
+| 17 | [Platform accuracy in the computed columns](#17-platform-accuracy-and-acpl-in-the-computed-columns) | 2026-10-17 | no | prod | single machine (one UPDATE) | (SEED-202 fix) | [202](seeds/closed/SEED-202-phase-241-suspected-bugs.md) | i (partly) | **done, residue** |
+| 16 | [Lichess evals overwritten by the tier-4 claim](#16-lichess-evals-overwritten-by-the-tier-4-claim) | 2026-10-17 | no | prod | single machine | (SEED-202 fix, #427) | [202](seeds/closed/SEED-202-phase-241-suspected-bugs.md) | none | **done, residue** (lichess evals not restored) |
+| 15 | [Short checkmates never classified](#15-short-checkmates-never-classified) | 2026-09-27 | partly | prod | single machine + fleet (tier 4) | quick 260927-ajg | none | f | **done, residue** (54) |
+| 14 | [Tactic tags on losing lines, cook-port bugs](#14-tactic-tags-on-losing-lines-and-cook-port-bugs) | 2026-09-12 | no (depth index k-1) | both | single machine | 221 | [165](seeds/closed/SEED-165-tactic-tagger-real-game-precision.md) | none | **done** |
+| 13 | [Opening eval cache poisoned](#13-opening-eval-cache-poisoned) | 2026-09-09 | suspected | prod | single machine | 220 | [164](seeds/closed/SEED-164-opening-eval-cache-poisoned-legacy-evals.md) | g | **done, residue** |
+| 12 | [Benchmark lichess-arm games stamped after one ply](#12-benchmark-lichess-arm-games-stamped-after-one-analysed-ply) | 2026-08-22 | no | benchmark | none | none | none | none (benchmark) | stamp reset **not executed** |
+| 11 | [Lichess best moves orphaned](#11-lichess-best-moves-orphaned) | 2026-07-19 | no | prod | server self-heal lanes | quick 260719-fsz | [115](seeds/closed/SEED-115-import-pipeline-backfill-cleanup.md) | none for lichess-eval games | **done** |
+| 10 | [Opening-flaw PVs lost by the lease](#10-opening-flaw-pvs-lost-by-the-lease) | 2026-07-03 | no | prod | none recorded | quick 260703-qgp | [076](seeds/closed/SEED-076-drain-timeout-hole-hardening.md) | b (today) | fixed going forward; repair not recorded |
+| 9 | [Local drain re-minted ungated tactic tags](#9-local-drain-re-minted-ungated-tactic-tags) | 2026-07-02 | no | prod | server self-heal (tier 4) | quick 260702-lml | [075](seeds/closed/SEED-075-local-drain-ungated-tactic-tags.md) | none | **done, residue** (~9 rows) |
+| 8 | [Pin depth stored as a board index](#8-pin-depth-stored-as-a-board-index) | 2026-06-19 | partly (index) | prod | none recorded | none | [057](seeds/closed/SEED-057-pin-gate-parity-and-depth-index-bug.md) | none | probably healed by later full retags (unverified) |
+| 7 | [Opening flaws without a PV](#7-opening-flaws-without-a-pv) | 2026-06-18 | no | prod | backfill + server drain | none | [056](seeds/closed/SEED-056-opening-flaw-pv-gap-engine-games.md) | i | **done** |
+| 6 | [`lichess_evals_at` never stamped at import](#6-lichess_evals_at-never-stamped-at-import) | 2026-06-16 | no | prod | none | quick 260616-pjh | none | none | fixed going forward; backfill **not run** |
+| 5 | [Eval holes stamped complete](#5-eval-holes-stamped-complete) | 2026-06-14 onward | partly | prod | single machine + server drain + fleet | quick 260703-nux, 260725-da3, 260805-m73 | [045](seeds/closed/SEED-045-bounded-retry-full-eval-drain-holes.md), [076](seeds/closed/SEED-076-drain-timeout-hole-hardening.md), [139](seeds/closed/SEED-139-eval-hole-prevention.md) | e + daily resweep | **done** |
+| 4 | [Analysed lichess games got no flaw PVs](#4-analysed-lichess-games-got-no-flaw-pvs) | 2026-06-13 | no | prod | backfill | (D-117-13) | [043](seeds/closed/SEED-043-lichess-best-move-pv-backfill.md) | i (lichess-eval lines) | **done** |
+| 3 | [Flaw eval off-by-one on engine games](#3-flaw-eval-off-by-one-on-engine-games) | 2026-06-13 | **yes** | prod | migration wipe + server drain | 117.1, 117.2 | [044](seeds/closed/SEED-044-flaw-eval-offbyone-engine-games.md) | j.1, j.3 (since 2026-12-04) | **done** |
+| 2 | [Chess.com archive months silently skipped](#2-chesscom-archive-months-silently-skipped) | 2026-04-25, 2026-08-06 | no | prod | none | quick 260806-p9n | none | none (h checks fields, not missing games) | **not repaired** |
+| 1 | [Smaller import defects](#1-smaller-import-defects) | 2026-03 to 2026-09 | no | prod | migrations / none | various | none | h (partly) | mixed, see entry |
+
+Known wrong data that has **no repair planned yet**: [entry-eval readers one move late](#known-gaps-without-a-repair)
+(SEED-261202-e4n, one-ply), fat games without lines (SEED-073), 1,229 June games with mismatched count columns,
+last-move flaws of lichess-eval games without a refutation line (#23, SEED-261205-t3l).
+
+## The one-ply pattern
+
+Seven entries trace back to the two storage conventions of `game_positions.eval_cp`: a full-pass row Q holds the
+eval of position Q+1 (post-move), an entry-pass row holds the eval of its own position (no-shift). Readers and
+writers that assumed the other convention caused #20 (defect 2), #19, #3, partly #15 and #5 (SEED-049 false holes),
+possibly #13, and the unrepaired entry-reader gap (SEED-261202-e4n). The off-by-one also hit two research
+samplers (SEED-145, SEED-153 ledgers; no stored data). Guards in place now:
+
+- the ground-truth pipeline test of Phase 271 (D-17): a fake engine answers per FEN, every row is checked against
+  the position it is supposed to describe, with the convention in one helper;
+- canaries j.1 (even/odd row eval gap; a shift swaps or flattens it) and j.3 (last eval agrees with the result);
+- the fresh-engine check with a control group in repair scripts (Phase 271 D-19).
+
+Still missing: one accessor for "eval of position Q" that every reader uses (SEED-261202-e4n).
+
+## Incidents
+
+### 23. Last-move flaws of lichess-eval games have no refutation line
+
+- **Seed / phase:** [SEED-261205-t3l](seeds/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md), no phase yet.
+- **Discovered:** 2026-12-05 by the morning health check, canary i on lichess-eval games: `i flaws without a stored
+  line after the flawed move | 10 | 1900 | 0.53 | WARN` (threshold 0.5%), with the matching `i allowed-line blob
+  empty [] | 10 | 1900`. Present since 2026-06-14, when `include_terminal` arrived (Phase 119/120): about six months
+  unnoticed, because no canary read lichess-eval lines before Phase 272.
+- **Gap:** a flaw on the game's last move (`f.ply = ply_count - 1`, mostly games that ended by resignation or
+  timeout) has no pv on the final row, so its allowed-line blob is `[]`: the refutation cannot be walked and no
+  allowed-tactic tag can be set. Example: game 3447658, a blunder allowing mate in 1, then resignation.
+- **Size:** prod 5,363 flaws (3,720 blunders) of 289 users. Last 7 days: 199 of 199 last-move flaws on lichess-eval
+  games without a line (0.68% of their 29,388 flaws); engine games 10 of 1,733. The 10 flaws of 2026-12-05 are all
+  user 1696, one import batch of 2026-12-04.
+- **Cause:** `_build_lease_positions` and the submit side (`app/routers/eval_remote.py`, lines 353 and 1305) pass
+  `include_terminal=not is_lichess_eval_game`. The reasoning was that lichess evals are never shifted, so no terminal
+  eval donor is needed. That holds for the eval, but the terminal search is also the only source of the final row's
+  pv, which is the refutation line of a last-move flaw (`_write_flaw_pvs` in `app/services/eval_apply.py` takes the
+  line of ply N+1 from that ply's own engine result). **Not one-ply**: the convention is applied correctly, a
+  position is simply never searched.
+- **Prevention:** a fill-rate canary on lines per eval source from the day lichess-eval games got engine lines
+  (SEED-043); the engine-game reading (0.6% of last-move flaws empty) against lichess-eval (100%) would have shown
+  it at once.
+- **DBs:** prod. Benchmark lichess arm not checked.
+- **Fix:** not started. Recommended: lease the terminal position for lichess-eval games for its pv only (never its
+  eval), then backfill the 5,363 flaws (search the final position, write the pv, rebuild the allowed blob through
+  tier 4, retag), probably as a lichess-eval mode of the node-0 pass in `scripts/repair_lease_skips.py`.
+  Lease/submit path, so its own phase with an independent review. Details and open questions in the seed.
+- **Canary:** i (lichess-eval, "flaws without a stored line after the flawed move" and "allowed-line blob empty
+  []"). The 7-day rate (0.68%) sits above the provisional 0.5% threshold, so the line warns on about half the days
+  until the fix ships; a WARN made up of last-move flaws is this known gap.
+- **State: open**, no fix yet.
+
+### 22. Duplicate analysis written over a completed game
+
+- **Seed / phase:** found in Phase 271 (`phases/271-lease-skip-fix-and-repair/PLAN.md` section 6); the remaining open
+  case is [SEED-261204-d7q](seeds/SEED-261204-d7q-reanalysis-of-completed-games.md).
+- **Discovered:** 2026-12-04 by canary b, one day after the lease fix went live.
+- **Gap:** a second, late analysis of an already completed game overwrote its evals and flaws; a new flaw whose
+  node-0 search had failed got a `[]` line from tier 4.
+- **Size:** 1 line among 39,314 since the deploy (game 3445188, ply 20). Before canaries existed this class was
+  invisible; its earlier size is not recorded (F-5: an idle fleet leased one game 11 times in 6 s).
+- **Cause:** tier-3 picks are not exclusive, and a job-id result was applied over a completed game. **Not one-ply.**
+- **Prevention:** exclusive leases, or a "done" check under the per-game lock from the start.
+- **DBs:** prod (benchmark not checked).
+- **Fix:** `apply_full_eval` discards a result for a game already done (commits 726535b1a, 2de85c0ac), released in
+  #540. The damaged line is not in the #20 work list.
+- **Canary:** b.
+- **State:** fixed going forward, 1 line **not repaired**. Open by design: a job created after completion (stale
+  Analyze click) is still applied (SEED-261204-d7q).
+
+### 21. Truncated forced mates got the wrong depth
+
+- **Seed / phase:** none (direct fix, commit `1dcb752ef`; `STATE.md`).
+- **Discovered:** 2026-12-03, owner report (game 1457360, ply 56).
+- **Gap:** a mate whose 12-ply stored line stops before the mate took its depth from the last stored ply ("mate in
+  12" for a mate in 9).
+- **Size:** prod 149,380 of 709,074 MATE flaws changed (149,222 depth fixes, 150 suppressions).
+- **Cause:** the detector ignored the engine's mate distance. **Not one-ply.**
+- **Prevention:** tests at the line-cap boundary.
+- **DBs:** prod and benchmark.
+- **Fix:** `retag_flaws.py --only-mate`, single machine; report `reports/retag/retag-2026-12-04.md`. Duration not
+  recorded.
+- **Canary:** none.
+- **State:** prod **done** 2026-12-04. Benchmark: delivered by its planned full retag (#18), which must run with code
+  from `1dcb752ef` onward.
+
+### 20. Lease skips: lost flaw lines and entry-ply flaws
+
+- **Seed / phase:** [SEED-261202-k8r](seeds/SEED-261202-k8r-incremental-lease-skips-lose-lines-and-entry-flaws.md),
+  [Phase 271](phases/271-lease-skip-fix-and-repair/CONTEXT.md) (status in `PLAN.md` section 6).
+- **Discovered:** 2026-12-02, during the Phase 252 final prod check (about 8.5% empty `[]` line blobs on flaws after
+  ply 20). Introduced 2026-07-03 17:48 UTC by SEED-076 (release #239): five months unnoticed.
+- **Gap:** two defects from one lease filter (`_lease_position_redundant` skipped a position when the previous row
+  already had an eval):
+  1. flaw lines stored as permanent `[]` (no pv at node 0), so those flaws can never get a tactic tag;
+  2. the position after the middlegame entry and after each endgame-span entry was never searched; the flaw on the
+     entry move dropped from 14-15% of games to 0.1%, its swing booked on the next move.
+- **Size:** prod: 465,418 of 729,015 engine games since 2026-07-03 (64%), 925,620 skipped positions, 969,022 empty
+  lines, about 1.65M searches to repair. Benchmark engine lane: 72,840 of 84,422 games (86%), 144,091 positions,
+  10,883 lines, about 164k searches. Extrapolated prod flaw changes: about 144k added, 25k removed, 10k severity.
+- **Cause:** defect 2 is **one-ply-off**: the entry pass writes a no-shift eval into row P, the lease read it as the
+  post-move eval "position P+1 already searched". Defect 1 is a multi-round pv loss (the final round's result map
+  lacks pvs of positions resolved earlier), not a ply error. The submit-side hole test shared the wrong premise.
+- **Prevention:** SEED-076's own design text predicted the opposite outcome and nothing measured it. A fill-rate
+  check on `best_move` and on `[]` lines would have shown it on day one (2.09% vs 0.1%, >10% vs 0); a ground-truth
+  pipeline test with a FEN-keyed fake engine would have failed before merge.
+- **DBs:** prod and benchmark engine lane. Lichess-eval and guest games excluded.
+- **Fix:** forward fix live 2026-12-02 23:56 UTC (release #536). Backlog: `scripts/repair_lease_skips.py` on a single
+  machine (search, re-classify, node-0 pv), `[]` lines handed inline to tier 4 for the fleet to rebuild, then
+  retags.
+- **Duration:** forward fix in one day. Prod 1% pilot 2026-12-03 (68 min, 7,293 games, all gates and the D-19 check
+  pass). Full prod run started 2026-12-04, projected about 4.6 days on ai-slim; relaunched after tunnel drops with
+  `bin/supervise_lease_repair.sh` (2026-12-05). Progress is not visible from this checkout.
+- **Canary:** a (non-last rows without a best move), b (empty flaw lines without a node-0 pv), c (flaw rate at the
+  middlegame entry vs the plies around it), plus e, i and the ground-truth test. Week-later threshold reset due
+  about 2026-12-10.
+- **State: running.** Open: prod run, benchmark run (needs the :8001 backend restarted on the fixed code and
+  migration d5f7b9c1e486), tier-4 drain, retags, benchmark regeneration of entry-eval chapters, owner spot-check,
+  `SUMMARY.md`. Blocks Phase 252 plan 09 and SEED-261202-e4n.
+
+### 19. Forced-mate flag read the wrong eval row
+
+- **Seed / phase:** none; quick 261122-kos (`quick/261122-kos-fix-forced-mate-eval-row-and-mate-in-1-s/`), with
+  261122-jsf and 261122-l3u.
+- **Discovered:** 2026-11-22, tactic-tagging review.
+- **Gap:** `has_forced_mate` read `positions[n+1]` / `positions[n]` instead of `[n]` / `[n-1]`; mate in 1 was also
+  stripped by the gate. Wrong or missing mate tags.
+- **Size:** 2,127 of 36,087 flaws for user 28; prod-wide size not recorded separately.
+- **Cause:** **one-ply-off** (row index vs post-move convention).
+- **Prevention:** one accessor for "eval of position Q" (SEED-261202-e4n).
+- **DBs:** prod and benchmark.
+- **Fix:** folded into the Phase 252 prod retag (2026-12-02, single machine, 7 h 21 min).
+- **Canary:** none (unit tests `TestDetectTacticForFlawForcedMatePov`, `TestForcedMateExemptions`).
+- **State:** prod **done**; benchmark waits for its Phase 252 retag.
+
+### 18. Short stored engine lines
+
+- **Seed / phase:** [SEED-261112-s4v](seeds/SEED-261112-s4v-short-stored-engine-lines.md),
+  [Phase 252](phases/252-short-engine-line-repair-backfill-seed-261112-s4v/252-CONTEXT.md).
+- **Discovered:** 2026-11-12, Phase 250 labelling (facepalm set-6 label #176 showed a 1-ply line); the owner had seen
+  short lines on the board before. Present since PV storage began (June 2026).
+- **Gap:** stored Stockfish lines truncated to 1-2 plies; the line blobs walked from them were 1-3 nodes long, so
+  tactic tags, puzzle solutions and the facepalm rule read truncated lines. The opening cache kept spreading short
+  lines into new games.
+- **Size:** 27.3% of all stored lines (prod sample). About 3.4M `game_positions.pv` rows, 1-element blobs in
+  14.5% / 15.8% of 7.65M flaws, about 1.4M opening-cache rows. Evals carried bound noise too (median 4 cp, not
+  repaired, by decision D-05).
+- **Cause:** python-chess merges every info line; when the node limit landed during an aspiration re-search, the
+  last line was a `lowerbound`/`upperbound` line with a 1-2 move pv. **Not one-ply-off.**
+- **Prevention:** a fill-rate canary on line length from the day `pv` storage shipped. The lines were short from
+  the first day, so there was never a healthy baseline to regress from; this is why Phase 272 added the rule that a
+  phase adding a pipeline-written column adds its canary.
+- **DBs:** prod and benchmark.
+- **Fix:** forward fix releases #471 to #473 (2026-11-12), short share in new games 26.9% to 1.8%. Repair in three
+  passes, each single machine plus fleet:
+  1. line re-search, `scripts/repair_short_lines.py repair`, single machine (Linux box, then the 32-thread Windows
+     box);
+  2. blob re-walk, `feed` NULLs repaired lines newest-first and the tier-4 fleet rebuilds them;
+  3. node-0 second-move pass (D-16), same feeder and fleet; then `retag_flaws.py`, single machine.
+- **Duration:**
+  - prod line repair 2026-11-12 to 2026-11-18 (6 days, 1,056,391 games, residue 25 rows);
+  - prod re-walk 2026-11-19 to 2026-12-01 (294 h, 899,825 games, about 4M lines);
+  - prod node-0 pass 2026-12-01 to 2026-12-02 (about 1 day, 131k lines);
+  - prod retag 2026-12-02 (7 h 21 min, 8,173,245 flaws, 340,479 changed);
+  - benchmark line repair 2026-11-14 to 2026-11-16;
+  - benchmark re-walk running since 2026-12-02 06:24 UTC: on 2026-12-05 at 76,463 of 146,219 work-list games
+    (52%), 304,454 lines drained, 0 evals changed.
+  - Prod total about three weeks.
+- **Canary:** d (short lines among lines that can be longer, since 2026-12-04; reading 0.16%).
+- **State:** prod **done** (1-element missed blobs 15.8% to 0.53%). Benchmark **running**; then plan 10 Task 3
+  (node-0 pass on the lane), benchmark retag (from code at `1dcb752ef` or later, see #21), plan 09 §5 zone refresh,
+  which waits for #20's benchmark repair.
+
+### 17. Platform accuracy and ACPL in the computed columns
+
+- **Seed / phase:** [SEED-202](seeds/closed/SEED-202-phase-241-suspected-bugs.md) item 2.
+- **Discovered:** 2026-10-17.
+- **Gap:** chess.com and lichess accuracy/ACPL landed in our computed columns instead of `*_imported`.
+- **Size:** 14,103 rows fixed of 15,289 measured that morning.
+- **Cause:** normalization wrote the canonical columns. **Not one-ply.**
+- **Prevention:** a column-ownership test (import writes only `*_imported`).
+- **DBs:** prod.
+- **Fix:** one UPDATE on prod, single machine. Duration not recorded.
+- **Canary:** i ("games with moves without accuracy or ACPL") catches missing values, not leaked ones.
+- **State: done, residue.** 0 leaked rows remain; about 1,186 platform values were overwritten by the drain before
+  the fix and are lost.
+
+### 16. Lichess evals overwritten by the tier-4 claim
+
+- **Seed / phase:** [SEED-202](seeds/closed/SEED-202-phase-241-suspected-bugs.md) item 1 (from the Phase 241
+  inventory §7.2).
+- **Discovered:** 2026-10-17 (flagged in the Phase 241 audit, verified on prod the same day). Damage spans June to
+  October 2026.
+- **Gap:** our engine evals written over lichess `%eval`s while `lichess_evals_at` stayed set, so provenance lied.
+- **Size:** about 4,000 games below 50% match with their PGN evals; the repair flagged 3,586 games of 229 users.
+- **Cause:** the bundled tier-4 claim hard-coded `is_lichess_eval_game=False`. **Not one-ply** (18 one-ply-shifted
+  games seen in the scan were attributed to the known convention issue).
+- **Prevention:** derive provenance from the row, never hard-code it on a claim object.
+- **DBs:** prod. Benchmark not checked.
+- **Fix:** `scripts/fix_lichess_eval_provenance.py`, single machine, NULLs `lichess_evals_at` so the games count as
+  analysed by us. Released in #427. Duration not recorded.
+- **Canary:** none.
+- **State: done, residue.** The original lichess evals were not restored (the games now carry our evals, which is
+  consistent, not missing). 40 of 40 spot-checked ids correct. Guard: test in `tests/services/test_eval_queue.py`.
+
+### 15. Short checkmates never classified
+
+- **Seed / phase:** none; quick 260927-ajg (`quick/260927-ajg-fix-short-checkmate-oracle-bug-and-re-de/`).
+- **Discovered:** 2026-09-27 by `/db-report` Check E (`reports/db-stats/db-report-prod-2026-09-27.md`).
+- **Gap:** 4-9 ply checkmate games stamped analysed with no oracle columns, no accuracy and no `game_flaws`.
+- **Size:** 1,014 games in the report, 1,070 candidates at repair time.
+- **Cause:** **partly one-ply**: the coverage denominator counted the row before the mating move, which under the
+  post-move convention holds the mated position's eval (always NULL). Same class as SEED-049.
+- **Prevention:** one shared "unevaluable rows" helper for the hole counter and the coverage check.
+- **DBs:** prod.
+- **Fix:** `backfill_flaws.py --oracle-gap`, single machine, clearing `blobs_completed_at` so the tier-4 fleet
+  re-blobbed the games. 2026-09-27 06:37 to 07:39 UTC (about 1 h).
+- **Canary:** f (count columns NULL on a game with moves).
+- **State: done, residue:** 1,016 filled, 54 left (non-standard-start games without evals; 56 in the 2026-11-20
+  db-report). The planned post-deploy re-run is not recorded.
+
+### 14. Tactic tags on losing lines and cook-port bugs
+
+- **Seed / phase:** [SEED-165](seeds/closed/SEED-165-tactic-tagger-real-game-precision.md),
+  [Phase 221](milestones/v2.18-phases/221-tactic-tagger-real-game-precision-winning-floor-predicate-ti/221-CONTEXT.md).
+- **Discovered:** 2026-09-12.
+- **Gap:** 11% of allowed tags fired where the tagging side was losing (78% of allowed sacrifices, about 60k rows);
+  discovered-attack depth stored as k-1 on every row. Sub-incident: the D-05 sacrifice-persistence rule dropped real
+  sacrifices; only an owner spot-check caught it, retired in plan 08.
+- **Cause:** forcing gate skipped when `pre_flaw_eval_cp` was None, no winning floor, seven cook.py port
+  divergences. Not an eval ply shift (the depth bug is an index off-by-one).
+- **Prevention:** a real-game hand-labelled gate next to the puzzle fixture from the start.
+- **DBs:** prod and benchmark.
+- **Fix:** `retag_flaws.py`, single machine. Prod 4,764,060 flaws, 246,112 changed, 3 h 17 min, ending 2026-09-13
+  02:29 UTC. Benchmark 4,875,454 examined, 59,361 changed, 2026-09-13, duration not recorded.
+- **Canary:** none daily. `fixtures/tagger/realgame_tags.csv` gate and `/tactic-tagger-report` on demand.
+- **State: done** (losing-line share 10.7% to 0.01%; sacrifice real-share 0.385 against 0.8, accepted).
+
+### 13. Opening eval cache poisoned
+
+- **Seed / phase:** [SEED-164](seeds/closed/SEED-164-opening-eval-cache-poisoned-legacy-evals.md),
+  [Phase 220](milestones/v2.18-phases/220-opening-eval-cache-repair-two-source-confirmation/220-CONTEXT.md).
+- **Discovered:** 2026-09-09, spurious ply-5/6 blunders in game 2356581.
+- **Gap:** wrong-position evals (typically about +300) in the first-write-wins `opening_position_eval` cache; every
+  engine game reaching such a position at ply <= 20 copied them in, making fake lucky/squandered blunder pairs.
+- **Size:** 2,215,868 cache rows audited, 4,097 repaired; 11,286 bad `game_positions` cells in 10,071 games; 13,197
+  games re-classified, 7,191 spurious blunders removed and 590 added (67,339 to 60,741), 284+ users.
+- **Cause:** evals from the first drain days (2026-06-14 to 06-16) frozen in by the cache backfill (`DISTINCT ON`
+  without `ORDER BY`) and first-write-wins. Values cluster at a piece's worth, consistent with a one- or two-ply
+  hash-to-eval misalignment around a capture: **suspected one-ply**, never proven.
+- **Prevention:** never let one engine write become canonical (two sources from day one); deterministic `ORDER BY`
+  in every backfill.
+- **DBs:** prod (the benchmark cache was empty).
+- **Fix:** `scripts/opening_cache_repair.py`, single machine over the tunnel; 2026-09-10 11:36 to 09-11 13:23 UTC
+  (about 26 h, 14 h of engine time).
+- **Canary:** g (cache rows with disagreements, since 2026-12-04), `/db-report` Check C on demand.
+- **State: done, residue:** 163 games failed re-derive (158 waiting on the drain), 17 rows pending (checkmate
+  terminals); the cohort beyond ply 20 was measured and left alone (NO BUILD). The `disagreements >= 2` watch in
+  `STATE.md` is now covered by canary g.
+
+### 12. Benchmark lichess-arm games stamped after one analysed ply
+
+- **Source:** `debug/resolved/tier3-branch-b-one-ply-stamp.md`.
+- **Discovered:** 2026-08-22.
+- **Gap / size:** 8 classical lichess-arm benchmark games stamped complete with 1 best move and 0 pvs each.
+- **Cause:** `BENCHMARK_HOMOGENIZE_EVAL_SOURCE` forced a flag that two SEED-076 heuristics misread. **Not one-ply**
+  (the name means one ply analysed).
+- **DBs:** benchmark only; prod verified unaffected.
+- **Fix:** code; `212-STAMP-RESET-PLAN.md` proposed, not executed.
+- **State:** 8 games **not repaired** (small; may be covered by #20's benchmark run if they match its selection).
+
+### 11. Lichess best moves orphaned
+
+- **Seed / quick:** [SEED-115](seeds/closed/SEED-115-import-pipeline-backfill-cleanup.md); quick 260719-fsz
+  (`quick/260719-fsz-ensure-every-fully-analyzed-game-gets-be/`).
+- **Discovered:** 2026-07-19.
+- **Gap:** analysed lichess games without best moves.
+- **Size:** about 12,643 non-guest lichess games.
+- **Cause:** the tier-4b self-heal predicate excluded lichess-eval games (during a Maia-down window). **Not one-ply.**
+- **Prevention:** a coverage query per completion column.
+- **DBs:** prod.
+- **Fix:** server-side self-heal lanes, no script; drained by 2026-07-23 (SEED-115).
+- **Canary:** a reads engine games only; the lichess-eval lines of i cover lines and blobs, not best moves.
+- **State: done.**
+
+### 10. Opening-flaw PVs lost by the lease
+
+- **Seed / quick:** [SEED-076](seeds/closed/SEED-076-drain-timeout-hole-hardening.md); quick 260703-qgp
+  (`quick/260703-qgp-fix-seed-076-follow-up-cache-pv-in-openi/`).
+- **Discovered:** 2026-07-03, right after SEED-076 shipped.
+- **Gap:** opening flaws whose blob could not be built because the lease omitted cached opening positions and their
+  pv was not kept.
+- **Cause:** the opening-cache variant of #20's defect 1. **Not one-ply.**
+- **Fix:** the cache stores the pv (260703-qgp). A repair of games analysed in between is not recorded; the general
+  case of the same mechanism stayed open until #20.
+- **Canary:** b covers this class today.
+- **State:** fixed going forward; repair not recorded (likely inside #20's `[]` work list, unverified).
+
+### 9. Local drain re-minted ungated tactic tags
+
+- **Seed / quick:** [SEED-075](seeds/closed/SEED-075-local-drain-ungated-tactic-tags.md); quick 260702-lml.
+- **Discovered:** 2026-07-02.
+- **Gap / size:** tags written without the forcing-line gate, 75 rows (about 9 the day before).
+- **Cause:** `blobs_pending` never passed on the local drain path. **Not one-ply.**
+- **Fix:** code fix, then self-heal through the tier-4 lottery (server and fleet).
+- **Canary:** none.
+- **State: done, residue** (about 9 of 3.36M rows carried as a known gap; later full retags of 2026-09-13 and
+  2026-12-02 re-gated all tags).
+
+### 8. Pin depth stored as a board index
+
+- **Seed:** [SEED-057](seeds/closed/SEED-057-pin-gate-parity-and-depth-index-bug.md).
+- **Discovered:** 2026-06-19.
+- **Gap:** pin tag depth stored as a board index instead of a move index; pin-gate parity wrong.
+- **Cause:** index convention, **partly one-ply-like** (not an eval shift).
+- **Fix:** code; the dev re-backfill was deferred and no prod repair is recorded.
+- **State:** probably healed by the full retags of 2026-09-13 and 2026-12-02, which recompute depth with current
+  code. Not verified.
+
+### 7. Opening flaws without a PV
+
+- **Seed:** [SEED-056](seeds/closed/SEED-056-opening-flaw-pv-gap-engine-games.md).
+- **Discovered:** 2026-06-18.
+- **Gap / size:** 5,570 opening flaws on engine games without a pv.
+- **Fix:** backfill 2026-06-18, server drain second pass 2026-06-20.
+- **Canary:** i (flaws without a stored line).
+- **State: done.**
+
+### 6. `lichess_evals_at` never stamped at import
+
+- **Quick:** 260616-pjh (`quick/260616-pjh-stamp-lichess-evals-at-at-import-time-fo/`).
+- **Discovered:** 2026-06-16.
+- **Gap:** imported lichess games with `%eval` not flagged as lichess-eval, so they were queued for engine analysis
+  and the provenance split was wrong.
+- **Size:** 5,152 of user 95's 19,705 lichess games; prod-wide size not recorded.
+- **Cause:** only a one-time migration set the column. **Not one-ply.**
+- **Prevention:** a test that the import path sets every provenance column.
+- **Fix:** code only. The backfill UPDATE was "flagged, not run".
+- **State:** fixed going forward; backfill **not run**. Most affected games were probably analysed by our engine
+  since, which makes them consistent "analysed by us" games. Worth one prod query to confirm.
+
+### 5. Eval holes stamped complete
+
+- **Seeds / quick:** [SEED-045](seeds/closed/SEED-045-bounded-retry-full-eval-drain-holes.md),
+  [SEED-049](seeds/closed/SEED-049-game-ending-ply-false-hole.md),
+  [SEED-076](seeds/closed/SEED-076-drain-timeout-hole-hardening.md),
+  [SEED-139](seeds/closed/SEED-139-eval-hole-prevention.md); quick 260703-nux, 260725-da3, 260805-m73.
+- **Discovered:** 2026-06-14 (1,262 games), 2026-07-03 (user 218: 36 games, 642 opening holes), 2026-07-25 (2,351
+  engine games with mid-game holes, median 25 per game).
+- **Gap:** games stamped fully analysed with NULL evals inside.
+- **Size:** see above; about 99% of all holes ever submitted came from two Hetzner workers (863k and 722k holes;
+  hole rates 62.9% and 38%).
+- **Cause:** unconditional completion stamp (before Phase 119), then the Path C rule stamping after
+  `MAX_EVAL_ATTEMPTS`; holes from the 5 s search timeout on slow workers. **Partly one-ply:** SEED-049's false holes
+  came from the post-move shift moving the terminal NULL to `max_ply - 1` (nothing was missing there).
+- **Prevention:** never stamp complete with holes; per-worker hole-rate telemetry from the first remote worker.
+- **DBs:** prod.
+- **Fix:** `resweep_holed_games.py --db prod` on a single machine re-armed games; the server drain and the remote
+  fleet refilled them. Since 2026-08-05 a daily server-side resweep plus a worker retry pass. Durations not recorded.
+- **Canary:** e (missing eval on a searchable row, since 2026-12-04) plus the daily resweep and
+  `worker_heartbeats.holes_submitted`.
+- **State: done** (0 holed games among 187k recent games on 2026-08-05).
+
+### 4. Analysed lichess games got no flaw PVs
+
+- **Seed:** [SEED-043](seeds/closed/SEED-043-lichess-best-move-pv-backfill.md); evidence in
+  `todos/completed/2026-06-13-verify-117-flaw-pv-coverage.md`.
+- **Discovered:** 2026-06-13.
+- **Gap / size:** 0% pv coverage on analysed lichess games (15 games, 126+ flaws at the time).
+- **Cause:** the eval-preservation filter dropped `flaw_ply + 1` before the engine pass. **Not one-ply** in the eval
+  sense.
+- **Fix:** code (D-117-13); the population went into the SEED-043 lichess backfill (about 43k games).
+- **Canary:** i, lichess-eval lines (often `low n`).
+- **State: done.**
+
+### 3. Flaw eval off-by-one on engine games
+
+- **Seed / phase:** [SEED-044](seeds/closed/SEED-044-flaw-eval-offbyone-engine-games.md),
+  [Phase 117.1](milestones/v1.26-phases/117.1-flaw-eval-convention-fix/117.1-CONTEXT.md) (and 117.2, see
+  `117.2-DEPLOY-HANDOFF.md`).
+- **Discovered:** 2026-06-13.
+- **Gap:** flaws wrong or missing on every engine-analysed (chess.com) game; best move and flaw pv misaligned. An
+  earlier flaw backfill (33,742 games, 221k rows) had re-applied the same misalignment.
+- **Size:** about 4.5k games, 218k positions, 12.8k flaws, 101 jobs wiped; 117.2 wiped 3,497 more games (3 users).
+- **Cause:** **one-ply-off**: the drain stored the pre-move eval, the classifier assumed post-move (lichess `%eval`
+  is post-move).
+- **Prevention:** one documented storage convention and cross-source fixtures (lichess vs engine) on the same game.
+- **DBs:** prod (no benchmark engine lane existed yet).
+- **Fix:** clean-slate data migrations, then re-analysis by the server-side drain. Estimated about 24 h; actual
+  duration not recorded.
+- **Canary:** j.1 and j.3 (since 2026-12-04) would catch a shift or sign flip; regression fixtures 1420780, 1073118,
+  640092.
+- **State: done** (post-deploy checks in `117.1-POST-DEPLOY.md` left as open checkboxes).
+
+### 2. Chess.com archive months silently skipped
+
+- **Seed / phase:** none; `debug/resolved/prod-import-missed-games.md` and quick 260806-p9n
+  (`quick/260806-p9n-fix-chess-com-404-archive-skip-add-sentr/`).
+- **Discovered:** 2026-04-25 (5xx) and 2026-08-06 (404, Sentry FLAWCHESS-39, 11 occurrences since 2026-04-25).
+- **Gap:** games never imported.
+- **Size:** user 11 lost 16 games (5xx); user 327 lost month 2025/11 (404). Other affected users not recorded.
+- **Cause:** a failed archive fetch still advanced `last_synced_at` and the backward-walk cursor. **Not one-ply.**
+- **Prevention:** never advance a cursor past a fetch that did not succeed.
+- **DBs:** prod.
+- **Fix:** code only (retry or raise; skip-but-remember with a cursor clamp; Sentry context on skips).
+- **Canary:** none. Canary h checks fields of imported games; missing games need platform API calls (Phase 272 D-07).
+- **State: not repaired.** User 11's cursor reset and re-sync not recorded as done; user 327's recovery is a
+  HUMAN-UAT item blocked on chess.com.
+
+### 1. Smaller import defects
+
+| Defect | Date | Size | Fix | State |
+|---|---|---|---|---|
+| 600 s games bucketed as blitz (`quick/260322-kpe-...`) | 2026-03-22 | not recorded | Alembic data migration over 11 time-control patterns | done |
+| Global games unique constraint: a second user importing the same account got 0 games (quick 260320-nku) | 2026-03-20 | not recorded | constraint migration | fixed; re-imports not recorded |
+| Lichess `perfType` filter: 191 of 1,201 games fetched (`debug/archive/lichess-import-truncated-191-of-1201.md`) | 2026-04-05 | 1,092 standard games missed for one user | code | repair not recorded |
+| Impossible chess.com boards (quick 260914-w1m) | 2026-09-14 | 12 games, 47 flaws with garbage evals | none, left in place on purpose | accepted |
+
+Canary h (since 2026-12-04) checks field completeness of new imports per platform: no positions, ply-count
+mismatch, ply gaps, clocks, time-control bucket, rating, ECO.
+
+## Known gaps without a repair
+
+- **Entry-eval readers one move late** ([SEED-261202-e4n](seeds/SEED-261202-e4n-strict-entry-eval-readers.md)).
+  Endgame and middlegame-entry readers take the eval from the entry row, which for full-pass games is the eval
+  after the entry move. About 6% of endgame spans are misfiled (7.7% bucket difference against a 1.9% noise floor
+  on 1,655 spans). **One-ply.** Waits for #20's repair.
+- **Fat games without lines** ([SEED-073](seeds/closed/SEED-073-fat-game-flaw-blob-lease-500.md)). Games with more
+  than 1,024 flaw-line positions can never get their lines. Dormant.
+- **1,229 June-2026 games with count columns that disagree with `game_flaws`**
+  (`reports/db-stats/db-report-prod-2026-09-27.md`). A one-off re-derive was suggested, not recorded as done.
+  Canary f only reads the last 24 h, so it does not see them.
+- **Label reproducibility** ([SEED-261112-f7q](seeds/SEED-261112-f7q-mistake-blunder-label-reproducibility.md)):
+  about 25% of mistake/blunder labels flip between two fresh searches. Engine noise, not a gap; listed so it is
+  not mistaken for one.
+
+## Canary coverage, what is still blind
+
+- **Benchmark DB:** no daily canary (Phase 272 D-03). Every benchmark incident here was found by hand.
+- **Games never fetched** from a platform (#2): no canary; needs API calls.
+- **Tag quality** (#21, #19, #14, #9): no daily check. Fill rates of tags are read (i), correctness is not.
+- **Evals plausibly but slightly wrong:** only a nightly fresh-engine re-search would catch them (deferred, Phase
+  272 D-02).
+- **Old data:** canaries read the last 24 h, so they guard against regressions, not against gaps already stored
+  (the June count mismatches, #6). `/db-report` Section 3 is the on-demand check for those.
+- **Weekend blind spot:** a fixed 24 h window misses games completed while the owner's PC is off for longer
+  (Phase 272 deferred item).
+
+## Keeping this file current
+
+Incidents are numbered in order of discovery (oldest is #1) and listed newest first, in the overview table and in
+the Incidents section. A new incident takes the next number and goes on top of both; existing numbers never change.
+Add an entry when a seed or a phase repairs stored data, and update the State column when a repair run finishes.
+The Phase 272 close-phase rule (a new pipeline-written column ships with its canary line) is the main prevention
+step; this register is the record of what slipped through before it.
