@@ -824,6 +824,91 @@ async def test_blunder_heavy_game_contributes_exactly_one_pool_pick(
     assert tracked_items[0].ply == predicted[0][1]
 
 
+# --- Pool entry dedupes on position, not only on (game_id, ply) ---
+# A position reached twice (a repetition, or the same position in two games) is one puzzle.
+# `_seed_flaw_game` only seeds the ply-1 row, so these tests add the flaw ply's own row, whose
+# pre-push full_hash is the position the user had to move in.
+
+_TWIN_HASH = 7_777_000_001
+_OTHER_HASH = 7_777_000_002
+
+
+async def _seed_flaw_position(
+    db_session: AsyncSession, *, game_id: int, ply: int, full_hash: int
+) -> None:
+    db_session.add(
+        GamePosition(
+            user_id=_USER_ID,
+            game_id=game_id,
+            ply=ply,
+            full_hash=full_hash,
+            white_hash=full_hash + 1,
+            black_hash=full_hash + 2,
+        )
+    )
+    await db_session.flush()
+
+
+async def _seed_item(
+    db_session: AsyncSession, *, game_id: int, ply: int, status: DrillStatus
+) -> None:
+    db_session.add(
+        DrillItem(
+            user_id=_USER_ID,
+            game_id=game_id,
+            ply=ply,
+            status=status,
+            streak=0,
+            due_date=_TODAY,
+            fail_count=3 if status == DrillStatus.PARKED else 0,
+            ever_correct=False,
+        )
+    )
+    await db_session.flush()
+
+
+async def _fresh_pairs(db_session: AsyncSession) -> list[tuple[int, int]]:
+    candidates = await train_repository._fresh_pool_candidates(
+        db_session, user_id=_USER_ID, cooled=[]
+    )
+    return [(game_id, ply) for game_id, ply, _ in candidates]
+
+
+@pytest.mark.asyncio
+async def test_pool_admits_a_repeated_position_once(db_session: AsyncSession) -> None:
+    """Two untracked flaws on the same position in one game: only the earlier ply is a candidate."""
+    await ensure_test_user(db_session, _USER_ID)
+    game_id = await _seed_flaw_game(db_session, _USER_ID, "repeat-0", ply=2)
+    await _seed_flaw_game(db_session, _USER_ID, "repeat-1", ply=6, existing_game_id=game_id)
+    await _seed_flaw_game(db_session, _USER_ID, "repeat-2", ply=10, existing_game_id=game_id)
+    await _seed_flaw_position(db_session, game_id=game_id, ply=2, full_hash=_TWIN_HASH)
+    await _seed_flaw_position(db_session, game_id=game_id, ply=6, full_hash=_TWIN_HASH)
+    await _seed_flaw_position(db_session, game_id=game_id, ply=10, full_hash=_OTHER_HASH)
+
+    assert await _fresh_pairs(db_session) == [(game_id, 2), (game_id, 10)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [DrillStatus.ACTIVE, DrillStatus.MASTERED, DrillStatus.PARKED])
+async def test_pool_skips_twin_of_tracked_item(
+    db_session: AsyncSession, status: DrillStatus
+) -> None:
+    """A tracked item in any status blocks an untracked flaw on the same position, in the same game
+    and in another game; a flaw on a different position still enters."""
+    await ensure_test_user(db_session, _USER_ID)
+    game_id = await _seed_flaw_game(db_session, _USER_ID, "twin-item", ply=2)
+    await _seed_flaw_game(db_session, _USER_ID, "twin-same-game", ply=6, existing_game_id=game_id)
+    other_game = await _seed_flaw_game(db_session, _USER_ID, "twin-other-game", ply=4)
+    control_game = await _seed_flaw_game(db_session, _USER_ID, "twin-control", ply=4)
+    await _seed_flaw_position(db_session, game_id=game_id, ply=2, full_hash=_TWIN_HASH)
+    await _seed_flaw_position(db_session, game_id=game_id, ply=6, full_hash=_TWIN_HASH)
+    await _seed_flaw_position(db_session, game_id=other_game, ply=4, full_hash=_TWIN_HASH)
+    await _seed_flaw_position(db_session, game_id=control_game, ply=4, full_hash=_OTHER_HASH)
+    await _seed_item(db_session, game_id=game_id, ply=2, status=status)
+
+    assert await _fresh_pairs(db_session) == [(control_game, 4)]
+
+
 @pytest.mark.asyncio
 async def test_multiple_due_items_same_game_serves_only_one(db_session: AsyncSession) -> None:
     """Three ACTIVE due drill_items from ONE
