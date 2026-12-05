@@ -17,7 +17,8 @@ with a known remainder), **not repaired** (fixed going forward only).
 
 | # | Incident | Discovered | One-ply? | DBs | Fix ran on | Phase / quick | Seed | Daily canary | State |
 |---|---|---|---|---|---|---|---|---|---|
-| 23 | [Last-move flaws of lichess-eval games have no refutation line](#23-last-move-flaws-of-lichess-eval-games-have-no-refutation-line) | 2026-12-05 | no | prod (benchmark not checked) | none | none | [t3l](seeds/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i (lichess-eval) | **open**, no fix yet |
+| 24 | [Tier 4 cannot walk a line that starts at the final row](#24-tier-4-cannot-walk-a-line-that-starts-at-the-final-row) | 2026-12-05 | no | both | single machine (planned) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i | **open**, fixed going forward (merged), repair not run |
+| 23 | [Last-move flaws of lichess-eval games have no refutation line](#23-last-move-flaws-of-lichess-eval-games-have-no-refutation-line) | 2026-12-05 | no | prod (benchmark not affected) | single machine (planned) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i (lichess-eval) | **open**, fixed going forward (merged), repair not run |
 | 22 | [Duplicate analysis written over a completed game](#22-duplicate-analysis-written-over-a-completed-game) | 2026-12-04 | no | prod | none (1 line) | (271 follow-up) | [d7q](seeds/SEED-261204-d7q-reanalysis-of-completed-games.md) (open case) | b | fixed going forward, 1 line **not repaired** |
 | 21 | [Truncated forced mates got the wrong depth](#21-truncated-forced-mates-got-the-wrong-depth) | 2026-12-03 | no | both | single machine | none | none | none | prod **done**; benchmark waits for its retag |
 | 20 | [Lease skips: lost flaw lines and entry-ply flaws](#20-lease-skips-lost-flaw-lines-and-entry-ply-flaws) | 2026-12-02 | yes (defect 2) | both | single machine + fleet (tier 4) | 271 | [k8r](seeds/SEED-261202-k8r-incremental-lease-skips-lose-lines-and-entry-flaws.md) | a, b, c | **running** (prod), benchmark not started |
@@ -62,9 +63,36 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 
 ## Incidents
 
+### 24. Tier 4 cannot walk a line that starts at the final row
+
+- **Seed / phase:** found by the independent review of
+  [Phase 274](phases/274-lichess-eval-terminal-line/CONTEXT.md) (D-7), while fixing #23.
+- **Discovered:** 2026-12-05. The reviewer ran `_replay_board_at_ply('1. e4 e5 2. Qh5 Nc6 *')` and got keys
+  0 to 3: the final position is missing.
+- **Gap:** the allowed line of a flaw on the game's last move starts at the final row. Tier 4's board map had no
+  board there, so it wrote the `[]` sentinel for every NULL such line, whatever pv the final row held: no
+  refutation line and no allowed-tactic tag. Engine games and lichess-eval games alike (for lichess-eval games
+  #23 usually hid it, as their final row had no pv). Lines blobbed by the worker inside the atomic submit were
+  not affected, which is why most last-move flaws are fine.
+- **Size:** prod 29,212 last-move `[]` lines with a final-row pv in completed non-guest games (1,106 of them
+  lichess-eval), census 2026-12-05; walkability is checked per game by the run. Benchmark 820 `[]` lines with a final-row pv; its 32,630 NULL last-move lines were
+  waiting for the same fate and are now fine.
+- **Cause:** `_replay_board_at_ply` (`app/services/eval_apply.py`) stored the board before each move only, since
+  the tier-4 rollout of Phase 145 (2026-06-30), which matches the June spike in the engine-game count. **Not
+  one-ply** in the post-move sense, but an off-by-one in range: plies 0 to N-1 instead of 0 to N.
+- **Prevention:** a tier-4 test whose flaw sits on the last move; and not parking an "unexplained" class: the
+  first Phase 274 CONTEXT draft deferred these 28,410 lines as a separate look.
+- **DBs:** prod and benchmark.
+- **Fix:** Phase 274. Forward: the final board is in the map. Backlog: `scripts/repair_terminal_lines.py --pass
+  relink` NULLs a `[]` line whose final-row pv walks a legal move (no search); tier 4 rebuilds it. Runs after
+  the deploy (a NULLed line would otherwise get `[]` again).
+- **Canary:** i ("flaws without a stored line after the flawed move", both eval sources).
+- **State: open**, fixed going forward, repair not run.
+
 ### 23. Last-move flaws of lichess-eval games have no refutation line
 
-- **Seed / phase:** [SEED-261205-t3l](seeds/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md), no phase yet.
+- **Seed / phase:** [SEED-261205-t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md),
+  [Phase 274](phases/274-lichess-eval-terminal-line/CONTEXT.md).
 - **Discovered:** 2026-12-05 by the morning health check, canary i on lichess-eval games: `i flaws without a stored
   line after the flawed move | 10 | 1900 | 0.53 | WARN` (threshold 0.5%), with the matching `i allowed-line blob
   empty [] | 10 | 1900`. Present since 2026-06-14, when `include_terminal` arrived (Phase 119/120): about six months
@@ -74,7 +102,9 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
   allowed-tactic tag can be set. Example: game 3447658, a blunder allowing mate in 1, then resignation.
 - **Size:** prod 5,363 flaws (3,720 blunders) of 289 users. Last 7 days: 199 of 199 last-move flaws on lichess-eval
   games without a line (0.68% of their 29,388 flaws); engine games 10 of 1,733. The 10 flaws of 2026-12-05 are all
-  user 1696, one import batch of 2026-12-04.
+  user 1696, one import batch of 2026-12-04. Repair census 2026-12-05 (completed non-guest games, final row without
+  a pv): 5,145 games, of them 532 with a game-over final board (525 stalemates, 5 fivefold repetitions, 2
+  insufficient material) whose `[]` is correct, so 4,613 need a search.
 - **Cause:** `_build_lease_positions` and the submit side (`app/routers/eval_remote.py`, lines 353 and 1305) pass
   `include_terminal=not is_lichess_eval_game`. The reasoning was that lichess evals are never shifted, so no terminal
   eval donor is needed. That holds for the eval, but the terminal search is also the only source of the final row's
@@ -84,15 +114,18 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 - **Prevention:** a fill-rate canary on lines per eval source from the day lichess-eval games got engine lines
   (SEED-043); the engine-game reading (0.6% of last-move flaws empty) against lichess-eval (100%) would have shown
   it at once.
-- **DBs:** prod. Benchmark lichess arm not checked.
-- **Fix:** not started. Recommended: lease the terminal position for lichess-eval games for its pv only (never its
-  eval), then backfill the 5,363 flaws (search the final position, write the pv, rebuild the allowed blob through
-  tier 4, retag), probably as a lichess-eval mode of the node-0 pass in `scripts/repair_lease_skips.py`.
-  Lease/submit path, so its own phase with an independent review. Details and open questions in the seed.
+- **DBs:** prod. Benchmark not affected: its lichess arm runs homogenized (`is_lichess_eval_game` False) and so
+  always leased the terminal (772 `[]` of 37,573 last-move flaws, 32,628 NULL waiting for tier 4).
+- **Fix:** Phase 274. Forward: the lease, the atomic submit and the local drain search the terminal of lichess-eval
+  games for its pv only; a terminal without a pv is a hole. Backlog: `scripts/repair_terminal_lines.py` (a new
+  script, not a mode of the running `repair_lease_skips.py`): search the final position, write its pv, NULL the
+  `[]` line in the same transaction; tier 4 rebuilds the line and its tags. Prod dry run of 200 games: 98
+  searched, 0 failed, 102 game-over. The repair needs #24's fix live: without it tier 4 writes `[]` again.
+  Merged 2026-12-05, repair not run (`--pass search`).
 - **Canary:** i (lichess-eval, "flaws without a stored line after the flawed move" and "allowed-line blob empty
   []"). The 7-day rate (0.68%) sits above the provisional 0.5% threshold, so the line warns on about half the days
   until the fix ships; a WARN made up of last-move flaws is this known gap.
-- **State: open**, no fix yet.
+- **State: open**, fixed going forward, repair not run.
 
 ### 22. Duplicate analysis written over a completed game
 

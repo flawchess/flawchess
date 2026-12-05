@@ -1794,8 +1794,8 @@ class TestBestMove:
         [] for a lichess-eval game meant every one of its opening plies landed in
         engine_targets and was unconditionally donated.
 
-        Uses _TWO_MOVE_PGN ("1. e4 e5 *", plies 0-1, no terminal donor for a
-        lichess-eval game — include_terminal=False).
+        Uses _TWO_MOVE_PGN ("1. e4 e5 *", plies 0-1, plus the terminal, which the drain
+        searches for a lichess-eval game too since Phase 274).
         """
         now = datetime.now(timezone.utc)
         target_hashes = [0xC0FFEE_1001, 0xC0FFEE_1002]
@@ -1829,6 +1829,15 @@ class TestBestMove:
             side_effect=[
                 (15, None, "e2e4", None, None, None, ""),
                 (18, None, "e7e5", None, None, None, ""),
+                (
+                    18,
+                    None,
+                    "g1f3",
+                    "g1f3 b8c6",
+                    None,
+                    None,
+                    "",
+                ),  # terminal: searched for its pv (Phase 274)
             ]
         )
         monkeypatch.setattr(drain_module.engine_service, "evaluate_nodes_multipv2", mock_evaluate)
@@ -2073,8 +2082,8 @@ class TestFlawPv:
 
             # ALL 6 non-terminal plies are engine-evaluated
             # (no targets filter or flaw-ply exemption) — not just the 2
-            # flaw-adjacent plies.
-            assert mock_evaluate.await_count == 6, (
+            # flaw-adjacent plies — plus the terminal, searched for its pv (Phase 274).
+            assert mock_evaluate.await_count == 7, (
                 "Every non-terminal ply of a lichess-eval game must be "
                 f"engine-evaluated under the unified full pass — got "
                 f"{mock_evaluate.await_count} engine calls."
@@ -2136,6 +2145,82 @@ class TestFlawPv:
         finally:
             await _delete_games(full_drain_session_maker, [game_id])
 
+    async def test_lichess_game_last_move_flaw_gets_final_row_pv(
+        self,
+        full_drain_test_user_117: int,
+        full_drain_session_maker: async_sessionmaker[AsyncSession],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """AC-5 (Phase 274, SEED-261205-t3l): the local drain searches the terminal of a
+        lichess-eval game, so a flaw on the last move gets its refutation line on the
+        final row. The final row keeps a NULL eval and best move; lichess evals stay."""
+        from app.models.game_position import GamePosition
+
+        now = datetime.now(timezone.utc)
+        # 3...Nf6?? allows 4. Qxf7#; the game ends after it (not checkmate).
+        pgn = "1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 1-0"
+        sans = ["e4", "e5", "Qh5", "Nc6", "Bc4", "Nf6"]
+        lichess = [(30, None), (30, None), (20, None), (30, None), (30, None), (None, 1)]
+        game_id = await _insert_game(
+            full_drain_session_maker,
+            full_drain_test_user_117,
+            pgn=pgn,
+            evals_completed_at=now,
+            full_evals_completed_at=None,
+            lichess_evals_at=now,
+        )
+        drain_module = _patch_drain_for_tick_tests(
+            monkeypatch,
+            full_drain_session_maker,
+            game_id,
+            full_drain_test_user_117,
+            is_lichess_eval_game=True,
+        )
+        terminal_board = chess.Board()
+        for san in sans:
+            terminal_board.push_san(san)
+        terminal_fen = terminal_board.fen()
+
+        def _eval(board: chess.Board) -> tuple[Any, ...]:
+            if board.fen() == terminal_fen:
+                return (None, 1, "h5f7", "h5f7", None, None, "")
+            move = next(iter(board.legal_moves)).uci()
+            return (30, None, move, move, None, None, "")
+
+        monkeypatch.setattr(
+            drain_module.engine_service, "evaluate_nodes_multipv2", AsyncMock(side_effect=_eval)
+        )
+        gp_rows: list[dict[str, Any]] = [
+            {"ply": i, "full_hash": 0xF27_4000 + i, "eval_cp": cp, "eval_mate": mate,
+             "move_san": sans[i]}
+            for i, (cp, mate) in enumerate(lichess)
+        ]  # fmt: skip
+        gp_rows.append({"ply": 6, "full_hash": 0xF27_4006, "eval_cp": None, "eval_mate": None})
+        await _insert_game_positions(
+            full_drain_session_maker, full_drain_test_user_117, game_id, gp_rows
+        )
+        try:
+            assert await drain_module._full_drain_tick() is True
+
+            async with full_drain_session_maker() as verify:
+                rows = await verify.execute(
+                    select(
+                        GamePosition.ply,
+                        GamePosition.pv,
+                        GamePosition.eval_cp,
+                        GamePosition.eval_mate,
+                        GamePosition.best_move,
+                    ).where(GamePosition.game_id == game_id)
+                )
+                by_ply = {r[0]: r[1:] for r in rows.all()}
+            assert by_ply[6] == ("h5f7", None, None, None), (
+                "the final row must carry the terminal pv and nothing else"
+            )
+            for ply, (cp, mate) in enumerate(lichess):
+                assert by_ply[ply][1:3] == (cp, mate), f"lichess eval at ply {ply} changed"
+        finally:
+            await _delete_games(full_drain_session_maker, [game_id])
+
     async def test_lichess_game_forced_null_best_move_is_a_hole_not_false_completion(
         self,
         full_drain_test_user_117: int,
@@ -2185,6 +2270,15 @@ class TestFlawPv:
                 (30, None, "b8c6", "b8c6", None, None, ""),
                 (60, None, "f1c4", "f1c4", None, None, ""),
                 (None, None, None, None, None, None, None),  # ply 5: forced failure
+                (
+                    30,
+                    None,
+                    "e1g1",
+                    "e1g1 g8f6",
+                    None,
+                    None,
+                    "",
+                ),  # terminal: searched for its pv (Phase 274)
             ]
         )
         monkeypatch.setattr(drain_module.engine_service, "evaluate_nodes_multipv2", mock_evaluate)
@@ -2573,6 +2667,15 @@ class TestLichessBestMoveBackfill:
                 (60, None, "f8c5", "f8c5", None, None, ""),
                 (300, None, "h2h3", "h2h3", -100, None, "e7e6"),  # ply 6: candidate
                 (10, None, "a7a6", "a7a6", 5, None, "b7b6"),  # ply 7: sub-margin
+                (
+                    10,
+                    None,
+                    "e1g1",
+                    "e1g1 g8f6",
+                    None,
+                    None,
+                    "",
+                ),  # terminal: searched for its pv (Phase 274)
             ]
         )
         monkeypatch.setattr(drain_module.engine_service, "evaluate_nodes_multipv2", mock_evaluate)
@@ -2593,7 +2696,8 @@ class TestLichessBestMoveBackfill:
                 "selected by the real claim_eval_job/residual fallback and "
                 "drained without holes."
             )
-            assert mock_evaluate.await_count == 8, (
+            # 8 plies plus the terminal, searched for its pv since Phase 274.
+            assert mock_evaluate.await_count == 9, (
                 "All 8 non-terminal plies of the lichess backlog game must be "
                 f"engine-evaluated under the unified full pass; got "
                 f"{mock_evaluate.await_count} engine calls."
@@ -2732,6 +2836,15 @@ class TestLichessBestMoveBackfill:
                     (60, None, "f8c5", "f8c5", None, None, ""),
                     (300, None, "h2h3", "h2h3", -100, None, "e7e6"),
                     (10, None, "a7a6", "a7a6", 5, None, "b7b6"),
+                    (
+                        10,
+                        None,
+                        "e1g1",
+                        "e1g1 g8f6",
+                        None,
+                        None,
+                        "",
+                    ),  # terminal: searched for its pv (Phase 274)
                 ]
             )
 

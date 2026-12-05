@@ -2676,17 +2676,19 @@ class TestAtomicLeaseEndpoint:
             assert body["is_lichess_eval_game"] is True
 
             positions = body["positions"]
-            # All 4 real plies leased, none redundancy-omitted, and NO terminal
-            # donor (lichess games never need one — their %evals are never shifted).
-            assert len(positions) == 4, (
+            # All 4 real plies leased, none redundancy-omitted, PLUS the terminal
+            # (Phase 274, SEED-261205-t3l): it supplies the refutation line of a
+            # last-move flaw. Its eval is never written for a lichess-eval game.
+            non_terminal_plies = {p["ply"] for p in positions if not p["is_terminal"]}
+            terminal_positions = [p for p in positions if p["is_terminal"]]
+            assert non_terminal_plies == {0, 1, 2, 3}, (
                 "Expected all 4 plies leased (no SEED-076 redundancy omission for "
-                f"lichess-eval games), got {len(positions)}: {positions}"
+                f"lichess-eval games), got {positions}"
             )
-            assert all(not p["is_terminal"] for p in positions), (
-                "a lichess-eval game's lease must not include a terminal eval-donor "
-                "position — its %evals are never shifted (Phase 174-06)"
+            assert [p["ply"] for p in terminal_positions] == [4], (
+                "a lichess-eval game's lease must include the terminal position "
+                f"(Phase 274), got {positions}"
             )
-            assert {p["ply"] for p in positions} == {0, 1, 2, 3}
         finally:
             await _delete_games(eval_worker_session_maker, [game_id])
 
@@ -6795,14 +6797,17 @@ async def test_submit_lichess_game_no_cache_write(
         [{"ply": p, "full_hash": base + p, "eval_cp": 15 + p, "eval_mate": None} for p in range(6)],
     )
     hashes = [base + p for p in range(6)]
-    # No terminal donor for a lichess-eval game (include_terminal=False) — submit
-    # evals for the real plies only, best_move matching the played moves so no
-    # ply is left holed.
+    # Evals for the real plies, best_move matching the played moves, plus the terminal
+    # (ply 6) with a pv: since Phase 274 a lichess-eval game's terminal is leased for its
+    # pv, and a terminal without one is a hole. No ply is left holed.
     played_uci = ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5"]
     partial: list[dict[str, object]] = [
         {"ply": p, "eval_cp": 15 + p, "eval_mate": None, "best_move": played_uci[p], "pv": None}
         for p in range(6)
     ]
+    partial.append(
+        {"ply": 6, "eval_cp": 21, "eval_mate": None, "best_move": "e1g1", "pv": "e1g1 g8f6"}
+    )
 
     try:
         resp = await _apply_atomic_submit(
@@ -8583,3 +8588,273 @@ class TestFlawBlobClaimLease:
             assert blob_claim_lease.active_leased_game_ids() == []
         finally:
             await _delete_games(eval_worker_session_maker, [game_id])
+
+
+# ─── Phase 274: terminal line of lichess-eval games (SEED-261205-t3l) ─────────
+
+# Black's last move 3...Nf6?? allows 4. Qxf7#; the game ends there (resignation), so the
+# final board is not game-over and the refutation line starts at the final row (ply 6).
+_LAST_MOVE_BLUNDER_PGN: str = "1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 1-0"
+_LAST_MOVE_BLUNDER_SANS: tuple[str, ...] = ("e4", "e5", "Qh5", "Nc6", "Bc4", "Nf6")
+_LAST_MOVE_BLUNDER_UCIS: tuple[str, ...] = ("e2e4", "e7e5", "d1h5", "b8c6", "f1c4", "g8f6")
+# Lichess %evals (post-move, white POV) of rows 0-5; row 5 is mate in 1 for white.
+_LAST_MOVE_BLUNDER_LICHESS: tuple[tuple[int | None, int | None], ...] = (
+    (30, None),
+    (30, None),
+    (20, None),
+    (30, None),
+    (30, None),
+    (None, 1),
+)
+_TERMINAL_PV: str = "h5f7"
+# Fool's mate: the final board is checkmate, so there is no terminal to search.
+_GAME_OVER_PGN: str = "1. f3 e5 2. g4 Qh4# 0-1"
+
+
+async def _insert_last_move_blunder_game(
+    session_maker: async_sessionmaker[AsyncSession], user_id: int, base_hash: int
+) -> int:
+    """A lichess-eval game whose last move is a blunder, with the final row (ply 6)."""
+    game_id = await _insert_game(
+        session_maker,
+        user_id,
+        pgn=_LAST_MOVE_BLUNDER_PGN,
+        lichess_evals_at=datetime.now(timezone.utc),
+    )
+    rows: list[dict[str, Any]] = [
+        {
+            "ply": ply,
+            "full_hash": base_hash + ply,
+            "eval_cp": cp,
+            "eval_mate": mate,
+            "move_san": _LAST_MOVE_BLUNDER_SANS[ply],
+        }
+        for ply, (cp, mate) in enumerate(_LAST_MOVE_BLUNDER_LICHESS)
+    ]
+    rows.append({"ply": 6, "full_hash": base_hash + 6, "eval_cp": None, "eval_mate": None})
+    await _insert_game_positions(session_maker, user_id, game_id, rows)
+    return game_id
+
+
+def _last_move_blunder_submit(game_id: int, *, with_terminal: bool) -> Any:
+    """Worker evals for the real plies (no eval, as a lichess-eval worker result needs
+    none; best move = played move, so no ply is a hole) and optionally the terminal."""
+    evals: list[dict[str, object]] = [
+        {"ply": ply, "eval_cp": None, "eval_mate": None, "best_move": uci, "pv": None}
+        for ply, uci in enumerate(_LAST_MOVE_BLUNDER_UCIS)
+    ]
+    if with_terminal:
+        evals.append(
+            {"ply": 6, "eval_cp": None, "eval_mate": 1, "best_move": "h5f7", "pv": _TERMINAL_PV}
+        )
+    return _atomic_request(game_id, evals)
+
+
+async def _flaw_lines(
+    session_maker: async_sessionmaker[AsyncSession], game_id: int
+) -> dict[int, Any]:
+    from sqlalchemy.orm import undefer
+
+    from app.models.game_flaw import GameFlaw
+
+    async with session_maker() as session:
+        flaws = (
+            await session.execute(
+                select(GameFlaw)
+                .options(undefer(GameFlaw.allowed_pv_lines))
+                .where(GameFlaw.game_id == game_id)
+            )
+        ).scalars()
+        return {int(f.ply): f.allowed_pv_lines for f in flaws}
+
+
+async def _run_tier4_on_allowed_line(game_id: int, *, flaw_ply: int) -> list[Any] | None:
+    """Lease and submit the game's NULL blob lines through tier 4 with a fake engine
+    (mate in 1 at every node) and return the stored allowed line of `flaw_ply`."""
+    from app.schemas.eval_remote import FlawBlobSubmitEval
+    from app.services.eval_apply import _build_flaw_blob_lease_positions, apply_flaw_blob_results
+
+    lease, sentinels = await _build_flaw_blob_lease_positions(game_id)
+    assert (flaw_ply, "allowed") not in sentinels, f"allowed line sentineled: {sentinels}"
+    assert f"{flaw_ply}:allowed:0" in {p.token for p in lease}
+    outcome = await apply_flaw_blob_results(
+        game_id,
+        [
+            FlawBlobSubmitEval(
+                token=p.token, best_cp=None, best_mate=1, second_cp=0, second_mate=None,
+                second_uci=None,
+            )
+            for p in lease
+        ],
+    )  # fmt: skip
+    assert outcome.status == "applied"
+    return (await _flaw_lines_by_session(game_id))[flaw_ply]
+
+
+async def _get_full_eval_attempts(
+    session_maker: async_sessionmaker[AsyncSession], game_id: int
+) -> int:
+    from app.models.game import Game
+
+    async with session_maker() as session:
+        return int(
+            await session.scalar(select(Game.full_eval_attempts).where(Game.id == game_id)) or 0
+        )
+
+
+async def _flaw_lines_by_session(game_id: int) -> dict[int, Any]:
+    import app.services.eval_apply as eval_apply_module
+
+    return await _flaw_lines(eval_apply_module.async_session_maker, game_id)
+
+
+def test_lease_positions_include_terminal_for_lichess_eval_game() -> None:
+    """AC-1: the lease of a lichess-eval game carries the terminal position."""
+    from app.routers.eval_remote import _build_lease_positions
+
+    gp_rows = [
+        (ply, 1000 + ply, cp, mate) for ply, (cp, mate) in enumerate(_LAST_MOVE_BLUNDER_LICHESS)
+    ]
+    positions = _build_lease_positions(
+        1, _LAST_MOVE_BLUNDER_PGN, gp_rows, is_lichess_eval_game=True
+    )
+    assert positions is not None
+    terminal = [p for p in positions if p.is_terminal]
+    assert [p.ply for p in terminal] == [6]
+    board = chess.Board(terminal[0].fen)
+    assert board.turn == chess.WHITE and not board.is_game_over()
+    assert {p.ply for p in positions if not p.is_terminal} == set(range(6))
+
+
+def test_lease_positions_no_terminal_when_game_over() -> None:
+    """AC-2: a final board that is checkmate gets no terminal target."""
+    from app.routers.eval_remote import _build_lease_positions
+
+    gp_rows: list[tuple[int, int, int | None, int | None]] = [
+        (ply, 2000 + ply, 0, None) for ply in range(4)
+    ]
+    positions = _build_lease_positions(1, _GAME_OVER_PGN, gp_rows, is_lichess_eval_game=True)
+    assert positions is not None
+    assert [p.ply for p in positions] == [0, 1, 2, 3]
+    assert not any(p.is_terminal for p in positions)
+
+
+@pytest.mark.asyncio
+async def test_submit_lichess_game_writes_final_row_pv_for_last_move_flaw(
+    monkeypatch: pytest.MonkeyPatch,
+    eval_worker_session_maker: async_sessionmaker[AsyncSession],
+    eval_worker_test_user: int,
+) -> None:
+    """AC-3 (Phase 274): the terminal's pv lands on the final row as the refutation line of
+    the last-move flaw. The final row keeps a NULL eval and best move, every lichess eval
+    stays, and the flaw's allowed line is left NULL for tier 4 (never `[]`)."""
+    import app.services.eval_apply as eval_apply_module
+    from app.routers.eval_remote import _apply_atomic_submit
+
+    monkeypatch.setattr(settings, "EVAL_OPERATOR_TOKEN", _TEST_TOKEN)
+    monkeypatch.setattr(eval_apply_module, "score_move", lambda fen, elo, uci: 0.1)
+    _patch_router_session(monkeypatch, eval_worker_session_maker)
+    from app.routers.eval_remote import _build_lease_positions
+
+    game_id = await _insert_last_move_blunder_game(
+        eval_worker_session_maker, eval_worker_test_user, 78000
+    )
+    gp_rows = [
+        (ply, 78000 + ply, cp, mate) for ply, (cp, mate) in enumerate(_LAST_MOVE_BLUNDER_LICHESS)
+    ]
+    # Round trip: the worker answers exactly the positions the lease hands it.
+    positions = _build_lease_positions(
+        game_id, _LAST_MOVE_BLUNDER_PGN, gp_rows, is_lichess_eval_game=True
+    )
+    assert positions is not None
+    leased_terminal = any(p.is_terminal for p in positions)
+    try:
+        resp = await _apply_atomic_submit(
+            game_id,
+            _last_move_blunder_submit(game_id, with_terminal=leased_terminal),
+            worker_id="test-worker",
+            last_ip=None,
+        )
+        assert resp.failed_ply_count == 0
+        assert resp.stamp_complete is True
+
+        final_row = await _get_game_position(eval_worker_session_maker, game_id, 6)
+        assert final_row is not None
+        assert final_row["pv"] == _TERMINAL_PV
+        assert final_row["eval_cp"] is None and final_row["eval_mate"] is None
+        assert final_row["best_move"] is None
+        for ply, (cp, mate) in enumerate(_LAST_MOVE_BLUNDER_LICHESS):
+            row = await _get_game_position(eval_worker_session_maker, game_id, ply)
+            assert row is not None
+            assert (row["eval_cp"], row["eval_mate"]) == (cp, mate), f"ply {ply}"
+
+        lines = await _flaw_lines(eval_worker_session_maker, game_id)
+        assert 5 in lines, f"the last move must be classified as a flaw, got {lines}"
+        assert lines[5] is None, "the allowed line waits for tier 4, it is not `[]`"
+
+        # Tier 4 walks the line from the final row (Phase 274 review finding 1: its board
+        # map lacked the final position, so this line became `[]` despite the pv).
+        allowed = await _run_tier4_on_allowed_line(game_id, flaw_ply=5)
+        assert allowed, "tier 4 must build the allowed line from the final-row pv"
+        assert allowed[0]["bm"] == 1
+    finally:
+        await _delete_games(eval_worker_session_maker, [game_id])
+
+
+@pytest.mark.asyncio
+async def test_submit_lichess_game_without_terminal_result_is_a_hole(
+    monkeypatch: pytest.MonkeyPatch,
+    eval_worker_session_maker: async_sessionmaker[AsyncSession],
+    eval_worker_test_user: int,
+) -> None:
+    """AC-4 (Phase 274, D-2): a lichess-eval submit whose terminal came back without a pv
+    counts one hole and leaves the game pending. The first round is charge-free (its best
+    moves are first-time progress); a second round failing only on the terminal is charged
+    an attempt, which keeps the retries bounded. The retry with the terminal completes the
+    game and writes the final-row pv."""
+    import app.services.eval_apply as eval_apply_module
+    from app.routers.eval_remote import _apply_atomic_submit
+
+    monkeypatch.setattr(settings, "EVAL_OPERATOR_TOKEN", _TEST_TOKEN)
+    monkeypatch.setattr(eval_apply_module, "score_move", lambda fen, elo, uci: 0.1)
+    _patch_router_session(monkeypatch, eval_worker_session_maker)
+    game_id = await _insert_last_move_blunder_game(
+        eval_worker_session_maker, eval_worker_test_user, 79000
+    )
+    try:
+        first = await _apply_atomic_submit(
+            game_id,
+            _last_move_blunder_submit(game_id, with_terminal=False),
+            worker_id="test-worker",
+            last_ip=None,
+        )
+        assert first.failed_ply_count == 1
+        assert first.stamp_complete is False
+        assert await _get_game_full_evals_completed_at(eval_worker_session_maker, game_id) is None
+        final_row = await _get_game_position(eval_worker_session_maker, game_id, 6)
+        assert final_row is not None and final_row["pv"] is None
+        assert await _get_full_eval_attempts(eval_worker_session_maker, game_id) == 0
+
+        again = await _apply_atomic_submit(
+            game_id,
+            _last_move_blunder_submit(game_id, with_terminal=False),
+            worker_id="test-worker",
+            last_ip=None,
+        )
+        assert (again.failed_ply_count, again.stamp_complete) == (1, False)
+        assert await _get_full_eval_attempts(eval_worker_session_maker, game_id) == 1, (
+            "a round whose only failure is the terminal is charged an attempt"
+        )
+
+        second = await _apply_atomic_submit(
+            game_id,
+            _last_move_blunder_submit(game_id, with_terminal=True),
+            worker_id="test-worker",
+            last_ip=None,
+        )
+        assert second.failed_ply_count == 0
+        assert second.stamp_complete is True
+        final_row = await _get_game_position(eval_worker_session_maker, game_id, 6)
+        assert final_row is not None and final_row["pv"] == _TERMINAL_PV
+    finally:
+        await _delete_games(eval_worker_session_maker, [game_id])

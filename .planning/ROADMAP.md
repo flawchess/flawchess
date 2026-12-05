@@ -306,6 +306,18 @@ leaderboards are a second phase. Decisions and acceptance criteria in `phases/27
 **Depends on**: nothing.
 **Status**: Promoted 2026-12-04, CONTEXT written, no plan yet.
 
+### Phase 274: Refutation line for last-move flaws of lichess-eval games (SEED-261205-t3l)
+
+**Goal**: A flaw on the last move of a lichess-eval game gets its refutation line, like every other flaw. The
+lease, the submit and the local drain search the final position of lichess-eval games for its line only (never
+its eval), a failed search there holds the game for a retry, and an operator script gives the prod backlog its
+final-row pv and hands the `[]` lines to tier 4. Incident #23 in `DATA-GAPS.md`. The review added incident #24
+(tier 4 could not walk a line starting at the final row, any game) and a relink pass for it. Decisions and
+acceptance criteria in `phases/274-lichess-eval-terminal-line/CONTEXT.md`.
+
+**Depends on**: nothing.
+**Status**: Done 2026-12-05 (squash-merged to `main`; prod repair run open in `UAT.md`).
+
 ## Backlog
 
 ### Phase 999.6: Opening Risk & Drawishness (BACKLOG)

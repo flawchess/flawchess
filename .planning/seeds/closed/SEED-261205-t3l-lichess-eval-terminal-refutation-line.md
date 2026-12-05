@@ -1,6 +1,6 @@
 ---
 id: SEED-261205-t3l
-status: dormant
+status: promoted
 planted: 2026-12-05
 planted_during: investigation of the canary i warning of 2026-12-05 (lichess-eval flaws without a stored line after the flawed move), recorded as incident #23 in `.planning/DATA-GAPS.md`
 trigger_when: Owner picks it up. Every lichess-eval game whose last move is a flaw still gets a permanent `[]` refutation line, and the canary i line warns on about half the days until this ships
@@ -8,6 +8,8 @@ scope: Small forward fix on the lease/submit path (lease the terminal position o
 ---
 
 # SEED-261205-t3l: give last-move flaws of lichess-eval games their refutation line
+
+Promoted 2026-12-05 to [Phase 274](../phases/274-lichess-eval-terminal-line/CONTEXT.md).
 
 ## Why This Matters
 

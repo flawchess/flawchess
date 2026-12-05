@@ -5,7 +5,7 @@ with a phase's `SUMMARY.md` (see `CLAUDE.md` "Project Management"). The GSD-era 
 with its accumulated decisions, quick-task log and metrics up to the v2.32 close, is archived
 as `milestones/STATE-through-v2.32.md`.
 
-Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 274.
+Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 275.
 
 ## Current Position
 
@@ -32,9 +32,13 @@ Phase 272 (more data canaries for the import and analysis pipeline, SEED-261204-
 
 Phase 273 (Threat Check, playable MVP on a beta-only Train tab, SEED-261204-z0n) is promoted 2026-12-04: `phases/273-threat-check-mvp/CONTEXT.md` holds D-01 to D-25 and AC-1 to AC-14. No plan and no code yet; branch `phase/273-threat-check-mvp` exists.
 
-Last activity: 2026-12-04 - Phase 273 promoted (Threat Check MVP, SEED-261204-z0n)
+Phase 274 (refutation line for last-move flaws, SEED-261205-t3l, incidents #23 and #24) is done: squash-merged to `main` 2026-12-05. The lease, the submit and the local drain search the terminal of lichess-eval games for its pv only; tier 4's board map now includes the final position (#24, found by the independent review: every last-move `[]` line with a final-row pv since Phase 145). `scripts/repair_terminal_lines.py` has a `search` pass (#23) and a `relink` pass (#24). AC-1 to AC-8, AC-10, AC-11 pass; AC-9 is open in `phases/274-lichess-eval-terminal-line/UAT.md`. SEED-261205-t3l closed.
+
+Last activity: 2026-12-05 - Phase 274 closed (last-move refutation lines, incidents #23 and #24)
 
 Open threads carried forward (not blockers):
+
+- Phase 274 follow-up (`phases/274-lichess-eval-terminal-line/UAT.md`): after the deploy and the owner's go, run the prod repair (`--pass search`, then `--pass relink`) from the main checkout, then the benchmark relink once the lane runs the deployed code; update DATA-GAPS #23 and #24. Then read the forward-fix query (U-2), canary i (U-3) and do the owner spot-check (U-4). Review finding 2 (lichess-eval flaws classified on lichess evals, lines derived on Stockfish evals) is deferred, pre-existing.
 
 - Phase 272 follow-up (`phases/272-pipeline-canaries/UAT.md`, AC-12): about 2026-12-18, reset the provisional thresholds and floors of canaries d to j in `bin/health_check.sh` from two weeks of `temp/health/<date>.snapshot.txt` (the morning run keeps its raw output there since this phase), check the `Time:` lines against the 10 s budget, and decide the lichess-eval window. Phase 271's week-later reading of a, b and c (due about 2026-12-10) edits the same constants block. A phase that adds a pipeline-written column adds its canary line (close-phase step 5).
 

@@ -191,10 +191,10 @@ class _FullPlyEvalTarget:
     is_terminal: True for the post-game terminal-position target. Under
         the post-move convention the eval stored at the LAST played move's row is
         the eval of the position AFTER that move (the terminal position), so the
-        terminal board is evaluated as an eval-only donor. A terminal target has
-        NO game_positions row of its own (no move was played from it): it is never
-        written, never dedup'd, and contributes only its position eval as the
-        pos_eval[k+1] donor for the last real row.
+        terminal board is evaluated as the pos_eval[k+1] donor for the last real row
+        (engine games only). Its row is the final game_positions row, which has no
+        move: no eval and no best move are ever written there, only the pv when the
+        last move is a flaw (`_write_flaw_pvs`, all games). Never dedup'd.
     """
 
     game_id: int
@@ -259,10 +259,17 @@ def _collect_full_ply_targets(
     the post-game board (the position after the final push). Under the post-move
     convention the last played move's stored eval is the eval of that terminal
     position, so it must be evaluated. The terminal target has `is_terminal=True`,
-    `ply = <number of plies played>` (one past the last real row), and no DB row of
-    its own — it is an eval-only donor (never written, never dedup'd). Engine games
-    pass include_terminal=True; lichess `%eval` games pass False (their evals are
-    preserved, never shifted, so no terminal donor is needed).
+    `ply = <number of plies played>` (the final game_positions row, which has no move),
+    and is never dedup'd. Its eval is written only for engine games (as the last move's
+    post-move eval); its pv is written on the final row by `_write_flaw_pvs` when the last
+    move is a flaw, for every game. The full-ply lanes (lease, atomic submit, local drain)
+    pass include_terminal=True for lichess `%eval` games too.
+
+    Bug fix (Phase 274, SEED-261205-t3l): those lanes used to pass False for lichess-eval
+    games, on the reasoning that their evals are never shifted and need no terminal eval
+    donor. The terminal search is also the only source of the refutation line of a
+    last-move flaw, so every such flaw got a permanent `[]` line. The tier-4b best-move
+    lanes still pass False: they write no pv.
 
     Returns [] on PGN parse failure or None game.
     """
@@ -752,6 +759,20 @@ def _is_lichess_best_move_hole(target: _FullPlyEvalTarget, preserve_existing_eva
     return True
 
 
+def _is_lichess_terminal_hole(
+    target: _FullPlyEvalTarget,
+    engine_result_map: dict[int, tuple[int | None, int | None, str | None, str | None]],
+) -> bool:
+    """True when the terminal target of a lichess-eval game came back without a pv.
+
+    Phase 274 (SEED-261205-t3l, CONTEXT D-2): the terminal of a lichess-eval game is
+    searched for its pv only (the refutation line of a last-move flaw); its eval is never
+    written. A missing pv is a hole so the game is retried instead of stamped with a line
+    tier 4 can only turn into `[]`. Counted whether or not the last move is a flaw: the
+    hole count runs before the classification."""
+    return target.is_terminal and not engine_result_map.get(target.ply, (None, None, None, None))[3]
+
+
 def _count_prior_holes(
     targets: Sequence[_FullPlyEvalTarget],
     is_lichess_eval_game: bool,
@@ -835,7 +856,8 @@ async def _apply_full_eval_results(
       (engine-supplied; lichess lacks it) is written, for every non-terminal ply
       the full MultiPV-2 pass covers. A ply the engine genuinely failed on
       counts as a hole (see the is_lichess_eval_game branch below) instead of
-      being silently left NULL forever.
+      being silently left NULL forever. So does a terminal target without a pv
+      (`_is_lichess_terminal_hole`, Phase 274).
     - is_lichess_eval_game=False: engine games get the full post-move eval written.
 
     Returns the number of failed (NULL-hole) plies — engine games AND lichess-eval
@@ -881,8 +903,12 @@ async def _apply_full_eval_results(
 
     for target in targets:
         if target.is_terminal:
-            # Eval-only donor: its eval already lives in pos_eval as the last
-            # real row's after-eval. It has no game_positions row to write.
+            # Engine games: its eval already lives in pos_eval as the last real row's
+            # after-eval. Lichess-eval games: searched for its pv only (Phase 274).
+            # Nothing is written on the final row here; the pv goes through
+            # _write_flaw_pvs.
+            if is_lichess_eval_game and _is_lichess_terminal_hole(target, engine_result_map):
+                failed_ply_count += 1
             continue
 
         ply = target.ply
@@ -2208,7 +2234,8 @@ async def _refresh_blobs_completed(session: AsyncSession, game_id: int) -> None:
 
 
 def _replay_board_at_ply(pgn_text: str, game_id: int) -> dict[int, chess.Board] | None:
-    """Replay a stored PGN to {ply: board before that ply's move}; None on parse failure.
+    """Replay a stored PGN to {ply: board before that ply's move}, plus the final board at
+    ply = number of moves; None on parse failure.
 
     A raise here is a bug (stored PGN parsed cleanly at import), so it is captured to
     Sentry the same way _collect_full_ply_targets does; the caller returns an empty lease,
@@ -2229,6 +2256,11 @@ def _replay_board_at_ply(pgn_text: str, game_id: int) -> dict[int, chess.Board] 
     for ply, node in enumerate(pgn_game.mainline()):
         board_at_ply[ply] = board.copy()
         board.push(node.move)
+    # Bug fix (Phase 274 review): the final position (ply = number of moves) was missing,
+    # so the allowed line of a last-move flaw had no start board and tier 4 stored it as a
+    # permanent `[]` even when the final row held the refutation pv (engine and lichess-eval
+    # games alike). A game-over final board has no pv and still becomes a sentinel below.
+    board_at_ply[len(board_at_ply)] = board.copy()
     return board_at_ply
 
 
