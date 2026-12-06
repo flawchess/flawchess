@@ -7,7 +7,8 @@ are not listed. First written 2026-12-05 from `.planning/` (seeds, phases, quick
 
 "Prevention" is a judgement written after the fact, not a recorded decision. "Not recorded" means the planning
 docs do not say; nothing was guessed. Canary letters refer to `bin/health_canaries.sql` (Phase 271: a, b, c;
-Phase 272: d to j), read by the daily morning health check on prod only. The benchmark DB has no daily canary
+Phase 272: d to j; Phase 275: k, l, m, which also read a daily slice of all older games, and n to q), read by the
+daily morning health check on prod only. The benchmark DB has no daily canary
 (Phase 272 D-03).
 
 ## Overview
@@ -21,25 +22,25 @@ with a known remainder), **not repaired** (fixed going forward only).
 | 24 | [Tier 4 cannot walk a line that starts at the final row](#24-tier-4-cannot-walk-a-line-that-starts-at-the-final-row) | 2026-12-05 | no | both | single machine (ai-slim) + fleet (tier 4) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i | **running**: repair written 2026-12-05, tier 4 rebuilding the lines |
 | 23 | [Last-move flaws of lichess-eval games have no refutation line](#23-last-move-flaws-of-lichess-eval-games-have-no-refutation-line) | 2026-12-05 | no | prod (benchmark not affected) | single machine (ai-slim) + fleet (tier 4) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i (lichess-eval) | **running**: repair written 2026-12-05, tier 4 rebuilding the lines |
 | 22 | [Duplicate analysis written over a completed game](#22-duplicate-analysis-written-over-a-completed-game) | 2026-12-04 | no | prod | none (1 line) | (271 follow-up) | [d7q](seeds/SEED-261204-d7q-reanalysis-of-completed-games.md) (open case) | b | fixed going forward, 1 line **not repaired** |
-| 21 | [Truncated forced mates got the wrong depth](#21-truncated-forced-mates-got-the-wrong-depth) | 2026-12-03 | no | both | single machine | none | none | none | prod **done**; benchmark waits for its retag |
-| 20 | [Lease skips: lost flaw lines and entry-ply flaws](#20-lease-skips-lost-flaw-lines-and-entry-ply-flaws) | 2026-12-02 | yes (defect 2) | both | single machine + fleet (tier 4) | 271 | [k8r](seeds/SEED-261202-k8r-incremental-lease-skips-lose-lines-and-entry-flaws.md) | a, b, c | **running** (prod), benchmark not started |
-| 19 | [Forced-mate flag read the wrong eval row](#19-forced-mate-flag-read-the-wrong-eval-row) | 2026-11-22 | **yes** | both | single machine | quick 261122-kos | none | none | prod **done**; benchmark waits for its retag |
+| 21 | [Truncated forced mates got the wrong depth](#21-truncated-forced-mates-got-the-wrong-depth) | 2026-12-03 | no | both | single machine | none | none | l (since Phase 275) | prod **done**; benchmark waits for its retag |
+| 20 | [Lease skips: lost flaw lines and entry-ply flaws](#20-lease-skips-lost-flaw-lines-and-entry-ply-flaws) | 2026-12-02 | yes (defect 2) | both | single machine + fleet (tier 4) | 271 | [k8r](seeds/SEED-261202-k8r-incremental-lease-skips-lose-lines-and-entry-flaws.md) | a, b, c (q for the endgame entry: shown, not judged) | **running** (prod), benchmark not started |
+| 19 | [Forced-mate flag read the wrong eval row](#19-forced-mate-flag-read-the-wrong-eval-row) | 2026-11-22 | **yes** | both | single machine | quick 261122-kos | none | l (since Phase 275) | prod **done**; benchmark waits for its retag |
 | 18 | [Short stored engine lines (1-2 plies)](#18-short-stored-engine-lines) | 2026-11-12 | no | both | single machine + fleet (tier 4) | 252 | [s4v](seeds/SEED-261112-s4v-short-stored-engine-lines.md) | d | prod **done**; benchmark **running** |
-| 17 | [Platform accuracy in the computed columns](#17-platform-accuracy-and-acpl-in-the-computed-columns) | 2026-10-17 | no | prod | single machine (one UPDATE) | (SEED-202 fix) | [202](seeds/closed/SEED-202-phase-241-suspected-bugs.md) | i (partly) | **done, residue** |
-| 16 | [Lichess evals overwritten by the tier-4 claim](#16-lichess-evals-overwritten-by-the-tier-4-claim) | 2026-10-17 | no | prod | single machine | (SEED-202 fix, #427) | [202](seeds/closed/SEED-202-phase-241-suspected-bugs.md) | none | **done, residue** (lichess evals not restored) |
-| 15 | [Short checkmates never classified](#15-short-checkmates-never-classified) | 2026-09-27 | partly | prod | single machine + fleet (tier 4) | quick 260927-ajg | none | f | **done, residue** (54) |
+| 17 | [Platform accuracy in the computed columns](#17-platform-accuracy-and-acpl-in-the-computed-columns) | 2026-10-17 | no | prod | single machine (one UPDATE) | (SEED-202 fix) | [202](seeds/closed/SEED-202-phase-241-suspected-bugs.md) | i (partly), n (since Phase 275) | **done, residue** |
+| 16 | [Lichess evals overwritten by the tier-4 claim](#16-lichess-evals-overwritten-by-the-tier-4-claim) | 2026-10-17 | no | prod | single machine | (SEED-202 fix, #427) | [202](seeds/closed/SEED-202-phase-241-suspected-bugs.md) | m (since Phase 275) | **done, residue** (lichess evals not restored) |
+| 15 | [Short checkmates never classified](#15-short-checkmates-never-classified) | 2026-09-27 | partly | prod | single machine + fleet (tier 4) | quick 260927-ajg | none | f, k | **done, residue** (54) |
 | 14 | [Tactic tags on losing lines, cook-port bugs](#14-tactic-tags-on-losing-lines-and-cook-port-bugs) | 2026-09-12 | no (depth index k-1) | both | single machine | 221 | [165](seeds/closed/SEED-165-tactic-tagger-real-game-precision.md) | none | **done** |
 | 13 | [Opening eval cache poisoned](#13-opening-eval-cache-poisoned) | 2026-09-09 | suspected | prod | single machine | 220 | [164](seeds/closed/SEED-164-opening-eval-cache-poisoned-legacy-evals.md) | g | **done, residue** |
 | 12 | [Benchmark lichess-arm games stamped after one ply](#12-benchmark-lichess-arm-games-stamped-after-one-analysed-ply) | 2026-08-22 | no | benchmark | none | none | none | none (benchmark) | stamp reset **not executed** |
-| 11 | [Lichess best moves orphaned](#11-lichess-best-moves-orphaned) | 2026-07-19 | no | prod | server self-heal lanes | quick 260719-fsz | [115](seeds/closed/SEED-115-import-pipeline-backfill-cleanup.md) | none for lichess-eval games | **done** |
+| 11 | [Lichess best moves orphaned](#11-lichess-best-moves-orphaned) | 2026-07-19 | no | prod | server self-heal lanes | quick 260719-fsz | [115](seeds/closed/SEED-115-import-pipeline-backfill-cleanup.md) | a on the lichess-eval lines (since Phase 275) | **done** |
 | 10 | [Opening-flaw PVs lost by the lease](#10-opening-flaw-pvs-lost-by-the-lease) | 2026-07-03 | no | prod | none recorded | quick 260703-qgp | [076](seeds/closed/SEED-076-drain-timeout-hole-hardening.md) | b (today) | fixed going forward; repair not recorded |
 | 9 | [Local drain re-minted ungated tactic tags](#9-local-drain-re-minted-ungated-tactic-tags) | 2026-07-02 | no | prod | server self-heal (tier 4) | quick 260702-lml | [075](seeds/closed/SEED-075-local-drain-ungated-tactic-tags.md) | none | **done, residue** (~9 rows) |
 | 8 | [Pin depth stored as a board index](#8-pin-depth-stored-as-a-board-index) | 2026-06-19 | partly (index) | prod | none recorded | none | [057](seeds/closed/SEED-057-pin-gate-parity-and-depth-index-bug.md) | none | probably healed by later full retags (unverified) |
 | 7 | [Opening flaws without a PV](#7-opening-flaws-without-a-pv) | 2026-06-18 | no | prod | backfill + server drain | none | [056](seeds/closed/SEED-056-opening-flaw-pv-gap-engine-games.md) | i | **done** |
-| 6 | [`lichess_evals_at` never stamped at import](#6-lichess_evals_at-never-stamped-at-import) | 2026-06-16 | no | prod | none | quick 260616-pjh | none | none | fixed going forward; backfill **not run** |
+| 6 | [`lichess_evals_at` never stamped at import](#6-lichess_evals_at-never-stamped-at-import) | 2026-06-16 | no | prod | none | quick 260616-pjh | none | o (new imports, since Phase 275) | fixed going forward; backfill **not run** |
 | 5 | [Eval holes stamped complete](#5-eval-holes-stamped-complete) | 2026-06-14 onward | partly | prod | single machine + server drain + fleet | quick 260703-nux, 260725-da3, 260805-m73 | [045](seeds/closed/SEED-045-bounded-retry-full-eval-drain-holes.md), [076](seeds/closed/SEED-076-drain-timeout-hole-hardening.md), [139](seeds/closed/SEED-139-eval-hole-prevention.md) | e + daily resweep | **done** |
 | 4 | [Analysed lichess games got no flaw PVs](#4-analysed-lichess-games-got-no-flaw-pvs) | 2026-06-13 | no | prod | backfill | (D-117-13) | [043](seeds/closed/SEED-043-lichess-best-move-pv-backfill.md) | i (lichess-eval lines) | **done** |
-| 3 | [Flaw eval off-by-one on engine games](#3-flaw-eval-off-by-one-on-engine-games) | 2026-06-13 | **yes** | prod | migration wipe + server drain | 117.1, 117.2 | [044](seeds/closed/SEED-044-flaw-eval-offbyone-engine-games.md) | j.1, j.3 (since 2026-12-04) | **done** |
+| 3 | [Flaw eval off-by-one on engine games](#3-flaw-eval-off-by-one-on-engine-games) | 2026-06-13 | **yes** | prod | migration wipe + server drain | 117.1, 117.2 | [044](seeds/closed/SEED-044-flaw-eval-offbyone-engine-games.md) | j.1, j.3 (since 2026-12-04), k (since Phase 275) | **done** |
 | 2 | [Chess.com archive months silently skipped](#2-chesscom-archive-months-silently-skipped) | 2026-04-25, 2026-08-06 | no | prod | none | quick 260806-p9n | none | none (h checks fields, not missing games) | **not repaired** |
 | 1 | [Smaller import defects](#1-smaller-import-defects) | 2026-03 to 2026-09 | no | prod | migrations / none | various | none | h (partly) | mixed, see entry |
 
@@ -208,7 +209,9 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 - **DBs:** prod and benchmark.
 - **Fix:** `retag_flaws.py --only-mate`, single machine; report `reports/retag/retag-2026-12-04.md`. Duration not
   recorded.
-- **Canary:** none.
+- **Canary:** l since Phase 275 (a mate tag's depth against the mate score of the position its line starts from;
+  0 of 2,009 tags of the day on 2026-12-06). Run by hand on the unrepaired benchmark it reports 11 of 251 tags in a
+  1-in-300 sample, all depth 11 on a 12-ply line.
 - **State:** prod **done** 2026-12-04. Benchmark: delivered by its planned full retag (#18), which must run with code
   from `1dcb752ef` onward.
 
@@ -258,7 +261,9 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 - **Prevention:** one accessor for "eval of position Q" (SEED-261202-e4n).
 - **DBs:** prod and benchmark.
 - **Fix:** folded into the Phase 252 prod retag (2026-12-02, single machine, 7 h 21 min).
-- **Canary:** none (unit tests `TestDetectTacticForFlawForcedMatePov`, `TestForcedMateExemptions`).
+- **Canary:** l since Phase 275 (a mate tag without a mate score for the right side on the right row; the share
+  of mate flaws that carry a mate tag is a minimum). Unit tests `TestDetectTacticForFlawForcedMatePov`,
+  `TestForcedMateExemptions`.
 - **State:** prod **done**; benchmark waits for its Phase 252 retag.
 
 ### 18. Short stored engine lines
@@ -327,7 +332,8 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 - **DBs:** prod. Benchmark not checked.
 - **Fix:** `scripts/fix_lichess_eval_provenance.py`, single machine, NULLs `lichess_evals_at` so the games count as
   analysed by us. Released in #427. Duration not recorded.
-- **Canary:** none.
+- **Canary:** m since Phase 275 (every stored eval of a lichess-eval game against its PGN's `[%eval]` comment;
+  0 of 4,217 evals of the day and 0 of 2,483 in the older slice on 2026-12-06).
 - **State: done, residue.** The original lichess evals were not restored (the games now carry our evals, which is
   consistent, not missing). 40 of 40 spot-checked ids correct. Guard: test in `tests/services/test_eval_queue.py`.
 
@@ -558,6 +564,20 @@ mismatch, ply gaps, clocks, time-control bucket, rating, ECO.
 - **1,229 June-2026 games with count columns that disagree with `game_flaws`**
   (`reports/db-stats/db-report-prod-2026-09-27.md`). A one-off re-derive was suggested, not recorded as done.
   Canary f only reads the last 24 h, so it does not see them.
+- **June-2026 games whose flaw rows do not follow from their stored evals** (found 2026-12-06 while building
+  canary k, Phase 275). In sampled engine games, 7 of 2,045 (0.34%, one id slice of 500) and 5 of 681 (one of 400)
+  hold a flaw the evals do not imply or miss one they do; every such game was analysed in June 2026, and in those
+  games the flaw rows, the evals and the count columns disagree three ways. Likely the same population as the
+  bullet above, with the evals rewritten after the flaws were derived (#3 and #5 both rewrote June evals). Cause
+  not established, size prod-wide not counted (the sample suggests a few thousand games), no repair planned: a
+  re-derive of the flaws of the affected games would be the fix. The "older engine" lines of canary k sample
+  these games every day (info lines, and a share of games that warns above 2%).
+- **Mate tags booked for the side that is being mated, lichess-eval games** (found 2026-12-06 by the Phase 275
+  review). In a lichess-eval game the score is lichess's and the line is our engine's. When our line ends in a
+  mate by the OTHER side, `detect_generic_mate` still fires and the tag passes the winning floor (mate motifs have
+  none). One verified case on dev (game 437167, ply 135). Prod size not measured: at most the 5 of 2,337 allowed
+  mate tags that sit on a centipawn score in 14 days of lichess-eval games. No repair planned; the lichess-eval
+  `l` lines of the health check print the count as info.
 - **Label reproducibility** ([SEED-261112-f7q](seeds/SEED-261112-f7q-mistake-blunder-label-reproducibility.md)):
   about 25% of mistake/blunder labels flip between two fresh searches. Engine noise, not a gap; listed so it is
   not mistaken for one.
@@ -566,11 +586,23 @@ mismatch, ply gaps, clocks, time-control bucket, rating, ECO.
 
 - **Benchmark DB:** no daily canary (Phase 272 D-03). Every benchmark incident here was found by hand.
 - **Games never fetched** from a platform (#2): no canary; needs API calls.
-- **Tag quality** (#21, #19, #14, #9): no daily check. Fill rates of tags are read (i), correctness is not.
+- **Tag quality** (#14, #9): no daily check. Fill rates of tags are read (i), and the mate tags of engine games
+  are held to the mate score (l, Phase 275; shown and not judged for lichess-eval games); whether any other tag
+  names the right motif is not checked.
 - **Evals plausibly but slightly wrong:** only a nightly fresh-engine re-search would catch them (deferred, Phase
   272 D-02).
-- **Old data:** canaries read the last 24 h, so they guard against regressions, not against gaps already stored
-  (the June count mismatches, #6). `/db-report` Section 3 is the on-demand check for those.
+- **Old data:** canaries a to j read the last 24 h, so they guard against regressions, not against gaps already
+  stored (the June count mismatches, #6). `/db-report` Section 3 is the on-demand check for those. Canaries k, l
+  and m (Phase 275) also read one in 500 of all analysed games a day, about 2,300 games: enough to notice a defect
+  in one percent of old games within a day or two, too few to find a single damaged game (a given game comes round
+  every 500 days). Canary n (Phase 275) reads the game row of EVERY game each day, but only the columns of that
+  row (and, for a game that holds results without its stamp, whether its rows hold evals): results of an analysis
+  on a game without evals, the stamp order, the time-control bucket.
+- **Shown, not judged yet** (Phase 275): the fill of `game_best_moves` (p) and the flaw rate at an endgame entry
+  (q) print numbers without a verdict until a week of readings gives them thresholds.
+- **Checks measured and not built** (Phase 275, kept in
+  [SEED-261206-c9k](seeds/SEED-261206-c9k-consistency-canaries.md)): a hole rate per worker, the checks as the
+  exit gate of a repair script.
 - **Weekend blind spot:** a fixed 24 h window misses games completed while the owner's PC is off for longer
   (Phase 272 deferred item).
 

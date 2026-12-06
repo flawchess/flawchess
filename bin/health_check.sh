@@ -108,6 +108,76 @@ CANARY_WHITE_FLAW_SHARE_MAX_PCT=55
 # Reading 92% of resignations, 100% of checkmates.
 CANARY_RESIGN_EVAL_AGREE_MIN_PCT=80
 CANARY_MATE_EVAL_AGREE_MIN_PCT=99
+# Canaries k, l and m (Phase 275): values that must agree with each other, on the games of
+# the day and on a daily slice of all analysed games. Readings of 2026-12-06 in the comments;
+# PROVISIONAL like the values above.
+# One in this many analysed games is in the day's "older" sample (id modulo, the slice
+# moves on by one a day). 1.13M analysed games on 2026-12-06: about 2,300 a day, and every
+# game comes round in 500 days. An old game is read cold, 4.6 ms and about 136 kB of pages
+# a game on prod: 2,277 games took 10.5 s and pass about 310 MB through the 2 GB of
+# shared_buffers. Time allows far more (the owner's budget for the canary section is 300 s
+# since 2026-12-06); the cache is what keeps this from being one in 100.
+CANARY_SAMPLE_MODULUS=500
+# The classifier's rule, repeated in the SQL of canary k. These five are NOT thresholds:
+# they must equal LICHESS_K (app/services/eval_utils.py) and MISTAKE_DROP, BLUNDER_DROP,
+# MATE_LADDER_LOPSIDED_CP and MATE_LADDER_DECIDED_CP (app/services/flaws_service.py).
+# tests/test_health_canaries_consistency.py fails when they drift.
+CANARY_FLAW_ES_K=0.00368208
+CANARY_FLAW_MISTAKE_DROP=0.10
+CANARY_FLAW_BLUNDER_DROP=0.15
+CANARY_FLAW_MATE_LOPSIDED_CP=700
+CANARY_FLAW_MATE_DECIDED_CP=999
+# The import's clamps on a PGN eval (EVAL_CP_MAX_ABS and EVAL_MATE_MAX_ABS in
+# app/services/zobrist.py), repeated in canary m. Held by the same test.
+CANARY_PGN_EVAL_CP_CLAMP=10000
+CANARY_PGN_EVAL_MATE_CLAMP=200
+# (k) flaws the stored evals imply and no flaw row, flaw rows the evals do not imply, and
+# flaw rows with another severity, in percent. Reading 0 of 20,269 for all three.
+CANARY_FLAW_EVAL_MISMATCH_WARN_PCT=0
+# The same on the older sample, as a share of its games: old games hold known leftovers
+# (7 of 2,045 sampled engine games, 0.34%, all analysed in June 2026; 4 of 2,013 on the
+# first day at one in 500).
+CANARY_SAMPLE_FLAW_EVAL_GAMES_WARN_PCT=2
+# (l) mate tags without the mate score or the depth it gives, in percent. Reading 0 of
+# 1,436 allowed and 0 of 573 missed tags, and 0 of about 2,000 in the older sample. Judged
+# for engine games only: in a lichess-eval game the score is lichess's and the line is
+# ours, so those two lines print info.
+CANARY_MATE_TAG_MISMATCH_WARN_PCT=0
+# The cap on a stored engine line (PV_CAP_PLIES in app/services/engine.py), used by canary l
+# to tell a whole mate line from one cut at the cap. NOT a threshold, held by the same test.
+CANARY_LINE_CAP_PLIES=12
+# Flaws that walk into a forced mate WITH a mate tag (a minimum). Reading 81% (engine)
+# and 76% (older engine). Judged from CANARY_MIN_RESULT_GAMES such flaws on: that floor
+# is reused here as a count of flaws, not of games.
+CANARY_MATE_TAGGED_MIN_PCT=60
+# (m) PGN evals of lichess-eval games that differ from the stored eval, in percent, and
+# games whose PGN gives no eval or another number of moves than the game has. Reading 0 of
+# 301,595 evals and 0 of 4,085 games over seven days, both sides clamped.
+CANARY_PGN_EVAL_MISMATCH_WARN_PCT=0
+# Lichess-eval lines of the position-row block (Phase 275). Missing evals have their own
+# value: a lichess analysis can stop before the game ends. Reading 32 of 283,876 rows in
+# seven days (0.011%, two games), judged from CANARY_MIN_EVAL_ROWS rows on.
+CANARY_LICHESS_MISSING_EVAL_WARN_PCT=0.2
+# (n) game rows whose columns cannot go together, in percent of all games. Reading 0 of
+# 1,171,919 on every line.
+CANARY_IMPOSSIBLE_GAME_WARN_PCT=0
+# (n) a game without the full-eval stamp counts as analysed before when at least this share
+# of its rows before the final-position eval hold an eval. NOT a threshold on a share that
+# is printed: it separates a game waiting for another round from a game the full pass
+# never reached. A failed round leaves holes on 20 to 44% of the rows (six dev games), and
+# a lichess analysis stops at ply 200, so a waiting game can be far from complete. A game
+# the full pass never reached holds the few entry evals: of 6,556 sampled prod games
+# without the stamp, one holds evals on 10% of its rows or more (2026-12-06).
+CANARY_ANALYSED_MIN_EVAL_PCT=25
+# The time-control rule of parse_time_control (app/services/normalization.py): below 180 s
+# bullet, below 600 s blitz, up to 1800 s rapid, else classical. NOT thresholds, held
+# against the function by tests/test_health_canaries_game_rows.py.
+CANARY_TC_BULLET_BELOW_S=180
+CANARY_TC_BLITZ_BELOW_S=600
+CANARY_TC_RAPID_UP_TO_S=1800
+# (o) lichess games imported with an eval in the PGN and no lichess-eval stamp, in percent.
+# Reading 0 of 13,585 lichess games in seven days.
+CANARY_PGN_EVAL_UNSTAMPED_WARN_PCT=0
 # Offsite DB backup (Phase 265). One missed night is a WARN, two are a FAIL.
 BACKUP_CONF="${BACKUP_CONF:-$HOME/.config/flawchess/backup.conf}"
 BACKUP_WARN_HOURS=26

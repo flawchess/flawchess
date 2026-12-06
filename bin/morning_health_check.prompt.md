@@ -83,15 +83,99 @@ WARN (look at it soon):
     evals with a fresh analysis before anything else.
   - `j.2` flaws by White: flaws are booked to the wrong colour, or one colour's are lost.
     Next: compare `game_flaws.ply` parity with the mover in a few games of the window.
-  A `lichess-eval` line is the same check on games whose evals came from lichess. An
-  `attempt cap` line never warns.
+  - `k` flaws against evals (Phase 275): the flaw rows and the evals they were derived
+    from say different things. Three lines: a flaw the evals imply has no row, a flaw row
+    the evals do not imply, a flaw row with the other severity. On the games of the day one
+    case is a finding: the evals of a game were rewritten after its flaws were derived, or
+    the classifier and the canary no longer agree (then
+    `tests/test_health_canaries_consistency.py` fails too). Next: list the games (the block's
+    `pg` step gives the three counts per game), and for one of them compare
+    `game_positions.eval_cp` / `eval_mate` on rows `ply - 1` and `ply` with its `game_flaws`
+    rows. Then check whether the game was analysed twice (an `eval_jobs` row created after
+    `full_evals_completed_at`) or sits in the id range of a running repair script.
+  - `l` mate tags: a mate tag sits on a position without a mate score for the right side,
+    or its depth is neither the mating move's index (2 x mate distance - 2) nor the last
+    ply of a stored line shorter than the line cap (12 plies). Judged for engine games
+    only; on a lichess-eval line the two tag lines read `info`, because there the score is
+    lichess's and the line is our engine's. It means a depth read from a line cut before
+    the mate (incident 21) or a mate read from the wrong row (incident 19). Next: list the
+    tags with their depth, the mate score (row `ply` for an allowed tag, row `ply - 1` for a
+    missed tag) and the stored line (`pv` of row `ply + 1`, of row `ply`). The third `l`
+    line is a minimum: flaws that walk into a forced mate and carry no mate tag mean the
+    detector or the tagging pass stopped setting them.
+  - `m` lichess evals against the PGN: a stored eval of a lichess-eval game is not the one
+    in the `[%eval]` comment of its move. One case is a finding (0 of 4,200 a day): the
+    import reads the comments differently, or our engine wrote into a game that still says
+    its evals are lichess's (incident 16). Next: list the games (the block's `mg` step) and
+    read one PGN beside its rows. The line "games whose PGN gives no eval or another number
+    of moves than the game has" is about the check itself: for those games the canary could
+    not match moves to rows (a PGN format it does not read, an eval comment that is not a
+    number, or a `ply_count` that is not the number of moves). Next for that line: read one such PGN; a WARN on the eval line for
+    the same games is then not a finding of its own.
+  - `n` game rows (Phase 275, read on ALL games, not only the day's): a game row holds
+    columns that cannot go together. One case is a finding (0 of 1.17 million on
+    2026-12-06). By line:
+    - a stamp of a later pass, accuracy or ACPL, or flaw counts "on a game without the
+      full-eval stamp and without evals": results of an analysis on a game whose position
+      rows hold no evals. A writer filled our columns from another source (incident 17), a
+      pass stamped a game it never worked on, or a script cleared a game's evals and left
+      its results. Next: list the games (`full_evals_completed_at IS NULL` with the value
+      set) with their `imported_at`, `full_eval_attempts` and the number of rows with an
+      eval. Two cases read the same way and are not a defect of the data: a game whose
+      last analysis round failed on more than three quarters of its plies and that waits
+      for the next one (its rows hold evals on more than the few entry plies, or its only
+      result is a Maia, facepalm or best-move stamp; `full_eval_attempts` can be 0), and a
+      lichess import of more than 800 plies (lichess analyses the first 200). Say so, and
+      call it a finding only if the game is still there the next morning. A lichess game
+      with counts and no eval at all means lichess sent an analysis summary without eval
+      comments in the PGN: a finding about the import.
+    - "the full-eval stamp without the entry-eval stamp": a pass order that should not
+      happen. A game imported in the last hour can read this way for minutes; older games
+      are a finding.
+    - "time-control bucket the duration rule does not give": `parse_time_control` and the
+      canary's three boundaries differ (then `tests/test_health_canaries_game_rows.py`
+      fails too), or a script rewrote one of the two columns.
+    - "lichess-eval stamp on a game from another platform": the stamp was set by something
+      other than the lichess import. Next: list the games and their `platform`.
+    - "checkmate with a drawn result" (games from chess.com and lichess only): the result
+      or the termination was read wrongly at import. Next: read one PGN.
+    The line "games without the full-eval stamp that keep results and have evals (waiting
+    for another round)" is never judged: those are games in the analysis queue that were
+    analysed before (a retry after holes, a game the daily resweep re-armed, a lichess
+    import waiting for our lines). Mention it only if it is above 2,000 or grows on three
+    mornings in a row: then games are re-armed faster than they are analysed, or sit in a
+    state the queue never picks (a guest's re-armed game is the known candidate).
+  - `o` lichess imports: a lichess game imported in the window has an `[%eval]` comment in
+    its PGN and no `lichess_evals_at` (incident 6). Its lichess evals are then not used and
+    our engine analyses it again. Next: check whether ALL lichess imports of the window are
+    affected (the import no longer sets the stamp) or single games (read one PGN).
+  - `a` on a `lichess-eval` line: rows without a best move in games whose evals came from
+    lichess. The best moves and lines of those games are our engine's, so this reads like
+    canary a.
+  A `lichess-eval` line is the same check on games whose evals came from lichess (its `e`
+  line has its own, wider threshold and a floor, because a lichess analysis can stop
+  before the game ends). An
+  `attempt cap` line never warns. An `older engine` or `older lichess-eval` line (block k,
+  l, m only) is the same check on a daily slice of ALL analysed games, whatever their age
+  (one in N, the block's label prints N): a WARN there is about old stored data, not about
+  last night's pipeline, and the same slice comes back only after N days. The three `k` lines of an
+  older population read `info` (old games hold known leftovers from June 2026, see
+  `.planning/DATA-GAPS.md`); only "k games with one of the three" is judged there, as a
+  share. Next for an older WARN: say which line, list the games with their
+  `full_evals_completed_at`, and check whether they cluster in a period: a cluster is a
+  candidate for a new DATA-GAPS entry and a repair run, a single old game is not.
 - the database section prints a line starting with `ERROR:`, or a `[canar...]` label is not
   followed by a line of column names: that canary did not run, and whatever it guards went
   unchecked today. Quote the error. If it says a column or table does not exist, the canary
   file on this PC is ahead of the deployed release and the error ends with the next deploy:
   say that.
-- the `Time:` lines after the canary blocks add up to more than 15 seconds (the budget is
-  about 10): say which block is slow.
+- the `p` lines (best-move rows of the games that pass stamped) and the `q` lines (flaws at
+  the first row of an endgame span against the two plies after it) always read `info` or
+  `no games`: they are collected to set thresholds later. Not a finding. Mention them only
+  if "best-move rows that cannot be" is above zero, or if the `q` count at the entry ply is
+  less than half of the mean of the two plies after it with at least 200 entries.
+- the `Time:` lines after the canary blocks add up to more than 300 seconds (the owner's
+  budget since 2026-12-06; a normal morning is 15 to 30 seconds): say which block is slow.
 - the "Offsite DB backup" section prints a WARN line (last night's backup missing, no monthly copy,
   restore drill overdue, or the check is not configured). For a missing backup, quote the "Last DB
   backup run" journal lines from the server section as the evidence. There is no automatic fix:

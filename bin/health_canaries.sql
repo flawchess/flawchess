@@ -1,6 +1,7 @@
 -- Data canaries of the daily health check: read-only SQL over the games that were imported
 -- or analysed in the last day. Phase 271 (SEED-261202-k8r) added a, b and c; Phase 272
--- (SEED-261204-w3p) added d to j. WARN only, never FAIL.
+-- (SEED-261204-w3p) added d to j; Phase 275 (SEED-261206-c9k) added k to q, a daily slice
+-- of all older games (k, l, m) and a read of every game row (n). WARN only, never FAIL.
 --
 -- How this file is run: bin/health_check.sh appends it to the SQL of its one read-only psql
 -- call on the server (default_transaction_read_only=on), inside an unquoted shell heredoc.
@@ -30,7 +31,8 @@
 -- completed in the last CANARY_WINDOW_HOURS, guests excluded; "lichess-eval" = games whose
 -- evals came from lichess, completed in the last CANARY_LICHESS_WINDOW_HOURS; "attempt cap" =
 -- games of either kind stamped at the attempt cap (Path C). Windows key on full_evals_completed_at
--- and imported_at, never on blobs_completed_at (a probe on it ran over two minutes).
+-- and imported_at (canary p: best_moves_completed_at), never on blobs_completed_at (a probe on
+-- it ran over two minutes).
 --
 -- Ply conventions the checks rely on: ply is 0-based and White moves on even plies. Row P
 -- holds the eval of position P + 1 (after the move) and the best move and stored line of
@@ -111,8 +113,11 @@ SELECT games, flaw_before, flaw_at, flaw_after,
 FROM c;
 
 -- Canaries e, j.1 and j.3 and the position-row lines of i (Phase 272): one scan of the
--- position rows of the day's engine games. Lichess-eval games are left out: their evals are
--- lichess's, not ours.
+-- position rows of the day's games. Lichess-eval games have their own lines since Phase 275
+-- (their evals are lichess's, read by the import; their best moves and lines are ours): the
+-- same checks, a best-move line that is canary a for them (0 of 287,732 rows in 7 days),
+-- and their own threshold for e, because a lichess analysis can stop before the game ends
+-- (32 rows of 283,876 in 7 days, 16 in each of two games).
 --   e    a row before ply_count - 1 with neither eval_cp nor eval_mate: a search that was
 --        skipped or lost. Attempt-cap games are counted apart, their holes are expected.
 --   i    states a correct write can never produce: an eval on the final-position row (the
@@ -124,17 +129,23 @@ FROM c;
 --        the gap does not.
 --   j.3  the eval of the position before the last move (row ply_count - 2) against the
 --        result: its sign in resignations, a mate score for the winner in checkmates.
-\echo [canaries e, i, j.1, j.3: position rows of engine games completed in ${CANARY_WINDOW_HOURS} h]
+\echo [canaries e, i, j.1, j.3: position rows of engine games completed in ${CANARY_WINDOW_HOURS} h and of lichess-eval games in ${CANARY_LICHESS_WINDOW_HOURS} h]
 WITH g AS MATERIALIZED (
   SELECT g.id, g.user_id, g.ply_count, g.termination::text AS termination,
          CASE g.result::text WHEN '1-0' THEN 1 WHEN '0-1' THEN -1 END AS winner_sign,
-         CASE WHEN g.full_eval_attempts >= ${CANARY_CAP_ATTEMPTS} THEN 1 ELSE 0 END AS kind
+         CASE WHEN g.full_eval_attempts >= ${CANARY_CAP_ATTEMPTS} THEN 1
+              WHEN g.lichess_evals_at IS NOT NULL THEN 2 ELSE 0 END AS kind
   FROM games g JOIN users u ON u.id = g.user_id
-  WHERE g.full_evals_completed_at > greatest(now() - interval '${CANARY_WINDOW_HOURS} hours', timestamptz '${CANARY_NOT_BEFORE}')
-    AND g.lichess_evals_at IS NULL AND NOT u.is_guest
+  WHERE NOT u.is_guest
+    AND ((g.lichess_evals_at IS NULL
+          AND g.full_evals_completed_at > greatest(now() - interval '${CANARY_WINDOW_HOURS} hours', timestamptz '${CANARY_NOT_BEFORE}'))
+      OR (g.lichess_evals_at IS NOT NULL
+          AND g.full_evals_completed_at > now() - interval '${CANARY_LICHESS_WINDOW_HOURS} hours'))
 ), c AS (
   SELECT g.kind,
          count(*) AS all_rows,
+         count(*) FILTER (WHERE gp.ply < g.ply_count) AS move_rows,
+         count(*) FILTER (WHERE gp.ply < g.ply_count AND gp.best_move IS NULL) AS best_move_missing,
          count(*) FILTER (WHERE g.ply_count IS NULL) AS rows_without_ply_count,
          count(*) FILTER (WHERE gp.ply < g.ply_count - 1) AS searchable_rows,
          count(*) FILTER (WHERE gp.ply < g.ply_count - 1 AND gp.eval_cp IS NULL AND gp.eval_mate IS NULL) AS eval_missing,
@@ -164,11 +175,16 @@ SELECT k.games, v.chk AS "check", coalesce(v.n, 0) AS n, coalesce(v.of, 0) AS of
             WHEN v.own AND x.value IS NULL THEN 'WARN'
             WHEN x.value < v.lo OR x.value > v.hi THEN 'WARN'
             ELSE 'ok' END AS verdict
-FROM (VALUES (0, 'engine'), (1, 'attempt cap')) AS k(kind, games)
+FROM (VALUES (0, 'engine'), (1, 'attempt cap'), (2, 'lichess-eval')) AS k(kind, games)
 LEFT JOIN c ON c.kind = k.kind
 CROSS JOIN LATERAL (VALUES
+  (0, 'a rows before the final position without a best move',
+      c.best_move_missing, c.move_rows, NULL::numeric, false, 0, NULL::numeric,
+      CASE WHEN k.kind = 2 THEN ${CANARY_NULL_BEST_MOVE_WARN_PCT}::numeric END),
   (1, 'e rows before the final position without an eval',
-      c.eval_missing, c.searchable_rows, NULL::numeric, false, 0, NULL::numeric, ${CANARY_MISSING_EVAL_WARN_PCT}::numeric),
+      c.eval_missing, c.searchable_rows, NULL, false,
+      CASE WHEN k.kind = 2 THEN ${CANARY_MIN_EVAL_ROWS} ELSE 0 END, NULL,
+      CASE WHEN k.kind = 2 THEN ${CANARY_LICHESS_MISSING_EVAL_WARN_PCT} ELSE ${CANARY_MISSING_EVAL_WARN_PCT} END),
   (2, 'e   not judged: final-position eval missing (legitimate after checkmate and some draws)',
       c.final_eval_missing, c.final_eval_rows, NULL, false, 0, NULL, NULL),
   (3, 'i eval on the final-position row (evals one row too low)',
@@ -192,7 +208,8 @@ CROSS JOIN LATERAL (VALUES
 -- The own flag marks a line whose value is not a share. A value that cannot be computed although
 -- its floor is met (no cp eval at all after one colour's moves) is a WARN, not a quiet line.
 CROSS JOIN LATERAL (SELECT CASE WHEN v.own THEN v.val ELSE 100.0 * v.n / nullif(v.of, 0) END AS value) AS x
-WHERE k.kind = 0 OR c.kind IS NOT NULL
+-- The best-move line is printed for lichess-eval games only: canary a reads the engine games.
+WHERE (k.kind = 0 OR c.kind IS NOT NULL) AND (k.kind = 2 OR v.ord > 0)
 ORDER BY k.kind, v.ord, v.chk;
 
 -- Canaries d, f and j.2 and the flaw-row and game-row lines of i (Phase 272): one read of
@@ -394,6 +411,418 @@ CROSS JOIN LATERAL (VALUES
 CROSS JOIN LATERAL (SELECT 100.0 * v.n / nullif(v.of, 0) AS value) AS x
 WHERE k.kind = 0 OR cg.kind IS NOT NULL
 ORDER BY k.kind, v.ord, v.chk;
+
+-- Canaries k, l and m (Phase 275): stored values that must agree with each other. One
+-- statement over the position rows and the flaw rows of the same games.
+--   k    the flaws against the stored evals. The classifier's rule is repeated here in SQL
+--        (app/services/flaws_service.py, _run_all_moves_pass): the mover's expected-score
+--        drop from the row before to the flaw's own row, and the mate ladder when one of
+--        the two rows holds a mate score. A mistake or blunder the evals imply and no flaw
+--        row, a flaw row the evals do not imply (a row without evals implies nothing), or
+--        another severity: the evals were rewritten after the flaws were derived, or the
+--        flaws were derived from other rows. Canary f compares the count columns with the
+--        flaw rows; this is the link before it.
+--   l    a mate tag against the mate score. A mate tag is set on a line that mates, so
+--        the position the line starts from carries a mate score for the side to move
+--        there, and the tag's depth is the mating move's index, 2 x distance - 2. The
+--        score of the position after the flaw is on the flaw's own row (allowed tag), the
+--        score of the flaw's position on the row before (missed tag). One other depth is
+--        right: the last ply of a stored line that ended before the cap of
+--        CANARY_LINE_CAP_PLIES plies, because such a line is a whole mate, found shorter
+--        than the score of another search said (2 of about 2,000 tags in old games). A
+--        depth taken from the last ply of a line cut at the cap (incident 21: depth 11 on
+--        a 12-ply line of a mate in 7 or more) or a mate read from the wrong row
+--        (incident 19) breaks it. The share of flaws that walk into a forced mate and
+--        carry a mate tag is a minimum, for mate tags that go missing. The two tag lines
+--        are judged for engine games only: in a lichess-eval game the score is lichess's
+--        and the line is our engine's, two searches that need not agree (a whole mate line
+--        on a centipawn score, a 12-ply line under a short mate score), so they print info.
+--   m    the stored evals of a lichess-eval game against the eval comments of its PGN, move
+--        by move: the n-th move of the movetext is row n - 1, and a move without an eval
+--        comment is not judged (a PGN can lack a comment mid-game, so the n-th COMMENT is
+--        not row n - 1). Our engine writing over lichess evals while lichess_evals_at stays
+--        set (incident 16) breaks it. The import clamps both values since 2026-04-30 and
+--        older rows hold the raw value, so both sides are clamped here. A PGN that gives no
+--        eval at all, an eval that is not a number, or another number of moves than the game
+--        has, is counted on its own line: there the comparison cannot be trusted (0 of 4,015
+--        games in 7 days).
+-- Populations: the games of the day as in the other blocks, and one in CANARY_SAMPLE_MODULUS
+-- of all analysed games, a different slice every day ("older"). Every other window keys on
+-- a completion stamp, so a repair script, a retag or the tier-4 lottery writing to an old
+-- game is read by no other canary. The sample is not a sweep: it sees damage that is
+-- frequent, not a single game. Its k lines are shown and the share of games is judged,
+-- because old games hold known leftovers (.planning/DATA-GAPS.md). An old game is read
+-- cold, 4.6 ms a game on prod: at one in 500 that is about ten seconds a day.
+-- The mate motif ids are TacticMotifInt's mate family (app/services/tactic_detector.py,
+-- MATE_MOTIFS). tests/test_health_canaries_consistency.py holds them and the classifier
+-- constants against the Python code.
+\echo [canaries k, l, m: flaws against evals, mate tags against mate scores, lichess evals against the PGN: games of ${CANARY_WINDOW_HOURS} h and one in ${CANARY_SAMPLE_MODULUS} older games]
+WITH g AS MATERIALIZED (
+  SELECT g.id, g.user_id,
+         CASE WHEN g.full_eval_attempts >= ${CANARY_CAP_ATTEMPTS} THEN 1
+              WHEN g.lichess_evals_at IS NULL
+                   AND g.full_evals_completed_at > greatest(now() - interval '${CANARY_WINDOW_HOURS} hours', timestamptz '${CANARY_NOT_BEFORE}') THEN 0
+              WHEN g.lichess_evals_at IS NOT NULL
+                   AND g.full_evals_completed_at > now() - interval '${CANARY_LICHESS_WINDOW_HOURS} hours' THEN 2
+              WHEN g.lichess_evals_at IS NULL THEN 3
+              ELSE 4 END AS kind,
+         -- The PGN is carried for lichess-eval games only: no other game has an m line.
+         g.ply_count, CASE WHEN g.lichess_evals_at IS NOT NULL THEN g.pgn END AS pgn
+  FROM games g JOIN users u ON u.id = g.user_id
+  WHERE NOT u.is_guest
+    AND ((g.lichess_evals_at IS NULL
+          AND g.full_evals_completed_at > greatest(now() - interval '${CANARY_WINDOW_HOURS} hours', timestamptz '${CANARY_NOT_BEFORE}'))
+      OR (g.lichess_evals_at IS NOT NULL
+          AND g.full_evals_completed_at > now() - interval '${CANARY_LICHESS_WINDOW_HOURS} hours')
+      OR (g.full_evals_completed_at IS NOT NULL
+          AND g.id % ${CANARY_SAMPLE_MODULUS} = (current_date - date '2026-01-01') % ${CANARY_SAMPLE_MODULUS}))
+), pg AS (
+  -- One row per game. Everything is done game by game: the primary keys return a game's
+  -- position rows and flaw rows in ply order, so nothing is sorted or hashed across games
+  -- (as one statement over all rows this took two sorts on disk).
+  SELECT g.kind, g.id, a.*
+  FROM g CROSS JOIN LATERAL (
+    SELECT count(*) FILTER (WHERE j.implied) AS implied,
+           count(*) FILTER (WHERE j.implied AND NOT j.stored) AS not_stored,
+           count(*) FILTER (WHERE j.stored) AS stored,
+           count(*) FILTER (WHERE j.stored AND NOT j.implied) AS not_implied,
+           count(*) FILTER (WHERE j.stored AND j.implied) AS matched,
+           count(*) FILTER (WHERE j.stored AND j.implied AND j.severity <> j.expect) AS other_severity,
+           count(*) FILTER (WHERE j.allowed_mate_tag) AS allowed_mate_tags,
+           count(*) FILTER (WHERE j.allowed_mate_tag AND NOT j.allowed_mate_fits) AS allowed_mate_off,
+           count(*) FILTER (WHERE j.missed_mate_tag) AS missed_mate_tags,
+           count(*) FILTER (WHERE j.missed_mate_tag AND NOT j.missed_mate_fits) AS missed_mate_off,
+           count(*) FILTER (WHERE j.stored AND j.mated) AS mate_flaws,
+           count(*) FILTER (WHERE j.stored AND j.mated AND j.allowed_mate_tag) AS mate_flaws_tagged
+    FROM (
+      -- One row per position row and per flaw row: a flaw without a position row stays in.
+      SELECT fl.ply IS NOT NULL AS stored, fl.severity, d.expect,
+             coalesce(d.expect >= 1, false) AS implied,
+             coalesce(fl.allowed_mate_tag, false) AS allowed_mate_tag,
+             -- The line lengths are read for mate tags only (the CASE keeps the split lazy).
+             CASE WHEN fl.allowed_mate_tag THEN coalesce(
+               d.s * d.mt < 0
+               AND (fl.allowed_depth = 2 * abs(d.mt) - 2
+                    OR (fl.allowed_depth = array_length(string_to_array(d.next_pv, ' '), 1) - 1
+                        AND array_length(string_to_array(d.next_pv, ' '), 1) < ${CANARY_LINE_CAP_PLIES})),
+               false) END AS allowed_mate_fits,
+             coalesce(fl.missed_mate_tag, false) AS missed_mate_tag,
+             CASE WHEN fl.missed_mate_tag THEN coalesce(
+               d.s * d.pmt > 0
+               AND (fl.missed_depth = 2 * abs(d.pmt) - 2
+                    OR (fl.missed_depth = array_length(string_to_array(d.pv, ' '), 1) - 1
+                        AND array_length(string_to_array(d.pv, ' '), 1) < ${CANARY_LINE_CAP_PLIES})),
+               false) END AS missed_mate_fits,
+             coalesce(d.s * d.mt < 0, false) AS mated
+      FROM (
+        -- expect: 2 blunder, 1 mistake, 0 neither, NULL when one of the two rows has no eval.
+        SELECT p.ply, p.s, p.mt, p.pmt, p.pv, p.next_pv,
+               CASE WHEN (p.cp IS NULL AND p.mt IS NULL) OR (p.pcp IS NULL AND p.pmt IS NULL) THEN NULL
+                    WHEN p.pmt IS NULL AND p.mt IS NULL THEN
+                      CASE WHEN x.es_drop >= ${CANARY_FLAW_BLUNDER_DROP} THEN 2
+                           WHEN x.es_drop >= ${CANARY_FLAW_MISTAKE_DROP} THEN 1 ELSE 0 END
+                    WHEN p.pmt IS NULL AND p.s * p.mt < 0 THEN
+                      CASE WHEN p.s * coalesce(p.pcp, 0) < -${CANARY_FLAW_MATE_DECIDED_CP} THEN 0
+                           WHEN p.s * coalesce(p.pcp, 0) < -${CANARY_FLAW_MATE_LOPSIDED_CP} THEN 1 ELSE 2 END
+                    WHEN p.s * p.pmt > 0 AND (p.mt IS NULL OR p.s * p.mt < 0) THEN
+                      CASE WHEN p.s * coalesce(p.cp, 0) > ${CANARY_FLAW_MATE_DECIDED_CP} THEN 0
+                           WHEN p.s * coalesce(p.cp, 0) > ${CANARY_FLAW_MATE_LOPSIDED_CP} THEN 1 ELSE 2 END
+                    ELSE 0 END AS expect
+        FROM (
+          -- s is the mover's sign (White moves on even plies). The row before counts only
+          -- when it is the ply before: after a gap in the plies nothing is implied.
+          SELECT r.ply, r.cp, r.mt, r.pv,
+                 CASE WHEN r.ply % 2 = 0 THEN 1 ELSE -1 END AS s,
+                 CASE WHEN r.prev_ply = r.ply - 1 THEN r.prev_cp END AS pcp,
+                 CASE WHEN r.prev_ply = r.ply - 1 THEN r.prev_mt END AS pmt,
+                 CASE WHEN r.next_ply = r.ply + 1 THEN r.next_pv END AS next_pv
+          FROM (
+            SELECT gp.ply, gp.eval_cp AS cp, gp.eval_mate AS mt, gp.pv,
+                   lag(gp.ply) OVER w AS prev_ply, lag(gp.eval_cp) OVER w AS prev_cp,
+                   lag(gp.eval_mate) OVER w AS prev_mt,
+                   lead(gp.ply) OVER w AS next_ply, lead(gp.pv) OVER w AS next_pv
+            FROM game_positions gp
+            WHERE gp.user_id = g.user_id AND gp.game_id = g.id
+            WINDOW w AS (ORDER BY gp.ply)
+          ) r
+        ) p
+        CROSS JOIN LATERAL (
+          SELECT 1 / (1 + exp(-${CANARY_FLAW_ES_K}::float8 * p.s * p.pcp))
+               - 1 / (1 + exp(-${CANARY_FLAW_ES_K}::float8 * p.s * p.cp)) AS es_drop
+        ) x
+      ) d
+      FULL JOIN (
+        SELECT f.ply, f.severity,
+               f.allowed_tactic_motif IN (7, 8, 18, 19, 20, 21, 22, 23, 24) AS allowed_mate_tag,
+               f.allowed_tactic_depth AS allowed_depth,
+               f.missed_tactic_motif IN (7, 8, 18, 19, 20, 21, 22, 23, 24) AS missed_mate_tag,
+               f.missed_tactic_depth AS missed_depth
+        FROM game_flaws f
+        WHERE f.user_id = g.user_id AND f.game_id = g.id
+      ) fl ON fl.ply = d.ply
+    ) j
+  ) a
+), ck AS (
+  SELECT kind,
+         count(*) AS games,
+         count(*) FILTER (WHERE not_stored > 0 OR not_implied > 0 OR other_severity > 0) AS games_off,
+         sum(implied) AS implied, sum(not_stored) AS not_stored,
+         sum(stored) AS stored, sum(not_implied) AS not_implied,
+         sum(matched) AS matched, sum(other_severity) AS other_severity,
+         sum(allowed_mate_tags) AS allowed_mate_tags, sum(allowed_mate_off) AS allowed_mate_off,
+         sum(missed_mate_tags) AS missed_mate_tags, sum(missed_mate_off) AS missed_mate_off,
+         sum(mate_flaws) AS mate_flaws, sum(mate_flaws_tagged) AS mate_flaws_tagged
+  FROM pg GROUP BY kind
+), mg AS (
+  -- The movetext (everything after the last header line) split at its blanks. A token that
+  -- starts like a move is a move, and the token after an eval marker is that move's eval:
+  -- the n-th move is row n - 1. No regular expression runs over the PGN (one that matched
+  -- move by move took 9 ms a game on prod, this takes 0.8 ms).
+  -- A PGN without any eval marker gives no row below, so its move count stays NULL and
+  -- it is unparsed like one with another number of moves.
+  SELECT g.kind, g.id, a.pgn_evals, a.differ,
+         a.moves IS DISTINCT FROM g.ply_count OR a.unread > 0 AS unparsed
+  FROM g CROSS JOIN LATERAL (
+    SELECT max(e.moves_in_all) AS moves, count(e.v) AS pgn_evals,
+           count(*) FILTER (WHERE e.v IS NULL) AS unread,
+           count(*) FILTER (WHERE e.v IS NOT NULL AND NOT CASE
+             -- greatest and least skip a NULL, so a missing stored value would read as the
+             -- clamp value: it is ruled out first.
+             WHEN left(e.v, 1) = '#'
+             THEN gp.eval_cp IS NULL AND gp.eval_mate IS NOT NULL
+                  AND greatest(-${CANARY_PGN_EVAL_MATE_CLAMP}, least(${CANARY_PGN_EVAL_MATE_CLAMP}, gp.eval_mate)) =
+                      greatest(-${CANARY_PGN_EVAL_MATE_CLAMP}, least(${CANARY_PGN_EVAL_MATE_CLAMP}, round(substr(e.v, 2)::numeric)))::int
+             ELSE gp.eval_mate IS NULL AND gp.eval_cp IS NOT NULL
+                  AND greatest(-${CANARY_PGN_EVAL_CP_CLAMP}, least(${CANARY_PGN_EVAL_CP_CLAMP}, gp.eval_cp)) =
+                      greatest(-${CANARY_PGN_EVAL_CP_CLAMP}, least(${CANARY_PGN_EVAL_CP_CLAMP}, round(e.v::numeric * 100)))::int
+             END) AS differ
+    FROM (
+      -- One row per eval marker: the number of moves up to it, and its value (NULL when
+      -- the token after the marker is not a number, counted as unread).
+      SELECT w.moves, w.moves_in_all, substring(w.tok from '^#?[+-]?[0-9]+[.]?[0-9]*') AS v
+      FROM (
+        SELECT t.tok, lag(t.tok) OVER o = '[%eval' AS is_eval,
+               count(*) FILTER (WHERE t.tok <> '' AND position(left(t.tok, 1) in 'abcdefghNBRQKO') > 0) OVER o AS moves,
+               count(*) FILTER (WHERE t.tok <> '' AND position(left(t.tok, 1) in 'abcdefghNBRQKO') > 0) OVER () AS moves_in_all
+        FROM string_to_table(translate(split_part(g.pgn, '"]' || chr(10), -1), chr(10) || chr(13), '  '), ' ') WITH ORDINALITY AS t(tok, ord)
+        WINDOW o AS (ORDER BY t.ord)
+      ) w
+      WHERE w.is_eval
+    ) e
+    LEFT JOIN game_positions gp ON gp.user_id = g.user_id AND gp.game_id = g.id AND gp.ply = e.moves - 1
+  ) a
+  WHERE g.pgn IS NOT NULL
+), cm AS (
+  SELECT kind, count(*) AS pgn_games, count(*) FILTER (WHERE differ > 0) AS pgn_games_off,
+         count(*) FILTER (WHERE unparsed) AS pgn_games_unparsed,
+         sum(pgn_evals) AS pgn_evals, sum(differ) AS pgn_differ
+  FROM mg GROUP BY kind
+)
+SELECT k.games, v.chk AS "check", coalesce(v.n, 0) AS n, coalesce(v.of, 0) AS of, round(x.value, 2) AS value,
+       CASE WHEN ck.kind IS NULL THEN 'no games'
+            WHEN k.kind = 1 OR (v.lo IS NULL AND v.hi IS NULL) THEN 'info'
+            WHEN coalesce(v.of, 0) < v.floor THEN 'low n'
+            WHEN x.value < v.lo OR x.value > v.hi THEN 'WARN'
+            ELSE 'ok' END AS verdict
+FROM (VALUES (0, 'engine', false, false), (1, 'attempt cap', false, false), (2, 'lichess-eval', false, true),
+             (3, 'older engine', true, false), (4, 'older lichess-eval', true, true)) AS k(kind, games, older, lichess)
+LEFT JOIN ck ON ck.kind = k.kind
+LEFT JOIN cm ON cm.kind = k.kind
+CROSS JOIN LATERAL (VALUES
+  (1, 'k flaws the stored evals imply and no flaw row', false,
+      ck.not_stored, ck.implied, 0, NULL::numeric,
+      CASE WHEN NOT k.older THEN ${CANARY_FLAW_EVAL_MISMATCH_WARN_PCT}::numeric END),
+  (2, 'k flaw rows the stored evals do not imply', false,
+      ck.not_implied, ck.stored, 0, NULL,
+      CASE WHEN NOT k.older THEN ${CANARY_FLAW_EVAL_MISMATCH_WARN_PCT} END),
+  (3, 'k flaw rows with another severity than the stored evals imply', false,
+      ck.other_severity, ck.matched, 0, NULL,
+      CASE WHEN NOT k.older THEN ${CANARY_FLAW_EVAL_MISMATCH_WARN_PCT} END),
+  (4, 'k games with one of the three', false,
+      ck.games_off, ck.games, ${CANARY_MIN_GAMES}, NULL,
+      CASE WHEN k.older THEN ${CANARY_SAMPLE_FLAW_EVAL_GAMES_WARN_PCT} END),
+  (5, 'l allowed mate tags without the mate score or the depth it gives', false,
+      ck.allowed_mate_off, ck.allowed_mate_tags, 0, NULL,
+      CASE WHEN NOT k.lichess THEN ${CANARY_MATE_TAG_MISMATCH_WARN_PCT} END),
+  (6, 'l missed mate tags without the mate score or the depth it gives', false,
+      ck.missed_mate_off, ck.missed_mate_tags, 0, NULL,
+      CASE WHEN NOT k.lichess THEN ${CANARY_MATE_TAG_MISMATCH_WARN_PCT} END),
+  (7, 'l flaws that walk into a forced mate WITH a mate tag', false,
+      ck.mate_flaws_tagged, ck.mate_flaws, ${CANARY_MIN_RESULT_GAMES}, ${CANARY_MATE_TAGGED_MIN_PCT}, NULL),
+  (8, 'm PGN evals that differ from the stored eval', true,
+      cm.pgn_differ, cm.pgn_evals, 0, NULL, ${CANARY_PGN_EVAL_MISMATCH_WARN_PCT}),
+  (9, 'm   not judged: games with such an eval', true,
+      cm.pgn_games_off, cm.pgn_games, 0, NULL, NULL),
+  (10, 'm games whose PGN gives no eval or another number of moves than the game has', true,
+      cm.pgn_games_unparsed, cm.pgn_games, 0, NULL, ${CANARY_PGN_EVAL_MISMATCH_WARN_PCT})
+) AS v(ord, chk, pgn_line, n, of, floor, lo, hi)
+CROSS JOIN LATERAL (SELECT 100.0 * v.n / nullif(v.of, 0) AS value) AS x
+WHERE (k.kind = 0 OR ck.kind IS NOT NULL) AND (k.lichess OR NOT v.pgn_line)
+ORDER BY k.kind, v.ord;
+
+-- Canaries n, o and p (Phase 275): game rows. Scans of games; child rows are read only for
+-- the few games the first three n lines are about.
+--   n    columns of a game row that cannot go together, read on EVERY game, not only on the
+--        day's. All read 0 of 1,171,919 games on 2026-12-06, so one case is a finding.
+--        Results without evals: a stamp of a pass that runs after the full-eval pass, or
+--        accuracy, ACPL or flaw counts (incident 17: the platform's values in our columns),
+--        on a game that has no full-eval stamp AND whose position rows hold no evals. The
+--        stamp alone does not say that: a game waiting for another round of analysis keeps
+--        the results of the round before (an analysis that left holes and is retried, a
+--        game the daily resweep re-armed, a lichess import that waits for our lines and
+--        carries lichess's own counts). Those have evals on their rows and are shown on a
+--        line that is not judged. "No evals" is fewer than CANARY_ANALYSED_MIN_EVAL_PCT
+--        percent of the rows before the final-position eval, so the handful of entry evals
+--        of a game the full pass never reached do not count as an analysis. A round that
+--        failed on more plies than that leaves a game on a judged line until its next
+--        round: the Maia stamps are written whatever the coverage.
+--        Other lines: the full-eval stamp without the entry-eval stamp, a time-control
+--        bucket the duration rule does not give (app/services/normalization.py,
+--        parse_time_control), a lichess-eval stamp on a game from another platform, and a
+--        checkmate with a drawn result among the games a platform sent (a pasted PGN and
+--        a bot game take their result from a header the client writes).
+--   o    a lichess game imported in the window whose PGN has an eval comment and no
+--        lichess-eval stamp (incident 6: the stamp was never set at import, so such games
+--        were analysed again by our engine). Old games are not read: the incident-16 repair
+--        took the stamp off 3,586 of them on purpose.
+--   p    the best-move table, for games stamped by that pass in the window. Shown, not
+--        judged yet. A stamped game without a row is a short game (7 days to 2026-12-06:
+--        907 of 31,956 games, median 13 plies against 61), so a few percent are expected.
+\echo [canaries n, o, p: game rows of all games, lichess games imported in ${CANARY_WINDOW_HOURS} h, best-move rows of games stamped in ${CANARY_WINDOW_HOURS} h]
+WITH c AS (
+  SELECT count(*) AS games,
+         count(*) FILTER (WHERE g.full_evals_completed_at IS NOT NULL AND g.evals_completed_at IS NULL) AS no_entry_stamp,
+         count(*) FILTER (WHERE g.full_evals_completed_at IS NULL) AS unstamped,
+         count(g.time_control_seconds) AS timed,
+         count(*) FILTER (WHERE g.time_control_seconds IS NOT NULL AND g.time_control_bucket::text IS DISTINCT FROM
+           CASE WHEN g.time_control_seconds < ${CANARY_TC_BULLET_BELOW_S} THEN 'bullet'
+                WHEN g.time_control_seconds < ${CANARY_TC_BLITZ_BELOW_S} THEN 'blitz'
+                WHEN g.time_control_seconds <= ${CANARY_TC_RAPID_UP_TO_S} THEN 'rapid'
+                ELSE 'classical' END) AS bucket_off,
+         count(g.lichess_evals_at) AS lichess_eval,
+         count(*) FILTER (WHERE g.lichess_evals_at IS NOT NULL AND g.platform::text <> 'lichess') AS lichess_eval_elsewhere,
+         count(*) FILTER (WHERE g.termination::text = 'checkmate' AND g.platform::text IN ('chess.com', 'lichess')) AS checkmates,
+         count(*) FILTER (WHERE g.termination::text = 'checkmate' AND g.platform::text IN ('chess.com', 'lichess')
+                          AND g.result::text = '1/2-1/2') AS drawn_checkmates,
+         -- The PGN is read for the lichess games imported in the window only.
+         count(*) FILTER (WHERE CASE WHEN g.platform::text = 'lichess' AND g.imported_at > now() - interval '${CANARY_WINDOW_HOURS} hours'
+                                     THEN position('[%eval ' in g.pgn) > 0 END) AS pgn_eval_games,
+         count(*) FILTER (WHERE CASE WHEN g.platform::text = 'lichess' AND g.imported_at > now() - interval '${CANARY_WINDOW_HOURS} hours'
+                                          AND g.lichess_evals_at IS NULL
+                                     THEN position('[%eval ' in g.pgn) > 0 END) AS pgn_eval_unstamped
+  FROM games g
+), w AS (
+  -- Games without the full-eval stamp that hold a result of the analysis, each with the
+  -- share of its rows that hold an eval. A few games on a quiet morning, the queue on a busy one.
+  SELECT count(*) FILTER (WHERE r.has_evals) AS waiting_with_results,
+         count(*) FILTER (WHERE NOT r.has_evals AND g.later_stamp) AS later_stamp,
+         count(*) FILTER (WHERE NOT r.has_evals AND g.accuracy) AS leaked_accuracy,
+         count(*) FILTER (WHERE NOT r.has_evals AND g.counts) AS leaked_counts
+  FROM (
+    SELECT g.id, g.user_id, g.ply_count,
+           g.full_pv_completed_at IS NOT NULL OR g.best_moves_completed_at IS NOT NULL
+             OR g.blobs_completed_at IS NOT NULL OR g.maia_flaws_completed_at IS NOT NULL
+             OR g.facepalm_spread_completed_at IS NOT NULL OR g.facepalm_line_completed_at IS NOT NULL
+             OR g.facepalm_pre_completed_at IS NOT NULL OR g.facepalm_reply_completed_at IS NOT NULL AS later_stamp,
+           g.white_accuracy IS NOT NULL OR g.black_accuracy IS NOT NULL
+             OR g.white_acpl IS NOT NULL OR g.black_acpl IS NOT NULL AS accuracy,
+           g.white_mistakes IS NOT NULL OR g.white_blunders IS NOT NULL
+             OR g.black_mistakes IS NOT NULL OR g.black_blunders IS NOT NULL AS counts
+    FROM games g
+    WHERE g.full_evals_completed_at IS NULL
+  ) g
+  CROSS JOIN LATERAL (
+    SELECT count(*) > 0 AND 100 * count(*) FILTER (WHERE gp.eval_cp IS NOT NULL OR gp.eval_mate IS NOT NULL)
+                            >= ${CANARY_ANALYSED_MIN_EVAL_PCT} * count(*) AS has_evals
+    FROM game_positions gp
+    WHERE gp.user_id = g.user_id AND gp.game_id = g.id AND gp.ply < g.ply_count - 1
+  ) r
+  WHERE g.later_stamp OR g.accuracy OR g.counts
+), b AS (
+  SELECT count(*) AS stamped, count(*) FILTER (WHERE r.n_rows = 0) AS without_rows,
+         coalesce(sum(r.n_rows), 0) AS bm_rows, coalesce(sum(r.impossible), 0) AS impossible
+  FROM games g CROSS JOIN LATERAL (
+    SELECT count(*) AS n_rows,
+           count(*) FILTER (WHERE (m.best_cp IS NULL AND m.best_mate IS NULL)
+                               OR (m.best_cp IS NOT NULL AND m.best_mate IS NOT NULL)
+                               OR m.ply >= g.ply_count OR m.maia_prob < 0 OR m.maia_prob > 1) AS impossible
+    FROM game_best_moves m WHERE m.game_id = g.id
+  ) r
+  WHERE g.best_moves_completed_at > now() - interval '${CANARY_WINDOW_HOURS} hours'
+)
+SELECT v.games, v.chk AS "check", coalesce(v.n, 0) AS n, coalesce(v.of, 0) AS of, round(x.value, 2) AS value,
+       CASE WHEN coalesce(v.of, 0) = 0 THEN 'no games'
+            WHEN v.hi IS NULL THEN 'info'
+            WHEN x.value > v.hi THEN 'WARN'
+            ELSE 'ok' END AS verdict
+FROM c CROSS JOIN w CROSS JOIN b
+CROSS JOIN LATERAL (VALUES
+  (1, 'all games', 'n a stamp of a later pass on a game without the full-eval stamp and without evals',
+      w.later_stamp, c.unstamped, ${CANARY_IMPOSSIBLE_GAME_WARN_PCT}::numeric),
+  (2, 'all games', 'n accuracy or ACPL on a game without the full-eval stamp and without evals',
+      w.leaked_accuracy, c.unstamped, ${CANARY_IMPOSSIBLE_GAME_WARN_PCT}),
+  (3, 'all games', 'n mistake or blunder counts on a game without the full-eval stamp and without evals',
+      w.leaked_counts, c.unstamped, ${CANARY_IMPOSSIBLE_GAME_WARN_PCT}),
+  (4, 'all games', 'n   not judged: games without the full-eval stamp that keep results and have evals (waiting for another round)',
+      w.waiting_with_results, c.unstamped, NULL),
+  (5, 'all games', 'n the full-eval stamp without the entry-eval stamp',
+      c.no_entry_stamp, c.games - c.unstamped, ${CANARY_IMPOSSIBLE_GAME_WARN_PCT}),
+  (6, 'all games', 'n time-control bucket the duration rule does not give',
+      c.bucket_off, c.timed, ${CANARY_IMPOSSIBLE_GAME_WARN_PCT}),
+  (7, 'all games', 'n lichess-eval stamp on a game from another platform',
+      c.lichess_eval_elsewhere, c.lichess_eval, ${CANARY_IMPOSSIBLE_GAME_WARN_PCT}),
+  (8, 'all games', 'n checkmate with a drawn result, games from chess.com and lichess',
+      c.drawn_checkmates, c.checkmates, ${CANARY_IMPOSSIBLE_GAME_WARN_PCT}),
+  (9, 'lichess imports', 'o games with an eval in the PGN and no lichess-eval stamp',
+      c.pgn_eval_unstamped, c.pgn_eval_games, ${CANARY_PGN_EVAL_UNSTAMPED_WARN_PCT}),
+  (10, 'best-move pass', 'p   not judged: stamped games without a best-move row',
+      b.without_rows, b.stamped, NULL),
+  (11, 'best-move pass', 'p   not judged: best-move rows that cannot be (no eval, cp and mate, ply beyond the game, probability outside 0 to 1)',
+      b.impossible, b.bm_rows, NULL)
+) AS v(ord, games, chk, n, of, hi)
+CROSS JOIN LATERAL (SELECT 100.0 * v.n / nullif(v.of, 0) AS value) AS x
+ORDER BY v.ord;
+
+-- Canary q (Phase 275): the endgame counterpart of canary c, shown and not judged yet. An
+-- endgame span starts on the first row of a new endgame class. A flaw rate at that row far
+-- below the rows after it would mean the lease skips its eval, as it did at the middlegame
+-- entry (incident 20, defect 2). The plies BEFORE the entry are no comparison: the trade
+-- that starts the span and the move that allowed it are flaws far more or far less often
+-- for chess reasons (393 and 133 against 200 at the entry, 227 and 218 after it). An
+-- entry on the first row of a game is left out (no move entered it), and so is one with
+-- fewer than two moves after it.
+\echo [canary q: endgame-span entries of engine games completed in ${CANARY_WINDOW_HOURS} h, flaws at the entry and on the two plies after it]
+WITH g AS MATERIALIZED (
+  SELECT g.id, g.user_id, g.ply_count
+  FROM games g JOIN users u ON u.id = g.user_id
+  WHERE g.full_evals_completed_at > greatest(now() - interval '${CANARY_WINDOW_HOURS} hours', timestamptz '${CANARY_NOT_BEFORE}')
+    AND g.lichess_evals_at IS NULL AND NOT u.is_guest AND g.full_eval_attempts < ${CANARY_CAP_ATTEMPTS}
+), e AS (
+  SELECT g.id, g.user_id, r.ply
+  FROM g CROSS JOIN LATERAL (
+    SELECT gp.ply, gp.endgame_class, lag(gp.endgame_class) OVER w AS prev_class, lag(gp.ply) OVER w AS prev_ply
+    FROM game_positions gp WHERE gp.user_id = g.user_id AND gp.game_id = g.id
+    WINDOW w AS (ORDER BY gp.ply)
+  ) r
+  WHERE r.endgame_class IS NOT NULL AND r.prev_ply IS NOT NULL AND r.prev_class IS DISTINCT FROM r.endgame_class
+    -- Two more moves must follow the entry, or the plies after it could not hold a flaw.
+    AND r.ply <= g.ply_count - 3
+), c AS (
+  SELECT count(*) AS entries,
+         count(*) FILTER (WHERE EXISTS (SELECT 1 FROM game_flaws f WHERE f.user_id = e.user_id AND f.game_id = e.id AND f.ply = e.ply)) AS flaw_at,
+         count(*) FILTER (WHERE EXISTS (SELECT 1 FROM game_flaws f WHERE f.user_id = e.user_id AND f.game_id = e.id AND f.ply = e.ply + 1)) AS flaw_after,
+         count(*) FILTER (WHERE EXISTS (SELECT 1 FROM game_flaws f WHERE f.user_id = e.user_id AND f.game_id = e.id AND f.ply = e.ply + 2)) AS flaw_two_after
+  FROM e
+)
+SELECT 'engine' AS games, v.chk AS "check", v.n, c.entries AS of,
+       round(100.0 * v.n / nullif(c.entries, 0), 2) AS value,
+       CASE WHEN c.entries = 0 THEN 'no games' ELSE 'info' END AS verdict
+FROM c CROSS JOIN LATERAL (VALUES
+  (1, 'q   not judged: endgame-span entries with a flaw at the entry ply', c.flaw_at),
+  (2, 'q   not judged: endgame-span entries with a flaw one ply after', c.flaw_after),
+  (3, 'q   not judged: endgame-span entries with a flaw two plies after', c.flaw_two_after)
+) AS v(ord, chk, n)
+ORDER BY v.ord;
 
 -- Canary g and the opening-cache lines of d and i (Phase 272): the cache's own bookkeeping
 -- on rows written or confirmed in the window. A row counts a disagreement each time a

@@ -5,7 +5,7 @@ with a phase's `SUMMARY.md` (see `CLAUDE.md` "Project Management"). The GSD-era 
 with its accumulated decisions, quick-task log and metrics up to the v2.32 close, is archived
 as `milestones/STATE-through-v2.32.md`.
 
-Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 275.
+Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 276.
 
 ## Current Position
 
@@ -34,7 +34,9 @@ Phase 273 (Threat Check, playable MVP on a beta-only Train tab, SEED-261204-z0n)
 
 Phase 274 (refutation line for last-move flaws, SEED-261205-t3l, incidents #23 and #24) is done: squash-merged to `main` 2026-12-05. The lease, the submit and the local drain search the terminal of lichess-eval games for its pv only; tier 4's board map now includes the final position (#24, found by the independent review: every last-move `[]` line with a final-row pv since Phase 145). `scripts/repair_terminal_lines.py` has a `search` pass (#23) and a `relink` pass (#24). AC-1 to AC-8, AC-10, AC-11 pass; AC-9 is open in `phases/274-lichess-eval-terminal-line/UAT.md`. SEED-261205-t3l closed.
 
-Last activity: 2026-12-05 - Phase 274 closed (last-move refutation lines, incidents #23 and #24)
+Phase 275 (canaries for values that contradict each other, SEED-261206-c9k) was built in two cuts and is merged: `phases/275-consistency-canaries/CONTEXT.md` holds D-1 to D-16 and AC-1 to AC-19. First cut: one block in `bin/health_canaries.sql` with k (flaw rows against the stored evals, the classifier's rule in SQL), l (mate tags against the mate score and its depth) and m (lichess evals against the PGN), on the games of the day and on a daily slice of all analysed games. Second cut (same day, after the owner raised the canary section's time budget to 300 s): the slice is one in 500 (about 2,300 games, 10 s), lichess-eval games get the position-row lines (a, e, i, j.1, j.3), n reads every game row for results without evals, stamp order, the time-control bucket and drawn checkmates, o reads lichess imports with PGN evals and no stamp, p (best-move rows) and q (flaws at an endgame entry) print numbers without a verdict. Both cuts had an independent review; the second one found that n's first form fired on games waiting for another analysis round, which is fixed. Prod 2026-12-06: every new line quiet, section about 17 s. Closed and squash-merged 2026-12-06 (`phases/275-consistency-canaries/SUMMARY.md`). Open thread: thresholds for p and q and the reset of the provisional ones after a week of readings (UAT.md, due about 2026-12-18 with the Phase 272 reset). The canaries are live once the checkout the morning check runs from holds `main`; no deploy is needed.
+
+Last activity: 2026-12-06 - Phase 275 closed (canaries k to q, lichess-eval position lines, daily sample of old games one in 500)
 
 Open threads carried forward (not blockers):
 

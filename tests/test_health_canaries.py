@@ -52,10 +52,18 @@ _FLOORS = (
     "CANARY_CACHE_MIN_ROWS",
     "CANARY_IMPORT_MIN_GAMES",
 )
+# The "older" sample of canaries k, l and m takes the games whose id equals the day number
+# modulo CANARY_SAMPLE_MODULUS, whatever their stamps. With this modulus the only id that
+# qualifies is the day number itself, and `_run` takes the rows of OTHER tests with that id
+# out of the population. A module that runs that block must give its own old-stamped games
+# an explicit id (tests/test_health_canaries_consistency.py does, and passes its own
+# modulus for the games it wants sampled).
+_NO_SAMPLE_MODULUS = "2147483629"
 _TEST_OVERRIDES: dict[str, str] = {
     "CANARY_WINDOW_HOURS": _WINDOW_HOURS,
     "CANARY_LICHESS_WINDOW_HOURS": _WINDOW_HOURS,
     "CANARY_NOT_BEFORE": "1970-01-01 00:00:00+00",
+    "CANARY_SAMPLE_MODULUS": _NO_SAMPLE_MODULUS,
     **{name: "1" for name in _FLOORS},
 }
 
@@ -66,10 +74,20 @@ _BLOCK_KEYS: dict[str, str] = {
     "[canary c": "c",
     "[canaries e": "positions",
     "[canaries d": "flaws",
+    "[canaries k": "consistency",
+    "[canaries n": "game_rows",
+    "[canary q": "endgame_entry",
     "[canaries g": "cache",
     "[canaries h": "imports",
 }
 _QUIET_VERDICTS = {"ok", "info", "low n", "no games"}
+# The baseline of this module places flaws by hand, on evals that do not imply them, which
+# is exactly what canary k reports. That block is run from its own module
+# (tests/test_health_canaries_consistency.py), on games classified by the real classifier.
+# The game-row block reads EVERY game of the database, also the rows other modules left
+# behind: it is run from tests/test_health_canaries_game_rows.py, which takes those rows out
+# of its rolled-back session first.
+_OWN_MODULE_BLOCKS = frozenset({"consistency", "game_rows"})
 
 _LINE = "e2e4 e7e5 g1f3 b8c6"
 _SHORT_LINE = "e2e4"
@@ -117,13 +135,31 @@ def _blocks(overrides: dict[str, str] | None = None) -> dict[str, str]:
     return blocks
 
 
-async def _run(session: AsyncSession, overrides: dict[str, str] | None = None) -> Rows:
-    """Run every canary statement in a READ ONLY sub-transaction and return its rows."""
+async def _run(
+    session: AsyncSession,
+    overrides: dict[str, str] | None = None,
+    only: frozenset[str] | None = None,
+) -> Rows:
+    """Run the canary statements in a READ ONLY sub-transaction and return their rows.
+
+    Without `only`, every block except the ones in `_OWN_MODULE_BLOCKS` is run.
+    """
+    # A game another test committed under the id that equals today's day number would be in
+    # the "older" sample at any modulus. Inside this rolled-back session it is un-stamped.
+    await session.execute(
+        text(
+            "UPDATE games SET full_evals_completed_at = NULL "
+            "WHERE id = current_date - date '2026-01-01' AND user_id <> ALL(:users)"
+        ),
+        {"users": _USER_IDS},
+    )
     out: Rows = {}
     async with session.begin_nested():
         await session.execute(text("SET TRANSACTION READ ONLY"))
         conn = await session.connection()
         for key, sql in _blocks(overrides).items():
+            if key not in only if only is not None else key in _OWN_MODULE_BLOCKS:
+                continue
             result = await conn.exec_driver_sql(sql)
             out[key] = [dict(row) for row in result.mappings()]
     return out
@@ -468,7 +504,18 @@ def test_canary_file_is_safe_inside_the_health_check_heredoc() -> None:
     assert content.endswith(";\n")
     assert not [line for line in meta if "'" in line or '"' in line]
     blocks = _blocks()
-    assert list(blocks) == ["a", "b", "c", "positions", "flaws", "cache", "imports"]
+    assert list(blocks) == [
+        "a",
+        "b",
+        "c",
+        "positions",
+        "flaws",
+        "consistency",
+        "game_rows",
+        "endgame_entry",
+        "cache",
+        "imports",
+    ]
     for key, sql in blocks.items():
         code = "\n".join(ln for ln in sql.splitlines() if not ln.lstrip().startswith("--"))
         assert code.count(";") == 1 and code.rstrip().endswith(";"), f"{key}: not one statement"
