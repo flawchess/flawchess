@@ -1,6 +1,6 @@
 ---
 id: SEED-261206-g7b
-status: dormant
+status: promoted
 planted: 2026-12-06
 planted_during: explore session during Phase 273 (Threat Check MVP), from an owner screenshot of the analysis move-info strip
 trigger_when: owner picks it up after Phase 273 is merged; no dependency on other work
@@ -13,6 +13,9 @@ On the analysis board, a move that was an inaccuracy or worse gets a translucent
 best move from the position before it, as lichess does. The app's two orientation colours change to
 match what the board then shows: missed (Best) becomes green, allowed (Punish) becomes blue. Teal and
 crimson are retired, so buttons, arrows, tags and opened lines agree with or without a tactic.
+
+Promoted 2026-12-06 to Phase 276 (`.planning/phases/276-best-move-arrow-green-blue/`). Decisions are
+numbered anew there (D-01 to D-14, AC-1 to AC-13).
 
 ## Why This Matters
 
