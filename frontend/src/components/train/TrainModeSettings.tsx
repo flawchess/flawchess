@@ -1,14 +1,22 @@
 /**
  * TrainModeSettings: one card per Train mode (Personalized Puzzles and Blunder Check) on the
- * Train landing, the left column on desktop (D-08, merged with the launcher rows after Phase 251).
+ * Train landing (D-08, merged with the launcher rows after Phase 251). The two cards sit side
+ * by side on desktop, the landing grid's second row, and stack on phones.
  *
  * Each card stacks the mode's launcher row (`TrainModeLauncherRow`: name, the red count badge, the
- * status line and Start / Resume / Turn on), the one-sentence pitch (always visible), and a
- * collapsed "Settings" footer with the summary ("N per session" or "Off"). Opening it reveals the
- * session-size slider, for Blunder Check the level picker, then the rationale and the rules under
- * one "Why and how it works" heading (Phase 251 UAT: the rules are no longer a collapsible). The
- * Blunder Check launch notice (`BlunderCheckNotice`) sits above the cards. Until the progress has
- * loaded a card shows the mode name in place of the launcher row.
+ * status line and Start / Resume / Turn on), the mode's coach saying its one-sentence pitch
+ * (always visible), and a collapsed "Settings" footer with the summary ("N per session" or
+ * "Off"). Opening it reveals the session-size slider, for Blunder Check the level picker, then
+ * the rationale and the rules under one "Why and how it works" heading (Phase 251 UAT: the
+ * rules are no longer a collapsible). The Blunder Check launch notice (`BlunderCheckNotice`)
+ * sits above the cards. Until the progress has loaded a card shows the mode name in place of
+ * the launcher row.
+ *
+ * The coach (owner, 2026-12-06) is a fixed persona per mode: Riko the Raccoon for the puzzles,
+ * Bruno the Badger for Blunder Check. The face sits inside the bubble with no name and no tail
+ * (`TrainBotBubble`'s `avatarInside`), the same compact bubble as the teasers below, so the
+ * playable cards have as much personality as the locked ones. The coach is on the card only:
+ * the sessions keep their randomly drawn hosts.
  *
  * - D-04: each slider runs from 0 (shown as Off) in steps of 3.
  * - D-05: the slider of the last active mode stops at 3 and shows a hint to untick days for a
@@ -27,7 +35,8 @@ import { useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { BlunderCheckNotice } from '@/components/train/BlunderCheckNotice';
-import { TRAIN_LANDING_CARD_MIN_H_CLASS } from '@/components/train/landingStyles';
+import { TRAIN_LANDING_CARD_MIN_H_CLASS, TRAIN_LANDING_CARD_ROW_CLASS } from '@/components/train/landingStyles';
+import { TrainBotBubble } from '@/components/train/TrainBotBubble';
 import { TrainModeLauncherRow } from '@/components/train/TrainModeLauncherRow';
 import type { TrainLauncherMode } from '@/components/train/TrainModeLauncherRow';
 import { puzzlesRowProgress } from '@/components/train/puzzlesLanding';
@@ -37,6 +46,8 @@ import { Slider } from '@/components/ui/slider';
 import { ToggleChipButton } from '@/components/ui/toggle-chip-button';
 import { useDebouncedTrackFeature } from '@/hooks/useDebouncedTrackFeature';
 import { useTrainProgress } from '@/hooks/useTrainProgress';
+import { PERSONA_REGISTRY } from '@/lib/personas/personaRegistry';
+import type { PersonaId } from '@/lib/personas/personaRegistry';
 import { BLUNDER_CHECK_RULES } from '@/lib/trainBotCopy';
 import type { EditableTrainSettings, TrainSettingsDraftApi } from '@/hooks/useTrainSettingsDraft';
 import {
@@ -82,6 +93,9 @@ type ModeSlug = 'puzzles' | 'blunder-check';
 interface ModeConfig {
   slug: ModeSlug;
   title: string;
+  /** The mode's fixed coach on the landing card. */
+  coachId: PersonaId;
+  /** The one-sentence pitch, in the coach's voice. */
   pitch: string;
   /** Why the training helps, shown under the slider, above the rules (Phase 251 UAT). */
   motivation: ReactNode;
@@ -98,7 +112,10 @@ interface ModeConfig {
 const PUZZLES_CONFIG: ModeConfig = {
   slug: 'puzzles',
   title: 'Personalized Puzzles',
-  pitch: 'Your own blunders as puzzles: find the move you missed in the game.',
+  // Riko the Raccoon.
+  coachId: 'trickster-1400',
+  pitch:
+    'I stole the blunders from your games and turned them into puzzles. Win them back: find the move you missed.',
   motivation:
     'These puzzles target your personal blind spots, because they come from your own blunders. They are also closer to real games than regular puzzles, because you first have to spot whether there is a tactic at all.',
   howItWorks: [
@@ -118,7 +135,9 @@ const PUZZLES_CONFIG: ModeConfig = {
 const BLUNDER_CHECK_CONFIG: ModeConfig = {
   slug: 'blunder-check',
   title: 'Blunder Check',
-  pitch: 'Replay a stretch of a real game and call each move before it is played: good or blunder?',
+  // Bruno the Badger.
+  coachId: 'wall-1400',
+  pitch: 'We replay a stretch of a real game. Before each move is played, you call it: good or blunder?',
   motivation: (
     <>
       Many games are decided by a blunder, and checking every move before you play it is how
@@ -325,11 +344,11 @@ function ModeRow({
       className={cn('flex w-full flex-col', TRAIN_LANDING_CARD_MIN_H_CLASS)}
       data-testid={`train-mode-settings-${config.slug}`}
     >
-      <div className="flex w-full flex-col gap-2 px-4 pt-4">
+      <div className="flex w-full flex-col gap-3 px-4 pt-4">
         {launcher ?? <span className="text-sm font-semibold">{config.title}</span>}
-        <p className="text-sm text-muted-foreground" data-testid={`train-mode-pitch-${config.slug}`}>
-          {config.pitch}
-        </p>
+        <TrainBotBubble persona={PERSONA_REGISTRY[config.coachId]} state="prompt" avatarInside>
+          <p data-testid={`train-mode-pitch-${config.slug}`}>{config.pitch}</p>
+        </TrainBotBubble>
       </div>
       <button
         type="button"
@@ -445,23 +464,26 @@ export function TrainModeSettings({
   return (
     <div className="flex w-full flex-col gap-4" data-testid="train-mode-settings">
       <BlunderCheckNotice />
-      <ModeRow
-        config={PUZZLES_CONFIG}
-        launcher={puzzlesLauncher}
-        size={puzzlesSize}
-        isLastActive={isOff(blunderCheckSize)}
-        disabled={disabled}
-        onSizeChange={(size) => update({ puzzlesPerSession: size })}
-      />
-      <ModeRow
-        config={BLUNDER_CHECK_CONFIG}
-        size={blunderCheckSize}
-        isLastActive={isOff(puzzlesSize)}
-        disabled={disabled}
-        onSizeChange={(size) => update({ blunderCheckPerSession: size })}
-        extra={levelPicker}
-        launcher={blunderCheckLauncher}
-      />
+      {/* Top-aligned, so opening one card's settings grows that card only. */}
+      <div className={cn(TRAIN_LANDING_CARD_ROW_CLASS, 'items-start')} data-testid="train-mode-cards">
+        <ModeRow
+          config={PUZZLES_CONFIG}
+          launcher={puzzlesLauncher}
+          size={puzzlesSize}
+          isLastActive={isOff(blunderCheckSize)}
+          disabled={disabled}
+          onSizeChange={(size) => update({ puzzlesPerSession: size })}
+        />
+        <ModeRow
+          config={BLUNDER_CHECK_CONFIG}
+          size={blunderCheckSize}
+          isLastActive={isOff(puzzlesSize)}
+          disabled={disabled}
+          onSizeChange={(size) => update({ blunderCheckPerSession: size })}
+          extra={levelPicker}
+          launcher={blunderCheckLauncher}
+        />
+      </div>
     </div>
   );
 }

@@ -28,7 +28,7 @@ import type { NavigateFunction } from 'react-router';
 import { waitForReveal } from '@/components/train/__tests__/revealTestUtils';
 import { saveTrainRevealCache } from '@/lib/trainRevealCache';
 import { readStreakLastSeen } from '@/lib/streakArrival';
-import { landingHost } from '@/lib/trainBotCopy';
+import { LANDING_INTRO_GREETING } from '@/lib/trainBotCopy';
 import type { CachedTrainReveal } from '@/lib/trainRevealCache';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type {
@@ -843,7 +843,7 @@ describe('Train layout: D-06 a landing the player cannot see records nothing', (
 describe('Train layout: D-16 tabs during the first-visit intro', () => {
   it("Tank's landing intro keeps the tabs and shows the same copy after a tab switch", async () => {
     getSettings.mockImplementation(async () => ({ ...SETTINGS_RESPONSE, intro_seen_at: null }));
-    const tankCopy = landingHost({ sessionDate: SESSION_RESPONSE.session_date, introSeenAt: null }).copy;
+    const tankCopy = LANDING_INTRO_GREETING;
     renderTrainPage(['/train']);
     await waitFor(() => expect(screen.getByTestId('train-tagline').textContent).toBe(tankCopy));
     const before = screen.getByTestId('train-tagline').textContent;

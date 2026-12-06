@@ -207,10 +207,18 @@ export function TrainStreakCard(): ReactElement {
     );
   }
 
-  // Flame | details on one row.
+  // Flame | details on one row. On desktop the card sits beside the schedule card (the landing
+  // grid's first row) and stretches to it, so the flame column grows from 6rem to 9rem there:
+  // a 9rem flame is about 11rem tall, which with the body's padding (2rem) comes to 13rem, just
+  // under the schedule card with its QR block (about 13.6rem). The flame fills the height
+  // instead of empty space (owner, 2026-12-06); the body stays vertically centered for the rest.
   return (
-    <Card as="section" className={cn('w-full', TRAIN_LANDING_CARD_MIN_H_CLASS)} data-testid="train-streak-card">
-      <CardBody className="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-x-4">
+    <Card
+      as="section"
+      className={cn('flex w-full flex-col', TRAIN_LANDING_CARD_MIN_H_CLASS)}
+      data-testid="train-streak-card"
+    >
+      <CardBody className="grid flex-1 grid-cols-[6rem_minmax(0,1fr)] items-center gap-x-4 lg:grid-cols-[9rem_minmax(0,1fr)]">
         <div>{visuals?.flame ?? <div className="aspect-[100/122] w-full" aria-hidden="true" />}</div>
         <div className="flex min-w-0 flex-col gap-1.5">
           <div className="flex items-center gap-1.5 text-sm font-semibold">

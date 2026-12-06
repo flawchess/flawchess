@@ -14,12 +14,11 @@
  * belongs with the pickers that determine it rather than floating above
  * them as loose page text.
  *
- * The picker matches the game filter panel's own: "Train on" reuses
+ * The weekday picker matches the game filter panel's own: it reuses
  * `ToggleChipButton` (FilterPanel's multi-select "Time control"/"Platform"
  * pattern, in `@/components/ui/toggle-chip-button` so both call sites share
- * one source of truth), with FilterPanel's own `text-sm text-muted-foreground`
- * label treatment (not `font-semibold`) so this block reads as part of the same
- * design language.
+ * one source of truth). It has no label of its own: the card's "Train schedule"
+ * heading sits right above it.
  *
  * A second sibling block adds a master "Remind me to train" `Switch` and a
  * 24-hour `Select`. Toggle-OFF and hour changes ride the SAME
@@ -457,27 +456,24 @@ export function TrainScheduleSettings({
       {nextSessionLine}
       <div className="flex w-full flex-col gap-4">
         {/*
-          Matches the game filter panel exactly: "Train on" mirrors FilterPanel's
-          multi-select "Time control" — the hand-rolled ToggleChipButton grid, not the
-          Radix ToggleGroup — with FilterPanel's own `text-sm text-muted-foreground`
-          label (not font-semibold) at the top-left of a full-width block.
+          The weekday chips mirror FilterPanel's multi-select "Time control": the hand-rolled
+          ToggleChipButton grid, not the Radix ToggleGroup. They carry no "Train on" label
+          (owner, 2026-12-06): the card's "Train schedule" heading says it, and without the
+          label the card comes closer to the streak card's height beside it.
         */}
-        <div className="w-full">
-          <p className="mb-1 text-sm text-muted-foreground">Train on</p>
-          <div className="grid grid-cols-7 gap-1">
-            {WEEKDAY_CHIPS.map((chip) => (
-              <ToggleChipButton
-                key={chip.bit}
-                onClick={() => handleWeekdayToggle(chip)}
-                testId={chip.testId}
-                ariaLabel={`Train on ${chip.label}`}
-                active={draft !== null && isWeekdayBitSet(draft.weekdayMask, chip.bit)}
-                disabled={disabled}
-              >
-                {chip.label}
-              </ToggleChipButton>
-            ))}
-          </div>
+        <div className="grid w-full grid-cols-7 gap-1">
+          {WEEKDAY_CHIPS.map((chip) => (
+            <ToggleChipButton
+              key={chip.bit}
+              onClick={() => handleWeekdayToggle(chip)}
+              testId={chip.testId}
+              ariaLabel={`Train on ${chip.label}`}
+              active={draft !== null && isWeekdayBitSet(draft.weekdayMask, chip.bit)}
+              disabled={disabled}
+            >
+              {chip.label}
+            </ToggleChipButton>
+          ))}
         </div>
         {!reminderBesideQr && reminderControls}
         {/* This section's permanent home in the card — never gated on the

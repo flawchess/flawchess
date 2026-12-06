@@ -38,8 +38,7 @@ vi.mock('@/components/feedback/FeedbackAskBubble', () => ({
 // component's own day computation (`devClockNow(readDevClockOffsetMinutes())`
 // formatted 'yyyy-MM-dd'). Pinning the system clock makes `today` — and so
 // the assertions below — deterministic, matching the convention
-// for testing a daily rotation (mirrors `trainBotCopy.test.ts`'s fixed-date
-// `landingHost` cases).
+// for testing a daily rotation.
 const MOCKED_TODAY = '2026-07-01';
 
 beforeEach(() => {

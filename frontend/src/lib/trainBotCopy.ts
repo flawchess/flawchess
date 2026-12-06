@@ -8,14 +8,12 @@
  * LOCKED: copy is authored PER OUTCOME BUCKET with a few variants,
  * never per persona/bot. Bot identity carries only the face and name —
  * `pickBot` selects WHO speaks; the copy tables below say WHAT is said,
- * completely independent of the picked persona. The one exception is the
- * /train LANDING greeting (`landingHost`), which is /train's OWN per-persona
- * rotation, sharing its epoch and id order (below, both exported) with
- * `botGameCopy.ts`'s `rosterHost` so the same bot greets a user on /train
- * and /bots on a given day structurally, not coincidentally (per-persona
- * copy is the rule for the `/bots` game and roster surfaces, which
- * `lib/botGameCopy.ts` owns). Every OTHER /train surface
- * (prompts, verdicts, score bubble) stays per-outcome, unaffected.
+ * completely independent of the picked persona. That holds for the solve loop
+ * and the score bubble. The /train LANDING has no rotating host any more: its
+ * top bubble is Tank's (the intro welcome and the asks), and the mode and
+ * teaser cards each have a fixed coach whose one line sits next to the card
+ * (`TrainModeSettings`, `TrainTeaserCards`). Per-persona copy is the rule for
+ * the `/bots` game and roster surfaces, which `lib/botGameCopy.ts` owns.
  *
  * Casting: `BY_TEMPERAMENT` groups all 24 `PERSONA_REGISTRY`
  * entries by their `temperament` field — never a hand-maintained id list, so
@@ -45,108 +43,18 @@ export const HILDA_ID: PersonaId = 'wall-1800';
 export const TANK_ID: PersonaId = 'grinder-1600';
 
 /**
- * The /train landing greeting per persona (the exception documented in
- * the module header). Each line is TWO sentences in the bot's own voice: a
- * personal opener, then an in-voice statement that the puzzles come from
- * the user's own games — the landing bubble is the only explanation of what
- * the page is, so the second half is load-bearing, not decoration.
- * `trainBotCopy.test.ts` enforces that every entry names the user's own
- * games/blunders/mistakes. `Record<PersonaId, string>` makes a missing
- * persona a compile error, so the daily rotation (`landingHost`) can never
- * land on a bot with nothing to say.
+ * Tank's first-visit welcome on the /train landing, shown until the intro stepper has been
+ * completed. No app name yet (intro step 1 names it). It ends on the handoff to Hilda, who
+ * hosts every onboarding step.
+ *
+ * It is the only landing greeting left: the daily rotation through all 24 personas was
+ * dropped when the mode cards got their own coaches (owner, 2026-12-06), because a fifth
+ * speaking face above four speaking cards was one too many. After the intro the top bubble
+ * shows only when it has something to ask or to say, and Tank speaks it.
  */
-export const LANDING_GREETINGS: Record<PersonaId, string> = {
-  'attacker-800': 'Bzzz! Sting first, plan later. Today we sting the blunders from your own games.',
-  'attacker-1000': "Woof! I sniffed out every hanging piece in your games. Let's chase them down.",
-  'attacker-1200': "I've been circling your games. Every mistake I spotted is a puzzle now.",
-  'attacker-1400': "Show me a weakness and I'll tear into it. Today's weaknesses come from your own games.",
-  'attacker-1600': "Head down, horns out. Your own blunders are the wall we're charging today.",
-  'attacker-1800': "In your games the pressure came too late to feel. Today you'll feel it early.",
-  'trickster-800': "Ooh, shiny! I collected every trap from your games. Let's see if you spot them this time.",
-  'trickster-1000': "Psst. I slipped your own mistakes into today's puzzles. Notice them this time.",
-  'trickster-1200': "In your games you never quite knew which game you were in. Today's puzzles will tell you.",
-  'trickster-1400': 'I dug through your games and stole your mistakes. You can have them back as puzzles.',
-  'trickster-1600': "Sure about that move? You were last time, too. Let's replay the moments in your games that fooled you.",
-  'trickster-1800': 'Ha! Your games are a goldmine of chaos. I turned the best bits into puzzles.',
-  'grinder-800': "One small step at a time. Today's steps are the mistakes from your own games.",
-  'grinder-1000': "I dug up the old positions from your games. The leaky ones are today's puzzles.",
-  'grinder-1200': "Nice and calm now. We'll paddle back to the spots where your games went under.",
-  'grinder-1400': "Take your time. Your own mistakes are waiting, and they aren't going anywhere.",
-  // Tank's first-visit greeting, no app name yet (intro step 1 names it).
-  'grinder-1600':
-    "Welcome to boot camp, recruit! You'll learn from the mistakes in your own games and " +
-    'train your instinct for when a position hides a tactic.',
-  'grinder-1800': 'A long fight is the good part. Today we fight the positions your games lost.',
-  'wall-800': 'No rush. Slow and solid beats fast and sorry, and your games have a few sorry moments to fix.',
-  'wall-1000': "Curl up, stay sharp. Today's puzzles are the moments your games weren't.",
-  'wall-1200': 'Same routine every day: replay the mistakes from your own games until they stop happening.',
-  'wall-1400': "I'd offer you a draw, but this is training. Your own mistakes are on the board today.",
-  'wall-1600': "Everything under control? Your games say otherwise. Let's tidy up those positions.",
-  'wall-1800': "Quiet position, clear head. Let's think through the moments your games went wrong.",
-};
-
-/**
- * Rotation order for `landingHost`: the authored order of `LANDING_GREETINGS`.
- * Exported so `botGameCopy.ts`'s `rosterHost` imports this SAME id
- * order rather than declaring its own — "the same bot greets you on /train
- * and /bots today" is then structural, not two coincidentally-identical
- * lists that could silently drift apart.
- */
-export const LANDING_HOST_IDS: readonly PersonaId[] = Object.keys(LANDING_GREETINGS) as PersonaId[];
-
-/**
- * Day-zero for the landing rotation's day counter. Any fixed date works;
- * the epoch keeps the arithmetic obvious. Exported for the same
- * reason as `LANDING_HOST_IDS` above — `rosterHost` imports this exact
- * epoch so the two rotations can never disagree about which day is which.
- */
-export const LANDING_ROTATION_EPOCH = parseISO('1970-01-01');
-
-export interface LandingHostInput {
-  /** `TrainSessionResponse.session_date` (ISO `YYYY-MM-DD`), or null while
-   * the session is loading/errored. Server-supplied so this module keeps its
-   * "no `new Date()`" rule and the Train dev clock drives the pick. */
-  sessionDate: string | null;
-  /** `TrainSettingsResponse.intro_seen_at`; null (or undefined while the
-   * settings query is pending/failed) means the intro has not been seen. */
-  introSeenAt: string | null | undefined;
-}
-
-export interface LandingHost {
-  persona: Persona;
-  copy: string;
-}
-
-/** Appended to Tank's greeting until the intro is completed,
- * since Hilda hosts every onboarding step. Not on Tank's rotation day: a
- * returning user has already met her. */
-export const LANDING_HILDA_HANDOFF = 'Hilda will show you the ropes.';
-
-/**
- * Picks the /train landing host + greeting. Tank until the intro
- * stepper has been completed (his boot-camp welcome is the first-visit
- * greeting) — after that, one persona
- * per calendar day, cycling through all 24 in `LANDING_GREETINGS` order via
- * days-since-epoch modulo the roster size. Every user sees the same host on
- * a given day, which keeps the rotation explainable. Tank also covers the
- * no-date case (session still loading or errored).
- */
-export function landingHost(input: LandingHostInput): LandingHost {
-  const tank: LandingHost = {
-    persona: PERSONA_REGISTRY[TANK_ID],
-    copy: LANDING_GREETINGS[TANK_ID],
-  };
-  if (input.introSeenAt == null) {
-    return { ...tank, copy: `${LANDING_GREETINGS[TANK_ID]} ${LANDING_HILDA_HANDOFF}` };
-  }
-  if (input.sessionDate === null) return tank;
-  const day = differenceInCalendarDays(parseISO(input.sessionDate), LANDING_ROTATION_EPOCH);
-  if (Number.isNaN(day)) return tank;
-  const index = ((day % LANDING_HOST_IDS.length) + LANDING_HOST_IDS.length) % LANDING_HOST_IDS.length;
-  const id = LANDING_HOST_IDS[index];
-  if (id === undefined) return tank;
-  return { persona: PERSONA_REGISTRY[id], copy: LANDING_GREETINGS[id] };
-}
+export const LANDING_INTRO_GREETING =
+  "Welcome to boot camp, recruit! You'll learn from the mistakes in your own games and " +
+  'train your instinct for when a position hides a tactic. Hilda will show you the ropes.';
 
 /**
  * All 24 `PERSONA_REGISTRY` entries partitioned by `temperament`.
@@ -800,16 +708,9 @@ const NO_OWN_PUZZLES_NOTE_FIRST = 'Those puzzles came from games of players at y
 const NO_OWN_PUZZLES_NOTE_LATER =
   'Those came from games of players at your level, so nothing comes back yet.';
 
-/** The landing bubble's reminder ask for a registered account with
- * no push subscription from a phone (`has_mobile_subscription === false`). The
- * only other landing CTA is the guest sign-up ask, so the two never co-occur. */
-export const REMINDER_INSTALL_ASK =
-  "Install the FlawChess app on your phone and set up reminders so you don't miss a session.";
-
 /** The landing bubble's import ask for a registered
- * account with zero imported games. Replaces the reminder ask there (a
- * reminder is pointless until the user's own blunders exist), paired with
- * `ImportAskActions`. Guests keep the sign-up ask instead. */
+ * account with zero imported games, paired with `ImportAskActions`. Guests keep
+ * the sign-up ask instead. */
 export const IMPORT_ASK_LANDING =
   'Import your games from chess.com or lichess, and your own mistakes become your puzzles.';
 
