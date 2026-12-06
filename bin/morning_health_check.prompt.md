@@ -144,7 +144,8 @@ WARN (look at it soon):
     analysed before (a retry after holes, a game the daily resweep re-armed, a lichess
     import waiting for our lines). Mention it only if it is above 2,000 or grows on three
     mornings in a row: then games are re-armed faster than they are analysed, or sit in a
-    state the queue never picks (a guest's re-armed game is the known candidate).
+    state the queue never picks (a guest's re-armed game was the known candidate; the
+    resweep skips guests from the first release after 2026-12-06).
   - `o` lichess imports: a lichess game imported in the window has an `[%eval]` comment in
     its PGN and no `lichess_evals_at` (incident 6). Its lichess evals are then not used and
     our engine analyses it again. Next: check whether ALL lichess imports of the window are

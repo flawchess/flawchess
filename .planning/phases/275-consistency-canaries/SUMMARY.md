@@ -103,9 +103,11 @@ without the stamp, one holds evals on 10% of its rows or more.
 - A mate tag booked for the side that is being mated in lichess-eval games (one dev case;
   22 of 2,906 lichess-eval mate tags fail the rule in 14 days on prod): a detector fix and a
   retag, item 10 in the seed.
-- `resweep_holed_games` has no guest filter while the full-eval queue does not pick guests
-  (the reviewer's reading, not reproduced): a guest's re-armed game would stay without its
-  stamp. Prod holds no such game today.
+- `resweep_holed_games` had no guest filter while the full-eval queue does not pick guests:
+  a guest's re-armed game stayed without its stamp. Reproduced after the close with the
+  real functions (resweep, then 300 tier-3 draws and all three claim scopes: never picked)
+  and fixed the same day (`fix(eval): the daily resweep no longer re-arms a guest's game`,
+  test `test_does_not_rearm_a_guests_game`). Prod held no such game.
 - Canaries e and f read WARN on 2026-12-06 (144 rows without an eval, 5 games with NULL
   counts), unrelated to this phase.
 
