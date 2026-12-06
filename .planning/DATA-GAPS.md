@@ -17,6 +17,7 @@ with a known remainder), **not repaired** (fixed going forward only).
 
 | # | Incident | Discovered | One-ply? | DBs | Fix ran on | Phase / quick | Seed | Daily canary | State |
 |---|---|---|---|---|---|---|---|---|---|
+| 25 | [Analysis data on games from an impossible start position](#25-analysis-data-on-games-from-an-impossible-start-position) | 2026-12-06 | no | prod (benchmark not checked) | none | none (direct fix) | none | e, f, b (on the day of a stamp) | resweep fixed going forward (not deployed); cleanup **open** |
 | 24 | [Tier 4 cannot walk a line that starts at the final row](#24-tier-4-cannot-walk-a-line-that-starts-at-the-final-row) | 2026-12-05 | no | both | single machine (ai-slim) + fleet (tier 4) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i | **running**: repair written 2026-12-05, tier 4 rebuilding the lines |
 | 23 | [Last-move flaws of lichess-eval games have no refutation line](#23-last-move-flaws-of-lichess-eval-games-have-no-refutation-line) | 2026-12-05 | no | prod (benchmark not affected) | single machine (ai-slim) + fleet (tier 4) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i (lichess-eval) | **running**: repair written 2026-12-05, tier 4 rebuilding the lines |
 | 22 | [Duplicate analysis written over a completed game](#22-duplicate-analysis-written-over-a-completed-game) | 2026-12-04 | no | prod | none (1 line) | (271 follow-up) | [d7q](seeds/SEED-261204-d7q-reanalysis-of-completed-games.md) (open case) | b | fixed going forward, 1 line **not repaired** |
@@ -62,6 +63,43 @@ samplers (SEED-145, SEED-153 ledgers; no stored data). Guards in place now:
 Still missing: one accessor for "eval of position Q" that every reader uses (SEED-261202-e4n).
 
 ## Incidents
+
+### 25. Analysis data on games from an impossible start position
+
+- **Seed / phase:** none. Direct fix on `main` (branch `fix/resweep-skip-invalid-root`), follow-up of quick
+  260914-w1m (FLAWCHESS-BE).
+- **Discovered:** 2026-12-06 by the morning health check: canaries e (`66 | 134237`), f (1 count mismatch, 2
+  games with NULL counts) and b (`2 | 41484`) warned, all three on the same 5 games. The stored data is older:
+  it dates from before the engine guard of 2026-09-14 and was left in place then ("a separate decision").
+- **Gap:** two things on chess.com custom-position games whose start position fails `Board.is_valid()` (16
+  pawns on one side, pawns on the back rank, 24 knights a side):
+  1. **wrong data:** evals, best moves, lines, flaws, counts, accuracy and ACPL that Stockfish produced on these
+     boards before the guard. The numbers mean nothing, and the flaws sit in `game_flaws` like any other flaw;
+  2. **a stamp loop, no data loss:** since the guard such a game is stamped complete with NULL evals. The daily
+     resweep (`resweep_holed_games`) read those as holes and re-armed the game each time it ran, the drain
+     stamped it again within the hour, and the fresh stamp put it into the 24 h canary window.
+- **Size:** prod 14 games of 4 users (10, 11, 397, 1179) on 4 start positions, census 2026-12-06 (the 1,577
+  `[SetUp "1"]` games have about 190 distinct start positions; the 84 with an unusual piece set, an en-passant
+  square or reduced castling rights were checked with python-chess, the rest are ordinary opening positions). 12 of them hold data:
+  559 position rows with an eval, best move or line, 47 flaws, 54 `game_best_moves` rows. No drill items and no
+  Blunder Check windows point at them. 5 of the 14 had NULL evals and were in the loop.
+- **Cause:** the guard of 2026-09-14 was forward-only, and the resweep's hole predicate is SQL, which cannot
+  tell "never searched on purpose" from "search failed". Its docstring accepted re-arming unevaluable games on
+  the evidence that a prod dry run returned 0 candidates; the guard made that false and nothing re-measured it.
+  **Not one-ply.**
+- **Prevention:** a resweep test against the no-targets path when the guard was added; cleaning the 12 games
+  in the same change instead of deferring it without a register entry.
+- **DBs:** prod. Benchmark not checked.
+- **Fix:** forward: `resweep_holed_games` drops candidates whose PGN has no game or an impossible start position
+  (`has_unanalyzable_root`, `_drop_unanalyzable_games`). Backlog: a one-transaction cleanup of the 14 games
+  (delete the flaws and best-move rows, NULL the evals, best moves, lines, counts, accuracy and ACPL; stamps
+  stay), written as `temp/impossible-root-cleanup/cleanup.sql` on ai-slim, not run. Prod dry run of the resweep
+  on 2026-12-06: 5 games before the fix, 0 after. It must run after the
+  forward fix is deployed: without it the resweep re-arms all 14 games.
+- **Canary:** e and f (and b while flaws exist) on the day such a game is stamped. A newly imported game of
+  this kind still trips e and f once, on its first stamp; a WARN made up of `[SetUp "1"]` games without any
+  eval is this known state, not a new gap.
+- **State: open.** Forward fix written, not deployed. Cleanup waits for the owner's go and the deploy.
 
 ### 24. Tier 4 cannot walk a line that starts at the final row
 

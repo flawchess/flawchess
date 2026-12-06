@@ -70,6 +70,7 @@ from app.services.eval_apply import (
     _collect_full_ply_targets,
     _eval_of_position_map,
     _fetch_dedup_evals,
+    has_unanalyzable_root,
     _mark_best_moves_completed,
     _reconstruct_pos_eval,
     _signal_flaw_completion,
@@ -1779,6 +1780,27 @@ async def run_full_eval_drain() -> None:
                 await asyncio.sleep(_DRAIN_IDLE_SLEEP_SECONDS)
 
 
+async def _drop_unanalyzable_games(session: AsyncSession, game_ids: Sequence[int]) -> list[int]:
+    """Remove the games the drain can never fill from a resweep candidate list.
+
+    Bug fix (2026-12-06): a chess.com custom-position game whose start position is
+    impossible (16 white pawns, a board full of knights) gets no engine targets and is
+    stamped complete with NULL evals on purpose (`_collect_full_ply_targets`,
+    FLAWCHESS-BE). The resweep read those NULL evals as holes, re-armed the game on every
+    run, the drain stamped it again at once, and the freshly stamped game tripped the
+    daily canaries e, f and b (five prod games, restamped 2026-12-05). The hole predicate is
+    SQL and cannot test a board, so the candidates' PGN headers are checked here.
+
+    Loads the PGNs in _RESWEEP_UPDATE_CHUNK_SIZE batches; the input order is kept.
+    """
+    unanalyzable: set[int] = set()
+    for chunk_start in range(0, len(game_ids), _RESWEEP_UPDATE_CHUNK_SIZE):
+        chunk_ids = game_ids[chunk_start : chunk_start + _RESWEEP_UPDATE_CHUNK_SIZE]
+        rows = await session.execute(select(Game.id, Game.pgn).where(Game.id.in_(chunk_ids)))
+        unanalyzable.update(gid for gid, pgn in rows.all() if has_unanalyzable_root(pgn))
+    return [gid for gid in game_ids if gid not in unanalyzable]
+
+
 async def resweep_holed_games(
     limit: int | None = None,
     dry_run: bool = False,
@@ -1816,6 +1838,10 @@ async def resweep_holed_games(
     Scope: engine games only (lichess_evals_at IS NULL). A lichess-eval game's evals come
     from import and its holes are NULL best_move, which this eval_cp/eval_mate predicate
     cannot see.
+
+    Not re-armed: a game the drain can never fill (no game in the PGN, or an impossible
+    custom start position). Its NULL evals are its final state, see
+    `_drop_unanalyzable_games`.
 
     Args:
         limit: cap the candidate scan at this many games (None = all).
@@ -1884,7 +1910,10 @@ async def resweep_holed_games(
         game_ids: list[int] = []
         try:
             result = await session.execute(holed_game_ids_q)
-            game_ids = [row[0] for row in result.all()]
+            # `limit` caps the SQL candidates before this filter. Unanalyzable games are a
+            # handful, far below _RESWEEP_TICK_LIMIT, so they cannot crowd out real holes in
+            # the daily tick. A small ad-hoc `limit` can be used up by them and under-count.
+            game_ids = await _drop_unanalyzable_games(session, [row[0] for row in result.all()])
             count = len(game_ids)
 
             if dry_run or count == 0:
@@ -1944,13 +1973,14 @@ async def run_periodic_holed_game_resweep() -> None:
     volunteer fleet, not a correctness device, since the next day's tick
     picks up any remainder.
 
-    Accepted trade-off: the sweep resets `full_eval_attempts` to 0, so a
-    genuinely unevaluable game is re-armed every cycle and burns its budget
-    again. This is accepted for now on current prod evidence — every swept game
-    has gotten fixed, and a dry run against prod returns 0 candidates. If that
-    stops being true, the fix is a bounded `resweep_count` column (so a game
-    that has been swept N times without ever clearing stops being re-armed),
-    NOT dropping this automation.
+    Accepted trade-off: the sweep resets `full_eval_attempts` to 0, so a game
+    whose positions keep failing in the engine is re-armed every cycle and burns
+    its budget again. This is accepted for now on current prod evidence — every
+    such game has gotten fixed. Games with an impossible start position were the
+    one class that never cleared; they are filtered out since 2026-12-06
+    (`_drop_unanalyzable_games`). If another class shows up, the fix is a bounded
+    `resweep_count` column (so a game that has been swept N times without ever
+    clearing stops being re-armed), NOT dropping this automation.
 
     Called as `resweep_holed_games` (module global, not imported into a local
     name) so a test can monkeypatch this module's attribute directly.

@@ -362,6 +362,41 @@ class TestCollectAllPliesExcludesTerminal:
         )
         assert [t.ply for t in targets] == [0, 1]
 
+    @pytest.mark.parametrize(
+        ("pgn_text", "expected"),
+        [
+            (_SIXTEEN_PAWNS_PGN, True),
+            ("", True),
+            (_LEGAL_CUSTOM_ROOT_PGN, False),
+            (_SIMPLE_PGN, False),
+            # A FEN header that does not parse is not the no-targets path: not reported.
+            ('[SetUp "1"]\n[FEN "not a fen"]\n\n1. e4 *', False),
+        ],
+    )
+    def test_has_unanalyzable_root_matches_the_no_targets_exits(
+        self, pgn_text: str, expected: bool
+    ) -> None:
+        """has_unanalyzable_root is True exactly for the PGNs that
+        _collect_full_ply_targets gives no targets for at the start of the game (an
+        impossible start position, no game in the text), and False for a legal custom
+        start position."""
+        from app.services.eval_apply import has_unanalyzable_root
+        from app.services.eval_drain import _collect_full_ply_targets
+
+        assert has_unanalyzable_root(pgn_text) is expected
+
+        # Tie the helper to the collector, so the two root checks cannot drift apart.
+        gp_rows = [(0, 111, None, None), (1, 222, None, None)]
+        try:
+            targets = _collect_full_ply_targets(
+                game_id=1, pgn_text=pgn_text, game_positions_rows=gp_rows
+            )
+        except ValueError:
+            # The collector raises on a FEN that does not parse: not the no-targets path.
+            assert expected is False
+            return
+        assert (targets == []) is expected
+
     def test_collect_missing_gp_rows_skipped(self) -> None:
         """Plies not in game_positions_rows are silently skipped."""
         from app.services.eval_drain import _collect_full_ply_targets
@@ -4976,6 +5011,76 @@ class TestResweepHoledGames:
             )
         finally:
             await _delete_games(full_drain_session_maker, [game_a_id, game_b_id])
+
+    async def test_skips_game_with_impossible_start_position(
+        self,
+        full_drain_test_user_119: int,
+        full_drain_session_maker: async_sessionmaker[AsyncSession],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A stamped game whose start position is impossible (16 white pawns) keeps its
+        stamp although every eval is NULL: the drain can never fill it, so re-arming it
+        only makes the drain stamp it again (the 2026-12-05 canary WARNs). A game from a
+        LEGAL custom start position with a hole is still re-armed.
+        """
+        from app.models.game import Game
+        import app.services.eval_drain as drain_module
+
+        monkeypatch.setattr(drain_module, "async_session_maker", full_drain_session_maker)
+
+        now = datetime.now(timezone.utc)
+        hole_rows = [
+            {"ply": ply, "full_hash": base + ply, "eval_cp": None, "eval_mate": None}
+            for base in (0xF119_E000, 0xF119_F000)
+            for ply in range(4)
+        ]
+        impossible_id = await _insert_game(
+            full_drain_session_maker,
+            full_drain_test_user_119,
+            pgn=_SIXTEEN_PAWNS_PGN,
+            evals_completed_at=now,
+            full_evals_completed_at=now,
+            full_pv_completed_at=now,
+        )
+        await _insert_game_positions(
+            full_drain_session_maker, full_drain_test_user_119, impossible_id, hole_rows[:4]
+        )
+        legal_id = await _insert_game(
+            full_drain_session_maker,
+            full_drain_test_user_119,
+            pgn=_LEGAL_CUSTOM_ROOT_PGN,
+            evals_completed_at=now,
+            full_evals_completed_at=now,
+            full_pv_completed_at=now,
+        )
+        await _insert_game_positions(
+            full_drain_session_maker, full_drain_test_user_119, legal_id, hole_rows[4:]
+        )
+
+        try:
+            from app.services.eval_drain import resweep_holed_games
+
+            assert await resweep_holed_games(dry_run=True) == 1, (
+                "the dry-run count must leave out the impossible-start-position game"
+            )
+            assert await resweep_holed_games() == 1
+
+            async with full_drain_session_maker() as verify:
+                rows = await verify.execute(
+                    select(Game.id, Game.full_evals_completed_at).where(
+                        Game.id.in_([impossible_id, legal_id])
+                    )
+                )
+                stamp = {gid: stamped_at for gid, stamped_at in rows.all()}
+
+            assert stamp[impossible_id] is not None, (
+                "a game with an impossible start position must keep its completion stamp"
+            )
+            assert stamp[legal_id] is None, (
+                "a holed game from a legal custom start position must still be re-armed"
+            )
+        finally:
+            await _delete_games(full_drain_session_maker, [impossible_id, legal_id])
 
     async def test_dry_run_counts_but_does_not_update(
         self,
