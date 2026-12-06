@@ -21,7 +21,7 @@
  * be someone else.
  */
 
-import type { ReactElement, ReactNode } from 'react';
+import type { CSSProperties, ReactElement, ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, Star, Swords } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -96,6 +96,16 @@ type ExplainBarProps = {
   moveInfo?: MoveInfo | null;
 };
 
+/**
+ * The `accent-outline` Button variant reads its color from `--btn-accent`: green for the
+ * Best (missed) line, blue for the Punish (allowed) line, the colors of the two arrows the
+ * board draws (Phase 276 D-07, revised by the owner). Best / Punish and, inside an opened
+ * line, the stepper and Done all take it, so the row tells which line is open.
+ */
+function lineAccentStyle(orientation: ExplainOrientation): CSSProperties {
+  return { '--btn-accent': TACTIC_COLOR[orientation] } as CSSProperties;
+}
+
 /** The word after the badge on a move without Best / Punish lines. */
 const MOVE_INFO_LABEL: Record<MoveInfoQuality, string> = {
   blunder: 'Blunder',
@@ -123,9 +133,10 @@ function LineButton({
   return (
     <Button
       type="button"
-      variant="brand-outline"
+      variant="accent-outline"
       size="lg"
       className={ROW_BUTTON_CLASS}
+      style={lineAccentStyle(orientation)}
       data-testid={testId}
       disabled={disabled}
       aria-busy={busy || undefined}
@@ -137,14 +148,22 @@ function LineButton({
   );
 }
 
-function LineStepper({ stepper }: { stepper: ExplainLineStepper }): ReactElement {
+function LineStepper({
+  stepper,
+  orientation,
+}: {
+  stepper: ExplainLineStepper;
+  orientation: ExplainOrientation;
+}): ReactElement {
+  const accent = lineAccentStyle(orientation);
   return (
     <div data-testid="analysis-explain-stepper" className="flex min-w-0 flex-1 items-center gap-1">
       <Button
         type="button"
-        variant="brand-outline"
+        variant="accent-outline"
         size="icon-lg"
         className={ROW_BUTTON_CLASS}
+        style={accent}
         aria-label="Previous move in line"
         data-testid="btn-analysis-explain-line-back"
         disabled={!stepper.canBack}
@@ -154,9 +173,10 @@ function LineStepper({ stepper }: { stepper: ExplainLineStepper }): ReactElement
       </Button>
       <Button
         type="button"
-        variant="brand-outline"
+        variant="accent-outline"
         size="icon-lg"
         className={ROW_BUTTON_CLASS}
+        style={accent}
         aria-label="Next move in line"
         data-testid="btn-analysis-explain-line-forward"
         disabled={!stepper.canForward}
@@ -419,12 +439,13 @@ export function ExplainBar({
           </HeadlineRow>
         )}
         <ButtonRow>
-          <LineStepper stepper={stepper} />
+          <LineStepper stepper={stepper} orientation={state.line.orientation} />
           <Button
             type="button"
-            variant="brand-outline"
+            variant="accent-outline"
             size="lg"
             className={ROW_BUTTON_CLASS}
+            style={lineAccentStyle(state.line.orientation)}
             data-testid="btn-analysis-explain-got-it"
             onClick={onGotIt}
           >

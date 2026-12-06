@@ -69,7 +69,7 @@ import { flawBoardSize } from '@/hooks/useFlawBoardSize';
 import { TAG_DEFINITIONS } from '@/lib/tagDefinitions';
 import { tacticMotifDefinition } from '@/lib/tacticComparisonMeta';
 import type { FlawListItem } from '@/types/library';
-import { BEST_MOVE_ARROW } from '@/lib/theme';
+import { BEST_MOVE_ARROW, SEV_BLUNDER, SEV_INACCURACY, SEV_MISTAKE, TAC_MISSED_ARROW } from '@/lib/theme';
 
 // ── jsdom stubs ───────────────────────────────────────────────────────────────
 
@@ -329,27 +329,59 @@ describe('FlawCard', () => {
     });
   });
 
-  describe('Best-move arrow', () => {
-    it('draws a blue best-move arrow when best_move (UCI) is set', () => {
-      render(<FlawCard flaw={makeFlaw({ best_move: 'g1f3' })} />);
+  // Phase 276 D-03 / D-04 (AC-5): arrow colors follow the arrow's role, never tactic
+  // presence. The played move keeps its severity color; the best move is green.
+  describe('Board arrows', () => {
+    // The default fixture's "Nxd4" is illegal in its position; Nf3 is legal there, so the
+    // played-move arrow resolves.
+    const PLAYED = { move_san: 'Nf3', best_move: 'd2d4' } as const;
+    const ALLOWED_TACTIC = { allowed_tactic_motif: 'fork', allowed_tactic_confidence: 90, allowed_tactic_depth: 1 } as const;
+    const MISSED_TACTIC = { missed_tactic_motif: 'fork', missed_tactic_confidence: 90, missed_tactic_depth: 4 } as const;
+
+    function arrowFills(): string[] {
       const overlay = document.querySelector('[data-testid="mini-board-arrow-overlay"]');
-      expect(overlay).not.toBeNull();
-      const bluePaths = overlay!.querySelectorAll(`path[fill="${BEST_MOVE_ARROW}"]`);
-      expect(bluePaths.length).toBe(1);
+      return Array.from(overlay?.querySelectorAll('path') ?? []).map((path) => path.getAttribute('fill') ?? '');
+    }
+
+    it('draws a green best-move arrow when best_move (UCI) is set', () => {
+      render(<FlawCard flaw={makeFlaw({ best_move: 'g1f3' })} />);
+      expect(arrowFills()).toEqual([TAC_MISSED_ARROW]);
+    });
+
+    it('the best-move arrow is the same green with a missed tactic', () => {
+      render(<FlawCard flaw={makeFlaw({ best_move: 'g1f3', ...MISSED_TACTIC })} />);
+      expect(arrowFills()).toEqual([TAC_MISSED_ARROW]);
     });
 
     it('draws no best-move arrow when best_move is null', () => {
       // fixture fen has no legal "Nxd4", so the flaw-move arrow is absent too →
       // the overlay should render zero arrows (it returns null when empty).
       render(<FlawCard flaw={makeFlaw({ best_move: null })} />);
-      const overlay = document.querySelector('[data-testid="mini-board-arrow-overlay"]');
-      const bluePaths = overlay?.querySelectorAll(`path[fill="${BEST_MOVE_ARROW}"]`) ?? [];
-      expect(bluePaths.length).toBe(0);
+      expect(arrowFills()).toEqual([]);
+    });
+
+    it.each([
+      ['blunder', SEV_BLUNDER],
+      ['mistake', SEV_MISTAKE],
+      ['inaccuracy', SEV_INACCURACY],
+    ] as const)('the played %s is in its severity color without an allowed tactic', (severity, color) => {
+      render(<FlawCard flaw={makeFlaw({ ...PLAYED, severity })} />);
+      expect(arrowFills()).toEqual([color, TAC_MISSED_ARROW]);
+    });
+
+    it.each([
+      ['blunder', SEV_BLUNDER],
+      ['mistake', SEV_MISTAKE],
+    ] as const)('the played %s keeps its severity color with an allowed tactic', (severity, color) => {
+      render(<FlawCard flaw={makeFlaw({ ...PLAYED, severity, ...ALLOWED_TACTIC })} />);
+      // Never the allowed blue: on the played move it would read as "best move".
+      expect(arrowFills()).toEqual([color, TAC_MISSED_ARROW]);
+      expect(arrowFills()).not.toContain(BEST_MOVE_ARROW);
     });
   });
 
   describe('Tactic-depth badge', () => {
-    it('renders the missed-tactic depth (1-based) on the blue best-move arrow', () => {
+    it('renders the missed-tactic depth (1-based) on the green best-move arrow', () => {
       // missed_tactic_depth 4 (0-based) → display "5" at the best-move arrow. The motif is
       // set too: the detector always writes motif + depth together, and the depth badge is
       // family-guarded, so a depth never renders without its motif/chip.

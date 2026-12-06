@@ -17,6 +17,12 @@ const buttonVariants = cva(
           "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
         "brand-outline":
           "border-brand-brown-light/50 bg-background text-brand-brown-light hover:bg-brand-brown/10 hover:text-brand-brown-highlight hover:border-brand-brown-highlight aria-expanded:bg-brand-brown/10 dark:bg-input/30 dark:border-brand-brown-light/60 dark:hover:bg-brand-brown/15",
+        // brand-outline in a caller-supplied accent: the caller sets `--btn-accent` (a
+        // theme.ts color) through `style`. Text, icon and resting border take the accent,
+        // hover fills with a tint of it and brings the border to full strength. Used by the
+        // analysis Best (green) and Punish (blue) buttons, whose colors match board arrows.
+        "accent-outline":
+          "border-(--btn-accent)/50 bg-background text-(--btn-accent) hover:border-(--btn-accent) hover:bg-(--btn-accent)/15 aria-expanded:bg-(--btn-accent)/15 dark:bg-input/30 dark:hover:bg-(--btn-accent)/15",
         secondary:
           "bg-secondary text-secondary-foreground hover:brightness-125 aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:

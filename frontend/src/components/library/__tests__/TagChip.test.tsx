@@ -11,7 +11,7 @@
 
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, fireEvent } from '@testing-library/react';
-import { TagChip } from '../TagChip';
+import { TagChip, TagLegend } from '../TagChip';
 import { ACTIVE_FILTER_RING_CLASS } from '@/lib/theme';
 import type { FlawFilterState } from '@/hooks/useFlawFilterStore';
 
@@ -240,5 +240,21 @@ describe('TagChip', () => {
       expect(style).toContain('color');
       expect(style).toContain('background-color');
     });
+  });
+});
+
+// Phase 276 D-06: the neutral tactic color is white, and the legend popover is light, so
+// a colored motif name vanished in it (found in browser UAT). The tactic rows carry no
+// color of their own and take the popover's text color.
+describe('TagLegend tactic rows', () => {
+  it('prints the motif name and icon without an inline color', () => {
+    render(<TagLegend tags={[]} tacticMotifs={['fork']} gameId={7} testId="legend-under-test" />);
+    fireEvent.click(screen.getByTestId('legend-under-test'));
+    const name = screen.getByText('fork');
+    expect(name.className).toContain('font-bold');
+    expect(name.getAttribute('style')).toBeNull();
+    const row = name.closest('div');
+    expect(row?.textContent).toContain('fork: ');
+    expect(row?.querySelector('svg')?.getAttribute('style')).toBeNull();
   });
 });

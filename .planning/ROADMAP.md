@@ -345,7 +345,7 @@ in the filter panel turn white. Frontend only, the data is already in the eval s
 criteria in `phases/276-best-move-arrow-green-blue/CONTEXT.md`.
 
 **Depends on**: nothing. Runs in the worktree `../flawchess-276` while Phase 273 is open in the main checkout.
-**Status**: Promoted 2026-12-06, CONTEXT written, no plan yet.
+**Status**: Done 2026-12-06 (squash-merged to `main`). Added on the running app: a Board settings card (next-move arrow off by default), depth counters before a line is opened, no best/good badges on engine arrows. `phases/276-best-move-arrow-green-blue/SUMMARY.md`.
 
 ## Backlog
 

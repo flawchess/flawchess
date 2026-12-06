@@ -377,7 +377,7 @@ describe('FlawTooltipDetail (260-G1)', () => {
     expect(icon.style.color).toBe(normalized(TAC_ALLOWED));
   });
 
-  it('colours the icon of a missed tactic row teal and leaves its text neutral', () => {
+  it('colours the icon of a missed tactic row green and leaves its text neutral', () => {
     render(
       <FlawTooltipDetail
         marker={detailMarker({ facepalm_score: ABOVE_CUT, facepalm_type: 'missed_win' })}

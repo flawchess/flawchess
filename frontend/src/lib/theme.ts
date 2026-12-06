@@ -116,9 +116,9 @@ export const PURE_WHITE = '#ffffff';
 // accent tints the bar's advantage fill + frame, the source's card-header caption,
 // and the small "SF"/"Maia" cap rendered above each bar.
 export const STOCKFISH_ACCENT = 'oklch(0.58 0.16 255)'; // blue
-// Violet (not red): red/orange/yellow read as move-quality severity, teal/crimson are
-// the missed/allowed tactic arrows, and blue is Stockfish — violet sits in the one open
-// hue gap and reads as a distinct "human" identity.
+// Violet (not red): red/orange/yellow read as move-quality severity, green is the
+// should-have-played arrow, and blue is Stockfish and the allowed tactic: violet sits in
+// an open hue gap and reads as a distinct "human" identity.
 export const MAIA_ACCENT = 'oklch(0.58 0.20 290)'; // violet
 // Gem-tier pill background — same hue as MAIA_ACCENT at the
 // same 14% alpha as the SEV_*_BG severity-pill composites, for the "has gem"
@@ -196,95 +196,58 @@ export const FAM_PHASE = FAM_NEUTRAL;
 export const FAM_PHASE_BG = FAM_NEUTRAL_BG;
 
 // Tactic motif family colors.
-// Every tactic family renders in a single blue (indigo) so all
-// tactic families read as one consistent group. The per-family constant names
-// exist only so consumers key by family name — the values all alias the shared
-// TAC_BLUE. Do not introduce distinct hues; the single-blue convention is
-// intentional.
+// Every tactic family renders in one neutral white, so all tactic families read as one
+// group and stand out from the grey flaw families (FAM_* above) by brightness, not hue.
+// The per-family constant names exist only so consumers key by family name; the values
+// all alias the shared TAC_NEUTRAL. Do not introduce distinct hues. Hue is reserved for
+// the two orientations (TAC_MISSED green / TAC_ALLOWED blue below): a neutral indigo sat
+// too close to the allowed blue (Phase 276 D-06).
 // Cross-stack contract: TAC_* names match the backend FAMILY_TO_MOTIF_INTS keys.
-const TAC_BLUE = 'oklch(0.68 0.16 240)'; // indigo
-const TAC_BLUE_BG = 'oklch(0.68 0.16 240 / 0.15)';
-export const TAC_FORK = TAC_BLUE;
-export const TAC_FORK_BG = TAC_BLUE_BG;
-export const TAC_SKEWER = TAC_BLUE;
-export const TAC_SKEWER_BG = TAC_BLUE_BG;
-export const TAC_PIN = TAC_BLUE;
-export const TAC_PIN_BG = TAC_BLUE_BG;
-export const TAC_X_RAY = TAC_BLUE;
-export const TAC_X_RAY_BG = TAC_BLUE_BG;
-export const TAC_DOUBLE_CHECK = TAC_BLUE;
-export const TAC_DOUBLE_CHECK_BG = TAC_BLUE_BG;
-export const TAC_DISCOVERED_CHECK = TAC_BLUE;
-export const TAC_DISCOVERED_CHECK_BG = TAC_BLUE_BG;
-export const TAC_DISCOVERED_ATTACK = TAC_BLUE;
-export const TAC_DISCOVERED_ATTACK_BG = TAC_BLUE_BG;
-export const TAC_TRAPPED_PIECE = TAC_BLUE;
-export const TAC_TRAPPED_PIECE_BG = TAC_BLUE_BG;
-export const TAC_HANGING = TAC_BLUE;
-export const TAC_HANGING_BG = TAC_BLUE_BG;
-export const TAC_MATE = TAC_BLUE;
-export const TAC_MATE_BG = TAC_BLUE_BG;
+const TAC_NEUTRAL = 'oklch(0.985 0 0)'; // white
+const TAC_NEUTRAL_BG = 'oklch(0.985 0 0 / 0.15)';
+export const TAC_FORK = TAC_NEUTRAL;
+export const TAC_FORK_BG = TAC_NEUTRAL_BG;
+export const TAC_SKEWER = TAC_NEUTRAL;
+export const TAC_SKEWER_BG = TAC_NEUTRAL_BG;
+export const TAC_PIN = TAC_NEUTRAL;
+export const TAC_PIN_BG = TAC_NEUTRAL_BG;
+export const TAC_X_RAY = TAC_NEUTRAL;
+export const TAC_X_RAY_BG = TAC_NEUTRAL_BG;
+export const TAC_DOUBLE_CHECK = TAC_NEUTRAL;
+export const TAC_DOUBLE_CHECK_BG = TAC_NEUTRAL_BG;
+export const TAC_DISCOVERED_CHECK = TAC_NEUTRAL;
+export const TAC_DISCOVERED_CHECK_BG = TAC_NEUTRAL_BG;
+export const TAC_DISCOVERED_ATTACK = TAC_NEUTRAL;
+export const TAC_DISCOVERED_ATTACK_BG = TAC_NEUTRAL_BG;
+export const TAC_TRAPPED_PIECE = TAC_NEUTRAL;
+export const TAC_TRAPPED_PIECE_BG = TAC_NEUTRAL_BG;
+export const TAC_HANGING = TAC_NEUTRAL;
+export const TAC_HANGING_BG = TAC_NEUTRAL_BG;
+export const TAC_MATE = TAC_NEUTRAL;
+export const TAC_MATE_BG = TAC_NEUTRAL_BG;
 // Tier-3 "Advanced" families. Same single-blue convention as above.
-export const TAC_DEFLECTION = TAC_BLUE;
-export const TAC_DEFLECTION_BG = TAC_BLUE_BG;
-export const TAC_INTERMEZZO = TAC_BLUE;
-export const TAC_INTERMEZZO_BG = TAC_BLUE_BG;
-export const TAC_INTERFERENCE = TAC_BLUE;
-export const TAC_INTERFERENCE_BG = TAC_BLUE_BG;
-export const TAC_CAPTURING_DEFENDER = TAC_BLUE;
-export const TAC_CAPTURING_DEFENDER_BG = TAC_BLUE_BG;
+export const TAC_DEFLECTION = TAC_NEUTRAL;
+export const TAC_DEFLECTION_BG = TAC_NEUTRAL_BG;
+export const TAC_INTERMEZZO = TAC_NEUTRAL;
+export const TAC_INTERMEZZO_BG = TAC_NEUTRAL_BG;
+export const TAC_INTERFERENCE = TAC_NEUTRAL;
+export const TAC_INTERFERENCE_BG = TAC_NEUTRAL_BG;
+export const TAC_CAPTURING_DEFENDER = TAC_NEUTRAL;
+export const TAC_CAPTURING_DEFENDER_BG = TAC_NEUTRAL_BG;
 // Attraction + sacrifice. Same single-blue convention.
-export const TAC_ATTRACTION = TAC_BLUE;
-export const TAC_ATTRACTION_BG = TAC_BLUE_BG;
-export const TAC_SACRIFICE = TAC_BLUE;
-export const TAC_SACRIFICE_BG = TAC_BLUE_BG;
+export const TAC_ATTRACTION = TAC_NEUTRAL;
+export const TAC_ATTRACTION_BG = TAC_NEUTRAL_BG;
+export const TAC_SACRIFICE = TAC_NEUTRAL;
+export const TAC_SACRIFICE_BG = TAC_NEUTRAL_BG;
 // Move-type families: en-passant + under-promotion. Same single-blue convention.
-export const TAC_EN_PASSANT = TAC_BLUE;
-export const TAC_EN_PASSANT_BG = TAC_BLUE_BG;
-export const TAC_UNDER_PROMOTION = TAC_BLUE;
-export const TAC_UNDER_PROMOTION_BG = TAC_BLUE_BG;
+export const TAC_EN_PASSANT = TAC_NEUTRAL;
+export const TAC_EN_PASSANT_BG = TAC_NEUTRAL_BG;
+export const TAC_UNDER_PROMOTION = TAC_NEUTRAL;
+export const TAC_UNDER_PROMOTION_BG = TAC_NEUTRAL_BG;
 // promotion (28): perfect-precision residual, sibling of
 // under-promotion. Same single-blue convention.
-export const TAC_PROMOTION = TAC_BLUE;
-export const TAC_PROMOTION_BG = TAC_BLUE_BG;
-
-// Orientation-coded tactic colors (chips, arrows, depth badges, eval-chart tooltip;
-// Games + Flaw card + analysis board). The two orientations carry opposite semantics, so
-// they read apart at a glance independent of motif family. Both stay light enough to keep
-// the chip text/border legible on the charcoal card. BG variants end in `/ 0.15)` so the
-// shared HIGHLIGHT_BG helper (alpha 0.15 → 0.3 on hover) still applies.
-// Missed (a missed opportunity — a cooler, "you could have" signal) takes the teal
-// (hue 200). Allowed (you handed the opponent a tactic — a bad outcome) takes a crimson
-// (hue 10): a vivid pink-red
-// in the warm "this hurt you" family, set apart from the blunder's orange-red (hue 25) by
-// being more saturated (chroma 0.22 vs 0.19), a touch lighter, and hue-shifted toward
-// magenta. (A lighter wine red or dark burgundy read too close to or muddier than the
-// blunder, and a cool purple/violet sat too far from any "bad" cue.) The board's other hues are taken (red 25 blunder, orange 55
-// mistake, yellow inaccuracy, green 145 clean move, blue 260 best-move arrow); teal (200) is
-// the cool gap, crimson the warm one.
-export const TAC_MISSED = 'oklch(0.70 0.15 200)'; // teal
-export const TAC_MISSED_BG = 'oklch(0.70 0.15 200 / 0.15)';
-export const TAC_MISSED_BORDER = 'oklch(0.70 0.15 200 / 0.30)';
-// Allowed motifs render in a crimson — more saturated and pinker than the blunder red so the
-// two read apart, while staying legible as chip text on the charcoal card. Used by the
-// TacticMotifChip, the orientation arrows, and the eval chart tooltip so colors match across
-// surfaces.
-export const TAC_ALLOWED = 'oklch(0.60 0.22 10)'; // crimson
-export const TAC_ALLOWED_BG = 'oklch(0.60 0.22 10 / 0.15)';
-export const TAC_ALLOWED_BORDER = 'oklch(0.60 0.22 10 / 0.30)';
-
-// The active tag in the Missed/Allowed switch (TacticLineExplorer)
-// gets a solid white border so the selected line reads at a glance against its
-// colored fill.
-export const TAC_SWITCH_ACTIVE_BORDER = 'white';
-
-// Lighter missed/allowed variants used only for the miniboard depth-number badges,
-// which sit on top of the blue best-move and red severity arrows. The chip-tier
-// lightness (0.70) reads muddy on the same-hue arrow, so the badge numbers are
-// raised to ~0.84 for contrast against the arrow fill (the black outline does the
-// rest). Hue/chroma match TAC_MISSED/TAC_ALLOWED so they stay the same colors.
-export const TAC_MISSED_LABEL = 'oklch(0.84 0.13 200)'; // lighter teal
-export const TAC_ALLOWED_LABEL = 'oklch(0.84 0.13 10)'; // lighter crimson
+export const TAC_PROMOTION = TAC_NEUTRAL;
+export const TAC_PROMOTION_BG = TAC_NEUTRAL_BG;
 
 // Active-filter ring — applied to TagChip when its tag matches an active
 // useFlawFilterStore filter. Ring only: no fill, bold, or size change. The ring
@@ -520,6 +483,64 @@ export const PAYOFF_MOVE_ARROW = 'rgba(59, 130, 246, 0.5)';  // Tailwind blue-50
 // engine arrows so it reads as a subtle "you played this next" hint.
 export const NEXT_MOVE_ARROW = 'rgba(255, 255, 255, 0.9)';
 
+// Orientation-coded tactic colors (chips, strip tags, Best / Punish buttons, arrows, depth
+// badges, eval-chart tooltip, move-list tint; Games + Flaw card + analysis board). One rule
+// everywhere (Phase 276): MISSED is green, the move that should have been played, and
+// ALLOWED is the Stockfish blue, the opponent's best reply. The arrows take these colors
+// with or without a tactic; the depth number alone marks a tactic.
+//
+// The green is the best-move green (MOVE_QUALITY_BEST, hue 145): the move that should have
+// been played IS the best move, so the arrow and the best-move badge share one color
+// (owner, 2026-12-06, after seeing a mint, a lime and a sage candidate on real screens).
+// Every chip also says "missed" on it or in its row label.
+// BG variants end in `/ 0.15)` so the chips' HIGHLIGHT_BG helper (alpha 0.15 -> 0.3 on
+// hover) still applies.
+// Text and chip tier: MOVE_QUALITY_BEST itself (L 0.40) is unreadable as text on the
+// charcoal cards (about 2:1), so the chips, strip tag, Best button and move-list tint take
+// a lighter step of the same hue and chroma. The arrow below is the exact best green.
+export const TAC_MISSED = 'oklch(0.76 0.17 145)';
+export const TAC_MISSED_BG = 'oklch(0.76 0.17 145 / 0.15)';
+export const TAC_MISSED_BORDER = 'oklch(0.76 0.17 145 / 0.30)';
+// Allowed is the Stockfish arrow's blue family. The arrow is the exact Stockfish blue
+// (TAC_ALLOWED_ARROW below); as text that blue is dim on the charcoal cards (about 3:1),
+// so the chips, strip tag, Punish button and move-list tint take a lighter blue (about
+// 6:1), the same split as the missed green (owner, 2026-12-06). Space-separated triplet
+// for the modern `rgb(r g b / a)` syntax.
+const TAC_ALLOWED_TEXT_RGB = '96 165 250';
+export const TAC_ALLOWED = `rgb(${TAC_ALLOWED_TEXT_RGB})`;
+export const TAC_ALLOWED_BG = `rgb(${TAC_ALLOWED_TEXT_RGB} / 0.15)`;
+export const TAC_ALLOWED_BORDER = `rgb(${TAC_ALLOWED_TEXT_RGB} / 0.30)`;
+
+// Board-arrow twins of the two orientation colors. rgba, not oklch: oklch() does not
+// reliably paint in the SVG `fill` attribute (see FLAWCHESS_ENGINE_ARROW). ChessBoard
+// multiplies them by ARROW_OPACITY like every other arrow.
+// TAC_MISSED_ARROW is every arrow of an opened Best line and the should-have-played arrow
+// of the analysis board and the miniboards: the engine's best move from the position before
+// a flawed move. The analysis-board arrow first took a lower alpha of its own (0.4) and was
+// brought back to this one on the owner's request (2026-12-06); it stays thin. A
+// translucent MOVE_QUALITY_BEST: the triplet is what oklch(0.40 0.17 145) renders as in
+// sRGB, at the Stockfish arrow's alpha so the green and the blue arrow read as peers.
+const TAC_MISSED_ARROW_RGB = '0, 92, 0';
+export const TAC_MISSED_ARROW = `rgba(${TAC_MISSED_ARROW_RGB}, ${STOCKFISH_PRIMARY_ALPHA})`;
+// The Best line's arrows after its tactic has resolved: the same green, receding like the
+// blue PAYOFF_MOVE_ARROW does for a Punish line.
+export const TAC_MISSED_PAYOFF_ARROW = `rgba(${TAC_MISSED_ARROW_RGB}, 0.5)`;
+// The opponent's best reply IS the Stockfish best-move arrow.
+export const TAC_ALLOWED_ARROW = BEST_MOVE_ARROW;
+
+// The active tag in the Missed/Allowed switch (TacticLineExplorer)
+// gets a solid white border so the selected line reads at a glance against its
+// colored fill.
+export const TAC_SWITCH_ACTIVE_BORDER = 'white';
+
+// Lighter missed/allowed variants used only for the depth-number badges, which sit on
+// the green should-have-played arrow, the blue reply arrow and the severity-colored
+// played-move arrow of the Flaw card. The chip-tier lightness reads muddy on a same-hue
+// arrow, so the numbers are raised for contrast against the arrow fill (the black outline
+// does the rest). Same hues as TAC_MISSED / TAC_ALLOWED.
+export const TAC_MISSED_LABEL = 'oklch(0.90 0.10 145)'; // lighter green
+export const TAC_ALLOWED_LABEL = 'oklch(0.86 0.09 262)'; // lighter blue
+
 // Game-volume bars behind the timeline charts (endgame, flaw trend, rating; first used
 // by the Endgame ELO Timeline). Muted gray with alpha so the
 // bars read as "context, not data" on the charcoal-texture card surface.
@@ -529,7 +550,7 @@ export const NEXT_MOVE_ARROW = 'rgba(255, 255, 255, 0.9)';
 export const VOLUME_BAR_COLOR = 'oklch(0.55 0 0 / 0.25)';
 // 257 D-17: the Flaws Timeline splits the Blunders area into two stacked transparent bands
 // under the unchanged Blunders line: facepalm blunders at the bottom in a darker red, the other
-// blunders above in the Blunders red. Untyped (D-04), so neither type tint (teal / crimson).
+// blunders above in the Blunders red. Untyped (D-04), so neither orientation tint (missed / allowed).
 // The one source of the facepalm dark red (L C H); the band fill and the swatch below are
 // both built from it so retuning the hue cannot leave one of them behind.
 const FACEPALM_OKLCH = '0.42 0.17 25';
@@ -609,11 +630,11 @@ export const CLOCK_LOW_TIME_URGENT = 'oklch(0.577 0.245 27.325)';
 // per style — Attacker/Trickster/Grinder/Wall — used for the Bots page grid's
 // section headers and the placeholder-avatar background tint. Distinct
 // from every existing WDL/MAIA/severity/tactic hue above: Attacker (15) sits
-// between the crimson TAC_ALLOWED (10) and the blunder red (25) but at a
+// just below the blunder red (25) but at a
 // higher chroma so it reads as its own "aggressive" identity rather than a
 // severity color; Trickster (320) is a playful magenta, clearly apart from
-// MAIA_ACCENT's violet (290); Grinder (165) is an earthy teal-green between
-// WDL_WIN (145) and TAC_MISSED (200); Wall (235) is a steady blue-gray,
+// MAIA_ACCENT's violet (290); Grinder (165) is an earthy blue-green, apart
+// from the best-move and TAC_MISSED green (145); Wall (235) is a steady blue-gray,
 // distinct from Stockfish (255) and GREAT_ACCENT (220). `_BG` variants follow
 // the established 14% alpha convention (MAIA_ACCENT_BG et al.) for section
 // header washes and placeholder-avatar tints.
@@ -621,7 +642,7 @@ export const ATTACKER_ACCENT = 'oklch(0.60 0.20 15)'; // fiery red-orange
 export const ATTACKER_ACCENT_BG = 'oklch(0.60 0.20 15 / 0.14)';
 export const TRICKSTER_ACCENT = 'oklch(0.60 0.20 320)'; // playful magenta
 export const TRICKSTER_ACCENT_BG = 'oklch(0.60 0.20 320 / 0.14)';
-export const GRINDER_ACCENT = 'oklch(0.55 0.14 165)'; // earthy teal-green
+export const GRINDER_ACCENT = 'oklch(0.55 0.14 165)'; // earthy blue-green
 export const GRINDER_ACCENT_BG = 'oklch(0.55 0.14 165 / 0.14)';
 export const WALL_ACCENT = 'oklch(0.55 0.12 235)'; // steady blue-gray
 export const WALL_ACCENT_BG = 'oklch(0.55 0.12 235 / 0.14)';

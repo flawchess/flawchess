@@ -7,7 +7,12 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SettingsPanel } from '@/components/settings/SettingsPanel';
-import { ENGINE_TOGGLE_STORAGE_KEYS, JUMP_OWN_MOVES_STORAGE_KEY, SETTINGS_STORAGE_KEYS } from '@/lib/engineSettings';
+import {
+  BOARD_ARROW_STORAGE_KEYS,
+  ENGINE_TOGGLE_STORAGE_KEYS,
+  JUMP_OWN_MOVES_STORAGE_KEY,
+  SETTINGS_STORAGE_KEYS,
+} from '@/lib/engineSettings';
 import { MUTE_KEY } from '@/lib/sounds';
 
 const { trackEventMock, trackFeatureMock } = vi.hoisted(() => ({
@@ -35,14 +40,16 @@ afterEach(() => {
 });
 
 describe('SettingsPanel layout', () => {
-  it('renders the sections in order Sound, Stockfish, FlawChess engine, Jump, Privacy', () => {
+  it('renders the sections in order Sound, Board, Stockfish, FlawChess engine, Jump, Privacy', () => {
     render(<SettingsPanel />);
     const sound = screen.getByTestId('settings-section-sound');
+    const board = screen.getByTestId('settings-section-board');
     const fc = screen.getByTestId('settings-section-flawchess');
     const sf = screen.getByTestId('settings-section-stockfish');
     const follows = (a: HTMLElement, b: HTMLElement): boolean =>
       Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(follows(sound, sf)).toBe(true);
+    expect(follows(sound, board)).toBe(true);
+    expect(follows(board, sf)).toBe(true);
     expect(follows(sf, fc)).toBe(true);
     const jump = screen.getByTestId('settings-section-jump');
     expect(follows(fc, jump)).toBe(true);
@@ -165,6 +172,52 @@ describe('Jump button switch', () => {
     expect(localStorage.getItem(JUMP_OWN_MOVES_STORAGE_KEY)).toBe('0');
     expect(trackEventMock).toHaveBeenCalledTimes(2);
     expect(trackEventMock).toHaveBeenLastCalledWith('settings-change', { setting: 'jumpOwnMoves', value: 'off' });
+  });
+});
+
+describe('Board arrow switches', () => {
+  it('sit in the Board section: next move off, best move on by default', () => {
+    render(<SettingsPanel />);
+    const board = within(screen.getByTestId('settings-section-board'));
+    expect(board.getByText('Board')).toBeTruthy();
+    expect(board.getByTestId('settings-next-move-arrow-switch').getAttribute('aria-checked')).toBe('false');
+    expect(board.getByTestId('settings-best-move-arrow-switch').getAttribute('aria-checked')).toBe('true');
+    expect(board.getByLabelText('Next move arrow')).toBeTruthy();
+    expect(board.getByLabelText('Best move arrow')).toBeTruthy();
+  });
+
+  it('read stored values', () => {
+    localStorage.setItem(BOARD_ARROW_STORAGE_KEYS.nextMoveArrow, '1');
+    localStorage.setItem(BOARD_ARROW_STORAGE_KEYS.bestMoveArrow, '0');
+    render(<SettingsPanel />);
+    expect(screen.getByTestId('settings-next-move-arrow-switch').getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByTestId('settings-best-move-arrow-switch').getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('persist each toggle and fire one settings-change event per change', () => {
+    render(<SettingsPanel />);
+    fireEvent.click(screen.getByTestId('settings-next-move-arrow-switch'));
+    expect(localStorage.getItem(BOARD_ARROW_STORAGE_KEYS.nextMoveArrow)).toBe('1');
+    expect(trackEventMock).toHaveBeenCalledTimes(1);
+    expect(trackEventMock).toHaveBeenLastCalledWith('settings-change', { setting: 'nextMoveArrow', value: 'on' });
+
+    fireEvent.click(screen.getByTestId('settings-best-move-arrow-switch'));
+    expect(localStorage.getItem(BOARD_ARROW_STORAGE_KEYS.bestMoveArrow)).toBe('0');
+    expect(trackEventMock).toHaveBeenCalledTimes(2);
+    expect(trackEventMock).toHaveBeenLastCalledWith('settings-change', { setting: 'bestMoveArrow', value: 'off' });
+  });
+
+  it('count as a change for Reset, which restores both defaults', () => {
+    render(<SettingsPanel />);
+    const reset = screen.getByTestId('btn-settings-reset') as HTMLButtonElement;
+    expect(reset.disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('settings-best-move-arrow-switch'));
+    expect(reset.disabled).toBe(false);
+    fireEvent.click(screen.getByTestId('settings-next-move-arrow-switch'));
+    fireEvent.click(reset);
+    expect(screen.getByTestId('settings-next-move-arrow-switch').getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByTestId('settings-best-move-arrow-switch').getAttribute('aria-checked')).toBe('true');
+    expect(reset.disabled).toBe(true);
   });
 });
 

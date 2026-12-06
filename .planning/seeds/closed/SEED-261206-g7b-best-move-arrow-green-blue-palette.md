@@ -1,6 +1,7 @@
 ---
 id: SEED-261206-g7b
-status: promoted
+status: closed
+closed: 2026-12-06
 planted: 2026-12-06
 planted_during: explore session during Phase 273 (Threat Check MVP), from an owner screenshot of the analysis move-info strip
 trigger_when: owner picks it up after Phase 273 is merged; no dependency on other work

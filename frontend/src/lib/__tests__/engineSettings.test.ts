@@ -8,13 +8,17 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  BOARD_ARROW_STORAGE_KEYS,
+  DEFAULT_BOARD_ARROWS,
   ENGINE_TOGGLE_STORAGE_KEYS,
   JUMP_OWN_MOVES_STORAGE_KEY,
   resetAllSettings,
+  setBoardArrow,
   setCountSetting,
   setEngineToggle,
   setJumpOwnMovesOnly,
   SETTINGS_STORAGE_KEYS,
+  useBoardArrowSettings,
   useEngineDisplaySettings,
   useEngineToggles,
   useJumpOwnMovesOnly,
@@ -225,5 +229,71 @@ describe('useJumpOwnMovesOnly / setJumpOwnMovesOnly', () => {
     expect(result.current).toBe(true);
     act(() => resetAllSettings());
     expect(result.current).toBe(false);
+  });
+});
+
+describe('useBoardArrowSettings / setBoardArrow', () => {
+  it('defaults: the next-move arrow OFF, the best-move arrow ON', () => {
+    expect(DEFAULT_BOARD_ARROWS).toEqual({ nextMoveArrow: false, bestMoveArrow: true });
+    const { result } = renderHook(() => useBoardArrowSettings());
+    expect(result.current).toEqual({ nextMoveArrow: false, bestMoveArrow: true });
+  });
+
+  it('persists on as 1 and off as 0, one key per arrow, and re-renders a mounted subscriber', () => {
+    const { result } = renderHook(() => useBoardArrowSettings());
+    act(() => setBoardArrow('nextMoveArrow', true));
+    expect(localStorage.getItem(BOARD_ARROW_STORAGE_KEYS.nextMoveArrow)).toBe('1');
+    expect(localStorage.getItem(BOARD_ARROW_STORAGE_KEYS.bestMoveArrow)).toBeNull();
+    expect(result.current).toEqual({ nextMoveArrow: true, bestMoveArrow: true });
+    act(() => setBoardArrow('bestMoveArrow', false));
+    expect(localStorage.getItem(BOARD_ARROW_STORAGE_KEYS.bestMoveArrow)).toBe('0');
+    expect(result.current).toEqual({ nextMoveArrow: true, bestMoveArrow: false });
+  });
+
+  it.each(['true', 'yes', '', '2'])('reads tampered value %j as each arrow\'s default', (raw) => {
+    localStorage.setItem(BOARD_ARROW_STORAGE_KEYS.nextMoveArrow, raw);
+    localStorage.setItem(BOARD_ARROW_STORAGE_KEYS.bestMoveArrow, raw);
+    const { result } = renderHook(() => useBoardArrowSettings());
+    expect(result.current).toEqual(DEFAULT_BOARD_ARROWS);
+  });
+
+  it('keeps the chosen value for the session when storage writes throw', () => {
+    const { result } = renderHook(() => useBoardArrowSettings());
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+    act(() => setBoardArrow('bestMoveArrow', false));
+    expect(result.current.bestMoveArrow).toBe(false);
+    spy.mockRestore();
+    act(() => setBoardArrow('bestMoveArrow', true));
+    expect(localStorage.getItem(BOARD_ARROW_STORAGE_KEYS.bestMoveArrow)).toBe('1');
+    expect(result.current.bestMoveArrow).toBe(true);
+  });
+
+  it('reads the defaults when localStorage.getItem throws', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('SecurityError');
+    });
+    const { result } = renderHook(() => useBoardArrowSettings());
+    expect(result.current).toEqual(DEFAULT_BOARD_ARROWS);
+  });
+
+  it('is restored by resetAllSettings, including a session override', () => {
+    const { result } = renderHook(() => useBoardArrowSettings());
+    act(() => setBoardArrow('nextMoveArrow', true));
+    act(() => setBoardArrow('bestMoveArrow', false));
+    act(() => resetAllSettings());
+    expect(localStorage.getItem(BOARD_ARROW_STORAGE_KEYS.nextMoveArrow)).toBeNull();
+    expect(localStorage.getItem(BOARD_ARROW_STORAGE_KEYS.bestMoveArrow)).toBeNull();
+    expect(result.current).toEqual(DEFAULT_BOARD_ARROWS);
+
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+    act(() => setBoardArrow('bestMoveArrow', false));
+    spy.mockRestore();
+    expect(result.current.bestMoveArrow).toBe(false);
+    act(() => resetAllSettings());
+    expect(result.current).toEqual(DEFAULT_BOARD_ARROWS);
   });
 });

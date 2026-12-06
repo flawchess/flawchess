@@ -6,7 +6,6 @@ import { ACTIVE_FILTER_RING_CLASS } from '@/lib/theme';
 import { TAG_ICONS, getTagFamily, TAG_FAMILY_COLORS } from '@/lib/tagVisuals';
 import {
   TACTIC_FAMILY_FOR_MOTIF,
-  TACTIC_FAMILY_COLORS,
   TACTIC_FAMILY_ICON,
   tacticMotifLabel,
   tacticMotifDefinition,
@@ -323,12 +322,14 @@ export function TagLegend({
             const family = TACTIC_FAMILY_FOR_MOTIF[motif];
             if (family == null) return null;
             const Icon = TACTIC_FAMILY_ICON[family];
-            const { color } = TACTIC_FAMILY_COLORS[family];
+            // No family color here: the neutral tactic color is white (Phase 276 D-06)
+            // and this popover is light, so the motif name would vanish. Icon and bold
+            // name take the popover's own text color.
             return (
               <div key={`tactic-${motif}`} className="flex items-start gap-1.5">
-                <Icon className="mt-0.5 h-3 w-3 shrink-0" style={{ color }} />
+                <Icon className="mt-0.5 h-3 w-3 shrink-0" />
                 <span>
-                  <span className="font-bold" style={{ color }}>
+                  <span className="font-bold">
                     {tacticMotifLabel(motif)}
                   </span>
                   : {tacticMotifDefinition(motif)}

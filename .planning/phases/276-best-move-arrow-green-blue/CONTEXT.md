@@ -53,15 +53,21 @@ Owner, 2026-12-06, unless marked.
   opponent's best reply always blue, on the analysis board and the miniboards. The depth number
   alone marks a tactic. Reason: otherwise button and arrow agree only in the 26% case.
 - **D-04 Flaw cards render the played move in its severity colour.** It is never painted in the
-  allowed colour; in blue it would read as "best move". Claude's reading of the owner's "for flaw
-  cards, we could just render severity color arrows": it concerns the played-move arrow; the card's
-  best-move arrow is green under D-03. To confirm at the start of the plan.
+  allowed colour; in blue it would read as "best move". The card's best-move arrow is green under
+  D-03. Confirmed by the owner on 2026-12-06 ("Severity + green best move"). The allowed depth
+  number stays on the played-move arrow, in the light allowed blue.
 - **D-05 Allowed takes the Stockfish blue** (`STOCKFISH_ARROW_RGB`), so tag, button and board arrow
   are the same blue.
 - **D-06 Neutral tactic tags turn white.** The orientation-less tactic family tags in the sidebar
   filter panel drop the indigo: white when selected, the existing muted state when not. Reason: it
-  removes the near-clash between allowed blue (hue ~260) and indigo (hue 240). The plan lists the
-  other readers of `TAC_BLUE` and the owner decides for each whether it follows.
+  removes the near-clash between allowed blue (hue ~260) and indigo (hue 240). The other readers
+  of the indigo (all through `TACTIC_FAMILY_COLORS`) follow, decided by Claude on 2026-12-06 after
+  the owner delegated it ("make the decisions yourself and I'll give feedback in UAT"): the
+  orientation-less fallback of `TacticMotifChip` (not rendered in the app today) turns white, and
+  `TAC_BLUE` is replaced by a white `TAC_NEUTRAL`. The motif rows of `TagLegend` (legend popovers
+  in the filter panel, on the Library game card and in the analysis Tags panel) carry no colour at
+  all: that popover is light, so a white name vanished in it (found in browser UAT); icon and bold
+  name take the popover's text colour. Open to owner feedback in UAT.
 - **D-07 Buttons.** Best and Punish keep `variant="brand-outline"` and get the icon and label in
   the missed and allowed colour. No filled colour (it would compete with the primary button), no
   new testids, no new Umami targets.
@@ -69,6 +75,60 @@ Owner, 2026-12-06, unless marked.
   well; green is also the best-badge and win colour. The phase has to minimise that risk and the
   owner judges the result on real screens (AC-12). Starting points: a green set apart from
   `MOVE_QUALITY_BEST` and the win green, and the word "missed" staying on or next to every chip.
+
+## Revised on the running app (owner, 2026-12-06)
+
+These override the decisions and acceptance criteria above where they differ.
+
+- **D-08 resolved: the green is the best-move green**, `MOVE_QUALITY_BEST`, with a translucent
+  version for the arrows, chosen after seeing mint, lime and sage candidates on real screens.
+  Reason as Claude understands it: the move that should have been played is the best move, so one
+  green stands for it everywhere. That green (L 0.40) is unreadable as text on the dark cards
+  (about 2:1), so text and chips take a lighter step of the same hue (`oklch(0.76 0.17 145)`);
+  Claude's addition, shown to the owner on the dev app.
+- **D-01 look: the analysis-board arrow recedes.** "More transparent and smaller (same size as
+  the white arrow)", then "more transparent" once more: its own token `SHOULD_HAVE_PLAYED_ARROW`
+  (alpha 0.4) and the next-move arrow's width. The arrows of an opened Best line and of the
+  miniboards keep `TAC_MISSED_ARROW` at the Stockfish arrow's alpha (Claude's reading: the
+  request was about the analysis board).
+  **Reverted in part at the close (owner, 2026-12-06):** "make the green best arrow less
+  transparent, the same transparency as in a missed line". The analysis-board arrow now uses
+  `TAC_MISSED_ARROW` (Stockfish alpha) and keeps the thin width; `SHOULD_HAVE_PLAYED_ARROW` is
+  gone.
+- **D-05 / AC-3 revised: allowed text is a lighter blue** (`rgb(96 165 250)`, about 6:1 on the
+  cards against about 3:1), for chips, strip tag, Punish button and move-list tint. The arrow
+  stays the exact Stockfish blue. `TAC_ALLOWED` is therefore no longer built from
+  `STOCKFISH_ARROW_RGB`; only `TAC_ALLOWED_ARROW` is.
+- **D-07 / AC-7 revised: Best and Punish get a coloured border and hover**, green and blue. New
+  `Button` variant `accent-outline` (reads `--btn-accent`, set from `TACTIC_COLOR`): text, icon
+  and resting border in the accent, hover with a tint fill and the full-strength border. Still no
+  filled colour, no new testids, no new Umami targets.
+  Inside an opened line the stepper and Done take the same variant in the line's colour (green in
+  a Best line, blue in a Punish line), so the row tells which line is open.
+- **Five arrows on a blunder: fine as is.**
+- **D-11 revised, added scope: a "Board" settings card** below Sound with two switches for the
+  analysis board's game-move arrows. "Next move arrow" (the white arrow, the move played next in
+  the game) is **off by default**, which changes what every user sees today; "Best move arrow"
+  (the green arrow) is on by default. Stored in localStorage like the other panel settings
+  (`lib/engineSettings.ts`), part of Reset, one `settings-change` Umami event per change with
+  the new `setting` values `nextMoveArrow` and `bestMoveArrow`. This also closes the deferred
+  "a setting to switch the arrow off". Tests: `engineSettings.test.ts`, `SettingsPanel.test.tsx`,
+  `useAnalysisBoardArrows.test.ts`.
+- **Added scope: depth counters before a line is opened.** On a flawed move with a visible
+  tactic the board shows the tactic's depth number right away, the same number the strip prints
+  ("missed fork in 2"), for both players' moves like the strip. Missed: on the green arrow.
+  Allowed: on the opponent's stored reply (`best_move[ply + 1]`); a drawn Stockfish arrow on that
+  move takes the label, otherwise the reply gets its own blue arrow (Stockfish off, zero arrows,
+  or a live top move that differs), so the counter does not depend on the live search. Claude's
+  calls: that fallback arrow, and that the missed counter goes away with the green arrow when
+  "Best move arrow" is switched off. Not shown under the move-quality hover or an opened line.
+  Tests: `tacticArrows.test.ts`, `useAnalysisBoardArrows.test.ts`.
+- **Added scope: engine arrows drop the best and good badges.** On the analysis board a Stockfish
+  arrow gets a quality badge only when its move is an inaccuracy or worse. Reason (owner): the
+  top engine arrow is always best and further lines are usually good, so those icons hold no
+  information. Analysis board only; the Train free-explore arrows share the badge builder
+  (`buildRankedEngineBadges`) and are left as they are (Claude's call, Train belongs to the
+  Phase 273 session). Test: `useAnalysisBoardArrows.test.ts`.
 
 Defaults settled by Claude, overridable:
 
@@ -83,6 +143,17 @@ Defaults settled by Claude, overridable:
   `_LABEL` variants are tuned in the browser.
 - **D-14** The filter panel's "Tactic Missed vs Allowed" toggle keeps its neutral look.
 
+## Found while planning (2026-12-06)
+
+- `useGameOverlay().boardArrows` is not rendered: `Analysis.tsx` reads only its square markers,
+  eval and last-move tint, and every analysis-board arrow comes from `useAnalysisBoardArrows`. It is
+  recoloured for AC-4 all the same; removing the dead output is out of scope.
+- On the Library game card and in `useGameOverlay` the should-have-played arrow exists today only
+  with a missed tactic (only `FlawCard` draws it without one). AC-4 ("green with and without a
+  missed tactic") therefore adds the arrow on every scrubbed flaw ply of the game card miniboard,
+  the same rule as D-01. Claude's reading; shown to the owner in AC-12.
+- Port 5174 is held by a leftover Vite of the deleted `phase-260` worktree; this phase uses 5175.
+
 ## Open, settled on the running app
 
 - **Five arrows on a blunder** at default settings (one gold, two blue, white, green). If the owner
@@ -94,7 +165,6 @@ Defaults settled by Claude, overridable:
 - A green arrow on sideline moves (the live grade has the parent's best move too). Main line only.
 - Best on inaccuracies as a button: the stored line exists almost only at mistakes and blunders
   (Phase 270 D-17).
-- A setting to switch the arrow off.
 
 ## Acceptance criteria
 

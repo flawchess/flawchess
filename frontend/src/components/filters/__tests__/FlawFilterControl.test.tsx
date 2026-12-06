@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { describe, it, expect, vi, afterEach, beforeAll, beforeEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, act } from '@testing-library/react';
 import { FlawFilterControl } from '../FlawFilterControl';
+import { TACTIC_FAMILY_COLORS } from '@/lib/tacticComparisonMeta';
 import { OpponentStrengthFilter } from '../OpponentStrengthFilter';
 import { TacticDepthFilter } from '../TacticDepthFilter';
 import { ANY_RANGE } from '@/lib/opponentStrength';
@@ -158,6 +159,32 @@ describe('FlawFilterControl', () => {
       );
       fireEvent.click(screen.getByTestId('filter-flaw-tactic-fork'));
       expect(onTacticFamiliesChange).toHaveBeenCalledWith(['mate']);
+    });
+
+    // Phase 276 D-06 (AC-8): the orientation-less family tags carry no hue. Selected is
+    // white, unselected keeps the muted inactive look.
+    it('a selected tactic family tag is white, an unselected one is muted', () => {
+      render(<FlawFilterControl {...defaultProps} showTacticFilter tacticFamilies={['fork']} />);
+      const selected = screen.getByTestId('filter-flaw-tactic-fork');
+      const { color: white, bg: whiteBg } = TACTIC_FAMILY_COLORS.fork;
+      expect(selected.getAttribute('aria-pressed')).toBe('true');
+      expect(selected.style.color).toBe(normalizedColor('color', white));
+      expect(selected.style.borderColor).toBe(normalizedColor('borderColor', white));
+      expect(selected.style.backgroundColor).toBe(normalizedColor('backgroundColor', whiteBg));
+      // Zero chroma: white, not a hue.
+      expect(white).toMatch(/^oklch\(0\.9\d* 0 0\)$/);
+      expect(whiteBg).toMatch(/^oklch\(0\.9\d* 0 0 \/ 0\.15\)$/);
+
+      const unselected = screen.getByTestId('filter-flaw-tactic-pin');
+      expect(unselected.getAttribute('aria-pressed')).toBe('false');
+      expect(unselected.getAttribute('style')).toBeNull();
+      expect(unselected.className).toContain('text-muted-foreground');
+      expect(unselected.className).toContain('bg-inactive-bg');
+    });
+
+    it('every tactic family shares the one neutral color', () => {
+      const colors = new Set(Object.values(TACTIC_FAMILY_COLORS).map((c) => `${c.color}|${c.bg}`));
+      expect(colors.size).toBe(1);
     });
   });
 
