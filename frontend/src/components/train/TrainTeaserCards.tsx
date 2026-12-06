@@ -4,8 +4,9 @@
  * laid out like the landing host (avatar with the name below it, bubble with a tail pointing at
  * the avatar), on phones too: the cards have the room, and the name says who is speaking.
  *
- *  - Threat Check, announced by Hilda. Hidden for beta users, who already play it on its beta
- *    tab. Remove this card in the change that takes Threat Check out of beta (SEED-261204-z0n).
+ *  - Threat Check, announced by Hilda. Shown to beta users too, though they already play it on
+ *    its beta tab (owner, 2026-12-06). Remove this card in the change that takes Threat Check out
+ *    of beta (SEED-261204-z0n).
  *  - A nameless card ("???"), announced by Sly the Coyote: the routine game against a bot
  *    (SEED-261204-eji). Not Tank: he hosts the landing for every newcomer, so he would show twice.
  *    Remove it in the phase that ships that mode.
@@ -18,7 +19,6 @@ import { Lock } from 'lucide-react';
 import { TRAIN_LANDING_CARD_MIN_H_CLASS } from '@/components/train/landingStyles';
 import { TrainBotAvatar } from '@/components/train/TrainBotBubble';
 import { Card } from '@/components/ui/card';
-import { useUserProfile } from '@/hooks/useUserProfile';
 import { PERSONA_REGISTRY } from '@/lib/personas/personaRegistry';
 import type { PersonaId } from '@/lib/personas/personaRegistry';
 import { TRAIN_BUBBLE_BORDER, TRAIN_TEASER_BORDER_CLASS, TRAIN_TEASER_VIGNETTE_CLASS } from '@/lib/theme';
@@ -110,15 +110,9 @@ function TeaserCard({
 }
 
 export function TrainTeaserCards(): ReactElement {
-  const { data: profile } = useUserProfile();
-  // Strict: while the profile loads the card stays hidden, so it never flashes in and out for a
-  // beta user, who has the real Threat Check tab.
-  const showThreatCheck = profile !== undefined && !profile.beta_enabled;
   return (
     <div className="flex w-full flex-col gap-4" data-testid="train-teaser-cards">
-      {showThreatCheck && (
-        <TeaserCard slug="threat-check" title="Threat Check" personaId={HILDA_ID} line={THREAT_CHECK_LINE} />
-      )}
+      <TeaserCard slug="threat-check" title="Threat Check" personaId={HILDA_ID} line={THREAT_CHECK_LINE} />
       <TeaserCard slug="routine" title={NAMELESS_TITLE} personaId={SLY_ID} line={ROUTINE_GAME_LINE} />
     </div>
   );
