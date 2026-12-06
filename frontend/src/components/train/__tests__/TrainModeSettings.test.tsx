@@ -10,7 +10,7 @@ import { MemoryRouter } from 'react-router';
 import { TrainTodayActionsContext } from '@/components/train/trainTodayActions';
 import type { TrainModeSettingsProps } from '@/components/train/TrainModeSettings';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 vi.mock('@/api/client', async () => {
@@ -603,14 +603,34 @@ describe('mode cards: launcher row and pitch (D-08, D-09)', () => {
     expect(puzzles.compareDocumentPosition(blunderCheck) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('the pitch shows while the card is collapsed', () => {
+  it('the pitch shows while the card is collapsed, spoken by the mode\'s coach', () => {
     renderHarness();
 
     expect(screen.queryByTestId('filter-puzzles-per-session')).toBeNull();
     expect(screen.getByTestId('train-mode-pitch-puzzles').textContent).toBe(
-      'Your own blunders as puzzles: find the move you missed in the game.',
+      'I stole the blunders from your games and turned them into puzzles. Win them back: find the move you missed.',
     );
-    expect(screen.getByTestId('train-mode-pitch-blunder-check').textContent).toContain('good or blunder?');
+    expect(screen.getByTestId('train-mode-pitch-blunder-check').textContent).toBe(
+      'We replay a stretch of a real game. Before each move is played, you call it: good or blunder?',
+    );
+    // Riko coaches the puzzles, Bruno Blunder Check. The compact bubble shows the face and
+    // names the coach for screen readers only.
+    const coachOf = (slug: string): HTMLElement =>
+      within(screen.getByTestId(`train-mode-settings-${slug}`)).getByTestId('train-bot-bubble');
+    expect(coachOf('puzzles').getAttribute('aria-label')).toBe('Riko the Raccoon');
+    expect(coachOf('blunder-check').getAttribute('aria-label')).toBe('Bruno the Badger');
+    for (const slug of ['puzzles', 'blunder-check']) {
+      expect(within(coachOf(slug)).getByTestId('train-bot-avatar')).not.toBeNull();
+      expect(within(coachOf(slug)).queryByTestId('train-bot-name')).toBeNull();
+    }
+  });
+
+  it('lays the two mode cards side by side from lg, top-aligned so an opened card grows alone', () => {
+    renderHarness();
+    const row = screen.getByTestId('train-mode-cards');
+    expect(row.className).toContain('grid-cols-1');
+    expect(row.className).toContain('lg:grid-cols-2');
+    expect(row.className).toContain('items-start');
   });
 
   it('shows the mode name in place of the launcher row while the progress has not loaded', () => {

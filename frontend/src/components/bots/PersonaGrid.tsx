@@ -56,10 +56,9 @@ export interface PersonaGridProps {
 }
 
 /**
- * BotWelcomeBubble — the roster page's rotating host bubble, the same
- * `TrainBotBubble` the /train landing uses (`rosterHost` shares
- * `landingHost`'s epoch and id order, so the two pages agree on today's host
- * structurally). It sits directly on the page, with no card around it.
+ * BotWelcomeBubble — the roster page's rotating host bubble (`rosterHost`), the same
+ * `TrainBotBubble` the /train landing uses. It sits directly on the page, with no card
+ * around it.
  *
  * The bubble renders unconditionally, guests included — they are exactly who
  * needs the explanation most. Don't show the player's estimated rating next

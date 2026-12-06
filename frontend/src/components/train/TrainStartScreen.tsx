@@ -8,14 +8,15 @@
  * not scattered inline ternaries — the states are mutually exclusive and
  * exactly one always matches.
  *
- * Every state renders the same three blocks (`LandingGrid`): the streak card
- * (`TrainStreakCard`), one card per mode (`TrainModeSettings`: launcher row, pitch and a
- * collapsed settings footer) and the schedule card. Desktop puts the mode cards on the
- * left and the streak card above the schedule on the right; phones stack streak, modes,
- * schedule. All of them edit ONE settings draft (`useTrainSettingsDraft`) owned here, which
- * a mode card's "Turn on" writes to as well. The session state drives the
- * puzzles card's launcher row (Start, Resume or done with today's Points). The weekly
- * leaderboard lives on its own tab, not here (the card's rank line links to it).
+ * Every state renders the same four blocks (`LandingGrid`): the streak card
+ * (`TrainStreakCard`), the schedule card, one card per mode (`TrainModeSettings`: launcher
+ * row, the coach's bubble and a collapsed settings footer) and the "coming soon" teasers.
+ * Desktop is three rows of two: streak beside schedule, the two mode cards, the two teasers.
+ * Phones stack streak, modes, schedule, teasers, so Start stays above the schedule. All of
+ * them edit ONE settings draft (`useTrainSettingsDraft`) owned here, which a mode card's
+ * "Turn on" writes to as well. The session state drives the puzzles card's launcher row
+ * (Start, Resume or done with today's Points). The weekly leaderboard lives on its own tab,
+ * not here (the card's rank line links to it).
  *
  * The medal dialog is not rendered here: the Train page layout owns
  * `TrainMedalDialogHost`, outside the immersive views, so it opens on any tab
@@ -48,19 +49,18 @@ import type { PuzzlesLanding } from '@/components/train/puzzlesLanding';
 import { TrainScheduleSettings } from '@/components/train/TrainScheduleSettings';
 import { TrainStreakCard } from '@/components/train/TrainStreakCard';
 import { TrainTeaserCards } from '@/components/train/TrainTeaserCards';
+import { PERSONA_REGISTRY } from '@/lib/personas/personaRegistry';
 import { useTrainProgress } from '@/hooks/useTrainProgress';
 import { useTrainSettings } from '@/hooks/useTrainSettings';
 import { useTrainSettingsDraft } from '@/hooks/useTrainSettingsDraft';
 import {
   GUEST_SIGNUP_ASK_SCORE,
   IMPORT_ASK_LANDING,
+  LANDING_INTRO_GREETING,
   NO_OWN_DUE_TODAY_COPY,
-  REMINDER_INSTALL_ASK,
-  isRevealTourDone,
-  landingHost,
+  TANK_ID,
 } from '@/lib/trainBotCopy';
 import { trackFeature } from '@/lib/analytics';
-import { cn } from '@/lib/utils';
 import type { TrainSessionResponse } from '@/types/train';
 
 export interface TrainStartScreenProps {
@@ -93,7 +93,7 @@ export interface TrainStartScreenProps {
    * the reminder/QR section on `TrainScheduleSettings`. */
   isGuest: boolean;
   /** `hasImportedGames(useUserProfile().data)`. A registered account without games gets the import ask + "Import games"
-   * button in the host bubble instead of the reminder ask. */
+   * button in the host bubble. */
   hasGames: boolean;
   /** Non-null while the server says the milestone feedback ask is active:
    * the user's active days for Hilda's copy. From
@@ -122,9 +122,8 @@ export interface TrainStartScreenProps {
  * settings chips stretch edge-to-edge on a wide window while the text sits
  * flush against the left gutter. Text stays left-aligned inside the column.
  *
- * The column widens from lg so the mode cards and the streak/schedule column fit side
- * by side. Only the landing states use this — `TrainSolveScreen` is a two-column lg
- * layout that must keep the full page width.
+ * The column widens from lg so the cards fit two to a row. Only the landing states use
+ * this — `TrainSolveScreen` is a two-column lg layout that must keep the full page width.
  *
  * There is no top padding: the Today panel's `mt-4` supplies the gap under the
  * tabs. Bottom padding is `pb-6 md:pb-8`.
@@ -132,17 +131,18 @@ export interface TrainStartScreenProps {
 const LANDING_CONTAINER_CLASS =
   'mx-auto flex w-full max-w-2xl flex-col items-start gap-4 pb-6 text-left md:pb-8 lg:max-w-4xl';
 
-/** One column on phones (streak card, mode cards, schedule card, in DOM order). From lg the
- * mode cards span both rows of the left column, and the streak card sits above the schedule on
- * the right. The second row takes the leftover height (`1fr`), so when the mode cards are the
- * taller side the spare space lands under the schedule, never between it and the streak card. */
-const LANDING_GRID_CLASS =
-  'grid w-full grid-cols-1 items-start gap-4 lg:grid-cols-2 lg:grid-rows-[auto_1fr]';
-const LANDING_STREAK_CELL_CLASS = 'min-w-0 lg:col-start-2 lg:row-start-1';
-const LANDING_MODES_CELL_CLASS = 'min-w-0 lg:col-start-1 lg:row-span-2 lg:row-start-1';
-const LANDING_SCHEDULE_CELL_CLASS = 'min-w-0 lg:col-start-2 lg:row-start-2';
+/** One column on phones, in DOM order: streak card, mode cards, schedule card, teasers (Start
+ * stays above the schedule). From lg three rows of two (owner, 2026-12-06): the streak card
+ * beside the schedule card, then the two mode cards, then the two teasers. The mode and
+ * teaser cells span both columns and lay their two cards out themselves. The first row
+ * stretches (the grid default), so the streak card and the schedule card end level. */
+const LANDING_GRID_CLASS = 'grid w-full grid-cols-1 gap-4 lg:grid-cols-2';
+const LANDING_STREAK_CELL_CLASS = 'flex min-w-0 lg:col-start-1 lg:row-start-1';
+const LANDING_SCHEDULE_CELL_CLASS = 'flex min-w-0 lg:col-start-2 lg:row-start-1';
+const LANDING_MODES_CELL_CLASS = 'min-w-0 lg:col-span-2 lg:row-start-2';
+const LANDING_TEASERS_CELL_CLASS = 'min-w-0 lg:col-span-2 lg:row-start-3';
 
-/** The landing's three blocks. The cells are always rendered (the streak cell stays empty while
+/** The landing's four blocks. The cells are always rendered (the streak cell stays empty while
  * the panel is hidden), so the schedule card keeps its tree position and its pending debounced
  * save across a tab switch. */
 function LandingGrid({
@@ -159,6 +159,9 @@ function LandingGrid({
       <div className={LANDING_STREAK_CELL_CLASS}>{todayCard}</div>
       <div className={LANDING_MODES_CELL_CLASS}>{modes}</div>
       <div className={LANDING_SCHEDULE_CELL_CLASS}>{schedule}</div>
+      <div className={LANDING_TEASERS_CELL_CLASS}>
+        <TrainTeaserCards />
+      </div>
     </div>
   );
 }
@@ -227,50 +230,33 @@ function resolveLandingState(
 }
 
 /**
- * The landing page's opener: a bot speaking a greeting in the same
- * `TrainBotBubble` the solve loop and score screen use. Tank the Ox hosts
- * until the intro stepper has been completed (he also opens intro
- * step 1, so the landing page introduces the same host the first puzzle
- * does); afterwards the host rotates daily through all 24 personas, keyed
- * on the server-supplied `session_date` (see `landingHost`). Only the
- * session date is read, so the header renders identically for every
- * landing state on a given day.
+ * The landing's top bubble, in the same `TrainBotBubble` the solve loop and score screen
+ * use. Tank the Ox speaks it, and it renders only when it has something to say (owner,
+ * 2026-12-06). The plain daily greeting (a rotation through all 24 personas) and the
+ * reminder-install ask are gone: the mode cards carry the personality now, and the schedule
+ * card, top right on desktop, already offers the install QR and the reminder switch. So an
+ * onboarded account with games sees no top bubble on most days, on any screen size.
  *
- * There is no page heading: the bubble already says what the page is, and
- * the nav tab carries the "Train" label.
+ * What it says, in order of rank:
+ *  - the milestone feedback ask: Hilda's `FeedbackAskBubble` takes the whole bubble once the
+ *    intro stepper is completed. Tank's intro is never displaced.
+ *  - Tank's welcome (`LANDING_INTRO_GREETING`) until the intro stepper has been completed.
+ *    He also opens intro step 1, so the landing introduces the same host the first puzzle does.
+ *  - the exhausted-day sentence (`showNoOwnDue`).
+ *  - for a guest, the sign-up ask: the SAME sentence and action pair the guest score screen
+ *    ends on (`GUEST_SIGNUP_ASK_SCORE` + `SignupAskActions`). Hidden until the guest has
+ *    completed a session (today's, or an earlier one stamped `sr_explained_at`).
+ *  - for a registered account without games, the import ask.
  *
- * For a guest the bubble also carries the sign-up ask, the SAME sentence and
- * action pair the guest score screen ends on (`GUEST_SIGNUP_ASK_SCORE` +
- * `SignupAskActions`), so the one prompt a guest sees on landing and on
- * finishing are literally the same words. It is hidden until the guest has
- * completed a session (today's, or an earlier one stamped `sr_explained_at`),
- * and shown on phones too.
- *
- * A registered account with no push subscription from a phone
- * (`has_mobile_subscription === false`, account-wide) gets the reminder ask
- * instead. Desktop subscriptions deliberately don't count: the ask is about
- * the phone app. Strict `=== false`: while settings are still loading the
- * sentence stays hidden rather than flashing in and out. Guests never see it
- * (they get the sign-up ask, and a guest has no reminder slot). It is hidden
- * until the reveal tour is completed.
- *
- * Once the intro stepper is completed and the
- * milestone feedback ask is active, Hilda's `FeedbackAskBubble` replaces the
- * whole host bubble (daily rotating host plus the sign-up/import/reminder
- * asks), on phones too. Tank's intro is never displaced.
+ * There is no page heading: the nav tab carries the "Train" label.
  */
 function TrainLandingHost({
-  session,
-  today,
   isGuest,
   hasGames,
   feedbackAskDays,
   sessionCompleted,
   showNoOwnDue,
 }: {
-  session: TrainSessionResponse | null;
-  /** The user's local day, keying the daily host before a session exists. */
-  today: string | null;
   isGuest: boolean;
   hasGames: boolean;
   feedbackAskDays: number | null;
@@ -278,23 +264,11 @@ function TrainLandingHost({
   sessionCompleted: boolean;
   /** An established user whose open session holds no puzzle from their own games (D-13). */
   showNoOwnDue: boolean;
-}): ReactElement {
+}): ReactElement | null {
   const { data: settings } = useTrainSettings();
-  const host = landingHost({
-    // Phase 269: before Start there is no session, so the read's `today` keys the rotation.
-    sessionDate: session?.session_date ?? today,
-    introSeenAt: settings?.intro_seen_at,
-  });
-  // A registered zero-game account gets the import ask in place of the
-  // reminder ask, the first step before Train has anything of its own to
-  // serve.
+  // A registered zero-game account gets the import ask, the first step before Train has
+  // anything of its own to serve.
   const showImportAsk = !isGuest && !hasGames;
-  // The install/reminder ask waits until onboarding is over, so a first visit
-  // only reads Tank's welcome. That means the whole three-part reveal tour is
-  // done, not just its first part.
-  const onboardingDone = settings !== undefined && isRevealTourDone(settings.reveal_tour_stage);
-  const showReminderAsk =
-    !isGuest && !showImportAsk && onboardingDone && settings?.has_mobile_subscription === false;
   // The guest sign-up ask (sentence and buttons) waits until the
   // guest has completed a session, so they try Train before being asked to
   // sign up. `sr_explained_at` is stamped by the first completed session's
@@ -302,48 +276,32 @@ function TrainLandingHost({
   // the session skips that screen (and its stamp), so today's completed
   // landing counts on its own.
   const showSignupAsk = isGuest && (sessionCompleted || settings?.sr_explained_at != null);
-  // On a phone the avatar + bubble pushed the streak card and
-  // its Start button below the fold, so the bubble is phone-hidden. Tank's intro
-  // (intro stepper not yet completed) keeps it there, and so do the sign-up and
-  // import asks (their buttons are the next step for a guest or a
-  // zero-game account, worth the push-down). The reminder-install ask stays
-  // desktop-only. Gated on loaded settings so a returning user's bubble never
-  // flashes in before hiding.
-  const isIntroHost = settings != null && settings.intro_seen_at == null;
-  const keepOnPhone = isIntroHost || showSignupAsk || showImportAsk || showNoOwnDue;
-  // Tank's intro wins; Hilda takes the host only once the intro stepper is
-  // completed. Requiring LOADED settings also means no view is counted on a
+  // Tank's welcome needs LOADED settings: while they load nothing is said, so a returning
+  // user never sees the welcome flash in and out, and no feedback-ask view is counted on a
   // render that would flip to Tank a moment later.
+  const isIntroHost = settings != null && settings.intro_seen_at == null;
   const introDone = settings?.intro_seen_at != null;
   const askDays = introDone ? feedbackAskDays : null;
+  const hasSomethingToSay = isIntroHost || showSignupAsk || showImportAsk || showNoOwnDue;
+  if (askDays == null && !hasSomethingToSay) return null;
   return (
-    <div
-      // The feedback ask shows on phones while active, accepting that it
-      // pushes the streak card down; otherwise the phone-hiding rule is unchanged.
-      className={cn('w-full', !keepOnPhone && askDays == null && 'max-sm:hidden')}
-      data-testid="train-landing-host"
-    >
+    <div className="w-full" data-testid="train-landing-host">
       {askDays != null ? (
-        // The ask takes the whole bubble, so it outranks the
-        // reminder-install ask (shown indefinitely to anyone without a phone
-        // push subscription) and the import ask.
+        // The ask takes the whole bubble, so it outranks the import ask.
         <FeedbackAskBubble surface="train-landing" activeDays={askDays} avatarSize="large" />
       ) : (
         <TrainBotBubble
-          persona={host.persona}
+          persona={PERSONA_REGISTRY[TANK_ID]}
           state="prompt"
           avatarSize="large"
           actions={landingActions(showSignupAsk, showImportAsk)}
         >
-          <p data-testid="train-tagline">{host.copy}</p>
+          {isIntroHost && <p data-testid="train-tagline">{LANDING_INTRO_GREETING}</p>}
           {showNoOwnDue && <p data-testid="train-landing-no-own-due">{NO_OWN_DUE_TODAY_COPY}</p>}
           {showSignupAsk && (
             <p data-testid="train-landing-signup-ask">{GUEST_SIGNUP_ASK_SCORE}</p>
           )}
           {showImportAsk && <p data-testid="train-landing-import-ask">{IMPORT_ASK_LANDING}</p>}
-          {showReminderAsk && (
-            <p data-testid="train-landing-reminder-ask">{REMINDER_INSTALL_ASK}</p>
-          )}
         </TrainBotBubble>
       )}
     </div>
@@ -510,20 +468,17 @@ export function TrainStartScreen({
   // is disabled while loading, while Start is composing, and when the composition came back
   // empty.
   const todayCard = isVisible && <TrainStreakCard />;
-  // The "coming soon" teasers sit under the mode cards, in the same column (SEED-261204-eji).
+  // The "coming soon" teasers get the grid's last row (`LandingGrid`, SEED-261204-eji).
   const modeCards = (
-    <div className="flex w-full flex-col gap-4">
-      <TrainModeSettings
-        settingsDraft={settingsDraft}
-        puzzlesLanding={puzzlesLandingFor(state)}
-        puzzlesStartDisabled={isLoading || isStarting || state.kind === 'empty'}
-        puzzlesStarting={isStarting}
-        puzzlesStartError={isStartError && !isStarting}
-        showRouteDot={showRouteDot}
-        onTurnOn={handleTurnOn}
-      />
-      <TrainTeaserCards />
-    </div>
+    <TrainModeSettings
+      settingsDraft={settingsDraft}
+      puzzlesLanding={puzzlesLandingFor(state)}
+      puzzlesStartDisabled={isLoading || isStarting || state.kind === 'empty'}
+      puzzlesStarting={isStarting}
+      puzzlesStartError={isStartError && !isStarting}
+      showRouteDot={showRouteDot}
+      onTurnOn={handleTurnOn}
+    />
   );
   const completed = state.kind === 'completed';
 
@@ -549,8 +504,6 @@ export function TrainStartScreen({
       <TrainReminderResurfaceBanner />
       {isVisible && (
         <TrainLandingHost
-          session={session}
-          today={today}
           isGuest={isGuest}
           hasGames={hasGames}
           feedbackAskDays={feedbackAskDays}

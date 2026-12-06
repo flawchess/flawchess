@@ -4,12 +4,9 @@
  * import (mirrors `lib/trainBotCopy.ts`'s pure-module convention) — every
  * function here is a total function of already-computed values.
  *
- * Generalizes the one exception `trainBotCopy.ts`'s own header
- * records for `LANDING_GREETINGS` (a per-persona /train landing line): here
- * per-persona voice is the point for every in-game trigger, not a
- * one-off exception. `trainBotCopy.ts`'s per-outcome-bucket convention
- * is unaffected — this module owns a disjoint surface, the `/bots`
- * game itself, never /train.
+ * Here per-persona voice is the point for every in-game trigger.
+ * `trainBotCopy.ts`'s per-outcome-bucket convention is unaffected — this
+ * module owns a disjoint surface, the `/bots` game itself, never /train.
  *
  * Copy accuracy constraint (carried verbatim from
  * `PersonaGrid.tsx`'s `BotWelcomeBubble` doc comment): 16 of the 24
@@ -31,10 +28,7 @@
 import { differenceInCalendarDays, parseISO } from 'date-fns';
 import { PERSONA_REGISTRY } from '@/lib/personas/personaRegistry';
 import type { Persona, PersonaId } from '@/lib/personas/personaRegistry';
-// The roster rotation imports these SHARED primitives rather than
-// declaring its own epoch/id list, so "the same bot greets you on /train
-// and /bots today" is structural, never coincidental (see `rosterHost`).
-import { LANDING_HOST_IDS, LANDING_ROTATION_EPOCH, TANK_ID } from '@/lib/trainBotCopy';
+import { TANK_ID } from '@/lib/trainBotCopy';
 
 /**
  * The trigger keys a line can be authored for. A literal union, never a bare
@@ -57,7 +51,7 @@ export type BotLineKey =
 /**
  * Per-trigger, per-persona authored copy. `Record<BotLineKey,
  * Record<PersonaId, string>>` makes a missing persona (for any key) a
- * compile error, mirroring `trainBotCopy.ts`'s `LANDING_GREETINGS` shape.
+ * compile error.
  *
  * `'game-start'`: pure voice, in-game hellos. These lines fire before
  * a single move has been played, so they can never reference the position —
@@ -406,8 +400,7 @@ export const BOT_LINE_TABLES: Record<BotLineKey, Record<PersonaId, string>> = {
 
 /**
  * Resolves the authored line for `key`/`personaId`. `noUncheckedIndexedAccess`
- * narrowing (the `landingHost` idiom at `trainBotCopy.ts:120`): an explicit
- * `undefined` guard, never a `!` non-null assertion. `BOT_LINE_TABLES` is
+ * narrowing: an explicit `undefined` guard, never a `!` non-null assertion. `BOT_LINE_TABLES` is
  * exhaustive over every `PersonaId` for every `BotLineKey`, so the guard is
  * structurally unreachable in practice — a defensive fallback, not a real gap.
  */
@@ -480,11 +473,17 @@ export const ROSTER_GREETINGS: Record<PersonaId, string> = {
 };
 
 /**
- * Input for `rosterHost`. Unlike `landingHost`'s `LandingHostInput`, there is
- * no field gating on whether the intro stepper has been seen — the roster
- * has no intro stepper to wait on, so every non-null, parseable date
- * resolves straight into the rotation.
+ * Rotation order for `rosterHost`: the authored order of `ROSTER_GREETINGS`. The /train
+ * landing used to share this rotation; since it lost its daily host (2026-12-06) the
+ * rotation lives here alone. The order is unchanged, so the same bot hosts on the same day.
  */
+const ROSTER_HOST_IDS: readonly PersonaId[] = Object.keys(ROSTER_GREETINGS) as PersonaId[];
+
+/** Day-zero for the rotation's day counter. Any fixed date works; do not change it, or
+ * every day's host shifts. */
+const ROSTER_ROTATION_EPOCH = parseISO('1970-01-01');
+
+/** Input for `rosterHost`. Every non-null, parseable date resolves straight into the rotation. */
 export interface RosterHostInput {
   /** ISO `YYYY-MM-DD`, computed by the caller from
    * `devClockNow(readDevClockOffsetMinutes())` — this pure module never
@@ -498,16 +497,10 @@ export interface RosterHost {
 }
 
 /**
- * Picks the `/bots` roster's daily welcome host + greeting. Copies
- * `landingHost`'s day-index formula (`trainBotCopy.ts`) verbatim, importing
- * the SAME `LANDING_ROTATION_EPOCH`/`LANDING_HOST_IDS` rather than declaring
- * a second copy of either — so the roster and the /train landing page agree
- * on the day's host structurally, never by coincidence
- * (`botGameCopy.test.ts` asserts the agreement directly). Unlike
- * `landingHost`, this function has NO intro-stepper gate: its only Tank
- * (`TANK_ID`) return is the null-date / unparseable-date fallback below,
- * never a "hasn't seen the intro yet" pin, because the roster has no intro
- * to wait on.
+ * Picks the `/bots` roster's daily welcome host + greeting: one persona per calendar day,
+ * cycling through all 24 in `ROSTER_GREETINGS` order via days-since-epoch modulo the roster
+ * size. Every user sees the same host on a given day. Tank (`TANK_ID`) covers only the
+ * null-date / unparseable-date fallback.
  */
 export function rosterHost(input: RosterHostInput): RosterHost {
   const tank: RosterHost = {
@@ -515,10 +508,10 @@ export function rosterHost(input: RosterHostInput): RosterHost {
     copy: ROSTER_GREETINGS[TANK_ID],
   };
   if (input.today === null) return tank;
-  const day = differenceInCalendarDays(parseISO(input.today), LANDING_ROTATION_EPOCH);
+  const day = differenceInCalendarDays(parseISO(input.today), ROSTER_ROTATION_EPOCH);
   if (Number.isNaN(day)) return tank;
-  const index = ((day % LANDING_HOST_IDS.length) + LANDING_HOST_IDS.length) % LANDING_HOST_IDS.length;
-  const id = LANDING_HOST_IDS[index];
+  const index = ((day % ROSTER_HOST_IDS.length) + ROSTER_HOST_IDS.length) % ROSTER_HOST_IDS.length;
+  const id = ROSTER_HOST_IDS[index];
   if (id === undefined) return tank;
   return { persona: PERSONA_REGISTRY[id], copy: ROSTER_GREETINGS[id] };
 }

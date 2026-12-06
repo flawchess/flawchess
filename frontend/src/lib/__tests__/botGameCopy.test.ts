@@ -1,9 +1,7 @@
 /**
  * botGameCopy.ts line-table tests.
  *
- * Pure-module invariant test mirroring `trainBotCopy.test.ts`'s
- * exhaustiveness + regex-over-every-entry loop template (see that file's
- * `describe('LANDING_GREETINGS / landingHost', ...)` block). Iterates
+ * Pure-module invariant test: an exhaustiveness + regex-over-every-entry loop. Iterates
  * `Object.keys(BOT_LINE_TABLES)` rather than a hand-written key list, so a
  * table added by a later plan is covered automatically, and every per-entry
  * assertion passes the persona id AND the trigger key as the assertion's
@@ -20,7 +18,6 @@ import {
 import type { BotLineKey } from '@/lib/botGameCopy';
 import { PERSONA_REGISTRY } from '@/lib/personas/personaRegistry';
 import type { PersonaId } from '@/lib/personas/personaRegistry';
-import { LANDING_GREETINGS, landingHost } from '@/lib/trainBotCopy';
 
 const ALL_IDS = Object.keys(PERSONA_REGISTRY) as PersonaId[];
 const ALL_KEYS = Object.keys(BOT_LINE_TABLES) as BotLineKey[];
@@ -180,15 +177,6 @@ describe('ALL_SURFACES (BOT_LINE_TABLES + ROSTER_GREETINGS) — shared invariant
     }
   });
 
-  it('no entry on any surface is byte-identical to that same persona\'s LANDING_GREETINGS entry', () => {
-    for (const key of ALL_SURFACE_KEYS) {
-      for (const id of ALL_IDS) {
-        const line = ALL_SURFACES[key][id];
-        expect(line, `${key}/${id}`).not.toBe(LANDING_GREETINGS[id]);
-      }
-    }
-  });
-
   it('no entry on any surface is byte-identical to that same persona\'s entry on a different surface', () => {
     for (const id of ALL_IDS) {
       const seen = new Map<string, string>();
@@ -202,18 +190,27 @@ describe('ALL_SURFACES (BOT_LINE_TABLES + ROSTER_GREETINGS) — shared invariant
   });
 });
 
-describe('rosterHost / landingHost — shared daily rotation', () => {
-  // 24 consecutive days is a full cycle over all 24 personas — enough to
-  // prove the two rotations agree on every offset, not just one lucky date.
+describe('rosterHost — daily rotation', () => {
+  // 24 consecutive days is a full cycle over all 24 personas.
   const DAYS_IN_CYCLE = ALL_IDS.length;
 
-  it('rosterHost and landingHost resolve to the SAME persona for the same date, for a full rotation cycle', () => {
+  // The rotation used to be shared with the /train landing's daily host, which is gone
+  // (2026-12-06). Its epoch and id order moved into `botGameCopy.ts` unchanged, so the same
+  // bot must still host on the same day. These dates pin that.
+  it('keeps the rotation it had while /train shared it: same host on the same day', () => {
+    expect(rosterHost({ today: '2026-07-01' }).persona.id).toBe('wall-1000');
+    expect(rosterHost({ today: '2026-07-02' }).persona.id).toBe('wall-1200');
+    expect(rosterHost({ today: '2026-12-06' }).persona.id).toBe('trickster-1400');
+  });
+
+  it('cycles through all 24 personas over 24 consecutive days and repeats after a full cycle', () => {
+    const seen = new Set<PersonaId>();
     for (let offset = 0; offset < DAYS_IN_CYCLE; offset += 1) {
       const date = new Date(Date.UTC(2026, 6, 1 + offset)).toISOString().slice(0, 10);
-      const roster = rosterHost({ today: date });
-      const landing = landingHost({ sessionDate: date, introSeenAt: '2026-07-01T00:00:00Z' });
-      expect(roster.persona.id, date).toBe(landing.persona.id);
+      seen.add(rosterHost({ today: date }).persona.id);
     }
+    expect(seen.size).toBe(DAYS_IN_CYCLE);
+    expect(rosterHost({ today: '2026-07-25' }).persona.id).toBe(rosterHost({ today: '2026-07-01' }).persona.id);
   });
 
   it('rosterHost always pairs a persona with that persona\'s own ROSTER_GREETINGS entry', () => {

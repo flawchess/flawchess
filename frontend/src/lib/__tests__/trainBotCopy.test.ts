@@ -19,18 +19,14 @@ import {
   GUEST_SIGNUP_ASK_SCORE,
   HILDA_ID,
   INTRO_STEP_COUNT,
-  LANDING_GREETINGS,
-  LANDING_HOST_IDS,
-  LANDING_ROTATION_EPOCH,
+  LANDING_INTRO_GREETING,
   STEPPER_COPY_MAX_CHARS,
   TANK_ID,
   TOUR_ICON_TOKEN,
-  LANDING_HILDA_HANDOFF,
   dropNudgeCopy,
   introCopy,
   introSteps,
   isRevealTourDone,
-  landingHost,
   lookCloserCopy,
   movePromptCopy,
   pickBot,
@@ -54,7 +50,6 @@ import type {
   VerdictClauseInput,
 } from '@/lib/trainBotCopy';
 import { PERSONA_REGISTRY, personaForId } from '@/lib/personas/personaRegistry';
-import type { PersonaId } from '@/lib/personas/personaRegistry';
 
 // The three audience fixtures every branched-copy test selects between.
 // `HAS_GAMES` is the original audience — the older assertions below keep
@@ -126,88 +121,13 @@ describe('HILDA_ID / TANK_ID', () => {
   });
 });
 
-describe('LANDING_GREETINGS / landingHost', () => {
-  const ALL_IDS = Object.keys(PERSONA_REGISTRY) as PersonaId[];
-  const SEEN = { introSeenAt: '2026-07-01T10:00:00Z' };
-  // The landing bubble is the page's only explanation of what Train is, so
-  // every voice must still say the puzzles come from the user's own games.
-  const OWN_GAMES = /your (own )?(games|blunders|mistakes)/i;
-
-  it('has a greeting for every registry persona that names the user\'s own games', () => {
-    for (const id of ALL_IDS) {
-      expect(LANDING_GREETINGS[id], id).toMatch(OWN_GAMES);
-      expect(LANDING_GREETINGS[id].trim().length, id).toBeGreaterThan(0);
-    }
-  });
-
-  it("Tank's greeting is the boot-camp line", () => {
-    expect(LANDING_GREETINGS[TANK_ID]).toBe(
-      "Welcome to boot camp, recruit! You'll learn from the mistakes in your own games and train your instinct for when a position hides a tactic.",
+describe('LANDING_INTRO_GREETING', () => {
+  // The daily per-persona greetings and their rotation are gone (2026-12-06): Tank's welcome
+  // is the only landing greeting, shown until the intro stepper is completed.
+  it("is Tank's boot-camp line, naming the user's own games and handing off to Hilda", () => {
+    expect(LANDING_INTRO_GREETING).toBe(
+      "Welcome to boot camp, recruit! You'll learn from the mistakes in your own games and train your instinct for when a position hides a tactic. Hilda will show you the ropes.",
     );
-  });
-
-  it('is Tank until the intro has been seen (null or undefined), whatever the date', () => {
-    for (const date of ['2026-07-25', '2026-07-26', '2026-08-13']) {
-      expect(landingHost({ sessionDate: date, introSeenAt: null }).persona.id).toBe(TANK_ID);
-      expect(landingHost({ sessionDate: date, introSeenAt: undefined }).persona.id).toBe(TANK_ID);
-    }
-  });
-
-  it('hands off to Hilda only before the intro has been seen', () => {
-    expect(landingHost({ sessionDate: '2026-07-25', introSeenAt: null }).copy).toBe(
-      `${LANDING_GREETINGS[TANK_ID]} ${LANDING_HILDA_HANDOFF}`,
-    );
-    expect(landingHost({ sessionDate: null, ...SEEN }).copy).toBe(LANDING_GREETINGS[TANK_ID]);
-  });
-
-  it('is Tank with no session date (loading/error) or an unparseable one', () => {
-    expect(landingHost({ sessionDate: null, ...SEEN }).persona.id).toBe(TANK_ID);
-    expect(landingHost({ sessionDate: 'not-a-date', ...SEEN }).persona.id).toBe(TANK_ID);
-  });
-
-  it('always pairs the persona with that persona\'s own greeting', () => {
-    for (let offset = 0; offset < ALL_IDS.length; offset += 1) {
-      const date = new Date(Date.UTC(2026, 6, 1 + offset)).toISOString().slice(0, 10);
-      const host = landingHost({ sessionDate: date, ...SEEN });
-      expect(host.copy).toBe(LANDING_GREETINGS[host.persona.id]);
-    }
-  });
-
-  it('is deterministic per date and cycles through all 24 personas over 24 consecutive days', () => {
-    const seen = new Set<PersonaId>();
-    for (let offset = 0; offset < ALL_IDS.length; offset += 1) {
-      const date = new Date(Date.UTC(2026, 6, 1 + offset)).toISOString().slice(0, 10);
-      const first = landingHost({ sessionDate: date, ...SEEN });
-      const again = landingHost({ sessionDate: date, ...SEEN });
-      expect(again.persona.id).toBe(first.persona.id);
-      seen.add(first.persona.id);
-    }
-    expect(seen.size).toBe(ALL_IDS.length);
-  });
-
-  it('changes host between consecutive days and repeats after a full cycle', () => {
-    const day0 = landingHost({ sessionDate: '2026-07-01', ...SEEN }).persona.id;
-    const day1 = landingHost({ sessionDate: '2026-07-02', ...SEEN }).persona.id;
-    const day24 = landingHost({ sessionDate: '2026-07-25', ...SEEN }).persona.id;
-    expect(day1).not.toBe(day0);
-    expect(day24).toBe(day0);
-  });
-
-  // LANDING_ROTATION_EPOCH/LANDING_HOST_IDS are exported (not module-private)
-  // so `botGameCopy.ts`'s `rosterHost` can import this SAME epoch and id order
-  // this SAME epoch and id order rather than declaring a second copy of
-  // either. This is the import-side half of that contract: the primitives
-  // are importable, and landingHost's own behavior (already pinned by every
-  // other test in this describe block) is unchanged by the export.
-  it('LANDING_ROTATION_EPOCH and LANDING_HOST_IDS are importable and landingHost is unchanged by exporting them', () => {
-    expect(LANDING_HOST_IDS).toEqual(Object.keys(LANDING_GREETINGS));
-    expect(LANDING_ROTATION_EPOCH).toBeInstanceOf(Date);
-    // Same host resolved the un-exported way (Tank gate) and, once the
-    // exported id list is consulted directly, a member of that SAME list —
-    // proves the export changed nothing about which id resolves.
-    const host = landingHost({ sessionDate: '2026-07-01', ...SEEN });
-    expect(LANDING_HOST_IDS).toContain(host.persona.id);
-    expect(host.copy).toBe(LANDING_GREETINGS[host.persona.id]);
   });
 });
 

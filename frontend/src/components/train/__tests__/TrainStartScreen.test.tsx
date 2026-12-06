@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 import { PHASE_251_PROGRESS_FIELDS } from '@/components/train/__tests__/trainProgressFixtures';
 import { TrainTodayActionsContext } from '@/components/train/trainTodayActions';
 import { MemoryRouter } from 'react-router';
-import { GUEST_SIGNUP_ASK_SCORE, IMPORT_ASK_LANDING, REMINDER_INSTALL_ASK } from '@/lib/trainBotCopy';
+import { GUEST_SIGNUP_ASK_SCORE, IMPORT_ASK_LANDING } from '@/lib/trainBotCopy';
 
 // TrainStartScreen calls useTrainProgress() directly (for the
 // tailored empty states) AND renders <TrainStreakCard />
@@ -83,9 +83,10 @@ vi.mock('@/hooks/useAuth', () => ({
 // would never trip — re-firing `save()` on every unrelated re-render.
 // 2026-09-14 (rotating landing host): `intro_seen_at` is read by the header;
 // null keeps Tank as the host so the pre-existing assertions stay put.
-// 2026-09-18: `has_mobile_subscription` drives the landing reminder ask; the
-// default `true` keeps the pre-existing assertions' bubble text unchanged.
-let mockTrainSettingsData: {
+// `undefined` stands for settings that have not loaded yet.
+let mockTrainSettingsData:
+  | undefined
+  | {
   timezone: string;
   weekday_mask: number;
   puzzles_per_session: number;
@@ -206,7 +207,6 @@ vi.mock('@/components/feedback/FeedbackAskBubble', () => ({
 }));
 
 import { TrainStartScreen } from '@/components/train/TrainStartScreen';
-import { TANK_ID, landingHost } from '@/lib/trainBotCopy';
 import { TRAIN_SETTINGS_SAVE_DEBOUNCE_MS } from '@/hooks/useTrainSettingsDraft';
 import type { TrainProgressResponse, TrainPuzzle, TrainSessionResponse } from '@/types/train';
 
@@ -526,37 +526,35 @@ describe('TrainStartScreen — six landing states', () => {
     expect(screen.queryByTestId('btn-train-resume')).toBeNull();
   });
 
+  /** The top bubble's own `TrainBotBubble`: the mode and teaser cards hold bubbles too. */
+  const hostBubble = (): HTMLElement =>
+    within(screen.getByTestId('train-landing-host')).getByTestId('train-bot-bubble');
+
   it('Tank the Ox speaks the greeting in a bot bubble, and the old "Train" heading is gone', () => {
     renderScreen();
-    expect(screen.getByTestId('train-bot-bubble').getAttribute('aria-label')).toBe('Tank the Ox');
+    expect(hostBubble().getAttribute('aria-label')).toBe('Tank the Ox');
     expect(screen.getByTestId('train-tagline').textContent).toBe(
       "Welcome to boot camp, recruit! You'll learn from the mistakes in your own games and train your instinct for when a position hides a tactic. Hilda will show you the ropes.",
     );
     expect(screen.queryByRole('heading', { name: 'Train' })).toBeNull();
   });
 
-  it('once the intro is seen, the host rotates by session_date via landingHost (same persona + copy)', () => {
+  it('once the intro is seen there is no daily greeting: an account with games gets no top bubble, whatever the date', () => {
     mockTrainSettingsData = { ...mockTrainSettingsData, intro_seen_at: '2026-07-01T10:00:00Z' };
-    const expected = landingHost({
-      sessionDate: BASE_SESSION.session_date,
-      introSeenAt: mockTrainSettingsData.intro_seen_at,
-    });
-    renderScreen();
-    expect(screen.getByTestId('train-bot-bubble').getAttribute('aria-label')).toBe(expected.persona.name);
-    expect(screen.getByTestId('train-tagline').textContent).toBe(expected.copy);
-    // Rotation must actually have moved off the fixed host for this date, or
-    // the test would pass trivially against Tank.
-    expect(expected.persona.id).not.toBe(TANK_ID);
+    for (const sessionDate of [BASE_SESSION.session_date, '2026-07-26']) {
+      renderScreen({ session: { ...BASE_SESSION, session_date: sessionDate } });
+      expect(screen.queryByTestId('train-landing-host')).toBeNull();
+      expect(screen.queryByTestId('train-tagline')).toBeNull();
+      // The landing itself is all there.
+      expect(screen.getByTestId('train-streak-card')).not.toBeNull();
+      cleanup();
+    }
   });
 
-  it('once the intro is seen, a different session_date can produce a different host', () => {
-    mockTrainSettingsData = { ...mockTrainSettingsData, intro_seen_at: '2026-07-01T10:00:00Z' };
-    renderScreen({ session: { ...BASE_SESSION, session_date: '2026-07-26' } });
-    const nextDay = landingHost({ sessionDate: '2026-07-26', introSeenAt: 'x' });
-    expect(screen.getByTestId('train-bot-bubble').getAttribute('aria-label')).toBe(nextDay.persona.name);
-    expect(nextDay.persona.id).not.toBe(
-      landingHost({ sessionDate: BASE_SESSION.session_date, introSeenAt: 'x' }).persona.id,
-    );
+  it('no top bubble while the settings are still loading, so the welcome never flashes for a returning user', () => {
+    mockTrainSettingsData = undefined;
+    renderScreen();
+    expect(screen.queryByTestId('train-landing-host')).toBeNull();
   });
 
   it('the schedule settings block renders after the Start CTA in the fresh state', () => {
@@ -566,32 +564,31 @@ describe('TrainStartScreen — six landing states', () => {
     expect(btn.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('the host bubble is phone-hidden once the intro is seen, but Tank\'s intro stays', () => {
+  it('the top bubble is never phone-hidden: it renders only when it has something to say', () => {
     renderScreen();
     expect(screen.getByTestId('train-landing-host').className).not.toContain('max-sm:hidden');
-    cleanup();
-    mockTrainSettingsData = { ...mockTrainSettingsData, intro_seen_at: '2026-07-01T10:00:00Z' };
-    renderScreen();
-    expect(screen.getByTestId('train-landing-host').className).toContain('max-sm:hidden');
   });
 
-  it('the sign-up and import asks keep the host bubble on phones', () => {
-    const hostClass = (): string => screen.getByTestId('train-landing-host').className;
+  it('the sign-up and import asks bring the top bubble back, spoken by Tank without the welcome', () => {
+    const expectTankAskOnly = (): void => {
+      expect(hostBubble().getAttribute('aria-label')).toBe('Tank the Ox');
+      expect(screen.queryByTestId('train-tagline')).toBeNull();
+    };
     mockTrainSettingsData = { ...mockTrainSettingsData, ...SESSION_COMPLETED };
     renderScreen({ isGuest: true });
     expect(screen.getByTestId('btn-signup-free-train-landing')).not.toBeNull();
-    expect(hostClass()).not.toContain('max-sm:hidden');
+    expectTankAskOnly();
     cleanup();
 
     renderScreen({ isGuest: false, hasGames: false });
     expect(screen.getByTestId('btn-import-games-train-landing')).not.toBeNull();
-    expect(hostClass()).not.toContain('max-sm:hidden');
+    expectTankAskOnly();
     cleanup();
 
-    // A guest who has not completed a session has no ask, so the rule holds.
+    // A guest who has not completed a session has no ask, so there is no bubble.
     mockTrainSettingsData = { ...mockTrainSettingsData, sr_explained_at: null };
     renderScreen({ isGuest: true });
-    expect(hostClass()).toContain('max-sm:hidden');
+    expect(screen.queryByTestId('train-landing-host')).toBeNull();
   });
 
   it('a persisted schedule-settings edit calls onSettingsSaved, so the stale mount-time session gets re-fetched', async () => {
@@ -622,7 +619,6 @@ describe('TrainStartScreen — a session with no own puzzles, guest sign-up ask 
   it('guest: the host bubble carries the score-screen sign-up sentence and both action buttons', () => {
     mockTrainSettingsData = { ...mockTrainSettingsData, ...SESSION_COMPLETED };
     renderScreen({ isGuest: true, session: { ...BASE_SESSION, own_puzzle_count: 0 } });
-    expect(screen.getByTestId('train-tagline')).not.toBeNull();
     expect(screen.getByTestId('train-landing-signup-ask').textContent).toBe(GUEST_SIGNUP_ASK_SCORE);
     expect(screen.getByTestId('btn-signup-why-train-landing')).not.toBeNull();
     const signUp = screen.getByTestId('btn-signup-free-train-landing');
@@ -760,37 +756,22 @@ describe('TrainStartScreen — the exhausted-day sentence (D-13)', () => {
   });
 });
 
-describe('TrainStartScreen — landing reminder ask (no push subscription from a phone)', () => {
-  const ONBOARDED = {
-    intro_seen_at: '2026-07-01T10:00:00Z',
-    reveal_tour_stage: 3 as const,
-  };
-
-  it('registered account without a phone subscription: the host bubble carries the reminder sentence', () => {
-    mockTrainSettingsData = { ...mockTrainSettingsData, ...ONBOARDED, has_mobile_subscription: false };
-    renderScreen({ isGuest: false, session: { ...BASE_SESSION, own_puzzle_count: 4 } });
-    expect(screen.getByTestId('train-landing-reminder-ask').textContent).toBe(REMINDER_INSTALL_ASK);
-    expect(screen.queryByTestId('train-landing-signup-ask')).toBeNull();
-  });
-
-  it('no reminder sentence until the whole three-part tour is done (stage 2 is not enough)', () => {
+describe('TrainStartScreen — no reminder-install ask in the top bubble', () => {
+  // The schedule card carries the install QR and the reminder switch, so the bubble no longer
+  // repeats it (owner, 2026-12-06). It used to keep the bubble up for most desktop users.
+  it('onboarded account without a phone subscription: no reminder sentence and no top bubble', () => {
     mockTrainSettingsData = {
       ...mockTrainSettingsData,
       intro_seen_at: '2026-07-01T10:00:00Z',
-      reveal_tour_stage: 2,
+      reveal_tour_stage: 3,
       has_mobile_subscription: false,
     };
     renderScreen({ isGuest: false, session: { ...BASE_SESSION, own_puzzle_count: 4 } });
     expect(screen.queryByTestId('train-landing-reminder-ask')).toBeNull();
+    expect(screen.queryByTestId('train-landing-host')).toBeNull();
   });
 
-  it('registered account with a phone subscription: no reminder sentence', () => {
-    mockTrainSettingsData = { ...mockTrainSettingsData, has_mobile_subscription: true };
-    renderScreen({ isGuest: false, session: { ...BASE_SESSION, own_puzzle_count: 4 } });
-    expect(screen.queryByTestId('train-landing-reminder-ask')).toBeNull();
-  });
-
-  it('guest without a phone subscription: the sign-up ask wins, no reminder sentence', () => {
+  it('guest without a phone subscription: the sign-up ask shows, no reminder sentence', () => {
     mockTrainSettingsData = { ...mockTrainSettingsData, ...SESSION_COMPLETED, has_mobile_subscription: false };
     renderScreen({ isGuest: true, session: { ...BASE_SESSION, own_puzzle_count: 0 } });
     expect(screen.getByTestId('train-landing-signup-ask')).not.toBeNull();
@@ -799,7 +780,7 @@ describe('TrainStartScreen — landing reminder ask (no push subscription from a
 });
 
 describe('TrainStartScreen — import ask for a registered zero-game account', () => {
-  it('registered, no games: import sentence + Import games button, and it replaces the reminder ask', () => {
+  it('registered, no games: import sentence + Import games button, and no reminder ask', () => {
     mockTrainSettingsData = { ...mockTrainSettingsData, has_mobile_subscription: false };
     renderScreen({ isGuest: false, hasGames: false, session: { ...BASE_SESSION, own_puzzle_count: 0 } });
     expect(screen.getByTestId('train-landing-import-ask').textContent).toBe(IMPORT_ASK_LANDING);
@@ -1045,20 +1026,19 @@ describe('TrainStartScreen: milestone feedback ask', () => {
     mockTrainSettingsData = { ...mockTrainSettingsData, intro_seen_at: INTRO_DONE };
   });
 
-  it('intro done + active ask renders Hilda (large) instead of the host, visible on phones', () => {
+  it('intro done + active ask renders Hilda (large) as the top bubble', () => {
     renderScreen({ feedbackAskDays: ASK_DAYS });
     const stub = screen.getByTestId('feedback-ask-train-landing');
     expect(stub.getAttribute('data-active-days')).toBe(String(ASK_DAYS));
     expect(stub.getAttribute('data-avatar-size')).toBe('large');
     expect(screen.queryByTestId('train-tagline')).toBeNull();
-    expect(screen.getByTestId('train-landing-host').className).not.toContain('max-sm:hidden');
+    expect(screen.getByTestId('train-landing-host')).not.toBeNull();
   });
 
-  it('the ask outranks the reminder-install ask', () => {
-    mockTrainSettingsData = { ...mockTrainSettingsData, has_mobile_subscription: false };
-    renderScreen({ feedbackAskDays: ASK_DAYS });
+  it('the ask outranks the import ask', () => {
+    renderScreen({ feedbackAskDays: ASK_DAYS, hasGames: false });
     expect(screen.getByTestId('feedback-ask-train-landing')).not.toBeNull();
-    expect(screen.queryByTestId('train-landing-reminder-ask')).toBeNull();
+    expect(screen.queryByTestId('train-landing-import-ask')).toBeNull();
   });
 
   it('while the intro is not completed Tank still hosts and no ask renders', () => {
@@ -1066,14 +1046,12 @@ describe('TrainStartScreen: milestone feedback ask', () => {
     renderScreen({ feedbackAskDays: ASK_DAYS });
     expect(screen.queryByTestId('feedback-ask-train-landing')).toBeNull();
     expect(screen.getByTestId('train-tagline')).not.toBeNull();
-    expect(screen.getByTestId('train-landing-host').className).not.toContain('max-sm:hidden');
   });
 
-  it('inactive ask (null) keeps the daily host and the phone-hiding rule', () => {
+  it('inactive ask (null): nothing to say, so no top bubble', () => {
     renderScreen({ feedbackAskDays: null });
     expect(screen.queryByTestId('feedback-ask-train-landing')).toBeNull();
-    expect(screen.getByTestId('train-tagline')).not.toBeNull();
-    expect(screen.getByTestId('train-landing-host').className).toContain('max-sm:hidden');
+    expect(screen.queryByTestId('train-landing-host')).toBeNull();
   });
 
   it('the completed landing also renders the ask', () => {
@@ -1280,11 +1258,13 @@ describe('TrainStartScreen: mode settings rows, Turn on and the two-column layou
     expect(body?.weekdayMask).toBe(127 ^ (1 << 4));
   });
 
-  it('lays the landing out as a grid: streak, modes, schedule on phones; from lg the mode cards left, streak above schedule right', () => {
+  it('lays the landing out as a grid: streak, modes, schedule, teasers on phones; from lg three rows of two', () => {
     renderScreen();
     const grid = screen.getByTestId('train-landing-grid');
     expect(grid.className).toContain('grid-cols-1');
     expect(grid.className).toContain('lg:grid-cols-2');
+    // The first row stretches, so the streak card and the schedule card end level.
+    expect(grid.className).not.toContain('items-start');
     const cellOf = (testId: string): HTMLElement => {
       const cell = screen.getByTestId(testId).closest('[data-testid="train-landing-grid"] > div');
       if (!(cell instanceof HTMLElement)) throw new Error(`no grid cell for ${testId}`);
@@ -1293,14 +1273,23 @@ describe('TrainStartScreen: mode settings rows, Turn on and the two-column layou
     const streakCell = cellOf('train-streak-card');
     const modesCell = cellOf('train-mode-settings-puzzles');
     const scheduleCell = cellOf('train-schedule-settings');
-    // Phone order is DOM order.
-    expect([...grid.children]).toEqual([streakCell, modesCell, scheduleCell]);
-    expect(modesCell.className).toContain('lg:col-start-1');
-    expect(modesCell.className).toContain('lg:row-span-2');
-    expect(streakCell.className).toContain('lg:col-start-2');
+    const teasersCell = cellOf('train-teaser-threat-check');
+    // Phone order is DOM order: Start stays above the schedule, the teasers come last.
+    expect([...grid.children]).toEqual([streakCell, modesCell, scheduleCell, teasersCell]);
+    expect(cellOf('train-mode-settings-blunder-check')).toBe(modesCell);
+    expect(cellOf('train-teaser-routine')).toBe(teasersCell);
+    // Row 1: streak left, schedule right.
+    expect(streakCell.className).toContain('lg:col-start-1');
     expect(streakCell.className).toContain('lg:row-start-1');
     expect(scheduleCell.className).toContain('lg:col-start-2');
-    expect(scheduleCell.className).toContain('lg:row-start-2');
+    expect(scheduleCell.className).toContain('lg:row-start-1');
+    // Rows 2 and 3 span both columns and lay their two cards out side by side.
+    expect(modesCell.className).toContain('lg:col-span-2');
+    expect(modesCell.className).toContain('lg:row-start-2');
+    expect(teasersCell.className).toContain('lg:col-span-2');
+    expect(teasersCell.className).toContain('lg:row-start-3');
+    expect(screen.getByTestId('train-mode-cards').className).toContain('lg:grid-cols-2');
+    expect(screen.getByTestId('train-teaser-cards').className).toContain('lg:grid-cols-2');
     // The host bubble stays above the grid, full width.
     expect(grid.contains(screen.getByTestId('train-landing-host'))).toBe(false);
   });
