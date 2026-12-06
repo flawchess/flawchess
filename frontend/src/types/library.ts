@@ -322,6 +322,19 @@ export interface FlawListItem {
   /** Engine best move FROM the pre-flaw position (UCI); null when no PV captured. */
   best_move: string | null;
   /**
+   * Piece placement AFTER the flawed move, the board the card shows (Phase 277 D-01).
+   * Null when the move cannot be replayed on the stored board (no SAN, or an unparseable
+   * one): the card then falls back to `fen`. Mirrors backend FlawListItem.fen_after.
+   */
+  fen_after: string | null;
+  /** The flawed move in UCI, for the from/to tint; null together with `fen_after`. */
+  move_uci: string | null;
+  /**
+   * Engine best move FROM the position after the flaw (UCI): the opponent's reply.
+   * Null without a stored row or PV at ply + 1.
+   */
+  reply_move: string | null;
+  /**
    * Raw 0..1 facepalm score of the user's blunder (Phase 250); null when unscored.
    * The Facepalm chip shows it floored to a whole percent. A ranking of how obvious
    * the blunder was, not a probability. Mirrors backend FlawListItem.facepalm_score.

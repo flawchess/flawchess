@@ -276,8 +276,17 @@ class FlawListItem(BaseModel):
     move_seconds: float | None
     # Engine's best move FROM the pre-flaw decision position at ply=N (UCI, e.g.
     # "e2e4"). None for lichess-eval-only games (no PV captured). The Flaws-tab
-    # miniboard draws it as a blue arrow next to the (red) flaw-move arrow.
+    # miniboard draws it as the green should-have-played arrow.
     best_move: str | None = None
+    # The position AFTER the flawed move, which the card shows (Phase 277 D-01, D-05).
+    # fen_after: piece placement after the move; move_uci: the played move, for the
+    # from/to tint. Both None when the move cannot be replayed on the stored board (no
+    # SAN, or an unparseable one): the card then falls back to `fen`.
+    # reply_move: the engine's best move FROM that position (UCI), the opponent's reply:
+    # game_positions.best_move at ply=N+1. None without that row or without a PV.
+    fen_after: str | None = None
+    move_uci: str | None = None
+    reply_move: str | None = None
     # Tactic chip fields (both orientation column sets).
     # allowed_*: tactic allowed to flaw-maker's opponent (refutation PV, flaw_ply+1).
     # missed_*:  tactic the flaw-maker missed (the "instead-of" PV, flaw_ply).

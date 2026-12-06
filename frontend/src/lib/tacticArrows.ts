@@ -99,8 +99,7 @@ export interface FlawPlyFacts {
  * Per flawed ply (both players, inaccuracies included): the two stored engine moves and
  * the two tactic depth numbers. The depth labels go through `tacticDepthBadge`, the same
  * guard as the strip's "missed fork in 2" text and the miniboards, so a number never
- * shows without its tactic being named; `anchored = false` as everywhere on the
- * navigable analysis board.
+ * shows without its tactic being named.
  *
  * The recurring off-by-one: `best_move[k]` is the best move from the position move k was
  * played in (should-have-played, no shift); the reply to move k is `best_move[k + 1]`.
@@ -118,8 +117,8 @@ export function buildFlawPlyFacts(
     byPly.set(marker.ply, {
       shouldHavePlayed: bestMoveByPly.get(marker.ply) ?? null,
       reply: bestMoveByPly.get(marker.ply + 1) ?? null,
-      missedDepthLabel: tacticDepthBadge(marker.missed_tactic_motif, marker.missed_tactic_depth, 'missed', false),
-      allowedDepthLabel: tacticDepthBadge(marker.allowed_tactic_motif, marker.allowed_tactic_depth, 'allowed', false),
+      missedDepthLabel: tacticDepthBadge(marker.missed_tactic_motif, marker.missed_tactic_depth),
+      allowedDepthLabel: tacticDepthBadge(marker.allowed_tactic_motif, marker.allowed_tactic_depth),
     });
   }
   return byPly;

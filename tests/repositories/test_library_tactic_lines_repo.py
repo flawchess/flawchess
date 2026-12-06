@@ -4,7 +4,7 @@ Uses the rollback-scoped db_session fixture so tests are isolated and fast.
 
 Coverage:
 - test_missed_from_pos_n_allowed_from_pos_n_plus_1  : n vs n+1 anchoring + flaw-move prepend
-- test_allowed_decision_depth_offset                 : allowed_depth returned as raw 0-based (no offset)
+- test_depths_returned_raw                           : both depths returned as raw 0-based (no offset)
 - test_short_pv_no_crash                             : PV shorter than tactic_depth → no crash, no negative
 - test_null_pv_returns_none                          : pos[n].pv = None → missed_moves is None
 - test_full_pv_no_truncation                         : full engine PV returned untruncated
@@ -216,10 +216,10 @@ class TestFetchTacticLines:
         assert " " in result.position_fen, "position_fen should be a full FEN with side-to-move"
 
     @pytest.mark.asyncio
-    async def test_allowed_decision_depth_offset(self, db_session: object) -> None:
+    async def test_depths_returned_raw(self, db_session: object) -> None:
         """allowed_depth in response is the raw 0-based DB value (no offset applied server-side).
 
-        The +1 display offset is applied client-side via toDisplayDepthForOrientation().
+        The +1 display offset is applied client-side via toDisplayDepth().
         The endpoint returns RAW depths (Research Finding 2).
         """
         session = cast(AsyncSession, db_session)

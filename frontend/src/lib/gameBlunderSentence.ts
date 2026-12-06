@@ -140,7 +140,7 @@ function commentedSlot(
 ): CommentedSlot {
   const hidden = { slot: null, ...NO_SHOWN_TAG };
   if (slot === null) return hidden;
-  const visible = resolveVisibleTactic(orientation, slot.motif, slot.depth, undefined, false);
+  const visible = resolveVisibleTactic(orientation, slot.motif, slot.depth);
   if (visible === null) return hidden;
   const kind = shownTagKind(visible.motifLabel);
   const tooDeep = visible.depthLabel !== null && Number(visible.depthLabel) > MAX_COMMENTED_TACTIC_DEPTH;

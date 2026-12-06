@@ -69,7 +69,17 @@ import { flawBoardSize } from '@/hooks/useFlawBoardSize';
 import { TAG_DEFINITIONS } from '@/lib/tagDefinitions';
 import { tacticMotifDefinition } from '@/lib/tacticComparisonMeta';
 import type { FlawListItem } from '@/types/library';
-import { BEST_MOVE_ARROW, SEV_BLUNDER, SEV_INACCURACY, SEV_MISTAKE, TAC_MISSED_ARROW } from '@/lib/theme';
+import { Chessboard } from 'react-chessboard';
+import {
+  MOVE_HIGHLIGHT_BLUNDER,
+  MOVE_HIGHLIGHT_MISTAKE,
+  SEV_BLUNDER,
+  SEV_MISTAKE,
+  TAC_ALLOWED_ARROW,
+  TAC_ALLOWED_LABEL,
+  TAC_MISSED_ARROW,
+  TAC_MISSED_LABEL,
+} from '@/lib/theme';
 
 // ── jsdom stubs ───────────────────────────────────────────────────────────────
 
@@ -151,6 +161,10 @@ function makeFlaw(overrides: Partial<FlawListItem> = {}): FlawListItem {
     clock_seconds: 125,
     move_seconds: 8.4,
     best_move: null,
+    // No replayed move by default: the card's fallback (the board before the move).
+    fen_after: null,
+    move_uci: null,
+    reply_move: null,
     facepalm_score: null,
     facepalm_type: null,
     // Tactic motif fields — null by default
@@ -329,77 +343,183 @@ describe('FlawCard', () => {
     });
   });
 
-  // Phase 276 D-03 / D-04 (AC-5): arrow colors follow the arrow's role, never tactic
-  // presence. The played move keeps its severity color; the best move is green.
-  describe('Board arrows', () => {
-    // The default fixture's "Nxd4" is illegal in its position; Nf3 is legal there, so the
-    // played-move arrow resolves.
-    const PLAYED = { move_san: 'Nf3', best_move: 'd2d4' } as const;
-    const ALLOWED_TACTIC = { allowed_tactic_motif: 'fork', allowed_tactic_confidence: 90, allowed_tactic_depth: 1 } as const;
+  // Phase 277: the card shows the position AFTER the flaw, like the Games card and the
+  // analysis board. The played move is a severity tint with a badge, never an arrow; green
+  // is the move that should have been played, blue the opponent's reply (Phase 276 D-03:
+  // arrow colors follow the role, the depth number alone marks a tactic).
+  describe('Board', () => {
+    // 1. e4 c5 2. Nf3 as the flawed move: the fixture `fen` is the board before it.
+    const FEN_AFTER = 'rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R';
+    const REPLAYED = {
+      move_san: 'Nf3',
+      move_uci: 'g1f3',
+      fen_after: FEN_AFTER,
+      best_move: 'd2d4',
+      reply_move: 'b8c6',
+    } as const;
+    const ALLOWED_TACTIC = { allowed_tactic_motif: 'fork', allowed_tactic_confidence: 90, allowed_tactic_depth: 0 } as const;
     const MISSED_TACTIC = { missed_tactic_motif: 'fork', missed_tactic_confidence: 90, missed_tactic_depth: 4 } as const;
 
+    function arrowOverlay(): Element | null {
+      return document.querySelector('[data-testid="mini-board-arrow-overlay"]');
+    }
     function arrowFills(): string[] {
-      const overlay = document.querySelector('[data-testid="mini-board-arrow-overlay"]');
-      return Array.from(overlay?.querySelectorAll('path') ?? []).map((path) => path.getAttribute('fill') ?? '');
+      return Array.from(arrowOverlay()?.querySelectorAll('path') ?? []).map((path) => path.getAttribute('fill') ?? '');
+    }
+    /** Depth labels as [text, fill] pairs, in arrow order. */
+    function depthLabels(): [string, string][] {
+      return Array.from(arrowOverlay()?.querySelectorAll('text') ?? []).map((t) => [
+        t.textContent ?? '',
+        t.getAttribute('fill') ?? '',
+      ]);
+    }
+    function markerOverlay(): Element | null {
+      return document.querySelector('[data-testid="mini-board-marker-overlay"]');
+    }
+    /** What the (mocked) react-chessboard was last asked to draw. */
+    function boardOptions(): { position: string; squareStyles: Record<string, { backgroundColor: string }> } {
+      const lastCall = vi.mocked(Chessboard).mock.calls.at(-1);
+      return (lastCall![0] as { options: ReturnType<typeof boardOptions> }).options;
     }
 
-    it('draws a green best-move arrow when best_move (UCI) is set', () => {
-      render(<FlawCard flaw={makeFlaw({ best_move: 'g1f3' })} />);
-      expect(arrowFills()).toEqual([TAC_MISSED_ARROW]);
+    describe('position after the flaw', () => {
+      it('shows fen_after, not the board before the move', () => {
+        render(<FlawCard flaw={makeFlaw(REPLAYED)} />);
+        expect(boardOptions().position).toBe(FEN_AFTER);
+      });
+
+      it.each([
+        ['blunder', MOVE_HIGHLIGHT_BLUNDER],
+        ['mistake', MOVE_HIGHLIGHT_MISTAKE],
+      ] as const)('tints the from and to squares of a played %s in its severity color', (severity, tint) => {
+        render(<FlawCard flaw={makeFlaw({ ...REPLAYED, severity })} />);
+        expect(boardOptions().squareStyles).toEqual({
+          g1: { backgroundColor: tint },
+          f3: { backgroundColor: tint },
+        });
+      });
+
+      it.each([
+        ['blunder', null, '??'],
+        ['mistake', null, '?'],
+        ['blunder', FACEPALM_HIGH_CUTOFF / 100, '???'],
+      ] as const)('puts the %s badge (score %s) on the target square: %s', (severity, facepalm_score, glyph) => {
+        render(<FlawCard flaw={makeFlaw({ ...REPLAYED, severity, facepalm_score })} />);
+        expect(markerOverlay()?.textContent).toBe(glyph);
+      });
+
+      it('draws no arrow for the played move', () => {
+        render(<FlawCard flaw={makeFlaw({ ...REPLAYED, ...ALLOWED_TACTIC })} />);
+        // Blue reply first, green should-have-played on top; no severity-colored arrow.
+        expect(arrowFills()).toEqual([TAC_ALLOWED_ARROW, TAC_MISSED_ARROW]);
+        expect(arrowFills()).not.toContain(SEV_BLUNDER);
+        expect(arrowFills()).not.toContain(SEV_MISTAKE);
+      });
     });
 
-    it('the best-move arrow is the same green with a missed tactic', () => {
-      render(<FlawCard flaw={makeFlaw({ best_move: 'g1f3', ...MISSED_TACTIC })} />);
-      expect(arrowFills()).toEqual([TAC_MISSED_ARROW]);
+    describe('arrows', () => {
+      it('green on best_move and blue on reply_move, with and without a tactic', () => {
+        render(<FlawCard flaw={makeFlaw(REPLAYED)} />);
+        expect(arrowFills()).toEqual([TAC_ALLOWED_ARROW, TAC_MISSED_ARROW]);
+        expect(depthLabels()).toEqual([]);
+        cleanup();
+        render(<FlawCard flaw={makeFlaw({ ...REPLAYED, ...ALLOWED_TACTIC, ...MISSED_TACTIC })} />);
+        expect(arrowFills()).toEqual([TAC_ALLOWED_ARROW, TAC_MISSED_ARROW]);
+      });
+
+      it('no blue arrow without a reply move', () => {
+        render(<FlawCard flaw={makeFlaw({ ...REPLAYED, reply_move: null, ...ALLOWED_TACTIC })} />);
+        expect(arrowFills()).toEqual([TAC_MISSED_ARROW]);
+        // The allowed depth rides the reply arrow, so it goes with it.
+        expect(depthLabels()).toEqual([]);
+      });
+
+      it('no green arrow when the stored best move is the played move', () => {
+        render(<FlawCard flaw={makeFlaw({ ...REPLAYED, best_move: 'g1f3' })} />);
+        expect(arrowFills()).toEqual([TAC_ALLOWED_ARROW]);
+      });
+
+      // Regression (Phase 277 review): the comparison used the squares only, so promoting to
+      // a knight where the queen was best hid the arrow and the missed depth number.
+      it('an underpromotion keeps its green arrow when another piece was best', () => {
+        render(
+          <FlawCard flaw={makeFlaw({ ...REPLAYED, move_uci: 'e7e8n', best_move: 'e7e8q', ...MISSED_TACTIC })} />,
+        );
+        expect(arrowFills()).toEqual([TAC_ALLOWED_ARROW, TAC_MISSED_ARROW]);
+        expect(depthLabels()).toEqual([['5', TAC_MISSED_LABEL]]);
+      });
+
+      it('no green arrow without a best move', () => {
+        render(<FlawCard flaw={makeFlaw({ ...REPLAYED, best_move: null })} />);
+        expect(arrowFills()).toEqual([TAC_ALLOWED_ARROW]);
+      });
     });
 
-    it('draws no best-move arrow when best_move is null', () => {
-      // fixture fen has no legal "Nxd4", so the flaw-move arrow is absent too →
-      // the overlay should render zero arrows (it returns null when empty).
-      render(<FlawCard flaw={makeFlaw({ best_move: null })} />);
-      expect(arrowFills()).toEqual([]);
+    describe('tactic depth numbers', () => {
+      // Regression (Phase 277 D-03): the card counted the allowed depth from the position
+      // before the flaw, so a stored depth 0 read "2" here and "1" on the analysis board.
+      it.each([
+        [0, '1'],
+        [1, '2'],
+        [5, '6'],
+      ] as const)('allowed tactic at stored depth %i reads %s, on the blue reply arrow', (depth, label) => {
+        render(<FlawCard flaw={makeFlaw({ ...REPLAYED, ...ALLOWED_TACTIC, allowed_tactic_depth: depth })} />);
+        expect(depthLabels()).toEqual([[label, TAC_ALLOWED_LABEL]]);
+      });
+
+      it('missed tactic at stored depth 4 reads 5, on the green arrow', () => {
+        // The motif is set too: the depth badge is family-guarded, so a depth never renders
+        // without its motif/chip.
+        render(<FlawCard flaw={makeFlaw({ ...REPLAYED, ...MISSED_TACTIC })} />);
+        expect(depthLabels()).toEqual([['5', TAC_MISSED_LABEL]]);
+      });
+
+      it('both tactics: the same stored depth reads the same on both arrows', () => {
+        render(
+          <FlawCard
+            flaw={makeFlaw({ ...REPLAYED, ...ALLOWED_TACTIC, ...MISSED_TACTIC, allowed_tactic_depth: 4 })}
+          />,
+        );
+        expect(depthLabels()).toEqual([
+          ['5', TAC_ALLOWED_LABEL],
+          ['5', TAC_MISSED_LABEL],
+        ]);
+      });
+
+      it('renders no depth number when the tactic depth is null', () => {
+        render(<FlawCard flaw={makeFlaw({ ...REPLAYED, missed_tactic_depth: null })} />);
+        expect(depthLabels()).toEqual([]);
+      });
     });
 
-    it.each([
-      ['blunder', SEV_BLUNDER],
-      ['mistake', SEV_MISTAKE],
-      ['inaccuracy', SEV_INACCURACY],
-    ] as const)('the played %s is in its severity color without an allowed tactic', (severity, color) => {
-      render(<FlawCard flaw={makeFlaw({ ...PLAYED, severity })} />);
-      expect(arrowFills()).toEqual([color, TAC_MISSED_ARROW]);
-    });
+    // D-07: the move could not be replayed on the stored board (no SAN, or an unparseable one).
+    describe('fallback without fen_after', () => {
+      const UNREPLAYED = { best_move: 'd2d4', reply_move: 'b8c6', fen_after: null, move_uci: null } as const;
 
-    it.each([
-      ['blunder', SEV_BLUNDER],
-      ['mistake', SEV_MISTAKE],
-    ] as const)('the played %s keeps its severity color with an allowed tactic', (severity, color) => {
-      render(<FlawCard flaw={makeFlaw({ ...PLAYED, severity, ...ALLOWED_TACTIC })} />);
-      // Never the allowed blue: on the played move it would read as "best move".
-      expect(arrowFills()).toEqual([color, TAC_MISSED_ARROW]);
-      expect(arrowFills()).not.toContain(BEST_MOVE_ARROW);
-    });
-  });
+      it('shows the board before the move, with no tint and no badge', () => {
+        const flaw = makeFlaw(UNREPLAYED);
+        render(<FlawCard flaw={flaw} />);
+        expect(boardOptions().position).toBe(flaw.fen);
+        expect(boardOptions().squareStyles).toEqual({});
+        expect(markerOverlay()).toBeNull();
+      });
 
-  describe('Tactic-depth badge', () => {
-    it('renders the missed-tactic depth (1-based) on the green best-move arrow', () => {
-      // missed_tactic_depth 4 (0-based) → display "5" at the best-move arrow. The motif is
-      // set too: the detector always writes motif + depth together, and the depth badge is
-      // family-guarded, so a depth never renders without its motif/chip.
-      render(
-        <FlawCard
-          flaw={makeFlaw({ best_move: 'g1f3', missed_tactic_motif: 'fork', missed_tactic_depth: 4 })}
-        />,
-      );
-      const overlay = document.querySelector('[data-testid="mini-board-arrow-overlay"]');
-      expect(overlay).not.toBeNull();
-      const labels = Array.from(overlay!.querySelectorAll('text')).map((t) => t.textContent);
-      expect(labels).toContain('5');
-    });
+      it('draws the green arrow only (it is legal on that board), with its missed depth', () => {
+        render(<FlawCard flaw={makeFlaw({ ...UNREPLAYED, ...ALLOWED_TACTIC, ...MISSED_TACTIC })} />);
+        expect(arrowFills()).toEqual([TAC_MISSED_ARROW]);
+        expect(depthLabels()).toEqual([['5', TAC_MISSED_LABEL]]);
+      });
 
-    it('renders no depth badge when the tactic depth is null', () => {
-      render(<FlawCard flaw={makeFlaw({ best_move: 'g1f3', missed_tactic_depth: null })} />);
-      const overlay = document.querySelector('[data-testid="mini-board-arrow-overlay"]');
-      expect(overlay!.querySelectorAll('text').length).toBe(0);
+      it('draws no arrow at all without a best move', () => {
+        render(<FlawCard flaw={makeFlaw({ ...UNREPLAYED, best_move: null })} />);
+        expect(arrowOverlay()).toBeNull();
+      });
+
+      it('a move_uci without fen_after is not tinted either', () => {
+        render(<FlawCard flaw={makeFlaw({ ...UNREPLAYED, move_uci: 'g1f3' })} />);
+        expect(boardOptions().squareStyles).toEqual({});
+        expect(arrowFills()).toEqual([TAC_MISSED_ARROW]);
+      });
     });
   });
 

@@ -6,8 +6,8 @@
  *   1. The family guard (family-less motifs → null) shared with tacticDepthBadge.
  *   2. The live-filter predicate, which must mirror the backend tactic_slot_visible
  *      (app/repositories/library_repository.py) axis-for-axis — orientation scope,
- *      family narrowing, and the decision-anchored depth range with the +1 allowed
- *      offset. If the two drift, the FE↔BE parity cases below fail.
+ *      family narrowing, and the depth range on the stored depth (the same for both
+ *      orientations, Phase 277 D-04). If the two drift, the FE↔BE parity cases below fail.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -50,32 +50,26 @@ describe('resolveVisibleTactic — family guard (no filter)', () => {
     });
   });
 
-  it('applies the +1 decision-anchored offset to the allowed orientation', () => {
-    // allowed display depth = raw + 1 + 1.
-    expect(resolveVisibleTactic('allowed', SACRIFICE, 2)?.depthLabel).toBe('4');
-  });
-
-  // anchored=false: navigable surfaces drop the allowed +1
-  // offset on the DISPLAY depth only. The filter predicate is untouched (see below).
-  it('anchored=false drops the allowed offset on the depth label (display only)', () => {
-    // allowed display depth without anchor = raw + 1 (reads like missed).
-    expect(resolveVisibleTactic('allowed', SACRIFICE, 2, undefined, false)?.depthLabel).toBe('3');
-    // missed is unaffected by the flag.
-    expect(resolveVisibleTactic('missed', SACRIFICE, 2, undefined, false)?.depthLabel).toBe('3');
+  // Phase 277 D-03: one display scale. Until then an allowed depth read one higher
+  // (stored + 2) wherever both depths shared the board before the flaw.
+  it('allowed reads on the same scale as missed (stored depth + 1)', () => {
+    expect(resolveVisibleTactic('allowed', SACRIFICE, 2)?.depthLabel).toBe('3');
+    expect(resolveVisibleTactic('missed', SACRIFICE, 2)?.depthLabel).toBe('3');
+    expect(resolveVisibleTactic('allowed', SACRIFICE, 0)?.depthLabel).toBe('1');
   });
 });
 
 describe('tacticDepthBadge — thin delegate over resolveVisibleTactic', () => {
   it('returns the depth string for a family-having motif', () => {
-    expect(tacticDepthBadge(SACRIFICE, 2, 'missed')).toBe('3');
+    expect(tacticDepthBadge(SACRIFICE, 2)).toBe('3');
   });
 
   it('returns null for a family-less motif', () => {
-    expect(tacticDepthBadge(FAMILYLESS, 2, 'missed')).toBeNull();
+    expect(tacticDepthBadge(FAMILYLESS, 2)).toBeNull();
   });
 
   it('returns null when depth is null', () => {
-    expect(tacticDepthBadge(SACRIFICE, null, 'missed')).toBeNull();
+    expect(tacticDepthBadge(SACRIFICE, null)).toBeNull();
   });
 });
 
@@ -97,19 +91,23 @@ describe('resolveVisibleTactic — live filter mirrors backend tactic_slot_visib
     expect(resolveVisibleTactic('allowed', SACRIFICE, 9, DEFAULT_FLAW_FILTER)).not.toBeNull();
   });
 
-  it('applies the decision-anchored depth range (allowed gets +1) — FE↔BE parity', () => {
+  it('applies the depth range to the stored depth of both orientations — FE↔BE parity', () => {
+    // Phase 277 D-04: no +1 for allowed, so "Low: 1-2" holds exactly the badges 1 and 2.
+    const low = filterWith({ tacticDepthMin: 0, tacticDepthMax: 1 });
+    for (const orientation of ['missed', 'allowed'] as const) {
+      expect(resolveVisibleTactic(orientation, SACRIFICE, 0, low)?.depthLabel).toBe('1');
+      expect(resolveVisibleTactic(orientation, SACRIFICE, 1, low)?.depthLabel).toBe('2');
+      expect(resolveVisibleTactic(orientation, SACRIFICE, 2, low)).toBeNull();
+    }
     const filter = filterWith({ tacticDepthMin: 0, tacticDepthMax: 5 });
-    // missed: anchored = raw 5 = 5 ≤ 5 → visible.
     expect(resolveVisibleTactic('missed', SACRIFICE, 5, filter)).not.toBeNull();
-    // allowed: anchored = 5 + 1 = 6 > 5 → hidden (the offset the backend applies).
-    expect(resolveVisibleTactic('allowed', SACRIFICE, 5, filter)).toBeNull();
-    // allowed: anchored = 4 + 1 = 5 ≤ 5 → visible.
-    expect(resolveVisibleTactic('allowed', SACRIFICE, 4, filter)).not.toBeNull();
+    expect(resolveVisibleTactic('allowed', SACRIFICE, 5, filter)).not.toBeNull();
+    expect(resolveVisibleTactic('allowed', SACRIFICE, 6, filter)).toBeNull();
   });
 
   it('the top of the range is open-ended — FE↔BE parity with _open_ended_max', () => {
     // High preset (6..11) with the mate family: a truncated mate stored at its mating ply
-    // (raw 16, a mate in 9) and an allowed mate at raw 11 (anchored 12) stay visible.
+    // (raw 16, a mate in 9) and an allowed mate at raw 11 stay visible.
     const filter = filterWith({ tacticFamilies: ['mate'], tacticDepthMin: 6, tacticDepthMax: 11 });
     expect(resolveVisibleTactic('missed', 'mate', 16, filter)).not.toBeNull();
     expect(resolveVisibleTactic('allowed', 'mate', 11, filter)).not.toBeNull();

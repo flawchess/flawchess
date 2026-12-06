@@ -15,10 +15,12 @@ interpolation of user input.
 import datetime
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Final, Literal, NamedTuple, Protocol
+from typing import Any, Final, Literal, NamedTuple, Protocol, cast
 
 import chess
+import sentry_sdk
 from sqlalchemy import (
+    ScalarSelect,
     Select,
     Subquery,
     and_,
@@ -72,6 +74,7 @@ from app.schemas.library import (
 )
 from app.services.best_move_candidates import best_move_tier_sql
 from app.services.canonical_slice_sql import RECENT_GAMES_PER_TC_CAP
+from app.services.flaw_board import replay_flaw_move
 from app.services.flaws_service import (
     FlawSeverity,
     FlawTag,
@@ -136,29 +139,26 @@ MIN_TACTIC_CHIP_CONFIDENCE: int = 70  # 0-100 scale matching tactic_confidence c
 _TACTIC_DEPTH_FULL_MIN: int = 0
 _TACTIC_DEPTH_FULL_MAX: int = 11
 
+# `game_positions.pv` is a space-joined UCI line.
+_PV_MOVE_SEPARATOR: str = " "
+
 
 def _open_ended_max(max_tactic_depth: int | None) -> int | None:
     """The slider's top value means "this deep or deeper": no upper bound.
 
     Bug fix: the bound used to be applied literally, so the full range [0, 11] with a
-    family selected dropped every tactic deeper than 11 on the anchored scale: all the
-    allowed mates at depth 11 (anchored 12), and every truncated mate now that its depth
-    comes from the engine's mate distance (2N - 2, e.g. 16 for a mate in 9).
+    family selected dropped every tactic deeper than 11: every truncated mate now that
+    its depth comes from the engine's mate distance (2N - 2, e.g. 16 for a mate in 9).
     """
     return None if max_tactic_depth == _TACTIC_DEPTH_FULL_MAX else max_tactic_depth
 
 
-# Decision-anchored depth offset for the ALLOWED orientation.
-# missed_tactic_depth and allowed_tactic_depth both store the RAW 0-based detector
-# loop index within their own PV. The missed PV starts at the decision board
-# (flaw_ply); the allowed PV is the opponent's refutation, which starts one ply
-# LATER (flaw_ply+1). When both depths are measured from the shared pre-flaw
-# decision board (as the miniboards and the difficulty filter do), an allowed
-# tactic at raw depth d sits one ply deeper than a missed tactic at the same raw
-# d. So the allowed column is shifted by +1 at read time to put both orientations
-# on one decision-anchored difficulty scale. Mirrors ALLOWED_DECISION_DEPTH_OFFSET
-# in frontend/src/lib/tacticDepth.ts. No DB change or backfill.
-ALLOWED_DECISION_DEPTH_OFFSET: int = 1
+# Tactic depth has ONE scale (Phase 277 D-04): missed_tactic_depth and
+# allowed_tactic_depth are each the 0-based index within their own line, and the
+# depth filter compares both columns as stored. The allowed line starts one ply after
+# the missed one (the opponent's reply), and until Phase 277 the filter added +1 to
+# allowed depths to count both from the position before the flaw. No surface shows
+# that scale any more, so a filter on it disagreed with the depth numbers on screen.
 
 # ---------------------------------------------------------------------------
 # Tactic motif family → int mapping.
@@ -291,17 +291,16 @@ def _tactic_cols(
 
 def _tactic_orientation_pairs(
     orientation: TacticOrientation,
-) -> list[tuple[Any, Any, Any, int]]:
-    """Return list of (motif_col, conf_col, depth_col, depth_offset) tuples.
+) -> list[tuple[Any, Any, Any]]:
+    """Return list of (motif_col, conf_col, depth_col) tuples.
 
     Shared resolver for depth-aware + either-aware filter sites. Returns:
-      "missed"  → [(missed_tactic_motif, missed_tactic_confidence, missed_tactic_depth, 0)]
-      "allowed" → [(allowed_tactic_motif, allowed_tactic_confidence, allowed_tactic_depth, +1)]
+      "missed"  → [(missed_tactic_motif, missed_tactic_confidence, missed_tactic_depth)]
+      "allowed" → [(allowed_tactic_motif, allowed_tactic_confidence, allowed_tactic_depth)]
       "either"  → both tuples (missed first, then allowed)
 
-    Each tuple carries the decision-anchored depth offset for its orientation
-    (0 for missed, ALLOWED_DECISION_DEPTH_OFFSET for allowed), so the depth-range
-    filter compares both orientations on one decision-anchored scale.
+    Both depth columns are compared as stored: one depth scale for both orientations
+    (Phase 277 D-04).
 
     Column selection is a pure Python branch; caller input is a closed Literal
     enum — never string interpolation.
@@ -310,13 +309,11 @@ def _tactic_orientation_pairs(
         GameFlaw.missed_tactic_motif,
         GameFlaw.missed_tactic_confidence,
         GameFlaw.missed_tactic_depth,
-        0,
     )
     allowed = (
         GameFlaw.allowed_tactic_motif,
         GameFlaw.allowed_tactic_confidence,
         GameFlaw.allowed_tactic_depth,
-        ALLOWED_DECISION_DEPTH_OFFSET,
     )
     if orientation == "missed":
         return [missed]
@@ -330,31 +327,23 @@ def _depth_in_range(
     depth_col: Any,
     min_tactic_depth: int | None,
     max_tactic_depth: int | None,
-    depth_offset: int = 0,
 ) -> Any:
     """Return a SQLAlchemy boolean clause bounding *depth_col* to an inclusive range.
 
     Bounds depth to an inclusive range in 0-based ply (0..11). Returns:
-        (depth_col + offset >= min_tactic_depth) AND (depth_col + offset <= max_tactic_depth)
+        (depth_col >= min_tactic_depth) AND (depth_col <= max_tactic_depth)
     with each bound optional (None on a side = unbounded that side; both None =
     literal-true, no filter). Mates obey the range like every other tactic, so a
     narrow range never leaks deep mates.
 
-    *depth_offset* is the per-orientation decision-anchored shift (0 for missed,
-    ALLOWED_DECISION_DEPTH_OFFSET for allowed). The allowed
-    column stores the raw 0-based index within the opponent's refutation PV, which
-    starts one ply after the shared decision board; adding the offset puts allowed
-    and missed depths on the same decision-anchored scale so a range filter treats
-    equal-difficulty tactics equally. The column is shifted (not the bounds) so the
-    expression reads naturally and a 0 offset compiles to the bare column.
+    The column is compared as stored for both orientations (Phase 277 D-04).
     """
-    anchored = depth_col + depth_offset if depth_offset else depth_col
     max_tactic_depth = _open_ended_max(max_tactic_depth)
     bounds: list[Any] = []
     if min_tactic_depth is not None:
-        bounds.append(anchored >= min_tactic_depth)
+        bounds.append(depth_col >= min_tactic_depth)
     if max_tactic_depth is not None:
-        bounds.append(anchored <= max_tactic_depth)
+        bounds.append(depth_col <= max_tactic_depth)
     if not bounds:
         return true()
     return and_(*bounds)
@@ -459,17 +448,16 @@ def tactic_slot_visible(
     2. Confidence is not None and >= MIN_TACTIC_CHIP_CONFIDENCE.
     3. Motif family: no families selected OR the slot's motif int is in the
        union of FAMILY_TO_MOTIF_INTS for the selected families.
-    4. Depth range: full range (= no depth filter) OR (depth + offset) is in
-       [min_tactic_depth, max_tactic_depth] (inclusive, using the same +1
-       decision-anchored offset as _depth_in_range for the allowed slot).
+    4. Depth range: full range (= no depth filter) OR the stored depth is in
+       [min_tactic_depth, max_tactic_depth] (inclusive, the same for both slots, like
+       _depth_in_range).
 
     Used at BOTH serialization sites (_build_flaw_item and
     library_service._build_tactic_by_ply_entry) so the
-    confidence/family/depth/offset logic is never duplicated. The SQL row
+    confidence/family/depth logic is never duplicated. The SQL row
     predicate in build_flaw_filter_clauses must agree with this Python predicate
     on "slot matches" — both rely on the same FAMILY_TO_MOTIF_INTS,
-    MIN_TACTIC_CHIP_CONFIDENCE, ALLOWED_DECISION_DEPTH_OFFSET, and _depth_in_range
-    semantics. If either is changed, update the other.
+    MIN_TACTIC_CHIP_CONFIDENCE and _depth_in_range semantics. If either is changed, update the other.
 
     Args:
         motif: The raw integer motif stored in the DB column (None = no tactic).
@@ -510,13 +498,11 @@ def tactic_slot_visible(
     if min_active or max_active:
         if depth is None:
             return False
-        # Apply the same decision-anchored offset as _depth_in_range.
-        offset = ALLOWED_DECISION_DEPTH_OFFSET if orientation_kind == "allowed" else 0
-        anchored = depth + offset
+        # The stored depth, for both slots: the same comparison as _depth_in_range.
         upper = _open_ended_max(max_tactic_depth)
-        if min_tactic_depth is not None and anchored < min_tactic_depth:
+        if min_tactic_depth is not None and depth < min_tactic_depth:
             return False
-        if upper is not None and anchored > upper:
+        if upper is not None and depth > upper:
             return False
 
     return True
@@ -740,7 +726,7 @@ def _build_tactic_clause(
 
     The SQL predicate here and tactic_slot_visible (the Python display predicate
     used at serialization time) must agree: same FAMILY_TO_MOTIF_INTS, same
-    MIN_TACTIC_CHIP_CONFIDENCE, same _depth_in_range offset semantics. See
+    MIN_TACTIC_CHIP_CONFIDENCE, same _depth_in_range semantics. See
     tactic_slot_visible's docstring for the authoritative slot-match definition.
 
     Args:
@@ -775,13 +761,11 @@ def _build_tactic_clause(
     # _tactic_orientation_pairs returns 1 tuple for missed/allowed, 2 for either.
     # Each branch: (family-match, if families) & confidence_gate & depth_ok (if active).
     pair_branches = []
-    for motif_col, conf_col, depth_col, depth_offset in _tactic_orientation_pairs(orientation):
+    for motif_col, conf_col, depth_col in _tactic_orientation_pairs(orientation):
         branch: ColumnElement[bool] = conf_col >= MIN_TACTIC_CHIP_CONFIDENCE
         if motif_ints:
             branch = motif_col.in_(motif_ints) & branch
-        branch = branch & _depth_in_range(
-            depth_col, min_tactic_depth, max_tactic_depth, depth_offset
-        )
+        branch = branch & _depth_in_range(depth_col, min_tactic_depth, max_tactic_depth)
         pair_branches.append(branch)
     tactic_clause: ColumnElement[bool] = or_(*pair_branches)
 
@@ -1130,6 +1114,7 @@ def _build_flaw_item(
     pos_before: GamePosition | None,
     pos_two_before: GamePosition | None,
     *,
+    reply_move: str | None,
     facepalm_score: float | None,
     facepalm_type: FacepalmType | None,
     type_line: TypeLine | None,
@@ -1196,10 +1181,16 @@ def _build_flaw_item(
         orientation_kind="missed",
         **_tactic_kwargs,
     )
+    # The card shows the position after the flaw (Phase 277 D-01): replay the move on
+    # the stored pre-move board. None (no SAN, unparseable) = the card's fallback.
+    replayed = replay_flaw_move(flaw.fen, flaw.ply, pos_at.move_san if pos_at else None)
     return FlawListItem(
         game_id=flaw.game_id,
         ply=flaw.ply,
         fen=flaw.fen,
+        fen_after=replayed.fen_after if replayed else None,
+        move_uci=replayed.move_uci if replayed else None,
+        reply_move=reply_move,
         move_san=pos_at.move_san if pos_at else None,
         severity=_SEVERITY_INT_TO_TAG[flaw.severity],
         tags=_reconstruct_tags(flaw),
@@ -1255,7 +1246,8 @@ async def _fetch_flaw_type_lines(
     """(game_id, ply) -> type line for the scored flaws of one Flaws page (266 D-15).
 
     `scored` pairs each scored flaw row with its position row at the flaw ply. The page query
-    defers `games.pgn` and never joins ply + 1, so both are read here for the page's rows only:
+    defers `games.pgn` and reads only the reply move of ply + 1, so both are read here for the
+    page's rows only:
     two id-list statements, then one PGN replay per game (`stored_type_lines`), the same rule as
     the game card's markers and the puzzle reveal.
     """
@@ -1335,6 +1327,55 @@ def _flaw_position_lateral(
     return aliased(GamePosition, sub, name=name)
 
 
+def _reply_move_subquery() -> ScalarSelect[str | None]:
+    """The opponent's reply to a flawed move: game_positions.best_move at ply + 1.
+
+    `best_move` of a row is the engine's best move FROM the position its move was played
+    in, so the reply to the move at ply N sits on the row at N + 1 (the recurring
+    off-by-one: the row at N holds the move that should have been played instead).
+    Correlated on the GameFlaw row; (user_id, game_id, ply) is the primary key, so it
+    is one index lookup per page row. NULL without that row or without any engine move.
+
+    Falls back to the first move of that row's `pv` (the refutation line, stored only
+    after a flawed move). Some rows hold the line but no `best_move`; the allowed tactic
+    was found in that line, and without the fallback the card named the tactic in its
+    chip but drew no reply arrow and no depth number (Phase 277 review).
+    """
+    pv_head = func.nullif(func.split_part(GamePosition.pv, _PV_MOVE_SEPARATOR, 1), "")
+    reply = (
+        select(func.coalesce(GamePosition.best_move, pv_head))
+        .where(
+            GamePosition.game_id == GameFlaw.game_id,
+            GamePosition.user_id == GameFlaw.user_id,
+            GamePosition.ply == GameFlaw.ply + 1,
+        )
+        .correlate(GameFlaw)
+        .scalar_subquery()
+    )
+    # SQLAlchemy types COALESCE as non-null; this one is NULL when both columns are, and
+    # the subquery is NULL without the row.
+    return cast("ScalarSelect[str | None]", reply)
+
+
+def _report_unreplayable_flaws(items: Sequence[FlawListItem]) -> None:
+    """One Sentry event per page whose stored move does not replay on its stored board.
+
+    A flaw without a SAN is the expected fallback. A flaw WITH a SAN that python-chess
+    cannot play on `game_flaws.fen` means the two stored values contradict each other:
+    the card silently degrades to the board before the move, so say so once (not once
+    per row; the page is read on every visit).
+    """
+    broken = [item for item in items if item.move_san is not None and item.fen_after is None]
+    if not broken:
+        return
+    sentry_sdk.set_tag("source", "api")
+    sentry_sdk.set_context(
+        "flaw_replay",
+        {"rows": len(broken), "game_id": broken[0].game_id, "ply": broken[0].ply},
+    )
+    sentry_sdk.capture_message("Flaw move does not replay on its stored board", level="warning")
+
+
 async def query_flaws(
     session: AsyncSession,
     *,
@@ -1363,6 +1404,9 @@ async def query_flaws(
       - PositionBefore (alias for ply=N-1): eval-before fields
       - PositionTwoBefore (alias for ply=N-2): same-side clock for move_seconds
     LEFT JOIN ensures no crash when ply=0/1 has no prior position.
+    The page rows also read game_positions.best_move at ply=N+1 (the opponent's
+    reply, Phase 277 D-05) through a correlated scalar subquery: one column, so no
+    fourth whole-row alias.
 
     Reuses build_flaw_filter_clauses (shared with the Games EXISTS filter) so
     cross-tab filter unification is enforced in code.
@@ -1487,6 +1531,7 @@ async def query_flaws(
             facepalm_chip.label("facepalm_chip"),
             # Not labelled `t`: Row.t is a deprecated SQLAlchemy Row attribute.
             facepalm_type_expr().label("facepalm_type"),
+            _reply_move_subquery().label("reply_move"),
         )
         .order_by(Game.played_at.desc().nulls_last(), GameFlaw.ply.asc())
         .offset(offset)
@@ -1498,7 +1543,7 @@ async def query_flaws(
         user_id,
         [
             (flaw, pos_at)
-            for flaw, _game, pos_at, _before, _two, chip, _ftype in rows
+            for flaw, _game, pos_at, _before, _two, chip, _ftype, _reply in rows
             if chip is not None
         ],
     )
@@ -1510,6 +1555,7 @@ async def query_flaws(
             pos_at,
             pos_before,
             pos_two_before,
+            reply_move=reply,
             facepalm_score=chip,
             facepalm_type=facepalm_type_from_sql(ftype),
             type_line=type_lines.get((flaw.game_id, flaw.ply)),
@@ -1518,8 +1564,9 @@ async def query_flaws(
             min_tactic_depth=min_tactic_depth,
             max_tactic_depth=max_tactic_depth,
         )
-        for flaw, game, pos_at, pos_before, pos_two_before, chip, ftype in rows
+        for flaw, game, pos_at, pos_before, pos_two_before, chip, ftype, reply in rows
     ]
+    _report_unreplayable_flaws(items)
     return items, matched_count
 
 
@@ -3048,9 +3095,8 @@ async def fetch_tactic_lines(
     FEN returned as a full FEN (with side-to-move from ply parity) so chess.js
     can initialize the board without client-side ply arithmetic.
 
-    Raw 0-based depths are returned as-is; the +1 display offset and the
-    ALLOWED_DECISION_DEPTH_OFFSET are applied client-side via
-    toDisplayDepthForOrientation() in frontend/src/lib/tacticDepth.ts.
+    Raw 0-based depths are returned as-is; the +1 display offset is applied
+    client-side via toDisplayDepth() in frontend/src/lib/tacticDepth.ts.
     """
     # 1. Fetch the flaw row. game_id uniquely determines the owner, so no
     # user_id filter is needed (any authenticated user may open the analysis view).

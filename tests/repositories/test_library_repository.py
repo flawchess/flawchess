@@ -11,7 +11,7 @@ Covers the five scenarios from the plan:
 All tests use the rollback-scoped db_session fixture so they do not reset the dev DB.
 """
 
-from typing import cast
+from typing import Literal, cast
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,7 +20,6 @@ from app.models.game import Game as GameModel
 from app.models.game_flaw import GameFlaw
 from app.models.game_position import GamePosition
 from app.repositories.library_repository import (
-    ALLOWED_DECISION_DEPTH_OFFSET,
     FLAW_SEVERITY_FILTER_VALUES,
     _TACTIC_DEPTH_FULL_MAX,
     _TACTIC_DEPTH_FULL_MIN,
@@ -174,36 +173,32 @@ class TestTacticSlotVisible:
             max_tactic_depth=1,
         )
 
-    def test_allowed_depth_uses_decision_anchored_offset(self) -> None:
-        """Allowed slot adds ALLOWED_DECISION_DEPTH_OFFSET before range check.
+    @pytest.mark.parametrize(
+        ("depth", "visible"),
+        [(0, True), (1, True), (2, False)],
+    )
+    def test_allowed_depth_no_offset(self, depth: int, visible: bool) -> None:
+        """Allowed slot depth is compared as stored, exactly like missed (Phase 277 D-04).
 
-        Range {1, 2}: allowed raw depth 1 → anchored 2 (1+1) → IN range.
-        Allowed raw depth 0 → anchored 1 (0+1) → IN range.
-        Allowed raw depth 2 → anchored 3 (2+1) → OUT of range [1,2].
+        Range {0, 1} ("Low: 1-2" on screen): stored 0 and 1 are in, stored 2 is out.
+        Until Phase 277 the allowed slot was shifted by +1, so stored 1 fell out of
+        this range while its badge read "2".
         """
-        assert ALLOWED_DECISION_DEPTH_OFFSET == 1  # sanity
-        # raw 1 + 1 = 2, inside [1, 2]
-        assert tactic_slot_visible(
-            _FORK_INT,
-            90,
-            1,
-            orientation_kind="allowed",
-            tactic_families=[],
-            tactic_orientation="either",
-            min_tactic_depth=1,
-            max_tactic_depth=2,
-        )
-        # raw 2 + 1 = 3, outside [1, 2]
-        assert not tactic_slot_visible(
-            _FORK_INT,
-            90,
-            2,
-            orientation_kind="allowed",
-            tactic_families=[],
-            tactic_orientation="either",
-            min_tactic_depth=1,
-            max_tactic_depth=2,
-        )
+
+        def slot(kind: Literal["missed", "allowed"]) -> bool:
+            return tactic_slot_visible(
+                _FORK_INT,
+                90,
+                depth,
+                orientation_kind=kind,
+                tactic_families=[],
+                tactic_orientation="either",
+                min_tactic_depth=0,
+                max_tactic_depth=1,
+            )
+
+        assert slot("allowed") is visible
+        assert slot("allowed") == slot("missed")
 
     def test_full_range_bounds_treat_as_no_depth_filter(self) -> None:
         """Full-range bounds (_TACTIC_DEPTH_FULL_MIN / _TACTIC_DEPTH_FULL_MAX) are treated
@@ -222,7 +217,7 @@ class TestTacticSlotVisible:
     def test_top_of_range_is_open_ended(self) -> None:
         """Regression: the slider's top value means "this deep or deeper".
 
-        An allowed mate at raw depth 11 (anchored 12) and a truncated mate at its
+        A mate at stored depth 11 and a truncated mate at its
         mate-distance depth (16 for a mate in 9) used to fall outside the full range as
         soon as a family or a min bound activated the depth check.
         """
@@ -400,8 +395,8 @@ class TestQueryFlawsPerSlotSuppression:
 
         Filter: depth {1,2}, family=fork, orientation=either.
         Expected: row returned, missed_* populated (fork, depth1 in range),
-        allowed_* NULLED (discovered_attack depth12: anchored 12+1=13, out of range
-        AND wrong family).
+        allowed_* NULLED (discovered_attack at stored depth 11: out of range AND wrong
+        family).
         """
         from tests.conftest import ensure_test_user
 
@@ -411,8 +406,8 @@ class TestQueryFlawsPerSlotSuppression:
         game = await _seed_game_with_flaw(session, user_id=uid)
         gid: int = game.id
 
-        # missed fork at raw depth 1 (anchored 1, in [1,2])
-        # allowed discovered_attack at raw depth 11 (anchored 11+1=12, out of [1,2]; also wrong family)
+        # missed fork at stored depth 1 (in [1,2])
+        # allowed discovered_attack at stored depth 11 (out of [1,2]; also wrong family)
         await _seed_tactic_flaw(
             session,
             user_id=uid,
@@ -445,7 +440,7 @@ class TestQueryFlawsPerSlotSuppression:
         )
         assert count == 1
         item = items[0]
-        # missed fork at depth 1 passes: family=fork, missed anchored depth=1, in [1,2]
+        # missed fork at depth 1 passes: family=fork, stored depth=1, in [1,2]
         assert item.missed_tactic_motif == "fork"
         assert item.missed_tactic_confidence == 80
         assert item.missed_tactic_depth == 1
@@ -476,7 +471,7 @@ class TestQueryFlawsPerSlotSuppression:
         gid_nt: int = game_non_tactic.id
 
         # Tactic game: missed fork at depth 0 (in [0,1]) and allowed fork at depth 2
-        # (anchored 2+1=3, out of [0,1]).
+        # (out of [0,1]).
         await _seed_tactic_flaw(
             session,
             user_id=uid,
@@ -487,7 +482,7 @@ class TestQueryFlawsPerSlotSuppression:
             missed_depth=0,
             allowed_motif=_FORK_INT,
             allowed_conf=80,
-            allowed_depth=2,  # anchored = 3, out of [0,1]
+            allowed_depth=2,  # out of [0,1]
         )
 
         # Non-tactic game: plain flaw with no tactic motifs.
@@ -779,6 +774,7 @@ class TestBuildFlawItemClockSuppression:
             pos_at,
             pos_before,
             pos_two_before,
+            reply_move=None,
             facepalm_score=None,
             facepalm_type=None,
             type_line=None,
@@ -811,6 +807,7 @@ class TestBuildFlawItemClockSuppression:
             pos_at,
             pos_before,
             pos_two_before,
+            reply_move=None,
             facepalm_score=None,
             facepalm_type=None,
             type_line=None,
@@ -845,6 +842,168 @@ _FP_BAND_TARGETS: tuple[float, ...] = (
     0.70 + SEED_FACEPALM_MARGIN,
     0.99,
 )
+
+
+class TestQueryFlawsPostMoveBoard:
+    """query_flaws carries what the Flaw card draws: the board after the flaw, the played
+    move as UCI and the opponent's reply (Phase 277 D-05, AC-2)."""
+
+    # After 1. e4 c5: the placement game_flaws.fen stores for a flaw at ply 2.
+    _FEN_BEFORE = "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR"
+    _FEN_AFTER_NF3 = "rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R"
+
+    async def _seed(
+        self,
+        session: AsyncSession,
+        *,
+        user_id: int,
+        move_san: str | None,
+        reply: str | None,
+        with_reply_row: bool = True,
+        reply_pv: str | None = None,
+    ) -> None:
+        from tests.conftest import ensure_test_user
+
+        await ensure_test_user(session, user_id)
+        game = await _seed_game_with_flaw(session, user_id=user_id)
+        flaw = GameFlaw(
+            user_id=user_id,
+            game_id=game.id,
+            ply=2,
+            severity=2,
+            phase=1,
+            is_miss=False,
+            is_lucky=False,
+            is_reversed=False,
+            is_squandered=False,
+            fen=self._FEN_BEFORE,
+        )
+        session.add(flaw)
+        # best_move of a row = the best move FROM the position its move was played in:
+        # ply 2 holds the should-have-played move, ply 3 the opponent's reply.
+        rows = [(2, move_san, "d2d4")]
+        if with_reply_row:
+            rows.append((3, "Nc6", reply))
+        for ply, san, best in rows:
+            session.add(
+                GamePosition(
+                    game_id=game.id,
+                    user_id=user_id,
+                    ply=ply,
+                    full_hash=hash(f"{game.id}-{ply}"),
+                    white_hash=hash(f"w-{game.id}-{ply}"),
+                    black_hash=hash(f"b-{game.id}-{ply}"),
+                    move_san=san,
+                    best_move=best,
+                    pv=reply_pv if ply == 3 else None,
+                )
+            )
+        await session.flush()
+
+    async def _query(self, session: AsyncSession, user_id: int) -> FlawListItem:
+        items, count = await query_flaws(
+            session,
+            user_id=user_id,
+            severity=[],
+            tags=[],
+            time_control=None,
+            platform=None,
+            rated=None,
+            opponent_type="all",
+            from_date=None,
+            to_date=None,
+            color=None,
+        )
+        assert count == 1
+        return items[0]
+
+    @pytest.mark.asyncio
+    async def test_item_carries_board_after_move_and_reply(self, db_session: object) -> None:
+        session = cast(AsyncSession, db_session)
+        await self._seed(session, user_id=88851, move_san="Nf3", reply="b8c6")
+        item = await self._query(session, 88851)
+        assert item.fen == self._FEN_BEFORE
+        assert item.fen_after == self._FEN_AFTER_NF3
+        assert item.move_uci == "g1f3"
+        # The reply is the ply + 1 row's best move, not the flaw row's (that one is the
+        # move that should have been played).
+        assert item.reply_move == "b8c6"
+        assert item.best_move == "d2d4"
+
+    @pytest.mark.asyncio
+    async def test_reply_is_null_without_the_next_row(self, db_session: object) -> None:
+        """The flaw is the game's last stored move: board and move still replay."""
+        session = cast(AsyncSession, db_session)
+        await self._seed(session, user_id=88852, move_san="Nf3", reply=None, with_reply_row=False)
+        item = await self._query(session, 88852)
+        assert item.reply_move is None
+        assert item.fen_after == self._FEN_AFTER_NF3
+        assert item.move_uci == "g1f3"
+
+    @pytest.mark.asyncio
+    async def test_unreplayable_move_leaves_board_fields_null(self, db_session: object) -> None:
+        """No SAN on the flaw's row: the card falls back to the board before the move (D-07)."""
+        session = cast(AsyncSession, db_session)
+        await self._seed(session, user_id=88853, move_san=None, reply="b8c6")
+        item = await self._query(session, 88853)
+        assert item.fen_after is None
+        assert item.move_uci is None
+        assert item.reply_move == "b8c6"
+
+    @pytest.mark.asyncio
+    async def test_reply_falls_back_to_the_first_move_of_the_stored_line(
+        self, db_session: object
+    ) -> None:
+        """No best_move on the ply + 1 row but its refutation line is stored: the reply is
+        the line's first move, so an allowed tactic keeps its arrow and its depth number."""
+        session = cast(AsyncSession, db_session)
+        await self._seed(
+            session, user_id=88854, move_san="Nf3", reply=None, reply_pv="b8c6 d2d4 c5d4"
+        )
+        item = await self._query(session, 88854)
+        assert item.reply_move == "b8c6"
+
+    @pytest.mark.asyncio
+    async def test_stored_best_move_wins_over_the_stored_line(self, db_session: object) -> None:
+        """Both stored and different: best_move, the move the analysis board draws."""
+        session = cast(AsyncSession, db_session)
+        await self._seed(session, user_id=88855, move_san="Nf3", reply="d7d6", reply_pv="b8c6 d2d4")
+        item = await self._query(session, 88855)
+        assert item.reply_move == "d7d6"
+
+    @pytest.mark.asyncio
+    async def test_move_that_contradicts_its_board_is_reported_once(
+        self, db_session: object, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A stored SAN that cannot be played on the stored board reaches Sentry."""
+        session = cast(AsyncSession, db_session)
+        messages: list[str] = []
+        monkeypatch.setattr(
+            "app.repositories.library_repository.sentry_sdk.capture_message",
+            lambda message, **_kwargs: messages.append(message),
+        )
+        # No rook can reach d4 after 1. e4 c5.
+        await self._seed(session, user_id=88856, move_san="Rd4", reply="b8c6")
+        item = await self._query(session, 88856)
+        assert item.fen_after is None
+        assert messages == ["Flaw move does not replay on its stored board"]
+
+    @pytest.mark.asyncio
+    async def test_expected_fallbacks_are_not_reported(
+        self, db_session: object, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A replayable move and a row without a SAN are both silent."""
+        session = cast(AsyncSession, db_session)
+        messages: list[str] = []
+        monkeypatch.setattr(
+            "app.repositories.library_repository.sentry_sdk.capture_message",
+            lambda message, **_kwargs: messages.append(message),
+        )
+        await self._seed(session, user_id=88857, move_san="Nf3", reply="b8c6")
+        await self._query(session, 88857)
+        await self._seed(session, user_id=88858, move_san=None, reply="b8c6")
+        await self._query(session, 88858)
+        assert messages == []
 
 
 async def _seed_facepalm_band_game(
