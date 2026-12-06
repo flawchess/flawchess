@@ -47,6 +47,7 @@ import type { TrainLauncherMode } from '@/components/train/TrainModeLauncherRow'
 import type { PuzzlesLanding } from '@/components/train/puzzlesLanding';
 import { TrainScheduleSettings } from '@/components/train/TrainScheduleSettings';
 import { TrainStreakCard } from '@/components/train/TrainStreakCard';
+import { TrainTeaserCards } from '@/components/train/TrainTeaserCards';
 import { useTrainProgress } from '@/hooks/useTrainProgress';
 import { useTrainSettings } from '@/hooks/useTrainSettings';
 import { useTrainSettingsDraft } from '@/hooks/useTrainSettingsDraft';
@@ -509,16 +510,20 @@ export function TrainStartScreen({
   // is disabled while loading, while Start is composing, and when the composition came back
   // empty.
   const todayCard = isVisible && <TrainStreakCard />;
+  // The "coming soon" teasers sit under the mode cards, in the same column (SEED-261204-eji).
   const modeCards = (
-    <TrainModeSettings
-      settingsDraft={settingsDraft}
-      puzzlesLanding={puzzlesLandingFor(state)}
-      puzzlesStartDisabled={isLoading || isStarting || state.kind === 'empty'}
-      puzzlesStarting={isStarting}
-      puzzlesStartError={isStartError && !isStarting}
-      showRouteDot={showRouteDot}
-      onTurnOn={handleTurnOn}
-    />
+    <div className="flex w-full flex-col gap-4">
+      <TrainModeSettings
+        settingsDraft={settingsDraft}
+        puzzlesLanding={puzzlesLandingFor(state)}
+        puzzlesStartDisabled={isLoading || isStarting || state.kind === 'empty'}
+        puzzlesStarting={isStarting}
+        puzzlesStartError={isStartError && !isStarting}
+        showRouteDot={showRouteDot}
+        onTurnOn={handleTurnOn}
+      />
+      <TrainTeaserCards />
+    </div>
   );
   const completed = state.kind === 'completed';
 
