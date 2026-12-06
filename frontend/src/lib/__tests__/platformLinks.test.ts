@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { platformPlyUrl, gamePlatformUrl, supportsPlyDeepLink } from '@/lib/platformLinks';
+import { platformPlyUrl, platformPositionUrl, gamePlatformUrl, supportsPlyDeepLink } from '@/lib/platformLinks';
 
 describe('platformPlyUrl', () => {
   // The link lands on the position AFTER the flawed move (the blunder), so the
@@ -79,6 +79,32 @@ describe('gamePlatformUrl', () => {
 
   it('returns null when no platform URL is available', () => {
     expect(gamePlatformUrl('lichess', null, 'black')).toBeNull();
+  });
+});
+
+describe('platformPositionUrl', () => {
+  // Addressed by half-moves played, so 0 is the starting position (no move index names it).
+  it('links the starting position as 0 half-moves on both platforms', () => {
+    expect(platformPositionUrl('lichess', 'https://lichess.org/abcd1234', 0, 'white')).toBe(
+      'https://lichess.org/abcd1234#0',
+    );
+    expect(platformPositionUrl('chess.com', 'https://www.chess.com/game/live/123', 0, 'white')).toBe(
+      'https://www.chess.com/analysis/game/live/123?tab=details-tab&move=0',
+    );
+  });
+
+  it('is the same link platformPlyUrl builds for the move one index lower', () => {
+    expect(platformPositionUrl('lichess', 'https://lichess.org/abcd1234', 42, 'black')).toBe(
+      platformPlyUrl('lichess', 'https://lichess.org/abcd1234', 41, 'black'),
+    );
+    expect(platformPositionUrl('chess.com', 'https://www.chess.com/game/daily/555', 11, 'white')).toBe(
+      platformPlyUrl('chess.com', 'https://www.chess.com/game/daily/555', 10, 'white'),
+    );
+  });
+
+  it('returns null without a platform URL and for self-hosted bot games', () => {
+    expect(platformPositionUrl('lichess', null, 3, 'white')).toBeNull();
+    expect(platformPositionUrl('flawchess', 'https://flawchess.com/analysis?game_id=1', 3, 'white')).toBeNull();
   });
 });
 

@@ -1839,6 +1839,10 @@ async def resweep_holed_games(
     from import and its holes are NULL best_move, which this eval_cp/eval_mate predicate
     cannot see.
 
+    Not re-armed: a guest's game. No lane picks a guest's needs-engine game on its own
+    (tier 3 excludes guests, see eval_queue_service), so a re-armed one would lose its
+    stamp for good. It keeps the stamp and the hole.
+
     Not re-armed: a game the drain can never fill (no game in the PGN, or an impossible
     custom start position). Its NULL evals are its final state, see
     `_drop_unanalyzable_games`.
@@ -1859,10 +1863,12 @@ async def resweep_holed_games(
         uv run python scripts/resweep_holed_games.py --db prod             # sweep
     """
     from app.models.game_position import GamePosition
+    from app.models.user import User
 
     maker = session_maker or async_session_maker
     games_table = Game.__table__
     gp_table = GamePosition.__table__
+    users_table = User.__table__
 
     # Sub-query: find game_ids of engine games whose full_evals_completed_at IS NOT NULL
     # AND that have at least one genuine (non-terminal, non-game-ending-move, non-mate) hole.
@@ -1886,6 +1892,17 @@ async def resweep_holed_games(
                 gp_table.c.game_id == games_table.c.id,
                 games_table.c.full_evals_completed_at.isnot(None),
                 games_table.c.lichess_evals_at.is_(None),  # engine games only
+            ),
+        )
+        # Bug fix (2026-12-06): guests were re-armed too. Tier 3 never picks a guest's
+        # needs-engine game and the resweep creates no tier-1 job, so the game stayed
+        # without its stamp (shown as not analysed) until the guest asked for the
+        # analysis again or registered.
+        .join(
+            users_table,
+            sa.and_(
+                users_table.c.id == games_table.c.user_id,
+                users_table.c.is_guest.is_(False),
             ),
         )
         .join(
@@ -1928,7 +1945,8 @@ async def resweep_holed_games(
             # Clear the completion markers and reset the attempt counter.
             # Clearing full_evals_completed_at makes the game match the
             # "needs engine" predicate again (full_evals_completed_at IS NULL
-            # AND lichess_evals_at IS NULL) → tier-3 re-picks it. The
+            # AND lichess_evals_at IS NULL) → tier-3 re-picks it (guests, which
+            # tier 3 excludes, are not among the candidates). The
             # ix_games_needs_engine_full_evals partial index (migration
             # 20260614150000) covers this predicate.
             #

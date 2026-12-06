@@ -9,7 +9,7 @@ vi.mock('@/hooks/useFeedback', () => ({
   useFeedback: () => ({ mutate: vi.fn(), isPending: false, isError: false, isSuccess: false, error: null }),
 }));
 
-import { AnalysisMoreMenu } from '../AnalysisMoreMenu';
+import { AnalysisMoreMenu, type AnalysisPlatformLink } from '../AnalysisMoreMenu';
 
 beforeAll(() => {
   Object.defineProperty(window, 'matchMedia', {
@@ -42,12 +42,12 @@ const onOpenPasteModal = vi.fn();
 let dispose: (() => void) | null = null;
 
 /** A real browser router: Leave reads the entry index the router keeps in history.state. */
-function renderMenu(trigger: 'labelled' | 'tile' = 'labelled') {
+function renderMenu(trigger: 'labelled' | 'tile' = 'labelled', platformLink: AnalysisPlatformLink | null = null) {
   const router = createBrowserRouter([
     {
       path: '/analysis',
       element: (
-        <AnalysisMoreMenu trigger={trigger} onFlip={onFlip} onOpenPasteModal={onOpenPasteModal} fen="fen" getPgn={() => 'pgn'} getShareUrl={() => '/analysis?game_id=1&ply=2'} />
+        <AnalysisMoreMenu trigger={trigger} onFlip={onFlip} onOpenPasteModal={onOpenPasteModal} fen="fen" getPgn={() => 'pgn'} getShareUrl={() => '/analysis?game_id=1&ply=2'} platformLink={platformLink} />
       ),
     },
     { path: '/library', element: <div data-testid="library-page" /> },
@@ -108,6 +108,34 @@ describe('AnalysisMoreMenu', () => {
       'analysis-menu-share-link',
       'analysis-menu-flip',
     ]);
+  });
+
+  it.each([
+    ['lichess', 'https://lichess.org/abcd1234/black#12'],
+    ['chess.com', 'https://www.chess.com/analysis/game/live/123?tab=details-tab&move=12'],
+  ])('a %s game adds "Open on" after the share link: a new-tab link with the platform icon', (platform, url) => {
+    renderMenu('tile', { platform, url });
+    openMenu();
+    expect(screen.getAllByRole('menuitem').map((item) => item.getAttribute('data-testid'))).toEqual([
+      'analysis-menu-leave',
+      'analysis-menu-import',
+      'analysis-menu-copy-pgn',
+      'analysis-menu-copy-fen',
+      'analysis-menu-share-link',
+      'analysis-menu-open-on-platform',
+      'analysis-menu-flip',
+    ]);
+    const item = screen.getByTestId('analysis-menu-open-on-platform');
+    expect(item.tagName).toBe('A');
+    expect(item.getAttribute('href')).toBe(url);
+    expect(item.getAttribute('target')).toBe('_blank');
+    expect(item.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(item.textContent).toBe(`Open on ${platform}`);
+    // The platform's own icon, hidden from the accessible name (the label already says it).
+    expect(item.querySelector(`[aria-hidden="true"] svg[aria-label="${platform}"]`)).not.toBeNull();
+    // Outbound links are invisible to Umami without the attribute pair.
+    expect(item.getAttribute('data-umami-event')).toBe('outbound-platform-game');
+    expect(item.getAttribute('data-umami-event-platform')).toBe(platform);
   });
 
   it('Flip flips once and keeps the board-tool flip event', () => {

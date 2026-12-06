@@ -51,6 +51,14 @@ scored on the process as well as on the result.
 - **Shared UI:** the arrow-input board with "No threat", the scoring rules and the solution view
   are built in Threat Check without ties to its window or session state.
 
+## Public Teaser (2026-12-06)
+
+A nameless "coming soon" card ("???", lock icon) is live on Train Today, under the mode cards
+(`frontend/src/components/train/TrainTeaserCards.tsx`). Sly the Coyote announces it: "I can't say
+what it is yet. Only that every drill so far was getting you ready for it." Not Tank, who hosts the
+landing for every newcomer and would show twice (owner, 2026-12-06). It is a pure teaser, with
+nothing to tap and no event. Remove the card in the phase that ships this mode, and give the reveal its name.
+
 ## Open Questions (for a dedicated /explore)
 
 - **Engine agreement:** does the lite wasm net give the same verdicts as native Stockfish at 400k

@@ -2461,6 +2461,68 @@ describe('Live-polling analysis board with an in-place pending pill', () => {
     expect(within(desktopTree()).getByTestId('variation-node-2')).toBeTruthy();
   });
 
+  it('More menu "Open on lichess": the shown main-line position, the branch point on a sideline, the start at the root, the board\'s orientation', () => {
+    libraryGameState.data = buildGame({
+      platform: 'lichess',
+      platform_url: 'https://lichess.org/abcd1234',
+      moves: ['e4', 'e5', 'Nf3'],
+    });
+    renderAnalysis('/analysis?game_id=1');
+    const desktopTree = () => screen.getByTestId('variation-tree-desktop');
+    const more = () => screen.getAllByTestId('analysis-btn-more')[0]!;
+    // Radix menus open on Enter, never on a bare click; Escape closes it again.
+    const openMore = (): void => {
+      fireEvent.keyDown(more(), { key: 'Enter' });
+    };
+    const platformHref = (): string | null => {
+      openMore();
+      const href = screen.getByTestId('analysis-menu-open-on-platform').getAttribute('href');
+      fireEvent.keyDown(screen.getByTestId('analysis-more-menu'), { key: 'Escape' });
+      return href;
+    };
+
+    // 1... e5 (node 1) is the position after 2 half-moves.
+    fireEvent.click(within(desktopTree()).getByTestId('variation-node-1'));
+    expect(platformHref()).toBe('https://lichess.org/abcd1234#2');
+
+    // A two-move sideline off 1. e4 (1... c5 2. Nf3): still the position after 1. e4.
+    fireEvent.click(within(desktopTree()).getByTestId('variation-node-0'));
+    playMove('c7', 'c5');
+    playMove('g1', 'f3');
+    expect(within(desktopTree()).getByTestId('variation-node-4').getAttribute('aria-current')).toBe('step');
+    expect(platformHref()).toBe('https://lichess.org/abcd1234#1');
+
+    // The root is the starting position; a sideline off the root (1. d4) branches from it too.
+    fireEvent.click(screen.getByTestId('board-btn-reset'));
+    expect(platformHref()).toBe('https://lichess.org/abcd1234#0');
+    playMove('d2', 'd4');
+    expect(platformHref()).toBe('https://lichess.org/abcd1234#0');
+
+    // The link opens with the side the board currently shows at the bottom.
+    openMore();
+    fireEvent.click(screen.getByTestId('analysis-menu-flip'));
+    expect(platformHref()).toBe('https://lichess.org/abcd1234/black#0');
+  });
+
+  it('More menu has no "Open on" item in free play or for a game without a platform link', () => {
+    const openMore = (): void => {
+      fireEvent.keyDown(screen.getAllByTestId('analysis-btn-more')[0]!, { key: 'Enter' });
+    };
+    // buildGame's default has platform_url null (and a FlawChess bot game links nowhere).
+    libraryGameState.data = buildGame({ moves: ['e4', 'e5'] });
+    renderAnalysis('/analysis?game_id=1');
+    openMore();
+    expect(screen.getByTestId('analysis-menu-flip')).toBeTruthy();
+    expect(screen.queryByTestId('analysis-menu-open-on-platform')).toBeNull();
+    cleanup();
+
+    libraryGameState.data = undefined;
+    renderAnalysis('/analysis');
+    openMore();
+    expect(screen.getByTestId('analysis-menu-flip')).toBeTruthy();
+    expect(screen.queryByTestId('analysis-menu-open-on-platform')).toBeNull();
+  });
+
   it('when the card flips from unanalyzed to analyzed with an IDENTICAL moves array, loadMainLine does not re-fire — the cursor and a user-built sideline survive, and the pill is replaced by the eval chart', () => {
     libraryGameState.data = buildGame({
       analysis_state: 'no_engine_analysis',

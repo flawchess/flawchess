@@ -318,6 +318,22 @@ acceptance criteria in `phases/274-lichess-eval-terminal-line/CONTEXT.md`.
 **Depends on**: nothing.
 **Status**: Done 2026-12-05 (squash-merged to `main`; prod repair run open in `UAT.md`).
 
+### Phase 275: Canaries for values that contradict each other (SEED-261206-c9k, two cuts)
+
+**Goal**: The daily health check reads whether stored values agree with each other, and reads old games at all.
+Three checks in one block of `bin/health_canaries.sql`: the flaw rows against the evals they were derived from
+(k), a mate tag against the mate score and its depth (l), the evals of a lichess-eval game against its PGN (m).
+They run on the games of the day and on one in 500 of all analysed games, a slice that moves on every day, so
+a repair or retag that damages old games is no longer unread. Incidents 21, 19 and 16 get a canary. Second cut
+(same day, after the owner raised the section's time budget to 300 s): the position-row checks for lichess-eval
+games, game rows whose columns cannot go together on every game (n, incident 17), a lichess import with PGN evals
+and no stamp (o, incident 6), and two lines without a verdict yet (p best-move rows, q flaws at an endgame entry). SQL,
+constants, reading rules and seeded-row tests only; no app code. Decisions and acceptance criteria in
+`phases/275-consistency-canaries/CONTEXT.md`.
+
+**Depends on**: nothing.
+**Status**: Done 2026-12-06 (squash-merged to `main`). Open after the merge: the threshold reset and the thresholds for p and q, `phases/275-consistency-canaries/UAT.md`.
+
 ## Backlog
 
 ### Phase 999.6: Opening Risk & Drawishness (BACKLOG)

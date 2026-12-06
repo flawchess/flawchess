@@ -299,6 +299,14 @@ export const ACTIVE_FILTER_RING_CLASS = 'ring-2 ring-offset-1';
 // light-theme tint (bg-amber-50/60 + text-amber-700) put near-white text on a pale fill
 // in the app's permanent dark theme and was barely readable.
 export const ANALYSIS_PENDING_TINT_CLASS = 'border border-amber-500/30 bg-amber-500/10';
+
+// "Coming soon" teaser cards on the Train landing (`TrainTeaserCards`): a dashed, muted outline
+// that sets them apart from the playable mode cards. Also used on their "Coming soon" chip.
+export const TRAIN_TEASER_BORDER_CLASS = 'border border-dashed border-muted-foreground/40';
+// The teaser card's dark vignette: the edges fade toward black, so the card reads as half in shadow.
+export const TRAIN_TEASER_VIGNETTE_CLASS =
+  'bg-[radial-gradient(ellipse_at_center,transparent_30%,oklch(0_0_0/0.6)_100%)]';
+
 export const ANALYSIS_PENDING_ICON_CLASS = 'text-amber-400';
 
 // One-time "what changed" notice on the Train Today card (the blunder-check launch notice,

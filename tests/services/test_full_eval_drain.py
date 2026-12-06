@@ -4327,6 +4327,7 @@ class TestAccuracyAcplHook:
 
 # Shared user ID for hole-gate tests (distinct range to avoid FK conflicts).
 _TEST_USER_ID_119: int = 99202
+_TEST_GUEST_USER_ID_119: int = 99219  # the guest of test_does_not_rearm_a_guests_game
 
 
 @pytest_asyncio.fixture(scope="session", autouse=False)
@@ -5011,6 +5012,90 @@ class TestResweepHoledGames:
             )
         finally:
             await _delete_games(full_drain_session_maker, [game_a_id, game_b_id])
+
+    async def test_does_not_rearm_a_guests_game(
+        self,
+        full_drain_test_user_119: int,
+        full_drain_session_maker: async_sessionmaker[AsyncSession],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A guest's stamped game with a hole keeps its stamp. Tier 3 never picks a
+        guest's needs-engine game and the resweep creates no tier-1 job, so a re-armed
+        guest game would stay without its stamp. The same game of a registered user is
+        re-armed.
+        """
+        from app.models.game import Game
+        from app.models.user import User
+        import app.services.eval_drain as drain_module
+        from app.services.eval_drain import resweep_holed_games
+
+        monkeypatch.setattr(drain_module, "async_session_maker", full_drain_session_maker)
+
+        guest_id = _TEST_GUEST_USER_ID_119
+        async with full_drain_session_maker() as session:
+            session.add(
+                User(
+                    id=guest_id,
+                    email=f"full-drain-test-guest-{guest_id}@example.com",
+                    hashed_password="fakehash",
+                    is_guest=True,
+                )
+            )
+            await session.commit()
+
+        now = datetime.now(timezone.utc)
+        game_ids: dict[int, int] = {}
+        try:
+            for user_id in (full_drain_test_user_119, guest_id):
+                game_id = await _insert_game(
+                    full_drain_session_maker,
+                    user_id,
+                    pgn=_SIMPLE_PGN,
+                    evals_completed_at=now,
+                    full_evals_completed_at=now,
+                    full_pv_completed_at=now,
+                    full_eval_attempts=2,
+                )
+                game_ids[user_id] = game_id
+                await _insert_game_positions(
+                    full_drain_session_maker,
+                    user_id,
+                    game_id,
+                    [
+                        {"ply": 0, "full_hash": 0xF119_C001, "eval_cp": 50, "eval_mate": None},
+                        # ply 1 is a genuine mid-game hole (1 < max_ply - 1 = 2)
+                        {"ply": 1, "full_hash": 0xF119_C002, "eval_cp": None, "eval_mate": None},
+                        {"ply": 2, "full_hash": 0xF119_C003, "eval_cp": 30, "eval_mate": None},
+                        {"ply": 3, "full_hash": 0xF119_C004, "eval_cp": None, "eval_mate": None},
+                    ],
+                )
+
+            assert await resweep_holed_games(dry_run=True) == 1
+            assert await resweep_holed_games() == 1
+
+            async with full_drain_session_maker() as verify:
+                rows = await verify.execute(
+                    select(
+                        Game.user_id,
+                        Game.full_evals_completed_at,
+                        Game.full_pv_completed_at,
+                        Game.full_eval_attempts,
+                    ).where(Game.id.in_(game_ids.values()))
+                )
+                state = {row[0]: (row[1], row[2], row[3]) for row in rows.all()}
+
+            assert state[full_drain_test_user_119] == (None, None, 0), (
+                "the registered user's game must be re-armed"
+            )
+            guest_full, guest_pv, guest_attempts = state[guest_id]
+            assert guest_full is not None, "the guest's game must keep its full-eval stamp"
+            assert guest_pv is not None, "the guest's game must keep its line stamp"
+            assert guest_attempts == 2, "the guest's attempt counter must not be reset"
+        finally:
+            await _delete_games(full_drain_session_maker, list(game_ids.values()))
+            async with full_drain_session_maker() as session:
+                await session.execute(delete(User).where(User.id == guest_id))
+                await session.commit()
 
     async def test_skips_game_with_impossible_start_position(
         self,

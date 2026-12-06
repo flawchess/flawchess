@@ -45,7 +45,7 @@ import { useAnalysisEngineLines } from '@/hooks/analysis/useAnalysisEngineLines'
 import { useAnalysisRouteSeeding } from '@/hooks/analysis/useAnalysisRouteSeeding';
 import { useExplainBar } from '@/hooks/analysis/useExplainBar';
 import { useExplainLineEntry } from '@/hooks/analysis/useExplainLineEntry';
-import { AnalysisMoreMenu } from '@/components/analysis/AnalysisMoreMenu';
+import { AnalysisMoreMenu, type AnalysisPlatformLink } from '@/components/analysis/AnalysisMoreMenu';
 import { ExplainBar } from '@/components/analysis/ExplainBar';
 import { resolveMoveInfo } from '@/lib/moveInfo';
 import { useAnalysisBoardArrows } from '@/hooks/analysis/useAnalysisBoardArrows';
@@ -75,6 +75,7 @@ import { useLiveFacepalm, withFacepalmMarker } from '@/hooks/analysis/useLiveFac
 import { bestLineCandidate } from '@/lib/liveFacepalm';
 import { useTacticLines, useLibraryGame } from '@/hooks/useLibrary';
 import { buildGameAnalysisUrl, buildPositionShareUrl } from '@/lib/analysisUrl';
+import { platformPositionUrl } from '@/lib/platformLinks';
 import type { PasteParseResult, PastedGameHeaders } from '@/lib/pastedGame';
 import { buildAnalysisPgn, gamePgnHeaders } from '@/lib/pgn';
 import { takePastedGameHandoff } from '@/lib/pastedGameHandoff';
@@ -2254,6 +2255,22 @@ export default function Analysis() {
       orientation: boardFlipped ? 'black' : 'white',
     });
   };
+  // "Open on chess.com / lichess" (More menu): the loaded game on its platform at the shown
+  // position. evalChartPly is the main-line ply, or on a sideline the main-line ply it
+  // branches from; null means the game's first position (the root, or a sideline off it).
+  // Offered only while the board still holds the game: a pasted PGN or FEN replaces the
+  // tree without leaving ?game_id=, and its plies are not the game's.
+  const getPlatformLink = (): AnalysisPlatformLink | null => {
+    if (!isGameMode || gameData == null || pastedHeaders != null) return null;
+    if (rootFen !== (gameData.initial_fen ?? STARTING_FEN)) return null;
+    const url = platformPositionUrl(
+      gameData.platform,
+      gameData.platform_url,
+      evalChartPly === null ? 0 : evalChartPly + 1,
+      boardFlipped ? 'black' : 'white',
+    );
+    return url != null ? { platform: gameData.platform, url } : null;
+  };
   // The board controls' More menu (leave, PGN/FEN tools, settings, feedback, flip), the last
   // column of the bar in every layout: a labelled column in the phone footer, an icon tile on
   // the desktop bar. It replaced the move-list header's PGN/FEN dropdown and the desktop flip button.
@@ -2265,6 +2282,7 @@ export default function Analysis() {
       fen={position}
       getPgn={getPgn}
       getShareUrl={getShareUrl}
+      platformLink={getPlatformLink()}
     />
   );
   // The phone frame's board-controls footer (hasPhoneFooter): in flow at the end of the
