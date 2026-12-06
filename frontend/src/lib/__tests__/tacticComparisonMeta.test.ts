@@ -77,29 +77,20 @@ describe('tacticDepthBadge', () => {
   // Regression for the leak where a family-less motif's depth still rendered on the
   // miniboard as a bare number with no chip. The badge shows only when the motif
   // resolves to a visible family ("show the depth iff there is a chip").
-  it('returns the orientation-aware display depth for a mapped motif', () => {
-    // missed = raw + 1; allowed = raw + 1 + 1 (decision-anchored offset).
-    expect(tacticDepthBadge('fork', 0, 'missed')).toBe('1');
-    expect(tacticDepthBadge('fork', 0, 'allowed')).toBe('2');
-    expect(tacticDepthBadge('promotion', 5, 'allowed')).toBe('7');
+  it('returns the display depth (stored + 1) for a mapped motif', () => {
+    // Phase 277 D-03: one scale, so the badge takes no orientation (allowed used to read
+    // one higher than missed).
+    expect(tacticDepthBadge('fork', 0)).toBe('1');
+    expect(tacticDepthBadge('promotion', 5)).toBe('6');
   });
 
   it('returns null for a family-less motif even when depth is present', () => {
-    expect(tacticDepthBadge('self-interference', 8, 'allowed')).toBeNull();
-    expect(tacticDepthBadge('not-a-motif', 3, 'missed')).toBeNull();
+    expect(tacticDepthBadge('self-interference', 8)).toBeNull();
+    expect(tacticDepthBadge('not-a-motif', 3)).toBeNull();
   });
 
   it('returns null when the motif or depth is null', () => {
-    expect(tacticDepthBadge(null, 5, 'allowed')).toBeNull();
-    expect(tacticDepthBadge('fork', null, 'missed')).toBeNull();
-  });
-
-  // anchored=false: navigable surfaces drop the allowed +1
-  // offset, so an allowed badge reads on the same plain scale as missed.
-  it('anchored=false drops the allowed offset (allowed reads like missed)', () => {
-    expect(tacticDepthBadge('fork', 0, 'allowed', false)).toBe('1');
-    expect(tacticDepthBadge('promotion', 5, 'allowed', false)).toBe('6');
-    // missed is unaffected by the flag.
-    expect(tacticDepthBadge('fork', 0, 'missed', false)).toBe('1');
+    expect(tacticDepthBadge(null, 5)).toBeNull();
+    expect(tacticDepthBadge('fork', null)).toBeNull();
   });
 });

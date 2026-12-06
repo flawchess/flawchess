@@ -53,7 +53,7 @@ import {
   tacticMotifLabel,
 } from '@/lib/tacticComparisonMeta';
 import type { TacticFamily } from '@/lib/tacticComparisonMeta';
-import { toDisplayDepthForOrientation } from '@/lib/tacticDepth';
+import { toDisplayDepth } from '@/lib/tacticDepth';
 import {
   EVAL_CHART_AREA_BLACK_AHEAD,
   EVAL_CHART_AREA_WHITE_AHEAD,
@@ -649,9 +649,7 @@ export function FlawTooltipDetail({
                 {/* Depth on its own line, indented to align under the motif text. */}
                 {depth != null && (
                   <span className={TOOLTIP_TEXT_INDENT_CLASS}>
-                    {/* anchored=false: the eval-chart tooltip is a navigable surface, so the
-                        allowed +1 offset is dropped (allowed reads on the same scale as missed). */}
-                    depth {toDisplayDepthForOrientation(depth, orientation, false)}
+                    depth {toDisplayDepth(depth)}
                   </span>
                 )}
               </li>

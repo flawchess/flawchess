@@ -38,44 +38,16 @@ export function toDisplayDepth(depth: number): number {
 }
 
 /**
- * Decision-anchored depth offset for the ALLOWED orientation.
+ * Orientation of a tactic depth: missed (the player's line) or allowed (the opponent's).
  *
- * missed_tactic_depth and allowed_tactic_depth both store the raw 0-based detector
- * loop index within their OWN principal variation. The missed PV starts at the
- * decision board; the allowed PV is the opponent's refutation, which starts one
- * ply LATER. On the miniboards both depth badges are anchored on the same pre-flaw
- * decision board, so an allowed tactic at raw depth d sits one ply deeper than a
- * missed tactic at the same raw d. Allowed display gets this extra +1 so both
- * orientations read on one decision-anchored difficulty scale. Mirrors
- * ALLOWED_DECISION_DEPTH_OFFSET in app/repositories/library_repository.py.
+ * Both depths are the 0-based index within their OWN line and display the same way,
+ * `toDisplayDepth`: moves until the tactic lands, counted from the first move of its line.
+ * The allowed line starts one ply after the missed one (it is the opponent's reply to the
+ * flawed move). Until Phase 277 the Flaw card and the depth filter added +1 to allowed
+ * depths to count both from the position before the flaw; no surface shows that position
+ * any more, so there is one scale (Phase 277 D-03, D-04).
  */
-export const ALLOWED_DECISION_DEPTH_OFFSET = 1;
-
-/** Orientation of a tactic depth — missed (player's line) vs allowed (opponent's). */
 export type TacticDepthOrientation = 'missed' | 'allowed';
-
-/**
- * Orientation-aware display depth: missed = raw + 1 (the plain offset); allowed =
- * raw + 1 + 1 (decision-anchored, see ALLOWED_DECISION_DEPTH_OFFSET). Use this for
- * the miniboard depth badges so allowed and missed are comparable on screen.
- *
- * `anchored` (default true) controls whether the allowed +1 decision-anchor offset
- * applies. It is correct only where missed and allowed
- * depths are co-anchored on ONE decision board — the static FlawCard. On the navigable
- * surfaces (game card, analysis board, move list, eval-chart tooltip) missed and allowed
- * are no longer rendered on a shared decision board, so callers pass `anchored = false`
- * and allowed reads on the same plain scale as missed (raw + DEPTH_DISPLAY_OFFSET).
- * The backend filter predicate and its FE mirror (`slotPassesFilter`) are unaffected —
- * they always apply the anchor offset.
- */
-export function toDisplayDepthForOrientation(
-  depth: number,
-  orientation: TacticDepthOrientation,
-  anchored = true,
-): number {
-  const anchorOffset = orientation === 'allowed' && anchored ? ALLOWED_DECISION_DEPTH_OFFSET : 0;
-  return depth + DEPTH_DISPLAY_OFFSET + anchorOffset;
-}
 
 /** Always-on depth filter; default preset is All (full range, shows everything). */
 export const DEPTH_DEFAULT_PRESET = 'all' as const;
@@ -96,10 +68,8 @@ export interface TacticDepthValue {
 
 // ─── Presets ────────────────────────────────────────────────────────────────
 
-// Raw bounds stay in stored depth units (the 0-based detector index). They are
-// NOT shifted for the allowed +1 offset: that offset is applied per-orientation
-// inside the backend filter (and the on-screen display), so the preset domain
-// must remain the shared stored-unit scale to avoid double-counting the shift.
+// Raw bounds are stored depth units (the 0-based detector index), the same for both
+// orientations.
 //
 // The bands are disjoint and inclusive: displayed 1-based they read All 1+,
 // Low 1-2, Mid 3-6, High 7+ (the top of the range is open-ended).

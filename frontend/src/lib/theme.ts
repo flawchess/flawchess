@@ -415,8 +415,8 @@ export const STOCKFISH_ARROW_RGB = '37, 99, 235';  // Tailwind blue-600
 // as its group opacity so the icon reads as translucent as its arrow.
 export const STOCKFISH_PRIMARY_ALPHA = 0.8;
 // Engine best-move arrow (Stockfish blue with built-in alpha so it reads as a translucent
-// engine-suggestion pointer): visually secondary to the red flaw-move arrow it sits beside
-// on the Flaw card, and a calm overlay on the scrubbed Game-card board. rgba (not oklch)
+// engine-suggestion pointer): a calm overlay on the Flaw card and the scrubbed Game-card
+// board, visually secondary to the tinted squares of the flawed move. rgba (not oklch)
 // so the alpha is explicit.
 export const BEST_MOVE_ARROW = `rgba(${STOCKFISH_ARROW_RGB}, ${STOCKFISH_PRIMARY_ALPHA})`;
 
@@ -534,8 +534,8 @@ export const TAC_ALLOWED_ARROW = BEST_MOVE_ARROW;
 export const TAC_SWITCH_ACTIVE_BORDER = 'white';
 
 // Lighter missed/allowed variants used only for the depth-number badges, which sit on
-// the green should-have-played arrow, the blue reply arrow and the severity-colored
-// played-move arrow of the Flaw card. The chip-tier lightness reads muddy on a same-hue
+// the green should-have-played arrow and the blue reply arrow (Flaw card, Game card,
+// analysis board). The chip-tier lightness reads muddy on a same-hue
 // arrow, so the numbers are raised for contrast against the arrow fill (the black outline
 // does the rest). Same hues as TAC_MISSED / TAC_ALLOWED.
 export const TAC_MISSED_LABEL = 'oklch(0.90 0.10 145)'; // lighter green

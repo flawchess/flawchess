@@ -417,9 +417,8 @@ class TestTacticDepthAndEitherFilter:
         those are unrelated to the depth predicate and are expected.
         """
         sql = self._stmt_sql(orientation="allowed", max_tactic_depth=3)
-        # Allowed column is decision-anchored (+1), so the depth
-        # predicate compiles as "allowed_tactic_depth + <param> <=".
-        assert "allowed_tactic_depth +" in sql and "<=" in sql  # depth predicate is present
+        # The allowed column is compared as stored (Phase 277 D-04).
+        assert "allowed_tactic_depth <=" in sql  # depth predicate is present
         # The old mate exemption was an OR that let mates bypass the depth bound:
         # "(allowed_tactic_depth <= N OR eval_mate IS NOT NULL)". Verify that pattern
         # is gone by checking the depth predicate's local AND-term contains no OR.
@@ -435,22 +434,24 @@ class TestTacticDepthAndEitherFilter:
     def test_min_depth_bound_references_depth_column(self) -> None:
         """min_tactic_depth adds a >= lower-bound predicate.
 
-        The allowed column carries the decision-anchored +1 offset,
-        so both bounds compile as "allowed_tactic_depth + <param>" comparisons.
+        Both bounds compare the bare allowed column.
         """
         sql = self._stmt_sql(orientation="allowed", min_tactic_depth=2, max_tactic_depth=5)
-        assert "allowed_tactic_depth +" in sql and ">=" in sql, (
-            f"min_tactic_depth=2 must add an offset 'allowed_tactic_depth + ... >='; got: {sql}"
+        assert "allowed_tactic_depth >=" in sql, (
+            f"min_tactic_depth=2 must add an 'allowed_tactic_depth >='; got: {sql}"
         )
-        assert "allowed_tactic_depth +" in sql and "<=" in sql, (
-            f"max_tactic_depth=5 must add an offset 'allowed_tactic_depth + ... <='; got: {sql}"
+        assert "allowed_tactic_depth <=" in sql, (
+            f"max_tactic_depth=5 must add an 'allowed_tactic_depth <='; got: {sql}"
         )
 
-    def test_allowed_depth_decision_anchored_missed_not(self) -> None:
-        """The Games-EXISTS site offsets allowed depth by +1; missed bare."""
+    def test_depth_columns_compared_as_stored_for_both_orientations(self) -> None:
+        """The Games-EXISTS site shifts neither depth column (Phase 277 D-04)."""
         allowed_sql = self._stmt_sql(orientation="allowed", min_tactic_depth=2, max_tactic_depth=5)
-        assert "allowed_tactic_depth +" in allowed_sql, (
-            f"allowed orientation must offset the depth column (+1); got: {allowed_sql}"
+        assert "allowed_tactic_depth >=" in allowed_sql, (
+            f"allowed orientation must compare the bare column; got: {allowed_sql}"
+        )
+        assert "allowed_tactic_depth +" not in allowed_sql, (
+            f"allowed orientation must NOT offset the depth column; got: {allowed_sql}"
         )
         missed_sql = self._stmt_sql(orientation="missed", min_tactic_depth=2, max_tactic_depth=5)
         assert "missed_tactic_depth >=" in missed_sql, (

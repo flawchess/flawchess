@@ -1,12 +1,16 @@
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Search, Clock } from 'lucide-react';
 import {
   SEV_BLUNDER,
   SEV_MISTAKE,
   SEV_INACCURACY,
+  MOVE_HIGHLIGHT_BLUNDER,
+  MOVE_HIGHLIGHT_MISTAKE,
+  MOVE_HIGHLIGHT_SQUARE,
   TAC_MISSED_ARROW,
   TAC_MISSED_LABEL,
+  TAC_ALLOWED_ARROW,
   TAC_ALLOWED_LABEL,
 } from '@/lib/theme';
 import { Card, CardHeader } from '@/components/ui/card';
@@ -14,13 +18,14 @@ import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
 import { PlatformIcon } from '@/components/icons/PlatformIcon';
 import { LazyMiniBoard } from '@/components/board/LazyMiniBoard';
+import type { SquareMarker } from '@/components/board/boardMarkers';
 import { SeverityBadge } from '@/components/library/SeverityBadge';
 import { isFacepalmBlunder } from '@/lib/facepalm';
 import { FacepalmBadgePopover } from '@/components/library/FacepalmBadgePopover';
 import { ChipPopover } from '@/components/library/ChipPopover';
 import { TagChip } from '@/components/library/TagChip';
 import { platformPlyUrl } from '@/lib/platformLinks';
-import { sanToSquares, uciToSquares } from '@/lib/sanToSquares';
+import { uciToSquares } from '@/lib/sanToSquares';
 import {
   TACTIC_FAMILY_FOR_MOTIF,
   tacticDepthBadge,
@@ -42,11 +47,19 @@ import type { FlawListItem, FlawSeverity, FlawTag, TacticOrientation } from '@/t
 /** Move times below this show one decimal ("8.4s"), longer ones whole seconds ("62s"). */
 const MOVE_TIME_DECIMAL_MAX_SECONDS = 10;
 
-// Severity → accent color mapping (left-spine and board arrow color)
+// Severity → accent color mapping (the card's left spine)
 const SEVERITY_COLOR: Record<FlawSeverity, string> = {
   blunder: SEV_BLUNDER,
   mistake: SEV_MISTAKE,
   inaccuracy: SEV_INACCURACY,
+};
+
+// Severity → tint of the played move's from/to squares, as on the Games card and the
+// analysis board: red for a blunder, orange for a mistake, the plain yellow otherwise.
+const MOVE_HIGHLIGHT_SEVERITY: Record<FlawSeverity, string> = {
+  blunder: MOVE_HIGHLIGHT_BLUNDER,
+  mistake: MOVE_HIGHLIGHT_MISTAKE,
+  inaccuracy: MOVE_HIGHLIGHT_SQUARE,
 };
 
 // Copied verbatim from LibraryGameCard.tsx — same display requirements; the two
@@ -257,6 +270,82 @@ function FlawDetails({ flaw }: { flaw: FlawListItem }) {
   );
 }
 
+interface FlawBoardArrow {
+  from: string;
+  to: string;
+  color: string;
+  label?: string;
+  labelColor?: string;
+}
+
+/** What the card's miniboard draws. */
+interface FlawBoard {
+  fen: string;
+  arrows: FlawBoardArrow[] | undefined;
+  lastMove?: { from: string; to: string };
+  lastMoveColor?: string;
+  squareMarkers?: SquareMarker[];
+}
+
+/**
+ * The card's board: the position AFTER the flawed move, as the Games card and the analysis
+ * board show a flaw (Phase 277 D-01, D-02), so the card is a thumbnail of what Analyze opens.
+ *
+ * - The played move is a from/to tint in its severity color, with the severity badge on the
+ *   target square ("???" on a facepalm blunder). No arrow for it.
+ * - Green arrow: the move that should have been played, with the missed tactic's depth. It
+ *   is drawn on the squares of the position before the move, so it can start on the square
+ *   the played piece just left.
+ * - Blue arrow: the opponent's best reply, with the allowed tactic's depth.
+ *
+ * Arrow colors follow the arrow's role, never tactic presence; the depth number alone marks a
+ * tactic (Phase 276 D-03). Both depths are on the one display scale (stored depth + 1): until
+ * Phase 277 this card showed the position before the move and counted the allowed depth one
+ * higher, so the same tactic read "2" here and "1" on the analysis board.
+ *
+ * Fallback (D-07): without `fen_after` the move could not be replayed on the stored board.
+ * The card then shows the position before the move with the green arrow only, which is
+ * legal there; no tint, no badge, no reply.
+ */
+function buildFlawBoard(flaw: FlawListItem): FlawBoard {
+  const played = flaw.fen_after != null ? uciToSquares(flaw.move_uci) : null;
+  const best = uciToSquares(flaw.best_move);
+  // Shared resolver: the family guard makes sure a family-less motif (self-interference,
+  // clearance), whose chip renders nothing, never paints a bare depth number either.
+  const missedDepth = tacticDepthBadge(flaw.missed_tactic_motif, flaw.missed_tactic_depth);
+  const allowedDepth = tacticDepthBadge(flaw.allowed_tactic_motif, flaw.allowed_tactic_depth);
+  // Nothing to point at when the stored best move is the played move itself. Compared as
+  // whole UCI strings: with the squares alone an underpromotion (e7e8n) counted as the
+  // best move (e7e8q), and its green arrow and missed depth number were dropped.
+  const bestIsPlayed = played != null && flaw.best_move != null && flaw.best_move === flaw.move_uci;
+  const bestArrow: FlawBoardArrow[] =
+    best != null && !bestIsPlayed
+      ? [{ ...best, color: TAC_MISSED_ARROW, label: missedDepth ?? undefined, labelColor: TAC_MISSED_LABEL }]
+      : [];
+  if (flaw.fen_after == null || played == null) {
+    return { fen: flaw.fen, arrows: bestArrow.length > 0 ? bestArrow : undefined };
+  }
+  const reply = uciToSquares(flaw.reply_move);
+  const replyArrow: FlawBoardArrow[] =
+    reply != null
+      ? [{ ...reply, color: TAC_ALLOWED_ARROW, label: allowedDepth ?? undefined, labelColor: TAC_ALLOWED_LABEL }]
+      : [];
+  const arrows = [...replyArrow, ...bestArrow];
+  return {
+    fen: flaw.fen_after,
+    arrows: arrows.length > 0 ? arrows : undefined,
+    lastMove: played,
+    lastMoveColor: MOVE_HIGHLIGHT_SEVERITY[flaw.severity],
+    squareMarkers: [
+      {
+        square: played.to,
+        severity: flaw.severity,
+        ...(flaw.severity === 'blunder' && isFacepalmBlunder(flaw.facepalm_score) ? { facepalm: true } : {}),
+      },
+    ],
+  };
+}
+
 /**
  * Props for FlawCard.
  *
@@ -273,8 +362,8 @@ export interface FlawCardProps {
  * FlawCard — one flawed-move card for the Flaws subtab grid. One layout at every width:
  *
  *   header:  severity chip (the facepalm popover trigger on a scored blunder), move, platform link
- *   body:    miniboard with the flaw-move and best-move arrows | details and tags; each tag
- *            explains itself on hover or tap
+ *   body:    miniboard of the position after the flaw (see buildFlawBoard) | details and
+ *            tags; each tag explains itself on hover or tap
  *   footer:  full-width Analyze button
  *
  * Security: user-provided strings (usernames, platform_url) are React children
@@ -287,62 +376,10 @@ export function FlawCard({ flaw, tacticOrientation = 'either' }: FlawCardProps) 
   const flipped = flaw.user_color === 'black';
   const severityColor = SEVERITY_COLOR[flaw.severity];
 
-  // Flaw-move arrow: augment board_fen() to a full FEN (side-to-move + unknown
-  // castling/en-passant) so chess.js can resolve the move's from/to squares.
-  const sideToMove = flaw.user_color === 'black' ? 'b' : 'w';
-  const moveSquares = flaw.move_san
-    ? sanToSquares(`${flaw.fen} ${sideToMove} - - 0 1`, flaw.move_san)
-    : null;
-
-  // Engine best move FROM the pre-flaw position (UCI) — green should-have-played arrow
-  // next to the severity-colored flaw-move arrow. Skip if it coincides with the played move (avoids a
-  // duplicate arrow / React key collision; a genuine flaw rarely matches).
-  const bestMoveSquares = uciToSquares(flaw.best_move);
-  const showBestMove =
-    bestMoveSquares != null &&
-    !(moveSquares && moveSquares.from === bestMoveSquares.from && moveSquares.to === bestMoveSquares.to);
-  // Tactic-depth badges (1-based display): the allowed tactic sits at the end of
-  // the flaw-move arrow; the missed tactic at the end of the green best-move arrow.
-  // Allowed is decision-anchored (+1 vs missed) because the opponent's refutation
-  // line starts one ply after the shared pre-flaw decision board.
-  // Shared resolver: the family guard ensures a family-less motif
-  // (self-interference, clearance) — whose chip self-nullifies — never paints a bare
-  // depth number with no chip to explain it.
-  const allowedDepthLabel =
-    tacticDepthBadge(flaw.allowed_tactic_motif, flaw.allowed_tactic_depth, 'allowed') ?? undefined;
-  const missedDepthLabel =
-    tacticDepthBadge(flaw.missed_tactic_motif, flaw.missed_tactic_depth, 'missed') ?? undefined;
-  // Arrow colors follow the arrow's role, never tactic presence (Phase 276 D-03, D-04):
-  // the played move keeps its severity color (in the allowed blue it would read as "best
-  // move") and the best move is the green should-have-played arrow. The depth number
-  // alone marks a tactic.
+  const board = useMemo(() => buildFlawBoard(flaw), [flaw]);
   // The same orientation + motif condition decides whether each tactic chip renders.
   const showAllowedTactic = tacticOrientation !== 'missed' && flaw.allowed_tactic_motif != null;
   const showMissedTactic = tacticOrientation !== 'allowed' && flaw.missed_tactic_motif != null;
-  const boardArrows = [
-    ...(moveSquares
-      ? [
-          {
-            from: moveSquares.from,
-            to: moveSquares.to,
-            color: severityColor,
-            label: allowedDepthLabel,
-            labelColor: TAC_ALLOWED_LABEL,
-          },
-        ]
-      : []),
-    ...(showBestMove
-      ? [
-          {
-            from: bestMoveSquares.from,
-            to: bestMoveSquares.to,
-            color: TAC_MISSED_ARROW,
-            label: missedDepthLabel,
-            labelColor: TAC_MISSED_LABEL,
-          },
-        ]
-      : []),
-  ];
 
   // Move notation — shared primitive, no local helper.
   const moveNotation = flaw.move_san
@@ -369,10 +406,13 @@ export function FlawCard({ flaw, tacticOrientation = 'either' }: FlawCardProps) 
         <div ref={contentRef} className="flex flex-col gap-2.5">
           <div className="flex gap-3">
             <LazyMiniBoard
-              fen={flaw.fen}
+              fen={board.fen}
               flipped={flipped}
               size={boardSize}
-              arrows={boardArrows.length > 0 ? boardArrows : undefined}
+              arrows={board.arrows}
+              squareMarkers={board.squareMarkers}
+              lastMove={board.lastMove}
+              lastMoveColor={board.lastMoveColor}
             />
             <div className="flex min-w-0 flex-1 flex-col gap-2">
               <FlawDetails flaw={flaw} />

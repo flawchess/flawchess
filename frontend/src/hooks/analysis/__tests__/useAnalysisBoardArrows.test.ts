@@ -20,7 +20,7 @@ import type { PvLine } from '@/hooks/uciParser';
 import type { RankedLine } from '@/lib/engine/types';
 import type { MoveNode, NodeId } from '@/hooks/useAnalysisBoard';
 import type { EvalPoint, FlawMarker, FlawSeverity, TacticLinesResponse } from '@/types/library';
-import { toDisplayDepthForOrientation } from '@/lib/tacticDepth';
+import { toDisplayDepth } from '@/lib/tacticDepth';
 import { ALLOWED_REPLY_LAYER_KEY } from '@/lib/tacticArrows';
 import {
   TAC_MISSED,
@@ -384,7 +384,7 @@ describe('useAnalysisBoardArrows — PV sideline overlay motif gate', () => {
     const options = overlayOptions({ focusedLineHasMotif: true });
     const arrow = pvArrow(options);
     expect(arrow?.color).toBe(TAC_MISSED_ARROW);
-    expect(arrow?.label).toBe(String(toDisplayDepthForOrientation(MISSED_DEPTH, 'missed', false)));
+    expect(arrow?.label).toBe(String(toDisplayDepth(MISSED_DEPTH)));
     expect(arrow?.labelColor).toBe(TAC_MISSED_LABEL);
 
     const { result } = renderHook(() => useAnalysisBoardArrows(options));
@@ -456,7 +456,7 @@ describe('useAnalysisBoardArrows — PV sideline overlay motif gate', () => {
     const arrow = punishArrow(options);
     expect(arrow?.color).toBe(TAC_ALLOWED_ARROW);
     expect(TAC_ALLOWED_ARROW).toBe(BEST_MOVE_ARROW);
-    expect(arrow?.label).toBe(String(toDisplayDepthForOrientation(0, 'allowed', false)));
+    expect(arrow?.label).toBe(String(toDisplayDepth(0)));
     expect(arrow?.labelColor).toBe(TAC_ALLOWED_LABEL);
 
     const { result } = renderHook(() => useAnalysisBoardArrows(options));
@@ -495,7 +495,7 @@ describe('useAnalysisBoardArrows — PV sideline overlay motif gate', () => {
     const { result } = renderHook(() => useAnalysisBoardArrows(options));
     return result.current.boardSquareMarkers.filter((m) => m.labelIcon === 'check');
   }
-  const ROOT_DISPLAY_DEPTH = toDisplayDepthForOrientation(MISSED_DEPTH, 'missed', false);
+  const ROOT_DISPLAY_DEPTH = toDisplayDepth(MISSED_DEPTH);
 
   it('resolved position: check mark on the punchline square in the missed label color', () => {
     const markers = resolvedMarkers({ contextualCurrentPly: ROOT_DISPLAY_DEPTH });
@@ -505,7 +505,7 @@ describe('useAnalysisBoardArrows — PV sideline overlay motif gate', () => {
   });
 
   it('resolved position of an allowed tactic: allowed label color', () => {
-    const allowedDepth = toDisplayDepthForOrientation(MISSED_DEPTH, 'allowed', false);
+    const allowedDepth = toDisplayDepth(MISSED_DEPTH);
     const markers = resolvedMarkers({
       focusedFlaw: { ply: 2, orientation: 'allowed' },
       contextualTacticData: tacticLines({ allowed_depth: MISSED_DEPTH, allowed_motif: 'fork' }),
@@ -576,7 +576,7 @@ describe('useAnalysisBoardArrows — PV sideline overlay motif gate', () => {
         missed_motif: 'mate',
       }),
       contextualOnStoredLine: true,
-      contextualCurrentPly: toDisplayDepthForOrientation(0, 'missed', false),
+      contextualCurrentPly: toDisplayDepth(0),
     });
     const { result } = renderHook(() => useAnalysisBoardArrows(options));
     expect(result.current.sidelineTacticEnd).toEqual({ nodeId: 3, color: TAC_MISSED });

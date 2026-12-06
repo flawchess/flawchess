@@ -83,8 +83,7 @@ import {
 } from '@/lib/theme';
 import { TACTIC_MOTIF_DEFINITIONS } from '@/lib/tacticMotifDefinitions';
 import {
-  toDisplayDepthForOrientation,
-  ALLOWED_DECISION_DEPTH_OFFSET,
+  toDisplayDepth,
   DEPTH_MIN,
   DEPTH_MAX,
   DEFAULT_TACTIC_DEPTH_VALUE,
@@ -468,8 +467,8 @@ export interface VisibleTactic {
 /**
  * Decide whether a tactic slot's live FILTER predicate passes, mirroring the backend
  * `tactic_slot_visible` (app/repositories/library_repository.py) axis-for-axis:
- * orientation scope, family narrowing, and the decision-anchored depth range (full-range
- * short-circuit; the +1 ALLOWED_DECISION_DEPTH_OFFSET applied to the allowed slot). Only
+ * orientation scope, family narrowing, and the depth range on the stored depth (full-range
+ * short-circuit; the same comparison for both slots, Phase 277 D-04). Only
  * the TacticLineExplorer needs this — its API returns BOTH raw lines un-nulled so it must
  * re-filter client-side; the Games/Flaws card surfaces receive server-nulled slots. The
  * confidence gate is intentionally omitted here: the tactic-lines API only returns
@@ -494,18 +493,17 @@ function slotPassesFilter(
     if (family == null || !families.includes(family)) return false;
   }
 
-  // 3. Decision-anchored depth range — skip entirely on the full range, else compare
-  //    (depth + allowed-offset) against the inclusive [min, max] bounds.
+  // 3. Depth range — skip entirely on the full range, else compare the stored depth
+  //    against the inclusive [min, max] bounds.
   const depthMin = filter.tacticDepthMin ?? DEFAULT_TACTIC_DEPTH_VALUE.min;
   const depthMax = filter.tacticDepthMax ?? DEFAULT_TACTIC_DEPTH_VALUE.max;
   const rangeActive = depthMin !== DEPTH_MIN || depthMax !== DEPTH_MAX;
   if (rangeActive) {
     if (depth == null) return false;
-    const anchored = depth + (orientation === 'allowed' ? ALLOWED_DECISION_DEPTH_OFFSET : 0);
     // The slider's top is open-ended, as in the backend's _open_ended_max: a truncated
     // mate is stored at its mating ply (e.g. 16 for a mate in 9), past DEPTH_MAX.
     const upperBounded = depthMax !== DEPTH_MAX;
-    if (anchored < depthMin || (upperBounded && anchored > depthMax)) return false;
+    if (depth < depthMin || (upperBounded && depth > depthMax)) return false;
   }
   return true;
 }
@@ -527,36 +525,27 @@ export function resolveVisibleTactic(
   motif: string | null,
   depth: number | null,
   filter?: FlawFilterState,
-  anchored = true,
 ): VisibleTactic | null {
   if (motif == null) return null;
   const label = tacticMotifLabel(motif);
   if (TACTIC_FAMILY_FOR_MOTIF[label] == null) return null;
-  // NOTE: `anchored` only changes the DISPLAY depth (depthLabel). The filter predicate
-  // (`slotPassesFilter`) is the FE mirror of the backend depth filter and always keeps
-  // the +1 allowed anchor offset, regardless of this flag.
   if (filter != null && !slotPassesFilter(orientation, motif, depth, filter)) return null;
   return {
     motif,
     motifLabel: label,
-    depthLabel:
-      depth != null ? String(toDisplayDepthForOrientation(depth, orientation, anchored)) : null,
+    depthLabel: depth != null ? String(toDisplayDepth(depth)) : null,
   };
 }
 
 /**
- * Orientation-aware display depth for a miniboard depth badge, or null when the badge
+ * Display depth for a miniboard depth badge (the same for both orientations), or null when the badge
  * must be hidden. Thin delegate over `resolveVisibleTactic` (no live filter) so the
  * family guard and depth formatting live in exactly one place. A badge shows only when
  * the motif also surfaces a chip — i.e. its motif resolves to a visible family.
  */
-export function tacticDepthBadge(
-  motif: string | null,
-  depth: number | null,
-  orientation: TacticDepthOrientation,
-  anchored = true,
-): string | null {
-  return resolveVisibleTactic(orientation, motif, depth, undefined, anchored)?.depthLabel ?? null;
+export function tacticDepthBadge(motif: string | null, depth: number | null): string | null {
+  // The orientation only matters to a live filter, and the badge passes none.
+  return resolveVisibleTactic('missed', motif, depth)?.depthLabel ?? null;
 }
 
 // ─── Library Stats tactic card ───────────────────────────────────────────────

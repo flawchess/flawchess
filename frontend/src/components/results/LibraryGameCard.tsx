@@ -342,16 +342,8 @@ export function LibraryGameCard({
       // tacticDepthBadge returns null for family-less motifs (self-interference,
       // clearance), so their depth never leaks onto the board as a bare number with
       // no chip to explain it.
-      // anchored=false: on the navigable miniboard the missed and allowed depths are
-      // not co-anchored on one decision board, so the allowed +1 offset is dropped —
-      // allowed reads on the same plain scale as missed.
-      const missed = tacticDepthBadge(fm.missed_tactic_motif, fm.missed_tactic_depth, 'missed', false);
-      const allowed = tacticDepthBadge(
-        fm.allowed_tactic_motif,
-        fm.allowed_tactic_depth,
-        'allowed',
-        false,
-      );
+      const missed = tacticDepthBadge(fm.missed_tactic_motif, fm.missed_tactic_depth);
+      const allowed = tacticDepthBadge(fm.allowed_tactic_motif, fm.allowed_tactic_depth);
       if (missed != null || allowed != null)
         m.set(fm.ply, { missed: missed ?? undefined, allowed: allowed ?? undefined });
     }

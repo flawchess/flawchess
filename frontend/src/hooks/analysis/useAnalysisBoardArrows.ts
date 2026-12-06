@@ -45,7 +45,7 @@ import type { RankedLine } from '@/lib/engine/types';
 import type { PvLine } from '@/hooks/uciParser';
 import type { HoveredQualityMove } from '@/components/analysis/MaiaMoveQualityBar';
 import type { EvalPoint, FlawMarker, TacticLinesResponse } from '@/types/library';
-import { toDisplayDepthForOrientation } from '@/lib/tacticDepth';
+import { toDisplayDepth } from '@/lib/tacticDepth';
 import {
   buildFlawPlyFacts,
   buildPvArrow,
@@ -212,16 +212,13 @@ function appendBookMarker(
   return [...withBestGood, { square: lastMove.to, book: true }];
 }
 
-/**
- * The focused line's countdown start on the navigable analysis board: anchored=false
- * drops the allowed +1 decision-anchor offset, so allowed reads like missed.
- */
+/** The focused line's countdown start: its tactic's display depth (the same scale for both orientations). */
 function focusedRootDisplayDepth(
   data: TacticLinesResponse,
   orientation: TacticRef['orientation'],
 ): number {
   const depthRaw = orientation === 'missed' ? (data.missed_depth ?? 0) : (data.allowed_depth ?? 0);
-  return toDisplayDepthForOrientation(depthRaw, orientation, false);
+  return toDisplayDepth(depthRaw);
 }
 
 /** Generic mate plus every named mate ('back-rank-mate', 'smothered-mate', ...). */

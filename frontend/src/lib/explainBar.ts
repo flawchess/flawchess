@@ -101,7 +101,7 @@ export function typePartCovered(typeLine: BlunderTypeLine, missed: ShownTagKind,
 
 /** The kind of the tag the strip shows for a slot (no depth cut, unlike the avatar). */
 function stripTagKind(orientation: ExplainOrientation, motif: string | null, depth: number | null): ShownTagKind {
-  const visible = resolveVisibleTactic(orientation, motif, depth, undefined, false);
+  const visible = resolveVisibleTactic(orientation, motif, depth);
   return visible === null ? NO_SHOWN_TAG : shownTagKind(visible.motifLabel);
 }
 
@@ -195,8 +195,7 @@ const NO_TACTIC_SLOT: TacticSlotInput = { motif: null, depth: null };
 /**
  * Two tactic slots as the strip's text, missed first, then allowed. resolveVisibleTactic
  * applies the family guard (family-less motifs show nothing), the same rule as the
- * move-list chip's depth label and the board depth badges. anchored=false: this is a navigable surface, so the allowed +1
- * decision-anchor offset is dropped (the chip's depth, spelled out).
+ * move-list chip's depth label and the board depth badges (the chip's depth, spelled out).
  *
  * Exported for the avatar's "Game move:" line (lib/gameBlunderSentence.ts), which must write
  * a tag exactly as the strip does.
@@ -207,7 +206,7 @@ export function tacticSlotsText(missed: TacticSlotInput | null, allowed: TacticS
     { orientation: 'allowed', ...(allowed ?? NO_TACTIC_SLOT) },
   ] as const;
   return slots.flatMap(({ orientation, motif, depth }) => {
-    const visible = resolveVisibleTactic(orientation, motif, depth, undefined, false);
+    const visible = resolveVisibleTactic(orientation, motif, depth);
     if (visible === null) return [];
     const { motifLabel, depthLabel } = visible;
     const text = depthLabel != null ? `${orientation} ${motifLabel} in ${depthLabel}` : `${orientation} ${motifLabel}`;

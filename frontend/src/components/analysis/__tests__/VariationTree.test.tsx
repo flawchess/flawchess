@@ -489,7 +489,7 @@ describe('VariationTree', () => {
       />,
     );
     // Desktop chip: flaw-inline-tag-missed-2 (node 2 = e5 on the main line).
-    // New label = motif name + orientation-anchored depth (missed: depth+1 = 2).
+    // Label = motif name + display depth (stored depth + 1 = 2).
     const chip = screen.getByTestId('flaw-inline-tag-missed-2');
     expect(chip).toBeTruthy();
     expect(chip.textContent).toContain('fork');
@@ -512,9 +512,7 @@ describe('VariationTree', () => {
         onNodeClick={vi.fn()}
       />,
     );
-    // The move list is a navigable surface, so the allowed
-    // +1 decision-anchor offset is dropped (anchored=false). depth 1 → display 2 (raw + 1),
-    // reading on the same scale as missed (was 3 when anchored).
+    // Allowed reads on the same scale as missed: stored depth 1 → display 2.
     const chip = screen.getByTestId('flaw-inline-tag-allowed-3');
     expect(chip).toBeTruthy();
     expect(chip.textContent).toContain('pin');

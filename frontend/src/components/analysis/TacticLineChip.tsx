@@ -46,11 +46,10 @@ interface TacticLineChipProps {
   className?: string;
 }
 
-function chipText(motif: string, orientation: TacticOrientation, depth: number | null): string {
-  // Mate-family motifs collapse to "checkmate". anchored=false: this is a navigable
-  // surface, so the allowed +1 decision-anchor offset is dropped (allowed reads like missed).
+function chipText(motif: string, depth: number | null): string {
+  // Mate-family motifs collapse to "checkmate".
   const motifLabel = tacticMotifLabel(motif);
-  const depthLabel = tacticDepthBadge(motif, depth, orientation, false);
+  const depthLabel = tacticDepthBadge(motif, depth);
   return depthLabel != null ? `${motifLabel} ${depthLabel}` : motifLabel;
 }
 
@@ -72,7 +71,7 @@ export function TacticLineChip({
   const color = isMissed ? TAC_MISSED : TAC_ALLOWED;
   const bg = isMissed ? TAC_MISSED_BG : TAC_ALLOWED_BG;
   const border = isMissed ? TAC_MISSED_BORDER : TAC_ALLOWED_BORDER;
-  const text = chipText(motif, orientation, depth);
+  const text = chipText(motif, depth);
   const ariaCollapse = `${text} tactic. Click to collapse tactic line.`;
   const ariaExpand = `${text} tactic. Click to expand tactic line.`;
   const showErrorNote = isActive && pvFetchError;

@@ -347,6 +347,18 @@ criteria in `phases/276-best-move-arrow-green-blue/CONTEXT.md`.
 **Depends on**: nothing. Runs in the worktree `../flawchess-276` while Phase 273 is open in the main checkout.
 **Status**: Done 2026-12-06 (squash-merged to `main`). Added on the running app: a Board settings card (next-move arrow off by default), depth counters before a line is opened, no best/good badges on engine arrows. `phases/276-best-move-arrow-green-blue/SUMMARY.md`.
 
+### Phase 277: The Flaw card shows the position after the flaw, one depth number everywhere (SEED-261206-p4f)
+
+**Goal**: The Flaw card on the Flaws tab shows what the Games card and the analysis board show: the position
+after the flawed move, the move as a from/to tint in its severity colour, a green arrow for the move that should
+have been played and a blue arrow for the opponent's reply. The +1 on allowed tactic depths is removed from the
+card, the depth helpers and the depth filter, so a depth number means the same on every surface and "Low: 1-2"
+matches the badges. The Flaws list API gains the post-move board, the played move as UCI and the reply move; no
+migration. Decisions and acceptance criteria in `phases/277-flaw-card-post-move-board/CONTEXT.md`.
+
+**Depends on**: nothing. Runs in the worktree `../flawchess-277` while Phase 273 is open in the main checkout.
+**Status**: Done 2026-12-06 (`phases/277-flaw-card-post-move-board/SUMMARY.md`).
+
 ## Backlog
 
 ### Phase 999.6: Opening Risk & Drawishness (BACKLOG)

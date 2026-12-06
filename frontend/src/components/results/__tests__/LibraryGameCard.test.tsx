@@ -347,14 +347,14 @@ describe('LibraryGameCard tactic chip active-filter ring is depth-aware', () => 
     renderCard(
       <LibraryGameCard
         game={makeGame([
-          // Depth 1 (missed, offset 0) → anchored 1 → in [1, 2] → ringed.
+          // Depth 1 → in [1, 2] → ringed.
           marker({
             ply: 2,
             missed_tactic_motif: 'fork',
             missed_tactic_confidence: 90,
             missed_tactic_depth: 1,
           }),
-          // Depth 10 (missed, offset 0) → anchored 10 → outside [1, 2] → NOT ringed.
+          // Depth 10 → outside [1, 2] → NOT ringed.
           marker({
             ply: 4,
             missed_tactic_motif: 'skewer',

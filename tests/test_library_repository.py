@@ -1865,9 +1865,8 @@ class TestTacticDepthAndEitherBuildFlawFilterClauses:
         references the motif column ONCE (the primary family filter) — not twice.
         """
         sql = _compile_flaw_filter_sql_129(["fork"], orientation="allowed", max_tactic_depth=3)
-        # The allowed column is decision-anchored (+1), so the
-        # upper bound now compiles as "allowed_tactic_depth + <param> <=".
-        assert "allowed_tactic_depth +" in sql and "<=" in sql
+        # The allowed column is compared as stored (Phase 277 D-04).
+        assert "allowed_tactic_depth <=" in sql
         # The mate exemption was the ONLY OR in a single-orientation depth clause
         # (depth <= N OR motif IN mate_ints). Its removal leaves a pure AND chain.
         assert " OR " not in sql, (
@@ -1877,31 +1876,33 @@ class TestTacticDepthAndEitherBuildFlawFilterClauses:
     def test_min_depth_bound_references_depth_column(self) -> None:
         """min_tactic_depth=2 → a >= lower-bound predicate is added.
 
-        The allowed column carries the decision-anchored +1 offset,
-        so both bounds compile as "allowed_tactic_depth + <param>" comparisons.
+        Both bounds compare the bare allowed column.
         """
         sql = _compile_flaw_filter_sql_129(
             ["fork"], orientation="allowed", min_tactic_depth=2, max_tactic_depth=5
         )
-        assert "allowed_tactic_depth +" in sql and ">=" in sql, (
-            f"min_tactic_depth=2 must add an offset 'allowed_tactic_depth + ... >=' predicate; got: {sql}"
+        assert "allowed_tactic_depth >=" in sql, (
+            f"min_tactic_depth=2 must add an 'allowed_tactic_depth >=' predicate; got: {sql}"
         )
-        assert "allowed_tactic_depth +" in sql and "<=" in sql, (
-            f"max_tactic_depth=5 must add an offset 'allowed_tactic_depth + ... <=' predicate; got: {sql}"
+        assert "allowed_tactic_depth <=" in sql, (
+            f"max_tactic_depth=5 must add an 'allowed_tactic_depth <=' predicate; got: {sql}"
         )
 
-    def test_allowed_depth_is_decision_anchored_offset_missed_is_not(self) -> None:
-        """Allowed depth column is shifted +1; missed is bare.
+    def test_depth_columns_are_compared_as_stored_for_both_orientations(self) -> None:
+        """Neither depth column is shifted (Phase 277 D-04).
 
-        The allowed_tactic PV (opponent refutation) starts one ply after the shared
-        decision board, so its raw 0-based index is compared as raw+1 to land on the
-        same decision-anchored scale as missed. Missed keeps the bare column.
+        Until Phase 277 the allowed column was compared as stored + 1, to count it from
+        the position before the flaw. No surface shows that scale any more, so the
+        filter disagreed with the depth numbers on screen.
         """
         allowed_sql = _compile_flaw_filter_sql_129(
             ["fork"], orientation="allowed", min_tactic_depth=2, max_tactic_depth=5
         )
-        assert "allowed_tactic_depth +" in allowed_sql, (
-            f"allowed orientation must offset the depth column (+1); got: {allowed_sql}"
+        assert "allowed_tactic_depth >=" in allowed_sql, (
+            f"allowed orientation must compare the bare column; got: {allowed_sql}"
+        )
+        assert "allowed_tactic_depth +" not in allowed_sql, (
+            f"allowed orientation must NOT offset the depth column; got: {allowed_sql}"
         )
 
         missed_sql = _compile_flaw_filter_sql_129(
