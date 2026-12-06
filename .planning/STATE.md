@@ -38,9 +38,9 @@ Phase 275 (canaries for values that contradict each other, SEED-261206-c9k) was 
 
 Phase 276 (green arrow for the move that should have been played, green/blue for Best and Punish, SEED-261206-g7b) is done: squash-merged to `main` 2026-12-06. Missed is the best-move green and allowed is blue on every surface (teal and crimson retired); a thin green arrow on main-line flaws in the Best-line alpha; arrows ignore tactic presence, the depth number marks a tactic; Best / Punish as `accent-outline` buttons. Added on the running app (owner): a Board settings card (the white next-move arrow is now off by default), depth counters before a line is opened, no best/good badges on analysis engine arrows. AC-1 to AC-13 pass (`phases/276-best-move-arrow-green-blue/SUMMARY.md`). SEED-261206-g7b closed.
 
-Phase 277 (the Flaw card shows the position after the flaw, one depth number everywhere, SEED-261206-p4f) is closed 2026-12-06 and merged to `main`, not deployed (`phases/277-flaw-card-post-move-board/SUMMARY.md`). Carried forward from it: the labelled reply arrow is `best_move` while the Punish line starts with the stored line's first move, and the two differ on about 0.3% of flaw rows (all three surfaces); `fetch_tactic_lines` has no allowed line for a castling or en-passant flaw (`replay_flaw_move` could serve it); `MOVE_HIGHLIGHT_SEVERITY` exists in four files.
+Phase 277 (the Flaw card shows the position after the flaw, one depth number everywhere, SEED-261206-p4f) is closed 2026-12-06 and deployed the same day (release PR #546, `phases/277-flaw-card-post-move-board/SUMMARY.md`). Carried forward from it: the labelled reply arrow is `best_move` while the Punish line starts with the stored line's first move, and the two differ on about 0.3% of flaw rows (all three surfaces); `fetch_tactic_lines` has no allowed line for a castling or en-passant flaw (`replay_flaw_move` could serve it); `MOVE_HIGHLIGHT_SEVERITY` exists in four files.
 
-Last activity: 2026-12-06 - Phase 277 closed (Flaw card post-move board), merged to main
+Last activity: 2026-12-06 - Phase 277 deployed (Flaw card post-move board, release PR #546)
 
 Open threads carried forward (not blockers):
 
