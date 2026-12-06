@@ -18,6 +18,7 @@ with a known remainder), **not repaired** (fixed going forward only).
 
 | # | Incident | Discovered | One-ply? | DBs | Fix ran on | Phase / quick | Seed | Daily canary | State |
 |---|---|---|---|---|---|---|---|---|---|
+| 26 | [Flaw rows of an earlier analysis left on June-2026 games](#26-flaw-rows-of-an-earlier-analysis-left-on-june-2026-games) | 2026-09-27 (counts), 2026-12-06 (cause) | no | prod (benchmark not checked) | single machine (ai-slim) | none (direct fix) | none | k (older lines) | **done, residue**: 1,258 games re-derived 2026-12-06; 22 new flaws without lines, Maia re-score of 1,249 games open |
 | 25 | [Analysis data on games from an impossible start position](#25-analysis-data-on-games-from-an-impossible-start-position) | 2026-12-06 | no | prod (benchmark not checked) | none | none (direct fix) | none | e, f, b (on the day of a stamp) | **closed**: resweep fixed (deployed in #542), cleanup run 2026-12-06 |
 | 24 | [Tier 4 cannot walk a line that starts at the final row](#24-tier-4-cannot-walk-a-line-that-starts-at-the-final-row) | 2026-12-05 | no | both | single machine (ai-slim) + fleet (tier 4) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i | **running**: repair written 2026-12-05, tier 4 rebuilding the lines |
 | 23 | [Last-move flaws of lichess-eval games have no refutation line](#23-last-move-flaws-of-lichess-eval-games-have-no-refutation-line) | 2026-12-05 | no | prod (benchmark not affected) | single machine (ai-slim) + fleet (tier 4) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i (lichess-eval) | **running**: repair written 2026-12-05, tier 4 rebuilding the lines |
@@ -64,6 +65,43 @@ samplers (SEED-145, SEED-153 ledgers; no stored data). Guards in place now:
 Still missing: one accessor for "eval of position Q" that every reader uses (SEED-261202-e4n).
 
 ## Incidents
+
+### 26. Flaw rows of an earlier analysis left on June-2026 games
+
+- **Seed / phase:** none. Direct fix (branch `fix/stale-flaws-rederive`). Merges the two "Known gaps without a
+  repair" bullets about June-2026 games (count columns against `game_flaws`, flaw rows against stored evals).
+- **Discovered:** 2026-09-27 as 1,229 games with count mismatches (`reports/db-stats/db-report-prod-2026-09-27.md`);
+  2026-12-06 as flaw rows that do not follow from the evals, by the "older engine" lines of canary k (Phase 275).
+  Read as one population on 2026-12-06: in a sample of 2,750 June engine games, 21 had such rows, and in all 21
+  the count columns matched the stored evals and not the flaw rows.
+- **Gap:** `game_flaws` rows of an earlier analysis on games whose evals were rewritten afterwards: rows the
+  stored evals do not imply, rows with the old severity, a few implied flaws without a row. Evals, count columns
+  and accuracy agreed with each other; only the flaw rows were behind, so the flaw list, flaw filters and flaw
+  statistics showed mistakes and blunders that the game's evals do not support.
+- **Size:** prod, 1,258 games of 59 users among the 287,341 analysed games stamped in June 2026 (0.44%): 2,180 rows
+  the evals do not imply, 1,039 rows with another severity, 22 implied flaws without a row. One drill item sat on
+  a row that was deleted. Other months were not scanned: the daily canary sample showed June games only.
+- **Cause:** not replayed. The evidence fits one path: until 2026-07-04 (#243, the diff/upsert of Phase 150) a
+  re-analysis inserted flaws with `ON CONFLICT DO NOTHING` and never deleted or updated the rows of the analysis
+  before, and June evals were rewritten twice (the re-analysis after #3, the hole refills of #5). **Not
+  one-ply.**
+- **Prevention:** a write path that replaces derived rows whenever their source rows change (the diff/upsert),
+  from the first re-analysis on; a check of flaw rows against evals (canary k) before the first eval rewrite.
+- **DBs:** prod. Benchmark not checked.
+- **Fix:** `scripts/backfill_flaws.py --db prod --stale-flaws --completed-from 2026-06-01 --completed-to
+  2026-07-01`: a scan with the classifier's own per-move pass, then `_classify_and_fill_oracle` (the
+  blob-preserving diff/upsert) per stale game. Single machine (ai-slim), 2026-12-06 12:07 to 12:30 UTC, 22
+  minutes, after a dry run of 17.5 minutes with the same counts. 1,258 games re-derived, 0 errors; a re-scan of
+  the 1,258 games found 0 stale. Logs: `temp/stale-flaws/` on ai-slim.
+- **Canary:** k, the "older engine" and "older lichess-eval" lines (one game in 500 a day).
+- **State: done, residue.**
+  1. The 22 inserted flaws (9 games: 468856, 753181, 974029, 974077, 993485, 1309619, 1342406, 1428772, 1541803,
+     all on plies 1 to 15) have no line: their rows hold no pv, so tier 4 wrote the `[]` sentinel on both lines
+     within seconds (21 of 22 on 2026-12-06, the last still NULL). They need a search, for example a re-analysis
+     of the 9 games. No daily canary reads them (b and i read the games of the last 24 h).
+  2. The re-derive cleared the Maia and facepalm stamps of 1,249 games; `scripts/backfill_maia_flaws.py --db
+     prod` has not run for them. They join a backlog that was there before: 211,808 analysed games with flaws
+     had no Maia stamp on prod that day.
 
 ### 25. Analysis data on games from an impossible start position
 
@@ -561,17 +599,6 @@ mismatch, ply gaps, clocks, time-control bucket, rating, ECO.
   on 1,655 spans). **One-ply.** Waits for #20's repair.
 - **Fat games without lines** ([SEED-073](seeds/closed/SEED-073-fat-game-flaw-blob-lease-500.md)). Games with more
   than 1,024 flaw-line positions can never get their lines. Dormant.
-- **1,229 June-2026 games with count columns that disagree with `game_flaws`**
-  (`reports/db-stats/db-report-prod-2026-09-27.md`). A one-off re-derive was suggested, not recorded as done.
-  Canary f only reads the last 24 h, so it does not see them.
-- **June-2026 games whose flaw rows do not follow from their stored evals** (found 2026-12-06 while building
-  canary k, Phase 275). In sampled engine games, 7 of 2,045 (0.34%, one id slice of 500) and 5 of 681 (one of 400)
-  hold a flaw the evals do not imply or miss one they do; every such game was analysed in June 2026, and in those
-  games the flaw rows, the evals and the count columns disagree three ways. Likely the same population as the
-  bullet above, with the evals rewritten after the flaws were derived (#3 and #5 both rewrote June evals). Cause
-  not established, size prod-wide not counted (the sample suggests a few thousand games), no repair planned: a
-  re-derive of the flaws of the affected games would be the fix. The "older engine" lines of canary k sample
-  these games every day (info lines, and a share of games that warns above 2%).
 - **Mate tags booked for the side that is being mated, lichess-eval games** (found 2026-12-06 by the Phase 275
   review). In a lichess-eval game the score is lichess's and the line is our engine's. When our line ends in a
   mate by the OTHER side, `detect_generic_mate` still fires and the tag passes the winning floor (mate motifs have
