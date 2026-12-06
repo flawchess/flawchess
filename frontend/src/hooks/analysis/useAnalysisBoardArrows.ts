@@ -3,7 +3,8 @@
  *
  * Owns every `BoardArrow[]`/`SquareMarker[]` value the `<ChessBoard>` render
  * consumes: the PV-sideline tactic overlay, the move-quality hover preview,
- * the translucent next-move arrow, the two live-engine arrow layers (each drawing
+ * the translucent next-move arrow, the green should-have-played arrow on a flawed
+ * main-line move, the two live-engine arrow layers (each drawing
  * its own settings-driven count of arrows), and the
  * square-marker/last-move-tint derivation (severity > gem/great > best/good >
  * book precedence). WHY a separate hook: this is a pure transform of
@@ -24,14 +25,16 @@
  *
  * The Stockfish arrows (never the FlawChess ones)
  * are graded by `lib/engineArrowGrades` in ONE pass (`stockfishGrades`) once the
- * lines are deep enough: ranks 1+ take a proportional alpha, and every drawn
- * arrow's target square gets a move-quality badge (rank 0 the best star at the primary arrow alpha).
+ * lines are deep enough: ranks 1+ take a proportional alpha, and a drawn arrow whose
+ * move is an inaccuracy or worse gets that severity badge on its target square (best and
+ * good moves get none: they are the expected case for an engine line).
  * The badges merge UNDER the existing square markers (they never displace one)
  * and follow the arrows actually drawn: none while the move-quality hover or the
  * PV-sideline overlay replaces the engine arrows.
  *
- * The PV-sideline tactic overlay (numbered countdown arrow + move-list tint) only draws for
- * lines with a visible tactic motif, either side's (`focusedLineHasMotif`); other lines get a plain arrow.
+ * The PV-sideline overlay always draws its arrow in the line's orientation color (green
+ * Best, blue Punish). The numbered countdown and the move-list tint only appear for lines
+ * with a visible tactic motif, either side's (`focusedLineHasMotif`).
  */
 
 import { useMemo } from 'react';
@@ -41,9 +44,14 @@ import type { NodeId, MoveNode } from '@/hooks/useAnalysisBoard';
 import type { RankedLine } from '@/lib/engine/types';
 import type { PvLine } from '@/hooks/uciParser';
 import type { HoveredQualityMove } from '@/components/analysis/MaiaMoveQualityBar';
-import type { TacticLinesResponse } from '@/types/library';
+import type { EvalPoint, FlawMarker, TacticLinesResponse } from '@/types/library';
 import { toDisplayDepthForOrientation } from '@/lib/tacticDepth';
-import { buildPvArrow, buildTacticResolvedMarker } from '@/lib/tacticArrows';
+import {
+  buildFlawPlyFacts,
+  buildPvArrow,
+  buildTacticResolvedMarker,
+  withAllowedReplyLabel,
+} from '@/lib/tacticArrows';
 import { uciToSquares } from '@/lib/sanToSquares';
 import {
   buildRankedEngineBadges,
@@ -58,6 +66,8 @@ import { forkPlyForOrientation, type TacticRef } from '@/lib/analysisTactics';
 import {
   TAC_MISSED,
   TAC_ALLOWED,
+  TAC_MISSED_LABEL,
+  TAC_MISSED_ARROW,
   FLAWCHESS_ENGINE_ARROW,
   BEST_MOVE_ARROW,
   NEXT_MOVE_ARROW,
@@ -69,7 +79,11 @@ import {
 // This hook is their sole reader after this extraction, so they move with the
 // cluster rather than staying behind as an orphaned import.
 const QUALITY_HOVER_ARROW_WIDTH = 0.6;
-const NEXT_MOVE_ARROW_WIDTH = 0.18;
+// Shared by the white next-move arrow and the green should-have-played arrow: both are thin
+// annotations of the game beside the wider engine arrows (owner, 2026-12-06).
+const GAME_MOVE_ARROW_WIDTH = 0.18;
+/** layerKey of the should-have-played arrow, so it never collapses into another arrow in the board's dedupe. */
+export const SHOULD_HAVE_PLAYED_LAYER_KEY = 'should-have-played';
 // Each live-engine overlay keeps its engine's width for EVERY rank: rank 2..N
 // differ from rank 1 only by the engine's translucent color. How many arrows an
 // engine draws is the settings-driven `fcArrowCount` / `sfArrowCount` option.
@@ -242,6 +256,10 @@ function tacticLineLands(
  * Engine badges for the arrows actually drawn: only while the Stockfish
  * arrows are the visible overlay (not replaced by the move-quality hover or the
  * PV-sideline overlay) and the engine card is on. Existing markers win.
+ *
+ * Only inaccuracy-or-worse badges are kept (owner, 2026-12-06): the top arrow is always
+ * best and further lines are usually good, so a star or check on them says nothing. A
+ * severity badge does: this engine line already loses something.
  */
 function engineBadgeSquareMarkers(
   base: SquareMarker[],
@@ -251,7 +269,13 @@ function engineBadgeSquareMarkers(
   grades: ReadonlyArray<EngineLineGrade | null>,
 ): SquareMarker[] {
   if (!engineArrowsVisible) return base;
-  return mergeEngineBadges(base, buildRankedEngineBadges(lines, count, grades));
+  // Merge the full ranked list first, then drop the best/good badges it kept. Filtering
+  // before the merge let a lower-ranked flawed line that ends on the top arrow's square
+  // claim it, so the best arrow's head showed '?!' (review, Phase 276).
+  const rankedBadges = buildRankedEngineBadges(lines, count, grades);
+  const quietBadges = new Set(rankedBadges.filter((badge) => badge.severity === undefined));
+  const merged = mergeEngineBadges(base, rankedBadges);
+  return quietBadges.size === 0 ? merged : merged.filter((marker) => !quietBadges.has(marker));
 }
 
 export interface UseAnalysisBoardArrowsOptions {
@@ -277,9 +301,21 @@ export interface UseAnalysisBoardArrowsOptions {
   /**
    * Whether the focused line has a visible tactic motif, either side's (lineHasVisibleMotif).
    * When false (Best/Punish on a non-motif flaw) the PV overlay is a plain unlabelled
-   * next-move arrow with no numbered countdown and no move-list tint.
+   * next-move arrow in the line's color, with no numbered countdown and no move-list tint.
    */
   focusedLineHasMotif: boolean;
+
+  // ── Stored game data for the should-have-played arrow ─────────────────
+  /** The game's eval series: `best_move` at ply k is the engine's best move from the position BEFORE move k. */
+  evalSeries: EvalPoint[] | null | undefined;
+  /** The game's flaw markers (both players, inaccuracies included): the plies that get the arrow. */
+  flawMarkers: FlawMarker[] | null | undefined;
+
+  // ── The two game-move arrows are user settings (Settings > Board) ─────
+  /** The white arrow for the move played next in the game. Off by default. */
+  nextMoveArrowEnabled: boolean;
+  /** The green should-have-played arrow on a flawed move. On by default. */
+  bestMoveArrowEnabled: boolean;
 
   // ── Move-quality bar hover preview ────────────────────────────────────
   hoveredQualityMoves: HoveredQualityMove[] | null;
@@ -361,6 +397,10 @@ export function useAnalysisBoardArrows(
     contextualCurrentPly,
     focusedPvLine,
     focusedLineHasMotif,
+    evalSeries,
+    flawMarkers,
+    nextMoveArrowEnabled,
+    bestMoveArrowEnabled,
     hoveredQualityMoves,
     flawChessEnabled,
     flawChessRankedLines,
@@ -375,7 +415,7 @@ export function useAnalysisBoardArrows(
   } = options;
 
   // Move-list coloring inside the PV sideline:
-  // teal (TAC_MISSED) for a missed tactic, crimson (TAC_ALLOWED) for an allowed one. Every
+  // green (TAC_MISSED) for a missed tactic, blue (TAC_ALLOWED) for an allowed one. Every
   // sideline move from the fork up to and including the depth-0 resolving move is colored,
   // so the whole tactic line reads in its orientation color (not just the punchline move).
   // The *_tactic_ply_index indexes the PV moves, which line up 1:1 with focusedPvLine.
@@ -431,12 +471,14 @@ export function useAnalysisBoardArrows(
 
     // Bug fix (Phase 245): Explain is the first path that opens lines without a visible
     // motif. The `?? 0` depth defaults above would draw a numbered "1" countdown arrow, i.e.
-    // a fake one-move tactic; draw a plain unlabelled payoff-blue next-move arrow instead.
-    if (!focusedLineHasMotif) return buildPvArrow(nextMove, 0, true, orientation);
+    // a fake one-move tactic; draw a plain unlabelled next-move arrow instead. It keeps the
+    // line's orientation color (green Best / blue Punish), so the line matches its button
+    // with or without a motif (Phase 276 D-12).
+    if (!focusedLineHasMotif) return buildPvArrow(nextMove, null, false, orientation);
 
     const displayDepth = Math.max(0, rootDisplayDepth - stepIntoPv);
     // Depth 0 is the move after the tactic resolves: treat it as payoff so it shows no
-    // number and drops the orientation color — the tactic is over by then.
+    // number and recedes to the lighter variant of the line's color: the tactic is over by then.
     // The countdown therefore runs ...2, 1 (punchline), then payoff.
     const isPayoff = stepIntoPv >= rootDisplayDepth;
     // Only the single PV-continuation arrow here — no engine rank
@@ -504,8 +546,8 @@ export function useAnalysisBoardArrows(
     return arrows.length > 0 ? arrows : null;
   }, [hoveredQualityMoves, position]);
 
-  // Translucent white "next move played" arrow, shown whenever the board sits on
-  // the main line (root or a main-line node). It points to the move that follows
+  // Translucent white "next move played" arrow, shown (when the user has switched it on
+  // in Settings > Board) whenever the board sits on the main line (root or a main-line node). It points to the move that follows
   // in the game's main line — mainLine[0] at the root, else the node after the
   // current one. Rendered on top of the engine overlay (onTop) and a bit thinner.
   const nextMoveArrow = useMemo<BoardArrow | null>(() => {
@@ -520,10 +562,46 @@ export function useAnalysisBoardArrows(
       startSquare: nextNode.from,
       endSquare: nextNode.to,
       color: NEXT_MOVE_ARROW,
-      width: NEXT_MOVE_ARROW_WIDTH,
+      width: GAME_MOVE_ARROW_WIDTH,
       onTop: true,
     };
   }, [currentNodeId, isOnMainLine, mainLine, nodes]);
+
+  // Green "should have been played" arrow (Phase 276 D-01): on a main-line move the game
+  // stored as an inaccuracy, a mistake or a blunder, the engine's best move from the
+  // position BEFORE that move. `best_move` at ply k is exactly that (the eval-series row
+  // of move k carries the best move from the position move k was played in), so no ply
+  // shift here; the recurring off-by-one is on the FOLLOWING-best side (k + 1).
+  // Both players' moves (D-09): the board is a study surface, like the stored badges.
+  // The same memo carries the two tactic depth numbers of each flawed move, so the board
+  // shows them before a Best / Punish line is opened (owner, 2026-12-06): the missed
+  // counter on the green arrow, the allowed counter on the opponent's reply (below).
+  const flawPlyFacts = useMemo(() => buildFlawPlyFacts(evalSeries, flawMarkers), [evalSeries, flawMarkers]);
+  // Gated on the render's own mainLine, not isOnMainLine(): that reads useAnalysisBoard's
+  // stateRef, synced only in a post-render effect, so on the commit where a deep link loads
+  // the game it still held the empty tree and the green arrow and depth counters stayed
+  // missing until an unrelated re-render (review, Phase 276).
+  const currentFlawFacts =
+    isGameMode && currentNodeId !== null && mainLine[currentMainlinePly] === currentNodeId
+      ? flawPlyFacts.get(currentMainlinePly)
+      : undefined;
+  const shouldHavePlayedArrow = useMemo<BoardArrow | null>(() => {
+    const squares = uciToSquares(currentFlawFacts?.shouldHavePlayed ?? null);
+    if (!squares || currentNodeId === null) return null;
+    // Same squares as the played move (a flaw whose stored best move is the move itself,
+    // or an under-promotion on the best move's squares): nothing to point at.
+    const played = nodes.get(currentNodeId);
+    if (played && played.from === squares.from && played.to === squares.to) return null;
+    const depthLabel = currentFlawFacts?.missedDepthLabel ?? null;
+    return {
+      startSquare: squares.from,
+      endSquare: squares.to,
+      color: TAC_MISSED_ARROW,
+      width: GAME_MOVE_ARROW_WIDTH,
+      layerKey: SHOULD_HAVE_PLAYED_LAYER_KEY,
+      ...(depthLabel !== null ? { label: depthLabel, labelColor: TAC_MISSED_LABEL } : {}),
+    };
+  }, [currentFlawFacts, currentNodeId, nodes]);
 
   // The board's live engine
   // arrows — amber FlawChess Engine (practical moves) and blue Stockfish
@@ -584,17 +662,37 @@ export function useAnalysisBoardArrows(
   // decide how many arrows each engine draws. Draw order is ChessBoard's width
   // sort with input order as the tie-break (primary pushed last); the white
   // next-move arrow layers on top (onTop).
+  // On a flawed move that allowed a tactic, the engine layer also carries that tactic's
+  // depth number on the opponent's stored reply (see withAllowedReplyLabel). Part of the
+  // flaw overlay, like the green arrow: not shown under the hover preview or an opened line.
+  const engineLayerArrows = useMemo(
+    () => withAllowedReplyLabel(engineArrows, currentFlawFacts, `${STOCKFISH_ARROW_STYLE.prefix}-`),
+    [engineArrows, currentFlawFacts],
+  );
   const baseArrows: BoardArrow[] | undefined =
     qualityHoverArrows ??
     pvSidelineArrows ??
-    (engineArrows.length > 0 ? engineArrows : undefined);
+    (engineLayerArrows.length > 0 ? engineLayerArrows : undefined);
   // Arrow isolation: while a move is being previewed via hover (or
   // first-tap on mobile), show ONLY that move's arrow(s). The translucent white
   // next-move arrow would otherwise survive the preview and clutter the board,
   // so it is suppressed too whenever a hover is active.
   const isHoverIsolated = qualityHoverArrows !== null;
+  // The green should-have-played arrow joins the live engine layer only: an opened
+  // Best / Punish line (pvSidelineArrows, which also covers the line's fork position)
+  // and the hover preview each replace it (D-10).
+  const showShouldHavePlayed =
+    bestMoveArrowEnabled &&
+    shouldHavePlayedArrow !== null &&
+    !isHoverIsolated &&
+    pvSidelineArrows === null;
+  const showNextMove = nextMoveArrowEnabled && nextMoveArrow !== null && !isHoverIsolated;
+  const extraArrows: BoardArrow[] = [
+    ...(showShouldHavePlayed ? [shouldHavePlayedArrow] : []),
+    ...(showNextMove ? [nextMoveArrow] : []),
+  ];
   const boardArrows: BoardArrow[] | undefined =
-    nextMoveArrow && !isHoverIsolated ? [...(baseArrows ?? []), nextMoveArrow] : baseArrows;
+    extraArrows.length > 0 ? [...(baseArrows ?? []), ...extraArrows] : baseArrows;
 
   // Precomputed game overlay (main line) wins; else the live free-move classification
   // (item 4), which also covers free-play mode. Then the sticky gem/great resolution,

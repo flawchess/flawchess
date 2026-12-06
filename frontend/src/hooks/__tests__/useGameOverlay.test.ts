@@ -11,7 +11,13 @@
 import { renderHook } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
 import { useGameOverlay } from '@/hooks/useGameOverlay';
-import { BEST_MOVE_ARROW, TAC_ALLOWED, TAC_MISSED } from '@/lib/theme';
+import {
+  BEST_MOVE_ARROW,
+  TAC_ALLOWED_ARROW,
+  TAC_ALLOWED_LABEL,
+  TAC_MISSED_ARROW,
+  TAC_MISSED_LABEL,
+} from '@/lib/theme';
 import type { EvalPoint, FlawMarker } from '@/types/library';
 import type { PvLine } from '@/hooks/uciParser';
 
@@ -113,7 +119,7 @@ describe('useGameOverlay blue-arrow source', () => {
     expect(arrows.find((a) => a.startSquare === 'd2' && a.endSquare === 'd4')).toBeUndefined();
   });
 
-  it('keeps the crimson allowed-tactic arrow even when Stockfish is toggled off', () => {
+  it('keeps the allowed-tactic reply arrow even when Stockfish is toggled off', () => {
     const allowedFork: FlawMarker = {
       ply: 1,
       severity: 'blunder',
@@ -138,28 +144,58 @@ describe('useGameOverlay blue-arrow source', () => {
       }),
     );
     const arrows = result.current.boardArrows ?? [];
-    // The crimson opponent-response arrow is part of the tactic overlay, not a live
-    // engine suggestion, so it survives the Stockfish toggle.
-    expect(arrows.find((a) => a.color === TAC_ALLOWED)).toMatchObject({
-      startSquare: 'g1',
-      endSquare: 'f3',
+    // The labelled opponent-response arrow is part of the flaw overlay, not a live
+    // engine suggestion, so it survives the Stockfish toggle. It is the Stockfish blue
+    // (Phase 276 D-03): the depth number alone marks the tactic.
+    expect(arrows.find((a) => a.startSquare === 'g1' && a.endSquare === 'f3')).toMatchObject({
+      color: TAC_ALLOWED_ARROW,
       label: '3',
+      labelColor: TAC_ALLOWED_LABEL,
     });
-    // ...but no plain blue best-move arrow.
-    expect(arrows.find((a) => a.color === BEST_MOVE_ARROW)).toBeUndefined();
+  });
+
+  it('suppresses the plain reply arrow of a flaw without an allowed tactic when Stockfish is off', () => {
+    const plainFlaw: FlawMarker = {
+      ply: 1,
+      severity: 'mistake',
+      tags: [],
+      is_user: true,
+      move_san: 'Nf3',
+      allowed_tactic_motif: null,
+      allowed_tactic_confidence: null,
+      allowed_tactic_depth: null,
+      missed_tactic_motif: null,
+      missed_tactic_confidence: null,
+      missed_tactic_depth: null,
+    };
+    const { result } = renderHook(() =>
+      useGameOverlay({
+        ...base,
+        engineEnabled: false,
+        flawMarkers: [plainFlaw],
+        evalSeries: [pt(0, 'a2a3'), pt(1, 'd2d4'), pt(2, 'g1f3')],
+        currentNodeId: 11,
+        enginePvLines: [],
+      }),
+    );
+    const arrows = result.current.boardArrows ?? [];
+    expect(arrows.find((a) => a.startSquare === 'g1' && a.endSquare === 'f3')).toBeUndefined();
   });
 });
 
-// ── Violet should-have-played arrow parity ────────
+// ── Should-have-played arrow: colour rule and ply parity (Phase 276 AC-4) ────────
 //
-// The recurring off-by-one guard. At a missed-tactic flaw ply k the violet arrow must be
-// the engine best move FROM the pre-flaw DECISION position mainLine[k-1] — i.e.
-// eval_series[k].best_move (bestMoveByPly.get(k)) — which is the SAME move FlawCard's blue
-// should-have-played arrow shows. It must be DISTINCT from the blue following-best, which
-// is the best move from the displayed post-flaw position mainLine[k] = eval_series[k+1]
-// (bestMoveByPly.get(k+1)). The fixture gives every ply a different best_move so an
-// off-by-one (using get(k+1) or get(k-1) for the violet) is caught.
-describe('useGameOverlay violet should-have-played arrow (missed tactic)', () => {
+// One colour rule: the should-have-played arrow is GREEN and the opponent's best reply is
+// the Stockfish BLUE, with or without a tactic; the depth label alone marks a tactic.
+//
+// The recurring off-by-one guard. At a flaw ply k the green arrow must be the engine best
+// move FROM the pre-flaw DECISION position mainLine[k-1], i.e. eval_series[k].best_move
+// (bestMoveByPly.get(k)), which is the SAME move FlawCard's best-move arrow shows. It must
+// be DISTINCT from the blue following-best, which is the best move from the displayed
+// post-flaw position mainLine[k] = eval_series[k+1] (bestMoveByPly.get(k+1)). The fixture
+// gives every ply a different best_move so an off-by-one (using get(k+1) or get(k-1) for
+// the green) is caught.
+describe('useGameOverlay should-have-played arrow', () => {
   const missedFork = (ply: number): FlawMarker => ({
     ply,
     severity: 'blunder',
@@ -173,106 +209,99 @@ describe('useGameOverlay violet should-have-played arrow (missed tactic)', () =>
     missed_tactic_confidence: 90,
     missed_tactic_depth: 2,
   });
+  const noTactic = (ply: number): FlawMarker => ({
+    ...missedFork(ply),
+    missed_tactic_motif: null,
+    missed_tactic_confidence: null,
+    missed_tactic_depth: null,
+  });
 
   // Per-ply distinct best moves: get(1)=d2d4 (best from decision mainLine[0]) is the
   // should-have-played move; get(2)=g1f3 (best from displayed mainLine[1]) is the blue
   // following-best. a2a3 at ply 0 only exists to keep every row distinct.
   const evalSeries = [pt(0, 'a2a3'), pt(1, 'd2d4'), pt(2, 'g1f3')];
 
-  it('renders the violet arrow at the decision-position best move, distinct from blue', () => {
-    const { result } = renderHook(() =>
+  const arrowsAt = (flawMarkers: FlawMarker[], lastMove = base.lastMove) =>
+    renderHook(() =>
       useGameOverlay({
         ...base,
-        flawMarkers: [missedFork(1)], // flaw at ply 1 = displayed node mainLine[1]
+        lastMove,
+        flawMarkers, // a flaw at ply 1 = displayed node mainLine[1]
         evalSeries,
         currentNodeId: 11, // mainLine[1], k=1
         enginePvLines: [],
       }),
-    );
-    const arrows = result.current.boardArrows ?? [];
-    const violet = arrows.find((a) => a.color === TAC_MISSED);
-    const blue = arrows.find((a) => a.color === BEST_MOVE_ARROW);
-    // Violet = best from the DECISION position mainLine[0] = eval_series[1].best_move.
-    expect(violet).toMatchObject({ startSquare: 'd2', endSquare: 'd4', label: '3' });
+    ).result.current;
+  const green = (arrows: { color: string }[]) => arrows.filter((a) => a.color === TAC_MISSED_ARROW);
+
+  it('with a missed tactic: green at the decision-position best move, with the depth label', () => {
+    const arrows = arrowsAt([missedFork(1)]).boardArrows ?? [];
+    const shouldHave = arrows.find((a) => a.startSquare === 'd2' && a.endSquare === 'd4');
+    const reply = arrows.find((a) => a.startSquare === 'g1' && a.endSquare === 'f3');
+    // Green = best from the DECISION position mainLine[0] = eval_series[1].best_move.
+    expect(shouldHave).toMatchObject({ color: TAC_MISSED_ARROW, label: '3', labelColor: TAC_MISSED_LABEL });
     // Blue following-best = best from the displayed mainLine[1] = eval_series[2].best_move.
-    expect(blue).toMatchObject({ startSquare: 'g1', endSquare: 'f3' });
-    expect(blue?.label).toBeUndefined(); // depth label rides the violet arrow, not blue
-    // The two are distinct moves (the off-by-one guard).
-    expect(violet?.startSquare).not.toBe(blue?.startSquare);
+    expect(reply).toMatchObject({ color: TAC_ALLOWED_ARROW });
+    expect(reply?.label).toBeUndefined(); // the missed depth rides the green arrow, not blue
+    expect(green(arrows)).toHaveLength(1);
   });
 
-  it('paints the following-best arrow crimson (allowed) and NO violet on an allowed-only flaw ply', () => {
-    const allowedFork: FlawMarker = { ...missedFork(1), missed_tactic_motif: null, missed_tactic_depth: null, allowed_tactic_motif: 'fork', allowed_tactic_depth: 2 };
-    const { result } = renderHook(() =>
-      useGameOverlay({
-        ...base,
-        flawMarkers: [allowedFork],
-        evalSeries,
-        currentNodeId: 11,
-        enginePvLines: [],
-      }),
-    );
-    const arrows = result.current.boardArrows ?? [];
-    // No missed (teal) should-have-played arrow on an allowed-only flaw.
-    expect(arrows.find((a) => a.color === TAC_MISSED)).toBeUndefined();
-    // The following-best arrow IS the opponent's refuting response, so it carries the
-    // allowed-tactic crimson AND the allowed depth label on its target square (g1f3), not
-    // plain blue (mirrors the game card). allowed_depth 2 → label '3'.
-    expect(arrows.find((a) => a.color === BEST_MOVE_ARROW)).toBeUndefined();
-    expect(arrows.find((a) => a.color === TAC_ALLOWED)).toMatchObject({
-      startSquare: 'g1',
-      endSquare: 'f3',
-      label: '3',
-    });
+  it('without a missed tactic: the same green arrow, no depth label', () => {
+    const arrows = arrowsAt([noTactic(1)]).boardArrows ?? [];
+    const shouldHave = arrows.find((a) => a.startSquare === 'd2' && a.endSquare === 'd4');
+    expect(shouldHave).toMatchObject({ color: TAC_MISSED_ARROW });
+    expect(shouldHave?.label).toBeUndefined();
+    expect(shouldHave?.labelColor).toBeUndefined();
+  });
+
+  it('the reply arrow is the same blue with and without an allowed tactic; only the label differs', () => {
+    const allowedFork: FlawMarker = { ...noTactic(1), allowed_tactic_motif: 'fork', allowed_tactic_depth: 2 };
+    const withTactic = arrowsAt([allowedFork]);
+    const without = arrowsAt([noTactic(1)]);
+    const reply = (overlay: typeof withTactic) =>
+      (overlay.boardArrows ?? []).find((a) => a.startSquare === 'g1' && a.endSquare === 'f3');
+    expect(reply(withTactic)?.color).toBe(TAC_ALLOWED_ARROW);
+    expect(reply(without)?.color).toBe(TAC_ALLOWED_ARROW);
+    expect(TAC_ALLOWED_ARROW).toBe(BEST_MOVE_ARROW);
+    // allowed_depth 2 -> label '3', on the response's target square.
+    expect(reply(withTactic)).toMatchObject({ label: '3', labelColor: TAC_ALLOWED_LABEL });
+    expect(reply(without)?.label).toBeUndefined();
+    // An allowed-only flaw still gets the (unlabelled) green should-have-played arrow.
+    expect(green(withTactic.boardArrows ?? [])).toHaveLength(1);
+    expect(green(withTactic.boardArrows ?? [])[0]?.label).toBeUndefined();
     // The played-flaw square marker keeps the severity glyph but no depth label (the label
     // used to sit on this wrong square and doubled when the line opened).
-    expect(result.current.squareMarkers.every((m) => m.label === undefined)).toBe(true);
+    expect(withTactic.squareMarkers.every((m) => m.label === undefined)).toBe(true);
   });
 
-  it('draws NO tactic arrows for an opponent flaw (is_user=false), keeping the blue best-move arrow', () => {
-    // Opponent tactics live in the eval-chart tooltip only, never on the board.
-    const oppAllowed: FlawMarker = {
+  it('an opponent flaw (is_user=false) gets both arrows but no depth labels', () => {
+    // Opponent tactics live in the eval-chart tooltip only: their depth numbers never
+    // paint on the board. The arrows themselves do not depend on tactics any more.
+    const oppFlaw: FlawMarker = {
       ...missedFork(1),
       is_user: false,
-      missed_tactic_motif: null,
-      missed_tactic_depth: null,
       allowed_tactic_motif: 'fork',
       allowed_tactic_depth: 2,
     };
-    const { result } = renderHook(() =>
-      useGameOverlay({
-        ...base,
-        flawMarkers: [oppAllowed],
-        evalSeries,
-        currentNodeId: 11,
-        enginePvLines: [],
-      }),
-    );
-    const arrows = result.current.boardArrows ?? [];
-    // No crimson allowed / teal missed tactic arrows for the opponent's flaw.
-    expect(arrows.find((a) => a.color === TAC_ALLOWED)).toBeUndefined();
-    expect(arrows.find((a) => a.color === TAC_MISSED)).toBeUndefined();
-    // The neutral blue best-move arrow (from the displayed position) still shows, unlabeled.
-    expect(arrows.find((a) => a.color === BEST_MOVE_ARROW)).toMatchObject({
+    const overlay = arrowsAt([oppFlaw]);
+    const arrows = overlay.boardArrows ?? [];
+    expect(arrows.every((a) => a.label === undefined)).toBe(true);
+    expect(green(arrows)).toHaveLength(1);
+    expect(arrows.find((a) => a.color === TAC_ALLOWED_ARROW)).toMatchObject({
       startSquare: 'g1',
       endSquare: 'f3',
     });
     // Severity glyph stays both-color (pre-existing behavior).
-    expect(result.current.squareMarkers.length).toBeGreaterThan(0);
+    expect(overlay.squareMarkers.length).toBeGreaterThan(0);
   });
 
-  it('draws NO violet arrow on a clean (non-flaw) ply', () => {
-    const { result } = renderHook(() =>
-      useGameOverlay({
-        ...base,
-        flawMarkers: [],
-        evalSeries,
-        currentNodeId: 11,
-        enginePvLines: [],
-      }),
-    );
-    const arrows = result.current.boardArrows ?? [];
-    expect(arrows.find((a) => a.color === TAC_MISSED)).toBeUndefined();
+  it('draws NO green arrow on a clean (non-flaw) ply', () => {
+    expect(green(arrowsAt([]).boardArrows ?? [])).toHaveLength(0);
+  });
+
+  it('draws NO green arrow when the stored best move is the played move itself', () => {
+    const arrows = arrowsAt([noTactic(1)], { from: 'd2', to: 'd4' }).boardArrows ?? [];
+    expect(green(arrows)).toHaveLength(0);
   });
 });
 

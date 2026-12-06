@@ -23,6 +23,9 @@
  *
  * The Jump preference (stop only on your own key moments, default OFF) is a
  * panel setting, so unlike the engine switches it IS covered by Reset.
+ *
+ * The two board-arrow switches (the white next-move arrow, default OFF; the green
+ * best-move arrow, default ON) are panel settings too and covered by Reset.
  */
 
 import { useSyncExternalStore } from 'react';
@@ -33,7 +36,10 @@ import { setMuted } from '@/lib/sounds';
 export type LineCount = 1 | 2 | 3 | 4 | 5;
 export type ArrowCount = 0 | 1 | 2 | 3;
 export type CountSettingId = 'fcLines' | 'fcArrows' | 'sfLines' | 'sfArrows';
-export type SettingId = CountSettingId | 'sound' | 'jumpOwnMoves';
+/** The analysis board's two game-move arrows: the move played next, and the best move
+ *  that should have been played instead of a flawed one. */
+export type BoardArrowId = 'nextMoveArrow' | 'bestMoveArrow';
+export type SettingId = CountSettingId | BoardArrowId | 'sound' | 'jumpOwnMoves';
 
 export const LINE_COUNT_OPTIONS: readonly LineCount[] = [1, 2, 3, 4, 5];
 export const ARROW_COUNT_OPTIONS: readonly ArrowCount[] = [0, 1, 2, 3];
@@ -79,6 +85,19 @@ const DEFAULT_ENGINE_TOGGLE = true;
 
 export const JUMP_OWN_MOVES_STORAGE_KEY = 'flawchess_settings_jump_own_moves';
 const DEFAULT_JUMP_OWN_MOVES_ONLY = false;
+
+export const BOARD_ARROW_STORAGE_KEYS: Readonly<Record<BoardArrowId, string>> = {
+  nextMoveArrow: 'flawchess_settings_arrow_next_move',
+  bestMoveArrow: 'flawchess_settings_arrow_best_move',
+};
+/** The next move is off by default: stepping through a game it gives the move away, and
+ *  the board already carries the engine arrows. The best-move arrow is the point of a
+ *  flawed move, so it is on (owner, 2026-12-06). */
+export const DEFAULT_BOARD_ARROWS: Readonly<Record<BoardArrowId, boolean>> = {
+  nextMoveArrow: false,
+  bestMoveArrow: true,
+};
+const BOARD_ARROW_IDS: readonly BoardArrowId[] = ['nextMoveArrow', 'bestMoveArrow'];
 
 // ─── Validation (type guards, no casts) ─────────────────────────────────────
 
@@ -170,16 +189,19 @@ export function setCountSetting(id: CountSettingId, value: number): void {
   notify();
 }
 
-/** Restores the six panel settings: the four counts to their defaults, sound on
- * and the Jump preference off. The engine on/off switches are left alone. */
+/** Restores the panel settings: the four counts to their defaults, sound on, the Jump
+ * preference off and the two board arrows to their defaults. The engine on/off switches
+ * are left alone. */
 export function resetAllSettings(): void {
   try {
     COUNT_SETTING_IDS.forEach((id) => localStorage.removeItem(SETTINGS_STORAGE_KEYS[id]));
     localStorage.removeItem(JUMP_OWN_MOVES_STORAGE_KEY);
+    BOARD_ARROW_IDS.forEach((id) => localStorage.removeItem(BOARD_ARROW_STORAGE_KEYS[id]));
   } catch {
     // Nothing to remove if storage is unavailable; reads already yield defaults.
   }
   jumpOwnMovesOverride = undefined;
+  BOARD_ARROW_IDS.forEach((id) => delete boardArrowOverrides[id]);
   setMuted(false);
   notify();
 }
@@ -259,6 +281,54 @@ export function setJumpOwnMovesOnly(on: boolean): void {
     jumpOwnMovesOverride = undefined;
   } catch {
     jumpOwnMovesOverride = on;
+  }
+  notify();
+}
+
+// ─── Board arrow switches ───────────────────────────────────────────────────
+
+/** In-session values when the storage write failed; same rationale as `sessionToggleOverrides`. */
+const boardArrowOverrides: Partial<Record<BoardArrowId, boolean>> = {};
+
+/** Only the exact on / off values count; absent or tampered reads as the arrow's default. */
+function readBoardArrow(id: BoardArrowId): boolean {
+  const override = boardArrowOverrides[id];
+  if (override !== undefined) return override;
+  try {
+    const raw = localStorage.getItem(BOARD_ARROW_STORAGE_KEYS[id]);
+    if (raw === TOGGLE_ON) return true;
+    if (raw === TOGGLE_OFF) return false;
+  } catch {
+    // Fall through to the default.
+  }
+  return DEFAULT_BOARD_ARROWS[id];
+}
+
+const getNextMoveArrow = (): boolean => readBoardArrow('nextMoveArrow');
+const getBestMoveArrow = (): boolean => readBoardArrow('bestMoveArrow');
+
+/** Subscription to the two board-arrow switches of the analysis board. */
+export function useBoardArrowSettings(): Record<BoardArrowId, boolean> {
+  const nextMoveArrow = useSyncExternalStore(
+    subscribe,
+    getNextMoveArrow,
+    () => DEFAULT_BOARD_ARROWS.nextMoveArrow,
+  );
+  const bestMoveArrow = useSyncExternalStore(
+    subscribe,
+    getBestMoveArrow,
+    () => DEFAULT_BOARD_ARROWS.bestMoveArrow,
+  );
+  return { nextMoveArrow, bestMoveArrow };
+}
+
+/** Persists one board-arrow switch and notifies subscribers. */
+export function setBoardArrow(id: BoardArrowId, on: boolean): void {
+  try {
+    localStorage.setItem(BOARD_ARROW_STORAGE_KEYS[id], on ? TOGGLE_ON : TOGGLE_OFF);
+    delete boardArrowOverrides[id];
+  } catch {
+    boardArrowOverrides[id] = on;
   }
   notify();
 }

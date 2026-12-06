@@ -638,7 +638,7 @@ export function FlawTooltipDetail({
               match the dual-orientation chips. */}
           {tactics.map(({ orientation, motif, family, depth }) => {
             const TacticIcon = TACTIC_FAMILY_ICON[family];
-            // Orientation colour (missed = teal, allowed = crimson) sits on the icon only.
+            // Orientation colour (missed = green, allowed = blue) sits on the icon only.
             const orientationColor = orientation === 'allowed' ? TAC_ALLOWED : TAC_MISSED;
             return (
               <li key={`${orientation}-${motif}`} className="flex flex-col gap-0.5">

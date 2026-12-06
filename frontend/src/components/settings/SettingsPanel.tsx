@@ -1,4 +1,5 @@
 import type { ReactElement, ReactNode } from 'react';
+import { MoveUpRight } from 'lucide-react';
 import { BOARD_CONTROL_ICONS } from '@/components/board/BoardControls';
 import { LeaderboardPrivacyCard } from '@/components/settings/LeaderboardPrivacyCard';
 import { Button } from '@/components/ui/button';
@@ -8,22 +9,27 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { onOff, trackEvent, trackFeature } from '@/lib/analytics';
 import {
   ARROW_COUNT_OPTIONS,
+  DEFAULT_BOARD_ARROWS,
   DEFAULT_FC_ARROWS,
   DEFAULT_SF_ARROWS,
   DEFAULT_LINES,
   LINE_COUNT_OPTIONS,
   resetAllSettings,
+  setBoardArrow,
   setCountSetting,
   setEngineToggle,
   setJumpOwnMovesOnly,
+  useBoardArrowSettings,
   useEngineDisplaySettings,
   useEngineToggles,
   useJumpOwnMovesOnly,
+  type BoardArrowId,
   type CountSettingId,
   type EngineToggleId,
   type SettingId,
 } from '@/lib/engineSettings';
 import { setMuted, useMuted } from '@/lib/sounds';
+import { NEXT_MOVE_ARROW, TAC_MISSED } from '@/lib/theme';
 
 /** Umami `setting` value for the sound switch; typed so the event vocabulary stays in SettingId. */
 const SOUND_SETTING_ID: SettingId = 'sound';
@@ -163,6 +169,39 @@ function EngineSwitchRow({ engine, testId, ariaLabel, description }: EngineSwitc
   );
 }
 
+interface BoardArrowRowProps {
+  id: BoardArrowId;
+  testId: string;
+  label: string;
+  description: string;
+  /** The arrow's color on the board, for the small arrow icon beside the label. */
+  color: string;
+}
+
+/**
+ * One of the analysis board's two game-move arrows: a switch, the arrow's name with an
+ * icon in its board color, and what the arrow points to. Panel settings, so they are part
+ * of Reset.
+ */
+function BoardArrowRow({ id, testId, label, description, color }: BoardArrowRowProps): ReactElement {
+  const checked = useBoardArrowSettings()[id];
+  const handleChange = (on: boolean): void => {
+    setBoardArrow(id, on);
+    trackEvent('settings-change', { setting: id, value: on ? 'on' : 'off' });
+  };
+  return (
+    <div className="flex items-start gap-2">
+      <Switch data-testid={testId} aria-label={label} checked={checked} onCheckedChange={handleChange} />
+      <div className="min-w-0">
+        <p className="text-sm text-foreground">
+          <MoveUpRight className="inline size-4 align-text-bottom" style={{ color }} aria-hidden="true" /> {label}
+        </p>
+        <p className="text-sm text-muted-foreground">{description}</p>
+      </div>
+    </div>
+  );
+}
+
 /** The one settings panel, rendered by the desktop settings dialog and the mobile settings sheet. */
 const FastForwardIcon = BOARD_CONTROL_ICONS.fastForward;
 
@@ -170,10 +209,13 @@ export function SettingsPanel() {
   const muted = useMuted();
   const { fcLines, fcArrows, sfLines, sfArrows } = useEngineDisplaySettings();
   const jumpOwnMovesOnly = useJumpOwnMovesOnly();
+  const boardArrows = useBoardArrowSettings();
 
   const isAtDefaults =
     !muted &&
     !jumpOwnMovesOnly &&
+    boardArrows.nextMoveArrow === DEFAULT_BOARD_ARROWS.nextMoveArrow &&
+    boardArrows.bestMoveArrow === DEFAULT_BOARD_ARROWS.bestMoveArrow &&
     fcLines === DEFAULT_LINES &&
     sfLines === DEFAULT_LINES &&
     fcArrows === DEFAULT_FC_ARROWS &&
@@ -206,6 +248,26 @@ export function SettingsPanel() {
             onCheckedChange={handleSoundChange}
           />
           <p className="text-sm text-muted-foreground">Move and game sounds on every board.</p>
+        </CardBody>
+      </Card>
+
+      <Card as="section" data-testid="settings-section-board">
+        <CardHeader as="h2" size="compact">Board</CardHeader>
+        <CardBody className="space-y-3">
+          <BoardArrowRow
+            id="nextMoveArrow"
+            testId="settings-next-move-arrow-switch"
+            label="Next move arrow"
+            description="A white arrow on the analysis board for the move that was played next in the game."
+            color={NEXT_MOVE_ARROW}
+          />
+          <BoardArrowRow
+            id="bestMoveArrow"
+            testId="settings-best-move-arrow-switch"
+            label="Best move arrow"
+            description="A green arrow on the analysis board for the move that should have been played, shown on an inaccuracy, mistake or blunder."
+            color={TAC_MISSED}
+          />
         </CardBody>
       </Card>
 

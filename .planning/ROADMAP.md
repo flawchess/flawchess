@@ -334,6 +334,19 @@ constants, reading rules and seeded-row tests only; no app code. Decisions and a
 **Depends on**: nothing.
 **Status**: Done 2026-12-06 (squash-merged to `main`). Open after the merge: the threshold reset and the thresholds for p and q, `phases/275-consistency-canaries/UAT.md`.
 
+### Phase 276: Green arrow for the move that should have been played, green/blue for Best and Punish (SEED-261206-g7b)
+
+**Goal**: On the analysis board a move that was an inaccuracy or worse gets a translucent green arrow for the
+best move of the position before it, as on lichess. The two orientation colours change to match what the board
+shows: missed (Best) becomes green, allowed (Punish) becomes the Stockfish blue; teal and crimson are retired.
+The should-have-played arrow is green and the opponent's best reply blue with or without a tactic, on the
+analysis board and the miniboards, and the Best / Punish buttons carry the same two colours. Neutral tactic tags
+in the filter panel turn white. Frontend only, the data is already in the eval series. Decisions and acceptance
+criteria in `phases/276-best-move-arrow-green-blue/CONTEXT.md`.
+
+**Depends on**: nothing. Runs in the worktree `../flawchess-276` while Phase 273 is open in the main checkout.
+**Status**: Done 2026-12-06 (squash-merged to `main`). Added on the running app: a Board settings card (next-move arrow off by default), depth counters before a line is opened, no best/good badges on engine arrows. `phases/276-best-move-arrow-green-blue/SUMMARY.md`.
+
 ## Backlog
 
 ### Phase 999.6: Opening Risk & Drawishness (BACKLOG)

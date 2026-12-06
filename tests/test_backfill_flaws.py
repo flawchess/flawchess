@@ -23,7 +23,8 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import AsyncGenerator
-from datetime import datetime, timezone
+from typing import Any
+from datetime import date, datetime, timezone
 
 import pytest
 import pytest_asyncio
@@ -31,6 +32,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import undefer
 
+from app.models.drill_item import DrillItem
 from app.models.game import Game
 from app.models.game_flaw import GameFlaw
 from app.models.game_position import GamePosition
@@ -860,6 +862,279 @@ class TestOracleGapRederive:
                 await session.execute(delete(Game).where(Game.user_id == user_id))
                 await session.execute(delete(User).where(User.id == user_id))
                 await session.commit()
+
+
+# ---------------------------------------------------------------------------
+# --stale-flaws re-derive (flaw rows that do not follow from the stored evals)
+# ---------------------------------------------------------------------------
+
+_STALE_COMPLETED_AT = datetime(2026, 6, 15, 12, 0, tzinfo=timezone.utc)
+# A ply of the fixture game whose evals imply no flaw.
+_STALE_EXTRA_PLY = 6
+_STALE_BLOB = [{"b": 1, "bm": None, "s": None, "sm": None, "su": ""}]
+_STALE_TACTIC_MOTIF = 5
+
+
+async def _stamp_analysed(
+    session_factory: async_sessionmaker[AsyncSession], game_id: int, when: datetime
+) -> None:
+    """Stamp the fixture game like a drained game (the --stale-flaws scope)."""
+    async with session_factory() as session:
+        await session.execute(
+            update(Game)
+            .where(Game.id == game_id)
+            .values(
+                evals_completed_at=when,
+                full_evals_completed_at=when,
+                best_moves_completed_at=when,
+                blobs_completed_at=when,
+            )
+        )
+        await session.commit()
+
+
+async def _desired_flaw_rows(
+    session_factory: async_sessionmaker[AsyncSession], game: Game
+) -> dict[int, dict[str, Any]]:
+    """{ply: game_flaws row} as the classifier derives it from the stored evals."""
+    async with session_factory() as session:
+        positions = await fetch_game_positions_ordered(
+            session, game_id=game.id, user_id=game.user_id
+        )
+    flaws = classify_game_flaws(game, positions)
+    assert isinstance(flaws, list)
+    return {
+        flaw["ply"]: flaw_record_to_row(user_id=game.user_id, game_id=game.id, flaw=flaw)
+        for flaw in flaws
+    }
+
+
+async def _read_flaw_severities(
+    session_factory: async_sessionmaker[AsyncSession], game: Game
+) -> dict[int, int]:
+    async with session_factory() as session:
+        rows = await session.execute(
+            select(GameFlaw.ply, GameFlaw.severity).where(
+                GameFlaw.game_id == game.id, GameFlaw.user_id == game.user_id
+            )
+        )
+        return {ply: severity for ply, severity in rows.all()}
+
+
+async def _seed_stale_flaw_rows(
+    session_factory: async_sessionmaker[AsyncSession],
+    game: Game,
+    blunder_ply: int,
+    mistake_ply: int,
+) -> tuple[dict[int, int], int]:
+    """Store the flaw rows of an earlier analysis: the state the June-2026 games are in.
+
+    Against what the evals imply: the blunder is stored as a mistake, the mistake as a
+    blunder (with a line blob and a tactic tag that must survive), one implied flaw has
+    no row, and one row sits on a ply the evals do not imply. Drill items point at the
+    row to delete and at the blunder that is a mistake.
+
+    Returns ({ply: severity} the evals imply, the ply without a row).
+    """
+    desired = await _desired_flaw_rows(session_factory, game)
+    assert _STALE_EXTRA_PLY not in desired
+    missing_ply = next(ply for ply in sorted(desired) if ply not in (blunder_ply, mistake_ply))
+    rows = {ply: dict(row) for ply, row in desired.items() if ply != missing_ply}
+    rows[blunder_ply]["severity"] = 1
+    rows[mistake_ply]["severity"] = 2
+    rows[mistake_ply]["allowed_pv_lines"] = _STALE_BLOB
+    rows[mistake_ply]["allowed_tactic_motif"] = _STALE_TACTIC_MOTIF
+    rows[_STALE_EXTRA_PLY] = {**desired[mistake_ply], "ply": _STALE_EXTRA_PLY}
+    async with session_factory() as session:
+        for row in rows.values():
+            session.add(GameFlaw(**row))
+        for ply in (_STALE_EXTRA_PLY, mistake_ply):
+            session.add(
+                DrillItem(
+                    user_id=game.user_id, game_id=game.id, ply=ply, due_date=date(2026, 12, 6)
+                )
+            )
+        await session.commit()
+    return {ply: row["severity"] for ply, row in desired.items()}, missing_ply
+
+
+class TestStaleFlawsRederive:
+    """`--stale-flaws` finds the games whose flaw rows do not follow from their stored
+    evals and re-derives them through the blob-preserving diff/upsert."""
+
+    @pytest.mark.asyncio
+    async def test_implied_severities_match_the_classifier(
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        committed_analyzed_game: tuple[Game, int, int],
+    ) -> None:
+        """The scan's per-ply rule is the classifier's: same flaws, same severities, and
+        None exactly where the classifier says the game is not analysed."""
+        from scripts.backfill_flaws import _implied_flaw_severities
+
+        game, blunder_ply, mistake_ply = committed_analyzed_game
+        desired = await _desired_flaw_rows(session_factory, game)
+        async with session_factory() as session:
+            positions = await fetch_game_positions_ordered(
+                session, game_id=game.id, user_id=game.user_id
+            )
+
+        implied = _implied_flaw_severities(positions)
+        assert implied == {ply: row["severity"] for ply, row in desired.items()}
+        assert implied is not None
+        assert implied[blunder_ply] == 2
+        assert implied[mistake_ply] == 1
+
+        for position in positions[2:6]:
+            position.eval_cp = None  # interior holes: below the coverage gate
+        assert "reason" in classify_game_flaws(game, positions)
+        assert _implied_flaw_severities(positions) is None
+
+    @pytest.mark.asyncio
+    async def test_dry_run_reports_and_write_rederives(
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        committed_analyzed_game: tuple[Game, int, int],
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        from scripts.backfill_flaws import run_backfill, run_stale_flaws
+
+        game, blunder_ply, mistake_ply = committed_analyzed_game
+        await _stamp_analysed(session_factory, game.id, _STALE_COMPLETED_AT)
+        await _stamp_game(session_factory, game.id)
+        desired, missing_ply = await _seed_stale_flaw_rows(
+            session_factory, game, blunder_ply, mistake_ply
+        )
+        stale_rows = await _read_flaw_severities(session_factory, game)
+
+        totals = await run_stale_flaws(
+            session_maker=session_factory, user_id=game.user_id, dry_run=True, limit=None, db="dev"
+        )
+
+        assert (totals.scanned, totals.not_analyzed, totals.stale_games) == (1, 0, 1)
+        assert (totals.missing, totals.extra, totals.other_severity) == (1, 1, 2)
+        assert (totals.drill_items_on_extra, totals.drill_items_on_downgraded) == (1, 1)
+        assert totals.rederived == 0
+        out = capsys.readouterr().out
+        assert (
+            f"stale game_id={game.id} user_id={game.user_id} missing=[{missing_ply}] "
+            f"extra=[{_STALE_EXTRA_PLY}] severity=[{blunder_ply}, {mistake_ply}]"
+        ) in out
+        assert await _read_flaw_severities(session_factory, game) == stale_rows, "dry run wrote"
+        assert await _read_stamp(session_factory, game.id) is not None, "dry run cleared a stamp"
+
+        await run_backfill(
+            db="dev",
+            user_id=game.user_id,
+            dry_run=False,
+            limit=None,
+            stale_flaws=True,
+            session_maker=session_factory,
+        )
+
+        assert await _read_flaw_severities(session_factory, game) == desired
+        assert await _read_stamp(session_factory, game.id) is None
+        assert len(_reminder_lines(capsys.readouterr().out)) == 1
+        async with session_factory() as session:
+            kept = (
+                await session.execute(
+                    select(GameFlaw)
+                    .where(GameFlaw.game_id == game.id, GameFlaw.ply == mistake_ply)
+                    .options(undefer(GameFlaw.allowed_pv_lines))
+                )
+            ).scalar_one()
+            assert kept.allowed_pv_lines == _STALE_BLOB, "a surviving row's blob was wiped"
+            assert kept.allowed_tactic_motif == _STALE_TACTIC_MOTIF
+            stored_game = (
+                await session.execute(select(Game).where(Game.id == game.id))
+            ).scalar_one()
+            assert stored_game.white_blunders == 1
+            assert stored_game.white_mistakes == 1
+            # drill_items is never written: an item on a deleted flaw drops out at serve time.
+            drill_items = await session.scalar(
+                select(func.count()).select_from(DrillItem).where(DrillItem.game_id == game.id)
+            )
+            assert drill_items == 2
+
+        again = await run_stale_flaws(
+            session_maker=session_factory, user_id=game.user_id, dry_run=False, limit=None, db="dev"
+        )
+        assert (again.scanned, again.stale_games, again.rederived) == (1, 0, 0)
+
+    @pytest.mark.asyncio
+    async def test_game_in_step_with_its_evals_is_left_alone(
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        committed_analyzed_game: tuple[Game, int, int],
+    ) -> None:
+        from scripts.backfill_flaws import run_stale_flaws
+
+        game, _blunder_ply, _mistake_ply = committed_analyzed_game
+        await _stamp_analysed(session_factory, game.id, _STALE_COMPLETED_AT)
+        desired = await _desired_flaw_rows(session_factory, game)
+        async with session_factory() as session:
+            for row in desired.values():
+                session.add(GameFlaw(**row))
+            await session.commit()
+        await _stamp_game(session_factory, game.id)
+
+        totals = await run_stale_flaws(
+            session_maker=session_factory, user_id=game.user_id, dry_run=False, limit=None, db="dev"
+        )
+
+        assert (totals.scanned, totals.stale_games, totals.rederived) == (1, 0, 0)
+        assert await _read_stamp(session_factory, game.id) is not None, "a clean game was rewritten"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("completed_from", "completed_to", "expected_scanned"),
+        [
+            (date(2026, 6, 15), date(2026, 6, 16), 1),
+            (date(2026, 6, 16), None, 0),  # the lower bound is inclusive, the game is older
+            (None, date(2026, 6, 15), 0),  # the upper bound is exclusive
+            (None, None, 1),
+        ],
+    )
+    async def test_completed_window_scopes_the_scan(
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        committed_analyzed_game: tuple[Game, int, int],
+        completed_from: date | None,
+        completed_to: date | None,
+        expected_scanned: int,
+    ) -> None:
+        from scripts.backfill_flaws import run_stale_flaws
+
+        game, _blunder_ply, _mistake_ply = committed_analyzed_game
+        await _stamp_analysed(session_factory, game.id, _STALE_COMPLETED_AT)
+
+        totals = await run_stale_flaws(
+            session_maker=session_factory,
+            user_id=game.user_id,
+            dry_run=True,
+            limit=None,
+            db="dev",
+            completed_from=completed_from,
+            completed_to=completed_to,
+        )
+
+        assert totals.scanned == expected_scanned
+
+    @pytest.mark.asyncio
+    async def test_game_without_the_full_eval_stamp_is_not_scanned(
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        committed_analyzed_game: tuple[Game, int, int],
+    ) -> None:
+        from scripts.backfill_flaws import run_stale_flaws
+
+        game, _blunder_ply, _mistake_ply = committed_analyzed_game
+
+        totals = await run_stale_flaws(
+            session_maker=session_factory, user_id=game.user_id, dry_run=True, limit=None, db="dev"
+        )
+
+        assert totals.scanned == 0
 
 
 # ---------------------------------------------------------------------------

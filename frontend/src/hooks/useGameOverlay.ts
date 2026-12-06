@@ -6,10 +6,10 @@
  * plus per-ply tactic-depth badges from the flaw markers. While the board sits on the
  * main line we drive:
  *   - a BLUE best-move arrow from the precomputed best move (shown immediately, no
- *     wait for the live engine); at an allowed-tactic flaw it is the crimson
- *     opponent-response arrow carrying the allowed-tactic depth label;
- *   - a teal should-have-played arrow with the missed-tactic depth label at a
- *     missed-tactic flaw;
+ *     wait for the live engine); at an allowed-tactic flaw it is the opponent's
+ *     response and carries the allowed-tactic depth label;
+ *   - a GREEN should-have-played arrow at every flawed move, with the missed-tactic
+ *     depth label when the flaw missed a tactic;
  *   - a severity glyph + severity-tinted last-move square on the played move;
  *   - the eval bar from the precomputed eval (synthetic depth so mate displays).
  * No second-best arrow is drawn here; non-primary engine arrows come from
@@ -34,9 +34,9 @@ import { uciToSquares } from '@/lib/sanToSquares';
 import { tacticDepthBadge } from '@/lib/tacticComparisonMeta';
 import {
   BEST_MOVE_ARROW,
-  TAC_ALLOWED,
+  TAC_ALLOWED_ARROW,
   TAC_ALLOWED_LABEL,
-  TAC_MISSED,
+  TAC_MISSED_ARROW,
   TAC_MISSED_LABEL,
   MOVE_HIGHLIGHT_SQUARE,
   MOVE_HIGHLIGHT_BLUNDER,
@@ -87,8 +87,9 @@ export interface UseGameOverlayParams {
    * Whether the Stockfish engine is toggled on. When false, the blue best-move
    * arrow is suppressed — even the precomputed
    * best-move arrow, which otherwise shows independently of the live search. The
-   * crimson allowed-tactic and teal missed-tactic arrows are part of the tactic
-   * overlay, not live engine suggestions, so they stay regardless.
+   * allowed-tactic reply arrow (the blue one with a depth label) and the green
+   * should-have-played arrow are part of the flaw overlay, not live engine
+   * suggestions, so they stay regardless.
    */
   engineEnabled: boolean;
   evalSeries: EvalPoint[] | null | undefined;
@@ -132,9 +133,9 @@ function buildPlyMaps(
   for (const fm of flawMarkers ?? []) {
     severityByPly.set(fm.ply, fm.severity);
     if (flawMoveCategory(fm) === 'facepalm') facepalmPlies.add(fm.ply);
-    // Opponent tactic arrows (crimson allowed / teal missed) are surfaced in
+    // Opponent tactic depths (allowed / missed) are surfaced in
     // the eval-chart tooltip (built separately in EvalChart) but NOT on the board — suppress
-    // the opponent's tactic depths here so no tactic arrow paints for them (the move list does
+    // the opponent's tactic depths here so no depth label paints for them (the move list does
     // show their tags). Severity glyphs stay both-color.
     if (!fm.is_user) continue;
     // tacticDepthBadge returns null for family-less / hidden motifs, so a bare depth
@@ -206,30 +207,25 @@ export function useGameOverlay(params: UseGameOverlayParams): GameOverlay {
     // the move that *led into* the shown position, which would point the arrow one ply
     // behind. Precomputed on the main line (immediate), else live engine.
     const precomputedBest = hasPly ? maps.bestMoveByPly.get(k + 1) ?? null : null;
-    // depths is anchored at the played move's decision ply k — drives the played-move
-    // corner glyph's allowed-tactic label and the teal should-have-played arrow below.
+    // depths is anchored at the played move's decision ply k: the allowed depth labels the
+    // following-best arrow, the missed depth the green should-have-played arrow below.
     const depths = hasPly ? maps.depthByPly.get(k) : undefined;
-    // When the displayed position is an allowed-tactic flaw, the following-best arrow IS the
-    // opponent's refuting response, so it carries the allowed-tactic crimson AND the allowed
-    // depth label — the label belongs on the response's target square, not the played flaw
-    // square. Otherwise it stays the neutral best-continuation
-    // blue with no label. depths is anchored at the played move's decision ply k.
+    // The following-best arrow is always the Stockfish blue (Phase 276 D-03): arrows no
+    // longer change color with tactic presence, the depth number alone marks a tactic.
+    // When the displayed position is an allowed-tactic flaw, this arrow IS the opponent's
+    // refuting response, so it carries the allowed depth label: the label belongs on the
+    // response's target square, not the played flaw square. depths is anchored at the
+    // played move's decision ply k.
     const allowedDepthLabel = depths?.allowed;
-    const followingBestColor = allowedDepthLabel != null ? TAC_ALLOWED : BEST_MOVE_ARROW;
-    // When it carries the allowed-tactic label it's the crimson opponent-response
-    // arrow (part of the tactic overlay — always shown); otherwise it's the plain
-    // blue best-continuation, a Stockfish suggestion suppressed when the engine is
-    // toggled off.
+    // With the allowed-tactic label it is part of the flaw overlay (always shown);
+    // otherwise it is a plain Stockfish suggestion, suppressed when the engine is toggled off.
     const isAllowedTacticArrow = allowedDepthLabel != null;
     let followingBestSquares = uciToSquares(precomputedBest);
     if (followingBestSquares && (engineEnabled || isAllowedTacticArrow)) {
-      // The engine's best continuation from the displayed post-flaw position. For an allowed
-      // tactic this is the opponent's response and carries the allowed depth label; the
-      // missed-tactic depth rides the teal should-have-played arrow below.
       arrows.push({
         startSquare: followingBestSquares.from,
         endSquare: followingBestSquares.to,
-        color: followingBestColor,
+        color: TAC_ALLOWED_ARROW,
         width: ARROW_WIDTH,
         label: allowedDepthLabel,
         labelColor: allowedDepthLabel != null ? TAC_ALLOWED_LABEL : undefined,
@@ -248,28 +244,34 @@ export function useGameOverlay(params: UseGameOverlayParams): GameOverlay {
       }
     }
 
-    // Teal should-have-played arrow at a missed-tactic flaw ply. The displayed board mainLine[k] is the position AFTER the flaw move,
-    // so this is a counterfactual arrow: the should-have-played move is the engine best
-    // move FROM the pre-flaw DECISION position mainLine[k-1]. The eval series stores that
-    // at bestMoveByPly.get(k) — because best_move[j] = best move from mainLine[j-1] (the
-    // blue following-best above uses get(k+1) = best from the displayed mainLine[k]). This
-    // get(k) vs get(k+1) distinction is the recurring off-by-one; the useGameOverlay parity
-    // test pins it (teal = decision-position best, distinct from blue following-best, and
-    // equal to the move FlawCard's blue arrow shows for the same flaw). Gated on a visible
-    // missed tactic via depthByPly (anchored=false depth label, teal TAC_MISSED family).
-    const missedDepthLabel = depths?.missed;
-    if (hasPly && missedDepthLabel != null) {
-      const shouldHaveSquares = uciToSquares(maps.bestMoveByPly.get(k) ?? null);
-      if (shouldHaveSquares) {
-        arrows.push({
-          startSquare: shouldHaveSquares.from,
-          endSquare: shouldHaveSquares.to,
-          color: TAC_MISSED,
-          width: ARROW_WIDTH,
-          label: missedDepthLabel,
-          labelColor: TAC_MISSED_LABEL,
-        });
-      }
+    // Green should-have-played arrow at every flawed move (Phase 276 D-03: with or without
+    // a missed tactic; the depth label alone marks the tactic). The displayed board
+    // mainLine[k] is the position AFTER the flaw move, so this is a counterfactual arrow:
+    // the should-have-played move is the engine best move FROM the pre-flaw DECISION
+    // position mainLine[k-1]. The eval series stores that at bestMoveByPly.get(k), because
+    // best_move[j] = best move from mainLine[j-1] (the blue following-best above uses
+    // get(k+1) = best from the displayed mainLine[k]). This get(k) vs get(k+1) distinction
+    // is the recurring off-by-one; the useGameOverlay parity test pins it (green =
+    // decision-position best, distinct from blue following-best, and equal to the move
+    // FlawCard's best-move arrow shows for the same flaw). Skipped when it is the played
+    // move itself.
+    const shouldHaveSquares =
+      hasPly && maps.severityByPly.has(k) ? uciToSquares(maps.bestMoveByPly.get(k) ?? null) : null;
+    const isPlayedMove =
+      shouldHaveSquares != null &&
+      lastMove != null &&
+      lastMove.from === shouldHaveSquares.from &&
+      lastMove.to === shouldHaveSquares.to;
+    if (shouldHaveSquares && !isPlayedMove) {
+      const missedDepthLabel = depths?.missed;
+      arrows.push({
+        startSquare: shouldHaveSquares.from,
+        endSquare: shouldHaveSquares.to,
+        color: TAC_MISSED_ARROW,
+        width: ARROW_WIDTH,
+        label: missedDepthLabel,
+        labelColor: missedDepthLabel != null ? TAC_MISSED_LABEL : undefined,
+      });
     }
 
     // Played-move overlay — main line only. The flaw is shown as a severity glyph in
@@ -279,7 +281,7 @@ export function useGameOverlay(params: UseGameOverlayParams): GameOverlay {
     if (hasPly && lastMove) {
       const severity = maps.severityByPly.get(k);
       if (severity) {
-        // Severity glyph only — the allowed depth label rides the crimson opponent-
+        // Severity glyph only — the allowed depth label rides the blue opponent-
         // response arrow (its target square), not this played-flaw square (it would
         // sit on the wrong square, and double up when the line opens).
         squareMarkers.push({

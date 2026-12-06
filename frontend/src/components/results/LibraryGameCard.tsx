@@ -14,10 +14,9 @@ import {
   WDL_BORDER_DRAW,
   WDL_BORDER_LOSS,
   WDL_BORDER_WIN,
-  BEST_MOVE_ARROW,
-  TAC_ALLOWED,
+  TAC_ALLOWED_ARROW,
   TAC_ALLOWED_LABEL,
-  TAC_MISSED,
+  TAC_MISSED_ARROW,
   TAC_MISSED_LABEL,
 } from '@/lib/theme';
 import type { SquareMarker } from '@/components/board/boardMarkers';
@@ -726,52 +725,53 @@ export function LibraryGameCard({
   }, [game.eval_series]);
   const bestMoveSquares =
     activePly != null ? uciToSquares(bestMoveByPly.get(activePly + 1) ?? null) : null;
-  // Board arrows: just the blue best-move arrow (the flaw shows as a corner glyph). No
-  // depth label — the arrow is the best continuation from here, not the missed tactic at
-  // the prior decision (that depth still rides the played-move corner glyph below).
-  // Should-have-played (teal, TAC_MISSED) arrow source: the engine best move FROM the pre-flaw
-  // DECISION position perPly[activePly-1], which the eval series stores at
-  // bestMoveByPly.get(activePly) — because best_move[j] = best move from perPly[j-1] (the
-  // blue following-best uses get(activePly+1) = best from the displayed perPly[activePly]).
-  // This get(k) vs get(k+1) distinction is the recurring off-by-one; it renders the SAME
-  // move FlawCard's blue should-have-played arrow shows for the same flaw.
+  // Board arrows (Phase 276 D-03: colors follow the arrow's role, never tactic presence;
+  // the depth number alone marks a tactic).
+  // Blue: the engine's best continuation from the shown position. On a flaw ply that is
+  // the opponent's best reply; with an allowed tactic it carries the allowed depth label.
+  // Green: the should-have-played move on every scrubbed flaw ply, i.e. the engine best
+  // move FROM the pre-flaw DECISION position perPly[activePly-1], which the eval series
+  // stores at bestMoveByPly.get(activePly), because best_move[j] = best move from
+  // perPly[j-1] (the blue following-best uses get(activePly+1) = best from the displayed
+  // perPly[activePly]). This get(k) vs get(k+1) distinction is the recurring off-by-one;
+  // it renders the SAME move FlawCard's best-move arrow shows for the same flaw.
   const shouldHaveSquares =
-    activePly != null ? uciToSquares(bestMoveByPly.get(activePly) ?? null) : null;
+    activePly != null && hoverSeverity
+      ? uciToSquares(bestMoveByPly.get(activePly) ?? null)
+      : null;
+  // Nothing to point at when the stored best move is the played move itself.
+  const shouldHaveIsPlayed =
+    shouldHaveSquares != null &&
+    hoverEntry != null &&
+    hoverEntry.from === shouldHaveSquares.from &&
+    hoverEntry.to === shouldHaveSquares.to;
   const boardArrows = useMemo(() => {
     const arrows: { from: string; to: string; color: string; label?: string; labelColor?: string }[] =
       [];
+    const depths = activePly != null ? tacticDepthByPly.get(activePly) : undefined;
     if (bestMoveSquares) {
-      // Following-best arrow: the missed-tactic depth rides the teal should-have-played arrow
-      // below. When the scrubbed flaw allowed a tactic, this arrow IS the opponent's
-      // refuting response, so it carries the allowed-tactic crimson AND the allowed depth
-      // label — the label belongs on the response's target square, not the played flaw
-      // square. Otherwise it stays the neutral best-continuation blue with no label.
-      const allowedDepth = activePly != null ? tacticDepthByPly.get(activePly)?.allowed : undefined;
       arrows.push({
         from: bestMoveSquares.from,
         to: bestMoveSquares.to,
-        color: allowedDepth != null ? TAC_ALLOWED : BEST_MOVE_ARROW,
-        label: allowedDepth,
-        labelColor: allowedDepth != null ? TAC_ALLOWED_LABEL : undefined,
+        color: TAC_ALLOWED_ARROW,
+        label: depths?.allowed,
+        labelColor: depths?.allowed != null ? TAC_ALLOWED_LABEL : undefined,
       });
     }
-    // Teal (TAC_MISSED) should-have-played arrow at a missed-tactic flaw ply: a
-    // counterfactual arrow on the post-flaw miniboard, mirroring the analysis board.
-    const missedDepth = activePly != null ? tacticDepthByPly.get(activePly)?.missed : undefined;
-    if (shouldHaveSquares && missedDepth != null) {
+    if (shouldHaveSquares && !shouldHaveIsPlayed) {
       arrows.push({
         from: shouldHaveSquares.from,
         to: shouldHaveSquares.to,
-        color: TAC_MISSED,
-        label: missedDepth,
-        labelColor: TAC_MISSED_LABEL,
+        color: TAC_MISSED_ARROW,
+        label: depths?.missed,
+        labelColor: depths?.missed != null ? TAC_MISSED_LABEL : undefined,
       });
     }
     return arrows.length > 0 ? arrows : undefined;
-  }, [bestMoveSquares, shouldHaveSquares, activePly, tacticDepthByPly]);
+  }, [bestMoveSquares, shouldHaveSquares, shouldHaveIsPlayed, activePly, tacticDepthByPly]);
 
   // Severity glyph marker on the played (flawed) move's target square. The allowed
-  // depth label rides the crimson opponent-response arrow (its target square), not this
+  // depth label rides the blue opponent-response arrow (its target square), not this
   // played-flaw square.
   const squareMarkers = useMemo<SquareMarker[] | undefined>(() => {
     if (!hoverEntry) return undefined;

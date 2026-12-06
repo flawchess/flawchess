@@ -93,8 +93,10 @@ vi.mock('@/components/board/LazyMiniBoard', () => ({
   LazyMiniBoard: ({
     size,
     squareMarkers,
+    arrows,
   }: {
     size: number;
+    arrows?: { from: string; to: string; color: string; label?: string; labelColor?: string }[];
     squareMarkers?: {
       square: string;
       severity?: string;
@@ -111,6 +113,17 @@ vi.mock('@/components/board/LazyMiniBoard', () => ({
         {(squareMarkers ?? []).map((m) => (
           <span key={m.square} data-testid={`mini-board-marker-${tierOf(m)}`} />
         ))}
+        {/* Serialize the scrubbed-ply arrows so the arrow color rule can be asserted. */}
+        {(arrows ?? []).map((a) => (
+          <span
+            key={`${a.from}${a.to}`}
+            data-testid="mini-board-arrow"
+            data-move={`${a.from}${a.to}`}
+            data-color={a.color}
+            data-label={a.label ?? ''}
+            data-label-color={a.labelColor ?? ''}
+          />
+        ))}
       </div>
     );
   },
@@ -122,6 +135,13 @@ import { LibraryGameCard } from '../LibraryGameCard';
 import type { GameFlawCard, FlawMarker } from '@/types/library';
 import { FACEPALM_HIGH_CUTOFF } from '@/lib/facepalm';
 import { DESKTOP_EVAL_CHART_HEIGHT_CLASS } from '@/lib/gameCardGeometry';
+import {
+  BEST_MOVE_ARROW,
+  TAC_ALLOWED_ARROW,
+  TAC_ALLOWED_LABEL,
+  TAC_MISSED_ARROW,
+  TAC_MISSED_LABEL,
+} from '@/lib/theme';
 
 /**
  * Wraps any element in a MemoryRouter (useNavigate) + a fresh QueryClientProvider
@@ -853,5 +873,100 @@ describe('LibraryGameCard feature-event tracking', () => {
     fireEvent.click(toggle);
     expect(track).toHaveBeenCalledTimes(1);
     expectNoGameId();
+  });
+});
+
+// Phase 276 D-03 (AC-4): on the scrubbed miniboard the should-have-played arrow is green
+// and the opponent's best reply is the Stockfish blue, with or without a tactic. The depth
+// label alone marks a tactic.
+describe('LibraryGameCard miniboard arrows ignore tactic presence', () => {
+  // 1.e4 e5 2.Qh5 (the flaw, ply 2) Nc6 3.Bc4. best_move[2] = g1f3 is the best move from
+  // the position BEFORE 2.Qh5 (should-have-played); best_move[3] = b8c6 is the best move
+  // from the shown position after it (the opponent's reply). Distinct per ply, so an
+  // off-by-one cannot pass.
+  function flawGame(flaw: Partial<FlawMarker>, bestAtFlaw: string | null = 'g1f3'): GameFlawCard {
+    const best = ['d2d4', 'c7c5', bestAtFlaw, 'b8c6', 'f1b5'];
+    return {
+      ...makeGame([marker({ ply: 2, move_san: 'Qh5', ...flaw })]),
+      moves: ['e4', 'e5', 'Qh5', 'Nc6', 'Bc4'],
+      eval_series: best.map((best_move, ply) => ({
+        ply,
+        es: 0.5,
+        eval_cp: 0,
+        eval_mate: null,
+        clock_seconds: null,
+        move_seconds: null,
+        best_move,
+        best_move_tier: null,
+        maia_prob: null,
+      })),
+    };
+  }
+
+  function arrowsAt(ply: number): Record<string, { color: string; label: string; labelColor: string }> {
+    scrubCtl.ply = ply;
+    fireEvent.click(screen.getAllByTestId('stub-eval-chart')[0]!);
+    const board = screen.getAllByTestId('stub-mini-board')[0]!;
+    const out: Record<string, { color: string; label: string; labelColor: string }> = {};
+    for (const el of board.querySelectorAll<HTMLElement>('[data-testid="mini-board-arrow"]')) {
+      out[el.dataset.move ?? ''] = {
+        color: el.dataset.color ?? '',
+        label: el.dataset.label ?? '',
+        labelColor: el.dataset.labelColor ?? '',
+      };
+    }
+    return out;
+  }
+
+  it('a flaw without any tactic: green should-have-played, blue reply, no labels', () => {
+    renderCard(<LibraryGameCard game={flawGame({})} />);
+    expect(arrowsAt(2)).toEqual({
+      g1f3: { color: TAC_MISSED_ARROW, label: '', labelColor: '' },
+      b8c6: { color: TAC_ALLOWED_ARROW, label: '', labelColor: '' },
+    });
+    expect(TAC_ALLOWED_ARROW).toBe(BEST_MOVE_ARROW);
+  });
+
+  it('with a missed tactic: the same green, now with the depth label', () => {
+    renderCard(
+      <LibraryGameCard
+        game={flawGame({ missed_tactic_motif: 'fork', missed_tactic_confidence: 90, missed_tactic_depth: 2 })}
+      />,
+    );
+    expect(arrowsAt(2)).toEqual({
+      g1f3: { color: TAC_MISSED_ARROW, label: '3', labelColor: TAC_MISSED_LABEL },
+      b8c6: { color: TAC_ALLOWED_ARROW, label: '', labelColor: '' },
+    });
+  });
+
+  it('with an allowed tactic: the same blue reply, now with the depth label', () => {
+    renderCard(
+      <LibraryGameCard
+        game={flawGame({ allowed_tactic_motif: 'fork', allowed_tactic_confidence: 90, allowed_tactic_depth: 1 })}
+      />,
+    );
+    expect(arrowsAt(2)).toEqual({
+      g1f3: { color: TAC_MISSED_ARROW, label: '', labelColor: '' },
+      b8c6: { color: TAC_ALLOWED_ARROW, label: '2', labelColor: TAC_ALLOWED_LABEL },
+    });
+  });
+
+  it('an inaccuracy and a mistake get the green arrow too', () => {
+    for (const severity of ['inaccuracy', 'mistake'] as const) {
+      renderCard(<LibraryGameCard game={flawGame({ severity })} />);
+      expect(arrowsAt(2).g1f3?.color).toBe(TAC_MISSED_ARROW);
+      cleanup();
+    }
+  });
+
+  it('a clean ply gets the blue continuation only, no green arrow', () => {
+    renderCard(<LibraryGameCard game={flawGame({})} />);
+    expect(arrowsAt(1)).toEqual({ g1f3: { color: TAC_ALLOWED_ARROW, label: '', labelColor: '' } });
+  });
+
+  it('no green arrow when the stored best move is the played move', () => {
+    // 2.Qh5 itself: d1h5.
+    renderCard(<LibraryGameCard game={flawGame({}, 'd1h5')} />);
+    expect(Object.keys(arrowsAt(2))).toEqual(['b8c6']);
   });
 });

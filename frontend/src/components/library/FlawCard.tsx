@@ -5,9 +5,7 @@ import {
   SEV_BLUNDER,
   SEV_MISTAKE,
   SEV_INACCURACY,
-  BEST_MOVE_ARROW,
-  TAC_MISSED,
-  TAC_ALLOWED,
+  TAC_MISSED_ARROW,
   TAC_MISSED_LABEL,
   TAC_ALLOWED_LABEL,
 } from '@/lib/theme';
@@ -296,15 +294,15 @@ export function FlawCard({ flaw, tacticOrientation = 'either' }: FlawCardProps) 
     ? sanToSquares(`${flaw.fen} ${sideToMove} - - 0 1`, flaw.move_san)
     : null;
 
-  // Engine best move FROM the pre-flaw position (UCI) — blue arrow next to the
-  // red flaw-move arrow. Skip if it coincides with the played move (avoids a
+  // Engine best move FROM the pre-flaw position (UCI) — green should-have-played arrow
+  // next to the severity-colored flaw-move arrow. Skip if it coincides with the played move (avoids a
   // duplicate arrow / React key collision; a genuine flaw rarely matches).
   const bestMoveSquares = uciToSquares(flaw.best_move);
   const showBestMove =
     bestMoveSquares != null &&
     !(moveSquares && moveSquares.from === bestMoveSquares.from && moveSquares.to === bestMoveSquares.to);
   // Tactic-depth badges (1-based display): the allowed tactic sits at the end of
-  // the flaw-move arrow; the missed tactic at the end of the blue best-move arrow.
+  // the flaw-move arrow; the missed tactic at the end of the green best-move arrow.
   // Allowed is decision-anchored (+1 vs missed) because the opponent's refutation
   // line starts one ply after the shared pre-flaw decision board.
   // Shared resolver: the family guard ensures a family-less motif
@@ -314,11 +312,11 @@ export function FlawCard({ flaw, tacticOrientation = 'either' }: FlawCardProps) 
     tacticDepthBadge(flaw.allowed_tactic_motif, flaw.allowed_tactic_depth, 'allowed') ?? undefined;
   const missedDepthLabel =
     tacticDepthBadge(flaw.missed_tactic_motif, flaw.missed_tactic_depth, 'missed') ?? undefined;
-  // Arrow recolor: a move that belongs to a tactic carries the
-  // tactic's color instead of the generic severity/best-move color. The played-move arrow
-  // turns crimson (allowed) and the best-move arrow turns teal (missed). Gate on the same
-  // orientation + motif condition that decides whether each tactic chip renders, so the
-  // arrow color and the chip never disagree.
+  // Arrow colors follow the arrow's role, never tactic presence (Phase 276 D-03, D-04):
+  // the played move keeps its severity color (in the allowed blue it would read as "best
+  // move") and the best move is the green should-have-played arrow. The depth number
+  // alone marks a tactic.
+  // The same orientation + motif condition decides whether each tactic chip renders.
   const showAllowedTactic = tacticOrientation !== 'missed' && flaw.allowed_tactic_motif != null;
   const showMissedTactic = tacticOrientation !== 'allowed' && flaw.missed_tactic_motif != null;
   const boardArrows = [
@@ -327,7 +325,7 @@ export function FlawCard({ flaw, tacticOrientation = 'either' }: FlawCardProps) 
           {
             from: moveSquares.from,
             to: moveSquares.to,
-            color: showAllowedTactic ? TAC_ALLOWED : severityColor,
+            color: severityColor,
             label: allowedDepthLabel,
             labelColor: TAC_ALLOWED_LABEL,
           },
@@ -338,7 +336,7 @@ export function FlawCard({ flaw, tacticOrientation = 'either' }: FlawCardProps) 
           {
             from: bestMoveSquares.from,
             to: bestMoveSquares.to,
-            color: showMissedTactic ? TAC_MISSED : BEST_MOVE_ARROW,
+            color: TAC_MISSED_ARROW,
             label: missedDepthLabel,
             labelColor: TAC_MISSED_LABEL,
           },

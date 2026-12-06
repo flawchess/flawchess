@@ -11,6 +11,7 @@ import { renderHook } from '@testing-library/react';
 import { Chess } from 'chess.js';
 
 import {
+  SHOULD_HAVE_PLAYED_LAYER_KEY,
   useAnalysisBoardArrows,
   type UseAnalysisBoardArrowsOptions,
 } from '@/hooks/analysis/useAnalysisBoardArrows';
@@ -18,17 +19,22 @@ import type { BoardArrow } from '@/components/board/ChessBoard';
 import type { PvLine } from '@/hooks/uciParser';
 import type { RankedLine } from '@/lib/engine/types';
 import type { MoveNode, NodeId } from '@/hooks/useAnalysisBoard';
-import type { TacticLinesResponse } from '@/types/library';
+import type { EvalPoint, FlawMarker, FlawSeverity, TacticLinesResponse } from '@/types/library';
 import { toDisplayDepthForOrientation } from '@/lib/tacticDepth';
+import { ALLOWED_REPLY_LAYER_KEY } from '@/lib/tacticArrows';
 import {
   TAC_MISSED,
+  NEXT_MOVE_ARROW,
+  TAC_MISSED_ARROW,
+  TAC_MISSED_PAYOFF_ARROW,
   TAC_MISSED_LABEL,
+  TAC_ALLOWED,
+  TAC_ALLOWED_ARROW,
   TAC_ALLOWED_LABEL,
   PAYOFF_MOVE_ARROW,
   BEST_MOVE_ARROW,
   FLAWCHESS_ENGINE_ARROW,
   ARROW_OPACITY,
-  STOCKFISH_PRIMARY_ALPHA,
   FLAWCHESS_PRIMARY_ALPHA,
   STOCKFISH_SECONDARY_LINE,
 } from '@/lib/theme';
@@ -107,6 +113,10 @@ function baseOptions(
     contextualCurrentPly: 0,
     focusedPvLine: [],
     focusedLineHasMotif: true,
+    evalSeries: null,
+    flawMarkers: null,
+    nextMoveArrowEnabled: true,
+    bestMoveArrowEnabled: true,
     hoveredQualityMoves: null,
     flawChessEnabled: true,
     flawChessRankedLines: FC_LINES,
@@ -222,7 +232,9 @@ describe('useAnalysisBoardArrows — Stockfish arrow grades and badges', () => {
     return result.current;
   }
 
-  it('post-gate: sf-0 stays solid with a primary-alpha best badge, secondaries take the graded color and same-alpha badge', () => {
+  // Owner, 2026-12-06: a best star or good check on an engine arrow says nothing (the top
+  // line is always best, the others are usually good), so only inaccuracy-or-worse badges show.
+  it('post-gate: sf-0 stays solid, secondaries take the graded color, and only inaccuracy-or-worse lines get a badge', () => {
     const { boardArrows, boardSquareMarkers } = markersFor({ sfArrowCount: 3 });
     const sf = (boardArrows ?? []).filter((a) => a.layerKey?.startsWith('sf-'));
     expect(byKey(sf, 'sf-0')?.color).toBe(BEST_MOVE_ARROW);
@@ -232,13 +244,34 @@ describe('useAnalysisBoardArrows — Stockfish arrow grades and badges', () => {
     expect(g2).not.toBeNull();
     expect(byKey(sf, 'sf-1')?.color).toBe(stockfishSecondaryArrowColor(g1 ?? null));
     expect(byKey(sf, 'sf-2')?.color).toBe(stockfishSecondaryArrowColor(g2 ?? null));
-    const e4 = boardSquareMarkers.find((m) => m.square === 'e4');
-    const d4 = boardSquareMarkers.find((m) => m.square === 'd4');
-    const f3 = boardSquareMarkers.find((m) => m.square === 'f3');
-    expect(e4).toEqual({ square: 'e4', best: true, opacity: STOCKFISH_PRIMARY_ALPHA * ARROW_OPACITY });
-    expect(d4?.opacity).toBe((g1?.alpha ?? 0) * ARROW_OPACITY);
-    expect(f3?.opacity).toBe((g2?.alpha ?? 0) * ARROW_OPACITY);
-    expect(f3?.severity).toBe('blunder');
+    // The fixture: best (e4), inaccuracy (d4), blunder (f3).
+    expect(grades[0]?.quality).toBe('best');
+    expect(g1?.quality).toBe('inaccuracy');
+    expect(g2?.quality).toBe('blunder');
+    expect(boardSquareMarkers).toEqual([
+      { square: 'd4', severity: 'inaccuracy', opacity: (g1?.alpha ?? 0) * ARROW_OPACITY },
+      { square: 'f3', severity: 'blunder', opacity: (g2?.alpha ?? 0) * ARROW_OPACITY },
+    ]);
+  });
+
+  it('a flawed line ending on the best arrow\'s square does not badge the best arrow', () => {
+    // Nf3 (best) and f3 (blunder) both land on f3: the best arrow keeps the square, so the
+    // blunder badge is dropped instead of sitting on the head of the best arrow.
+    const lines = [pvLine(1, 'g1f3', DEEP, 30), pvLine(2, 'e2e4', DEEP, 25), pvLine(3, 'f2f3', DEEP, -250)];
+    const lineGrades = gradeEngineLines(lines, START_FEN);
+    expect(lineGrades[0]?.quality).toBe('best');
+    expect(lineGrades[2]?.quality).toBe('blunder');
+    const { boardSquareMarkers } = markersFor({ stockfishArrowLines: lines, sfArrowCount: 3 });
+    expect(boardSquareMarkers.filter((m) => m.square === 'f3')).toEqual([]);
+  });
+
+  it('a good second line gets no badge either', () => {
+    // 30 cp vs 10 cp: the second line is graded good.
+    const lines = [pvLine(1, 'e2e4', DEEP, 30), pvLine(2, 'd2d4', DEEP, 10)];
+    expect(gradeEngineLines(lines, START_FEN)[1]?.quality).toBe('good');
+    const { boardArrows, boardSquareMarkers } = markersFor({ stockfishArrowLines: lines, sfArrowCount: 2 });
+    expect((boardArrows ?? []).filter((a) => a.layerKey?.startsWith('sf-'))).toHaveLength(2);
+    expect(boardSquareMarkers).toEqual([]);
   });
 
   it('an existing marker on the target square wins', () => {
@@ -347,11 +380,12 @@ describe('useAnalysisBoardArrows — PV sideline overlay motif gate', () => {
     );
   }
 
-  it('gate true: numbered TAC_MISSED countdown arrow and a tinted sideline', () => {
+  it('Best line with a motif: numbered green countdown arrow and a tinted sideline', () => {
     const options = overlayOptions({ focusedLineHasMotif: true });
     const arrow = pvArrow(options);
-    expect(arrow?.color).toBe(TAC_MISSED);
+    expect(arrow?.color).toBe(TAC_MISSED_ARROW);
     expect(arrow?.label).toBe(String(toDisplayDepthForOrientation(MISSED_DEPTH, 'missed', false)));
+    expect(arrow?.labelColor).toBe(TAC_MISSED_LABEL);
 
     const { result } = renderHook(() => useAnalysisBoardArrows(options));
     expect(result.current.sidelineNodeColors.size).toBe(2);
@@ -360,15 +394,92 @@ describe('useAnalysisBoardArrows — PV sideline overlay motif gate', () => {
     expect(result.current.sidelineTacticEnd).toEqual({ nodeId: 4, color: TAC_MISSED });
   });
 
-  it('gate false: plain unlabelled payoff arrow and no sideline tint', () => {
+  // Phase 276 D-12 / AC-6: the line matches its button with or without a motif.
+  it('Best line without a motif: the same green arrow, unlabelled, and no sideline tint', () => {
     const options = overlayOptions({ focusedLineHasMotif: false });
     const arrow = pvArrow(options);
-    expect(arrow?.color).toBe(PAYOFF_MOVE_ARROW);
+    expect(arrow?.color).toBe(TAC_MISSED_ARROW);
     expect(arrow?.label).toBeUndefined();
 
     const { result } = renderHook(() => useAnalysisBoardArrows(options));
     expect(result.current.sidelineNodeColors.size).toBe(0);
     expect(result.current.sidelineTacticEnd).toBeNull();
+  });
+
+  it('Best line after its tactic has resolved: the lighter green payoff arrow, unlabelled', () => {
+    // Step 2 into the PV is past the root display depth of a depth-0 tactic.
+    const options = overlayOptions({
+      focusedLineHasMotif: true,
+      contextualTacticData: tacticLines({ missed_depth: 0, missed_tactic_ply_index: 0 }),
+      contextualOnStoredLine: true,
+      currentNodeId: 3,
+      contextualCurrentPly: 1,
+    });
+    const { result } = renderHook(() => useAnalysisBoardArrows(options));
+    const arrow = (result.current.boardArrows ?? []).find((a) => a.startSquare === 'b8' && a.endSquare === 'c6');
+    expect(arrow?.color).toBe(TAC_MISSED_PAYOFF_ARROW);
+    expect(arrow?.label).toBeUndefined();
+  });
+
+  // Punish line: the flaw 2.Qh5 (node 2) is answered by 2...Nc6 3.Bc4 (nodes 5-6). The
+  // allowed PV forks at the flaw node itself; allowed_moves carries the flaw move first.
+  function punishOptions(overrides: Partial<UseAnalysisBoardArrowsOptions> = {}): UseAnalysisBoardArrowsOptions {
+    const nodes = buildNodes();
+    const chess = new Chess(nodes.get(2)?.fen ?? START_FEN);
+    (['Nc6', 'Bc4'] as const).forEach((san, i) => {
+      const move = chess.move(san);
+      nodes.set(5 + i, { id: 5 + i, san, fen: chess.fen(), from: move.from, to: move.to, parentId: i === 0 ? 2 : 5 });
+    });
+    return overlayOptions({
+      nodes,
+      currentNodeId: 2,
+      position: nodes.get(2)?.fen ?? START_FEN,
+      currentMainlinePly: 2,
+      focusedFlaw: { ply: 2, orientation: 'allowed' },
+      focusedPvLine: [5, 6],
+      contextualTacticData: tacticLines({
+        allowed_moves: ['Qh5', 'Nc6', 'Bc4'],
+        allowed_depth: 0,
+        allowed_tactic_ply_index: 1,
+        allowed_motif: 'fork',
+      }),
+      ...overrides,
+    });
+  }
+  function punishArrow(options: UseAnalysisBoardArrowsOptions): BoardArrow | undefined {
+    const { result } = renderHook(() => useAnalysisBoardArrows(options));
+    return (result.current.boardArrows ?? []).find((a) => a.startSquare === 'b8' && a.endSquare === 'c6');
+  }
+
+  it('Punish line with a motif: numbered Stockfish-blue arrow and a blue sideline tint', () => {
+    const options = punishOptions({ focusedLineHasMotif: true });
+    const arrow = punishArrow(options);
+    expect(arrow?.color).toBe(TAC_ALLOWED_ARROW);
+    expect(TAC_ALLOWED_ARROW).toBe(BEST_MOVE_ARROW);
+    expect(arrow?.label).toBe(String(toDisplayDepthForOrientation(0, 'allowed', false)));
+    expect(arrow?.labelColor).toBe(TAC_ALLOWED_LABEL);
+
+    const { result } = renderHook(() => useAnalysisBoardArrows(options));
+    expect([...result.current.sidelineNodeColors.values()]).toEqual([TAC_ALLOWED]);
+  });
+
+  it('Punish line without a motif: the same blue arrow, unlabelled', () => {
+    const arrow = punishArrow(punishOptions({ focusedLineHasMotif: false }));
+    expect(arrow?.color).toBe(TAC_ALLOWED_ARROW);
+    expect(arrow?.label).toBeUndefined();
+  });
+
+  it('Punish line after its tactic has resolved: the lighter blue payoff arrow', () => {
+    const options = punishOptions({
+      focusedLineHasMotif: true,
+      contextualOnStoredLine: true,
+      currentNodeId: 5,
+      contextualCurrentPly: 1,
+    });
+    const { result } = renderHook(() => useAnalysisBoardArrows(options));
+    const arrow = (result.current.boardArrows ?? []).find((a) => a.startSquare === 'f1' && a.endSquare === 'c4');
+    expect(arrow?.color).toBe(PAYOFF_MOVE_ARROW);
+    expect(arrow?.label).toBeUndefined();
   });
 
   // The countdown ends with a check mark on the punchline's target square, on the
@@ -480,7 +591,305 @@ describe('useAnalysisBoardArrows — PV sideline overlay motif gate', () => {
       contextualTacticData: tacticLines({ missed_depth: null, missed_tactic_ply_index: null }),
     });
     const arrow = pvArrow(options);
-    expect(arrow?.color).toBe(PAYOFF_MOVE_ARROW);
+    expect(arrow?.color).toBe(TAC_MISSED_ARROW);
     expect(arrow?.label).toBeUndefined();
+  });
+});
+
+// Phase 276 D-01 / D-09 / D-10 (AC-1, AC-2): on a main-line move the game stored as an
+// inaccuracy, a mistake or a blunder, a green arrow shows the engine's best move from the
+// position BEFORE that move, i.e. eval_series[ply].best_move with no ply shift.
+describe('useAnalysisBoardArrows — green should-have-played arrow', () => {
+  // Main line 1.e4 e5 2.Qh5 Nc6 (nodes 0-3); sideline 2.Nf3 (node 4) off node 1.
+  function buildNodes(): Map<NodeId, MoveNode> {
+    const chess = new Chess();
+    const nodes = new Map<NodeId, MoveNode>();
+    const play = (id: NodeId, san: string, parentId: NodeId | null): void => {
+      const move = chess.move(san);
+      nodes.set(id, { id, san, fen: chess.fen(), from: move.from, to: move.to, parentId });
+    };
+    play(0, 'e4', null);
+    play(1, 'e5', 0);
+    const afterE5 = chess.fen();
+    play(2, 'Qh5', 1);
+    play(3, 'Nc6', 2);
+    chess.load(afterE5);
+    play(4, 'Nf3', 1);
+    return nodes;
+  }
+  const MAIN_LINE: NodeId[] = [0, 1, 2, 3];
+
+  const point = (ply: number, best_move: string | null): EvalPoint => ({
+    ply,
+    es: 0.5,
+    eval_cp: 20,
+    eval_mate: null,
+    clock_seconds: null,
+    move_seconds: null,
+    best_move,
+    best_move_tier: null,
+    maia_prob: null,
+  });
+  // A distinct best move per ply, so reading the wrong row (ply +- 1) cannot pass.
+  const EVAL_SERIES: EvalPoint[] = [point(0, 'd2d4'), point(1, 'c7c5'), point(2, 'g1f3'), point(3, 'g7g6')];
+
+  const flaw = (ply: number, severity: FlawSeverity): FlawMarker => ({
+    ply,
+    severity,
+    tags: [],
+    is_user: ply % 2 === 0,
+    move_san: null,
+    allowed_tactic_motif: null,
+    allowed_tactic_confidence: null,
+    allowed_tactic_depth: null,
+    missed_tactic_motif: null,
+    missed_tactic_confidence: null,
+    missed_tactic_depth: null,
+  });
+
+  function options(
+    nodeId: NodeId | null,
+    overrides: Partial<UseAnalysisBoardArrowsOptions> = {},
+  ): UseAnalysisBoardArrowsOptions {
+    const nodes = buildNodes();
+    return baseOptions({
+      isGameMode: true,
+      nodes,
+      mainLine: MAIN_LINE,
+      isOnMainLine: (id) => MAIN_LINE.includes(id),
+      currentNodeId: nodeId,
+      position: nodeId === null ? START_FEN : (nodes.get(nodeId)?.fen ?? START_FEN),
+      currentMainlinePly: nodeId === null ? -1 : MAIN_LINE.indexOf(nodeId),
+      lastMove: null,
+      evalSeries: EVAL_SERIES,
+      flawMarkers: [flaw(2, 'blunder')],
+      ...overrides,
+    });
+  }
+  function greenArrows(opts: UseAnalysisBoardArrowsOptions): BoardArrow[] {
+    const { result } = renderHook(() => useAnalysisBoardArrows(opts));
+    return (result.current.boardArrows ?? []).filter((a) => a.layerKey === SHOULD_HAVE_PLAYED_LAYER_KEY);
+  }
+
+  it.each<FlawSeverity>(['inaccuracy', 'mistake', 'blunder'])(
+    'a white %s gets one green arrow on eval_series[ply].best_move',
+    (severity) => {
+      const arrows = greenArrows(options(2, { flawMarkers: [flaw(2, severity)] }));
+      expect(arrows).toHaveLength(1);
+      expect(arrows[0]).toMatchObject({
+        startSquare: 'g1',
+        endSquare: 'f3',
+        color: TAC_MISSED_ARROW,
+        layerKey: SHOULD_HAVE_PLAYED_LAYER_KEY,
+      });
+      expect(arrows[0]?.label).toBeUndefined();
+    },
+  );
+
+  it.each<FlawSeverity>(['inaccuracy', 'mistake', 'blunder'])(
+    'a black %s gets the arrow too (both players, D-09)',
+    (severity) => {
+      const arrows = greenArrows(options(3, { flawMarkers: [flaw(3, severity)] }));
+      expect(arrows).toHaveLength(1);
+      expect(arrows[0]).toMatchObject({ startSquare: 'g7', endSquare: 'g6' });
+    },
+  );
+
+  it('joins the engine and next-move arrows instead of replacing them', () => {
+    const { result } = renderHook(() => useAnalysisBoardArrows(options(2)));
+    const arrows = result.current.boardArrows ?? [];
+    expect(arrows.some((a) => a.layerKey === 'sf-0')).toBe(true);
+    expect(arrows.some((a) => a.layerKey === 'fc-0')).toBe(true);
+    expect(arrows.some((a) => a.onTop)).toBe(true);
+    expect(arrows.filter((a) => a.layerKey === SHOULD_HAVE_PLAYED_LAYER_KEY)).toHaveLength(1);
+  });
+
+  // Owner, 2026-12-06: a tactic's depth number shows on the flawed move before its line is
+  // opened. Missed on the green arrow, allowed on the opponent's stored reply.
+  describe('tactic depth counters before a line is opened', () => {
+    const tacticFlaw = (overrides: Partial<FlawMarker>): FlawMarker => ({ ...flaw(2, 'blunder'), ...overrides });
+    const MISSED = { missed_tactic_motif: 'fork', missed_tactic_confidence: 90, missed_tactic_depth: 1 };
+    const ALLOWED = { allowed_tactic_motif: 'fork', allowed_tactic_confidence: 90, allowed_tactic_depth: 2 };
+    const arrowsOf = (opts: UseAnalysisBoardArrowsOptions): BoardArrow[] => {
+      const { result } = renderHook(() => useAnalysisBoardArrows(opts));
+      return result.current.boardArrows ?? [];
+    };
+    const labelled = (arrows: BoardArrow[]): BoardArrow[] => arrows.filter((a) => a.label !== undefined);
+
+    it('a missed tactic puts its depth on the green arrow, in the missed label color', () => {
+      const arrows = arrowsOf(options(2, { flawMarkers: [tacticFlaw(MISSED)] }));
+      const green = arrows.find((a) => a.layerKey === SHOULD_HAVE_PLAYED_LAYER_KEY);
+      expect(green).toMatchObject({ startSquare: 'g1', endSquare: 'f3', label: '2', labelColor: TAC_MISSED_LABEL });
+      expect(labelled(arrows)).toHaveLength(1);
+    });
+
+    it('a flaw without a tactic gets no number', () => {
+      expect(labelled(arrowsOf(options(2)))).toHaveLength(0);
+    });
+
+    it('an allowed tactic labels the Stockfish arrow that already shows the reply (best_move[ply + 1])', () => {
+      const arrows = arrowsOf(
+        options(2, { flawMarkers: [tacticFlaw(ALLOWED)], stockfishArrowLines: [pvLine(1, 'g7g6'), pvLine(2, 'd7d5')] }),
+      );
+      expect(labelled(arrows)).toEqual([
+        expect.objectContaining({ layerKey: 'sf-0', startSquare: 'g7', endSquare: 'g6', label: '3', labelColor: TAC_ALLOWED_LABEL }),
+      ]);
+      // No second arrow on the reply's squares.
+      expect(arrows.filter((a) => a.startSquare === 'g7' && a.endSquare === 'g6')).toHaveLength(1);
+    });
+
+    it.each([
+      ['the live top move differs', { stockfishArrowLines: [pvLine(1, 'd7d5')] }],
+      ['Stockfish is off', { engineEnabled: false }],
+      ['Stockfish draws no arrows', { sfArrowCount: 0 }],
+    ] as const)('when %s the reply gets its own labelled blue arrow', (_case, overrides) => {
+      const arrows = arrowsOf(options(2, { flawMarkers: [tacticFlaw(ALLOWED)], ...overrides }));
+      expect(labelled(arrows)).toEqual([
+        expect.objectContaining({
+          layerKey: ALLOWED_REPLY_LAYER_KEY,
+          startSquare: 'g7',
+          endSquare: 'g6',
+          color: TAC_ALLOWED_ARROW,
+          label: '3',
+          labelColor: TAC_ALLOWED_LABEL,
+        }),
+      ]);
+    });
+
+    it('both tactics on one flaw: two numbers, one per arrow', () => {
+      const arrows = arrowsOf(options(2, { flawMarkers: [tacticFlaw({ ...MISSED, ...ALLOWED })] }));
+      expect(labelled(arrows).map((a) => [a.endSquare, a.label]).sort()).toEqual([['f3', '2'], ['g6', '3']]);
+    });
+
+    it('no numbers on a clean move, off the main line, or under the move-quality hover', () => {
+      const flawMarkers = [tacticFlaw({ ...MISSED, ...ALLOWED })];
+      expect(labelled(arrowsOf(options(1, { flawMarkers })))).toHaveLength(0);
+      expect(labelled(arrowsOf(options(4, { flawMarkers })))).toHaveLength(0);
+      expect(
+        labelled(arrowsOf(options(2, { flawMarkers, hoveredQualityMoves: [{ san: 'Nc6', color: '#ff0000' }] }))),
+      ).toHaveLength(0);
+    });
+  });
+
+  // Owner, 2026-12-06: both game-move arrows are settings (Settings > Board).
+  it('each of the two game-move arrows follows its own setting', () => {
+    const arrowsWith = (overrides: Partial<UseAnalysisBoardArrowsOptions>): BoardArrow[] => {
+      const { result } = renderHook(() => useAnalysisBoardArrows(options(2, overrides)));
+      return result.current.boardArrows ?? [];
+    };
+    const isGreen = (a: BoardArrow): boolean => a.layerKey === SHOULD_HAVE_PLAYED_LAYER_KEY;
+    const isWhite = (a: BoardArrow): boolean => a.color === NEXT_MOVE_ARROW;
+
+    const greenOff = arrowsWith({ bestMoveArrowEnabled: false });
+    expect(greenOff.some(isGreen)).toBe(false);
+    expect(greenOff.some(isWhite)).toBe(true);
+
+    const whiteOff = arrowsWith({ nextMoveArrowEnabled: false });
+    expect(whiteOff.some(isGreen)).toBe(true);
+    expect(whiteOff.some(isWhite)).toBe(false);
+
+    // Both off: the engine arrows are untouched.
+    const bothOff = arrowsWith({ nextMoveArrowEnabled: false, bestMoveArrowEnabled: false });
+    expect(bothOff.some(isGreen) || bothOff.some(isWhite)).toBe(false);
+    expect(bothOff.some((a) => a.layerKey === 'sf-0')).toBe(true);
+  });
+
+  // Owner, 2026-12-06: the arrow recedes beside the engine arrows. Its own, more
+  // transparent token (not the Best line's), and the white next-move arrow's width.
+  it('is as thin as the white next-move arrow, in the Best-line green and alpha', () => {
+    const { result } = renderHook(() => useAnalysisBoardArrows(options(2)));
+    const arrows = result.current.boardArrows ?? [];
+    const green = arrows.find((a) => a.layerKey === SHOULD_HAVE_PLAYED_LAYER_KEY);
+    const white = arrows.find((a) => a.color === NEXT_MOVE_ARROW);
+    const stockfish = arrows.find((a) => a.layerKey === 'sf-0');
+    expect(white).toBeDefined();
+    expect(green?.width).toBe(white?.width);
+    expect(green?.width).toBeLessThan(stockfish?.width ?? 0);
+    expect(green?.color).toBe(TAC_MISSED_ARROW);
+  });
+
+  it('not on a best, good or book move (no flaw marker on the ply)', () => {
+    expect(greenArrows(options(2, { flawMarkers: [] }))).toHaveLength(0);
+    expect(greenArrows(options(2, { flawMarkers: null }))).toHaveLength(0);
+    // The flaw sits on another ply.
+    expect(greenArrows(options(1))).toHaveLength(0);
+  });
+
+  it('not at the root', () => {
+    expect(greenArrows(options(null, { flawMarkers: [flaw(0, 'blunder')] }))).toHaveLength(0);
+  });
+
+  it('drawn on the load commit, while isOnMainLine still reads the previous (empty) tree', () => {
+    // useAnalysisBoard syncs the ref behind isOnMainLine in a post-render effect, so on the
+    // commit a deep link loads the game it answers false for every node.
+    expect(greenArrows(options(2, { isOnMainLine: () => false }))).toHaveLength(1);
+  });
+
+  it('not on a sideline node', () => {
+    // Node 4 (2.Nf3) forks off ply 1; a stale mainline ply must not leak an arrow either.
+    expect(greenArrows(options(4))).toHaveLength(0);
+    expect(greenArrows(options(4, { currentMainlinePly: 2 }))).toHaveLength(0);
+  });
+
+  it('not with a null best_move', () => {
+    const series = EVAL_SERIES.map((p) => (p.ply === 2 ? { ...p, best_move: null } : p));
+    expect(greenArrows(options(2, { evalSeries: series }))).toHaveLength(0);
+    expect(greenArrows(options(2, { evalSeries: null }))).toHaveLength(0);
+  });
+
+  it('not when best_move is the played move', () => {
+    // 2.Qh5 itself: d1h5.
+    const series = EVAL_SERIES.map((p) => (p.ply === 2 ? { ...p, best_move: 'd1h5' } : p));
+    expect(greenArrows(options(2, { evalSeries: series }))).toHaveLength(0);
+  });
+
+  it('not while a Best / Punish line overlay is active', () => {
+    // Punish line focused at the flaw node itself (its fork position).
+    const nodes = buildNodes();
+    const chess = new Chess(nodes.get(2)?.fen ?? START_FEN);
+    const reply = chess.move('Nf6');
+    nodes.set(5, { id: 5, san: 'Nf6', fen: chess.fen(), from: reply.from, to: reply.to, parentId: 2 });
+    const opts = options(2, {
+      nodes,
+      focusedFlaw: { ply: 2, orientation: 'allowed' },
+      focusedPvLine: [5],
+      focusedLineHasMotif: false,
+      contextualTacticData: {
+        missed_moves: null,
+        missed_depth: null,
+        missed_tactic_ply_index: null,
+        missed_motif: null,
+        missed_eval_cp: null,
+        missed_eval_mate: null,
+        allowed_moves: ['Qh5', 'Nf6'],
+        allowed_depth: null,
+        allowed_tactic_ply_index: null,
+        allowed_motif: null,
+        allowed_eval_cp: null,
+        allowed_eval_mate: null,
+        position_fen: START_FEN,
+        flaw_move_san: 'Qh5',
+        best_move_uci: null,
+        flaw_ply: 2,
+        flaw_severity: 'blunder',
+      },
+    });
+    const { result } = renderHook(() => useAnalysisBoardArrows(opts));
+    const arrows = result.current.boardArrows ?? [];
+    // The line's own (blue) arrow is there, the green one is not.
+    expect(arrows.some((a) => a.startSquare === 'g8' && a.endSquare === 'f6')).toBe(true);
+    expect(arrows.filter((a) => a.layerKey === SHOULD_HAVE_PLAYED_LAYER_KEY)).toHaveLength(0);
+  });
+
+  it('not while the move-quality hover preview is active', () => {
+    const opts = options(2, { hoveredQualityMoves: [{ san: 'Nc6', color: '#ffffff' }] });
+    const { result } = renderHook(() => useAnalysisBoardArrows(opts));
+    const arrows = result.current.boardArrows ?? [];
+    expect(arrows).toHaveLength(1); // the hovered move only
+    expect(arrows.filter((a) => a.layerKey === SHOULD_HAVE_PLAYED_LAYER_KEY)).toHaveLength(0);
+  });
+
+  it('not in free analysis (no game loaded)', () => {
+    expect(greenArrows(options(2, { isGameMode: false }))).toHaveLength(0);
   });
 });

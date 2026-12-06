@@ -305,6 +305,24 @@ describe('ExplainBar got-it state', () => {
     ]);
   });
 
+  // Owner, 2026-12-06: inside a line the stepper and Done take the line's color, in the
+  // same accent-outline style as Best / Punish, so the row tells which line is open.
+  it.each([
+    ['missed', TAC_MISSED],
+    ['allowed', TAC_ALLOWED],
+  ] as const)('the stepper and Done are accent-outline buttons in the %s color', (orientation, color) => {
+    renderBar({ ...GOT_IT_MISSED, line: { rootNodeId: 5, ply: 2, orientation } });
+    for (const testId of [
+      'btn-analysis-explain-line-back',
+      'btn-analysis-explain-line-forward',
+      'btn-analysis-explain-got-it',
+    ]) {
+      const button = screen.getByTestId(testId);
+      expect(button.getAttribute('data-variant')).toBe('accent-outline');
+      expect(button.style.getPropertyValue('--btn-accent')).toBe(color);
+    }
+  });
+
   it('a Punish line hides Best too', () => {
     renderBar({ ...GOT_IT_MISSED, line: { rootNodeId: 5, ply: 3, orientation: 'allowed' } });
     expect(screen.queryByTestId('btn-analysis-explain-best')).toBeNull();
@@ -351,6 +369,32 @@ describe('ExplainBar button row (Phase 270)', () => {
       'btn-analysis-explain-best',
       'btn-analysis-explain-punish',
     ]);
+  });
+
+  // Phase 276 D-07 (AC-7), revised by the owner on 2026-12-06: the whole button follows the
+  // orientation color, the colors of the two arrows the board draws. The accent-outline
+  // variant reads `--btn-accent` for text, icon, border and hover tint. Testids are unchanged.
+  it('Best is an accent-outline button in the missed color, Punish in the allowed color', () => {
+    renderBar(EXPLAIN_BLUNDER);
+    const cases = [
+      ['btn-analysis-explain-best', 'Best', TAC_MISSED],
+      ['btn-analysis-explain-punish', 'Punish', TAC_ALLOWED],
+    ] as const;
+    for (const [testId, label, color] of cases) {
+      const button = screen.getByTestId(testId);
+      expect(button.getAttribute('data-variant')).toBe('accent-outline');
+      expect(button.textContent).toBe(label);
+      expect(button.style.getPropertyValue('--btn-accent')).toBe(color);
+      // The variant's classes do the coloring: text, resting border, hover border and fill.
+      for (const cls of ['text-(--btn-accent)', 'border-(--btn-accent)/50', 'hover:border-(--btn-accent)', 'hover:bg-(--btn-accent)/15']) {
+        expect(button.className).toContain(cls);
+      }
+      // Icon and label inherit; nothing is colored inline.
+      expect(button.querySelector('svg')?.getAttribute('style')).toBeNull();
+      expect(button.style.color).toBe('');
+      expect(button.style.backgroundColor).toBe('');
+    }
+    expect(TAC_MISSED).not.toBe(TAC_ALLOWED);
   });
 
   it('gives Best and Punish equal halves of the row (D-14)', () => {

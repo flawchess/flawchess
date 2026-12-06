@@ -374,7 +374,7 @@ export interface VariationTreeProps {
   decorations?: Map<NodeId, string>;
   /**
    * The move that ends the focused tactic line, with that line's orientation color
-   * (crimson allowed / teal missed). The desktop list draws a check right of it, matching
+   * (blue allowed / green missed). The desktop list draws a check right of it, matching
    * the check the board shows on the resolved position. Desktop only, like `decorations`.
    */
   tacticEnd?: { nodeId: NodeId; color: string } | null;

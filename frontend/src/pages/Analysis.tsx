@@ -84,6 +84,7 @@ import {
   setEngineToggle,
   useEngineDisplaySettings,
   useEngineToggles,
+  useBoardArrowSettings,
   useJumpOwnMovesOnly,
 } from '@/lib/engineSettings';
 import { computeFastForwardStops } from '@/lib/fastForwardStops';
@@ -1174,6 +1175,7 @@ export default function Analysis() {
   // user's plies when the Jump setting is on. Highlight display is untouched,
   // only the Jump stops are filtered (see computeFastForwardStops).
   const jumpOwnMovesOnly = useJumpOwnMovesOnly();
+  const boardArrowSettings = useBoardArrowSettings();
   const fastForwardStopPlies = useMemo<Set<number>>(() => {
     if (!isGameMode) return new Set<number>();
     return computeFastForwardStops({
@@ -1732,6 +1734,10 @@ export default function Analysis() {
       contextualCurrentPly,
       focusedPvLine,
       focusedLineHasMotif: lineHasVisibleMotif(gameData?.flaw_markers, focusedFlaw),
+      evalSeries: gameData?.eval_series,
+      flawMarkers: gameData?.flaw_markers,
+      nextMoveArrowEnabled: boardArrowSettings.nextMoveArrow,
+      bestMoveArrowEnabled: boardArrowSettings.bestMoveArrow,
       hoveredQualityMoves,
       flawChessEnabled,
       flawChessRankedLines: flawChessEngine.rankedLines,
