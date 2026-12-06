@@ -17,8 +17,9 @@ with a known remainder), **not repaired** (fixed going forward only).
 
 | # | Incident | Discovered | One-ply? | DBs | Fix ran on | Phase / quick | Seed | Daily canary | State |
 |---|---|---|---|---|---|---|---|---|---|
-| 24 | [Tier 4 cannot walk a line that starts at the final row](#24-tier-4-cannot-walk-a-line-that-starts-at-the-final-row) | 2026-12-05 | no | both | single machine (planned) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i | **open**, fixed going forward (merged), repair not run |
-| 23 | [Last-move flaws of lichess-eval games have no refutation line](#23-last-move-flaws-of-lichess-eval-games-have-no-refutation-line) | 2026-12-05 | no | prod (benchmark not affected) | single machine (planned) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i (lichess-eval) | **open**, fixed going forward (merged), repair not run |
+| 25 | [Analysis data on games from an impossible start position](#25-analysis-data-on-games-from-an-impossible-start-position) | 2026-12-06 | no | prod (benchmark not checked) | none | none (direct fix) | none | e, f, b (on the day of a stamp) | resweep fixed going forward (not deployed); cleanup **open** |
+| 24 | [Tier 4 cannot walk a line that starts at the final row](#24-tier-4-cannot-walk-a-line-that-starts-at-the-final-row) | 2026-12-05 | no | both | single machine (ai-slim) + fleet (tier 4) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i | **running**: repair written 2026-12-05, tier 4 rebuilding the lines |
+| 23 | [Last-move flaws of lichess-eval games have no refutation line](#23-last-move-flaws-of-lichess-eval-games-have-no-refutation-line) | 2026-12-05 | no | prod (benchmark not affected) | single machine (ai-slim) + fleet (tier 4) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i (lichess-eval) | **running**: repair written 2026-12-05, tier 4 rebuilding the lines |
 | 22 | [Duplicate analysis written over a completed game](#22-duplicate-analysis-written-over-a-completed-game) | 2026-12-04 | no | prod | none (1 line) | (271 follow-up) | [d7q](seeds/SEED-261204-d7q-reanalysis-of-completed-games.md) (open case) | b | fixed going forward, 1 line **not repaired** |
 | 21 | [Truncated forced mates got the wrong depth](#21-truncated-forced-mates-got-the-wrong-depth) | 2026-12-03 | no | both | single machine | none | none | none | prod **done**; benchmark waits for its retag |
 | 20 | [Lease skips: lost flaw lines and entry-ply flaws](#20-lease-skips-lost-flaw-lines-and-entry-ply-flaws) | 2026-12-02 | yes (defect 2) | both | single machine + fleet (tier 4) | 271 | [k8r](seeds/SEED-261202-k8r-incremental-lease-skips-lose-lines-and-entry-flaws.md) | a, b, c | **running** (prod), benchmark not started |
@@ -63,6 +64,43 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 
 ## Incidents
 
+### 25. Analysis data on games from an impossible start position
+
+- **Seed / phase:** none. Direct fix on `main` (branch `fix/resweep-skip-invalid-root`), follow-up of quick
+  260914-w1m (FLAWCHESS-BE).
+- **Discovered:** 2026-12-06 by the morning health check: canaries e (`66 | 134237`), f (1 count mismatch, 2
+  games with NULL counts) and b (`2 | 41484`) warned, all three on the same 5 games. The stored data is older:
+  it dates from before the engine guard of 2026-09-14 and was left in place then ("a separate decision").
+- **Gap:** two things on chess.com custom-position games whose start position fails `Board.is_valid()` (16
+  pawns on one side, pawns on the back rank, 24 knights a side):
+  1. **wrong data:** evals, best moves, lines, flaws, counts, accuracy and ACPL that Stockfish produced on these
+     boards before the guard. The numbers mean nothing, and the flaws sit in `game_flaws` like any other flaw;
+  2. **a stamp loop, no data loss:** since the guard such a game is stamped complete with NULL evals. The daily
+     resweep (`resweep_holed_games`) read those as holes and re-armed the game each time it ran, the drain
+     stamped it again within the hour, and the fresh stamp put it into the 24 h canary window.
+- **Size:** prod 14 games of 4 users (10, 11, 397, 1179) on 4 start positions, census 2026-12-06 (the 1,577
+  `[SetUp "1"]` games have about 190 distinct start positions; the 84 with an unusual piece set, an en-passant
+  square or reduced castling rights were checked with python-chess, the rest are ordinary opening positions). 12 of them hold data:
+  559 position rows with an eval, best move or line, 47 flaws, 54 `game_best_moves` rows. No drill items and no
+  Blunder Check windows point at them. 5 of the 14 had NULL evals and were in the loop.
+- **Cause:** the guard of 2026-09-14 was forward-only, and the resweep's hole predicate is SQL, which cannot
+  tell "never searched on purpose" from "search failed". Its docstring accepted re-arming unevaluable games on
+  the evidence that a prod dry run returned 0 candidates; the guard made that false and nothing re-measured it.
+  **Not one-ply.**
+- **Prevention:** a resweep test against the no-targets path when the guard was added; cleaning the 12 games
+  in the same change instead of deferring it without a register entry.
+- **DBs:** prod. Benchmark not checked.
+- **Fix:** forward: `resweep_holed_games` drops candidates whose PGN has no game or an impossible start position
+  (`has_unanalyzable_root`, `_drop_unanalyzable_games`). Backlog: a one-transaction cleanup of the 14 games
+  (delete the flaws and best-move rows, NULL the evals, best moves, lines, counts, accuracy and ACPL; stamps
+  stay), written as `temp/impossible-root-cleanup/cleanup.sql` on ai-slim, not run. Prod dry run of the resweep
+  on 2026-12-06: 5 games before the fix, 0 after. It must run after the
+  forward fix is deployed: without it the resweep re-arms all 14 games.
+- **Canary:** e and f (and b while flaws exist) on the day such a game is stamped. A newly imported game of
+  this kind still trips e and f once, on its first stamp; a WARN made up of `[SetUp "1"]` games without any
+  eval is this known state, not a new gap.
+- **State: open.** Forward fix written, not deployed. Cleanup waits for the owner's go and the deploy.
+
 ### 24. Tier 4 cannot walk a line that starts at the final row
 
 - **Seed / phase:** found by the independent review of
@@ -87,7 +125,13 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
   relink` NULLs a `[]` line whose final-row pv walks a legal move (no search); tier 4 rebuilds it. Runs after
   the deploy (a NULLed line would otherwise get `[]` again).
 - **Canary:** i ("flaws without a stored line after the flawed move", both eval sources).
-- **State: open**, fixed going forward, repair not run.
+- **Repair run 2026-12-05 (prod):** `repair_terminal_lines.py --pass relink` from ai-slim, 32 min: 29,212
+  games, 29,210 lines NULLed, 2 skipped (game-over final board with a stored pv), report
+  `reports/terminal-line-repair/repair-relink-full-prod-2026-12-05T131506Z.md`. Reading right after: 0 last-move
+  `[]` lines with a final-row pv on engine games (28,104 before), 26,906 NULL waiting for tier 4, 33,790 set.
+- **State: running**, fixed going forward (deployed in #541), repair written, tier 4 rebuilding the NULL lines
+  (lottery-driven, no ETA). Done when the NULL count reaches the usual tier-4 backlog. Benchmark relink not run
+  (waits until the benchmark lane runs the deployed code).
 
 ### 23. Last-move flaws of lichess-eval games have no refutation line
 
@@ -121,11 +165,15 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
   script, not a mode of the running `repair_lease_skips.py`): search the final position, write its pv, NULL the
   `[]` line in the same transaction; tier 4 rebuilds the line and its tags. Prod dry run of 200 games: 98
   searched, 0 failed, 102 game-over. The repair needs #24's fix live: without it tier 4 writes `[]` again.
-  Merged 2026-12-05, repair not run (`--pass search`).
+  Deployed 2026-12-05 in #541. Repair run 2026-12-05 (prod, ai-slim, `--pass search --engines 8`, 13 min): 5,145
+  games, 532 game-over, 4,613 searched, 0 failed, 4,613 pvs written and lines NULLed, report
+  `reports/terminal-line-repair/repair-search-full-prod-2026-12-05T124302Z.md`. Reading after both passes:
+  lichess-eval last-move flaws with `[]` and no final-row pv 532 (all game-over), 3,980 NULL waiting for tier 4,
+  1,738 lines already rebuilt.
 - **Canary:** i (lichess-eval, "flaws without a stored line after the flawed move" and "allowed-line blob empty
   []"). The 7-day rate (0.68%) sits above the provisional 0.5% threshold, so the line warns on about half the days
   until the fix ships; a WARN made up of last-move flaws is this known gap.
-- **State: open**, fixed going forward, repair not run.
+- **State: running**, fixed going forward (#541), repair written, tier 4 rebuilding the NULL lines.
 
 ### 22. Duplicate analysis written over a completed game
 

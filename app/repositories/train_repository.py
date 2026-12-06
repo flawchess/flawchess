@@ -38,7 +38,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import undefer
+from sqlalchemy.orm import aliased, undefer
 from sqlalchemy.sql.expression import SQLColumnExpression
 
 from app.models.blunder_check import BlunderCheckSession, BlunderCheckWindow
@@ -1838,6 +1838,72 @@ def _not_cooled(
     return tuple_(game_id_col, ply_col).not_in(list(cooled))
 
 
+async def _fresh_pool_candidates(
+    session: AsyncSession, *, user_id: int, cooled: Sequence[tuple[int, int]]
+) -> list[tuple[int, int, Game]]:
+    """Qualifying own blunders that may enter the drill pool as a brand-new item.
+
+    Ordered `Game.played_at DESC`, then game id DESC, then ply ASC. A flaw is skipped when its
+    (game, ply) is already a drill item, or when its pre-move position is already one.
+
+    Bug fix (2026-12-05): entry used to dedupe on (game_id, ply) alone, so a position reached
+    twice in one game (a repetition: the same board with the same side to move) became two
+    independent drill items with separate SR histories. The owner met one position five times in
+    a month across two items, and neither could master while the other kept resurfacing it.
+    Identity is the Zobrist `full_hash` of the flaw ply's `game_positions` row (hashes are
+    pre-push, so that row holds the position the user had to move in); it covers side to move
+    and castling rights, so a twin across games is caught too. A drill item in any status blocks
+    a twin: a parked or mastered position should not come back under a new key. Earlier plies
+    win, so the first occurrence in a game is the one drilled. A flaw without a position row
+    has no identity and is admitted on its (game, ply) key alone.
+    """
+    item_position = aliased(GamePosition)
+    existing_result = await session.execute(
+        select(DrillItem.game_id, DrillItem.ply, item_position.full_hash)
+        .outerjoin(
+            item_position,
+            and_(
+                item_position.user_id == DrillItem.user_id,
+                item_position.game_id == DrillItem.game_id,
+                item_position.ply == DrillItem.ply,
+            ),
+        )
+        .where(DrillItem.user_id == user_id)
+    )
+    existing_pairs: set[tuple[int, int]] = set()
+    existing_positions: set[int] = set()
+    for game_id, ply, full_hash in existing_result.all():
+        existing_pairs.add((game_id, ply))
+        if full_hash is not None:
+            existing_positions.add(full_hash)
+
+    flaw_position = aliased(GamePosition)
+    pool_stmt = (
+        pool_entry_stmt(user_id)
+        .add_columns(flaw_position.full_hash)
+        .outerjoin(
+            flaw_position,
+            and_(
+                flaw_position.user_id == GameFlaw.user_id,
+                flaw_position.game_id == GameFlaw.game_id,
+                flaw_position.ply == GameFlaw.ply,
+            ),
+        )
+        .where(_not_cooled(GameFlaw.game_id, GameFlaw.ply, cooled))
+        .order_by(Game.played_at.desc().nulls_last(), GameFlaw.game_id.desc(), GameFlaw.ply.asc())
+    )
+    candidates: list[tuple[int, int, Game]] = []
+    for flaw, game, full_hash in (await session.execute(pool_stmt)).all():
+        key = (flaw.game_id, flaw.ply)
+        if key in existing_pairs or full_hash in existing_positions:
+            continue
+        candidates.append((flaw.game_id, flaw.ply, game))
+        existing_pairs.add(key)
+        if full_hash is not None:
+            existing_positions.add(full_hash)
+    return candidates
+
+
 async def get_waiting_puzzle_count(
     session: AsyncSession, *, user_id: int, settings_row: TrainSettingsRow, today: datetime.date
 ) -> int:
@@ -2473,24 +2539,7 @@ async def _select_candidates(
         per_game_counts[drill_item.game_id] += 1
 
     # --- SR padding pool: fresh qualifying flaws not yet tracked as drill_items ---
-    existing_pairs_result = await session.execute(
-        select(DrillItem.game_id, DrillItem.ply).where(DrillItem.user_id == user_id)
-    )
-    existing_pairs = {(gid, ply) for gid, ply in existing_pairs_result.all()}
-
-    pool_stmt = (
-        pool_entry_stmt(user_id)
-        .where(_not_cooled(GameFlaw.game_id, GameFlaw.ply, cooled))
-        .order_by(Game.played_at.desc().nulls_last(), GameFlaw.game_id.desc(), GameFlaw.ply.asc())
-    )
-    pool_rows = (await session.execute(pool_stmt)).all()
-    deduped_pool: list[tuple[int, int, Game]] = []
-    for flaw, game in pool_rows:
-        key = (flaw.game_id, flaw.ply)
-        if key in existing_pairs:
-            continue
-        deduped_pool.append((flaw.game_id, flaw.ply, game))
-        existing_pairs.add(key)
+    deduped_pool = await _fresh_pool_candidates(session, user_id=user_id, cooled=cooled)
     # Cap the fresh pool at MAX_ITEMS_PER_GAME_PER_SESSION per game_id BEFORE
     # it's consumed below. pick_one_per_game groups by
     # game_id in first-appearance order, so the Game.played_at DESC ordering

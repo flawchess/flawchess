@@ -232,6 +232,28 @@ class _FullPlyEvalTarget:
     lichess rows (they always carry a non-NULL %eval from import)."""
 
 
+def has_unanalyzable_root(pgn_text: str) -> bool:
+    """True when `_collect_full_ply_targets` can never yield a target for this PGN (pure).
+
+    Covers the two start-of-game exits of `_collect_full_ply_targets`: no game in the text,
+    and a start position that fails `Board.is_valid()` (a chess.com custom-position game
+    with, say, 16 white pawns). Such a game is stamped complete with NULL evals on purpose,
+    so a reader that treats NULL evals as holes (`resweep_holed_games`) must ask here first.
+
+    Reads the headers only (the start position is fully described by the SetUp/FEN
+    headers), so it is cheap enough to run over a batch of stored PGNs. A FEN header that
+    does not parse is NOT reported: the drain does not stamp such a game through the
+    no-targets path, so its behaviour stays what it was.
+    """
+    headers = chess.pgn.read_headers(io.StringIO(pgn_text))
+    if headers is None:
+        return True
+    try:
+        return not headers.board().is_valid()
+    except ValueError:
+        return False
+
+
 def _collect_full_ply_targets(
     game_id: int,
     pgn_text: str,
