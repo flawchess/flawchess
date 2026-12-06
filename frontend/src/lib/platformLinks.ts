@@ -42,17 +42,31 @@ export function platformPlyUrl(
   ply: number,
   userColor: string,
 ): string | null {
+  // Navigate to the position AFTER the move at `ply` so the board shows that move.
+  return platformPositionUrl(platform, platformUrl, ply + 1, userColor);
+}
+
+/**
+ * Deep link to the position after `halfMoves` half-moves of the game (0 = the
+ * starting position), the count both platforms use natively. `platformPlyUrl` is the
+ * same link addressed by a 0-indexed move; the analysis board's "Open on ..." item
+ * calls this directly because it also links the starting position, which no move
+ * index names. `orientation` is the side at the bottom of the board (lichess only).
+ */
+export function platformPositionUrl(
+  platform: string,
+  platformUrl: string | null,
+  halfMoves: number,
+  orientation: string,
+): string | null {
   if (!platformUrl) return null;
   const p = platform.toLowerCase();
   if (p === SELF_HOSTED_PLATFORM) return null;
 
-  // Navigate to the position AFTER the move at `ply` so the board shows that move.
-  const targetPly = ply + 1;
-
   if (p === 'lichess') {
     // Default orientation is white's POV; append /black to flip to black's side.
-    const orientation = userColor.toLowerCase() === 'black' ? '/black' : '';
-    return `${platformUrl}${orientation}#${targetPly}`;
+    const suffix = orientation.toLowerCase() === 'black' ? '/black' : '';
+    return `${platformUrl}${suffix}#${halfMoves}`;
   }
 
   if (p === 'chess.com') {
@@ -61,7 +75,7 @@ export function platformPlyUrl(
     const gameType = match?.[2];
     const gameId = match?.[3];
     if (origin && gameType && gameId) {
-      return `${origin}/analysis/game/${gameType}/${gameId}?tab=details-tab&move=${targetPly}`;
+      return `${origin}/analysis/game/${gameType}/${gameId}?tab=details-tab&move=${halfMoves}`;
     }
     // Unexpected chess.com URL shape — open the game at its final position.
     return platformUrl;

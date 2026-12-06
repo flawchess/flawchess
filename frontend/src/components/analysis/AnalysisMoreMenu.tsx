@@ -12,6 +12,7 @@ import {
   TILE_ICON_STROKE,
 } from '@/components/board/BoardControls';
 import { FeedbackModal } from '@/components/feedback/FeedbackModal';
+import { PlatformIcon } from '@/components/icons/PlatformIcon';
 import { SettingsSheet } from '@/components/settings/SettingsSheetButton';
 import { Button } from '@/components/ui/button';
 import {
@@ -39,8 +40,17 @@ function hasInAppHistory(): boolean {
   return typeof state.idx === 'number' && state.idx > 0;
 }
 
+/** The originating platform of the loaded game and the deep link to the shown position there. */
+export type AnalysisPlatformLink = { platform: string; url: string };
+
 export type AnalysisMoreMenuProps = PgnFenMenuItemsProps & {
   onFlip: () => void;
+  /**
+   * "Open on chess.com / lichess": the game on its platform at the shown position (on a
+   * sideline, at the main-line position it branches from). Null or absent hides the item:
+   * free play, a pasted game, a FlawChess bot game.
+   */
+  platformLink?: AnalysisPlatformLink | null;
   /**
    * Trigger shape. 'labelled' (default): the phone/tablet footer's icon-over-label column.
    * 'tile': an icon-only tile matching the desktop controls bar (`size="tile"`), where the
@@ -60,7 +70,12 @@ export type AnalysisMoreMenuProps = PgnFenMenuItemsProps & {
  */
 const FlipIcon = BOARD_CONTROL_ICONS.flip;
 
-export function AnalysisMoreMenu({ onFlip, trigger = 'labelled', ...pgnFenProps }: AnalysisMoreMenuProps): ReactElement {
+export function AnalysisMoreMenu({
+  onFlip,
+  platformLink = null,
+  trigger = 'labelled',
+  ...pgnFenProps
+}: AnalysisMoreMenuProps): ReactElement {
   const navigate = useNavigate();
   const [open, setOpen] = useTrackedOpen(() => trackFeature('panel-open', { target: 'analysis-more' }));
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -117,6 +132,25 @@ export function AnalysisMoreMenu({ onFlip, trigger = 'labelled', ...pgnFenProps 
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <PgnFenMenuItems {...pgnFenProps} />
+          {/* A real link (new tab), so no onSelect: Umami binds the outbound event to the anchor. */}
+          {platformLink != null && (
+            <DropdownMenuItem asChild>
+              <a
+                href={platformLink.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-umami-event="outbound-platform-game"
+                data-umami-event-platform={platformLink.platform}
+                data-testid="analysis-menu-open-on-platform"
+              >
+                {/* The icon's own aria-label would repeat the platform name in the item's name. */}
+                <span aria-hidden="true" className="contents">
+                  <PlatformIcon platform={platformLink.platform} />
+                </span>
+                Open on {platformLink.platform}
+              </a>
+            </DropdownMenuItem>
+          )}
           {/* Phones/tablets only: from lg the header holds Settings and Feedback. */}
           {trigger === 'labelled' && (
             <>
