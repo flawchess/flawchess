@@ -493,3 +493,7 @@ so the Phase 252 re-walk continues). The work list frozen on 2026-12-03 was set 
 snapshot 1,086 games. Census before (`census-benchmark-lane-20261207T0926Z.md`): 72,840 games, 144,091 skipped
 positions, 10,883 open lines, 143,854 searches. Repair running on ai-slim with 8 engines next to the fleet worker,
 about 3.5 searches/s, about a day. Log in `temp/lease-repair/repair-benchmark-full-*.log`.
+
+Prod retag (AC-14) started 2026-12-07 10:47 UTC on ai-slim (`retag_flaws.py --db prod --workers 6 --throttle-ms 50`,
+log `temp/lease-repair/retag-prod-*.log`, about 6.5 s per 2,000-flaw page, so about 7.5 h for 8.37M flaws). The
+ai-slim fleet worker is stopped for the retag and the benchmark repair (owner, 2026-12-07); restart it when both end.
