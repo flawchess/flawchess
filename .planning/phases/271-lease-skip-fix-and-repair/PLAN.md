@@ -473,5 +473,23 @@ is open. Count columns: all 736,111 engine games completed since 2026-07-03 (cou
 (2,145,448 mistakes and 3,241,295 blunders on both sides). Tier 4: 8,469 missed and 8,416 allowed lines NULL on
 all of prod at 06:21 UTC (new games included), so the fleet has drained most of the 221k+ nulled lines.
 
-Next: residual pass on the 8 games, D-19 check (`check`, AC-20), tier-4 drain to zero, prod retag (AC-14), then the
-benchmark run once the :8001 backend runs the fixed code on a migrated benchmark DB (it sits at f3a7b9c1e259).
+The 8 games are all incident #25 games (chess.com `[SetUp "1"]` games from an impossible start position, users
+11, 397 and 1179): the #25 cleanup left them stamped with no evals, flaws or counts on purpose, so their 167 rows
+have no best move by design. No residual pass. Five of them were re-stamped on 2026-12-05 by that cleanup.
+
+D-19 check after the run (2026-12-07, `check-prod-all-20261207T0930Z.md`): 2,000 control games, 0 changed; the
+re-search half used the pilot's 8,012 logged rows (the full run's row log stays on the Windows box), median 8 cp to
+the position after the move, 21 cp to the row's own position. PASS.
+
+Tier 4 writes the tactic tags in the same transaction as each rebuilt blob, and the retag skips NULL lines, so the
+prod retag does not wait for the drain (12,776 NULL lines on prod at 09:40 UTC, about 1,200 an hour).
+
+### Benchmark run (started 2026-12-07, AC-13)
+
+Benchmark DB migrated f3a7b9c1e259 -> d5f7b9c1e486 (`bin/benchmark_db.sh start`, small tables only) and the :8001
+backend restarted with `bin/run_benchmark_backend.sh` on `main` (Maia loaded; blob leases and submits flowing,
+so the Phase 252 re-walk continues). The work list frozen on 2026-12-03 was set aside
+(`temp/lease-repair/benchmark-old-20261203/`) and refrozen: 84,422 games, the same as on 2026-12-03. Control
+snapshot 1,086 games. Census before (`census-benchmark-lane-20261207T0926Z.md`): 72,840 games, 144,091 skipped
+positions, 10,883 open lines, 143,854 searches. Repair running on ai-slim with 8 engines next to the fleet worker,
+about 3.5 searches/s, about a day. Log in `temp/lease-repair/repair-benchmark-full-*.log`.
