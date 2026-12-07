@@ -494,6 +494,24 @@ snapshot 1,086 games. Census before (`census-benchmark-lane-20261207T0926Z.md`):
 positions, 10,883 open lines, 143,854 searches. Repair running on ai-slim with 8 engines next to the fleet worker,
 about 3.5 searches/s, about a day. Log in `temp/lease-repair/repair-benchmark-full-*.log`.
 
-Prod retag (AC-14) started 2026-12-07 10:47 UTC on ai-slim (`retag_flaws.py --db prod --workers 6 --throttle-ms 50`,
+Prod retag (AC-14) started 2026-12-07 11:47 UTC on ai-slim (`retag_flaws.py --db prod --workers 6 --throttle-ms 50`,
 log `temp/lease-repair/retag-prod-*.log`, about 6.5 s per 2,000-flaw page, so about 7.5 h for 8.37M flaws). The
 ai-slim fleet worker is stopped for the retag and the benchmark repair (owner, 2026-12-07); restart it when both end.
+
+Prod retag finished 2026-12-07 19:49 UTC (8 h 2 min): 8,378,932 flaws, 698 changed, 319 of them MATE tags now
+suppressed (`reports/retag/retag-2026-12-07.md`). Known residual: the retag writes tags by primary key without
+re-checking the blob it read, so a line tier 4 rebuilds while its page is in flight (a few seconds) can keep tags
+derived from the old state. Expected count a handful of rows; not measured.
+
+Benchmark run finished 2026-12-07 19:28 UTC (`repair-full-benchmark-lane-20261207T1928Z.md`, every gate PASS):
+84,422 games walked, 72,840 written, 143,798 + 16,787 searches (1 failed), 23,053 flaws added, 2,865 removed,
+1,357 severity changed, entry flaw share 14.0%, 7,986 lines handed to tier 4, 0 drill rows orphaned. The failed
+search left 1 position; a residual pass on a refrozen list (`...T1937Z.md`) wrote it, the census afterwards
+(`census-benchmark-lane-20261207T1931Z.md` before the pass) shows 0 open lines and 1 position, now 0. D-19 check
+PASS (`check-benchmark-lane-*.md`: 1,086 control games, 0 changed; median 6 cp to the position after the move,
+18 cp to the row's own position). Count columns match `game_flaws` on all 209,756 benchmark engine games completed
+since 2026-07-03. Benchmark retag started 19:49 UTC with 12 workers (about 5.6M flaws).
+
+Decision (owner, 2026-12-07): the benchmark regeneration (AC-15) waits for the Phase 252 benchmark re-walk to
+finish; then the whole report is regenerated once (entry-eval chapters, tactic chapters and §5 together), not
+the entry-eval chapters now and the rest later.
