@@ -26,7 +26,6 @@ import type { TacticDepthPreset } from '@/lib/tacticDepth';
 import type {
   MatchSide,
   OpponentStrengthPreset,
-  OpponentType,
   Platform,
   RecencyPreset,
   TimeControl,
@@ -467,7 +466,6 @@ export const FILTER_TARGETS = [
   'recency',
   'time-control',
   'platform',
-  'opponent-type',
   'opponent-strength',
   'rated',
   'endgame-type',
@@ -510,7 +508,6 @@ export type FilterChangeProps =
   | { target: 'recency'; value: RecencyPreset | 'custom' }
   | { target: 'time-control'; value: TimeControl }
   | { target: 'platform'; value: Platform | 'pasted' }
-  | { target: 'opponent-type'; value: OpponentType }
   | { target: 'opponent-strength'; value: OpponentStrengthPreset | 'custom' }
   | { target: 'rated'; value: RatedFilterValue }
   | { target: 'endgame-type'; value: EndgameClass }

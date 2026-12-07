@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { statsApi } from '@/api/client';
-import type { Platform, TimeControl, OpponentType, OpponentStrengthRange } from '@/types/api';
+import type { Platform, TimeControl, OpponentStrengthRange } from '@/types/api';
 import { ANY_RANGE } from '@/lib/opponentStrength';
 import { rangeToQueryParams } from '@/lib/opponentStrength';
 import { resolveDateRange, dateRangeToWireParams } from '@/lib/recency';
@@ -11,22 +11,20 @@ import type { BookmarkPhaseEntryQuery, BookmarkPhaseEntryResponse } from '@/type
 export function useRatingHistory(
   filters: FilterState,
   platforms: Platform[] | null,
-  opponentType: OpponentType,
   opponentStrength: OpponentStrengthRange,
 ) {
   const dateParams = dateRangeToWireParams(resolveDateRange(filters));
   // safe: length === 1 check guarantees index 0 exists
   const platform = platforms && platforms.length === 1 ? platforms[0]! : null;
   return useQuery({
-    queryKey: ['ratingHistory', dateParams.from_date ?? null, dateParams.to_date ?? null, platform, opponentType, opponentStrength.min, opponentStrength.max],
-    queryFn: () => statsApi.getRatingHistory(dateParams, platform, opponentType, opponentStrength),
+    queryKey: ['ratingHistory', dateParams.from_date ?? null, dateParams.to_date ?? null, platform, opponentStrength.min, opponentStrength.max],
+    queryFn: () => statsApi.getRatingHistory(dateParams, platform, opponentStrength),
   });
 }
 
 export function useGlobalStats(
   filters: FilterState,
   platforms: Platform[] | null,
-  opponentType: OpponentType,
   opponentStrength: OpponentStrengthRange,
 ) {
   const dateParams = dateRangeToWireParams(resolveDateRange(filters));
@@ -34,8 +32,8 @@ export function useGlobalStats(
   const platform = platforms && platforms.length === 1 ? platforms[0]! : null;
   const color = filters.playedAs === 'either' ? null : filters.playedAs;
   return useQuery({
-    queryKey: ['globalStats', dateParams.from_date ?? null, dateParams.to_date ?? null, platform, opponentType, opponentStrength.min, opponentStrength.max, color],
-    queryFn: () => statsApi.getGlobalStats(dateParams, platform, opponentType, opponentStrength, color),
+    queryKey: ['globalStats', dateParams.from_date ?? null, dateParams.to_date ?? null, platform, opponentStrength.min, opponentStrength.max, color],
+    queryFn: () => statsApi.getGlobalStats(dateParams, platform, opponentStrength, color),
   });
 }
 
@@ -45,7 +43,6 @@ export function useMostPlayedOpenings(filters?: {
   timeControls: TimeControl[] | null;
   platforms: Platform[] | null;
   rated: boolean | null;
-  opponentType: OpponentType;
   opponentStrength?: OpponentStrengthRange;
 }) {
   // Spread DEFAULT_FILTERS as the base (rather than listing every FilterState key
@@ -59,25 +56,22 @@ export function useMostPlayedOpenings(filters?: {
     timeControls: filters?.timeControls ?? null,
     platforms: filters?.platforms ?? null,
     rated: filters?.rated ?? null,
-    opponentType: filters?.opponentType ?? 'both',
     opponentStrength: filters?.opponentStrength ?? ANY_RANGE,
   };
   const dateParams = dateRangeToWireParams(resolveDateRange(resolvedFilters));
   const timeControls = filters?.timeControls ?? null;
   const platforms = filters?.platforms ?? null;
   const rated = filters?.rated ?? null;
-  const opponentType = filters?.opponentType ?? 'both';
   const opponentStrength = filters?.opponentStrength ?? ANY_RANGE;
 
   return useQuery({
-    queryKey: ['mostPlayedOpenings', dateParams.from_date ?? null, dateParams.to_date ?? null, timeControls, platforms, rated, opponentType, opponentStrength.min, opponentStrength.max],
+    queryKey: ['mostPlayedOpenings', dateParams.from_date ?? null, dateParams.to_date ?? null, timeControls, platforms, rated, opponentStrength.min, opponentStrength.max],
     queryFn: () => statsApi.getMostPlayedOpenings({
       from_date: dateParams.from_date,
       to_date: dateParams.to_date,
       time_control: timeControls,
       platform: platforms,
       rated: rated,
-      opponent_type: opponentType,
       opponent_strength: opponentStrength,
     }),
   });
@@ -91,7 +85,6 @@ export function useBookmarkPhaseEntryMetrics(
     timeControls: TimeControl[] | null;
     platforms: Platform[] | null;
     rated: boolean | null;
-    opponentType: OpponentType;
     opponentStrength: OpponentStrengthRange;
   },
 ) {
@@ -106,7 +99,6 @@ export function useBookmarkPhaseEntryMetrics(
     timeControls: filters.timeControls,
     platforms: filters.platforms,
     rated: filters.rated,
-    opponentType: filters.opponentType,
     opponentStrength: filters.opponentStrength,
   };
   const dateParams = dateRangeToWireParams(resolveDateRange(resolvedFilters));
@@ -124,7 +116,6 @@ export function useBookmarkPhaseEntryMetrics(
       filters.timeControls,
       filters.platforms,
       filters.rated,
-      filters.opponentType,
       filters.opponentStrength.min,
       filters.opponentStrength.max,
     ],
@@ -135,7 +126,6 @@ export function useBookmarkPhaseEntryMetrics(
       time_control: filters.timeControls,
       platform: filters.platforms,
       rated: filters.rated,
-      opponent_type: filters.opponentType,
       opponent_gap_min,
       opponent_gap_max,
     }),

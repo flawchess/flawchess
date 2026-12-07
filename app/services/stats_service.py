@@ -85,7 +85,7 @@ class FilterParams(TypedDict):
     time_control: list[str] | None
     platform: list[str] | None
     rated: bool | None
-    opponent_type: str
+    include_bot_games: bool
     from_date: datetime.date | None
     to_date: datetime.date | None
     opponent_gap_min: int | None
@@ -99,7 +99,7 @@ async def get_rating_history(
     to_date: datetime.date | None = None,
     platform: str | None = None,
     *,
-    opponent_type: str = "human",
+    include_bot_games: bool = False,
     opponent_gap_min: int | None = None,
     opponent_gap_max: int | None = None,
 ) -> RatingHistoryResponse:
@@ -118,7 +118,7 @@ async def get_rating_history(
             platform="chess.com",
             from_date=from_date,
             to_date=to_date,
-            opponent_type=opponent_type,
+            include_bot_games=include_bot_games,
             opponent_gap_min=opponent_gap_min,
             opponent_gap_max=opponent_gap_max,
         )
@@ -131,7 +131,7 @@ async def get_rating_history(
             platform="lichess",
             from_date=from_date,
             to_date=to_date,
-            opponent_type=opponent_type,
+            include_bot_games=include_bot_games,
             opponent_gap_min=opponent_gap_min,
             opponent_gap_max=opponent_gap_max,
         )
@@ -142,7 +142,7 @@ async def get_rating_history(
             platform="chess.com",
             from_date=from_date,
             to_date=to_date,
-            opponent_type=opponent_type,
+            include_bot_games=include_bot_games,
             opponent_gap_min=opponent_gap_min,
             opponent_gap_max=opponent_gap_max,
         )
@@ -152,7 +152,7 @@ async def get_rating_history(
             platform="lichess",
             from_date=from_date,
             to_date=to_date,
-            opponent_type=opponent_type,
+            include_bot_games=include_bot_games,
             opponent_gap_min=opponent_gap_min,
             opponent_gap_max=opponent_gap_max,
         )
@@ -224,7 +224,7 @@ async def get_global_stats(
     to_date: datetime.date | None = None,
     platform: str | None = None,
     *,
-    opponent_type: str = "human",
+    include_bot_games: bool = False,
     opponent_gap_min: int | None = None,
     opponent_gap_max: int | None = None,
     color: str | None = None,
@@ -240,7 +240,7 @@ async def get_global_stats(
         from_date=from_date,
         to_date=to_date,
         platform=platform,
-        opponent_type=opponent_type,
+        include_bot_games=include_bot_games,
         opponent_gap_min=opponent_gap_min,
         opponent_gap_max=opponent_gap_max,
         color=color,
@@ -251,7 +251,7 @@ async def get_global_stats(
         from_date=from_date,
         to_date=to_date,
         platform=platform,
-        opponent_type=opponent_type,
+        include_bot_games=include_bot_games,
         opponent_gap_min=opponent_gap_min,
         opponent_gap_max=opponent_gap_max,
         color=color,
@@ -489,7 +489,7 @@ async def _fetch_position_wdl(
         time_control=filter_params["time_control"],
         platform=filter_params["platform"],
         rated=filter_params["rated"],
-        opponent_type=filter_params["opponent_type"],
+        include_bot_games=filter_params["include_bot_games"],
         from_date=filter_params["from_date"],
         to_date=filter_params["to_date"],
         opponent_gap_min=filter_params["opponent_gap_min"],
@@ -517,7 +517,7 @@ async def _fetch_top_rows(
         time_control=filter_params["time_control"],
         platform=filter_params["platform"],
         rated=filter_params["rated"],
-        opponent_type=filter_params["opponent_type"],
+        include_bot_games=filter_params["include_bot_games"],
         opponent_gap_min=filter_params["opponent_gap_min"],
         opponent_gap_max=filter_params["opponent_gap_max"],
     )
@@ -542,7 +542,7 @@ async def _recent_nominee_rows(
         time_control=filter_params["time_control"],
         platform=filter_params["platform"],
         rated=filter_params["rated"],
-        opponent_type=filter_params["opponent_type"],
+        include_bot_games=filter_params["include_bot_games"],
         from_date=_recent_from_date(filter_params["from_date"], cutoff),
         to_date=filter_params["to_date"],
         opponent_gap_min=filter_params["opponent_gap_min"],
@@ -695,7 +695,7 @@ async def _most_played_for_color(
         time_control=filter_params["time_control"],
         platform=filter_params["platform"],
         rated=filter_params["rated"],
-        opponent_type=filter_params["opponent_type"],
+        include_bot_games=filter_params["include_bot_games"],
         from_date=filter_params["from_date"],
         to_date=filter_params["to_date"],
         opponent_gap_min=filter_params["opponent_gap_min"],
@@ -717,7 +717,7 @@ async def get_most_played_openings(
     time_control: list[str] | None = None,
     platform: list[str] | None = None,
     rated: bool | None = None,
-    opponent_type: str = "human",
+    include_bot_games: bool = False,
     opponent_gap_min: int | None = None,
     opponent_gap_max: int | None = None,
     *,
@@ -748,7 +748,7 @@ async def get_most_played_openings(
         time_control=time_control,
         platform=platform,
         rated=rated,
-        opponent_type=opponent_type,
+        include_bot_games=include_bot_games,
         from_date=from_date,
         to_date=to_date,
         opponent_gap_min=opponent_gap_min,
@@ -759,7 +759,7 @@ async def get_most_played_openings(
         time_control=time_control,
         platform=platform,
         rated=rated,
-        opponent_type=opponent_type,
+        include_bot_games=include_bot_games,
         from_date=from_date,
         to_date=to_date,
         opponent_gap_min=opponent_gap_min,
@@ -830,7 +830,7 @@ async def get_bookmark_phase_entry_metrics(
     time_control: list[str] | None = None,
     platform: list[str] | None = None,
     rated: bool | None = None,
-    opponent_type: str = "human",
+    include_bot_games: bool = False,
     opponent_gap_min: int | None = None,
     opponent_gap_max: int | None = None,
 ) -> BookmarkPhaseEntryResponse:
@@ -863,7 +863,7 @@ async def get_bookmark_phase_entry_metrics(
             time_control=time_control,
             platform=platform,
             rated=rated,
-            opponent_type=opponent_type,
+            include_bot_games=include_bot_games,
             from_date=from_date,
             to_date=to_date,
             opponent_gap_min=opponent_gap_min,

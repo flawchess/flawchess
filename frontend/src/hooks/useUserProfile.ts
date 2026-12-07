@@ -39,6 +39,30 @@ export function useSetLeaderboardHidden() {
   });
 }
 
+export type BotGamesSettingField = 'bot_games_in_lists' | 'bot_games_in_statistics';
+
+/**
+ * Persist one bot-games setting (Phase 278) through the profile PUT. The
+ * response replaces the cached profile. The server applies the setting per
+ * endpoint and no query key carries it, so every other cached query is
+ * invalidated: the open page refetches with the new population.
+ */
+export function useSetBotGamesSetting() {
+  const queryClient = useQueryClient();
+  return useMutation<UserProfile, Error, { field: BotGamesSettingField; value: boolean }>({
+    mutationFn: async ({ field, value }) => {
+      const res = await apiClient.put<UserProfile>('/users/me/profile', { [field]: value });
+      return res.data;
+    },
+    onSuccess: (profile) => {
+      queryClient.setQueryData(USER_PROFILE_QUERY_KEY, profile);
+      void queryClient.invalidateQueries({
+        predicate: (query) => query.queryKey[0] !== USER_PROFILE_QUERY_KEY[0],
+      });
+    },
+  });
+}
+
 /**
  * The single definition of the zero-game test: true when the
  * account has imported at least one game from either platform. Shared by the

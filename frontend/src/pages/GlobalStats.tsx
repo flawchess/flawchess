@@ -68,16 +68,16 @@ export function GlobalStatsPage() {
   const selectedTc = useSelectedLibraryStatsTc(filters);
 
   const { data: ratingData, isLoading: ratingLoading } = useRatingHistory(
-    filters, selectedPlatforms, filters.opponentType, filters.opponentStrength,
+    filters, selectedPlatforms, filters.opponentStrength,
   );
   const { data: globalStats, isLoading: statsLoading } = useGlobalStats(
-    filters, selectedPlatforms, filters.opponentType, filters.opponentStrength,
+    filters, selectedPlatforms, filters.opponentStrength,
   );
 
   const isLoading = ratingLoading || statsLoading;
 
   // Total imported-game count (all platforms), used to detect when the
-  // Human+Rated defaults alone emptied the Stats population.
+  // Rated default (bot games off) alone emptied the Stats population.
   const gameCount = useGameCountValue();
 
   const { data: profile } = useUserProfile();
@@ -231,7 +231,7 @@ export function GlobalStatsPage() {
               ) : undefined,
               content: (
                 <div className="p-3">
-                  <FilterPanel filters={pendingFilters} onChange={setPendingFilters} visibleFilters={['playedAs', 'timeControl', 'platform', 'opponent', 'opponentStrength', 'rated', 'recency']} hideReset />
+                  <FilterPanel filters={pendingFilters} onChange={setPendingFilters} visibleFilters={['playedAs', 'timeControl', 'platform', 'botGames', 'opponentStrength', 'rated', 'recency']} hideReset />
                 </div>
               ),
               // Reset/Apply pinned to the panel bottom, below the scrolling filters
@@ -291,7 +291,7 @@ export function GlobalStatsPage() {
               />
             }
           >
-            <FilterPanel filters={pendingFilters} onChange={setPendingFilters} visibleFilters={['playedAs', 'timeControl', 'platform', 'opponent', 'opponentStrength', 'rated', 'recency']} hideReset />
+            <FilterPanel filters={pendingFilters} onChange={setPendingFilters} visibleFilters={['playedAs', 'timeControl', 'platform', 'botGames', 'opponentStrength', 'rated', 'recency']} hideReset />
           </MobileFilterDrawer>
 
           {content}

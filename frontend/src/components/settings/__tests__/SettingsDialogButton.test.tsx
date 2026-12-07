@@ -18,6 +18,9 @@ const render = (ui: ReactElement, options?: RenderOptions) =>
 vi.mock('@/components/settings/LeaderboardPrivacyCard', () => ({
   LeaderboardPrivacyCard: () => null,
 }));
+vi.mock('@/components/settings/BotGamesCard', () => ({
+  BotGamesCard: () => null,
+}));
 
 afterEach(() => {
   cleanup();

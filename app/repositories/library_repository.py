@@ -1385,7 +1385,7 @@ async def query_flaws(
     time_control: Sequence[str] | None,
     platform: Sequence[str] | None,
     rated: bool | None,
-    opponent_type: str,
+    include_bot_games: bool,
     from_date: datetime.date | None,
     to_date: datetime.date | None,
     color: str | None,
@@ -1421,7 +1421,7 @@ async def query_flaws(
         severity: Severity tags to include (D-08: facepalm / blunder / mistake). Empty = no
           severity filter.
         tags: FlawTag values to filter on (phase tags filter on game_flaws.phase).
-        time_control / platform / rated / opponent_type / from_date / to_date /
+        time_control / platform / rated / include_bot_games / from_date / to_date /
           color: Game-metadata filters (threaded through apply_game_filters).
         offset: Pagination offset (>= 0).
         limit: Page size (1..100, default 20).
@@ -1505,15 +1505,14 @@ async def query_flaws(
         time_control=time_control,
         platform=platform,
         rated=rated,
-        opponent_type=opponent_type,
+        include_bot_games=include_bot_games,
         from_date=from_date,
         to_date=to_date,
         color=color,
         user_id=user_id,
-        # The Flaws tab is a Library surface, so flawchess/pgn rows must stay
-        # reachable regardless of the Human+Rated analytics defaults (they are
-        # always rated=False / bot-flagged).
-        native_games_bypass_opponent_and_rated=True,
+        # Pasted games (stored rated=False) stay reachable in the Flaws list under
+        # the Rated default; bot games are decided by include_bot_games (Phase 278).
+        pasted_games_bypass_rated=True,
     )
     base_stmt = base_stmt.where(GameFlaw.game_id.in_(game_filter_stmt))
 
@@ -1824,7 +1823,7 @@ async def fetch_flaw_trend_rows(
     time_control: Sequence[str] | None,
     platform: Sequence[str] | None,
     rated: bool | None,
-    opponent_type: str,
+    include_bot_games: bool,
     from_date: datetime.date | None,
     to_date: datetime.date | None,
     flaw_severity: Sequence[str] | None,
@@ -1857,7 +1856,7 @@ async def fetch_flaw_trend_rows(
         time_control=time_control,
         platform=platform,
         rated=rated,
-        opponent_type=opponent_type,
+        include_bot_games=include_bot_games,
         from_date=from_date,
         to_date=to_date,
         flaw_severity=flaw_severity,
@@ -1945,7 +1944,7 @@ async def fetch_facepalm_counts(
     time_control: Sequence[str] | None,
     platform: Sequence[str] | None,
     rated: bool | None,
-    opponent_type: str,
+    include_bot_games: bool,
     from_date: datetime.date | None,
     to_date: datetime.date | None,
     flaw_severity: Sequence[str] | None,
@@ -1970,7 +1969,7 @@ async def fetch_facepalm_counts(
         time_control=time_control,
         platform=platform,
         rated=rated,
-        opponent_type=opponent_type,
+        include_bot_games=include_bot_games,
         from_date=from_date,
         to_date=to_date,
         flaw_severity=flaw_severity,
@@ -2016,7 +2015,7 @@ def _filtered_games_base(
     time_control: Sequence[str] | None,
     platform: Sequence[str] | None,
     rated: bool | None,
-    opponent_type: str,
+    include_bot_games: bool,
     from_date: datetime.date | None,
     to_date: datetime.date | None,
     flaw_severity: Sequence[str] | None,
@@ -2052,7 +2051,7 @@ def _filtered_games_base(
         time_control=time_control,
         platform=platform,
         rated=rated,
-        opponent_type=opponent_type,
+        include_bot_games=include_bot_games,
         from_date=from_date,
         to_date=to_date,
         color=color,
@@ -2072,7 +2071,7 @@ async def query_filtered_games(
     time_control: Sequence[str] | None,
     platform: Sequence[str] | None,
     rated: bool | None,
-    opponent_type: str,
+    include_bot_games: bool,
     from_date: datetime.date | None,
     to_date: datetime.date | None,
     flaw_severity: Sequence[str] | None,
@@ -2115,7 +2114,7 @@ async def query_filtered_games(
         time_control=time_control,
         platform=platform,
         rated=rated,
-        opponent_type=opponent_type,
+        include_bot_games=include_bot_games,
         from_date=from_date,
         to_date=to_date,
         color=color,
@@ -2130,10 +2129,9 @@ async def query_filtered_games(
         user_id=user_id,
         has_gem=has_gem,
         has_great=has_great,
-        # The Library Games tab is the one surface that must keep showing
-        # flawchess/pgn rows under the Human+Rated analytics defaults (they are
-        # always rated=False / bot-flagged).
-        native_games_bypass_opponent_and_rated=True,
+        # Pasted games (stored rated=False) stay reachable in the Games list under
+        # the Rated default; bot games are decided by include_bot_games (Phase 278).
+        pasted_games_bypass_rated=True,
     )
 
     # Count total matching games (before pagination).
@@ -2181,7 +2179,7 @@ async def count_filtered_and_analyzed(
     time_control: Sequence[str] | None,
     platform: Sequence[str] | None,
     rated: bool | None,
-    opponent_type: str,
+    include_bot_games: bool,
     from_date: datetime.date | None,
     to_date: datetime.date | None,
     flaw_severity: Sequence[str] | None = None,
@@ -2235,7 +2233,7 @@ async def count_filtered_and_analyzed(
         time_control=time_control,
         platform=platform,
         rated=rated,
-        opponent_type=opponent_type,
+        include_bot_games=include_bot_games,
         from_date=from_date,
         to_date=to_date,
         flaw_severity=flaw_severity,
@@ -2265,7 +2263,7 @@ async def count_analyzed_by_tc(
     time_control: Sequence[str] | None,
     platform: Sequence[str] | None,
     rated: bool | None,
-    opponent_type: str,
+    include_bot_games: bool,
     from_date: datetime.date | None,
     to_date: datetime.date | None,
     flaw_severity: Sequence[str] | None = None,
@@ -2304,7 +2302,7 @@ async def count_analyzed_by_tc(
         time_control=time_control,
         platform=platform,
         rated=rated,
-        opponent_type=opponent_type,
+        include_bot_games=include_bot_games,
         from_date=from_date,
         to_date=to_date,
         flaw_severity=flaw_severity,
@@ -2351,7 +2349,7 @@ async def fetch_recent_window_rows(
     time_control: Sequence[str] | None,
     platform: Sequence[str] | None,
     rated: bool | None,
-    opponent_type: str,
+    include_bot_games: bool,
     from_date: datetime.date | None,
     to_date: datetime.date | None,
     flaw_severity: Sequence[str] | None = None,
@@ -2378,7 +2376,7 @@ async def fetch_recent_window_rows(
         time_control=time_control,
         platform=platform,
         rated=rated,
-        opponent_type=opponent_type,
+        include_bot_games=include_bot_games,
         from_date=from_date,
         to_date=to_date,
         flaw_severity=flaw_severity,
@@ -2501,7 +2499,7 @@ def _flaw_comparison_anchor(
     time_control: Sequence[str] | None,
     platform: Sequence[str] | None,
     rated: bool | None,
-    opponent_type: str,
+    include_bot_games: bool,
     from_date: datetime.date | None,
     to_date: datetime.date | None,
     flaw_severity: Sequence[str] | None,
@@ -2522,7 +2520,7 @@ def _flaw_comparison_anchor(
         time_control=time_control,
         platform=platform,
         rated=rated,
-        opponent_type=opponent_type,
+        include_bot_games=include_bot_games,
         from_date=from_date,
         to_date=to_date,
         flaw_severity=flaw_severity,
@@ -2569,7 +2567,7 @@ async def fetch_flaw_comparison(
     time_control: Sequence[str] | None,
     platform: Sequence[str] | None,
     rated: bool | None,
-    opponent_type: str,
+    include_bot_games: bool,
     from_date: datetime.date | None,
     to_date: datetime.date | None,
     flaw_severity: Sequence[str] | None,
@@ -2598,7 +2596,7 @@ async def fetch_flaw_comparison(
         time_control=time_control,
         platform=platform,
         rated=rated,
-        opponent_type=opponent_type,
+        include_bot_games=include_bot_games,
         from_date=from_date,
         to_date=to_date,
         flaw_severity=flaw_severity,
@@ -2802,7 +2800,7 @@ async def fetch_facepalm_comparison(
     time_control: Sequence[TimeControlBucket] | None,
     platform: Sequence[str] | None,
     rated: bool | None,
-    opponent_type: Literal["human", "bot", "both", "all"],
+    include_bot_games: bool,
     from_date: datetime.date | None,
     to_date: datetime.date | None,
     flaw_severity: Sequence[str] | None,
@@ -2836,7 +2834,7 @@ async def fetch_facepalm_comparison(
         time_control=time_control,
         platform=platform,
         rated=rated,
-        opponent_type=opponent_type,
+        include_bot_games=include_bot_games,
         from_date=from_date,
         to_date=to_date,
         flaw_severity=flaw_severity,
@@ -2931,7 +2929,7 @@ async def fetch_tactic_comparison(
     time_control: Sequence[str] | None,
     platform: Sequence[str] | None,
     rated: bool | None,
-    opponent_type: str,
+    include_bot_games: bool,
     from_date: datetime.date | None,
     to_date: datetime.date | None,
     flaw_severity: Sequence[str] | None,
@@ -2969,7 +2967,7 @@ async def fetch_tactic_comparison(
         time_control=time_control,
         platform=platform,
         rated=rated,
-        opponent_type=opponent_type,
+        include_bot_games=include_bot_games,
         from_date=from_date,
         to_date=to_date,
         flaw_severity=flaw_severity,

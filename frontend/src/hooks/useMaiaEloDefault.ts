@@ -53,7 +53,7 @@ export interface MaiaEloGameData {
  * Minimal profile shape this hook needs (structurally satisfied by UserProfile).
  *
  * `current_strength.rating` is a value derived through `apply_game_filters`
- * (rated=True, opponent_type="human", platform=None) — the filtering that excludes
+ * (rated=True, include_bot_games=False, chess.com/lichess only) — the filtering that excludes
  * FlawChess's OWN bot-game rating stamps and unrated/pasted games, with the
  * blitz-bucket anchor fallback resolved SERVER-SIDE inside `current_strength`.
  * Don't add a "rating from the most recent game" field here (or read one from

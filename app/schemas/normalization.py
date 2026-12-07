@@ -9,9 +9,9 @@ from typing import Literal
 from pydantic import BaseModel
 
 # Literal types for fields with fixed value sets (per CLAUDE.md)
-# "flawchess" and "pgn" are analytics-excluded values — see
-# app.repositories.query_utils.DEFAULT_EXCLUDED_PLATFORMS, the single seam
-# that decides analytics eligibility for every Platform member.
+# Every Platform member has one analytics disposition in
+# app.repositories.query_utils (DEFAULT_EXCLUDED_PLATFORMS: "pgn";
+# BOT_ONLY_PLATFORMS: "flawchess"; ANALYTICS_INCLUDED_PLATFORMS: the rest).
 Platform = Literal["chess.com", "lichess", "flawchess", "pgn"]
 GameResult = Literal["1-0", "0-1", "1/2-1/2"]
 Color = Literal["white", "black"]

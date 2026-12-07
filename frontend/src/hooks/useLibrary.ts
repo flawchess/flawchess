@@ -100,7 +100,6 @@ export function buildLibraryParams(
     platform: pastedOnly ? [PASTED_PLATFORM] : filters.platforms,
     ...dateParams,
     rated: filters.rated,
-    opponent_type: filters.opponentType,
     opponent_strength: filters.opponentStrength,
     severity: severity.length > 0 ? severity : undefined,
     tag: tags.length > 0 ? tags : undefined,

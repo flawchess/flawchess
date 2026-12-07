@@ -359,6 +359,18 @@ migration. Decisions and acceptance criteria in `phases/277-flaw-card-post-move-
 **Depends on**: nothing. Runs in the worktree `../flawchess-277` while Phase 273 is open in the main checkout.
 **Status**: Done 2026-12-06 (`phases/277-flaw-card-post-move-board/SUMMARY.md`).
 
+### Phase 278: Bot games via two settings toggles instead of the Opponent filter (SEED-261207-b7g)
+
+**Goal**: Remove the Opponent filter from every filter panel and add two persistent settings: bot games in the
+Library lists (Games and Flaws tabs, default on) and bot games in statistics (Openings, Endgames, Global Stats,
+Library Stats, default off). The Rated filter applies to human games only, and FlawChess games are bot games
+governed by the toggles instead of a platform exclusion. The server resolves the toggle per endpoint. One
+migration (two `users` booleans). Decisions and acceptance criteria in
+`phases/278-bot-games-settings-toggles/CONTEXT.md`.
+
+**Depends on**: nothing. Runs in the worktree `../flawchess-278` while Phase 273 is open in the main checkout.
+**Status**: Done 2026-12-07 (squash-merged to `main`, `phases/278-bot-games-settings-toggles/SUMMARY.md`).
+
 ## Backlog
 
 ### Phase 999.6: Opening Risk & Drawishness (BACKLOG)

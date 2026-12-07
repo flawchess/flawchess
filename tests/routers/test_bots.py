@@ -166,7 +166,7 @@ async def test_store_bot_game_creates_flawchess_game(
 
         library_resp = await client.get(
             LIBRARY_GAMES_ENDPOINT,
-            params={"platform": "flawchess", "opponent_type": "bot"},
+            params={"platform": "flawchess"},
             headers=headers,
         )
         assert library_resp.status_code == 200, library_resp.text

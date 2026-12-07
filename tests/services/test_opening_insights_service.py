@@ -1462,7 +1462,7 @@ async def test_cutoff_lookup_receives_now_utc_and_request_filters(
     await_args = mock_resolve_cutoffs.await_args
     assert await_args is not None
     assert await_args.kwargs["now_utc"] == NOW_UTC
-    assert await_args.kwargs["opponent_type"] == "human"
+    assert await_args.kwargs["include_bot_games"] is False
     assert await_args.args[2] == ["white"]
 
 

@@ -632,7 +632,7 @@ class TestNoEngineAnalysis:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="all",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             flaw_severity=None,
@@ -654,13 +654,9 @@ class TestNoEngineAnalysis:
     async def test_flawchess_game_included_when_platform_is_none(self, db_session: object) -> None:
         """get_library_games opts flawchess back in when platform is None.
 
-        apply_game_filters now excludes platform='flawchess' by
-        default. The Library Games tab is the one surface
-        that should keep showing bot-practice games, so get_library_games
-        must substitute an explicit platform list (including 'flawchess')
-        before calling query_filtered_games when the caller passes platform=None.
-        opponent_type='all' bypasses the (separately scoped)
-        is_computer_game gate so this test isolates the platform seam alone.
+        Since Phase 278 FlawChess games are in the default population and are
+        governed by include_bot_games (the "bot games in the Library lists"
+        setting), not by platform.
         """
         import uuid
 
@@ -694,7 +690,7 @@ class TestNoEngineAnalysis:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="all",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             flaw_severity=None,
@@ -902,7 +898,7 @@ class TestFlawStats:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="all",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             flaw_severity=None,
@@ -960,7 +956,7 @@ class TestFlawStats:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="all",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             flaw_severity=None,
@@ -1018,7 +1014,7 @@ class TestFlawStats:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="all",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             flaw_severity=None,
@@ -1059,7 +1055,7 @@ class TestFlawStats:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="all",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             flaw_severity=None,
@@ -1089,7 +1085,7 @@ class TestFlawStats:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="all",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             flaw_severity=None,
@@ -1109,7 +1105,7 @@ _SHARE_FILTERS: dict[str, Any] = {
     "time_control": None,
     "platform": None,
     "rated": None,
-    "opponent_type": "all",
+    "include_bot_games": True,
     "from_date": None,
     "to_date": None,
     "flaw_severity": None,
@@ -1931,7 +1927,7 @@ class TestActiveEvalStatus:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="all",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             flaw_severity=None,
@@ -1969,7 +1965,7 @@ class TestActiveEvalStatus:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="all",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             flaw_severity=None,
@@ -2001,7 +1997,7 @@ class TestActiveEvalStatus:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="all",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             flaw_severity=None,
@@ -2172,7 +2168,7 @@ class TestBuildCardTacticPerSlotSuppression:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="all",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,
@@ -2242,7 +2238,7 @@ class TestBuildCardTacticPerSlotSuppression:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="all",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             flaw_severity=None,
@@ -2443,7 +2439,7 @@ class TestBuildCardTacticPerSlotSuppression:
                 time_control=None,
                 platform=None,
                 rated=None,
-                opponent_type="all",
+                include_bot_games=True,
                 from_date=None,
                 to_date=None,
                 flaw_severity=severity,
@@ -2602,7 +2598,7 @@ class TestBuildCardTacticPerSlotSuppression:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="all",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             flaw_severity=None,
@@ -2817,7 +2813,7 @@ class TestOpponentTacticMarker:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="all",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             flaw_severity=None,
@@ -2933,7 +2929,7 @@ class TestFlawsDefaultSeverity:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="all",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,
@@ -3062,7 +3058,7 @@ class TestStoredBlunderTypeLine:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="all",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,

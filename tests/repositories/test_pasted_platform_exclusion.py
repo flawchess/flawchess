@@ -2,7 +2,7 @@
 
 This test asserts through the real seam
 (apply_game_filters), not against the DEFAULT_EXCLUDED_PLATFORMS constant
-directly — reverting the tuple to ("flawchess",) must make this test fail.
+directly — dropping "pgn" from the tuple must make this test fail.
 A symbol-presence check (e.g. `assert "pgn" in DEFAULT_EXCLUDED_PLATFORMS`)
 does not satisfy this contract; this file is the end-to-end proof.
 
@@ -19,7 +19,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.game import Game
-from app.repositories.query_utils import ANALYTICS_INCLUDED_PLATFORMS, apply_game_filters
+from app.repositories.query_utils import (
+    ANALYTICS_INCLUDED_PLATFORMS,
+    DEFAULT_POPULATION_PLATFORMS,
+    apply_game_filters,
+)
 from tests.conftest import ensure_test_user
 
 _TEST_USER_ID = 92402  # unique ID for this test module (distinct from test_query_utils.py)
@@ -36,7 +40,8 @@ async def _seed_game(db_session: AsyncSession, *, platform_game_id: str, platfor
         result="1-0",
         user_color="white",
         rated=False,
-        is_computer_game=False,
+        # FlawChess games are always bot games (Phase 278 D-04).
+        is_computer_game=platform == "flawchess",
     )
     db_session.add(game)
     await db_session.flush()
@@ -60,7 +65,7 @@ async def _filtered_ids(db_session: AsyncSession, platform: list[str] | None) ->
         time_control=None,
         platform=platform,
         rated=None,
-        opponent_type="all",
+        include_bot_games=True,
         from_date=None,
         to_date=None,
     )
@@ -69,10 +74,8 @@ async def _filtered_ids(db_session: AsyncSession, platform: list[str] | None) ->
 
 
 class TestPastedPlatformExclusion:
-    async def test_default_population_excludes_pgn_and_flawchess(
-        self, db_session: AsyncSession
-    ) -> None:
-        """platform=None: only the chess.com row is returned.
+    async def test_default_population_excludes_pgn(self, db_session: AsyncSession) -> None:
+        """platform=None (bot games included): chess.com and flawchess, never pgn.
 
         This is the assertion that goes red if "pgn" is dropped from
         DEFAULT_EXCLUDED_PLATFORMS.
@@ -81,21 +84,19 @@ class TestPastedPlatformExclusion:
 
         result_ids = await _filtered_ids(db_session, platform=None)
 
-        assert result_ids == {ids["chess.com"]}
+        assert result_ids == {ids["chess.com"], ids["flawchess"]}
 
-    async def test_analytics_included_platforms_list_equals_default(
-        self, db_session: AsyncSession
-    ) -> None:
-        """Explicit platform=list(ANALYTICS_INCLUDED_PLATFORMS) == platform=None.
+    async def test_default_population_list_equals_default(self, db_session: AsyncSession) -> None:
+        """Explicit platform=list(DEFAULT_POPULATION_PLATFORMS) == platform=None.
 
         Pins the equivalence the Library "Pasted" opt-in chip depends on.
         """
         ids = await _seed_three_platforms(db_session)
 
         default_ids = await _filtered_ids(db_session, platform=None)
-        explicit_ids = await _filtered_ids(db_session, platform=list(ANALYTICS_INCLUDED_PLATFORMS))
+        explicit_ids = await _filtered_ids(db_session, platform=list(DEFAULT_POPULATION_PLATFORMS))
 
-        assert explicit_ids == default_ids == {ids["chess.com"]}
+        assert explicit_ids == default_ids == {ids["chess.com"], ids["flawchess"]}
 
     async def test_explicit_opt_in_includes_pgn_but_not_flawchess(
         self, db_session: AsyncSession

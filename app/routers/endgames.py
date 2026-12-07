@@ -22,6 +22,7 @@ from app.schemas.endgames import (
     EndgameStatsResponse,
 )
 from app.services import endgame_ranked_service, endgame_service
+from app.services.bot_games_scope import include_bot_games_for
 from app.users import current_active_user
 
 router = APIRouter(prefix="/endgames", tags=["endgames"])
@@ -61,7 +62,6 @@ async def get_endgame_stats(
     from_date: datetime.date | None = Query(default=None),
     to_date: datetime.date | None = Query(default=None),
     rated: bool | None = Query(default=None),
-    opponent_type: str = Query(default="human"),
     opponent_gap_min: int | None = Query(default=None),
     opponent_gap_max: int | None = Query(default=None),
 ) -> EndgameStatsResponse:
@@ -78,7 +78,7 @@ async def get_endgame_stats(
         time_control=time_control,
         platform=platform,
         rated=rated,
-        opponent_type=opponent_type,
+        include_bot_games=include_bot_games_for(user, "statistics"),
         from_date=from_date,
         to_date=to_date,
         opponent_gap_min=opponent_gap_min,
@@ -96,7 +96,6 @@ async def get_endgame_games(
     from_date: datetime.date | None = Query(default=None),
     to_date: datetime.date | None = Query(default=None),
     rated: bool | None = Query(default=None),
-    opponent_type: str = Query(default="human"),
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
     opponent_gap_min: int | None = Query(default=None),
@@ -120,7 +119,7 @@ async def get_endgame_games(
         time_control=time_control,
         platform=platform,
         rated=rated,
-        opponent_type=opponent_type,
+        include_bot_games=include_bot_games_for(user, "statistics"),
         from_date=from_date,
         to_date=to_date,
         offset=offset,

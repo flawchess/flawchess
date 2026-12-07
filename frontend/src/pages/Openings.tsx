@@ -249,7 +249,6 @@ export function OpeningsPage() {
     timeControls: debouncedFilters.timeControls,
     platforms: debouncedFilters.platforms,
     rated: debouncedFilters.rated,
-    opponentType: debouncedFilters.opponentType,
     opponentStrength: debouncedFilters.opponentStrength,
   });
 
@@ -457,7 +456,7 @@ export function OpeningsPage() {
   const hasNoGames = gameCount !== null && gameCount === 0;
   const gamesData = gamesQuery.data;
   const filtersMatchNothing = gamesData !== undefined && gamesData.matched_count === 0 && !hasNoGames;
-  // True only when the Human+Rated defaults alone (no other filter) are what
+  // True only when the Rated default (bot games off) alone (no other filter) are what
   // emptied the population.
   const noHumanRatedGames = shouldShowNoHumanRatedGames(filters, gameCount);
 

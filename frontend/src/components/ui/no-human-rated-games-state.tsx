@@ -1,9 +1,11 @@
 import { EmptyState } from '@/components/ui/empty-state';
+import { useUserProfile } from '@/hooks/useUserProfile';
 import { DEFAULT_FILTERS, FILTER_DOT_FIELDS, areFiltersEqual } from '@/components/filters/FilterPanel';
 import type { FilterState } from '@/components/filters/FilterPanel';
 
 // Named empty state for a user whose imported games exist but whose analytics
-// population is emptied by the Human + Rated defaults. One-directional import
+// population is emptied by the Rated default with bot games off (the
+// statistics default, Phase 278). One-directional import
 // from FilterPanel — FilterPanel must not import this module.
 
 /**
@@ -12,8 +14,8 @@ import type { FilterState } from '@/components/filters/FilterPanel';
  * one imported game.
  *
  * The second condition matters because the copy asserts a cause ("none are
- * rated games against humans") — it may only be shown when the Human+Rated
- * defaults are the ONLY thing narrowing the population. If the user has also
+ * rated games against humans") — it may only be shown when the Rated
+ * default is the ONLY thing narrowing the population. If the user has also
  * set a time control, platform, or date filter, the existing generic "try
  * adjusting your filters" state stays correct and this one must not claim
  * a cause it can't back up.
@@ -40,12 +42,21 @@ interface NoHumanRatedGamesStateProps {
 
 export function NoHumanRatedGamesState({ totalGames }: NoHumanRatedGamesStateProps) {
   const count = totalGames ?? 0;
+  // With "Include bot games in statistics" already on, the population held no
+  // bot games either, so the Settings sentence would point to a no-op (code
+  // review, Phase 278).
+  const { data: profile } = useUserProfile();
+  const botGamesIncluded = profile?.bot_games_in_statistics === true;
+  const head = `You have ${count} games, but none are rated games against humans.`;
+  const subtitle = botGamesIncluded
+    ? `${head} Set the Rated filter to All or Casual for unrated games.`
+    : `${head} Set the Rated filter to All or Casual for unrated games, or turn on "Include bot games in statistics" in Settings for games against bots.`;
   return (
     <EmptyState
       layout="page"
       data-testid="empty-no-human-rated-games"
       title="No rated games against humans"
-      subtitle={`You have ${count} games, but none are rated games against humans. Change the Opponent or Rated filter to include them.`}
+      subtitle={subtitle}
     />
   );
 }

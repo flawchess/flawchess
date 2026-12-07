@@ -72,6 +72,9 @@ class UserProfileResponse(BaseModel):
     # Weekly Train leaderboard opt-out. Written only via the
     # profile PUT (UserProfileUpdate.leaderboard_hidden).
     leaderboard_hidden: bool
+    # Bot-games settings (Phase 278): Library lists / statistics.
+    bot_games_in_lists: bool
+    bot_games_in_statistics: bool
     # The opponent-matching current-strength
     # estimate. The anchor fallback happens server-side
     # inside this field's resolution instead of at each call site. None for
@@ -98,6 +101,9 @@ class UserProfileUpdate(BaseModel):
     # None means unchanged (the repository drops None values),
     # an explicit False un-hides. beta_enabled stays absent from this schema.
     leaderboard_hidden: bool | None = None
+    # Bot-games settings (Phase 278); None means unchanged.
+    bot_games_in_lists: bool | None = None
+    bot_games_in_statistics: bool | None = None
 
     # Per-field validators pinned to that field's own platform, so a
     # chess.com URL pasted into lichess_username (or vice versa) is not

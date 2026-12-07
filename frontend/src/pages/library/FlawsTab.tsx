@@ -47,18 +47,15 @@ const PAGE_SIZE = 24;
 const FLAW_GRID_CLASS = 'grid grid-cols-[repeat(auto-fill,minmax(min(21.25rem,100%),1fr))] gap-4';
 
 // Filter-independent probe for "does the user have ANY engine-analyzed games":
-// no date/TC/platform restriction, both opponent types, no flaw filter. Module
-// level so the TanStack query key stays stable across renders.
+// no date/TC/platform restriction, no flaw filter. Module level so the TanStack
+// query key stays stable across renders.
 //
-// DEFAULT_FILTERS is narrowing (rated: true, opponentType:
-// 'human'), so this override must neutralise EVERY narrowing default field,
-// not just opponentType — leaving `rated` at its true default would
-// silently turn this "ANY engine-analyzed game" probe into "ANY RATED
-// engine-analyzed game" and show the no-analysis empty state to a user whose
-// analysed games are unrated.
+// DEFAULT_FILTERS is narrowing (rated: true), so this override must neutralise
+// it — leaving `rated` at its true default would silently turn this "ANY
+// engine-analyzed game" probe into "ANY RATED engine-analyzed game" and show
+// the no-analysis empty state to a user whose analysed games are unrated.
 const UNFILTERED_PROBE_FILTERS: FilterState = {
   ...DEFAULT_FILTERS,
-  opponentType: 'both',
   rated: null,
 };
 const NO_FLAW_FILTER: FlawFilterState = { ...DEFAULT_FLAW_FILTER, severity: [], tags: [], tacticFamilies: [] };
@@ -295,7 +292,15 @@ export function FlawsTab() {
   // No engine-analyzed games at all → the big "engine analysis missing" state.
   // Defaults to true while stats are loading so users with zero analyzed games
   // (the common case for this state) don't flash the filter-hint message first.
-  const noAnalyzedGames = statsData == null || statsData.analyzed_n === 0;
+  // The probe is a Library Stats endpoint, so it follows "bot games in
+  // statistics" (default off), while this list follows "bot games in the Library
+  // lists" (default on). For a player whose analysed games are all bot games the
+  // probe reads 0, and a filter set that matches nothing would show "no engine
+  // analysis" instead of "No flaws matched". The account-wide eval coverage
+  // count (every platform, FlawChess games included) settles it (Phase 278 D-14).
+  // The probe stays for lichess-eval games, which that count leaves out.
+  const noAnalyzedGames =
+    (statsData == null || statsData.analyzed_n === 0) && analyzedCount === 0;
 
   // ── Filter panel content ─────────────────────────────────────────────────────
 

@@ -54,7 +54,6 @@ const FILTERS: FilterState = {
   timeControls: null,
   platforms: null,
   rated: null,
-  opponentType: 'human',
   opponentStrength: { min: null, max: null },
 };
 

@@ -376,7 +376,7 @@ class TestGetMostPlayedOpenings:
     async def test_most_played_openings_accepts_opponent_type(
         self, auth_headers: dict[str, str]
     ) -> None:
-        """Endpoint should accept opponent_type param without error."""
+        """A stale client's opponent_type param is ignored, not rejected (Phase 278 AC-12)."""
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://test"
         ) as client:
@@ -390,16 +390,16 @@ class TestGetMostPlayedOpenings:
 
 
 # ---------------------------------------------------------------------------
-# Additional tests for opponent_type/opponent_gap_min/max on /stats/global
+# Additional tests for opponent_gap_min/max on /stats/global
 # ---------------------------------------------------------------------------
 
 
 class TestGetGlobalStatsOpponentFilters:
-    """Tests for opponent_type + opponent_gap_min/max params on GET /stats/global."""
+    """Tests for opponent_gap_min/max params on GET /stats/global."""
 
     @pytest.mark.asyncio
     async def test_accepts_opponent_type(self, auth_headers: dict[str, str]) -> None:
-        """Endpoint should accept opponent_type param without error."""
+        """A stale client's opponent_type param is ignored, not rejected (Phase 278 AC-12)."""
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://test"
         ) as client:
@@ -441,11 +441,11 @@ class TestGetGlobalStatsOpponentFilters:
 
 
 class TestGetRatingHistoryOpponentFilters:
-    """Tests for opponent_type + opponent_gap_min/max params on GET /stats/rating-history."""
+    """Tests for opponent_gap_min/max params on GET /stats/rating-history."""
 
     @pytest.mark.asyncio
     async def test_rating_history_accepts_opponent_type(self, auth_headers: dict[str, str]) -> None:
-        """Endpoint should accept opponent_type param without error."""
+        """A stale client's opponent_type param is ignored, not rejected (Phase 278 AC-12)."""
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://test"
         ) as client:

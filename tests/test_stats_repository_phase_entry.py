@@ -315,7 +315,7 @@ class TestOpeningPhaseEntryMetrics:
             time_control=["blitz"],
             platform=["lichess"],
             rated=True,
-            opponent_type="human",
+            include_bot_games=False,
             from_date=None,
             to_date=None,
         )
@@ -326,7 +326,7 @@ class TestOpeningPhaseEntryMetrics:
             time_control=["blitz"],
             platform=["lichess"],
             rated=True,
-            opponent_type="human",
+            include_bot_games=False,
             from_date=None,
             to_date=None,
         )

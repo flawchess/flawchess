@@ -159,7 +159,6 @@ export function buildFilterParams(params: {
   from_date?: string | null;
   to_date?: string | null;
   rated?: boolean | null;
-  opponent_type?: string;
   opponent_strength?: OpponentStrengthRange;
   window?: number;
   color?: string | null;
@@ -174,7 +173,6 @@ export function buildFilterParams(params: {
   if (params.from_date) result.from_date = params.from_date;
   if (params.to_date) result.to_date = params.to_date;
   if (params.rated !== null && params.rated !== undefined) result.rated = params.rated;
-  if (params.opponent_type && params.opponent_type !== 'all') result.opponent_type = params.opponent_type;
   if (params.opponent_strength) {
     const gap = rangeToQueryParams(params.opponent_strength);
     if (gap.opponent_gap_min !== undefined) result.opponent_gap_min = gap.opponent_gap_min;
@@ -225,14 +223,12 @@ export const statsApi = {
   getRatingHistory: (
     dateParams: { from_date?: string; to_date?: string },
     platform: string | null,
-    opponentType: string,
     opponentStrength: OpponentStrengthRange,
   ) =>
     apiClient.get<RatingHistoryResponse>('/stats/rating-history', {
       params: buildFilterParams({
         ...dateParams,
         platform: platform ? [platform] : null,
-        opponent_type: opponentType,
         opponent_strength: opponentStrength,
       }),
     }).then(r => r.data),
@@ -240,7 +236,6 @@ export const statsApi = {
   getGlobalStats: (
     dateParams: { from_date?: string; to_date?: string },
     platform: string | null,
-    opponentType: string,
     opponentStrength: OpponentStrengthRange,
     color: string | null = null,
   ) =>
@@ -248,7 +243,6 @@ export const statsApi = {
       params: buildFilterParams({
         ...dateParams,
         platform: platform ? [platform] : null,
-        opponent_type: opponentType,
         opponent_strength: opponentStrength,
         color,
       }),
@@ -260,7 +254,6 @@ export const statsApi = {
     time_control?: string[] | null;
     platform?: string[] | null;
     rated?: boolean | null;
-    opponent_type?: string;
     opponent_strength?: OpponentStrengthRange;
   }) =>
     apiClient.get<MostPlayedOpeningsResponse>('/stats/most-played-openings', {
@@ -283,7 +276,6 @@ export const endgameApi = {
     from_date?: string | null;
     to_date?: string | null;
     rated?: boolean | null;
-    opponent_type?: string;
     opponent_strength?: OpponentStrengthRange;
   }) =>
     apiClient.get<EndgameStatsResponse>('/endgames/stats', {
@@ -302,7 +294,6 @@ export const endgameApi = {
     from_date?: string | null;
     to_date?: string | null;
     rated?: boolean | null;
-    opponent_type?: string;
     opponent_strength?: OpponentStrengthRange;
     offset?: number;
     limit?: number;
@@ -501,7 +492,6 @@ type FlawComparisonParams = {
   from_date?: string | null;
   to_date?: string | null;
   rated?: boolean | null;
-  opponent_type?: string;
   opponent_strength?: OpponentStrengthRange;
   color?: string | null;
   severity?: FlawSeverityFilter[];
@@ -516,7 +506,6 @@ export const libraryApi = {
     from_date?: string | null;
     to_date?: string | null;
     rated?: boolean | null;
-    opponent_type?: string;
     opponent_strength?: OpponentStrengthRange;
     color?: string | null;
     // severity and tag are multi-value: serialized as severity=blunder&severity=mistake
@@ -566,7 +555,6 @@ export const libraryApi = {
     from_date?: string | null;
     to_date?: string | null;
     rated?: boolean | null;
-    opponent_type?: string;
     opponent_strength?: OpponentStrengthRange;
     color?: string | null;
     severity?: FlawSeverityFilter[];
@@ -604,7 +592,6 @@ export const libraryApi = {
     from_date?: string | null;
     to_date?: string | null;
     rated?: boolean | null;
-    opponent_type?: string;
     opponent_strength?: OpponentStrengthRange;
     color?: string | null;
     severity?: FlawSeverityFilter[];
@@ -628,7 +615,6 @@ export const libraryApi = {
     from_date?: string | null;
     to_date?: string | null;
     rated?: boolean | null;
-    opponent_type?: string;
     opponent_strength?: OpponentStrengthRange;
     color?: string | null;
     // severity and tag are multi-value: serialized as severity=blunder&severity=mistake

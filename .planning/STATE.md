@@ -5,7 +5,7 @@ with a phase's `SUMMARY.md` (see `CLAUDE.md` "Project Management"). The GSD-era 
 with its accumulated decisions, quick-task log and metrics up to the v2.32 close, is archived
 as `milestones/STATE-through-v2.32.md`.
 
-Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 277.
+Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 279.
 
 ## Current Position
 
@@ -40,7 +40,9 @@ Phase 276 (green arrow for the move that should have been played, green/blue for
 
 Phase 277 (the Flaw card shows the position after the flaw, one depth number everywhere, SEED-261206-p4f) is closed 2026-12-06 and deployed the same day (release PR #546, `phases/277-flaw-card-post-move-board/SUMMARY.md`). Carried forward from it: the labelled reply arrow is `best_move` while the Punish line starts with the stored line's first move, and the two differ on about 0.3% of flaw rows (all three surfaces); `fetch_tactic_lines` has no allowed line for a castling or en-passant flaw (`replay_flaw_move` could serve it); `MOVE_HIGHLIGHT_SEVERITY` exists in four files.
 
-Last activity: 2026-12-06 - Phase 277 deployed (Flaw card post-move board, release PR #546)
+Phase 278 (bot games via two Settings toggles instead of the Opponent filter, SEED-261207-b7g) is done: squash-merged to `main` 2026-12-07 from the worktree `../flawchess-278`. Two `users` settings (Library lists on, statistics off) replace the Opponent filter; the Rated filter applies to human games only; FlawChess games are bot games. AC-1 to AC-12 pass, AC-13 by the owner in the browser (pasted hint dropped, pointer line below the last filter). `/code-review high`: 1 important, 7 nits, 4 fixed, 3 no change with reasons (`phases/278-bot-games-settings-toggles/SUMMARY.md`). Not deployed. Open legs in `UAT.md`: the owner's prod test with a mostly-bot-games account, and **before Phase 273 merges, re-point its migration `1d97bdf0d10d` to `down_revision = "e8b2c6f4a913"`** (both branch from `d5f7b9c1e486`; two heads otherwise). The main checkout's dev DB sits at 273's head and needs the same re-pointing before it can take 278's migration.
+
+Last activity: 2026-12-07 - Phase 278 squash-merged to main (bot games settings)
 
 Open threads carried forward (not blockers):
 

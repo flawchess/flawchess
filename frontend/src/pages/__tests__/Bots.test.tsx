@@ -247,6 +247,9 @@ vi.mock('@/hooks/useUserProfile', () => ({
 vi.mock('@/components/settings/LeaderboardPrivacyCard', () => ({
   LeaderboardPrivacyCard: () => null,
 }));
+vi.mock('@/components/settings/BotGamesCard', () => ({
+  BotGamesCard: () => null,
+}));
 
 // The celebration-hold delay is covered by its own
 // dedicated unit test (useResultDialogHold.test.ts, fake timers). Mocked

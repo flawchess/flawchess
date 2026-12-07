@@ -80,6 +80,13 @@ vi.mock('@/hooks/useUserProfile', () => ({
 
 // EvalCoverageBadge (rendered by FlawsTab) now calls useAuth().logoutForPromotion()
 // for the guest sign-up CTA; mock it so the tab renders without an AuthProvider.
+// Controllable eval coverage: analyzedCount is the account-wide fully-analysed
+// count FlawsTab uses as its second "any analysed game" probe (Phase 278 D-14).
+let mockAnalyzedCount = 0;
+vi.mock('@/hooks/useEvalCoverage', () => ({
+  useEvalCoverage: () => ({ analyzedCount: mockAnalyzedCount, totalCount: 15, isError: false }),
+}));
+
 vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({ logoutForPromotion: vi.fn() }),
 }));
@@ -228,6 +235,7 @@ beforeEach(() => {
   };
   mockStatsResult = { data: undefined };
   capturedStatsArgs = null;
+  mockAnalyzedCount = 0;
 });
 
 afterEach(() => {
@@ -505,10 +513,10 @@ describe('FlawsTab', () => {
       renderFlawsTab();
       expect(capturedStatsArgs).toBeTruthy();
       const [probeFilters, probeFlawFilter] = capturedStatsArgs! as [
-        { opponentType: string; recency: unknown },
+        { rated: boolean | null; recency: unknown },
         { severity: string[]; tags: string[] },
       ];
-      expect(probeFilters.opponentType).toBe('both');
+      expect(probeFilters.rated).toBeNull();
       expect(probeFilters.recency).toBeNull();
       expect(probeFlawFilter.severity).toEqual([]);
       expect(probeFlawFilter.tags).toEqual([]);
@@ -525,6 +533,22 @@ describe('FlawsTab', () => {
       const states = screen.getAllByTestId('flaws-no-engine-analysis');
       expect(states.length).toBeGreaterThanOrEqual(1);
       expect(screen.queryByText('No flaws matched')).toBeNull();
+    });
+
+    it('shows "No flaws matched", not no-engine-analysis, for a bot-games-only player (Phase 278 D-14)', () => {
+      // The probe follows "bot games in statistics" (default off), so a player
+      // whose analysed games are all FlawChess bot games gets analyzed_n=0 from
+      // it; the account-wide eval coverage count still sees their games.
+      mockFlawsResult = {
+        data: { flaws: [], matched_count: 0, offset: 0, limit: 20 },
+        isLoading: false,
+        isError: false,
+      };
+      mockStatsResult = { data: { analyzed_n: 0 } };
+      mockAnalyzedCount = 5;
+      renderFlawsTab();
+      expect(screen.queryByTestId('flaws-no-engine-analysis')).toBeNull();
+      expect(screen.getAllByText('No flaws matched').length).toBeGreaterThanOrEqual(1);
     });
   });
 

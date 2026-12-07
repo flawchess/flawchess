@@ -12,6 +12,13 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 import { DEFAULT_FILTERS, FilterPanel, type FilterState } from '../FilterPanel';
 
+// BotGamesPointer reads the profile query; these tests render the panel without a QueryClient.
+vi.mock('@/components/filters/BotGamesPointer', () => ({
+  BotGamesPointer: ({ surface }: { surface: string }) => (
+    <p data-testid="filter-bot-games-pointer" data-surface={surface} />
+  ),
+}));
+
 const track = vi.fn();
 
 beforeAll(() => {
@@ -102,13 +109,8 @@ describe('FilterPanel filter-change tracking', () => {
     expectSingleEvent({ target: 'rated', value: 'casual' });
   });
 
-  it('reports opponent type and played-as, and stays silent on a re-tap', () => {
+  it('reports played-as, and stays silent on a re-tap', () => {
     render(<Harness />);
-    fireEvent.click(screen.getByTestId('filter-opponent-human'));
-    expect(track).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByTestId('filter-opponent-bot'));
-    expectSingleEvent({ target: 'opponent-type', value: 'bot' });
-    track.mockClear();
     fireEvent.click(screen.getByTestId('filter-played-as-white'));
     expectSingleEvent({ target: 'played-as', value: 'white' });
     track.mockClear();

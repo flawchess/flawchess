@@ -38,7 +38,6 @@ type ApiMatchSide = 'white' | 'black' | 'full';
 /** UI-only preset, not sent to the API. The wire shape uses from_date/to_date instead. */
 export type RecencyPreset = 'week' | 'month' | '3months' | '6months' | 'year' | '3years' | '5years' | 'all';
 export type Color = 'white' | 'black';
-export type OpponentType = 'human' | 'bot' | 'both';
 
 /**
  * Opponent-strength filter as a (gap_min, gap_max) range over

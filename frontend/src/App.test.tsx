@@ -44,6 +44,9 @@ vi.mock('@/hooks/useUserProfile', async (importOriginal) => ({
 vi.mock('@/components/settings/LeaderboardPrivacyCard', () => ({
   LeaderboardPrivacyCard: () => null,
 }));
+vi.mock('@/components/settings/BotGamesCard', () => ({
+  BotGamesCard: () => null,
+}));
 
 // The Feedback nav item mounts FeedbackModal, whose useFeedback mutation needs a QueryClient.
 vi.mock('@/hooks/useFeedback', () => ({

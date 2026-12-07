@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from 'react';
 import { MoveUpRight } from 'lucide-react';
 import { BOARD_CONTROL_ICONS } from '@/components/board/BoardControls';
+import { BotGamesCard } from '@/components/settings/BotGamesCard';
 import { LeaderboardPrivacyCard } from '@/components/settings/LeaderboardPrivacyCard';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
@@ -337,9 +338,10 @@ export function SettingsPanel() {
         </CardBody>
       </Card>
 
-      {/* Server-persisted privacy choice, deliberately outside
-          isAtDefaults and Reset, which only cover localStorage display
-          preferences. The card hides itself for guests. */}
+      {/* Server-persisted choices, deliberately outside isAtDefaults and
+          Reset, which only cover localStorage display preferences. The
+          privacy card hides itself for guests; the bot games card does not. */}
+      <BotGamesCard />
       <LeaderboardPrivacyCard />
 
       <Button

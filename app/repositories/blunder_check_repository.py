@@ -838,9 +838,10 @@ async def recent_rated_games(
     """The user's most recent rated games against humans (by played_at), user-side rating present.
 
     250 D-14: the level behind the foreign rating band must not echo a bot's rating, so the rated
-    and opponent_type predicates come from `apply_game_filters` (never hand-rolled, see
-    current_strength_repository for the bot-rating echo this prevents). The default platform
-    population (no flawchess / pgn practice games) applies as well.
+    and bot-games predicates come from `apply_game_filters` (never hand-rolled, see
+    current_strength_repository for the bot-rating echo this prevents). The platforms are the
+    rated-human ones, named explicitly (Phase 278 D-12): FlawChess games are in the default
+    population since Phase 278, and an EloSourceRow must carry chess.com or lichess.
     """
     user_rating = case((Game.user_color == "white", Game.white_rating), else_=Game.black_rating)
     stmt = select(
@@ -849,9 +850,9 @@ async def recent_rated_games(
     stmt = apply_game_filters(
         stmt,
         time_control=None,
-        platform=None,
+        platform=ANALYTICS_INCLUDED_PLATFORMS,
         rated=True,
-        opponent_type="human",
+        include_bot_games=False,
         from_date=None,
         to_date=None,
     )

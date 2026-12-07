@@ -35,7 +35,6 @@ export function timeSeriesFilterParams(
     time_control: filters.timeControls,
     platform: filters.platforms,
     rated: filters.rated,
-    opponent_type: filters.opponentType,
     ...rangeToQueryParams(filters.opponentStrength),
     // Recency flows as resolved date bounds (from_date/to_date)
     // so the bookmark card WDL bar, game count, and Score % respond to the filter.
@@ -120,7 +119,6 @@ export function useOpeningsChartData(params: UseOpeningsChartDataParams): Openin
       timeControls: debouncedFilters.timeControls,
       platforms: debouncedFilters.platforms,
       rated: debouncedFilters.rated,
-      opponentType: debouncedFilters.opponentType,
       opponentStrength: debouncedFilters.opponentStrength,
     },
   );

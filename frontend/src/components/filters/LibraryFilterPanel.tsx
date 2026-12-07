@@ -12,13 +12,13 @@ import type { FlawFilterState } from '@/hooks/useFlawFilterStore';
  *
  * Using the same literal type as FilterPanel's internal FilterField union.
  */
-type FilterField = 'timeControl' | 'platform' | 'rated' | 'opponent' | 'opponentStrength' | 'recency' | 'playedAs';
+type FilterField = 'timeControl' | 'platform' | 'rated' | 'botGames' | 'opponentStrength' | 'recency' | 'playedAs';
 
 const LIBRARY_GAMES_FILTERS: FilterField[] = [
   'playedAs',
   'timeControl',
   'platform',
-  'opponent',
+  'botGames',
   'opponentStrength',
   'rated',
   'recency',
@@ -54,7 +54,7 @@ interface LibraryFilterPanelProps {
 
 /**
  * LibraryFilterPanel composes an optional FlawFilterControl (severity × tag-family
- * multi-select) ABOVE the FilterPanel (game-metadata: platform/TC/rated/recency/opponent).
+ * multi-select) ABOVE the FilterPanel (game-metadata: platform/TC/rated/recency, plus the bot-games pointer).
  *
  * Desktop: rendered inside a <aside> sidebar.
  * Mobile: rendered inside the Drawer (same component, no separate mobile copy).
@@ -111,6 +111,7 @@ export function LibraryFilterPanel({
         visibleFilters={LIBRARY_GAMES_FILTERS}
         hideReset
         showPastedChip
+        botGamesSurface="lists"
       />
 
       {/* Reset + Apply footer — Reset clears game-metadata FilterState only.

@@ -100,7 +100,6 @@ export interface BookmarkPhaseEntryRequest {
   time_control?: string[] | null;
   platform?: string[] | null;
   rated?: boolean | null;
-  opponent_type?: string;
   opponent_gap_min?: number | null;
   opponent_gap_max?: number | null;
   from_date?: string | null;

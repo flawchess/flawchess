@@ -25,11 +25,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.main import app
 from app.models.game import Game
 from app.models.game_flaw import GameFlaw
-from app.repositories.query_utils import ANALYTICS_INCLUDED_PLATFORMS
-from app.services.library_service import (
-    LIBRARY_GAMES_BASE_PLATFORMS,
-    resolve_library_platforms,
-)
+from app.repositories.query_utils import DEFAULT_POPULATION_PLATFORMS
+from app.services.library_service import resolve_library_platforms
 
 # ---------------------------------------------------------------------------
 # Pure unit tests — resolve_library_platforms
@@ -37,74 +34,35 @@ from app.services.library_service import (
 
 
 class TestResolveLibraryPlatforms:
-    def test_games_default_unchanged_when_pasted_off(self) -> None:
-        """No explicit platform, include_pasted=False, surface="games": today's default."""
-        result = resolve_library_platforms(None, include_pasted=False, surface="games")
+    def test_default_unchanged_when_pasted_off(self) -> None:
+        """No explicit platform, include_pasted=False: the default population (None)."""
+        assert resolve_library_platforms(None, include_pasted=False) is None
 
-        assert result == list(LIBRARY_GAMES_BASE_PLATFORMS)
-        assert result == ["chess.com", "lichess", "flawchess"]
-
-    def test_games_additive_when_pasted_on(self) -> None:
-        """include_pasted=True adds "pgn" on top of the Games default — bot games stay."""
-        result = resolve_library_platforms(None, include_pasted=True, surface="games")
-
+    def test_default_additive_when_pasted_on(self) -> None:
+        """include_pasted=True with no explicit list: the default population plus "pgn"."""
+        result = resolve_library_platforms(None, include_pasted=True)
+        assert result == [*DEFAULT_POPULATION_PLATFORMS, "pgn"]
         assert result == ["chess.com", "lichess", "flawchess", "pgn"]
 
-    def test_analytics_default_equals_analytics_included_platforms(self) -> None:
-        """No explicit platform, include_pasted=False, surface="analytics": the explicit-list
-        equivalent of the platform=None default."""
-        result = resolve_library_platforms(None, include_pasted=False, surface="analytics")
-
-        assert result == list(ANALYTICS_INCLUDED_PLATFORMS)
-        assert result == ["chess.com", "lichess"]
-
-    def test_analytics_additive_pasted_excludes_flawchess(self) -> None:
-        """include_pasted=True on the analytics surface adds "pgn" but never "flawchess"."""
-        result = resolve_library_platforms(None, include_pasted=True, surface="analytics")
-
-        assert result == ["chess.com", "lichess", "pgn"]
-        assert "flawchess" not in result
-
-    def test_explicit_platform_list_is_extended_not_replaced_games(self) -> None:
-        """An explicit caller selection is preserved and only extended (surface="games")."""
-        result = resolve_library_platforms(["lichess"], include_pasted=True, surface="games")
-
-        assert result == ["lichess", "pgn"]
-
-    def test_explicit_platform_list_is_extended_not_replaced_analytics(self) -> None:
-        """Same extension behavior on the analytics surface."""
-        result = resolve_library_platforms(["lichess"], include_pasted=True, surface="analytics")
-
+    def test_explicit_platform_list_is_extended_not_replaced(self) -> None:
+        result = resolve_library_platforms(["lichess"], include_pasted=True)
         assert result == ["lichess", "pgn"]
 
     def test_pgn_never_added_twice(self) -> None:
-        """An explicit list already containing "pgn" is not extended a second time."""
-        result = resolve_library_platforms(["pgn"], include_pasted=True, surface="games")
-
+        result = resolve_library_platforms(["pgn"], include_pasted=True)
         assert result == ["pgn"]
-        assert result.count("pgn") == 1
 
     def test_include_pasted_false_returns_explicit_list_unchanged(self) -> None:
-        """include_pasted=False never appends "pgn", even to an explicit list."""
-        result = resolve_library_platforms(
-            ["lichess", "chess.com"], include_pasted=False, surface="games"
-        )
-
+        result = resolve_library_platforms(["lichess", "chess.com"], include_pasted=False)
         assert result == ["lichess", "chess.com"]
 
     def test_input_list_not_mutated(self) -> None:
         """resolve_library_platforms returns a new list — the caller's list is untouched."""
         original = ["lichess"]
-
-        result = resolve_library_platforms(original, include_pasted=True, surface="games")
-
+        result = resolve_library_platforms(original, include_pasted=True)
         assert original == ["lichess"]
         assert result == ["lichess", "pgn"]
         assert result is not original
-
-    def test_library_games_base_platforms_never_contains_pgn(self) -> None:
-        """The Library Games tab's default list must never gain "pgn"."""
-        assert "pgn" not in LIBRARY_GAMES_BASE_PLATFORMS
 
 
 # ---------------------------------------------------------------------------
@@ -147,7 +105,8 @@ async def _seed_game(
             result="1-0",
             user_color="white",
             rated=False,
-            is_computer_game=False,
+            # FlawChess games are always bot games (prod: 1,924 of 1,924).
+            is_computer_game=platform == "flawchess",
             played_at=datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc),
         )
         session.add(game)
@@ -228,8 +187,11 @@ class TestIncludePastedThroughRouter:
                 await session.execute(delete(Game).where(Game.user_id == user_id))
                 await session.commit()
 
-    async def test_library_flaws_pasted_opt_in_excludes_flawchess(self, test_engine: Any) -> None:
-        """/library/flaws: include_pasted=true reveals the pgn flaw but never flawchess's."""
+    async def test_library_flaws_shows_flawchess_and_pasted_on_opt_in(
+        self, test_engine: Any
+    ) -> None:
+        """/library/flaws: FlawChess flaws show by default (bot games in the Library
+        lists is on by default, Phase 278); the pgn flaw shows only with include_pasted."""
         session_maker = async_sessionmaker(test_engine, expire_on_commit=False)
         suffix = uuid.uuid4().hex[:8]
         headers, user_id = await _register_and_login(f"lip_flaws_{suffix}@example.com")
@@ -260,16 +222,11 @@ class TestIncludePastedThroughRouter:
             default_game_ids = {f["game_id"] for f in resp_default.json()["flaws"]}
             pasted_game_ids = {f["game_id"] for f in resp_pasted.json()["flaws"]}
 
-            # Default (surface="analytics" base = chess.com/lichess) excludes both
-            # flawchess and pgn — neither shows without the opt-in.
-            assert game_ids["flawchess"] not in default_game_ids
+            assert game_ids["flawchess"] in default_game_ids
             assert game_ids["pgn"] not in default_game_ids
 
-            # include_pasted=true reveals the pgn flaw but NEVER newly admits
-            # flawchess — the analytics surface's own default excludes bot games
-            # regardless of the pasted opt-in.
             assert game_ids["pgn"] in pasted_game_ids
-            assert game_ids["flawchess"] not in pasted_game_ids
+            assert game_ids["flawchess"] in pasted_game_ids
         finally:
             async with session_maker() as session:
                 await session.execute(delete(GameFlaw).where(GameFlaw.user_id == user_id))

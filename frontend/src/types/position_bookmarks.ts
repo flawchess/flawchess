@@ -49,7 +49,6 @@ export interface TimeSeriesRequest {
   time_control?: ('bullet' | 'blitz' | 'rapid' | 'classical')[] | null;
   platform?: ('chess.com' | 'lichess')[] | null;
   rated?: boolean | null;
-  opponent_type?: 'human' | 'bot' | 'both';
   opponent_gap_min?: number;
   opponent_gap_max?: number;
   // Resolved date bounds for windowed emission (ISO YYYY-MM-DD strings)

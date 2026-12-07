@@ -98,7 +98,7 @@ class TestFilterHolds:
         await _seed_qualifying_lichess_blitz(
             db_session, user_id=_TEST_USER_ID, count=25, rating=1500, id_prefix="signal"
         )
-        # Noise 1: FlawChess bot-practice games (DEFAULT_EXCLUDED_PLATFORMS).
+        # Noise 1: FlawChess bot-practice games (BOT_ONLY_PLATFORMS).
         for i in range(25):
             await _seed_game(
                 db_session,
@@ -153,6 +153,26 @@ class TestFilterHolds:
                 user_id=_TEST_USER_ID,
                 platform_game_id=f"pgn-{i}",
                 platform="pgn",
+                rated=True,
+                is_computer_game=False,
+                user_color="white",
+                white_rating=1900,
+                black_rating=1900,
+                time_control_str="180+2",
+                time_control_bucket="blitz",
+                played_at=_NOW - datetime.timedelta(days=i),
+            )
+
+        # Noise 5: a FlawChess row that is rated and not flagged as a bot game.
+        # Impossible today, but since Phase 278 FlawChess games are in the default
+        # population, so only the explicit ANALYTICS_INCLUDED_PLATFORMS list keeps
+        # such a row (and its AnalyticsPlatform cast) out of the estimate.
+        for i in range(25):
+            await _seed_game(
+                db_session,
+                user_id=_TEST_USER_ID,
+                platform_game_id=f"flawchess-rated-{i}",
+                platform="flawchess",
                 rated=True,
                 is_computer_game=False,
                 user_color="white",

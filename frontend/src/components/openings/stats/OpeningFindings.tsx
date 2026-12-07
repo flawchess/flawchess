@@ -376,7 +376,6 @@ export function OpeningFindings({ color, debouncedFilters, onOpenMoves, onOpenGa
     timeControls: debouncedFilters.timeControls,
     platforms: debouncedFilters.platforms,
     rated: debouncedFilters.rated,
-    opponentType: debouncedFilters.opponentType,
     opponentStrength: debouncedFilters.opponentStrength,
   });
 

@@ -22,7 +22,6 @@ export function useOpeningsPositionQuery(params: {
         time_control: params.filters.timeControls,
         platform: params.filters.platforms,
         rated: params.filters.rated,
-        opponent_type: params.filters.opponentType,
         ...rangeToQueryParams(params.filters.opponentStrength),
         ...dateParams,
         color: params.filters.color,

@@ -10,7 +10,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Popover, PopoverAnchor } from '@/components/ui/popover';
-import type { MatchSide, TimeControl, RecencyPreset, Color, Platform, OpponentType, OpponentStrengthRange } from '@/types/api';
+import type { MatchSide, TimeControl, RecencyPreset, Color, Platform, OpponentStrengthRange } from '@/types/api';
 import { ANY_RANGE } from '@/lib/opponentStrength';
 import { PlatformIcon } from '@/components/icons/PlatformIcon';
 import { TimeControlIcon } from '@/components/icons/TimeControlIcon';
@@ -19,6 +19,8 @@ import { OpponentStrengthFilter } from './OpponentStrengthFilter';
 import { CustomRangePopover, formatCustomRangeLabel } from './CustomRangePopover';
 import { CustomRangeDrawer } from './CustomRangeDrawer';
 import { FilterActions } from './FilterActions';
+import { BotGamesPointer } from './BotGamesPointer';
+import type { BotGamesSurface } from '@/lib/botGames';
 import { trackFeature, type RatedFilterValue } from '@/lib/analytics';
 
 // ─── Mobile breakpoint detection ──────────────────────────────────────────────
@@ -43,8 +45,9 @@ export interface FilterState {
   matchSide: MatchSide;
   timeControls: TimeControl[] | null; // null = all
   platforms: Platform[] | null; // null = all
-  rated: boolean | null; // null = all; default true = rated games only
-  opponentType: OpponentType; // default 'human' = human opponents only
+  // null = all; default true = rated games only. Applies to games against humans
+  // only: bot games follow the user's bot-games settings (Phase 278).
+  rated: boolean | null;
   /**
    * Opponent strength as a (gap_min, gap_max) range over opponent_rating - user_rating.
    * Default `{ min: null, max: null }` = no filter (Any preset).
@@ -85,20 +88,16 @@ export interface FilterState {
  */
 export type PastedFilter = 'off' | 'with' | 'only';
 
-// The analytics default population is Human + Rated (rated:
-// true, opponentType: 'human') so it matches the percentile benchmark cohort
-// (`g.rated AND NOT g.is_computer_game`). The store is module memory (no
-// localStorage — useFilterStore.ts), so this reaches every user on next load
-// with no migration. The filter stays visible (Opponent/Rated controls read
-// Human/Rated) and reversible (switching back to Both/All restores the old
-// population); the Library keeps native games reachable regardless via the
-// backend's native_games_bypass_opponent_and_rated flag.
+// The default population is Rated, so with bot games off (the statistics
+// default) it matches the percentile benchmark cohort
+// (`g.rated AND NOT g.is_computer_game`). Bot games are not a filter: two
+// persistent user settings decide them per surface on the server (Phase 278),
+// and the Rated filter never applies to them.
 export const DEFAULT_FILTERS: FilterState = {
   matchSide: 'both',
   timeControls: null,
   platforms: null,
   rated: true,
-  opponentType: 'human',
   opponentStrength: ANY_RANGE,
   recency: null,
   customRange: null,
@@ -130,7 +129,6 @@ export const FILTER_DOT_FIELDS: ReadonlyArray<keyof FilterState> = [
   'timeControls',
   'platforms',
   'rated',
-  'opponentType',
   'opponentStrength',
   'recency',
   'customRange',
@@ -197,7 +195,7 @@ export function areFiltersEqual(
   return true;
 }
 
-type FilterField = 'timeControl' | 'platform' | 'rated' | 'opponent' | 'opponentStrength' | 'recency' | 'playedAs';
+type FilterField = 'timeControl' | 'platform' | 'rated' | 'botGames' | 'opponentStrength' | 'recency' | 'playedAs';
 
 interface FilterPanelProps {
   filters: FilterState;
@@ -224,9 +222,15 @@ interface FilterPanelProps {
    * and GlobalStats must never render it.
    */
   showPastedChip?: boolean;
+  /**
+   * Which bot-games setting the 'botGames' pointer line reports (Phase 278).
+   * Default 'statistics' (Openings, Endgames, Global/Library Stats); the
+   * Library Games and Flaws panels pass 'lists'.
+   */
+  botGamesSurface?: BotGamesSurface;
 }
 
-const ALL_FILTERS: FilterField[] = ['timeControl', 'platform', 'opponent', 'opponentStrength', 'rated', 'recency', 'playedAs'];
+const ALL_FILTERS: FilterField[] = ['timeControl', 'platform', 'botGames', 'opponentStrength', 'rated', 'recency', 'playedAs'];
 
 const TIME_CONTROLS: TimeControl[] = ['bullet', 'blitz', 'rapid', 'classical'];
 const TIME_CONTROL_LABELS: Record<TimeControl, string> = {
@@ -242,29 +246,6 @@ const PLATFORM_LABELS: Record<Platform, string> = {
   lichess: 'Lichess',
 };
 
-/**
- * The Library-only disclosure line below the Rated toggle (the last of the two
- * filters it describes; Opponent Type sits directly above it).
- *
- * Gated on the same `showPastedChip` flag as the Pasted chip above —
- * LibraryFilterPanel is the only caller that sets it, so Openings, Endgames
- * and GlobalStats never render this hint, and the same component instance
- * covers both the desktop sidebar and the mobile drawer (see the
- * showPastedChip containment comment in LibraryFilterPanel.tsx). Discloses
- * the backend's native_games_bypass_opponent_and_rated exemption: flawchess/pgn
- * rows ignore the Opponent and Rated filters here.
- */
-function NativeGamesHint({ show }: { show: boolean }) {
-  if (!show) return null;
-  return (
-    // text-sm is the floor for UI copy (frontend/CLAUDE.md); the text-xs
-    // tooltip exception does not apply to a static disclosure line.
-    <p data-testid="filter-native-games-hint" className="mt-1 text-sm text-muted-foreground">
-      Opponent and Rated filters don&apos;t apply to FlawChess bot games or pasted games.
-    </p>
-  );
-}
-
 type CustomRange = FilterState['customRange'];
 
 /** Compare committed custom ranges by timestamp, not Date reference. */
@@ -279,6 +260,7 @@ export function FilterPanel({
   onApply,
   hideReset = false,
   showPastedChip = false,
+  botGamesSurface = 'statistics',
 }: FilterPanelProps) {
   const update = (partial: Partial<FilterState>) => {
     onChange({ ...filters, ...partial });
@@ -601,31 +583,6 @@ export function FilterPanel({
         />
       )}
 
-      {/* Opponent Type */}
-      {show('opponent') && (
-        <div>
-          <p className="mb-1 text-sm text-muted-foreground">Opponent Type</p>
-          <ToggleGroup
-            type="single"
-            value={filters.opponentType}
-            onValueChange={(v) => {
-              if (!v) return;
-              const opponentType = v as OpponentType;
-              update({ opponentType });
-              trackFeature('filter-change', { target: 'opponent-type', value: opponentType });
-            }}
-            variant="outline"
-            size="sm"
-            data-testid="filter-opponent"
-            className="w-full"
-          >
-            <ToggleGroupItem value="human" data-testid="filter-opponent-human" className="min-h-11 lg:min-h-0 flex-1 text-sm">Human</ToggleGroupItem>
-            <ToggleGroupItem value="bot" data-testid="filter-opponent-bot" className="min-h-11 lg:min-h-0 flex-1 text-sm">Bot</ToggleGroupItem>
-            <ToggleGroupItem value="both" data-testid="filter-opponent-both" className="min-h-11 lg:min-h-0 flex-1 text-sm">Both</ToggleGroupItem>
-          </ToggleGroup>
-        </div>
-      )}
-
       {/* Rated */}
       {show('rated') && (
         <div>
@@ -647,9 +604,12 @@ export function FilterPanel({
             <ToggleGroupItem value="rated" data-testid="filter-rated-rated" className="min-h-11 lg:min-h-0 flex-1 text-sm">Rated</ToggleGroupItem>
             <ToggleGroupItem value="casual" data-testid="filter-rated-casual" className="min-h-11 lg:min-h-0 flex-1 text-sm">Casual</ToggleGroupItem>
           </ToggleGroup>
-          <NativeGamesHint show={showPastedChip} />
         </div>
       )}
+
+      {/* Bot games: a pointer to the setting that replaced the Opponent filter
+          (Phase 278 D-03), below the last filter (owner, 2026-12-07). */}
+      {show('botGames') && <BotGamesPointer surface={botGamesSurface} />}
 
       {/* Reset + Apply footer — full panel width, below the last filter row.
           When onApply is provided: renders FilterActions (Reset left / Apply right).

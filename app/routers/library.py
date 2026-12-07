@@ -32,6 +32,7 @@ from app.schemas.library import (
 from app.schemas.normalization import Color, Platform, TimeControlBucket
 from app.services import library_service
 from app.services.facepalm_live import live_facepalm
+from app.services.bot_games_scope import include_bot_games_for
 from app.users import current_active_user
 
 router = APIRouter(prefix="/library", tags=["library"])
@@ -67,10 +68,6 @@ FlawTagFilter = Literal[
 # Literal at the HTTP boundary.
 TacticOrientationFilter = Literal["either", "missed", "allowed"]
 
-# The opponent filter of GET /facepalm-comparison. "both" and "all" both mean no filter (the
-# other analytics routers say "both", the library frontend "all").
-OpponentTypeFilter = Literal["human", "bot", "both", "all"]
-
 
 @router.get("/games", response_model=LibraryGamesResponse)
 async def get_library_games(
@@ -83,7 +80,6 @@ async def get_library_games(
     from_date: datetime.date | None = Query(default=None),
     to_date: datetime.date | None = Query(default=None),
     rated: bool | None = Query(default=None),
-    opponent_type: str = Query(default="human"),
     tactic_family: list[str] | None = Query(default=None),
     tactic_orientation: TacticOrientationFilter = Query(default="either"),
     min_tactic_depth: int | None = Query(default=None, ge=0, le=11),
@@ -123,7 +119,7 @@ async def get_library_games(
         time_control=time_control,
         platform=platform,
         rated=rated,
-        opponent_type=opponent_type,
+        include_bot_games=include_bot_games_for(user, "lists"),
         from_date=from_date,
         to_date=to_date,
         flaw_severity=list(severity) if severity else None,
@@ -182,7 +178,6 @@ async def get_flaw_stats(
     from_date: datetime.date | None = Query(default=None),
     to_date: datetime.date | None = Query(default=None),
     rated: bool | None = Query(default=None),
-    opponent_type: str = Query(default="human"),
     opponent_gap_min: int | None = Query(default=None),
     opponent_gap_max: int | None = Query(default=None),
     color: str | None = Query(default=None),
@@ -208,7 +203,7 @@ async def get_flaw_stats(
         time_control=time_control,
         platform=platform,
         rated=rated,
-        opponent_type=opponent_type,
+        include_bot_games=include_bot_games_for(user, "statistics"),
         from_date=from_date,
         to_date=to_date,
         flaw_severity=list(severity) if severity else None,
@@ -230,7 +225,6 @@ async def get_flaw_comparison(
     from_date: datetime.date | None = Query(default=None),
     to_date: datetime.date | None = Query(default=None),
     rated: bool | None = Query(default=None),
-    opponent_type: str = Query(default="human"),
     opponent_gap_min: int | None = Query(default=None),
     opponent_gap_max: int | None = Query(default=None),
     color: str | None = Query(default=None),
@@ -262,7 +256,7 @@ async def get_flaw_comparison(
         time_control=time_control,
         platform=platform,
         rated=rated,
-        opponent_type=opponent_type,
+        include_bot_games=include_bot_games_for(user, "statistics"),
         from_date=from_date,
         to_date=to_date,
         flaw_severity=list(severity) if severity else None,
@@ -284,7 +278,6 @@ async def get_facepalm_comparison(
     from_date: datetime.date | None = Query(default=None),
     to_date: datetime.date | None = Query(default=None),
     rated: bool | None = Query(default=None),
-    opponent_type: OpponentTypeFilter = Query(default="human"),
     opponent_gap_min: int | None = Query(default=None),
     opponent_gap_max: int | None = Query(default=None),
     color: Color | None = Query(default=None),
@@ -306,7 +299,7 @@ async def get_facepalm_comparison(
         time_control=time_control,
         platform=platform,
         rated=rated,
-        opponent_type=opponent_type,
+        include_bot_games=include_bot_games_for(user, "statistics"),
         from_date=from_date,
         to_date=to_date,
         flaw_severity=list(severity) if severity else None,
@@ -328,7 +321,6 @@ async def get_tactic_comparison(
     from_date: datetime.date | None = Query(default=None),
     to_date: datetime.date | None = Query(default=None),
     rated: bool | None = Query(default=None),
-    opponent_type: str = Query(default="human"),
     opponent_gap_min: int | None = Query(default=None),
     opponent_gap_max: int | None = Query(default=None),
     color: str | None = Query(default=None),
@@ -364,7 +356,7 @@ async def get_tactic_comparison(
         time_control=time_control,
         platform=platform,
         rated=rated,
-        opponent_type=opponent_type,
+        include_bot_games=include_bot_games_for(user, "statistics"),
         from_date=from_date,
         to_date=to_date,
         flaw_severity=list(severity) if severity else None,
@@ -387,7 +379,6 @@ async def get_library_flaws(
     from_date: datetime.date | None = Query(default=None),
     to_date: datetime.date | None = Query(default=None),
     rated: bool | None = Query(default=None),
-    opponent_type: str = Query(default="human"),
     color: str | None = Query(default=None),
     tactic_family: list[str] | None = Query(default=None),
     tactic_orientation: TacticOrientationFilter = Query(default="either"),
@@ -426,7 +417,7 @@ async def get_library_flaws(
         time_control=time_control,
         platform=platform,
         rated=rated,
-        opponent_type=opponent_type,
+        include_bot_games=include_bot_games_for(user, "lists"),
         from_date=from_date,
         to_date=to_date,
         color=color,

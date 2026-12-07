@@ -352,7 +352,7 @@ export function EndgamesPage() {
         <FilterPanel
           filters={pendingFilters}
           onChange={setPendingFilters}
-          visibleFilters={['timeControl', 'platform', 'opponent', 'opponentStrength', 'rated', 'recency']}
+          visibleFilters={['timeControl', 'platform', 'botGames', 'opponentStrength', 'rated', 'recency']}
           hideReset
         />
       </div>
@@ -514,7 +514,7 @@ export function EndgamesPage() {
                   <FilterPanel
                     filters={pendingFilters}
                     onChange={setPendingFilters}
-                    visibleFilters={['timeControl', 'platform', 'opponent', 'opponentStrength', 'rated', 'recency']}
+                    visibleFilters={['timeControl', 'platform', 'botGames', 'opponentStrength', 'rated', 'recency']}
                     hideReset
                   />
                 </MobileFilterDrawer>
