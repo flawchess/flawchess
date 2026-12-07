@@ -434,3 +434,44 @@ node-0 pv (221 P-4 games, not in scope of the repair). D-19 check: 300 repaired 
 to a fresh eval of the position after the move 8 cp, to the row's own position 21 cp; 0 of 2,000 control games
 changed. Next: the full prod run from the cursor (7,293), planned for the Windows box.
 
+
+### Full prod run (2026-12-04 to 2026-12-07, AC-12 in part)
+
+Run on the Windows box with 28 engines, resumed from the pilot cursor (7,293) after each stop (tunnel drops, the
+02:15 UTC reboot, one commit-latency STOP), in segments under `bin/supervise_lease_repair.sh`. The final segment
+(2026-12-07, 05:02 to 05:59 UTC) reached the end of the 729,243-game work list with every gate PASS. Reports in
+`reports/lease-repair/repair-full-prod-all-*.md`; the reports for cursor ranges 7,293-279,693, 314,493-482,493 and
+519,693-632,893 were not copied, so the counter totals below cover only the segments with a report.
+
+| | segments with a report (pilot included) |
+|---|---|
+| Games walked / written | 175,643 / 109,313 |
+| Searches (skipped positions + node 0) | 217,800 + 201,592, 89 failed |
+| Games re-classified | 106,176 |
+| Flaws added / removed / severity changed | 36,288 / 4,578 / 2,123 |
+| Repaired middlegame entries / flaws on them | 104,562 / 14,827 (14.2%) |
+| `[]` lines handed to tier 4 | 221,763 |
+| Drill rows on a removed flaw | 1 |
+| Concurrently changed, row-count or classify mismatches | 0 |
+
+STOP verdicts: `failed_batches` 1 in five segments (cause not in the reports; tunnel drops and the reboot fall in
+that window) and `commit_latency` 3.47 of 3 in the segment ending 2026-12-07 01:35 UTC. Each was resumed from the
+cursor; no segment shows a row-count or classify mismatch.
+
+Census afterwards (2026-12-07 06:43 UTC, `census-prod-all-20261207T0643Z.md`, read-only, 33 min):
+
+| | before (2026-12-03) | after |
+|---|---|---|
+| Games with anything to repair | 465,418 | 8 |
+| Skipped positions (D-11) | 925,620 | 167 (39 answered by the cache) |
+| Open lines whose node 0 has no pv (D-12) | 969,022 | 0 |
+| Searches for the stored state | 1,640,089 | 128 |
+| P-4 games (entry on the last row, out of scope) | 23,542 | 23,546 |
+
+The 8 games are most likely the failed searches (89) and the one `node0_deferred` row; a residual pass over them
+is open. Count columns: all 736,111 engine games completed since 2026-07-03 (counts present) match `game_flaws`
+(2,145,448 mistakes and 3,241,295 blunders on both sides). Tier 4: 8,469 missed and 8,416 allowed lines NULL on
+all of prod at 06:21 UTC (new games included), so the fleet has drained most of the 221k+ nulled lines.
+
+Next: residual pass on the 8 games, D-19 check (`check`, AC-20), tier-4 drain to zero, prod retag (AC-14), then the
+benchmark run once the :8001 backend runs the fixed code on a migrated benchmark DB (it sits at f3a7b9c1e259).
