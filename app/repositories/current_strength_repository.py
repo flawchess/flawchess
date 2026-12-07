@@ -23,7 +23,11 @@ from sqlalchemy import case, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.game import Game
-from app.repositories.query_utils import AnalyticsPlatform, apply_game_filters
+from app.repositories.query_utils import (
+    ANALYTICS_INCLUDED_PLATFORMS,
+    AnalyticsPlatform,
+    apply_game_filters,
+)
 from app.schemas.normalization import TimeControlBucket
 from app.services.normalization import is_correspondence_time_control
 
@@ -42,7 +46,7 @@ class RecentRungRow:
     Fields:
       platform: The rung's analytics platform (chess.com or lichess -- the
         other two Platform members are already excluded by
-        ``apply_game_filters(platform=None)``).
+        an explicit ``ANALYTICS_INCLUDED_PLATFORMS`` list).
       time_control_bucket: The rung's TC bucket.
       n_games: The full qualifying-game count inside the window -- used for
         the activity floor and for display (n_games in the popover).
@@ -101,14 +105,16 @@ async def fetch_recent_rungs(
     ).where(Game.user_id == user_id)
     # Qualifying-games definition: these four apply_game_filters
     # arguments are the WHOLE definition of a qualifying game. Loosening any
-    # one of rated=True / opponent_type="human" / platform=None reintroduces
-    # the bot-game rating echo described in the module docstring above.
+    # one of rated=True / include_bot_games=False / the explicit
+    # ANALYTICS_INCLUDED_PLATFORMS list reintroduces the bot-game rating echo
+    # described in the module docstring above. The platform list is explicit
+    # since Phase 278 put FlawChess games in the default population.
     stmt = apply_game_filters(
         stmt,
         time_control=None,
-        platform=None,
+        platform=ANALYTICS_INCLUDED_PLATFORMS,
         rated=True,
-        opponent_type="human",
+        include_bot_games=False,
         from_date=since,
         to_date=None,
     )
@@ -142,8 +148,8 @@ async def fetch_recent_rungs(
         platform, tc_bucket = key
         rungs.append(
             RecentRungRow(
-                # Sound because apply_game_filters(platform=None) has already
-                # excluded every Platform member outside AnalyticsPlatform.
+                # Sound because the explicit ANALYTICS_INCLUDED_PLATFORMS list has
+                # already excluded every Platform member outside AnalyticsPlatform.
                 platform=cast(AnalyticsPlatform, platform),
                 time_control_bucket=cast(TimeControlBucket, tc_bucket),
                 n_games=len(entries),

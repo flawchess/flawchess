@@ -139,7 +139,6 @@ class BookmarkPhaseEntryRequest(BaseModel):
     time_control: list[str] | None = None
     platform: list[str] | None = None
     rated: bool | None = None
-    opponent_type: str = "human"
     opponent_gap_min: int | None = None
     opponent_gap_max: int | None = None
     from_date: datetime.date | None = None

@@ -155,7 +155,7 @@ class _RowQueryKwargs(TypedDict):
     time_control: Sequence[str] | None
     platform: Sequence[str] | None
     rated: bool | None
-    opponent_type: Literal["human", "bot", "all"]
+    include_bot_games: bool
     from_date: datetime.date | None
     to_date: datetime.date | None
     game_ids: Sequence[int]
@@ -204,7 +204,7 @@ async def fetch_ranked_inputs(session: AsyncSession, *, user_id: int) -> RankedI
         time_control=None,
         platform=None,
         rated=None,
-        opponent_type="all",
+        include_bot_games=True,
         from_date=None,
         to_date=None,
         game_ids=union_ids,

@@ -44,7 +44,7 @@ from app.repositories.library_repository import (
     is_decided_lost,
     tactic_slot_visible,
 )
-from app.repositories.query_utils import ANALYTICS_INCLUDED_PLATFORMS, mover_is_white_at_ply
+from app.repositories.query_utils import DEFAULT_POPULATION_PLATFORMS, mover_is_white_at_ply
 from app.services.tactic_detector import _INT_TO_MOTIF as _TACTIC_INT_TO_MOTIF
 from app.schemas.library import (
     FacepalmBullet,
@@ -941,52 +941,28 @@ async def get_library_game(
 # Library-scoped "Pasted" opt-in
 # ---------------------------------------------------------------------------
 
-# The Games tab's default platform population.
-# `flawchess` is in this list because bot games are opted back INTO
-# the Library (the opposite of the default-exclusion the rest of the app
-# applies to them). `"pgn"` is deliberately NOT in it: pasted games are
-# opt-in, the OPPOSITE of how bot games are handled — a user pastes games
-# that are frequently NOT their own, so they must stay hidden until the
-# Library's explicit "Pasted" chip asks for them. This list must NEVER gain
-# "pgn".
-LIBRARY_GAMES_BASE_PLATFORMS: tuple[str, ...] = ("chess.com", "lichess", "flawchess")
-
 
 def resolve_library_platforms(
     platform: Sequence[str] | None,
     *,
     include_pasted: bool,
-    surface: Literal["games", "analytics"],
-) -> list[str]:
+) -> list[str] | None:
     """Resolve the platform list a Library surface should query.
 
-    Each Library surface has its own correct default population, so a single
-    shared base would silently change one of them:
-    - surface="games" (GET /library/games): the Games tab shows flawchess
-      bot-practice games, so its base is
-      LIBRARY_GAMES_BASE_PLATFORMS (chess.com/lichess/flawchess).
-    - surface="analytics" (flaw-stats/flaws/flaw-comparison/tactic-comparison):
-      these surfaces do NOT show bot games — their base is
-      ANALYTICS_INCLUDED_PLATFORMS (chess.com/lichess), the explicit-list
-      equivalent of the `platform=None` default through apply_game_filters
-      (test_analytics_included_platforms_list_equals_default keeps
-      the two readings equal).
+    Every Library surface (Games, Flaws, Stats) starts from the default
+    population (chess.com, lichess, flawchess); bot games, FlawChess games
+    included, are decided by the user's bot-games setting through
+    include_bot_games (Phase 278 D-11), not by platform.
 
-    When `platform` is already explicit (caller passed a list), that list is
-    the starting point instead of either base — an explicit caller selection
-    is preserved, only extended.
-
-    `include_pasted` is purely additive: when True and "pgn" is not already
-    present, it is appended. It never removes or replaces anything, and it
-    never mutates the input list.
+    Returns `platform` unchanged (None = default population) when pasted games
+    are off. `include_pasted` is purely additive: when True it appends "pgn" to
+    the caller's explicit list, or to DEFAULT_POPULATION_PLATFORMS when there is
+    none. It never mutates the input list.
     """
-    if platform is not None:
-        base = list(platform)
-    elif surface == "games":
-        base = list(LIBRARY_GAMES_BASE_PLATFORMS)
-    else:
-        base = list(ANALYTICS_INCLUDED_PLATFORMS)
-    if include_pasted and "pgn" not in base:
+    if not include_pasted:
+        return list(platform) if platform is not None else None
+    base = list(platform) if platform is not None else list(DEFAULT_POPULATION_PLATFORMS)
+    if "pgn" not in base:
         base.append("pgn")
     return base
 
@@ -998,7 +974,7 @@ async def get_library_games(
     time_control: list[str] | None,
     platform: list[str] | None,
     rated: bool | None,
-    opponent_type: str,
+    include_bot_games: bool,
     from_date: datetime.date | None,
     to_date: datetime.date | None,
     flaw_severity: list[str] | None,
@@ -1028,28 +1004,19 @@ async def get_library_games(
     never from game_flaws. Analysis state is gated on eval coverage, not
     on game_flaws row presence (never a false 0/0/0).
 
-    apply_game_filters excludes platform='flawchess' by default. The Library
-    Games tab is the one surface that SHOULD show flawchess bot-practice games,
-    so when the caller passes no explicit platform filter, substitute an explicit
-    list covering all three platforms to opt back in. NOTE: this alone is not
-    sufficient for a bot game to actually surface here — the router's
-    `opponent_type` query param defaults to "human", which independently
-    excludes is_computer_game=True rows, so the caller must also send
-    opponent_type="bot" or "all".
+    Bot games (FlawChess games included) show when `include_bot_games` is True,
+    which the router resolves from the user's "bot games in the Library lists"
+    setting (Phase 278).
 
     `include_pasted` is the Library-only
     opt-in that reveals `platform='pgn'` games, off by default, additive to
-    whatever population this tab already shows — resolved through
-    resolve_library_platforms (surface="games") so pasted games join the
-    existing chess.com/lichess/flawchess default rather than replacing it.
+    whatever population this tab already shows (resolve_library_platforms).
 
     has_gem / has_great: threaded straight through to
     query_filtered_games -> apply_game_filters -> best_move_exists_from_table,
     no transformation at this layer.
     """
-    library_platform = resolve_library_platforms(
-        platform, include_pasted=include_pasted, surface="games"
-    )
+    library_platform = resolve_library_platforms(platform, include_pasted=include_pasted)
     try:
         games, matched_count = await library_repository.query_filtered_games(
             session,
@@ -1057,7 +1024,7 @@ async def get_library_games(
             time_control=time_control,
             platform=library_platform,
             rated=rated,
-            opponent_type=opponent_type,
+            include_bot_games=include_bot_games,
             from_date=from_date,
             to_date=to_date,
             flaw_severity=flaw_severity,
@@ -1316,7 +1283,7 @@ async def _fetch_trend_facepalm_counts(
     time_control: Sequence[str] | None,
     platform: Sequence[str] | None,
     rated: bool | None,
-    opponent_type: str,
+    include_bot_games: bool,
     from_date: datetime.date | None,
     to_date: datetime.date | None,
     flaw_severity: Sequence[str] | None,
@@ -1340,7 +1307,7 @@ async def _fetch_trend_facepalm_counts(
                 time_control=time_control,
                 platform=platform,
                 rated=rated,
-                opponent_type=opponent_type,
+                include_bot_games=include_bot_games,
                 from_date=from_date,
                 to_date=to_date,
                 flaw_severity=flaw_severity,
@@ -1362,7 +1329,7 @@ async def get_flaw_stats(
     time_control: list[str] | None,
     platform: list[str] | None,
     rated: bool | None,
-    opponent_type: str,
+    include_bot_games: bool,
     from_date: datetime.date | None,
     to_date: datetime.date | None,
     flaw_severity: list[str] | None,
@@ -1387,12 +1354,9 @@ async def get_flaw_stats(
     the tiles read the flaw-comparison bullets.
 
     `include_pasted` opts pasted games into
-    this analytics surface's own default population (resolve_library_platforms,
-    surface="analytics" — chess.com/lichess, NOT flawchess), off by default.
+    this surface's default population (resolve_library_platforms), off by default.
     """
-    platform = resolve_library_platforms(
-        platform, include_pasted=include_pasted, surface="analytics"
-    )
+    platform = resolve_library_platforms(platform, include_pasted=include_pasted)
     try:
         # Omit flaw_severity so analyzed_n spans the WHOLE filtered game set (a flaw
         # EXISTS would drop analyzed games without a matching flaw).
@@ -1402,7 +1366,7 @@ async def get_flaw_stats(
             time_control=time_control,
             platform=platform,
             rated=rated,
-            opponent_type=opponent_type,
+            include_bot_games=include_bot_games,
             from_date=from_date,
             to_date=to_date,
             opponent_gap_min=opponent_gap_min,
@@ -1420,7 +1384,7 @@ async def get_flaw_stats(
             time_control=time_control,
             platform=platform,
             rated=rated,
-            opponent_type=opponent_type,
+            include_bot_games=include_bot_games,
             from_date=from_date,
             to_date=to_date,
             flaw_severity=flaw_severity,
@@ -1441,7 +1405,7 @@ async def get_flaw_stats(
             time_control=time_control,
             platform=platform,
             rated=rated,
-            opponent_type=opponent_type,
+            include_bot_games=include_bot_games,
             from_date=from_date,
             to_date=to_date,
             flaw_severity=flaw_severity,
@@ -1476,7 +1440,7 @@ async def get_library_flaws(
     time_control: list[str] | None,
     platform: list[str] | None,
     rated: bool | None,
-    opponent_type: str,
+    include_bot_games: bool,
     from_date: datetime.date | None,
     to_date: datetime.date | None,
     color: str | None,
@@ -1505,20 +1469,17 @@ async def get_library_flaws(
         severity: Severity tags from the request (260 D-08). Empty defaults to all
                   three tags here.
         tags: FlawTag values to filter on (phase tags excluded at HTTP layer).
-        time_control / platform / rated / opponent_type / from_date / to_date /
+        time_control / platform / rated / include_bot_games / from_date / to_date /
           color: Game-metadata filters.
         offset: Pagination offset (>= 0).
         limit: Page size (1..100, default 20).
         include_pasted: the Library-only
           opt-in that reveals `platform='pgn'` games on the Flaws tab, off by
-          default, resolved through resolve_library_platforms(surface="analytics")
-          so it never admits flawchess bot games (this surface's own default
-          population excludes them, unlike the Games tab).
+          default, resolved through resolve_library_platforms. Bot games follow
+          include_bot_games (the "bot games in the Library lists" setting).
     """
     effective_severity = severity if severity else _DEFAULT_SEVERITY
-    platform = resolve_library_platforms(
-        platform, include_pasted=include_pasted, surface="analytics"
-    )
+    platform = resolve_library_platforms(platform, include_pasted=include_pasted)
     try:
         flaws, matched_count = await library_repository.query_flaws(
             session,
@@ -1528,7 +1489,7 @@ async def get_library_flaws(
             time_control=time_control,
             platform=platform,
             rated=rated,
-            opponent_type=opponent_type,
+            include_bot_games=include_bot_games,
             from_date=from_date,
             to_date=to_date,
             color=color,
@@ -2041,7 +2002,7 @@ async def get_flaw_comparison(
     time_control: Sequence[str] | None,
     platform: Sequence[str] | None,
     rated: bool | None,
-    opponent_type: str,
+    include_bot_games: bool,
     from_date: datetime.date | None,
     to_date: datetime.date | None,
     flaw_severity: Sequence[str] | None,
@@ -2071,18 +2032,15 @@ async def get_flaw_comparison(
     IDOR guard: user_id is from current_active_user, never a request param.
 
     `include_pasted` opts pasted games into
-    this analytics surface's own default population (resolve_library_platforms,
-    surface="analytics"), off by default.
+    this surface's default population (resolve_library_platforms), off by default.
     """
-    platform = resolve_library_platforms(
-        platform, include_pasted=include_pasted, surface="analytics"
-    )
+    platform = resolve_library_platforms(platform, include_pasted=include_pasted)
     try:
         _filter_kwargs: dict[str, Any] = dict(
             time_control=time_control,
             platform=platform,
             rated=rated,
-            opponent_type=opponent_type,
+            include_bot_games=include_bot_games,
             from_date=from_date,
             to_date=to_date,
             flaw_severity=flaw_severity,
@@ -2116,7 +2074,7 @@ async def get_facepalm_comparison(
     time_control: Sequence[TimeControlBucket] | None,
     platform: Sequence[Platform] | None,
     rated: bool | None,
-    opponent_type: Literal["human", "bot", "both", "all"],
+    include_bot_games: bool,
     from_date: datetime.date | None,
     to_date: datetime.date | None,
     flaw_severity: Sequence[str] | None,
@@ -2142,15 +2100,13 @@ async def get_facepalm_comparison(
 
     IDOR guard: user_id is from current_active_user, never a request param.
     """
-    resolved_platforms = resolve_library_platforms(
-        platform, include_pasted=include_pasted, surface="analytics"
-    )
+    resolved_platforms = resolve_library_platforms(platform, include_pasted=include_pasted)
     try:
         _filter_kwargs: dict[str, Any] = dict(
             time_control=time_control,
             platform=resolved_platforms,
             rated=rated,
-            opponent_type=opponent_type,
+            include_bot_games=include_bot_games,
             from_date=from_date,
             to_date=to_date,
             flaw_severity=flaw_severity,
@@ -2301,7 +2257,7 @@ async def get_tactic_comparison(
     time_control: Sequence[str] | None,
     platform: Sequence[str] | None,
     rated: bool | None,
-    opponent_type: str,
+    include_bot_games: bool,
     from_date: datetime.date | None,
     to_date: datetime.date | None,
     flaw_severity: Sequence[str] | None,
@@ -2334,18 +2290,15 @@ async def get_tactic_comparison(
     IDOR guard: user_id is from current_active_user, never a request param.
 
     `include_pasted` opts pasted games into
-    this analytics surface's own default population (resolve_library_platforms,
-    surface="analytics"), off by default.
+    this surface's default population (resolve_library_platforms), off by default.
     """
-    platform = resolve_library_platforms(
-        platform, include_pasted=include_pasted, surface="analytics"
-    )
+    platform = resolve_library_platforms(platform, include_pasted=include_pasted)
     try:
         _filter_kwargs: dict[str, Any] = dict(
             time_control=time_control,
             platform=platform,
             rated=rated,
-            opponent_type=opponent_type,
+            include_bot_games=include_bot_games,
             from_date=from_date,
             to_date=to_date,
             flaw_severity=flaw_severity,

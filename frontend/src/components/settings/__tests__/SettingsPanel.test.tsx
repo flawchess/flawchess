@@ -29,6 +29,9 @@ vi.mock('@/lib/analytics', () => ({
 vi.mock('@/components/settings/LeaderboardPrivacyCard', () => ({
   LeaderboardPrivacyCard: () => <section data-testid="settings-section-privacy" />,
 }));
+vi.mock('@/components/settings/BotGamesCard', () => ({
+  BotGamesCard: () => <section data-testid="settings-section-bot-games" />,
+}));
 
 beforeEach(() => {
   trackEventMock.mockClear();

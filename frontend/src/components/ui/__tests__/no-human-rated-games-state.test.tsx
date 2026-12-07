@@ -4,7 +4,7 @@
  * when the Human+Rated analytics defaults are the ONLY
  * thing that emptied the population.
  */
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
 import {
   shouldShowNoHumanRatedGames,
@@ -13,7 +13,15 @@ import {
 import { DEFAULT_FILTERS } from '@/components/filters/FilterPanel';
 import type { FilterState } from '@/components/filters/FilterPanel';
 
-afterEach(cleanup);
+const profileState: { data: unknown } = { data: undefined };
+vi.mock('@/hooks/useUserProfile', () => ({
+  useUserProfile: () => profileState,
+}));
+
+afterEach(() => {
+  cleanup();
+  profileState.data = undefined;
+});
 
 describe('shouldShowNoHumanRatedGames', () => {
   it('is true at the defaults with a positive game count', () => {
@@ -41,6 +49,22 @@ describe('NoHumanRatedGamesState', () => {
     expect(node).toBeTruthy();
     expect(node.textContent).toContain('42');
     expect(node.textContent).toContain('No rated games against humans');
+  });
+
+  it('points to the Rated filter and the bot games setting, not the removed Opponent filter', () => {
+    render(<NoHumanRatedGamesState totalGames={3} />);
+    const text = screen.getByTestId('empty-no-human-rated-games').textContent ?? '';
+    expect(text).toContain('Rated filter');
+    expect(text).toContain('Include bot games in statistics');
+    expect(text).not.toContain('Opponent');
+  });
+
+  it('leaves out the Settings sentence when bot games are already in the statistics', () => {
+    profileState.data = { bot_games_in_statistics: true };
+    render(<NoHumanRatedGamesState totalGames={3} />);
+    const text = screen.getByTestId('empty-no-human-rated-games').textContent ?? '';
+    expect(text).toContain('Rated filter');
+    expect(text).not.toContain('Include bot games in statistics');
   });
 
   it('falls back to 0 when totalGames is null', () => {

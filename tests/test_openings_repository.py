@@ -72,6 +72,7 @@ async def _seed_game(
     white_hash: int = 1111,
     black_hash: int = 2222,
     move_san: str | None = None,
+    is_computer_game: bool = False,
 ) -> tuple[Game, GamePosition]:
     """Insert one Game + one GamePosition row and flush to obtain IDs.
 
@@ -95,6 +96,7 @@ async def _seed_game(
         rated=rated,
         white_username=white_username,
         black_username=black_username,
+        is_computer_game=is_computer_game,
     )
     game.played_at = played_at
     session.add(game)
@@ -161,7 +163,7 @@ class TestMatchSide:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,
@@ -185,7 +187,7 @@ class TestMatchSide:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,
@@ -209,7 +211,7 @@ class TestMatchSide:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,
@@ -233,7 +235,7 @@ class TestMatchSide:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,
@@ -270,7 +272,7 @@ class TestFilters:
             time_control=["blitz"],
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,
@@ -296,7 +298,7 @@ class TestFilters:
             time_control=None,
             platform=None,
             rated=True,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,
@@ -326,7 +328,7 @@ class TestFilters:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=from_date,
             to_date=None,
             color=None,
@@ -351,7 +353,7 @@ class TestFilters:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color="white",
@@ -407,7 +409,7 @@ class TestFilters:
             time_control=["blitz"],
             platform=None,
             rated=True,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color="white",
@@ -472,7 +474,7 @@ class TestDeduplication:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,
@@ -492,7 +494,7 @@ class TestDeduplication:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,
@@ -524,7 +526,7 @@ class TestPagination:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,
@@ -746,7 +748,7 @@ class TestNextMoves:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,
@@ -803,7 +805,7 @@ class TestNextMoves:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,
@@ -875,7 +877,7 @@ class TestNextMovesTranspositions:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,
@@ -927,7 +929,7 @@ class TestNextMovesFilters:
             time_control=["blitz"],
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,
@@ -970,7 +972,7 @@ class TestNextMovesFilters:
             time_control=None,
             platform=None,
             rated=True,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,
@@ -1039,7 +1041,7 @@ class TestTranspositionCounts:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,
@@ -1061,7 +1063,7 @@ class TestTranspositionCounts:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,
@@ -1102,7 +1104,7 @@ class TestNextMovesNullMoveExcluded:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,
@@ -1149,7 +1151,7 @@ class TestQueryWDLCounts:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,
@@ -1221,7 +1223,7 @@ class TestQueryWDLCounts:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,
@@ -1269,7 +1271,7 @@ class TestQueryWDLCounts:
             time_control=["blitz"],
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color="white",
@@ -1294,7 +1296,7 @@ class TestQueryWDLCounts:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,
@@ -1353,7 +1355,7 @@ class TestQueryWDLCounts:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,
@@ -1463,7 +1465,7 @@ class TestQueryTranspositionWdl:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color="white",
@@ -1494,7 +1496,7 @@ class TestQueryTranspositionWdl:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color="white",
@@ -1545,7 +1547,7 @@ class TestQueryTranspositionWdl:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color="white",
@@ -1560,7 +1562,7 @@ class TestQueryTranspositionWdl:
             time_control=["rapid"],
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color="white",
@@ -1575,7 +1577,7 @@ class TestQueryTranspositionWdl:
             time_control=["blitz"],
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color="white",
@@ -1594,7 +1596,7 @@ class TestQueryTranspositionWdl:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,
@@ -1624,7 +1626,7 @@ class TestQueryTranspositionWdl:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,
@@ -1643,7 +1645,8 @@ PLATFORM_EXCL_HASH = 44444444
 
 class TestDefaultPlatformExclusion:
     """_build_base_query and query_time_series must exclude DEFAULT_EXCLUDED_PLATFORMS
-    by default, mirroring apply_game_filters (query_utils.py:276-316).
+    ("pgn") by default and leave FlawChess games to include_bot_games (Phase 278),
+    mirroring apply_game_filters.
 
     Data isolation: uses the rollback-scoped ``db_session`` fixture only, and
     nothing is committed. The tier-3 eval lottery reads only committed rows,
@@ -1652,12 +1655,8 @@ class TestDefaultPlatformExclusion:
     """
 
     async def _seed_three_platforms(self, db_session: AsyncSession) -> None:
-        # Each seeded game keeps is_computer_game at the model default (False,
-        # app/models/game.py:169). The platform exclusion must be the SOLE
-        # discriminator here: if the flawchess row were flagged as a computer
-        # game, the default opponent_type="human" filter would hide the leak,
-        # which is exactly the accident that has been masking this defect in
-        # production.
+        # The flawchess row is a bot game, as every FlawChess game is; the pgn
+        # row is not, so only the platform exclusion can hide it.
         await _seed_game(
             db_session,
             platform="chess.com",
@@ -1669,6 +1668,7 @@ class TestDefaultPlatformExclusion:
             platform="flawchess",
             result="0-1",
             full_hash=PLATFORM_EXCL_HASH,
+            is_computer_game=True,
         )
         await _seed_game(
             db_session,
@@ -1678,15 +1678,11 @@ class TestDefaultPlatformExclusion:
         )
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("opponent_type", ["human", "all"])
-    async def test_query_all_results_default_excludes_flawchess_and_pgn(
-        self, db_session: AsyncSession, opponent_type: str
+    @pytest.mark.parametrize("include_bot_games", [False, True])
+    async def test_query_all_results_default_excludes_pgn_flawchess_follows_toggle(
+        self, db_session: AsyncSession, include_bot_games: bool
     ) -> None:
-        """platform=None: query_all_results returns only the chess.com row.
-
-        Parametrized over opponent_type to rule out the human-filter masking
-        the leak (every seeded game is a non-computer game).
-        """
+        """platform=None: the pgn row never shows; the flawchess row only with bot games."""
         await self._seed_three_platforms(db_session)
 
         rows = await query_all_results(
@@ -1697,13 +1693,14 @@ class TestDefaultPlatformExclusion:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type=opponent_type,
+            include_bot_games=include_bot_games,
             from_date=None,
             to_date=None,
             color=None,
         )
 
-        assert {(result, user_color) for result, user_color in rows} == {("1-0", "white")}
+        expected = {("1-0", "white"), ("0-1", "white")} if include_bot_games else {("1-0", "white")}
+        assert {(result, user_color) for result, user_color in rows} == expected
 
     @pytest.mark.asyncio
     async def test_query_time_series_default_excludes_flawchess_and_pgn(
@@ -1744,7 +1741,7 @@ class TestDefaultPlatformExclusion:
             time_control=None,
             platform=["flawchess"],
             rated=None,
-            opponent_type="all",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,
@@ -1760,6 +1757,7 @@ class TestDefaultPlatformExclusion:
             target_hash=PLATFORM_EXCL_HASH,
             color=None,
             platform=["flawchess"],
+            include_bot_games=True,
         )
         assert {
             (result, user_color) for _played_at, result, user_color, _cp, _mate in time_series_rows
@@ -1780,7 +1778,7 @@ class TestDefaultPlatformExclusion:
             time_control=None,
             platform=["chess.com", "flawchess", "pgn"],
             rated=None,
-            opponent_type="all",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             color=None,

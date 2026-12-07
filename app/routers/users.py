@@ -117,6 +117,8 @@ async def _build_profile_response(
         impersonation=impersonation,
         beta_enabled=profile_row.beta_enabled,
         leaderboard_hidden=profile_row.leaderboard_hidden,
+        bot_games_in_lists=profile_row.bot_games_in_lists,
+        bot_games_in_statistics=profile_row.bot_games_in_statistics,
         current_strength=current_strength,
         active_days=ask.active_days,
         feedback_ask=ask.view,
@@ -153,10 +155,11 @@ async def update_profile(
     impersonation: Annotated[ImpersonationContext | None, Depends(_get_impersonation_context)],
     now_utc: Annotated[datetime.datetime, Depends(dev_now_utc)],
 ) -> UserProfileResponse:
-    """Update the authenticated user's platform usernames and leaderboard_hidden flag.
+    """Update the authenticated user's platform usernames and settings flags.
 
     Omitted (None) fields are left unchanged; `leaderboard_hidden` false un-hides
-    the user from the weekly Train leaderboards.
+    the user from the weekly Train leaderboards; `bot_games_in_lists` /
+    `bot_games_in_statistics` are the Phase 278 bot-games settings.
     """
     updated = await user_repository.update_profile(session, user.id, body.model_dump())
     return await _build_profile_response(

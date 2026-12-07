@@ -21,41 +21,61 @@ from app.models.game import Game
 _PLY_EVEN_MOVER_WHITE = 0  # ply % 2 == 0 means white moved
 
 # ---------------------------------------------------------------------------
-# Default platform exclusion (single source)
+# Platform dispositions (single source)
 # ---------------------------------------------------------------------------
-# Flawchess bot-practice games must stay invisible to every default analytics
-# population while remaining reachable by any caller that passes an
-# explicit platform list including "flawchess" (e.g. library_service's
-# get_library_games opt-in). This is the ONE central seam — do not
-# scatter per-router platform checks.
-#
-# A pasted PGN (platform="pgn") is excluded for the same reason and the same
-# way. Pasted games are frequently NOT the user's own — a
-# broadcast game, a friend's PGN, a scouted opponent — so they must never
-# reach an analytics population. A pasted game that genuinely IS the user's
-# own doesn't count either: import it from the platform it was actually
-# played on. Unlike "flawchess", "pgn" has no default opt-in anywhere; the
-# Library's "Pasted" filter chip opts back in by passing an
-# explicit `platform=["pgn"]` list, which the existing `platform is not None`
-# branch below already honors with no new plumbing.
-DEFAULT_EXCLUDED_PLATFORMS = ("flawchess", "pgn")
-
-# Every value of the Platform Literal (app/schemas/normalization.py) must
-# appear in EXACTLY ONE of DEFAULT_EXCLUDED_PLATFORMS or
-# ANALYTICS_INCLUDED_PLATFORMS — a future platform value that is added to one
-# without a decision for the other is a silent analytics-eligibility bug.
+# Every value of the Platform Literal (app/schemas/normalization.py) has exactly
+# ONE disposition, declared in exactly one of the three tuples below.
 # tests/repositories/test_query_utils.py::test_every_platform_has_an_analytics_disposition
-# enforces this invariant by comparing typing.get_args(Platform) against the
-# union of the two tuples.
+# enforces this by comparing typing.get_args(Platform) against their union: a
+# future platform value added without a decision is a silent analytics-eligibility bug.
 #
-# AnalyticsPlatform is the type-level twin of the tuple below, derived via
-# get_args() so the two are structurally impossible to
-# drift apart (rather than merely documented as agreeing). Exported for
-# current_strength_repository / current_strength_service to import and cast
-# a raw platform string once apply_game_filters(platform=None) has already
-# excluded every other Platform member.
+# DEFAULT_EXCLUDED_PLATFORMS: removed from the default population (platform=None).
+# A pasted PGN (platform="pgn") is frequently NOT the user's own game (a broadcast
+# game, a friend's PGN, a scouted opponent), so it must never reach an analytics
+# population. The Library's "Pasted" chip opts back in by passing an explicit
+# platform list that includes "pgn".
+DEFAULT_EXCLUDED_PLATFORMS: tuple[str, ...] = ("pgn",)
+
+# BOT_ONLY_PLATFORMS: every game on these platforms is a bot game
+# (is_computer_game=True). They are in the default population, and the bot-games
+# toggle of the surface (include_bot_games, Phase 278 D-08/D-09) decides whether
+# they show, like any chess.com or lichess bot game. Until Phase 278 FlawChess
+# games were excluded by platform instead, so no filter could bring them into a
+# statistic.
+BOT_ONLY_PLATFORMS: tuple[str, ...] = ("flawchess",)
+
+# ANALYTICS_INCLUDED_PLATFORMS: the platforms that carry rated human games
+# (chess.com, lichess). Fixed rated-human populations (current strength, Train
+# pools, the blunder check) pass this list explicitly. AnalyticsPlatform is its
+# type-level twin, derived via get_args() so the two cannot drift apart.
+# The explicit-list equivalent of platform=None is
+# ANALYTICS_INCLUDED_PLATFORMS + BOT_ONLY_PLATFORMS
+# (test_default_population_list_equals_default keeps the two readings equal).
 AnalyticsPlatform = Literal["chess.com", "lichess"]
 ANALYTICS_INCLUDED_PLATFORMS: tuple[str, ...] = get_args(AnalyticsPlatform)
+DEFAULT_POPULATION_PLATFORMS: tuple[str, ...] = (*ANALYTICS_INCLUDED_PLATFORMS, *BOT_ONLY_PLATFORMS)
+
+
+def bot_and_rated_predicate(
+    rated: bool | None,
+    include_bot_games: bool,
+) -> ColumnElement[bool] | None:
+    """The opponent/rated predicate of apply_game_filters (Phase 278 D-04/D-08).
+
+    The Rated filter applies to human games only. Bot games
+    (``is_computer_game``) are governed by ``include_bot_games`` alone and pass
+    at every Rated value when it is True.
+
+    Returns None when nothing narrows the population (bot games included and no
+    Rated filter), so the caller adds no WHERE clause.
+    """
+    human: ColumnElement[bool] = Game.is_computer_game == False  # noqa: E712
+    human_condition = and_(human, Game.rated == rated) if rated is not None else human  # noqa: E712
+    if not include_bot_games:
+        return human_condition
+    if rated is None:
+        return None
+    return or_(human_condition, Game.is_computer_game == True)  # noqa: E712
 
 
 def mover_is_white_at_ply(ply: int) -> bool:
@@ -171,15 +191,14 @@ def apply_game_filters(
     time_control: Sequence[str] | None,
     platform: Sequence[str] | None,
     rated: bool | None,
-    opponent_type: str,
+    include_bot_games: bool,
     from_date: datetime.date | None,
     to_date: datetime.date | None,
     color: str | None = None,
     *,
-    # Keyword-only, default-False so every existing caller keeps today's behavior
-    # unchanged; only library_repository's two Library-surface query functions
-    # (query_flaws, query_filtered_games) set it True.
-    native_games_bypass_opponent_and_rated: bool = False,
+    # Keyword-only, default False; only library_repository's two Library-list
+    # query functions (query_flaws, query_filtered_games) set it True.
+    pasted_games_bypass_rated: bool = False,
     opponent_gap_min: int | None = None,
     opponent_gap_max: int | None = None,
     flaw_severity: Sequence[str] | None = None,
@@ -205,41 +224,33 @@ def apply_game_filters(
     Args:
         stmt: The base SELECT statement to add filters to.
         time_control: Filter by time control buckets (bullet, blitz, rapid, classical).
-        platform: Filter by platform (chess.com, lichess). None = default
-                 population, which excludes DEFAULT_EXCLUDED_PLATFORMS
-                 ("flawchess", "pgn"). Pass an explicit list including
-                 "flawchess" or "pgn" to opt in.
-                 ANALYTICS_INCLUDED_PLATFORMS is the explicit-list equivalent
-                 of the `platform is None` default: passing
-                 `platform=list(ANALYTICS_INCLUDED_PLATFORMS)` returns the
-                 same rows as `platform=None`. The
+        platform: Filter by platform. None = default population, which
+                 excludes DEFAULT_EXCLUDED_PLATFORMS ("pgn"). Pass an explicit
+                 list including "pgn" to opt in.
+                 DEFAULT_POPULATION_PLATFORMS is the explicit-list equivalent
+                 of the `platform is None` default. The
                  test_every_platform_has_an_analytics_disposition invariant
-                 test is what keeps the two readings equal — the `notin_`
+                 test is what keeps the two readings equal: the `notin_`
                  default admits any future platform value by omission, while
-                 an explicit `in_` list excludes it, so the two only agree
-                 while every Platform member has a declared disposition in
-                 exactly one of DEFAULT_EXCLUDED_PLATFORMS /
-                 ANALYTICS_INCLUDED_PLATFORMS.
-        rated: Filter by rated/unrated. None = no filter.
-        opponent_type: "human", "bot", or "all".
+                 an explicit `in_` list excludes it.
+        rated: Filter human games by rated/unrated. None = no filter. Bot games
+                 ignore it (Phase 278 D-04).
+        include_bot_games: Whether bot games (is_computer_game, FlawChess games
+                 included) are part of the population. Routers resolve it from
+                 the user's per-surface setting (app/services/bot_games_scope.py).
         from_date: Include games played on or after this date (inclusive). None = no lower bound.
         to_date: Include games played on or before this date (inclusive, shifted +1 day
                  in SQL so ``played_at < to_date + 1 day`` covers the whole day).
                  None = no upper bound.
         color: Filter by user's piece color ("white"/"black"). None = no color filter
                (used by endgame and stats repos where color is not applicable).
-        native_games_bypass_opponent_and_rated: Only the Library Games and Flaws
-                 surfaces set this flag. When True, rows whose platform is in
-                 DEFAULT_EXCLUDED_PLATFORMS ignore the Opponent and Rated filters
-                 unconditionally (including an explicit user selection), because
-                 those games are stored rated=False and, for "flawchess",
-                 is_computer_game=True — so the new Human+Rated analytics
-                 defaults would otherwise hide a game the user just finished
-                 from the only place it is browsable. Those rows remain
-                 governed by the Platform filter and, for "pgn", by the
-                 Library "pasted" control. This extends the "always here"
-                 guarantee for flawchess games from the platform axis to the
-                 opponent/rated axes. Default False = today's behavior.
+        pasted_games_bypass_rated: Only the Library Games and Flaws lists set
+                 this flag. When True, pasted rows (platform "pgn", stored
+                 rated=False, is_computer_game=False) ignore the Rated filter,
+                 because the Rated default would otherwise hide them even with
+                 the Pasted chip on. They remain governed by the Platform filter
+                 (the Pasted chip). Bot games need no bypass: include_bot_games
+                 covers them.
         opponent_gap_min: Lower bound (inclusive) on opponent_rating - user_rating.
                          None = unbounded below.
         opponent_gap_max: Upper bound (inclusive) on opponent_rating - user_rating.
@@ -318,35 +329,20 @@ def apply_game_filters(
     if platform is not None:
         stmt = stmt.where(Game.platform.in_(platform))
     else:
-        # Default population (no explicit platform filter)
-        # excludes flawchess bot-practice games from every analytics surface,
-        # including the opponent_type='bot' explicit-filter case. Callers that want flawchess must pass it
-        # explicitly in `platform` (e.g. library_service.get_library_games).
+        # Default population (no explicit platform filter) excludes pasted games.
+        # FlawChess games are in it and are governed by include_bot_games below.
         stmt = stmt.where(Game.platform.notin_(DEFAULT_EXCLUDED_PLATFORMS))
-    # opponent_type and rated are composed into ONE predicate (rather
-    # than independent .where() calls) so native_games_bypass_opponent_and_rated
-    # can wrap the whole thing in a platform-exemption OR. When the flag is False
-    # the AND of active conditions is equivalent to the old one-where-per-predicate
-    # shape — same observable row set.
-    opponent_rated_conditions: list[ColumnElement[bool]] = []
-    if rated is not None:
-        opponent_rated_conditions.append(Game.rated == rated)  # noqa: E712
-    if opponent_type == "human":
-        opponent_rated_conditions.append(Game.is_computer_game == False)  # noqa: E712
-    elif opponent_type == "bot":
-        opponent_rated_conditions.append(Game.is_computer_game == True)  # noqa: E712
-    if opponent_rated_conditions:
-        combined_condition = and_(*opponent_rated_conditions)
-        if native_games_bypass_opponent_and_rated:
-            # Library-only exemption: flawchess/pgn rows are stored
-            # rated=False (and flawchess is_computer_game=True), so a Human+Rated
-            # default would otherwise hide a game from the only surface that
-            # browses it. The Platform filter above still governs these rows.
+    bot_rated_condition = bot_and_rated_predicate(rated, include_bot_games)
+    if bot_rated_condition is not None:
+        if pasted_games_bypass_rated:
+            # Library-list exemption: pasted rows are stored rated=False, so a Rated
+            # default would hide them even with the Pasted chip on. The Platform
+            # filter above still governs them.
             stmt = stmt.where(
-                or_(Game.platform.in_(DEFAULT_EXCLUDED_PLATFORMS), combined_condition)
+                or_(Game.platform.in_(DEFAULT_EXCLUDED_PLATFORMS), bot_rated_condition)
             )
         else:
-            stmt = stmt.where(combined_condition)
+            stmt = stmt.where(bot_rated_condition)
     # Apply date bounds only when set. to_date is shifted +1 day so the
     # comparison ``played_at < to_date + 1 day`` covers the full to_date day.
     if from_date is not None:

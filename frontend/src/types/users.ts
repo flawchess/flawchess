@@ -91,6 +91,11 @@ export interface UserProfile {
   beta_enabled: boolean;
   // Opt-out from the weekly Train leaderboards, written via PUT /users/me/profile.
   leaderboard_hidden: boolean;
+  // Bot-games settings (Phase 278), written via PUT /users/me/profile. The
+  // server applies them per endpoint: lists = Library Games and Flaws tabs,
+  // statistics = Openings, Endgames, Global Stats, Library Stats.
+  bot_games_in_lists: boolean;
+  bot_games_in_statistics: boolean;
   // The opponent-matching current-strength estimate. Null for guests, for
   // users with no anchor at all, and for users with anchors only in non-blitz
   // buckets and no qualifying recent games — the frontend falls back to 1500.

@@ -13,7 +13,7 @@ type GamesTabProps = {
   gamesQuery: UseQueryResult<OpeningsResponse>;
   hasNoGames: boolean;
   filtersMatchNothing: boolean;
-  /** True when the Human+Rated defaults alone emptied the population. */
+  /** True when the Rated default (bot games off) alone emptied the population. */
   noHumanRatedGames: boolean;
   gameCount: number | null;
   positionResultsLabel: ReactNode;

@@ -380,6 +380,66 @@ class TestProfileLeaderboardHidden:
 
 
 # ---------------------------------------------------------------------------
+# Bot-games settings round-trip through /users/me/profile (Phase 278 AC-2)
+# ---------------------------------------------------------------------------
+
+
+class TestProfileBotGamesSettings:
+    @pytest.mark.asyncio
+    async def test_defaults_lists_on_statistics_off(self):
+        email = unique_email("bg_default")
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            token = await _register_and_login(client, email, "testpassword123")
+            resp = await client.get(
+                "/api/users/me/profile", headers={"Authorization": f"Bearer {token}"}
+            )
+        assert resp.status_code == 200
+        assert resp.json()["bot_games_in_lists"] is True
+        assert resp.json()["bot_games_in_statistics"] is False
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("field", "other", "value"),
+        [
+            ("bot_games_in_lists", "bot_games_in_statistics", False),
+            ("bot_games_in_statistics", "bot_games_in_lists", True),
+        ],
+    )
+    async def test_put_one_setting_leaves_the_other(self, field: str, other: str, value: bool):
+        email = unique_email("bg_put")
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            token = await _register_and_login(client, email, "testpassword123")
+            headers = {"Authorization": f"Bearer {token}"}
+            before = await client.get("/api/users/me/profile", headers=headers)
+            put_resp = await client.put(
+                "/api/users/me/profile", json={field: value}, headers=headers
+            )
+            get_resp = await client.get("/api/users/me/profile", headers=headers)
+        assert put_resp.status_code == 200
+        assert put_resp.json()[field] is value
+        assert get_resp.json()[field] is value
+        assert get_resp.json()[other] is before.json()[other]
+
+    @pytest.mark.asyncio
+    async def test_put_non_boolean_is_422(self):
+        email = unique_email("bg_bad_value")
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            token = await _register_and_login(client, email, "testpassword123")
+            resp = await client.put(
+                "/api/users/me/profile",
+                json={"bot_games_in_lists": "maybe"},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+        assert resp.status_code == 422
+
+
+# ---------------------------------------------------------------------------
 # current_strength
 # ---------------------------------------------------------------------------
 

@@ -6,7 +6,7 @@ import { apiClient } from '@/api/client';
  * `flawchess` (bot-practice) and `pgn` (pasted) rows. This is deliberate
  * on purpose: a user whose only games are bot games must read "You have N
  * games", not "You have 0 games", in the empty state that appears once the
- * analytics defaults flip to Human + Rated.
+ * analytics default is Rated with bot games off.
  *
  * Shared `['gameCount']` query key so Openings and GlobalStats hit the same
  * cached request.

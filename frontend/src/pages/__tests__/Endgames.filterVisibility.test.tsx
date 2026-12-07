@@ -128,6 +128,13 @@ afterEach(() => {
 
 import { EndgamesPage } from '../Endgames';
 
+// BotGamesPointer reads the profile query; these tests render the panel without a QueryClient.
+vi.mock('@/components/filters/BotGamesPointer', () => ({
+  BotGamesPointer: ({ surface }: { surface: string }) => (
+    <p data-testid="filter-bot-games-pointer" data-surface={surface} />
+  ),
+}));
+
 // ── Harness ────────────────────────────────────────────────────────────────────
 
 interface StoreProbe {

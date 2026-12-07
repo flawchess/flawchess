@@ -1081,7 +1081,7 @@ class TestGetEndgameStatsSmoke:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="human",
+            include_bot_games=False,
             from_date=None,
             to_date=None,
         )
@@ -1099,7 +1099,7 @@ class TestGetEndgameStatsSmoke:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="human",
+            include_bot_games=False,
             from_date=None,
             to_date=None,
             offset=0,

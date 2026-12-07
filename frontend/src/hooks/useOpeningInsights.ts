@@ -4,7 +4,6 @@ import type { OpeningInsightsResponse } from '@/types/insights';
 import type {
   TimeControl,
   Platform,
-  OpponentType,
   OpponentStrengthRange,
 } from '@/types/api';
 import { ANY_RANGE, rangeToQueryParams } from '@/lib/opponentStrength';
@@ -17,7 +16,6 @@ interface OpeningInsightsFilters {
   timeControls: TimeControl[] | null;
   platforms: Platform[] | null;
   rated: boolean | null;
-  opponentType: OpponentType;
   opponentStrength: OpponentStrengthRange;
 }
 
@@ -34,7 +32,6 @@ export function useOpeningInsights(filters?: OpeningInsightsFilters) {
   const timeControls = filters?.timeControls ?? null;
   const platforms = filters?.platforms ?? null;
   const rated = filters?.rated ?? null;
-  const opponentType = filters?.opponentType ?? 'both';
   const opponentStrength = filters?.opponentStrength ?? ANY_RANGE;
   const gapParams = rangeToQueryParams(opponentStrength);
 
@@ -53,7 +50,6 @@ export function useOpeningInsights(filters?: OpeningInsightsFilters) {
       timeControls,
       platforms,
       rated,
-      opponentType,
       opponentStrength.min,
       opponentStrength.max,
     ],
@@ -64,7 +60,6 @@ export function useOpeningInsights(filters?: OpeningInsightsFilters) {
           time_control: timeControls ?? undefined,
           platform: platforms ?? undefined,
           rated: rated ?? undefined,
-          opponent_type: opponentType,
           ...gapParams,
           color: 'all', // always 'all' regardless of global filter
         })

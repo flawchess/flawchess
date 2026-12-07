@@ -74,7 +74,6 @@ vi.mock('@/hooks/useFilterStore', () => ({
       platform: 'both',
       timeControl: 'all',
       rated: 'both',
-      opponentType: 'human',
       color: 'both',
       matchSide: 'both',
       recentMonths: null,

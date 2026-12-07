@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { RouterProvider, createBrowserRouter } from 'react-router';
 
 vi.mock('@/components/settings/LeaderboardPrivacyCard', () => ({ LeaderboardPrivacyCard: () => null }));
+vi.mock('@/components/settings/BotGamesCard', () => ({ BotGamesCard: () => null }));
 // FeedbackModal's useFeedback mutation needs a QueryClient; the menu tests only open the modal.
 vi.mock('@/hooks/useFeedback', () => ({
   useFeedback: () => ({ mutate: vi.fn(), isPending: false, isError: false, isSuccess: false, error: null }),

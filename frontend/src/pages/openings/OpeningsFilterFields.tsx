@@ -86,7 +86,7 @@ export function OpeningsFilterFields({
       <FilterPanel
         filters={localFilters}
         onChange={setLocalFilters}
-        visibleFilters={['timeControl', 'platform', 'opponent', 'opponentStrength', 'rated', 'recency']}
+        visibleFilters={['timeControl', 'platform', 'botGames', 'opponentStrength', 'rated', 'recency']}
         hideReset
       />
     </>

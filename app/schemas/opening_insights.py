@@ -5,12 +5,13 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.schemas.bot_games import ServerResolvedBotGames
 from app.services.opening_insights_constants import (
     OPENING_INSIGHTS_MIN_GAMES_PER_CANDIDATE,
 )
 
 
-class OpeningInsightsRequest(BaseModel):
+class OpeningInsightsRequest(ServerResolvedBotGames):
     """Request body for POST /api/insights/openings.
 
     Mirrors the existing /openings/* and /stats/most-played-openings filter
@@ -28,7 +29,9 @@ class OpeningInsightsRequest(BaseModel):
     time_control: list[Literal["bullet", "blitz", "rapid", "classical"]] | None = None
     platform: list[Literal["chess.com", "lichess"]] | None = None
     rated: bool | None = None
-    opponent_type: Literal["human", "bot", "both"] = "human"
+    # Deprecated, ignored (Phase 278): stale clients still send it, and
+    # extra="forbid" would reject their request. Remove one release after 278.
+    opponent_type: Literal["human", "bot", "both"] | None = None
     opponent_gap_min: int | None = None
     opponent_gap_max: int | None = None
     color: Literal["all", "white", "black"] = "all"

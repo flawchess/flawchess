@@ -20,6 +20,9 @@ const render = (ui: ReactElement, options?: RenderOptions) =>
 vi.mock('@/components/settings/LeaderboardPrivacyCard', () => ({
   LeaderboardPrivacyCard: () => null,
 }));
+vi.mock('@/components/settings/BotGamesCard', () => ({
+  BotGamesCard: () => null,
+}));
 
 // jsdom shims required by vaul's Drawer (copied from App.test.tsx).
 Object.defineProperty(window, 'matchMedia', {

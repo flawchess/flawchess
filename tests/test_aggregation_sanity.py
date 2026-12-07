@@ -357,7 +357,7 @@ class TestFilterIntersection:
             time_control=["blitz"],
             platform=["chess.com"],
             rated=None,
-            opponent_type="human",
+            include_bot_games=False,
             from_date=None,
             to_date=None,
         )
@@ -394,7 +394,7 @@ class TestRecencyBoundary:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="human",
+            include_bot_games=False,
             from_date=from_date,
             to_date=None,
         )
@@ -419,7 +419,7 @@ class TestRecencyBoundary:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="human",
+            include_bot_games=False,
             from_date=from_date,
             to_date=None,
         )
@@ -509,7 +509,7 @@ class TestEndgameClassTransition:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="human",
+            include_bot_games=False,
             from_date=None,
             to_date=None,
         )

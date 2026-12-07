@@ -23,6 +23,7 @@ from app.schemas.openings import (
     TimeSeriesResponse,
 )
 from app.services import opening_out_stats_service, openings_service
+from app.services.bot_games_scope import include_bot_games_for
 from app.users import current_active_user
 
 router = APIRouter(prefix="/openings", tags=["openings"])
@@ -42,7 +43,11 @@ async def query_positions(
     The target position is identified by its Zobrist hash. match_side controls
     which hash column is queried (white pieces, black pieces, or full position).
     """
-    return await openings_service.analyze(session, user.id, request)
+    return await openings_service.analyze(
+        session,
+        user.id,
+        request.model_copy(update={"include_bot_games": include_bot_games_for(user, "statistics")}),
+    )
 
 
 @router.post("/time-series", response_model=TimeSeriesResponse)
@@ -53,7 +58,12 @@ async def get_time_series(
     now_utc: NowUtc,
 ) -> TimeSeriesResponse:
     """Return the weekly rolling-score time series for a list of bookmark positions."""
-    return await openings_service.get_time_series(session, user.id, request, now_utc=now_utc)
+    return await openings_service.get_time_series(
+        session,
+        user.id,
+        request.model_copy(update={"include_bot_games": include_bot_games_for(user, "statistics")}),
+        now_utc=now_utc,
+    )
 
 
 @router.post("/next-moves", response_model=NextMovesResponse)
@@ -67,7 +77,11 @@ async def get_next_moves(
     Each move entry includes game count, win/draw/loss counts and percentages,
     the resulting position's hash and FEN, and a transposition count.
     """
-    return await openings_service.get_next_moves(session, user.id, request)
+    return await openings_service.get_next_moves(
+        session,
+        user.id,
+        request.model_copy(update={"include_bot_games": include_bot_games_for(user, "statistics")}),
+    )
 
 
 @router.get("/out-of-opening-stats", response_model=OutOfOpeningStatsResponse)

@@ -56,6 +56,25 @@ class User(SQLAlchemyBaseUserTable[int], Base):
         default=False,
     )
 
+    # Bot games (is_computer_game, FlawChess games included) in the Library
+    # Games and Flaws lists. Default on: players find their bot games and
+    # flaws without a filter (Phase 278, app/services/bot_games_scope.py).
+    bot_games_in_lists: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        server_default=text("true"),
+        default=True,
+    )
+
+    # Bot games in statistics (Openings, Endgames, Global Stats, Library Stats).
+    # Default off: most players take bot games less seriously (Phase 278).
+    bot_games_in_statistics: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        server_default=text("false"),
+        default=False,
+    )
+
     # Records WHEN a row that began life as a guest session was promoted in place
     # to a full account. NULL means never promoted. Set by
     # app/services/guest_service.py on both promotion paths (Google and

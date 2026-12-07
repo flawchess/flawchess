@@ -12,7 +12,6 @@ function buildEndgameParams(filters: FilterState) {
     platform: filters.platforms,
     ...dateParams,
     rated: filters.rated,
-    opponent_type: filters.opponentType,
     opponent_strength: filters.opponentStrength,
   };
 }

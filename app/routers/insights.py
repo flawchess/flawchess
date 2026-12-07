@@ -42,6 +42,7 @@ from app.services.insights_llm import (
     InsightsValidationFailure,
 )
 from app.services.opening_insights_service import compute_insights
+from app.services.bot_games_scope import include_bot_games_for
 from app.users import current_active_user
 
 router = APIRouter(prefix="/insights", tags=["insights"])
@@ -128,6 +129,10 @@ async def get_opening_insights(
     return await compute_insights(
         session=session,
         user_id=user.id,
-        request=request,
+        # Bot games follow the user's statistics setting (Phase 278 D-06); the
+        # deprecated opponent_type a stale client may send is ignored.
+        request=request.model_copy(
+            update={"include_bot_games": include_bot_games_for(user, "statistics")}
+        ),
         now_utc=now_utc,
     )

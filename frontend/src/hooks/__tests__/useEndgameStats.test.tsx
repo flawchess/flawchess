@@ -92,7 +92,6 @@ describe('useEndgameStats', () => {
       time_control: ['blitz'],
       platform: ['lichess'],
       rated: true,
-      opponent_type: FILTERED.opponentType,
     });
     // No color: endgame queries are color-agnostic.
     expect(params).not.toHaveProperty('color');

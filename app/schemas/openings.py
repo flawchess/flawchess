@@ -5,8 +5,10 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.schemas.bot_games import ServerResolvedBotGames
 
-class OpeningsRequest(BaseModel):
+
+class OpeningsRequest(ServerResolvedBotGames):
     """Request body for POST /openings/positions."""
 
     target_hash: int | None = None
@@ -35,7 +37,6 @@ class OpeningsRequest(BaseModel):
     time_control: list[Literal["bullet", "blitz", "rapid", "classical"]] | None = None
     platform: list[Literal["chess.com", "lichess"]] | None = None
     rated: bool | None = None
-    opponent_type: Literal["human", "bot", "both"] = "human"
     from_date: datetime.date | None = None
     to_date: datetime.date | None = None
     color: Literal["white", "black"] | None = None
@@ -149,7 +150,7 @@ class TimeSeriesBookmarkParam(BaseModel):
         return v
 
 
-class TimeSeriesRequest(BaseModel):
+class TimeSeriesRequest(ServerResolvedBotGames):
     """Request body for POST /openings/time-series.
 
     The time-series endpoint returns one weekly point per active ISO week (keyed by
@@ -161,7 +162,7 @@ class TimeSeriesRequest(BaseModel):
     averages anchor correctly (warm-up preserved). When from_date/to_date are
     omitted, behavior is unchanged: the chart covers the full game history.
 
-    Other game filters (time_control, platform, rated, opponent_type,
+    Other game filters (time_control, platform, rated, include_bot_games,
     opponent_gap) still apply to narrow which games contribute to the series.
     """
 
@@ -171,7 +172,6 @@ class TimeSeriesRequest(BaseModel):
     time_control: list[Literal["bullet", "blitz", "rapid", "classical"]] | None = None
     platform: list[Literal["chess.com", "lichess"]] | None = None
     rated: bool | None = None
-    opponent_type: Literal["human", "bot", "both"] = "human"
     opponent_gap_min: int | None = None
     opponent_gap_max: int | None = None
     # Resolved date bounds for windowed emission (no recency preset).
@@ -250,7 +250,7 @@ class TimeSeriesResponse(BaseModel):
     series: list[BookmarkTimeSeries]
 
 
-class NextMovesRequest(BaseModel):
+class NextMovesRequest(ServerResolvedBotGames):
     """Request body for POST /openings/next-moves."""
 
     target_hash: int  # required — no None allowed (unlike OpeningsRequest)
@@ -274,7 +274,6 @@ class NextMovesRequest(BaseModel):
     time_control: list[Literal["bullet", "blitz", "rapid", "classical"]] | None = None
     platform: list[Literal["chess.com", "lichess"]] | None = None
     rated: bool | None = None
-    opponent_type: Literal["human", "bot", "both"] = "human"
     from_date: datetime.date | None = None
     to_date: datetime.date | None = None
     color: Literal["white", "black"] | None = None

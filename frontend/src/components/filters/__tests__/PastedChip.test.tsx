@@ -13,6 +13,13 @@ import type { FilterState } from '../FilterPanel';
 import { LibraryFilterPanel } from '../LibraryFilterPanel';
 import { buildLibraryParams } from '@/hooks/useLibrary';
 
+// BotGamesPointer reads the profile query; these tests render the panel without a QueryClient.
+vi.mock('@/components/filters/BotGamesPointer', () => ({
+  BotGamesPointer: ({ surface }: { surface: string }) => (
+    <p data-testid="filter-bot-games-pointer" data-surface={surface} />
+  ),
+}));
+
 // Stub ResizeObserver — required by Radix UI ToggleGroup sections (Played as,
 // Opponent Type, Rated) that render alongside 'platform' in the full
 // Openings/Endgames/GlobalStats visibleFilters arrays (mirrors FlawFilterControl.test.tsx).
@@ -89,13 +96,6 @@ describe('Pasted chip', () => {
       );
       expect(screen.queryByTestId('filter-platform-pasted')).toBeNull();
     });
-
-    // The disclosure hint is gated on the same showPastedChip
-    // flag as the Pasted chip — absent from a bare FilterPanel.
-    it('renders no native-games disclosure hint by default (no showPastedChip prop)', () => {
-      render(<FilterPanel filters={DEFAULT_FILTERS} onChange={vi.fn()} visibleFilters={['platform']} />);
-      expect(screen.queryByTestId('filter-native-games-hint')).toBeNull();
-    });
   });
 
   describe('LibraryFilterPanel', () => {
@@ -130,16 +130,24 @@ describe('Pasted chip', () => {
       expect(screen.getByTestId('filter-platform-lichess').getAttribute('aria-pressed')).toBe('false');
     });
 
-    // LibraryFilterPanel is the only caller that sets
-    // showPastedChip, so it is the only surface that renders the hint.
-    it('renders the native-games disclosure hint with the exact copy', () => {
+    // The Rated hint for pasted games was dropped (owner, 2026-12-07).
+    it('renders no Rated hint for pasted games', () => {
       render(
         <LibraryFilterPanel filters={DEFAULT_FILTERS} onChange={vi.fn()} onApply={vi.fn()} />,
       );
-      const hint = screen.getByTestId('filter-native-games-hint');
-      expect(hint.textContent).toBe(
-        "Opponent and Rated filters don't apply to FlawChess bot games or pasted games.",
+      expect(screen.queryByTestId('filter-pasted-games-hint')).toBeNull();
+    });
+
+    it('shows the bot-games pointer for the Library lists setting, and no Opponent filter', () => {
+      render(
+        <LibraryFilterPanel filters={DEFAULT_FILTERS} onChange={vi.fn()} onApply={vi.fn()} />,
       );
+      expect(screen.getByTestId('filter-bot-games-pointer').getAttribute('data-surface')).toBe('lists');
+      // Below the last filter, the Rated toggle (owner, 2026-12-07).
+      const rated = screen.getByTestId('filter-rated');
+      const pointer = screen.getByTestId('filter-bot-games-pointer');
+      expect(rated.compareDocumentPosition(pointer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.queryByTestId('filter-opponent')).toBeNull();
     });
   });
 
@@ -202,9 +210,9 @@ describe('Pasted chip', () => {
     });
 
     // Analytics default population is Human + Rated.
-    it('DEFAULT_FILTERS.rated is true and opponentType is human', () => {
+    it('DEFAULT_FILTERS.rated is true and carries no opponent field (Phase 278)', () => {
       expect(DEFAULT_FILTERS.rated).toBe(true);
-      expect(DEFAULT_FILTERS.opponentType).toBe('human');
+      expect('opponentType' in DEFAULT_FILTERS).toBe(false);
     });
 
     it("resetFilterState clears pasted to 'off'", () => {

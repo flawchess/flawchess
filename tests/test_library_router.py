@@ -508,7 +508,6 @@ class TestGetFacepalmComparison:
         "params",
         [
             {"color": "purple"},
-            {"opponent_type": "xyz"},
             {"time_control": "hyperbullet"},
             {"platform": "myspace"},
         ],
@@ -527,9 +526,10 @@ class TestGetFacepalmComparison:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("opponent_type", ["human", "bot", "both", "all"])
-    async def test_accepts_every_opponent_type_the_frontend_sends(
+    async def test_ignores_the_opponent_type_a_stale_client_sends(
         self, auth_headers: dict[str, str], opponent_type: str
     ) -> None:
+        """AC-12: the Opponent filter is gone (Phase 278); a stale client's param is ignored."""
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://test"
         ) as client:

@@ -42,7 +42,7 @@ A free, open-source chess analysis and training platform. Import your games from
 - **Time management stats**: clock advantage/deficit at endgame entry, performance under matching time pressure vs opponents, flag rates per time control.
 - **Opening comparison & tracking**: bookmark openings and compare WDL trends over time, filter by time control to see what works where.
 - **System opening filter**: filter by your pieces only to analyze system openings like the London across all opponent variations.
-- **Cross-platform import**: combine chess.com and lichess games, filter by color, time control, opponent type, and recency.
+- **Cross-platform import**: combine chess.com and lichess games, filter by color, time control, rated games and recency, and choose in Settings whether bot games count.
 - **Mobile-friendly PWA**: installable on Android and iOS, optimized for touch.
 - **Open source**: self-hostable, AGPL-3.0 licensed.
 

@@ -147,7 +147,7 @@ class TestQueryEndgameEntryRows:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
         )
@@ -171,7 +171,7 @@ class TestQueryEndgameEntryRows:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
         )
@@ -191,7 +191,7 @@ class TestQueryEndgameEntryRows:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
         )
@@ -219,7 +219,7 @@ class TestQueryEndgameEntryRows:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
         )
@@ -243,7 +243,7 @@ class TestQueryEndgameEntryRows:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
         )
@@ -282,7 +282,7 @@ class TestQueryEndgameEntryRows:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
         )
@@ -312,7 +312,7 @@ class TestQueryEndgameEntryRows:
             time_control=["blitz"],
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
         )
@@ -337,7 +337,7 @@ class TestQueryEndgameEntryRows:
             time_control=None,
             platform=["lichess"],
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
         )
@@ -373,7 +373,7 @@ class TestQueryEndgameEntryRowsNextSpanEval:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
         )
@@ -430,7 +430,7 @@ class TestQueryEndgameEntryRowsNextSpanEval:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
         )
@@ -471,7 +471,7 @@ class TestQueryEndgameEntryRowsNextSpanEval:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
         )
@@ -504,7 +504,7 @@ class TestQueryEndgameEntryRowsNextSpanEval:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
         )
@@ -540,7 +540,7 @@ class TestQueryEndgameGames:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             offset=0,
@@ -566,7 +566,7 @@ class TestQueryEndgameGames:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
             offset=0,
@@ -599,7 +599,7 @@ class TestQueryEndgameBucketRows:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
         )
@@ -630,7 +630,7 @@ class TestQueryEndgameBucketRows:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
         )
@@ -660,7 +660,7 @@ class TestQueryEndgameBucketRows:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
         )
@@ -693,7 +693,7 @@ class TestQueryEndgameBucketRows:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
         )
@@ -752,7 +752,7 @@ class TestQueryEndgameBucketRows:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
         )
@@ -762,7 +762,7 @@ class TestQueryEndgameBucketRows:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
         )
@@ -780,7 +780,7 @@ class TestQueryEndgameBucketRows:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
         )
@@ -812,7 +812,7 @@ class TestQueryEndgameBucketRows:
             time_control=["blitz"],
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
         )
@@ -851,7 +851,7 @@ class TestQueryEndgameBucketRows:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
         )
@@ -861,7 +861,7 @@ class TestQueryEndgameBucketRows:
             time_control=None,
             platform=None,
             rated=None,
-            opponent_type="both",
+            include_bot_games=True,
             from_date=None,
             to_date=None,
         )
@@ -907,7 +907,7 @@ class TestRankedGameIdsRestriction:
             "time_control": None,
             "platform": None,
             "rated": None,
-            "opponent_type": "all",
+            "include_bot_games": True,
             "from_date": None,
             "to_date": None,
             "game_ids": game_ids,
