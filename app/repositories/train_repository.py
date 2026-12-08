@@ -728,6 +728,9 @@ class ArchiveItemRow:
     missed_tactic_motif: TacticMotif | None
     missed_tactic_depth: int | None
     severity: ArchiveSeverity | None
+    facepalm_score: float | None
+    facepalm_type: FacepalmType | None
+    type_line: TypeLine | None
     user_color: Literal["white", "black"]
     last_solved_at: datetime.datetime | None
     fail_count: int
@@ -759,7 +762,9 @@ def _archive_page_stmt(
 
     The card draws what the Flaw card draws (Phase 279 D-04): three `game_positions`
     rows are LEFT JOIN LATERAL lookups on their primary key, ply - 1 for the decided-lost gate of
-    the tactic slots, ply for the best move, ply + 1 for the opponent's reply.
+    the tactic slots, ply for the best move, ply + 1 for the opponent's reply. The facepalm
+    score and type are the Flaws tab's expressions over the `game_flaws` row; the two `pv`
+    columns and the material columns feed the blunder's type line.
     """
     # Deliberately ONE grouped scan: `drill_solves` has no user or game index, so
     # a correlated per-item subquery would be one full scan per item.
@@ -846,10 +851,18 @@ def _archive_page_stmt(
             GameFlaw.missed_tactic_motif,
             GameFlaw.missed_tactic_confidence,
             GameFlaw.missed_tactic_depth,
+            GameFlaw.material_loss,
+            GameFlaw.material_missed,
+            facepalm_expr(FACEPALM_LIBRARY_LAMBDA).label("facepalm_score"),
+            # Not labelled `t`: Row.t is a deprecated SQLAlchemy Row attribute.
+            facepalm_type_expr().label("facepalm_type"),
             pos_before.eval_cp.label("eval_cp_before"),
             pos_before.eval_mate.label("eval_mate_before"),
+            pos_at.ply.label("at_ply"),
             pos_at.best_move.label("best_move"),
+            pos_at.pv.label("best_line_pv"),
             reply_move_expr(pos_after).label("reply_move"),
+            pos_after.pv.label("refutation_pv"),
         )
         .select_from(page)
         .join(Game, Game.id == page.c.game_id)
@@ -869,6 +882,46 @@ def _archive_page_stmt(
             page.c.game_id.desc(),
             page.c.ply.desc(),
         )
+    )
+
+
+@dataclass(frozen=True)
+class _ArchiveFacepalm:
+    score: float | None
+    facepalm_type: FacepalmType | None
+    type_line: TypeLine | None
+
+
+_NO_FACEPALM: Final = _ArchiveFacepalm(score=None, facepalm_type=None, type_line=None)
+
+
+def _archive_facepalm(row: Any) -> _ArchiveFacepalm:
+    """The facepalm badge of one Archive row, as the Flaw card gets it.
+
+    Only a scored blunder has one: the score is a blunder's (the Flaw card shows it on
+    blunders only), and an evicted puzzle has no `game_flaws` row to score. The type is
+    nulled with the score, as on the Flaws tab (257 D-08). The type line is replayed by
+    the Train reveal's rule (`stored_type_line`); no position row at the flaw ply means
+    no facts, so no line.
+    """
+    if row.severity != _SEVERITY_INT["blunder"] or row.facepalm_score is None:
+        return _NO_FACEPALM
+    type_line = (
+        None
+        if row.at_ply is None
+        else stored_type_line(
+            row.pgn,
+            row.ply,
+            loss=row.material_loss,
+            missed=row.material_missed,
+            refutation_pv=row.refutation_pv,
+            best_line=row.best_line_pv or row.best_move,
+        )
+    )
+    return _ArchiveFacepalm(
+        score=float(row.facepalm_score),
+        facepalm_type=facepalm_type_from_sql(row.facepalm_type),
+        type_line=type_line,
     )
 
 
@@ -908,6 +961,7 @@ async def get_archive_page(
         slots = visible_tactic_slots(
             row, eval_cp_before=row.eval_cp_before, eval_mate_before=row.eval_mate_before
         )
+        facepalm = _archive_facepalm(row)
         rows.append(
             ArchiveItemRow(
                 game_id=row.game_id,
@@ -922,6 +976,9 @@ async def get_archive_page(
                 missed_tactic_motif=slots.missed.motif if slots.missed else None,
                 missed_tactic_depth=slots.missed.depth if slots.missed else None,
                 severity=_ARCHIVE_SEVERITY[row.severity] if row.severity is not None else None,
+                facepalm_score=facepalm.score,
+                facepalm_type=facepalm.facepalm_type,
+                type_line=facepalm.type_line,
                 user_color=cast(Literal["white", "black"], row.user_color),
                 last_solved_at=row.last_solved_at,
                 fail_count=row.fail_count,

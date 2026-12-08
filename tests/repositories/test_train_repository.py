@@ -67,6 +67,7 @@ from app.models.train_settings import TrainSettings
 from app.services.train_scheduler import DEFAULT_PUZZLES_PER_SESSION
 from app.repositories import train_repository
 from app.schemas.train import OnboardingStep, SolveRecheck
+from app.services.blunder_check_rules import FACEPALM_LIBRARY_LAMBDA
 from app.services.flaws_service import classify_severity
 from app.services.train_pool import (
     MAX_ITEMS_PER_GAME_PER_SESSION,
@@ -78,6 +79,7 @@ from app.services.train_pool import (
 )
 from app.services.train_scheduler import ALL_WEEKDAYS_MASK, SHIELD_CAP
 from tests.conftest import ensure_test_user
+from tests.facepalm_seed import SEED_FACEPALM_TOLERANCE, facepalm_fact_columns
 from tests.train_foreign_seed import (
     FOREIGN_KEY_UCI,
     FOREIGN_RUNNER_UP_UCI,
@@ -6565,6 +6567,71 @@ async def test_archive_evicted_puzzle_keeps_its_board_without_tactics(
     assert row.fen_after == _ARCHIVE_FEN_AFTER_NF3
     assert row.reply_move == "b8c6"
     assert (row.allowed_tactic_motif, row.allowed_tactic_depth) == (None, None)
+
+
+#: `_PGN`'s 4. Ba4 (ply 6) lets 4...b5 win the bishop: this stored refutation at ply 7 is a
+#: two-point swing, the "allowed material" type line (the Train reveal's fixture).
+_ARCHIVE_FACEPALM_PLY = 6
+_ARCHIVE_REFUTATION_PV = "b7b5 b1c3 b5a4 c3a4 g8f6 d2d3 f8e7 e1g1"
+#: `game_flaws.severity` values (game_flaws is mistakes and blunders only).
+_MISTAKE_SEVERITY_INT = 1
+_BLUNDER_SEVERITY_INT = 2
+#: A facepalm score above the 70% cut, seeded as facts (readers never read the stored score).
+_ARCHIVE_FACEPALM_TARGET = 0.8
+
+
+async def _seed_scored_archive_flaw(
+    db_session: AsyncSession, label: str, *, severity: int, target: float | None
+) -> int:
+    """A mastered puzzle at ply 6 whose flaw row carries facepalm facts and a stored refutation."""
+    game_id = await _seed_flaw_game(db_session, _USER_ID, label, ply=_ARCHIVE_FACEPALM_PLY)
+    await _add_archive_item(db_session, _USER_ID, game_id, _ARCHIVE_FACEPALM_PLY)
+    facts = facepalm_fact_columns(
+        target, lam=FACEPALM_LIBRARY_LAMBDA, facepalm_type="allowed_loss" if target else None
+    )
+    await db_session.execute(
+        update(GameFlaw)
+        .where(GameFlaw.game_id == game_id, GameFlaw.ply == _ARCHIVE_FACEPALM_PLY)
+        .values(severity=severity, **facts)
+    )
+    await _add_archive_position(db_session, game_id, _ARCHIVE_FACEPALM_PLY, best_move="a4b3")
+    await _add_archive_position(
+        db_session, game_id, _ARCHIVE_FACEPALM_PLY + 1, pv=_ARCHIVE_REFUTATION_PV
+    )
+    return game_id
+
+
+@pytest.mark.asyncio
+async def test_archive_scored_blunder_carries_its_facepalm_badge(db_session: AsyncSession) -> None:
+    """The Flaw card's "???" inputs: the library-lambda score of the stored facts, its type and
+    the type line replayed from the stored refutation. A mistake and an unscored blunder carry
+    none of the three."""
+    await ensure_test_user(db_session, _USER_ID)
+    blunder = _BLUNDER_SEVERITY_INT
+    scored = await _seed_scored_archive_flaw(
+        db_session, "arch-fp-scored", severity=blunder, target=_ARCHIVE_FACEPALM_TARGET
+    )
+    mistake = await _seed_scored_archive_flaw(
+        db_session,
+        "arch-fp-mistake",
+        severity=_MISTAKE_SEVERITY_INT,
+        target=_ARCHIVE_FACEPALM_TARGET,
+    )
+    unscored = await _seed_scored_archive_flaw(
+        db_session, "arch-fp-unscored", severity=blunder, target=None
+    )
+
+    rows = {row.game_id: row for row in (await _archive_rows(db_session)).rows}
+
+    row = rows[scored]
+    assert row.facepalm_score == pytest.approx(
+        _ARCHIVE_FACEPALM_TARGET, abs=SEED_FACEPALM_TOLERANCE
+    )
+    assert row.facepalm_type == "allowed_loss"
+    assert row.type_line == "allowed_material"
+    for game_id in (mistake, unscored):
+        other = rows[game_id]
+        assert (other.facepalm_score, other.facepalm_type, other.type_line) == (None, None, None)
 
 
 @pytest.mark.asyncio

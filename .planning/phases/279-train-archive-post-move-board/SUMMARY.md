@@ -81,5 +81,9 @@ and `knip` clean.
 
 ## Deferred
 
-- Tactic chips and the facepalm "???" on the Archive card (D-05, D-06), if the owner wants them.
+- ~~Tactic chips and the facepalm "???" on the Archive card (D-05, D-06)~~: done 2026-12-08 on the owner's
+  request, as small follow-up work (branch `archive-card-tactic-chips`): the Archive API carries the
+  library facepalm score, type and type line (blunders only), and both cards render the shared
+  `FlawChips` (severity chip, tactic chip). Below `sm` the chips take a full-width row under the board, so
+  Analyze stays level with it (review finding). Browser UAT at 1280x800 and 375x647 on 7 seeded cards.
 - A frontend `TacticMotif` union for the wire types (review nit above).

@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo } from 'react';
 import { Link } from 'react-router';
 import { Search, Clock } from 'lucide-react';
 import {
@@ -11,24 +11,22 @@ import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
 import { PlatformIcon } from '@/components/icons/PlatformIcon';
 import { LazyMiniBoard } from '@/components/board/LazyMiniBoard';
-import { SeverityBadge } from '@/components/library/SeverityBadge';
 import { isFacepalmBlunder } from '@/lib/facepalm';
-import { FacepalmBadgePopover } from '@/components/library/FacepalmBadgePopover';
 import { ChipPopover } from '@/components/library/ChipPopover';
+import {
+  ChipDefinition,
+  FLAW_CHIP_TRIGGER_CLASS,
+  FlawSeverityChip,
+  FlawTacticChip,
+} from '@/components/library/FlawChips';
 import { TagChip } from '@/components/library/TagChip';
 import { platformPlyUrl } from '@/lib/platformLinks';
 import { buildFlawBoard, type FlawBoardInput } from '@/lib/flawBoard';
-import {
-  TACTIC_FAMILY_FOR_MOTIF,
-  tacticMotifDefinition,
-  tacticMotifLabel,
-} from '@/lib/tacticComparisonMeta';
 import { TAG_DEFINITIONS } from '@/lib/tagDefinitions';
 import { getTagFamily } from '@/lib/tagVisuals';
 import { cn } from '@/lib/utils';
 import { formatMoveNotation } from '@/lib/openingInsights';
 import { useFlawBoardSize } from '@/hooks/useFlawBoardSize';
-import { TacticMotifChip } from '@/components/library/TacticMotifChip';
 import { buildGameAnalysisUrl } from '@/lib/analysisUrl';
 import { trackFeature } from '@/lib/analytics';
 import type { FlawListItem, FlawSeverity, FlawTag, TacticOrientation } from '@/types/library';
@@ -72,85 +70,9 @@ function formatClock(clockSec: number): string {
   return `${minutes}:${seconds.toString().padStart(2, '0')}`;
 }
 
-// Hover affordance for a chip that is a popover trigger, so it reads as tappable.
-const FLAW_CHIP_TRIGGER_CLASS = 'transition-all hover:-translate-y-px hover:brightness-125';
-
 /** Seconds spent on the flawed move. */
 function formatMoveTime(seconds: number): string {
   return `${seconds.toFixed(seconds < MOVE_TIME_DECIMAL_MAX_SECONDS ? 1 : 0)}s`;
-}
-
-/**
- * The one severity chip of a Flaws card (260-G2): "??? Facepalm" for a facepalm blunder, "?? Blunder" for
- * any other blunder, "? Mistake" for a mistake. For a scored blunder (score and type present, 257 D-09)
- * it is the trigger of the facepalm popover; the testid stays numeric-only so the Umami target is unchanged.
- */
-function FlawSeverityChip({ flaw }: { flaw: FlawListItem }) {
-  const { facepalm_score: score, facepalm_type: type } = flaw;
-  const scored = flaw.severity === 'blunder' && score != null && type != null;
-  const badge = (
-    <SeverityBadge
-      severity={flaw.severity}
-      count={1}
-      gameId={flaw.game_id}
-      showCount={false}
-      showIcon
-      facepalm={isFacepalmBlunder(score)}
-      className={scored ? FLAW_CHIP_TRIGGER_CLASS : undefined}
-    />
-  );
-  if (!scored) return badge;
-  return (
-    <FacepalmBadgePopover
-      testId={`facepalm-badge-${flaw.game_id}-${flaw.ply}`}
-      score={score}
-      typeLine={flaw.type_line ?? null}
-    >
-      {badge}
-    </FacepalmBadgePopover>
-  );
-}
-
-/** Explanation popover body: "<bold term>: definition". */
-function Definition({ term, children }: { term: string; children: ReactNode }) {
-  return (
-    <>
-      <span className="font-bold">{term}</span>: {children}
-    </>
-  );
-}
-
-/** A tactic chip, cut off only where the column is too narrow for its label; hover or tap explains the motif. */
-function FlawTacticChip({
-  flaw,
-  motif,
-  orientation,
-}: {
-  flaw: FlawListItem;
-  motif: string | null;
-  orientation: 'missed' | 'allowed';
-}) {
-  // A family-less motif has no chip (TacticMotifChip renders nothing), so no empty trigger either.
-  if (motif == null || TACTIC_FAMILY_FOR_MOTIF[motif] == null) return null;
-  const term = `${orientation}: ${tacticMotifLabel(motif)}`;
-  const definition = tacticMotifDefinition(motif);
-  return (
-    <ChipPopover
-      testId={`flaw-tactic-${orientation}-${flaw.game_id}-${flaw.ply}`}
-      ariaLabel={`${term}. ${definition}`}
-      content={<Definition term={term}>{definition}</Definition>}
-    >
-      <span className={cn('inline-flex min-w-0 max-w-full rounded-full', FLAW_CHIP_TRIGGER_CLASS)}>
-        <TacticMotifChip
-          motif={motif}
-          gameId={flaw.game_id}
-          orientation={orientation}
-          noTruncate
-          fitWidth
-        />
-      </span>
-    </ChipPopover>
-  );
 }
 
 /** Timing and phase tags are context that nearly every flaw has, so they come last. */
@@ -165,7 +87,7 @@ function FlawTagChip({ flaw, tag }: { flaw: FlawListItem; tag: FlawTag }) {
     <ChipPopover
       testId={`flaw-tag-${tag}-${flaw.game_id}-${flaw.ply}`}
       ariaLabel={`${tag}. ${TAG_DEFINITIONS[tag]}`}
-      content={<Definition term={tag}>{TAG_DEFINITIONS[tag]}</Definition>}
+      content={<ChipDefinition term={tag}>{TAG_DEFINITIONS[tag]}</ChipDefinition>}
     >
       <span className={cn('inline-flex rounded-full', FLAW_CHIP_TRIGGER_CLASS)}>
         <TagChip tag={tag} gameId={flaw.game_id} showDefinitionPopover={false} />
@@ -185,10 +107,20 @@ function FlawTags({ flaw, showMissed, showAllowed }: {
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1" data-testid="flaw-card-tags">
       {showMissed && (
-        <FlawTacticChip flaw={flaw} motif={flaw.missed_tactic_motif} orientation="missed" />
+        <FlawTacticChip
+          gameId={flaw.game_id}
+          testId={`flaw-tactic-missed-${flaw.game_id}-${flaw.ply}`}
+          motif={flaw.missed_tactic_motif}
+          orientation="missed"
+        />
       )}
       {showAllowed && (
-        <FlawTacticChip flaw={flaw} motif={flaw.allowed_tactic_motif} orientation="allowed" />
+        <FlawTacticChip
+          gameId={flaw.game_id}
+          testId={`flaw-tactic-allowed-${flaw.game_id}-${flaw.ply}`}
+          motif={flaw.allowed_tactic_motif}
+          orientation="allowed"
+        />
       )}
       {tags.map((tag) => (
         <FlawTagChip key={tag} flaw={flaw} tag={tag} />
@@ -323,7 +255,15 @@ export function FlawCard({ flaw, tacticOrientation = 'either' }: FlawCardProps) 
     >
       {/* rounded-t-md because overflowVisible turns the card's own corner clip off. */}
       <CardHeader as="h4" size="compact" className="rounded-t-md px-3 py-1.5">
-        <FlawSeverityChip flaw={flaw} />
+        <FlawSeverityChip
+          severity={flaw.severity}
+          gameId={flaw.game_id}
+          // Numeric-only after the prefix, so the Umami target stays `facepalm-badge`.
+          testId={`facepalm-badge-${flaw.game_id}-${flaw.ply}`}
+          facepalmScore={flaw.facepalm_score}
+          facepalmType={flaw.facepalm_type}
+          typeLine={flaw.type_line ?? null}
+        />
         <span className="min-w-0 truncate text-foreground">{moveNotation}</span>
         <span className="ml-auto flex shrink-0 items-center">
           <FlawPlatformLink flaw={flaw} />

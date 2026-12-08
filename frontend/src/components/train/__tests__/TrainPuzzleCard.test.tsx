@@ -37,6 +37,8 @@ import {
   TAC_MISSED_ARROW,
   TAC_MISSED_LABEL,
 } from '@/lib/theme';
+import { FACEPALM_HIGH_CUTOFF, toFacepalmPct } from '@/lib/facepalm';
+import { tacticMotifDefinition } from '@/lib/tacticComparisonMeta';
 import { TrainPuzzleCard } from '../TrainPuzzleCard';
 import type { ReactElement } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -61,6 +63,9 @@ function makeItem(overrides: Partial<TrainArchiveItem> = {}): TrainArchiveItem {
     missed_tactic_motif: 'pin',
     missed_tactic_depth: 2,
     severity: 'blunder',
+    facepalm_score: null,
+    facepalm_type: null,
+    type_line: null,
     user_color: 'white',
     last_solved_at: '2026-10-03T12:00:00Z',
     fail_count: 4,
@@ -365,9 +370,8 @@ describe('TrainPuzzleCard mastered look', () => {
 });
 
 describe('TrainPuzzleCard text column', () => {
-  // The board shows the answer (Phase 279); the text names the played move only, and the
-  // tactics are left to Analyze (D-06).
-  it('names only the played move, with no motif', () => {
+  // The text names the played move and the Flaw card's tactic chips; no other move.
+  it('names only the played move as a move', () => {
     renderCard(makeItem(), 'parked');
     const content = screen.getByTestId('train-puzzle-card-100-20').textContent ?? '';
     // SAN token: a piece move (Nf3, Qxd5), castling, or a pawn move (e4, exd5).
@@ -375,7 +379,69 @@ describe('TrainPuzzleCard text column', () => {
     const playedMove = text('train-puzzle-played-move');
     expect(playedMove).toBe('11. Nc6');
     expect(content.replace(playedMove, '')).not.toMatch(SAN_TOKEN);
-    expect(content).not.toMatch(/fork|pin|skewer/i);
+  });
+
+  it.each(['mastered', 'parked'] as const)(
+    'shows the missed and the allowed tactic chip on a %s card, missed first',
+    (list) => {
+      renderCard(makeItem(), list);
+      const missed = screen.getByTestId('train-puzzle-tactic-missed-100-20');
+      const allowed = screen.getByTestId('train-puzzle-tactic-allowed-100-20');
+      expect(missed.textContent).toBe('missed: pin');
+      expect(allowed.textContent).toBe('allowed: fork');
+      expect(missed.compareDocumentPosition(allowed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    },
+  );
+
+  it('explains a tactic chip on tap', () => {
+    renderCard(makeItem(), 'parked');
+    fireEvent.click(screen.getByTestId('train-puzzle-tactic-allowed-100-20'));
+    expect(screen.getByTestId('train-puzzle-tactic-allowed-100-20-popover').textContent).toContain(
+      tacticMotifDefinition('fork'),
+    );
+  });
+
+  it('has no chip row when neither tactic passed the gate', () => {
+    renderCard(makeItem({ allowed_tactic_motif: null, missed_tactic_motif: null }), 'parked');
+    expect(screen.queryByTestId('train-puzzle-tactics')).toBeNull();
+  });
+
+  it('has no chip row when the only motif has no family (no chip, so no empty gap)', () => {
+    renderCard(
+      makeItem({ allowed_tactic_motif: null, missed_tactic_motif: 'self-interference' }),
+      'parked',
+    );
+    expect(screen.queryByTestId('train-puzzle-tactics')).toBeNull();
+  });
+
+  describe('chip row placement', () => {
+    const originalInnerWidth = window.innerWidth;
+    afterEach(() => {
+      window.innerWidth = originalInnerWidth;
+    });
+
+    // Below sm the column beside the board has no height to spare, so the chips get their own
+    // full-width row after it and Analyze stays level with the board.
+    it.each(['mastered', 'parked'] as const)(
+      'puts the chips on their own row under the board below sm on a %s card',
+      (list) => {
+        window.innerWidth = 375;
+        renderCard(makeItem(), list);
+        const chips = screen.getByTestId('train-puzzle-tactics');
+        const analyze = screen.getByTestId('btn-train-puzzle-analyze');
+        expect(chips.className).toContain('col-span-2');
+        expect(analyze.compareDocumentPosition(chips) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      },
+    );
+
+    it('puts the chips in the column above Analyze from sm', () => {
+      window.innerWidth = 640;
+      renderCard(makeItem(), 'parked');
+      const chips = screen.getByTestId('train-puzzle-tactics');
+      const analyze = screen.getByTestId('btn-train-puzzle-analyze');
+      expect(chips.className).not.toContain('col-span-2');
+      expect(chips.compareDocumentPosition(analyze) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
   });
 
   it('ignores the Library severity filter, so the badge never rings', () => {
@@ -383,5 +449,70 @@ describe('TrainPuzzleCard text column', () => {
     renderCard(makeItem({ severity: 'blunder' }), 'parked');
     expect(screen.getByTestId('severity-blunder-100').className).not.toContain('ring');
     flawFilter.severity = [];
+  });
+});
+
+describe('TrainPuzzleCard facepalm', () => {
+  // Scores derived from the cut, never a literal (D-21).
+  const PCT_SCALE = 100;
+  const ABOVE_CUT_SCORE = (FACEPALM_HIGH_CUTOFF + 20) / PCT_SCALE;
+  const BELOW_CUT_SCORE = (FACEPALM_HIGH_CUTOFF - 10) / PCT_SCALE;
+  const TRIGGER_TESTID = 'train-puzzle-facepalm-badge-100-20';
+
+  function scored(score: number, overrides: Partial<TrainArchiveItem> = {}): TrainArchiveItem {
+    return makeItem({
+      facepalm_score: score,
+      facepalm_type: 'allowed_loss',
+      type_line: 'allowed_material',
+      ...overrides,
+    });
+  }
+
+  beforeEach(() => boardProps.mockClear());
+
+  it('badges a facepalm blunder "???" on the board', () => {
+    renderCard(scored(ABOVE_CUT_SCORE));
+    const props = boardProps.mock.lastCall![0] as Record<string, unknown>;
+    expect(props.squareMarkers).toEqual([{ square: 'c6', severity: 'blunder', facepalm: true }]);
+  });
+
+  it.each([
+    ['a blunder below the cut', scored(BELOW_CUT_SCORE)],
+    ['a mistake', scored(ABOVE_CUT_SCORE, { severity: 'mistake' })],
+  ])('keeps the plain badge on %s', (_label, item) => {
+    renderCard(item);
+    const props = boardProps.mock.lastCall![0] as Record<string, unknown>;
+    expect(props.squareMarkers).toEqual([{ square: 'c6', severity: item.severity }]);
+  });
+
+  it('shows the Facepalm chip on a parked card and opens the facepalm popover', () => {
+    renderCard(scored(ABOVE_CUT_SCORE), 'parked');
+    const badge = screen.getByTestId('severity-blunder-100');
+    expect(badge.textContent).toBe('???Facepalm');
+    const trigger = screen.getByTestId(TRIGGER_TESTID);
+    expect(trigger.contains(badge)).toBe(true);
+    fireEvent.click(trigger);
+    const popover = screen.getByTestId(`${TRIGGER_TESTID}-popover`);
+    expect(popover.textContent).toContain(`Facepalm score ${toFacepalmPct(ABOVE_CUT_SCORE)}%`);
+    expect(screen.getByTestId('facepalm-explanation-type').textContent).toBe('Loses material.');
+  });
+
+  it('shows "???" on a mastered card\'s quality icon, which opens the facepalm popover', () => {
+    renderCard(scored(ABOVE_CUT_SCORE), 'mastered');
+    const trigger = screen.getByTestId(TRIGGER_TESTID);
+    const icon = screen.getByTestId('train-puzzle-severity-icon');
+    expect(trigger.contains(icon)).toBe(true);
+    expect(trigger.getAttribute('aria-label')).toBe(
+      `Facepalm blunder, facepalm score ${toFacepalmPct(ABOVE_CUT_SCORE)}%, loses material`,
+    );
+    expect(icon.textContent).toBe('???');
+  });
+
+  it.each([
+    ['an unscored blunder', makeItem()],
+    ['a scored mistake', scored(ABOVE_CUT_SCORE, { severity: 'mistake' })],
+  ])('has no facepalm popover on %s', (_label, item) => {
+    renderCard(item, 'parked');
+    expect(screen.queryByTestId(TRIGGER_TESTID)).toBeNull();
   });
 });

@@ -1021,6 +1021,10 @@ class TrainArchiveItem(BaseModel):
     it is no longer classified as a mistake, so the card marks no flaw. Its tactic
     slots are null too.
 
+    `facepalm_score` (raw 0..1, the Flaws tab's library-lambda score), `facepalm_type` and
+    `type_line` drive the "???" badge and its explanation popover, as on the Flaw card.
+    They are null for a mistake, an evicted puzzle and an unscored blunder.
+
     `last_solved_at` is the latest SR_ITEM solve of this user for the puzzle;
     null when no such solve row exists.
     """
@@ -1037,6 +1041,9 @@ class TrainArchiveItem(BaseModel):
     missed_tactic_motif: TacticMotif | None
     missed_tactic_depth: int | None
     severity: ArchiveSeverity | None
+    facepalm_score: float | None
+    facepalm_type: FacepalmType | None
+    type_line: BlunderTypeLineWire | None
     user_color: Literal["white", "black"]
     last_solved_at: datetime | None
     fail_count: int

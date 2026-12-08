@@ -30,3 +30,24 @@ export function useMiniBoardSize(desktopSize: number): number {
 
   return size;
 }
+
+function isBelowSm(): boolean {
+  return typeof window !== 'undefined' && window.innerWidth < SM_BREAKPOINT_PX;
+}
+
+/**
+ * True below Tailwind's `sm`, where the cards switch to the stacked mobile layout: the same test
+ * `useMiniBoardSize` makes, for a card that places an element differently there.
+ */
+export function useBelowSm(): boolean {
+  const [below, setBelow] = useState(isBelowSm);
+
+  useEffect(() => {
+    const update = (): void => setBelow(isBelowSm());
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+
+  return below;
+}

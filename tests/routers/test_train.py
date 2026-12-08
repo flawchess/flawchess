@@ -4753,6 +4753,9 @@ _ARCHIVE_ITEM_KEYS = {
     "missed_tactic_motif",
     "missed_tactic_depth",
     "severity",
+    "facepalm_score",
+    "facepalm_type",
+    "type_line",
     "user_color",
     "last_solved_at",
     "fail_count",
@@ -4862,6 +4865,8 @@ async def test_archive_lists_a_mastered_puzzle_end_to_end(test_engine) -> None:
         assert item["reply_move"] is None
         assert item["allowed_tactic_motif"] is None
         assert item["missed_tactic_depth"] is None
+        assert item["facepalm_score"] is None
+        assert item["type_line"] is None
         assert item["user_color"] == "white"
         assert item["time_control_bucket"] == "blitz"
         assert item["time_control_str"] == "600+0"

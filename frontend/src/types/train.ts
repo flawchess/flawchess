@@ -707,6 +707,13 @@ export interface TrainArchiveItem {
   missed_tactic_depth: number | null;
   /** null for an evicted puzzle, no longer classified as a mistake. */
   severity: ArchiveSeverity | null;
+  /**
+   * The Flaw card's "???" inputs: raw 0..1 library facepalm score, its type and the type line.
+   * Null for a mistake, an evicted puzzle and an unscored blunder.
+   */
+  facepalm_score: number | null;
+  facepalm_type: FacepalmType | null;
+  type_line: BlunderTypeLine | null;
   user_color: 'white' | 'black';
   last_solved_at: string | null;
   fail_count: number;

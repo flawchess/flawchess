@@ -6,10 +6,18 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { LazyMiniBoard } from '@/components/board/LazyMiniBoard';
 import { MoveQualityIcon } from '@/components/icons/MoveQualityIcon';
-import { SeverityBadge } from '@/components/library/SeverityBadge';
-import { useMiniBoardSize } from '@/hooks/useMiniBoardSize';
+import { FacepalmBlunderIcon } from '@/components/icons/SeverityGlyphIcon';
+import { FacepalmBadgePopover } from '@/components/library/FacepalmBadgePopover';
+import {
+  FLAW_CHIP_TRIGGER_CLASS,
+  FlawSeverityChip,
+  FlawTacticChip,
+} from '@/components/library/FlawChips';
+import { useBelowSm, useMiniBoardSize } from '@/hooks/useMiniBoardSize';
 import { buildFlawBoard } from '@/lib/flawBoard';
 import { buildGameAnalysisUrl } from '@/lib/analysisUrl';
+import { isFacepalmBlunder } from '@/lib/facepalm';
+import { TACTIC_FAMILY_FOR_MOTIF } from '@/lib/tacticComparisonMeta';
 import { trackFeature } from '@/lib/analytics';
 import { formatTimeControl } from '@/lib/formatTimeControl';
 import { formatMoveNotation } from '@/lib/openingInsights';
@@ -31,7 +39,8 @@ import { Tooltip } from '@/components/ui/tooltip';
  * for the move that should have been played and a blue arrow for the opponent's
  * reply, each with its tactic depth. Archived puzzles never come back to be solved
  * (the Retry of SEED-261106-q92 was dropped), so the answer is no secret here. The
- * text column names the move and the severity, not the tactics: Analyze does that.
+ * text column names the move, its severity ("???" on a facepalm blunder, with the
+ * facepalm popover) and the tactic chips, with the Flaw card's shared chips (FlawChips).
  *
  * A mastered card takes the bronze "Flaw fixed" look of `TrainFlawFixedBanner`,
  * with a softer halo because a whole grid of them is on screen at once. Its heading
@@ -101,31 +110,112 @@ function FlawFixedHeading({ masteredAt }: { masteredAt: string | null }): ReactE
   );
 }
 
+/** True when the item is a blunder with a facepalm score at or above the cut ("???"). */
+function isFacepalmItem(item: TrainArchiveItem): boolean {
+  return item.severity === 'blunder' && isFacepalmBlunder(item.facepalm_score);
+}
+
+/**
+ * The quality icon of the played mistake on a mastered card: "???" on a facepalm blunder. A
+ * scored blunder's icon opens the Flaw card's facepalm popover; any other icon has a tooltip.
+ */
+function MasteredSeverityIcon({
+  item,
+  severity,
+}: {
+  item: TrainArchiveItem;
+  severity: ArchiveSeverity;
+}): ReactElement {
+  const facepalm = isFacepalmItem(item);
+  const icon = facepalm ? (
+    <FacepalmBlunderIcon className="h-5 w-5" />
+  ) : (
+    <MoveQualityIcon quality={severity} className="h-5 w-5" />
+  );
+  const score = item.facepalm_score;
+  if (severity === 'blunder' && score !== null && item.facepalm_type !== null) {
+    return (
+      <FacepalmBadgePopover
+        testId={`train-puzzle-facepalm-badge-${item.game_id}-${item.ply}`}
+        score={score}
+        typeLine={item.type_line}
+      >
+        <span
+          className={cn('inline-flex rounded-full', FLAW_CHIP_TRIGGER_CLASS)}
+          data-testid="train-puzzle-severity-icon"
+        >
+          {icon}
+        </span>
+      </FacepalmBadgePopover>
+    );
+  }
+  const label = facepalm ? 'Facepalm blunder' : capitalize(severity);
+  return (
+    // The icon itself is aria-hidden, so the wrapper names the severity.
+    <Tooltip content={label}>
+      <span role="img" aria-label={label} data-testid="train-puzzle-severity-icon">
+        {icon}
+      </span>
+    </Tooltip>
+  );
+}
+
 /** The played mistake on a mastered card: the move and its quality icon, no tag. */
 function MasteredMoveLine({
-  ply,
+  item,
   san,
   severity,
 }: {
-  ply: number;
+  item: TrainArchiveItem;
   san: string;
   severity: ArchiveSeverity;
 }): ReactElement {
   return (
     <div className="flex flex-wrap items-center gap-x-1.5 text-sm">
       <span className="font-medium text-foreground" data-testid="train-puzzle-played-move">
-        {formatMoveNotation(ply, san)}
+        {formatMoveNotation(item.ply, san)}
       </span>
-      {/* The icon itself is aria-hidden, so the wrapper names the severity. */}
-      <Tooltip content={capitalize(severity)}>
-        <span
-          role="img"
-          aria-label={capitalize(severity)}
-          data-testid="train-puzzle-severity-icon"
-        >
-          <MoveQualityIcon quality={severity} className="h-5 w-5" />
-        </span>
-      </Tooltip>
+      <MasteredSeverityIcon item={item} severity={severity} />
+    </div>
+  );
+}
+
+/** A tactic slot that draws a chip: a family-less motif (FlawTacticChip renders nothing) does not. */
+function hasTacticChip(motif: string | null): boolean {
+  return motif !== null && TACTIC_FAMILY_FOR_MOTIF[motif] != null;
+}
+
+/**
+ * The Flaw card's tactic chips, missed first; null when no slot draws a chip, so an empty row
+ * never adds a gap.
+ */
+function ArchiveTacticChips({
+  item,
+  className,
+}: {
+  item: TrainArchiveItem;
+  className?: string;
+}): ReactElement | null {
+  if (!hasTacticChip(item.missed_tactic_motif) && !hasTacticChip(item.allowed_tactic_motif)) {
+    return null;
+  }
+  return (
+    <div
+      className={cn('flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1', className)}
+      data-testid="train-puzzle-tactics"
+    >
+      <FlawTacticChip
+        gameId={item.game_id}
+        testId={`train-puzzle-tactic-missed-${item.game_id}-${item.ply}`}
+        motif={item.missed_tactic_motif}
+        orientation="missed"
+      />
+      <FlawTacticChip
+        gameId={item.game_id}
+        testId={`train-puzzle-tactic-allowed-${item.game_id}-${item.ply}`}
+        motif={item.allowed_tactic_motif}
+        orientation="allowed"
+      />
     </div>
   );
 }
@@ -149,6 +239,10 @@ export function TrainPuzzleCard({
   // Capped because the hook returns an uncapped 50vw below sm: the board reached 320px
   // at a 639px viewport, then snapped back to 200px at 640px.
   const boardSize = Math.min(useMiniBoardSize(DESKTOP_BOARD_SIZE), DESKTOP_BOARD_SIZE);
+  // Below sm the text column beside the board has no height to spare (see its gap comment):
+  // the tactic chips take their own full-width row under the board there, so Analyze stays
+  // level with the board. From sm they sit in the column above Analyze.
+  const chipsBelowBoard = useBelowSm();
   const opponent = opponentLabel(item);
   // An evicted puzzle (null severity) is no longer classified as a mistake, so its
   // played move is not called out.
@@ -164,8 +258,7 @@ export function TrainPuzzleCard({
         bestMove: item.best_move,
         replyMove: item.reply_move,
         severity: item.severity,
-        // The Archive has no facepalm score (Phase 279 D-05): a blunder reads "??".
-        facepalm: false,
+        facepalm: isFacepalmItem(item),
         missedTacticMotif: item.missed_tactic_motif,
         missedTacticDepth: item.missed_tactic_depth,
         allowedTacticMotif: item.allowed_tactic_motif,
@@ -192,11 +285,13 @@ export function TrainPuzzleCard({
               {formatMoveNotation(item.ply, item.played_move_san)}
             </span>
             {/* The Library's severity filter does not apply here, so no active ring. */}
-            <SeverityBadge
+            <FlawSeverityChip
               severity={item.severity}
-              count={1}
               gameId={item.game_id}
-              showCount={false}
+              testId={`train-puzzle-facepalm-badge-${item.game_id}-${item.ply}`}
+              facepalmScore={item.facepalm_score}
+              facepalmType={item.facepalm_type}
+              typeLine={item.type_line}
               showActiveFilterRing={false}
             />
           </div>
@@ -226,11 +321,7 @@ export function TrainPuzzleCard({
             column taller than the board on phones under ~392px and pushed Analyze below it. */}
         <div className={cn('flex min-w-0 flex-col gap-1 self-stretch sm:gap-2', layout.details)}>
           {isMastered && item.severity !== null && item.played_move_san !== null && (
-            <MasteredMoveLine
-              ply={item.ply}
-              san={item.played_move_san}
-              severity={item.severity}
-            />
+            <MasteredMoveLine item={item} san={item.played_move_san} severity={item.severity} />
           )}
           {/* Game details and status (D-07). Usernames are React text children only. */}
           <div className="flex flex-col text-sm text-muted-foreground sm:gap-1">
@@ -253,6 +344,7 @@ export function TrainPuzzleCard({
               <span data-testid="train-puzzle-status">{parkedLine(item.last_solved_at)}</span>
             )}
           </div>
+          {!chipsBelowBoard && <ArchiveTacticChips item={item} />}
           {/* Action row. mt-auto bottom-aligns it with the board. */}
           <div className="mt-auto flex gap-2">
             <Button asChild variant="brand-outline" className="flex-1">
@@ -272,6 +364,7 @@ export function TrainPuzzleCard({
             </Button>
           </div>
         </div>
+        {chipsBelowBoard && <ArchiveTacticChips item={item} className="col-span-2" />}
       </div>
     </Card>
   );
