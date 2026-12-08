@@ -106,9 +106,9 @@ describe('TrainPuzzleCard board', () => {
     // 639 is the regression: an uncapped 50vw gave 320px just below the sm breakpoint.
     it.each([
       [320, 160],
-      [400, 200],
-      [639, 200],
-      [640, 200],
+      [400, 168],
+      [639, 168],
+      [640, 168],
     ])('at a %ipx viewport the board is %ipx', (viewport, expected) => {
       window.innerWidth = viewport;
       renderCard(makeItem());
@@ -414,35 +414,21 @@ describe('TrainPuzzleCard text column', () => {
     expect(screen.queryByTestId('train-puzzle-tactics')).toBeNull();
   });
 
-  describe('chip row placement', () => {
-    const originalInnerWidth = window.innerWidth;
-    afterEach(() => {
-      window.innerWidth = originalInnerWidth;
-    });
-
-    // Below sm the column beside the board has no height to spare, so the chips get their own
-    // full-width row after it and Analyze stays level with the board.
-    it.each(['mastered', 'parked'] as const)(
-      'puts the chips on their own row under the board below sm on a %s card',
-      (list) => {
-        window.innerWidth = 375;
-        renderCard(makeItem(), list);
-        const chips = screen.getByTestId('train-puzzle-tactics');
-        const analyze = screen.getByTestId('btn-train-puzzle-analyze');
-        expect(chips.className).toContain('col-span-2');
-        expect(analyze.compareDocumentPosition(chips) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      },
-    );
-
-    it('puts the chips in the column above Analyze from sm', () => {
-      window.innerWidth = 640;
-      renderCard(makeItem(), 'parked');
+  // The Flaw card's layout: the chips in the column beside the board, Analyze across the card
+  // under both.
+  it.each(['mastered', 'parked'] as const)(
+    'puts the chips beside the board and Analyze full width under it on a %s card',
+    (list) => {
+      renderCard(makeItem(), list);
       const chips = screen.getByTestId('train-puzzle-tactics');
+      const opponent = screen.getByTestId('train-puzzle-opponent');
       const analyze = screen.getByTestId('btn-train-puzzle-analyze');
-      expect(chips.className).not.toContain('col-span-2');
+      expect(chips.parentElement).toBe(opponent.closest('div')!.parentElement);
       expect(chips.compareDocumentPosition(analyze) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    });
-  });
+      expect(analyze.closest('.col-span-2')).not.toBeNull();
+      expect(chips.closest('.col-span-2')).toBeNull();
+    },
+  );
 
   it('ignores the Library severity filter, so the badge never rings', () => {
     flawFilter.severity = ['blunder'];

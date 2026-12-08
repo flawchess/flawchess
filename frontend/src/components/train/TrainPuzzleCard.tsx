@@ -13,7 +13,7 @@ import {
   FlawSeverityChip,
   FlawTacticChip,
 } from '@/components/library/FlawChips';
-import { useBelowSm, useMiniBoardSize } from '@/hooks/useMiniBoardSize';
+import { useMiniBoardSize } from '@/hooks/useMiniBoardSize';
 import { buildFlawBoard } from '@/lib/flawBoard';
 import { buildGameAnalysisUrl } from '@/lib/analysisUrl';
 import { isFacepalmBlunder } from '@/lib/facepalm';
@@ -51,7 +51,10 @@ import { Tooltip } from '@/components/ui/tooltip';
  * resolves the right board size above and below the `sm` breakpoint.
  */
 
-const DESKTOP_BOARD_SIZE = 200;
+// 168, not the 200 of before: from sm the parked card's text column needs about 190px for a
+// black move with a check plus the "??? Facepalm" chip on one line (owner, 2026-12-08). A
+// multiple of 8 gives whole-pixel squares.
+const DESKTOP_BOARD_SIZE = 168;
 // D-07's date format. Both the game date and the mastered/parked date use it.
 const ARCHIVE_DATE_FORMAT = 'MMM d, yyyy';
 
@@ -66,12 +69,18 @@ const PARKED_LABEL = 'Parked';
 // details at every width, so auto-placement is enough. A parked card's played move sits on
 // its own row above the board below sm, where the narrow text column has no height to spare
 // for the badge (it would push Analyze below the board), and beside the board from sm.
-const CARD_LAYOUT: Record<ArchiveList, { grid: string; board: string; details: string }> = {
-  mastered: { grid: '', board: '', details: '' },
+// As on the Flaw card, the tactic chips sit in the column beside the board and Analyze spans
+// the card under it; the parked grid has no row gap from sm, so its Analyze row brings its own.
+const CARD_LAYOUT: Record<
+  ArchiveList,
+  { grid: string; board: string; details: string; analyze: string }
+> = {
+  mastered: { grid: '', board: '', details: '', analyze: '' },
   parked: {
     grid: 'sm:grid-rows-[auto_1fr] sm:gap-y-0',
     board: 'sm:col-start-1 sm:row-span-2 sm:row-start-1',
     details: 'sm:col-start-2 sm:row-start-2',
+    analyze: 'sm:mt-2',
   },
 };
 
@@ -189,19 +198,13 @@ function hasTacticChip(motif: string | null): boolean {
  * The Flaw card's tactic chips, missed first; null when no slot draws a chip, so an empty row
  * never adds a gap.
  */
-function ArchiveTacticChips({
-  item,
-  className,
-}: {
-  item: TrainArchiveItem;
-  className?: string;
-}): ReactElement | null {
+function ArchiveTacticChips({ item }: { item: TrainArchiveItem }): ReactElement | null {
   if (!hasTacticChip(item.missed_tactic_motif) && !hasTacticChip(item.allowed_tactic_motif)) {
     return null;
   }
   return (
     <div
-      className={cn('flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1', className)}
+      className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1"
       data-testid="train-puzzle-tactics"
     >
       <FlawTacticChip
@@ -237,12 +240,8 @@ export function TrainPuzzleCard({
   list: ArchiveList;
 }): ReactElement {
   // Capped because the hook returns an uncapped 50vw below sm: the board reached 320px
-  // at a 639px viewport, then snapped back to 200px at 640px.
+  // at a 639px viewport, then snapped back to the desktop size at 640px.
   const boardSize = Math.min(useMiniBoardSize(DESKTOP_BOARD_SIZE), DESKTOP_BOARD_SIZE);
-  // Below sm the text column beside the board has no height to spare (see its gap comment):
-  // the tactic chips take their own full-width row under the board there, so Analyze stays
-  // level with the board. From sm they sit in the column above Analyze.
-  const chipsBelowBoard = useBelowSm();
   const opponent = opponentLabel(item);
   // An evicted puzzle (null severity) is no longer classified as a mistake, so its
   // played move is not called out.
@@ -317,9 +316,9 @@ export function TrainPuzzleCard({
             />
           )}
         </div>
-        {/* Tighter gaps below sm: index.css bumps text-sm to 16/24 there, which made this
-            column taller than the board on phones under ~392px and pushed Analyze below it. */}
-        <div className={cn('flex min-w-0 flex-col gap-1 self-stretch sm:gap-2', layout.details)}>
+        {/* Tighter gaps below sm: index.css bumps text-sm to 16/24 there, so the column stays
+            closer to the board's height on phones. */}
+        <div className={cn('flex min-w-0 flex-col gap-1 sm:gap-2', layout.details)}>
           {isMastered && item.severity !== null && item.played_move_san !== null && (
             <MasteredMoveLine item={item} san={item.played_move_san} severity={item.severity} />
           )}
@@ -344,27 +343,26 @@ export function TrainPuzzleCard({
               <span data-testid="train-puzzle-status">{parkedLine(item.last_solved_at)}</span>
             )}
           </div>
-          {!chipsBelowBoard && <ArchiveTacticChips item={item} />}
-          {/* Action row. mt-auto bottom-aligns it with the board. */}
-          <div className="mt-auto flex gap-2">
-            <Button asChild variant="brand-outline" className="flex-1">
-              {/* Real <a> via Link for middle-click / cmd-click new-tab support. */}
-              <Link
-                // The position the board shows, after the mistake (Phase 279 D-11), as on
-                // the Flaw card; the solve screen's link keeps the puzzle's own position.
-                to={buildGameAnalysisUrl(item.game_id, item.ply)}
-                data-testid="btn-train-puzzle-analyze"
-                aria-label="Analyze game"
-                // Internal Link: track in onClick, never data-umami-event (frontend/CLAUDE.md).
-                onClick={() => trackFeature('action', { target: 'analyze' })}
-              >
-                <Search className="h-4 w-4 mr-1" />
-                Analyze
-              </Link>
-            </Button>
-          </div>
+          <ArchiveTacticChips item={item} />
         </div>
-        {chipsBelowBoard && <ArchiveTacticChips item={item} className="col-span-2" />}
+        {/* Full width under the board and the column, as on the Flaw card. */}
+        <div className={cn('col-span-2', layout.analyze)}>
+          <Button asChild variant="brand-outline" className="w-full">
+            {/* Real <a> via Link for middle-click / cmd-click new-tab support. */}
+            <Link
+              // The position the board shows, after the mistake (Phase 279 D-11), as on
+              // the Flaw card; the solve screen's link keeps the puzzle's own position.
+              to={buildGameAnalysisUrl(item.game_id, item.ply)}
+              data-testid="btn-train-puzzle-analyze"
+              aria-label="Analyze game"
+              // Internal Link: track in onClick, never data-umami-event (frontend/CLAUDE.md).
+              onClick={() => trackFeature('action', { target: 'analyze' })}
+            >
+              <Search className="h-4 w-4 mr-1" />
+              Analyze
+            </Link>
+          </Button>
+        </div>
       </div>
     </Card>
   );
