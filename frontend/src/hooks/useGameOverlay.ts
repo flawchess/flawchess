@@ -38,19 +38,9 @@ import {
   TAC_ALLOWED_LABEL,
   TAC_MISSED_ARROW,
   TAC_MISSED_LABEL,
-  MOVE_HIGHLIGHT_SQUARE,
-  MOVE_HIGHLIGHT_BLUNDER,
-  MOVE_HIGHLIGHT_MISTAKE,
+  MOVE_HIGHLIGHT_SEVERITY,
   MOVE_HIGHLIGHT_GOOD,
 } from '@/lib/theme';
-
-// Severity-coded last-move square overlay: inaccuracy keeps the legacy
-// translucent yellow; blunder/mistake get their red/orange hues at the same alpha.
-const MOVE_HIGHLIGHT_SEVERITY: Record<FlawSeverity, string> = {
-  blunder: MOVE_HIGHLIGHT_BLUNDER,
-  mistake: MOVE_HIGHLIGHT_MISTAKE,
-  inaccuracy: MOVE_HIGHLIGHT_SQUARE,
-};
 
 /** Synthetic depth so EvalBar's mate gate (depth >= 8) fires for precomputed evals. */
 const PRECOMPUTED_EVAL_DEPTH = 99;

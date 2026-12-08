@@ -213,14 +213,19 @@ const getLeaderboard = vi.fn(async () => ({
   points: EMPTY_LEADERBOARD_BOARD,
   accuracy: EMPTY_LEADERBOARD_BOARD,
 }));
-/** One mastered puzzle at ply 20, so its Analyze link lands on ply 19. */
+/** One mastered puzzle at ply 20; its Analyze link lands on ply 20, after the mistake. */
 const ARCHIVE_ITEM: TrainArchiveItem = {
   game_id: 100,
   ply: 20,
-  fen: START_FEN,
-  last_move_uci: 'd7d5',
+  fen_after: START_FEN,
   played_move_uci: 'g1f3',
   played_move_san: 'Nf3',
+  best_move: 'e2e4',
+  reply_move: 'd7d5',
+  allowed_tactic_motif: null,
+  allowed_tactic_depth: null,
+  missed_tactic_motif: null,
+  missed_tactic_depth: null,
   severity: 'blunder',
   user_color: 'white',
   last_solved_at: '2026-10-03T10:00:00Z',
@@ -957,7 +962,7 @@ describe('Train layout: the Archive tab', () => {
     expect(WorkerCtor).toHaveBeenCalledTimes(0);
     // The card is a puzzle at ply 20: Analyze lands on the position before it.
     const analyze = screen.getByTestId('btn-train-puzzle-analyze');
-    expect(analyze.getAttribute('href')).toBe('/analysis?game_id=100&ply=19');
+    expect(analyze.getAttribute('href')).toBe('/analysis?game_id=100&ply=20');
   });
 
   it('Archive -> Today -> Start, then Back, leaves no solve screen and no extra session read', async () => {

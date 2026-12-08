@@ -1651,15 +1651,17 @@ class PlyReplay:
 
     `last_move_uci` is the move that reached the position (None at ply 0).
     `next_move_uci` and `next_move_san` are the move actually played FROM it
-    (None at the end of the game). For a Train puzzle that next move is the
-    user's original mistake, so it is display data for the Archive only: it must
-    never go into a puzzle served for solving.
+    (None at the end of the game), and `fen_after` the full FEN once it is played.
+    For a Train puzzle that next move is the user's original mistake, so it is
+    display data for the Archive only: it must never go into a puzzle served for
+    solving.
     """
 
     fen: str
     last_move_uci: str | None
     next_move_uci: str | None
     next_move_san: str | None
+    fen_after: str | None
 
 
 def replay_at_ply(pgn: str, ply: int) -> PlyReplay | None:
@@ -1688,12 +1690,19 @@ def replay_at_ply(pgn: str, ply: int) -> PlyReplay | None:
         board = game.board()
         for move in moves[:ply]:
             board.push(move)
-        next_move = moves[ply] if ply < len(moves) else None
+        fen = board.fen()
+        last_move_uci = moves[ply - 1].uci() if ply > 0 else None
+        if ply == len(moves):
+            return PlyReplay(fen, last_move_uci, None, None, None)
+        next_move = moves[ply]
+        next_move_san = board.san(next_move)
+        board.push(next_move)
         return PlyReplay(
-            fen=board.fen(),
-            last_move_uci=moves[ply - 1].uci() if ply > 0 else None,
-            next_move_uci=next_move.uci() if next_move is not None else None,
-            next_move_san=board.san(next_move) if next_move is not None else None,
+            fen=fen,
+            last_move_uci=last_move_uci,
+            next_move_uci=next_move.uci(),
+            next_move_san=next_move_san,
+            fen_after=board.fen(),
         )
     except ValueError, IndexError, AttributeError:
         return None

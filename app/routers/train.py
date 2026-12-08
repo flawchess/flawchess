@@ -445,8 +445,8 @@ async def get_train_archive(
 
     Read-only, so no commit. The user id comes only from `current_active_user`
     (V4/IDOR guard) and guests are allowed. ACTIVE puzzles cannot be listed:
-    `list` admits only `mastered` and `parked`. Items name the played mistake but
-    carry no best move, so the answer stays out of the list.
+    `list` admits only `mastered` and `parked`. Items carry the board of the Flaw
+    card, best move included: archived puzzles are never served again.
     """
     try:
         page = await train_repository.get_archive_page(
@@ -461,10 +461,15 @@ async def get_train_archive(
             TrainArchiveItem(
                 game_id=row.game_id,
                 ply=row.ply,
-                fen=row.fen,
-                last_move_uci=row.last_move_uci,
+                fen_after=row.fen_after,
                 played_move_uci=row.played_move_uci,
                 played_move_san=row.played_move_san,
+                best_move=row.best_move,
+                reply_move=row.reply_move,
+                allowed_tactic_motif=row.allowed_tactic_motif,
+                allowed_tactic_depth=row.allowed_tactic_depth,
+                missed_tactic_motif=row.missed_tactic_motif,
+                missed_tactic_depth=row.missed_tactic_depth,
                 severity=row.severity,
                 user_color=row.user_color,
                 last_solved_at=row.last_solved_at,

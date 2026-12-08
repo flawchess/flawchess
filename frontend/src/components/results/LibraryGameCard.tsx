@@ -5,9 +5,7 @@ import { BookOpen, Calendar, Clock, Equal, ExternalLink, Hash, Minus, Plus, Sear
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
-  MOVE_HIGHLIGHT_SQUARE,
-  MOVE_HIGHLIGHT_BLUNDER,
-  MOVE_HIGHLIGHT_MISTAKE,
+  MOVE_HIGHLIGHT_SEVERITY,
   MOVE_HIGHLIGHT_GOOD,
   MOVE_HIGHLIGHT_GEM,
   MOVE_HIGHLIGHT_GREAT,
@@ -103,15 +101,6 @@ function useCardBoardSize(hasTwoColumns: boolean): number {
   if (!hasTwoColumns) return MOBILE_BOARD_SIZE;
   return isSmUp ? TWO_COLUMN_BOARD_SIZE : TWO_COLUMN_BOARD_SIZE_NARROW;
 }
-
-// Severity-coded last-move square overlay on the hover miniboard: inaccuracy is
-// yellow; blunder/mistake get red/orange at the same alpha. The flaw itself is a
-// severity glyph in the target-square corner rather than a red/orange/yellow arrow.
-const MOVE_HIGHLIGHT_SEVERITY: Record<FlawSeverity, string> = {
-  blunder: MOVE_HIGHLIGHT_BLUNDER,
-  mistake: MOVE_HIGHLIGHT_MISTAKE,
-  inaccuracy: MOVE_HIGHLIGHT_SQUARE,
-};
 
 /** One reconstructed ply: the FEN after the move plus the move's from/to squares. */
 interface PerPly {

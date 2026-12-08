@@ -371,6 +371,18 @@ migration (two `users` booleans). Decisions and acceptance criteria in
 **Depends on**: nothing. Runs in the worktree `../flawchess-278` while Phase 273 is open in the main checkout.
 **Status**: Done 2026-12-07 (squash-merged to `main`, `phases/278-bot-games-settings-toggles/SUMMARY.md`).
 
+### Phase 279: The Train Archive card shows the position after the flaw (SEED-261208-t5w)
+
+**Goal**: The Archive card (Mastered and Parked) draws the Flaw card's board: the position after the played move,
+its severity tint and badge, the green should-have-played arrow and the blue reply arrow with their tactic depths.
+Analyze opens the same position. The archive API gains the post-move board, the best move, the reply and the gated
+tactic slots, and drops the pre-move board and the arriving move; the board builder and the severity highlight map
+are shared. No migration. Decisions and acceptance criteria in
+`phases/279-train-archive-post-move-board/CONTEXT.md`.
+
+**Depends on**: nothing. Runs in the worktree `../flawchess-279` while Phase 273 is open in the main checkout.
+**Status**: Done 2026-12-08 (`phases/279-train-archive-post-move-board/SUMMARY.md`).
+
 ## Backlog
 
 ### Phase 999.6: Opening Risk & Drawishness (BACKLOG)

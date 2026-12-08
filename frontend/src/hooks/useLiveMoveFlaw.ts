@@ -16,22 +16,11 @@
 import { useMemo } from 'react';
 
 import type { SquareMarker } from '@/components/board/ChessBoard';
-import type { FlawSeverity } from '@/types/library';
 import {
   MOVE_HIGHLIGHT_GOOD,
-  MOVE_HIGHLIGHT_BLUNDER,
-  MOVE_HIGHLIGHT_MISTAKE,
-  MOVE_HIGHLIGHT_SQUARE,
+  MOVE_HIGHLIGHT_SEVERITY,
 } from '@/lib/theme';
 import { classifyLiveSeverity, evalToExpectedScore, sideToMoveFromFen } from '@/lib/liveFlaw';
-
-// Severity → last-move square overlay color (mirrors useGameOverlay): inaccuracy keeps
-// the translucent yellow, blunder/mistake get their red/orange at the same alpha.
-const MOVE_HIGHLIGHT_SEVERITY: Record<FlawSeverity, string> = {
-  blunder: MOVE_HIGHLIGHT_BLUNDER,
-  mistake: MOVE_HIGHLIGHT_MISTAKE,
-  inaccuracy: MOVE_HIGHLIGHT_SQUARE,
-};
 
 export interface LiveMoveFlaw {
   /** Severity glyph marker for the played move (empty when no classification applies). */

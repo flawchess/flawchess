@@ -646,6 +646,20 @@ class TestReplayAtPly:
         assert replay.last_move_uci == "f1b5"
         assert replay.next_move_uci == "a7a6"
         assert replay.next_move_san == "a6"
+        assert (
+            replay.fen_after == "r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4"
+        )
+
+    def test_board_after_castling_keeps_the_full_fen(self) -> None:
+        # The Archive card's board (Phase 279): a full replay keeps the castling rights,
+        # so 5. O-O (index 8) needs none of the placement-only reconstruction of
+        # flaw_board.replay_flaw_move.
+        replay = replay_at_ply(_PGN, 8)
+        assert replay is not None
+        assert replay.next_move_uci == "e1g1"
+        assert (
+            replay.fen_after == "r1bqkb1r/1ppp1ppp/p1n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQ1RK1 b kq - 3 5"
+        )
 
     def test_ply_zero_has_a_next_move_and_no_last_move(self) -> None:
         replay = replay_at_ply(_PGN, 0)
@@ -660,6 +674,7 @@ class TestReplayAtPly:
         assert replay is not None
         assert replay.next_move_uci is None
         assert replay.next_move_san is None
+        assert replay.fen_after is None
 
     def test_unparseable_pgn_returns_none(self) -> None:
         assert replay_at_ply("not a real pgn {{{", 1) is None

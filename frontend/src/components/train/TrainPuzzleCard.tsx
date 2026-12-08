@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import { useMemo, type ReactElement } from 'react';
 import { Link } from 'react-router';
 import { format, parseISO } from 'date-fns';
 import { CircleCheck, Search } from 'lucide-react';
@@ -8,8 +8,8 @@ import { LazyMiniBoard } from '@/components/board/LazyMiniBoard';
 import { MoveQualityIcon } from '@/components/icons/MoveQualityIcon';
 import { SeverityBadge } from '@/components/library/SeverityBadge';
 import { useMiniBoardSize } from '@/hooks/useMiniBoardSize';
-import { uciToSquares } from '@/lib/sanToSquares';
-import { buildTrainPuzzleAnalysisUrl } from '@/lib/analysisUrl';
+import { buildFlawBoard } from '@/lib/flawBoard';
+import { buildGameAnalysisUrl } from '@/lib/analysisUrl';
 import { trackFeature } from '@/lib/analytics';
 import { formatTimeControl } from '@/lib/formatTimeControl';
 import { formatMoveNotation } from '@/lib/openingInsights';
@@ -24,13 +24,14 @@ import type { ArchiveList, ArchiveSeverity, TrainArchiveItem } from '@/types/tra
 import { Tooltip } from '@/components/ui/tooltip';
 
 /**
- * One archived (mastered or parked) Train puzzle. A standalone sibling of
- * `FlawCard` (shares no import with it).
+ * One archived (mastered or parked) Train puzzle.
  *
- * Shows the pre-mistake position, the arriving move and the mistake the user
- * played (arrow, notation, severity), like `FlawCard`. The best move and the
- * motif are deliberately absent, as text and as board arrows, because they would
- * give away the answer on a later Retry. The wire shape carries neither.
+ * The board is the Flaw card's (`buildFlawBoard`, Phase 279): the position after the
+ * mistake the user played, the move as a severity tint with its badge, a green arrow
+ * for the move that should have been played and a blue arrow for the opponent's
+ * reply, each with its tactic depth. Archived puzzles never come back to be solved
+ * (the Retry of SEED-261106-q92 was dropped), so the answer is no secret here. The
+ * text column names the move and the severity, not the tactics: Analyze does that.
  *
  * A mastered card takes the bronze "Flaw fixed" look of `TrainFlawFixedBanner`,
  * with a softer halo because a whole grid of them is on screen at once. Its heading
@@ -152,7 +153,26 @@ export function TrainPuzzleCard({
   // An evicted puzzle (null severity) is no longer classified as a mistake, so its
   // played move is not called out.
   const severityColor = item.severity !== null ? SEVERITY_COLOR[item.severity] : undefined;
-  const playedSquares = severityColor !== undefined ? uciToSquares(item.played_move_uci) : null;
+  const board = useMemo(
+    () =>
+      buildFlawBoard({
+        // The API sends no board before the move: without the board after it (an
+        // unreplayable PGN, or one that ends at this ply) the card shows the empty slot.
+        fenBefore: null,
+        fenAfter: item.fen_after,
+        moveUci: item.played_move_uci,
+        bestMove: item.best_move,
+        replyMove: item.reply_move,
+        severity: item.severity,
+        // The Archive has no facepalm score (Phase 279 D-05): a blunder reads "??".
+        facepalm: false,
+        missedTacticMotif: item.missed_tactic_motif,
+        missedTacticDepth: item.missed_tactic_depth,
+        allowedTacticMotif: item.allowed_tactic_motif,
+        allowedTacticDepth: item.allowed_tactic_depth,
+      }),
+    [item],
+  );
   const isMastered = list === 'mastered';
   const layout = CARD_LAYOUT[list];
 
@@ -182,7 +202,7 @@ export function TrainPuzzleCard({
           </div>
         )}
         <div className={layout.board}>
-          {item.fen === null ? (
+          {board === null ? (
             // Unreplayable PGN: keep the row (list equals count) with an empty board slot.
             <div
               className="bg-muted rounded shrink-0"
@@ -192,15 +212,13 @@ export function TrainPuzzleCard({
             />
           ) : (
             <LazyMiniBoard
-              fen={item.fen}
+              fen={board.fen}
               flipped={item.user_color === 'black'}
               size={boardSize}
-              lastMove={uciToSquares(item.last_move_uci) ?? undefined}
-              arrows={
-                playedSquares !== null && severityColor !== undefined
-                  ? [{ from: playedSquares.from, to: playedSquares.to, color: severityColor }]
-                  : undefined
-              }
+              arrows={board.arrows}
+              squareMarkers={board.squareMarkers}
+              lastMove={board.lastMove}
+              lastMoveColor={board.lastMoveColor}
             />
           )}
         </div>
@@ -235,13 +253,14 @@ export function TrainPuzzleCard({
               <span data-testid="train-puzzle-status">{parkedLine(item.last_solved_at)}</span>
             )}
           </div>
-          {/* Action row: Analyze is flex-1 so a later Retry button drops in beside it.
-              mt-auto bottom-aligns it with the board. */}
+          {/* Action row. mt-auto bottom-aligns it with the board. */}
           <div className="mt-auto flex gap-2">
             <Button asChild variant="brand-outline" className="flex-1">
               {/* Real <a> via Link for middle-click / cmd-click new-tab support. */}
               <Link
-                to={buildTrainPuzzleAnalysisUrl(item.game_id, item.ply)}
+                // The position the board shows, after the mistake (Phase 279 D-11), as on
+                // the Flaw card; the solve screen's link keeps the puzzle's own position.
+                to={buildGameAnalysisUrl(item.game_id, item.ply)}
                 data-testid="btn-train-puzzle-analyze"
                 aria-label="Analyze game"
                 // Internal Link: track in onClick, never data-umami-event (frontend/CLAUDE.md).

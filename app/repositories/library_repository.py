@@ -1327,23 +1327,34 @@ def _flaw_position_lateral(
     return aliased(GamePosition, sub, name=name)
 
 
-def _reply_move_subquery() -> ScalarSelect[str | None]:
-    """The opponent's reply to a flawed move: game_positions.best_move at ply + 1.
+def reply_move_expr(after: type[GamePosition]) -> ColumnElement[str | None]:
+    """The opponent's reply to a flawed move, read off `after`, the row at ply + 1.
 
     `best_move` of a row is the engine's best move FROM the position its move was played
     in, so the reply to the move at ply N sits on the row at N + 1 (the recurring
     off-by-one: the row at N holds the move that should have been played instead).
-    Correlated on the GameFlaw row; (user_id, game_id, ply) is the primary key, so it
-    is one index lookup per page row. NULL without that row or without any engine move.
+    NULL without that row or without any engine move.
 
     Falls back to the first move of that row's `pv` (the refutation line, stored only
     after a flawed move). Some rows hold the line but no `best_move`; the allowed tactic
     was found in that line, and without the fallback the card named the tactic in its
     chip but drew no reply arrow and no depth number (Phase 277 review).
+
+    The one definition of the reply for the Flaw card (`query_flaws`) and the Train
+    Archive card (`train_repository.get_archive_page`, Phase 279 D-04).
     """
-    pv_head = func.nullif(func.split_part(GamePosition.pv, _PV_MOVE_SEPARATOR, 1), "")
+    pv_head = func.nullif(func.split_part(after.pv, _PV_MOVE_SEPARATOR, 1), "")
+    # SQLAlchemy types COALESCE as non-null; this one is NULL when both columns are.
+    return cast("ColumnElement[str | None]", func.coalesce(after.best_move, pv_head))
+
+
+def _reply_move_subquery() -> ScalarSelect[str | None]:
+    """`reply_move_expr` for the GameFlaw row of `query_flaws`, as a correlated subquery.
+
+    (user_id, game_id, ply) is the primary key, so it is one index lookup per page row.
+    """
     reply = (
-        select(func.coalesce(GamePosition.best_move, pv_head))
+        select(reply_move_expr(GamePosition))
         .where(
             GamePosition.game_id == GameFlaw.game_id,
             GamePosition.user_id == GameFlaw.user_id,
@@ -1352,8 +1363,7 @@ def _reply_move_subquery() -> ScalarSelect[str | None]:
         .correlate(GameFlaw)
         .scalar_subquery()
     )
-    # SQLAlchemy types COALESCE as non-null; this one is NULL when both columns are, and
-    # the subquery is NULL without the row.
+    # The subquery is NULL without the row.
     return cast("ScalarSelect[str | None]", reply)
 
 

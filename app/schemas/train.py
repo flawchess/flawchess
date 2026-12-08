@@ -1006,17 +1006,20 @@ ArchiveSeverity = Literal["mistake", "blunder"]
 class TrainArchiveItem(BaseModel):
     """One mastered or parked puzzle in the Archive list (GET /train/archive).
 
-    Carries the move the user originally played and its severity, but deliberately
-    NOT `best_move` or a tactic label: the card names the mistake, never the answer, and
-    Analyze shows the rest for a user who wants it.
+    Carries what the Flaw card on the Flaws tab draws (Phase 279): the position after
+    the move the user originally played (`fen_after`, full FEN), that move, the engine's
+    best move from the position before it, the opponent's best reply and the two tactic
+    slots after the display gate (motif name and stored 0-based depth). Archived
+    puzzles never come back to be solved, so the answer is no secret here.
 
-    `fen`, `last_move_uci` and `played_move_*` are null when the game's PGN cannot
-    be replayed to `ply`. The row is kept (rather than dropped, as session
-    composition does) so that the list length always equals `total`, which
-    equals the toggle count from GET /train/progress.
+    `fen_after` and `played_move_*` are null when the game's PGN cannot be replayed
+    to `ply`. The row is kept (rather than dropped, as session composition does) so
+    that the list length always equals `total`, which equals the toggle count from
+    GET /train/progress.
 
     `severity` is null for an evicted puzzle whose `game_flaws` row is gone (D-14):
-    it is no longer classified as a mistake, so the card shows no played move.
+    it is no longer classified as a mistake, so the card marks no flaw. Its tactic
+    slots are null too.
 
     `last_solved_at` is the latest SR_ITEM solve of this user for the puzzle;
     null when no such solve row exists.
@@ -1024,10 +1027,15 @@ class TrainArchiveItem(BaseModel):
 
     game_id: int
     ply: int
-    fen: str | None
-    last_move_uci: str | None
+    fen_after: str | None
     played_move_uci: str | None
     played_move_san: str | None
+    best_move: str | None
+    reply_move: str | None
+    allowed_tactic_motif: TacticMotif | None
+    allowed_tactic_depth: int | None
+    missed_tactic_motif: TacticMotif | None
+    missed_tactic_depth: int | None
     severity: ArchiveSeverity | None
     user_color: Literal["white", "black"]
     last_solved_at: datetime | None
