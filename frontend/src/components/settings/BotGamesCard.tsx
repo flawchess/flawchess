@@ -32,7 +32,7 @@ const SWITCHES: readonly BotGamesSwitchSpec[] = [
   {
     field: 'bot_games_in_statistics',
     label: 'Include bot games in statistics',
-    helper: 'Openings, Endgames and Library Stats.',
+    helper: 'Openings, Endgames and Library Stats. The Endgames Stats tab always uses rated games against humans.',
     settingId: 'bot-games-statistics',
     testId: 'settings-bot-games-statistics-switch',
   },
