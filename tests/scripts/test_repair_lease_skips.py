@@ -21,7 +21,11 @@ Cases:
   (f) scope: guests, lichess-eval games and games completed before the window are never
       listed; shards are disjoint and complete;
   (g) census counts; D-19 check passes on a repaired row, fails on a stale one and on a
-      changed control game.
+      changed control game;
+  (h) residue selector (DATA-GAPS #28): Phase 252 filled the skipped row's best move, so
+      the default selector cannot see it; the residue selector repairs it, stays off
+      entries whose eval moved and positions past its ply limit, lists only games completed
+      before the forward fix, and keeps its own state files.
 
 Every non-guest Game inserted here is deleted in a finally block (eval-lottery isolation).
 """
@@ -322,9 +326,9 @@ async def seeder(maker: async_sessionmaker[AsyncSession]) -> AsyncGenerator[Seed
         await seeded.cleanup()
 
 
-def _freeze(tmp_path: Path, game_ids: Sequence[int]) -> None:
+def _freeze(tmp_path: Path, game_ids: Sequence[int], tag: str = "dev-all") -> None:
     """Pin the work list to this test's games: the worker database is shared."""
-    (tmp_path / "dev-all-worklist.json").write_text(json.dumps({"game_ids": list(game_ids)}))
+    (tmp_path / f"{tag}-worklist.json").write_text(json.dumps({"game_ids": list(game_ids)}))
 
 
 async def _repair(
@@ -959,3 +963,238 @@ async def test_check_passes_on_repaired_rows_and_fails_on_stale_ones(
     (tmp_path / "dev-all-repaired-rows.txt").write_text(f"{game_id} {_ENTRY_PLY}\n")
     await seeder.set_row(control_id, 5, eval_cp=99)
     assert await run_check(**shared, pool=FakeSearcher()) == EXIT_GATE_TRIPPED
+
+
+# ─── (h) residue selector (DATA-GAPS #28) ─────────────────────────────────────
+
+_Q = _ENTRY_PLY + 1  # the skipped position after the entry move
+_RESIDUE_TAG = "dev-all-residue"
+
+
+async def _residue_game(seeder: Seeder, *, defect: bool = True) -> int:
+    """The #28 state: the lease skipped position Q (row Q-1 keeps the entry eval), then
+    Phase 252 D-02 gave row Q the line's first move and pv, erasing the D-11 marker. The
+    move at Q carries a flaw (its lines are real blobs, so no line work is pending)."""
+    game_id = await seeder.add_game(defect=defect)
+    await seeder.set_row(game_id, _Q, best_move=_truth_best(_Q), pv=_line(_BOARDS[_Q]))
+    await seeder.add_flaw(game_id, _Q, missed=_REAL_BLOB, allowed=_REAL_BLOB)
+    return game_id
+
+
+@pytest.fixture
+def residue_reaches_q(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The fixture's entry is past the opening region; move the residue ply limit to Q."""
+    monkeypatch.setattr(repair_module, "RESIDUE_MAX_PLY", _Q)
+
+
+@pytest.mark.usefixtures("residue_reaches_q")
+async def test_default_selector_cannot_see_the_residue(
+    seeder: Seeder, maker: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    """The premise of #28: with the marker gone, the 2026-12 run left the stale eval."""
+    game_id = await _residue_game(seeder)
+    _freeze(tmp_path, [game_id])
+    searcher = FakeSearcher()
+    code, stats = await _repair(maker, tmp_path, searcher)
+    assert code == EXIT_OK and searcher.calls == [] and stats.candidate_games == 0
+    assert (await seeder.rows(game_id))[_ENTRY_PLY].eval_cp == _truth_eval(_ENTRY_PLY)
+
+
+@pytest.mark.usefixtures("residue_reaches_q")
+async def test_residue_repair_restores_the_truth(
+    seeder: Seeder, maker: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    game_id = await _residue_game(seeder)
+    _freeze(tmp_path, [game_id], _RESIDUE_TAG)
+    shared: dict[str, Any] = {
+        "db": "dev", "session_maker": maker, "report_dir": tmp_path, "state_dir": tmp_path,
+        "selector": "residue",
+    }  # fmt: skip
+    assert await run_check(**shared, snapshot=True) == EXIT_OK
+    # The residue candidate is no control game.
+    assert json.loads((tmp_path / f"{_RESIDUE_TAG}-control.json").read_text()) == {}
+    searcher = FakeSearcher()
+
+    code, stats = await _repair(maker, tmp_path, searcher, selector="residue")
+
+    assert code == EXIT_OK
+    assert (_Q, None) in searcher.calls
+    _assert_truth(await seeder.rows(game_id))
+    # The entry move's flaw comes back and the one booked on the next move goes.
+    assert set(await seeder.flaw_lines(game_id)) == {_ENTRY_PLY}
+    assert stats.skipped_positions == 1 and stats.eval_rows_changed == 1
+    assert stats.flaws_added == 1 and stats.flaws_removed == 1
+    logged = (tmp_path / f"{_RESIDUE_TAG}-repaired-rows.txt").read_text().split()
+    assert logged == [str(game_id), str(_ENTRY_PLY)]
+    assert list(tmp_path.glob(f"repair-full-{_RESIDUE_TAG}-*.md"))
+    assert not (tmp_path / "dev-all-cursor.json").exists()  # the 2026-12 state is untouched
+
+    assert await run_check(**shared, pool=FakeSearcher()) == EXIT_OK
+
+    # Repaired, row Q-1 no longer sits next to row Q-2's eval: a second run finds nothing.
+    (tmp_path / f"{_RESIDUE_TAG}-cursor.json").unlink()
+    again = FakeSearcher()
+    code, stats = await _repair(maker, tmp_path, again, selector="residue")
+    assert code == EXIT_OK and again.calls == [] and stats.candidate_games == 0
+
+
+@pytest.mark.usefixtures("residue_reaches_q")
+async def test_residue_leaves_an_entry_whose_eval_moved(
+    seeder: Seeder, maker: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    """A correct entry row after a swinging move is far from the row before: not selected."""
+    game_id = await _residue_game(seeder, defect=False)
+    _freeze(tmp_path, [game_id], _RESIDUE_TAG)
+    searcher = FakeSearcher()
+    code, stats = await _repair(maker, tmp_path, searcher, selector="residue")
+    assert code == EXIT_OK and searcher.calls == [] and stats.candidate_games == 0
+
+
+async def test_residue_stops_at_its_ply_limit(
+    seeder: Seeder,
+    maker: async_sessionmaker[AsyncSession],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """At the real limit (ply 20) the fixture's Q = 23 is out of reach, in SQL and Python."""
+    assert _Q > repair_module.RESIDUE_MAX_PLY
+    game_id = await _residue_game(seeder)
+    _freeze(tmp_path, [game_id], _RESIDUE_TAG)
+    searcher = FakeSearcher()
+    code, stats = await _repair(maker, tmp_path, searcher, selector="residue")
+    assert code == EXIT_OK and searcher.calls == [] and stats.candidate_games == 0
+    # The Python rule on its own (the SQL above only narrows to candidate games).
+    rows = await seeder.rows(game_id)
+    flaw = repair_module.StoredFlaw(_Q, 2, "set", "set")
+    work = repair_module.GameWork(
+        await seeder.game(game_id), [rows[p] for p in sorted(rows)], {_Q: flaw}, ""
+    )
+    assert repair_module._residue_plies(work) == set()
+    monkeypatch.setattr(repair_module, "RESIDUE_MAX_PLY", _Q)
+    assert repair_module._residue_plies(work) == {_Q}
+
+
+@pytest.mark.usefixtures("residue_reaches_q")
+async def test_residue_census_counts(
+    seeder: Seeder, maker: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    residue = await _residue_game(seeder)
+    clean = await _residue_game(seeder, defect=False)
+    _freeze(tmp_path, [residue, clean], _RESIDUE_TAG)
+    totals = await run_census(
+        db="dev", session_maker=maker, report_dir=tmp_path, state_dir=tmp_path,
+        selector="residue",
+    )  # fmt: skip
+    assert totals == {"games": 2, "games_residue": 1, "positions": 1}
+    assert list(tmp_path.glob(f"census-{_RESIDUE_TAG}-*.md"))
+
+
+async def test_residue_work_list_ends_at_the_forward_fix(
+    seeder: Seeder, maker: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    fix = repair_module.FORWARD_FIX_AT
+    before = await seeder.add_game(completed_at=fix - timedelta(seconds=1))
+    after = await seeder.add_game(completed_at=fix)
+    residue_target = Target("dev", "all", Shard(), tmp_path, "residue")
+    async with maker() as session:
+        residue = set(await build_work_list(session, residue_target))
+        skipped = set(await build_work_list(session, Target("dev", "all", Shard(), tmp_path)))
+    assert before in residue and after not in residue
+    assert {before, after} <= skipped
+    assert residue_target.path("cursor").name == "dev-all-residue-cursor.json"
+
+
+@pytest.mark.usefixtures("residue_reaches_q")
+async def test_residue_takes_the_opening_cache_answer(
+    seeder: Seeder,
+    maker: async_sessionmaker[AsyncSession],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every prod residue position sits in the opening region, where the cache answers."""
+    monkeypatch.setattr(repair_module, "DEDUP_MAX_PLY", _Q)
+    game_id = await _residue_game(seeder)
+    await seeder.add_cache_row(
+        game_id * 1000 + _Q, eval_cp=_truth_eval(_Q), best_move=_truth_best(_Q),
+        pv=_line(_BOARDS[_Q]),
+    )  # fmt: skip
+    _freeze(tmp_path, [game_id], _RESIDUE_TAG)
+    searcher = FakeSearcher()
+    code, stats = await _repair(maker, tmp_path, searcher, selector="residue")
+    assert code == EXIT_OK and stats.cache_filled == 1
+    assert _Q not in [position for position, _ in searcher.calls]
+    _assert_truth(await seeder.rows(game_id))
+
+
+@pytest.mark.usefixtures("residue_reaches_q")
+async def test_residue_needs_an_entry_row(
+    seeder: Seeder, maker: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    game_id = await _residue_game(seeder)
+    await seeder.set_row(game_id, _ENTRY_PLY, phase=_PHASE_OPENING)  # row Q-1 is no entry
+    _freeze(tmp_path, [game_id], _RESIDUE_TAG)
+    searcher = FakeSearcher()
+    code, stats = await _repair(maker, tmp_path, searcher, selector="residue")
+    assert code == EXIT_OK and searcher.calls == [] and stats.candidate_games == 0
+
+
+@pytest.mark.usefixtures("residue_reaches_q")
+@pytest.mark.parametrize(("gap", "selected"), [(15, True), (16, False)])
+async def test_residue_eval_gap_boundary(
+    seeder: Seeder,
+    maker: async_sessionmaker[AsyncSession],
+    tmp_path: Path,
+    gap: int,
+    selected: bool,
+) -> None:
+    game_id = await _residue_game(seeder)
+    await seeder.set_row(game_id, _ENTRY_PLY - 1, eval_cp=_truth_eval(_ENTRY_PLY) + gap)
+    _freeze(tmp_path, [game_id], _RESIDUE_TAG)
+    searcher = FakeSearcher()
+    code, stats = await _repair(maker, tmp_path, searcher, selector="residue")
+    assert code == EXIT_OK
+    assert ((_Q, None) in searcher.calls) is selected
+    assert stats.candidate_games == int(selected)
+
+
+@pytest.mark.usefixtures("residue_reaches_q")
+@pytest.mark.parametrize(("stored", "written"), [(-390, False), (-371, False), (-370, True)])
+async def test_residue_keeps_an_eval_within_noise(
+    seeder: Seeder,
+    maker: async_sessionmaker[AsyncSession],
+    tmp_path: Path,
+    stored: int,
+    written: bool,
+) -> None:
+    """A selected row whose fresh eval (-400) is within RESIDUE_MIN_EVAL_CHANGE_CP of the
+    stored one was a quiet move, not a stale row: nothing is written, nothing re-graded."""
+    assert repair_module.RESIDUE_MIN_EVAL_CHANGE_CP == 30
+    game_id = await _residue_game(seeder)
+    await seeder.set_row(game_id, _ENTRY_PLY - 1, eval_cp=stored)
+    await seeder.set_row(game_id, _ENTRY_PLY, eval_cp=stored)
+    _freeze(tmp_path, [game_id], _RESIDUE_TAG)
+    code, stats = await _repair(maker, tmp_path, FakeSearcher(), selector="residue")
+    assert code == EXIT_OK and stats.skipped_positions == 1
+    entry_eval = (await seeder.rows(game_id))[_ENTRY_PLY].eval_cp
+    assert entry_eval == (_truth_eval(_Q) if written else stored)
+    assert stats.residue_within_noise == int(not written)
+    assert stats.eval_rows_changed == int(written)
+    log = tmp_path / f"{_RESIDUE_TAG}-repaired-rows.txt"
+    assert log.exists() is written
+
+
+@pytest.mark.usefixtures("residue_reaches_q")
+async def test_residue_pv_never_contradicts_the_kept_best_move(
+    seeder: Seeder, maker: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    game_id = await _residue_game(seeder)
+    other = next(m.uci() for m in _BOARDS[_Q].legal_moves if m.uci() != _truth_best(_Q))
+    await seeder.set_row(game_id, _Q, best_move=other, pv=None)
+    _freeze(tmp_path, [game_id], _RESIDUE_TAG)
+    code, _ = await _repair(maker, tmp_path, FakeSearcher(), selector="residue")
+    assert code == EXIT_OK
+    row_q = (await seeder.rows(game_id))[_Q]
+    # The fresh search's pv (headed by the truth best move) is refused; the node-0 search
+    # of the new entry flaw's allowed line, pinned to the kept move, gives the pv instead.
+    assert row_q.best_move == other and row_q.pv is not None
+    assert row_q.pv.split()[0] == other

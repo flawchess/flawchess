@@ -18,7 +18,7 @@ with a known remainder), **not repaired** (fixed going forward only).
 
 | # | Incident | Discovered | One-ply? | DBs | Fix ran on | Phase / quick | Seed | Daily canary | State |
 |---|---|---|---|---|---|---|---|---|---|
-| 28 | [Lease skips the #20 repair could not see](#28-lease-skips-the-20-repair-could-not-see) | 2026-12-08 | **yes** | prod (benchmark likely, not checked) | none | (271 follow-up) | none | none (needs an engine to see) | **not repaired** |
+| 28 | [Lease skips the #20 repair could not see](#28-lease-skips-the-20-repair-could-not-see) | 2026-12-08 | **yes** | prod (benchmark likely, not checked) | none | (271 follow-up) | none | none (needs an engine to see) | prod repaired 2026-12-08; benchmark not checked |
 | 27 | [Mate lines on a centipawn eval in June-2026 games](#27-mate-lines-on-a-centipawn-eval-in-june-2026-games) | 2026-12-08 | no (June class); the October case is #28 | prod (benchmark not checked) | none | none | none | l (older lines, 1% tolerance) | **not repaired** |
 | 26 | [Flaw rows of an earlier analysis left on June-2026 games](#26-flaw-rows-of-an-earlier-analysis-left-on-june-2026-games) | 2026-09-27 (counts), 2026-12-06 (cause) | no | prod (benchmark not checked) | single machine (ai-slim) | none (direct fix) | none | k (older lines) | **done, residue**: 1,258 games re-derived 2026-12-06; 22 new flaws without lines, Maia re-score of 1,249 games open |
 | 25 | [Analysis data on games from an impossible start position](#25-analysis-data-on-games-from-an-impossible-start-position) | 2026-12-06 | no | prod (benchmark not checked) | none | none (direct fix) | none | e, f, b (on the day of a stamp) | **closed**: resweep fixed (deployed in #542), cleanup run 2026-12-06 |
@@ -100,12 +100,20 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
   (the D-19 fresh-engine check compared control games, not entry rows ahead of a flaw).
 - **DBs:** prod. Benchmark likely (252 and its D-02 ran there too, and its #20 repair uses the same selector), not
   checked.
-- **Fix:** none. A run of `scripts/repair_lease_skips.py` with a wider selector would do it: entry rows E in the
-  window with E+1 <= 20, a flaw at E+1 and row E within 15 cp of row E-1 (about 11,000 prod searches, under 1% of
-  the #20 run); the script already re-classifies flaws and gives new flaws their lines. Searching the quiet rows
-  only moves their eval by a few cp. Owner approved the repair on 2026-12-08.
+- **Fix:** `scripts/repair_lease_skips.py --selector residue` (owner approved 2026-12-08). It selects position
+  E+1 when row E is an entry, E+1 <= 20, row E+1 is a played flaw and row E is within 15 cp of row E-1, in games
+  completed 2026-07-03 up to the #20 forward fix (2026-12-02 23:56 UTC). It writes the fresh eval only when it
+  differs from the stored one by 30 cp or more (or a mate is involved), so the quiet rows keep their eval and their
+  flaws; the stored best move is kept and a pv is written only if it starts with that move. Re-classifies flaws and
+  gives new flaws their lines like the #20 run. Not covered: a stale row E whose neighbour is a mate (rare).
 - **Canary:** none can see it without an engine. Canary c (entry-move flaw rate) is too coarse for ~1,350 games.
-- **State: not repaired.** Scan scripts and results: `temp/data-gaps-28/` (gitignored, on ai-slim).
+- **State: prod repaired 2026-12-08** (pilot plus full run, 07:12 to 09:08 UTC, 6 engines, all gates PASS).
+  10,964 positions searched or taken from the opening cache (census: 11,058), **2,370 evals fixed**, 8,596 left
+  as within noise; 610 flaws added, 37 removed, 821 regraded, 2,368 games re-classified. D-19 check: 300 of the
+  2,370 repaired rows re-searched, median 7 cp from the position after the move and 67.5 cp from the row's own
+  position; 2,000 control games unchanged. Reports: `reports/lease-repair/*-prod-all-residue-*.md`. Open: the
+  changed flaws carry no retag (`scripts/retag_flaws.py` is a separate step, owner's call), and the benchmark DB
+  is not checked or repaired. Scan scripts and results: `temp/data-gaps-28/` (gitignored, on ai-slim).
 
 ### 27. Mate lines on a centipawn eval in June-2026 games
 
@@ -132,7 +140,7 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
   `CANARY_SAMPLE_MATE_TAG_MISMATCH_WARN_PCT=1` (was 0), so this residue no longer warns every few mornings; the
   day's games keep zero tolerance.
 - **Canary:** l, "older engine" lines.
-- **State: not repaired.** The October case (3124957) is #28.
+- **State: not repaired.** The October case (3124957) is #28, repaired 2026-12-08 (row 16 now holds mate in 1).
 
 ### 26. Flaw rows of an earlier analysis left on June-2026 games
 
@@ -358,7 +366,7 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
   about 2026-12-10.
 - **State: running.** Prod repair done 2026-12-07. The 8 games the census still counts are all #25 games
   (impossible start position, cleaned on purpose, no evals), so nothing is left that the census can see; about
-  1,350 games it cannot see (Phase 252 had filled their marker) are #28. D-19 check after the run
+  1,350 games it cannot see (Phase 252 had filled their marker) are #28 (prod repaired 2026-12-08). D-19 check after the run
   PASS (2,000 control games unchanged). Tier 4 is rebuilding the nulled lines (12,776 NULL lines on prod at 09:40
   UTC, about 1,200 an hour); it writes tags with the blob, so the retag need not wait for it. Benchmark: DB migrated
   to d5f7b9c1e486 and the :8001 backend restarted on `main` 2026-12-07; repair running since 09:30 UTC (84,422
