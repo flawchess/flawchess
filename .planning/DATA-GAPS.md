@@ -84,7 +84,10 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
   move E changed the eval by less than 60 cp, so the two cannot be told apart. About **1,350 games** prod-wide with
   a wrong eval of 60 cp or more (Poisson range about 900 to 2,000), at most about 11,000 rows counting the quiet
   ones. Past ply 20: 2 stale, 2 "correct" in a random 80 of 710 such rows, all four 60-70 cp swings in decided
-  positions, i.e. noise: no sign of the gap there.
+  positions, i.e. noise: no sign of the gap there. **Backlog only:** games analysed since the #20 forward fix
+  (completed after 2026-12-03 06:00) show 0 stale in a random 120 of the same selector, and the share of such
+  rows with row E within 15 cp of row E-1 is 25.2% (144 of 572) against 34.5% before the fix; the 252 D-02 fill
+  lived only in `scripts/repair_short_lines.py`, not in `app/`.
 - **Cause:** **one-ply-off** (the #20 defect 2 eval), left behind by two repairs that did not know of each other.
   The #20 repair finds a skipped position only by `best_move IS NULL` on its row (D-11). Phase 252 ran in November,
   before #20 was known, and D-02 gave every NULL best move on a line's node-0 row the line's first move, without
@@ -100,7 +103,7 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 - **Fix:** none. A run of `scripts/repair_lease_skips.py` with a wider selector would do it: entry rows E in the
   window with E+1 <= 20, a flaw at E+1 and row E within 15 cp of row E-1 (about 11,000 prod searches, under 1% of
   the #20 run); the script already re-classifies flaws and gives new flaws their lines. Searching the quiet rows
-  only moves their eval by a few cp. Owner's call.
+  only moves their eval by a few cp. Owner approved the repair on 2026-12-08.
 - **Canary:** none can see it without an engine. Canary c (entry-move flaw rate) is too coarse for ~1,350 games.
 - **State: not repaired.** Scan scripts and results: `temp/data-gaps-28/` (gitignored, on ai-slim).
 
