@@ -143,6 +143,12 @@ CANARY_SAMPLE_FLAW_EVAL_GAMES_WARN_PCT=2
 # for engine games only: in a lichess-eval game the score is lichess's and the line is
 # ours, so those two lines print info.
 CANARY_MATE_TAG_MISMATCH_WARN_PCT=0
+# The same on the older sample. Old games hold a known leftover (DATA-GAPS #27: the line
+# was searched again after the eval, so a correct mate tag sits on a centipawn score):
+# 3 of 3,833 missed tags in a 1-in-50 slice on 2026-12-08, about 0.08%. At zero tolerance
+# one such tag among the day's ~400 sampled missed tags warned every few mornings. The
+# incidents this line is for ran at 4 to 6% of tags (#19, #21).
+CANARY_SAMPLE_MATE_TAG_MISMATCH_WARN_PCT=1
 # The cap on a stored engine line (PV_CAP_PLIES in app/services/engine.py), used by canary l
 # to tell a whole mate line from one cut at the cap. NOT a threshold, held by the same test.
 CANARY_LINE_CAP_PLIES=12

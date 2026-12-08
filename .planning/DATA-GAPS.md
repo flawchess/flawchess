@@ -18,6 +18,7 @@ with a known remainder), **not repaired** (fixed going forward only).
 
 | # | Incident | Discovered | One-ply? | DBs | Fix ran on | Phase / quick | Seed | Daily canary | State |
 |---|---|---|---|---|---|---|---|---|---|
+| 27 | [Mate lines on a centipawn eval in June-2026 games](#27-mate-lines-on-a-centipawn-eval-in-june-2026-games) | 2026-12-08 | no (June class); one October case looks like #20 | prod (benchmark not checked) | none | none | none | l (older lines, 1% tolerance) | **not repaired** |
 | 26 | [Flaw rows of an earlier analysis left on June-2026 games](#26-flaw-rows-of-an-earlier-analysis-left-on-june-2026-games) | 2026-09-27 (counts), 2026-12-06 (cause) | no | prod (benchmark not checked) | single machine (ai-slim) | none (direct fix) | none | k (older lines) | **done, residue**: 1,258 games re-derived 2026-12-06; 22 new flaws without lines, Maia re-score of 1,249 games open |
 | 25 | [Analysis data on games from an impossible start position](#25-analysis-data-on-games-from-an-impossible-start-position) | 2026-12-06 | no | prod (benchmark not checked) | none | none (direct fix) | none | e, f, b (on the day of a stamp) | **closed**: resweep fixed (deployed in #542), cleanup run 2026-12-06 |
 | 24 | [Tier 4 cannot walk a line that starts at the final row](#24-tier-4-cannot-walk-a-line-that-starts-at-the-final-row) | 2026-12-05 | no | both | single machine (ai-slim) + fleet (tier 4) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i | **running**: repair written 2026-12-05, tier 4 rebuilding the lines |
@@ -65,6 +66,36 @@ samplers (SEED-145, SEED-153 ledgers; no stored data). Guards in place now:
 Still missing: one accessor for "eval of position Q" that every reader uses (SEED-261202-e4n).
 
 ## Incidents
+
+### 27. Mate lines on a centipawn eval in June-2026 games
+
+- **Seed / phase:** none.
+- **Discovered:** 2026-12-08, morning health check: "older engine | l missed mate tags without the mate score or
+  the depth it gives | 1 | 396 | WARN" (game 946841, ply 36).
+- **Gap:** the stored line of a flaw position ends in a forced mate and the flaw carries a correct missed-mate tag,
+  but the stored eval of that position is a centipawn score. Game 946841, ply 36 (19.Qxf6): row 35 holds +972 cp
+  and best move Qa6; the line on row 36 is 19.Qe6 ... mate (11 plies), and Stockfish 18 at depth 26 gives mate in
+  6 with Qe6. The tag (depth 10 = 2 x 6 - 2) is right; the eval and best move are stale. The flaw's severity is
+  the same either way (blunder), so the flaw list is unaffected; the eval shown on the board is wrong.
+- **Size:** in a 1-in-50 slice of analysed engine games (2026-12-08), 3 of 3,833 missed-mate tags sit on a
+  centipawn eval (0.08%, about 150 prod-wide by extrapolation). Two are this June class (946841 is a fourth, from
+  the canary's slice): games completed 2026-06-16/17, a mate in 6 (depth 10, 11-ply line) on an eval of 900 to
+  1,300 cp. Allowed-mate tags: 0 in the canary's older slices of 2026-12-07 and 2026-12-08.
+- **Cause:** not established. In two of the three June games the line's first move differs from the stored best
+  move, so the line came from a later search than the eval (the June re-analyses of #3 and #5, or the line repair
+  of #18, are candidates). **Not one-ply** for the June class.
+- **Second case, different cause (lead for #20):** game 3124957 (completed 2026-10-22), ply 17: a mate-in-1 tag
+  (9...Qxf2#, verified on the board) on row 16, which holds -173 cp, no line, and a best move for the position
+  before ply 16. Row 16 is the middlegame entry: this reads like #20 defect 2 (the entry pass's no-shift eval
+  left in place, the position after the move never searched), which the #20 census of 2026-12-07 counted as
+  repaired. **One-ply** if so. Not checked further.
+- **Prevention:** one write that stores eval, best move and line of a position together, from one search.
+- **DBs:** prod. Benchmark not checked.
+- **Fix:** none. The canary's older-sample `l` lines judge against
+  `CANARY_SAMPLE_MATE_TAG_MISMATCH_WARN_PCT=1` (was 0), so this residue no longer warns every few mornings; the
+  day's games keep zero tolerance.
+- **Canary:** l, "older engine" lines.
+- **State: not repaired.** Open: whether game 3124957 is #20 residue (and how many games share it).
 
 ### 26. Flaw rows of an earlier analysis left on June-2026 games
 

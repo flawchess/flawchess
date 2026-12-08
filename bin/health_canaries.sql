@@ -451,7 +451,8 @@ ORDER BY k.kind, v.ord, v.chk;
 -- a completion stamp, so a repair script, a retag or the tier-4 lottery writing to an old
 -- game is read by no other canary. The sample is not a sweep: it sees damage that is
 -- frequent, not a single game. Its k lines are shown and the share of games is judged,
--- because old games hold known leftovers (.planning/DATA-GAPS.md). An old game is read
+-- because old games hold known leftovers (.planning/DATA-GAPS.md); its l lines get a small
+-- tolerance for the same reason (#27). An old game is read
 -- cold, 4.6 ms a game on prod: at one in 500 that is about ten seconds a day.
 -- The mate motif ids are TacticMotifInt's mate family (app/services/tactic_detector.py,
 -- MATE_MOTIFS). tests/test_health_canaries_consistency.py holds them and the classifier
@@ -643,10 +644,12 @@ CROSS JOIN LATERAL (VALUES
       CASE WHEN k.older THEN ${CANARY_SAMPLE_FLAW_EVAL_GAMES_WARN_PCT} END),
   (5, 'l allowed mate tags without the mate score or the depth it gives', false,
       ck.allowed_mate_off, ck.allowed_mate_tags, 0, NULL,
-      CASE WHEN NOT k.lichess THEN ${CANARY_MATE_TAG_MISMATCH_WARN_PCT} END),
+      CASE WHEN k.lichess THEN NULL WHEN k.older THEN ${CANARY_SAMPLE_MATE_TAG_MISMATCH_WARN_PCT}
+           ELSE ${CANARY_MATE_TAG_MISMATCH_WARN_PCT} END),
   (6, 'l missed mate tags without the mate score or the depth it gives', false,
       ck.missed_mate_off, ck.missed_mate_tags, 0, NULL,
-      CASE WHEN NOT k.lichess THEN ${CANARY_MATE_TAG_MISMATCH_WARN_PCT} END),
+      CASE WHEN k.lichess THEN NULL WHEN k.older THEN ${CANARY_SAMPLE_MATE_TAG_MISMATCH_WARN_PCT}
+           ELSE ${CANARY_MATE_TAG_MISMATCH_WARN_PCT} END),
   (7, 'l flaws that walk into a forced mate WITH a mate tag', false,
       ck.mate_flaws_tagged, ck.mate_flaws, ${CANARY_MIN_RESULT_GAMES}, ${CANARY_MATE_TAGGED_MIN_PCT}, NULL),
   (8, 'm PGN evals that differ from the stored eval', true,
