@@ -7,7 +7,7 @@ import datetime
 import pytest
 from sqlalchemy.dialects import postgresql
 
-from app.models.blunder_check import WindowOutcome
+from app.models.blunder_check import FIRST_ATTEMPT, WindowOutcome
 from app.services.blunder_check_rules import FACEPALM_DRILL_LAMBDA
 from app.services.facepalm_score import FacepalmFacts, facepalm_score
 from app.services.score_confidence import wilson_bounds
@@ -180,6 +180,16 @@ def test_statement_filters_herring_limits_the_live_score_and_has_no_join() -> No
     assert "LIMIT" in compiled
     assert "JOIN" not in compiled.upper()
     assert "ended_at" not in compiled
+
+
+def test_statement_reads_first_serves_only() -> None:
+    """Phase 280: a repeat is an easier attempt under its own arm and must stay out of the rate."""
+    compiled = str(
+        build_statement(None).compile(
+            dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
+        )
+    )
+    assert f"blunder_check_windows.attempt = {FIRST_ATTEMPT} " in f"{compiled} ".replace("\n", " ")
 
 
 def test_statement_with_since_filters_on_ended_at() -> None:

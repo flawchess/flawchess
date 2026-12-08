@@ -5,7 +5,7 @@ with a phase's `SUMMARY.md` (see `CLAUDE.md` "Project Management"). The GSD-era 
 with its accumulated decisions, quick-task log and metrics up to the v2.32 close, is archived
 as `milestones/STATE-through-v2.32.md`.
 
-Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 280.
+Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 281.
 
 ## Current Position
 
@@ -44,7 +44,9 @@ Phase 278 (bot games via two Settings toggles instead of the Opponent filter, SE
 
 Phase 279 (the Train Archive card shows the position after the flaw, SEED-261208-t5w) is done: squash-merged to `main` 2026-12-08 from the worktree `../flawchess-279`. The Archive card draws the Flaw card's board through the shared `lib/flawBoard.ts`, and its Analyze opens the post-move position (D-11). Not deployed. Deferred: tactic chips and the facepalm "???" on the Archive card (D-05, D-06), if wanted.
 
-Last activity: 2026-12-08 - Phase 279 squash-merged to main (Train Archive post-move board)
+Phase 280 (a second and third chance at a missed Blunder Check blunder, SEED-261208-q7m) is done: squash-merged to `main` 2026-12-08 from the worktree `../flawchess-280`. A missed blunder with a stored score of at least 0.70 is due again after 7 days and once more 14 days after a second miss; repeats take about one blunder slot per six sequences and are stored under their own arm (`WindowArm.REPEAT`), so the exploration arm stays clean. Migration `f1a3c5e7b280` (`blunder_check_windows.attempt`). Not deployed. Open threads: Phase 273's migration must re-point its `down_revision` from `e8b2c6f4a913` to `f1a3c5e7b280` before it merges; the recall measurement (catch rate and answer time on repeats against first serves) is readable about three weeks after the release and decides the gaps and the due order (own first, then score; oldest-first is the alternative). Deferred: a "blind spots fixed" counter, a line on the first miss that promises the repeat.
+
+Last activity: 2026-12-08 - Phase 280 closed (Blunder Check second chances)
 
 Open threads carried forward (not blockers):
 

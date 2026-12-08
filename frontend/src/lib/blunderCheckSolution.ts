@@ -206,8 +206,9 @@ export interface SolutionCopy {
   heading: string;
   parts: SolutionCopyPart[];
   /**
-   * The second paragraph (Phase 261 D-03), the hard-to-catch line; null for false alarms,
-   * herrings, pre-phase windows and a blunder that was not hard to catch.
+   * The second paragraph: the second-chance line of a repeat (Phase 280), then the
+   * hard-to-catch line (Phase 261 D-03). Null for false alarms and herrings, and for a blunder
+   * that is neither a repeat nor hard to catch.
    */
   feedback: SolutionFeedback | null;
   /**
@@ -244,17 +245,60 @@ const HARD_TO_CATCH_COPY: Record<'caught' | 'missed', string> = {
   missed: 'This one was hard to catch. We mix in a few tough ones on purpose.',
 };
 
+/** How the day of the first miss is written ("Nov 30"), like the app's other short dates. */
+const FIRST_MISS_DAY_FORMAT: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' };
+
+/** The day the blunder was first missed, in the reader's time zone; null when unknown. */
+function firstMissDay(iso: string | null): string | null {
+  if (iso === null) return null;
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime())
+    ? null
+    : date.toLocaleDateString('en-US', FIRST_MISS_DAY_FORMAT);
+}
+
 /**
- * The feedback paragraph of a blunder solution: the hard-to-catch line. The type line moved to
- * the shared "Game move:" line below the divider (Phase 264 D-16).
+ * The line that tells the user, after the fact, that this sequence was a second or third chance
+ * at a blunder they let through before (Phase 280 D-08, D-16). During play nothing says so: a
+ * label would announce that a blunder is coming. A missed second chance says it returns once
+ * more; the third is the last either way.
+ */
+function secondChanceCopy(solution: BlunderSolution): string | null {
+  // A solution cached in sessionStorage before the release has no such field at all.
+  const chance = solution.second_chance ?? null;
+  if (chance === null) return null;
+  const caught = solution.outcome === 'caught';
+  if (chance.attempt === 3) {
+    // "Got away", not "you missed": the second chance may have ended on a false alarm before
+    // the blunder, which is no miss (Phase 280 review). The second-chance lines below can say
+    // "missed", since only a miss on the first serve leads to a second chance.
+    return caught
+      ? 'Third chance taken: this blunder got away twice before.'
+      : "This blunder got away for the third time. It won't come back.";
+  }
+  const day = firstMissDay(chance.first_missed_at);
+  if (caught) {
+    return `Second chance taken: you missed this blunder ${day === null ? 'before' : `on ${day}`}.`;
+  }
+  const before =
+    day === null ? 'You missed this blunder before.' : `You missed this blunder before, on ${day}.`;
+  return `${before} It comes back once more.`;
+}
+
+/**
+ * The feedback paragraph of a blunder solution: the second-chance line of a repeat, then the
+ * hard-to-catch line. The type line moved to the shared "Game move:" line below the divider
+ * (Phase 264 D-16).
  */
 function feedbackCopy(solution: BlunderSolution): SolutionFeedback | null {
+  const lines: string[] = [];
+  const secondChance = secondChanceCopy(solution);
+  if (secondChance !== null) lines.push(secondChance);
   // A solution cached in sessionStorage before the release has no `feedback` field at all.
-  const feedback = solution.feedback ?? null;
-  if (feedback === null) return null;
   // The score is no chip (Phase 261 UAT): it sits behind the line's badge and closes the
   // game-move line as its own sentence (264 D-23, D-25), not this paragraph.
-  return feedback.hard_to_catch ? { lines: [HARD_TO_CATCH_COPY[solution.outcome]] } : null;
+  if (solution.feedback?.hard_to_catch === true) lines.push(HARD_TO_CATCH_COPY[solution.outcome]);
+  return lines.length > 0 ? { lines } : null;
 }
 
 /** The "Game move:" line of a caught or missed blunder: its tags and the snapshotted type line. */

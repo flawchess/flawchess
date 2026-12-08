@@ -568,6 +568,20 @@ describe('avatar feedback paragraph (Phase 261 D-03)', () => {
     );
   });
 
+  it('tells a caught repeat that it was a second chance (Phase 280)', () => {
+    renderSolution(
+      blunderSolution({
+        outcome: 'caught',
+        feedback: { score: 0.8, facepalm_type: 'allowed_loss', type_line: null, hard_to_catch: false },
+        second_chance: { attempt: 2, first_missed_at: '2026-11-30T12:00:00Z' },
+      }),
+      scriptedEngine(),
+    );
+    expect(screen.getByTestId('blunder-check-solution-feedback').textContent).toBe(
+      'Second chance taken: you missed this blunder on Nov 30.',
+    );
+  });
+
   it('shows nothing for a blunder solution with no feedback (a pre-phase window)', () => {
     renderSolution(blunderSolution({ feedback: null }), scriptedEngine());
     expect(screen.queryByTestId('blunder-check-solution-feedback')).toBeNull();

@@ -8,6 +8,7 @@ move's own answer, and no payload carries the window length or a remaining-promp
 
 from __future__ import annotations
 
+import datetime
 from typing import Annotated, Final, Literal
 
 from pydantic import BaseModel, Field
@@ -197,6 +198,16 @@ class BlunderFeedback(BaseModel):
     hard_to_catch: bool
 
 
+class SecondChance(BaseModel):
+    """Phase 280: the window was a repeat of a blunder the user missed before. Only sent once
+    the window has ended, and never on a false alarm (the blunder was not reached)."""
+
+    # 2 = second chance, 3 = third and last chance.
+    attempt: Literal[2, 3]
+    # When the user first let the blunder through; None when the game has been deleted since.
+    first_missed_at: datetime.datetime | None
+
+
 class BlunderSolution(BaseModel):
     """Solution of a caught or missed blunder window (D-14)."""
 
@@ -226,6 +237,8 @@ class BlunderSolution(BaseModel):
     missed_tactic: TacticSlot | None = None
     # True when the window was missed because the blunder move's timer ran out (no call made).
     timed_out: bool = False
+    # Phase 280: set when the window was a second or third chance at a missed blunder.
+    second_chance: SecondChance | None = None
 
 
 class HerringSolution(BaseModel):

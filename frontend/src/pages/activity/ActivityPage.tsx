@@ -660,7 +660,8 @@ export default function ActivityPage() {
             <div className="card">
               <h3>Blunder Check: difficulty by sequence type and game ownership</h3>
               <p className="note">
-                All sequences judged in the selected range, as shares of each row. A red herring is a
+                Sequences judged in the selected range, without second and third chances at a
+                missed blunder, as shares of each row. A red herring is a
                 sequence with no blunder, so its success is Cleared; a blunder sequence&apos;s success
                 is Caught. Own = from the solver&apos;s own game, foreign = from someone else&apos;s.
                 Success is always the first segment, so the four rows compare from the left edge.

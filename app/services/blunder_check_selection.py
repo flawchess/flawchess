@@ -26,14 +26,21 @@ only games with a blunder at or above the cut, so an exploration slot never fill
 slots. The scored probe excludes only ids a non-cut probe loaded, so cut-loaded games stay in the
 exploration frame. The arm survives every plan rewrite (`dataclasses.replace`).
 
+Phase 280 (second chances): before the fresh composer runs, `_fill_repeats` gives about one
+blunder slot in six sequences to a blunder the user let through at least a week ago
+(`repo.due_repeats`). The repeat is built around that named blunder with a re-drawn shape and
+stored with its attempt number under the repeat arm. Everything else, the serve-once rule of the
+fresh composer included, is unchanged.
+
 All awaits on the one AsyncSession are sequential (CLAUDE.md: never gather on a session).
 """
 
 from __future__ import annotations
 
+import datetime
 import random
 import statistics
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
@@ -43,12 +50,13 @@ import chess
 import chess.pgn
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.blunder_check import WindowArm, WindowCase
+from app.models.blunder_check import FIRST_ATTEMPT, WindowArm, WindowCase
 from app.models.game_position import GamePosition
 from app.repositories import blunder_check_repository as repo
 from app.repositories.blunder_check_repository import (
     CandidateGame,
     BlunderFlawRow,
+    DueRepeat,
     EloSourceRow,
     NewWindow,
     WindowSelectionRecord,
@@ -61,6 +69,7 @@ from app.services.blunder_check_candidates import (
     WindowPick,
     assign_windows,
     judge_game,
+    judged_plies_for,
     lead_in_start,
     points_possible,
 )
@@ -73,6 +82,9 @@ from app.services.blunder_check_rules import (
     BLUNDER_CHECK_SESSION_WINDOWS,
     FACEPALM_SCORE_MIN,
     FOREIGN_RATING_BAND,
+    REPEAT_ARM_PROBABILITY,
+    REPEAT_CANDIDATE_FACTOR,
+    REPEAT_MAX_PAGES,
     SlotArm,
     SlotOrigin,
     SlotPlan,
@@ -80,7 +92,10 @@ from app.services.blunder_check_rules import (
     arm_probability,
     draw_blunder_shape,
     draw_herring_shape,
+    draw_repeat_quota,
+    draw_repeat_shape,
     draw_slot_plan,
+    max_repeat_quota,
 )
 from app.services.facepalm_score import FacepalmType, facepalm_type_of
 from app.services.normalization import is_correspondence_time_control
@@ -367,6 +382,8 @@ class _Filled:
     batch: _Batch
     # Phase 261: the arm of the slot this pick fills (every window is main until the exploration arm).
     arm: SlotArm = "main"
+    # Phase 280: 2 or 3 for a repeat of a missed blunder (stored under the repeat arm), else 1.
+    attempt: int = FIRST_ATTEMPT
 
 
 async def _load_batch(
@@ -377,6 +394,7 @@ async def _load_batch(
     is_own: bool,
     probe: Probe,
     cooled_pairs: Sequence[tuple[int, int]] = (),
+    repeat_plies: Mapping[int, AbstractSet[int]] | None = None,
 ) -> list[_Batch]:
     """Load and judge games (sequential awaits on the one session).
 
@@ -387,6 +405,9 @@ async def _load_batch(
     choose among the loaded games by `_Reach`.
     `cooled_pairs` (D-16) are the user's flaws served as puzzles inside the cooldown; they count
     as served for the Python judge, so such a blunder is never composed.
+    `repeat_plies` (Phase 280) are blunder plies per game that are due for another chance: they
+    are taken out of the served set, so the judge yields them as candidates again. Only the
+    repeat path passes them; the fresh composer never does.
     """
     games = await repo.load_candidate_games(session, game_ids)
     ids = [game.game_id for game in games]
@@ -403,13 +424,16 @@ async def _load_batch(
         game_positions = positions.get(game.game_id, [])
         game_flaws = flaws.get(game.game_id, [])
         key_plies = legal_key_plies(game.pgn, game_positions, {f.ply for f in game_flaws})
+        served_plies: AbstractSet[int] = served.served_blunder_plies.get(game.game_id, set())
+        if repeat_plies is not None:
+            served_plies = served_plies - repeat_plies.get(game.game_id, frozenset())
         candidates = judge_game(
             game_id=game.game_id,
             user_is_white=game.user_color == "white",
             positions=game_positions,
             flaws=game_flaws,
             key_plies=key_plies,
-            served_blunder_plies=served.served_blunder_plies.get(game.game_id, set()),
+            served_blunder_plies=served_plies,
             served_ply_ranges=served.judged_ranges.get(game.game_id, []),
             min_score=None,
         )
@@ -814,6 +838,153 @@ def _convert_empty_own_to_foreign(
 
 
 # ---------------------------------------------------------------------------
+# Repeats of missed blunders (Phase 280, SEED-261208-q7m)
+# ---------------------------------------------------------------------------
+
+
+async def _load_repeat_batches(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    due: Sequence[DueRepeat],
+    cooled_pairs: Sequence[tuple[int, int]],
+) -> dict[int, _Batch]:
+    """The judged games of the due repeats, with the due plies taken out of the served set.
+
+    Own and foreign games load separately because a batch carries one origin. The probe label is
+    not read: these batches never enter a pool.
+    """
+    batches: dict[int, _Batch] = {}
+    for is_own in (True, False):
+        plies: dict[int, set[int]] = defaultdict(set)
+        for item in due:
+            if item.is_own == is_own:
+                plies[item.game_id].add(item.blunder_ply)
+        if not plies:
+            continue
+        loaded = await _load_batch(
+            session,
+            user_id=user_id,
+            game_ids=sorted(plies),
+            is_own=is_own,
+            probe="cut",
+            cooled_pairs=cooled_pairs if is_own else (),
+            repeat_plies=plies,
+        )
+        batches.update({batch.game.game_id: batch for batch in loaded})
+    return batches
+
+
+def _repeat_item(slot: int, item: DueRepeat, batch: _Batch, rng: random.Random) -> _Filled | None:
+    """The re-drawn window of one due repeat, None when it cannot be served now (280 D-06, D-10).
+
+    The blunder must still pass the judge and it must be snapshottable: a repeat is stored
+    under the repeat arm, which needs the record. The live score cut is in the due query
+    (`_still_a_facepalm_blunder`), over the same score expression the candidate carries.
+    """
+    candidate = next((c for c in batch.candidates.blunders if c.ply == item.blunder_ply), None)
+    if candidate is None:
+        return None
+    shape = draw_repeat_shape(candidate.max_position, item.missed_position, rng)
+    pick = WindowPick(
+        slot=slot,
+        game_id=item.game_id,
+        shape=shape,
+        judged_plies=judged_plies_for(candidate, shape.blunder_position or 1),
+        blunder_ply=candidate.ply,
+        case=candidate.case,
+    )
+    filled = _Filled(pick, batch, attempt=item.attempt)
+    return filled if _selection_record(filled, candidate.ply) is not None else None
+
+
+def _place_repeat(
+    item: DueRepeat,
+    batches: Mapping[int, _Batch],
+    free_slots: list[int],
+    used_games: set[int],
+    rng: random.Random,
+) -> tuple[int, _Filled] | None:
+    """Give the next free slot to one due repeat; None when no slot is left or it cannot be served.
+
+    Takes the slot and the game out of `free_slots` and `used_games` when it places the repeat
+    (one window per game per session).
+    """
+    batch = batches.get(item.game_id)
+    if not free_slots or batch is None or item.game_id in used_games:
+        return None
+    repeat = _repeat_item(free_slots[-1], item, batch, rng)
+    if repeat is None:
+        return None
+    used_games.add(item.game_id)
+    return free_slots.pop(), repeat
+
+
+async def _fill_repeats(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    plans: dict[int, SlotPlan],
+    filled: dict[int, _Filled],
+    rng: random.Random,
+    now_utc: datetime.datetime,
+    cooled_pairs: Sequence[tuple[int, int]],
+) -> None:
+    """Give some blunder slots to missed blunders that are due for another chance (Phase 280).
+
+    Runs before the fresh composer, which then fills the remaining slots and skips the repeats'
+    games (one window per game per session). The quota is REPEAT_SHARE of the session, drawn
+    only when something is due, so a user without due repeats composes exactly as before (same
+    rng stream). Repeats take blunder slots only, at random: the herring share is untouched and
+    the slot order gives nothing away. A slot that becomes a repeat keeps its place and takes
+    the repeat's origin and re-drawn shape.
+
+    The exploration arm stays clean (owner, 2026-12-08). The slots are sampled without looking at
+    their arm, so among the fresh blunder windows the exploration share is still
+    EXPLORATION_SHARE and the stored `arm_probability` stays right; taking main slots only would
+    raise that share. A repeat is stored under the repeat arm whatever arm first drew the
+    blunder, so it is never a second exploration trial.
+    """
+    blunder_slots = sorted(slot for slot, plan in plans.items() if _wants_blunder(plan))
+    if not blunder_slots:
+        return
+    page_size = max_repeat_quota(len(plans)) * REPEAT_CANDIDATE_FACTOR
+    free_slots: list[int] | None = None
+    used_games: set[int] = set()
+    for page in range(REPEAT_MAX_PAGES):
+        due = await repo.due_repeats(
+            session,
+            user_id=user_id,
+            now_utc=now_utc,
+            limit=page_size,
+            offset=page * page_size,
+            cooled_pairs=cooled_pairs,
+        )
+        if not due:
+            return
+        if free_slots is None:
+            quota = min(draw_repeat_quota(len(plans), rng), len(blunder_slots))
+            free_slots = rng.sample(blunder_slots, quota) if quota else []
+        if not free_slots:
+            return
+        batches = await _load_repeat_batches(
+            session, user_id=user_id, due=due, cooled_pairs=cooled_pairs
+        )
+        for item in due:
+            placed = _place_repeat(item, batches, free_slots, used_games, rng)
+            if placed is None:
+                continue
+            slot, repeat = placed
+            plans[slot] = SlotPlan("own" if item.is_own else "foreign", repeat.pick.shape)
+            filled[slot] = repeat
+        # A short page is the end of the list. Bug fix (Phase 280 review): one page only meant
+        # that a few due blunders the judge rejects kept every later one waiting for good. Up
+        # to REPEAT_MAX_PAGES pages of them are now read past (see the constant for the limit).
+        if not free_slots or len(due) < page_size:
+            return
+
+
+# ---------------------------------------------------------------------------
 # Window rows
 # ---------------------------------------------------------------------------
 
@@ -871,9 +1042,12 @@ def _selection_record(item: _Filled, blunder_ply: int) -> WindowSelectionRecord 
     if facepalm_type is None:
         return None
     facts = _type_line_facts_for(item.batch, blunder_ply, facepalm_type)
+    is_repeat = item.attempt > FIRST_ATTEMPT
+    arm = WindowArm.EXPLORATION if item.arm == "exploration" else WindowArm.MAIN
     return WindowSelectionRecord(
-        arm=WindowArm.EXPLORATION if item.arm == "exploration" else WindowArm.MAIN,
-        arm_probability=arm_probability(item.arm),
+        # Phase 280: a repeat is its own arm, so the score calibration never reads it as a draw.
+        arm=WindowArm.REPEAT if is_repeat else arm,
+        arm_probability=REPEAT_ARM_PROBABILITY if is_repeat else arm_probability(item.arm),
         facepalm_score=row.facepalm_score,
         played_prob=row.maia_played_prob,
         loss=row.material_loss,
@@ -911,6 +1085,7 @@ def _new_window(position: int, item: _Filled) -> NewWindow | None:
         else _refutation_uci(batch.positions, blunder_ply),
         points_possible=points_possible(pick.shape),
         selection=None if blunder_ply is None else _selection_record(item, blunder_ply),
+        attempt=item.attempt,
     )
 
 
@@ -919,6 +1094,7 @@ async def compose_windows(
     *,
     user_id: int,
     rng: random.Random,
+    now_utc: datetime.datetime,
     count: int = BLUNDER_CHECK_SESSION_WINDOWS,
     fallback_level_elo: float = DEFAULT_USER_LEVEL_ELO,
     cooled_pairs: Sequence[tuple[int, int]] = (),
@@ -932,11 +1108,22 @@ async def compose_windows(
     served as puzzles inside the cross-mode cooldown (D-16): they are not composed as own blunders.
     `start_position` numbers the first returned window (the extension of an open session, D-06,
     continues after its existing windows); positions stay contiguous from there.
+    `now_utc` decides which missed blunders are due for another chance (Phase 280): those take
+    some of the blunder slots first, the rest of the session is composed as before.
     """
     plans = {slot: draw_slot_plan(rng) for slot in range(count)}
     own = _Pool()
     own_source = _own_source(user_id, cooled_pairs)
     filled: dict[int, _Filled] = {}
+    await _fill_repeats(
+        session,
+        user_id=user_id,
+        plans=plans,
+        filled=filled,
+        rng=rng,
+        now_utc=now_utc,
+        cooled_pairs=cooled_pairs,
+    )
     await _fill_from_source(
         session, user_id=user_id, source=own_source, plans=plans, pool=own, filled=filled, rng=rng
     )

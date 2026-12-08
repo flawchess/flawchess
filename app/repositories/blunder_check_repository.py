@@ -20,6 +20,7 @@ from sqlalchemy import (
     exists,
     func,
     not_,
+    or_,
     select,
     tablesample,
     tuple_,
@@ -33,6 +34,7 @@ from sqlalchemy.sql.expression import SQLColumnExpression
 
 from app.models.blunder_check import (
     BETTER_MOVE_OUTCOMES,
+    FIRST_ATTEMPT,
     AnswerKind,
     AnswerResult,
     BlunderCheckAnswer,
@@ -59,7 +61,11 @@ from app.repositories.query_utils import (
     apply_game_filters,
     player_only_gate,
 )
-from app.services.blunder_check_rules import FACEPALM_DRILL_LAMBDA, FACEPALM_SCORE_MIN
+from app.services.blunder_check_rules import (
+    FACEPALM_DRILL_LAMBDA,
+    FACEPALM_SCORE_MIN,
+    REPEAT_GAP_DAYS,
+)
 from app.services.facepalm_score import facepalm_expr
 
 # The partial unique index that makes the one-open-session invariant a DB guarantee.
@@ -281,6 +287,8 @@ class NewWindow:
     prior_uci: str | None = None
     # Phase 261: None for a herring window (and for a blunder window with no usable record).
     selection: WindowSelectionRecord | None = None
+    # Phase 280: 1 for a first serve, 2 or 3 for a repeat (which then carries the repeat arm).
+    attempt: int = FIRST_ATTEMPT
 
 
 def _selection_columns(record: WindowSelectionRecord | None) -> dict[str, Any]:
@@ -322,6 +330,7 @@ def _window_row(*, session_id: int, user_id: int, window: NewWindow) -> BlunderC
         key_uci=window.key_uci,
         refutation_uci=window.refutation_uci,
         points_possible=window.points_possible,
+        attempt=window.attempt,
         **_selection_columns(window.selection),
     )
 
@@ -815,6 +824,211 @@ async def served_for_games(
         )
         ranges[game_id].append((first_ply, last))
     return ServedSets(served_blunder_plies=served, judged_ranges=ranges)
+
+
+# ---------------------------------------------------------------------------
+# Repeats of missed blunders (Phase 280)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class DueRepeat:
+    """A missed blunder whose next chance is due, read from its latest attempt's window."""
+
+    game_id: int
+    blunder_ply: int
+    is_own: bool
+    # The attempt the repeat will be (2 or 3).
+    attempt: int
+    # Where the blunder sat in the missed attempt's window, so the repeat can start elsewhere.
+    missed_position: int | None
+
+
+def _gap_elapsed(now_utc: datetime.datetime) -> ColumnElement[bool]:
+    """The missed attempt ended at least its gap ago (REPEAT_GAP_DAYS, keyed by that attempt).
+
+    The last attempt has no gap entry, so it is never due: the mapping is also the attempt cap.
+    """
+    return or_(
+        *(
+            and_(
+                BlunderCheckWindow.attempt == attempt,
+                BlunderCheckWindow.ended_at <= now_utc - datetime.timedelta(days=days),
+            )
+            for attempt, days in REPEAT_GAP_DAYS.items()
+        )
+    )
+
+
+def _later_attempt_exists(user_id: int) -> ColumnElement[bool]:
+    """EXISTS a later attempt at the same blunder that ended, or is waiting in an open session.
+
+    A repeat that was composed but never ended does not use up the chance (its session expired
+    or was resized), except while its session is still open: then it must block a second copy,
+    for example when the open session is extended.
+
+    "Later" is a higher attempt number, or the same number on a newer row. Bug fix (Phase 280
+    review): two windows of one chain can carry the same attempt number. A started repeat stays
+    behind unended when its session expires, the blunder is composed again with the same number,
+    and a stale tab can still end the first copy. Without the row-id tie-break both copies read
+    as the latest attempt and the blunder came back twice.
+    """
+    later = aliased(BlunderCheckWindow)
+    later_session = aliased(BlunderCheckSession)
+    return exists().where(
+        later.user_id == user_id,
+        later.game_id == BlunderCheckWindow.game_id,
+        later.blunder_ply == BlunderCheckWindow.blunder_ply,
+        or_(
+            later.attempt > BlunderCheckWindow.attempt,
+            and_(
+                later.attempt == BlunderCheckWindow.attempt,
+                later.id > BlunderCheckWindow.id,
+            ),
+        ),
+        later_session.id == later.session_id,
+        or_(later.outcome.isnot(None), later_session.status == "open"),
+    )
+
+
+def _caught_in_chain(user_id: int) -> ColumnElement[bool]:
+    """EXISTS a caught window of the same blunder, at any attempt: a catch ends the chain.
+
+    Bug fix (Phase 280 review): the due test used to look at later attempts only. With two
+    copies of one attempt (see `_later_attempt_exists`), a catch on one copy and a late miss on
+    the other left the missed copy as the latest row, and a caught blunder was served again.
+    """
+    caught = aliased(BlunderCheckWindow)
+    return exists().where(
+        caught.user_id == user_id,
+        caught.game_id == BlunderCheckWindow.game_id,
+        caught.blunder_ply == BlunderCheckWindow.blunder_ply,
+        caught.outcome == int(WindowOutcome.CAUGHT),
+    )
+
+
+def _still_a_facepalm_blunder() -> ColumnElement[bool]:
+    """EXISTS the stored blunder, in a fully evaluated game, still scoring at the cut today.
+
+    The stored score of the missed window says the blunder qualified then. A refit of the score
+    or a retag can take it below the cut or remove the flaw row. Bug fix (Phase 280 review): such
+    a blunder used to be skipped in Python only, so it stayed at the head of the due list for
+    good, and a handful of them used up every candidate row of every compose. The game must
+    still be fully evaluated, like every game the fresh composer picks.
+
+    A nested loop of two index probes per due window on prod (ix_game_flaws_game_id and the
+    games primary key), 57 ms cold for the user with the longest list.
+    """
+    score = facepalm_expr(FACEPALM_DRILL_LAMBDA)
+    return exists().where(
+        GameFlaw.game_id == BlunderCheckWindow.game_id,
+        GameFlaw.ply == BlunderCheckWindow.blunder_ply,
+        GameFlaw.severity == _SEVERITY_INT["blunder"],
+        score >= FACEPALM_SCORE_MIN,
+        Game.id == GameFlaw.game_id,
+        Game.full_evals_completed_at.isnot(None),
+    )
+
+
+async def due_repeats(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    now_utc: datetime.datetime,
+    limit: int,
+    offset: int = 0,
+    cooled_pairs: Sequence[tuple[int, int]] = (),
+) -> list[DueRepeat]:
+    """Missed blunders of this user whose next chance is due, the most wanted first (280 D-01..D-05).
+
+    Due means: the latest attempt was not caught (the blunder was let through, or a repeat ended
+    on a false alarm before it), its stored score is at least FACEPALM_SCORE_MIN, its gap has
+    passed, the game still exists, no later attempt ended or is pending, no attempt was ever
+    caught, and the blunder still qualifies today. A first serve that ended on a false alarm is
+    not due: the user never reached that blunder. Windows from before the score snapshot
+    (Phase 261) have no stored score and drop out.
+
+    Order: own blunders first, then the higher stored score, then the older miss. `cooled_pairs`
+    are flaws attempted as puzzles inside the cross-mode cooldown (D-14); they wait. `offset`
+    pages through the list in that order (the composer reads on when a page yields too little).
+
+    Reads the user's windows through ix_blunder_check_windows_user_game; no queue table.
+    """
+    not_caught = or_(
+        BlunderCheckWindow.outcome == int(WindowOutcome.MISSED),
+        and_(
+            BlunderCheckWindow.attempt > FIRST_ATTEMPT,
+            BlunderCheckWindow.outcome == int(WindowOutcome.FALSE_ALARM),
+        ),
+    )
+    conditions: list[ColumnElement[bool]] = [
+        BlunderCheckWindow.user_id == user_id,
+        BlunderCheckWindow.game_id.isnot(None),
+        BlunderCheckWindow.blunder_ply.isnot(None),
+        not_caught,
+        BlunderCheckWindow.facepalm_score >= FACEPALM_SCORE_MIN,
+        _gap_elapsed(now_utc),
+        not_(_later_attempt_exists(user_id)),
+        not_(_caught_in_chain(user_id)),
+        _still_a_facepalm_blunder(),
+    ]
+    if cooled_pairs:
+        conditions.append(
+            tuple_(BlunderCheckWindow.game_id, BlunderCheckWindow.blunder_ply).not_in(
+                list(cooled_pairs)
+            )
+        )
+    stmt = (
+        select(
+            BlunderCheckWindow.game_id,
+            BlunderCheckWindow.blunder_ply,
+            BlunderCheckWindow.is_own,
+            BlunderCheckWindow.attempt,
+            BlunderCheckWindow.blunder_position,
+        )
+        .where(*conditions)
+        .order_by(
+            BlunderCheckWindow.is_own.desc(),
+            BlunderCheckWindow.facepalm_score.desc(),
+            BlunderCheckWindow.ended_at,
+            BlunderCheckWindow.id,
+        )
+        .limit(limit)
+        .offset(offset)
+    )
+    return [
+        DueRepeat(
+            game_id=row.game_id,
+            blunder_ply=row.blunder_ply,
+            is_own=row.is_own,
+            attempt=row.attempt + 1,
+            missed_position=row.blunder_position,
+        )
+        for row in (await session.execute(stmt)).all()
+    ]
+
+
+async def first_missed_at(
+    session: AsyncSession, *, user_id: int, game_id: int | None, blunder_ply: int
+) -> datetime.datetime | None:
+    """When this user first let the blunder through (the first serve's end); None when unknown.
+
+    Unknown means the game was deleted since (`game_id` NULL): the attempts can then no longer
+    be linked, and the feedback line goes without a date.
+    """
+    if game_id is None:
+        return None
+    return (
+        await session.execute(
+            select(func.min(BlunderCheckWindow.ended_at)).where(
+                BlunderCheckWindow.user_id == user_id,
+                BlunderCheckWindow.game_id == game_id,
+                BlunderCheckWindow.blunder_ply == blunder_ply,
+                BlunderCheckWindow.attempt == FIRST_ATTEMPT,
+                BlunderCheckWindow.outcome == int(WindowOutcome.MISSED),
+            )
+        )
+    ).scalar_one_or_none()
 
 
 # ---------------------------------------------------------------------------

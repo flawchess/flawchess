@@ -14,7 +14,7 @@ from typing import Any, Final, Literal, NamedTuple, TypedDict
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.models.blunder_check import WindowCase, WindowOutcome
+from app.models.blunder_check import FIRST_ATTEMPT, WindowCase, WindowOutcome
 from app.models.drill_solve import DrillMoveQuality
 
 # Bot ratings with fewer games than this are dropped from the score-by-rating
@@ -715,9 +715,14 @@ async def fetch_blunder_check_difficulty(
     is a window with no blunder (`window_case = HERRING`); the three blunder
     cases (allowed, pure miss, mixed) are pooled into one group on purpose, so
     the card stays at four rows with a usable sample each. `own` is
-    `is_own`: the window comes from the solver's own game. Same judged-window
-    definition as `fetch_blunder_check_windows`, but bounded by the window
-    start, not the lead-in: this is a point-in-time split, nothing is rolled.
+    `is_own`: the window comes from the solver's own game. Judged windows as
+    in `fetch_blunder_check_windows`, minus repeats (below), and bounded by the
+    window start, not the lead-in: this is a point-in-time split, nothing is
+    rolled.
+
+    First serves only (Phase 280): a repeat is a blunder the solver already
+    missed once, mostly from their own games, so pooling repeats would move
+    the own and foreign caught rates for a reason that is not difficulty.
     """
     return _table(
         await _rows(
@@ -732,9 +737,11 @@ async def fetch_blunder_check_difficulty(
                    count(*) FILTER (WHERE w.outcome = :false_alarm) AS false_alarm
             FROM blunder_check_windows w
             WHERE w.outcome IS NOT NULL
+              AND w.attempt = :first_attempt
               AND w.ended_at >= CAST(:cutoff AS date) AND w.ended_at < CAST(:last AS date)
             GROUP BY 1, 2 ORDER BY 1 DESC, 2 DESC
             """,
+            first_attempt=FIRST_ATTEMPT,
             cutoff=window_start,
             last=_end_exclusive(window_end),
             herring=int(WindowCase.HERRING),

@@ -82,6 +82,15 @@ class WindowArm(IntEnum):
 
     MAIN = 0  # drawn under the facepalm score cut
     EXPLORATION = 1  # drawn at random, no score cut
+    # Phase 280: a second or third chance at a blunder the user missed. Not a draw between arms,
+    # so readers that calibrate on MAIN or EXPLORATION skip it without a change.
+    REPEAT = 2
+
+
+# Phase 280: the attempt number of a first serve, and the most times one blunder is served to one
+# user (the first serve plus two repeats).
+FIRST_ATTEMPT: Final[int] = 1
+MAX_ATTEMPTS: Final[int] = 3
 
 
 class AnswerKind(IntEnum):
@@ -179,8 +188,15 @@ class BlunderCheckWindow(Base):
         # Phase 261 serve-time record: a blunder window carries its arm and a score snapshot, a
         # herring never does, and the record is all-or-nothing.
         CheckConstraint(
-            "selection_arm IS NULL OR selection_arm IN (0, 1)",
+            "selection_arm IS NULL OR selection_arm IN (0, 1, 2)",
             name="ck_blunder_check_windows_selection_arm",
+        ),
+        # Phase 280: 1 = first serve, 2 and 3 = the repeats of a missed blunder. A repeat always
+        # carries the repeat arm (and so a snapshot), a first serve never does.
+        CheckConstraint("attempt BETWEEN 1 AND 3", name="ck_blunder_check_windows_attempt"),
+        CheckConstraint(
+            "(attempt > 1) = (COALESCE(selection_arm, 0) = 2)",
+            name="ck_blunder_check_windows_attempt_arm",
         ),
         CheckConstraint(
             "(selection_arm IS NULL) = (arm_probability IS NULL) "
@@ -287,6 +303,9 @@ class BlunderCheckWindow(Base):
     # Deepest settled swing and mate flag on the facepalm-type side (blunder_check_feedback).
     type_swing: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     type_mate: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # Phase 280: which serve of this blunder to this user the window is (1..MAX_ATTEMPTS). The
+    # due list of repeats is read from this column and the outcomes, there is no queue table.
+    attempt: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="1")
 
 
 class BlunderCheckAnswer(Base):
@@ -327,6 +346,8 @@ class BlunderCheckAnswer(Base):
 
 
 __all__ = [
+    "FIRST_ATTEMPT",
+    "MAX_ATTEMPTS",
     "AnswerKind",
     "AnswerResult",
     "BlunderCheckAnswer",
