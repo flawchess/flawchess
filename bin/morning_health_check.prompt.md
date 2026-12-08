@@ -162,7 +162,9 @@ WARN (look at it soon):
   last night's pipeline, and the same slice comes back only after N days. The three `k` lines of an
   older population read `info` (old games hold known leftovers from June 2026, see
   `.planning/DATA-GAPS.md`); only "k games with one of the three" is judged there, as a
-  share. Next for an older WARN: say which line, list the games with their
+  share. The two `l` tag lines of `older engine` warn above 1%, not at the first case: a
+  few old mate tags sit on a centipawn eval because their line was searched again after
+  the eval (DATA-GAPS #27, about 0.08% of tags). Next for an older WARN: say which line, list the games with their
   `full_evals_completed_at`, and check whether they cluster in a period: a cluster is a
   candidate for a new DATA-GAPS entry and a repair run, a single old game is not.
 - the database section prints a line starting with `ERROR:`, or a `[canar...]` label is not

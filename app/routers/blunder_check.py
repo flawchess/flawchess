@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_async_session
 from app.core.dev_clock import dev_now_utc
-from app.models.blunder_check import WindowOutcome
+from app.models.blunder_check import MAX_ATTEMPTS, WindowOutcome
 from app.models.user import User
 from app.repositories import blunder_check_repository
 from app.repositories.blunder_check_repository import GameInfoRow, SessionProgress
@@ -40,6 +40,7 @@ from app.schemas.blunder_check import (
     GameInfo,
     HerringSolution,
     Prompt,
+    SecondChance,
     SessionResultResponse,
     WindowOutcomeWire,
     WindowProgress,
@@ -410,6 +411,17 @@ def _feedback_schema(data: BlunderFeedbackData | None) -> BlunderFeedback | None
     )
 
 
+def _second_chance_schema(
+    data: blunder_check_service.SecondChanceData | None,
+) -> SecondChance | None:
+    # A stored attempt is 1..3 (CHECK) and only a repeat reaches here, so 2 is the only other value.
+    if data is None:
+        return None
+    return SecondChance(
+        attempt=3 if data.attempt >= MAX_ATTEMPTS else 2, first_missed_at=data.first_missed_at
+    )
+
+
 def _blunder_solution_schema(data: blunder_check_service.BlunderSolutionData) -> BlunderSolution:
     return BlunderSolution(
         kind="blunder",
@@ -435,6 +447,7 @@ def _blunder_solution_schema(data: blunder_check_service.BlunderSolutionData) ->
         allowed_tactic=_tactic_slot_schema(data.tactics.allowed),
         missed_tactic=_tactic_slot_schema(data.tactics.missed),
         timed_out=data.timed_out,
+        second_chance=_second_chance_schema(data.second_chance),
     )
 
 

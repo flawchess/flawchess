@@ -684,21 +684,36 @@ export type ArchiveList = 'mastered' | 'parked';
 export type ArchiveSeverity = 'mistake' | 'blunder';
 
 /**
- * One archived (mastered or parked) puzzle. Mirrors app/schemas/train.py
- * field for field. Deliberately carries no spoiler field (no played move,
- * tactic label or severity): a later Retry must not be hinted at.
+ * One archived (mastered or parked) puzzle. Mirrors app/schemas/train.py field for
+ * field. Carries the board of the Flaw card (Phase 279): archived puzzles never come
+ * back to be solved, so the best move and the tactics are no secret here.
  */
 export interface TrainArchiveItem {
   game_id: number;
   ply: number;
-  /** null only for an unreplayable PGN. */
-  fen: string | null;
-  last_move_uci: string | null;
-  /** The move the user originally played from `fen`; null for an unreplayable PGN. */
+  /** The full FEN after the played move; null only for an unreplayable PGN. */
+  fen_after: string | null;
+  /** The move the user originally played; null for an unreplayable PGN. */
   played_move_uci: string | null;
   played_move_san: string | null;
+  /** The engine's best move from the position before the played move (UCI). */
+  best_move: string | null;
+  /** The opponent's best reply to the played move (UCI). */
+  reply_move: string | null;
+  /** Tactic slots after the display gate; the depth is the stored 0-based one. */
+  allowed_tactic_motif: string | null;
+  allowed_tactic_depth: number | null;
+  missed_tactic_motif: string | null;
+  missed_tactic_depth: number | null;
   /** null for an evicted puzzle, no longer classified as a mistake. */
   severity: ArchiveSeverity | null;
+  /**
+   * The Flaw card's "???" inputs: raw 0..1 library facepalm score, its type and the type line.
+   * Null for a mistake, an evicted puzzle and an unscored blunder.
+   */
+  facepalm_score: number | null;
+  facepalm_type: FacepalmType | null;
+  type_line: BlunderTypeLine | null;
   user_color: 'white' | 'black';
   last_solved_at: string | null;
   fail_count: number;

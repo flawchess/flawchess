@@ -28,6 +28,7 @@ from app.main import app
 from app.models.blunder_check import (
     BlunderCheckSession,
     BlunderCheckWindow,
+    WindowArm,
     WindowCase,
     WindowOutcome,
 )
@@ -1753,8 +1754,9 @@ async def test_fetch_blunder_check_difficulty_splits_by_type_and_ownership(test_
     Values are [windows, cleared, caught, missed, false_alarm]. Seeded on
     2031-03-10: herring/own cleared; herring/foreign cleared + false alarm;
     blunder/own caught + missed; blunder/foreign false alarm. Excluded: an
-    unjudged window (outcome NULL) and one ended before the window start (this
-    query takes the window start, not the lead-in).
+    unjudged window (outcome NULL), one ended before the window start (this
+    query takes the window start, not the lead-in) and a repeat (Phase 280: a
+    second chance at a missed blunder says nothing about first-serve difficulty).
     """
     start = datetime.date(2031, 3, 5)
     noon = datetime.time(12, 0)
@@ -1777,6 +1779,7 @@ async def test_fetch_blunder_check_difficulty_splits_by_type_and_ownership(test_
     # Positions 1, 2 and 5 are flipped to foreign games below (the seed helper
     # writes is_own=True for every window).
     foreign_positions = [1, 2, 5]
+    repeat_position = 8
     session_ids: list[int] = []
     try:
         session_id = await _seed_bc_session(
@@ -1785,7 +1788,7 @@ async def test_fetch_blunder_check_difficulty_splits_by_type_and_ownership(test_
             status="completed",
             session_date=_OUTCOME_DAY,
             expires_on=_FUTURE_EXPIRY,
-            window_count=8,
+            window_count=9,
             windows=[
                 (cleared, 3, 3, ended_day, True),  # 0 herring / own
                 (cleared, 3, 3, ended_day, True),  # 1 herring / foreign
@@ -1795,10 +1798,29 @@ async def test_fetch_blunder_check_difficulty_splits_by_type_and_ownership(test_
                 (false_alarm, 0, 6, ended_day, False),  # 5 blunder / foreign
                 (None, 0, 3, None, True),  # 6 unjudged: excluded
                 (caught, 4, 6, ended_before, False),  # 7 before the window: excluded
+                (caught, 4, 6, ended_day, False),  # 8 a repeat: excluded
             ],
         )
         session_ids.append(session_id)
         async with test_engine.begin() as conn:
+            # A repeat carries the repeat arm and with it the whole serve-time record (CHECKs).
+            await conn.execute(
+                sa_update(BlunderCheckWindow)
+                .where(
+                    BlunderCheckWindow.session_id == session_id,
+                    BlunderCheckWindow.position == repeat_position,
+                )
+                .values(
+                    attempt=2,
+                    selection_arm=int(WindowArm.REPEAT),
+                    arm_probability=1.0,
+                    facepalm_score=0.9,
+                    facepalm_played_prob=0.1,
+                    facepalm_loss=3.0,
+                    facepalm_missed=0.0,
+                    type_mate=False,
+                )
+            )
             await conn.execute(
                 sa_update(BlunderCheckWindow)
                 .where(

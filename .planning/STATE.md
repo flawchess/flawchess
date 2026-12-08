@@ -5,7 +5,7 @@ with a phase's `SUMMARY.md` (see `CLAUDE.md` "Project Management"). The GSD-era 
 with its accumulated decisions, quick-task log and metrics up to the v2.32 close, is archived
 as `milestones/STATE-through-v2.32.md`.
 
-Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 279.
+Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 281.
 
 ## Current Position
 
@@ -38,11 +38,15 @@ Phase 275 (canaries for values that contradict each other, SEED-261206-c9k) was 
 
 Phase 276 (green arrow for the move that should have been played, green/blue for Best and Punish, SEED-261206-g7b) is done: squash-merged to `main` 2026-12-06. Missed is the best-move green and allowed is blue on every surface (teal and crimson retired); a thin green arrow on main-line flaws in the Best-line alpha; arrows ignore tactic presence, the depth number marks a tactic; Best / Punish as `accent-outline` buttons. Added on the running app (owner): a Board settings card (the white next-move arrow is now off by default), depth counters before a line is opened, no best/good badges on analysis engine arrows. AC-1 to AC-13 pass (`phases/276-best-move-arrow-green-blue/SUMMARY.md`). SEED-261206-g7b closed.
 
-Phase 277 (the Flaw card shows the position after the flaw, one depth number everywhere, SEED-261206-p4f) is closed 2026-12-06 and deployed the same day (release PR #546, `phases/277-flaw-card-post-move-board/SUMMARY.md`). Carried forward from it: the labelled reply arrow is `best_move` while the Punish line starts with the stored line's first move, and the two differ on about 0.3% of flaw rows (all three surfaces); `fetch_tactic_lines` has no allowed line for a castling or en-passant flaw (`replay_flaw_move` could serve it); `MOVE_HIGHLIGHT_SEVERITY` exists in four files.
+Phase 277 (the Flaw card shows the position after the flaw, one depth number everywhere, SEED-261206-p4f) is closed 2026-12-06 and deployed the same day (release PR #546, `phases/277-flaw-card-post-move-board/SUMMARY.md`). Carried forward from it: the labelled reply arrow is `best_move` while the Punish line starts with the stored line's first move, and the two differ on about 0.3% of flaw rows (all three surfaces); `fetch_tactic_lines` has no allowed line for a castling or en-passant flaw (`replay_flaw_move` could serve it). (The four copies of `MOVE_HIGHLIGHT_SEVERITY` became one in Phase 279.)
 
 Phase 278 (bot games via two Settings toggles instead of the Opponent filter, SEED-261207-b7g) is done: squash-merged to `main` 2026-12-07 from the worktree `../flawchess-278`. Two `users` settings (Library lists on, statistics off) replace the Opponent filter; the Rated filter applies to human games only; FlawChess games are bot games. AC-1 to AC-12 pass, AC-13 by the owner in the browser (pasted hint dropped, pointer line below the last filter). `/code-review high`: 1 important, 7 nits, 4 fixed, 3 no change with reasons (`phases/278-bot-games-settings-toggles/SUMMARY.md`). Not deployed. Open legs in `UAT.md`: the owner's prod test with a mostly-bot-games account, and **before Phase 273 merges, re-point its migration `1d97bdf0d10d` to `down_revision = "e8b2c6f4a913"`** (both branch from `d5f7b9c1e486`; two heads otherwise). The main checkout's dev DB sits at 273's head and needs the same re-pointing before it can take 278's migration.
 
-Last activity: 2026-12-07 - Phase 278 squash-merged to main (bot games settings)
+Phase 279 (the Train Archive card shows the position after the flaw, SEED-261208-t5w) is done: squash-merged to `main` 2026-12-08 from the worktree `../flawchess-279`. The Archive card draws the Flaw card's board through the shared `lib/flawBoard.ts`, and its Analyze opens the post-move position (D-11). Not deployed. Deferred: tactic chips and the facepalm "???" on the Archive card (D-05, D-06), if wanted.
+
+Phase 280 (a second and third chance at a missed Blunder Check blunder, SEED-261208-q7m) is done: squash-merged to `main` 2026-12-08 from the worktree `../flawchess-280`. A missed blunder with a stored score of at least 0.70 is due again after 7 days and once more 14 days after a second miss; repeats take about one blunder slot per six sequences and are stored under their own arm (`WindowArm.REPEAT`), so the exploration arm stays clean. Migration `f1a3c5e7b280` (`blunder_check_windows.attempt`). Not deployed. Open threads: Phase 273's migration must re-point its `down_revision` from `e8b2c6f4a913` to `f1a3c5e7b280` before it merges; the recall measurement (catch rate and answer time on repeats against first serves) is readable about three weeks after the release and decides the gaps and the due order (own first, then score; oldest-first is the alternative). Deferred: a "blind spots fixed" counter, a line on the first miss that promises the repeat.
+
+Last activity: 2026-12-08 - Phase 280 closed (Blunder Check second chances)
 
 Open threads carried forward (not blockers):
 

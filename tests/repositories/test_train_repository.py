@@ -67,6 +67,7 @@ from app.models.train_settings import TrainSettings
 from app.services.train_scheduler import DEFAULT_PUZZLES_PER_SESSION
 from app.repositories import train_repository
 from app.schemas.train import OnboardingStep, SolveRecheck
+from app.services.blunder_check_rules import FACEPALM_LIBRARY_LAMBDA
 from app.services.flaws_service import classify_severity
 from app.services.train_pool import (
     MAX_ITEMS_PER_GAME_PER_SESSION,
@@ -78,6 +79,7 @@ from app.services.train_pool import (
 )
 from app.services.train_scheduler import ALL_WEEKDAYS_MASK, SHIELD_CAP
 from tests.conftest import ensure_test_user
+from tests.facepalm_seed import SEED_FACEPALM_TOLERANCE, facepalm_fact_columns
 from tests.train_foreign_seed import (
     FOREIGN_KEY_UCI,
     FOREIGN_RUNNER_UP_UCI,
@@ -6371,7 +6373,7 @@ async def test_archive_keeps_item_without_game_flaw_row(db_session: AsyncSession
     page = await _archive_rows(db_session, list_name="parked")
 
     assert [(row.game_id, row.ply) for row in page.rows] == [(game_id, 2)]
-    assert page.rows[0].fen is not None
+    assert page.rows[0].fen_after is not None
     assert page.total == await train_repository._count_drill_items_by_status(
         db_session, user_id=_USER_ID, status=DrillStatus.PARKED
     )
@@ -6396,11 +6398,10 @@ async def test_archive_corrupt_pgn_keeps_row_with_null_fen(db_session: AsyncSess
     assert len(page.rows) == page.total == 2
     bad = page.rows[0]
     assert bad.game_id == bad_game
-    assert bad.fen is None
-    assert bad.last_move_uci is None
+    assert bad.fen_after is None
     assert bad.played_move_uci is None
     assert bad.played_move_san is None
-    assert page.rows[1].fen is not None
+    assert page.rows[1].fen_after is not None
 
 
 @pytest.mark.asyncio
@@ -6411,7 +6412,7 @@ async def test_archive_reports_the_played_move_and_severity(
     db_session: AsyncSession, severity_int: int, expected: str
 ) -> None:
     """The move comes from the PGN at the puzzle's own ply, not the arriving move,
-    and the severity from its flaw row."""
+    the board is the one after it, and the severity comes from its flaw row."""
     await ensure_test_user(db_session, _USER_ID)
     game_id = await _seed_flaw_game(db_session, _USER_ID, "arch-played")
     await _add_archive_item(db_session, _USER_ID, game_id)
@@ -6425,10 +6426,212 @@ async def test_archive_reports_the_played_move_and_severity(
     page = await _archive_rows(db_session)
 
     row = page.rows[0]
-    assert row.last_move_uci == "e7e5"
+    assert row.fen_after == _ARCHIVE_FEN_AFTER_NF3
     assert row.played_move_uci == "g1f3"
     assert row.played_move_san == "Nf3"
     assert row.severity == expected
+
+
+#: `_PGN` after 1. e4 e5 2. Nf3: the board after the ply-2 puzzle's played move.
+_ARCHIVE_FEN_AFTER_NF3 = "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2"
+
+#: A pre-move eval past the decided-lost line for White (MATE_LADDER_LOPSIDED_CP).
+_DECIDED_LOST_CP = -5000
+
+
+async def _add_archive_position(
+    db_session: AsyncSession,
+    game_id: int,
+    ply: int,
+    *,
+    best_move: str | None = None,
+    pv: str | None = None,
+) -> None:
+    """One game_positions row holding an engine move and/or line (hashes are filler)."""
+    db_session.add(
+        GamePosition(
+            user_id=_USER_ID,
+            game_id=game_id,
+            ply=ply,
+            full_hash=4_000_000 + game_id * 100 + ply,
+            white_hash=5_000_000 + game_id * 100 + ply,
+            black_hash=6_000_000 + game_id * 100 + ply,
+            best_move=best_move,
+            pv=pv,
+        )
+    )
+    await db_session.flush()
+
+
+async def _set_archive_tactics(
+    db_session: AsyncSession,
+    game_id: int,
+    *,
+    allowed: tuple[int, int, int] | None = None,
+    missed: tuple[int, int, int] | None = None,
+) -> None:
+    """Set the flaw row's tactic slots as (motif int, confidence, stored depth)."""
+    values: dict[str, int] = {}
+    for kind, slot in (("allowed", allowed), ("missed", missed)):
+        if slot is None:
+            continue
+        motif, confidence, depth = slot
+        values[f"{kind}_tactic_motif"] = motif
+        values[f"{kind}_tactic_confidence"] = confidence
+        values[f"{kind}_tactic_depth"] = depth
+    await db_session.execute(
+        update(GameFlaw).where(GameFlaw.game_id == game_id, GameFlaw.ply == 2).values(**values)
+    )
+    await db_session.flush()
+
+
+@pytest.mark.asyncio
+async def test_archive_carries_the_flaw_card_board(db_session: AsyncSession) -> None:
+    """Phase 279 AC-1: best move from the row at ply, reply from the row at ply + 1,
+    both tactic slots with their stored depths (fork = 1, pin = 3)."""
+    await ensure_test_user(db_session, _USER_ID)
+    game_id = await _seed_flaw_game(db_session, _USER_ID, "arch-board")
+    await _add_archive_item(db_session, _USER_ID, game_id)
+    await _add_archive_position(db_session, game_id, 2, best_move="d2d4")
+    await _add_archive_position(db_session, game_id, 3, best_move="b8c6", pv="g8f6 b1c3")
+    await _set_archive_tactics(db_session, game_id, allowed=(1, 90, 0), missed=(3, 80, 2))
+
+    row = (await _archive_rows(db_session)).rows[0]
+
+    assert row.fen_after == _ARCHIVE_FEN_AFTER_NF3
+    assert row.best_move == "d2d4"
+    # best_move wins over the line's first move, as on the Flaw card.
+    assert row.reply_move == "b8c6"
+    assert (row.allowed_tactic_motif, row.allowed_tactic_depth) == ("fork", 0)
+    assert (row.missed_tactic_motif, row.missed_tactic_depth) == ("pin", 2)
+
+
+@pytest.mark.asyncio
+async def test_archive_reply_falls_back_to_the_stored_line(db_session: AsyncSession) -> None:
+    """The shared reply rule: without best_move at ply + 1 the line's first move answers,
+    and without the row nothing does."""
+    await ensure_test_user(db_session, _USER_ID)
+    with_line = await _seed_flaw_game(db_session, _USER_ID, "arch-reply-pv")
+    without_row = await _seed_flaw_game(db_session, _USER_ID, "arch-reply-none")
+    for game_id in (with_line, without_row):
+        await _add_archive_item(db_session, _USER_ID, game_id)
+    await _add_archive_position(db_session, with_line, 3, pv="g8f6 b1c3")
+
+    rows = {row.game_id: row for row in (await _archive_rows(db_session)).rows}
+
+    assert rows[with_line].reply_move == "g8f6"
+    assert rows[without_row].reply_move is None
+    assert rows[without_row].best_move is None
+
+
+@pytest.mark.asyncio
+async def test_archive_tactic_slots_pass_the_display_gate(db_session: AsyncSession) -> None:
+    """Phase 279 AC-2: a slot under the confidence floor is null, and a flaw whose
+    pre-move position was already decided lost shows no tactic at all."""
+    await ensure_test_user(db_session, _USER_ID)
+    low_confidence = await _seed_flaw_game(db_session, _USER_ID, "arch-gate-conf")
+    decided_lost = await _seed_flaw_game(
+        db_session, _USER_ID, "arch-gate-lost", prior_eval_cp=_DECIDED_LOST_CP
+    )
+    for game_id in (low_confidence, decided_lost):
+        await _add_archive_item(db_session, _USER_ID, game_id)
+    await _set_archive_tactics(db_session, low_confidence, allowed=(1, 10, 0), missed=(3, 80, 2))
+    await _set_archive_tactics(db_session, decided_lost, allowed=(1, 90, 0), missed=(3, 80, 2))
+
+    rows = {row.game_id: row for row in (await _archive_rows(db_session)).rows}
+
+    assert rows[low_confidence].allowed_tactic_motif is None
+    assert rows[low_confidence].allowed_tactic_depth is None
+    assert rows[low_confidence].missed_tactic_motif == "pin"
+    lost = rows[decided_lost]
+    assert (lost.allowed_tactic_motif, lost.missed_tactic_motif) == (None, None)
+
+
+@pytest.mark.asyncio
+async def test_archive_evicted_puzzle_keeps_its_board_without_tactics(
+    db_session: AsyncSession,
+) -> None:
+    """With its flaw row gone the item keeps the post-move board and the engine moves
+    (they live on game_positions), but carries no tactic slot."""
+    await ensure_test_user(db_session, _USER_ID)
+    game_id = await _seed_flaw_game(db_session, _USER_ID, "arch-evicted-board")
+    await _add_archive_item(db_session, _USER_ID, game_id)
+    await _set_archive_tactics(db_session, game_id, allowed=(1, 90, 0))
+    await _add_archive_position(db_session, game_id, 3, best_move="b8c6")
+    await db_session.execute(delete(GameFlaw).where(GameFlaw.game_id == game_id))
+    await db_session.flush()
+
+    row = (await _archive_rows(db_session)).rows[0]
+
+    assert row.severity is None
+    assert row.fen_after == _ARCHIVE_FEN_AFTER_NF3
+    assert row.reply_move == "b8c6"
+    assert (row.allowed_tactic_motif, row.allowed_tactic_depth) == (None, None)
+
+
+#: `_PGN`'s 4. Ba4 (ply 6) lets 4...b5 win the bishop: this stored refutation at ply 7 is a
+#: two-point swing, the "allowed material" type line (the Train reveal's fixture).
+_ARCHIVE_FACEPALM_PLY = 6
+_ARCHIVE_REFUTATION_PV = "b7b5 b1c3 b5a4 c3a4 g8f6 d2d3 f8e7 e1g1"
+#: `game_flaws.severity` values (game_flaws is mistakes and blunders only).
+_MISTAKE_SEVERITY_INT = 1
+_BLUNDER_SEVERITY_INT = 2
+#: A facepalm score above the 70% cut, seeded as facts (readers never read the stored score).
+_ARCHIVE_FACEPALM_TARGET = 0.8
+
+
+async def _seed_scored_archive_flaw(
+    db_session: AsyncSession, label: str, *, severity: int, target: float | None
+) -> int:
+    """A mastered puzzle at ply 6 whose flaw row carries facepalm facts and a stored refutation."""
+    game_id = await _seed_flaw_game(db_session, _USER_ID, label, ply=_ARCHIVE_FACEPALM_PLY)
+    await _add_archive_item(db_session, _USER_ID, game_id, _ARCHIVE_FACEPALM_PLY)
+    facts = facepalm_fact_columns(
+        target, lam=FACEPALM_LIBRARY_LAMBDA, facepalm_type="allowed_loss" if target else None
+    )
+    await db_session.execute(
+        update(GameFlaw)
+        .where(GameFlaw.game_id == game_id, GameFlaw.ply == _ARCHIVE_FACEPALM_PLY)
+        .values(severity=severity, **facts)
+    )
+    await _add_archive_position(db_session, game_id, _ARCHIVE_FACEPALM_PLY, best_move="a4b3")
+    await _add_archive_position(
+        db_session, game_id, _ARCHIVE_FACEPALM_PLY + 1, pv=_ARCHIVE_REFUTATION_PV
+    )
+    return game_id
+
+
+@pytest.mark.asyncio
+async def test_archive_scored_blunder_carries_its_facepalm_badge(db_session: AsyncSession) -> None:
+    """The Flaw card's "???" inputs: the library-lambda score of the stored facts, its type and
+    the type line replayed from the stored refutation. A mistake and an unscored blunder carry
+    none of the three."""
+    await ensure_test_user(db_session, _USER_ID)
+    blunder = _BLUNDER_SEVERITY_INT
+    scored = await _seed_scored_archive_flaw(
+        db_session, "arch-fp-scored", severity=blunder, target=_ARCHIVE_FACEPALM_TARGET
+    )
+    mistake = await _seed_scored_archive_flaw(
+        db_session,
+        "arch-fp-mistake",
+        severity=_MISTAKE_SEVERITY_INT,
+        target=_ARCHIVE_FACEPALM_TARGET,
+    )
+    unscored = await _seed_scored_archive_flaw(
+        db_session, "arch-fp-unscored", severity=blunder, target=None
+    )
+
+    rows = {row.game_id: row for row in (await _archive_rows(db_session)).rows}
+
+    row = rows[scored]
+    assert row.facepalm_score == pytest.approx(
+        _ARCHIVE_FACEPALM_TARGET, abs=SEED_FACEPALM_TOLERANCE
+    )
+    assert row.facepalm_type == "allowed_loss"
+    assert row.type_line == "allowed_material"
+    for game_id in (mistake, unscored):
+        other = rows[game_id]
+        assert (other.facepalm_score, other.facepalm_type, other.type_line) == (None, None, None)
 
 
 @pytest.mark.asyncio

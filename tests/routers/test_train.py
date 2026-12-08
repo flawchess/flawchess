@@ -4738,16 +4738,24 @@ async def test_phone_grade_never_earns_disagreement_credit(test_engine) -> None:
 
 ARCHIVE_ENDPOINT = "/api/train/archive"
 
-#: The exact wire key set of one archive item: the played move and its severity,
-#: but no best move or motif, because those would give away the answer.
+#: The exact wire key set of one archive item: the board of the Flaw card (Phase 279),
+#: with no pre-move board and no arriving move.
 _ARCHIVE_ITEM_KEYS = {
     "game_id",
     "ply",
-    "fen",
-    "last_move_uci",
+    "fen_after",
     "played_move_uci",
     "played_move_san",
+    "best_move",
+    "reply_move",
+    "allowed_tactic_motif",
+    "allowed_tactic_depth",
+    "missed_tactic_motif",
+    "missed_tactic_depth",
     "severity",
+    "facepalm_score",
+    "facepalm_type",
+    "type_line",
     "user_color",
     "last_solved_at",
     "fail_count",
@@ -4845,14 +4853,20 @@ async def test_archive_lists_a_mastered_puzzle_end_to_end(test_engine) -> None:
         assert item["ply"] == 2
         assert item["fail_count"] == 1
         assert datetime.datetime.fromisoformat(item["last_solved_at"]) == solved_at
-        # Position after 1. e4 e5 (2 half-moves), arrived at by e7e5.
-        assert item["fen"] == "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
-        assert item["last_move_uci"] == "e7e5"
-        # The move actually played from that position: 2. Nf3.
+        # The puzzle sits after 1. e4 e5 (2 half-moves); the move played from it was
+        # 2. Nf3, and the card shows the board after that move.
+        assert item["fen_after"] == "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2"
         assert item["played_move_uci"] == "g1f3"
         assert item["played_move_san"] == "Nf3"
-        # No game_flaws row seeded here, so the puzzle reads as evicted.
+        # No game_flaws or game_positions rows seeded here: the puzzle reads as evicted,
+        # with no engine moves and no tactic.
         assert item["severity"] is None
+        assert item["best_move"] is None
+        assert item["reply_move"] is None
+        assert item["allowed_tactic_motif"] is None
+        assert item["missed_tactic_depth"] is None
+        assert item["facepalm_score"] is None
+        assert item["type_line"] is None
         assert item["user_color"] == "white"
         assert item["time_control_bucket"] == "blitz"
         assert item["time_control_str"] == "600+0"

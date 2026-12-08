@@ -250,8 +250,9 @@ function SolutionVerdict({ copy, avatar, showHeading = true }: SolutionVerdictPr
           )}
         </p>
         {copy.feedback !== null && (
-          // Phase 261 D-03: the hard-to-catch line. The Facepalm score chip was dropped in UAT:
-          // a facepalm blunder shows as "???" on the board and the Game chip instead.
+          // The second-chance line of a repeat (Phase 280), then the hard-to-catch line (Phase 261
+          // D-03). The Facepalm score chip was dropped in UAT: a facepalm blunder shows as "???"
+          // on the board and the Game chip instead.
           <p className="mt-2" data-testid="blunder-check-solution-feedback">
             {copy.feedback.lines.join(' ')}
           </p>

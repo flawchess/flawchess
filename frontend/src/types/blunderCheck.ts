@@ -217,6 +217,20 @@ export interface BlunderSolution {
   missed_tactic?: TacticSlot | null;
   /** The window was missed because the blunder move's timer ran out: no call was made. Optional as above. */
   timed_out?: boolean;
+  /**
+   * Phase 280: set when the window was a second or third chance at a blunder the user let
+   * through before. Only the ended window says so; nothing names a repeat during play.
+   * Optional as above.
+   */
+  second_chance?: SecondChance | null;
+}
+
+/** A repeat's place in its chain (Phase 280): the attempt and when the blunder was first missed. */
+export interface SecondChance {
+  /** 2 = second chance, 3 = third and last chance. */
+  attempt: 2 | 3;
+  /** ISO time of the first miss; null when the game was deleted since. */
+  first_missed_at: string | null;
 }
 
 /** Solution of a cleared herring window: every judged move was fine. */

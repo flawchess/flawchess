@@ -360,12 +360,13 @@ async def test_cooldown_cooled_blunder_not_composed_through_a_herring_round(
     try:
         async with maker() as session:
             control = await blunder_check_selection.compose_windows(
-                session, user_id=user_id, rng=random.Random(1), count=2
+                session, user_id=user_id, rng=random.Random(1), now_utc=_NOW, count=2
             )
             cooled = await blunder_check_selection.compose_windows(
                 session,
                 user_id=user_id,
                 rng=random.Random(1),
+                now_utc=_NOW,
                 count=2,
                 cooled_pairs=[(game_id, _BC_BLUNDER_PLY)],
             )

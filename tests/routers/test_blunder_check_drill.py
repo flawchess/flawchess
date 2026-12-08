@@ -526,7 +526,7 @@ async def test_false_alarm_keeps_safe_points_and_the_blunder_is_never_served_aga
         maker = async_sessionmaker(test_engine, expire_on_commit=False)
         async with maker() as session:
             windows = await blunder_check_selection.compose_windows(
-                session, user_id=s.user_id, rng=random.Random(0)
+                session, user_id=s.user_id, rng=random.Random(0), now_utc=_T0
             )
     assert all(w.blunder_ply != _BLUNDER_AT_THREE_PLY for w in windows)
 

@@ -1184,9 +1184,12 @@ async def test_older_lichess_eval_game_is_held_to_its_pgn(
     assert ("older lichess-eval", M_DIFFER) in _warn_lines(rows)
 
 
-async def test_older_game_with_a_mate_tag_off_warns_at_zero_tolerance(
+async def test_older_game_with_a_mate_tag_off_warns_above_its_tolerance(
     db_session: AsyncSession,
 ) -> None:
+    """The older sample is judged against its own threshold (1%, DATA-GAPS #27): one tag off
+    among one is 100%, quiet only when the threshold is raised to 100."""
+    assert _script_constants()["CANARY_SAMPLE_MATE_TAG_MISMATCH_WARN_PCT"] == "1"
     game_id = await _mate_game(
         db_session, id=await _sampled_id(db_session), full_evals_completed_at=_LONG_AGO
     )
@@ -1194,6 +1197,20 @@ async def test_older_game_with_a_mate_tag_off_warns_at_zero_tolerance(
     await _tag(db_session, game_id, _ALLOWED_PLY, "allowed", depth=11, line_plies=PV_CAP_PLIES)
     rows = await _run(db_session, _SAMPLE, only=_ONLY)
     assert _warn_lines(rows) == {("older engine", L_ALLOWED)}
+    tolerant = {**_SAMPLE, "CANARY_SAMPLE_MATE_TAG_MISMATCH_WARN_PCT": "100"}
+    rows = await _run(db_session, tolerant, only=_ONLY)
+    assert _counts(rows, "older engine", L_ALLOWED) == (1, 1, "ok")
+
+
+async def test_games_of_the_day_keep_zero_tolerance_on_mate_tags(
+    db_session: AsyncSession,
+) -> None:
+    """The older sample's tolerance does not reach the games of the day."""
+    game_id = await _mate_game(db_session)
+    await _tag(db_session, game_id, _ALLOWED_PLY, "allowed", depth=11, line_plies=PV_CAP_PLIES)
+    tolerant = {**_SAMPLE, "CANARY_SAMPLE_MATE_TAG_MISMATCH_WARN_PCT": "100"}
+    rows = await _run(db_session, tolerant, only=_ONLY)
+    assert _warn_lines(rows) == {("engine", L_ALLOWED)}
 
 
 # --------------------------------------------------------------------------------------

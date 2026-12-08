@@ -18,6 +18,18 @@ This operator script repairs engine games analysed since 2026-07-03 (CONTEXT D-0
        rebuilds them.
 Retagging (`scripts/retag_flaws.py`) is a separate step after the run.
 
+`--selector residue` (DATA-GAPS #28) repairs the skipped positions that step 1 cannot see.
+Phase 252 (D-02) had given every NULL best move on a flaw line's node-0 row the line's
+first move, which erased the D-11 marker on skipped positions whose `[]` line started at
+ply <= DEDUP_MAX_PLY: row Q got a best move, row Q-1 kept the stale entry eval. The
+residue selector picks position Q instead where row Q-1 is a phase or endgame-class
+entry, Q <= RESIDUE_MAX_PLY, the move at Q is a flaw and row Q-1's eval is within
+RESIDUE_MAX_EVAL_GAP_CP of row Q-2's (a fresh eval would differ unless the move was quiet).
+Games completed before the forward fix only. Most selected rows are correct (quiet
+moves), so a fresh eval within RESIDUE_MIN_EVAL_CHANGE_CP of the stored one is not written.
+Rows holding a mate are not selected. Steps 2 to 4 are unchanged. Its work list,
+cursor, repaired-row log and reports are separate files (`-residue` in the name).
+
 Subcommands:
     census   Read-only SQL count over the whole work list: skipped positions, open lines,
              games, split at ply DEDUP_MAX_PLY, plus the P-4, P-5 and row-gap counts.
@@ -49,6 +61,7 @@ Usage:
     uv run python scripts/repair_lease_skips.py check --db prod --verify
     uv run python scripts/repair_lease_skips.py repair --db prod --shard 0/2
     uv run python scripts/repair_lease_skips.py repair --db benchmark --scope lane --dry-run
+    uv run python scripts/repair_lease_skips.py census --db prod --selector residue
 """
 
 from __future__ import annotations
@@ -131,6 +144,23 @@ REPORT_DIR: Path = REPO_ROOT / "reports" / "lease-repair"
 # The defect shipped with release #239 on 2026-07-03 (seed, section "When"). Older engine
 # games have NULL best moves only on a few opening-cache rows.
 WINDOW_START: datetime = datetime(2026, 7, 3, tzinfo=timezone.utc)
+# Release #536 went live then: every later game has position Q searched. The residue
+# selector stops its work list here.
+FORWARD_FIX_AT: datetime = datetime(2026, 12, 2, 23, 56, tzinfo=timezone.utc)
+# Residue selector (DATA-GAPS #28): row Q-1 counts as possibly stale while its eval sits
+# within this many cp of row Q-2's. A stale row holds the eval of position Q-1, which row
+# Q-2 also describes, so the two agree up to engine noise; a correct row agrees only when
+# the move at Q-1 was quiet. On prod 34.5% of the candidate rows matched before the fix,
+# 25.2% after it.
+RESIDUE_MAX_EVAL_GAP_CP: int = 15
+# Phase 252 selector B covered `[]` lines with node 0 at ply <= DEDUP_MAX_PLY; past it the
+# prod scan found no residue (2 marginal rows of 80, engine noise).
+RESIDUE_MAX_PLY: int = DEDUP_MAX_PLY
+# Most selected rows are correct already (the move was quiet). A fresh eval this close to the
+# stored one is engine noise: writing it would only re-grade flaws near a threshold (and
+# orphan their drill rows). Stale rows differ by the eval swing of the entry move; the prod
+# scan counted only swings of 60 cp or more. A mate on either side is always written.
+RESIDUE_MIN_EVAL_CHANGE_CP: int = 30
 
 # Games read and searched per batch. Larger batches keep the engine pool busy: the two
 # search phases of a batch each end with a short tail where some engines idle.
@@ -192,6 +222,8 @@ MIDDLEGAME_PHASE: int = 1
 LineKind = Literal["missed", "allowed"]
 BlobState = Literal["null", "empty", "set"]
 Mode = Literal["dryrun", "pilot", "full"]
+# skipped: D-11 rows (no best move); residue: DATA-GAPS #28 (see the module docstring).
+Selector = Literal["skipped", "residue"]
 # (line, blob column, node-0 offset from the flaw ply).
 LINE_COLUMNS: tuple[tuple[LineKind, str, int], ...] = (
     ("missed", "missed_pv_lines", 0),
@@ -261,6 +293,7 @@ class SearchJob:
     pin: chess.Move | None
     kind: Literal["skipped", "node0"]
     write_eval: bool = False
+    residue: bool = False  # the eval is written only beyond RESIDUE_MIN_EVAL_CHANGE_CP
 
 
 @dataclass(frozen=True)
@@ -282,6 +315,7 @@ class RepairStats:
     skipped_ply_le_dedup: int = 0
     cache_filled: int = 0  # answered by the confirmed opening cache, no search
     cache_without_best_move: int = 0  # cache hit with no best move and no pv: searched
+    residue_within_noise: int = 0  # residue: fresh eval within noise of the stored one, kept
     unreplayable: int = 0  # PGN would not replay to the wanted ply
     searched_skipped: int = 0
     searched_node0: int = 0
@@ -325,9 +359,10 @@ _WORK_LIST_SQL = (
     "SELECT g.id FROM games g JOIN users u ON u.id = g.user_id"
     " WHERE u.is_guest = false AND g.lichess_evals_at IS NULL"
     " AND g.full_evals_completed_at >= CAST(:window_start AS timestamptz)"
-    "{lane_filter}"
+    "{window_end}{lane_filter}"
     " ORDER BY g.played_at DESC NULLS LAST, g.id DESC"
 )
+_WINDOW_END_SQL = " AND g.full_evals_completed_at < CAST(:window_end AS timestamptz)"
 
 # D-05 scope as a SQL fragment over `games g0` / `users u`. It is part of every read and of
 # the fingerprint taken under the write lock, not only of the frozen work list: a game that
@@ -350,6 +385,40 @@ _OPEN_LINES = (
     " WHERE (n.blob IS NULL OR n.blob = CAST('[]' AS jsonb))"
     "   AND COALESCE(gp.pv, '') = '' AND gp.move_san IS NOT NULL"
 )
+
+# Residue positions (DATA-GAPS #28) as (game_id, ply): position Q = q.ply, whose row Q-1 (e)
+# is an entry with an eval close to row Q-2's (p), and whose move is a flaw. The same rule
+# as `_residue_plies`, which decides; this only narrows the batch to candidate games.
+_RESIDUE_ROWS = (
+    " FROM g "
+    + _GP_JOIN.format(a="e", k="g", id="id")
+    + " JOIN game_positions p ON p.user_id = e.user_id AND p.game_id = e.game_id"
+    "   AND p.ply = e.ply - 1"
+    " JOIN game_positions q ON q.user_id = e.user_id AND q.game_id = e.game_id"
+    "   AND q.ply = e.ply + 1"
+    " WHERE (e.phase IS DISTINCT FROM p.phase OR e.endgame_class IS DISTINCT FROM p.endgame_class)"
+    "   AND q.move_san IS NOT NULL AND q.ply <= CAST(:max_ply AS integer)"
+    "   AND abs(e.eval_cp - p.eval_cp) <= CAST(:max_gap AS integer)"
+    "   AND EXISTS (SELECT 1 FROM game_flaws f WHERE f.user_id = q.user_id"
+    "     AND f.game_id = q.game_id AND f.ply = q.ply)"
+)
+_RESIDUE_CANDIDATE_GAMES_SQL = sa.text(_GAMES_CTE + " SELECT DISTINCT g.id" + _RESIDUE_ROWS)
+_RESIDUE_CENSUS_SQL = sa.text(
+    _GAMES_CTE + ", r AS (SELECT q.game_id, q.ply" + _RESIDUE_ROWS + ")"
+    " SELECT (SELECT count(*) FROM g) AS games, (SELECT count(*) FROM r) AS positions,"
+    " (SELECT count(DISTINCT game_id) FROM r) AS games_residue"
+)
+_RESIDUE_CENSUS_LABELS: dict[str, str] = {
+    "games": "games in the work list",
+    "games_residue": "games with a residue position (DATA-GAPS #28)",
+    "positions": "residue positions (searches, less the opening-cache answers)",
+}
+
+
+def _residue_params() -> dict[str, int]:
+    """Read at call time, so a test can move the ply limit."""
+    return {"max_ply": RESIDUE_MAX_PLY, "max_gap": RESIDUE_MAX_EVAL_GAP_CP}
+
 
 # Games of a batch that have a skipped position (D-11) or an open line without a pv (D-12).
 _CANDIDATE_GAMES_SQL = sa.text(
@@ -539,16 +608,33 @@ class Target:
     scope: Scope
     shard: Shard
     state_dir: Path
+    selector: Selector = "skipped"
+
+    @property
+    def tag(self) -> str:
+        """Names every state file and report. The skipped selector keeps the names of the
+        2026-12 run, so its cursor and repaired-row log stay valid."""
+        residue = "-residue" if self.selector == "residue" else ""
+        return f"{self.db}-{self.scope}{self.shard.tag}{residue}"
 
     def path(self, kind: str, suffix: str = "json") -> Path:
-        return self.state_dir / f"{self.db}-{self.scope}{self.shard.tag}-{kind}.{suffix}"
+        return self.state_dir / f"{self.tag}-{kind}.{suffix}"
 
 
 async def build_work_list(session: AsyncSession, target: Target) -> list[int]:
-    """Non-guest engine games completed since WINDOW_START, newest first, shard applied."""
+    """Non-guest engine games completed since WINDOW_START (residue: and before
+    FORWARD_FIX_AT), newest first, shard applied."""
     lane = target.scope == "lane"
-    sql = sa.text(_WORK_LIST_SQL.format(lane_filter=_LANE_FILTER_SQL if lane else ""))
+    residue = target.selector == "residue"
+    sql = sa.text(
+        _WORK_LIST_SQL.format(
+            window_end=_WINDOW_END_SQL if residue else "",
+            lane_filter=_LANE_FILTER_SQL if lane else "",
+        )
+    )
     params: dict[str, object] = {"window_start": WINDOW_START}
+    if residue:
+        params["window_end"] = FORWARD_FIX_AT
     if lane:
         params["tranches"] = list(FULL_ANALYSIS_TRANCHES)
     result = await session.execute(sql, params)
@@ -612,17 +698,27 @@ def _append_repaired_rows(target: Target, rows: Sequence[tuple[int, int]]) -> No
 # ─── Read ─────────────────────────────────────────────────────────────────────
 
 
+def _candidate_query(
+    selector: Selector, game_ids: Sequence[int]
+) -> tuple[sa.TextClause, dict[str, object]]:
+    """The statement and binds that pick the candidate games of `game_ids`."""
+    if selector == "residue":
+        return _RESIDUE_CANDIDATE_GAMES_SQL, {"game_ids": list(game_ids), **_residue_params()}
+    return _CANDIDATE_GAMES_SQL, {"game_ids": list(game_ids)}
+
+
 async def _read_batch(
     session_maker: async_sessionmaker[AsyncSession],
     game_ids: Sequence[int],
     health: DbHealth,
+    selector: Selector = "skipped",
 ) -> tuple[list[GameWork], DedupMap]:
     """One read session: candidate games with their rows, flaws and fingerprint, plus the
     confirmed opening-cache answers for their opening positions. Closed before searching."""
     async with session_maker() as session:
         if health.enabled:
             health.record_connections(await _sample_connections(session))
-        found = await session.execute(_CANDIDATE_GAMES_SQL, {"game_ids": list(game_ids)})
+        found = await session.execute(*_candidate_query(selector, game_ids))
         candidates = sorted(int(r[0]) for r in found)
         if not candidates:
             return [], {}
@@ -710,13 +806,60 @@ def _set_line(work: GameWork, ply: int, best_move: str | None, pv: str | None) -
     write = work.write(ply)
     if row.best_move is None and best_move is not None:
         write.best_move = row.best_move = best_move
-    if not row.pv and pv:
+    # A pv that does not start with the row's best move (a kept stored one, review of #28)
+    # would give tier 4 a line that contradicts it: not written.
+    if not row.pv and pv and pv.split()[0] == row.best_move:
         write.pv = row.pv = pv
 
 
-def plan_skipped(work: GameWork, dedup: DedupMap, stats: RepairStats) -> list[SearchJob]:
+def _beyond_noise(row: GamePosition, eval_cp: int | None, eval_mate: int | None) -> bool:
+    """Residue: is the fresh eval far enough from the stored one to be written?"""
+    if eval_mate is not None or row.eval_mate is not None or row.eval_cp is None:
+        return (row.eval_cp, row.eval_mate) != (eval_cp, eval_mate)
+    return eval_cp is not None and abs(eval_cp - row.eval_cp) >= RESIDUE_MIN_EVAL_CHANGE_CP
+
+
+def _plan_eval(
+    work: GameWork,
+    ply: int,
+    eval_cp: int | None,
+    eval_mate: int | None,
+    residue: bool,
+    stats: RepairStats,
+) -> None:
+    """Plan the eval of row `ply`; the residue selector keeps a stored eval within noise."""
+    row = work.row(ply)
+    if residue and row is not None and not _beyond_noise(row, eval_cp, eval_mate):
+        stats.residue_within_noise += 1
+        return
+    work.evals_changed += _set_eval(work, ply, eval_cp, eval_mate)
+
+
+def _residue_plies(work: GameWork) -> set[int]:
+    """DATA-GAPS #28 positions Q of one game (rule in the module docstring; the SQL
+    `_RESIDUE_ROWS` mirrors it to find the candidate games)."""
+    wanted: set[int] = set()
+    for q in work.flaws:
+        row_q, entry, before = work.row(q), work.row(q - 1), work.row(q - 2)
+        if row_q is None or entry is None or before is None or row_q.move_san is None:
+            continue
+        if q > RESIDUE_MAX_PLY or entry.eval_cp is None or before.eval_cp is None:
+            continue
+        is_entry = (entry.phase, entry.endgame_class) != (before.phase, before.endgame_class)
+        if is_entry and abs(entry.eval_cp - before.eval_cp) <= RESIDUE_MAX_EVAL_GAP_CP:
+            wanted.add(q)
+    return wanted
+
+
+def plan_skipped(
+    work: GameWork, dedup: DedupMap, stats: RepairStats, selector: Selector = "skipped"
+) -> list[SearchJob]:
     """Phase 1 for one game: cache answers are applied, the rest become search jobs."""
-    wanted = {p.ply for p in work.positions if p.best_move is None and p.move_san is not None}
+    residue = selector == "residue"
+    if residue:
+        wanted = _residue_plies(work)
+    else:
+        wanted = {p.ply for p in work.positions if p.best_move is None and p.move_san is not None}
     stats.skipped_positions += len(wanted)
     stats.skipped_ply_le_dedup += sum(1 for ply in wanted if ply <= DEDUP_MAX_PLY)
     # Boards for every row: phase 2 needs the node-0 boards of flaws not known yet.
@@ -729,10 +872,12 @@ def plan_skipped(work: GameWork, dedup: DedupMap, stats: RepairStats) -> list[Se
             continue
         cached = _cache_answer(row, board, dedup)
         if cached is None:
-            jobs.append(SearchJob(work, ply, board, None, "skipped", write_eval=True))
+            jobs.append(
+                SearchJob(work, ply, board, None, "skipped", write_eval=True, residue=residue)
+            )
             continue
         eval_cp, eval_mate, best, pv = cached
-        work.evals_changed += _set_eval(work, ply - 1, eval_cp, eval_mate)
+        _plan_eval(work, ply - 1, eval_cp, eval_mate, residue, stats)
         if best is None:
             stats.cache_without_best_move += 1
             jobs.append(SearchJob(work, ply, board, None, "skipped", write_eval=False))
@@ -752,7 +897,7 @@ def apply_skipped_result(result: SearchResult, stats: RepairStats) -> None:
         stats.failed_searches += 1
         return
     if job.write_eval:
-        job.work.evals_changed += _set_eval(job.work, job.ply - 1, result.eval_cp, result.eval_mate)
+        _plan_eval(job.work, job.ply - 1, result.eval_cp, result.eval_mate, job.residue, stats)
     _set_line(job.work, job.ply, best, result.pv)
 
 
@@ -1074,10 +1219,11 @@ async def prepare_batch(
 ) -> PreparedBatch:
     """Read, search and plan one batch. Writes nothing."""
     started = time.monotonic()
-    works, dedup = await _read_batch(session_maker, game_ids, health)
+    selector = options.target.selector
+    works, dedup = await _read_batch(session_maker, game_ids, health, selector)
     read_s = time.monotonic() - started
     stats.candidate_games += len(works)
-    jobs = [job for work in works for job in plan_skipped(work, dedup, stats)]
+    jobs = [job for work in works for job in plan_skipped(work, dedup, stats, selector)]
     searching = time.monotonic()
     for result in await search_jobs(searcher, jobs, options.search_timeout_s):
         apply_skipped_result(result, stats)
@@ -1131,9 +1277,16 @@ def _projected_days(stats: RepairStats, remaining_games: int, elapsed_s: float) 
 
 
 def evaluate_gates(
-    stats: RepairStats, *, remaining_games: int, elapsed_s: float, health: DbHealth | None
+    stats: RepairStats,
+    *,
+    remaining_games: int,
+    elapsed_s: float,
+    health: DbHealth | None,
+    selector: Selector = "skipped",
 ) -> list[GateResult]:
-    """Every D-07 gate with its value next to its threshold."""
+    """Every D-07 gate with its value next to its threshold. The entry flaw share is
+    calibrated on all games (14-15%); the residue selector picks entry rows ahead of a
+    flaw, most of them quiet moves, so its share has no such norm and is only reported."""
     failed = stats.failed_searches / stats.searched if stats.searched else 0.0
     days = _projected_days(stats, remaining_games, elapsed_s)
     gates = [
@@ -1145,7 +1298,7 @@ def evaluate_gates(
         GateResult("classify_mismatch", stats.classify_mismatch, 0, stats.classify_mismatch > 0),
         GateResult("failed_batches", stats.failed_batches, 0, stats.failed_batches > 0),
     ]
-    if stats.repaired_entries >= MIN_ENTRY_SAMPLE:
+    if selector == "skipped" and stats.repaired_entries >= MIN_ENTRY_SAMPLE:
         share = stats.repaired_entry_flaws / stats.repaired_entries
         gates.append(
             GateResult(
@@ -1186,7 +1339,7 @@ def write_report(
 ) -> Path:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%MZ")
     report_dir.mkdir(parents=True, exist_ok=True)
-    path = report_dir / f"{kind}-{target.db}-{target.scope}{target.shard.tag}-{stamp}.md"
+    path = report_dir / f"{kind}-{target.tag}-{stamp}.md"
     lines = [f"# Lease skip repair, {kind}: {target.db} / {target.scope}{target.shard.tag}", ""]
     path.write_text("\n".join([*lines, *header, "", *body]) + "\n")
     return path
@@ -1344,6 +1497,7 @@ async def _process(
                 remaining_games=len(work_list) - index,
                 elapsed_s=elapsed,
                 health=None if options.dry_run else health,
+                selector=options.target.selector,
             )
             checkpoint = batches % GATE_CHECK_EVERY_BATCHES == 0
             stop = not options.dry_run and _tripped(gates, None if checkpoint else IMMEDIATE_GATES)
@@ -1401,6 +1555,7 @@ async def run_repair(
     report_dir: Path | None = None,
     state_dir: Path | None = None,
     stats_out: RepairStats | None = None,
+    selector: Selector = "skipped",
 ) -> int:
     """Run the repair over the frozen work list. Returns EXIT_OK, or EXIT_GATE_TRIPPED when
     a gate tripped or a batch failed."""
@@ -1408,7 +1563,7 @@ async def run_repair(
         raise ValueError("--scope lane is only valid with --db benchmark")
     if settings.SENTRY_DSN:
         sentry_sdk.init(dsn=settings.SENTRY_DSN, environment=settings.ENVIRONMENT)
-    target = Target(db, scope, shard, state_dir if state_dir is not None else STATE_DIR)
+    target = Target(db, scope, shard, state_dir if state_dir is not None else STATE_DIR, selector)
     options = RunOptions(target, dry_run, pilot, limit_games, sample, throttle_ms, search_timeout_s)
     owned_engine = None
     if session_maker is None:
@@ -1435,9 +1590,12 @@ async def run_repair(
         if owned_engine is not None:
             await owned_engine.dispose()
     elapsed = time.monotonic() - started
-    gates = evaluate_gates(stats, remaining_games=remaining, elapsed_s=elapsed, health=health)
+    gates = evaluate_gates(
+        stats, remaining_games=remaining, elapsed_s=elapsed, health=health, selector=selector
+    )
     header = [
         f"- mode: {_mode(options)}" + (f", random sample of {sample}" if sample else ""),
+        f"- selector: {selector}",
         f"- engines: {'injected' if pool is not None else engines or os.cpu_count() or 1}",
         f"- started: {started_at.isoformat(timespec='seconds')}, elapsed {elapsed:.0f} s",
         f"- work list size: {len(work_list)}",
@@ -1486,14 +1644,19 @@ async def run_census(
     session_maker: async_sessionmaker[AsyncSession] | None = None,
     report_dir: Path | None = None,
     state_dir: Path | None = None,
+    selector: Selector = "skipped",
 ) -> dict[str, int]:
     """Read-only count over the work list (stored flaws only: the lines of flaws that the
     re-classification adds are estimated by the dry-run sample)."""
-    target = Target(db, scope, shard, state_dir if state_dir is not None else STATE_DIR)
+    target = Target(db, scope, shard, state_dir if state_dir is not None else STATE_DIR, selector)
+    residue = selector == "residue"
+    sql = _RESIDUE_CENSUS_SQL if residue else _CENSUS_SQL
+    labels = _RESIDUE_CENSUS_LABELS if residue else _CENSUS_LABELS
+    params: dict[str, int] = _residue_params() if residue else {"dedup_max_ply": DEDUP_MAX_PLY}
     owned_engine = None
     if session_maker is None:
         owned_engine, session_maker = _open_engine(db)
-    totals = dict.fromkeys(_CENSUS_LABELS, 0)
+    totals = dict.fromkeys(labels, 0)
     started = time.monotonic()
     try:
         work_list = await load_or_freeze_work_list(session_maker, target)
@@ -1503,11 +1666,7 @@ async def run_census(
                 break
             chunk = todo[start : start + CENSUS_GAMES_PER_QUERY]
             async with session_maker() as session:
-                row = (
-                    await session.execute(
-                        _CENSUS_SQL, {"game_ids": list(chunk), "dedup_max_ply": DEDUP_MAX_PLY}
-                    )
-                ).one()
+                row = (await session.execute(sql, {"game_ids": list(chunk), **params})).one()
             for key in totals:
                 totals[key] += int(getattr(row, key))
             if (start // CENSUS_GAMES_PER_QUERY) % 20 == 0:
@@ -1515,19 +1674,17 @@ async def run_census(
     finally:
         if owned_engine is not None:
             await owned_engine.dispose()
-    searches = totals["skipped"] - totals["skipped_cached"] + totals["node0_searches"]
+    window_end = f" until {FORWARD_FIX_AT:%Y-%m-%d %H:%M}" if residue else ""
     header = [
+        f"- selector: {selector}",
         f"- work list size: {len(work_list)}, counted: {totals['games']}",
-        f"- window: games completed since {WINDOW_START:%Y-%m-%d} UTC, guests and lichess-eval games excluded",
+        f"- window: games completed since {WINDOW_START:%Y-%m-%d}{window_end} UTC, guests and lichess-eval games excluded",
         f"- elapsed: {time.monotonic() - started:.0f} s",
     ]
-    body = [
-        "## Counts",
-        "",
-        *(f"- {label}: {totals[key]}" for key, label in _CENSUS_LABELS.items()),
-        "",
-        f"- searches for the stored state (skipped not cached + node 0): {searches}",
-    ]
+    body = ["## Counts", "", *(f"- {label}: {totals[key]}" for key, label in labels.items())]
+    if not residue:
+        searches = totals["skipped"] - totals["skipped_cached"] + totals["node0_searches"]
+        body += ["", f"- searches for the stored state (skipped not cached + node 0): {searches}"]
     path = write_report("census", target, header, body, report_dir or REPORT_DIR)
     print(f"report: {path}", flush=True)
     return totals
@@ -1575,7 +1732,7 @@ async def snapshot_control(
     for start in range(0, len(pool_ids), CENSUS_GAMES_PER_QUERY):
         chunk = pool_ids[start : start + CENSUS_GAMES_PER_QUERY]
         async with session_maker() as session:
-            found = await session.execute(_CANDIDATE_GAMES_SQL, {"game_ids": chunk})
+            found = await session.execute(*_candidate_query(target.selector, chunk))
             selected = {int(r[0]) for r in found}
         untouched.extend(g for g in chunk if g not in selected)
     control = untouched[:CONTROL_SAMPLE_GAMES]
@@ -1664,10 +1821,11 @@ async def run_check(
     pool: LineSearcher | None = None,
     report_dir: Path | None = None,
     state_dir: Path | None = None,
+    selector: Selector = "skipped",
 ) -> int:
     """D-19. `snapshot` stores the control fingerprints (before a run); otherwise verify
     them and re-search a sample of repaired rows. Exit 3 when a check fails."""
-    target = Target(db, scope, shard, state_dir if state_dir is not None else STATE_DIR)
+    target = Target(db, scope, shard, state_dir if state_dir is not None else STATE_DIR, selector)
     owned_engine = None
     if session_maker is None:
         owned_engine, session_maker = _open_engine(db)
@@ -1740,6 +1898,12 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         p.add_argument("--db", choices=["dev", "benchmark", "prod"], required=True)
         p.add_argument("--scope", choices=["all", "lane"], default="all")
         p.add_argument("--shard", type=parse_shard, default=Shard(), metavar="K/N")
+        p.add_argument(
+            "--selector",
+            choices=["skipped", "residue"],
+            default="skipped",
+            help="residue: the DATA-GAPS #28 positions (module docstring)",
+        )
 
     census = sub.add_parser("census", help="read-only counts over the work list")
     common(census)
@@ -1769,7 +1933,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parse_args(argv)
     _install_signal_handlers()
-    shared = {"db": args.db, "scope": args.scope, "shard": args.shard}
+    shared = {"db": args.db, "scope": args.scope, "shard": args.shard, "selector": args.selector}
     if args.command == "census":
         asyncio.run(run_census(**shared, limit_games=args.limit_games))
         return EXIT_OK

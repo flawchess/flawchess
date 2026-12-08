@@ -19,6 +19,7 @@ the mover's point of view:
 
 from __future__ import annotations
 
+import math
 import random
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -169,6 +170,26 @@ FOREIGN_BLUNDER_SHARE: float = 1 - HERRING_SHARE - OWN_BLUNDER_SHARE
 # the facepalm score cut, own and foreign slots alike. The arm runs indefinitely: lowering or
 # stopping it is a change of this constant.
 EXPLORATION_SHARE: float = 0.2
+# Phase 280 (SEED-261208-q7m): a missed blunder is served again. Days that must pass after a
+# missed attempt before the next one, keyed by the attempt that was missed: a week after the first
+# serve, two weeks after the second chance. Longer than the puzzles' 4 days because the answer
+# here is binary, so recognising the position gives more away. The last attempt has no entry.
+REPEAT_GAP_DAYS: Final[Mapping[int, int]] = MappingProxyType({1: 7, 2: 14})
+# Share of a session's sequences that are repeats when enough are due: one in six, so the usual
+# six-sequence session holds exactly one. Repeats only ever take blunder slots.
+REPEAT_SHARE: float = 1 / 6
+# A compose reads the due list in pages of this many times the largest possible quota, and at most
+# REPEAT_MAX_PAGES of them. The due query already leaves out what can no longer be served for a
+# known reason (deleted, re-scored, not fully evaluated, inside the puzzle cooldown). The pages
+# are for the rest: a due blunder the judge no longer accepts stays in the list for good, and a
+# few of them must not block the ones behind it. The cap bounds the games a compose loads for
+# repeats, so this is a limit, not a cure: 12 rejected blunders at the head of a six-sequence
+# session's list still block the rest. That takes a judge rule change the query cannot see; when
+# one is made, add its condition to the due query.
+REPEAT_CANDIDATE_FACTOR: int = 4
+REPEAT_MAX_PAGES: int = 3
+# P(arm) stored with a repeat window: a repeat is not a draw between arms.
+REPEAT_ARM_PROBABILITY: float = 1.0
 # 250 D-16: a herring's origin is own with the same own / foreign ratio as blunders, so recognising
 # one's own game gives nothing away.
 HERRING_OWN_SHARE: float = OWN_BLUNDER_SHARE / (OWN_BLUNDER_SHARE + FOREIGN_BLUNDER_SHARE)
@@ -196,6 +217,8 @@ SlotOrigin = Literal["own", "foreign"]
 SlotArm = Literal["main", "exploration"]
 
 _FIRST_POSITION: Final[int] = 1
+# Float guard of the repeat quota: 6 * (1 / 6) must read as exactly one.
+_QUOTA_EPSILON: Final[float] = 1e-9
 
 
 def past_early_ply_floor(ply: int, phase: int | None) -> bool:
@@ -363,6 +386,49 @@ def draw_blunder_shape(rng: random.Random) -> WindowShape:
     weights = blunder_position_weights(length)
     positions = sorted(weights)
     position = rng.choices(positions, weights=[weights[k] for k in positions])[0]
+    return WindowShape(length, position)
+
+
+def max_repeat_quota(count: int) -> int:
+    """The most repeats a compose of `count` sequences can hold (the quota's upper bound)."""
+    return math.ceil(count * REPEAT_SHARE)
+
+
+def draw_repeat_quota(count: int, rng: random.Random) -> int:
+    """Repeats for a compose of `count` sequences: `count * REPEAT_SHARE`, rounded at random.
+
+    The whole part is always granted and the fraction is one draw, so the share holds for every
+    session size and for the extension of an open session by a few sequences. A whole number
+    (the default six-sequence session) draws nothing.
+    """
+    exact = count * REPEAT_SHARE
+    whole = math.floor(exact + _QUOTA_EPSILON)
+    fraction = exact - whole
+    if fraction <= _QUOTA_EPSILON:
+        return whole
+    return whole + (1 if rng.random() < fraction else 0)
+
+
+def draw_repeat_shape(
+    max_position: int, missed_position: int | None, rng: random.Random
+) -> WindowShape:
+    """The shape of a repeat: a blunder shape the blunder fits, at another position if possible.
+
+    One draw over the (length, position) pairs of an ordinary blunder shape, at their ordinary
+    probabilities (length uniform, position by the hazard model), limited to the positions up to
+    `max_position` and, when another one fits, without `missed_position`: the repeat then starts
+    at another move than the attempt the user remembers. A blunder that only fits the missed
+    position is served there again; position 1 always fits.
+    """
+    pairs = [
+        (length, position, weight)
+        for length in WINDOW_LENGTHS
+        for position, weight in sorted(blunder_position_weights(length).items())
+        if position <= max(max_position, _FIRST_POSITION)
+    ]
+    elsewhere = [pair for pair in pairs if pair[1] != missed_position]
+    options = elsewhere or pairs
+    length, position, _ = rng.choices(options, weights=[weight for _, _, weight in options])[0]
     return WindowShape(length, position)
 
 

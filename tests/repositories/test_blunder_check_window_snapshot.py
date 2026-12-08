@@ -211,7 +211,10 @@ async def test_herring_with_an_arm_is_rejected(test_engine) -> None:
 
 
 _REJECTIONS: list[tuple[str, dict[str, Any]]] = [
-    ("ck_blunder_check_windows_selection_arm", {"selection_arm": 2}),
+    # Phase 280: 2 is the repeat arm now, so the first value outside the set is 3.
+    ("ck_blunder_check_windows_selection_arm", {"selection_arm": 3}),
+    # A first serve (attempt 1, the default) must not carry the repeat arm.
+    ("ck_blunder_check_windows_attempt_arm", {"selection_arm": 2}),
     (
         "ck_blunder_check_windows_arm_snapshot",
         {

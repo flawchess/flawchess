@@ -69,6 +69,7 @@ from app.core.config import db_url_for_target  # noqa: E402
 # Game.user_id has a FK to users.id and User declares a relationship to OAuthAccount, so the
 # mapped classes must all be imported before any select() against them compiles.
 from app.models.blunder_check import (  # noqa: E402
+    FIRST_ATTEMPT,
     BlunderCheckSession,
     BlunderCheckWindow,
     WindowArm,
@@ -456,7 +457,7 @@ def build_statement(
 
     The live score is a correlated scalar subquery with LIMIT 1, never a join: game_flaws has no
     unique constraint on (game_id, ply) outside its composite PK with user_id, so a plain join
-    could duplicate a window.
+    could duplicate a window. First serves only: repeats (Phase 280) are not read.
     """
     live_score = (
         select(facepalm_expr(FACEPALM_DRILL_LAMBDA))
@@ -494,6 +495,10 @@ def build_statement(
         BlunderCheckWindow.outcome.in_(
             [WindowOutcome.CAUGHT, WindowOutcome.MISSED, WindowOutcome.FALSE_ALARM]
         ),
+        # Phase 280: a repeat (a second or third chance at a missed blunder) is left out. It is
+        # an easier attempt at a blunder the user was shown before, and it is no draw of either
+        # arm, so it would bias the caught rate and dilute the served exploration share.
+        BlunderCheckWindow.attempt == FIRST_ATTEMPT,
     )
     if since is not None:
         stmt = stmt.where(BlunderCheckWindow.ended_at >= since)

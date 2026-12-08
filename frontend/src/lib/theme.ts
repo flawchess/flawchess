@@ -26,6 +26,14 @@ export const MOVE_HIGHLIGHT_SQUARE = 'rgba(255, 255, 0, 0.35)';
 export const MOVE_HIGHLIGHT_BLUNDER = 'oklch(0.58 0.19 25 / 0.35)';
 export const MOVE_HIGHLIGHT_MISTAKE = 'oklch(0.70 0.16 55 / 0.35)';
 export const MOVE_HIGHLIGHT_GOOD = 'oklch(0.55 0.16 145 / 0.35)';
+// The played move's from/to tint by flaw severity, on every board that marks a flaw (Flaw
+// card, Archive card, Games card, analysis board): inaccuracy keeps the plain yellow.
+// Phase 279 folded the four copies of this map into this one.
+export const MOVE_HIGHLIGHT_SEVERITY: Record<FlawSeverity, string> = {
+  blunder: MOVE_HIGHLIGHT_BLUNDER,
+  mistake: MOVE_HIGHLIGHT_MISTAKE,
+  inaccuracy: MOVE_HIGHLIGHT_SQUARE,
+};
 // Gem/great last-move square highlight — the badge accent hues (MAIA_ACCENT
 // violet / GREAT_ACCENT blue) at the same 0.35 alpha as the severity/good
 // highlights above, so a scrubbed gem/great move's squares read in its own
@@ -371,6 +379,7 @@ export const IMPERSONATION_PILL_BORDER = 'oklch(0.60 0.18 40)';
 // adjacent combos separated by >=40 deg hue to stay visually distinct.
 
 import type { EloComboKey } from '@/types/endgames';
+import type { FlawSeverity } from '@/types/library';
 import type { MedalKind } from '@/types/train';
 import type { TrainRatingBand } from '@/lib/trainScore';
 

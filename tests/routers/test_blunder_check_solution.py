@@ -219,6 +219,7 @@ _BLUNDER_KEYS = {
     "allowed_tactic",
     "missed_tactic",
     "timed_out",
+    "second_chance",
 }
 _HERRING_KEYS = {
     "kind",

@@ -133,7 +133,7 @@ async def _seed_games(
 
 async def _compose(test_engine, user_id: int, seed: int = 0) -> list[NewWindow]:
     async with _maker(test_engine)() as session:
-        return await compose_windows(session, user_id=user_id, rng=random.Random(seed))
+        return await compose_windows(session, user_id=user_id, rng=random.Random(seed), now_utc=_TS)
 
 
 def _last_judged_ply(window: NewWindow) -> int:
@@ -348,7 +348,7 @@ async def test_foreign_out_of_band_slots_take_the_closest_games(test_engine, mon
     try:
         async with _maker(test_engine)() as session:
             windows = await compose_windows(
-                session, user_id=caller, rng=random.Random(3), count=len(near)
+                session, user_id=caller, rng=random.Random(3), now_utc=_TS, count=len(near)
             )
     finally:
         await delete_games(test_engine, own_ids + near + far)
@@ -365,7 +365,9 @@ async def test_foreign_slot_without_foreign_supply_goes_to_own_games(
     own_ids = await _seed_games(test_engine, caller, 2)
     try:
         async with _maker(test_engine)() as session:
-            windows = await compose_windows(session, user_id=caller, rng=random.Random(1), count=2)
+            windows = await compose_windows(
+                session, user_id=caller, rng=random.Random(1), now_utc=_TS, count=2
+            )
     finally:
         await delete_games(test_engine, own_ids)
     # Nobody else has a game: the two foreign slots are served from the caller's own games.
@@ -701,7 +703,9 @@ async def test_exploration_slot_serves_a_below_cut_blunder(test_engine, monkeypa
     game_id = await _seed_one_blunder_game(test_engine, caller, _BELOW_CUT)
     try:
         async with _maker(test_engine)() as session:
-            windows = await compose_windows(session, user_id=caller, rng=random.Random(1), count=1)
+            windows = await compose_windows(
+                session, user_id=caller, rng=random.Random(1), now_utc=_TS, count=1
+            )
     finally:
         await delete_games(test_engine, [game_id])
     assert [w.game_id for w in windows] == [game_id]
@@ -877,7 +881,9 @@ async def test_refill_from_own_keeps_exploration_off_cut_batches(test_engine, mo
     low = await _seed_one_blunder_game(test_engine, caller, _BELOW_CUT)
     try:
         async with _maker(test_engine)() as session:
-            windows = await compose_windows(session, user_id=caller, rng=random.Random(4), count=2)
+            windows = await compose_windows(
+                session, user_id=caller, rng=random.Random(4), now_utc=_TS, count=2
+            )
     finally:
         await delete_games(test_engine, [high_1, high_2, low])
     cut_calls = [c for c in calls if c["require_facepalm"] and c["min_score"] is not None]
@@ -904,7 +910,9 @@ async def test_own_to_foreign_conversion_keeps_the_exploration_arm(
     foreign_game = await _seed_one_blunder_game(test_engine, stranger, _BELOW_CUT)
     try:
         async with _maker(test_engine)() as session:
-            windows = await compose_windows(session, user_id=caller, rng=random.Random(2), count=1)
+            windows = await compose_windows(
+                session, user_id=caller, rng=random.Random(2), now_utc=_TS, count=1
+            )
     finally:
         await delete_games(test_engine, [foreign_game])
     assert [w.game_id for w in windows] == [foreign_game]

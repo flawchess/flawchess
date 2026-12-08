@@ -371,6 +371,31 @@ migration (two `users` booleans). Decisions and acceptance criteria in
 **Depends on**: nothing. Runs in the worktree `../flawchess-278` while Phase 273 is open in the main checkout.
 **Status**: Done 2026-12-07 (squash-merged to `main`, `phases/278-bot-games-settings-toggles/SUMMARY.md`).
 
+### Phase 279: The Train Archive card shows the position after the flaw (SEED-261208-t5w)
+
+**Goal**: The Archive card (Mastered and Parked) draws the Flaw card's board: the position after the played move,
+its severity tint and badge, the green should-have-played arrow and the blue reply arrow with their tactic depths.
+Analyze opens the same position. The archive API gains the post-move board, the best move, the reply and the gated
+tactic slots, and drops the pre-move board and the arriving move; the board builder and the severity highlight map
+are shared. No migration. Decisions and acceptance criteria in
+`phases/279-train-archive-post-move-board/CONTEXT.md`.
+
+**Depends on**: nothing. Runs in the worktree `../flawchess-279` while Phase 273 is open in the main checkout.
+**Status**: Done 2026-12-08 (`phases/279-train-archive-post-move-board/SUMMARY.md`).
+
+### Phase 280: A second and third chance at a missed Blunder Check blunder (SEED-261208-q7m)
+
+**Goal**: A Blunder Check sequence whose blunder the player let through (stored facepalm score at least 0.70)
+comes back 7 days later, re-drawn and unlabelled, and once more 14 days after a second miss. A catch ends it, a
+third miss drops it; nothing else repeats and there is no archive. Repeats take about one blunder slot per six
+sequences, own blunders first. The solution feedback says afterwards that it was a second or third chance. One
+migration (`blunder_check_windows.attempt`, a third arm value for repeats). Decisions and acceptance criteria in
+`phases/280-blunder-check-second-chances/CONTEXT.md`.
+
+**Depends on**: nothing. Ran in the worktree `../flawchess-280` while Phase 273 was open in the main checkout. Its
+migration `f1a3c5e7b280` merged first, so Phase 273's migration re-points its `down_revision` to it.
+**Status**: Done 2026-12-08 (`phases/280-blunder-check-second-chances/SUMMARY.md`).
+
 ## Backlog
 
 ### Phase 999.6: Opening Risk & Drawishness (BACKLOG)

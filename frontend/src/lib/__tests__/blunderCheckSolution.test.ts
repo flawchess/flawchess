@@ -367,6 +367,51 @@ describe('solutionCopy feedback (Phase 261 D-03 to D-09)', () => {
     expect(solutionCopy(solution({ feedback: feedbackOf({ type_line: 'allowed_mate' }) })).feedback).toBeNull();
   });
 
+  // Phase 280 D-16: the repeat is named only here, after the sequence has ended. Noon UTC reads
+  // as the same day in every time zone a test machine is likely to run in.
+  const FIRST_MISS = '2026-11-30T12:00:00Z';
+
+  it.each([
+    [2, 'caught', 'Second chance taken: you missed this blunder on Nov 30.'],
+    [2, 'missed', 'You missed this blunder before, on Nov 30. It comes back once more.'],
+    [3, 'caught', 'Third chance taken: this blunder got away twice before.'],
+    [3, 'missed', "This blunder got away for the third time. It won't come back."],
+  ] as const)('attempt %i %s says "%s"', (attempt, outcome, line) => {
+    const copy = solutionCopy(
+      solution({ outcome, second_chance: { attempt, first_missed_at: FIRST_MISS } }),
+    );
+    expect(copy.feedback?.lines).toEqual([line]);
+  });
+
+  it('a second chance without a known first-miss day says "before"', () => {
+    const unknown = { attempt: 2, first_missed_at: null } as const;
+    expect(solutionCopy(solution({ outcome: 'caught', second_chance: unknown })).feedback?.lines).toEqual([
+      'Second chance taken: you missed this blunder before.',
+    ]);
+    expect(solutionCopy(solution({ outcome: 'missed', second_chance: unknown })).feedback?.lines).toEqual([
+      'You missed this blunder before. It comes back once more.',
+    ]);
+  });
+
+  it('the second-chance line stands before the hard-to-catch line', () => {
+    const copy = solutionCopy(
+      solution({
+        outcome: 'caught',
+        feedback: feedbackOf({ hard_to_catch: true }),
+        second_chance: { attempt: 2, first_missed_at: FIRST_MISS },
+      }),
+    );
+    expect(copy.feedback?.lines).toEqual([
+      'Second chance taken: you missed this blunder on Nov 30.',
+      'Well spotted! This was one of the tough ones we mix in on purpose.',
+    ]);
+  });
+
+  it('a first serve, and a solution cached before the release, carry no second-chance line', () => {
+    expect(solutionCopy(solution({ second_chance: null })).feedback).toBeNull();
+    expect(solutionCopy(solution()).feedback).toBeNull();
+  });
+
   it('keeps the hard-to-catch line in the paragraph next to a type line, and carries no score', () => {
     const copy = solutionCopy(
       solution({

@@ -18,6 +18,8 @@ with a known remainder), **not repaired** (fixed going forward only).
 
 | # | Incident | Discovered | One-ply? | DBs | Fix ran on | Phase / quick | Seed | Daily canary | State |
 |---|---|---|---|---|---|---|---|---|---|
+| 28 | [Lease skips the #20 repair could not see](#28-lease-skips-the-20-repair-could-not-see) | 2026-12-08 | **yes** | prod (benchmark likely, not checked) | none | (271 follow-up) | none | none (needs an engine to see) | prod repaired 2026-12-08; benchmark not checked |
+| 27 | [Mate lines on a centipawn eval in June-2026 games](#27-mate-lines-on-a-centipawn-eval-in-june-2026-games) | 2026-12-08 | no (June class); the October case is #28 | prod (benchmark not checked) | none | none | none | l (older lines, 1% tolerance) | **not repaired** |
 | 26 | [Flaw rows of an earlier analysis left on June-2026 games](#26-flaw-rows-of-an-earlier-analysis-left-on-june-2026-games) | 2026-09-27 (counts), 2026-12-06 (cause) | no | prod (benchmark not checked) | single machine (ai-slim) | none (direct fix) | none | k (older lines) | **done, residue**: 1,258 games re-derived 2026-12-06; 22 new flaws without lines, Maia re-score of 1,249 games open |
 | 25 | [Analysis data on games from an impossible start position](#25-analysis-data-on-games-from-an-impossible-start-position) | 2026-12-06 | no | prod (benchmark not checked) | none | none (direct fix) | none | e, f, b (on the day of a stamp) | **closed**: resweep fixed (deployed in #542), cleanup run 2026-12-06 |
 | 24 | [Tier 4 cannot walk a line that starts at the final row](#24-tier-4-cannot-walk-a-line-that-starts-at-the-final-row) | 2026-12-05 | no | both | single machine (ai-slim) + fleet (tier 4) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i | **running**: repair written 2026-12-05, tier 4 rebuilding the lines |
@@ -53,7 +55,7 @@ last-move flaws of lichess-eval games without a refutation line (#23, SEED-26120
 
 Seven entries trace back to the two storage conventions of `game_positions.eval_cp`: a full-pass row Q holds the
 eval of position Q+1 (post-move), an entry-pass row holds the eval of its own position (no-shift). Readers and
-writers that assumed the other convention caused #20 (defect 2), #19, #3, partly #15 and #5 (SEED-049 false holes),
+writers that assumed the other convention caused #20 (defect 2, with its unrepaired remainder #28), #19, #3, partly #15 and #5 (SEED-049 false holes),
 possibly #13, and the unrepaired entry-reader gap (SEED-261202-e4n). The off-by-one also hit two research
 samplers (SEED-145, SEED-153 ledgers; no stored data). Guards in place now:
 
@@ -65,6 +67,80 @@ samplers (SEED-145, SEED-153 ledgers; no stored data). Guards in place now:
 Still missing: one accessor for "eval of position Q" that every reader uses (SEED-261202-e4n).
 
 ## Incidents
+
+### 28. Lease skips the #20 repair could not see
+
+- **Seed / phase:** none yet (follow-up of [Phase 271](phases/271-lease-skip-fix-and-repair/CONTEXT.md)).
+- **Discovered:** 2026-12-08, following up game 3124957 from #27: a mate-in-1 tag at ply 17 on row 16 (the
+  middlegame entry), which holds -173 cp. Stockfish 18 (depth 16): position 16 is -176, position 17 is mate in 1.
+- **Gap:** #20 defect 2 left in place on games the #20 repair never selected: row E (a middlegame or endgame-span
+  entry) still holds the entry pass's no-shift eval of position E, not the eval of position E+1, because position
+  E+1 was never searched. The eval graph is flat across move E, the flaw on move E+1 is graded against the wrong
+  "before" eval, and the flaw of move E itself is missing (its swing is booked on E+1). Examples: 2466307 (move
+  16 drops +87 to -63, no flaw at 16), 2366657 (the flaw at 16 loses 240, graded as 124).
+- **Size:** a 1-in-50 slice (`id % 50 = 7`) of engine games completed 2026-07-03 to 2026-12-02 23:56: 643 entry
+  rows whose next move is a flaw with E+1 <= 20, 222 of them with row E within 15 cp of row E-1. Stockfish 18 at
+  depth 16 on both positions (221 replayed): **27 stale**, 1 marginal "correct" (within engine noise), 193 where
+  move E changed the eval by less than 60 cp, so the two cannot be told apart. About **1,350 games** prod-wide with
+  a wrong eval of 60 cp or more (Poisson range about 900 to 2,000), at most about 11,000 rows counting the quiet
+  ones. Past ply 20: 2 stale, 2 "correct" in a random 80 of 710 such rows, all four 60-70 cp swings in decided
+  positions, i.e. noise: no sign of the gap there. **Backlog only:** games analysed since the #20 forward fix
+  (completed after 2026-12-03 06:00) show 0 stale in a random 120 of the same selector, and the share of such
+  rows with row E within 15 cp of row E-1 is 25.2% (144 of 572) against 34.5% before the fix; the 252 D-02 fill
+  lived only in `scripts/repair_short_lines.py`, not in `app/`.
+- **Cause:** **one-ply-off** (the #20 defect 2 eval), left behind by two repairs that did not know of each other.
+  The #20 repair finds a skipped position only by `best_move IS NULL` on its row (D-11). Phase 252 ran in November,
+  before #20 was known, and D-02 gave every NULL best move on a line's node-0 row the line's first move, without
+  touching any eval. On a skipped E+1 whose flaw line was a `[]` sentinel within ply 20 (252 selector B), that
+  erased the only marker: row E+1 got a best move and a pv, row E kept the stale eval. Supported, not proven: all
+  27 stale rows sit at E+1 <= 20 with a flaw at E+1 whose best move is its pv head, and the gap stops at ply 20
+  like selector B; 252 kept no per-row log that would confirm it.
+- **Prevention:** a marker that says what a row is missing, not one inferred from a column another job may fill.
+  Concretely: the #20 census should have checked "eval of position E+1 present on row E" against an engine sample
+  (the D-19 fresh-engine check compared control games, not entry rows ahead of a flaw).
+- **DBs:** prod. Benchmark likely (252 and its D-02 ran there too, and its #20 repair uses the same selector), not
+  checked.
+- **Fix:** `scripts/repair_lease_skips.py --selector residue` (owner approved 2026-12-08). It selects position
+  E+1 when row E is an entry, E+1 <= 20, row E+1 is a played flaw and row E is within 15 cp of row E-1, in games
+  completed 2026-07-03 up to the #20 forward fix (2026-12-02 23:56 UTC). It writes the fresh eval only when it
+  differs from the stored one by 30 cp or more (or a mate is involved), so the quiet rows keep their eval and their
+  flaws; the stored best move is kept and a pv is written only if it starts with that move. Re-classifies flaws and
+  gives new flaws their lines like the #20 run. Not covered: a stale row E whose neighbour is a mate (rare).
+- **Canary:** none can see it without an engine. Canary c (entry-move flaw rate) is too coarse for ~1,350 games.
+- **State: prod repaired 2026-12-08** (pilot plus full run, 07:12 to 09:08 UTC, 6 engines, all gates PASS).
+  10,964 positions searched or taken from the opening cache (census: 11,058), **2,370 evals fixed**, 8,596 left
+  as within noise; 610 flaws added, 37 removed, 821 regraded, 2,368 games re-classified. D-19 check: 300 of the
+  2,370 repaired rows re-searched, median 7 cp from the position after the move and 67.5 cp from the row's own
+  position; 2,000 control games unchanged. Reports: `reports/lease-repair/*-prod-all-residue-*.md`. Open: the
+  changed flaws carry no retag (`scripts/retag_flaws.py` is a separate step, owner's call), and the benchmark DB
+  is not checked or repaired. Scan scripts and results: `temp/data-gaps-28/` (gitignored, on ai-slim).
+
+### 27. Mate lines on a centipawn eval in June-2026 games
+
+- **Seed / phase:** none.
+- **Discovered:** 2026-12-08, morning health check: "older engine | l missed mate tags without the mate score or
+  the depth it gives | 1 | 396 | WARN" (game 946841, ply 36).
+- **Gap:** the stored line of a flaw position ends in a forced mate and the flaw carries a correct missed-mate tag,
+  but the stored eval of that position is a centipawn score. Game 946841, ply 36 (19.Qxf6): row 35 holds +972 cp
+  and best move Qa6; the line on row 36 is 19.Qe6 ... mate (11 plies), and Stockfish 18 at depth 26 gives mate in
+  6 with Qe6. The tag (depth 10 = 2 x 6 - 2) is right; the eval and best move are stale. The flaw's severity is
+  the same either way (blunder), so the flaw list is unaffected; the eval shown on the board is wrong.
+- **Size:** in a 1-in-50 slice of analysed engine games (2026-12-08), 3 of 3,833 missed-mate tags sit on a
+  centipawn eval (0.08%, about 150 prod-wide by extrapolation). Two are this June class (946841 is a fourth, from
+  the canary's slice): games completed 2026-06-16/17, a mate in 6 (depth 10, 11-ply line) on an eval of 900 to
+  1,300 cp. Allowed-mate tags: 0 in the canary's older slices of 2026-12-07 and 2026-12-08.
+- **Cause:** not established. In two of the three June games the line's first move differs from the stored best
+  move, so the line came from a later search than the eval (the June re-analyses of #3 and #5, or the line repair
+  of #18, are candidates). **Not one-ply** for the June class.
+- **Second case, different cause:** game 3124957 (completed 2026-10-22), ply 17: a mate-in-1 tag (9...Qxf2#) on
+  row 16, which holds -173 cp. Confirmed 2026-12-08 as a #20 defect 2 eval the #20 repair could not see: **#28**.
+- **Prevention:** one write that stores eval, best move and line of a position together, from one search.
+- **DBs:** prod. Benchmark not checked.
+- **Fix:** none. The canary's older-sample `l` lines judge against
+  `CANARY_SAMPLE_MATE_TAG_MISMATCH_WARN_PCT=1` (was 0), so this residue no longer warns every few mornings; the
+  day's games keep zero tolerance.
+- **Canary:** l, "older engine" lines.
+- **State: not repaired.** The October case (3124957) is #28, repaired 2026-12-08 (row 16 now holds mate in 1).
 
 ### 26. Flaw rows of an earlier analysis left on June-2026 games
 
@@ -289,7 +365,8 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
   middlegame entry vs the plies around it), plus e, i and the ground-truth test. Week-later threshold reset due
   about 2026-12-10.
 - **State: running.** Prod repair done 2026-12-07. The 8 games the census still counts are all #25 games
-  (impossible start position, cleaned on purpose, no evals), so nothing is left to repair. D-19 check after the run
+  (impossible start position, cleaned on purpose, no evals), so nothing is left that the census can see; about
+  1,350 games it cannot see (Phase 252 had filled their marker) are #28 (prod repaired 2026-12-08). D-19 check after the run
   PASS (2,000 control games unchanged). Tier 4 is rebuilding the nulled lines (12,776 NULL lines on prod at 09:40
   UTC, about 1,200 an hour); it writes tags with the blob, so the retag need not wait for it. Benchmark: DB migrated
   to d5f7b9c1e486 and the :8001 backend restarted on `main` 2026-12-07; repair running since 09:30 UTC (84,422

@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.blunder_check import (
     BETTER_MOVE_OUTCOMES,
+    FIRST_ATTEMPT,
     AnswerResult,
     BlunderCheckAnswer,
     BlunderCheckSession,
@@ -216,10 +217,14 @@ async def _compose_for_user(
     user_id: int,
     settings: train_repository.TrainSettingsRow,
     today: datetime.date,
+    now_utc: datetime.datetime,
     count: int,
     start_position: int = 0,
 ) -> list[blunder_check_repository.NewWindow]:
     """Compose `count` windows with the user's level fallback and cross-mode cooldown.
+
+    `now_utc` is the request's clock (the dev clock in development): it decides which missed
+    blunders are due for another chance (Phase 280).
 
     Shared by a fresh session (`compose_or_resume`) and the extension of an open one
     (`resize_for_settings`), so both apply the same fallback level (D-17) and cooldown (D-16).
@@ -233,6 +238,7 @@ async def _compose_for_user(
         session,
         user_id=user_id,
         rng=blunder_check_selection.new_session_rng(),
+        now_utc=now_utc,
         count=count,
         fallback_level_elo=blunder_check_selection.level_fallback_elo(settings.blunder_check_level),
         cooled_pairs=cooled_pairs,
@@ -258,7 +264,12 @@ async def resize_for_settings(
     )
     if outcome == "needs_extension":
         await _extend_open_session(
-            session, user_id=user_id, settings=settings, today=today, new_size=new_size
+            session,
+            user_id=user_id,
+            settings=settings,
+            today=today,
+            now_utc=now_utc,
+            new_size=new_size,
         )
     return outcome == "completed"
 
@@ -269,6 +280,7 @@ async def _extend_open_session(
     user_id: int,
     settings: train_repository.TrainSettingsRow,
     today: datetime.date,
+    now_utc: datetime.datetime,
     new_size: int,
 ) -> None:
     """Compose and append the windows an open session lacks to reach `new_size`."""
@@ -282,6 +294,7 @@ async def _extend_open_session(
         user_id=user_id,
         settings=settings,
         today=today,
+        now_utc=now_utc,
         count=new_size - progress.window_count,
         start_position=progress.window_count,
     )
@@ -322,6 +335,7 @@ async def compose_or_resume(
         user_id=user_id,
         settings=settings,
         today=today,
+        now_utc=now_utc,
         count=settings.blunder_check_per_session,
     )
     if not windows:
@@ -1037,6 +1051,16 @@ async def submit_better_move(
 
 
 @dataclass(frozen=True)
+class SecondChanceData:
+    """A repeat's place in its chain, told only after the window ended (Phase 280, D-08)."""
+
+    # 2 for the second chance, 3 for the third (the last).
+    attempt: int
+    # When the user first let this blunder through; None when the game is gone.
+    first_missed_at: datetime.datetime | None
+
+
+@dataclass(frozen=True)
 class BlunderSolutionData:
     """A caught or missed window's full reveal."""
 
@@ -1068,6 +1092,8 @@ class BlunderSolutionData:
     # Phase 264 D-20: a missed window whose blunder move timed out. The verdict then says the
     # time ran out, not "Your call was wrong": no call was made.
     timed_out: bool
+    # Phase 280: set when this window was a second or third chance at a blunder missed before.
+    second_chance: SecondChanceData | None
 
 
 @dataclass(frozen=True)
@@ -1136,6 +1162,20 @@ async def _graded_moves(
     )
 
 
+async def _second_chance(
+    session: AsyncSession, window: BlunderCheckWindow, blunder_ply: int
+) -> SecondChanceData | None:
+    """The repeat facts of a window, None for a first serve."""
+    if window.attempt <= FIRST_ATTEMPT:
+        return None
+    return SecondChanceData(
+        attempt=window.attempt,
+        first_missed_at=await blunder_check_repository.first_missed_at(
+            session, user_id=window.user_id, game_id=window.game_id, blunder_ply=blunder_ply
+        ),
+    )
+
+
 async def _blunder_solution(
     session: AsyncSession, window: BlunderCheckWindow
 ) -> BlunderSolutionData:
@@ -1190,6 +1230,7 @@ async def _blunder_solution(
             session, game_id=window.game_id, ply=blunder_ply
         ),
         timed_out=any(row.result == int(AnswerResult.TIMEOUT_BLUNDER) for row in answer_rows),
+        second_chance=await _second_chance(session, window, blunder_ply),
     )
 
 

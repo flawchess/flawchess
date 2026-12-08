@@ -4,8 +4,8 @@ import { cleanup, render as rtlRender, screen, fireEvent, type RenderOptions } f
 import { MemoryRouter } from 'react-router';
 import type { TrainArchiveItem } from '@/types/train';
 
-// Expose the props the card hands to the board, so the contract (pre-mistake FEN,
-// the played move as the only arrow) is asserted on the real call, not on pixels.
+// Expose the props the card hands to the board, so the contract (the Flaw card's board,
+// Phase 279) is asserted on the real call, not on pixels.
 const boardProps = vi.fn();
 vi.mock('@/components/board/LazyMiniBoard', () => ({
   LazyMiniBoard: (props: Record<string, unknown>) => {
@@ -29,7 +29,16 @@ vi.mock('@/lib/analytics', async () => {
   };
 });
 
-import { SEV_BLUNDER, SEV_MISTAKE } from '@/lib/theme';
+import {
+  MOVE_HIGHLIGHT_BLUNDER,
+  MOVE_HIGHLIGHT_MISTAKE,
+  TAC_ALLOWED_ARROW,
+  TAC_ALLOWED_LABEL,
+  TAC_MISSED_ARROW,
+  TAC_MISSED_LABEL,
+} from '@/lib/theme';
+import { FACEPALM_HIGH_CUTOFF, toFacepalmPct } from '@/lib/facepalm';
+import { tacticMotifDefinition } from '@/lib/tacticComparisonMeta';
 import { TrainPuzzleCard } from '../TrainPuzzleCard';
 import type { ReactElement } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -44,11 +53,19 @@ function makeItem(overrides: Partial<TrainArchiveItem> = {}): TrainArchiveItem {
   return {
     game_id: 100,
     ply: 20,
-    fen: FEN,
-    last_move_uci: 'g1f3',
+    fen_after: FEN,
     played_move_uci: 'b8c6',
     played_move_san: 'Nc6',
+    best_move: 'd7d5',
+    reply_move: 'f3e5',
+    allowed_tactic_motif: 'fork',
+    allowed_tactic_depth: 0,
+    missed_tactic_motif: 'pin',
+    missed_tactic_depth: 2,
     severity: 'blunder',
+    facepalm_score: null,
+    facepalm_type: null,
+    type_line: null,
     user_color: 'white',
     last_solved_at: '2026-10-03T12:00:00Z',
     fail_count: 4,
@@ -89,9 +106,9 @@ describe('TrainPuzzleCard board', () => {
     // 639 is the regression: an uncapped 50vw gave 320px just below the sm breakpoint.
     it.each([
       [320, 160],
-      [400, 200],
-      [639, 200],
-      [640, 200],
+      [400, 168],
+      [639, 168],
+      [640, 168],
     ])('at a %ipx viewport the board is %ipx', (viewport, expected) => {
       window.innerWidth = viewport;
       renderCard(makeItem());
@@ -100,29 +117,76 @@ describe('TrainPuzzleCard board', () => {
     });
   });
 
+  // The blue reply arrow carries the allowed depth, the green best-move arrow the missed
+  // one, both as stored depth + 1 (fork stored 0 reads "1", pin stored 2 reads "3").
+  const REPLY_ARROW = {
+    from: 'f3',
+    to: 'e5',
+    color: TAC_ALLOWED_ARROW,
+    label: '1',
+    labelColor: TAC_ALLOWED_LABEL,
+  };
+  const BEST_ARROW = {
+    from: 'd7',
+    to: 'd5',
+    color: TAC_MISSED_ARROW,
+    label: '3',
+    labelColor: TAC_MISSED_LABEL,
+  };
+
   it.each(['mastered', 'parked'] as const)(
-    'gives the board the pre-mistake FEN, the arriving move and only the played move on the %s list',
+    'draws the Flaw card board on the %s list: the position after the move, its tint and badge, two arrows',
     (list) => {
       renderCard(makeItem(), list);
       expect(boardProps).toHaveBeenCalled();
       const props = boardProps.mock.calls[0]![0] as Record<string, unknown>;
       expect(props.fen).toBe(FEN);
-      expect(props.lastMove).toEqual({ from: 'g1', to: 'f3' });
       expect(props.flipped).toBe(false);
-      // Exactly one arrow: a second one would be the best move, which stays hidden.
-      expect(props.arrows).toEqual([{ from: 'b8', to: 'c6', color: SEV_BLUNDER }]);
+      expect(props.lastMove).toEqual({ from: 'b8', to: 'c6' });
+      expect(props.lastMoveColor).toBe(MOVE_HIGHLIGHT_BLUNDER);
+      // "??" only: the Archive has no facepalm score (Phase 279 D-05).
+      expect(props.squareMarkers).toEqual([{ square: 'c6', severity: 'blunder' }]);
+      // No arrow on the played move: the tint marks it.
+      expect(props.arrows).toEqual([REPLY_ARROW, BEST_ARROW]);
     },
   );
 
-  it('colors the played-move arrow by severity', () => {
+  it('tints a mistake in its own color and badges it', () => {
     renderCard(makeItem({ severity: 'mistake' }));
     const props = boardProps.mock.calls[0]![0] as Record<string, unknown>;
-    expect(props.arrows).toEqual([{ from: 'b8', to: 'c6', color: SEV_MISTAKE }]);
+    expect(props.lastMoveColor).toBe(MOVE_HIGHLIGHT_MISTAKE);
+    expect(props.squareMarkers).toEqual([{ square: 'c6', severity: 'mistake' }]);
   });
 
-  it('draws no arrow for an evicted puzzle with no severity', () => {
+  it('draws both arrows without a depth number when no tactic passed the gate', () => {
+    renderCard(
+      makeItem({
+        allowed_tactic_motif: null,
+        allowed_tactic_depth: null,
+        missed_tactic_motif: null,
+        missed_tactic_depth: null,
+      }),
+    );
+    const props = boardProps.mock.calls[0]![0] as Record<string, unknown>;
+    expect(props.arrows).toEqual([
+      { from: 'f3', to: 'e5', color: TAC_ALLOWED_ARROW, label: undefined, labelColor: TAC_ALLOWED_LABEL },
+      { from: 'd7', to: 'd5', color: TAC_MISSED_ARROW, label: undefined, labelColor: TAC_MISSED_LABEL },
+    ]);
+  });
+
+  it('leaves out the reply arrow without a reply and the green arrow without a best move', () => {
+    renderCard(makeItem({ reply_move: null, best_move: null }));
+    const props = boardProps.mock.calls[0]![0] as Record<string, unknown>;
+    expect(props.arrows).toBeUndefined();
+  });
+
+  it('marks nothing as a flaw on an evicted puzzle: plain tint, no badge, no arrows', () => {
     renderCard(makeItem({ severity: null }));
     const props = boardProps.mock.calls[0]![0] as Record<string, unknown>;
+    expect(props.fen).toBe(FEN);
+    expect(props.lastMove).toEqual({ from: 'b8', to: 'c6' });
+    expect(props.lastMoveColor).toBeUndefined();
+    expect(props.squareMarkers).toBeUndefined();
     expect(props.arrows).toBeUndefined();
   });
 
@@ -133,13 +197,11 @@ describe('TrainPuzzleCard board', () => {
   });
 
   it('renders the empty board slot for an unreplayable PGN and keeps Analyze working', () => {
-    renderCard(
-      makeItem({ fen: null, last_move_uci: null, played_move_uci: null, played_move_san: null }),
-    );
+    renderCard(makeItem({ fen_after: null, played_move_uci: null, played_move_san: null }));
     expect(screen.getByTestId('train-puzzle-board-unavailable')).toBeTruthy();
     expect(screen.queryByTestId('mock-mini-board')).toBeNull();
     expect(screen.getByTestId('btn-train-puzzle-analyze').getAttribute('href')).toBe(
-      '/analysis?game_id=100&ply=19',
+      '/analysis?game_id=100&ply=20',
     );
   });
 });
@@ -189,7 +251,7 @@ describe('TrainPuzzleCard played move', () => {
   });
 
   it('omits the move and the badge when the PGN cannot be replayed', () => {
-    renderCard(makeItem({ fen: null, played_move_uci: null, played_move_san: null }));
+    renderCard(makeItem({ fen_after: null, played_move_uci: null, played_move_san: null }));
     expect(screen.queryByTestId('train-puzzle-played-move')).toBeNull();
     expect(screen.queryByTestId('severity-blunder-100')).toBeNull();
   });
@@ -200,10 +262,10 @@ describe('TrainPuzzleCard Analyze', () => {
     trackFeature.mockClear();
   });
 
-  it('links to the puzzle position with ply - 1', () => {
+  it('links to the position after the mistake, the one the board shows', () => {
     renderCard(makeItem({ game_id: 100, ply: 20 }));
     expect(screen.getByTestId('btn-train-puzzle-analyze').getAttribute('href')).toBe(
-      '/analysis?game_id=100&ply=19',
+      '/analysis?game_id=100&ply=20',
     );
   });
 
@@ -296,7 +358,7 @@ describe('TrainPuzzleCard mastered look', () => {
     expect(text('train-puzzle-played-move')).toBe('11. Nc6');
     expect(screen.getByTestId('train-puzzle-severity-icon')).toBeTruthy();
     const props = boardProps.mock.lastCall![0] as Record<string, unknown>;
-    expect(props.arrows).toEqual([{ from: 'b8', to: 'c6', color: SEV_BLUNDER }]);
+    expect(props.lastMoveColor).toBe(MOVE_HIGHLIGHT_BLUNDER);
   });
 
   it('leaves a parked card with its severity spine and without the heading or glow', () => {
@@ -307,8 +369,9 @@ describe('TrainPuzzleCard mastered look', () => {
   });
 });
 
-describe('TrainPuzzleCard keeps the answer hidden', () => {
-  it('names only the played move, with no motif', () => {
+describe('TrainPuzzleCard text column', () => {
+  // The text names the played move and the Flaw card's tactic chips; no other move.
+  it('names only the played move as a move', () => {
     renderCard(makeItem(), 'parked');
     const content = screen.getByTestId('train-puzzle-card-100-20').textContent ?? '';
     // SAN token: a piece move (Nf3, Qxd5), castling, or a pawn move (e4, exd5).
@@ -316,14 +379,126 @@ describe('TrainPuzzleCard keeps the answer hidden', () => {
     const playedMove = text('train-puzzle-played-move');
     expect(playedMove).toBe('11. Nc6');
     expect(content.replace(playedMove, '')).not.toMatch(SAN_TOKEN);
-    expect(content).not.toMatch(/fork|pin|skewer|retry/i);
-    expect(screen.queryByTestId('train-puzzle-retry')).toBeNull();
   });
+
+  it.each(['mastered', 'parked'] as const)(
+    'shows the missed and the allowed tactic chip on a %s card, missed first',
+    (list) => {
+      renderCard(makeItem(), list);
+      const missed = screen.getByTestId('train-puzzle-tactic-missed-100-20');
+      const allowed = screen.getByTestId('train-puzzle-tactic-allowed-100-20');
+      expect(missed.textContent).toBe('missed: pin');
+      expect(allowed.textContent).toBe('allowed: fork');
+      expect(missed.compareDocumentPosition(allowed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    },
+  );
+
+  it('explains a tactic chip on tap', () => {
+    renderCard(makeItem(), 'parked');
+    fireEvent.click(screen.getByTestId('train-puzzle-tactic-allowed-100-20'));
+    expect(screen.getByTestId('train-puzzle-tactic-allowed-100-20-popover').textContent).toContain(
+      tacticMotifDefinition('fork'),
+    );
+  });
+
+  it('has no chip row when neither tactic passed the gate', () => {
+    renderCard(makeItem({ allowed_tactic_motif: null, missed_tactic_motif: null }), 'parked');
+    expect(screen.queryByTestId('train-puzzle-tactics')).toBeNull();
+  });
+
+  it('has no chip row when the only motif has no family (no chip, so no empty gap)', () => {
+    renderCard(
+      makeItem({ allowed_tactic_motif: null, missed_tactic_motif: 'self-interference' }),
+      'parked',
+    );
+    expect(screen.queryByTestId('train-puzzle-tactics')).toBeNull();
+  });
+
+  // The Flaw card's layout: the chips in the column beside the board, Analyze across the card
+  // under both.
+  it.each(['mastered', 'parked'] as const)(
+    'puts the chips beside the board and Analyze full width under it on a %s card',
+    (list) => {
+      renderCard(makeItem(), list);
+      const chips = screen.getByTestId('train-puzzle-tactics');
+      const opponent = screen.getByTestId('train-puzzle-opponent');
+      const analyze = screen.getByTestId('btn-train-puzzle-analyze');
+      expect(chips.parentElement).toBe(opponent.closest('div')!.parentElement);
+      expect(chips.compareDocumentPosition(analyze) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(analyze.closest('.col-span-2')).not.toBeNull();
+      expect(chips.closest('.col-span-2')).toBeNull();
+    },
+  );
 
   it('ignores the Library severity filter, so the badge never rings', () => {
     flawFilter.severity = ['blunder'];
     renderCard(makeItem({ severity: 'blunder' }), 'parked');
     expect(screen.getByTestId('severity-blunder-100').className).not.toContain('ring');
     flawFilter.severity = [];
+  });
+});
+
+describe('TrainPuzzleCard facepalm', () => {
+  // Scores derived from the cut, never a literal (D-21).
+  const PCT_SCALE = 100;
+  const ABOVE_CUT_SCORE = (FACEPALM_HIGH_CUTOFF + 20) / PCT_SCALE;
+  const BELOW_CUT_SCORE = (FACEPALM_HIGH_CUTOFF - 10) / PCT_SCALE;
+  const TRIGGER_TESTID = 'train-puzzle-facepalm-badge-100-20';
+
+  function scored(score: number, overrides: Partial<TrainArchiveItem> = {}): TrainArchiveItem {
+    return makeItem({
+      facepalm_score: score,
+      facepalm_type: 'allowed_loss',
+      type_line: 'allowed_material',
+      ...overrides,
+    });
+  }
+
+  beforeEach(() => boardProps.mockClear());
+
+  it('badges a facepalm blunder "???" on the board', () => {
+    renderCard(scored(ABOVE_CUT_SCORE));
+    const props = boardProps.mock.lastCall![0] as Record<string, unknown>;
+    expect(props.squareMarkers).toEqual([{ square: 'c6', severity: 'blunder', facepalm: true }]);
+  });
+
+  it.each([
+    ['a blunder below the cut', scored(BELOW_CUT_SCORE)],
+    ['a mistake', scored(ABOVE_CUT_SCORE, { severity: 'mistake' })],
+  ])('keeps the plain badge on %s', (_label, item) => {
+    renderCard(item);
+    const props = boardProps.mock.lastCall![0] as Record<string, unknown>;
+    expect(props.squareMarkers).toEqual([{ square: 'c6', severity: item.severity }]);
+  });
+
+  it('shows the Facepalm chip on a parked card and opens the facepalm popover', () => {
+    renderCard(scored(ABOVE_CUT_SCORE), 'parked');
+    const badge = screen.getByTestId('severity-blunder-100');
+    expect(badge.textContent).toBe('???Facepalm');
+    const trigger = screen.getByTestId(TRIGGER_TESTID);
+    expect(trigger.contains(badge)).toBe(true);
+    fireEvent.click(trigger);
+    const popover = screen.getByTestId(`${TRIGGER_TESTID}-popover`);
+    expect(popover.textContent).toContain(`Facepalm score ${toFacepalmPct(ABOVE_CUT_SCORE)}%`);
+    expect(screen.getByTestId('facepalm-explanation-type').textContent).toBe('Loses material.');
+  });
+
+  it('shows "???" on a mastered card\'s quality icon, which opens the facepalm popover', () => {
+    renderCard(scored(ABOVE_CUT_SCORE), 'mastered');
+    const trigger = screen.getByTestId(TRIGGER_TESTID);
+    const icon = screen.getByTestId('train-puzzle-severity-icon');
+    expect(trigger.contains(icon)).toBe(true);
+    expect(trigger.getAttribute('aria-label')).toBe(
+      `Facepalm blunder, facepalm score ${toFacepalmPct(ABOVE_CUT_SCORE)}%, loses material`,
+    );
+    expect(icon.textContent).toBe('???');
+  });
+
+  it.each([
+    ['an unscored blunder', makeItem()],
+    ['a scored mistake', scored(ABOVE_CUT_SCORE, { severity: 'mistake' })],
+  ])('has no facepalm popover on %s', (_label, item) => {
+    renderCard(item, 'parked');
+    expect(screen.queryByTestId(TRIGGER_TESTID)).toBeNull();
   });
 });
