@@ -722,9 +722,9 @@ Only `mixed` clears the ≥30-joined-user floor at the combined ≥10-game + ≥
 
 > **Snapshot**: 2026-12-09T18:29Z (one run of `uv run python -m scripts.benchmarks.chapter5 --db benchmark`; lane classical 99.9% and rapid 99.9% complete in `benchmark_selection`, bullet still filling). Whole cohort: 1,375,343 analyzed games, 4,902 user×(ELO,TC) cells, 3,584 distinct users. Lane: 138,104 games, 2,006 user-cells, 1,590 distinct users.
 >
-> **Basis change (Phase 252, 2026-12-09)**: the lane's stored engine lines were repaired (short lines re-searched, line blobs re-walked, opening lines given their second-best move), the engine lane got the lease-skip repair (flaws on the middlegame and endgame entry moves restored, DATA-GAPS #20), and the whole benchmark DB was retagged on 2026-12-07. Tactic bands were refit on this run (owner decision 2026-12-09, 5.13). The flaw metrics read the whole cohort, which grew from 1,338,092 to 1,375,343 games because the bullet tranche is still being analysed (bullet user-cells 1,269 to 1,342; the other TCs unchanged). The flaw registry is not refreshed in Phase 252, so each flaw section shows the served bands next to what this run would give: rapid and classical stay within 0.02 per 100 moves, while every bullet band would widen, by up to 0.10 (a follow-up for the next flaw-zone refresh, once bullet is complete).
+> **Basis change (Phase 252, 2026-12-09)**: the lane's stored engine lines were repaired (short lines re-searched, line blobs re-walked, opening lines given their second-best move), the engine lane got the lease-skip repair (flaws on the middlegame and endgame entry moves restored, DATA-GAPS #20), and the whole benchmark DB was retagged on 2026-12-07. Tactic bands were refit on this run (owner decision 2026-12-09, 5.13). The flaw metrics read the whole cohort, which grew from 1,338,092 to 1,375,343 games because the bullet tranche is still being analysed (bullet user-cells 1,269 to 1,342; the other TCs unchanged), and the retag and the lease-skip repair moved the flaw data of the existing games a little. The flaw registry is not refreshed in Phase 252, so each flaw section shows the served bands next to what this run would give: blitz, rapid and classical stay within 0.03 per 100 moves, while every bullet band would widen, by up to 0.10 (a follow-up for the next flaw-zone refresh, once bullet is complete).
 >
-> **Rule B (quick 261014-rux, owner decision 2026-10-14)**: the flaw metrics are measured on the whole cohort with all four TCs, and the app serves each TC its own band. The D-10 Cohen's-d TC verdict tests a shift of the per-user MEAN between TCs; every flaw metric stays below 0.5 (largest 0.35, hasty), but the band is an IQR, a SPREAD, and the per-TC IQRs differ 2.6x to 7.4x (bullet narrowest, classical widest). Under the verdict rule every TC would get the pooled band, 1.2x to 2.4x too wide for bullet and (low_clock aside) 1.6x to 3.2x too narrow for classical.
+> **Rule B (quick 261014-rux, owner decision 2026-10-14)**: the flaw metrics are measured on the whole cohort with all four TCs, and the app serves each TC its own band. The D-10 Cohen's-d TC verdict tests a shift of the per-user MEAN between TCs; every flaw metric stays below 0.5 (largest 0.35, hasty), but the band is an IQR, a SPREAD, and the per-TC IQRs differ 2.6x to 7.4x (bullet narrowest, classical widest, low_clock aside). Under the verdict rule every TC would get the pooled band, 1.2x to 2.3x too wide for bullet and (low_clock aside) 1.6x to 3.2x too narrow for classical.
 >
 > **Parity**: user moves are CEIL(ply_count/2) for white and FLOOR for black (fixed 2026-10-14).
 
@@ -816,7 +816,7 @@ Noise-only IQR: 0.676pp (observed IQR: 0.604pp)
 - **TC verdict**: review (max |d| = 0.23, bullet vs classical)
 - **ELO verdict**: collapse (max |d| = 0.14, 800 vs 2000)
 - ELO mean by level (pp): 800 +0.01, 1200 −0.02, 1600 −0.03, 2000 −0.10, 2400 −0.07
-- **Per-TC IQR** (pp): bullet 0.388, blitz 0.543, rapid 0.693, classical 1.040 (widest / narrowest = 2.7x). The TC verdict tests the mean, not this spread.
+- **Per-TC IQR** (pp): bullet 0.388, blitz 0.543, rapid 0.693, classical 1.039 (widest / narrowest = 2.7x). The TC verdict tests the mean, not this spread.
 - **Noise**: closed-form noise-only IQR 0.676pp against an observed pooled IQR of 0.604pp (112%; conservative, see 5.15). Simulated noise share per TC: bullet 56%, blitz 58%, rapid 59%, classical 69%.
 - **This run under rule B**: bullet ±0.20, blitz ±0.28, rapid ±0.35, classical ±0.52 per 100 moves (largest change against the served band 0.07).
 
@@ -864,8 +864,8 @@ Noise-only IQR: 0.185pp (observed IQR: 0.135pp)
 - **TC verdict**: collapse (max |d| = 0.08, bullet vs blitz)
 - **ELO verdict**: collapse (max |d| = 0.11, 1600 vs 2400)
 - ELO mean by level (pp): 800 +0.01, 1200 +0.00, 1600 +0.02, 2000 +0.01, 2400 −0.02
-- **Per-TC IQR** (pp): bullet 0.109, blitz 0.206, rapid 0.129, classical 0.069 (widest / narrowest = 3.0x). The TC verdict tests the mean, not this spread.
-- **Noise**: closed-form noise-only IQR 0.185pp against an observed pooled IQR of 0.134pp (138%; conservative, see 5.15). Simulated noise share per TC: bullet 62%, blitz 48%, rapid 58%, classical 54%.
+- **Per-TC IQR** (pp): bullet 0.110, blitz 0.205, rapid 0.129, classical 0.069 (widest / narrowest = 3.0x). The TC verdict tests the mean, not this spread.
+- **Noise**: closed-form noise-only IQR 0.185pp against an observed pooled IQR of 0.135pp (137%; conservative, see 5.15). Simulated noise share per TC: bullet 62%, blitz 48%, rapid 58%, classical 54%.
 - **This run under rule B**: bullet ±0.06, blitz ±0.11, rapid ±0.07, classical ±0.04 per 100 moves (largest change against the served band 0.03).
 
 **Served (owner rule B, per-TC, fitted 2026-10-14, not refreshed in Phase 252)**: bullet ±0.03, blitz ±0.10, rapid ±0.07, classical ±0.04 per 100 moves (symmetric_band of each TC's own Q1/Q3, D-15). Elo keying: none (ELO verdict: collapse). Negative delta = fewer flaws than equally rated opponents = good.
@@ -914,8 +914,8 @@ Noise-only IQR: 0.644pp (observed IQR: 0.582pp)
 - **TC verdict**: review (max |d| = 0.35, bullet vs classical)
 - **ELO verdict**: collapse (max |d| = 0.17, 800 vs 2400)
 - ELO mean by level (pp): 800 −0.19, 1200 −0.15, 1600 −0.09, 2000 −0.03, 2400 −0.01
-- **Per-TC IQR** (pp): bullet 0.248, blitz 0.425, rapid 0.874, classical 1.840 (widest / narrowest = 7.4x). The TC verdict tests the mean, not this spread.
-- **Noise**: closed-form noise-only IQR 0.644pp against an observed pooled IQR of 0.583pp (110%; conservative, see 5.15). Simulated noise share per TC: bullet 56%, blitz 49%, rapid 41%, classical 39%.
+- **Per-TC IQR** (pp): bullet 0.249, blitz 0.425, rapid 0.874, classical 1.840 (widest / narrowest = 7.4x). The TC verdict tests the mean, not this spread.
+- **Noise**: closed-form noise-only IQR 0.644pp against an observed pooled IQR of 0.582pp (111%; conservative, see 5.15). Simulated noise share per TC: bullet 56%, blitz 49%, rapid 41%, classical 39%.
 - **This run under rule B**: bullet ±0.13, blitz ±0.22, rapid ±0.44, classical ±0.92 per 100 moves (largest change against the served band 0.05).
 
 **Served (owner rule B, per-TC, fitted 2026-10-14, not refreshed in Phase 252)**: bullet ±0.08, blitz ±0.19, rapid ±0.43, classical ±0.91 per 100 moves (symmetric_band of each TC's own Q1/Q3, D-15). Elo keying: none (ELO verdict: collapse). Negative delta = fewer flaws than equally rated opponents = good.
@@ -962,7 +962,7 @@ Noise-only IQR: 0.749pp (observed IQR: 0.869pp)
 - **TC verdict**: collapse (max |d| = 0.18, blitz vs classical)
 - **ELO verdict**: review (max |d| = 0.32, 800 vs 2000)
 - ELO mean by level (pp): 800 +0.21, 1200 +0.09, 1600 +0.00, 2000 −0.14, 2400 −0.09
-- **Per-TC IQR** (pp): bullet 0.534, blitz 0.757, rapid 1.033, classical 1.781 (widest / narrowest = 3.3x). The TC verdict tests the mean, not this spread.
+- **Per-TC IQR** (pp): bullet 0.534, blitz 0.757, rapid 1.033, classical 1.782 (widest / narrowest = 3.3x). The TC verdict tests the mean, not this spread.
 - **Noise**: closed-form noise-only IQR 0.749pp against an observed pooled IQR of 0.869pp (86%; conservative, see 5.15). Simulated noise share per TC: bullet 50%, blitz 52%, rapid 47%, classical 42%.
 - **This run under rule B**: bullet ±0.27, blitz ±0.38, rapid ±0.52, classical ±0.90 per 100 moves (largest change against the served band 0.10).
 
@@ -1010,7 +1010,7 @@ Noise-only IQR: 0.626pp (observed IQR: 0.371pp)
 - **TC verdict**: review (max |d| = 0.30, bullet vs classical)
 - **ELO verdict**: collapse (max |d| = 0.12, 1200 vs 2000)
 - ELO mean by level (pp): 800 −0.03, 1200 −0.08, 1600 −0.01, 2000 −0.00, 2400 −0.01
-- **Per-TC IQR** (pp): bullet 0.253, blitz 0.323, rapid 0.395, classical 0.807 (widest / narrowest = 3.2x). The TC verdict tests the mean, not this spread.
+- **Per-TC IQR** (pp): bullet 0.253, blitz 0.323, rapid 0.395, classical 0.808 (widest / narrowest = 3.2x). The TC verdict tests the mean, not this spread.
 - **Noise**: closed-form noise-only IQR 0.626pp against an observed pooled IQR of 0.371pp (169%; conservative, see 5.15). Simulated noise share per TC: bullet 63%, blitz 67%, rapid 74%, classical 72%.
 - **This run under rule B**: bullet ±0.13, blitz ±0.17, rapid ±0.20, classical ±0.41 per 100 moves (largest change against the served band 0.06).
 
@@ -1058,7 +1058,7 @@ Noise-only IQR: 0.567pp (observed IQR: 0.510pp)
 - **TC verdict**: review (max |d| = 0.24, bullet vs rapid)
 - **ELO verdict**: review (max |d| = 0.23, 800 vs 2000)
 - ELO mean by level (pp): 800 +0.03, 1200 +0.00, 1600 −0.05, 2000 −0.11, 2400 −0.05
-- **Per-TC IQR** (pp): bullet 0.322, blitz 0.480, rapid 0.595, classical 0.865 (widest / narrowest = 2.7x). The TC verdict tests the mean, not this spread.
+- **Per-TC IQR** (pp): bullet 0.323, blitz 0.480, rapid 0.595, classical 0.865 (widest / narrowest = 2.7x). The TC verdict tests the mean, not this spread.
 - **Noise**: closed-form noise-only IQR 0.567pp against an observed pooled IQR of 0.510pp (111%; conservative, see 5.15). Simulated noise share per TC: bullet 62%, blitz 63%, rapid 65%, classical 72%.
 - **This run under rule B**: bullet ±0.17, blitz ±0.24, rapid ±0.30, classical ±0.44 per 100 moves (largest change against the served band 0.05).
 
@@ -1300,8 +1300,8 @@ Noise-only IQR: 0.267pp (observed IQR: 0.176pp)
 - **TC verdict**: collapse (max |d| = 0.05, bullet vs rapid)
 - **ELO verdict**: collapse (max |d| = 0.08, 800 vs 1600)
 - ELO mean by level (pp): 800 −0.02, 1200 −0.00, 1600 +0.00, 2000 −0.00, 2400 +0.00
-- **Per-TC IQR** (pp): bullet 0.121, blitz 0.164, rapid 0.185, classical 0.312 (widest / narrowest = 2.6x). The TC verdict tests the mean, not this spread.
-- **Noise**: closed-form noise-only IQR 0.267pp against an observed pooled IQR of 0.175pp (153%; conservative, see 5.15). Simulated noise share per TC: bullet 80%, blitz 76%, rapid 83%, classical 78%.
+- **Per-TC IQR** (pp): bullet 0.121, blitz 0.164, rapid 0.184, classical 0.313 (widest / narrowest = 2.6x). The TC verdict tests the mean, not this spread.
+- **Noise**: closed-form noise-only IQR 0.267pp against an observed pooled IQR of 0.176pp (152%; conservative, see 5.15). Simulated noise share per TC: bullet 80%, blitz 76%, rapid 83%, classical 78%.
 - **This run under rule B**: bullet ±0.07, blitz ±0.09, rapid ±0.10, classical ±0.16 per 100 moves (largest change against the served band 0.03).
 
 **Served (owner rule B, per-TC, fitted 2026-10-14, not refreshed in Phase 252)**: bullet ±0.04, blitz ±0.08, rapid ±0.10, classical ±0.16 per 100 moves (symmetric_band of each TC's own Q1/Q3, D-15). Elo keying: none (ELO verdict: collapse). Negative delta = fewer flaws than equally rated opponents = good.
@@ -1574,7 +1574,7 @@ The closed-form noise-only IQR assumes every user-cell has the same sampling var
 | reversed | 87% / 75% / 76% / 86% | 86% / 85% |
 | squandered | 80% / 76% / 83% / 78% | 88% / 82% |
 
-Both bases are mostly noise for most metrics; the whole cohort is less noisy (median about 70% against about 81% on the lane), and it is the only basis with bullet and blitz. Hasty and unrushed carry the most real between-user spread (39% to 56% noise). The IQR share is not a variance share: a 70% IQR share means about half of the variance is noise. Reported, not applied: no band is shrunk.
+Both bases are mostly noise for most metrics; the whole cohort is less noisy (median about 70% against about 81% on the lane), and it is the only basis with bullet and blitz. On the whole cohort, hasty and unrushed carry the most real between-user spread (39% to 56% noise). The IQR share is not a variance share: a 70% IQR share means about half of the variance is noise. Reported, not applied: no band is shrunk.
 
 ### 5.16 Tempo x Phase Crossed Cells
 

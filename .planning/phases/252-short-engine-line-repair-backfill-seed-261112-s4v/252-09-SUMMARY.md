@@ -99,8 +99,19 @@ for this plan.
 ## Follow-ups (not in this plan)
 
 - **Flaw-zone refresh after the bullet tranche completes.** Under rule B this run widens every bullet flaw
-  band (by up to 0.10 per 100 moves) while rapid and classical stay within 0.02, and low_clock x middlegame is
+  band (by up to 0.10 per 100 moves) while blitz, rapid and classical stay within 0.03, and low_clock x middlegame is
   viable again (51.5% non-zero) but band-less in the served registry. The flaw registry is out of scope here.
 - **Entry-eval chapters (§2.1, §3)** predate the #20 lease-skip repair; their regeneration is a Phase 271
   item.
 - **Deploy**: the tactic registry ships with the next `/deploy` release (owner's call).
+
+## Independent review (phase close, 2026-12-09)
+
+Fresh reviewer agent on `b5f5cea8e`, seven named claims (registry vs JSON quartiles, has_zone set, test pins,
+diff-gate EXPECTED values, report numbers and sentences, flaw registry untouched, changelog): all seven hold, no
+blockers. Four nits fixed in the follow-up commit: three per-section noise lines rounded before subtracting
+(0.001pp / 1% off the §5.15 table; the builder now uses unrounded IQRs), "bullet narrowest, classical widest"
+lacked "low_clock aside", the hasty/unrushed noise sentence holds on the whole cohort only, and the changelog
+implied a missed discovered-attack range. Its observation that blitz bands move by up to 0.03 with unchanged
+user-cell counts (the retag and the lease-skip repair moved existing flaw data too) is now in the §5 basis
+paragraph.
