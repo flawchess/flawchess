@@ -1,13 +1,13 @@
 ---
 phase: 252-short-engine-line-repair-backfill-seed-261112-s4v
 plan: 08
-status: in progress (Task 1 running; Task 2 pending)
-updated: 2026-12-01
+status: done (2026-12-08)
+updated: 2026-12-09
 ---
 
 # Plan 252-08 Summary: benchmark lane re-walk and retag
 
-## Task 1: :8001 on the new code, benchmark feed pilot (running)
+## Task 1: :8001 on the new code, benchmark feed pilot (done)
 
 :8001 checks (2026-12-01, owner restarted it with `bin/run_benchmark_backend.sh`):
 
@@ -56,6 +56,18 @@ Deviations, with the owner's decisions:
   1,037 lines/h), eval_changed 0, projected 1.06 weeks. The full lane feed started on the
   pilot's exit 0. Capacity is the three home-LAN fallback workers plus :8001's own tick.
 
-## Task 2: full benchmark feed, then the benchmark retag (running)
+## Task 2: full benchmark feed, then the benchmark retag (done)
 
-The benchmark retag also waits for plan 10 Task 3 (node-0 pass on the lane).
+- **Full feed drained** 2026-12-08 16:55 UTC, EXIT_BFEED_FULL=0
+  (`reports/line-repair/feed-benchmark-lane-full-20261208T1655Z.md`): 124,823 games fed and completed, 0
+  pending; lines NULLed 321,923 missed + 252,648 allowed; 157 eval or flaw-set changes (share 0.00126, gate
+  0.005); 808 games/h over 154.5 h; NULL window p50 0.13 h, p95 0.63 h. Gates PASS. The rate is about 3.5x the
+  pilot's because the prod passes had finished and the fleet fell back to :8001.
+- **Benchmark retag** 2026-12-07 19:49 to 21:37 UTC (`retag_flaws.py`, all users, margin 0.35, from `main` after
+  `1dcb752ef`): 5,638,552 flaws examined, 105,329 changed
+  (`temp/lease-repair/retag-2026-12-07-benchmark.md`). **Deviation:** it ran right after the SEED-261202-k8r
+  benchmark repair (DATA-GAPS #20), before this feed drained and before plan 10 Task 3, not after both as D-14
+  orders. It stands because the node-0 pass then selected 0 lines (plan 10 Task 3) and tier 4 tags each line
+  it rebuilds when it writes the blob, so lines the feed finished after the retag were tagged on write. The
+  retag also delivers the truncated-mate depth fix (DATA-GAPS #21) and the forced-mate row fix (#19) on the
+  benchmark.

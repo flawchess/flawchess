@@ -1,8 +1,8 @@
 ---
 phase: 252-short-engine-line-repair-backfill-seed-261112-s4v
 plan: 10
-status: in progress (Task 1 done; Tasks 2 and 3 pending)
-updated: 2026-12-01
+status: done (2026-12-09; Task 3 found nothing to repair)
+updated: 2026-12-09
 ---
 
 # Plan 252-10 Summary: the D-16 node-0 pass
