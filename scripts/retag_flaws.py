@@ -52,6 +52,10 @@ Constraining the work further (the more you constrain, the fewer rows are touche
                     refresh after a recall-affecting change. Note: post-gate the goal is
                     also suppression of existing tags, so a full refresh (omit
                     --only-tagged) is the default for a margin sweep.
+    --game-ids-file PATH
+                    Only the flaws of the games listed in PATH (first field of each line is
+                    a game id, so a repair script's repaired-rows log works as is). For a
+                    retag after a targeted eval repair, e.g. DATA-GAPS #28.
     --limit N       Process at most N flaw rows (smoke tests).
 
 Batching is MANDATORY given the project's OOM history (CLAUDE.md): commit every
@@ -107,6 +111,7 @@ import multiprocessing as mp
 import os
 import sys
 from collections import Counter
+from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -229,6 +234,16 @@ def _parse_args() -> argparse.Namespace:
             "Only re-tag flaws whose allowed or missed motif is the generic MATE tag, the "
             "only tag the truncated-mate fallback produces. For a change to that fallback, "
             "e.g. its depth (a mate cut off before the mating move)."
+        ),
+    )
+    parser.add_argument(
+        "--game-ids-file",
+        type=Path,
+        default=None,
+        dest="game_ids_file",
+        help=(
+            "Re-tag only the flaws of the games listed in this file (first whitespace-"
+            "separated field of each non-empty line is a game id)."
         ),
     )
     parser.add_argument(
@@ -444,6 +459,7 @@ async def _fetch_flaw_page(
     after: tuple[int, int, int] | None,
     limit: int,
     only_mate: bool = False,
+    game_ids: Sequence[int] | None = None,
 ) -> list[Row[Any]]:
     """Fetch the next PK-ordered page of flaws after the `after` keyset cursor.
 
@@ -467,6 +483,8 @@ async def _fetch_flaw_page(
     )
     if user_id is not None:
         stmt = stmt.where(GameFlaw.user_id == user_id)
+    if game_ids is not None:
+        stmt = stmt.where(GameFlaw.game_id.in_(game_ids))
     if only_tagged:
         stmt = stmt.where(
             or_(
@@ -685,6 +703,7 @@ def _write_retag_report(
     depth_shifted_missed: Counter[str],
     dry_run: bool,
     report_dir: Path | None = None,
+    listed_games: int | None = None,
 ) -> None:
     """Write a per-motif tag-delta report to reports/retag/retag-YYYY-MM-DD.md.
 
@@ -705,6 +724,8 @@ def _write_retag_report(
     ts_str = now.strftime("%Y-%m-%d %H:%M:%S UTC")
 
     scope = f"user-ID {user_id}" if user_id is not None else "all users"
+    if listed_games is not None:
+        scope += f", the flaws of {listed_games} listed games"
 
     if report_dir is None:
         report_dir = Path(__file__).resolve().parent.parent / "reports" / "retag"
@@ -816,6 +837,7 @@ async def _process_page(
     after: tuple[int, int, int] | None,
     page_size: int,
     only_mate: bool = False,
+    game_ids: Sequence[int] | None = None,
     margin: float,
     executor: ProcessPoolExecutor | None,
     worker_count: int,
@@ -850,6 +872,7 @@ async def _process_page(
                 user_id=user_id,
                 only_tagged=only_tagged,
                 only_mate=only_mate,
+                game_ids=game_ids,
                 after=after,
                 limit=page_size,
             )
@@ -975,6 +998,7 @@ async def run_backfill(
     dry_run: bool,
     limit: int | None,
     only_mate: bool = False,
+    game_ids: Sequence[int] | None = None,
     workers: int | None = None,
     throttle_ms: int = 0,
     margin: float = ONLY_MOVE_WIN_PROB_MARGIN,
@@ -988,6 +1012,7 @@ async def run_backfill(
         user_id: Scope to this user's flaws (None = all users).
         only_tagged: Only refresh flaws that already carry a tactic tag (see module docstring).
         only_mate: Only refresh flaws tagged with the generic MATE motif (see --only-mate).
+        game_ids: Only refresh the flaws of these games (see --game-ids-file).
         dry_run: If True, recompute and count changed rows but do NOT write or commit.
         limit: Maximum number of flaw rows to process (None = no limit).
         workers: Parallel detection worker processes (None = CPU count, 1 = serial). Workers
@@ -1017,6 +1042,8 @@ async def run_backfill(
     _log(f"Scope: {'already-tagged flaws only' if only_tagged else 'all flaws'}")
     if only_mate:
         _log("Scope: generic MATE-tagged flaws only (--only-mate)")
+    if game_ids is not None:
+        _log(f"Scope: the flaws of {len(game_ids)} listed games (--game-ids-file)")
     _log(f"Batch size: {FLAWS_PER_BATCH} flaw rows per commit")
     _log(f"Detection workers: {worker_count}{' (serial)' if worker_count == 1 else ''}")
     if throttle_ms:
@@ -1062,6 +1089,7 @@ async def run_backfill(
                 user_id=user_id,
                 only_tagged=only_tagged,
                 only_mate=only_mate,
+                game_ids=game_ids,
                 after=after,
                 page_size=page_size,
                 margin=margin,
@@ -1122,7 +1150,14 @@ async def run_backfill(
         depth_shifted_missed,
         dry_run=dry_run,
         report_dir=report_dir,
+        listed_games=len(game_ids) if game_ids is not None else None,
     )
+
+
+def _read_game_ids(path: Path) -> list[int]:
+    """Distinct game ids from the first field of each non-empty line of `path`."""
+    ids = {int(line.split()[0]) for line in path.read_text().splitlines() if line.strip()}
+    return sorted(ids)
 
 
 if __name__ == "__main__":
@@ -1134,6 +1169,7 @@ if __name__ == "__main__":
             user_id=args.user_id,
             only_tagged=args.only_tagged,
             only_mate=args.only_mate,
+            game_ids=_read_game_ids(args.game_ids_file) if args.game_ids_file else None,
             dry_run=args.dry_run,
             limit=args.limit,
             workers=args.workers,
