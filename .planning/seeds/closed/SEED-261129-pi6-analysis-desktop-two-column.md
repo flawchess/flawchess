@@ -1,6 +1,6 @@
 ---
 id: SEED-261129-pi6
-status: promoted
+status: closed
 planted: 2026-11-29
 planted_during: explore session on the /analysis desktop layout (no active phase), prompted by the owner's 1080p-class laptop screenshots (temp/analysis-board.png vs temp/analysis-board-below-1200px.png)
 trigger_when: promoted the same day

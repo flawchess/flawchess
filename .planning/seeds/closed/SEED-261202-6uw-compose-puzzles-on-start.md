@@ -1,6 +1,6 @@
 ---
 id: SEED-261202-6uw
-status: promoted
+status: closed
 planted: 2026-12-02
 planted_during: explore session, no active phase
 trigger_when: owner picks it up; no dependency on other work
