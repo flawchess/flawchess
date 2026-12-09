@@ -44,11 +44,11 @@
 **Known gaps, recorded rather than smoothed over:**
 
 - **Canary thresholds provisional**: d to j (Phase 272 AC-12) and the provisional lines of 275, plus thresholds for p and q, reset from two weeks of snapshots about 2026-12-18.
-- **274 UAT open**: the benchmark relink (#24), the forward-fix query (U-2), the canary i reading (U-3) and the owner spot-check (U-4); the prod NULL lines rebuild through the tier-4 lottery with no ETA. Review finding 2 (lichess-eval flaws classified on lichess evals, lines derived on Stockfish evals) deferred, pre-existing.
+- **274 UAT open**: the benchmark relink (#24, 856 lines) and a tier-4 drain of 32,627 NULL last-move lines on the benchmark lane, the forward-fix query (U-2) and the owner spot-check (U-4). Prod was done by 2026-12-09 (0 NULL lines, canary i 0). Review finding 2 (lichess-eval flaws classified on lichess evals, lines derived on Stockfish evals) deferred, pre-existing.
 - **252 deferred**: the refit registry ships with the next release; a flaw-zone refresh once the benchmark bullet tranche is complete.
 - **271 deferred**: the retag race (a line tier 4 rebuilds mid-retag can keep old tags, a handful of rows); SEED-261204-d7q (a stale Analyze job applied over a completed game); SEED-261202-e4n (strict entry eval) is now unblocked.
 - **272/275 deferred**: indexes on `games.full_evals_completed_at` / `imported_at` (needs a migration), the weekend blind spot of the fixed 24 h window, no canary for the benchmark DB or for games never fetched.
-- **DATA-GAPS open**: see `DATA-GAPS.md`; #2, #6, #12, #22 (1 line) and #27 not repaired, #26 residue (22 flaws without lines, Maia re-score of 1,249 games).
+- **DATA-GAPS open**: see `DATA-GAPS.md`; #24 on the benchmark, #2, #6, #12, #22 (1 line) and #27 not repaired, #26 residue (22 flaws without lines, Maia re-score of 1,249 games).
 
 ---
 

@@ -22,8 +22,8 @@ with a known remainder), **not repaired** (fixed going forward only).
 | 27 | [Mate lines on a centipawn eval in June-2026 games](#27-mate-lines-on-a-centipawn-eval-in-june-2026-games) | 2026-12-08 | no (June class); the October case is #28 | prod (benchmark not checked) | none | none | none | l (older lines, 1% tolerance) | **not repaired** |
 | 26 | [Flaw rows of an earlier analysis left on June-2026 games](#26-flaw-rows-of-an-earlier-analysis-left-on-june-2026-games) | 2026-09-27 (counts), 2026-12-06 (cause) | no | prod (benchmark not checked) | single machine (ai-slim) | none (direct fix) | none | k (older lines) | **done, residue**: 1,258 games re-derived 2026-12-06; 22 new flaws without lines, Maia re-score of 1,249 games open |
 | 25 | [Analysis data on games from an impossible start position](#25-analysis-data-on-games-from-an-impossible-start-position) | 2026-12-06 | no | prod (benchmark not checked) | none | none (direct fix) | none | e, f, b (on the day of a stamp) | **closed**: resweep fixed (deployed in #542), cleanup run 2026-12-06 |
-| 24 | [Tier 4 cannot walk a line that starts at the final row](#24-tier-4-cannot-walk-a-line-that-starts-at-the-final-row) | 2026-12-05 | no | both | single machine (ai-slim) + fleet (tier 4) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i | **running**: repair written 2026-12-05, tier 4 rebuilding the lines |
-| 23 | [Last-move flaws of lichess-eval games have no refutation line](#23-last-move-flaws-of-lichess-eval-games-have-no-refutation-line) | 2026-12-05 | no | prod (benchmark not affected) | single machine (ai-slim) + fleet (tier 4) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i (lichess-eval) | **running**: repair written 2026-12-05, tier 4 rebuilding the lines |
+| 24 | [Tier 4 cannot walk a line that starts at the final row](#24-tier-4-cannot-walk-a-line-that-starts-at-the-final-row) | 2026-12-05 | no | both | single machine (ai-slim) + fleet (tier 4) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i | **done on prod** (2026-12-09 reading); benchmark relink of 856 lines and a tier-4 drain of 32,627 NULL lines open |
+| 23 | [Last-move flaws of lichess-eval games have no refutation line](#23-last-move-flaws-of-lichess-eval-games-have-no-refutation-line) | 2026-12-05 | no | prod (benchmark not affected) | single machine (ai-slim) + fleet (tier 4) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i (lichess-eval) | **done** (2026-12-09 reading: 0 NULL, 2 `[]` with a final-row pv, both game-over skips) |
 | 22 | [Duplicate analysis written over a completed game](#22-duplicate-analysis-written-over-a-completed-game) | 2026-12-04 | no | prod | none (1 line) | (271 follow-up) | [d7q](seeds/SEED-261204-d7q-reanalysis-of-completed-games.md) (open case) | b | fixed going forward, 1 line **not repaired** |
 | 21 | [Truncated forced mates got the wrong depth](#21-truncated-forced-mates-got-the-wrong-depth) | 2026-12-03 | no | both | single machine | none | none | l (since Phase 275) | **done**: prod 2026-12-04, benchmark retag 2026-12-07 |
 | 20 | [Lease skips: lost flaw lines and entry-ply flaws](#20-lease-skips-lost-flaw-lines-and-entry-ply-flaws) | 2026-12-02 | yes (defect 2) | both | single machine + fleet (tier 4) | 271 | [k8r](seeds/closed/SEED-261202-k8r-incremental-lease-skips-lose-lines-and-entry-flaws.md) | a, b, c (q for the endgame entry: shown, not judged) | **done**: prod and benchmark repaired and retagged 2026-12-07, benchmark report regenerated 2026-12-09, Phase 271 closed |
@@ -257,9 +257,14 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
   games, 29,210 lines NULLed, 2 skipped (game-over final board with a stored pv), report
   `reports/terminal-line-repair/repair-relink-full-prod-2026-12-05T131506Z.md`. Reading right after: 0 last-move
   `[]` lines with a final-row pv on engine games (28,104 before), 26,906 NULL waiting for tier 4, 33,790 set.
-- **State: running**, fixed going forward (deployed in #541), repair written, tier 4 rebuilding the NULL lines
-  (lottery-driven, no ETA). Done when the NULL count reaches the usual tier-4 backlog. Benchmark relink not run
-  (waits until the benchmark lane runs the deployed code).
+- **Reading 2026-12-09 (prod, completed non-guest games):** last-move flaws 61,716 on engine games and 6,270 on
+  lichess-eval games; NULL allowed lines 0 on both, `[]` lines with a final-row pv 0 (engine) and 2 (lichess-eval,
+  the two game-over boards the relink skipped). Canary i reads 0 on both eval sources since 2026-12-06.
+- **Benchmark reading 2026-12-09:** 856 last-move `[]` lines with a final-row pv (census 820 on 2026-12-05) and
+  32,627 NULL last-move lines that no tier-4 pass has walked yet.
+- **State: done on prod**, fixed going forward (deployed in #541). **Benchmark open:** `repair_terminal_lines.py
+  repair --db benchmark --pass relink`, then a tier-4 drain on the benchmark lane (the :8001 backend) for the
+  NULL lines; owner's go.
 
 ### 23. Last-move flaws of lichess-eval games have no refutation line
 
@@ -301,7 +306,9 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 - **Canary:** i (lichess-eval, "flaws without a stored line after the flawed move" and "allowed-line blob empty
   []"). The 7-day rate (0.68%) sits above the provisional 0.5% threshold, so the line warns on about half the days
   until the fix ships; a WARN made up of last-move flaws is this known gap.
-- **State: running**, fixed going forward (#541), repair written, tier 4 rebuilding the NULL lines.
+- **State: done.** Reading 2026-12-09: 0 NULL last-move lines on lichess-eval games, 535 `[]` lines, of which 2 have
+  a final-row pv (the game-over skips of #24's relink); the rest sit on game-over boards. Canary i (lichess-eval) 0
+  since 2026-12-06.
 
 ### 22. Duplicate analysis written over a completed game
 
@@ -699,7 +706,7 @@ mismatch, ply gaps, clocks, time-control bucket, rating, ECO.
 - **Entry-eval readers one move late** ([SEED-261202-e4n](seeds/SEED-261202-e4n-strict-entry-eval-readers.md)).
   Endgame and middlegame-entry readers take the eval from the entry row, which for full-pass games is the eval
   after the entry move. About 6% of endgame spans are misfiled (7.7% bucket difference against a 1.9% noise floor
-  on 1,655 spans). **One-ply.** Waits for #20's repair.
+  on 1,655 spans). **One-ply.** Unblocked: #20 and #28 are repaired (2026-12-09).
 - **Fat games without lines** ([SEED-073](seeds/closed/SEED-073-fat-game-flaw-blob-lease-500.md)). Games with more
   than 1,024 flaw-line positions can never get their lines. Dormant.
 - **Mate tags booked for the side that is being mated, lichess-eval games** (found 2026-12-06 by the Phase 275

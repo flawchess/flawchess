@@ -1,5 +1,7 @@
 # Phase 274 UAT: legs open after the merge
 
+**Status 2026-12-09:** U-1 done on prod (search and relink ran 2026-12-05; 0 NULL last-move lines left, DATA-GAPS #23 done, #24 done on prod). U-3 met: canary i reads 0 on both eval sources since 2026-12-06. Open: the benchmark relink and tier-4 drain (U-1, last paragraph), U-2 and U-4.
+
 These run after the deploy. None blocks the merge.
 
 ## U-1 Backlog repair on prod (AC-9, owner go)
