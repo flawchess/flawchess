@@ -2,7 +2,7 @@
 
 Runs both passes against the live benchmark DB and asserts the pass-1 baseline,
 pooled centered distribution, ELO + TC marginals, and the Cohen's d verdict numbers
-match `benchmarks-latest.md` (2026-05-27). Skips when the benchmark DB is unreachable.
+match `benchmarks-latest.md` (2026-12-09). Skips when the benchmark DB is unreachable.
 
 `benchmark_session` is provided by conftest.py. See test_chapter1_diff.py for the
 update protocol when the benchmark DB is intentionally re-ingested.
@@ -19,46 +19,46 @@ pytestmark = pytest.mark.asyncio
 
 # Pass 1 — deduped symmetric baseline (report §2.1 "Pass 1" table).
 EXPECTED_BASELINE = {
-    "n_games": 2504885,
-    "baseline_cp_white": 25.21,
-    "median_white_pov": 24.0,
-    "sd_white_pov": 237.2,
+    "n_games": 2504529,
+    "baseline_cp_white": 25.35,
+    "median_white_pov": 25.0,
+    "sd_white_pov": 237.6,
     "centering_cp": 25.0,
 }
 
 # Pass 2 pooled centered distribution (report shows percentiles as integer cp,
 # mean/SD to 1 dp). Stored here as the SQL-computed values (mean 2 dp; percentiles 1 dp).
 EXPECTED_POOLED = {
-    "n": 9109,
-    "mean": 3.65,  # displays half-up as +3.7
+    "n": 9102,
+    "mean": 3.77,
     "sd": 58.5,
-    "p05": -91.9,  # -> −92
-    "p25": -22.9,  # -> −23
-    "p50": 5.7,  # -> +6
-    "p75": 34.4,  # -> +34
-    "p95": 89.2,  # -> +89
+    "p05": -90.9,
+    "p25": -23.0,
+    "p50": 5.5,
+    "p75": 34.7,
+    "p95": 89.6,
 }
 
 # ELO marginal: label -> (n, mean(2dp), sd(1dp)).
 EXPECTED_ELO = {
-    "800": (1541, -0.83, 87.9),
-    "1200": (2140, 5.65, 69.3),
-    "1600": (2290, 5.02, 49.6),
-    "2000": (1988, 4.37, 35.2),
-    "2400": (1150, 1.97, 27.5),
+    "800": (1536, -0.38, 87.9),
+    "1200": (2138, 5.68, 69.4),
+    "1600": (2290, 5.14, 49.6),
+    "2000": (1988, 4.39, 35.2),
+    "2400": (1150, 2.01, 27.6),
 }
 EXPECTED_TC = {
-    "bullet": (2674, -2.54, 71.7),
-    "blitz": (2665, 2.91, 45.1),
-    "rapid": (2628, 8.45, 50.3),
-    "classical": (1142, 8.83, 67.2),
+    "bullet": (2674, -2.52, 71.7),
+    "blitz": (2665, 2.86, 45.1),
+    "rapid": (2628, 8.7, 50.9),
+    "classical": (1135, 9.38, 66.3),
 }
 
 # Collapse verdict numbers. NOTE: ELO pair is (800, 1600) — the deterministic max,
 # correcting the prior report's (800, 1200) label.
 EXPECTED_VERDICTS = {
     "TC": {"pair": ("bullet", "rapid"), "d": 0.18},
-    "ELO": {"pair": ("800", "1600"), "d": 0.09},
+    "ELO": {"pair": ("800", "1600"), "d": 0.08},
 }
 
 
