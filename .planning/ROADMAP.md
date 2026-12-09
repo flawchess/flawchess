@@ -139,14 +139,14 @@
 | 247-251, 253-256. v2.30 phases | 84/84 | Complete | 2026-11-19 |
 | 257-262. v2.31 phases | 50/50 | Complete | 2026-11-23 |
 | 263. v2.32 phase | 10/10 | Complete | 2026-11-24 |
-| 252. standalone | 6/10 | In progress (prod re-walk, benchmark repair, §5 zones) | - |
+| 252. standalone | 10/10 | Plans done; phase close pending | - |
 | 264. standalone | 1/1 | Complete (deployed in #520) | 2026-11-28 |
 | 265. standalone | 1/1 | Complete (deployed; first scheduled run pending) | 2026-11-28 |
 | 266. standalone | 1/1 | Complete (deployed in #524) | 2026-11-29 |
 
 ## Active Phases
 
-No open milestone. Standalone phases continue absolute numbering from v2.32's Phase 263. Phase 252 (short engine line repair) stays active while its prod re-walk, benchmark repair and §5 zone refresh run; it closes into whichever milestone is open when it finishes.
+No open milestone. Standalone phases continue absolute numbering from v2.32's Phase 263. Phase 252 (short engine line repair) has all 10 plans done (§5 tactic zones refit 2026-12-09) and waits for its phase close; it closes into whichever milestone is open when it finishes.
 
 Phase detail for every shipped milestone lives in `milestones/vX.Y-ROADMAP.md`, its phase directories in `milestones/vX.Y-phases/`, and the per-milestone summaries in [MILESTONES.md](MILESTONES.md).
 
@@ -164,7 +164,7 @@ measure throughput. Plan, sizing and open questions in the seed (Part B).
 numbered 250 on the phase-249 branch) first prod backfill may overlap this phase's pv repair; its line-only
 recompute pass (250-CONTEXT D-18) runs after the repair is complete.
 **Requirements**: TBD
-**Plans:** 6/10 plans executed
+**Plans:** 10/10 plans executed
 
 Plans:
 **Wave 1**
@@ -182,14 +182,14 @@ Plans:
 - [x] 252-06-PLAN.md — prod line repair: read-only preview, one-way checkpoint, pilot then full run (orchestrator-inline)
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 252-07-PLAN.md — prod re-walk feed, benchmark line repair alongside, prod retag (orchestrator-inline)
-- [ ] 252-10-PLAN.md — D-16: node-0 second-move pass (feeder `--pass node0`, then prod and benchmark runs before their retags; added 2026-11-22)
+- [x] 252-07-PLAN.md — prod re-walk feed, benchmark line repair alongside, prod retag (orchestrator-inline)
+- [x] 252-10-PLAN.md — D-16: node-0 second-move pass (feeder `--pass node0`, then prod and benchmark runs before their retags; added 2026-11-22)
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 252-08-PLAN.md — benchmark re-walk on the restarted :8001 backend and benchmark retag (orchestrator-inline)
+- [x] 252-08-PLAN.md — benchmark re-walk on the restarted :8001 backend and benchmark retag (orchestrator-inline)
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 252-09-PLAN.md — §5 tactic zone refresh, owner has_zone checkpoint, registry update (orchestrator-inline)
+- [x] 252-09-PLAN.md — §5 tactic zone refresh, owner has_zone checkpoint, registry update (orchestrator-inline)
 
 **Cross-cutting constraints:** <!-- gsd:generated -->
 - every task is a gate=blocking-human checkpoint, so the execute-phase dispatcher's executor returns control at each one and never performs a prod write, a prod MCP read or a long run itself

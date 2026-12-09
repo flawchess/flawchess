@@ -1,8 +1,8 @@
-# FlawChess Benchmarks — 2026-10-14
+# FlawChess Benchmarks — 2026-12-09
 
 - **DB**: benchmark (Docker on localhost:5433, flawchess_benchmark)
 - **Benchmark DB dump**: https://drive.google.com/file/d/1JWGPIvjAPIXsRowOy4IaHcDwSngnjxcC/view?usp=sharing
-- **Snapshot taken**: §1 to §4 are carried over verbatim from `benchmarks-2026-08-18.md` (the benchmark DB population for those chapters is unchanged since the 2026-06-10 snapshot; the only edit is the §1 sentence that describes the §5 basis); **§5 was recomputed on 2026-10-14T18:22Z** on two bases: the 12 flaw metrics and the 9 tempo x phase cells on the whole cohort (every eval'd game of a selected user, all four TCs, 1,338,092 games), the 38 tactic metrics on the Phase 212 full-analysis lane (classical + rapid, 138,104 games). Population counts below are the carried-over §1 to §4 cohort.
+- **Snapshot taken**: §1 to §4 are carried over verbatim from `benchmarks-2026-08-18.md` (the benchmark DB population for those chapters is unchanged since the 2026-06-10 snapshot; the only edit is the §1 sentence that describes the §5 basis). The entry-eval chapters (§2.1, §3) predate the lease-skip repair of the engine lane (DATA-GAPS #20, 2026-12-07) and are due for regeneration under Phase 271. **§5 was recomputed on 2026-12-09T18:29Z** after the Phase 252 line repair, re-walk and retag, on two bases: the 12 flaw metrics and the 9 tempo x phase cells on the whole cohort (every eval'd game of a selected user, all four TCs, 1,375,343 games), the 38 tactic metrics on the Phase 212 full-analysis lane (classical + rapid, 138,104 games). Population counts below are the carried-over §1 to §4 cohort.
 - **Population**: 4,697 users / 2,767,158 games / 190,934,222 positions (candidate pool: 9,523 selected-user rows)
 - **Generator**: `scripts/gen_benchmarks.py --db benchmark` (deterministic; numeric tables spliced from `benchmarks-generated.md`, verdict words + recommendations authored here)
 - **Cell anchoring**: 400-wide ELO buckets via the cohort user's **rating at game time** (`games.white_rating`/`games.black_rating`, sub-800 dropped) — NOT the frozen `benchmark_selected_users.rating_bucket`. **Methodology change (2026-05-19): rating-at-game-time bucketing.** `rating_bucket`/`median_elo` retained as longitudinal/trajectory columns only. `tc_bucket` from `benchmark_selected_users`; per-user TC restricted to selected `tc_bucket`.
@@ -16,7 +16,7 @@
 - **Deleted calibration targets** (retracted Phase 87.4): `endgame_skill` and `section2_score_gap_skill` composites — §3.2.1 / §3.2.2 report distributions for completeness only, no band.
 - **Verdict thresholds**: Cohen's d **< 0.2 collapse** / **0.2–0.5 review** / **≥ 0.5 keep separate** (per axis, independently).
 - **§4 (Global Percentile CDF)**: separate deliverable, NOT part of this report — generator chapter is `REFERENCE`-only. See `app/services/global_percentile_cdf.py` / `reports/percentile/`.
-- **§5 (Flaw-Delta and Tactic-Delta Zones)**: recomputed 2026-10-14T18:22Z (quick 261014-rux). Flaw metrics and tempo x phase cells: whole cohort, all four TCs (1,338,092 games, 4,831 user-cells, 3,559 distinct users, up to 1000 games per user per TC). **Owner decision (2026-10-14, rule B): each TC gets its own flaw band** (symmetric_band of that TC's Q1/Q3), because the per-TC IQRs differ 3x to 15x while the Cohen's-d verdict (a test of the mean) never reaches keep-separate. Tactic metrics: full-analysis lane, classical + rapid (138,104 games, 2,006 user-cells); the 9 viable tactic bands are served as adopted on 2026-10-12, blitz and bullet tactics read the rapid band. User-move parity fixed (white CEIL, black FLOOR). Bands are noise-dominated on both bases (§5.15). Negative delta = fewer flaws than equally rated opponents. Nothing is Elo keyed.
+- **§5 (Flaw-Delta and Tactic-Delta Zones)**: recomputed 2026-12-09T18:29Z (Phase 252, after the line repair, re-walk and the 2026-12-07 retag). Flaw metrics and tempo x phase cells: whole cohort, all four TCs (1,375,343 games, 4,902 user-cells, 3,584 distinct users, up to 1000 games per user per TC); each TC keeps its own flaw band (owner rule B, 2026-10-14), served as fitted on 2026-10-14 (not refreshed in Phase 252). Tactic metrics: full-analysis lane, classical + rapid (138,104 games, 2,006 user-cells); **the 9 viable tactic bands are refit on this run (owner decision 2026-12-09)**, the mate bands widen most; blitz and bullet tactics read the rapid band. Bands are noise-dominated on both bases (§5.15). Negative delta = fewer flaws than equally rated opponents. Nothing is Elo keyed.
 
 ---
 
@@ -167,7 +167,7 @@ subset as loss-tilted, and do not read any outcome-rate computed on it as a popu
 
 Two scope notes. The paired estimator excludes users at either coverage extreme (485 of the
 classical cell's users qualify), so it describes users who analyze *some* of their games. And
-§5's tactic zones (recomputed 2026-10-14) are built on the full-analysis lane instead: classical and rapid
+§5's tactic zones (recomputed 2026-12-09) are built on the full-analysis lane instead: classical and rapid
 games of `benchmark_selection` whose evals, PVs and tactic blobs were all computed by our engine (both the
 lichess-analyzed and the never-analyzed arm are re-evaluated), capped at 100 games per user per TC. §5's flaw
 zones use every eval'd cohort game (all four TCs, mixed eval provenance), so they include the analyzed
@@ -720,11 +720,13 @@ Only `mixed` clears the ≥30-joined-user floor at the combined ≥10-game + ≥
 > a registry author falls back to the pooled band for them (D-10).
 > **Sparse cell**: (2400, classical) excluded from marginals and verdicts (see §1).
 
-> **Snapshot**: 2026-10-14T18:22Z (one run of `uv run python -m scripts.benchmarks.chapter5 --db benchmark`; lane classical 99.9% and rapid 99.9% complete in `benchmark_selection`). Whole cohort: 1,338,092 analyzed games, 4,831 user×(ELO,TC) cells, 3,559 distinct users. Lane: 138,104 games, 2,006 user-cells, 1,590 distinct users.
+> **Snapshot**: 2026-12-09T18:29Z (one run of `uv run python -m scripts.benchmarks.chapter5 --db benchmark`; lane classical 99.9% and rapid 99.9% complete in `benchmark_selection`, bullet still filling). Whole cohort: 1,375,343 analyzed games, 4,902 user×(ELO,TC) cells, 3,584 distinct users. Lane: 138,104 games, 2,006 user-cells, 1,590 distinct users.
 >
-> **Basis change (quick 261014-rux, owner decision 2026-10-14)**: the flaw metrics are measured on the whole cohort again, now with all four TCs, and the app serves each TC its own band (rule B). The D-10 Cohen's-d TC verdict tests a shift of the per-user MEAN between TCs; every flaw metric stays below 0.5 (largest 0.35, hasty), but the band is an IQR, a SPREAD, and the per-TC IQRs differ 3x to 15x (bullet narrowest, classical widest). Under the verdict rule every TC would get the pooled band, 2x to 3.6x too wide for bullet and (low_clock aside) 1.7x to 3.3x too narrow for classical. The 2026-10-12 lane-based flaw proposal (archived in `benchmarks-2026-10-12.md`) is superseded.
+> **Basis change (Phase 252, 2026-12-09)**: the lane's stored engine lines were repaired (short lines re-searched, line blobs re-walked, opening lines given their second-best move), the engine lane got the lease-skip repair (flaws on the middlegame and endgame entry moves restored, DATA-GAPS #20), and the whole benchmark DB was retagged on 2026-12-07. Tactic bands were refit on this run (owner decision 2026-12-09, 5.13). The flaw metrics read the whole cohort, which grew from 1,338,092 to 1,375,343 games because the bullet tranche is still being analysed (bullet user-cells 1,269 to 1,342; the other TCs unchanged). The flaw registry is not refreshed in Phase 252, so each flaw section shows the served bands next to what this run would give: rapid and classical stay within 0.02 per 100 moves, while every bullet band would widen, by up to 0.10 (a follow-up for the next flaw-zone refresh, once bullet is complete).
 >
-> **Parity fix**: user moves are now CEIL(ply_count/2) for white and FLOOR for black. Runs before 2026-10-14 had the two swapped (off by at most one move per game).
+> **Rule B (quick 261014-rux, owner decision 2026-10-14)**: the flaw metrics are measured on the whole cohort with all four TCs, and the app serves each TC its own band. The D-10 Cohen's-d TC verdict tests a shift of the per-user MEAN between TCs; every flaw metric stays below 0.5 (largest 0.35, hasty), but the band is an IQR, a SPREAD, and the per-TC IQRs differ 2.6x to 7.4x (bullet narrowest, classical widest). Under the verdict rule every TC would get the pooled band, 1.2x to 2.4x too wide for bullet and (low_clock aside) 1.6x to 3.2x too narrow for classical.
+>
+> **Parity**: user moves are CEIL(ply_count/2) for white and FLOOR for black (fixed 2026-10-14).
 
 ### 5.1 Mistakes (severity = 1)
 
@@ -732,45 +734,45 @@ Only `mixed` clears the ≥30-joined-user floor at the combined ≥10-game + ≥
 
 | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 4,828 | +0.0pp | 0.6pp | −1.037pp | −0.267pp | −0.003pp | +0.196pp | +0.950pp |
+| 4,901 | +0.0pp | 0.6pp | −1.049pp | −0.279pp | −0.008pp | +0.220pp | +0.940pp |
 
-Noise-only IQR: 0.641pp (observed IQR: 0.463pp)
+Noise-only IQR: 0.637pp (observed IQR: 0.499pp)
 
 #### ELO marginal
 
 | ELO | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 800 | 835 | +0.0pp | 0.8pp | −1.230pp | −0.340pp | +0.000pp | +0.298pp | +1.307pp |
-| 1200 | 1,138 | +0.0pp | 0.7pp | −1.208pp | −0.283pp | +0.005pp | +0.223pp | +1.057pp |
-| 1600 | 1,190 | +0.0pp | 0.6pp | −0.968pp | −0.273pp | +0.007pp | +0.204pp | +0.900pp |
-| 2000 | 1,061 | −0.1pp | 0.5pp | −0.983pp | −0.289pp | −0.018pp | +0.164pp | +0.825pp |
-| 2400 | 604 | +0.0pp | 0.4pp | −0.656pp | −0.153pp | −0.007pp | +0.089pp | +0.580pp |
+| 800 | 844 | +0.0pp | 0.9pp | −1.226pp | −0.363pp | +0.004pp | +0.379pp | +1.317pp |
+| 1200 | 1,159 | +0.0pp | 0.7pp | −1.253pp | −0.298pp | +0.010pp | +0.249pp | +1.126pp |
+| 1600 | 1,206 | +0.0pp | 0.6pp | −0.979pp | −0.272pp | +0.001pp | +0.231pp | +0.846pp |
+| 2000 | 1,082 | −0.1pp | 0.5pp | −0.959pp | −0.284pp | −0.025pp | +0.174pp | +0.756pp |
+| 2400 | 610 | +0.0pp | 0.4pp | −0.690pp | −0.170pp | −0.015pp | +0.114pp | +0.553pp |
 
 #### TC marginal
 
 | TC | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| bullet | 1,269 | +0.0pp | 0.5pp | −0.770pp | −0.089pp | +0.005pp | +0.102pp | +0.927pp |
-| blitz | 1,374 | +0.0pp | 0.5pp | −0.863pp | −0.234pp | −0.004pp | +0.173pp | +0.695pp |
-| rapid | 1,421 | −0.1pp | 0.6pp | −1.075pp | −0.357pp | −0.022pp | +0.217pp | +0.972pp |
-| classical | 764 | −0.1pp | 1.0pp | −1.571pp | −0.539pp | −0.042pp | +0.410pp | +1.288pp |
+| bullet | 1,342 | +0.0pp | 0.5pp | −0.684pp | −0.128pp | +0.015pp | +0.181pp | +0.844pp |
+| blitz | 1,374 | +0.0pp | 0.5pp | −0.935pp | −0.265pp | −0.013pp | +0.189pp | +0.769pp |
+| rapid | 1,421 | −0.1pp | 0.6pp | −1.076pp | −0.341pp | −0.027pp | +0.226pp | +0.966pp |
+| classical | 764 | −0.1pp | 1.0pp | −1.606pp | −0.549pp | −0.035pp | +0.402pp | +1.289pp |
 
 #### Collapse verdict
 
-- **TC axis**: max |d| = **0.18** (bullet vs classical)
-- **ELO axis**: max |d| = **0.09** (800 vs 2000)
+- **TC axis**: max |d| = **0.19** (bullet vs classical)
+- **ELO axis**: max |d| = **0.12** (800 vs 2000)
 
 
 #### Verdicts and recommendation
 
-- **TC verdict**: collapse (max |d| = 0.18, bullet vs classical)
-- **ELO verdict**: collapse (max |d| = 0.09, 800 vs 2000)
-- ELO mean by level (pp): 800 −0.00, 1200 −0.04, 1600 −0.02, 2000 −0.06, 2400 −0.03
-- **Per-TC IQR** (pp): bullet 0.191, blitz 0.407, rapid 0.574, classical 0.949 (widest / narrowest = 5.0x). The TC verdict tests the mean, not this spread.
-- **Noise**: closed-form noise-only IQR 0.641pp against an observed pooled IQR of 0.463pp (138%; conservative, see 5.15). Simulated noise share per TC: bullet 75%, blitz 70%, rapid 68%, classical 72%.
-- **Previously served**: ±0.22 per 100 moves, one pooled band for every TC.
+- **TC verdict**: collapse (max |d| = 0.19, bullet vs classical)
+- **ELO verdict**: collapse (max |d| = 0.12, 800 vs 2000)
+- ELO mean by level (pp): 800 +0.02, 1200 −0.04, 1600 −0.03, 2000 −0.06, 2400 −0.04
+- **Per-TC IQR** (pp): bullet 0.309, blitz 0.454, rapid 0.567, classical 0.951 (widest / narrowest = 3.1x). The TC verdict tests the mean, not this spread.
+- **Noise**: closed-form noise-only IQR 0.637pp against an observed pooled IQR of 0.499pp (128%; conservative, see 5.15). Simulated noise share per TC: bullet 67%, blitz 67%, rapid 70%, classical 72%.
+- **This run under rule B**: bullet ±0.16, blitz ±0.23, rapid ±0.29, classical ±0.48 per 100 moves (largest change against the served band 0.06).
 
-**Served (owner rule B, per-TC)**: bullet ±0.10, blitz ±0.21, rapid ±0.29, classical ±0.48 per 100 moves (symmetric_band of each TC's own Q1/Q3, D-15). Elo keying: none (ELO verdict: collapse). Negative delta = fewer flaws than equally rated opponents = good.
+**Served (owner rule B, per-TC, fitted 2026-10-14, not refreshed in Phase 252)**: bullet ±0.10, blitz ±0.21, rapid ±0.29, classical ±0.48 per 100 moves (symmetric_band of each TC's own Q1/Q3, D-15). Elo keying: none (ELO verdict: collapse). Negative delta = fewer flaws than equally rated opponents = good.
 
 ---
 
@@ -780,45 +782,45 @@ Noise-only IQR: 0.641pp (observed IQR: 0.463pp)
 
 | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 4,828 | +0.0pp | 0.7pp | −1.277pp | −0.315pp | +0.005pp | +0.245pp | +1.047pp |
+| 4,901 | +0.0pp | 0.7pp | −1.244pp | −0.331pp | +0.005pp | +0.273pp | +1.021pp |
 
-Noise-only IQR: 0.675pp (observed IQR: 0.560pp)
+Noise-only IQR: 0.676pp (observed IQR: 0.604pp)
 
 #### ELO marginal
 
 | ELO | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 800 | 835 | +0.0pp | 0.9pp | −1.400pp | −0.366pp | +0.049pp | +0.384pp | +1.335pp |
-| 1200 | 1,138 | +0.0pp | 0.8pp | −1.582pp | −0.293pp | +0.038pp | +0.300pp | +1.187pp |
-| 1600 | 1,190 | +0.0pp | 0.7pp | −1.234pp | −0.336pp | +0.012pp | +0.268pp | +1.056pp |
-| 2000 | 1,061 | −0.1pp | 0.6pp | −1.075pp | −0.325pp | −0.030pp | +0.176pp | +0.806pp |
-| 2400 | 604 | −0.1pp | 0.4pp | −0.762pp | −0.215pp | −0.003pp | +0.101pp | +0.541pp |
+| 800 | 844 | +0.0pp | 0.9pp | −1.537pp | −0.393pp | +0.054pp | +0.454pp | +1.344pp |
+| 1200 | 1,159 | +0.0pp | 0.9pp | −1.526pp | −0.318pp | +0.040pp | +0.338pp | +1.196pp |
+| 1600 | 1,206 | +0.0pp | 0.7pp | −1.164pp | −0.346pp | +0.014pp | +0.295pp | +1.018pp |
+| 2000 | 1,082 | −0.1pp | 0.6pp | −1.103pp | −0.334pp | −0.044pp | +0.185pp | +0.749pp |
+| 2400 | 610 | −0.1pp | 0.4pp | −0.814pp | −0.236pp | −0.016pp | +0.124pp | +0.520pp |
 
 #### TC marginal
 
 | TC | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| bullet | 1,269 | +0.0pp | 0.6pp | −0.921pp | −0.104pp | +0.015pp | +0.154pp | +1.083pp |
-| blitz | 1,374 | +0.0pp | 0.6pp | −0.970pp | −0.261pp | +0.006pp | +0.227pp | +0.898pp |
-| rapid | 1,421 | −0.1pp | 0.7pp | −1.344pp | −0.420pp | −0.011pp | +0.254pp | +0.893pp |
-| classical | 764 | −0.1pp | 1.0pp | −1.916pp | −0.617pp | −0.050pp | +0.443pp | +1.417pp |
+| bullet | 1,342 | +0.0pp | 0.6pp | −0.900pp | −0.154pp | +0.022pp | +0.234pp | +0.970pp |
+| blitz | 1,374 | +0.0pp | 0.6pp | −1.044pp | −0.284pp | +0.010pp | +0.259pp | +0.974pp |
+| rapid | 1,421 | −0.1pp | 0.7pp | −1.344pp | −0.436pp | −0.012pp | +0.257pp | +0.910pp |
+| classical | 764 | −0.1pp | 1.0pp | −1.922pp | −0.614pp | −0.051pp | +0.426pp | +1.444pp |
 
 #### Collapse verdict
 
-- **TC axis**: max |d| = **0.24** (bullet vs classical)
-- **ELO axis**: max |d| = **0.12** (800 vs 2000)
+- **TC axis**: max |d| = **0.23** (bullet vs classical)
+- **ELO axis**: max |d| = **0.14** (800 vs 2000)
 
 
 #### Verdicts and recommendation
 
-- **TC verdict**: review (max |d| = 0.24, bullet vs classical)
-- **ELO verdict**: collapse (max |d| = 0.12, 800 vs 2000)
-- ELO mean by level (pp): 800 −0.00, 1200 −0.03, 1600 −0.03, 2000 −0.09, 2400 −0.07
-- **Per-TC IQR** (pp): bullet 0.257, blitz 0.488, rapid 0.674, classical 1.060 (widest / narrowest = 4.1x). The TC verdict tests the mean, not this spread.
-- **Noise**: closed-form noise-only IQR 0.675pp against an observed pooled IQR of 0.560pp (120%; conservative, see 5.15). Simulated noise share per TC: bullet 57%, blitz 61%, rapid 61%, classical 67%.
-- **Previously served**: ±0.28 per 100 moves, one pooled band for every TC.
+- **TC verdict**: review (max |d| = 0.23, bullet vs classical)
+- **ELO verdict**: collapse (max |d| = 0.14, 800 vs 2000)
+- ELO mean by level (pp): 800 +0.01, 1200 −0.02, 1600 −0.03, 2000 −0.10, 2400 −0.07
+- **Per-TC IQR** (pp): bullet 0.388, blitz 0.543, rapid 0.693, classical 1.040 (widest / narrowest = 2.7x). The TC verdict tests the mean, not this spread.
+- **Noise**: closed-form noise-only IQR 0.676pp against an observed pooled IQR of 0.604pp (112%; conservative, see 5.15). Simulated noise share per TC: bullet 56%, blitz 58%, rapid 59%, classical 69%.
+- **This run under rule B**: bullet ±0.20, blitz ±0.28, rapid ±0.35, classical ±0.52 per 100 moves (largest change against the served band 0.07).
 
-**Served (owner rule B, per-TC)**: bullet ±0.13, blitz ±0.25, rapid ±0.34, classical ±0.53 per 100 moves (symmetric_band of each TC's own Q1/Q3, D-15). Elo keying: none (ELO verdict: collapse). Negative delta = fewer flaws than equally rated opponents = good.
+**Served (owner rule B, per-TC, fitted 2026-10-14, not refreshed in Phase 252)**: bullet ±0.13, blitz ±0.25, rapid ±0.34, classical ±0.53 per 100 moves (symmetric_band of each TC's own Q1/Q3, D-15). Elo keying: none (ELO verdict: collapse). Negative delta = fewer flaws than equally rated opponents = good.
 
 ---
 
@@ -828,47 +830,47 @@ Noise-only IQR: 0.675pp (observed IQR: 0.560pp)
 
 | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 4,828 | +0.0pp | 0.3pp | −0.331pp | −0.081pp | −0.005pp | +0.038pp | +0.433pp |
+| 4,901 | +0.0pp | 0.3pp | −0.330pp | −0.090pp | −0.010pp | +0.044pp | +0.441pp |
 
-Noise-only IQR: 0.186pp (observed IQR: 0.119pp)
+Noise-only IQR: 0.185pp (observed IQR: 0.135pp)
 
 #### ELO marginal
 
 | ELO | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 800 | 835 | +0.0pp | 0.2pp | −0.237pp | −0.051pp | +0.000pp | +0.034pp | +0.331pp |
-| 1200 | 1,138 | +0.0pp | 0.2pp | −0.244pp | −0.054pp | +0.000pp | +0.023pp | +0.284pp |
-| 1600 | 1,190 | +0.0pp | 0.3pp | −0.280pp | −0.083pp | −0.008pp | +0.039pp | +0.437pp |
-| 2000 | 1,061 | +0.0pp | 0.3pp | −0.449pp | −0.127pp | −0.014pp | +0.060pp | +0.603pp |
-| 2400 | 604 | +0.0pp | 0.3pp | −0.451pp | −0.135pp | −0.007pp | +0.050pp | +0.536pp |
+| 800 | 844 | +0.0pp | 0.2pp | −0.254pp | −0.066pp | +0.000pp | +0.037pp | +0.331pp |
+| 1200 | 1,159 | +0.0pp | 0.2pp | −0.270pp | −0.063pp | −0.002pp | +0.024pp | +0.298pp |
+| 1600 | 1,206 | +0.0pp | 0.3pp | −0.264pp | −0.085pp | −0.013pp | +0.046pp | +0.443pp |
+| 2000 | 1,082 | +0.0pp | 0.3pp | −0.436pp | −0.133pp | −0.023pp | +0.071pp | +0.630pp |
+| 2400 | 610 | +0.0pp | 0.3pp | −0.465pp | −0.147pp | −0.019pp | +0.059pp | +0.560pp |
 
 #### TC marginal
 
 | TC | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| bullet | 1,269 | +0.0pp | 0.2pp | −0.272pp | −0.034pp | +0.000pp | +0.026pp | +0.291pp |
-| blitz | 1,374 | +0.0pp | 0.3pp | −0.378pp | −0.120pp | −0.018pp | +0.072pp | +0.556pp |
+| bullet | 1,342 | +0.0pp | 0.2pp | −0.278pp | −0.066pp | −0.005pp | +0.044pp | +0.266pp |
+| blitz | 1,374 | +0.0pp | 0.3pp | −0.397pp | −0.127pp | −0.020pp | +0.079pp | +0.595pp |
 | rapid | 1,421 | +0.0pp | 0.3pp | −0.325pp | −0.091pp | −0.017pp | +0.038pp | +0.473pp |
-| classical | 764 | +0.0pp | 0.3pp | −0.302pp | −0.068pp | +0.000pp | +0.000pp | +0.440pp |
+| classical | 764 | +0.0pp | 0.3pp | −0.302pp | −0.069pp | +0.000pp | +0.000pp | +0.445pp |
 
 #### Collapse verdict
 
-- **TC axis**: max |d| = **0.05** (bullet vs blitz)
-- **ELO axis**: max |d| = **0.10** (1600 vs 2400)
+- **TC axis**: max |d| = **0.08** (bullet vs blitz)
+- **ELO axis**: max |d| = **0.11** (1600 vs 2400)
 
 
 #### Verdicts and recommendation
 
-- **TC verdict**: collapse (max |d| = 0.05, bullet vs blitz)
-- **ELO verdict**: collapse (max |d| = 0.10, 1600 vs 2400)
-- ELO mean by level (pp): 800 +0.01, 1200 +0.01, 1600 +0.02, 2000 +0.01, 2400 −0.01
-- **Per-TC IQR** (pp): bullet 0.060, blitz 0.193, rapid 0.129, classical 0.068 (widest / narrowest = 3.2x). The TC verdict tests the mean, not this spread.
-- **Noise**: closed-form noise-only IQR 0.186pp against an observed pooled IQR of 0.119pp (156%; conservative, see 5.15). Simulated noise share per TC: bullet 69%, blitz 48%, rapid 57%, classical 55%.
-- **Previously served**: ±0.06 per 100 moves, one pooled band for every TC.
+- **TC verdict**: collapse (max |d| = 0.08, bullet vs blitz)
+- **ELO verdict**: collapse (max |d| = 0.11, 1600 vs 2400)
+- ELO mean by level (pp): 800 +0.01, 1200 +0.00, 1600 +0.02, 2000 +0.01, 2400 −0.02
+- **Per-TC IQR** (pp): bullet 0.109, blitz 0.206, rapid 0.129, classical 0.069 (widest / narrowest = 3.0x). The TC verdict tests the mean, not this spread.
+- **Noise**: closed-form noise-only IQR 0.185pp against an observed pooled IQR of 0.134pp (138%; conservative, see 5.15). Simulated noise share per TC: bullet 62%, blitz 48%, rapid 58%, classical 54%.
+- **This run under rule B**: bullet ±0.06, blitz ±0.11, rapid ±0.07, classical ±0.04 per 100 moves (largest change against the served band 0.03).
 
-**Served (owner rule B, per-TC)**: bullet ±0.03, blitz ±0.10, rapid ±0.07, classical ±0.04 per 100 moves (symmetric_band of each TC's own Q1/Q3, D-15). Elo keying: none (ELO verdict: collapse). Negative delta = fewer flaws than equally rated opponents = good.
+**Served (owner rule B, per-TC, fitted 2026-10-14, not refreshed in Phase 252)**: bullet ±0.03, blitz ±0.10, rapid ±0.07, classical ±0.04 per 100 moves (symmetric_band of each TC's own Q1/Q3, D-15). Elo keying: none (ELO verdict: collapse). Negative delta = fewer flaws than equally rated opponents = good.
 
-**Thin numerator**: 76.3% of user-cells have at least one player low-clock flaw (median 5 events per user), below the 80% flag threshold but above the 50% viability floor. Unlike every other metric, the low-clock spread peaks in blitz and is narrow in classical, where clock trouble is rare.
+**Numerator**: 80.0% of user-cells have at least one player low-clock flaw (median 8 events per user; 76.3% on 2026-10-14), at the 80% flag threshold, so it is no longer flagged as thin. Unlike every other metric, the low-clock spread peaks in blitz and is narrowest in classical, where clock trouble is rare.
 
 ---
 
@@ -878,45 +880,45 @@ Noise-only IQR: 0.186pp (observed IQR: 0.119pp)
 
 | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 4,828 | −0.1pp | 0.9pp | −1.489pp | −0.362pp | −0.026pp | +0.178pp | +1.248pp |
+| 4,901 | −0.1pp | 0.9pp | −1.491pp | −0.381pp | −0.042pp | +0.202pp | +1.264pp |
 
-Noise-only IQR: 0.641pp (observed IQR: 0.540pp)
+Noise-only IQR: 0.644pp (observed IQR: 0.582pp)
 
 #### ELO marginal
 
 | ELO | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 800 | 835 | −0.2pp | 1.3pp | −2.636pp | −0.520pp | −0.049pp | +0.254pp | +1.525pp |
-| 1200 | 1,138 | −0.1pp | 1.2pp | −2.169pp | −0.470pp | −0.035pp | +0.211pp | +1.689pp |
-| 1600 | 1,190 | −0.1pp | 0.8pp | −1.417pp | −0.432pp | −0.031pp | +0.195pp | +1.241pp |
-| 2000 | 1,061 | +0.0pp | 0.5pp | −0.961pp | −0.257pp | −0.021pp | +0.155pp | +0.876pp |
-| 2400 | 604 | +0.0pp | 0.4pp | −0.674pp | −0.139pp | −0.005pp | +0.107pp | +0.612pp |
+| 800 | 844 | −0.2pp | 1.4pp | −2.664pp | −0.562pp | −0.089pp | +0.285pp | +1.616pp |
+| 1200 | 1,159 | −0.1pp | 1.2pp | −2.226pp | −0.503pp | −0.065pp | +0.228pp | +1.760pp |
+| 1600 | 1,206 | −0.1pp | 0.8pp | −1.413pp | −0.432pp | −0.045pp | +0.205pp | +1.256pp |
+| 2000 | 1,082 | +0.0pp | 0.5pp | −0.940pp | −0.265pp | −0.032pp | +0.156pp | +0.870pp |
+| 2400 | 610 | +0.0pp | 0.4pp | −0.649pp | −0.161pp | −0.013pp | +0.142pp | +0.649pp |
 
 #### TC marginal
 
 | TC | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| bullet | 1,269 | +0.0pp | 0.4pp | −0.620pp | −0.088pp | −0.001pp | +0.063pp | +0.673pp |
-| blitz | 1,374 | +0.0pp | 0.5pp | −0.696pp | −0.195pp | −0.016pp | +0.171pp | +0.765pp |
-| rapid | 1,421 | −0.1pp | 0.9pp | −1.514pp | −0.575pp | −0.108pp | +0.284pp | +1.324pp |
-| classical | 764 | −0.4pp | 1.8pp | −3.645pp | −1.278pp | −0.350pp | +0.525pp | +2.412pp |
+| bullet | 1,342 | +0.0pp | 0.4pp | −0.625pp | −0.139pp | −0.010pp | +0.109pp | +0.677pp |
+| blitz | 1,374 | +0.0pp | 0.5pp | −0.742pp | −0.227pp | −0.020pp | +0.198pp | +0.876pp |
+| rapid | 1,421 | −0.1pp | 0.9pp | −1.540pp | −0.590pp | −0.110pp | +0.284pp | +1.327pp |
+| classical | 764 | −0.4pp | 1.8pp | −3.699pp | −1.283pp | −0.349pp | +0.557pp | +2.524pp |
 
 #### Collapse verdict
 
 - **TC axis**: max |d| = **0.35** (bullet vs classical)
-- **ELO axis**: max |d| = **0.16** (800 vs 2400)
+- **ELO axis**: max |d| = **0.17** (800 vs 2400)
 
 
 #### Verdicts and recommendation
 
 - **TC verdict**: review (max |d| = 0.35, bullet vs classical)
-- **ELO verdict**: collapse (max |d| = 0.16, 800 vs 2400)
-- ELO mean by level (pp): 800 −0.18, 1200 −0.15, 1600 −0.08, 2000 −0.03, 2400 −0.02
-- **Per-TC IQR** (pp): bullet 0.151, blitz 0.366, rapid 0.858, classical 1.803 (widest / narrowest = 11.9x). The TC verdict tests the mean, not this spread.
-- **Noise**: closed-form noise-only IQR 0.641pp against an observed pooled IQR of 0.540pp (119%; conservative, see 5.15). Simulated noise share per TC: bullet 58%, blitz 53%, rapid 41%, classical 40%.
-- **Previously served**: ±0.23 per 100 moves, one pooled band for every TC.
+- **ELO verdict**: collapse (max |d| = 0.17, 800 vs 2400)
+- ELO mean by level (pp): 800 −0.19, 1200 −0.15, 1600 −0.09, 2000 −0.03, 2400 −0.01
+- **Per-TC IQR** (pp): bullet 0.248, blitz 0.425, rapid 0.874, classical 1.840 (widest / narrowest = 7.4x). The TC verdict tests the mean, not this spread.
+- **Noise**: closed-form noise-only IQR 0.644pp against an observed pooled IQR of 0.583pp (110%; conservative, see 5.15). Simulated noise share per TC: bullet 56%, blitz 49%, rapid 41%, classical 39%.
+- **This run under rule B**: bullet ±0.13, blitz ±0.22, rapid ±0.44, classical ±0.92 per 100 moves (largest change against the served band 0.05).
 
-**Served (owner rule B, per-TC)**: bullet ±0.08, blitz ±0.19, rapid ±0.43, classical ±0.91 per 100 moves (symmetric_band of each TC's own Q1/Q3, D-15). Elo keying: none (ELO verdict: collapse). Negative delta = fewer flaws than equally rated opponents = good.
+**Served (owner rule B, per-TC, fitted 2026-10-14, not refreshed in Phase 252)**: bullet ±0.08, blitz ±0.19, rapid ±0.43, classical ±0.91 per 100 moves (symmetric_band of each TC's own Q1/Q3, D-15). Elo keying: none (ELO verdict: collapse). Negative delta = fewer flaws than equally rated opponents = good.
 
 ---
 
@@ -926,45 +928,45 @@ Noise-only IQR: 0.641pp (observed IQR: 0.540pp)
 
 | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 4,828 | +0.0pp | 1.0pp | −1.612pp | −0.423pp | +0.013pp | +0.392pp | +1.714pp |
+| 4,901 | +0.0pp | 1.1pp | −1.640pp | −0.432pp | +0.019pp | +0.437pp | +1.721pp |
 
-Noise-only IQR: 0.753pp (observed IQR: 0.814pp)
+Noise-only IQR: 0.749pp (observed IQR: 0.869pp)
 
 #### ELO marginal
 
 | ELO | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 800 | 835 | +0.2pp | 1.3pp | −1.778pp | −0.437pp | +0.090pp | +0.679pp | +2.433pp |
-| 1200 | 1,138 | +0.1pp | 1.2pp | −1.925pp | −0.462pp | +0.037pp | +0.535pp | +2.122pp |
-| 1600 | 1,190 | +0.0pp | 1.0pp | −1.582pp | −0.420pp | +0.025pp | +0.435pp | +1.647pp |
-| 2000 | 1,061 | −0.1pp | 0.8pp | −1.482pp | −0.461pp | −0.033pp | +0.230pp | +1.063pp |
-| 2400 | 604 | −0.1pp | 0.6pp | −1.142pp | −0.280pp | +0.000pp | +0.154pp | +0.728pp |
+| 800 | 844 | +0.2pp | 1.4pp | −1.760pp | −0.472pp | +0.089pp | +0.803pp | +2.606pp |
+| 1200 | 1,159 | +0.1pp | 1.2pp | −1.895pp | −0.468pp | +0.058pp | +0.610pp | +2.191pp |
+| 1600 | 1,206 | +0.0pp | 1.0pp | −1.629pp | −0.417pp | +0.029pp | +0.468pp | +1.587pp |
+| 2000 | 1,082 | −0.1pp | 0.8pp | −1.510pp | −0.465pp | −0.052pp | +0.240pp | +0.981pp |
+| 2400 | 610 | −0.1pp | 0.6pp | −1.166pp | −0.289pp | −0.030pp | +0.187pp | +0.698pp |
 
 #### TC marginal
 
 | TC | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| bullet | 1,269 | +0.1pp | 0.8pp | −1.248pp | −0.142pp | +0.014pp | +0.186pp | +1.516pp |
-| blitz | 1,374 | −0.1pp | 0.8pp | −1.491pp | −0.406pp | +0.013pp | +0.305pp | +1.103pp |
-| rapid | 1,421 | +0.0pp | 1.0pp | −1.533pp | −0.546pp | −0.013pp | +0.477pp | +1.669pp |
-| classical | 764 | +0.1pp | 1.6pp | −2.158pp | −0.873pp | +0.048pp | +0.888pp | +3.033pp |
+| bullet | 1,342 | +0.1pp | 0.8pp | −1.176pp | −0.208pp | +0.040pp | +0.326pp | +1.429pp |
+| blitz | 1,374 | −0.1pp | 0.9pp | −1.505pp | −0.433pp | −0.009pp | +0.324pp | +1.238pp |
+| rapid | 1,421 | +0.0pp | 1.0pp | −1.595pp | −0.559pp | −0.008pp | +0.474pp | +1.650pp |
+| classical | 764 | +0.1pp | 1.6pp | −2.222pp | −0.872pp | +0.055pp | +0.909pp | +3.209pp |
 
 #### Collapse verdict
 
 - **TC axis**: max |d| = **0.18** (blitz vs classical)
-- **ELO axis**: max |d| = **0.28** (800 vs 2000)
+- **ELO axis**: max |d| = **0.32** (800 vs 2000)
 
 
 #### Verdicts and recommendation
 
 - **TC verdict**: collapse (max |d| = 0.18, blitz vs classical)
-- **ELO verdict**: review (max |d| = 0.28, 800 vs 2000)
-- ELO mean by level (pp): 800 +0.17, 1200 +0.06, 1600 +0.01, 2000 −0.12, 2400 −0.07
-- **Per-TC IQR** (pp): bullet 0.328, blitz 0.711, rapid 1.023, classical 1.761 (widest / narrowest = 5.4x). The TC verdict tests the mean, not this spread.
-- **Noise**: closed-form noise-only IQR 0.753pp against an observed pooled IQR of 0.814pp (93%; conservative, see 5.15). Simulated noise share per TC: bullet 58%, blitz 52%, rapid 47%, classical 43%.
-- **Previously served**: ±0.37 per 100 moves, one pooled band for every TC.
+- **ELO verdict**: review (max |d| = 0.32, 800 vs 2000)
+- ELO mean by level (pp): 800 +0.21, 1200 +0.09, 1600 +0.00, 2000 −0.14, 2400 −0.09
+- **Per-TC IQR** (pp): bullet 0.534, blitz 0.757, rapid 1.033, classical 1.781 (widest / narrowest = 3.3x). The TC verdict tests the mean, not this spread.
+- **Noise**: closed-form noise-only IQR 0.749pp against an observed pooled IQR of 0.869pp (86%; conservative, see 5.15). Simulated noise share per TC: bullet 50%, blitz 52%, rapid 47%, classical 42%.
+- **This run under rule B**: bullet ±0.27, blitz ±0.38, rapid ±0.52, classical ±0.90 per 100 moves (largest change against the served band 0.10).
 
-**Served (owner rule B, per-TC)**: bullet ±0.17, blitz ±0.36, rapid ±0.52, classical ±0.89 per 100 moves (symmetric_band of each TC's own Q1/Q3, D-15). Elo keying: none (ELO verdict: review). Negative delta = fewer flaws than equally rated opponents = good.
+**Served (owner rule B, per-TC, fitted 2026-10-14, not refreshed in Phase 252)**: bullet ±0.17, blitz ±0.36, rapid ±0.52, classical ±0.89 per 100 moves (symmetric_band of each TC's own Q1/Q3, D-15). Elo keying: none (ELO verdict: review). Negative delta = fewer flaws than equally rated opponents = good.
 
 ---
 
@@ -974,45 +976,45 @@ Noise-only IQR: 0.753pp (observed IQR: 0.814pp)
 
 | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 4,828 | +0.0pp | 0.6pp | −0.895pp | −0.195pp | −0.007pp | +0.143pp | +0.766pp |
+| 4,901 | +0.0pp | 0.6pp | −0.921pp | −0.208pp | −0.008pp | +0.163pp | +0.811pp |
 
-Noise-only IQR: 0.618pp (observed IQR: 0.338pp)
+Noise-only IQR: 0.626pp (observed IQR: 0.371pp)
 
 #### ELO marginal
 
 | ELO | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 800 | 835 | +0.0pp | 1.0pp | −1.434pp | −0.396pp | −0.013pp | +0.324pp | +1.346pp |
-| 1200 | 1,138 | −0.1pp | 0.8pp | −1.268pp | −0.303pp | −0.012pp | +0.161pp | +0.972pp |
-| 1600 | 1,190 | +0.0pp | 0.4pp | −0.688pp | −0.189pp | −0.008pp | +0.143pp | +0.681pp |
-| 2000 | 1,061 | +0.0pp | 0.3pp | −0.497pp | −0.129pp | −0.007pp | +0.108pp | +0.532pp |
-| 2400 | 604 | +0.0pp | 0.2pp | −0.342pp | −0.075pp | −0.002pp | +0.047pp | +0.265pp |
+| 800 | 844 | +0.0pp | 1.0pp | −1.552pp | −0.427pp | +0.008pp | +0.385pp | +1.509pp |
+| 1200 | 1,159 | −0.1pp | 0.8pp | −1.326pp | −0.313pp | −0.020pp | +0.185pp | +1.015pp |
+| 1600 | 1,206 | +0.0pp | 0.5pp | −0.689pp | −0.198pp | −0.008pp | +0.171pp | +0.672pp |
+| 2000 | 1,082 | +0.0pp | 0.3pp | −0.532pp | −0.134pp | −0.009pp | +0.130pp | +0.531pp |
+| 2400 | 610 | +0.0pp | 0.2pp | −0.337pp | −0.090pp | −0.003pp | +0.069pp | +0.276pp |
 
 #### TC marginal
 
 | TC | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| bullet | 1,269 | +0.0pp | 0.4pp | −0.551pp | −0.069pp | +0.000pp | +0.066pp | +0.650pp |
-| blitz | 1,374 | +0.0pp | 0.5pp | −0.628pp | −0.153pp | +0.000pp | +0.134pp | +0.620pp |
+| bullet | 1,342 | +0.0pp | 0.5pp | −0.618pp | −0.117pp | +0.003pp | +0.136pp | +0.728pp |
+| blitz | 1,374 | +0.0pp | 0.5pp | −0.677pp | −0.164pp | +0.003pp | +0.159pp | +0.694pp |
 | rapid | 1,421 | +0.0pp | 0.6pp | −0.855pp | −0.227pp | −0.020pp | +0.168pp | +0.826pp |
 | classical | 764 | −0.2pp | 1.1pp | −2.010pp | −0.524pp | −0.106pp | +0.283pp | +1.379pp |
 
 #### Collapse verdict
 
-- **TC axis**: max |d| = **0.29** (bullet vs classical)
-- **ELO axis**: max |d| = **0.14** (1200 vs 2000)
+- **TC axis**: max |d| = **0.30** (bullet vs classical)
+- **ELO axis**: max |d| = **0.12** (1200 vs 2000)
 
 
 #### Verdicts and recommendation
 
-- **TC verdict**: review (max |d| = 0.29, bullet vs classical)
-- **ELO verdict**: collapse (max |d| = 0.14, 1200 vs 2000)
-- ELO mean by level (pp): 800 −0.04, 1200 −0.08, 1600 −0.01, 2000 −0.00, 2400 −0.02
-- **Per-TC IQR** (pp): bullet 0.135, blitz 0.286, rapid 0.395, classical 0.808 (widest / narrowest = 6.0x). The TC verdict tests the mean, not this spread.
-- **Noise**: closed-form noise-only IQR 0.618pp against an observed pooled IQR of 0.338pp (183%; conservative, see 5.15). Simulated noise share per TC: bullet 71%, blitz 69%, rapid 74%, classical 72%.
-- **Previously served**: ±0.14 per 100 moves, one pooled band for every TC.
+- **TC verdict**: review (max |d| = 0.30, bullet vs classical)
+- **ELO verdict**: collapse (max |d| = 0.12, 1200 vs 2000)
+- ELO mean by level (pp): 800 −0.03, 1200 −0.08, 1600 −0.01, 2000 −0.00, 2400 −0.01
+- **Per-TC IQR** (pp): bullet 0.253, blitz 0.323, rapid 0.395, classical 0.807 (widest / narrowest = 3.2x). The TC verdict tests the mean, not this spread.
+- **Noise**: closed-form noise-only IQR 0.626pp against an observed pooled IQR of 0.371pp (169%; conservative, see 5.15). Simulated noise share per TC: bullet 63%, blitz 67%, rapid 74%, classical 72%.
+- **This run under rule B**: bullet ±0.13, blitz ±0.17, rapid ±0.20, classical ±0.41 per 100 moves (largest change against the served band 0.06).
 
-**Served (owner rule B, per-TC)**: bullet ±0.07, blitz ±0.15, rapid ±0.20, classical ±0.41 per 100 moves (symmetric_band of each TC's own Q1/Q3, D-15). Elo keying: none (ELO verdict: collapse). Negative delta = fewer flaws than equally rated opponents = good.
+**Served (owner rule B, per-TC, fitted 2026-10-14, not refreshed in Phase 252)**: bullet ±0.07, blitz ±0.15, rapid ±0.20, classical ±0.41 per 100 moves (symmetric_band of each TC's own Q1/Q3, D-15). Elo keying: none (ELO verdict: collapse). Negative delta = fewer flaws than equally rated opponents = good.
 
 ---
 
@@ -1022,45 +1024,45 @@ Noise-only IQR: 0.618pp (observed IQR: 0.338pp)
 
 | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 4,828 | +0.0pp | 0.6pp | −1.107pp | −0.271pp | +0.008pp | +0.224pp | +0.899pp |
+| 4,901 | +0.0pp | 0.6pp | −1.075pp | −0.268pp | +0.010pp | +0.242pp | +0.868pp |
 
-Noise-only IQR: 0.577pp (observed IQR: 0.495pp)
+Noise-only IQR: 0.567pp (observed IQR: 0.510pp)
 
 #### ELO marginal
 
 | ELO | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 800 | 835 | +0.0pp | 0.6pp | −1.014pp | −0.264pp | +0.025pp | +0.320pp | +0.989pp |
-| 1200 | 1,138 | +0.0pp | 0.6pp | −1.142pp | −0.220pp | +0.034pp | +0.259pp | +0.924pp |
-| 1600 | 1,190 | +0.0pp | 0.6pp | −1.174pp | −0.315pp | +0.005pp | +0.244pp | +0.989pp |
-| 2000 | 1,061 | −0.1pp | 0.6pp | −1.177pp | −0.327pp | −0.022pp | +0.171pp | +0.840pp |
-| 2400 | 604 | +0.0pp | 0.4pp | −0.696pp | −0.189pp | +0.001pp | +0.141pp | +0.610pp |
+| 800 | 844 | +0.0pp | 0.6pp | −0.965pp | −0.230pp | +0.041pp | +0.354pp | +1.026pp |
+| 1200 | 1,159 | +0.0pp | 0.6pp | −1.076pp | −0.219pp | +0.053pp | +0.283pp | +0.918pp |
+| 1600 | 1,206 | +0.0pp | 0.6pp | −1.172pp | −0.315pp | +0.014pp | +0.249pp | +0.892pp |
+| 2000 | 1,082 | −0.1pp | 0.6pp | −1.178pp | −0.340pp | −0.031pp | +0.177pp | +0.771pp |
+| 2400 | 610 | +0.0pp | 0.4pp | −0.752pp | −0.204pp | −0.011pp | +0.148pp | +0.599pp |
 
 #### TC marginal
 
 | TC | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| bullet | 1,269 | +0.0pp | 0.5pp | −0.818pp | −0.098pp | +0.010pp | +0.125pp | +1.047pp |
-| blitz | 1,374 | +0.0pp | 0.5pp | −0.923pp | −0.238pp | +0.012pp | +0.215pp | +0.743pp |
-| rapid | 1,421 | −0.1pp | 0.6pp | −1.176pp | −0.366pp | −0.021pp | +0.223pp | +0.783pp |
-| classical | 764 | −0.1pp | 0.8pp | −1.484pp | −0.421pp | +0.045pp | +0.408pp | +1.086pp |
+| bullet | 1,342 | +0.0pp | 0.5pp | −0.746pp | −0.123pp | +0.026pp | +0.199pp | +0.832pp |
+| blitz | 1,374 | +0.0pp | 0.5pp | −0.928pp | −0.252pp | +0.008pp | +0.228pp | +0.796pp |
+| rapid | 1,421 | −0.1pp | 0.6pp | −1.153pp | −0.377pp | −0.025pp | +0.218pp | +0.781pp |
+| classical | 764 | −0.1pp | 0.8pp | −1.499pp | −0.440pp | +0.040pp | +0.425pp | +1.095pp |
 
 #### Collapse verdict
 
 - **TC axis**: max |d| = **0.24** (bullet vs rapid)
-- **ELO axis**: max |d| = **0.18** (800 vs 2000)
+- **ELO axis**: max |d| = **0.23** (800 vs 2000)
 
 
 #### Verdicts and recommendation
 
 - **TC verdict**: review (max |d| = 0.24, bullet vs rapid)
-- **ELO verdict**: collapse (max |d| = 0.18, 800 vs 2000)
-- ELO mean by level (pp): 800 +0.02, 1200 −0.01, 1600 −0.04, 2000 −0.10, 2400 −0.03
-- **Per-TC IQR** (pp): bullet 0.223, blitz 0.453, rapid 0.589, classical 0.829 (widest / narrowest = 3.7x). The TC verdict tests the mean, not this spread.
-- **Noise**: closed-form noise-only IQR 0.577pp against an observed pooled IQR of 0.495pp (116%; conservative, see 5.15). Simulated noise share per TC: bullet 65%, blitz 63%, rapid 65%, classical 74%.
-- **Previously served**: ±0.25 per 100 moves, one pooled band for every TC.
+- **ELO verdict**: review (max |d| = 0.23, 800 vs 2000)
+- ELO mean by level (pp): 800 +0.03, 1200 +0.00, 1600 −0.05, 2000 −0.11, 2400 −0.05
+- **Per-TC IQR** (pp): bullet 0.322, blitz 0.480, rapid 0.595, classical 0.865 (widest / narrowest = 2.7x). The TC verdict tests the mean, not this spread.
+- **Noise**: closed-form noise-only IQR 0.567pp against an observed pooled IQR of 0.510pp (111%; conservative, see 5.15). Simulated noise share per TC: bullet 62%, blitz 63%, rapid 65%, classical 72%.
+- **This run under rule B**: bullet ±0.17, blitz ±0.24, rapid ±0.30, classical ±0.44 per 100 moves (largest change against the served band 0.05).
 
-**Served (owner rule B, per-TC)**: bullet ±0.12, blitz ±0.23, rapid ±0.30, classical ±0.42 per 100 moves (symmetric_band of each TC's own Q1/Q3, D-15). Elo keying: none (ELO verdict: collapse). Negative delta = fewer flaws than equally rated opponents = good.
+**Served (owner rule B, per-TC, fitted 2026-10-14, not refreshed in Phase 252)**: bullet ±0.12, blitz ±0.23, rapid ±0.30, classical ±0.42 per 100 moves (symmetric_band of each TC's own Q1/Q3, D-15). Elo keying: none (ELO verdict: review). Negative delta = fewer flaws than equally rated opponents = good.
 
 ---
 
@@ -1070,45 +1072,45 @@ Noise-only IQR: 0.577pp (observed IQR: 0.495pp)
 
 | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 4,828 | +0.0pp | 0.3pp | −0.486pp | −0.119pp | +0.000pp | +0.101pp | +0.417pp |
+| 4,901 | +0.0pp | 0.3pp | −0.464pp | −0.125pp | +0.000pp | +0.109pp | +0.405pp |
 
-Noise-only IQR: 0.287pp (observed IQR: 0.221pp)
+Noise-only IQR: 0.282pp (observed IQR: 0.233pp)
 
 #### ELO marginal
 
 | ELO | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 800 | 835 | +0.0pp | 0.2pp | −0.352pp | −0.079pp | +0.019pp | +0.117pp | +0.410pp |
-| 1200 | 1,138 | +0.0pp | 0.3pp | −0.452pp | −0.093pp | +0.010pp | +0.119pp | +0.436pp |
-| 1600 | 1,190 | +0.0pp | 0.3pp | −0.489pp | −0.127pp | +0.002pp | +0.113pp | +0.458pp |
-| 2000 | 1,061 | +0.0pp | 0.3pp | −0.591pp | −0.154pp | −0.012pp | +0.084pp | +0.383pp |
-| 2400 | 604 | +0.0pp | 0.3pp | −0.493pp | −0.145pp | −0.009pp | +0.045pp | +0.325pp |
+| 800 | 844 | +0.0pp | 0.2pp | −0.333pp | −0.092pp | +0.020pp | +0.129pp | +0.405pp |
+| 1200 | 1,159 | +0.0pp | 0.3pp | −0.426pp | −0.090pp | +0.014pp | +0.130pp | +0.430pp |
+| 1600 | 1,206 | +0.0pp | 0.3pp | −0.471pp | −0.137pp | −0.001pp | +0.119pp | +0.421pp |
+| 2000 | 1,082 | +0.0pp | 0.3pp | −0.570pp | −0.166pp | −0.016pp | +0.084pp | +0.394pp |
+| 2400 | 610 | +0.0pp | 0.3pp | −0.482pp | −0.150pp | −0.022pp | +0.055pp | +0.316pp |
 
 #### TC marginal
 
 | TC | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| bullet | 1,269 | +0.0pp | 0.2pp | −0.342pp | −0.040pp | +0.000pp | +0.052pp | +0.426pp |
-| blitz | 1,374 | +0.0pp | 0.2pp | −0.465pp | −0.124pp | −0.003pp | +0.085pp | +0.326pp |
-| rapid | 1,421 | +0.0pp | 0.3pp | −0.528pp | −0.159pp | −0.001pp | +0.117pp | +0.421pp |
-| classical | 764 | +0.0pp | 0.3pp | −0.585pp | −0.175pp | +0.022pp | +0.198pp | +0.494pp |
+| bullet | 1,342 | +0.0pp | 0.2pp | −0.336pp | −0.067pp | +0.002pp | +0.074pp | +0.353pp |
+| blitz | 1,374 | +0.0pp | 0.2pp | −0.449pp | −0.131pp | −0.008pp | +0.085pp | +0.368pp |
+| rapid | 1,421 | +0.0pp | 0.3pp | −0.516pp | −0.160pp | +0.003pp | +0.118pp | +0.417pp |
+| classical | 764 | +0.0pp | 0.3pp | −0.584pp | −0.179pp | +0.021pp | +0.203pp | +0.501pp |
 
 #### Collapse verdict
 
-- **TC axis**: max |d| = **0.16** (bullet vs blitz)
-- **ELO axis**: max |d| = **0.28** (800 vs 2400)
+- **TC axis**: max |d| = **0.15** (bullet vs blitz)
+- **ELO axis**: max |d| = **0.31** (800 vs 2400)
 
 
 #### Verdicts and recommendation
 
-- **TC verdict**: collapse (max |d| = 0.16, bullet vs blitz)
-- **ELO verdict**: review (max |d| = 0.28, 800 vs 2400)
-- ELO mean by level (pp): 800 +0.02, 1200 +0.01, 1600 −0.01, 2000 −0.05, 2400 −0.04
-- **Per-TC IQR** (pp): bullet 0.092, blitz 0.209, rapid 0.276, classical 0.373 (widest / narrowest = 4.0x). The TC verdict tests the mean, not this spread.
-- **Noise**: closed-form noise-only IQR 0.287pp against an observed pooled IQR of 0.221pp (130%; conservative, see 5.15). Simulated noise share per TC: bullet 75%, blitz 68%, rapid 69%, classical 74%.
-- **Previously served**: ±0.11 per 100 moves, one pooled band for every TC.
+- **TC verdict**: collapse (max |d| = 0.15, bullet vs blitz)
+- **ELO verdict**: review (max |d| = 0.31, 800 vs 2400)
+- ELO mean by level (pp): 800 +0.02, 1200 +0.01, 1600 −0.01, 2000 −0.05, 2400 −0.05
+- **Per-TC IQR** (pp): bullet 0.141, blitz 0.216, rapid 0.278, classical 0.382 (widest / narrowest = 2.7x). The TC verdict tests the mean, not this spread.
+- **Noise**: closed-form noise-only IQR 0.282pp against an observed pooled IQR of 0.233pp (121%; conservative, see 5.15). Simulated noise share per TC: bullet 71%, blitz 70%, rapid 70%, classical 73%.
+- **This run under rule B**: bullet ±0.08, blitz ±0.11, rapid ±0.14, classical ±0.20 per 100 moves (largest change against the served band 0.03).
 
-**Served (owner rule B, per-TC)**: bullet ±0.05, blitz ±0.11, rapid ±0.14, classical ±0.19 per 100 moves (symmetric_band of each TC's own Q1/Q3, D-15). Elo keying: none (ELO verdict: review). Negative delta = fewer flaws than equally rated opponents = good.
+**Served (owner rule B, per-TC, fitted 2026-10-14, not refreshed in Phase 252)**: bullet ±0.05, blitz ±0.11, rapid ±0.14, classical ±0.19 per 100 moves (symmetric_band of each TC's own Q1/Q3, D-15). Elo keying: none (ELO verdict: review). Negative delta = fewer flaws than equally rated opponents = good.
 
 ---
 
@@ -1118,45 +1120,45 @@ Noise-only IQR: 0.287pp (observed IQR: 0.221pp)
 
 | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 4,828 | +0.0pp | 0.3pp | −0.548pp | −0.128pp | +0.001pp | +0.117pp | +0.523pp |
+| 4,901 | +0.0pp | 0.3pp | −0.545pp | −0.137pp | +0.002pp | +0.126pp | +0.537pp |
 
-Noise-only IQR: 0.417pp (observed IQR: 0.245pp)
+Noise-only IQR: 0.415pp (observed IQR: 0.263pp)
 
 #### ELO marginal
 
 | ELO | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 800 | 835 | +0.0pp | 0.5pp | −0.742pp | −0.186pp | +0.007pp | +0.190pp | +0.716pp |
-| 1200 | 1,138 | +0.0pp | 0.4pp | −0.577pp | −0.141pp | +0.001pp | +0.142pp | +0.630pp |
-| 1600 | 1,190 | +0.0pp | 0.3pp | −0.534pp | −0.149pp | −0.001pp | +0.109pp | +0.503pp |
-| 2000 | 1,061 | +0.0pp | 0.3pp | −0.463pp | −0.107pp | −0.002pp | +0.090pp | +0.386pp |
-| 2400 | 604 | +0.0pp | 0.2pp | −0.289pp | −0.071pp | +0.005pp | +0.068pp | +0.289pp |
+| 800 | 844 | +0.0pp | 0.5pp | −0.763pp | −0.213pp | +0.011pp | +0.201pp | +0.736pp |
+| 1200 | 1,159 | +0.0pp | 0.4pp | −0.605pp | −0.153pp | +0.002pp | +0.145pp | +0.633pp |
+| 1600 | 1,206 | +0.0pp | 0.3pp | −0.511pp | −0.149pp | −0.001pp | +0.127pp | +0.517pp |
+| 2000 | 1,082 | +0.0pp | 0.2pp | −0.428pp | −0.108pp | +0.002pp | +0.098pp | +0.369pp |
+| 2400 | 610 | +0.0pp | 0.2pp | −0.314pp | −0.085pp | +0.001pp | +0.073pp | +0.323pp |
 
 #### TC marginal
 
 | TC | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| bullet | 1,269 | +0.0pp | 0.3pp | −0.452pp | −0.056pp | +0.002pp | +0.062pp | +0.474pp |
-| blitz | 1,374 | +0.0pp | 0.3pp | −0.482pp | −0.127pp | −0.009pp | +0.094pp | +0.426pp |
-| rapid | 1,421 | +0.0pp | 0.3pp | −0.551pp | −0.151pp | +0.003pp | +0.133pp | +0.479pp |
-| classical | 764 | +0.0pp | 0.5pp | −0.761pp | −0.260pp | +0.021pp | +0.239pp | +0.873pp |
+| bullet | 1,342 | +0.0pp | 0.3pp | −0.447pp | −0.084pp | +0.003pp | +0.094pp | +0.419pp |
+| blitz | 1,374 | +0.0pp | 0.3pp | −0.479pp | −0.136pp | −0.006pp | +0.101pp | +0.436pp |
+| rapid | 1,421 | +0.0pp | 0.3pp | −0.566pp | −0.153pp | +0.005pp | +0.135pp | +0.501pp |
+| classical | 764 | +0.0pp | 0.6pp | −0.804pp | −0.263pp | +0.019pp | +0.246pp | +0.885pp |
 
 #### Collapse verdict
 
-- **TC axis**: max |d| = **0.08** (bullet vs blitz)
-- **ELO axis**: max |d| = **0.06** (1200 vs 1600)
+- **TC axis**: max |d| = **0.07** (bullet vs blitz)
+- **ELO axis**: max |d| = **0.03** (1200 vs 1600)
 
 
 #### Verdicts and recommendation
 
-- **TC verdict**: collapse (max |d| = 0.08, bullet vs blitz)
-- **ELO verdict**: collapse (max |d| = 0.06, 1200 vs 1600)
-- ELO mean by level (pp): 800 +0.00, 1200 +0.00, 1600 −0.02, 2000 −0.01, 2400 −0.00
-- **Per-TC IQR** (pp): bullet 0.118, blitz 0.222, rapid 0.283, classical 0.499 (widest / narrowest = 4.2x). The TC verdict tests the mean, not this spread.
-- **Noise**: closed-form noise-only IQR 0.417pp against an observed pooled IQR of 0.245pp (170%; conservative, see 5.15). Simulated noise share per TC: bullet 83%, blitz 83%, rapid 85%, classical 81%.
-- **Previously served**: ±0.11 per 100 moves, one pooled band for every TC.
+- **TC verdict**: collapse (max |d| = 0.07, bullet vs blitz)
+- **ELO verdict**: collapse (max |d| = 0.03, 1200 vs 1600)
+- ELO mean by level (pp): 800 −0.00, 1200 −0.00, 1600 −0.01, 2000 −0.01, 2400 −0.01
+- **Per-TC IQR** (pp): bullet 0.178, blitz 0.237, rapid 0.288, classical 0.509 (widest / narrowest = 2.9x). The TC verdict tests the mean, not this spread.
+- **Noise**: closed-form noise-only IQR 0.415pp against an observed pooled IQR of 0.263pp (158%; conservative, see 5.15). Simulated noise share per TC: bullet 83%, blitz 82%, rapid 84%, classical 80%.
+- **This run under rule B**: bullet ±0.09, blitz ±0.12, rapid ±0.15, classical ±0.26 per 100 moves (largest change against the served band 0.03).
 
-**Served (owner rule B, per-TC)**: bullet ±0.06, blitz ±0.12, rapid ±0.15, classical ±0.25 per 100 moves (symmetric_band of each TC's own Q1/Q3, D-15). Elo keying: none (ELO verdict: collapse). Negative delta = fewer flaws than equally rated opponents = good.
+**Served (owner rule B, per-TC, fitted 2026-10-14, not refreshed in Phase 252)**: bullet ±0.06, blitz ±0.12, rapid ±0.15, classical ±0.25 per 100 moves (symmetric_band of each TC's own Q1/Q3, D-15). Elo keying: none (ELO verdict: collapse). Negative delta = fewer flaws than equally rated opponents = good.
 
 ---
 
@@ -1166,45 +1168,45 @@ Noise-only IQR: 0.417pp (observed IQR: 0.245pp)
 
 | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 4,828 | +0.0pp | 0.3pp | −0.412pp | −0.098pp | +0.000pp | +0.105pp | +0.442pp |
+| 4,901 | +0.0pp | 0.3pp | −0.417pp | −0.103pp | +0.000pp | +0.114pp | +0.451pp |
 
-Noise-only IQR: 0.360pp (observed IQR: 0.203pp)
+Noise-only IQR: 0.358pp (observed IQR: 0.217pp)
 
 #### ELO marginal
 
 | ELO | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 800 | 835 | +0.0pp | 0.5pp | −0.647pp | −0.139pp | +0.003pp | +0.166pp | +0.696pp |
-| 1200 | 1,138 | +0.0pp | 0.3pp | −0.496pp | −0.119pp | +0.002pp | +0.133pp | +0.548pp |
-| 1600 | 1,190 | +0.0pp | 0.2pp | −0.380pp | −0.091pp | +0.002pp | +0.106pp | +0.409pp |
-| 2000 | 1,061 | +0.0pp | 0.2pp | −0.295pp | −0.077pp | +0.000pp | +0.082pp | +0.315pp |
-| 2400 | 604 | +0.0pp | 0.2pp | −0.228pp | −0.068pp | −0.005pp | +0.045pp | +0.221pp |
+| 800 | 844 | +0.0pp | 0.5pp | −0.586pp | −0.142pp | +0.003pp | +0.171pp | +0.708pp |
+| 1200 | 1,159 | +0.0pp | 0.3pp | −0.491pp | −0.127pp | +0.001pp | +0.135pp | +0.561pp |
+| 1600 | 1,206 | +0.0pp | 0.3pp | −0.396pp | −0.102pp | −0.001pp | +0.114pp | +0.396pp |
+| 2000 | 1,082 | +0.0pp | 0.2pp | −0.288pp | −0.089pp | +0.003pp | +0.092pp | +0.315pp |
+| 2400 | 610 | +0.0pp | 0.2pp | −0.245pp | −0.070pp | −0.004pp | +0.064pp | +0.264pp |
 
 #### TC marginal
 
 | TC | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| bullet | 1,269 | +0.0pp | 0.2pp | −0.395pp | −0.044pp | +0.000pp | +0.044pp | +0.344pp |
-| blitz | 1,374 | +0.0pp | 0.2pp | −0.331pp | −0.085pp | +0.002pp | +0.099pp | +0.380pp |
-| rapid | 1,421 | +0.0pp | 0.3pp | −0.401pp | −0.113pp | −0.005pp | +0.119pp | +0.419pp |
-| classical | 764 | +0.0pp | 0.5pp | −0.740pp | −0.187pp | +0.019pp | +0.211pp | +0.809pp |
+| bullet | 1,342 | +0.0pp | 0.2pp | −0.353pp | −0.071pp | +0.000pp | +0.066pp | +0.341pp |
+| blitz | 1,374 | +0.0pp | 0.2pp | −0.373pp | −0.091pp | +0.003pp | +0.109pp | +0.413pp |
+| rapid | 1,421 | +0.0pp | 0.3pp | −0.403pp | −0.114pp | −0.007pp | +0.121pp | +0.420pp |
+| classical | 764 | +0.0pp | 0.5pp | −0.711pp | −0.181pp | +0.006pp | +0.207pp | +0.770pp |
 
 #### Collapse verdict
 
-- **TC axis**: max |d| = **0.09** (bullet vs classical)
-- **ELO axis**: max |d| = **0.06** (2000 vs 2400)
+- **TC axis**: max |d| = **0.06** (bullet vs blitz)
+- **ELO axis**: max |d| = **0.03** (800 vs 1600)
 
 
 #### Verdicts and recommendation
 
-- **TC verdict**: collapse (max |d| = 0.09, bullet vs classical)
-- **ELO verdict**: collapse (max |d| = 0.06, 2000 vs 2400)
-- ELO mean by level (pp): 800 +0.01, 1200 +0.01, 1600 +0.01, 2000 +0.01, 2400 −0.01
-- **Per-TC IQR** (pp): bullet 0.087, blitz 0.183, rapid 0.232, classical 0.398 (widest / narrowest = 4.6x). The TC verdict tests the mean, not this spread.
-- **Noise**: closed-form noise-only IQR 0.360pp against an observed pooled IQR of 0.203pp (178%; conservative, see 5.15). Simulated noise share per TC: bullet 98%, blitz 84%, rapid 85%, classical 83%.
-- **Previously served**: ±0.09 per 100 moves, one pooled band for every TC.
+- **TC verdict**: collapse (max |d| = 0.06, bullet vs blitz)
+- **ELO verdict**: collapse (max |d| = 0.03, 800 vs 1600)
+- ELO mean by level (pp): 800 +0.01, 1200 +0.01, 1600 +0.00, 2000 +0.01, 2400 +0.00
+- **Per-TC IQR** (pp): bullet 0.137, blitz 0.200, rapid 0.235, classical 0.388 (widest / narrowest = 2.8x). The TC verdict tests the mean, not this spread.
+- **Noise**: closed-form noise-only IQR 0.358pp against an observed pooled IQR of 0.217pp (165%; conservative, see 5.15). Simulated noise share per TC: bullet 94%, blitz 82%, rapid 85%, classical 86%.
+- **This run under rule B**: bullet ±0.07, blitz ±0.10, rapid ±0.12, classical ±0.20 per 100 moves (largest change against the served band 0.02).
 
-**Served (owner rule B, per-TC)**: bullet ±0.05, blitz ±0.10, rapid ±0.12, classical ±0.20 per 100 moves (symmetric_band of each TC's own Q1/Q3, D-15). Elo keying: none (ELO verdict: collapse). Negative delta = fewer flaws than equally rated opponents = good.
+**Served (owner rule B, per-TC, fitted 2026-10-14, not refreshed in Phase 252)**: bullet ±0.05, blitz ±0.10, rapid ±0.12, classical ±0.20 per 100 moves (symmetric_band of each TC's own Q1/Q3, D-15). Elo keying: none (ELO verdict: collapse). Negative delta = fewer flaws than equally rated opponents = good.
 
 State-conditional (D-03): under ELO-matched pairing this reads partly as 'how often the situation arose', not purely luck.
 
@@ -1216,45 +1218,45 @@ State-conditional (D-03): under ELO-matched pairing this reads partly as 'how of
 
 | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 4,828 | +0.0pp | 0.2pp | −0.215pp | −0.046pp | +0.000pp | +0.047pp | +0.214pp |
+| 4,901 | +0.0pp | 0.2pp | −0.216pp | −0.049pp | +0.000pp | +0.053pp | +0.219pp |
 
-Noise-only IQR: 0.184pp (observed IQR: 0.093pp)
+Noise-only IQR: 0.187pp (observed IQR: 0.102pp)
 
 #### ELO marginal
 
 | ELO | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 800 | 835 | +0.0pp | 0.2pp | −0.381pp | −0.091pp | +0.000pp | +0.080pp | +0.348pp |
-| 1200 | 1,138 | +0.0pp | 0.2pp | −0.263pp | −0.058pp | +0.002pp | +0.072pp | +0.262pp |
-| 1600 | 1,190 | +0.0pp | 0.1pp | −0.182pp | −0.040pp | +0.000pp | +0.048pp | +0.202pp |
-| 2000 | 1,061 | +0.0pp | 0.1pp | −0.141pp | −0.038pp | +0.000pp | +0.036pp | +0.142pp |
-| 2400 | 604 | +0.0pp | 0.1pp | −0.096pp | −0.025pp | +0.000pp | +0.015pp | +0.075pp |
+| 800 | 844 | +0.0pp | 0.2pp | −0.365pp | −0.103pp | +0.000pp | +0.083pp | +0.353pp |
+| 1200 | 1,159 | +0.0pp | 0.2pp | −0.251pp | −0.061pp | +0.007pp | +0.077pp | +0.255pp |
+| 1600 | 1,206 | +0.0pp | 0.1pp | −0.175pp | −0.045pp | +0.002pp | +0.051pp | +0.199pp |
+| 2000 | 1,082 | +0.0pp | 0.1pp | −0.130pp | −0.039pp | +0.000pp | +0.040pp | +0.137pp |
+| 2400 | 610 | +0.0pp | 0.1pp | −0.105pp | −0.030pp | −0.003pp | +0.021pp | +0.082pp |
 
 #### TC marginal
 
 | TC | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| bullet | 1,269 | +0.0pp | 0.1pp | −0.170pp | −0.023pp | +0.000pp | +0.019pp | +0.171pp |
-| blitz | 1,374 | +0.0pp | 0.1pp | −0.167pp | −0.042pp | +0.000pp | +0.044pp | +0.187pp |
-| rapid | 1,421 | +0.0pp | 0.1pp | −0.210pp | −0.060pp | +0.000pp | +0.056pp | +0.214pp |
-| classical | 764 | +0.0pp | 0.2pp | −0.380pp | −0.071pp | +0.002pp | +0.095pp | +0.331pp |
+| bullet | 1,342 | +0.0pp | 0.1pp | −0.158pp | −0.031pp | +0.000pp | +0.034pp | +0.158pp |
+| blitz | 1,374 | +0.0pp | 0.1pp | −0.197pp | −0.045pp | +0.001pp | +0.052pp | +0.198pp |
+| rapid | 1,421 | +0.0pp | 0.1pp | −0.210pp | −0.060pp | +0.000pp | +0.056pp | +0.231pp |
+| classical | 764 | +0.0pp | 0.2pp | −0.387pp | −0.072pp | +0.005pp | +0.095pp | +0.328pp |
 
 #### Collapse verdict
 
-- **TC axis**: max |d| = **0.04** (bullet vs blitz)
-- **ELO axis**: max |d| = **0.10** (1600 vs 2400)
+- **TC axis**: max |d| = **0.03** (bullet vs blitz)
+- **ELO axis**: max |d| = **0.10** (2000 vs 2400)
 
 
 #### Verdicts and recommendation
 
-- **TC verdict**: collapse (max |d| = 0.04, bullet vs blitz)
-- **ELO verdict**: collapse (max |d| = 0.10, 1600 vs 2400)
-- ELO mean by level (pp): 800 −0.01, 1200 +0.00, 1600 +0.00, 2000 −0.00, 2400 −0.01
-- **Per-TC IQR** (pp): bullet 0.042, blitz 0.086, rapid 0.116, classical 0.166 (widest / narrowest = 4.0x). The TC verdict tests the mean, not this spread.
-- **Noise**: closed-form noise-only IQR 0.184pp against an observed pooled IQR of 0.093pp (198%; conservative, see 5.15). Simulated noise share per TC: bullet 85%, blitz 79%, rapid 75%, classical 87%.
-- **Previously served**: ±0.04 per 100 moves, one pooled band for every TC.
+- **TC verdict**: collapse (max |d| = 0.03, bullet vs blitz)
+- **ELO verdict**: collapse (max |d| = 0.10, 2000 vs 2400)
+- ELO mean by level (pp): 800 −0.01, 1200 +0.01, 1600 +0.00, 2000 +0.00, 2400 −0.01
+- **Per-TC IQR** (pp): bullet 0.065, blitz 0.097, rapid 0.116, classical 0.167 (widest / narrowest = 2.6x). The TC verdict tests the mean, not this spread.
+- **Noise**: closed-form noise-only IQR 0.187pp against an observed pooled IQR of 0.102pp (183%; conservative, see 5.15). Simulated noise share per TC: bullet 87%, blitz 75%, rapid 76%, classical 86%.
+- **This run under rule B**: bullet ±0.04, blitz ±0.05, rapid ±0.06, classical ±0.09 per 100 moves (largest change against the served band 0.01).
 
-**Served (owner rule B, per-TC)**: bullet ±0.03, blitz ±0.05, rapid ±0.06, classical ±0.09 per 100 moves (symmetric_band of each TC's own Q1/Q3, D-15). Elo keying: none (ELO verdict: collapse). Negative delta = fewer flaws than equally rated opponents = good.
+**Served (owner rule B, per-TC, fitted 2026-10-14, not refreshed in Phase 252)**: bullet ±0.03, blitz ±0.05, rapid ±0.06, classical ±0.09 per 100 moves (symmetric_band of each TC's own Q1/Q3, D-15). Elo keying: none (ELO verdict: collapse). Negative delta = fewer flaws than equally rated opponents = good.
 
 ---
 
@@ -1264,45 +1266,45 @@ Noise-only IQR: 0.184pp (observed IQR: 0.093pp)
 
 | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 4,828 | +0.0pp | 0.2pp | −0.359pp | −0.080pp | +0.000pp | +0.080pp | +0.355pp |
+| 4,901 | +0.0pp | 0.2pp | −0.360pp | −0.089pp | +0.000pp | +0.087pp | +0.346pp |
 
-Noise-only IQR: 0.269pp (observed IQR: 0.160pp)
+Noise-only IQR: 0.267pp (observed IQR: 0.176pp)
 
 #### ELO marginal
 
 | ELO | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 800 | 835 | +0.0pp | 0.3pp | −0.478pp | −0.116pp | −0.003pp | +0.126pp | +0.488pp |
-| 1200 | 1,138 | +0.0pp | 0.3pp | −0.425pp | −0.104pp | +0.000pp | +0.110pp | +0.389pp |
-| 1600 | 1,190 | +0.0pp | 0.2pp | −0.338pp | −0.069pp | +0.000pp | +0.079pp | +0.324pp |
-| 2000 | 1,061 | +0.0pp | 0.2pp | −0.271pp | −0.071pp | +0.000pp | +0.064pp | +0.241pp |
-| 2400 | 604 | +0.0pp | 0.1pp | −0.191pp | −0.040pp | +0.002pp | +0.044pp | +0.231pp |
+| 800 | 844 | +0.0pp | 0.3pp | −0.529pp | −0.143pp | −0.014pp | +0.122pp | +0.475pp |
+| 1200 | 1,159 | +0.0pp | 0.3pp | −0.450pp | −0.112pp | −0.004pp | +0.118pp | +0.399pp |
+| 1600 | 1,206 | +0.0pp | 0.2pp | −0.322pp | −0.074pp | +0.002pp | +0.089pp | +0.317pp |
+| 2000 | 1,082 | +0.0pp | 0.2pp | −0.270pp | −0.084pp | +0.002pp | +0.073pp | +0.239pp |
+| 2400 | 610 | +0.0pp | 0.1pp | −0.194pp | −0.046pp | +0.001pp | +0.047pp | +0.231pp |
 
 #### TC marginal
 
 | TC | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| bullet | 1,269 | +0.0pp | 0.2pp | −0.328pp | −0.038pp | +0.000pp | +0.038pp | +0.331pp |
-| blitz | 1,374 | +0.0pp | 0.2pp | −0.307pp | −0.073pp | +0.000pp | +0.073pp | +0.289pp |
-| rapid | 1,421 | +0.0pp | 0.2pp | −0.331pp | −0.092pp | −0.001pp | +0.091pp | +0.341pp |
-| classical | 764 | +0.0pp | 0.3pp | −0.527pp | −0.147pp | +0.009pp | +0.158pp | +0.488pp |
+| bullet | 1,342 | +0.0pp | 0.2pp | −0.306pp | −0.064pp | +0.000pp | +0.057pp | +0.278pp |
+| blitz | 1,374 | +0.0pp | 0.2pp | −0.329pp | −0.085pp | −0.002pp | +0.079pp | +0.310pp |
+| rapid | 1,421 | +0.0pp | 0.2pp | −0.331pp | −0.093pp | +0.000pp | +0.092pp | +0.340pp |
+| classical | 764 | +0.0pp | 0.3pp | −0.527pp | −0.150pp | +0.005pp | +0.163pp | +0.503pp |
 
 #### Collapse verdict
 
-- **TC axis**: max |d| = **0.03** (blitz vs rapid)
-- **ELO axis**: max |d| = **0.06** (2000 vs 2400)
+- **TC axis**: max |d| = **0.05** (bullet vs rapid)
+- **ELO axis**: max |d| = **0.08** (800 vs 1600)
 
 
 #### Verdicts and recommendation
 
-- **TC verdict**: collapse (max |d| = 0.03, blitz vs rapid)
-- **ELO verdict**: collapse (max |d| = 0.06, 2000 vs 2400)
-- ELO mean by level (pp): 800 −0.00, 1200 −0.00, 1600 +0.00, 2000 −0.00, 2400 +0.01
-- **Per-TC IQR** (pp): bullet 0.076, blitz 0.147, rapid 0.184, classical 0.305 (widest / narrowest = 4.0x). The TC verdict tests the mean, not this spread.
-- **Noise**: closed-form noise-only IQR 0.269pp against an observed pooled IQR of 0.160pp (168%; conservative, see 5.15). Simulated noise share per TC: bullet 83%, blitz 80%, rapid 82%, classical 80%.
-- **Previously served**: ±0.08 per 100 moves, one pooled band for every TC.
+- **TC verdict**: collapse (max |d| = 0.05, bullet vs rapid)
+- **ELO verdict**: collapse (max |d| = 0.08, 800 vs 1600)
+- ELO mean by level (pp): 800 −0.02, 1200 −0.00, 1600 +0.00, 2000 −0.00, 2400 +0.00
+- **Per-TC IQR** (pp): bullet 0.121, blitz 0.164, rapid 0.185, classical 0.312 (widest / narrowest = 2.6x). The TC verdict tests the mean, not this spread.
+- **Noise**: closed-form noise-only IQR 0.267pp against an observed pooled IQR of 0.175pp (153%; conservative, see 5.15). Simulated noise share per TC: bullet 80%, blitz 76%, rapid 83%, classical 78%.
+- **This run under rule B**: bullet ±0.07, blitz ±0.09, rapid ±0.10, classical ±0.16 per 100 moves (largest change against the served band 0.03).
 
-**Served (owner rule B, per-TC)**: bullet ±0.04, blitz ±0.08, rapid ±0.10, classical ±0.16 per 100 moves (symmetric_band of each TC's own Q1/Q3, D-15). Elo keying: none (ELO verdict: collapse). Negative delta = fewer flaws than equally rated opponents = good.
+**Served (owner rule B, per-TC, fitted 2026-10-14, not refreshed in Phase 252)**: bullet ±0.04, blitz ±0.08, rapid ±0.10, classical ±0.16 per 100 moves (symmetric_band of each TC's own Q1/Q3, D-15). Elo keying: none (ELO verdict: collapse). Negative delta = fewer flaws than equally rated opponents = good.
 
 State-conditional (D-03): under ELO-matched pairing this reads partly as 'how often the situation arose', not purely conversion skill.
 
@@ -1319,62 +1321,64 @@ State-conditional (D-03): under ELO-matched pairing this reads partly as 'how of
 
 | family | orientation | n | p25 | p50 | p75 | rapid p25 to p75 | classical p25 to p75 | TC max abs d | ELO max abs d | pct_nonzero | noise-only IQR | zone_viable |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| fork | missed | 2,006 | −2.22 | +0.00 | +2.13 | −2.33 to +2.13 | −2.00 to +2.13 | 0.04 | 0.05 | 79.2% | 5.37 | yes |
-| fork | allowed | 2,006 | −4.08 | +0.00 | +3.23 | −4.08 to +3.13 | −4.08 to +3.53 | 0.01 | 0.14 | 93.8% | 8.06 | yes |
-| skewer | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.05 | 0.04 | 23.1% | 1.78 | no |
-| skewer | allowed | 2,006 | +0.00 | +0.00 | +0.00 | −1.00 to +1.00 | +0.00 to +0.00 | 0.04 | 0.07 | 35.6% | 2.38 | no |
-| pin | missed | 2,006 | −1.42 | +0.00 | +1.89 | −1.54 to +2.00 | −1.25 to +1.69 | 0.04 | 0.08 | 66.1% | 3.97 | yes |
-| pin | allowed | 2,006 | −2.86 | +0.00 | +2.04 | −2.63 to +2.08 | −3.00 to +2.00 | 0.05 | 0.11 | 80.0% | 5.21 | yes |
-| x_ray | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.02 | 0.10 | 1.1% | 0.41 | no |
-| x_ray | allowed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.02 | 0.10 | 1.5% | 0.39 | no |
-| double_check | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.06 | 0.09 | 4.1% | 0.70 | no |
-| double_check | allowed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.01 | 0.12 | 7.9% | 1.01 | no |
-| discovered_check | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.01 | 0.11 | 25.8% | 1.92 | no |
-| discovered_check | allowed | 2,006 | −1.00 | +0.00 | +1.00 | −1.00 to +1.00 | −1.00 to +1.00 | 0.06 | 0.06 | 41.7% | 2.61 | no |
-| discovered_attack | missed | 2,006 | +0.00 | +0.00 | +0.00 | −1.00 to +0.00 | +0.00 to +0.00 | 0.01 | 0.09 | 37.3% | 2.40 | no |
-| discovered_attack | allowed | 2,006 | −1.23 | +0.00 | +1.05 | −1.28 to +1.09 | −1.19 to +1.01 | 0.01 | 0.08 | 55.3% | 3.15 | yes |
-| trapped_piece | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.06 | 0.22 | 23.6% | 1.74 | no |
-| trapped_piece | allowed | 2,006 | +0.00 | +0.00 | +0.00 | −1.00 to +1.00 | +0.00 to +0.00 | 0.05 | 0.18 | 37.4% | 2.29 | no |
-| hanging | missed | 2,006 | −1.13 | +0.00 | +1.47 | −1.18 to +1.56 | −1.04 to +1.41 | 0.00 | 0.20 | 61.4% | 4.44 | yes |
-| hanging | allowed | 2,006 | −5.10 | −1.00 | +3.03 | −5.00 to +3.09 | −5.36 to +2.86 | 0.05 | 0.15 | 92.8% | 9.03 | yes |
-| mate | missed | 2,006 | −2.17 | +0.00 | +2.89 | −2.33 to +2.78 | −1.89 to +3.00 | 0.06 | 0.14 | 78.9% | 6.50 | yes |
-| mate | allowed | 2,006 | −7.00 | −1.20 | +4.07 | −7.00 to +4.00 | −7.00 to +4.35 | 0.03 | 0.06 | 95.8% | 10.55 | yes |
-| deflection | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.04 | 0.23 | 30.4% | 1.97 | no |
-| deflection | allowed | 2,006 | −1.00 | +0.00 | +1.00 | −1.02 to +1.00 | +0.00 to +1.00 | 0.07 | 0.23 | 40.4% | 2.46 | no |
-| intermezzo | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.03 | 0.15 | 11.7% | 1.15 | no |
-| intermezzo | allowed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.07 | 0.22 | 18.3% | 1.43 | no |
-| interference | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.09 | 0.12 | 5.4% | 0.74 | no |
-| interference | allowed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.03 | 0.15 | 7.8% | 0.92 | no |
-| capturing_defender | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.04 | 0.28 | 7.9% | 0.88 | no |
-| capturing_defender | allowed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.06 | 0.23 | 13.0% | 1.29 | no |
-| attraction | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +1.00 | +0.00 to +0.00 | 0.07 | 0.10 | 34.1% | 2.16 | no |
-| attraction | allowed | 2,006 | −1.01 | +0.00 | +1.00 | −1.04 to +1.00 | +0.00 to +1.00 | 0.13 | 0.11 | 43.2% | 2.55 | no |
-| sacrifice | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.01 | 0.11 | 33.3% | 2.16 | no |
-| sacrifice | allowed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.04 | 0.11 | 32.5% | 2.15 | no |
-| en_passant | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.01 | 0.08 | 6.1% | 0.72 | no |
-| en_passant | allowed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.05 | 0.24 | 9.9% | 0.95 | no |
-| under_promotion | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.07 | 0.10 | 0.2% | 0.20 | no |
-| under_promotion | allowed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.04 | 0.10 | 0.5% | 0.29 | no |
-| promotion | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.07 | 0.12 | 21.0% | 1.58 | no |
-| promotion | allowed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.05 | 0.09 | 31.2% | 2.07 | no |
+| fork | missed | 2,006 | −2.29 | +0.00 | +2.04 | −2.50 to +2.02 | −2.00 to +2.06 | 0.06 | 0.02 | 78.5% | 5.35 | yes |
+| fork | allowed | 2,006 | −4.04 | +0.00 | +3.25 | −4.04 to +3.23 | −4.08 to +3.28 | 0.01 | 0.15 | 94.0% | 8.03 | yes |
+| skewer | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.05 | 0.06 | 21.4% | 1.71 | no |
+| skewer | allowed | 2,006 | −1.00 | +0.00 | +0.00 | −1.00 to +1.00 | +0.00 to +0.00 | 0.05 | 0.09 | 35.2% | 2.37 | no |
+| pin | missed | 2,006 | −1.54 | +0.00 | +1.59 | −1.61 to +1.56 | −1.33 to +1.61 | 0.05 | 0.08 | 66.1% | 3.95 | yes |
+| pin | allowed | 2,006 | −3.00 | +0.00 | +2.12 | −2.94 to +2.06 | −3.03 to +2.22 | 0.04 | 0.14 | 80.2% | 5.22 | yes |
+| x_ray | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.05 | 0.10 | 1.0% | 0.34 | no |
+| x_ray | allowed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.05 | 0.06 | 1.5% | 0.32 | no |
+| double_check | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.07 | 0.14 | 3.0% | 0.62 | no |
+| double_check | allowed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.05 | 0.09 | 6.8% | 0.92 | no |
+| discovered_check | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.04 | 0.17 | 21.6% | 1.72 | no |
+| discovered_check | allowed | 2,006 | −1.00 | +0.00 | +0.00 | −1.00 to +1.00 | −1.00 to +0.00 | 0.03 | 0.06 | 39.1% | 2.51 | no |
+| discovered_attack | missed | 2,006 | −1.00 | +0.00 | +1.00 | −1.00 to +1.00 | +0.00 to +1.00 | 0.01 | 0.09 | 41.5% | 2.63 | no |
+| discovered_attack | allowed | 2,006 | −1.33 | +0.00 | +1.23 | −1.33 to +1.25 | −1.23 to +1.12 | 0.00 | 0.06 | 58.3% | 3.36 | yes |
+| trapped_piece | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.02 | 0.26 | 26.3% | 1.88 | no |
+| trapped_piece | allowed | 2,006 | −1.00 | +0.00 | +1.00 | −1.00 to +1.00 | +0.00 to +0.00 | 0.02 | 0.18 | 40.6% | 2.42 | no |
+| hanging | missed | 2,006 | −1.15 | +0.00 | +1.61 | −1.20 to +1.67 | −1.09 to +1.61 | 0.01 | 0.18 | 61.2% | 4.43 | yes |
+| hanging | allowed | 2,006 | −5.00 | +0.00 | +3.06 | −4.94 to +3.08 | −5.00 to +3.03 | 0.05 | 0.19 | 92.8% | 9.06 | yes |
+| mate | missed | 2,006 | −3.00 | +0.00 | +4.07 | −3.00 to +4.00 | −3.00 to +4.29 | 0.04 | 0.13 | 87.1% | 8.42 | yes |
+| mate | allowed | 2,006 | −12.00 | −2.70 | +7.40 | −12.12 to +6.94 | −11.67 to +8.70 | 0.05 | 0.15 | 98.3% | 15.45 | yes |
+| deflection | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.04 | 0.26 | 22.9% | 1.74 | no |
+| deflection | allowed | 2,006 | −1.00 | +0.00 | +0.00 | −1.00 to +1.00 | +0.00 to +0.00 | 0.05 | 0.20 | 36.7% | 2.33 | no |
+| intermezzo | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.06 | 0.21 | 12.1% | 1.18 | no |
+| intermezzo | allowed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.07 | 0.23 | 18.5% | 1.43 | no |
+| interference | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.07 | 0.12 | 5.0% | 0.74 | no |
+| interference | allowed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.03 | 0.10 | 7.5% | 0.91 | no |
+| capturing_defender | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.04 | 0.29 | 8.2% | 0.90 | no |
+| capturing_defender | allowed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.04 | 0.22 | 13.6% | 1.32 | no |
+| attraction | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.03 | 0.09 | 30.0% | 2.03 | no |
+| attraction | allowed | 2,006 | −1.00 | +0.00 | +1.00 | −1.03 to +1.00 | +0.00 to +1.00 | 0.14 | 0.15 | 41.7% | 2.44 | no |
+| sacrifice | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.02 | 0.16 | 33.1% | 2.15 | no |
+| sacrifice | allowed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.04 | 0.11 | 32.6% | 2.14 | no |
+| en_passant | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.00 | 0.08 | 6.8% | 0.76 | no |
+| en_passant | allowed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.05 | 0.23 | 10.4% | 0.99 | no |
+| under_promotion | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.00 | 0.10 | 0.2% | 0.18 | no |
+| under_promotion | allowed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.06 | 0.09 | 0.4% | 0.22 | no |
+| promotion | missed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.08 | 0.08 | 11.9% | 1.12 | no |
+| promotion | allowed | 2,006 | +0.00 | +0.00 | +0.00 | +0.00 to +0.00 | +0.00 to +0.00 | 0.04 | 0.12 | 23.6% | 1.72 | no |
 
 #### Tactic verdicts and served bands
 
-The lane game set is unchanged from the 2026-10-12 run (138,104 games), but the pooled n moves from 2,004 to 2,006 user-cells, most likely through the parity fix: a one-move game now counts for white instead of black at the `user_moves > 0` guard, which nudges a few cells across the 20-game floor. Largest TC d = 0.13 (rapid vs classical), largest ELO d = 0.28: nothing reaches keep-separate. The same 9 of 38 metrics are `zone_viable` (fork, pin and mate both ways, hanging both ways, discovered attack allowed); the other 29 stay band-less (D-11, D-16).
+The lane game set is unchanged from the 2026-10-14 run (138,104 games, 2,006 user-cells in the pooled distribution), but its lines and tags are not: Phase 252 re-searched the short stored engine lines, re-walked every affected line blob, and the full retag of 2026-12-07 re-derived the tactic tags (it also carries the forced-mate row fix and the truncated-mate depth fix, DATA-GAPS #19 and #21). Largest TC d = 0.14 (rapid vs classical), largest ELO d = 0.29: nothing reaches keep-separate, so each viable metric keeps one pooled band. 9 of 38 metrics are `zone_viable`, the same set as before (fork, pin and mate both ways, hanging both ways, discovered attack allowed); the other 29 stay band-less (D-11, D-16).
 
-**Drift note**: the served tactic bands come from the 2026-10-12 run (tactic_delta_zones.py, unchanged here, out of scope). Re-deriving them from this run moves no half-width by more than 0.02 per 100 games, far inside the noise:
+**Owner decision (2026-12-09, plan 252-09 Task 2): adopt the generated bands.** The served bands below are `tactic_delta_zones.py` as of this refresh, generated from this run's quartiles (never typed):
 
-| family | orientation | served band (all zone TCs) | this run | TC verdict | ELO verdict |
-|---|---|---:|---:|---|---|
-| fork | missed | ±2.17 | ±2.18 | collapse (0.04) | collapse (0.05) |
-| fork | allowed | ±3.68 | ±3.66 | collapse (0.01) | collapse (0.14) |
-| pin | missed | ±1.66 | ±1.66 | collapse (0.04) | collapse (0.08) |
-| pin | allowed | ±2.46 | ±2.45 | collapse (0.05) | collapse (0.11) |
-| discovered attack | allowed | ±1.15 | ±1.14 | collapse (0.01) | collapse (0.08) |
-| hanging | missed | ±1.31 | ±1.30 | collapse (0.00) | review (0.20) |
-| hanging | allowed | ±4.08 | ±4.07 | collapse (0.05) | collapse (0.15) |
-| mate | missed | ±2.54 | ±2.53 | collapse (0.06) | collapse (0.14) |
-| mate | allowed | ±5.55 | ±5.54 | collapse (0.03) | collapse (0.06) |
+| family | orientation | served now (both zone TCs) | served before (2026-10-12) | pooled Q1, Q3 | % non-zero (2026-10-14 run) | TC verdict | ELO verdict | closed-form noise share |
+|---|---|---:|---:|---|---|---|---|---:|
+| fork | missed | ±2.17 | ±2.17 | −2.292, +2.041 | 78.5% (79.2%) | collapse (0.06) | collapse (0.02) | 124% |
+| fork | allowed | ±3.65 | ±3.68 | −4.040, +3.252 | 94.0% (93.8%) | collapse (0.01) | collapse (0.15) | 110% |
+| pin | missed | ±1.57 | ±1.66 | −1.538, +1.587 | 66.1% (66.1%) | collapse (0.05) | collapse (0.08) | 127% |
+| pin | allowed | ±2.57 | ±2.46 | −3.000, +2.122 | 80.2% (80.0%) | collapse (0.04) | collapse (0.14) | 102% |
+| discovered attack | allowed | ±1.29 | ±1.15 | −1.329, +1.235 | 58.3% (55.3%) | collapse (0.00) | collapse (0.06) | 131% |
+| hanging | missed | ±1.39 | ±1.31 | −1.149, +1.613 | 61.2% (61.4%) | collapse (0.01) | collapse (0.18) | 160% |
+| hanging | allowed | ±4.04 | ±4.08 | −5.000, +3.061 | 92.8% (92.8%) | collapse (0.05) | collapse (0.19) | 112% |
+| mate | missed | ±3.54 | ±2.54 | −3.000, +4.071 | 87.1% (78.9%) | collapse (0.04) | collapse (0.13) | 119% |
+| mate | allowed | ±9.70 | ±5.55 | −12.000, +7.398 | 98.3% (95.8%) | collapse (0.05) | collapse (0.15) | 80% |
+
+**Mate moves most.** The median allowed-mate count per user rises from 7 to 13 (non-zero 95.8% to 98.3%) and the missed-mate count from 2 to 3 (non-zero 78.9% to 87.1%), so both mate bands widen. Most likely cause: the mate-tag fixes in the retag (the forced-mate flag read the wrong eval row and mate in 1 was stripped, #19), not the line repair itself; not checked separately. Every other band moves by at most 0.14 per 100 games, inside the noise.
 
 Blitz and bullet tactic bullets still read the rapid band (ZONE_TC_FOR) until their lane tranches finish.
 
@@ -1392,38 +1396,38 @@ Blitz and bullet tactic bullets still read the rapid band (ZONE_TC_FOR) until th
 
 #### Whole-cohort basis
 
-**Cohort**: 1,338,092 analyzed games across 4,831 user×(ELO,TC) cells (3,559 distinct users).
+**Cohort**: 1,375,343 analyzed games across 4,902 user×(ELO,TC) cells (3,584 distinct users).
 
 Flaw metrics:
 
 | metric | users_contributing | users_total | pct_nonzero | median_events_per_user | degenerate_iqr | zone_viable |
 |---|---:|---:|---:|---:|---:|---:|
-| mistake | 4807 | 4831 | 99.5% | 107.0 | no | yes |
-| blunder | 4811 | 4831 | 99.6% | 151.0 | no | yes |
-| low_clock | 3686 | 4831 | 76.3% | 5.0 | no | yes |
-| hasty | 4766 | 4831 | 98.7% | 55.0 | no | yes |
-| unrushed | 4808 | 4831 | 99.5% | 171.0 | no | yes |
-| opening | 4782 | 4831 | 99.0% | 43.0 | no | yes |
-| middlegame | 4808 | 4831 | 99.5% | 128.0 | no | yes |
-| endgame_phase | 4775 | 4831 | 98.8% | 72.0 | no | yes |
-| miss | 4800 | 4831 | 99.4% | 78.0 | no | yes |
-| lucky | 4789 | 4831 | 99.1% | 51.0 | no | yes |
-| reversed | 4589 | 4831 | 95.0% | 10.0 | no | yes |
-| squandered | 4689 | 4831 | 97.1% | 18.0 | no | yes |
+| mistake | 4897 | 4902 | 99.9% | 136.0 | no | yes |
+| blunder | 4899 | 4902 | 99.9% | 197.0 | no | yes |
+| low_clock | 3924 | 4902 | 80.0% | 8.0 | no | yes |
+| hasty | 4880 | 4902 | 99.6% | 66.0 | no | yes |
+| unrushed | 4899 | 4902 | 99.9% | 237.0 | no | yes |
+| opening | 4886 | 4902 | 99.7% | 55.0 | no | yes |
+| middlegame | 4901 | 4902 | 100.0% | 165.0 | no | yes |
+| endgame_phase | 4885 | 4902 | 99.7% | 94.0 | no | yes |
+| miss | 4896 | 4902 | 99.9% | 106.0 | no | yes |
+| lucky | 4885 | 4902 | 99.7% | 69.0 | no | yes |
+| reversed | 4758 | 4902 | 97.1% | 14.0 | no | yes |
+| squandered | 4851 | 4902 | 99.0% | 24.0 | no | yes |
 
 Tempo x phase cells:
 
 | metric | users_contributing | users_total | pct_nonzero | median_events_per_user | degenerate_iqr | zone_viable |
 |---|---:|---:|---:|---:|---:|---:|
-| low_clock__opening | 82 | 4831 | 1.7% | 0.0 | yes | no |
-| hasty__opening | 4506 | 4831 | 93.3% | 10.0 | no | yes |
-| unrushed__opening | 4751 | 4831 | 98.3% | 28.0 | no | yes |
-| low_clock__middlegame | 2246 | 4831 | 46.5% | 0.0 | no | no |
-| hasty__middlegame | 4624 | 4831 | 95.7% | 19.0 | no | yes |
-| unrushed__middlegame | 4795 | 4831 | 99.3% | 98.0 | no | yes |
-| low_clock__endgame_phase | 3544 | 4831 | 73.4% | 4.0 | no | yes |
-| hasty__endgame_phase | 4582 | 4831 | 94.8% | 20.0 | no | yes |
-| unrushed__endgame_phase | 4729 | 4831 | 97.9% | 39.0 | no | yes |
+| low_clock__opening | 107 | 4902 | 2.2% | 0.0 | yes | no |
+| hasty__opening | 4708 | 4902 | 96.0% | 14.0 | no | yes |
+| unrushed__opening | 4870 | 4902 | 99.3% | 36.0 | no | yes |
+| low_clock__middlegame | 2524 | 4902 | 51.5% | 1.0 | no | yes |
+| hasty__middlegame | 4808 | 4902 | 98.1% | 22.0 | no | yes |
+| unrushed__middlegame | 4891 | 4902 | 99.8% | 133.0 | no | yes |
+| low_clock__endgame_phase | 3827 | 4902 | 78.1% | 6.0 | no | yes |
+| hasty__endgame_phase | 4799 | 4902 | 97.9% | 25.0 | no | yes |
+| unrushed__endgame_phase | 4851 | 4902 | 99.0% | 52.0 | no | yes |
 
 #### Full-analysis lane
 
@@ -1433,48 +1437,48 @@ Tactic metrics:
 
 | metric | users_contributing | users_total | pct_nonzero | median_events_per_user | degenerate_iqr | zone_viable |
 |---|---:|---:|---:|---:|---:|---:|
-| tactic_fork_missed | 1588 | 2006 | 79.2% | 2.0 | no | yes |
-| tactic_fork_allowed | 1881 | 2006 | 93.8% | 5.0 | no | yes |
-| tactic_skewer_missed | 464 | 2006 | 23.1% | 0.0 | yes | no |
-| tactic_skewer_allowed | 714 | 2006 | 35.6% | 0.0 | yes | no |
-| tactic_pin_missed | 1326 | 2006 | 66.1% | 1.0 | no | yes |
-| tactic_pin_allowed | 1604 | 2006 | 80.0% | 2.0 | no | yes |
-| tactic_x_ray_missed | 23 | 2006 | 1.1% | 0.0 | yes | no |
-| tactic_x_ray_allowed | 30 | 2006 | 1.5% | 0.0 | yes | no |
-| tactic_double_check_missed | 83 | 2006 | 4.1% | 0.0 | yes | no |
-| tactic_double_check_allowed | 159 | 2006 | 7.9% | 0.0 | yes | no |
-| tactic_discovered_check_missed | 518 | 2006 | 25.8% | 0.0 | yes | no |
-| tactic_discovered_check_allowed | 836 | 2006 | 41.7% | 0.0 | no | no |
-| tactic_discovered_attack_missed | 749 | 2006 | 37.3% | 0.0 | yes | no |
-| tactic_discovered_attack_allowed | 1110 | 2006 | 55.3% | 1.0 | no | yes |
-| tactic_trapped_piece_missed | 474 | 2006 | 23.6% | 0.0 | yes | no |
-| tactic_trapped_piece_allowed | 751 | 2006 | 37.4% | 0.0 | yes | no |
-| tactic_hanging_missed | 1232 | 2006 | 61.4% | 1.0 | no | yes |
-| tactic_hanging_allowed | 1862 | 2006 | 92.8% | 6.0 | no | yes |
-| tactic_mate_missed | 1582 | 2006 | 78.9% | 2.0 | no | yes |
-| tactic_mate_allowed | 1922 | 2006 | 95.8% | 7.0 | no | yes |
-| tactic_deflection_missed | 609 | 2006 | 30.4% | 0.0 | yes | no |
-| tactic_deflection_allowed | 810 | 2006 | 40.4% | 0.0 | no | no |
-| tactic_intermezzo_missed | 235 | 2006 | 11.7% | 0.0 | yes | no |
-| tactic_intermezzo_allowed | 367 | 2006 | 18.3% | 0.0 | yes | no |
-| tactic_interference_missed | 109 | 2006 | 5.4% | 0.0 | yes | no |
-| tactic_interference_allowed | 157 | 2006 | 7.8% | 0.0 | yes | no |
-| tactic_capturing_defender_missed | 159 | 2006 | 7.9% | 0.0 | yes | no |
-| tactic_capturing_defender_allowed | 260 | 2006 | 13.0% | 0.0 | yes | no |
-| tactic_attraction_missed | 684 | 2006 | 34.1% | 0.0 | yes | no |
-| tactic_attraction_allowed | 867 | 2006 | 43.2% | 0.0 | no | no |
-| tactic_sacrifice_missed | 669 | 2006 | 33.3% | 0.0 | yes | no |
-| tactic_sacrifice_allowed | 651 | 2006 | 32.5% | 0.0 | yes | no |
-| tactic_en_passant_missed | 122 | 2006 | 6.1% | 0.0 | yes | no |
-| tactic_en_passant_allowed | 198 | 2006 | 9.9% | 0.0 | yes | no |
+| tactic_fork_missed | 1575 | 2006 | 78.5% | 2.0 | no | yes |
+| tactic_fork_allowed | 1886 | 2006 | 94.0% | 5.0 | no | yes |
+| tactic_skewer_missed | 429 | 2006 | 21.4% | 0.0 | yes | no |
+| tactic_skewer_allowed | 706 | 2006 | 35.2% | 0.0 | no | no |
+| tactic_pin_missed | 1325 | 2006 | 66.1% | 1.0 | no | yes |
+| tactic_pin_allowed | 1608 | 2006 | 80.2% | 2.0 | no | yes |
+| tactic_x_ray_missed | 21 | 2006 | 1.0% | 0.0 | yes | no |
+| tactic_x_ray_allowed | 31 | 2006 | 1.5% | 0.0 | yes | no |
+| tactic_double_check_missed | 60 | 2006 | 3.0% | 0.0 | yes | no |
+| tactic_double_check_allowed | 136 | 2006 | 6.8% | 0.0 | yes | no |
+| tactic_discovered_check_missed | 433 | 2006 | 21.6% | 0.0 | yes | no |
+| tactic_discovered_check_allowed | 785 | 2006 | 39.1% | 0.0 | no | no |
+| tactic_discovered_attack_missed | 833 | 2006 | 41.5% | 0.0 | no | no |
+| tactic_discovered_attack_allowed | 1169 | 2006 | 58.3% | 1.0 | no | yes |
+| tactic_trapped_piece_missed | 527 | 2006 | 26.3% | 0.0 | yes | no |
+| tactic_trapped_piece_allowed | 815 | 2006 | 40.6% | 0.0 | no | no |
+| tactic_hanging_missed | 1227 | 2006 | 61.2% | 1.0 | no | yes |
+| tactic_hanging_allowed | 1861 | 2006 | 92.8% | 6.0 | no | yes |
+| tactic_mate_missed | 1747 | 2006 | 87.1% | 3.0 | no | yes |
+| tactic_mate_allowed | 1972 | 2006 | 98.3% | 13.0 | no | yes |
+| tactic_deflection_missed | 460 | 2006 | 22.9% | 0.0 | yes | no |
+| tactic_deflection_allowed | 737 | 2006 | 36.7% | 0.0 | no | no |
+| tactic_intermezzo_missed | 243 | 2006 | 12.1% | 0.0 | yes | no |
+| tactic_intermezzo_allowed | 371 | 2006 | 18.5% | 0.0 | yes | no |
+| tactic_interference_missed | 101 | 2006 | 5.0% | 0.0 | yes | no |
+| tactic_interference_allowed | 151 | 2006 | 7.5% | 0.0 | yes | no |
+| tactic_capturing_defender_missed | 164 | 2006 | 8.2% | 0.0 | yes | no |
+| tactic_capturing_defender_allowed | 273 | 2006 | 13.6% | 0.0 | yes | no |
+| tactic_attraction_missed | 602 | 2006 | 30.0% | 0.0 | yes | no |
+| tactic_attraction_allowed | 836 | 2006 | 41.7% | 0.0 | no | no |
+| tactic_sacrifice_missed | 664 | 2006 | 33.1% | 0.0 | yes | no |
+| tactic_sacrifice_allowed | 653 | 2006 | 32.6% | 0.0 | yes | no |
+| tactic_en_passant_missed | 137 | 2006 | 6.8% | 0.0 | yes | no |
+| tactic_en_passant_allowed | 209 | 2006 | 10.4% | 0.0 | yes | no |
 | tactic_under_promotion_missed | 4 | 2006 | 0.2% | 0.0 | yes | no |
-| tactic_under_promotion_allowed | 10 | 2006 | 0.5% | 0.0 | yes | no |
-| tactic_promotion_missed | 422 | 2006 | 21.0% | 0.0 | yes | no |
-| tactic_promotion_allowed | 626 | 2006 | 31.2% | 0.0 | yes | no |
+| tactic_under_promotion_allowed | 9 | 2006 | 0.4% | 0.0 | yes | no |
+| tactic_promotion_missed | 238 | 2006 | 11.9% | 0.0 | yes | no |
+| tactic_promotion_allowed | 473 | 2006 | 23.6% | 0.0 | yes | no |
 
 #### Viability reading
 
-Whole cohort: all 12 flaw metrics are viable; the thinnest is low_clock at 76.3% non-zero. 7 of the 9 tempo x phase cells are viable; low_clock x opening (1.7%, degenerate IQR) and low_clock x middlegame (46.5%) are not. Lane: 9 of 38 tactic metrics are viable, as in the 2026-10-12 run.
+Whole cohort: 12 of 12 flaw metrics are viable; the thinnest is low_clock at 80.0% non-zero. 8 of the 9 tempo x phase cells are viable; low_clock x opening (2.2%, degenerate IQR) is not. Lane: 9 of 38 tactic metrics are viable, as in the 2026-10-14 run.
 
 ### 5.15 Noise-only IQR Summary
 
@@ -1486,91 +1490,91 @@ Whole cohort: all 12 flaw metrics are viable; the thinnest is low_clock at 76.3%
 
 | metric | observed IQR | noise-only IQR | noise share |
 |---|---:|---:|---:|
-| mistake | 0.463pp | 0.641pp | 138% |
-| blunder | 0.560pp | 0.675pp | 120% |
-| low_clock | 0.119pp | 0.186pp | 156% |
-| hasty | 0.540pp | 0.641pp | 119% |
-| unrushed | 0.814pp | 0.753pp | 93% |
-| opening | 0.338pp | 0.618pp | 183% |
-| middlegame | 0.495pp | 0.577pp | 116% |
-| endgame_phase | 0.221pp | 0.287pp | 130% |
-| miss | 0.245pp | 0.417pp | 170% |
-| lucky | 0.203pp | 0.360pp | 178% |
-| reversed | 0.093pp | 0.184pp | 198% |
-| squandered | 0.160pp | 0.269pp | 168% |
-| low_clock__opening | 0.000pp | 0.030pp | n/a |
-| hasty__opening | 0.215pp | 0.488pp | 227% |
-| unrushed__opening | 0.284pp | 0.466pp | 164% |
-| low_clock__middlegame | 0.028pp | 0.112pp | 400% |
-| hasty__middlegame | 0.261pp | 0.344pp | 132% |
-| unrushed__middlegame | 0.497pp | 0.523pp | 105% |
-| low_clock__endgame_phase | 0.087pp | 0.139pp | 160% |
-| hasty__endgame_phase | 0.141pp | 0.198pp | 140% |
-| unrushed__endgame_phase | 0.192pp | 0.248pp | 129% |
+| mistake | 0.499pp | 0.637pp | 128% |
+| blunder | 0.604pp | 0.676pp | 112% |
+| low_clock | 0.135pp | 0.185pp | 137% |
+| hasty | 0.582pp | 0.644pp | 111% |
+| unrushed | 0.869pp | 0.749pp | 86% |
+| opening | 0.371pp | 0.626pp | 169% |
+| middlegame | 0.510pp | 0.567pp | 111% |
+| endgame_phase | 0.233pp | 0.282pp | 121% |
+| miss | 0.263pp | 0.415pp | 158% |
+| lucky | 0.217pp | 0.358pp | 165% |
+| reversed | 0.102pp | 0.187pp | 183% |
+| squandered | 0.176pp | 0.267pp | 152% |
+| low_clock__opening | 0.000pp | 0.038pp | n/a |
+| hasty__opening | 0.247pp | 0.491pp | 199% |
+| unrushed__opening | 0.313pp | 0.474pp | 152% |
+| low_clock__middlegame | 0.035pp | 0.108pp | 307% |
+| hasty__middlegame | 0.271pp | 0.345pp | 128% |
+| unrushed__middlegame | 0.513pp | 0.512pp | 100% |
+| low_clock__endgame_phase | 0.100pp | 0.140pp | 140% |
+| hasty__endgame_phase | 0.153pp | 0.198pp | 130% |
+| unrushed__endgame_phase | 0.213pp | 0.244pp | 115% |
 
 #### Full-analysis lane (tactic metrics, per 100 games)
 
 | metric | observed IQR | noise-only IQR | noise share |
 |---|---:|---:|---:|
-| tactic_fork_missed | 4.34 | 5.37 | 124% |
-| tactic_fork_allowed | 7.31 | 8.06 | 110% |
-| tactic_skewer_missed | 0.00 | 1.78 | n/a |
-| tactic_skewer_allowed | 0.00 | 2.38 | n/a |
-| tactic_pin_missed | 3.31 | 3.97 | 120% |
-| tactic_pin_allowed | 4.90 | 5.21 | 106% |
-| tactic_x_ray_missed | 0.00 | 0.41 | n/a |
-| tactic_x_ray_allowed | 0.00 | 0.39 | n/a |
-| tactic_double_check_missed | 0.00 | 0.70 | n/a |
-| tactic_double_check_allowed | 0.00 | 1.01 | n/a |
-| tactic_discovered_check_missed | 0.00 | 1.92 | n/a |
-| tactic_discovered_check_allowed | 2.00 | 2.61 | 130% |
-| tactic_discovered_attack_missed | 0.00 | 2.40 | n/a |
-| tactic_discovered_attack_allowed | 2.29 | 3.15 | 138% |
-| tactic_trapped_piece_missed | 0.00 | 1.74 | n/a |
-| tactic_trapped_piece_allowed | 0.00 | 2.29 | n/a |
-| tactic_hanging_missed | 2.60 | 4.44 | 170% |
-| tactic_hanging_allowed | 8.13 | 9.03 | 111% |
-| tactic_mate_missed | 5.06 | 6.50 | 128% |
-| tactic_mate_allowed | 11.07 | 10.55 | 95% |
-| tactic_deflection_missed | 0.00 | 1.97 | n/a |
-| tactic_deflection_allowed | 2.00 | 2.46 | 123% |
-| tactic_intermezzo_missed | 0.00 | 1.15 | n/a |
+| tactic_fork_missed | 4.33 | 5.35 | 124% |
+| tactic_fork_allowed | 7.29 | 8.03 | 110% |
+| tactic_skewer_missed | 0.00 | 1.71 | n/a |
+| tactic_skewer_allowed | 1.00 | 2.37 | 237% |
+| tactic_pin_missed | 3.13 | 3.95 | 127% |
+| tactic_pin_allowed | 5.12 | 5.22 | 102% |
+| tactic_x_ray_missed | 0.00 | 0.34 | n/a |
+| tactic_x_ray_allowed | 0.00 | 0.32 | n/a |
+| tactic_double_check_missed | 0.00 | 0.62 | n/a |
+| tactic_double_check_allowed | 0.00 | 0.92 | n/a |
+| tactic_discovered_check_missed | 0.00 | 1.72 | n/a |
+| tactic_discovered_check_allowed | 1.00 | 2.51 | 251% |
+| tactic_discovered_attack_missed | 2.00 | 2.63 | 131% |
+| tactic_discovered_attack_allowed | 2.56 | 3.36 | 131% |
+| tactic_trapped_piece_missed | 0.00 | 1.88 | n/a |
+| tactic_trapped_piece_allowed | 2.00 | 2.42 | 121% |
+| tactic_hanging_missed | 2.76 | 4.43 | 160% |
+| tactic_hanging_allowed | 8.06 | 9.06 | 112% |
+| tactic_mate_missed | 7.07 | 8.42 | 119% |
+| tactic_mate_allowed | 19.40 | 15.45 | 80% |
+| tactic_deflection_missed | 0.00 | 1.74 | n/a |
+| tactic_deflection_allowed | 1.00 | 2.33 | 233% |
+| tactic_intermezzo_missed | 0.00 | 1.18 | n/a |
 | tactic_intermezzo_allowed | 0.00 | 1.43 | n/a |
 | tactic_interference_missed | 0.00 | 0.74 | n/a |
-| tactic_interference_allowed | 0.00 | 0.92 | n/a |
-| tactic_capturing_defender_missed | 0.00 | 0.88 | n/a |
-| tactic_capturing_defender_allowed | 0.00 | 1.29 | n/a |
-| tactic_attraction_missed | 0.00 | 2.16 | n/a |
-| tactic_attraction_allowed | 2.01 | 2.55 | 127% |
-| tactic_sacrifice_missed | 0.00 | 2.16 | n/a |
-| tactic_sacrifice_allowed | 0.00 | 2.15 | n/a |
-| tactic_en_passant_missed | 0.00 | 0.72 | n/a |
-| tactic_en_passant_allowed | 0.00 | 0.95 | n/a |
-| tactic_under_promotion_missed | 0.00 | 0.20 | n/a |
-| tactic_under_promotion_allowed | 0.00 | 0.29 | n/a |
-| tactic_promotion_missed | 0.00 | 1.58 | n/a |
-| tactic_promotion_allowed | 0.00 | 2.07 | n/a |
+| tactic_interference_allowed | 0.00 | 0.91 | n/a |
+| tactic_capturing_defender_missed | 0.00 | 0.90 | n/a |
+| tactic_capturing_defender_allowed | 0.00 | 1.32 | n/a |
+| tactic_attraction_missed | 0.00 | 2.03 | n/a |
+| tactic_attraction_allowed | 2.00 | 2.44 | 122% |
+| tactic_sacrifice_missed | 0.00 | 2.15 | n/a |
+| tactic_sacrifice_allowed | 0.00 | 2.14 | n/a |
+| tactic_en_passant_missed | 0.00 | 0.76 | n/a |
+| tactic_en_passant_allowed | 0.00 | 0.99 | n/a |
+| tactic_under_promotion_missed | 0.00 | 0.18 | n/a |
+| tactic_under_promotion_allowed | 0.00 | 0.22 | n/a |
+| tactic_promotion_missed | 0.00 | 1.12 | n/a |
+| tactic_promotion_allowed | 0.00 | 1.72 | n/a |
 
 #### Noise reading
 
-The closed-form noise-only IQR assumes every user-cell has the same sampling variance. On the whole cohort per-cell game counts range from 20 to 1000, so a few small cells dominate the mean variance and the closed form overstates the noise (shares of 93% to 198% for the flaw metrics). A like-for-like check that draws each user-cell's noise from its own variance (`temp/261014-rux/noise_compare.py`, 200 draws, 2026-10-14) gives these simulated noise shares of the observed IQR per TC, on both bases:
+The closed-form noise-only IQR assumes every user-cell has the same sampling variance. On the whole cohort per-cell game counts range from 20 to 1000, so a few small cells dominate the mean variance and the closed form overstates the noise (shares of 86% to 183% for the flaw metrics). A like-for-like check that draws each user-cell's noise from its own variance (`temp/261014-rux/noise_compare.py`, 200 draws, re-run 2026-12-09 on this snapshot) gives these simulated noise shares of the observed IQR per TC, on both bases:
 
 | metric | whole cohort (bullet / blitz / rapid / classical) | lane (rapid / classical) |
 |---|---|---|
-| mistake | 75% / 70% / 68% / 72% | 80% / 81% |
-| blunder | 57% / 61% / 61% / 67% | 78% / 75% |
-| low_clock | 69% / 48% / 57% / 55% | 65% / 57% |
-| hasty | 58% / 53% / 41% / 40% | 53% / 45% |
-| unrushed | 58% / 52% / 47% / 43% | 65% / 48% |
-| opening | 71% / 69% / 74% / 72% | 85% / 73% |
-| middlegame | 65% / 63% / 65% / 74% | 79% / 82% |
-| endgame_phase | 75% / 68% / 69% / 74% | 86% / 91% |
-| miss | 83% / 83% / 85% / 81% | 91% / 84% |
-| lucky | 98% / 84% / 85% / 83% | 92% / 87% |
-| reversed | 85% / 79% / 75% / 87% | 86% / 86% |
-| squandered | 83% / 80% / 82% / 80% | 89% / 83% |
+| mistake | 67% / 67% / 70% / 72% | 79% / 82% |
+| blunder | 56% / 58% / 59% / 69% | 78% / 77% |
+| low_clock | 62% / 48% / 58% / 54% | 63% / 57% |
+| hasty | 56% / 49% / 41% / 39% | 52% / 46% |
+| unrushed | 50% / 52% / 47% / 42% | 65% / 49% |
+| opening | 63% / 67% / 74% / 72% | 85% / 73% |
+| middlegame | 62% / 63% / 65% / 72% | 80% / 80% |
+| endgame_phase | 71% / 70% / 70% / 73% | 84% / 85% |
+| miss | 83% / 82% / 84% / 80% | 91% / 84% |
+| lucky | 94% / 82% / 85% / 86% | 92% / 86% |
+| reversed | 87% / 75% / 76% / 86% | 86% / 85% |
+| squandered | 80% / 76% / 83% / 78% | 88% / 82% |
 
-Both bases are mostly noise for most metrics; the whole cohort is moderately less noisy (median about 70% against about 83% on the lane), and it is the only basis with bullet and blitz. Hasty and unrushed carry the most real between-user spread (40% to 58% noise). The IQR share is not a variance share: a 70% IQR share means about half of the variance is noise. Reported, not applied: no band is shrunk.
+Both bases are mostly noise for most metrics; the whole cohort is less noisy (median about 70% against about 81% on the lane), and it is the only basis with bullet and blitz. Hasty and unrushed carry the most real between-user spread (39% to 56% noise). The IQR share is not a variance share: a 70% IQR share means about half of the variance is noise. Reported, not applied: no band is shrunk.
 
 ### 5.16 Tempo x Phase Crossed Cells
 
@@ -1580,33 +1584,33 @@ Both bases are mostly noise for most metrics; the whole cohort is moderately les
 
 | tempo | phase | n | p25 | p50 | p75 | bullet p25 to p75 | blitz p25 to p75 | rapid p25 to p75 | classical p25 to p75 | TC max abs d | ELO max abs d | pct_nonzero | noise-only IQR | zone_viable |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| low_clock | opening | 4,828 | +0.000pp | +0.000pp | +0.000pp | +0.000pp to +0.000pp | +0.000pp to +0.000pp | +0.000pp to +0.000pp | +0.000pp to +0.000pp | 0.07 | 0.05 | 1.7% | 0.030pp | no |
-| hasty | opening | 4,828 | −0.144pp | −0.011pp | +0.071pp | −0.049pp to +0.030pp | −0.095pp to +0.060pp | −0.205pp to +0.109pp | −0.627pp to +0.203pp | 0.37 | 0.21 | 93.3% | 0.488pp | yes |
-| unrushed | opening | 4,828 | −0.134pp | +0.000pp | +0.149pp | −0.057pp to +0.062pp | −0.107pp to +0.125pp | −0.168pp to +0.189pp | −0.325pp to +0.378pp | 0.10 | 0.14 | 98.3% | 0.466pp | yes |
-| low_clock | middlegame | 4,828 | −0.023pp | +0.000pp | +0.005pp | −0.010pp to +0.008pp | −0.033pp to +0.017pp | −0.023pp to +0.000pp | −0.019pp to +0.000pp | 0.07 | 0.10 | 46.5% | 0.112pp | no |
-| hasty | middlegame | 4,828 | −0.167pp | −0.011pp | +0.094pp | −0.034pp to +0.031pp | −0.096pp to +0.086pp | −0.287pp to +0.146pp | −0.579pp to +0.378pp | 0.25 | 0.15 | 95.7% | 0.344pp | yes |
-| unrushed | middlegame | 4,828 | −0.257pp | +0.012pp | +0.240pp | −0.094pp to +0.120pp | −0.259pp to +0.179pp | −0.331pp to +0.261pp | −0.499pp to +0.583pp | 0.16 | 0.26 | 99.3% | 0.523pp | yes |
-| low_clock | endgame_phase | 4,828 | −0.056pp | +0.000pp | +0.030pp | −0.021pp to +0.019pp | −0.077pp to +0.055pp | −0.069pp to +0.037pp | −0.045pp to +0.000pp | 0.04 | 0.08 | 73.4% | 0.139pp | yes |
-| hasty | endgame_phase | 4,828 | −0.079pp | −0.001pp | +0.062pp | −0.020pp to +0.022pp | −0.058pp to +0.054pp | −0.141pp to +0.088pp | −0.193pp to +0.146pp | 0.14 | 0.06 | 94.8% | 0.198pp | yes |
-| unrushed | endgame_phase | 4,828 | −0.099pp | +0.000pp | +0.094pp | −0.040pp to +0.045pp | −0.118pp to +0.081pp | −0.121pp to +0.112pp | −0.134pp to +0.181pp | 0.18 | 0.26 | 97.9% | 0.248pp | yes |
+| low_clock | opening | 4,901 | +0.000pp | +0.000pp | +0.000pp | +0.000pp to +0.000pp | +0.000pp to +0.000pp | +0.000pp to +0.000pp | +0.000pp to +0.000pp | 0.08 | 0.06 | 2.2% | 0.038pp | no |
+| hasty | opening | 4,901 | −0.160pp | −0.019pp | +0.087pp | −0.087pp to +0.061pp | −0.106pp to +0.074pp | −0.205pp to +0.109pp | −0.627pp to +0.203pp | 0.37 | 0.20 | 96.0% | 0.491pp | yes |
+| unrushed | opening | 4,901 | −0.146pp | +0.003pp | +0.166pp | −0.091pp to +0.121pp | −0.130pp to +0.129pp | −0.168pp to +0.189pp | −0.325pp to +0.378pp | 0.09 | 0.16 | 99.3% | 0.474pp | yes |
+| low_clock | middlegame | 4,901 | −0.027pp | +0.000pp | +0.008pp | −0.024pp to +0.014pp | −0.036pp to +0.019pp | −0.023pp to +0.000pp | −0.019pp to +0.000pp | 0.09 | 0.14 | 51.5% | 0.108pp | yes |
+| hasty | middlegame | 4,901 | −0.172pp | −0.016pp | +0.099pp | −0.062pp to +0.045pp | −0.104pp to +0.093pp | −0.288pp to +0.149pp | −0.604pp to +0.384pp | 0.25 | 0.16 | 98.1% | 0.345pp | yes |
+| unrushed | middlegame | 4,901 | −0.259pp | +0.011pp | +0.254pp | −0.115pp to +0.188pp | −0.265pp to +0.198pp | −0.332pp to +0.258pp | −0.506pp to +0.612pp | 0.17 | 0.31 | 99.8% | 0.512pp | yes |
+| low_clock | endgame_phase | 4,901 | −0.064pp | −0.003pp | +0.035pp | −0.045pp to +0.032pp | −0.086pp to +0.058pp | −0.069pp to +0.037pp | −0.045pp to +0.000pp | 0.07 | 0.07 | 78.1% | 0.140pp | yes |
+| hasty | endgame_phase | 4,901 | −0.083pp | −0.003pp | +0.069pp | −0.039pp to +0.037pp | −0.059pp to +0.061pp | −0.143pp to +0.088pp | −0.201pp to +0.161pp | 0.16 | 0.03 | 97.9% | 0.198pp | yes |
+| unrushed | endgame_phase | 4,901 | −0.110pp | +0.000pp | +0.103pp | −0.065pp to +0.068pp | −0.133pp to +0.088pp | −0.119pp to +0.114pp | −0.129pp to +0.182pp | 0.20 | 0.30 | 99.0% | 0.244pp | yes |
 
 #### Served tempo x phase bands (per 100 moves, owner rule B)
 
-Same rule as 5.1 to 5.12: each TC gets symmetric_band of its own Q1/Q3; a non-viable cell has no band in any TC (judged on the 99% CI alone, D-16). These replace the quick 261014-qj8 probe values (pooled across TCs, flipped parity).
+Same rule as 5.1 to 5.12: each TC gets symmetric_band of its own Q1/Q3; a non-viable cell has no band in any TC (judged on the 99% CI alone, D-16). Served bands are the 2026-10-14 fit (`TEMPO_PHASE_ZONES`, not refreshed in Phase 252); the next column is what this run would give.
 
-| cell | bullet | blitz | rapid | classical | previously served |
-|---|---:|---:|---:|---:|---:|
-| low_clock x opening | none | none | none | none | none |
-| hasty x opening | ±0.04 | ±0.08 | ±0.16 | ±0.42 | ±0.11 |
-| unrushed x opening | ±0.06 | ±0.12 | ±0.18 | ±0.36 | ±0.15 |
-| low_clock x middlegame | none | none | none | none | ±0.02 |
-| hasty x middlegame | ±0.04 | ±0.10 | ±0.22 | ±0.48 | ±0.13 |
-| unrushed x middlegame | ±0.11 | ±0.22 | ±0.30 | ±0.55 | ±0.25 |
-| low_clock x endgame_phase | ±0.02 | ±0.07 | ±0.06 | ±0.03 | ±0.05 |
-| hasty x endgame_phase | ±0.03 | ±0.06 | ±0.12 | ±0.17 | ±0.07 |
-| unrushed x endgame_phase | ±0.05 | ±0.10 | ±0.12 | ±0.16 | ±0.10 |
+| cell | served (2026-10-14): bullet / blitz / rapid / classical | this run under rule B | viable now |
+|---|---|---|---|
+| low_clock x opening | none / none / none / none | none | no |
+| hasty x opening | ±0.04 / ±0.08 / ±0.16 / ±0.42 | ±0.08 / ±0.09 / ±0.16 / ±0.42 | yes |
+| unrushed x opening | ±0.06 / ±0.12 / ±0.18 / ±0.36 | ±0.11 / ±0.13 / ±0.18 / ±0.36 | yes |
+| low_clock x middlegame | none / none / none / none | ±0.02 / ±0.03 / ±0.02 / ±0.01 | yes |
+| hasty x middlegame | ±0.04 / ±0.10 / ±0.22 / ±0.48 | ±0.06 / ±0.10 / ±0.22 / ±0.50 | yes |
+| unrushed x middlegame | ±0.11 / ±0.22 / ±0.30 / ±0.55 | ±0.16 / ±0.24 / ±0.30 / ±0.56 | yes |
+| low_clock x endgame_phase | ±0.02 / ±0.07 / ±0.06 / ±0.03 | ±0.04 / ±0.08 / ±0.06 / ±0.03 | yes |
+| hasty x endgame_phase | ±0.03 / ±0.06 / ±0.12 / ±0.17 | ±0.04 / ±0.06 / ±0.12 / ±0.19 | yes |
+| unrushed x endgame_phase | ±0.05 / ±0.10 / ±0.12 / ±0.16 | ±0.07 / ±0.12 / ±0.12 / ±0.16 | yes |
 
-**Change**: low_clock x middlegame drops to 46.5% non-zero, below the 50% viability floor, so it loses its band. The qj8 probe counted a user-cell as non-zero when the mean gap was non-zero (68%); chapter5 counts player events (the rule every other metric uses). low_clock x opening stays band-less (degenerate IQR).
+**Viability change**: low_clock x middlegame (51.5% non-zero) would change band status under this run; the registry is not refreshed here, so this is a follow-up for the flaw-zone refresh.
 
 ---
 
@@ -1643,29 +1647,29 @@ Same rule as 5.1 to 5.12: each TC gets symmetric_band of its own Q1/Q3; a non-vi
 | Per-class recovery | 3.4.1 | **keep (1.3–1.7)** | review (pawn keep 0.65) | **Flag: stratify per-(class×TC)** |
 | Per-class per-span ΔES Score Gap | 3.4.2 | collapse (≤0.20) | review (≤0.31) | Keep per-class bands |
 | Endgame Type redundancy | 3.4.3 | r=0.105 | — | Keep all three signals |
-| **Mistakes** | **5.1** | **collapse (0.18)** | **collapse (0.09)** | **Per-TC bands (rule B): bullet ±0.10, blitz ±0.21, rapid ±0.29, classical ±0.48; per-TC IQR ratio 5.0x** |
-| **Blunders** | **5.2** | **review (0.24)** | **collapse (0.12)** | **Per-TC bands (rule B): bullet ±0.13, blitz ±0.25, rapid ±0.34, classical ±0.53; per-TC IQR ratio 4.1x** |
-| **Low-Clock Flaws** | **5.3** | **collapse (0.05)** | **collapse (0.10)** | **Per-TC bands (rule B): bullet ±0.03, blitz ±0.10, rapid ±0.07, classical ±0.04; per-TC IQR ratio 3.2x** |
-| **Hasty Flaws** | **5.4** | **review (0.35)** | **collapse (0.16)** | **Per-TC bands (rule B): bullet ±0.08, blitz ±0.19, rapid ±0.43, classical ±0.91; per-TC IQR ratio 11.9x** |
-| **Unrushed Flaws** | **5.5** | **collapse (0.18)** | **review (0.28)** | **Per-TC bands (rule B): bullet ±0.17, blitz ±0.36, rapid ±0.52, classical ±0.89; per-TC IQR ratio 5.4x** |
-| **Opening-Phase Flaws** | **5.6** | **review (0.29)** | **collapse (0.14)** | **Per-TC bands (rule B): bullet ±0.07, blitz ±0.15, rapid ±0.20, classical ±0.41; per-TC IQR ratio 6.0x** |
-| **Middlegame Flaws** | **5.7** | **review (0.24)** | **collapse (0.18)** | **Per-TC bands (rule B): bullet ±0.12, blitz ±0.23, rapid ±0.30, classical ±0.42; per-TC IQR ratio 3.7x** |
-| **Endgame-Phase Flaws** | **5.8** | **collapse (0.16)** | **review (0.28)** | **Per-TC bands (rule B): bullet ±0.05, blitz ±0.11, rapid ±0.14, classical ±0.19; per-TC IQR ratio 4.0x** |
-| **Missed-Win Flaws** | **5.9** | **collapse (0.08)** | **collapse (0.06)** | **Per-TC bands (rule B): bullet ±0.06, blitz ±0.12, rapid ±0.15, classical ±0.25; per-TC IQR ratio 4.2x** |
-| **Lucky-Escape Flaws** | **5.10** | **collapse (0.09)** | **collapse (0.06)** | **Per-TC bands (rule B): bullet ±0.05, blitz ±0.10, rapid ±0.12, classical ±0.20; per-TC IQR ratio 4.6x** |
-| **Reversed Advantage Flaws** | **5.11** | **collapse (0.04)** | **collapse (0.10)** | **Per-TC bands (rule B): bullet ±0.03, blitz ±0.05, rapid ±0.06, classical ±0.09; per-TC IQR ratio 4.0x** |
-| **Squandered Win Flaws** | **5.12** | **collapse (0.03)** | **collapse (0.06)** | **Per-TC bands (rule B): bullet ±0.04, blitz ±0.08, rapid ±0.10, classical ±0.16; per-TC IQR ratio 4.0x** |
-| **Tempo x phase cells** | **5.16** | **collapse/review (<= 0.37)** | **collapse/review (<= 0.26)** | **Per-TC bands for the 7 viable cells; low_clock x opening and low_clock x middlegame band-less** |
-| **Tactic fork (missed)** | **5.13** | **collapse (0.04)** | **collapse (0.05)** | **Pooled band [−2.21, +2.13] per 100 games; noise share 124%** |
-| **Tactic fork (allowed)** | **5.13** | **collapse (0.01)** | **collapse (0.14)** | **Pooled band [−4.12, +3.23] per 100 games; noise share 110%** |
-| **Tactic pin (missed)** | **5.13** | **collapse (0.04)** | **collapse (0.08)** | **Pooled band [−1.42, +1.89] per 100 games; noise share 120%** |
-| **Tactic pin (allowed)** | **5.13** | **collapse (0.05)** | **collapse (0.12)** | **Pooled band [−2.86, +2.05] per 100 games; noise share 106%** |
-| **Tactic discovered attack (allowed)** | **5.13** | **collapse (0.01)** | **collapse (0.08)** | **Pooled band [−1.24, +1.06] per 100 games; noise share 138%** |
-| **Tactic hanging (missed)** | **5.13** | **collapse (0.00)** | **review (0.20)** | **Pooled band [−1.13, +1.48] per 100 games; noise share 170%** |
-| **Tactic hanging (allowed)** | **5.13** | **collapse (0.05)** | **collapse (0.15)** | **Pooled band [−5.11, +3.04] per 100 games; noise share 111%** |
-| **Tactic mate (missed)** | **5.13** | **collapse (0.06)** | **collapse (0.14)** | **Pooled band [−2.18, +2.90] per 100 games; noise share 128%** |
-| **Tactic mate (allowed)** | **5.13** | **collapse (0.03)** | **collapse (0.06)** | **Pooled band [−7.00, +4.09] per 100 games; noise share 95%** |
-| **Tactic, other 29 metrics** | **5.13** | **collapse (<= 0.13)** | **collapse/review (<= 0.28)** | **`has_zone = false`: degenerate IQR or under 50% non-zero; band-less** |
+| **Mistakes** | **5.1** | **collapse (0.19)** | **collapse (0.12)** | **Per-TC bands (rule B, served since 2026-10-14): bullet ±0.10, blitz ±0.21, rapid ±0.29, classical ±0.48; this run bullet ±0.16, blitz ±0.23, rapid ±0.29, classical ±0.48; per-TC IQR ratio 3.1x** |
+| **Blunders** | **5.2** | **review (0.23)** | **collapse (0.14)** | **Per-TC bands (rule B, served since 2026-10-14): bullet ±0.13, blitz ±0.25, rapid ±0.34, classical ±0.53; this run bullet ±0.20, blitz ±0.28, rapid ±0.35, classical ±0.52; per-TC IQR ratio 2.7x** |
+| **Low-Clock Flaws** | **5.3** | **collapse (0.08)** | **collapse (0.11)** | **Per-TC bands (rule B, served since 2026-10-14): bullet ±0.03, blitz ±0.10, rapid ±0.07, classical ±0.04; this run bullet ±0.06, blitz ±0.11, rapid ±0.07, classical ±0.04; per-TC IQR ratio 3.0x** |
+| **Hasty Flaws** | **5.4** | **review (0.35)** | **collapse (0.17)** | **Per-TC bands (rule B, served since 2026-10-14): bullet ±0.08, blitz ±0.19, rapid ±0.43, classical ±0.91; this run bullet ±0.13, blitz ±0.22, rapid ±0.44, classical ±0.92; per-TC IQR ratio 7.4x** |
+| **Unrushed Flaws** | **5.5** | **collapse (0.18)** | **review (0.32)** | **Per-TC bands (rule B, served since 2026-10-14): bullet ±0.17, blitz ±0.36, rapid ±0.52, classical ±0.89; this run bullet ±0.27, blitz ±0.38, rapid ±0.52, classical ±0.90; per-TC IQR ratio 3.3x** |
+| **Opening-Phase Flaws** | **5.6** | **review (0.30)** | **collapse (0.12)** | **Per-TC bands (rule B, served since 2026-10-14): bullet ±0.07, blitz ±0.15, rapid ±0.20, classical ±0.41; this run bullet ±0.13, blitz ±0.17, rapid ±0.20, classical ±0.41; per-TC IQR ratio 3.2x** |
+| **Middlegame Flaws** | **5.7** | **review (0.24)** | **review (0.23)** | **Per-TC bands (rule B, served since 2026-10-14): bullet ±0.12, blitz ±0.23, rapid ±0.30, classical ±0.42; this run bullet ±0.17, blitz ±0.24, rapid ±0.30, classical ±0.44; per-TC IQR ratio 2.7x** |
+| **Endgame-Phase Flaws** | **5.8** | **collapse (0.15)** | **review (0.31)** | **Per-TC bands (rule B, served since 2026-10-14): bullet ±0.05, blitz ±0.11, rapid ±0.14, classical ±0.19; this run bullet ±0.08, blitz ±0.11, rapid ±0.14, classical ±0.20; per-TC IQR ratio 2.7x** |
+| **Missed-Win Flaws** | **5.9** | **collapse (0.07)** | **collapse (0.03)** | **Per-TC bands (rule B, served since 2026-10-14): bullet ±0.06, blitz ±0.12, rapid ±0.15, classical ±0.25; this run bullet ±0.09, blitz ±0.12, rapid ±0.15, classical ±0.26; per-TC IQR ratio 2.9x** |
+| **Lucky-Escape Flaws** | **5.10** | **collapse (0.06)** | **collapse (0.03)** | **Per-TC bands (rule B, served since 2026-10-14): bullet ±0.05, blitz ±0.10, rapid ±0.12, classical ±0.20; this run bullet ±0.07, blitz ±0.10, rapid ±0.12, classical ±0.20; per-TC IQR ratio 2.8x** |
+| **Reversed Advantage Flaws** | **5.11** | **collapse (0.03)** | **collapse (0.10)** | **Per-TC bands (rule B, served since 2026-10-14): bullet ±0.03, blitz ±0.05, rapid ±0.06, classical ±0.09; this run bullet ±0.04, blitz ±0.05, rapid ±0.06, classical ±0.09; per-TC IQR ratio 2.6x** |
+| **Squandered Win Flaws** | **5.12** | **collapse (0.05)** | **collapse (0.08)** | **Per-TC bands (rule B, served since 2026-10-14): bullet ±0.04, blitz ±0.08, rapid ±0.10, classical ±0.16; this run bullet ±0.07, blitz ±0.09, rapid ±0.10, classical ±0.16; per-TC IQR ratio 2.6x** |
+| **Tempo x phase cells** | **5.16** | **collapse/review (<= 0.37)** | **collapse/review (<= 0.31)** | **8 cells viable in this run; served per-TC bands for 7 (low_clock x opening and low_clock x middlegame band-less in the served registry, low_clock x middlegame newly viable: follow-up)** |
+| **Tactic fork (missed)** | **5.13** | **collapse (0.06)** | **collapse (0.02)** | **Pooled band [−2.29, +2.04] per 100 games, served ±2.17; noise share 124%** |
+| **Tactic fork (allowed)** | **5.13** | **collapse (0.01)** | **collapse (0.15)** | **Pooled band [−4.04, +3.25] per 100 games, served ±3.65; noise share 110%** |
+| **Tactic pin (missed)** | **5.13** | **collapse (0.05)** | **collapse (0.08)** | **Pooled band [−1.54, +1.59] per 100 games, served ±1.57; noise share 127%** |
+| **Tactic pin (allowed)** | **5.13** | **collapse (0.04)** | **collapse (0.14)** | **Pooled band [−3.00, +2.12] per 100 games, served ±2.57; noise share 102%** |
+| **Tactic discovered attack (allowed)** | **5.13** | **collapse (0.00)** | **collapse (0.06)** | **Pooled band [−1.33, +1.24] per 100 games, served ±1.29; noise share 131%** |
+| **Tactic hanging (missed)** | **5.13** | **collapse (0.01)** | **collapse (0.18)** | **Pooled band [−1.15, +1.61] per 100 games, served ±1.39; noise share 160%** |
+| **Tactic hanging (allowed)** | **5.13** | **collapse (0.05)** | **collapse (0.19)** | **Pooled band [−5.00, +3.06] per 100 games, served ±4.04; noise share 112%** |
+| **Tactic mate (missed)** | **5.13** | **collapse (0.04)** | **collapse (0.13)** | **Pooled band [−3.00, +4.07] per 100 games, served ±3.54; noise share 119%** |
+| **Tactic mate (allowed)** | **5.13** | **collapse (0.05)** | **collapse (0.15)** | **Pooled band [−12.00, +7.40] per 100 games, served ±9.70; noise share 80%** |
+| **Tactic, other 29 metrics** | **5.13** | **collapse (<= 0.14)** | **collapse/review (<= 0.29)** | **`has_zone = false`: degenerate IQR or under 50% non-zero; band-less** |
 
 ---
 
@@ -1700,36 +1704,36 @@ Same rule as 5.1 to 5.12: each TC gets symmetric_band of its own Q1/Q3; a non-vi
 | Per-class achievable_score_gap | 3.4.2 | `PER_CLASS_GAUGE_ZONES[*].achievable_score_gap` | per-class | within ±0.5pp of measured | TC collapse / ELO review | **keep all 6** |
 | Global type-gap default | 3.4.2 | `endgame_type_achievable_score_gap` | `(−0.04, +0.04)` | `(−0.04, +0.04)` | TC collapse / ELO review | **keep** |
 | EG Type chart inventory | 3.4.3 | `EndgameTypeCard.tsx` layout | Score + Gap + WDL (+Conv/Recov) | keep all 3 (r=0.105) | n/a | **keep layout** (no constant) |
-| Flaw delta mistake | 5.1 | `FLAW_DELTA_ZONES['mistake']` (per TC) | ±0.22 every TC | bullet ±0.10, blitz ±0.21, rapid ±0.29, classical ±0.48 | TC collapse / ELO collapse | **per-TC** (owner rule B, 261014-rux) |
-| Flaw delta blunder | 5.2 | `FLAW_DELTA_ZONES['blunder']` (per TC) | ±0.28 every TC | bullet ±0.13, blitz ±0.25, rapid ±0.34, classical ±0.53 | TC review / ELO collapse | **per-TC** (owner rule B, 261014-rux) |
-| Flaw delta low_clock | 5.3 | `FLAW_DELTA_ZONES['low_clock']` (per TC) | ±0.06 every TC | bullet ±0.03, blitz ±0.10, rapid ±0.07, classical ±0.04 | TC collapse / ELO collapse | **per-TC** (owner rule B, 261014-rux) |
-| Flaw delta hasty | 5.4 | `FLAW_DELTA_ZONES['hasty']` (per TC) | ±0.23 every TC | bullet ±0.08, blitz ±0.19, rapid ±0.43, classical ±0.91 | TC review / ELO collapse | **per-TC** (owner rule B, 261014-rux) |
-| Flaw delta unrushed | 5.5 | `FLAW_DELTA_ZONES['unrushed']` (per TC) | ±0.37 every TC | bullet ±0.17, blitz ±0.36, rapid ±0.52, classical ±0.89 | TC collapse / ELO review | **per-TC** (owner rule B, 261014-rux) |
-| Flaw delta opening | 5.6 | `FLAW_DELTA_ZONES['opening']` (per TC) | ±0.14 every TC | bullet ±0.07, blitz ±0.15, rapid ±0.20, classical ±0.41 | TC review / ELO collapse | **per-TC** (owner rule B, 261014-rux) |
-| Flaw delta middlegame | 5.7 | `FLAW_DELTA_ZONES['middlegame']` (per TC) | ±0.25 every TC | bullet ±0.12, blitz ±0.23, rapid ±0.30, classical ±0.42 | TC review / ELO collapse | **per-TC** (owner rule B, 261014-rux) |
-| Flaw delta endgame_phase | 5.8 | `FLAW_DELTA_ZONES['endgame_phase']` (per TC) | ±0.11 every TC | bullet ±0.05, blitz ±0.11, rapid ±0.14, classical ±0.19 | TC collapse / ELO review | **per-TC** (owner rule B, 261014-rux) |
-| Flaw delta miss | 5.9 | `FLAW_DELTA_ZONES['miss']` (per TC) | ±0.11 every TC | bullet ±0.06, blitz ±0.12, rapid ±0.15, classical ±0.25 | TC collapse / ELO collapse | **per-TC** (owner rule B, 261014-rux) |
-| Flaw delta lucky | 5.10 | `FLAW_DELTA_ZONES['lucky']` (per TC) | ±0.09 every TC | bullet ±0.05, blitz ±0.10, rapid ±0.12, classical ±0.20 | TC collapse / ELO collapse | **per-TC** (owner rule B, 261014-rux) |
-| Flaw delta reversed | 5.11 | `FLAW_DELTA_ZONES['reversed']` (per TC) | ±0.04 every TC | bullet ±0.03, blitz ±0.05, rapid ±0.06, classical ±0.09 | TC collapse / ELO collapse | **per-TC** (owner rule B, 261014-rux) |
-| Flaw delta squandered | 5.12 | `FLAW_DELTA_ZONES['squandered']` (per TC) | ±0.08 every TC | bullet ±0.04, blitz ±0.08, rapid ±0.10, classical ±0.16 | TC collapse / ELO collapse | **per-TC** (owner rule B, 261014-rux) |
-| Tempo x phase low_clock x opening | 5.16 | `TEMPO_PHASE_ZONES[('low_clock', 'opening')]` | none | `None` | n/a | **keep band-less** |
-| Tempo x phase hasty x opening | 5.16 | `TEMPO_PHASE_ZONES[('hasty', 'opening')]` | ±0.11 every TC | bullet ±0.04, blitz ±0.08, rapid ±0.16, classical ±0.42 | n/a | **per-TC** (owner rule B, 261014-rux) |
-| Tempo x phase unrushed x opening | 5.16 | `TEMPO_PHASE_ZONES[('unrushed', 'opening')]` | ±0.15 every TC | bullet ±0.06, blitz ±0.12, rapid ±0.18, classical ±0.36 | n/a | **per-TC** (owner rule B, 261014-rux) |
-| Tempo x phase low_clock x middlegame | 5.16 | `TEMPO_PHASE_ZONES[('low_clock', 'middlegame')]` | ±0.02 every TC | `None` | n/a | **drop band** (not zone_viable) |
-| Tempo x phase hasty x middlegame | 5.16 | `TEMPO_PHASE_ZONES[('hasty', 'middlegame')]` | ±0.13 every TC | bullet ±0.04, blitz ±0.10, rapid ±0.22, classical ±0.48 | n/a | **per-TC** (owner rule B, 261014-rux) |
-| Tempo x phase unrushed x middlegame | 5.16 | `TEMPO_PHASE_ZONES[('unrushed', 'middlegame')]` | ±0.25 every TC | bullet ±0.11, blitz ±0.22, rapid ±0.30, classical ±0.55 | n/a | **per-TC** (owner rule B, 261014-rux) |
-| Tempo x phase low_clock x endgame_phase | 5.16 | `TEMPO_PHASE_ZONES[('low_clock', 'endgame_phase')]` | ±0.05 every TC | bullet ±0.02, blitz ±0.07, rapid ±0.06, classical ±0.03 | n/a | **per-TC** (owner rule B, 261014-rux) |
-| Tempo x phase hasty x endgame_phase | 5.16 | `TEMPO_PHASE_ZONES[('hasty', 'endgame_phase')]` | ±0.07 every TC | bullet ±0.03, blitz ±0.06, rapid ±0.12, classical ±0.17 | n/a | **per-TC** (owner rule B, 261014-rux) |
-| Tempo x phase unrushed x endgame_phase | 5.16 | `TEMPO_PHASE_ZONES[('unrushed', 'endgame_phase')]` | ±0.10 every TC | bullet ±0.05, blitz ±0.10, rapid ±0.12, classical ±0.16 | n/a | **per-TC** (owner rule B, 261014-rux) |
-| Tactic delta fork missed | 5.13 | `TACTIC_DELTA_ZONES` (fork_missed) | none (band-less) | `[−2.21, +2.13]` both zone TCs | TC collapse / ELO collapse | **add** (owner accepts) |
-| Tactic delta fork allowed | 5.13 | `TACTIC_DELTA_ZONES` (fork_allowed) | none (band-less) | `[−4.12, +3.23]` both zone TCs | TC collapse / ELO collapse | **add** (owner accepts) |
-| Tactic delta pin missed | 5.13 | `TACTIC_DELTA_ZONES` (pin_missed) | none (band-less) | `[−1.42, +1.89]` both zone TCs | TC collapse / ELO collapse | **add** (owner accepts) |
-| Tactic delta pin allowed | 5.13 | `TACTIC_DELTA_ZONES` (pin_allowed) | none (band-less) | `[−2.86, +2.05]` both zone TCs | TC collapse / ELO collapse | **add** (owner accepts) |
-| Tactic delta discovered attack allowed | 5.13 | `TACTIC_DELTA_ZONES` (discovered_attack_allowed) | none (band-less) | `[−1.24, +1.06]` both zone TCs | TC collapse / ELO collapse | **add** (owner accepts) |
-| Tactic delta hanging missed | 5.13 | `TACTIC_DELTA_ZONES` (hanging_missed) | none (band-less) | `[−1.13, +1.48]` both zone TCs | TC collapse / ELO review | **add** (owner accepts) |
-| Tactic delta hanging allowed | 5.13 | `TACTIC_DELTA_ZONES` (hanging_allowed) | none (band-less) | `[−5.11, +3.04]` both zone TCs | TC collapse / ELO collapse | **add** (owner accepts) |
-| Tactic delta mate missed | 5.13 | `TACTIC_DELTA_ZONES` (mate_missed) | none (band-less) | `[−2.18, +2.90]` both zone TCs | TC collapse / ELO collapse | **add** (owner accepts) |
-| Tactic delta mate allowed | 5.13 | `TACTIC_DELTA_ZONES` (mate_allowed) | none (band-less) | `[−7.00, +4.09]` both zone TCs | TC collapse / ELO collapse | **add** (owner accepts) |
+| Flaw delta mistake | 5.1 | `FLAW_DELTA_ZONES['mistake']` (per TC) | bullet ±0.10, blitz ±0.21, rapid ±0.29, classical ±0.48 | bullet ±0.16, blitz ±0.23, rapid ±0.29, classical ±0.48 | TC collapse / ELO collapse | **keep served** (flaw zones not refreshed in Phase 252) |
+| Flaw delta blunder | 5.2 | `FLAW_DELTA_ZONES['blunder']` (per TC) | bullet ±0.13, blitz ±0.25, rapid ±0.34, classical ±0.53 | bullet ±0.20, blitz ±0.28, rapid ±0.35, classical ±0.52 | TC review / ELO collapse | **keep served** (flaw zones not refreshed in Phase 252) |
+| Flaw delta low_clock | 5.3 | `FLAW_DELTA_ZONES['low_clock']` (per TC) | bullet ±0.03, blitz ±0.10, rapid ±0.07, classical ±0.04 | bullet ±0.06, blitz ±0.11, rapid ±0.07, classical ±0.04 | TC collapse / ELO collapse | **keep served** (flaw zones not refreshed in Phase 252) |
+| Flaw delta hasty | 5.4 | `FLAW_DELTA_ZONES['hasty']` (per TC) | bullet ±0.08, blitz ±0.19, rapid ±0.43, classical ±0.91 | bullet ±0.13, blitz ±0.22, rapid ±0.44, classical ±0.92 | TC review / ELO collapse | **keep served** (flaw zones not refreshed in Phase 252) |
+| Flaw delta unrushed | 5.5 | `FLAW_DELTA_ZONES['unrushed']` (per TC) | bullet ±0.17, blitz ±0.36, rapid ±0.52, classical ±0.89 | bullet ±0.27, blitz ±0.38, rapid ±0.52, classical ±0.90 | TC collapse / ELO review | **keep served** (flaw zones not refreshed in Phase 252) |
+| Flaw delta opening | 5.6 | `FLAW_DELTA_ZONES['opening']` (per TC) | bullet ±0.07, blitz ±0.15, rapid ±0.20, classical ±0.41 | bullet ±0.13, blitz ±0.17, rapid ±0.20, classical ±0.41 | TC review / ELO collapse | **keep served** (flaw zones not refreshed in Phase 252) |
+| Flaw delta middlegame | 5.7 | `FLAW_DELTA_ZONES['middlegame']` (per TC) | bullet ±0.12, blitz ±0.23, rapid ±0.30, classical ±0.42 | bullet ±0.17, blitz ±0.24, rapid ±0.30, classical ±0.44 | TC review / ELO review | **keep served** (flaw zones not refreshed in Phase 252) |
+| Flaw delta endgame_phase | 5.8 | `FLAW_DELTA_ZONES['endgame_phase']` (per TC) | bullet ±0.05, blitz ±0.11, rapid ±0.14, classical ±0.19 | bullet ±0.08, blitz ±0.11, rapid ±0.14, classical ±0.20 | TC collapse / ELO review | **keep served** (flaw zones not refreshed in Phase 252) |
+| Flaw delta miss | 5.9 | `FLAW_DELTA_ZONES['miss']` (per TC) | bullet ±0.06, blitz ±0.12, rapid ±0.15, classical ±0.25 | bullet ±0.09, blitz ±0.12, rapid ±0.15, classical ±0.26 | TC collapse / ELO collapse | **keep served** (flaw zones not refreshed in Phase 252) |
+| Flaw delta lucky | 5.10 | `FLAW_DELTA_ZONES['lucky']` (per TC) | bullet ±0.05, blitz ±0.10, rapid ±0.12, classical ±0.20 | bullet ±0.07, blitz ±0.10, rapid ±0.12, classical ±0.20 | TC collapse / ELO collapse | **keep served** (flaw zones not refreshed in Phase 252) |
+| Flaw delta reversed | 5.11 | `FLAW_DELTA_ZONES['reversed']` (per TC) | bullet ±0.03, blitz ±0.05, rapid ±0.06, classical ±0.09 | bullet ±0.04, blitz ±0.05, rapid ±0.06, classical ±0.09 | TC collapse / ELO collapse | **keep served** (flaw zones not refreshed in Phase 252) |
+| Flaw delta squandered | 5.12 | `FLAW_DELTA_ZONES['squandered']` (per TC) | bullet ±0.04, blitz ±0.08, rapid ±0.10, classical ±0.16 | bullet ±0.07, blitz ±0.09, rapid ±0.10, classical ±0.16 | TC collapse / ELO collapse | **keep served** (flaw zones not refreshed in Phase 252) |
+| Tempo x phase low_clock x opening | 5.16 | `TEMPO_PHASE_ZONES[('low_clock', 'opening')]` | none | `None` | n/a | **keep served** (not refreshed in Phase 252) |
+| Tempo x phase hasty x opening | 5.16 | `TEMPO_PHASE_ZONES[('hasty', 'opening')]` | bullet ±0.04, blitz ±0.08, rapid ±0.16, classical ±0.42 | bullet ±0.08, blitz ±0.09, rapid ±0.16, classical ±0.42 | n/a | **keep served** (not refreshed in Phase 252) |
+| Tempo x phase unrushed x opening | 5.16 | `TEMPO_PHASE_ZONES[('unrushed', 'opening')]` | bullet ±0.06, blitz ±0.12, rapid ±0.18, classical ±0.36 | bullet ±0.11, blitz ±0.13, rapid ±0.18, classical ±0.36 | n/a | **keep served** (not refreshed in Phase 252) |
+| Tempo x phase low_clock x middlegame | 5.16 | `TEMPO_PHASE_ZONES[('low_clock', 'middlegame')]` | none | bullet ±0.02, blitz ±0.03, rapid ±0.02, classical ±0.01 | n/a | **keep served** (not refreshed in Phase 252) |
+| Tempo x phase hasty x middlegame | 5.16 | `TEMPO_PHASE_ZONES[('hasty', 'middlegame')]` | bullet ±0.04, blitz ±0.10, rapid ±0.22, classical ±0.48 | bullet ±0.06, blitz ±0.10, rapid ±0.22, classical ±0.50 | n/a | **keep served** (not refreshed in Phase 252) |
+| Tempo x phase unrushed x middlegame | 5.16 | `TEMPO_PHASE_ZONES[('unrushed', 'middlegame')]` | bullet ±0.11, blitz ±0.22, rapid ±0.30, classical ±0.55 | bullet ±0.16, blitz ±0.24, rapid ±0.30, classical ±0.56 | n/a | **keep served** (not refreshed in Phase 252) |
+| Tempo x phase low_clock x endgame_phase | 5.16 | `TEMPO_PHASE_ZONES[('low_clock', 'endgame_phase')]` | bullet ±0.02, blitz ±0.07, rapid ±0.06, classical ±0.03 | bullet ±0.04, blitz ±0.08, rapid ±0.06, classical ±0.03 | n/a | **keep served** (not refreshed in Phase 252) |
+| Tempo x phase hasty x endgame_phase | 5.16 | `TEMPO_PHASE_ZONES[('hasty', 'endgame_phase')]` | bullet ±0.03, blitz ±0.06, rapid ±0.12, classical ±0.17 | bullet ±0.04, blitz ±0.06, rapid ±0.12, classical ±0.19 | n/a | **keep served** (not refreshed in Phase 252) |
+| Tempo x phase unrushed x endgame_phase | 5.16 | `TEMPO_PHASE_ZONES[('unrushed', 'endgame_phase')]` | bullet ±0.05, blitz ±0.10, rapid ±0.12, classical ±0.16 | bullet ±0.07, blitz ±0.12, rapid ±0.12, classical ±0.16 | n/a | **keep served** (not refreshed in Phase 252) |
+| Tactic delta fork missed | 5.13 | `TACTIC_DELTA_ZONES` (fork_missed) | ±2.17 both zone TCs | ±2.17 both zone TCs (Q1, Q3 −2.292, +2.041) | TC collapse / ELO collapse | **refit** (owner accepts, Phase 252) |
+| Tactic delta fork allowed | 5.13 | `TACTIC_DELTA_ZONES` (fork_allowed) | ±3.68 both zone TCs | ±3.65 both zone TCs (Q1, Q3 −4.040, +3.252) | TC collapse / ELO collapse | **refit** (owner accepts, Phase 252) |
+| Tactic delta pin missed | 5.13 | `TACTIC_DELTA_ZONES` (pin_missed) | ±1.66 both zone TCs | ±1.57 both zone TCs (Q1, Q3 −1.538, +1.587) | TC collapse / ELO collapse | **refit** (owner accepts, Phase 252) |
+| Tactic delta pin allowed | 5.13 | `TACTIC_DELTA_ZONES` (pin_allowed) | ±2.46 both zone TCs | ±2.57 both zone TCs (Q1, Q3 −3.000, +2.122) | TC collapse / ELO collapse | **refit** (owner accepts, Phase 252) |
+| Tactic delta discovered attack allowed | 5.13 | `TACTIC_DELTA_ZONES` (discovered_attack_allowed) | ±1.15 both zone TCs | ±1.29 both zone TCs (Q1, Q3 −1.329, +1.235) | TC collapse / ELO collapse | **refit** (owner accepts, Phase 252) |
+| Tactic delta hanging missed | 5.13 | `TACTIC_DELTA_ZONES` (hanging_missed) | ±1.31 both zone TCs | ±1.39 both zone TCs (Q1, Q3 −1.149, +1.613) | TC collapse / ELO collapse | **refit** (owner accepts, Phase 252) |
+| Tactic delta hanging allowed | 5.13 | `TACTIC_DELTA_ZONES` (hanging_allowed) | ±4.08 both zone TCs | ±4.04 both zone TCs (Q1, Q3 −5.000, +3.061) | TC collapse / ELO collapse | **refit** (owner accepts, Phase 252) |
+| Tactic delta mate missed | 5.13 | `TACTIC_DELTA_ZONES` (mate_missed) | ±2.54 both zone TCs | ±3.54 both zone TCs (Q1, Q3 −3.000, +4.071) | TC collapse / ELO collapse | **refit** (owner accepts, Phase 252) |
+| Tactic delta mate allowed | 5.13 | `TACTIC_DELTA_ZONES` (mate_allowed) | ±5.55 both zone TCs | ±9.70 both zone TCs (Q1, Q3 −12.000, +7.398) | TC collapse / ELO collapse | **refit** (owner accepts, Phase 252) |
 | Tactic delta, other 29 metrics | 5.13 | `TACTIC_DELTA_ZONES` | none (band-less) | `None` (`has_zone = false`) | n/a | **keep band-less** |
 
 [verdict thresholds: Cohen's d < 0.2 collapse, 0.2–0.5 review, ≥ 0.5 keep separate]
