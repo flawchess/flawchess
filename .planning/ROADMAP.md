@@ -148,7 +148,7 @@
 
 ## Active Phases
 
-No open milestone. Standalone phases continue absolute numbering from v2.35's Phase 280 (next: 281). Phase 273 (Threat Check) is the only open phase; it joins whichever milestone is labelled after it merges.
+No open milestone. Standalone phases continue absolute numbering from v2.35's Phase 280 (next: 282). Phases 273 (Threat Check) and 281 (one stored eval convention) are open; each joins whichever milestone is labelled after it merges.
 
 Phase detail for every shipped milestone lives in `milestones/vX.Y-ROADMAP.md` and the per-milestone summaries in [MILESTONES.md](MILESTONES.md). Phase directories stay in `phases/` from v2.33 on (up to v2.32 they were archived under `milestones/vX.Y-phases/`).
 
@@ -163,6 +163,18 @@ leaderboards are a second phase. Decisions and acceptance criteria in `phases/27
 
 **Depends on**: nothing.
 **Status**: In progress on branch `phase/273-threat-check-mvp` (28 commits ahead of `main` on 2026-12-09). Its migration already sits on Phase 280's `f1a3c5e7b280`.
+
+### Phase 281: One stored eval convention (post-move everywhere), entry-eval readers on the entry position (SEED-261202-e4n)
+
+**Goal**: `eval_cp`/`eval_mate` on every row mean the eval after that row's move, in every game. The import-time
+entry pass stops writing the eval of position P onto row P and writes it onto row P-1 like every other writer; the
+existing entry rows move on prod, benchmark and dev. The endgame and middlegame entry readers then read the eval of
+the entry position (row P-1) instead of the position one move later, so conversion/parity/recovery, Endgame Skill
+and the opening avg-eval pillar stop judging the user after the first move of the phase. Benchmarks regenerated and
+zone constants refreshed. Decisions and acceptance criteria in `phases/281-strict-entry-eval/CONTEXT.md`.
+
+**Depends on**: Phase 271 (lease hole test, live). Writes prod data (post-deploy move script).
+**Status**: Promoted 2026-12-09, worktree `../flawchess-281`, branch `phase/281-strict-entry-eval`.
 
 ## Backlog
 

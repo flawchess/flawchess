@@ -5,11 +5,11 @@ with a phase's `SUMMARY.md` (see `CLAUDE.md` "Project Management"). The GSD-era 
 with its accumulated decisions, quick-task log and metrics up to the v2.32 close, is archived
 as `milestones/STATE-through-v2.32.md`.
 
-Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 281.
+Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 282.
 
 ## Current Position
 
-Phase: 273 (Threat Check, playable MVP on a beta-only Train tab, SEED-261204-z0n) is the only open phase, in progress on branch `phase/273-threat-check-mvp` (28 commits ahead of `main` on 2026-12-09; CONTEXT holds D-01 onward and AC-1 to AC-14). Its migration `1d97bdf0d10d` already sits on Phase 280's `f1a3c5e7b280` on the branch (checked 2026-12-09), so one Alembic head after the merge. Next phase number: 281.
+Phase 281 (one stored eval convention, SEED-261202-e4n) promoted 2026-12-09, in worktree `../flawchess-281` on `phase/281-strict-entry-eval`. Phase 273 (Threat Check, playable MVP on a beta-only Train tab, SEED-261204-z0n) is open too, in progress on branch `phase/273-threat-check-mvp` (28 commits ahead of `main` on 2026-12-09; CONTEXT holds D-01 onward and AC-1 to AC-14). Its migration `1d97bdf0d10d` already sits on Phase 280's `f1a3c5e7b280` on the branch (checked 2026-12-09), so one Alembic head after the merge. Next phase number: 282.
 
 Status: v2.33, v2.34 and v2.35 closed 2026-12-09 (retroactive, tags on the forward-ports of releases #535, #543 and #550)
 
@@ -33,7 +33,7 @@ Open threads carried forward (not blockers):
 
 - Phase 252 follow-ups: the refit tactic registry ships with the next release; a flaw-zone refresh once the benchmark bullet tranche is complete (bullet bands would widen, low_clock x middlegame viable again, then regenerate the §5 diff gate).
 
-- Phase 271 follow-ups: the retag race (a line tier 4 rebuilds while its retag page is in flight can keep old tags; a handful of rows, not measured); SEED-261204-d7q (a stale Analyze job applied over a completed game); SEED-261202-e4n (strict entry eval) is unblocked.
+- Phase 271 follow-ups: the retag race (a line tier 4 rebuilds while its retag page is in flight can keep old tags; a handful of rows, not measured); SEED-261204-d7q (a stale Analyze job applied over a completed game); SEED-261202-e4n promoted to Phase 281.
 
 - DATA-GAPS open items (`DATA-GAPS.md`): #26 residue (22 flaws without lines in 9 games, Maia re-score of 1,249 games), not repaired #2, #6, #12, #22 (1 line), #27.
 

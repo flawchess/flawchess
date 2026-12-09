@@ -1,12 +1,14 @@
 ---
 id: SEED-261202-e4n
-status: dormant
+status: promoted
 planted: 2026-12-02
 planted_during: review of SEED-261202-k8r (its D6); the owner chose to keep the readers unchanged there and capture this separately
 discussed: 2026-12-09 (explore discuss step; decisions below, ready for promotion)
 trigger_when: Met 2026-12-09. SEED-261202-k8r's repair is finished on prod and benchmark (DATA-GAPS #20 done, benchmark report regenerated 2026-12-09)
 scope: One phase, one release. Backend writer (entry pass, remote entry-submit endpoint), every "is the entry eval there?" check, the readers, a data move of entry rows on prod, benchmark and dev (no engine work beyond the half-finished games), a full benchmark regeneration and a refresh of every zone constant derived from entry evals. User-visible endgame and opening numbers move. Writes prod data, so the higher-effort review and a DATA-GAPS entry apply
 ---
+
+Promoted: 2026-12-09 to Phase 281 (`phases/281-strict-entry-eval/`, branch `phase/281-strict-entry-eval`).
 
 # SEED-261202-e4n: One stored eval convention (post-move everywhere), and readers that take the eval of the entry position
 
