@@ -147,9 +147,9 @@ at 50% and the old threshold could not have seen it.
 
 ## Deferred and open
 
-- **DATA-GAPS #28 retag**: the flaws the residue runs changed carry no retag (prod 610 added / 821 regraded,
-  benchmark 128 / 160). Added flaws get lines and tags from tier 4; regraded ones keep their tags.
-  `retag_flaws.py` has no per-game scope and a full run takes hours. Owner's call.
+- **DATA-GAPS #28 retag**: done after the close, 2026-12-09 (owner's call). `retag_flaws.py --game-ids-file`
+  scoped it to the changed games: prod 21,634 flaws in 2,370 games, 2 tags changed; benchmark 504,009 flaws in
+  a 68,522-game superset, 0 would change. Reports `reports/retag/retag-2026-12-09-{prod,benchmark}-28.md`.
 - **Retag race** (PLAN §6): a line tier 4 rebuilds while its retag page is in flight can keep old tags; a handful
   of rows expected, not measured.
 - **Canaries d to j** thresholds: Phase 272 AC-12, about 2026-12-18.

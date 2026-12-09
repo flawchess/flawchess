@@ -18,7 +18,7 @@ with a known remainder), **not repaired** (fixed going forward only).
 
 | # | Incident | Discovered | One-ply? | DBs | Fix ran on | Phase / quick | Seed | Daily canary | State |
 |---|---|---|---|---|---|---|---|---|---|
-| 28 | [Lease skips the #20 repair could not see](#28-lease-skips-the-20-repair-could-not-see) | 2026-12-08 | **yes** | both | single machine (ai-slim) | 271 | none | none (needs an engine to see) | **done, residue**: prod 2026-12-08, benchmark 2026-12-09; changed flaws not retagged |
+| 28 | [Lease skips the #20 repair could not see](#28-lease-skips-the-20-repair-could-not-see) | 2026-12-08 | **yes** | both | single machine (ai-slim) | 271 | none | none (needs an engine to see) | **done**: prod 2026-12-08, benchmark 2026-12-09; retag 2026-12-09 |
 | 27 | [Mate lines on a centipawn eval in June-2026 games](#27-mate-lines-on-a-centipawn-eval-in-june-2026-games) | 2026-12-08 | no (June class); the October case is #28 | prod (benchmark not checked) | none | none | none | l (older lines, 1% tolerance) | **not repaired** |
 | 26 | [Flaw rows of an earlier analysis left on June-2026 games](#26-flaw-rows-of-an-earlier-analysis-left-on-june-2026-games) | 2026-09-27 (counts), 2026-12-06 (cause) | no | prod (benchmark not checked) | single machine (ai-slim) | none (direct fix) | none | k (older lines) | **done, residue**: 1,258 games re-derived 2026-12-06; 22 new flaws without lines, Maia re-score of 1,249 games open |
 | 25 | [Analysis data on games from an impossible start position](#25-analysis-data-on-games-from-an-impossible-start-position) | 2026-12-06 | no | prod (benchmark not checked) | none | none (direct fix) | none | e, f, b (on the day of a stamp) | **closed**: resweep fixed (deployed in #542), cleanup run 2026-12-06 |
@@ -117,9 +117,13 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
   regraded, 0 drill rows orphaned. D-19 check: 300 rows, median 7 cp from the position after the move, 61.5 cp
   closer to it than to the row's own; 0 of 2,000 control games changed. Count columns match `game_flaws` on all
   211,594 lane engine games. Reports: `reports/lease-repair/*-benchmark-lane-residue-20261209T*.md`.
-  Residue: the changed flaws carry no retag on either DB (`scripts/retag_flaws.py` has no per-game scope, a full
-  run is hours; added flaws get lines and tags from tier 4, regraded ones keep their tags). Owner's call. Scan
-  scripts and results: `temp/data-gaps-28/` (gitignored, on ai-slim).
+  **Retagged 2026-12-09** (owner, after the close), scoped with the new `retag_flaws.py --game-ids-file`. Prod:
+  the 2,370 games of the residue run's repaired-rows log, 21,634 flaws, **2 tags changed**
+  (`reports/retag/retag-2026-12-09-prod-28.md`). Benchmark: that log was lost with the close worktree, so the
+  residue selector without its eval and flaw conditions (68,522 games, 504,009 flaws, a superset of the 1,461),
+  dry run **0 would change**, nothing to write (`reports/retag/retag-2026-12-09-benchmark-28.md`). The tags
+  depend on the stored lines, which the run did not touch on regraded flaws; added flaws are tagged when tier 4
+  gives them lines. Scan scripts and results: `temp/data-gaps-28/` (gitignored, on ai-slim).
 
 ### 27. Mate lines on a centipawn eval in June-2026 games
 
