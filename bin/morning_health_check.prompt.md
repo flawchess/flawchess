@@ -75,9 +75,10 @@ WARN (look at it soon):
   - `i` fill rates: the column named on the line is going empty, or a row exists that a
     correct write cannot produce. Next: find the pass that writes the column (line blobs:
     tier 4; `maia_*` and `material_*`: the Maia flaw scoring; tactic tags: the detector) and
-    look for its errors in Sentry. The two "games still waiting" lines mean a pass has
-    stopped running for newly analysed games (the blob pass, or Maia missing on the
-    backend); the fill rates of that pass then read `low n` because nothing was stamped.
+    look for its errors in Sentry. The "games still waiting for a Maia or facepalm pass"
+    line means that pass has stopped running for newly analysed games (Maia missing on the
+    backend); its fill rates then read `low n` because nothing was stamped. The games
+    waiting for their line blobs are shown, not judged: canary `r` judges the blob pass.
   - `j.1` and `j.3` mirror checks on evals: evals sit on the wrong row or have the wrong
     sign. Serious: every flaw of those games is suspect. Next: compare one game's stored
     evals with a fresh analysis before anything else.
@@ -150,6 +151,12 @@ WARN (look at it soon):
     its PGN and no `lichess_evals_at` (incident 6). Its lichess evals are then not used and
     our engine analyses it again. Next: check whether ALL lichess imports of the window are
     affected (the import no longer sets the stamp) or single games (read one PGN).
+  - `r` blob pass: games have waited for their line blobs for more than the stall window
+    (2 h) while the pass stamped fewer than its minimum in that time, so tier 4 has stopped
+    or nearly so. Next: check that workers are active (the remote workers list) and look
+    for tier-4 errors (`flaw-blob-lease`, `flaw-blob-submit`) in Sentry. A large number on
+    the "not judged" line is not a finding: after an import burst the pass, which draws
+    games by lottery, trails the full-eval pass by hours while it runs at full speed.
   - `a` on a `lichess-eval` line: rows without a best move in games whose evals came from
     lichess. The best moves and lines of those games are our engine's, so this reads like
     canary a.

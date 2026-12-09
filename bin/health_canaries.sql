@@ -229,7 +229,9 @@ ORDER BY k.kind, v.ord, v.chk;
 --        that makes a value due: the pass's completion stamp, a rating on both sides for
 --        Maia, a clock on the move for tempo. The remainder is printed as "not judged".
 --        A pass that stops stamping would empty its own denominators, so the games still
---        waiting for the blob pass and for the Maia and facepalm passes are judged lines.
+--        waiting for the Maia and facepalm passes are a judged line. The games waiting for
+--        the blob pass are shown, not judged: that pass draws games by lottery and trails
+--        an import burst by hours while it runs at full speed. Canary r judges a stall.
 --   j.2  flaws by White against flaws by Black: two halves of the same games.
 \echo [canaries d, f, i, j.2: flaws of engine games completed in ${CANARY_WINDOW_HOURS} h and of lichess-eval games in ${CANARY_LICHESS_WINDOW_HOURS} h]
 WITH g AS MATERIALIZED (
@@ -375,8 +377,8 @@ CROSS JOIN LATERAL (VALUES
       cf.no_missed_line, cf.flaws, ${CANARY_MIN_FLAW_ROWS}, NULL, ${CANARY_MISSING_LINE_WARN_PCT}),
   (9, 'i flaws without a stored line after the flawed move',
       cf.no_allowed_line, cf.flaws, ${CANARY_MIN_FLAW_ROWS}, NULL, ${CANARY_MISSING_LINE_WARN_PCT}),
-  (10, 'i games still waiting for their line blobs',
-      cg.blobs_pending, cg.games, ${CANARY_MIN_GAMES}, NULL, ${CANARY_PENDING_PASS_WARN_PCT}),
+  (10, 'i   not judged: games still waiting for their line blobs (canary r judges a stall)',
+      cg.blobs_pending, cg.games, 0, NULL, NULL),
   (10, 'i games still waiting for a Maia or facepalm pass',
       cg.maia_pending, cg.games, ${CANARY_MIN_GAMES}, NULL, ${CANARY_PENDING_PASS_WARN_PCT}),
   (11, 'i missed-line blob NULL (blob pass done)',
@@ -691,7 +693,15 @@ ORDER BY k.kind, v.ord;
 --   p    the best-move table, for games stamped by that pass in the window. Shown, not
 --        judged yet. A stamped game without a row is a short game (7 days to 2026-12-06:
 --        907 of 31,956 games, median 13 plies against 61), so a few percent are expected.
-\echo [canaries n, o, p: game rows of all games, lichess games imported in ${CANARY_WINDOW_HOURS} h, best-move rows of games stamped in ${CANARY_WINDOW_HOURS} h]
+--   r    the blob pass (tier 4) has stopped: games of non-guest users (the pass never draws
+--        a guest's game) have waited for their line blobs for more than
+--        CANARY_BLOB_STALL_HOURS, and the pass stamped fewer than CANARY_BLOB_STALL_MIN_STAMPS
+--        games in that time. The pass draws games by lottery, so after an import burst
+--        games wait for hours while it runs at full speed; how many wait says nothing,
+--        whether it moves does. With nothing waiting that long the line reads "no games".
+--        A second line shows the pass's progress: games stamped in that time against all
+--        games waiting.
+\echo [canaries n, o, p, r: game rows of all games, lichess games imported in ${CANARY_WINDOW_HOURS} h, best-move rows of games stamped in ${CANARY_WINDOW_HOURS} h, blob pass progress in ${CANARY_BLOB_STALL_HOURS} h]
 WITH c AS (
   SELECT count(*) AS games,
          count(*) FILTER (WHERE g.full_evals_completed_at IS NOT NULL AND g.evals_completed_at IS NULL) AS no_entry_stamp,
@@ -752,13 +762,22 @@ WITH c AS (
     FROM game_best_moves m WHERE m.game_id = g.id
   ) r
   WHERE g.best_moves_completed_at > now() - interval '${CANARY_WINDOW_HOURS} hours'
+), bl AS (
+  -- The predicate of the pass's own draw (app/services/eval_queue_service.py,
+  -- _claim_tier4_blob), guests left out as the draw does.
+  SELECT count(*) FILTER (WHERE g.full_evals_completed_at IS NOT NULL AND g.blobs_completed_at IS NULL) AS waiting,
+         count(*) FILTER (WHERE g.blobs_completed_at IS NULL
+                          AND g.full_evals_completed_at < now() - interval '${CANARY_BLOB_STALL_HOURS} hours') AS waiting_long,
+         count(*) FILTER (WHERE g.blobs_completed_at > now() - interval '${CANARY_BLOB_STALL_HOURS} hours') AS stamped
+  FROM games g JOIN users u ON u.id = g.user_id
+  WHERE NOT u.is_guest
 )
 SELECT v.games, v.chk AS "check", coalesce(v.n, 0) AS n, coalesce(v.of, 0) AS of, round(x.value, 2) AS value,
        CASE WHEN coalesce(v.of, 0) = 0 THEN 'no games'
             WHEN v.hi IS NULL THEN 'info'
             WHEN x.value > v.hi THEN 'WARN'
             ELSE 'ok' END AS verdict
-FROM c CROSS JOIN w CROSS JOIN b
+FROM c CROSS JOIN w CROSS JOIN b CROSS JOIN bl
 CROSS JOIN LATERAL (VALUES
   (1, 'all games', 'n a stamp of a later pass on a game without the full-eval stamp and without evals',
       w.later_stamp, c.unstamped, ${CANARY_IMPOSSIBLE_GAME_WARN_PCT}::numeric),
@@ -781,7 +800,11 @@ CROSS JOIN LATERAL (VALUES
   (10, 'best-move pass', 'p   not judged: stamped games without a best-move row',
       b.without_rows, b.stamped, NULL),
   (11, 'best-move pass', 'p   not judged: best-move rows that cannot be (no eval, cp and mate, ply beyond the game, probability outside 0 to 1)',
-      b.impossible, b.bm_rows, NULL)
+      b.impossible, b.bm_rows, NULL),
+  (12, 'blob pass', 'r games waiting for line blobs for more than ${CANARY_BLOB_STALL_HOURS} h while the pass stamped fewer than ${CANARY_BLOB_STALL_MIN_STAMPS} games in that time',
+      CASE WHEN bl.stamped < ${CANARY_BLOB_STALL_MIN_STAMPS} THEN bl.waiting_long ELSE 0 END, bl.waiting_long, ${CANARY_IMPOSSIBLE_GAME_WARN_PCT}),
+  (13, 'blob pass', 'r   not judged: games stamped in the last ${CANARY_BLOB_STALL_HOURS} h (n), against all games waiting for line blobs (of)',
+      bl.stamped, bl.waiting, NULL)
 ) AS v(ord, games, chk, n, of, hi)
 CROSS JOIN LATERAL (SELECT 100.0 * v.n / nullif(v.of, 0) AS value) AS x
 ORDER BY v.ord;

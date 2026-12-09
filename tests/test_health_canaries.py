@@ -1196,21 +1196,22 @@ _VALUES_OFF = (
     " maia_reply_spread = NULL, maia_best_prob = NULL, maia_pre_spread = NULL,"
     " maia_best_reply_prob = NULL, material_loss = NULL, material_missed = NULL"
 )
-_WAITING_BLOBS = "i games still waiting for their line blobs"
+_WAITING_BLOBS = "i   not judged: games still waiting for their line blobs"
 _WAITING_MAIA = "i games still waiting for a Maia or facepalm pass"
 
 
 async def test_fill_rates_are_read_only_where_the_pass_is_done(db_session: AsyncSession) -> None:
     """A game whose blob or Maia pass has not run yet is pending, not broken: its empty
-    values stay out of the fill rates and it is counted on the two "waiting" lines."""
+    values stay out of the fill rates and it is counted on the two "waiting" lines. The
+    blob line is shown, not judged (canary r judges a stalled blob pass)."""
     s = await _seed_healthy(db_session)
     await _sql(db_session, _STAMPS_OFF + " WHERE id = :g", g=s.plain)
     await _sql(db_session, _VALUES_OFF + " WHERE game_id = :g", g=s.plain)
     rows = await _run(db_session, {"CANARY_PENDING_PASS_WARN_PCT": "50"})
     assert not _warns(rows)
-    for check in (_WAITING_BLOBS, _WAITING_MAIA):
+    for check, verdict in ((_WAITING_BLOBS, "info"), (_WAITING_MAIA, "ok")):
         waiting = _line(rows, "flaws", "engine", check)
-        assert (waiting["n"], waiting["of"], waiting["verdict"]) == (1, 8, "ok")
+        assert (waiting["n"], waiting["of"], waiting["verdict"]) == (1, 8, verdict)
     assert _line(rows, "flaws", "engine", "i allowed-line blob NULL")["of"] == 8
 
 
@@ -1218,12 +1219,15 @@ async def test_a_pass_that_stops_running_warns_on_the_waiting_lines(
     db_session: AsyncSession,
 ) -> None:
     """With no stamp at all (Maia absent on the backend, tier 4 stalled) every fill rate
-    has an empty denominator and reads `low n`. The waiting lines are what warns."""
+    has an empty denominator and reads `low n`. The Maia waiting line is what warns; the
+    blob waiting line is shown only, since a burst also fills it (canary r, in
+    tests/test_health_canaries_game_rows.py, judges the blob pass)."""
     await _seed_healthy(db_session)
     await _sql(db_session, _STAMPS_OFF + " WHERE user_id = ANY(:u)", u=_USER_IDS)
     await _sql(db_session, _VALUES_OFF + " WHERE user_id = ANY(:u)", u=_USER_IDS)
     rows = await _run(db_session)
-    assert _warns(rows) == {("flaws", _WAITING_BLOBS), ("flaws", _WAITING_MAIA)}
+    assert _warns(rows) == {("flaws", _WAITING_MAIA)}
+    assert _line(rows, "flaws", "engine", _WAITING_BLOBS)["verdict"] == "info"
     assert _line(rows, "flaws", "engine", "i maia_played_prob NULL")["verdict"] == "low n"
     waiting = _line(rows, "flaws", "engine", _WAITING_MAIA)
     assert (waiting["n"], waiting["of"]) == (8, 8)

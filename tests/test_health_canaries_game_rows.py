@@ -920,3 +920,102 @@ async def test_canary_q_reads_normal_engine_games_of_the_window(db_session: Asyn
     assert _q(rows)[Q_AT] == (0, 0, "no games")
     rows = await _run(db_session, {"CANARY_WINDOW_HOURS": _CLOSED_WINDOW}, only=_ENTRY)
     assert _q(rows)[Q_AT] == (0, 0, "no games")
+
+
+# --------------------------------------------------------------------------------------
+# Canary r: the blob pass has stopped
+# --------------------------------------------------------------------------------------
+
+R_STALL = "r games waiting for line blobs for more than"
+R_PROGRESS = "r   not judged: games stamped in the last"
+_BLOB_PASS = "blob pass"
+_R_MIN_STAMPS = {"CANARY_BLOB_STALL_MIN_STAMPS": "2"}
+
+
+async def _hours_ago(session: AsyncSession, hours: float) -> datetime.datetime:
+    """A stamp relative to the transaction's now(), the clock the canary reads."""
+    stamp = await session.scalar(
+        text("SELECT now() - make_interval(secs => :s)"), {"s": hours * 3600}
+    )
+    assert isinstance(stamp, datetime.datetime)
+    return stamp
+
+
+async def _blob_waiting(
+    session: AsyncSession, evals_hours_ago: float, user_id: int = _USER_ID
+) -> int:
+    """A game whose full evals are done and whose line blobs are not."""
+    stamp = await _hours_ago(session, evals_hours_ago)
+    return await _game(session, stamp, plies=2, user_id=user_id, blobs_completed_at=None)
+
+
+async def _blob_stamped(session: AsyncSession, blobs_hours_ago: float) -> int:
+    """A game the blob pass stamped `blobs_hours_ago` hours ago."""
+    stamp = await _hours_ago(session, blobs_hours_ago + 1)
+    blobs = await _hours_ago(session, blobs_hours_ago)
+    return await _game(session, stamp, plies=2, blobs_completed_at=blobs)
+
+
+def _r(rows: Rows) -> dict[str, tuple[int, int, str]]:
+    return {
+        check: (line["n"], line["of"], line["verdict"])
+        for check in (R_STALL, R_PROGRESS)
+        for line in [_line(rows, "game_rows", _BLOB_PASS, check)]
+    }
+
+
+async def test_a_blob_pass_that_stamps_nothing_warns(db_session: AsyncSession) -> None:
+    """Games waiting for more than the stall window, and no stamp in it: tier 4 has stopped."""
+    await _users(db_session)
+    await _blob_waiting(db_session, evals_hours_ago=3)
+    await _blob_waiting(db_session, evals_hours_ago=5)
+    await _blob_stamped(db_session, blobs_hours_ago=3)  # stamped before the window
+    rows = await _game_rows(db_session, _R_MIN_STAMPS)
+    assert _r(rows) == {R_STALL: (2, 2, "WARN"), R_PROGRESS: (0, 2, "info")}
+    assert _warns(rows) == {("game_rows", _check_r(rows))}
+
+
+async def test_a_blob_pass_that_moves_does_not_warn_however_long_the_queue(
+    db_session: AsyncSession,
+) -> None:
+    """The burst of 2026-12-09: many games wait for hours, the pass stamps steadily."""
+    await _users(db_session)
+    for hours in (3, 6, 9):
+        await _blob_waiting(db_session, evals_hours_ago=hours)
+    await _blob_stamped(db_session, blobs_hours_ago=1)
+    rows = await _game_rows(db_session, _R_MIN_STAMPS)
+    assert _r(rows)[R_STALL] == (3, 3, "WARN")  # one stamp is below the minimum of two
+    await _blob_stamped(db_session, blobs_hours_ago=0.5)
+    rows = await _game_rows(db_session, _R_MIN_STAMPS)
+    assert _r(rows) == {R_STALL: (0, 3, "ok"), R_PROGRESS: (2, 3, "info")}
+    assert not _warns(rows)
+
+
+async def test_games_that_wait_less_than_the_stall_window_are_not_judged(
+    db_session: AsyncSession,
+) -> None:
+    """A game analysed an hour ago may simply not have been drawn yet."""
+    await _users(db_session)
+    await _blob_waiting(db_session, evals_hours_ago=1)
+    rows = await _game_rows(db_session, _R_MIN_STAMPS)
+    assert _r(rows) == {R_STALL: (0, 0, "no games"), R_PROGRESS: (0, 1, "info")}
+
+
+async def test_guest_games_never_count_as_waiting_for_blobs(db_session: AsyncSession) -> None:
+    """The pass never draws a guest's game, so a guest's game waiting is no stall."""
+    await _users(db_session)
+    await _blob_waiting(db_session, evals_hours_ago=5, user_id=_GUEST_ID)
+    rows = await _game_rows(db_session, _R_MIN_STAMPS)
+    assert _r(rows) == {R_STALL: (0, 0, "no games"), R_PROGRESS: (0, 0, "no games")}
+
+
+async def test_the_stall_window_comes_from_its_constant(db_session: AsyncSession) -> None:
+    await _users(db_session)
+    await _blob_waiting(db_session, evals_hours_ago=3)
+    rows = await _game_rows(db_session, {**_R_MIN_STAMPS, "CANARY_BLOB_STALL_HOURS": "4"})
+    assert _r(rows)[R_STALL] == (0, 0, "no games")
+    assert _script_constants()["CANARY_BLOB_STALL_HOURS"] == "2"
+
+
+def _check_r(rows: Rows) -> str:
+    return str(_line(rows, "game_rows", _BLOB_PASS, R_STALL)["check"])

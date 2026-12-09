@@ -83,8 +83,11 @@ CANARY_CLOCK_MAX_AGE_DAYS=365
 CANARY_IMPOSSIBLE_ROW_WARN_PCT=0
 # Games with moves without accuracy or ACPL: 0.47%.
 CANARY_NULL_ACCURACY_WARN_PCT=5
-# Games completed in the window that still wait for the blob pass, or for a Maia or
-# facepalm pass: 0 of 3,234 (only games completed in the last minute or two wait).
+# Games completed in the window that still wait for a Maia or facepalm pass: 0 of 3,234
+# (only games completed in the last minute or two wait). The games waiting for the blob
+# pass are shown, not judged: that pass draws games by lottery, so an import burst leaves
+# hours of backlog while it runs at full speed (2026-12-09: 1,441 of 4,908 waiting, with
+# about 300 games stamped an hour). Canary r judges whether that pass has stopped.
 CANARY_PENDING_PASS_WARN_PCT=10
 # Flaws without a stored line on the flaw row or the row after: 1 of 23,107.
 CANARY_MISSING_LINE_WARN_PCT=0.5
@@ -184,6 +187,12 @@ CANARY_TC_RAPID_UP_TO_S=1800
 # (o) lichess games imported with an eval in the PGN and no lichess-eval stamp, in percent.
 # Reading 0 of 13,585 lichess games in seven days.
 CANARY_PGN_EVAL_UNSTAMPED_WARN_PCT=0
+# (r) the blob pass has stopped: games have waited for their line blobs for more than
+# CANARY_BLOB_STALL_HOURS while it stamped fewer than CANARY_BLOB_STALL_MIN_STAMPS games
+# in that time. Reading on 2026-12-09, during a 7,000-game import: 1,510 games waiting for
+# more than 2 h, 584 stamped in 2 h. Every waiting game is a finding once nothing moves.
+CANARY_BLOB_STALL_HOURS=2
+CANARY_BLOB_STALL_MIN_STAMPS=20
 # Offsite DB backup (Phase 265). One missed night is a WARN, two are a FAIL.
 BACKUP_CONF="${BACKUP_CONF:-$HOME/.config/flawchess/backup.conf}"
 BACKUP_WARN_HOURS=26
