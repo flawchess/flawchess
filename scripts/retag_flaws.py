@@ -120,7 +120,8 @@ from typing import Any, Literal
 
 import sentry_sdk
 import sqlalchemy.exc
-from sqlalchemy import Row, or_, select, tuple_
+from sqlalchemy import BigInteger, Row, any_, bindparam, or_, select, tuple_
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -484,7 +485,10 @@ async def _fetch_flaw_page(
     if user_id is not None:
         stmt = stmt.where(GameFlaw.user_id == user_id)
     if game_ids is not None:
-        stmt = stmt.where(GameFlaw.game_id.in_(game_ids))
+        # One array parameter, not in_(): asyncpg caps a query at 32,767 bind parameters,
+        # and a retag list can be longer (DATA-GAPS #28 benchmark: 68,522 games).
+        ids = bindparam("retag_game_ids", list(game_ids), type_=ARRAY(BigInteger))
+        stmt = stmt.where(GameFlaw.game_id == any_(ids))
     if only_tagged:
         stmt = stmt.where(
             or_(

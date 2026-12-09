@@ -541,6 +541,9 @@ class TestRetagOnlyMateScope:
         assert tags[4] != int(TacticMotifInt.MATE)
 
 
+_MANY_GAME_IDS = 40_000
+
+
 class TestRetagGameIdsScope:
     """--game-ids-file re-tags only the flaws of the listed games (DATA-GAPS #28 retag)."""
 
@@ -575,7 +578,8 @@ class TestRetagGameIdsScope:
         await run_scoped([game_id + 1])
         assert await _read_flaw_tags(session_factory, user_id, game_id, flaw_ply) == tags_before
 
-        await run_scoped([game_id])
+        # Longer than asyncpg's 32,767 bind-parameter cap: the filter must bind one array.
+        await run_scoped([*range(-_MANY_GAME_IDS, 0), game_id])
         assert await _read_flaw_tags(session_factory, user_id, game_id, flaw_ply) != tags_before
 
     def test_game_ids_file_reads_the_first_field_of_each_line(self, tmp_path: Path) -> None:
