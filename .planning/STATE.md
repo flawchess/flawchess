@@ -9,10 +9,9 @@ Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next 
 
 ## Current Position
 
-Phase: 252 (Short Engine Line Repair Backfill, standalone, 10/10)
-Plan: all plans done; next is the phase close (`/close-phase`: phase SUMMARY with evidence, independent review, gate). Every repair is finished: prod short-line feed, node-0 pass and retag done 2026-12-02 (252-07, 252-10); benchmark line repair 2026-11-16, re-walk drained 2026-12-08, node-0 pass selected 0 lines 2026-12-09, retag 2026-12-07 (252-08, 252-10). Plan 09 (2026-12-09): §5 recomputed on the repaired lane, the 9 tactic bands refit as generated (owner, option 1; mate bands widen most), report rebuilt with the 2026-10-14 version archived; the owner accepted the flaw and tempo x phase diff-gate drift while the bullet tranche fills. Follow-ups from 252-09-SUMMARY: a flaw-zone refresh once bullet is complete (bullet bands would widen, low_clock x middlegame viable again), and the entry-eval chapters under Phase 271. The tactic registry ships with the next release.
+Phase: none open from the planned line. Phase 252 (Short Engine Line Repair Backfill) closed 2026-12-09: prod and benchmark repaired, retagged, §5 tactic zones refit (owner sign-off), owner spot-check of the repaired tags approved; `phases/252-short-engine-line-repair-backfill-seed-261112-s4v/SUMMARY.md`. Carried forward from it: a flaw-zone refresh once the benchmark bullet tranche is complete (bullet bands would widen, low_clock x middlegame viable again, then regenerate the §5 diff gate); the benchmark entry-eval chapters under Phase 271; the refit tactic registry ships with the next release.
 
-Status: v2.30, v2.31 and v2.32 closed 2026-11-26; Phase 252 still executing
+Status: v2.30, v2.31 and v2.32 closed 2026-11-26; Phase 252 closed 2026-12-09
 
 Phase 264 (avatar comments on the game blunder, SEED-261126-g8b) is done: squash-merged to `main` 2026-11-28 after the owner approved the spot-check (AC-13), with D-19 to D-25 amended during implementation (move and icon as the subject, facepalm score sentence on every scored line, "Also fine" in the verdict). Deployed 2026-11-28 in release #520; SEED-261126-g8b closed.
 
@@ -92,4 +91,4 @@ Open threads carried forward (not blockers):
 
 See: .planning/PROJECT.md (updated 2026-11-22 after Phase 259)
 Core value: Position-precise WDL across openings + endgames + time pressure on top of users' actual chess.com / lichess games, with personalized LLM commentary and an auto-generated opening-strengths/weaknesses report.
-Current focus: **v2.30, v2.31 and v2.32 closed 2026-11-26**; phases 247–263 except 252 regrouped into v2.30 Blunder Check & Facepalm Score (247–251, 253–256, releases #464–#491), v2.31 Facepalm Refits & Move Quality (257–262, #492–#506) and v2.32 Foldable & Tablet Layouts (263 + layout quick tasks, #507–#515), each tagged with a GitHub release on a production forward-port. No open milestone. Phase 252 (SEED-261112-s4v) stays active until its phase close: all 10 plans are done, and it closes into whichever milestone is open when it finishes.
+Current focus: **v2.30, v2.31 and v2.32 closed 2026-11-26**; phases 247–263 except 252 regrouped into v2.30 Blunder Check & Facepalm Score (247–251, 253–256, releases #464–#491), v2.31 Facepalm Refits & Move Quality (257–262, #492–#506) and v2.32 Foldable & Tablet Layouts (263 + layout quick tasks, #507–#515), each tagged with a GitHub release on a production forward-port. No open milestone. Phase 252 (SEED-261112-s4v) closed 2026-12-09; it belongs to whichever milestone is labelled next.

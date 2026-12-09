@@ -139,14 +139,14 @@
 | 247-251, 253-256. v2.30 phases | 84/84 | Complete | 2026-11-19 |
 | 257-262. v2.31 phases | 50/50 | Complete | 2026-11-23 |
 | 263. v2.32 phase | 10/10 | Complete | 2026-11-24 |
-| 252. standalone | 10/10 | Plans done; phase close pending | - |
+| 252. standalone | 10/10 | Complete (repair code in #474; tactic refit not yet deployed) | 2026-12-09 |
 | 264. standalone | 1/1 | Complete (deployed in #520) | 2026-11-28 |
 | 265. standalone | 1/1 | Complete (deployed; first scheduled run pending) | 2026-11-28 |
 | 266. standalone | 1/1 | Complete (deployed in #524) | 2026-11-29 |
 
 ## Active Phases
 
-No open milestone. Standalone phases continue absolute numbering from v2.32's Phase 263. Phase 252 (short engine line repair) has all 10 plans done (§5 tactic zones refit 2026-12-09) and waits for its phase close; it closes into whichever milestone is open when it finishes.
+No open milestone. Standalone phases continue absolute numbering from v2.32's Phase 263. Phase 252 (short engine line repair) closed on 2026-12-09; it belongs to whichever milestone is labelled next.
 
 Phase detail for every shipped milestone lives in `milestones/vX.Y-ROADMAP.md`, its phase directories in `milestones/vX.Y-phases/`, and the per-milestone summaries in [MILESTONES.md](MILESTONES.md).
 
@@ -164,6 +164,7 @@ measure throughput. Plan, sizing and open questions in the seed (Part B).
 numbered 250 on the phase-249 branch) first prod backfill may overlap this phase's pv repair; its line-only
 recompute pass (250-CONTEXT D-18) runs after the repair is complete.
 **Requirements**: TBD
+**Status**: Done, closed 2026-12-09 (adapted close, criteria derived from the goal; owner spot-check approved). Summary in `phases/252-short-engine-line-repair-backfill-seed-261112-s4v/SUMMARY.md`. The refit tactic registry is not yet deployed.
 **Plans:** 10/10 plans executed
 
 Plans:

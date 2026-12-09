@@ -28,7 +28,7 @@ with a known remainder), **not repaired** (fixed going forward only).
 | 21 | [Truncated forced mates got the wrong depth](#21-truncated-forced-mates-got-the-wrong-depth) | 2026-12-03 | no | both | single machine | none | none | l (since Phase 275) | **done**: prod 2026-12-04, benchmark retag 2026-12-07 |
 | 20 | [Lease skips: lost flaw lines and entry-ply flaws](#20-lease-skips-lost-flaw-lines-and-entry-ply-flaws) | 2026-12-02 | yes (defect 2) | both | single machine + fleet (tier 4) | 271 | [k8r](seeds/SEED-261202-k8r-incremental-lease-skips-lose-lines-and-entry-flaws.md) | a, b, c (q for the endgame entry: shown, not judged) | **running**: prod repair done 2026-12-07 (0 left), prod retag open; benchmark repair and retag done 2026-12-07, entry-eval chapters not regenerated |
 | 19 | [Forced-mate flag read the wrong eval row](#19-forced-mate-flag-read-the-wrong-eval-row) | 2026-11-22 | **yes** | both | single machine | quick 261122-kos | none | l (since Phase 275) | **done**: prod 2026-12-02, benchmark retag 2026-12-07 |
-| 18 | [Short stored engine lines (1-2 plies)](#18-short-stored-engine-lines) | 2026-11-12 | no | both | single machine + fleet (tier 4) | 252 | [s4v](seeds/SEED-261112-s4v-short-stored-engine-lines.md) | d | prod **done**; benchmark **done** 2026-12-08 (§5 zone refresh open) |
+| 18 | [Short stored engine lines (1-2 plies)](#18-short-stored-engine-lines) | 2026-11-12 | no | both | single machine + fleet (tier 4) | 252 | [s4v](seeds/closed/SEED-261112-s4v-short-stored-engine-lines.md) | d | **done**: prod 2026-12-02, benchmark 2026-12-08, §5 tactic zones refit 2026-12-09 |
 | 17 | [Platform accuracy in the computed columns](#17-platform-accuracy-and-acpl-in-the-computed-columns) | 2026-10-17 | no | prod | single machine (one UPDATE) | (SEED-202 fix) | [202](seeds/closed/SEED-202-phase-241-suspected-bugs.md) | i (partly), n (since Phase 275) | **done, residue** |
 | 16 | [Lichess evals overwritten by the tier-4 claim](#16-lichess-evals-overwritten-by-the-tier-4-claim) | 2026-10-17 | no | prod | single machine | (SEED-202 fix, #427) | [202](seeds/closed/SEED-202-phase-241-suspected-bugs.md) | m (since Phase 275) | **done, residue** (lichess evals not restored) |
 | 15 | [Short checkmates never classified](#15-short-checkmates-never-classified) | 2026-09-27 | partly | prod | single machine + fleet (tier 4) | quick 260927-ajg | none | f, k | **done, residue** (54) |
@@ -395,7 +395,7 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 
 ### 18. Short stored engine lines
 
-- **Seed / phase:** [SEED-261112-s4v](seeds/SEED-261112-s4v-short-stored-engine-lines.md),
+- **Seed / phase:** [SEED-261112-s4v](seeds/closed/SEED-261112-s4v-short-stored-engine-lines.md),
   [Phase 252](phases/252-short-engine-line-repair-backfill-seed-261112-s4v/252-CONTEXT.md).
 - **Discovered:** 2026-11-12, Phase 250 labelling (facepalm set-6 label #176 showed a 1-ply line); the owner had seen
   short lines on the board before. Present since PV storage began (June 2026).
@@ -431,7 +431,8 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
   - Prod total about three weeks.
 - **Canary:** d (short lines among lines that can be longer, since 2026-12-04; reading 0.16%).
 - **State:** prod **done** (1-element missed blobs 15.8% to 0.53%). Benchmark **done** 2026-12-08 (re-walk drained,
-  node-0 pass empty, retag run). Open downstream: plan 09 §5 zone refresh (#20's benchmark repair is done too).
+  node-0 pass empty, retag run); §5 tactic zones refit 2026-12-09 (Phase 252 plan 09). Phase 252 closed
+  2026-12-09. Left: a flaw-zone refresh once the benchmark bullet tranche is complete (see the phase SUMMARY).
 
 ### 17. Platform accuracy and ACPL in the computed columns
 
