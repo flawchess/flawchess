@@ -101,6 +101,6 @@ exemptions and stop being read. The accessor plus the ground-truth test cover th
 
 ## Related
 
-- `.planning/seeds/SEED-261202-k8r-incremental-lease-skips-lose-lines-and-entry-flaws.md`: D6 and the section
+- `.planning/seeds/closed/SEED-261202-k8r-incremental-lease-skips-lose-lines-and-entry-flaws.md`: D6 and the section
   "Entry-eval readers" hold the code read and the measurement. Its repair must be finished first.
 - Benchmarks: `reports/benchmark/benchmarks-latest.md` and the `/benchmarks` skill.

@@ -18,7 +18,7 @@ with a known remainder), **not repaired** (fixed going forward only).
 
 | # | Incident | Discovered | One-ply? | DBs | Fix ran on | Phase / quick | Seed | Daily canary | State |
 |---|---|---|---|---|---|---|---|---|---|
-| 28 | [Lease skips the #20 repair could not see](#28-lease-skips-the-20-repair-could-not-see) | 2026-12-08 | **yes** | prod (benchmark likely, not checked) | none | (271 follow-up) | none | none (needs an engine to see) | prod repaired 2026-12-08; benchmark not checked |
+| 28 | [Lease skips the #20 repair could not see](#28-lease-skips-the-20-repair-could-not-see) | 2026-12-08 | **yes** | both | single machine (ai-slim) | 271 | none | none (needs an engine to see) | **done, residue**: prod 2026-12-08, benchmark 2026-12-09; changed flaws not retagged |
 | 27 | [Mate lines on a centipawn eval in June-2026 games](#27-mate-lines-on-a-centipawn-eval-in-june-2026-games) | 2026-12-08 | no (June class); the October case is #28 | prod (benchmark not checked) | none | none | none | l (older lines, 1% tolerance) | **not repaired** |
 | 26 | [Flaw rows of an earlier analysis left on June-2026 games](#26-flaw-rows-of-an-earlier-analysis-left-on-june-2026-games) | 2026-09-27 (counts), 2026-12-06 (cause) | no | prod (benchmark not checked) | single machine (ai-slim) | none (direct fix) | none | k (older lines) | **done, residue**: 1,258 games re-derived 2026-12-06; 22 new flaws without lines, Maia re-score of 1,249 games open |
 | 25 | [Analysis data on games from an impossible start position](#25-analysis-data-on-games-from-an-impossible-start-position) | 2026-12-06 | no | prod (benchmark not checked) | none | none (direct fix) | none | e, f, b (on the day of a stamp) | **closed**: resweep fixed (deployed in #542), cleanup run 2026-12-06 |
@@ -26,7 +26,7 @@ with a known remainder), **not repaired** (fixed going forward only).
 | 23 | [Last-move flaws of lichess-eval games have no refutation line](#23-last-move-flaws-of-lichess-eval-games-have-no-refutation-line) | 2026-12-05 | no | prod (benchmark not affected) | single machine (ai-slim) + fleet (tier 4) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i (lichess-eval) | **running**: repair written 2026-12-05, tier 4 rebuilding the lines |
 | 22 | [Duplicate analysis written over a completed game](#22-duplicate-analysis-written-over-a-completed-game) | 2026-12-04 | no | prod | none (1 line) | (271 follow-up) | [d7q](seeds/SEED-261204-d7q-reanalysis-of-completed-games.md) (open case) | b | fixed going forward, 1 line **not repaired** |
 | 21 | [Truncated forced mates got the wrong depth](#21-truncated-forced-mates-got-the-wrong-depth) | 2026-12-03 | no | both | single machine | none | none | l (since Phase 275) | **done**: prod 2026-12-04, benchmark retag 2026-12-07 |
-| 20 | [Lease skips: lost flaw lines and entry-ply flaws](#20-lease-skips-lost-flaw-lines-and-entry-ply-flaws) | 2026-12-02 | yes (defect 2) | both | single machine + fleet (tier 4) | 271 | [k8r](seeds/SEED-261202-k8r-incremental-lease-skips-lose-lines-and-entry-flaws.md) | a, b, c (q for the endgame entry: shown, not judged) | **running**: prod repair done 2026-12-07 (0 left), prod retag open; benchmark repair and retag done 2026-12-07, entry-eval chapters not regenerated |
+| 20 | [Lease skips: lost flaw lines and entry-ply flaws](#20-lease-skips-lost-flaw-lines-and-entry-ply-flaws) | 2026-12-02 | yes (defect 2) | both | single machine + fleet (tier 4) | 271 | [k8r](seeds/closed/SEED-261202-k8r-incremental-lease-skips-lose-lines-and-entry-flaws.md) | a, b, c (q for the endgame entry: shown, not judged) | **done**: prod and benchmark repaired and retagged 2026-12-07, benchmark report regenerated 2026-12-09, Phase 271 closed |
 | 19 | [Forced-mate flag read the wrong eval row](#19-forced-mate-flag-read-the-wrong-eval-row) | 2026-11-22 | **yes** | both | single machine | quick 261122-kos | none | l (since Phase 275) | **done**: prod 2026-12-02, benchmark retag 2026-12-07 |
 | 18 | [Short stored engine lines (1-2 plies)](#18-short-stored-engine-lines) | 2026-11-12 | no | both | single machine + fleet (tier 4) | 252 | [s4v](seeds/closed/SEED-261112-s4v-short-stored-engine-lines.md) | d | **done**: prod 2026-12-02, benchmark 2026-12-08, §5 tactic zones refit 2026-12-09 |
 | 17 | [Platform accuracy in the computed columns](#17-platform-accuracy-and-acpl-in-the-computed-columns) | 2026-10-17 | no | prod | single machine (one UPDATE) | (SEED-202 fix) | [202](seeds/closed/SEED-202-phase-241-suspected-bugs.md) | i (partly), n (since Phase 275) | **done, residue** |
@@ -70,7 +70,7 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 
 ### 28. Lease skips the #20 repair could not see
 
-- **Seed / phase:** none yet (follow-up of [Phase 271](phases/271-lease-skip-fix-and-repair/CONTEXT.md)).
+- **Seed / phase:** [Phase 271](phases/271-lease-skip-fix-and-repair/SUMMARY.md) (found and repaired as its follow-up).
 - **Discovered:** 2026-12-08, following up game 3124957 from #27: a mate-in-1 tag at ply 17 on row 16 (the
   middlegame entry), which holds -173 cp. Stockfish 18 (depth 16): position 16 is -176, position 17 is mate in 1.
 - **Gap:** #20 defect 2 left in place on games the #20 repair never selected: row E (a middlegame or endgame-span
@@ -98,8 +98,7 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 - **Prevention:** a marker that says what a row is missing, not one inferred from a column another job may fill.
   Concretely: the #20 census should have checked "eval of position E+1 present on row E" against an engine sample
   (the D-19 fresh-engine check compared control games, not entry rows ahead of a flaw).
-- **DBs:** prod. Benchmark likely (252 and its D-02 ran there too, and its #20 repair uses the same selector), not
-  checked.
+- **DBs:** both. Benchmark: 1,461 games selected by the census on 2026-12-09 (252 and its D-02 ran there too).
 - **Fix:** `scripts/repair_lease_skips.py --selector residue` (owner approved 2026-12-08). It selects position
   E+1 when row E is an entry, E+1 <= 20, row E+1 is a played flaw and row E is within 15 cp of row E-1, in games
   completed 2026-07-03 up to the #20 forward fix (2026-12-02 23:56 UTC). It writes the fresh eval only when it
@@ -111,9 +110,16 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
   10,964 positions searched or taken from the opening cache (census: 11,058), **2,370 evals fixed**, 8,596 left
   as within noise; 610 flaws added, 37 removed, 821 regraded, 2,368 games re-classified. D-19 check: 300 of the
   2,370 repaired rows re-searched, median 7 cp from the position after the move and 67.5 cp from the row's own
-  position; 2,000 control games unchanged. Reports: `reports/lease-repair/*-prod-all-residue-*.md`. Open: the
-  changed flaws carry no retag (`scripts/retag_flaws.py` is a separate step, owner's call), and the benchmark DB
-  is not checked or repaired. Scan scripts and results: `temp/data-gaps-28/` (gitignored, on ai-slim).
+  position; 2,000 control games unchanged. Reports: `reports/lease-repair/*-prod-all-residue-*.md`.
+  **Benchmark lane repaired 2026-12-09** (owner, at the Phase 271 close; pilot plus full run, 8 engines, about 15
+  min, all gates PASS): 1,461 games, 1,457 searches and 4 cache answers, **453 evals fixed**, 1,008 left as within
+  noise (the census still counts exactly these 1,008 afterwards, by design); 128 flaws added, 3 removed, 160
+  regraded, 0 drill rows orphaned. D-19 check: 300 rows, median 7 cp from the position after the move, 61.5 cp
+  closer to it than to the row's own; 0 of 2,000 control games changed. Count columns match `game_flaws` on all
+  211,594 lane engine games. Reports: `reports/lease-repair/*-benchmark-lane-residue-20261209T*.md`.
+  Residue: the changed flaws carry no retag on either DB (`scripts/retag_flaws.py` has no per-game scope, a full
+  run is hours; added flaws get lines and tags from tier 4, regraded ones keep their tags). Owner's call. Scan
+  scripts and results: `temp/data-gaps-28/` (gitignored, on ai-slim).
 
 ### 27. Mate lines on a centipawn eval in June-2026 games
 
@@ -331,7 +337,7 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 
 ### 20. Lease skips: lost flaw lines and entry-ply flaws
 
-- **Seed / phase:** [SEED-261202-k8r](seeds/SEED-261202-k8r-incremental-lease-skips-lose-lines-and-entry-flaws.md),
+- **Seed / phase:** [SEED-261202-k8r](seeds/closed/SEED-261202-k8r-incremental-lease-skips-lose-lines-and-entry-flaws.md),
   [Phase 271](phases/271-lease-skip-fix-and-repair/CONTEXT.md) (status in `PLAN.md` section 6).
 - **Discovered:** 2026-12-02, during the Phase 252 final prod check (about 8.5% empty `[]` line blobs on flaws after
   ply 20). Introduced 2026-07-03 17:48 UTC by SEED-076 (release #239): five months unnoticed.
@@ -364,7 +370,7 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 - **Canary:** a (non-last rows without a best move), b (empty flaw lines without a node-0 pv), c (flaw rate at the
   middlegame entry vs the plies around it), plus e, i and the ground-truth test. Week-later threshold reset due
   about 2026-12-10.
-- **State: running.** Prod repair done 2026-12-07. The 8 games the census still counts are all #25 games
+- **State: done** (Phase 271 closed 2026-12-09). Prod repair done 2026-12-07. The 8 games the census still counts are all #25 games
   (impossible start position, cleaned on purpose, no evals), so nothing is left that the census can see; about
   1,350 games it cannot see (Phase 252 had filled their marker) are #28 (prod repaired 2026-12-08). D-19 check after the run
   PASS (2,000 control games unchanged). Tier 4 is rebuilding the nulled lines (12,776 NULL lines on prod at 09:40
@@ -373,8 +379,9 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
   engines, 72,840 of 84,422 games, 143,798 + 16,787 node-0 searches; flaws 23,053 added, 2,865 removed, 1,357
   severity; 7,986 lines nulled for tier 4), census after it 1 game, repaired by a second pass at 19:37 (census 0);
   check PASS (median 6 cp, 0 of 1,086 control games changed); retag 2026-12-07 (see #21). Reports
-  `reports/lease-repair/*-benchmark-lane-20261207T*.md`. Open: prod retag, benchmark regeneration of entry-eval
-  chapters, owner spot-check, `SUMMARY.md`. Blocks Phase 252 plan 09 and SEED-261202-e4n.
+  `reports/lease-repair/*-benchmark-lane-20261207T*.md`. Prod retag 2026-12-07 (8,378,932 flaws, 698 changed). Week-later
+  canary reading clean, thresholds reset 2026-12-09. Owner spot-check of 11 repaired games passed 2026-12-09.
+  Benchmark report regenerated 2026-12-09 after the #28 benchmark run. SEED-261202-e4n is unblocked.
 
 ### 19. Forced-mate flag read the wrong eval row
 

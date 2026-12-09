@@ -143,10 +143,11 @@
 | 264. standalone | 1/1 | Complete (deployed in #520) | 2026-11-28 |
 | 265. standalone | 1/1 | Complete (deployed; first scheduled run pending) | 2026-11-28 |
 | 266. standalone | 1/1 | Complete (deployed in #524) | 2026-11-29 |
+| 271. standalone | 1/1 | Complete (fix in #536, repair script in #537; operator runs done) | 2026-12-09 |
 
 ## Active Phases
 
-No open milestone. Standalone phases continue absolute numbering from v2.32's Phase 263. Phase 252 (short engine line repair) closed on 2026-12-09; it belongs to whichever milestone is labelled next.
+No open milestone. Standalone phases continue absolute numbering from v2.32's Phase 263. Phases 252 (short engine line repair) and 271 (lease skip fix and backlog repair) closed on 2026-12-09; they belong to whichever milestone is labelled next.
 
 Phase detail for every shipped milestone lives in `milestones/vX.Y-ROADMAP.md`, its phase directories in `milestones/vX.Y-phases/`, and the per-milestone summaries in [MILESTONES.md](MILESTONES.md).
 
@@ -280,7 +281,7 @@ lines, retag). Decisions and acceptance criteria in `phases/271-lease-skip-fix-a
 
 **Depends on**: nothing. Phase 252's plan 09 (benchmark §5 refresh) and its close wait for this phase's benchmark
 repair.
-**Status**: Promoted 2026-12-02, CONTEXT written, no plan yet.
+**Status**: Done, closed 2026-12-09 (AC-1 to AC-20 pass; forward fix in release #536, repair script in #537, prod and benchmark lane repaired and retagged, DATA-GAPS #28 residue repaired on both, benchmark report regenerated). Summary in `phases/271-lease-skip-fix-and-repair/SUMMARY.md`.
 
 ### Phase 272: More data canaries for the import and analysis pipeline (SEED-261204-w3p)
 
