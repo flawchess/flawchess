@@ -25,10 +25,10 @@ with a known remainder), **not repaired** (fixed going forward only).
 | 24 | [Tier 4 cannot walk a line that starts at the final row](#24-tier-4-cannot-walk-a-line-that-starts-at-the-final-row) | 2026-12-05 | no | both | single machine (ai-slim) + fleet (tier 4) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i | **running**: repair written 2026-12-05, tier 4 rebuilding the lines |
 | 23 | [Last-move flaws of lichess-eval games have no refutation line](#23-last-move-flaws-of-lichess-eval-games-have-no-refutation-line) | 2026-12-05 | no | prod (benchmark not affected) | single machine (ai-slim) + fleet (tier 4) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i (lichess-eval) | **running**: repair written 2026-12-05, tier 4 rebuilding the lines |
 | 22 | [Duplicate analysis written over a completed game](#22-duplicate-analysis-written-over-a-completed-game) | 2026-12-04 | no | prod | none (1 line) | (271 follow-up) | [d7q](seeds/SEED-261204-d7q-reanalysis-of-completed-games.md) (open case) | b | fixed going forward, 1 line **not repaired** |
-| 21 | [Truncated forced mates got the wrong depth](#21-truncated-forced-mates-got-the-wrong-depth) | 2026-12-03 | no | both | single machine | none | none | l (since Phase 275) | prod **done**; benchmark waits for its retag |
-| 20 | [Lease skips: lost flaw lines and entry-ply flaws](#20-lease-skips-lost-flaw-lines-and-entry-ply-flaws) | 2026-12-02 | yes (defect 2) | both | single machine + fleet (tier 4) | 271 | [k8r](seeds/SEED-261202-k8r-incremental-lease-skips-lose-lines-and-entry-flaws.md) | a, b, c (q for the endgame entry: shown, not judged) | **running**: prod repair done 2026-12-07 (0 left), prod retag open; benchmark repair running since 2026-12-07 |
-| 19 | [Forced-mate flag read the wrong eval row](#19-forced-mate-flag-read-the-wrong-eval-row) | 2026-11-22 | **yes** | both | single machine | quick 261122-kos | none | l (since Phase 275) | prod **done**; benchmark waits for its retag |
-| 18 | [Short stored engine lines (1-2 plies)](#18-short-stored-engine-lines) | 2026-11-12 | no | both | single machine + fleet (tier 4) | 252 | [s4v](seeds/SEED-261112-s4v-short-stored-engine-lines.md) | d | prod **done**; benchmark **running** |
+| 21 | [Truncated forced mates got the wrong depth](#21-truncated-forced-mates-got-the-wrong-depth) | 2026-12-03 | no | both | single machine | none | none | l (since Phase 275) | **done**: prod 2026-12-04, benchmark retag 2026-12-07 |
+| 20 | [Lease skips: lost flaw lines and entry-ply flaws](#20-lease-skips-lost-flaw-lines-and-entry-ply-flaws) | 2026-12-02 | yes (defect 2) | both | single machine + fleet (tier 4) | 271 | [k8r](seeds/SEED-261202-k8r-incremental-lease-skips-lose-lines-and-entry-flaws.md) | a, b, c (q for the endgame entry: shown, not judged) | **running**: prod repair done 2026-12-07 (0 left), prod retag open; benchmark repair and retag done 2026-12-07, entry-eval chapters not regenerated |
+| 19 | [Forced-mate flag read the wrong eval row](#19-forced-mate-flag-read-the-wrong-eval-row) | 2026-11-22 | **yes** | both | single machine | quick 261122-kos | none | l (since Phase 275) | **done**: prod 2026-12-02, benchmark retag 2026-12-07 |
+| 18 | [Short stored engine lines (1-2 plies)](#18-short-stored-engine-lines) | 2026-11-12 | no | both | single machine + fleet (tier 4) | 252 | [s4v](seeds/SEED-261112-s4v-short-stored-engine-lines.md) | d | prod **done**; benchmark **done** 2026-12-08 (§5 zone refresh open) |
 | 17 | [Platform accuracy in the computed columns](#17-platform-accuracy-and-acpl-in-the-computed-columns) | 2026-10-17 | no | prod | single machine (one UPDATE) | (SEED-202 fix) | [202](seeds/closed/SEED-202-phase-241-suspected-bugs.md) | i (partly), n (since Phase 275) | **done, residue** |
 | 16 | [Lichess evals overwritten by the tier-4 claim](#16-lichess-evals-overwritten-by-the-tier-4-claim) | 2026-10-17 | no | prod | single machine | (SEED-202 fix, #427) | [202](seeds/closed/SEED-202-phase-241-suspected-bugs.md) | m (since Phase 275) | **done, residue** (lichess evals not restored) |
 | 15 | [Short checkmates never classified](#15-short-checkmates-never-classified) | 2026-09-27 | partly | prod | single machine + fleet (tier 4) | quick 260927-ajg | none | f, k | **done, residue** (54) |
@@ -326,8 +326,8 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 - **Canary:** l since Phase 275 (a mate tag's depth against the mate score of the position its line starts from;
   0 of 2,009 tags of the day on 2026-12-06). Run by hand on the unrepaired benchmark it reports 11 of 251 tags in a
   1-in-300 sample, all depth 11 on a 12-ply line.
-- **State:** prod **done** 2026-12-04. Benchmark: delivered by its planned full retag (#18), which must run with code
-  from `1dcb752ef` onward.
+- **State:** prod **done** 2026-12-04. Benchmark **done**: full retag 2026-12-07 19:49 to 21:37 UTC from `main`
+  after `1dcb752ef` (5,638,552 flaws examined, 105,329 changed; `temp/lease-repair/retag-2026-12-07-benchmark.md`).
 
 ### 20. Lease skips: lost flaw lines and entry-ply flaws
 
@@ -369,9 +369,12 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
   1,350 games it cannot see (Phase 252 had filled their marker) are #28 (prod repaired 2026-12-08). D-19 check after the run
   PASS (2,000 control games unchanged). Tier 4 is rebuilding the nulled lines (12,776 NULL lines on prod at 09:40
   UTC, about 1,200 an hour); it writes tags with the blob, so the retag need not wait for it. Benchmark: DB migrated
-  to d5f7b9c1e486 and the :8001 backend restarted on `main` 2026-12-07; repair running since 09:30 UTC (84,422
-  games, 72,840 to repair). Open: prod retag, benchmark repair, census and check, benchmark retag, benchmark
-  regeneration of entry-eval chapters, owner spot-check, `SUMMARY.md`. Blocks Phase 252 plan 09 and SEED-261202-e4n.
+  to d5f7b9c1e486 and the :8001 backend restarted on `main` 2026-12-07; repair 2026-12-07 09:30 to 19:28 UTC (8
+  engines, 72,840 of 84,422 games, 143,798 + 16,787 node-0 searches; flaws 23,053 added, 2,865 removed, 1,357
+  severity; 7,986 lines nulled for tier 4), census after it 1 game, repaired by a second pass at 19:37 (census 0);
+  check PASS (median 6 cp, 0 of 1,086 control games changed); retag 2026-12-07 (see #21). Reports
+  `reports/lease-repair/*-benchmark-lane-20261207T*.md`. Open: prod retag, benchmark regeneration of entry-eval
+  chapters, owner spot-check, `SUMMARY.md`. Blocks Phase 252 plan 09 and SEED-261202-e4n.
 
 ### 19. Forced-mate flag read the wrong eval row
 
@@ -388,7 +391,7 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 - **Canary:** l since Phase 275 (a mate tag without a mate score for the right side on the right row; the share
   of mate flaws that carry a mate tag is a minimum). Unit tests `TestDetectTacticForFlawForcedMatePov`,
   `TestForcedMateExemptions`.
-- **State:** prod **done**; benchmark waits for its Phase 252 retag.
+- **State:** prod **done**; benchmark **done** by its full retag 2026-12-07 (see #21).
 
 ### 18. Short stored engine lines
 
@@ -420,13 +423,15 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
   - prod node-0 pass 2026-12-01 to 2026-12-02 (about 1 day, 131k lines);
   - prod retag 2026-12-02 (7 h 21 min, 8,173,245 flaws, 340,479 changed);
   - benchmark line repair 2026-11-14 to 2026-11-16;
-  - benchmark re-walk running since 2026-12-02 06:24 UTC: on 2026-12-05 at 76,463 of 146,219 work-list games
-    (52%), 304,454 lines drained, 0 evals changed.
+  - benchmark re-walk 2026-12-02 06:24 to 2026-12-08 16:55 UTC (155 h, 124,823 games, 574,571 lines, 157
+    eval or flaw-set changes, gates PASS; `reports/line-repair/feed-benchmark-lane-full-20261208T1655Z.md`);
+  - benchmark node-0 pass: dry run 2026-12-09 selected 0 lines (the re-walk ran with the D-16 fix live), so no
+    pass ran (`reports/line-repair/feed-benchmark-lane-node0-dryrun-20261209T1818Z.md`);
+  - benchmark retag 2026-12-07 (see #21); lines the re-walk finished after it were tagged by tier 4 on write.
   - Prod total about three weeks.
 - **Canary:** d (short lines among lines that can be longer, since 2026-12-04; reading 0.16%).
-- **State:** prod **done** (1-element missed blobs 15.8% to 0.53%). Benchmark **running**; then plan 10 Task 3
-  (node-0 pass on the lane), benchmark retag (from code at `1dcb752ef` or later, see #21), plan 09 §5 zone refresh,
-  which waits for #20's benchmark repair.
+- **State:** prod **done** (1-element missed blobs 15.8% to 0.53%). Benchmark **done** 2026-12-08 (re-walk drained,
+  node-0 pass empty, retag run). Open downstream: plan 09 §5 zone refresh (#20's benchmark repair is done too).
 
 ### 17. Platform accuracy and ACPL in the computed columns
 
