@@ -644,6 +644,71 @@ async def test_healthy_baseline_reads_ok_and_the_benign_cases_flag_nothing(
 
 
 # --------------------------------------------------------------------------------------
+# Phase 271 AC-19: canaries a, b and c, a seeded bad row turns its line to WARN
+# --------------------------------------------------------------------------------------
+
+
+async def test_canary_a_warns_on_a_non_last_row_without_a_best_move(
+    db_session: AsyncSession,
+) -> None:
+    """A position the lease skipped has no best move on its row (Phase 271, D-11)."""
+    s = await _seed_healthy(db_session)
+    await _sql(
+        db_session,
+        "UPDATE game_positions SET best_move = NULL WHERE game_id = :g AND ply = 3",
+        g=s.plain,
+    )
+    rows = await _run(db_session, only=frozenset({"a"}))
+    assert _warns(rows) == {("a", "")}
+    assert rows["a"][0]["null_best_move"] == 1
+
+
+async def test_canary_b_warns_on_an_empty_line_whose_node0_has_no_pv(
+    db_session: AsyncSession,
+) -> None:
+    """A `[]` line on a searchable node 0 that was never searched (Phase 271, D-12)."""
+    s = await _seed_healthy(db_session)
+    before = await _run(db_session, only=frozenset({"b"}))
+    assert _warns(before) == set()
+    await _sql(
+        db_session,
+        "UPDATE game_flaws SET missed_pv_lines = '[]'::jsonb WHERE game_id = :g AND ply = 2",
+        g=s.plain,
+    )
+    await _sql(
+        db_session, "UPDATE game_positions SET pv = NULL WHERE game_id = :g AND ply = 2", g=s.plain
+    )
+    rows = await _run(db_session, only=frozenset({"b"}))
+    assert _warns(rows) == {("b", "")}
+    assert rows["b"][0]["empty_without_pv"] == 1
+
+
+async def test_canary_c_warns_when_the_entry_move_loses_its_flaws(
+    db_session: AsyncSession,
+) -> None:
+    """Flaws booked one ply away from the middlegame entry (Phase 271 defect 2).
+
+    The baseline games have flaws at plies 2 and 5. A middlegame from ply 5 puts the
+    flaw on the entry move (healthy); from ply 3 the entry has none and the ply before
+    it has one, which is the shape the lease skip left behind.
+    """
+    s = await _seed_healthy(db_session)
+    floor = {"CANARY_MIN_ENTRY_GAMES": "1"}
+    for entry, verdict in ((5, "ok"), (3, "WARN")):
+        await _sql(
+            db_session,
+            "UPDATE game_positions SET phase = CASE WHEN ply >= :e THEN 1 ELSE 0 END "
+            "WHERE game_id IN (:g1, :g2)",
+            e=entry,
+            g1=s.plain,
+            g2=s.plain_two,
+        )
+        rows = await _run(db_session, overrides=floor, only=frozenset({"c"}))
+        line = rows["c"][0]
+        assert (line["games"], line["verdict"]) == (2, verdict), (entry, line)
+
+
+# --------------------------------------------------------------------------------------
 # AC-3: canary d, short lines
 # --------------------------------------------------------------------------------------
 
