@@ -23,7 +23,7 @@ Last activity: 2026-12-09 - milestones v2.33, v2.34 and v2.35 closed, GitHub rel
 
 Open threads carried forward (not blockers):
 
-- Phase 274 follow-up (`phases/274-lichess-eval-terminal-line/UAT.md`): prod done (repair 2026-12-05, 0 NULL last-move lines by 2026-12-09, canary i 0; DATA-GAPS #23 done, #24 done on prod). Open: the benchmark relink (856 `[]` lines) and a tier-4 drain of the 32,627 NULL last-move lines on the benchmark lane (owner's go), the forward-fix query (U-2) and the owner spot-check (U-4). Review finding 2 (lichess-eval flaws classified on lichess evals, lines derived on Stockfish evals) is deferred, pre-existing.
+- Phase 274 follow-up (`phases/274-lichess-eval-terminal-line/UAT.md`): prod done (repair 2026-12-05, 0 NULL last-move lines by 2026-12-09, canary i 0; DATA-GAPS #23 done, #24 done on prod). Benchmark relink and tier-4 rebuild done 2026-12-09 (856 armed-lane lines, DATA-GAPS #24 done; the 32,627 NULL last-move lines are in unarmed games the lane never walks by design). Open: the forward-fix query (U-2) and the owner spot-check (U-4). Review finding 2 (lichess-eval flaws classified on lichess evals, lines derived on Stockfish evals) is deferred, pre-existing.
 
 - Phase 280 recall measurement (about three weeks after #550, so around 2026-12-29): catch rate and answer time on repeats against first serves decide the 7/14-day gaps and the due order (own first, then score; oldest-first is the alternative). Deferred: a "blind spots fixed" counter, a line on the first miss that promises the repeat.
 
@@ -35,7 +35,7 @@ Open threads carried forward (not blockers):
 
 - Phase 271 follow-ups: the retag race (a line tier 4 rebuilds while its retag page is in flight can keep old tags; a handful of rows, not measured); SEED-261204-d7q (a stale Analyze job applied over a completed game); SEED-261202-e4n (strict entry eval) is unblocked.
 
-- DATA-GAPS open items (`DATA-GAPS.md`): #24 on the benchmark, #26 residue (22 flaws without lines in 9 games, Maia re-score of 1,249 games), not repaired #2, #6, #12, #22 (1 line), #27.
+- DATA-GAPS open items (`DATA-GAPS.md`): #26 residue (22 flaws without lines in 9 games, Maia re-score of 1,249 games), not repaired #2, #6, #12, #22 (1 line), #27.
 
 - Phase 272 follow-up (`phases/272-pipeline-canaries/UAT.md`, AC-12): about 2026-12-18, reset the provisional thresholds and floors of canaries d to j in `bin/health_check.sh` from two weeks of `temp/health/<date>.snapshot.txt` (the morning run keeps its raw output there since this phase), check the `Time:` lines against the 10 s budget, and decide the lichess-eval window. Phase 271 reset a, b and c on 2026-12-09 (same constants block). A phase that adds a pipeline-written column adds its canary line (close-phase step 5).
 

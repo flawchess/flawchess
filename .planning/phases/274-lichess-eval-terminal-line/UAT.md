@@ -1,6 +1,6 @@
 # Phase 274 UAT: legs open after the merge
 
-**Status 2026-12-09:** U-1 done on prod (search and relink ran 2026-12-05; 0 NULL last-move lines left, DATA-GAPS #23 done, #24 done on prod). U-3 met: canary i reads 0 on both eval sources since 2026-12-06. Open: the benchmark relink and tier-4 drain (U-1, last paragraph), U-2 and U-4.
+**Status 2026-12-09:** U-1 done on prod (search and relink ran 2026-12-05; 0 NULL last-move lines left, DATA-GAPS #23 done, #24 done on prod). U-3 met: canary i reads 0 on both eval sources since 2026-12-06. Benchmark relink and tier-4 rebuild done 2026-12-09 (856 lines, 0 left NULL or empty, all in armed lane games; the lane's 32,627 NULL last-move lines are in unarmed games, which tier 4 on the lane never walks). Open: U-2 and U-4.
 
 These run after the deploy. None blocks the merge.
 

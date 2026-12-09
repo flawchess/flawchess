@@ -22,7 +22,7 @@ with a known remainder), **not repaired** (fixed going forward only).
 | 27 | [Mate lines on a centipawn eval in June-2026 games](#27-mate-lines-on-a-centipawn-eval-in-june-2026-games) | 2026-12-08 | no (June class); the October case is #28 | prod (benchmark not checked) | none | none | none | l (older lines, 1% tolerance) | **not repaired** |
 | 26 | [Flaw rows of an earlier analysis left on June-2026 games](#26-flaw-rows-of-an-earlier-analysis-left-on-june-2026-games) | 2026-09-27 (counts), 2026-12-06 (cause) | no | prod (benchmark not checked) | single machine (ai-slim) | none (direct fix) | none | k (older lines) | **done, residue**: 1,258 games re-derived 2026-12-06; 22 new flaws without lines, Maia re-score of 1,249 games open |
 | 25 | [Analysis data on games from an impossible start position](#25-analysis-data-on-games-from-an-impossible-start-position) | 2026-12-06 | no | prod (benchmark not checked) | none | none (direct fix) | none | e, f, b (on the day of a stamp) | **closed**: resweep fixed (deployed in #542), cleanup run 2026-12-06 |
-| 24 | [Tier 4 cannot walk a line that starts at the final row](#24-tier-4-cannot-walk-a-line-that-starts-at-the-final-row) | 2026-12-05 | no | both | single machine (ai-slim) + fleet (tier 4) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i | **done on prod** (2026-12-09 reading); benchmark relink of 856 lines and a tier-4 drain of 32,627 NULL lines open |
+| 24 | [Tier 4 cannot walk a line that starts at the final row](#24-tier-4-cannot-walk-a-line-that-starts-at-the-final-row) | 2026-12-05 | no | both | single machine (ai-slim) + fleet (tier 4) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i | **done**: prod repair 2026-12-05, benchmark relink and tier-4 rebuild 2026-12-09 |
 | 23 | [Last-move flaws of lichess-eval games have no refutation line](#23-last-move-flaws-of-lichess-eval-games-have-no-refutation-line) | 2026-12-05 | no | prod (benchmark not affected) | single machine (ai-slim) + fleet (tier 4) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i (lichess-eval) | **done** (2026-12-09 reading: 0 NULL, 2 `[]` with a final-row pv, both game-over skips) |
 | 22 | [Duplicate analysis written over a completed game](#22-duplicate-analysis-written-over-a-completed-game) | 2026-12-04 | no | prod | none (1 line) | (271 follow-up) | [d7q](seeds/SEED-261204-d7q-reanalysis-of-completed-games.md) (open case) | b | fixed going forward, 1 line **not repaired** |
 | 21 | [Truncated forced mates got the wrong depth](#21-truncated-forced-mates-got-the-wrong-depth) | 2026-12-03 | no | both | single machine | none | none | l (since Phase 275) | **done**: prod 2026-12-04, benchmark retag 2026-12-07 |
@@ -260,11 +260,18 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 - **Reading 2026-12-09 (prod, completed non-guest games):** last-move flaws 61,716 on engine games and 6,270 on
   lichess-eval games; NULL allowed lines 0 on both, `[]` lines with a final-row pv 0 (engine) and 2 (lichess-eval,
   the two game-over boards the relink skipped). Canary i reads 0 on both eval sources since 2026-12-06.
-- **Benchmark reading 2026-12-09:** 856 last-move `[]` lines with a final-row pv (census 820 on 2026-12-05) and
-  32,627 NULL last-move lines that no tier-4 pass has walked yet.
-- **State: done on prod**, fixed going forward (deployed in #541). **Benchmark open:** `repair_terminal_lines.py
-  repair --db benchmark --pass relink`, then a tier-4 drain on the benchmark lane (the :8001 backend) for the
-  NULL lines; owner's go.
+- **Benchmark reading 2026-12-09:** 856 last-move `[]` lines with a final-row pv (census 820 on 2026-12-05), all
+  in armed lane games. The 32,627 NULL last-move lines sit in **unarmed** games: tier 4 on the lane is gated to
+  armed games (`BENCHMARK_SELECTION_GATE_ENABLED`), so they belong to the 407,435 unarmed games without lines that
+  the lane never walks by design, not to this incident. No §5 metric reads them.
+- **Benchmark repair 2026-12-09:** `repair_terminal_lines.py repair --db benchmark --pass relink` from ai-slim
+  (:8001 running since 2026-12-07 with #24's fix): 856 games, 856 lines NULLed, 0 unwalkable, report
+  `reports/terminal-line-repair/repair-relink-full-benchmark-2026-12-09T214700Z.md`. Tier 4 picks them up
+  through the lane's lottery (armed backlog 857 games right after).
+- **Benchmark drained 2026-12-09:** the lane's tier 4 (:8001 plus the fallback workers) rebuilt the 857 armed
+  games in about 40 minutes. Reading after: on armed lane games, last-move flaws with a final-row pv have 0 NULL
+  and 0 `[]` allowed lines (18,430 lines, 5,289 with an allowed tag).
+- **State: done.** Fixed going forward (deployed in #541), prod and benchmark repaired.
 
 ### 23. Last-move flaws of lichess-eval games have no refutation line
 
