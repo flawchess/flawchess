@@ -157,6 +157,12 @@ WARN (look at it soon):
     for tier-4 errors (`flaw-blob-lease`, `flaw-blob-submit`) in Sentry. A large number on
     the "not judged" line is not a finding: after an import burst the pass, which draws
     games by lottery, trails the full-eval pass by hours while it runs at full speed.
+  - `s` entry layout: an engine game waiting for the full pass holds its middlegame-entry
+    eval on the entry row instead of the row before it, the layout Phase 281 removed. A
+    writer stores entry evals the old way again (an old release, a worker build that writes
+    rows itself, a script). Next: list the games with their `evals_completed_at` and
+    `imported_at`, check which release was live then, and run
+    `scripts/move_entry_eval_rows.py --dry-run` against prod to size it.
   - `a` on a `lichess-eval` line: rows without a best move in games whose evals came from
     lichess. The best moves and lines of those games are our engine's, so this reads like
     canary a.

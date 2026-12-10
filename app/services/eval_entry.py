@@ -1,5 +1,9 @@
-"""Entry-ply (import-time) lane helpers: depth-15, no-shift collection/write/classify
-primitives.
+"""Entry-ply (import-time) lane helpers: depth-15 collection/write/classify primitives.
+
+The entry pass evaluates the position at each entry ply P (the middlegame entry and the
+first ply of every endgame-class island) and stores that eval on row P-1, the stored
+post-move convention every other writer uses (Phase 281, D-02; see
+``app/models/game_position.py::eval_row_ply``). Before Phase 281 it stored it on row P.
 
 eval_apply.py holds the shared write path, eval_entry.py holds the entry-ply
 primitives, and eval_drain.py holds the drain orchestration (run_eval_drain,
@@ -41,7 +45,7 @@ from sqlalchemy import bindparam, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.game import Game
-from app.models.game_position import GamePosition
+from app.models.game_position import GamePosition, eval_row_ply
 from app.repositories.game_flaws_repository import bulk_insert_game_flaws, flaw_record_to_row
 from app.services.eval_utils import selection_gate_clause
 from app.services.flaws_service import classify_game_flaws
@@ -77,51 +81,59 @@ class _TargetSpec:
     endgame_class: int | None
 
 
-def _collect_target_specs(plies_list: Sequence[PlyData]) -> list[_TargetSpec]:
-    """Pure: derive the (ply, eval_kind, endgame_class) tuples that need eval.
+def _entry_eval_stored(ply: int, by_ply: dict[int, PlyData]) -> bool | None:
+    """Whether the eval of the position at entry ply ``ply`` is already stored.
 
-    Skips plies where lichess %eval already populated eval_cp or eval_mate.
-    At most one middlegame entry per game. Endgame spans
-    are split into contiguous-ply islands per class; each island contributes
-    one entry ply.
+    It lives on row ``ply - 1`` (post-move convention). None for a ply-0 entry (custom
+    start position): no row can hold it, so it is never a target (Phase 281, D-03).
+    Before Phase 281 this tested row ``ply`` itself, i.e. the eval of the NEXT position.
+    """
+    row_ply = eval_row_ply(ply)
+    if row_ply is None:
+        return None
+    row = by_ply.get(row_ply)
+    return row is not None and (row["eval_cp"] is not None or row["eval_mate"] is not None)
+
+
+def entry_specs(plies_list: Sequence[PlyData]) -> list[_TargetSpec]:
+    """Pure: every entry ply of a game, stored or not, ply 0 included.
+
+    At most one middlegame entry (MIN(ply) where phase == 1). Endgame spans are split
+    into contiguous-ply islands per class; each island contributes its first ply. The
+    single definition of "entry ply": the entry pass filters it by presence
+    (`_collect_target_specs`) and the Phase 281 row-move script
+    (`scripts/move_entry_eval_rows.py`) reads its layout from it.
     """
     specs: list[_TargetSpec] = []
-
-    # Midgame entry: MIN(ply) where phase == 1, unless already covered.
     midgame_entries = [pd for pd in plies_list if pd["phase"] == 1]
     if midgame_entries:
         mid_pd = min(midgame_entries, key=lambda p: p["ply"])
-        if mid_pd["eval_cp"] is None and mid_pd["eval_mate"] is None:
-            specs.append(
-                _TargetSpec(
-                    ply=mid_pd["ply"],
-                    eval_kind="middlegame_entry",
-                    endgame_class=None,
-                )
-            )
+        specs.append(
+            _TargetSpec(ply=mid_pd["ply"], eval_kind="middlegame_entry", endgame_class=None)
+        )
 
-    # Endgame spans: contiguous-ply islands per endgame_class.
     class_plies: dict[int, list[PlyData]] = defaultdict(list)
     for pd in plies_list:
         ec = pd["endgame_class"]
         if ec is not None:
             class_plies[ec].append(pd)
-
     for ec, pds in class_plies.items():
         for island in _split_into_contiguous_islands(pds):
-            span_pd = island[0]
-            if span_pd["eval_cp"] is not None or span_pd["eval_mate"] is not None:
-                # Lichess %eval preservation: do not overwrite.
-                continue
             specs.append(
-                _TargetSpec(
-                    ply=span_pd["ply"],
-                    eval_kind="endgame_span_entry",
-                    endgame_class=ec,
-                )
+                _TargetSpec(ply=island[0]["ply"], eval_kind="endgame_span_entry", endgame_class=ec)
             )
-
     return specs
+
+
+def _collect_target_specs(plies_list: Sequence[PlyData]) -> list[_TargetSpec]:
+    """Pure: the entry plies (`entry_specs`) whose eval still needs computing.
+
+    ``ply`` is the entry position's ply; its eval is stored on row ply-1. Skips entries
+    whose eval is already stored there (lichess %eval, or an earlier entry pass) and
+    ply-0 entries (nothing can hold them, D-03).
+    """
+    by_ply = {pd["ply"]: pd for pd in plies_list}
+    return [s for s in entry_specs(plies_list) if _entry_eval_stored(s.ply, by_ply) is False]
 
 
 def _snapshot_boards(pgn_text: str, target_plies: set[int]) -> dict[int, chess.Board]:
@@ -273,20 +285,24 @@ def _split_into_contiguous_islands(pds: Sequence[PlyData]) -> list[list[PlyData]
 
 async def _batch_update_entry_eval_rows(
     session: AsyncSession,
-    rows: list[tuple[int, int, int | None, int | None, int | None]],
+    rows: list[tuple[int, int, int | None, int | None]],
 ) -> None:
     """Emit ONE batched UPDATE for entry-ply eval rows.
 
-    Each row carries (game_id, ply, eval_cp, eval_mate, endgame_class). Mirrors the
+    Each row carries (game_id, row_ply, eval_cp, eval_mate), where row_ply is the row that
+    stores the eval (entry ply - 1, see ``_apply_entry_eval_results``). Mirrors the
     full-ply batched-write helpers (_batch_update_eval_rows) but for the entry-ply
-    lane (_apply_entry_eval_results), which differs in three ways:
+    lane, which differs in three ways:
     - rows span MULTIPLE games in a drain batch, so game_id lives in the VALUES tuple
       (not a single :game_id param) and the WHERE matches on v.game_id;
     - only eval_cp/eval_mate are written (no best_move);
-    - the optional endgame_class disambiguation is applied per-row via
-      (v.endgame_class IS NULL OR game_positions.endgame_class = v.endgame_class) —
-      NULL means no endgame_class predicate (defensive: current schema has at most one
-      row per (game_id, ply)).
+    - only a row with no eval is written. A full pass that reached the game between
+      target collection and this write stored its own (deeper) eval of the same position
+      on that row, with a best move; the entry value must not replace it.
+
+    Phase 281: there is no endgame_class predicate any more. It matched the entry row
+    itself; the written row is the one before it, which belongs to another class or to
+    no endgame at all.
 
     Uses CAST() instead of :: cast syntax: asyncpg rewrites named params to $N before
     the server parses the SQL, so `::` adjacent to a $N placeholder is a syntax error.
@@ -299,27 +315,25 @@ async def _batch_update_entry_eval_rows(
         return
     params: dict[str, int | None] = {}
     values_parts: list[str] = []
-    for i, (game_id, ply, eval_cp, eval_mate, endgame_class) in enumerate(rows):
+    for i, (game_id, row_ply, eval_cp, eval_mate) in enumerate(rows):
         params[f"gid_{i}"] = game_id
-        params[f"ply_{i}"] = ply
+        params[f"ply_{i}"] = row_ply
         params[f"ecp_{i}"] = eval_cp
         params[f"emt_{i}"] = eval_mate
-        params[f"ec_{i}"] = endgame_class
         values_parts.append(
             f"(CAST(:gid_{i} AS integer),"
             f" CAST(:ply_{i} AS smallint),"
             f" CAST(:ecp_{i} AS smallint),"
-            f" CAST(:emt_{i} AS smallint),"
-            f" CAST(:ec_{i} AS smallint))"
+            f" CAST(:emt_{i} AS smallint))"
         )
     values_sql = ", ".join(values_parts)
     sql = sa.text(
         f"UPDATE game_positions"  # noqa: S608 — no user input; params are bound
         f" SET eval_cp = v.eval_cp, eval_mate = v.eval_mate"
-        f" FROM (VALUES {values_sql}) AS v(game_id, ply, eval_cp, eval_mate, endgame_class)"
+        f" FROM (VALUES {values_sql}) AS v(game_id, ply, eval_cp, eval_mate)"
         f" WHERE game_positions.game_id = v.game_id"
         f" AND game_positions.ply = v.ply"
-        f" AND (v.endgame_class IS NULL OR game_positions.endgame_class = v.endgame_class)"
+        f" AND game_positions.eval_cp IS NULL AND game_positions.eval_mate IS NULL"
     )
     await session.execute(sql, params)
 
@@ -331,6 +345,7 @@ async def _apply_entry_eval_results(
 ) -> tuple[int, int]:
     """Apply engine eval results to GamePosition rows via one batched UPDATE.
 
+    The eval of entry position P goes on row P-1 (post-move convention, Phase 281).
     Writes through a single batched
     UPDATE … FROM (VALUES …) round-trip (as the full-ply lane does; FLAWCHESS-6B).
     One Python pass classifies rows (counting + Sentry on the
@@ -348,7 +363,7 @@ async def _apply_entry_eval_results(
     """
     eval_calls_made = 0
     eval_calls_failed = 0
-    write_rows: list[tuple[int, int, int | None, int | None, int | None]] = []
+    write_rows: list[tuple[int, int, int | None, int | None]] = []
     for target, (eval_cp, eval_mate) in zip(eval_targets, eval_results, strict=True):
         eval_calls_made += 1
         if eval_cp is None and eval_mate is None:
@@ -368,11 +383,14 @@ async def _apply_entry_eval_results(
             )
             continue
 
-        # Endgame span entries carry endgame_class to disambiguate when the same
-        # ply could in principle belong to multiple class spans; middlegame entries
-        # carry None (no predicate). The per-row WHERE semantics are preserved inside
-        # _batch_update_entry_eval_rows via the (v.endgame_class IS NULL OR …) clause.
-        write_rows.append((target.game_id, target.ply, eval_cp, eval_mate, target.endgame_class))
+        # Phase 281 (DATA-GAPS #29): the eval of the entry position P is stored on row
+        # P-1, the post-move convention of every other writer. This wrote row P before,
+        # so entry readers judged the user one move after the phase began. Targets never
+        # include ply 0 (_collect_target_specs), so row_ply is never None here.
+        row_ply = eval_row_ply(target.ply)
+        if row_ply is None:
+            continue
+        write_rows.append((target.game_id, row_ply, eval_cp, eval_mate))
 
     await _batch_update_entry_eval_rows(session, write_rows)
     return eval_calls_made, eval_calls_failed

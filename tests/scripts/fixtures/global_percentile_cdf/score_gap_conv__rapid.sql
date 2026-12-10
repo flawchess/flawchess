@@ -29,16 +29,23 @@ recent_capped AS (
   WHERE g.rn <= 1000
 ),
 spans AS (
-  SELECT
-    gp.game_id, gp.endgame_class,
-    (array_agg(gp.eval_cp   ORDER BY gp.ply ASC))[1] AS entry_eval_cp,
-    (array_agg(gp.eval_mate ORDER BY gp.ply ASC))[1] AS entry_eval_mate,
-    min(gp.ply) AS span_min_ply
-  FROM game_positions gp
-  JOIN recent_capped rc ON rc.id = gp.game_id
-  WHERE gp.endgame_class IS NOT NULL
-  GROUP BY gp.game_id, gp.endgame_class
-  HAVING count(gp.ply) >= 6
+  -- One row per (game, endgame_class) span; the entry eval is the eval of the span's
+  -- first position, stored on the row before it (Phase 281).
+  SELECT s.game_id, s.endgame_class,
+         ev.eval_cp AS entry_eval_cp, ev.eval_mate AS entry_eval_mate, s.span_min_ply
+  FROM (
+    SELECT gp.user_id, gp.game_id, gp.endgame_class, min(gp.ply) AS span_min_ply
+    FROM game_positions gp
+    JOIN recent_capped rc ON rc.id = gp.game_id
+    WHERE gp.endgame_class IS NOT NULL
+    GROUP BY gp.user_id, gp.game_id, gp.endgame_class
+    HAVING count(gp.ply) >= 6
+  ) s
+  LEFT JOIN LATERAL (
+    SELECT ev_row.eval_cp, ev_row.eval_mate FROM game_positions ev_row
+    WHERE ev_row.user_id = s.user_id AND ev_row.game_id = s.game_id AND ev_row.ply = s.span_min_ply - 1
+    LIMIT 1
+  ) ev ON true
 ),
 spans_with_next AS (
   SELECT s.*,

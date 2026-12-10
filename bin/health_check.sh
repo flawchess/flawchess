@@ -43,6 +43,10 @@ CANARY_EMPTY_LINE_WARN_COUNT=0
 # 500 games, so a quiet day below that floor is not judged.
 CANARY_ENTRY_FLAW_WARN_PCT_OF_NEIGHBOURS=70
 CANARY_MIN_ENTRY_GAMES=500
+# (s) engine games without the full-eval stamp whose middlegame-entry eval sits on the entry
+# row, the layout before Phase 281 (SEED-261202-e4n). 0 after the row move: one case means a
+# writer stores entry evals the old way again.
+CANARY_OLD_ENTRY_LAYOUT_WARN_COUNT=0
 # Canaries d to j (Phase 272, SEED-261204-w3p). The SQL of all canaries lives in
 # bin/health_canaries.sql, which explains each check; every CANARY_* constant here is
 # passed to it. All values below are PROVISIONAL, set from the single reading of

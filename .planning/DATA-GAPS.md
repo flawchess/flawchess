@@ -18,6 +18,8 @@ with a known remainder), **not repaired** (fixed going forward only).
 
 | # | Incident | Discovered | One-ply? | DBs | Fix ran on | Phase / quick | Seed | Daily canary | State |
 |---|---|---|---|---|---|---|---|---|---|
+| 30 | [Lichess-eval rows the entry pass filled with a duplicate](#30-lichess-eval-rows-the-entry-pass-filled-with-a-duplicate) | 2026-12-09 | **yes** | both | single machine (Phase 281 move script) | 281 | [e4n](seeds/SEED-261202-e4n-strict-entry-eval-readers.md) | none planned (needs a PGN parse) | **repair running** (dev and benchmark done, prod after deploy) |
+| 29 | [Entry readers one move late (two stored eval conventions)](#29-entry-readers-one-move-late-two-stored-eval-conventions) | 2026-12-02 (measured), 2026-12-09 (registered) | **yes** | both | single machine (Phase 281 move script) | 281 | [e4n](seeds/SEED-261202-e4n-strict-entry-eval-readers.md) | s (old layout back) | **repair running** (dev and benchmark done, prod after deploy) |
 | 28 | [Lease skips the #20 repair could not see](#28-lease-skips-the-20-repair-could-not-see) | 2026-12-08 | **yes** | both | single machine (ai-slim) | 271 | none | none (needs an engine to see) | **done**: prod 2026-12-08, benchmark 2026-12-09; retag 2026-12-09 |
 | 27 | [Mate lines on a centipawn eval in June-2026 games](#27-mate-lines-on-a-centipawn-eval-in-june-2026-games) | 2026-12-08 | no (June class); the October case is #28 | prod (benchmark not checked) | none | none | none | l (older lines, 1% tolerance) | **not repaired** |
 | 26 | [Flaw rows of an earlier analysis left on June-2026 games](#26-flaw-rows-of-an-earlier-analysis-left-on-june-2026-games) | 2026-09-27 (counts), 2026-12-06 (cause) | no | prod (benchmark not checked) | single machine (ai-slim) | none (direct fix) | none | k (older lines) | **done, residue**: 1,258 games re-derived 2026-12-06; 22 new flaws without lines, Maia re-score of 1,249 games open |
@@ -67,6 +69,58 @@ samplers (SEED-145, SEED-153 ledgers; no stored data). Guards in place now:
 Still missing: one accessor for "eval of position Q" that every reader uses (SEED-261202-e4n).
 
 ## Incidents
+
+### 30. Lichess-eval rows the entry pass filled with a duplicate
+
+- **Seed / phase:** [e4n](seeds/SEED-261202-e4n-strict-entry-eval-readers.md) D4, Phase 281 D-04 and AC-11.
+- **Discovered:** 2026-12-09 (count), during Phase 281.
+- **Gap:** when lichess left move P (an entry ply) without `%eval`, the import-time entry pass tested row P, found
+  it empty and wrote the eval of position P there. Row P-1 already holds lichess's eval of position P, so row P is a
+  duplicate one move behind, and the eval of position P+1 is missing. The flaw on move P reads a drop of about 0;
+  the flaw on move P+1 is graded from position P. In lichess-eval games the full pass writes best moves only, never
+  an eval, so nothing ever corrected the row.
+- **Size:** prod, random 10,000 of 117,639 lichess-eval games, PGN parsed: **81 games (0.81%), 81 rows**; 75 with
+  row P-1 filled (duplicate: clear), 6 with row P-1 empty too (the value belongs on P-1: shift); 44 on the game's
+  last move (no flaw impact); 12 on a counted entry (5 middlegame, 7 endgame span). Prod-wide about 950 games.
+  Same sample: 30 more rows in about 9 games hold an eval that is not in the PGN and are not entry rows; cause not
+  checked (not this gap). Script: `temp/281-strict-entry-eval/ac11_lichess_entry_filled.py`.
+- **Cause:** **one-ply-off**: the entry pass's presence check tested row P (its own no-shift convention) instead of
+  row P-1, where a post-move source stores the eval of position P.
+- **Prevention:** one stored convention and one accessor (what Phase 281 does); a presence check should ask the
+  same row the readers read.
+- **DBs:** both. Benchmark dry run 2026-12-10: 29,730 games (of 641,855 lichess-eval; a sample of 400 had every
+  write on the last rows, mostly an eval on the final-position row). 90,872 benchmark lichess games hold our
+  engine's evals (homogenization) and are left alone.
+- **Fix:** Phase 281 move script, D-16: per row from the PGN, a duplicate is cleared, a value whose row P-1 is
+  empty moves there. Flaws classified from the old value are not reclassified (deferred, Phase 281 SUMMARY).
+- **Canary:** none planned; finding the rows needs the PGN.
+- **State: repair running.** Dev done 2026-12-10 (116 games). Benchmark done 2026-12-10: 29,730 games fixed,
+  second run 0 rows (46 adjacent-entry games skipped as ambiguous, by design). Prod after the Phase 281 deploy
+  (dry run: 950 fixed, 1 cleared, 14 ambiguous, 4 not matching the PGN; UAT.md).
+
+### 29. Entry readers one move late (two stored eval conventions)
+
+- **Seed / phase:** [e4n](seeds/SEED-261202-e4n-strict-entry-eval-readers.md), Phase 281.
+- **Discovered:** 2026-12-02 (measured in the review of SEED-261202-k8r, its D6), registered 2026-12-09.
+- **Gap:** every writer stores the eval of position P on row P-1 (post-move) except the import-time entry pass,
+  which stores it on row P. The endgame-entry and middlegame-entry readers read row P, so in fully analysed and
+  lichess-eval games (about 97% of prod) they judge the user one move after the phase began. The benchmark is about
+  64% entry-only, so prod user numbers are compared against zones built mostly on the other convention.
+- **Size:** prod, 6,000 recent engine games: the conversion/parity/recovery bucket differs between position P and
+  P+1 in 7.7% of 1,655 spans against a 1.9% noise floor, so about 6% of endgame spans are filed in the wrong
+  bucket. Stored rows in the old layout: prod about 31,736 entry-only games (transient, the full pass rewrites
+  them), benchmark about 1.78M entry-only games.
+- **Cause:** **one-ply-off**. SEED-044 (June 2026) moved the full pass to post-move storage and left the entry pass
+  no-shift; the readers kept reading the entry row.
+- **Prevention:** one stored convention and one accessor for "eval of position Q" (the one-ply pattern above).
+- **DBs:** both (readers on both; old-layout rows on both).
+- **Fix:** Phase 281: writer, presence checks and readers switch together; a move script shifts the entry-only
+  rows on prod, benchmark and dev; benchmark zones regenerated.
+- **Canary:** s (Phase 281): engine games without the full-eval stamp whose middlegame-entry eval sits on the
+  entry row. Prod before the move: 31,937 of 32,417.
+- **State: repair running.** Dev done 2026-12-10 (143,406 shifted). Benchmark done 2026-12-10: 1,791,151
+  shifted, 7 half-finished cleared and refilled by the lane; second run 0 rows. Prod after the Phase 281 deploy
+  (dry run: 31,963 to shift; UAT.md).
 
 ### 28. Lease skips the #20 repair could not see
 

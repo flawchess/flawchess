@@ -15,8 +15,11 @@ At the end it compares the stored rows with the fake engine's answers, row by ro
 checks the RESULT, not the mechanics: a position that was skipped, shifted by one ply or
 left with a stale eval fails it whatever the cause.
 
-The expected ply convention lives in ONE place, `_expected_eval_position`. A change of
-the stored convention (SEED-261202-e4n) changes that helper, not the test bodies.
+The expected ply convention lives in ONE place, `_expected_eval_position`. Since Phase 281
+(SEED-261202-e4n) it is the same for both passes: row k holds the eval of position k+1, and
+the entry pass writes the eval of entry position P on row P-1. The entry pass answers with
+its own fake value (`_fake_entry_eval_cp`, standing in for its shallower search), so the
+test can tell an entry value the full pass replaced from one it kept.
 
 No real Stockfish, Maia absent. Every game is deleted in a `finally` (the eval lottery is
 global), together with the opening-cache rows its submits wrote.
@@ -83,11 +86,15 @@ _TERMINAL_PLY: int = _PLY_COUNT
 _MIDDLEGAME_ENTRY_PLY: int = 12
 _ENDGAME_SPANS: tuple[tuple[int, int, int], ...] = ((22, 25, 3), (26, 29, 5))  # first, last, class
 _ENTRY_PLIES: tuple[int, ...] = (_MIDDLEGAME_ENTRY_PLY, 22, 26)
+_ENTRY_POSITIONS: frozenset[int] = frozenset(_ENTRY_PLIES)
 _ENTRY_NEXT_PLIES: frozenset[int] = frozenset(p + 1 for p in _ENTRY_PLIES)
+# The rows the entry pass writes: the eval of entry position P lives on row P-1 (Phase 281).
+_ENTRY_EVAL_ROWS: frozenset[int] = frozenset(p - 1 for p in _ENTRY_PLIES)
 # A flaw at ply p needs an eval swing between positions p and p+1, and its lines start at
-# positions p and p+1. With positions entry .. entry+2 calm, no flaw line starts at
-# entry+1, so a failed search of entry+1 can only be caught by the hole test itself.
-_CALM_POSITIONS: frozenset[int] = frozenset(p + d for p in _ENTRY_PLIES for d in (0, 1, 2))
+# positions p and p+1. With positions entry-1 .. entry+2 calm, no flaw line starts at an
+# entry position or entry+1, so a failed search of either can only be caught by the hole
+# test itself.
+_CALM_POSITIONS: frozenset[int] = frozenset(p + d for p in _ENTRY_PLIES for d in (-1, 0, 1, 2))
 assert _MIDDLEGAME_ENTRY_PLY + 1 <= DEDUP_MAX_PLY < _ENDGAME_SPANS[0][0]
 
 _PHASE_OPENING, _PHASE_MIDDLEGAME, _PHASE_ENDGAME = 0, 1, 2
@@ -106,7 +113,10 @@ _MIN_OUTLIERS: int = 3
 # Upper bound from apply_completion_decision's termination proof.
 _MAX_FULL_ROUNDS: int = _PLY_COUNT + MAX_EVAL_ATTEMPTS
 
-RowConvention = Literal["full_pass", "entry_only"]
+# The entry pass's fake answer differs from the full pass's for the same position, as a
+# depth-15 search differs from the full pass's 1M nodes. A kept entry value then fails the
+# truth check after a full pass.
+_FAKE_ENTRY_OFFSET_CP: int = 7
 
 
 # ─── The fake engine: every answer is a function of the FEN alone ─────────────
@@ -184,13 +194,17 @@ class _FakePool:
 # ─── The expected convention, in one place ────────────────────────────────────
 
 
-def _expected_eval_position(ply: int, convention: RowConvention) -> int:
-    """The position whose eval row `ply` must hold.
+def _expected_eval_position(ply: int) -> int:
+    """The position whose eval row `ply` must hold: the position AFTER the move (ply + 1;
+    for the last row the terminal position).
 
-    full_pass: the position AFTER the move (ply + 1; for the last row the terminal
-    position). entry_only (a row written by the import-time entry pass and not yet by a
-    full pass): the row's own position."""
-    return ply + 1 if convention == "full_pass" else ply
+    One convention for every writer since Phase 281. Before it, a row written by the
+    import-time entry pass (and not yet by a full pass) held its OWN position's eval."""
+    return ply + 1
+
+
+def _fake_entry_eval_cp(fen: str) -> int:
+    return _fake_eval_cp(fen) + _FAKE_ENTRY_OFFSET_CP
 
 
 @dataclass(frozen=True)
@@ -298,11 +312,12 @@ async def _insert_pipeline_game(
 
 
 async def _entry_pass(session_maker: async_sessionmaker[AsyncSession], game_id: int) -> set[int]:
-    """The import-time entry pass, as /entry-submit applies it. Returns the plies it wrote."""
+    """The import-time entry pass, as /entry-submit applies it. Returns its target plies
+    (the entry positions it evaluated)."""
     async with session_maker() as session:
         targets = await _collect_eval_targets_from_db(session, [game_id], {game_id: _PGN})
     results: list[tuple[int | None, int | None]] = [
-        (_fake_eval_cp(t.board.fen()), None) for t in targets
+        (_fake_entry_eval_cp(t.board.fen()), None) for t in targets
     ]
     async with session_maker() as session:
         await _apply_entry_eval_results(session, targets, results)
@@ -372,17 +387,20 @@ async def _load_rows(
 
 
 async def _assert_entry_only_truth(
-    session_maker: async_sessionmaker[AsyncSession], game_id: int, written: set[int]
+    session_maker: async_sessionmaker[AsyncSession], game_id: int, targets: set[int]
 ) -> None:
-    """After the entry pass alone: the entry rows hold the eval of their OWN position,
-    every other row is still empty, and no row has a best move."""
+    """After the entry pass alone: the row before each entry position holds the entry
+    pass's eval of that position, every other row (the entry rows included) is still
+    empty, and no row has a best move."""
     rows = await _load_rows(session_maker, game_id)
-    assert written == set(_ENTRY_PLIES)
+    assert targets == _ENTRY_POSITIONS
     for ply, row in rows.items():
         if ply == _PLY_COUNT:
             continue
         expected = (
-            _TRUTH.eval_cp(_expected_eval_position(ply, "entry_only")) if ply in written else None
+            _fake_entry_eval_cp(_TRUTH.fens[_expected_eval_position(ply)])
+            if ply in _ENTRY_EVAL_ROWS
+            else None
         )
         assert row.eval_cp == expected, f"entry pass, row {ply}: {row.eval_cp} != {expected}"
         assert row.best_move is None, f"the entry pass must not write a best move (row {ply})"
@@ -401,10 +419,12 @@ async def _assert_full_pass_truth(
     )
     for ply in range(_PLY_COUNT):
         row = rows[ply]
-        expected_eval = _TRUTH.eval_cp(_expected_eval_position(ply, "full_pass"))
+        # The full pass's answer, never the entry pass's (_FAKE_ENTRY_OFFSET_CP): the full
+        # pass replaces the entry value on row P-1 with its own eval of position P.
+        expected_eval = _TRUTH.eval_cp(_expected_eval_position(ply))
         assert row.eval_cp == expected_eval and row.eval_mate is None, (
             f"row {ply}: stored eval {row.eval_cp} is not the eval of position "
-            f"{_expected_eval_position(ply, 'full_pass')} ({expected_eval})"
+            f"{_expected_eval_position(ply)} ({expected_eval})"
         )
         assert row.best_move == _TRUTH.best_move(ply), (
             f"row {ply}: stored best move {row.best_move} is not the best move of position "
@@ -420,9 +440,9 @@ async def _assert_full_pass_truth(
             )
         ).all()
     assert flaws, "the fake evals must produce flaws, or the line checks below test nothing"
-    assert not ({ply for ply, _a, _m in flaws} & {p + d for p in _ENTRY_PLIES for d in (0, 1)}), (
-        "premise: no flaw line may start at an entry+1 position"
-    )
+    assert not (
+        {ply for ply, _a, _m in flaws} & {p + d for p in _ENTRY_PLIES for d in (-1, 0, 1)}
+    ), "premise: no flaw line may start at an entry or entry+1 position"
     for flaw_ply, allowed, missed in flaws:
         for line_name, line, node0 in (
             ("missed", missed, flaw_ply),
@@ -453,10 +473,15 @@ _ORDERINGS: dict[str, tuple[Step, ...]] = {
     "entry_then_full": ("entry", _NO_FAILURE),
     # The full pass first; a late entry pass must not touch the post-move evals.
     "full_then_entry": (_NO_FAILURE, "entry"),
+    # The search of every entry position fails in round 1, then succeeds. Row P-1 then
+    # still holds the entry pass's eval of P and position P has no best move: a hole the
+    # full pass must re-search, not a resolved row (Phase 281).
+    "entry_then_entry_fails": ("entry", _ENTRY_POSITIONS, _NO_FAILURE),
     # The search of every entry+1 position fails in round 1, then succeeds.
     "entry_then_entry_next_fails": ("entry", _ENTRY_NEXT_PLIES, _NO_FAILURE),
     # The entry pass runs between two rounds, onto rows round 1 left as holes.
     "entry_between_rounds": (_ENTRY_NEXT_PLIES, "entry", _NO_FAILURE),
+    "entry_between_rounds_entry_failed": (_ENTRY_POSITIONS, "entry", _NO_FAILURE),
     # Two rounds with complementary failures: round 2 resolves what round 1 missed and
     # fails everything round 1 resolved, so no single round carries every pv.
     "complementary_failures": ("entry", _ODD_POSITIONS, _ALL_POSITIONS - _ODD_POSITIONS),
@@ -464,6 +489,11 @@ _ORDERINGS: dict[str, tuple[Step, ...]] = {
     # round 1 and no flaw line starts there. Their rows are compared with the truth as
     # round 1 left them ("kept"), with no clean round in between.
     "kept_rows_in_the_stamping_round": ("entry", frozenset({_TERMINAL_PLY}), _ENTRY_NEXT_PLIES),
+    "kept_entry_rows_in_the_stamping_round": (
+        "entry",
+        frozenset({_TERMINAL_PLY}),
+        _ENTRY_POSITIONS,
+    ),
     # Only the terminal donor fails in round 1; round 2 fails every other position.
     "terminal_then_rest": (
         "entry",
@@ -509,7 +539,7 @@ async def test_pipeline_stores_the_engine_answer_for_every_position(
             # nothing is lost by it. The comparison with the truth below decides.
             stamped = response.stamp_complete
 
-        if ordering == "kept_rows_in_the_stamping_round":
+        if ordering.startswith("kept_"):
             assert stamped, "premise: the last listed round must stamp with kept rows"
         while not stamped:
             assert full_rounds < _MAX_FULL_ROUNDS, "the retry loop does not end"

@@ -21,6 +21,7 @@ from typing import Any, TypedDict
 from sqlalchemy import RowMapping, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.game_position import eval_of_position_lateral_sql
 from scripts.benchmarks import sql
 from scripts.benchmarks.render import Align, fmt_int, fmt_signed, fmt_unsigned, markdown_table
 
@@ -156,15 +157,16 @@ async def _eval_coverage(session: AsyncSession) -> EvalCoverage:
         await _fetch(
             session,
             "WITH first_endgame AS (\n"
-            "  SELECT game_id, min(ply) AS entry_ply\n"
+            "  SELECT user_id, game_id, min(ply) AS entry_ply\n"
             "  FROM game_positions\n"
             "  WHERE endgame_class IS NOT NULL\n"
-            f"  GROUP BY game_id HAVING count(*) >= {sql.MIN_ENDGAME_PLIES}\n"
+            f"  GROUP BY user_id, game_id HAVING count(*) >= {sql.MIN_ENDGAME_PLIES}\n"
             ")\n"
             "SELECT count(*) AS endgame_games,\n"
             "  count(*) FILTER (WHERE ep.eval_cp IS NOT NULL OR ep.eval_mate IS NOT NULL) AS with_eval\n"
             "FROM first_endgame fe\n"
-            "JOIN game_positions ep ON ep.game_id = fe.game_id AND ep.ply = fe.entry_ply",
+            # Phase 281: the eval of the first endgame position, stored on the row before it.
+            + eval_of_position_lateral_sql("ep", "fe.user_id", "fe.game_id", "fe.entry_ply"),
         )
     )[0]
     endgame_games = int(row["endgame_games"])

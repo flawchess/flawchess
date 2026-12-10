@@ -10,6 +10,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ### Changed
 
+- Endgames and Openings: every number built on the engine eval at the start of the middlegame or the endgame now uses the eval of that exact position. For most fully analysed and lichess-analysed games it was read one move late before. Entry evals, conversion, parity and recovery rates, the eval score gaps, "came out of the opening worse or better" and the eval after the opening shift by a few percent either way, and their percentiles against other players move with them (Phase 281).
 - Library, Stats tab: the typical ranges for missed and allowed forks, pins, hanging pieces and mates, and for allowed discovered attacks, are refit on the repaired engine lines and tactic tags. The mate ranges are wider than before (missed mates about ±3.5 instead of ±2.5 per 100 games, allowed mates about ±9.7 instead of ±5.6); the other ranges barely move (Phase 252).
 
 ## [v2.35] Best-Move Arrows, Post-Flaw Boards & Second Chances — 2026-12-08

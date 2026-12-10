@@ -1,7 +1,8 @@
 -- Data canaries of the daily health check: read-only SQL over the games that were imported
 -- or analysed in the last day. Phase 271 (SEED-261202-k8r) added a, b and c; Phase 272
 -- (SEED-261204-w3p) added d to j; Phase 275 (SEED-261206-c9k) added k to q, a daily slice
--- of all older games (k, l, m) and a read of every game row (n). WARN only, never FAIL.
+-- of all older games (k, l, m) and a read of every game row (n); Phase 281 added s. WARN
+-- only, never FAIL.
 --
 -- How this file is run: bin/health_check.sh appends it to the SQL of its one read-only psql
 -- call on the server (default_transaction_read_only=on), inside an unquoted shell heredoc.
@@ -849,6 +850,45 @@ FROM c CROSS JOIN LATERAL (VALUES
   (3, 'q   not judged: endgame-span entries with a flaw two plies after', c.flaw_two_after)
 ) AS v(ord, chk, n)
 ORDER BY v.ord;
+
+-- Canary s (Phase 281, SEED-261202-e4n): the entry-eval layout before Phase 281 coming
+-- back. Until then the import-time entry pass stored the eval of entry position P on row P;
+-- every other writer stores it on row P-1 (after the move). Read on every engine game
+-- without the full-eval stamp (the entry pass's games), at the middlegame entry: row P
+-- holds an eval, row P-1 none, and row P+1 has no best move. The last condition leaves out
+-- a full-pass round that left a hole: it resolved position P+1 (a best move on row P+1,
+-- its eval on row P) but not P. An entry on the first row has no row before it and is not
+-- read. Before the Phase 281 row move this read about 32,000 of 36,000 prod games; after
+-- it 0 (scripts/move_entry_eval_rows.py; its second run catches rows the old code wrote
+-- during the deploy).
+\echo [canary s: middlegame-entry evals on the entry row, engine games without the full-eval stamp]
+WITH g AS MATERIALIZED (
+  SELECT g.id, g.user_id
+  FROM games g
+  WHERE g.full_evals_completed_at IS NULL AND g.lichess_evals_at IS NULL
+), e AS MATERIALIZED (
+  SELECT g.id, g.user_id,
+         (SELECT min(gp.ply) FROM game_positions gp
+          WHERE gp.user_id = g.user_id AND gp.game_id = g.id AND gp.phase = 1) AS entry_ply
+  FROM g
+), c AS (
+  SELECT count(*) AS games,
+         count(*) FILTER (WHERE (p.eval_cp IS NOT NULL OR p.eval_mate IS NOT NULL)
+                            AND b.eval_cp IS NULL AND b.eval_mate IS NULL
+                            AND a.best_move IS NULL) AS old_layout
+  FROM e
+  LEFT JOIN game_positions p ON p.user_id = e.user_id AND p.game_id = e.id AND p.ply = e.entry_ply
+  LEFT JOIN game_positions b ON b.user_id = e.user_id AND b.game_id = e.id AND b.ply = e.entry_ply - 1
+  LEFT JOIN game_positions a ON a.user_id = e.user_id AND a.game_id = e.id AND a.ply = e.entry_ply + 1
+  WHERE e.entry_ply >= 1
+)
+SELECT 'engine, no full-eval stamp' AS games,
+       's middlegame-entry eval on the entry row and none on the row before' AS "check",
+       c.old_layout AS n, c.games AS of,
+       round(100.0 * c.old_layout / nullif(c.games, 0), 2) AS value,
+       CASE WHEN c.games = 0 THEN 'no games'
+            WHEN c.old_layout > ${CANARY_OLD_ENTRY_LAYOUT_WARN_COUNT} THEN 'WARN' ELSE 'ok' END AS verdict
+FROM c;
 
 -- Canary g and the opening-cache lines of d and i (Phase 272): the cache's own bookkeeping
 -- on rows written or confirmed in the window. A row counts a disagreement each time a

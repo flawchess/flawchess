@@ -14,7 +14,9 @@ import datetime
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import func, select, type_coerce
+from sqlalchemy import func, select, true, type_coerce
+from sqlalchemy.orm import aliased
+from sqlalchemy.sql.selectable import Subquery
 from sqlalchemy.dialects.postgresql import ARRAY, aggregate_order_by
 from sqlalchemy.engine import Row
 from sqlalchemy.types import Float as FloatType
@@ -22,7 +24,7 @@ from sqlalchemy.types import SmallInteger as SmallIntegerType
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.game import Game
-from app.models.game_position import GamePosition
+from app.models.game_position import GamePosition, eval_row_on
 from app.repositories.query_utils import apply_game_filters, game_ids_any_predicate
 from app.schemas.endgames import EndgameClass
 
@@ -149,6 +151,57 @@ async def count_endgame_games(
     return result.scalar_one()
 
 
+def _with_entry_eval_and_next(span_subq: Subquery, user_id: int, name: str) -> Subquery:
+    """Attach each span's entry eval and the next span's entry eval (LEAD) to ``span_subq``.
+
+    ``span_subq`` has one row per span with columns game_id, endgame_class and
+    span_min_ply (the span's first ply, the entry position). The eval of the entry
+    position is stored on row span_min_ply - 1 (post-move convention, see
+    ``app/models/game_position.py::eval_row_on``), so it is read by a LEFT JOIN LATERAL
+    lookup over the (user_id, game_id, ply) primary key. A ply-0 entry or a missing eval gives NULLs,
+    which the service layer treats as parity.
+
+    Phase 281 (DATA-GAPS #29): this used to take ``(array_agg(eval ORDER BY ply))[1]`` over
+    the span's own rows, i.e. the eval of the position after the entry move, so a span
+    was bucketed one move late.
+
+    The LEAD() window gives each span the entry eval of the NEXT span in the same game
+    (ordered by span_min_ply). Terminal spans get NULL on both next columns; the service
+    layer then uses the game result as the exit score. It runs on the per-span rows
+    (a handful per game), not over game_positions.
+    """
+    entry_ev = aliased(GamePosition, name=f"{name}_entry_ev")
+    # LATERAL, not a plain LEFT JOIN (D-07, measured on prod user 95, 40k games): the
+    # planner over-estimates the span count about 9x (341k vs 39k), hashes a parallel seq
+    # scan of the user's whole game_positions partition (3.4M rows) and takes 11.7 s
+    # instead of 0.7 s. The LATERAL forces one primary-key probe per span. LIMIT 1 is
+    # load-bearing although the key matches at most one row: without it Postgres pulls the
+    # simple LATERAL subquery up into a plain join and picks the same hash plan.
+    entry_eval = (
+        select(entry_ev.eval_cp.label("eval_cp"), entry_ev.eval_mate.label("eval_mate"))
+        .where(eval_row_on(entry_ev, user_id, span_subq.c.game_id, span_subq.c.span_min_ply))
+        .limit(1)
+        .lateral(f"{name}_entry_eval")
+    )
+    return (
+        select(
+            span_subq.c.game_id,
+            span_subq.c.endgame_class,
+            entry_eval.c.eval_cp.label("entry_eval_cp"),
+            entry_eval.c.eval_mate.label("entry_eval_mate"),
+            span_subq.c.span_min_ply,
+            func.lead(entry_eval.c.eval_cp)
+            .over(partition_by=span_subq.c.game_id, order_by=span_subq.c.span_min_ply.asc())
+            .label("next_entry_eval_cp"),
+            func.lead(entry_eval.c.eval_mate)
+            .over(partition_by=span_subq.c.game_id, order_by=span_subq.c.span_min_ply.asc())
+            .label("next_entry_eval_mate"),
+        )
+        .select_from(span_subq)
+        .outerjoin(entry_eval, true())
+    ).subquery(name)
+
+
 async def query_endgame_entry_rows(
     session: AsyncSession,
     user_id: int,
@@ -165,8 +218,8 @@ async def query_endgame_entry_rows(
     """Return one row per (game, endgame_class) span meeting the ply threshold.
 
     A game can appear in MULTIPLE endgame classes if it spent >= ENDGAME_PLY_THRESHOLD
-    plies in each class. eval_cp/eval_mate at the FIRST position of each class span
-    determines conversion/recovery classification via _classify_endgame_bucket in the service layer.
+    plies in each class. The eval of the FIRST position of each class span (stored on
+    the row before it) determines conversion/recovery classification via _classify_endgame_bucket in the service layer.
 
     Returns rows of:
         (game_id, endgame_class, result, user_color,
@@ -180,7 +233,8 @@ async def query_endgame_entry_rows(
     endgame position) instead: that classifies almost every game as "mixed", leaving
     the rook/minor/pawn/queen tiles empty.
 
-    eval_cp and eval_mate are white-perspective Stockfish eval at the span-entry ply.
+    eval_cp and eval_mate are the white-perspective eval of the span-entry position
+    (read from row span_min_ply - 1, see ``_with_entry_eval_and_next``).
     NO sign flip in SQL — the service layer's _classify_endgame_bucket applies the
     user-color flip. NULL eval (engine error / not yet backfilled) is handled by the
     service layer as parity.
@@ -198,31 +252,12 @@ async def query_endgame_entry_rows(
     `game_ids` (default None = unchanged SQL) restricts the rows, and the inner
     per-span aggregation, to the on-read ranked-sample game ids.
     """
-    # Single subquery: group by (game_id, endgame_class), count plies per span,
-    # AND grab eval_cp/eval_mate at entry ply via array_agg ordered by ply.
-    # The INCLUDE(eval_cp, eval_mate) on ix_gp_user_endgame_game enables index-only scans
-    # for array_agg(eval_cp ORDER BY ply) and array_agg(eval_mate ORDER BY ply).
-    #
-    # (array_agg(eval_cp ORDER BY ply))[1] gets the value at the min ply
-    # without needing a separate lookup join.
-    entry_eval_cp_agg = type_coerce(
-        func.array_agg(aggregate_order_by(GamePosition.eval_cp, GamePosition.ply.asc())),
-        ARRAY(SmallIntegerType),
-    )[1]
-
-    entry_eval_mate_agg = type_coerce(
-        func.array_agg(aggregate_order_by(GamePosition.eval_mate, GamePosition.ply.asc())),
-        ARRAY(SmallIntegerType),
-    )[1]
-
+    # Group by (game_id, endgame_class), count plies per span (index-only scan over
+    # ix_gp_user_endgame_game). span_min_ply is the entry position; its eval is joined in
+    # by _with_entry_eval_and_next, which also orders the LEAD() next-span lookup by it.
     span_stmt = select(
         GamePosition.game_id.label("game_id"),
         GamePosition.endgame_class.label("endgame_class"),
-        entry_eval_cp_agg.label("entry_eval_cp"),
-        entry_eval_mate_agg.label("entry_eval_mate"),
-        # span_min_ply orders spans within a game so the LEAD() window can look up
-        # the NEXT span's entry eval. Computed during the existing GROUP BY at zero
-        # extra scan cost (ply is already the sort key of ix_gp_user_endgame_game).
         func.min(GamePosition.ply).label("span_min_ply"),
     ).where(
         GamePosition.user_id == user_id,
@@ -238,31 +273,7 @@ async def query_endgame_entry_rows(
         .subquery("span")
     )
 
-    # Wrap span_subq with a LEAD() window so each span row also carries the entry
-    # eval of the NEXT span in the same game (ordered by span_min_ply ASC). Terminal
-    # spans (the last per game) get NULL on both new columns — the service layer
-    # treats that as "use game result as exit score". The window runs on the
-    # per-span result set (~ <=6 rows per game), so cost is O(spans_per_game) and
-    # adds no extra scan over game_positions.
-    span_with_next = select(
-        span_subq.c.game_id,
-        span_subq.c.endgame_class,
-        span_subq.c.entry_eval_cp,
-        span_subq.c.entry_eval_mate,
-        span_subq.c.span_min_ply,
-        func.lead(span_subq.c.entry_eval_cp)
-        .over(
-            partition_by=span_subq.c.game_id,
-            order_by=span_subq.c.span_min_ply.asc(),
-        )
-        .label("next_entry_eval_cp"),
-        func.lead(span_subq.c.entry_eval_mate)
-        .over(
-            partition_by=span_subq.c.game_id,
-            order_by=span_subq.c.span_min_ply.asc(),
-        )
-        .label("next_entry_eval_mate"),
-    ).subquery("span_with_next")
+    span_with_next = _with_entry_eval_and_next(span_subq, user_id, "span_with_next")
 
     # Main query: join Game -> span_with_next (no second subquery needed).
     # eval_cp and eval_mate are projected raw (white-perspective, no SQL color flip).
@@ -359,8 +370,8 @@ async def query_endgame_bucket_rows(
 
     Semantics:
     - One row per endgame game (no per-class split).
-    - `eval_cp` / `eval_mate` = Stockfish eval at the game's first endgame position
-      (white-perspective raw). NO sign flip in SQL — the service layer's
+    - `eval_cp` / `eval_mate` = eval of the game's first endgame position (white-perspective
+      raw, read from the row before it, see ``_with_entry_eval_and_next``). NO sign flip in SQL — the service layer's
       _classify_endgame_bucket applies the user-color flip.
     - NULL eval (engine error / not yet backfilled) routes to the "parity" bucket
       via NULL-handling in _classify_endgame_bucket.
@@ -368,30 +379,18 @@ async def query_endgame_bucket_rows(
     `game_ids` (default None = unchanged SQL) restricts the rows, and the inner
     per-game aggregation, to the on-read ranked-sample game ids.
     """
-    # Single per-game aggregation: pull entry endgame_class, eval_cp, eval_mate
-    # from one index-only scan over ix_gp_user_endgame_game (INCLUDE(eval_cp, eval_mate)).
-    # Same array_agg trick already used by `query_endgame_entry_rows`.
+    # Single per-game aggregation: the class of the first endgame position (array_agg
+    # trick, index-only scan over ix_gp_user_endgame_game) and its ply. The entry eval is
+    # joined in by _with_entry_eval_and_next from the row before span_min_ply.
     entry_endgame_class_agg = type_coerce(
         func.array_agg(aggregate_order_by(GamePosition.endgame_class, GamePosition.ply.asc())),
-        ARRAY(SmallIntegerType),
-    )[1]
-
-    entry_eval_cp_agg = type_coerce(
-        func.array_agg(aggregate_order_by(GamePosition.eval_cp, GamePosition.ply.asc())),
-        ARRAY(SmallIntegerType),
-    )[1]
-
-    entry_eval_mate_agg = type_coerce(
-        func.array_agg(aggregate_order_by(GamePosition.eval_mate, GamePosition.ply.asc())),
         ARRAY(SmallIntegerType),
     )[1]
 
     first_endgame_stmt = select(
         GamePosition.game_id.label("game_id"),
         entry_endgame_class_agg.label("endgame_class"),
-        entry_eval_cp_agg.label("entry_eval_cp"),
-        entry_eval_mate_agg.label("entry_eval_mate"),
-        # span_min_ply is the LEAD() window ordering key.
+        # span_min_ply is the entry position and the LEAD() window ordering key.
         # Since bucket_rows groups by game_id (one row per game), the LEAD
         # partition contains exactly one row so next_entry_eval_* are always
         # NULL — but the LEAD() syntax requires an ORDER BY column.
@@ -411,28 +410,10 @@ async def query_endgame_bucket_rows(
         .subquery("first_endgame")
     )
 
-    # Wrap span_subq with a LEAD() window to add next-eval columns, mirroring the
-    # pattern in query_endgame_entry_rows.
-    # The partition is per game_id; since there is one row per game, LEAD always
-    # returns NULL on both columns (terminal span semantics).
-    span_with_next = select(
-        span_subq.c.game_id,
-        span_subq.c.endgame_class,
-        span_subq.c.entry_eval_cp,
-        span_subq.c.entry_eval_mate,
-        func.lead(span_subq.c.entry_eval_cp)
-        .over(
-            partition_by=span_subq.c.game_id,
-            order_by=span_subq.c.span_min_ply.asc(),
-        )
-        .label("next_entry_eval_cp"),
-        func.lead(span_subq.c.entry_eval_mate)
-        .over(
-            partition_by=span_subq.c.game_id,
-            order_by=span_subq.c.span_min_ply.asc(),
-        )
-        .label("next_entry_eval_mate"),
-    ).subquery("bucket_with_next")
+    # Same entry-eval join and LEAD() window as query_endgame_entry_rows. The partition is
+    # per game_id; since there is one row per game, LEAD always returns NULL on both
+    # columns (terminal span semantics).
+    span_with_next = _with_entry_eval_and_next(span_subq, user_id, "bucket_with_next")
 
     # eval_cp and eval_mate are projected raw (white-perspective, no SQL color flip).
     # The service layer's _classify_endgame_bucket(eval_cp, eval_mate, user_color)

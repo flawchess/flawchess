@@ -148,7 +148,7 @@
 
 ## Active Phases
 
-No open milestone. Standalone phases continue absolute numbering from v2.35's Phase 280 (next: 282). Phases 273 (Threat Check) and 281 (one stored eval convention) are open; each joins whichever milestone is labelled after it merges.
+No open milestone. Standalone phases continue absolute numbering from v2.35's Phase 280 (next: 282). Phase 273 (Threat Check) is open. Phase 281 (one stored eval convention) merged 2026-12-10, not yet released. Each joins whichever milestone is labelled after it ships.
 
 Phase detail for every shipped milestone lives in `milestones/vX.Y-ROADMAP.md` and the per-milestone summaries in [MILESTONES.md](MILESTONES.md). Phase directories stay in `phases/` from v2.33 on (up to v2.32 they were archived under `milestones/vX.Y-phases/`).
 
@@ -174,7 +174,7 @@ and the opening avg-eval pillar stop judging the user after the first move of th
 zone constants refreshed. Decisions and acceptance criteria in `phases/281-strict-entry-eval/CONTEXT.md`.
 
 **Depends on**: Phase 271 (lease hole test, live). Writes prod data (post-deploy move script).
-**Status**: Promoted 2026-12-09, worktree `../flawchess-281`, branch `phase/281-strict-entry-eval`.
+**Status**: Done, merged to `main` 2026-12-10 (`phases/281-strict-entry-eval/SUMMARY.md`). Prod legs open in `UAT.md`: deploy, move script twice, canary s 0, CDF seed, percentile backfill.
 
 ## Backlog
 

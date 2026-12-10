@@ -77,6 +77,7 @@ _BLOCK_KEYS: dict[str, str] = {
     "[canaries k": "consistency",
     "[canaries n": "game_rows",
     "[canary q": "endgame_entry",
+    "[canary s": "entry_layout",
     "[canaries g": "cache",
     "[canaries h": "imports",
 }
@@ -84,10 +85,10 @@ _QUIET_VERDICTS = {"ok", "info", "low n", "no games"}
 # The baseline of this module places flaws by hand, on evals that do not imply them, which
 # is exactly what canary k reports. That block is run from its own module
 # (tests/test_health_canaries_consistency.py), on games classified by the real classifier.
-# The game-row block reads EVERY game of the database, also the rows other modules left
-# behind: it is run from tests/test_health_canaries_game_rows.py, which takes those rows out
-# of its rolled-back session first.
-_OWN_MODULE_BLOCKS = frozenset({"consistency", "game_rows"})
+# The game-row block and canary s read EVERY game of the database, also the rows other
+# modules left behind: they are run from tests/test_health_canaries_game_rows.py, which takes
+# those rows out of its rolled-back session first.
+_OWN_MODULE_BLOCKS = frozenset({"consistency", "game_rows", "entry_layout"})
 
 _LINE = "e2e4 e7e5 g1f3 b8c6"
 _SHORT_LINE = "e2e4"
@@ -513,6 +514,7 @@ def test_canary_file_is_safe_inside_the_health_check_heredoc() -> None:
         "consistency",
         "game_rows",
         "endgame_entry",
+        "entry_layout",
         "cache",
         "imports",
     ]

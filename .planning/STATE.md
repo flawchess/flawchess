@@ -9,7 +9,7 @@ Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next 
 
 ## Current Position
 
-Phase 281 (one stored eval convention, SEED-261202-e4n) promoted 2026-12-09, in worktree `../flawchess-281` on `phase/281-strict-entry-eval`. Phase 273 (Threat Check, playable MVP on a beta-only Train tab, SEED-261204-z0n) is open too, in progress on branch `phase/273-threat-check-mvp` (28 commits ahead of `main` on 2026-12-09; CONTEXT holds D-01 onward and AC-1 to AC-14). Its migration `1d97bdf0d10d` already sits on Phase 280's `f1a3c5e7b280` on the branch (checked 2026-12-09), so one Alembic head after the merge. Next phase number: 282.
+Phase 281 (one stored eval convention, SEED-261202-e4n) merged to `main` 2026-12-10, not released: every entry-eval reader takes the eval of the entry position, the entry pass writes post-move, dev and benchmark moved, benchmarks and the nine entry-eval CDF metrics regenerated. Its prod legs (`phases/281-strict-entry-eval/UAT.md`) follow the next deploy, owner's go. Phase 273 (Threat Check, playable MVP on a beta-only Train tab, SEED-261204-z0n) is open too, in progress on branch `phase/273-threat-check-mvp` (28 commits ahead of `main` on 2026-12-09; CONTEXT holds D-01 onward and AC-1 to AC-14). Its migration `1d97bdf0d10d` already sits on Phase 280's `f1a3c5e7b280` on the branch (checked 2026-12-09), so one Alembic head after the merge. Next phase number: 282.
 
 Status: v2.33, v2.34 and v2.35 closed 2026-12-09 (retroactive, tags on the forward-ports of releases #535, #543 and #550)
 
@@ -19,9 +19,11 @@ Status: v2.33, v2.34 and v2.35 closed 2026-12-09 (retroactive, tags on the forwa
 
 Per-phase detail is in `MILESTONES.md`, `milestones/v2.3{3,4,5}-ROADMAP.md` and each phase's `SUMMARY.md`. Not released: 17 commits on `main` after the v2.35 tag; the only user-facing one is Phase 252's refit tactic registry (`app/services/tactic_delta_zones.py`, the `[Unreleased]` changelog bullet), which ships with the next release.
 
-Last activity: 2026-12-09 - milestones v2.33, v2.34 and v2.35 closed, GitHub releases created
+Last activity: 2026-12-10 - Phase 281 merged (one stored eval convention)
 
 Open threads carried forward (not blockers):
+
+- Phase 281 prod legs (`phases/281-strict-entry-eval/UAT.md`), right after the release that carries it: move script with `--old-code-until <deploy time>` (dry run, real run, second run 0); canary s 0; seed the cohort CDF; `scripts.archive.backfill_user_percentiles --target prod`; DATA-GAPS #29/#30 to done. Between deploy and move, about 32k entry-only prod games read NULL entry evals, so run the move promptly. Dev: restart :8000 on main, move dev twice (canary s 0). Restart :8001 with the normal launcher. Seeds: SEED-261210-r5f (D-16 lichess flaw reclassify), SEED-261210-k2j (prod JIT), SEED-261210-w8n (drop the endgame index INCLUDE).
 
 - Phase 274 follow-up (`phases/274-lichess-eval-terminal-line/UAT.md`): prod done (repair 2026-12-05, 0 NULL last-move lines by 2026-12-09, canary i 0; DATA-GAPS #23 done, #24 done on prod). Benchmark relink and tier-4 rebuild done 2026-12-09 (856 armed-lane lines, DATA-GAPS #24 done; the 32,627 NULL last-move lines are in unarmed games the lane never walks by design). Open: the forward-fix query (U-2) and the owner spot-check (U-4). Review finding 2 (lichess-eval flaws classified on lichess evals, lines derived on Stockfish evals) is deferred, pre-existing.
 
@@ -33,7 +35,7 @@ Open threads carried forward (not blockers):
 
 - Phase 252 follow-ups: the refit tactic registry ships with the next release; a flaw-zone refresh once the benchmark bullet tranche is complete (bullet bands would widen, low_clock x middlegame viable again, then regenerate the §5 diff gate).
 
-- Phase 271 follow-ups: the retag race (a line tier 4 rebuilds while its retag page is in flight can keep old tags; a handful of rows, not measured); SEED-261204-d7q (a stale Analyze job applied over a completed game); SEED-261202-e4n promoted to Phase 281.
+- Phase 271 follow-ups: the retag race (a line tier 4 rebuilds while its retag page is in flight can keep old tags; a handful of rows, not measured); SEED-261204-d7q (a stale Analyze job applied over a completed game); SEED-261202-e4n done as Phase 281.
 
 - DATA-GAPS open items (`DATA-GAPS.md`): #26 residue (22 flaws without lines in 9 games, Maia re-score of 1,249 games), not repaired #2, #6, #12, #22 (1 line), #27.
 

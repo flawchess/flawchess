@@ -29,11 +29,20 @@ recent_capped AS (
   WHERE g.rn <= 1000
 ),
 opening_out_mg_entry AS (
-  SELECT DISTINCT ON (gp.game_id) gp.game_id, gp.eval_cp, gp.eval_mate
-  FROM game_positions gp
-  JOIN recent_capped rc ON rc.id = gp.game_id AND gp.user_id = rc.user_id
-  WHERE gp.phase = 1
-  ORDER BY gp.game_id, gp.ply
+  -- The eval of the middlegame-entry position, stored on the row before it (Phase 281).
+  SELECT me_row.game_id, ev.eval_cp, ev.eval_mate
+  FROM (
+    SELECT DISTINCT ON (gp.game_id) gp.user_id, gp.game_id, gp.ply
+    FROM game_positions gp
+    JOIN recent_capped rc ON rc.id = gp.game_id AND gp.user_id = rc.user_id
+    WHERE gp.phase = 1
+    ORDER BY gp.game_id, gp.ply
+  ) me_row
+  LEFT JOIN LATERAL (
+    SELECT ev_row.eval_cp, ev_row.eval_mate FROM game_positions ev_row
+    WHERE ev_row.user_id = me_row.user_id AND ev_row.game_id = me_row.game_id AND ev_row.ply = me_row.ply - 1
+    LIMIT 1
+  ) ev ON true
 ),
 opening_out_classified AS (
   SELECT rc.id AS game_id, rc.user_id, rc.user_color::text AS user_color,

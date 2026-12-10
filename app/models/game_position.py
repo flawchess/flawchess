@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Any, Optional
 
 from sqlalchemy import (
     BigInteger,
@@ -8,8 +8,10 @@ from sqlalchemy import (
     SmallInteger,
     String,
     Text,
+    and_,
     text,
 )
+from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.dialects.postgresql import REAL
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -42,6 +44,70 @@ MAX_EXPLORER_PLY: int = 28
 # would silently stop using the partial index — the same failure mode the
 # MAX_EXPLORER_PLY invariant above guards against.
 DEDUP_MAX_PLY: int = 20
+
+# --- The stored eval convention (Phase 281, D-02) ---------------------------------------
+#
+# Row P describes position P (the position before move P). Its eval_cp / eval_mate hold the
+# eval of the position AFTER move P, i.e. of position P+1 ("post-move"). So the eval of
+# position Q lives on row Q-1, in every game: lichess %eval imports, the full pass, and the
+# entry pass alike. Position 0 (the start position) has no row before it, so its eval is
+# never stored and reads as NULL.
+#
+# Before Phase 281 the entry pass stored position P's eval on row P, and the entry readers
+# read row P, so they judged the user one move after the phase began (DATA-GAPS #29). Every
+# reader and writer of "the eval of position Q" goes through the helpers below, so the
+# shift is named in one place.
+EVAL_ROW_OFFSET: int = 1
+
+
+def eval_row_ply(position_ply: int) -> int | None:
+    """Ply of the row that stores the eval of the position at ``position_ply``.
+
+    None for position 0: no row precedes the start position, so its eval is not stored.
+    """
+    if position_ply < EVAL_ROW_OFFSET:
+        return None
+    return position_ply - EVAL_ROW_OFFSET
+
+
+def eval_row_on(row: Any, user_id: Any, game_id: Any, position_ply: Any) -> ColumnElement[bool]:
+    """Join condition: ``row`` (a game_positions alias) stores the eval of position ``position_ply``.
+
+    Use it in a LEFT JOIN so a position without a stored eval (position 0, or an eval not
+    yet written) still yields its row with NULL evals. ``user_id`` lets the
+    (user_id, game_id, ply) primary key serve the lookup.
+    """
+    return and_(
+        row.user_id == user_id,
+        row.game_id == game_id,
+        row.ply == position_ply - EVAL_ROW_OFFSET,
+    )
+
+
+def eval_row_on_sql(row: str, user_id: str, game_id: str, position_ply: str) -> str:
+    """Raw-SQL twin of ``eval_row_on`` for the text-SQL builders (canonical slices, benchmarks)."""
+    return (
+        f"{row}.user_id = {user_id} AND {row}.game_id = {game_id} "
+        f"AND {row}.ply = {position_ply} - {EVAL_ROW_OFFSET}"
+    )
+
+
+def eval_of_position_lateral_sql(alias: str, user_id: str, game_id: str, position_ply: str) -> str:
+    """Raw SQL ``LEFT JOIN LATERAL`` giving ``alias.eval_cp`` / ``alias.eval_mate`` of position ``position_ply``.
+
+    One primary-key probe per outer row. LIMIT 1 is load-bearing although the key matches
+    at most one row: without it Postgres pulls the subquery up into a plain join and, when
+    it over-estimates the outer rows, hashes a scan of every position instead (measured
+    11.7 s vs 0.8 s on prod, Phase 281 D-07). A position without a stored eval (position 0,
+    or not evaluated yet) keeps its outer row with NULLs.
+    """
+    return (
+        f"LEFT JOIN LATERAL (\n"
+        f"    SELECT {alias}_row.eval_cp, {alias}_row.eval_mate FROM game_positions {alias}_row\n"
+        f"    WHERE {eval_row_on_sql(f'{alias}_row', user_id, game_id, position_ply)}\n"
+        f"    LIMIT 1\n"
+        f"  ) {alias} ON true"
+    )
 
 
 class GamePosition(Base):
@@ -93,10 +159,13 @@ class GamePosition(Base):
             "move_san",
             postgresql_where=text(f"ply <= {MAX_EXPLORER_PLY}"),
         ),
-        # Covering index for endgame GROUP BY queries — enables index-only scans for:
-        # 1. Span aggregation: GROUP BY game_id, endgame_class HAVING COUNT(ply) >= threshold
-        # 2. Entry-ply eval lookup: array_agg(eval_cp ORDER BY ply)[1], array_agg(eval_mate ORDER BY ply)[1]
-        # INCLUDE(eval_cp, eval_mate) avoids a 5M+ row seq scan for the entry-ply eval lookup.
+        # Covering index for endgame GROUP BY queries — enables index-only scans for the
+        # span aggregation: GROUP BY game_id, endgame_class HAVING COUNT(ply) >= threshold.
+        # INCLUDE(eval_cp, eval_mate) served the old entry-eval lookup
+        # (array_agg(eval ORDER BY ply)[1] over the span rows). Since Phase 281 the entry
+        # eval is on the row BEFORE the span (eval_row_on), read by a primary-key probe, so
+        # the entry readers no longer use the INCLUDE columns; whether anything else
+        # does, and dropping them (a migration), is left for later (Phase 281, Deferred).
         Index(
             "ix_gp_user_endgame_game",
             "user_id",

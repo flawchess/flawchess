@@ -130,6 +130,34 @@ async def _seed_game_position(
     return pos
 
 
+# The eval stored on an endgame row itself is the eval of the NEXT position (post-move).
+# Tests that seed a span put it on every span row so a reader that took the entry row's own
+# eval (the pre-Phase-281 bug) gets this value instead of the entry position's.
+_NEXT_POSITION_EVAL_CP: int = 7
+
+
+async def _seed_entry_eval(
+    session: AsyncSession,
+    *,
+    game: Game,
+    entry_ply: int,
+    eval_cp: int | None = None,
+    eval_mate: int | None = None,
+) -> GamePosition:
+    """Seed the row before an entry: it stores the eval of the entry position (Phase 281).
+
+    A non-endgame row (the position before the span), so it never joins the span itself.
+    """
+    return await _seed_game_position(
+        session,
+        game=game,
+        ply=entry_ply - 1,
+        endgame_class=None,
+        eval_cp=eval_cp,
+        eval_mate=eval_mate,
+    )
+
+
 # ---------------------------------------------------------------------------
 # TestQueryEndgameEntryRows
 # ---------------------------------------------------------------------------
@@ -257,15 +285,21 @@ class TestQueryEndgameEntryRows:
 
     @pytest.mark.asyncio
     async def test_entry_eval_at_first_ply_of_span(self, db_session: AsyncSession) -> None:
-        """eval_cp at the first (MIN) ply of each span is used for conversion/recovery classification."""
+        """The eval of the span's first POSITION decides conversion/recovery (AC-7).
+
+        It is stored on the row before the span (post-move convention, Phase 281). The
+        entry row's own eval is the eval of the next position: here it sits in another
+        bucket (parity vs conversion), so a reader one move late files the span wrongly.
+        """
         game = await _seed_game(db_session, user_color="white")
-        # Seed 6 rook positions; first at ply=20 with eval_cp=200, rest with different values
+        await _seed_entry_eval(db_session, game=game, entry_ply=20, eval_cp=200)
+        # Entry row: eval of position 21 (parity), must NOT be read as the entry eval.
         await _seed_game_position(
             db_session,
             game=game,
             ply=20,
             endgame_class=1,
-            eval_cp=200,
+            eval_cp=_NEXT_POSITION_EVAL_CP,
         )
         for ply in range(21, 26):
             await _seed_game_position(
@@ -288,9 +322,9 @@ class TestQueryEndgameEntryRows:
         )
         assert len(rows) == 1
         row = rows[0]
-        # eval_cp is white-perspective at entry ply (ply=20); no sign flip in SQL
+        # eval_cp is the white-perspective eval of position 20 (row 19); no sign flip in SQL
         assert row.user_color == "white"
-        assert row.eval_cp == 200  # from first ply of span
+        assert row.eval_cp == 200  # eval of the span's first position
         assert row.eval_mate is None
         # Single-span game → terminal → next-eval NULL.
         assert row.next_entry_eval_cp is None
@@ -391,13 +425,14 @@ class TestQueryEndgameEntryRowsNextSpanEval:
         # LEAD() over (game_id, span_min_ply ASC) must lift the pawn span's eval
         # onto the rook row (rook is earlier).
         game = await _seed_game(db_session, user_color="white")
-        # Rook span: 6 positions, entry eval at ply=20 is 150.
+        # Rook span: 6 positions, the eval of entry position 20 (row 19) is 150.
+        await _seed_entry_eval(db_session, game=game, entry_ply=20, eval_cp=150)
         await _seed_game_position(
             db_session,
             game=game,
             ply=20,
             endgame_class=1,
-            eval_cp=150,
+            eval_cp=_NEXT_POSITION_EVAL_CP,
         )
         for ply in range(21, 26):
             await _seed_game_position(
@@ -407,13 +442,14 @@ class TestQueryEndgameEntryRowsNextSpanEval:
                 endgame_class=1,
                 eval_cp=200,
             )
-        # Pawn span: 6 positions, entry eval at ply=40 is -75.
+        # Pawn span: 6 positions, the eval of entry position 40 (row 39) is -75.
+        await _seed_entry_eval(db_session, game=game, entry_ply=40, eval_cp=-75)
         await _seed_game_position(
             db_session,
             game=game,
             ply=40,
             endgame_class=3,
-            eval_cp=-75,
+            eval_cp=_NEXT_POSITION_EVAL_CP,
         )
         for ply in range(41, 46):
             await _seed_game_position(
@@ -482,6 +518,34 @@ class TestQueryEndgameEntryRowsNextSpanEval:
         assert row.next_entry_eval_mate is None
 
     @pytest.mark.asyncio
+    async def test_ply_zero_span_reads_null_entry_eval(self, db_session: AsyncSession) -> None:
+        """Phase 281 D-03 (AC-5): a span that starts at ply 0 (custom start position) has no
+        row before it, so its entry eval reads NULL (parity), never the entry row's own
+        eval. The LEAD of the span before a later span still works."""
+        game = await _seed_game(db_session, user_color="white")
+        for ply in range(0, ENDGAME_PLY_THRESHOLD):
+            await _seed_game_position(
+                db_session,
+                game=game,
+                ply=ply,
+                endgame_class=4,
+                eval_cp=_NEXT_POSITION_EVAL_CP,
+            )
+
+        rows = await query_endgame_entry_rows(
+            db_session,
+            user_id=99999,
+            time_control=None,
+            platform=None,
+            rated=None,
+            include_bot_games=True,
+            from_date=None,
+            to_date=None,
+        )
+        assert len(rows) == 1
+        assert rows[0].eval_cp is None and rows[0].eval_mate is None
+
+    @pytest.mark.asyncio
     async def test_legacy_attribute_access_unaffected(self, db_session: AsyncSession) -> None:
         """Existing 6-column attribute access (game_id, endgame_class, result, user_color,
         eval_cp, eval_mate) still works after the row shape grew to 8 columns.
@@ -489,13 +553,14 @@ class TestQueryEndgameEntryRowsNextSpanEval:
         Guards Conv/Recov callers from row-shape regression.
         """
         game = await _seed_game(db_session, user_color="white", result="1-0")
+        await _seed_entry_eval(db_session, game=game, entry_ply=30, eval_cp=120)
         for ply in range(30, 30 + ENDGAME_PLY_THRESHOLD):
             await _seed_game_position(
                 db_session,
                 game=game,
                 ply=ply,
                 endgame_class=1,
-                eval_cp=120,
+                eval_cp=_NEXT_POSITION_EVAL_CP,
             )
 
         rows = await query_endgame_entry_rows(
@@ -645,13 +710,15 @@ class TestQueryEndgameBucketRows:
         """Game with endgame >= ENDGAME_PLY_THRESHOLD plies returns eval_cp from entry ply."""
         game = await _seed_game(db_session, result="1-0", user_color="white")
         entry_ply = 30
+        # The eval of the entry position, on the row before it: conversion from white POV.
+        await _seed_entry_eval(db_session, game=game, entry_ply=entry_ply, eval_cp=150)
         for offset in range(ENDGAME_PLY_THRESHOLD):
             await _seed_game_position(
                 db_session,
                 game=game,
                 ply=entry_ply + offset,
                 endgame_class=1,
-                eval_cp=150,  # conversion-qualifying from white POV
+                eval_cp=_NEXT_POSITION_EVAL_CP,
             )
 
         rows = await query_endgame_bucket_rows(
@@ -678,13 +745,15 @@ class TestQueryEndgameBucketRows:
         """eval_cp and eval_mate are projected raw (white-perspective); service layer applies color flip."""
         game = await _seed_game(db_session, result="0-1", user_color="black")
         entry_ply = 30
+        # white is behind → black (user) is ahead by 150 from white POV
+        await _seed_entry_eval(db_session, game=game, entry_ply=entry_ply, eval_cp=-150)
         for offset in range(ENDGAME_PLY_THRESHOLD):
             await _seed_game_position(
                 db_session,
                 game=game,
                 ply=entry_ply + offset,
                 endgame_class=1,
-                eval_cp=-150,  # white is behind → black (user) is ahead by 150 from white POV
+                eval_cp=_NEXT_POSITION_EVAL_CP,
             )
 
         rows = await query_endgame_bucket_rows(

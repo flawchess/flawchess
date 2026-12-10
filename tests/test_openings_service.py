@@ -282,7 +282,8 @@ async def _seed_game_with_mg_eval(
     eval_cp: int | None = 30,
     result: str = "1-0",
 ) -> Game:
-    """Seed a Game + opening anchor row + MG-entry (phase=1) row carrying eval_cp."""
+    """Seed a Game + opening anchor row + MG-entry (phase=1) row at ply 20, whose eval
+    (``eval_cp``) is stored on row 19, the row before it (post-move convention, Phase 281)."""
     game = Game(
         user_id=user_id,
         platform="chess.com",
@@ -313,7 +314,20 @@ async def _seed_game_with_mg_eval(
             phase=None,
         )
     )
-    # MG-entry row (phase=1) carrying eval_cp — feeds the new eval pillar.
+    # Row 19 carries the eval of the MG-entry position 20 — feeds the eval pillar.
+    session.add(
+        GamePosition(
+            game_id=game.id,
+            user_id=user_id,
+            ply=19,
+            full_hash=full_hash + 19,
+            white_hash=full_hash + 1019,
+            black_hash=full_hash + 2019,
+            phase=0,
+            eval_cp=eval_cp,
+        )
+    )
+    # MG-entry row (phase=1).
     session.add(
         GamePosition(
             game_id=game.id,
@@ -323,7 +337,6 @@ async def _seed_game_with_mg_eval(
             white_hash=full_hash + 1000,
             black_hash=full_hash + 2000,
             phase=1,
-            eval_cp=eval_cp,
         )
     )
     await session.flush()

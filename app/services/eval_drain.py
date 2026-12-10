@@ -85,7 +85,7 @@ from app.services.eval_apply import (
     stamp_flaw_blob_sentinels,
 )
 
-# The entry-ply (import-time, no-shift) collection/write/classify primitives live in
+# The entry-ply (import-time) collection/write/classify primitives live in
 # eval_entry.py (none of them open their own session -- see eval_entry.py's module
 # docstring). run_eval_drain (below) calls them; the names carrying an F401 ignore
 # directive are re-imported purely for backward compatibility with existing

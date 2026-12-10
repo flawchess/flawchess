@@ -54,6 +54,7 @@ from typing import Any, TypedDict
 from sqlalchemy import RowMapping, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.game_position import eval_of_position_lateral_sql
 from scripts.benchmarks import sql, stats
 from scripts.benchmarks.render import fmt_int, fmt_signed, fmt_unsigned, markdown_table
 
@@ -164,7 +165,8 @@ def _341_base_ctes() -> str:
         "  FROM games g\n"
         "  JOIN selected_users su ON su.user_id = g.user_id\n"
         "  JOIN class_span cs ON cs.game_id = g.id\n"
-        "  JOIN game_positions ep ON ep.game_id = g.id AND ep.ply = cs.entry_ply\n"
+        # Phase 281: the eval of the span's entry position, stored on the row before it.
+        f"  {eval_of_position_lateral_sql('ep', 'g.user_id', 'g.id', 'cs.entry_ply')}\n"
         f"  WHERE {sql.BASE_GAME_FILTER}\n"
         "),\n"
         "classified AS (\n"

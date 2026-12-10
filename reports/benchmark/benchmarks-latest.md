@@ -1,8 +1,8 @@
-# FlawChess Benchmarks — 2026-12-09
+# FlawChess Benchmarks — 2026-12-10
 
 - **DB**: benchmark (Docker on localhost:5433, flawchess_benchmark)
 - **Benchmark DB dump**: https://drive.google.com/file/d/1JWGPIvjAPIXsRowOy4IaHcDwSngnjxcC/view?usp=sharing
-- **Snapshot taken**: **§1 to §3 regenerated on 2026-12-09 (generator run 19:49 to 20:54 UTC, Phase 271 AC-15)** after the lease-skip repair of the engine lane (DATA-GAPS #20, 2026-12-07) and its residue repair (DATA-GAPS #28, 2026-12-09), so the entry-eval chapters (§2.1, §3) read the repaired evals. Against the 2026-08-18 numbers the largest shift is 3 cp (§3.1.2 ELO-800 p25, −101 → −98), and one verdict word changes (§3.2.1 conversion ELO 0.51 keep → 0.49 review); no live constant changes. **§5 was recomputed on 2026-12-09T18:29Z** (Phase 252) and is kept as it was: the 12 flaw metrics and the 9 tempo x phase cells on the whole cohort (every eval'd game of a selected user, all four TCs, 1,375,343 games), the 38 tactic metrics on the Phase 212 full-analysis lane (classical + rapid, 138,104 games). The same-day Phase 252 version of this file is in git history, not rotated.
+- **Snapshot taken**: **§1 to §3 regenerated on 2026-12-10 (generator run 07:57 to 09:29 UTC, Phase 281 AC-12)** after the Phase 281 entry-eval move on this DB (DATA-GAPS #29/#30: 1,791,151 entry-only games shifted to the post-move convention, 29,730 lichess games fixed, second run 0 rows). Readers now take the eval of an entry position from the row before it, so lichess and fully analysed games read the eval of the entry position itself instead of the eval one move later; entry-only games read the same value as before. **Only the entry-eval sections move** (§2.1, §3.1.2, §3.1.3, §3.1.5, §3.2, §3.4); §3.1.1, §3.1.4, §3.1.6 and §3.3 are row-for-row identical to 2026-12-09 (the archived `benchmarks-2026-12-09.md` is the pre-move baseline). Largest shifts: MG-entry baseline +25.35 → +24.51 cp, per-TC conv/recov/parity band edges ≤0.8pp. Two verdict words change at the thresholds (§3.2.1 conversion ELO 0.49 → 0.502 keep, §3.2.2 parity ΔES TC 0.16 → 0.21 review); **no live constant changes**. §1's analysis-share tables moved by ≤0.1pp from lane progress (unrelated). **§5 was recomputed on 2026-12-09T18:29Z** (Phase 252) and is kept as it was (no §5 metric reads entry evals): the 12 flaw metrics and the 9 tempo x phase cells on the whole cohort (every eval'd game of a selected user, all four TCs, 1,375,343 games), the 38 tactic metrics on the Phase 212 full-analysis lane (classical + rapid, 138,104 games).
 - **Population**: 4,697 users / 2,767,158 games / 190,934,222 positions (candidate pool: 9,523 selected-user rows)
 - **Generator**: `scripts/gen_benchmarks.py --db benchmark` (deterministic; numeric tables spliced from `benchmarks-generated.md`, verdict words + recommendations authored here)
 - **Cell anchoring**: 400-wide ELO buckets via the cohort user's **rating at game time** (`games.white_rating`/`games.black_rating`, sub-800 dropped) — NOT the frozen `benchmark_selected_users.rating_bucket`. **Methodology change (2026-05-19): rating-at-game-time bucketing.** `rating_bucket`/`median_elo` retained as longitudinal/trajectory columns only. `tc_bucket` from `benchmark_selected_users`; per-user TC restricted to selected `tc_bucket`.
@@ -11,7 +11,7 @@
 - **Equal-footing filter (universal — all subchapters)**: `abs(opp_rating − user_rating) ≤ 100`, both ratings NOT NULL. Live UI uses unfiltered games; the gap above the equal-footing baseline is the intended skill signal.
 - **Conv/Parity/Recovery bucketing**: Stockfish eval at the first endgame ply (or first ply of each class span in 3.4.1). Mirrors `_classify_endgame_bucket` (`EVAL_ADVANTAGE_THRESHOLD = 100` cp; mate forces conv/recov; NULL → parity).
 - **Eval coverage**: **100.00%** at endgame entry (1,538,582 / 1,538,585 endgame-reaching games have non-NULL eval).
-- **Full-game analysis share (§1)**: **30.6%** of cohort games carry whole-game move-quality analysis from Lichess **or our full-analysis lane** (772,807 / 2,528,031; 22.3% Lichess-only on 2026-08-18). Strongly TC-dependent (bullet 14.6%, classical 64.7%). **The Lichess-analyzed subset is loss-tilted in every TC** (paired within-user score Δ on 2026-08-18: bullet −3.5pp, blitz −3.4pp, rapid −5.3pp, classical −13.5pp), so no outcome rate computed on it is a population rate. Diagnostic only: no zone, no collapse verdict.
+- **Full-game analysis share (§1)**: **30.6%** of cohort games carry whole-game move-quality analysis from Lichess **or our full-analysis lane** (773,463 / 2,528,031; 22.3% Lichess-only on 2026-08-18). Strongly TC-dependent (bullet 14.6%, classical 64.7%). **The Lichess-analyzed subset is loss-tilted in every TC** (paired within-user score Δ on 2026-08-18: bullet −3.5pp, blitz −3.4pp, rapid −5.3pp, classical −13.5pp), so no outcome rate computed on it is a population rate. Diagnostic only: no zone, no collapse verdict.
 - **Sparse-cell exclusion**: `(2400, classical)` (12 completed users, ~47 games, pool-exhausted) excluded from TC marginals, ELO marginals, pooled overall, and Cohen's d on both axes; kept in cell grids with `*` footnote.
 - **Deleted calibration targets** (retracted Phase 87.4): `endgame_skill` and `section2_score_gap_skill` composites — §3.2.1 / §3.2.2 report distributions for completeness only, no band.
 - **Verdict thresholds**: Cohen's d **< 0.2 collapse** / **0.2–0.5 review** / **≥ 0.5 keep separate** (per axis, independently).
@@ -71,38 +71,38 @@ _Population: 4,697 users / 2,767,158 games / 190,934,222 positions._
 
 | ELO \ TC | bullet | blitz | rapid | classical | **all TC** |
 |---:|---:|---:|---:|---:|---:|
-| 800 | 18.0% | 26.5% | 31.6% | 49.5% | **26.3%** |
-| 1200 | 15.1% | 23.8% | 32.1% | 57.7% | **26.4%** |
-| 1600 | 12.4% | 24.0% | 35.0% | 67.8% | **28.2%** |
-| 2000 | 12.8% | 29.3% | 51.2% | 79.0% | **32.3%** |
-| 2400 | 15.5% | 60.1% | 73.6% | 78.2%* | **42.4%** |
+| 800 | 18.1% | 26.5% | 31.6% | 49.5% | **26.4%** |
+| 1200 | 15.2% | 23.8% | 32.1% | 57.7% | **26.4%** |
+| 1600 | 12.5% | 24.0% | 35.0% | 67.8% | **28.2%** |
+| 2000 | 12.9% | 29.3% | 51.2% | 79.0% | **32.3%** |
+| 2400 | 15.5% | 60.1% | 73.6% | 78.2%* | **42.5%** |
 | **all ELO** | **14.6%** | **31.8%** | **41.5%** | **64.7%** | **30.6%** |
 
 #### Analyzed / total games
 
 | ELO \ TC | bullet | blitz | rapid | classical | **all TC** |
 |---:|---:|---:|---:|---:|---:|
-| 800 | 24,972 / 138,400 | 35,867 / 135,447 | 36,490 / 115,483 | 11,129 / 22,494 | **108,458 / 411,824** |
-| 1200 | 27,891 / 184,122 | 43,226 / 181,336 | 47,737 / 148,778 | 31,341 / 54,337 | **150,195 / 568,573** |
-| 1600 | 23,978 / 193,294 | 45,418 / 189,074 | 55,456 / 158,664 | 47,281 / 69,725 | **172,133 / 610,757** |
-| 2000 | 24,357 / 190,624 | 53,792 / 183,668 | 70,171 / 136,965 | 28,329 / 35,864 | **176,649 / 547,121** |
-| 2400 | 27,163 / 175,462 | 86,699 / 144,349 | 51,510 / 69,945 | 476 / 609* | **165,372 / 389,756** |
-| **all ELO** | **128,361 / 881,902** | **265,002 / 833,874** | **261,364 / 629,835** | **118,080 / 182,420** | **772,807 / 2,528,031** |
+| 800 | 25,084 / 138,400 | 35,867 / 135,447 | 36,490 / 115,483 | 11,129 / 22,494 | **108,570 / 411,824** |
+| 1200 | 28,013 / 184,122 | 43,226 / 181,336 | 47,737 / 148,778 | 31,341 / 54,337 | **150,317 / 568,573** |
+| 1600 | 24,125 / 193,294 | 45,418 / 189,074 | 55,456 / 158,664 | 47,281 / 69,725 | **172,280 / 610,757** |
+| 2000 | 24,511 / 190,624 | 53,792 / 183,668 | 70,171 / 136,965 | 28,329 / 35,864 | **176,803 / 547,121** |
+| 2400 | 27,284 / 175,462 | 86,699 / 144,349 | 51,510 / 69,945 | 476 / 609* | **165,493 / 389,756** |
+| **all ELO** | **129,017 / 881,902** | **265,002 / 833,874** | **261,364 / 629,835** | **118,080 / 182,420** | **773,463 / 2,528,031** |
 
 #### Cohort vs equal-footing subset
 
 | level | cohort share | equal-footing share | Δ |
 |---|---:|---:|---:|
-| TC = bullet | 14.6% | 15.3% | +0.7pp |
+| TC = bullet | 14.6% | 15.4% | +0.7pp |
 | TC = blitz | 31.8% | 31.5% | −0.3pp |
 | TC = rapid | 41.5% | 41.3% | −0.2pp |
 | TC = classical | 64.7% | 71.3% | +6.6pp |
-| ELO = 800 | 26.3% | 28.0% | +1.7pp |
-| ELO = 1200 | 26.4% | 26.9% | +0.4pp |
-| ELO = 1600 | 28.2% | 28.3% | +0.2pp |
+| ELO = 800 | 26.4% | 28.1% | +1.7pp |
+| ELO = 1200 | 26.4% | 26.9% | +0.5pp |
+| ELO = 1600 | 28.2% | 28.4% | +0.2pp |
 | ELO = 2000 | 32.3% | 32.3% | +0.0pp |
-| ELO = 2400 | 42.4% | 43.6% | +1.2pp |
-| **pooled** | 30.6% | 30.5% | −0.1pp |
+| ELO = 2400 | 42.5% | 43.7% | +1.2pp |
+| **pooled** | 30.6% | 30.6% | +0.0pp |
 
 **Changed meaning since 2026-08-18.** The predicate is `games.white_blunders IS NOT NULL` (the app's `Game.is_analyzed`). In August that was exactly Lichess analysis. Since then the Phase 212 full-analysis lane has analysed games of the cohort with our own engine (classical and rapid finished, blitz and bullet tranches running) and writes the same count columns, so these shares now count **either source** (30.6% of cohort games, against 22.3% Lichess-only in August): bullet 8.6% → 14.6%, blitz 22.9% → 31.8%, rapid 32.0% → 41.5%, classical 51.8% → 64.7%. On 2026-12-09 about 212,000 of the 830,000 rated human games with counts on this DB carry ours, not Lichess's (bullet 53,110, blitz 74,454, rapid 60,654, classical 23,588). The Lichess-only reading below, including the loss tilt of the analysed subset, is the 2026-08-18 analysis and was not recomputed; it describes Lichess analysis, not the lane.
 
@@ -237,7 +237,7 @@ The §2–§5 denominators need no coverage caveat beyond what is already in thi
 
 | n_games | baseline_cp_white | median_white_pov | sd_white_pov |
 |---:|---:|---:|---:|
-| 2,504,529 | **+25.35** | +25.0 | 237.6 |
+| 2,505,882 | **+24.51** | +24.0 | 234.9 |
 
 #### Pass 2 — centered per-(user, color) pooled distribution
 
@@ -245,38 +245,38 @@ The §2–§5 denominators need no coverage caveat beyond what is already in thi
 
 | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 9,102 | +3.8 cp | 58.5 cp | −91 cp | −23 cp | +6 cp | +35 cp | +90 cp |
+| 9,107 | +3.4 cp | 57.7 cp | −90 cp | −23 cp | +6 cp | +34 cp | +88 cp |
 
 ##### ELO marginal (centered)
 
 | ELO | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 800 | 1,536 | −0.4 | 87.9 | −145 | −45 | +7 | +57 | +128 |
-| 1200 | 2,138 | +5.7 | 69.4 | −104 | −32 | +10 | +48 | +106 |
-| 1600 | 2,290 | +5.1 | 49.6 | −76 | −21 | +7 | +34 | +80 |
-| 2000 | 1,988 | +4.4 | 35.2 | −53 | −15 | +5 | +26 | +59 |
-| 2400 | 1,150 | +2.0 | 27.6 | −46 | −14 | +3 | +19 | +45 |
+| 800 | 1,538 | −1.2 | 87.2 | −145 | −46 | +7 | +56 | +125 |
+| 1200 | 2,141 | +5.5 | 68.2 | −104 | −31 | +10 | +47 | +103 |
+| 1600 | 2,290 | +4.6 | 48.6 | −76 | −21 | +6 | +33 | +77 |
+| 2000 | 1,988 | +4.2 | 34.6 | −53 | −14 | +5 | +25 | +58 |
+| 2400 | 1,150 | +1.8 | 26.7 | −45 | −13 | +3 | +18 | +44 |
 
 ##### TC marginal (centered)
 
 | TC | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| bullet | 2,674 | −2.5 | 71.7 | −126 | −31 | +4 | +37 | +94 |
-| blitz | 2,665 | +2.9 | 45.1 | −75 | −20 | +3 | +28 | +73 |
-| rapid | 2,628 | +8.7 | 50.9 | −75 | −18 | +9 | +36 | +90 |
-| classical | 1,135 | +9.4 | 66.3 | −95 | −25 | +7 | +46 | +111 |
+| bullet | 2,674 | −2.6 | 71.3 | −125 | −31 | +4 | +37 | +95 |
+| blitz | 2,665 | +2.6 | 44.9 | −75 | −19 | +4 | +27 | +73 |
+| rapid | 2,628 | +8.1 | 49.3 | −75 | −17 | +9 | +34 | +87 |
+| classical | 1,140 | +8.5 | 64.6 | −93 | −23 | +9 | +42 | +106 |
 
 #### Collapse verdict
 
-- **TC axis**: max |d| = **0.18** (bullet vs rapid)
-- **ELO axis**: max |d| = **0.08** (800 vs 1600)
+- **TC axis**: max |d| = **0.17** (bullet vs rapid)
+- **ELO axis**: max |d| = **0.09** (800 vs 1200)
 
-**Verdict:** TC max |d| = **0.18** (bullet vs rapid) → **collapse**. ELO max |d| = **0.08** (800 vs 1600) → **collapse**. Color collapse automatic by construction.
+**Verdict:** TC max |d| = **0.17** (bullet vs rapid) → **collapse**. ELO max |d| = **0.09** (800 vs 1200) → **collapse**. Color collapse automatic by construction.
 
 **Recommendations:**
-- **Baseline**: Black baseline = −25 cp by construction. Live `EVAL_BASELINE_PAWNS_WHITE = 0.25` (+25 cp) matches the measured **+25.35 cp** within 0.4 cp → **keep**; `EVAL_BASELINE_PAWNS_BLACK = -0.25` is symmetric.
-- **Neutral zone** (`openingStatsZones.ts` `EVAL_NEUTRAL_*_PAWNS = ±0.30`): pooled centered IQR `[−23, +35]` cp ≈ ±0.35 pawns → **keep ±0.30**. Both axes collapse; single global band justified.
-- **Domain** (`EVAL_BULLET_DOMAIN_PAWNS = 1.5`): pooled `[p05, p95] = [−91, +90]` cp, well inside ±1.5 pawns → keep.
+- **Baseline**: Black baseline = −25 cp by construction. Live `EVAL_BASELINE_PAWNS_WHITE = 0.25` (+25 cp) matches the measured **+24.51 cp** within 0.5 cp (+25.35 before the Phase 281 move) → **keep**; `EVAL_BASELINE_PAWNS_BLACK = -0.25` is symmetric.
+- **Neutral zone** (`openingStatsZones.ts` `EVAL_NEUTRAL_*_PAWNS = ±0.30`): pooled centered IQR `[−23, +34]` cp ≈ ±0.34 pawns → **keep ±0.30**. Both axes collapse; single global band justified.
+- **Domain** (`EVAL_BULLET_DOMAIN_PAWNS = 1.5`): pooled `[p05, p95] = [−90, +88]` cp, well inside ±1.5 pawns → keep.
 
 
 ## 3. Endgames
@@ -328,42 +328,42 @@ The §2–§5 denominators need no coverage caveat beyond what is already in thi
 
 | n_games | baseline_cp_white | median_white_pov | sd_white_pov |
 |---:|---:|---:|---:|
-| 1,602,864 | **+10.30** | +0.0 | 443.8 |
+| 1,606,844 | **+10.30** | +1.0 | 444.2 |
 
 ##### Pass 2 — pooled distribution (uncentered drives the live tile recommendation)
 
 | variant | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| **uncentered** | 8,299 | +8.8 cp | 118.8 cp | −185 | −58 | +9 | +77 | +198 |
-| centered | 8,299 | +8.8 cp | 118.2 cp | −185 | −57 | +10 | +76 | +197 |
+| **uncentered** | 8,320 | +9.0 cp | 119.3 cp | −185 | −57 | +9 | +78 | +199 |
+| centered | 8,320 | +9.0 cp | 118.7 cp | −185 | −57 | +10 | +77 | +199 |
 
 ##### ELO marginal (centered)
 
 | ELO | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 800 | 1,346 | +0.9 | 162.5 | −264 | −98 | +1 | +100 | +265 |
-| 1200 | 1,937 | +2.9 | 137.3 | −225 | −77 | +2 | +89 | +223 |
-| 1600 | 2,096 | +14.4 | 109.3 | −164 | −51 | +16 | +81 | +189 |
-| 2000 | 1,816 | +15.4 | 86.6 | −125 | −40 | +16 | +67 | +156 |
-| 2400 | 1,104 | +7.8 | 67.1 | −95 | −36 | +7 | +48 | +117 |
+| 800 | 1,354 | +0.2 | 163.6 | −263 | −102 | +0 | +101 | +271 |
+| 1200 | 1,940 | +2.6 | 137.8 | −224 | −80 | +3 | +90 | +229 |
+| 1600 | 2,099 | +14.9 | 109.3 | −163 | −54 | +16 | +82 | +192 |
+| 2000 | 1,822 | +15.9 | 87.0 | −124 | −41 | +15 | +69 | +157 |
+| 2400 | 1,105 | +8.1 | 67.1 | −95 | −35 | +6 | +49 | +119 |
 
 ##### TC marginal (centered)
 
 | TC | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| bullet | 2,563 | −0.1 | 144.7 | −242 | −79 | +2 | +80 | +234 |
-| blitz | 2,521 | +12.3 | 99.4 | −148 | −46 | +12 | +71 | +173 |
-| rapid | 2,393 | +16.3 | 103.4 | −150 | −45 | +15 | +77 | +188 |
-| classical | 822 | +4.1 | 117.9 | −192 | −60 | +6 | +74 | +202 |
+| bullet | 2,564 | +0.5 | 144.5 | −243 | −81 | +3 | +83 | +235 |
+| blitz | 2,518 | +12.0 | 99.6 | −148 | −46 | +11 | +72 | +174 |
+| rapid | 2,399 | +17.0 | 104.3 | −152 | −43 | +14 | +78 | +192 |
+| classical | 839 | +2.8 | 120.8 | −203 | −65 | +5 | +74 | +200 |
 
 #### Collapse verdict
 
 - **TC axis**: max |d| = **0.13** (bullet vs rapid)
-- **ELO axis**: max |d| = **0.12** (800 vs 2000)
+- **ELO axis**: max |d| = **0.13** (800 vs 2000)
 
-**Verdict:** TC max |d| = **0.13** → **collapse**. ELO max |d| = **0.12** → **collapse**.
+**Verdict:** TC max |d| = **0.13** → **collapse**. ELO max |d| = **0.13** → **collapse**.
 
-**Recommendation:** uncentered IQR `[−58, +77]` cp = `[−0.58, +0.77]` pawns; live `entry_eval_pawns = ±0.60` (editorially tightened so the 0-centered tile actually paints) brackets the IQR → **keep ±0.60**. Domain `[p05, p95] = [−185, +198]` cp; live `ENDGAME_ENTRY_EVAL_DOMAIN_PAWNS = 2.25` covers it → keep. This subchapter reads the entry evals the lease-skip repair rewrote (DATA-GAPS #20, #28): pooled numbers move by at most 3 cp from the 2026-08-18 snapshot.
+**Recommendation:** uncentered IQR `[−57, +78]` cp = `[−0.57, +0.78]` pawns; live `entry_eval_pawns = ±0.60` (editorially tightened so the 0-centered tile actually paints) brackets the IQR → **keep ±0.60**. Domain `[p05, p95] = [−185, +199]` cp; live `ENDGAME_ENTRY_EVAL_DOMAIN_PAWNS = 2.25` covers it → keep. This subchapter reads the entry evals the lease-skip repair rewrote (DATA-GAPS #20, #28): pooled numbers move by at most 3 cp from the 2026-08-18 snapshot.
 
 
 ---
@@ -374,33 +374,33 @@ The §2–§5 denominators need no coverage caveat beyond what is already in thi
 
 | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 4,616 | 50.9% | 8.0% | 37.9% | 46.2% | 50.9% | 55.7% | 63.9% |
+| 4,616 | 50.9% | 8.0% | 38.0% | 46.2% | 50.9% | 55.7% | 64.0% |
 
 ##### ELO marginal
 
 | ELO | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 800 | 756 | 50.5% | 10.6% | 33.3% | 43.9% | 50.6% | 57.1% | 67.9% |
-| 1200 | 1,068 | 50.6% | 9.3% | 36.0% | 44.8% | 50.5% | 56.6% | 66.1% |
-| 1600 | 1,166 | 51.4% | 7.5% | 39.5% | 46.5% | 51.5% | 56.2% | 63.5% |
-| 2000 | 1,028 | 51.3% | 6.1% | 41.5% | 47.4% | 51.2% | 55.0% | 61.2% |
-| 2400 | 598 | 50.6% | 4.9% | 43.0% | 47.5% | 50.3% | 53.3% | 58.6% |
+| 800 | 756 | 50.5% | 10.5% | 33.2% | 43.8% | 50.5% | 57.2% | 67.9% |
+| 1200 | 1,068 | 50.6% | 9.2% | 36.1% | 44.8% | 50.6% | 56.6% | 65.8% |
+| 1600 | 1,166 | 51.4% | 7.5% | 39.3% | 46.6% | 51.6% | 56.1% | 63.6% |
+| 2000 | 1,028 | 51.3% | 6.1% | 41.4% | 47.4% | 51.3% | 55.1% | 61.2% |
+| 2400 | 598 | 50.6% | 4.9% | 43.2% | 47.5% | 50.3% | 53.3% | 58.8% |
 
 ##### TC marginal
 
 | TC | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| bullet | 1,350 | 50.4% | 9.4% | 34.8% | 44.7% | 50.3% | 56.2% | 66.0% |
-| blitz | 1,353 | 51.0% | 6.8% | 40.2% | 47.0% | 51.1% | 55.1% | 62.0% |
-| rapid | 1,334 | 51.4% | 7.2% | 39.6% | 46.9% | 51.2% | 55.9% | 63.4% |
-| classical | 579 | 50.8% | 8.6% | 37.4% | 45.8% | 50.7% | 56.0% | 64.5% |
+| bullet | 1,350 | 50.4% | 9.4% | 35.1% | 44.7% | 50.3% | 56.2% | 65.9% |
+| blitz | 1,353 | 51.0% | 6.8% | 40.3% | 47.0% | 51.1% | 55.1% | 61.9% |
+| rapid | 1,334 | 51.4% | 7.2% | 39.7% | 46.9% | 51.2% | 55.8% | 63.5% |
+| classical | 579 | 50.9% | 8.5% | 37.4% | 45.8% | 50.8% | 56.0% | 65.3% |
 
 #### Collapse verdict
 
 - **TC axis**: max |d| = **0.12** (bullet vs rapid)
-- **ELO axis**: max |d| = **0.12** (2000 vs 2400)
+- **ELO axis**: max |d| = **0.12** (1600 vs 2400)
 
-**Verdict:** TC max |d| = **0.12** → **collapse**. ELO max |d| = **0.12** (2000 vs 2400) → **collapse**.
+**Verdict:** TC max |d| = **0.12** → **collapse**. ELO max |d| = **0.12** (1600 vs 2400) → **collapse**.
 
 **Sanity check (game-time-bucketed):** 800 to 1600 sit at 50.5–51.4% mean (within ±1.5pp of 0.50, no monotone ramp), the equal-footing filter passes; 2000/2400 stay flat (51.3% / 50.6%). Pooled IQR `[46.2%, 55.7%]` ≈ [0.46, 0.56]; live `entry_expected_score = [0.45, 0.55]` within tolerance → **keep [0.45, 0.55]**.
 
@@ -452,35 +452,35 @@ The §2–§5 denominators need no coverage caveat beyond what is already in thi
 
 | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 4,616 | +0.5pp | 8.2pp | −12.9pp | −3.8pp | +0.8pp | +5.2pp | +13.2pp |
+| 4,616 | +0.5pp | 8.2pp | −12.8pp | −3.8pp | +0.7pp | +5.1pp | +13.2pp |
 
 ##### ELO marginal
 
 | ELO | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 800 | 756 | −0.6pp | 9.3pp | −15.7pp | −5.8pp | −0.4pp | +4.5pp | +14.2pp |
-| 1200 | 1,068 | −0.5pp | 8.6pp | −13.6pp | −4.7pp | −0.2pp | +4.2pp | +12.4pp |
-| 1600 | 1,166 | +0.2pp | 7.9pp | −12.9pp | −3.8pp | +0.4pp | +4.6pp | +12.6pp |
-| 2000 | 1,028 | +1.7pp | 7.6pp | −11.0pp | −2.8pp | +1.7pp | +6.0pp | +13.9pp |
-| 2400 | 598 | +2.2pp | 7.0pp | −8.5pp | −2.0pp | +2.5pp | +6.4pp | +12.6pp |
+| 800 | 756 | −0.6pp | 9.3pp | −15.9pp | −5.8pp | −0.4pp | +4.4pp | +14.0pp |
+| 1200 | 1,068 | −0.5pp | 8.6pp | −13.9pp | −4.7pp | −0.4pp | +4.3pp | +12.7pp |
+| 1600 | 1,166 | +0.2pp | 7.9pp | −12.8pp | −3.8pp | +0.4pp | +4.7pp | +12.6pp |
+| 2000 | 1,028 | +1.7pp | 7.7pp | −11.2pp | −2.9pp | +1.6pp | +6.0pp | +14.0pp |
+| 2400 | 598 | +2.2pp | 7.0pp | −8.7pp | −2.1pp | +2.4pp | +6.5pp | +12.6pp |
 
 ##### TC marginal
 
 | TC | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| bullet | 1,350 | +0.2pp | 11.0pp | −18.8pp | −6.0pp | +0.7pp | +7.2pp | +16.5pp |
-| blitz | 1,353 | +0.7pp | 7.0pp | −11.2pp | −3.4pp | +1.0pp | +5.0pp | +11.4pp |
-| rapid | 1,334 | +0.9pp | 6.3pp | −9.2pp | −2.7pp | +0.8pp | +4.4pp | +11.5pp |
-| classical | 579 | +0.1pp | 6.7pp | −11.3pp | −4.2pp | −0.1pp | +4.0pp | +11.3pp |
+| bullet | 1,350 | +0.2pp | 11.0pp | −18.8pp | −6.1pp | +0.8pp | +7.2pp | +16.4pp |
+| blitz | 1,353 | +0.7pp | 7.0pp | −11.2pp | −3.4pp | +1.0pp | +5.0pp | +11.5pp |
+| rapid | 1,334 | +0.9pp | 6.3pp | −9.0pp | −2.8pp | +0.7pp | +4.5pp | +11.6pp |
+| classical | 579 | +0.0pp | 6.7pp | −11.3pp | −4.1pp | +0.0pp | +4.0pp | +11.2pp |
 
 #### Collapse verdict
 
-- **TC axis**: max |d| = **0.13** (rapid vs classical)
+- **TC axis**: max |d| = **0.14** (rapid vs classical)
 - **ELO axis**: max |d| = **0.34** (800 vs 2400)
 
-**Verdict:** TC max |d| = **0.13** → **collapse**. ELO max |d| = **0.34** (800 vs 2400) → **review**.
+**Verdict:** TC max |d| = **0.14** → **collapse**. ELO max |d| = **0.34** (800 vs 2400) → **review**.
 
-**Recommendation:** pooled mean +0.5pp (within the ±1pp engine-alignment null, healthy). Pooled IQR `[−3.8pp, +5.2pp]`; live `achievable_score_gap = ±0.05` → **keep ±0.05**. ELO review (800 median −0.4pp → 2400 +2.5pp); per-ELO stratification deferred.
+**Recommendation:** pooled mean +0.5pp (within the ±1pp engine-alignment null, healthy). Pooled IQR `[−3.8pp, +5.1pp]`; live `achievable_score_gap = ±0.05` → **keep ±0.05**. ELO review (800 median −0.4pp → 2400 +2.4pp); per-ELO stratification deferred.
 
 
 ---
@@ -532,31 +532,31 @@ The §2–§5 denominators need no coverage caveat beyond what is already in thi
 
 | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 4,616 | 71.1% | 10.8% | 52.9% | 64.9% | 71.7% | 77.8% | 87.9% |
+| 4,615 | 70.9% | 10.8% | 52.6% | 64.8% | 71.4% | 77.5% | 87.5% |
 
 ##### ELO marginal
 
 | ELO | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 800 | 756 | 67.9% | 11.2% | 48.6% | 61.5% | 69.1% | 75.0% | 83.7% |
-| 1200 | 1,068 | 70.1% | 10.9% | 51.4% | 63.8% | 71.4% | 77.2% | 86.7% |
-| 1600 | 1,166 | 71.8% | 10.4% | 54.6% | 65.7% | 72.1% | 78.3% | 88.9% |
-| 2000 | 1,028 | 72.6% | 10.5% | 54.3% | 66.7% | 72.9% | 79.1% | 88.9% |
-| 2400 | 598 | 73.2% | 9.9% | 58.0% | 67.9% | 73.2% | 78.4% | 90.9% |
+| 800 | 756 | 67.7% | 11.2% | 48.5% | 61.2% | 68.9% | 75.0% | 84.2% |
+| 1200 | 1,067 | 69.9% | 11.0% | 51.0% | 63.6% | 71.1% | 76.8% | 85.7% |
+| 1600 | 1,166 | 71.6% | 10.3% | 54.3% | 65.6% | 71.8% | 78.1% | 87.5% |
+| 2000 | 1,028 | 72.5% | 10.5% | 53.8% | 66.7% | 72.6% | 79.4% | 89.1% |
+| 2400 | 598 | 73.0% | 9.8% | 58.1% | 67.8% | 72.9% | 78.0% | 88.9% |
 
 ##### TC marginal
 
 | TC | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| bullet | 1,350 | 65.2% | 10.6% | 47.8% | 58.8% | 65.6% | 71.9% | 81.4% |
-| blitz | 1,353 | 71.7% | 8.9% | 57.1% | 66.7% | 71.9% | 76.9% | 84.9% |
-| rapid | 1,334 | 74.6% | 9.4% | 58.6% | 69.6% | 74.7% | 80.0% | 89.5% |
-| classical | 579 | 75.8% | 11.8% | 56.2% | 68.9% | 76.2% | 83.3% | 92.9% |
+| bullet | 1,349 | 65.2% | 10.6% | 48.0% | 58.9% | 65.5% | 71.8% | 81.2% |
+| blitz | 1,353 | 71.6% | 9.0% | 57.3% | 66.7% | 71.8% | 76.8% | 85.1% |
+| rapid | 1,334 | 74.3% | 9.4% | 59.4% | 69.1% | 74.4% | 79.7% | 89.4% |
+| classical | 579 | 75.2% | 12.0% | 53.9% | 67.7% | 76.0% | 83.3% | 92.6% |
 
 #### Collapse verdict
 
-- **TC axis**: max |d| = **0.96** (bullet vs classical)
-- **ELO axis**: max |d| = **0.49** (800 vs 2400)
+- **TC axis**: max |d| = **0.90** (bullet vs classical)
+- **ELO axis**: max |d| = **0.50** (800 vs 2400)
 
 ##### Parity (per-user)
 
@@ -566,31 +566,31 @@ The §2–§5 denominators need no coverage caveat beyond what is already in thi
 
 | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 4,616 | 50.7% | 12.8% | 30.8% | 43.9% | 50.0% | 57.4% | 70.8% |
+| 4,615 | 50.7% | 12.7% | 31.3% | 44.1% | 50.0% | 57.3% | 71.4% |
 
 ##### ELO marginal
 
 | ELO | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 800 | 756 | 49.4% | 16.7% | 25.0% | 40.0% | 50.0% | 57.8% | 76.8% |
-| 1200 | 1,068 | 49.3% | 13.6% | 29.4% | 42.1% | 50.0% | 56.0% | 70.8% |
-| 1600 | 1,166 | 50.7% | 12.0% | 32.1% | 43.8% | 50.0% | 57.2% | 71.1% |
-| 2000 | 1,028 | 52.1% | 10.8% | 35.7% | 45.5% | 52.1% | 58.3% | 70.0% |
-| 2400 | 598 | 52.2% | 9.3% | 38.4% | 46.8% | 52.0% | 57.4% | 66.4% |
+| 800 | 756 | 49.5% | 16.9% | 23.1% | 40.0% | 50.0% | 58.7% | 75.2% |
+| 1200 | 1,067 | 49.6% | 13.5% | 28.7% | 42.3% | 50.0% | 56.4% | 71.3% |
+| 1600 | 1,166 | 50.6% | 11.8% | 32.0% | 44.0% | 50.0% | 56.9% | 70.8% |
+| 2000 | 1,028 | 52.1% | 10.7% | 35.3% | 46.0% | 51.7% | 57.9% | 70.6% |
+| 2400 | 598 | 52.2% | 9.2% | 38.3% | 47.0% | 51.8% | 57.3% | 67.1% |
 
 ##### TC marginal
 
 | TC | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| bullet | 1,350 | 50.4% | 13.3% | 29.7% | 43.6% | 50.0% | 57.2% | 72.1% |
-| blitz | 1,353 | 50.8% | 11.1% | 33.3% | 44.7% | 51.0% | 56.9% | 67.7% |
-| rapid | 1,334 | 51.3% | 12.2% | 32.4% | 44.6% | 50.7% | 57.5% | 72.6% |
-| classical | 579 | 49.7% | 16.0% | 25.8% | 40.3% | 50.0% | 59.1% | 75.0% |
+| bullet | 1,349 | 50.5% | 13.1% | 30.0% | 43.5% | 50.0% | 57.3% | 71.4% |
+| blitz | 1,353 | 50.7% | 11.2% | 32.8% | 44.8% | 50.9% | 56.5% | 68.0% |
+| rapid | 1,334 | 51.4% | 11.9% | 33.3% | 45.0% | 50.5% | 57.7% | 71.4% |
+| classical | 579 | 49.6% | 16.2% | 25.0% | 40.0% | 50.0% | 58.3% | 75.0% |
 
 #### Collapse verdict
 
-- **TC axis**: max |d| = **0.12** (rapid vs classical)
-- **ELO axis**: max |d| = **0.24** (1200 vs 2400)
+- **TC axis**: max |d| = **0.13** (rapid vs classical)
+- **ELO axis**: max |d| = **0.21** (1200 vs 2400)
 
 ##### Recovery (per-user)
 
@@ -600,31 +600,31 @@ The §2–§5 denominators need no coverage caveat beyond what is already in thi
 
 | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 4,616 | 30.8% | 11.2% | 14.3% | 23.9% | 30.0% | 37.0% | 50.0% |
+| 4,615 | 31.0% | 11.3% | 14.3% | 24.2% | 30.2% | 37.1% | 50.0% |
 
 ##### ELO marginal
 
 | ELO | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 800 | 756 | 31.2% | 11.3% | 15.4% | 24.0% | 30.2% | 37.1% | 50.0% |
-| 1200 | 1,068 | 29.9% | 10.6% | 13.7% | 23.2% | 29.4% | 36.0% | 47.5% |
-| 1600 | 1,166 | 30.3% | 11.1% | 14.3% | 23.5% | 29.3% | 36.5% | 50.0% |
-| 2000 | 1,028 | 31.0% | 12.2% | 13.0% | 23.7% | 30.3% | 37.5% | 50.0% |
-| 2400 | 598 | 32.5% | 10.6% | 17.8% | 26.1% | 31.6% | 37.7% | 50.0% |
+| 800 | 756 | 31.4% | 11.2% | 15.8% | 24.0% | 30.4% | 37.5% | 50.0% |
+| 1200 | 1,067 | 30.0% | 10.7% | 13.1% | 23.4% | 29.3% | 36.0% | 47.8% |
+| 1600 | 1,166 | 30.5% | 11.3% | 14.3% | 23.4% | 30.0% | 36.7% | 50.0% |
+| 2000 | 1,028 | 31.3% | 12.2% | 13.3% | 24.4% | 30.4% | 38.0% | 50.0% |
+| 2400 | 598 | 32.8% | 10.5% | 18.2% | 26.7% | 31.7% | 37.5% | 50.0% |
 
 ##### TC marginal
 
 | TC | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| bullet | 1,350 | 35.7% | 10.0% | 21.4% | 29.5% | 35.3% | 41.2% | 51.6% |
-| blitz | 1,353 | 30.9% | 10.1% | 16.7% | 25.0% | 30.0% | 35.7% | 47.4% |
-| rapid | 1,334 | 28.0% | 10.2% | 14.0% | 21.9% | 27.3% | 33.3% | 45.0% |
-| classical | 579 | 25.7% | 13.9% | 7.3% | 18.1% | 23.5% | 31.3% | 50.0% |
+| bullet | 1,349 | 35.7% | 10.0% | 21.1% | 29.5% | 35.3% | 40.9% | 51.5% |
+| blitz | 1,353 | 31.1% | 10.0% | 17.1% | 25.3% | 30.3% | 35.9% | 48.5% |
+| rapid | 1,334 | 28.3% | 10.4% | 14.1% | 22.2% | 27.7% | 33.3% | 45.5% |
+| classical | 579 | 26.1% | 14.3% | 7.1% | 18.2% | 24.0% | 31.9% | 50.0% |
 
 #### Collapse verdict
 
-- **TC axis**: max |d| = **0.88** (bullet vs classical)
-- **ELO axis**: max |d| = **0.25** (1200 vs 2400)
+- **TC axis**: max |d| = **0.84** (bullet vs classical)
+- **ELO axis**: max |d| = **0.26** (1200 vs 2400)
 
 ##### Endgame Skill (per-user) — informational only (composite retracted Phase 87.4)
 
@@ -632,30 +632,30 @@ The §2–§5 denominators need no coverage caveat beyond what is already in thi
 
 | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 4,616 | 50.9% | 8.0% | 38.1% | 46.5% | 50.8% | 55.3% | 63.7% |
+| 4,615 | 50.9% | 8.0% | 38.0% | 46.4% | 50.8% | 55.3% | 63.7% |
 
 ###### ELO marginal
 
 | ELO | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 800 | 756 | 49.5% | 8.8% | 35.3% | 44.7% | 49.8% | 54.5% | 62.9% |
-| 1200 | 1,068 | 49.8% | 7.8% | 37.4% | 45.4% | 49.7% | 54.1% | 62.4% |
-| 1600 | 1,166 | 51.0% | 7.8% | 38.3% | 46.6% | 50.9% | 55.4% | 63.9% |
-| 2000 | 1,028 | 51.9% | 7.9% | 39.5% | 47.4% | 51.6% | 56.4% | 64.8% |
-| 2400 | 598 | 52.6% | 7.3% | 41.7% | 48.3% | 52.5% | 56.6% | 63.9% |
+| 800 | 756 | 49.5% | 8.8% | 35.1% | 44.8% | 50.1% | 54.6% | 62.5% |
+| 1200 | 1,067 | 49.8% | 7.8% | 36.9% | 45.3% | 49.7% | 54.0% | 62.6% |
+| 1600 | 1,166 | 50.9% | 7.8% | 38.3% | 46.5% | 50.8% | 55.2% | 63.8% |
+| 2000 | 1,028 | 51.9% | 8.0% | 39.2% | 47.4% | 51.6% | 56.5% | 65.0% |
+| 2400 | 598 | 52.6% | 7.3% | 41.9% | 48.4% | 52.5% | 56.5% | 63.9% |
 
 ###### TC marginal
 
 | TC | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| bullet | 1,350 | 50.4% | 8.6% | 36.2% | 45.4% | 50.3% | 55.5% | 63.8% |
-| blitz | 1,353 | 51.1% | 7.4% | 39.2% | 47.0% | 51.2% | 55.3% | 63.1% |
-| rapid | 1,334 | 51.3% | 7.4% | 39.8% | 47.3% | 51.1% | 55.0% | 63.7% |
-| classical | 579 | 50.4% | 9.0% | 37.0% | 45.0% | 50.0% | 55.4% | 64.9% |
+| bullet | 1,349 | 50.4% | 8.6% | 36.4% | 45.4% | 50.3% | 55.5% | 63.9% |
+| blitz | 1,353 | 51.1% | 7.4% | 39.3% | 47.0% | 51.1% | 55.2% | 63.0% |
+| rapid | 1,334 | 51.3% | 7.4% | 40.5% | 47.4% | 51.2% | 55.0% | 63.3% |
+| classical | 579 | 50.3% | 9.2% | 35.6% | 44.9% | 50.0% | 55.3% | 64.8% |
 
-**Verdicts:** Conversion TC **0.96** (bullet vs classical) → **keep separate**, ELO **0.49** (800 vs 2400) → **review** (0.51 keep on 2026-08-18; the move is noise around the threshold). Parity TC **0.12** → **collapse**, ELO **0.24** (1200 vs 2400) → **review**. Recovery TC **0.88** (bullet vs classical) → **keep separate**, ELO **0.25** (1200 vs 2400) → **review**.
+**Verdicts:** Conversion TC **0.90** (bullet vs classical) → **keep separate**, ELO **0.50** (800 vs 2400, exactly 0.502) → **keep separate** (0.51 keep on 2026-08-18, 0.49 review on 2026-12-09; it sits on the threshold, and the word flips with noise). Parity TC **0.13** → **collapse**, ELO **0.21** (1200 vs 2400) → **review**. Recovery TC **0.84** (bullet vs classical) → **keep separate**, ELO **0.26** (1200 vs 2400) → **review**.
 
-**Recommendations:** Conversion and Recovery both **keep separate on TC** (d ≈ 0.9). The live per-TC `TC_METRIC_BANDS` reproduce these per-TC IQRs within 1pp (largest gap classical recovery: measured `[0.181, 0.313]` against live `[0.174, 0.316]`) → **keep per-TC**. Parity collapses on TC; the live per-TC parity bands (near-identical bullet/blitz/rapid, classical wider) match → keep. Conversion's ELO axis is now at the keep threshold rather than over it, so per-(TC×ELO) conversion stratification stays deferred with one argument fewer. The Endgame Skill composite is informational only (retracted, no band).
+**Recommendations:** Conversion and Recovery both **keep separate on TC** (d ≈ 0.9). The live per-TC `TC_METRIC_BANDS` reproduce these per-TC IQRs within 1pp (largest gap 0.8pp, classical: conversion measured `[0.677, 0.833]` against live `[0.685, 0.833]`, recovery `[0.182, 0.319]` against `[0.174, 0.316]`) → **keep per-TC**. Parity collapses on TC; the live per-TC parity bands (near-identical bullet/blitz/rapid, classical wider) match → keep. Conversion's ELO axis reads 0.502, on the keep threshold (it has crossed it both ways across the last three snapshots); per-(TC×ELO) conversion stratification stays deferred, as it was at 0.51 on 2026-08-18. The Endgame Skill composite is informational only (retracted, no band).
 
 
 ---
@@ -668,31 +668,31 @@ The §2–§5 denominators need no coverage caveat beyond what is already in thi
 
 | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 4,136 | −6.2pp | 9.6pp | −24.7pp | −11.1pp | −4.9pp | +0.2pp | +6.9pp |
+| 4,146 | −6.3pp | 9.6pp | −24.8pp | −11.1pp | −4.9pp | +0.2pp | +6.9pp |
 
 ##### ELO marginal
 
 | ELO | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 800 | 684 | −13.0pp | 9.9pp | −32.5pp | −17.4pp | −10.6pp | −6.3pp | −0.7pp |
-| 1200 | 970 | −8.7pp | 9.3pp | −27.0pp | −12.9pp | −6.6pp | −2.5pp | +3.0pp |
-| 1600 | 1,045 | −5.2pp | 8.6pp | −22.1pp | −9.9pp | −4.0pp | +0.7pp | +6.0pp |
-| 2000 | 903 | −2.5pp | 8.4pp | −18.6pp | −6.9pp | −1.2pp | +3.2pp | +9.1pp |
-| 2400 | 534 | −1.1pp | 6.7pp | −13.0pp | −5.3pp | −1.0pp | +3.5pp | +9.5pp |
+| 800 | 682 | −13.1pp | 9.8pp | −32.2pp | −17.6pp | −10.8pp | −6.6pp | −0.8pp |
+| 1200 | 973 | −8.7pp | 9.3pp | −27.3pp | −12.8pp | −6.7pp | −2.6pp | +3.0pp |
+| 1600 | 1,048 | −5.3pp | 8.6pp | −22.2pp | −10.0pp | −3.9pp | +0.6pp | +6.3pp |
+| 2000 | 906 | −2.6pp | 8.4pp | −18.6pp | −6.8pp | −1.4pp | +3.3pp | +9.4pp |
+| 2400 | 537 | −1.2pp | 6.7pp | −12.9pp | −5.5pp | −1.0pp | +3.6pp | +9.6pp |
 
 ##### TC marginal
 
 | TC | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| bullet | 1,270 | −13.2pp | 10.3pp | −31.2pp | −19.5pp | −11.6pp | −5.7pp | +0.9pp |
-| blitz | 1,254 | −4.4pp | 7.5pp | −17.1pp | −8.5pp | −4.0pp | +0.3pp | +6.5pp |
-| rapid | 1,202 | −2.4pp | 6.9pp | −14.6pp | −6.3pp | −2.1pp | +2.0pp | +8.2pp |
-| classical | 410 | −1.1pp | 7.4pp | −14.5pp | −5.3pp | −0.3pp | +4.1pp | +9.6pp |
+| bullet | 1,269 | −13.2pp | 10.3pp | −31.3pp | −19.7pp | −11.7pp | −5.7pp | +0.8pp |
+| blitz | 1,257 | −4.6pp | 7.6pp | −17.5pp | −8.7pp | −4.2pp | +0.3pp | +6.5pp |
+| rapid | 1,204 | −2.4pp | 6.9pp | −14.2pp | −6.3pp | −2.1pp | +2.1pp | +8.4pp |
+| classical | 416 | −1.0pp | 7.4pp | −13.9pp | −5.4pp | +0.0pp | +3.9pp | +9.6pp |
 
 #### Collapse verdict
 
-- **TC axis**: max |d| = **1.24** (bullet vs classical)
-- **ELO axis**: max |d| = **1.37** (800 vs 2400)
+- **TC axis**: max |d| = **1.27** (bullet vs classical)
+- **ELO axis**: max |d| = **1.38** (800 vs 2400)
 
 
 ##### Parity-bucket ΔES (per-user)
@@ -701,31 +701,31 @@ The §2–§5 denominators need no coverage caveat beyond what is already in thi
 
 | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 3,621 | +0.2pp | 6.6pp | −10.6pp | −3.7pp | +0.3pp | +4.2pp | +10.5pp |
+| 3,637 | +0.1pp | 6.6pp | −11.1pp | −3.8pp | +0.3pp | +4.2pp | +10.4pp |
 
 ##### ELO marginal
 
 | ELO | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 800 | 453 | −0.6pp | 7.6pp | −13.2pp | −5.4pp | +0.1pp | +4.6pp | +11.0pp |
-| 1200 | 779 | −0.6pp | 6.9pp | −11.7pp | −4.6pp | −0.6pp | +3.3pp | +10.9pp |
-| 1600 | 946 | −0.1pp | 6.6pp | −10.6pp | −4.0pp | −0.1pp | +4.0pp | +10.4pp |
-| 2000 | 888 | +0.8pp | 6.2pp | −9.0pp | −2.9pp | +0.8pp | +4.7pp | +10.4pp |
-| 2400 | 555 | +1.4pp | 5.6pp | −7.2pp | −2.1pp | +1.2pp | +4.7pp | +10.0pp |
+| 800 | 457 | −0.8pp | 7.6pp | −13.4pp | −5.7pp | −0.1pp | +4.6pp | +10.5pp |
+| 1200 | 785 | −0.5pp | 6.9pp | −11.7pp | −4.5pp | −0.4pp | +3.6pp | +10.2pp |
+| 1600 | 952 | −0.2pp | 6.6pp | −11.0pp | −4.2pp | −0.2pp | +3.6pp | +10.5pp |
+| 2000 | 887 | +0.7pp | 6.1pp | −9.3pp | −2.8pp | +0.6pp | +4.5pp | +10.5pp |
+| 2400 | 556 | +1.3pp | 5.5pp | −7.0pp | −2.1pp | +1.2pp | +4.6pp | +9.9pp |
 
 ##### TC marginal
 
 | TC | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| bullet | 1,100 | −0.1pp | 6.9pp | −11.5pp | −4.0pp | +0.2pp | +4.2pp | +10.5pp |
-| blitz | 1,165 | +0.3pp | 6.2pp | −9.5pp | −3.2pp | +0.5pp | +4.1pp | +10.0pp |
-| rapid | 1,047 | +0.5pp | 6.7pp | −10.1pp | −3.6pp | +0.5pp | +4.7pp | +11.3pp |
-| classical | 309 | −0.6pp | 6.7pp | −12.4pp | −4.7pp | −0.5pp | +3.7pp | +10.4pp |
+| bullet | 1,102 | −0.1pp | 6.9pp | −11.8pp | −3.9pp | +0.2pp | +4.4pp | +10.3pp |
+| blitz | 1,168 | +0.3pp | 6.3pp | −10.2pp | −3.3pp | +0.3pp | +4.1pp | +10.2pp |
+| rapid | 1,051 | +0.4pp | 6.5pp | −10.6pp | −3.6pp | +0.6pp | +4.5pp | +10.5pp |
+| classical | 316 | −1.0pp | 6.6pp | −12.2pp | −5.0pp | −0.9pp | +2.9pp | +9.7pp |
 
 #### Collapse verdict
 
-- **TC axis**: max |d| = **0.16** (rapid vs classical)
-- **ELO axis**: max |d| = **0.31** (1200 vs 2400)
+- **TC axis**: max |d| = **0.21** (rapid vs classical)
+- **ELO axis**: max |d| = **0.32** (800 vs 2400)
 
 
 ##### Recovery-bucket ΔES (per-user)
@@ -734,37 +734,37 @@ The §2–§5 denominators need no coverage caveat beyond what is already in thi
 
 | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 3,975 | +6.4pp | 8.0pp | −4.9pp | +1.0pp | +5.4pp | +11.0pp | +21.0pp |
+| 3,971 | +6.5pp | 8.0pp | −5.0pp | +1.1pp | +5.5pp | +11.0pp | +21.1pp |
 
 ##### ELO marginal
 
 | ELO | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 800 | 672 | +11.3pp | 8.5pp | +0.3pp | +5.5pp | +9.8pp | +15.5pp | +27.9pp |
-| 1200 | 940 | +7.7pp | 7.8pp | −2.9pp | +2.7pp | +6.4pp | +11.8pp | +23.2pp |
-| 1600 | 991 | +5.2pp | 7.5pp | −4.6pp | −0.1pp | +3.5pp | +9.4pp | +19.2pp |
-| 2000 | 847 | +4.2pp | 7.5pp | −7.0pp | −1.0pp | +3.3pp | +9.1pp | +17.3pp |
-| 2400 | 525 | +3.9pp | 6.4pp | −5.6pp | −0.9pp | +3.6pp | +8.1pp | +15.1pp |
+| 800 | 669 | +11.4pp | 8.4pp | +0.6pp | +5.7pp | +9.8pp | +15.7pp | +27.8pp |
+| 1200 | 938 | +7.8pp | 7.8pp | −2.7pp | +2.8pp | +6.6pp | +11.9pp | +23.0pp |
+| 1600 | 988 | +5.3pp | 7.5pp | −4.8pp | +0.1pp | +3.8pp | +9.6pp | +19.3pp |
+| 2000 | 853 | +4.3pp | 7.5pp | −7.0pp | −0.8pp | +3.6pp | +9.3pp | +17.5pp |
+| 2400 | 523 | +4.0pp | 6.4pp | −5.8pp | −0.7pp | +3.9pp | +8.3pp | +14.9pp |
 
 ##### TC marginal
 
 | TC | n | mean | SD | p05 | p25 | p50 | p75 | p95 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| bullet | 1,240 | +12.9pp | 8.1pp | +0.8pp | +7.4pp | +12.4pp | +17.7pp | +27.1pp |
-| blitz | 1,219 | +5.1pp | 6.0pp | −3.9pp | +1.1pp | +4.7pp | +8.4pp | +15.3pp |
-| rapid | 1,122 | +2.9pp | 5.5pp | −5.9pp | −0.7pp | +2.7pp | +6.3pp | +11.9pp |
-| classical | 394 | +0.4pp | 5.6pp | −7.9pp | −3.6pp | +0.1pp | +3.7pp | +9.8pp |
+| bullet | 1,241 | +13.0pp | 8.1pp | +0.8pp | +7.5pp | +12.4pp | +17.7pp | +27.1pp |
+| blitz | 1,217 | +5.3pp | 6.1pp | −4.0pp | +1.3pp | +4.9pp | +8.7pp | +15.9pp |
+| rapid | 1,123 | +2.9pp | 5.6pp | −6.1pp | −0.9pp | +2.8pp | +6.3pp | +11.9pp |
+| classical | 390 | +0.4pp | 5.6pp | −7.9pp | −3.7pp | +0.4pp | +3.9pp | +9.5pp |
 
 #### Collapse verdict
 
-- **TC axis**: max |d| = **1.66** (bullet vs classical)
-- **ELO axis**: max |d| = **0.97** (800 vs 2400)
+- **TC axis**: max |d| = **1.67** (bullet vs classical)
+- **ELO axis**: max |d| = **0.96** (800 vs 2400)
 
-**Pooled:** Conv n=4,136 · mean −6.2pp · IQR `[−11.1, +0.2]`. Parity n=3,621 · mean +0.2pp · IQR `[−3.7, +4.2]`. Recovery n=3,975 · mean +6.4pp · IQR `[+1.0, +11.0]` (pp).
+**Pooled:** Conv n=4,146 · mean −6.3pp · IQR `[−11.1, +0.2]`. Parity n=3,637 · mean +0.1pp · IQR `[−3.8, +4.2]`. Recovery n=3,971 · mean +6.5pp · IQR `[+1.1, +11.0]` (pp).
 
-**Verdicts:** Conv ΔES TC **1.24** keep / ELO **1.37** keep · Parity ΔES TC **0.16** collapse / ELO **0.31** review · Recovery ΔES TC **1.66** keep / ELO **0.97** keep.
+**Verdicts:** Conv ΔES TC **1.27** keep / ELO **1.38** keep · Parity ΔES TC **0.21** review (0.16 collapse before the move; review defaults to one zone) / ELO **0.32** review · Recovery ΔES TC **1.67** keep / ELO **0.96** keep.
 
-**Sigmoid-bias check confirmed:** conv skews negative (−6.2pp, ceiling at 1.0), recov positive (+6.4pp, floor at 0.0), parity ~symmetric (+0.2pp). Off-zero bands correct. Live `score_gap_conv = [−0.11, 0.00]`, `score_gap_parity = ±0.04`, `score_gap_recov = [0.01, 0.11]` match the pooled IQRs → **keep all three** scalar bands; the per-TC gap bands in `TC_METRIC_BANDS` match the TC marginals within 0.4pp.
+**Sigmoid-bias check confirmed:** conv skews negative (−6.3pp, ceiling at 1.0), recov positive (+6.5pp, floor at 0.0), parity ~symmetric (+0.1pp). Off-zero bands correct. Live `score_gap_conv = [−0.11, 0.00]`, `score_gap_parity = ±0.04`, `score_gap_recov = [0.01, 0.11]` match the pooled IQRs → **keep all three** scalar bands; the per-TC gap bands in `TC_METRIC_BANDS` match the TC marginals within 0.4pp.
 
 
 ---
@@ -776,10 +776,10 @@ first → last marginal mean in display order; d = max |Cohen's d| over the axis
 
 | Bucket | Raw rate ELO sweep | Raw ELO d | Raw rate TC sweep | Raw TC d | Gap ELO sweep | Gap ELO d | Gap TC sweep | Gap TC d |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Conversion | 67.9% → 73.2% | 0.49 | 65.2% → 75.8% | 0.96 | −13.0pp → −1.1pp | 1.37 | −13.2pp → −1.1pp | 1.24 |
-| Recovery | 31.2% → 32.5% | 0.25 | 35.7% → 25.7% | 0.88 | +11.3pp → +3.9pp | 0.97 | +12.9pp → +0.4pp | 1.66 |
+| Conversion | 67.7% → 73.0% | 0.50 | 65.2% → 75.2% | 0.90 | −13.1pp → −1.2pp | 1.38 | −13.2pp → −1.0pp | 1.27 |
+| Recovery | 31.4% → 32.8% | 0.26 | 35.7% → 26.1% | 0.84 | +11.4pp → +4.0pp | 0.96 | +13.0pp → +0.4pp | 1.67 |
 
-**Divergence (recovery, ELO axis):** raw recovery rate is ELO-flat (d=0.25 review) but the recovery **gap** re-exposes a strong ELO signal (d=0.97 keep): weak players over-perform the engine far more when recovering (+11.3pp) than strong players (+3.9pp); the flat raw rate hides it because engine expectation rises with the cohort. **Recommendation unchanged** (scalar pooled bands ship); recovery is the first candidate if per-(TC×ELO) Section-2 stratification is revisited.
+**Divergence (recovery, ELO axis):** raw recovery rate is ELO-flat (d=0.26 review) but the recovery **gap** re-exposes a strong ELO signal (d=0.96 keep): weak players over-perform the engine far more when recovering (+11.4pp) than strong players (+4.0pp); the flat raw rate hides it because engine expectation rises with the cohort. **Recommendation unchanged** (scalar pooled bands ship); recovery is the first candidate if per-(TC×ELO) Section-2 stratification is revisited.
 
 
 ### 3.3 Time Pressure
@@ -961,12 +961,12 @@ first → last marginal mean in display order; d = max |Cohen's d| over the axis
 
 | class | games | users | pooled score | pooled conv | conv_n | pooled recov | recov_n |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| rook | 187,177 | 3,655 | 50.7% | 71.2% | 64,299 | 29.8% | 62,094 |
-| minor_piece | 139,393 | 3,611 | 50.9% | 69.4% | 47,630 | 32.5% | 46,340 |
-| pawn | 74,055 | 3,487 | 50.8% | 73.9% | 28,658 | 27.4% | 27,718 |
-| queen | 68,196 | 3,495 | 50.8% | 77.5% | 28,441 | 23.4% | 27,390 |
-| mixed | 1,060,245 | 3,735 | 50.6% | 69.6% | 408,549 | 31.0% | 400,890 |
-| pawnless | 11,690 | 2,723 | 50.8% | 79.2% | 5,068 | 19.6% | 4,733 |
+| rook | 187,177 | 3,655 | 50.7% | 71.1% | 64,188 | 29.9% | 61,979 |
+| minor_piece | 139,393 | 3,611 | 50.9% | 69.3% | 47,529 | 32.6% | 46,253 |
+| pawn | 74,055 | 3,487 | 50.8% | 73.8% | 28,664 | 27.6% | 27,703 |
+| queen | 68,196 | 3,495 | 50.8% | 77.5% | 28,424 | 23.5% | 27,385 |
+| mixed | 1,060,245 | 3,735 | 50.6% | 69.5% | 407,871 | 31.2% | 399,844 |
+| pawnless | 11,690 | 2,723 | 50.8% | 79.3% | 5,058 | 19.5% | 4,716 |
 
 ##### Per-class chess-score IQR (per-user, ≥10 games/user/class)
 
@@ -983,58 +983,58 @@ first → last marginal mean in display order; d = max |Cohen's d| over the axis
 
 | class | bullet | blitz | rapid | classical |
 |---|---|---|---|---|
-| rook | 65.0% (56–75, n832) | 73.3% (67–82, n799) | 75.9% (69–83, n604) | 80.1% (74–87, n105) |
-| minor_piece | 61.7% (51–73, n703) | 71.5% (64–81, n699) | 75.3% (68–83, n466) | 81.0% (75–89, n85) |
-| pawn | 67.0% (57–80, n474) | 76.7% (68–87, n420) | 82.1% (75–91, n263) | 85.9% (80–91, n45) |
-| queen | 73.9% (64–83, n512) | 78.8% (70–90, n436) | 82.7% (75–92, n267) | 91.6% (88–100, n30) |
-| mixed | 65.6% (60–72, n990) | 71.8% (68–76, n984) | 74.9% (71–79, n962) | 76.2% (69–83, n474) |
+| rook | 65.0% (57–75, n835) | 73.3% (67–81, n800) | 75.8% (69–84, n598) | 79.1% (73–86, n109) |
+| minor_piece | 61.5% (52–73, n702) | 71.2% (64–80, n698) | 75.4% (69–83, n464) | 81.2% (74–88, n85) |
+| pawn | 66.9% (56–80, n473) | 76.7% (69–87, n423) | 81.8% (75–91, n258) | 85.8% (80–91, n47) |
+| queen | 74.0% (64–83, n513) | 78.9% (70–89, n435) | 82.5% (75–92, n267) | 91.5% (88–100, n30) |
+| mixed | 65.6% (60–72, n990) | 71.7% (68–76, n985) | 74.6% (70–79, n961) | 76.1% (70–83, n476) |
 
 ##### Per-class recovery — TC marginal
 
 | class | bullet | blitz | rapid | classical |
 |---|---|---|---|---|
-| rook | 34.4% (27–43, n770) | 28.5% (20–37, n739) | 23.7% (17–30, n539) | 19.7% (13–25, n109) |
-| minor_piece | 39.9% (29–50, n657) | 30.8% (21–40, n655) | 25.4% (16–33, n420) | 20.7% (13–29, n90) |
-| pawn | 35.4% (25–46, n436) | 25.8% (17–36, n382) | 19.4% (9–28, n258) | 16.9% (8–21, n42) |
-| queen | 27.9% (19–36, n416) | 23.6% (14–31, n349) | 17.8% (8–25, n211) | 7.2% (0–9, n35) |
-| mixed | 35.3% (30–40, n989) | 30.2% (25–35, n977) | 27.4% (22–32, n929) | 24.6% (19–30, n437) |
+| rook | 34.4% (27–43, n770) | 28.9% (20–37, n738) | 23.9% (17–31, n534) | 20.1% (13–27, n109) |
+| minor_piece | 39.9% (29–50, n656) | 30.9% (21–40, n657) | 25.4% (17–33, n417) | 20.0% (11–25, n88) |
+| pawn | 35.6% (25–46, n440) | 25.9% (17–36, n381) | 19.7% (10–29, n264) | 16.9% (9–22, n44) |
+| queen | 27.8% (19–36, n417) | 23.6% (14–31, n349) | 18.0% (8–25, n215) | 7.5% (0–9, n35) |
+| mixed | 35.3% (30–40, n989) | 30.3% (26–35, n977) | 27.7% (23–32, n927) | 25.0% (18–30, n435) |
 
 ##### Per-class conversion — ELO marginal (per-user, ≥10 bucket-games/user, pooling TC)
 
 | class | 800 | 1200 | 1600 | 2000 | 2400 |
 |---|---|---|---|---|---|
-| rook | 68.0% (341) | 71.1% (561) | 72.5% (605) | 70.8% (515) | 71.8% (355) |
-| minor_piece | 64.1% (154) | 68.0% (373) | 70.5% (509) | 69.6% (486) | 69.5% (355) |
-| pawn | 72.6% (48) | 73.7% (205) | 76.5% (331) | 72.7% (256) | 72.7% (198) |
-| queen | 78.8% (114) | 80.4% (218) | 77.7% (283) | 76.0% (251) | 77.2% (215) |
-| mixed | 68.3% (745) | 70.4% (1049) | 71.8% (1127) | 72.5% (963) | 73.2% (557) |
+| rook | 67.8% (342) | 71.1% (568) | 72.3% (598) | 70.8% (512) | 71.8% (352) |
+| minor_piece | 64.0% (154) | 68.1% (372) | 70.4% (509) | 69.4% (482) | 69.2% (356) |
+| pawn | 72.4% (50) | 73.8% (200) | 76.3% (330) | 72.7% (254) | 72.9% (199) |
+| queen | 78.9% (113) | 80.4% (223) | 77.8% (282) | 76.3% (254) | 77.1% (216) |
+| mixed | 68.1% (741) | 70.3% (1046) | 71.6% (1128) | 72.4% (958) | 73.0% (559) |
 
 ##### Per-class recovery — ELO marginal
 
 | class | 800 | 1200 | 1600 | 2000 | 2400 |
 |---|---|---|---|---|---|
-| rook | 30.0% (323) | 27.9% (532) | 28.2% (554) | 30.0% (463) | 30.3% (318) |
-| minor_piece | 35.7% (169) | 31.2% (360) | 30.9% (467) | 33.5% (440) | 33.8% (317) |
-| pawn | 35.7% (59) | 27.6% (215) | 25.7% (287) | 27.2% (262) | 30.8% (168) |
-| queen | 25.5% (115) | 21.3% (200) | 23.7% (227) | 24.4% (200) | 25.4% (178) |
-| mixed | 31.1% (725) | 29.4% (1015) | 29.7% (1067) | 30.6% (911) | 31.5% (548) |
+| rook | 30.2% (321) | 27.7% (534) | 28.5% (550) | 30.1% (457) | 30.7% (314) |
+| minor_piece | 35.8% (168) | 31.1% (356) | 30.9% (470) | 33.6% (443) | 34.0% (313) |
+| pawn | 36.6% (59) | 27.8% (215) | 25.7% (289) | 27.8% (264) | 30.7% (169) |
+| queen | 25.6% (116) | 21.2% (201) | 23.6% (228) | 24.6% (201) | 25.3% (179) |
+| mixed | 31.3% (724) | 29.5% (1010) | 29.8% (1061) | 30.9% (906) | 31.7% (547) |
 
 ##### Collapse verdict — TC and ELO axes (per-user Cohen's d; LLM applies the threshold word)
 
 | class | conv TC d | conv ELO d | recov TC d | recov ELO d |
 |---|---:|---:|---:|---:|
-| rook | 1.24 | 0.33 | 1.32 | 0.19 |
-| minor_piece | 1.51 | 0.41 | 1.44 | 0.31 |
-| pawn | 1.39 | 0.25 | 1.36 | 0.65 |
-| queen | 1.43 | 0.32 | 1.69 | 0.30 |
-| mixed | 1.20 | 0.48 | 1.27 | 0.23 |
+| rook | 1.15 | 0.33 | 1.29 | 0.23 |
+| minor_piece | 1.55 | 0.42 | 1.49 | 0.31 |
+| pawn | 1.39 | 0.25 | 1.36 | 0.70 |
+| queen | 1.40 | 0.31 | 1.67 | 0.31 |
+| mixed | 1.19 | 0.49 | 1.20 | 0.23 |
 
-**Verdicts (per class):** conversion and recovery TC d 1.20–1.69 → **keep separate** for every class. ELO: pawn recovery **0.65** keep; minor-piece conversion 0.41, mixed conversion 0.48 and the rest 0.19–0.33 → collapse/review.
+**Verdicts (per class):** conversion and recovery TC d 1.15–1.67 → **keep separate** for every class. ELO: pawn recovery **0.70** keep; minor-piece conversion 0.42, mixed conversion 0.49 and the rest 0.23–0.33 → review.
 
 **Recommendations:**
 - **Score is flat across class** (pooled scores 50.6–50.9% for every class) → **keep the global `SCORE_BULLET_NEUTRAL_* = ±0.05`** for the per-class score bullet (queen's wider IQR is the only outlier but stays near-symmetric).
 - **Conversion & recovery keep separate on TC for every class.** Live `PER_CLASS_GAUGE_ZONES` are TC-agnostic, so they mispaint by TC. **Flag: stratify `PER_CLASS_GAUGE_ZONES` → per-(class × TC)**, scoped to whether the Endgame Type cards expose a TC filter (same standing flag as prior snapshots).
-- Pawn-recovery ELO keep (0.65) is the only per-class ELO signal above threshold.
+- Pawn-recovery ELO keep (0.70) is the only per-class ELO signal above threshold.
 
 
 ---
@@ -1045,36 +1045,36 @@ first → last marginal mean in display order; d = max |Cohen's d| over the axis
 
 | class | n_users | mean | p25 | p50 | p75 |
 |---|---:|---:|---:|---:|---:|
-| rook | 2,841 | −0.4pp | −5.1pp | +0.1pp | +4.8pp |
-| minor_piece | 2,332 | +0.3pp | −4.8pp | +0.4pp | +5.6pp |
-| pawn | 1,417 | +0.5pp | −3.9pp | +0.6pp | +5.0pp |
-| queen | 1,307 | +0.4pp | −4.2pp | +0.6pp | +5.3pp |
-| mixed | 4,587 | +0.3pp | −3.0pp | +0.5pp | +3.8pp |
-| pawnless | 12 | +1.1pp | −1.2pp | +0.6pp | +3.8pp |
+| rook | 2,841 | −0.4pp | −5.1pp | +0.0pp | +4.8pp |
+| minor_piece | 2,332 | +0.3pp | −4.8pp | +0.4pp | +5.7pp |
+| pawn | 1,417 | +0.4pp | −3.9pp | +0.6pp | +5.0pp |
+| queen | 1,307 | +0.4pp | −4.3pp | +0.5pp | +5.3pp |
+| mixed | 4,587 | +0.3pp | −3.1pp | +0.5pp | +3.8pp |
+| pawnless | 12 | +0.7pp | −2.4pp | +0.3pp | +3.9pp |
 
 ##### Per-class ELO marginal (mean per cell + collapse d)
 
 | class | 800 | 1200 | 1600 | 2000 | 2400 | ELO d |
 |---|---:|---:|---:|---:|---:|---:|
-| rook | −0.9pp | −0.7pp | −0.6pp | +0.1pp | +0.5pp | 0.17 |
-| minor_piece | −0.8pp | −0.6pp | −0.1pp | +0.6pp | +1.7pp | 0.30 |
-| pawn | +0.2pp | +0.1pp | +0.4pp | +0.5pp | +1.0pp | 0.14 |
-| queen | +1.3pp | +0.2pp | +0.4pp | +0.1pp | +0.2pp | 0.16 |
-| mixed | −0.4pp | −0.3pp | +0.0pp | +1.1pp | +1.6pp | 0.30 |
+| rook | −1.0pp | −0.7pp | −0.6pp | +0.1pp | +0.5pp | 0.17 |
+| minor_piece | −0.8pp | −0.6pp | −0.1pp | +0.7pp | +1.7pp | 0.30 |
+| pawn | +0.1pp | +0.1pp | +0.4pp | +0.4pp | +1.0pp | 0.14 |
+| queen | +1.4pp | +0.1pp | +0.4pp | +0.2pp | +0.2pp | 0.18 |
+| mixed | −0.4pp | −0.4pp | +0.0pp | +1.1pp | +1.6pp | 0.31 |
 
 ##### Per-class TC marginal (mean per cell + collapse d)
 
 | class | bullet | blitz | rapid | classical | TC d |
 |---|---:|---:|---:|---:|---:|
-| rook | −0.7pp | −0.1pp | −0.2pp | −0.6pp | 0.07 |
-| minor_piece | +0.0pp | +0.6pp | +0.2pp | −0.1pp | 0.10 |
-| pawn | +0.6pp | +0.5pp | +0.1pp | +1.0pp | 0.17 |
-| queen | +0.7pp | +0.1pp | +0.1pp | −0.8pp | 0.19 |
-| mixed | +0.1pp | +0.5pp | +0.5pp | −0.2pp | 0.14 |
+| rook | −0.7pp | −0.1pp | −0.2pp | −0.7pp | 0.09 |
+| minor_piece | +0.0pp | +0.6pp | +0.3pp | −0.2pp | 0.10 |
+| pawn | +0.6pp | +0.5pp | +0.1pp | +0.8pp | 0.13 |
+| queen | +0.7pp | +0.2pp | +0.2pp | −0.8pp | 0.19 |
+| mixed | +0.1pp | +0.5pp | +0.5pp | −0.3pp | 0.16 |
 
-**Verdicts (per class):** TC d 0.07–0.19 → **all collapse**. ELO d 0.14–0.30 → collapse/review (minor_piece 0.30, mixed 0.30 highest, both review).
+**Verdicts (per class):** TC d 0.09–0.19 → **all collapse**. ELO d 0.14–0.31 → collapse/review (minor_piece 0.30, mixed 0.31 highest, both review).
 
-**Recommendation:** per-class IQRs near-symmetric around 0, widths 6.8pp (mixed) → 10.4pp (minor_piece). Live per-class `achievable_score_gap` bands (rook ±0.05, minor_piece [−0.04, +0.06], pawn/queen [−0.04, +0.05], mixed [−0.03, +0.04]) match within ~1pp → **keep per-class bands**; the global default `endgame_type_achievable_score_gap = ±0.04` stays valid.
+**Recommendation:** per-class IQRs near-symmetric around 0, widths 6.9pp (mixed) → 10.5pp (minor_piece). Live per-class `achievable_score_gap` bands (rook ±0.05, minor_piece [−0.04, +0.06], pawn/queen [−0.04, +0.05], mixed [−0.03, +0.04]) match within ~1pp → **keep per-class bands**; the global default `endgame_type_achievable_score_gap = ±0.04` stays valid.
 
 
 ---
@@ -1085,7 +1085,7 @@ first → last marginal mean in display order; d = max |Cohen's d| over the axis
 
 | class | n_users | Pearson r | sign_agree | strict zone-agree | strong disagree | score SD | gap SD |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| mixed | 5,274 | +0.105 | 46.3% | 42.3% | 9.0% | 0.149 | 0.049 |
+| mixed | 5,274 | +0.107 | 46.5% | 42.4% | 9.0% | 0.149 | 0.049 |
 
 ##### Independence baselines (per metric, 25/50/25 red/neutral/green under IQR zones)
 
@@ -2018,20 +2018,20 @@ Same rule as 5.1 to 5.12: each TC gets symmetric_band of its own Q1/Q3; a non-vi
 
 | Metric | Subchapter | TC verdict (d_max) | ELO verdict (d_max) | Implication |
 |---|---|---|---|---|
-| MG-entry eval (centered) | 2.1 | collapse (0.18) | collapse (0.08) | Single symmetric ±30 cp band fits all cells |
+| MG-entry eval (centered) | 2.1 | collapse (0.17) | collapse (0.09) | Single symmetric ±30 cp band fits all cells |
 | Non-Endgame Score | 3.1.1 | review (0.46) | collapse (0.10) | Classical tail; keep shared ±5pp band |
-| EG-entry eval (uncentered) | 3.1.2 | collapse (0.13) | collapse (0.12) | Single 0-centered ±0.60 pawn band fits |
+| EG-entry eval (uncentered) | 3.1.2 | collapse (0.13) | collapse (0.13) | Single 0-centered ±0.60 pawn band fits |
 | Achievable Score (entry_xs) | 3.1.3 | collapse (0.12) | collapse (0.12) | Single [0.45, 0.55] band fits |
 | EG Score (per-user, EG-only) | 3.1.4 | review (0.21) | review (0.35) | ELO tail residual — known D-01 confound; keep |
-| Achievable Score Gap (paired) | 3.1.5 | collapse (0.13) | review (0.34) | Keep ±5pp |
+| Achievable Score Gap (paired) | 3.1.5 | collapse (0.14) | review (0.34) | Keep ±5pp |
 | EG Score Gap (eg − non_eg) | 3.1.6 | review (0.37) | review (0.21) | Classical tail; keep ±10pp |
-| Conversion (per-user rate) | 3.2.1 | **keep (0.96)** | review (0.49) | Per-TC bands live; ELO at the keep threshold (0.51 on 2026-08-18) |
-| Parity (per-user rate) | 3.2.1 | collapse (0.12) | review (0.24) | Per-TC bands (near-identical) |
-| Recovery (per-user rate) | 3.2.1 | **keep (0.88)** | review (0.25) | Per-TC bands live |
+| Conversion (per-user rate) | 3.2.1 | **keep (0.90)** | **keep (0.50)** | Per-TC bands live; ELO on the keep threshold (0.502; 0.51 on 2026-08-18, 0.49 on 2026-12-09), ELO split stays deferred |
+| Parity (per-user rate) | 3.2.1 | collapse (0.13) | review (0.21) | Per-TC bands (near-identical) |
+| Recovery (per-user rate) | 3.2.1 | **keep (0.84)** | review (0.26) | Per-TC bands live |
 | Endgame Skill (composite) | 3.2.1 | — | — | **Retracted Phase 87.4** — no band |
-| Section-2 Conversion ΔES | 3.2.2 | **keep (1.24)** | **keep (1.37)** | Off-zero scalar (pooled); per-axis deferred |
-| Section-2 Parity ΔES | 3.2.2 | collapse (0.16) | review (0.31) | Keep scalar ±0.04 |
-| Section-2 Recovery ΔES | 3.2.2 | **keep (1.66)** | **keep (0.97)** | Off-zero scalar; per-axis deferred |
+| Section-2 Conversion ΔES | 3.2.2 | **keep (1.27)** | **keep (1.38)** | Off-zero scalar (pooled); per-axis deferred |
+| Section-2 Parity ΔES | 3.2.2 | review (0.21) | review (0.32) | Keep scalar ±0.04 (TC was collapse 0.16 before the move) |
+| Section-2 Recovery ΔES | 3.2.2 | **keep (1.67)** | **keep (0.96)** | Off-zero scalar; per-axis deferred |
 | Section-2 Skill ΔES | 3.2.2 | — | — | **Retracted Phase 87.4** — no band |
 | Clock-diff % at EG entry | 3.3.1 | review (0.24) | collapse (0.17) | Keep ±5% |
 | Clock-gap fraction | 3.3.1 | review | collapse (0.17) | Live (−0.065, +0.047) matches |
@@ -2043,10 +2043,10 @@ Same rule as 5.1 to 5.12: each TC gets symmetric_band of its own Q1/Q3; a non-vi
 | Score per pressure quintile Q3 | 3.3.3 | review (0.40) | review (0.34) | Per-(TC×Q) band |
 | Score per pressure quintile Q4 | 3.3.3 | collapse (0.19) | review (0.31) | Per-(TC×Q) band |
 | Per-class score (pooled) | 3.4.1 | collapse (across class) | — | Class-effect on score is flat |
-| Per-class conversion | 3.4.1 | **keep (1.20–1.51)** | review | **Flag: stratify per-(class×TC)** |
-| Per-class recovery | 3.4.1 | **keep (1.27–1.69)** | review (pawn keep 0.65) | **Flag: stratify per-(class×TC)** |
-| Per-class per-span ΔES Score Gap | 3.4.2 | collapse (≤0.19) | review (≤0.30) | Keep per-class bands |
-| Endgame Type redundancy | 3.4.3 | r=0.105 | — | Keep all three signals |
+| Per-class conversion | 3.4.1 | **keep (1.15–1.55)** | review | **Flag: stratify per-(class×TC)** |
+| Per-class recovery | 3.4.1 | **keep (1.20–1.67)** | review (pawn keep 0.70) | **Flag: stratify per-(class×TC)** |
+| Per-class per-span ΔES Score Gap | 3.4.2 | collapse (≤0.19) | review (≤0.31) | Keep per-class bands |
+| Endgame Type redundancy | 3.4.3 | r=0.107 | — | Keep all three signals |
 | **Mistakes** | **5.1** | **collapse (0.19)** | **collapse (0.12)** | **Per-TC bands (rule B, served since 2026-10-14): bullet ±0.10, blitz ±0.21, rapid ±0.29, classical ±0.48; this run bullet ±0.16, blitz ±0.23, rapid ±0.29, classical ±0.48; per-TC IQR ratio 3.1x** |
 | **Blunders** | **5.2** | **review (0.23)** | **collapse (0.14)** | **Per-TC bands (rule B, served since 2026-10-14): bullet ±0.13, blitz ±0.25, rapid ±0.34, classical ±0.53; this run bullet ±0.20, blitz ±0.28, rapid ±0.35, classical ±0.52; per-TC IQR ratio 2.7x** |
 | **Low-Clock Flaws** | **5.3** | **collapse (0.08)** | **collapse (0.11)** | **Per-TC bands (rule B, served since 2026-10-14): bullet ±0.03, blitz ±0.10, rapid ±0.07, classical ±0.04; this run bullet ±0.06, blitz ±0.11, rapid ±0.07, classical ±0.04; per-TC IQR ratio 3.0x** |
@@ -2077,21 +2077,21 @@ Same rule as 5.1 to 5.12: each TC gets symmetric_band of its own Q1/Q3; a non-vi
 
 | Metric | Subchapter | Code constant | Currently set | Recommended | Collapse verdict | Action |
 |---|---|---|---|---|---|---|
-| MG-entry baseline | 2.1 | `EVAL_BASELINE_PAWNS_WHITE` | `+0.25` | `+0.25` (meas. +25.35 cp) | — | **keep** |
+| MG-entry baseline | 2.1 | `EVAL_BASELINE_PAWNS_WHITE` | `+0.25` | `+0.25` (meas. +24.51 cp; +25.35 before the move) | — | **keep** |
 | MG-entry neutral | 2.1 | `EVAL_NEUTRAL_MIN/MAX_PAWNS` | `±0.30` | `±0.30` | TC+ELO collapse | **keep** |
 | MG-entry domain | 2.1 | `EVAL_BULLET_DOMAIN_PAWNS` | `1.5` | `1.5` | — | **keep** |
 | Non-EG score band | 3.1.1 | `SCORE_BULLET_NEUTRAL_*` (shared) | `±0.05` | `±0.05` | TC review / ELO collapse | **keep** |
-| EG-entry eval neutral | 3.1.2 | `entry_eval_pawns` (ENDGAME_ENTRY_EVAL) | `±0.60` | `±0.60` (IQR [−0.58,+0.77]) | TC+ELO collapse | **keep** |
+| EG-entry eval neutral | 3.1.2 | `entry_eval_pawns` (ENDGAME_ENTRY_EVAL) | `±0.60` | `±0.60` (IQR [−0.57,+0.78]) | TC+ELO collapse | **keep** |
 | EG-entry eval domain | 3.1.2 | `ENDGAME_ENTRY_EVAL_DOMAIN_PAWNS` | `2.25` | `2.25` | — | **keep** |
 | Achievable Score band | 3.1.3 | `entry_expected_score` | `(0.45, 0.55)` | `(0.45, 0.55)` | TC+ELO collapse | **keep** |
 | EG Score band | 3.1.4 | `endgame_score` | `(0.45, 0.55)` | `(0.45, 0.55)` | TC+ELO review | **keep** |
 | Achievable Score Gap | 3.1.5 | `achievable_score_gap` | `(−0.05, +0.05)` | `(−0.05, +0.05)` | TC collapse / ELO review | **keep** |
 | EG Score Gap | 3.1.6 | `score_gap` | `(−0.10, +0.10)` | `(−0.10, +0.10)` | TC+ELO review | **keep** |
-| Conversion rate band | 3.2.1 | `TC_METRIC_BANDS[*].conv_rate` | per-TC | per-TC (matches IQR) | TC keep / ELO review | **keep per-TC** |
+| Conversion rate band | 3.2.1 | `TC_METRIC_BANDS[*].conv_rate` | per-TC | per-TC (within 0.8pp of IQR) | TC keep / ELO keep (0.50, deferred) | **keep per-TC** |
 | Parity rate band | 3.2.1 | `TC_METRIC_BANDS[*].parity_rate` | per-TC | per-TC (matches IQR) | TC collapse / ELO review | **keep per-TC** |
 | Recovery rate band | 3.2.1 | `TC_METRIC_BANDS[*].recov_rate` | per-TC | per-TC (matches IQR) | TC keep / ELO review | **keep per-TC** |
 | Section-2 Conv ΔES | 3.2.2 | `score_gap_conv` | `(−0.11, 0.00)` | `(−0.11, 0.00)` | TC+ELO keep | **keep** (off-zero, scalar) |
-| Section-2 Parity ΔES | 3.2.2 | `score_gap_parity` | `(−0.04, +0.04)` | `(−0.04, +0.04)` | TC collapse / ELO review | **keep** |
+| Section-2 Parity ΔES | 3.2.2 | `score_gap_parity` | `(−0.04, +0.04)` | `(−0.04, +0.04)` | TC review / ELO review | **keep** |
 | Section-2 Recov ΔES | 3.2.2 | `score_gap_recov` | `(+0.01, +0.11)` | `(+0.01, +0.11)` | TC+ELO keep | **keep** (off-zero, scalar) |
 | Clock-diff % band | 3.3.1 | `NEUTRAL_PCT_THRESHOLD` | `5.0` | `5.0` | TC review / ELO collapse | **keep** |
 | Clock-gap-fraction band | 3.3.1 | `clock_gap_pct` | `(−0.065, +0.047)` | `(−0.0635, +0.0483)` | review/collapse | **keep** (matches ≤0.2pp) |
@@ -2103,7 +2103,7 @@ Same rule as 5.1 to 5.12: each TC gets symmetric_band of its own Q1/Q3; a non-vi
 | Per-class recovery | 3.4.1 | `PER_CLASS_GAUGE_ZONES[*].recovery` | per-class | per-(class×TC) | TC keep / ELO review/keep | **flag: stratify per-TC** |
 | Per-class achievable_score_gap | 3.4.2 | `PER_CLASS_GAUGE_ZONES[*].achievable_score_gap` | per-class | within ~1pp of measured | TC collapse / ELO review | **keep all 6** |
 | Global type-gap default | 3.4.2 | `endgame_type_achievable_score_gap` | `(−0.04, +0.04)` | `(−0.04, +0.04)` | TC collapse / ELO review | **keep** |
-| EG Type chart inventory | 3.4.3 | `EndgameTypeCard.tsx` layout | Score + Gap + WDL (+Conv/Recov) | keep all 3 (r=0.105) | n/a | **keep layout** (no constant) |
+| EG Type chart inventory | 3.4.3 | `EndgameTypeCard.tsx` layout | Score + Gap + WDL (+Conv/Recov) | keep all 3 (r=0.107) | n/a | **keep layout** (no constant) |
 | Flaw delta mistake | 5.1 | `FLAW_DELTA_ZONES['mistake']` (per TC) | bullet ±0.10, blitz ±0.21, rapid ±0.29, classical ±0.48 | bullet ±0.16, blitz ±0.23, rapid ±0.29, classical ±0.48 | TC collapse / ELO collapse | **keep served** (flaw zones not refreshed in Phase 252) |
 | Flaw delta blunder | 5.2 | `FLAW_DELTA_ZONES['blunder']` (per TC) | bullet ±0.13, blitz ±0.25, rapid ±0.34, classical ±0.53 | bullet ±0.20, blitz ±0.28, rapid ±0.35, classical ±0.52 | TC review / ELO collapse | **keep served** (flaw zones not refreshed in Phase 252) |
 | Flaw delta low_clock | 5.3 | `FLAW_DELTA_ZONES['low_clock']` (per TC) | bullet ±0.03, blitz ±0.10, rapid ±0.07, classical ±0.04 | bullet ±0.06, blitz ±0.11, rapid ±0.07, classical ±0.04 | TC collapse / ELO collapse | **keep served** (flaw zones not refreshed in Phase 252) |

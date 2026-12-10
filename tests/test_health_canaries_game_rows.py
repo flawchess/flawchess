@@ -6,6 +6,7 @@
 - canary o: a lichess game imported with an eval in its PGN and no lichess-eval stamp;
 - canary p: the best-move table of the games that pass stamped (shown, not judged);
 - canary q: flaws at the first row of an endgame span (shown, not judged).
+- canary s: middlegame-entry evals on the entry row, the layout before Phase 281.
 
 The harness (file loading, the READ ONLY run, the user rows, the game builder) is the one of
 tests/test_health_canaries.py.
@@ -42,6 +43,7 @@ from tests.test_health_canaries import (
 _POSITIONS = frozenset({"positions"})
 _GAME_ROWS = frozenset({"game_rows"})
 _ENTRY = frozenset({"endgame_entry"})
+_ENTRY_LAYOUT = frozenset({"entry_layout"})
 
 A_BEST_MOVE = "a rows before the final position without a best move"
 E_EVAL = "e rows before the final position without an eval"
@@ -1019,3 +1021,84 @@ async def test_the_stall_window_comes_from_its_constant(db_session: AsyncSession
 
 def _check_r(rows: Rows) -> str:
     return str(_line(rows, "game_rows", _BLOB_PASS, R_STALL)["check"])
+
+
+# --------------------------------------------------------------------------------------
+# Canary s: the entry-eval layout before Phase 281
+# --------------------------------------------------------------------------------------
+
+_S_ENTRY = 5
+
+
+async def _entry_only_game(
+    session: AsyncSession,
+    stamp: datetime.datetime,
+    filled: dict[int, str],
+    *,
+    entry: int = _S_ENTRY,
+) -> int:
+    """A game only the entry pass reached: middlegame from `entry`, no best move, evals on
+    the rows of `filled` (ply -> 'cp' or 'mate')."""
+    game_id = await _never_analysed(session, stamp)
+    await _set_rows(session, game_id, "true", "best_move = NULL")
+    await _sql(
+        session,
+        "UPDATE game_positions SET phase = CASE WHEN ply >= :e THEN 1 ELSE 0 END WHERE game_id = :g",
+        e=entry,
+        g=game_id,
+    )
+    for ply, kind in filled.items():
+        assignment = "eval_cp = 40" if kind == "cp" else "eval_mate = 3"
+        await _set_rows(session, game_id, f"ply = {ply}", assignment)
+    return game_id
+
+
+async def _entry_layout(session: AsyncSession) -> dict[str, Any]:
+    await session.execute(
+        text("DELETE FROM games WHERE user_id <> ALL(:users)"), {"users": _USER_IDS}
+    )
+    rows = await _run(session, only=_ENTRY_LAYOUT)
+    assert len(rows["entry_layout"]) == 1
+    return rows["entry_layout"][0]
+
+
+async def test_canary_s_warns_on_an_entry_eval_on_the_entry_row(db_session: AsyncSession) -> None:
+    await _users(db_session)
+    stamp = await _future(db_session)
+    await _entry_only_game(db_session, stamp, {_S_ENTRY - 1: "cp"})
+    await _entry_only_game(db_session, stamp, {_S_ENTRY - 1: "mate"})
+    line = await _entry_layout(db_session)
+    assert (line["n"], line["of"], line["verdict"]) == (0, 2, "ok")
+
+    await _entry_only_game(db_session, stamp, {_S_ENTRY: "mate"})
+    line = await _entry_layout(db_session)
+    assert (line["n"], line["of"], line["verdict"]) == (1, 3, "WARN")
+
+
+async def test_canary_s_leaves_out_a_full_pass_round_with_a_hole(db_session: AsyncSession) -> None:
+    """The full pass resolved position P+1 (best move on row P+1, its eval on row P) and
+    not P: row P holds an eval and row P-1 none, legitimately."""
+    await _users(db_session)
+    stamp = await _future(db_session)
+    game_id = await _entry_only_game(db_session, stamp, {_S_ENTRY: "cp"})
+    await _set_rows(db_session, game_id, f"ply = {_S_ENTRY + 1}", "best_move = 'e2e4'")
+    line = await _entry_layout(db_session)
+    assert (line["n"], line["verdict"]) == (0, "ok")
+
+
+async def test_canary_s_reads_engine_games_without_the_full_eval_stamp_only(
+    db_session: AsyncSession,
+) -> None:
+    await _users(db_session)
+    stamp = await _future(db_session)
+    stamped = await _entry_only_game(db_session, stamp, {_S_ENTRY: "cp"})
+    await _set_game(db_session, stamped, full_evals_completed_at=stamp)
+    lichess = await _entry_only_game(db_session, stamp, {_S_ENTRY: "cp"})
+    await _set_game(db_session, lichess, lichess_evals_at=stamp, platform="lichess")
+    await _entry_only_game(db_session, stamp, {0: "cp"}, entry=0)
+    line = await _entry_layout(db_session)
+    assert (line["n"], line["of"], line["verdict"]) == (0, 0, "no games")
+
+
+def test_canary_s_threshold_comes_from_its_constant() -> None:
+    assert _script_constants()["CANARY_OLD_ENTRY_LAYOUT_WARN_COUNT"] == "0"
