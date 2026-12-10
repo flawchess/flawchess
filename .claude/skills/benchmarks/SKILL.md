@@ -240,17 +240,21 @@ Subchapters 3.1.2 / 3.1.3 / 3.2.1 / 3.4.1 depend on Stockfish eval being present
 
 ```sql
 WITH first_endgame AS (
-  SELECT game_id, min(ply) AS entry_ply
+  SELECT user_id, game_id, min(ply) AS entry_ply
   FROM game_positions
   WHERE endgame_class IS NOT NULL
-  GROUP BY game_id HAVING count(*) >= 6
+  GROUP BY user_id, game_id HAVING count(*) >= 6
 )
 SELECT
   count(*) AS endgame_games,
   count(*) FILTER (WHERE ep.eval_cp IS NOT NULL OR ep.eval_mate IS NOT NULL) AS with_eval,
   round(100.0 * count(*) FILTER (WHERE ep.eval_cp IS NOT NULL OR ep.eval_mate IS NOT NULL) / count(*), 2) AS pct_with_eval
 FROM first_endgame fe
-JOIN game_positions ep ON ep.game_id = fe.game_id AND ep.ply = fe.entry_ply;
+LEFT JOIN LATERAL (  -- entry eval: see "Entry eval" in Shared SQL building blocks
+  SELECT ep_row.eval_cp, ep_row.eval_mate FROM game_positions ep_row
+  WHERE ep_row.user_id = fe.user_id AND ep_row.game_id = fe.game_id AND ep_row.ply = fe.entry_ply - 1
+  LIMIT 1
+) ep ON true;
 ```
 
 #### Full-game analysis share
@@ -586,6 +590,22 @@ SELECT game_id FROM game_positions
 WHERE endgame_class IS NOT NULL
 GROUP BY game_id HAVING count(*) >= 6
 ```
+
+#### Entry eval (the eval of an entry position)
+Row P of `game_positions` stores the eval of the position AFTER move P, i.e. of position P+1
+(post-move). So the eval of an entry position Q (middlegame entry, first endgame ply, first ply
+of a class span) is on **row Q-1**, never on row Q (Phase 281; before it the entry readers read
+row Q, one move late, DATA-GAPS #29). Read it with a LATERAL primary-key probe, as
+`app/models/game_position.py::eval_of_position_lateral_sql` renders it; the `LIMIT 1` keeps
+Postgres from flattening it into a hash join over every position:
+```sql
+LEFT JOIN LATERAL (
+  SELECT ev_row.eval_cp, ev_row.eval_mate FROM game_positions ev_row
+  WHERE ev_row.user_id = e.user_id AND ev_row.game_id = e.game_id AND ev_row.ply = e.entry_ply - 1
+  LIMIT 1
+) ev ON true
+```
+A ply-0 entry (custom start position) has no such row and reads NULL.
 
 #### `first_endgame`
 First endgame ply per qualifying game:
@@ -1277,7 +1297,7 @@ Maps to the page H2 of the same name. Hosts `EndgameTypeBreakdownSection` (per-T
 
 **Multi-class semantics**: per `query_endgame_entry_rows`, each `(game, endgame_class)` span ≥6 plies contributes one row. A single game traversing queen→rook contributes once to each. This is the same convention as the live Endgame Categories tab.
 
-**Bucketing**: per REFAC-02, conv/recov is determined by the Stockfish eval at the **first ply of each class span** (not at the game's first endgame ply). This matches `query_endgame_entry_rows`, which projects `eval_cp` / `eval_mate` per (game, endgame_class) span via `array_agg(... ORDER BY ply)[1]`. The classification rule is identical to 3.2.1: mate scores force conv/recov; otherwise cp vs ±`EVAL_ADVANTAGE_THRESHOLD = 100`; NULL routes to parity. There is no longer a 4-ply persistence join — the old material-imbalance proxy is gone.
+**Bucketing**: per REFAC-02, conv/recov is determined by the Stockfish eval at the **first ply of each class span** (not at the game's first endgame ply). This matches `query_endgame_entry_rows`, which projects per (game, endgame_class) span the eval of the span's first position (read from the row before it, see "Entry eval"). The classification rule is identical to 3.2.1: mate scores force conv/recov; otherwise cp vs ±`EVAL_ADVANTAGE_THRESHOLD = 100`; NULL routes to parity. There is no longer a 4-ply persistence join — the old material-imbalance proxy is gone.
 
 ##### Query
 

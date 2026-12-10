@@ -26,12 +26,12 @@ from sqlalchemy import (
 )
 from sqlalchemy.engine import Row
 from sqlalchemy.sql.elements import ColumnElement
-from sqlalchemy.orm import InstrumentedAttribute
+from sqlalchemy.orm import InstrumentedAttribute, aliased
 from sqlalchemy.sql.selectable import LateralFromClause
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.game import Game
-from app.models.game_position import MAX_EXPLORER_PLY, GamePosition
+from app.models.game_position import MAX_EXPLORER_PLY, GamePosition, eval_row_on
 from app.repositories.query_utils import apply_game_filters
 
 # Trim |eval_cp| >= 2000 (>= ±20 pawns) from eval mean. Decisive positions
@@ -561,22 +561,29 @@ async def query_position_wdl_batch(
 
 
 def middlegame_entry_subquery(game_ids: Select[Any], name: str = "phase_entry") -> Subquery:
-    """The per-game middlegame-entry row: columns game_id, eval_cp, eval_mate.
+    """The per-game middlegame-entry eval: columns game_id, eval_cp, eval_mate.
 
-    The batch definition of the middlegame-entry row (first phase=1 row by ply per
-    game) used by the opening avg-eval pillar. ``middlegame_entry_lateral`` is its
-    per-game LATERAL twin used by the score-over-time expected series; keep the two
-    in step (parity test in tests/test_openings_time_series.py). eval_cp / eval_mate are the eval
-    AFTER that move, white-perspective (callers sign-flip by user colour).
+    The batch definition of the middlegame entry (first phase=1 row by ply per game) used
+    by the opening avg-eval pillar. ``middlegame_entry_lateral`` is its per-game LATERAL
+    twin used by the score-over-time expected series; keep the two in step (parity test
+    in tests/test_openings_time_series.py). eval_cp / eval_mate are the eval of the
+    middlegame-entry POSITION, white-perspective (callers sign-flip by user colour). It is
+    stored on the row before the entry row (post-move convention, ``eval_row_on``), read by
+    a LEFT JOIN, so a game whose entry is at ply 0 or has no stored eval keeps its row with
+    NULL evals.
+
+    Phase 281 (DATA-GAPS #29): this read the entry row's own eval before, the eval AFTER
+    the entry move, so the pillar judged the user one move after the middlegame began.
 
     ``game_ids`` is a one-column Select of game ids to restrict the scan to. Do NOT
-    add a user_id predicate: measured slower (1.15 to 1.3 s on the heaviest dev user).
+    add a user_id predicate to the entry scan: measured slower (1.15 to 1.3 s on the
+    heaviest dev user).
     """
-    return (
+    entry = (
         select(
+            GamePosition.user_id.label("user_id"),
             GamePosition.game_id.label("game_id"),
-            GamePosition.eval_cp.label("eval_cp"),
-            GamePosition.eval_mate.label("eval_mate"),
+            GamePosition.ply.label("entry_ply"),
         )
         .where(
             GamePosition.phase == 1,
@@ -584,6 +591,18 @@ def middlegame_entry_subquery(game_ids: Select[Any], name: str = "phase_entry") 
         )
         .distinct(GamePosition.game_id)
         .order_by(GamePosition.game_id, GamePosition.ply)
+    ).subquery(f"{name}_row")
+    entry_ev = aliased(GamePosition, name=f"{name}_ev")
+    return (
+        select(
+            entry.c.game_id,
+            entry_ev.eval_cp.label("eval_cp"),
+            entry_ev.eval_mate.label("eval_mate"),
+        )
+        .select_from(entry)
+        .outerjoin(
+            entry_ev, eval_row_on(entry_ev, entry.c.user_id, entry.c.game_id, entry.c.entry_ply)
+        )
     ).subquery(name)
 
 
@@ -592,9 +611,9 @@ def middlegame_entry_lateral(
 ) -> LateralFromClause:
     """LATERAL form of the middlegame-entry row: columns eval_cp, eval_mate for ONE game.
 
-    Same row and eval convention as ``middlegame_entry_subquery`` (first phase=1 row by
-    ply, eval AFTER that move, white-perspective; callers sign-flip by user colour and
-    give mate precedence over cp). The two selections are kept in step by
+    Same entry and eval as ``middlegame_entry_subquery`` (first phase=1 row by ply, the
+    eval of that position read from the row before it, white-perspective; callers
+    sign-flip by user colour and give mate precedence over cp). The two selections are kept in step by
     tests/test_openings_time_series.py::TestMiddlegameEntryParity. This one exists
     because the subquery has to read and sort every phase=1 row of the matched games
     (+1.3 to +1.8 s for the heaviest dev user), whereas this does a first-row lookup per
@@ -602,10 +621,14 @@ def middlegame_entry_lateral(
     true`` so a game without a phase=1 row keeps a row with NULL evals.
 
     The user_id predicate is what lets the primary key serve the lookup; every position
-    of a game carries the game owner's user_id, so it never changes the picked row.
+    of a game carries the game owner's user_id, so it never changes the picked row. The
+    eval row is a second primary-key lookup (LEFT JOIN, so a ply-0 entry gives NULLs).
     """
+    entry_ev = aliased(GamePosition, name=f"{name}_ev")
     return (
-        select(GamePosition.eval_cp.label("eval_cp"), GamePosition.eval_mate.label("eval_mate"))
+        select(entry_ev.eval_cp.label("eval_cp"), entry_ev.eval_mate.label("eval_mate"))
+        .select_from(GamePosition)
+        .outerjoin(entry_ev, eval_row_on(entry_ev, user_id, GamePosition.game_id, GamePosition.ply))
         .where(
             GamePosition.user_id == user_id,
             GamePosition.game_id == game_id,

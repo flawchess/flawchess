@@ -238,7 +238,10 @@ class TestHotLaneCoveredGate:
         Three game_eval_data entries:
           - Game 1001: one phase=1 ply with eval_cp=None → needs eval → NOT covered
           - Game 1002: only phase=0 plies → no entry plies → covered
-          - Game 1003: one phase=1 ply but eval_cp already set (lichess) → covered
+          - Game 1003: one phase=1 ply whose eval is stored on the row before it
+            (lichess %eval on move 0, post-move convention, Phase 281) → covered
+          - Game 1004: the phase=1 ply holds an eval on its OWN row (the eval of the next
+            position) and the row before it is empty → NOT covered (Phase 281)
         """
         from app.services.import_service import _collect_covered_game_ids
 
@@ -268,13 +271,16 @@ class TestHotLaneCoveredGate:
             "endgame_class": None,
             "phase": 0,
         }
-        # Phase=1 ply WITH eval_cp already set (lichess %eval covered)
-        midgame_ply_with_eval: dict[str, Any] = {**midgame_ply_no_eval, "eval_cp": 15}
+        # Row 0 holds the eval of position 1 (lichess %eval on move 0): covers entry ply 1.
+        opening_ply_with_eval: dict[str, Any] = {**opening_ply, "eval_cp": 15}
+        # The entry row's own eval is the eval of position 2: does not cover entry ply 1.
+        midgame_ply_own_eval: dict[str, Any] = {**midgame_ply_no_eval, "eval_cp": 15}
 
         game_eval_data: list[tuple[int, str, list[Any]]] = [
-            (1001, _SHORT_PGN_COVERED, [midgame_ply_no_eval]),  # needs eval
+            (1001, _SHORT_PGN_COVERED, [opening_ply, midgame_ply_no_eval]),  # needs eval
             (1002, _SHORT_PGN_COVERED, [opening_ply]),  # opening only — covered
-            (1003, _SHORT_PGN_COVERED, [midgame_ply_with_eval]),  # lichess covered
+            (1003, _SHORT_PGN_COVERED, [opening_ply_with_eval, midgame_ply_no_eval]),  # covered
+            (1004, _SHORT_PGN_COVERED, [opening_ply, midgame_ply_own_eval]),  # needs eval
         ]
 
         covered = _collect_covered_game_ids(game_eval_data)
@@ -288,6 +294,10 @@ class TestHotLaneCoveredGate:
         )
         assert 1003 in covered_set, (
             "Game 1003 has all lichess-covered entry plies — must be marked covered."
+        )
+        assert 1004 not in covered_set, (
+            "Game 1004's only eval is on the entry row itself (the next position's eval) — "
+            "the entry position is not covered."
         )
 
     # -- Integration test (real DB) ----------------------------------------

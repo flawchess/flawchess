@@ -1,6 +1,6 @@
 ---
 id: SEED-261128-hlo
-status: promoted
+status: closed
 planted: 2026-11-28
 planted_during: explore session after the 2026-11-28 quality assessment (finding F-01), no active phase
 trigger_when: next free phase slot; this is the top open finding of three quality reports running, so pick it up before any further backfill or retag that rewrites millions of prod rows

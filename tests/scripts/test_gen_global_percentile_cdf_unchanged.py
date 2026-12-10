@@ -52,6 +52,9 @@ History
   Fixtures regenerated; the prior 16-file flat fixture
   set is replaced by a 32-file per-(metric, tc) set. The 8-value
   ``CdfMetricId`` Literal × 4-value ``TimeControlBucket`` = 32 cells.
+- Phase 281 (2026-12-10): the endgame-entry and middlegame-entry builders read the eval of
+  the entry POSITION (stored on the row before it); 36 fixtures regenerated. The committed
+  cohort CDFs are regenerated from the benchmark DB in the same phase.
 """
 
 from __future__ import annotations

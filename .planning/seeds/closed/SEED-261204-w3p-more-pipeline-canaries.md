@@ -1,6 +1,6 @@
 ---
 id: SEED-261204-w3p
-status: promoted
+status: closed
 promoted_to: Phase 272
 promoted: 2026-12-04
 planted: 2026-12-04

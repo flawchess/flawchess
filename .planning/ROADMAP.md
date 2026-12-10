@@ -68,6 +68,9 @@
 - ✅ **v2.30 Blunder Check & Facepalm Score** — Phases 247–251, 253–256 (shipped 2026-11-19; deployed to production throughout, releases #464–#491) — blunder check, a new Train mode for everyone, asks before each move whether it is good or a blunder: Maia statistics and refutation odds stored on every mistake and blunder (SEED-261108-zkp, SEED-261108-dk0), a beta drill, then a facepalm score that rates how avoidable a blunder was at the player's level picks the windows (SEED-261110-p7k), refitted on missed gains and on material over depths (SEED-261114-mg7, SEED-261115-agg), and the full mode with a shared schedule, streak and weekly leaderboards. The facepalm score shows in the Library (SEED-261114-0ke) and new accounts follow one red-dot route (SEED-261115-d0t). The range also carries the short-Stockfish-line fix and the Phase 252 repair code (#471–#474; the backfill continues), Maia single-thread backend inference and remote worker lanes — see [milestones/v2.30-ROADMAP.md](milestones/v2.30-ROADMAP.md)
 - ✅ **v2.31 Facepalm Refits & Move Quality** — Phases 257–262 (shipped 2026-11-23; deployed to production throughout, releases #492–#506) — a facepalm rate in Library Stats with paired you-vs-opponents rows (SEED-261114-iuv) on a recent-games sample (SEED-261121-3ou), the score refitted on what a human reads from the lines in three releases (SEED-261121-tau), facepalm as a first-class move quality with a ??? marker, its own Flaws tag and eval-chart color (SEED-261122-j9p), a 20% exploration arm in blunder check (SEED-261121-t50), and promotions counted as material with a key-move gate (SEED-261122-s0j). The range also carries the Activity Pulse Train split, the ranked endgame stats speedup, the blunder check scoring rebalance and the own-moves fast-forward setting — see [milestones/v2.31-ROADMAP.md](milestones/v2.31-ROADMAP.md)
 - ✅ **v2.32 Foldable & Tablet Layouts** — Phase 263 plus layout quick tasks (shipped 2026-11-26; deployed to production throughout, releases #507–#515) — short personalized-puzzle sessions are filled with blunders from similarly rated players' games instead of the fixed lichess filler set (SEED-261120-jnw), and phones, foldables and tablets below 1024px get their own layouts on Train, Analysis, Openings, Library, Endgames and bot games, with the bottom tab bar and a More menu replacing the top header. The range also carries blunder check wording and coin sounds, Train network retries and the activity dashboard daily solve rates — see [milestones/v2.32-ROADMAP.md](milestones/v2.32-ROADMAP.md)
+- ✅ **v2.33 Analysis Redesign & Desktop Board Fit** — Phases 264, 265, 266, 267, 268, 269, 270 (shipped 2026-12-02; deployed to production throughout, releases #516–#535) — Seven standalone phases and the releases around them. The analysis page gets one two-column layout with tabs from 768px (267), desktop boards fit the screen with a corner resize grip (268), the move-info strip gets its own band with Best and Punish on a row (270), and sideline blunders get a facepalm score (266). The avatar says what the game blunder was after a puzzle or a blunder-check sequence (264), Train composes the puzzles session on Start instead of on page load (269), and the prod database is backed up nightly to Backblaze B2 under Object Lock (265). — see [milestones/v2.33-ROADMAP.md](milestones/v2.33-ROADMAP.md)
+- ✅ **v2.34 Analysis Data Integrity & Health Canaries** — Phases 252, 271, 272, 274, 275 (shipped 2026-12-06; deployed to production throughout, releases #536–#543) — The analysis lease stops skipping positions and losing flaw lines (271), last-move flaws of lichess-eval games get their refutation line (274), and the stored short engine lines and lease-skip backlog are repaired on prod and the benchmark lane (252, 271). The daily health check gains pipeline canaries for the games of the day (272) and consistency checks that also read a daily slice of old games (275). Phases 252 and 271 closed on 2026-12-09, after the tag; 252's refit tactic registry is on `main` and not yet deployed. — see [milestones/v2.34-ROADMAP.md](milestones/v2.34-ROADMAP.md)
+- ✅ **v2.35 Best-Move Arrows, Post-Flaw Boards & Second Chances** — Phases 276, 277, 278, 279, 280 (shipped 2026-12-08; deployed to production throughout, releases #544–#550) — A green arrow for the move that should have been played and one green/blue palette for Best and Punish (276), the Flaw card and the Train Archive card show the position after the flaw with one depth number everywhere (277, 279), bot games follow two Settings toggles instead of the Opponent filter (278), and a missed Blunder Check blunder comes back for a second and third chance (280). — see [milestones/v2.35-ROADMAP.md](milestones/v2.35-ROADMAP.md)
 
 ## Progress
 
@@ -139,160 +142,15 @@
 | 247-251, 253-256. v2.30 phases | 84/84 | Complete | 2026-11-19 |
 | 257-262. v2.31 phases | 50/50 | Complete | 2026-11-23 |
 | 263. v2.32 phase | 10/10 | Complete | 2026-11-24 |
-| 252. standalone | 6/10 | In progress (prod re-walk, benchmark repair, §5 zones) | - |
-| 264. standalone | 1/1 | Complete (deployed in #520) | 2026-11-28 |
-| 265. standalone | 1/1 | Complete (deployed; first scheduled run pending) | 2026-11-28 |
-| 266. standalone | 1/1 | Complete (deployed in #524) | 2026-11-29 |
+| 264-270. v2.33 phases | 7/7 | Complete | 2026-12-02 |
+| 252, 271, 272, 274, 275. v2.34 phases | 14/14 | Complete (252 and 271 closed 2026-12-09) | 2026-12-09 |
+| 276-280. v2.35 phases | 5/5 | Complete | 2026-12-08 |
 
 ## Active Phases
 
-No open milestone. Standalone phases continue absolute numbering from v2.32's Phase 263. Phase 252 (short engine line repair) stays active while its prod re-walk, benchmark repair and §5 zone refresh run; it closes into whichever milestone is open when it finishes.
+No open milestone. Standalone phases continue absolute numbering from v2.35's Phase 280 (next: 282). Phase 273 (Threat Check) is open. Phase 281 (one stored eval convention) merged 2026-12-10, not yet released. Each joins whichever milestone is labelled after it ships.
 
-Phase detail for every shipped milestone lives in `milestones/vX.Y-ROADMAP.md`, its phase directories in `milestones/vX.Y-phases/`, and the per-milestone summaries in [MILESTONES.md](MILESTONES.md).
-
-### Phase 252: Short Engine Line Repair Backfill (SEED-261112-s4v)
-
-**Goal**: Repair the stored Stockfish lines that were truncated to 1-2 plies before the 2026-11-12 fix (releases
-#471 to #473 stopped new damage; this phase repairs what is already stored). On prod: re-search the roughly 3.4M
-short `game_positions.pv` rows, re-walk the affected `game_flaws` line blobs through the existing tier-4 lane so
-tactic tags are re-derived, and pick up the empty opening-line sentinels. On the benchmark DB: repair the classical
-and rapid lane tranches, retag, re-run the §5 tactic zones and update `tactic_delta_zones.py`. Targeted repair, not
-a full re-evaluation; evals stay untouched unless the discuss-phase decides otherwise. Starts with a 1% pilot to
-measure throughput. Plan, sizing and open questions in the seed (Part B).
-
-**Depends on**: nothing in the blunder-check line (runs in parallel, own worktree). Phase 250's (facepalm selection,
-numbered 250 on the phase-249 branch) first prod backfill may overlap this phase's pv repair; its line-only
-recompute pass (250-CONTEXT D-18) runs after the repair is complete.
-**Requirements**: TBD
-**Plans:** 6/10 plans executed
-
-Plans:
-**Wave 1**
-- [x] 252-01-PLAN.md — root_moves through the engine wrapper and the `repair` subcommand (S1, S3, D-01/02/04/07/08/10/13)
-- [x] 252-02-PLAN.md — per-line tier-4 lease/submit/sentinels, fill-NULL-only writes, shared apply core (D-03)
-
-**Wave 2** *(blocked on Wave 1 completion)*
-- [x] 252-03-PLAN.md — blob-only server-pool tier-4 tick (D-12) and mixed-fleet safety for version-2 workers (D-15)
-- [x] 252-04-PLAN.md — `feed`, `measure-flips` and `status` subcommands (D-11, D-05, D-10, D-15)
-
-**Wave 3** *(blocked on Wave 2 completion)*
-- [x] 252-05-PLAN.md — owner go-ahead, pre-merge gate, squash-merge, deploy, post-deploy baselines (orchestrator-inline)
-
-**Wave 4** *(blocked on Wave 3 completion)*
-- [x] 252-06-PLAN.md — prod line repair: read-only preview, one-way checkpoint, pilot then full run (orchestrator-inline)
-
-**Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 252-07-PLAN.md — prod re-walk feed, benchmark line repair alongside, prod retag (orchestrator-inline)
-- [ ] 252-10-PLAN.md — D-16: node-0 second-move pass (feeder `--pass node0`, then prod and benchmark runs before their retags; added 2026-11-22)
-
-**Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 252-08-PLAN.md — benchmark re-walk on the restarted :8001 backend and benchmark retag (orchestrator-inline)
-
-**Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 252-09-PLAN.md — §5 tactic zone refresh, owner has_zone checkpoint, registry update (orchestrator-inline)
-
-**Cross-cutting constraints:** <!-- gsd:generated -->
-- every task is a gate=blocking-human checkpoint, so the execute-phase dispatcher's executor returns control at each one and never performs a prod write, a prod MCP read or a long run itself
-
-Numbering note: 251 is taken on the phase-249 branch (schedule phase, renumbered there), so this phase is 252 on
-both lines.
-
-### Phase 264: The avatar comments on the game blunder (SEED-261126-g8b)
-
-**Goal**: After a personalized puzzle or a blunder-check window, the avatar says what the game blunder was: the
-tactic it allowed or missed (same visibility rule as the analysis move strip) and whether it gave away material or
-missed winning material (the Phase 261 type-line rule). One shared sentence for both surfaces; the puzzle reveal
-gets a small flaw block that replaces `game_move_facepalm`. Vanilla workflow: decisions and acceptance criteria in
-`phases/264-avatar-game-blunder-sentence/CONTEXT.md`.
-
-**Depends on**: nothing. Phase 252's retag will improve tag quality later; this phase does not wait for it.
-**Status**: Done, merged to `main` 2026-11-28 (D-01 to D-25; owner spot-check approved). Not yet deployed.
-
-### Phase 265: Offsite, tamper-resistant, restore-tested DB backups (SEED-261128-hlo)
-
-**Goal**: A nightly encrypted logical dump of the prod Postgres (both databases plus roles) lands in Backblaze
-B2 under Object Lock, cannot be deleted or read by a compromised server, is watched by the morning health
-check, and has been restored once with the time recorded. Closes quality-assessment finding F-01. Decisions and
-acceptance criteria in `phases/265-offsite-db-backups/CONTEXT.md`.
-
-**Depends on**: the owner's one-time B2 account, bucket, key and host setup (`docs/restore-runbook.md`).
-**Status**: Code done 2026-11-28 (local acceptance AC-1 to AC-6 and AC-11, independent review). Deployed 2026-11-28 (#522); first prod backup and first restore drill passed the same day, cron installed. Only AC-10 (the first scheduled run, 2026-11-29 00:15 UTC) is open in `phases/265-offsite-db-backups/UAT.md`.
-
-### Phase 266: Facepalm score for sideline blunders on the analysis board (SEED-261128-lf7)
-
-**Goal**: A move tried in an Analysis sideline that grades as a live blunder gets a facepalm score and type
-(allowed loss or missed win) from a stateless backend endpoint, shown in the move info strip, the move list and
-on the board like a stored blunder. No tactic tags, no Train solution screen. Decisions and acceptance criteria
-in `phases/266-live-facepalm-sidelines/CONTEXT.md`.
-
-**Depends on**: nothing.
-**Status**: Done, squash-merged to `main` 2026-11-28 (AC-1 to AC-8 pass, two independent reviews). Deployed 2026-11-29 (#524).
-
-### Phase 267: Two-column + tabs layout for /analysis on desktop (SEED-261129-pi6)
-
-**Goal**: From 768px up, `/analysis` uses one two-column layout: board column (controls in the right panel from lg, per owner UAT),
-and a right panel with a pinned Stockfish strip above the tabs Moves (move list + eval chart) | Maia | FlawChess |
-Stats (Accuracy + tag chips). The 3-column desktop layout is deleted; nothing is clipped at 1280x800 and 1920x1080.
-On phones only the move-info strip moves into the Moves tab. Decisions and acceptance criteria in `phases/267-analysis-desktop-two-column/CONTEXT.md`.
-
-**Depends on**: nothing.
-**Status**: Done, squash-merged to `main` 2026-11-29 (AC-1 to AC-13 pass after three owner UAT rounds, `/code-review` nits fixed or recorded). Not deployed yet.
-
-### Phase 268: Desktop boards that fit the screen, with a resize grip (SEED-261201-r7k)
-
-**Goal**: On desktop the main boards of Analysis, Openings, Bots, Train solve and Blunder check fit the screen
-without page scroll, and mouse users get a lichess-style grip in the board's bottom-right corner to pick their own
-size, stored per page in localStorage. Coordinates move to the lichess layout on every board. Decisions and
-acceptance criteria in `phases/268-desktop-board-fit-resize-grip/CONTEXT.md`.
-
-**Depends on**: nothing.
-**Status**: Done, squash-merged to `main` 2026-12-01 (AC-1 to AC-13 pass, `/code-review` found seven issues, all fixed; owner kept the 880px ceiling and the grip feel). Not deployed yet.
-
-### Phase 269: Compose the puzzles session on Start, not on page load (SEED-261202-6uw)
-
-**Goal**: Visiting Train Today no longer composes a puzzles session. The landing reads an existing session through
-a read-only `GET /train/sessions/current`; Start and Resume call `POST /train/sessions`, which composes or resumes
-and stamps `entered_at` (the `/enter` endpoint goes). With no open session the pending badge counts the full
-session size. Decisions and acceptance criteria in `phases/269-compose-puzzles-on-start/CONTEXT.md`.
-
-**Depends on**: nothing.
-**Status**: Done, squash-merged to `main` 2026-12-02 (AC-1 to AC-8 pass, AC-9 prod span reading open in `UAT.md`; `/code-review` found 3 defects and 5 nits, all fixed). Deployed 2026-12-02 in release #534.
-
-### Phase 270: Best / Punish on their own row in the move-info strip (SEED-261202-oqu)
-
-**Goal**: On `/analysis` the move-info strip shows its headline on the full width, one or two lines, with
-Best and Punish on a row underneath, so tactics and material lost or missed are no longer clipped on
-phones. The strip grows only when buttons are shown. Frontend only: Best on every move was split out to
-SEED-261202-b7t before implementation (D-17). Decisions and acceptance criteria in
-`phases/270-explain-strip-button-row/CONTEXT.md`.
-
-**Depends on**: nothing.
-**Status**: Done, squash-merged to `main` 2026-12-02 (AC-1 to AC-7 pass; AC-3 from 375x647 up per D-18; AC-9 to AC-11 moved to SEED-261202-b7t with D-17; that seed was deleted the same day, the idea is dropped). Deployed 2026-12-02 in release #535; SEED-261202-oqu closed.
-
-### Phase 271: Stop the lease from losing flaw lines and entry-ply flaws, and repair the backlog (SEED-261202-k8r)
-
-**Goal**: Since 2026-07-03 the incremental eval lease skips positions it wrongly takes for resolved. Engine-analysed
-games lose flaw lines (permanent `[]`, no tactic tag) and the flaws on the moves into the middlegame and into each
-endgame span. This phase fixes the lease and the submit-side hole test, ships that first, and then repairs every
-affected game on prod and on the benchmark engine lane with a targeted operator script (search, re-classify, refill
-lines, retag). Decisions and acceptance criteria in `phases/271-lease-skip-fix-and-repair/CONTEXT.md`.
-
-**Depends on**: nothing. Phase 252's plan 09 (benchmark §5 refresh) and its close wait for this phase's benchmark
-repair.
-**Status**: Promoted 2026-12-02, CONTEXT written, no plan yet.
-
-### Phase 272: More data canaries for the import and analysis pipeline (SEED-261204-w3p)
-
-**Goal**: The daily health check notices within a day when newly imported or analysed games miss data or hold
-data that contradicts itself. Seven read-only SQL canaries join the three of Phase 271: regression guards for the
-known defect classes (short lines, missing evals, count mismatches, opening-cache disagreement, import field
-completeness) and mechanical checks for unpredicted ones (a fill-rate profile, mirror checks inside the same
-games). No engine, no app code, no migration; prod only. Decisions and acceptance criteria in
-`phases/272-pipeline-canaries/CONTEXT.md`.
-
-**Depends on**: nothing hard. Phase 271's week-later canary reading (AC-9, due about 2026-12-10) resets
-thresholds that stayed where they were (the constants at the top of `bin/health_check.sh`).
-**Status**: Done, squash-merged to `main` 2026-12-04 (AC-1 to AC-11 and AC-13 to AC-16 pass; AC-12, the threshold reset after two weeks of readings, is open in `UAT.md`; two independent reviews, every finding fixed or recorded). No deploy needed.
+Phase detail for every shipped milestone lives in `milestones/vX.Y-ROADMAP.md` and the per-milestone summaries in [MILESTONES.md](MILESTONES.md). Phase directories stay in `phases/` from v2.33 on (up to v2.32 they were archived under `milestones/vX.Y-phases/`).
 
 ### Phase 273: Threat Check, playable MVP on a beta-only Train tab (SEED-261204-z0n)
 
@@ -304,97 +162,19 @@ later routine game against a bot (SEED-261204-eji) can port it. Beta-only tab; s
 leaderboards are a second phase. Decisions and acceptance criteria in `phases/273-threat-check-mvp/CONTEXT.md`.
 
 **Depends on**: nothing.
-**Status**: Promoted 2026-12-04, CONTEXT written, no plan yet.
+**Status**: In progress on branch `phase/273-threat-check-mvp` (28 commits ahead of `main` on 2026-12-09). Its migration already sits on Phase 280's `f1a3c5e7b280`.
 
-### Phase 274: Refutation line for last-move flaws of lichess-eval games (SEED-261205-t3l)
+### Phase 281: One stored eval convention (post-move everywhere), entry-eval readers on the entry position (SEED-261202-e4n)
 
-**Goal**: A flaw on the last move of a lichess-eval game gets its refutation line, like every other flaw. The
-lease, the submit and the local drain search the final position of lichess-eval games for its line only (never
-its eval), a failed search there holds the game for a retry, and an operator script gives the prod backlog its
-final-row pv and hands the `[]` lines to tier 4. Incident #23 in `DATA-GAPS.md`. The review added incident #24
-(tier 4 could not walk a line starting at the final row, any game) and a relink pass for it. Decisions and
-acceptance criteria in `phases/274-lichess-eval-terminal-line/CONTEXT.md`.
+**Goal**: `eval_cp`/`eval_mate` on every row mean the eval after that row's move, in every game. The import-time
+entry pass stops writing the eval of position P onto row P and writes it onto row P-1 like every other writer; the
+existing entry rows move on prod, benchmark and dev. The endgame and middlegame entry readers then read the eval of
+the entry position (row P-1) instead of the position one move later, so conversion/parity/recovery, Endgame Skill
+and the opening avg-eval pillar stop judging the user after the first move of the phase. Benchmarks regenerated and
+zone constants refreshed. Decisions and acceptance criteria in `phases/281-strict-entry-eval/CONTEXT.md`.
 
-**Depends on**: nothing.
-**Status**: Done 2026-12-05 (squash-merged to `main`; prod repair run open in `UAT.md`).
-
-### Phase 275: Canaries for values that contradict each other (SEED-261206-c9k, two cuts)
-
-**Goal**: The daily health check reads whether stored values agree with each other, and reads old games at all.
-Three checks in one block of `bin/health_canaries.sql`: the flaw rows against the evals they were derived from
-(k), a mate tag against the mate score and its depth (l), the evals of a lichess-eval game against its PGN (m).
-They run on the games of the day and on one in 500 of all analysed games, a slice that moves on every day, so
-a repair or retag that damages old games is no longer unread. Incidents 21, 19 and 16 get a canary. Second cut
-(same day, after the owner raised the section's time budget to 300 s): the position-row checks for lichess-eval
-games, game rows whose columns cannot go together on every game (n, incident 17), a lichess import with PGN evals
-and no stamp (o, incident 6), and two lines without a verdict yet (p best-move rows, q flaws at an endgame entry). SQL,
-constants, reading rules and seeded-row tests only; no app code. Decisions and acceptance criteria in
-`phases/275-consistency-canaries/CONTEXT.md`.
-
-**Depends on**: nothing.
-**Status**: Done 2026-12-06 (squash-merged to `main`). Open after the merge: the threshold reset and the thresholds for p and q, `phases/275-consistency-canaries/UAT.md`.
-
-### Phase 276: Green arrow for the move that should have been played, green/blue for Best and Punish (SEED-261206-g7b)
-
-**Goal**: On the analysis board a move that was an inaccuracy or worse gets a translucent green arrow for the
-best move of the position before it, as on lichess. The two orientation colours change to match what the board
-shows: missed (Best) becomes green, allowed (Punish) becomes the Stockfish blue; teal and crimson are retired.
-The should-have-played arrow is green and the opponent's best reply blue with or without a tactic, on the
-analysis board and the miniboards, and the Best / Punish buttons carry the same two colours. Neutral tactic tags
-in the filter panel turn white. Frontend only, the data is already in the eval series. Decisions and acceptance
-criteria in `phases/276-best-move-arrow-green-blue/CONTEXT.md`.
-
-**Depends on**: nothing. Runs in the worktree `../flawchess-276` while Phase 273 is open in the main checkout.
-**Status**: Done 2026-12-06 (squash-merged to `main`). Added on the running app: a Board settings card (next-move arrow off by default), depth counters before a line is opened, no best/good badges on engine arrows. `phases/276-best-move-arrow-green-blue/SUMMARY.md`.
-
-### Phase 277: The Flaw card shows the position after the flaw, one depth number everywhere (SEED-261206-p4f)
-
-**Goal**: The Flaw card on the Flaws tab shows what the Games card and the analysis board show: the position
-after the flawed move, the move as a from/to tint in its severity colour, a green arrow for the move that should
-have been played and a blue arrow for the opponent's reply. The +1 on allowed tactic depths is removed from the
-card, the depth helpers and the depth filter, so a depth number means the same on every surface and "Low: 1-2"
-matches the badges. The Flaws list API gains the post-move board, the played move as UCI and the reply move; no
-migration. Decisions and acceptance criteria in `phases/277-flaw-card-post-move-board/CONTEXT.md`.
-
-**Depends on**: nothing. Runs in the worktree `../flawchess-277` while Phase 273 is open in the main checkout.
-**Status**: Done 2026-12-06 (`phases/277-flaw-card-post-move-board/SUMMARY.md`).
-
-### Phase 278: Bot games via two settings toggles instead of the Opponent filter (SEED-261207-b7g)
-
-**Goal**: Remove the Opponent filter from every filter panel and add two persistent settings: bot games in the
-Library lists (Games and Flaws tabs, default on) and bot games in statistics (Openings, Endgames, Global Stats,
-Library Stats, default off). The Rated filter applies to human games only, and FlawChess games are bot games
-governed by the toggles instead of a platform exclusion. The server resolves the toggle per endpoint. One
-migration (two `users` booleans). Decisions and acceptance criteria in
-`phases/278-bot-games-settings-toggles/CONTEXT.md`.
-
-**Depends on**: nothing. Runs in the worktree `../flawchess-278` while Phase 273 is open in the main checkout.
-**Status**: Done 2026-12-07 (squash-merged to `main`, `phases/278-bot-games-settings-toggles/SUMMARY.md`).
-
-### Phase 279: The Train Archive card shows the position after the flaw (SEED-261208-t5w)
-
-**Goal**: The Archive card (Mastered and Parked) draws the Flaw card's board: the position after the played move,
-its severity tint and badge, the green should-have-played arrow and the blue reply arrow with their tactic depths.
-Analyze opens the same position. The archive API gains the post-move board, the best move, the reply and the gated
-tactic slots, and drops the pre-move board and the arriving move; the board builder and the severity highlight map
-are shared. No migration. Decisions and acceptance criteria in
-`phases/279-train-archive-post-move-board/CONTEXT.md`.
-
-**Depends on**: nothing. Runs in the worktree `../flawchess-279` while Phase 273 is open in the main checkout.
-**Status**: Done 2026-12-08 (`phases/279-train-archive-post-move-board/SUMMARY.md`).
-
-### Phase 280: A second and third chance at a missed Blunder Check blunder (SEED-261208-q7m)
-
-**Goal**: A Blunder Check sequence whose blunder the player let through (stored facepalm score at least 0.70)
-comes back 7 days later, re-drawn and unlabelled, and once more 14 days after a second miss. A catch ends it, a
-third miss drops it; nothing else repeats and there is no archive. Repeats take about one blunder slot per six
-sequences, own blunders first. The solution feedback says afterwards that it was a second or third chance. One
-migration (`blunder_check_windows.attempt`, a third arm value for repeats). Decisions and acceptance criteria in
-`phases/280-blunder-check-second-chances/CONTEXT.md`.
-
-**Depends on**: nothing. Ran in the worktree `../flawchess-280` while Phase 273 was open in the main checkout. Its
-migration `f1a3c5e7b280` merged first, so Phase 273's migration re-points its `down_revision` to it.
-**Status**: Done 2026-12-08 (`phases/280-blunder-check-second-chances/SUMMARY.md`).
+**Depends on**: Phase 271 (lease hole test, live). Writes prod data (post-deploy move script).
+**Status**: Done, merged to `main` 2026-12-10 (`phases/281-strict-entry-eval/SUMMARY.md`). Prod legs open in `UAT.md`: deploy, move script twice, canary s 0, CDF seed, percentile backfill.
 
 ## Backlog
 

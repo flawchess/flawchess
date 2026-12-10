@@ -20,13 +20,16 @@ and documented in reports/benchmark/benchmarks-latest.md.
 Basis: each band is symmetric_band() applied to the section 5 full-analysis-lane Q1/Q3
 kept in the source (reports/benchmark/benchmarks-latest.md, classical + rapid games with
 full evals, PVs and blobs, at most 100 games per user per TC, per-user mean over at least
-20 games, snapshot run 2026-10-12): +-IQR/2 around 0, the half-width rounded up to the
-0.01 grid. One pooled band per metric, identical for rapid and classical; blitz and
-bullet read rapid (the stopgap above).
+20 games, snapshot run 2026-12-09 after the Phase 252 line repair, re-walk and retag): +-IQR/2
+around 0, the half-width rounded up to the 0.01 grid. The quartiles are generated from that
+run's chapter5.json (per 100 games, 3 dp), never typed. One pooled band per metric (every TC
+verdict collapses), identical for rapid and classical; blitz and bullet read rapid (the
+stopgap above).
 
 has_zone rule: a (family, side) gets a band only when the pooled IQR is not degenerate (p25 <
-p75) AND at least 50% of user-cells are non-zero. Exactly 9 of 38 pass; the owner accepted that
-set as proposed. The other 29 stay None.
+p75) AND at least 50% of user-cells are non-zero. Exactly 9 of 38 pass, the same 9 as the
+2026-10-12 basis; the owner accepted the refreshed bands as generated (Phase 252, 2026-12-09).
+The other 29 stay None.
 
 TACTIC_FAMILIES is spelled out here, not derived from library_repository.FAMILY_TO_MOTIF_INTS,
 because the schemas import this module and the repository imports the schemas (a derived
@@ -100,15 +103,15 @@ def _both_tcs(q1: float, q3: float) -> Mapping[ZoneTc, ZoneBand]:
 
 # Accepted viable bands (per 100 games).
 _VIABLE_TACTIC_ZONES: Final[Mapping[tuple[TacticFamily, TacticSide], Mapping[ZoneTc, ZoneBand]]] = {
-    ("fork", "missed"): _both_tcs(-2.21, +2.13),
-    ("fork", "allowed"): _both_tcs(-4.12, +3.23),
-    ("pin", "missed"): _both_tcs(-1.42, +1.89),
-    ("pin", "allowed"): _both_tcs(-2.86, +2.05),
-    ("discovered_attack", "allowed"): _both_tcs(-1.24, +1.06),
-    ("hanging", "missed"): _both_tcs(-1.13, +1.48),
-    ("hanging", "allowed"): _both_tcs(-5.11, +3.04),
-    ("mate", "missed"): _both_tcs(-2.18, +2.90),
-    ("mate", "allowed"): _both_tcs(-7.00, +4.09),
+    ("fork", "missed"): _both_tcs(-2.292, +2.041),
+    ("fork", "allowed"): _both_tcs(-4.040, +3.252),
+    ("pin", "missed"): _both_tcs(-1.538, +1.587),
+    ("pin", "allowed"): _both_tcs(-3.000, +2.122),
+    ("discovered_attack", "allowed"): _both_tcs(-1.329, +1.235),
+    ("hanging", "missed"): _both_tcs(-1.149, +1.613),
+    ("hanging", "allowed"): _both_tcs(-5.000, +3.061),
+    ("mate", "missed"): _both_tcs(-3.000, +4.071),
+    ("mate", "allowed"): _both_tcs(-12.000, +7.398),
 }
 
 # 38 entries (19 families x 2 sides). None = unviable, see module docstring.

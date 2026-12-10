@@ -15,6 +15,7 @@ import io
 from typing import TypedDict
 
 import chess
+import chess.engine
 import chess.pgn
 import chess.polyglot
 import sentry_sdk
@@ -135,6 +136,26 @@ def compute_hashes(board: chess.Board) -> tuple[int, int, int]:
     return white_hash, black_hash, full_hash
 
 
+def pgn_eval_columns(pov: chess.engine.PovScore | None) -> tuple[int | None, int | None]:
+    """A PGN ``%eval`` annotation as stored (white-perspective eval_cp, eval_mate).
+
+    Corrupt PGNs occasionally annotate evals with implausibly large values (e.g.
+    eval_mate=-1002411246) which overflow the SMALLINT column and crash the whole batch
+    INSERT. Clamp to plausible bounds so a single bad annotation cannot poison ingest,
+    while preserving the sign (which side was winning).
+    """
+    if pov is None:
+        return None, None
+    w = pov.white()
+    eval_cp = w.score(mate_score=None)
+    eval_mate = w.mate()
+    if eval_cp is not None:
+        eval_cp = max(-EVAL_CP_MAX_ABS, min(EVAL_CP_MAX_ABS, eval_cp))
+    if eval_mate is not None:
+        eval_mate = max(-EVAL_MATE_MAX_ABS, min(EVAL_MATE_MAX_ABS, eval_mate))
+    return eval_cp, eval_mate
+
+
 def process_game_pgn(pgn_text: str) -> GameProcessingResult | None:
     """Parse pgn_text and return all per-ply data from a single mainline walk.
 
@@ -177,22 +198,7 @@ def process_game_pgn(pgn_text: str) -> GameProcessingResult | None:
         # 4. On node: clock annotation
         clock_seconds: float | None = node.clock()
         # 5. On node: eval annotation (eval of position AFTER this move, stored on the move node)
-        eval_cp: int | None = None
-        eval_mate: int | None = None
-        pov = node.eval()
-        if pov is not None:
-            w = pov.white()
-            eval_cp = w.score(mate_score=None)
-            eval_mate = w.mate()
-            # Corrupt PGNs occasionally annotate evals with implausibly large
-            # values (e.g. eval_mate=-1002411246) which overflow the SMALLINT
-            # column and crash the whole batch INSERT. Clamp to plausible
-            # bounds so a single bad annotation cannot poison ingest, while
-            # preserving the sign (which side was winning).
-            if eval_cp is not None:
-                eval_cp = max(-EVAL_CP_MAX_ABS, min(EVAL_CP_MAX_ABS, eval_cp))
-            if eval_mate is not None:
-                eval_mate = max(-EVAL_MATE_MAX_ABS, min(EVAL_MATE_MAX_ABS, eval_mate))
+        eval_cp, eval_mate = pgn_eval_columns(node.eval())
 
         # Compute endgame_class for endgame positions (piece_count <= threshold)
         endgame_class: int | None = None

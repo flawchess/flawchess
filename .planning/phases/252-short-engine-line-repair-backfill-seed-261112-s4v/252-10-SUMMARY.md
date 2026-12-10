@@ -1,8 +1,8 @@
 ---
 phase: 252-short-engine-line-repair-backfill-seed-261112-s4v
 plan: 10
-status: in progress (Task 1 done; Tasks 2 and 3 pending)
-updated: 2026-12-01
+status: done (2026-12-09; Task 3 found nothing to repair)
+updated: 2026-12-09
 ---
 
 # Plan 252-10 Summary: the D-16 node-0 pass
@@ -97,4 +97,15 @@ Preconditions met 2026-12-01: short-line feed EXIT 0 with 0 in flight
   cannot extend).
 - Prod retag (plan 07 Task 3 step 2) launched 2026-12-02 06:23Z.
 
-## Task 3: benchmark lane node-0 pass (pending, after plan 08's feed)
+## Task 3: benchmark lane node-0 pass (done 2026-12-09: nothing to repair)
+
+- Precondition: plan 08's full benchmark feed exited 0 on 2026-12-08 16:55 UTC with 0 pending
+  (`reports/line-repair/feed-benchmark-lane-full-20261208T1655Z.md`); the :8001 backend ran from the main checkout,
+  which contains `2f43ec19a`.
+- Dry run `feed --db benchmark --scope lane --pass node0 --dry-run` (2026-12-09 18:17Z, 65 s): 146,219 games in the
+  work list, 0 missed and 0 allowed lines selected
+  (`reports/line-repair/feed-benchmark-lane-node0-dryrun-20261209T1818Z.md`). Zero is the expected result: the
+  benchmark re-walk started 2026-12-02, after the D-16 fix was live, so every re-walked line got its node-0 second
+  move. Per step 1, no pilot or full pass ran.
+- Step 3 (benchmark retag): the full retag already ran 2026-12-07 from `main` (5,638,552 flaws, 105,329 changed);
+  with an empty node-0 pass it stands, and lines the re-walk finished after it were tagged by tier 4 on write.

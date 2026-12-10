@@ -22,6 +22,7 @@ from typing import TypedDict
 from sqlalchemy import RowMapping, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.game_position import eval_row_on_sql
 from scripts.benchmarks import sql
 from scripts.benchmarks.render import fmt_int, fmt_signed, fmt_unsigned, markdown_table
 
@@ -43,20 +44,34 @@ async def _fetch(session: AsyncSession, sql_text: str) -> Sequence[RowMapping]:
     return result.mappings().all()
 
 
+def _entry_eval_join(entry_alias: str) -> str:
+    """Inner join of the row holding the eval of ``entry_alias``'s entry position, aliased ``gp``.
+
+    The eval of position P is stored on row P-1 (Phase 281, D-02; DATA-GAPS #29). These
+    queries read row P before, the eval one move after the phase began. An inner join is
+    right here: both callers keep only rows with a non-NULL eval anyway, and a ply-0 entry
+    has no row to read.
+    """
+    return "JOIN game_positions gp ON " + eval_row_on_sql(
+        "gp", f"{entry_alias}.user_id", f"{entry_alias}.game_id", f"{entry_alias}.entry_ply"
+    )
+
+
 async def baseline(session: AsyncSession, phase: int) -> Baseline:
     """Pass 1 — deduped symmetric engine baseline at `phase` entry (no equal-footing)."""
     row = (
         await _fetch(
             session,
             "WITH first_phase AS (\n"
-            "  SELECT game_id, MIN(ply) AS entry_ply FROM game_positions\n"
-            f"  WHERE phase = {phase} GROUP BY game_id\n"
+            "  SELECT user_id, game_id, MIN(ply) AS entry_ply FROM game_positions\n"
+            f"  WHERE phase = {phase} GROUP BY user_id, game_id\n"
             "),\n"
             "phase_entry AS (\n"
             "  SELECT g.platform, g.platform_game_id, gp.eval_cp AS raw_cp_white_pov\n"
             "  FROM games g\n"
             "  JOIN first_phase fp ON fp.game_id = g.id\n"
-            "  JOIN game_positions gp ON gp.game_id = g.id AND gp.ply = fp.entry_ply\n"
+            # Phase 281: the eval of the entry position, stored on the row before it.
+            f"  {_entry_eval_join('fp')}\n"
             "  WHERE g.rated AND NOT g.is_computer_game\n"
             "    AND gp.eval_cp IS NOT NULL AND gp.eval_mate IS NULL\n"
             f"    AND abs(gp.eval_cp) < {sql.EVAL_OUTLIER_TRIM_CP}\n"
@@ -97,7 +112,8 @@ def per_user_color_with(phase: int) -> str:
     return (
         f"WITH {sql.SELECTED_USERS_CTE},\n"
         "first_entry AS (\n"
-        f"  SELECT game_id, min(ply) AS entry_ply FROM game_positions WHERE phase = {phase} GROUP BY game_id\n"
+        "  SELECT user_id, game_id, min(ply) AS entry_ply FROM game_positions\n"
+        f"  WHERE phase = {phase} GROUP BY user_id, game_id\n"
         "),\n"
         "games_filtered AS (\n"
         "  SELECT g.id AS game_id, g.user_id, g.user_color::text AS user_color,\n"
@@ -109,7 +125,8 @@ def per_user_color_with(phase: int) -> str:
         f"  SELECT gf.user_id, ({bucket_case}) AS elo_bucket, gf.tc, gf.user_color, gp.eval_cp AS raw_cp\n"
         "  FROM games_filtered gf\n"
         "  JOIN first_entry fe ON fe.game_id = gf.game_id\n"
-        "  JOIN game_positions gp ON gp.game_id = gf.game_id AND gp.ply = fe.entry_ply\n"
+        # Phase 281: the eval of the entry position, stored on the row before it.
+        f"  {_entry_eval_join('fe')}\n"
         f"  WHERE gf.ueag >= {sql.ELO_FLOOR}\n"
         "    AND gp.eval_cp IS NOT NULL AND gp.eval_mate IS NULL\n"
         f"    AND abs(gp.eval_cp) < {sql.EVAL_OUTLIER_TRIM_CP}\n"

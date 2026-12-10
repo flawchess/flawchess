@@ -1,6 +1,6 @@
 ---
 id: SEED-261202-oqu
-status: promoted
+status: closed
 planted: 2026-12-02
 planted_during: owner screenshot of the analysis move-info strip on a phone, no active phase
 trigger_when: owner picks it up; no dependency on other work

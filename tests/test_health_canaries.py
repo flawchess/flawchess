@@ -77,6 +77,7 @@ _BLOCK_KEYS: dict[str, str] = {
     "[canaries k": "consistency",
     "[canaries n": "game_rows",
     "[canary q": "endgame_entry",
+    "[canary s": "entry_layout",
     "[canaries g": "cache",
     "[canaries h": "imports",
 }
@@ -84,10 +85,10 @@ _QUIET_VERDICTS = {"ok", "info", "low n", "no games"}
 # The baseline of this module places flaws by hand, on evals that do not imply them, which
 # is exactly what canary k reports. That block is run from its own module
 # (tests/test_health_canaries_consistency.py), on games classified by the real classifier.
-# The game-row block reads EVERY game of the database, also the rows other modules left
-# behind: it is run from tests/test_health_canaries_game_rows.py, which takes those rows out
-# of its rolled-back session first.
-_OWN_MODULE_BLOCKS = frozenset({"consistency", "game_rows"})
+# The game-row block and canary s read EVERY game of the database, also the rows other
+# modules left behind: they are run from tests/test_health_canaries_game_rows.py, which takes
+# those rows out of its rolled-back session first.
+_OWN_MODULE_BLOCKS = frozenset({"consistency", "game_rows", "entry_layout"})
 
 _LINE = "e2e4 e7e5 g1f3 b8c6"
 _SHORT_LINE = "e2e4"
@@ -513,6 +514,7 @@ def test_canary_file_is_safe_inside_the_health_check_heredoc() -> None:
         "consistency",
         "game_rows",
         "endgame_entry",
+        "entry_layout",
         "cache",
         "imports",
     ]
@@ -641,6 +643,71 @@ async def test_healthy_baseline_reads_ok_and_the_benign_cases_flag_nothing(
     ]
     chesscom = rows["imports"][0]
     assert (chesscom["no_moves"], chesscom["positions"], chesscom["warn_on"]) == (1, "0/7", "")
+
+
+# --------------------------------------------------------------------------------------
+# Phase 271 AC-19: canaries a, b and c, a seeded bad row turns its line to WARN
+# --------------------------------------------------------------------------------------
+
+
+async def test_canary_a_warns_on_a_non_last_row_without_a_best_move(
+    db_session: AsyncSession,
+) -> None:
+    """A position the lease skipped has no best move on its row (Phase 271, D-11)."""
+    s = await _seed_healthy(db_session)
+    await _sql(
+        db_session,
+        "UPDATE game_positions SET best_move = NULL WHERE game_id = :g AND ply = 3",
+        g=s.plain,
+    )
+    rows = await _run(db_session, only=frozenset({"a"}))
+    assert _warns(rows) == {("a", "")}
+    assert rows["a"][0]["null_best_move"] == 1
+
+
+async def test_canary_b_warns_on_an_empty_line_whose_node0_has_no_pv(
+    db_session: AsyncSession,
+) -> None:
+    """A `[]` line on a searchable node 0 that was never searched (Phase 271, D-12)."""
+    s = await _seed_healthy(db_session)
+    before = await _run(db_session, only=frozenset({"b"}))
+    assert _warns(before) == set()
+    await _sql(
+        db_session,
+        "UPDATE game_flaws SET missed_pv_lines = '[]'::jsonb WHERE game_id = :g AND ply = 2",
+        g=s.plain,
+    )
+    await _sql(
+        db_session, "UPDATE game_positions SET pv = NULL WHERE game_id = :g AND ply = 2", g=s.plain
+    )
+    rows = await _run(db_session, only=frozenset({"b"}))
+    assert _warns(rows) == {("b", "")}
+    assert rows["b"][0]["empty_without_pv"] == 1
+
+
+async def test_canary_c_warns_when_the_entry_move_loses_its_flaws(
+    db_session: AsyncSession,
+) -> None:
+    """Flaws booked one ply away from the middlegame entry (Phase 271 defect 2).
+
+    The baseline games have flaws at plies 2 and 5. A middlegame from ply 5 puts the
+    flaw on the entry move (healthy); from ply 3 the entry has none and the ply before
+    it has one, which is the shape the lease skip left behind.
+    """
+    s = await _seed_healthy(db_session)
+    floor = {"CANARY_MIN_ENTRY_GAMES": "1"}
+    for entry, verdict in ((5, "ok"), (3, "WARN")):
+        await _sql(
+            db_session,
+            "UPDATE game_positions SET phase = CASE WHEN ply >= :e THEN 1 ELSE 0 END "
+            "WHERE game_id IN (:g1, :g2)",
+            e=entry,
+            g1=s.plain,
+            g2=s.plain_two,
+        )
+        rows = await _run(db_session, overrides=floor, only=frozenset({"c"}))
+        line = rows["c"][0]
+        assert (line["games"], line["verdict"]) == (2, verdict), (entry, line)
 
 
 # --------------------------------------------------------------------------------------
@@ -1196,21 +1263,22 @@ _VALUES_OFF = (
     " maia_reply_spread = NULL, maia_best_prob = NULL, maia_pre_spread = NULL,"
     " maia_best_reply_prob = NULL, material_loss = NULL, material_missed = NULL"
 )
-_WAITING_BLOBS = "i games still waiting for their line blobs"
+_WAITING_BLOBS = "i   not judged: games still waiting for their line blobs"
 _WAITING_MAIA = "i games still waiting for a Maia or facepalm pass"
 
 
 async def test_fill_rates_are_read_only_where_the_pass_is_done(db_session: AsyncSession) -> None:
     """A game whose blob or Maia pass has not run yet is pending, not broken: its empty
-    values stay out of the fill rates and it is counted on the two "waiting" lines."""
+    values stay out of the fill rates and it is counted on the two "waiting" lines. The
+    blob line is shown, not judged (canary r judges a stalled blob pass)."""
     s = await _seed_healthy(db_session)
     await _sql(db_session, _STAMPS_OFF + " WHERE id = :g", g=s.plain)
     await _sql(db_session, _VALUES_OFF + " WHERE game_id = :g", g=s.plain)
     rows = await _run(db_session, {"CANARY_PENDING_PASS_WARN_PCT": "50"})
     assert not _warns(rows)
-    for check in (_WAITING_BLOBS, _WAITING_MAIA):
+    for check, verdict in ((_WAITING_BLOBS, "info"), (_WAITING_MAIA, "ok")):
         waiting = _line(rows, "flaws", "engine", check)
-        assert (waiting["n"], waiting["of"], waiting["verdict"]) == (1, 8, "ok")
+        assert (waiting["n"], waiting["of"], waiting["verdict"]) == (1, 8, verdict)
     assert _line(rows, "flaws", "engine", "i allowed-line blob NULL")["of"] == 8
 
 
@@ -1218,12 +1286,15 @@ async def test_a_pass_that_stops_running_warns_on_the_waiting_lines(
     db_session: AsyncSession,
 ) -> None:
     """With no stamp at all (Maia absent on the backend, tier 4 stalled) every fill rate
-    has an empty denominator and reads `low n`. The waiting lines are what warns."""
+    has an empty denominator and reads `low n`. The Maia waiting line is what warns; the
+    blob waiting line is shown only, since a burst also fills it (canary r, in
+    tests/test_health_canaries_game_rows.py, judges the blob pass)."""
     await _seed_healthy(db_session)
     await _sql(db_session, _STAMPS_OFF + " WHERE user_id = ANY(:u)", u=_USER_IDS)
     await _sql(db_session, _VALUES_OFF + " WHERE user_id = ANY(:u)", u=_USER_IDS)
     rows = await _run(db_session)
-    assert _warns(rows) == {("flaws", _WAITING_BLOBS), ("flaws", _WAITING_MAIA)}
+    assert _warns(rows) == {("flaws", _WAITING_MAIA)}
+    assert _line(rows, "flaws", "engine", _WAITING_BLOBS)["verdict"] == "info"
     assert _line(rows, "flaws", "engine", "i maia_played_prob NULL")["verdict"] == "low n"
     waiting = _line(rows, "flaws", "engine", _WAITING_MAIA)
     assert (waiting["n"], waiting["of"]) == (8, 8)

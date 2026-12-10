@@ -699,16 +699,22 @@ class TestSingleWalkTargetCollection:
             assert t.eval_kind == "endgame_span_entry"
 
     async def test_covered_game_skips_parse(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Test 2: all candidate entry plies pre-covered → read_game NEVER invoked."""
+        """Test 2: all candidate entry plies pre-covered → read_game NEVER invoked.
+
+        Covered = the eval of entry position P is stored on row P-1 (Phase 281).
+        """
         from app.services.eval_drain import (
             _collect_endgame_span_eval_targets,
             _collect_midgame_eval_targets,
         )
 
         plies_list: list[Any] = [
-            _make_ply_data(4, phase=1, eval_cp=15),  # midgame pre-covered
-            _make_ply_data(8, phase=2, endgame_class=1, eval_cp=20),
-            _make_ply_data(10, phase=2, endgame_class=2, eval_mate=3),
+            _make_ply_data(3, phase=0, eval_cp=15),  # holds the eval of position 4
+            _make_ply_data(4, phase=1),  # midgame entry, covered
+            _make_ply_data(7, phase=1, eval_cp=20),  # holds the eval of position 8
+            _make_ply_data(8, phase=2, endgame_class=1),  # class=1 island, covered
+            _make_ply_data(9, phase=2, endgame_class=1, eval_mate=3),  # eval of position 10
+            _make_ply_data(10, phase=2, endgame_class=2),  # class=2 island, covered
         ]
         game_eval_data: list[Any] = [(1, _LONG_PGN, plies_list)]
 
@@ -776,8 +782,9 @@ class TestSingleWalkTargetCollection:
         )
 
         plies_list: list[Any] = [
-            _make_ply_data(4, phase=1, eval_cp=15),  # midgame pre-covered (lichess)
-            _make_ply_data(8, phase=2, endgame_class=1),  # endgame uncovered
+            _make_ply_data(3, phase=0, eval_cp=15),  # eval of position 4 (lichess)
+            _make_ply_data(4, phase=1),  # midgame entry, covered by row 3
+            _make_ply_data(8, phase=2, endgame_class=1),  # endgame uncovered (no row 7 eval)
         ]
         game_eval_data: list[Any] = [(1, _LONG_PGN, plies_list)]
 
@@ -788,6 +795,55 @@ class TestSingleWalkTargetCollection:
         assert len(endgame_targets) == 1
         assert endgame_targets[0].endgame_class == 1
         assert endgame_targets[0].ply == 8
+
+    async def test_entry_row_own_eval_does_not_cover(self) -> None:
+        """Phase 281 (AC-4): an eval on the entry row P itself is the eval of position P+1,
+        not of the entry position. Only row P-1 covers the entry, so these stay targets."""
+        from app.services.eval_entry import _collect_target_specs
+
+        plies_list: list[Any] = [
+            _make_ply_data(3, phase=0),
+            _make_ply_data(4, phase=1, eval_cp=15),  # old layout: entry row filled
+            _make_ply_data(7, phase=1),
+            _make_ply_data(8, phase=2, endgame_class=1, eval_cp=20),
+        ]
+        specs = _collect_target_specs(plies_list)
+        assert [(s.ply, s.eval_kind) for s in specs] == [
+            (4, "middlegame_entry"),
+            (8, "endgame_span_entry"),
+        ]
+
+    async def test_lichess_eval_on_previous_row_skips_entry(self) -> None:
+        """Phase 281 (AC-4): in a lichess game row P-1 holds lichess's eval of the entry
+        position P (post-move). That entry is covered and never re-evaluated."""
+        from app.services.eval_entry import _collect_target_specs
+
+        # The entry rows themselves are empty (no %eval on moves 4 and 8): a check of row P
+        # (the pre-Phase-281 rule) would re-evaluate both entries.
+        plies_list: list[Any] = [
+            _make_ply_data(3, phase=0, eval_cp=30),
+            _make_ply_data(4, phase=1),
+            _make_ply_data(7, phase=1, eval_mate=-2),
+            _make_ply_data(8, phase=2, endgame_class=1),
+        ]
+        assert _collect_target_specs(plies_list) == []
+
+    async def test_ply_zero_entry_is_never_a_target(self) -> None:
+        """Phase 281 D-03 (AC-5): a custom-start game whose middlegame or endgame span
+        starts at ply 0 has no row before it, so the entry is not a target (its eval can
+        never be stored)."""
+        from app.services.eval_entry import _collect_target_specs
+
+        endgame_start: list[Any] = [
+            _make_ply_data(0, phase=2, endgame_class=3),
+            _make_ply_data(1, phase=2, endgame_class=3),
+            _make_ply_data(2, phase=2, endgame_class=1),
+        ]
+        specs = _collect_target_specs(endgame_start)
+        assert [(s.ply, s.endgame_class) for s in specs] == [(2, 1)]
+
+        middlegame_start: list[Any] = [_make_ply_data(0, phase=1), _make_ply_data(1, phase=1)]
+        assert _collect_target_specs(middlegame_start) == []
 
     async def test_multiple_islands_same_class(self) -> None:
         """Test 6: class=1 at [5,6,7], class=2 at [8], class=1 at [9,10] → 3 targets."""
@@ -851,8 +907,9 @@ async def _insert_entry_positions(
 ) -> None:
     """Insert GamePosition rows for a game and commit (test helper).
 
-    Each dict: {"ply": int, "endgame_class": int|None}. eval_cp/eval_mate start
-    NULL so the test can assert the batched UPDATE wrote them.
+    Each dict: {"ply": int, "endgame_class": int|None, "eval_cp": int|None (optional)}.
+    eval_cp/eval_mate start NULL (unless given) so the test can assert the batched
+    UPDATE wrote them.
     """
     from app.models.game_position import GamePosition
 
@@ -868,7 +925,7 @@ async def _insert_entry_positions(
                     black_hash=0,
                     phase=0,
                     endgame_class=r.get("endgame_class"),
-                    eval_cp=None,
+                    eval_cp=r.get("eval_cp"),
                     eval_mate=None,
                 )
             )
@@ -878,10 +935,10 @@ async def _insert_entry_positions(
 class TestBatchedEntryEvalWrite:
     """_apply_entry_eval_results batches the per-row UPDATE into one round-trip.
 
-    Mirrors the full-ply lane's batched write on the entry-ply lane.
-    Asserts the batched write spans multiple games, honors the optional endgame_class
-    disambiguation, preserves the (None, None) skip + counts, and never clobbers a row
-    whose endgame_class does not match the target.
+    Mirrors the full-ply lane's batched write on the entry-ply lane. Asserts the batched
+    write spans multiple games, stores the eval of entry position P on row P-1 and leaves
+    row P untouched (Phase 281, AC-3), preserves the (None, None) skip + counts, and never
+    overwrites a row that already holds an eval.
     """
 
     async def test_batched_write_multi_game_multi_class(
@@ -898,58 +955,48 @@ class TestBatchedEntryEvalWrite:
         game_ids = await _insert_and_commit_pending_games(drain_test_session_maker, user_id, n=2)
         g1, g2 = game_ids[0], game_ids[1]
 
-        # g1: a middlegame entry (endgame_class=None) at ply 6, plus a failure ply 8.
-        # g2: an endgame span entry (endgame_class=3) at ply 40, plus a row whose
-        #     actual endgame_class is 5 that a class=2 target must NOT overwrite.
+        # g1: a middlegame entry at ply 6 (written to row 5), plus a failed entry at ply 8.
+        # g2: an endgame span entry (class 3) at ply 40, written to row 39, which is not an
+        #     endgame row (the old endgame_class predicate would have missed it); and an
+        #     entry at ply 42 whose row 41 already holds an eval that must survive.
         await _insert_entry_positions(
             drain_test_session_maker,
             user_id,
             g1,
-            [{"ply": 6, "endgame_class": None}, {"ply": 8, "endgame_class": None}],
+            [{"ply": p, "endgame_class": None} for p in (5, 6, 7, 8)],
         )
         await _insert_entry_positions(
             drain_test_session_maker,
             user_id,
             g2,
-            [{"ply": 40, "endgame_class": 3}, {"ply": 42, "endgame_class": 5}],
+            [
+                {"ply": 39, "endgame_class": None},
+                {"ply": 40, "endgame_class": 3},
+                {"ply": 41, "endgame_class": 3, "eval_cp": 99},
+                {"ply": 42, "endgame_class": 5},
+            ],
         )
 
         board = chess.Board()
         targets = [
             _EntryPlyEvalTarget(
-                game_id=g1,
-                ply=6,
-                eval_kind="middlegame_entry",
-                endgame_class=None,
-                board=board,
+                game_id=g1, ply=6, eval_kind="middlegame_entry", endgame_class=None, board=board
             ),
             _EntryPlyEvalTarget(
-                game_id=g1,
-                ply=8,
-                eval_kind="middlegame_entry",
-                endgame_class=None,
-                board=board,
+                game_id=g1, ply=8, eval_kind="middlegame_entry", endgame_class=None, board=board
             ),
             _EntryPlyEvalTarget(
-                game_id=g2,
-                ply=40,
-                eval_kind="endgame_span_entry",
-                endgame_class=3,
-                board=board,
+                game_id=g2, ply=40, eval_kind="endgame_span_entry", endgame_class=3, board=board
             ),
             _EntryPlyEvalTarget(
-                game_id=g2,
-                ply=42,
-                eval_kind="endgame_span_entry",
-                endgame_class=2,
-                board=board,  # mismatch vs row's actual class 5
+                game_id=g2, ply=42, eval_kind="endgame_span_entry", endgame_class=5, board=board
             ),
         ]
         results: list[tuple[int | None, int | None]] = [
-            (55, None),  # g1 ply 6 — eval_cp
-            (None, None),  # g1 ply 8 — engine failure (skip + Sentry)
-            (None, 4),  # g2 ply 40 — eval_mate
-            (-30, None),  # g2 ply 42 — class mismatch, must NOT land
+            (55, None),  # g1 position 6 -> row 5
+            (None, None),  # g1 position 8 — engine failure (skip), row 7 stays NULL
+            (None, 4),  # g2 position 40 -> row 39 (eval_mate)
+            (-30, None),  # g2 position 42 -> row 41 already filled: must NOT land
         ]
 
         try:
@@ -973,10 +1020,14 @@ class TestBatchedEntryEvalWrite:
                 ).all()
             by_key = {(r[0], r[1]): (r[2], r[3]) for r in got}
 
-            assert by_key[(g1, 6)] == (55, None)  # eval_cp written
-            assert by_key[(g1, 8)] == (None, None)  # (None, None) skip — stays NULL
-            assert by_key[(g2, 40)] == (None, 4)  # eval_mate written, class=3 matched
-            assert by_key[(g2, 42)] == (None, None)  # class mismatch — untouched
+            assert by_key[(g1, 5)] == (55, None)  # eval of position 6 on row 5
+            assert by_key[(g1, 6)] == (None, None)  # the entry row itself is untouched
+            assert by_key[(g1, 7)] == (None, None)  # (None, None) skip — stays NULL
+            assert by_key[(g1, 8)] == (None, None)
+            assert by_key[(g2, 39)] == (None, 4)  # eval of position 40 on row 39
+            assert by_key[(g2, 40)] == (None, None)  # the entry row itself is untouched
+            assert by_key[(g2, 41)] == (99, None)  # a stored eval is never overwritten
+            assert by_key[(g2, 42)] == (None, None)
         finally:
             await _delete_games_by_ids(drain_test_session_maker, game_ids)
 

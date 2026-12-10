@@ -1,16 +1,21 @@
 ---
 id: SEED-261202-e4n
-status: dormant
+status: promoted
 planted: 2026-12-02
 planted_during: review of SEED-261202-k8r (its D6); the owner chose to keep the readers unchanged there and capture this separately
-trigger_when: After SEED-261202-k8r's repair is finished on prod and benchmark, so the reader change meets uniform data and the benchmarks are regenerated once more on a clean base. Not before
-scope: One phase, backend and benchmark scripts, no engine work and no data migration. Reader change in four places, tests, a full benchmark regeneration and a refresh of every zone constant derived from entry evals. User-visible endgame and opening numbers move
+discussed: 2026-12-09 (explore discuss step; decisions below, ready for promotion)
+trigger_when: Met 2026-12-09. SEED-261202-k8r's repair is finished on prod and benchmark (DATA-GAPS #20 done, benchmark report regenerated 2026-12-09)
+scope: One phase, one release. Backend writer (entry pass, remote entry-submit endpoint), every "is the entry eval there?" check, the readers, a data move of entry rows on prod, benchmark and dev (no engine work beyond the half-finished games), a full benchmark regeneration and a refresh of every zone constant derived from entry evals. User-visible endgame and opening numbers move. Writes prod data, so the higher-effort review and a DATA-GAPS entry apply
 ---
 
-# SEED-261202-e4n: Read the strict entry eval (the position at entry, not one move later)
+Promoted: 2026-12-09 to Phase 281 (`phases/281-strict-entry-eval/`, branch `phase/281-strict-entry-eval`).
+
+# SEED-261202-e4n: One stored eval convention (post-move everywhere), and readers that take the eval of the entry position
 
 Every metric built on the "eval at middlegame entry" or "eval at endgame entry" reads the eval stored on the entry
-row. For most games that eval is one move late.
+row. For most games that eval is one move late. The cause is that `eval_cp` holds two conventions: the entry pass
+stores the eval of position P on row P, every other writer stores it on row P-1. This seed removes the second
+convention from the stored data and moves the readers to row P-1.
 
 ## Why This Matters
 
@@ -28,79 +33,136 @@ conversion/parity/recovery bucket (threshold 100) differs between position P and
 spans, against a noise floor of 1.9% (same position, depth-15 against 1M nodes). Roughly 6% of endgame spans are
 filed in the wrong bucket. The effect on the middlegame-entry avg-eval pillar is not measured.
 
-## The Idea
+The off-by-one defects of 2026 (SEED-044 in June, the study samplers in August, the lease and hole test in
+SEED-261202-k8r, the readers here) share a cause: `eval_cp` on a row means "after this move" or "before this move"
+depending on which pass wrote it, nothing on the row says which, and every consumer works it out for itself.
 
-Readers take the eval of position P:
-- from row P-1 when the game's rows are post-move (lichess-eval, or `full_evals_completed_at` set);
-- from row P when the game is entry-only.
+## What Was Established (2026-12-09)
 
-Readers to change (all read row P with no provenance branch today):
+- **History.** SEED-044 / Phase 117.1 (June 2026) found the full engine pass storing pre-move, chose "post-move
+  storage everywhere" and migrated those rows. The entry pass was left no-shift. Since then the only pre-move rows
+  are the 2 to 6 entry rows per game written by the entry pass, in games the full pass has not reached. No game
+  stores all its evals pre-move.
+- **Prod mix** (`games`, 1.19M): 1,032,024 engine full pass done, 117,639 lichess-eval (all also stamped
+  `full_evals_completed_at`), 36,087 unstamped. Of the unstamped: 31,736 entry-only, 4,044 with no eval, 211 half-
+  finished full pass. Unstamped games are recent backlog, not old games (23,069 played in 2025, 5,478 in 2024).
+  On prod the pre-move rows are transient: the full pass rewrites every row post-move when it arrives.
+- **Benchmark mix** (2.77M): 1,913,077 unstamped non-lichess (about 93% entry-only by a 1/32 sample, 0.5% half
+  finished), 129,070 lichess-eval without the full-pass stamp, 512,785 lichess stamped, 212,226 engine stamped. So
+  about 64% of benchmark games hold position-P evals on row P while prod is about 97% post-move: today prod user
+  numbers (mostly one move late) are compared against zones built mostly at the entry position. The fix aligns the
+  two; expect the zones to move less than the user numbers.
+- **Row P-1 in fully analysed games** (prod, 20k recent stamped games): no counted endgame span and no middlegame
+  entry sits at ply 0. Row P-1 is NULL only when the span is a single last row (211 of 16,492), which the 6-ply span
+  minimum (`ENDGAME_PLY_THRESHOLD`) already excludes. 1,581 prod games start from a custom position
+  (`initial_fen IS NOT NULL`); only those can have an entry at ply 0.
+- **Lichess rows filled by the entry pass.** `_collect_target_specs` skips plies "where lichess %eval already
+  populated eval_cp or eval_mate", testing row P. 416 of 2,174 counted spans (3,000 recent lichess games) sit in games
+  with fewer `%eval` tags than moves, mostly the final move. Whether an entry row was ever filled this way needs a
+  PGN parse.
+- **The lag was never a decision.** The `stats_repository` docstring ("eval AFTER that move") came from quick task
+  261115-ntq (2026-11-15) and described the data as it was.
+- **The entry pass writes only `eval_cp`/`eval_mate`** (no `best_move`, `eval_entry.py` batched UPDATE) and also
+  classifies flaws from the rows it wrote (`classify_game_flaws`).
+
+## Settled Decisions (2026-12-09)
+
+Owner's answers:
+
+- **D1. Strict entry eval everywhere.** Endgame span entry, the LEAD next-span entry, the middlegame-entry pillar
+  (subquery and LATERAL), the benchmark scripts. Nothing depends on the lag.
+- **D2. One stored convention: the eval of position P lives on row P-1, in every game.** The owner wants a clean
+  single convention in the stored data, not a provenance rule in the readers. The entry pass and the remote
+  entry-submit endpoint write onto row P-1 (workers keep submitting by position ply, the server shifts, no worker
+  release). Readers read row Q-1 for the eval of position Q with no per-game branch. A small accessor (one Python
+  helper, one SQL fragment) still names the rule in one place, but holds no logic beyond the shift.
+- **D3. An entry at ply 0 stores no entry eval** (no row P-1 exists; custom-start games only) and reads as NULL.
+- **D4. Lichess rows the entry pass filled are cleared, not moved.** When lichess left move P without an `%eval`,
+  the entry pass wrote the eval of position P onto row P. Row P-1 already holds lichess's eval of position P, so the
+  entry value is a duplicate, and the eval of position P+1 is missing. Because row P looks filled, the full pass
+  (which preserves lichess evals and fills only empty rows) never supplies it: a stored-data gap, not only a reader
+  problem. The move script sets row P back to NULL so the existing hole handling fills position P+1. The phase
+  measures the count with a PGN parse on a sample (identify rows: lichess `%eval` absent for move P, row P non-NULL)
+  and registers a DATA-GAPS entry if any exist. (Owner agreed 2026-12-09.)
+- **D5. Half-finished full-pass games** (211 on prod, about 0.5% of unstamped benchmark games) cannot be shifted
+  blindly, since the entry row may already hold a post-move value. Their evals are cleared and the games re-queued
+  for the full pass. Small engine work.
+- **D6. Same phase, one release.** Writer, checks and readers switch together; an idempotent move script runs on
+  prod right after the deploy and once more to catch rows the old code wrote during the deploy window. Between the
+  deploy and the script, unmoved entry-only games read NULL at row P-1 and count as parity for a few minutes (about
+  3% of prod games). The benchmark and dev run the same script. The earlier three-release rollout was more cautious
+  than needed.
+- **D7. Query cost.** Measure on the heaviest prod user before choosing the SQL shape. Row P-1 lies outside the
+  span, so the endgame readers lose their index-only scan on `ix_gp_user_endgame_game`. Above +25% on the endgame
+  overview query, use a LATERAL first-row lookup over the primary key, as `middlegame_entry_lateral` does.
+- **D8. Release and spot-check.** Not in the same release as Phase 252's flaw-zone refresh, so the two shifts can be
+  told apart. CHANGELOG bullet names the shift (conversion/parity/recovery rates, Endgame Skill, opening avg eval).
+  Owner spot-check before merge: before/after for a sample of users including user 28, and the benchmark zones.
+
+Defaults settled by Claude, overridable:
+
+- The phase opens with a grep inventory of every reader and writer of entry evals (the LLM payload and the
+  time-pressure-at-entry code may read them too), so the list below is a starting point, not the scope boundary.
+- The Phase 271 ground-truth pipeline test (D-17) keeps its expected convention in one helper; it moves together
+  with the writer.
+- A canary line in `bin/health_check.sh` for "no unstamped game holds an eval on an entry row P without one on row
+  P-1" (the old convention coming back), per the close-phase rule for pipeline-written columns.
+- No grep lint for `ply +/- 1`: most such arithmetic is legitimate (the flaw at N and its refutation at N+1, clocks
+  at entry+1, the move explorer's next-ply join). The single convention plus the ground-truth test cover the risk.
+
+## What Changes
+
+Writers (store position P's eval on row P-1):
+- `app/services/eval_entry.py` (entry targets, batched write, entry-pass flaw classification);
+- `app/routers/eval_remote.py::entry_submit_eval` (ply mapping);
+- `app/services/import_service.py` (Stage 5c covered-game gate).
+
+Checks for "is the entry eval there?" (look at row P-1):
+- `_collect_target_specs` (also the lichess `%eval` skip), the entry claim and pending-pick SQL
+  (`eval_drain.py`), the import-time covered-game gate, the canaries that read entry evals, the benchmark entry-eval
+  scripts.
+
+Readers (read row P-1):
 - `app/repositories/endgame_repository.py` and `app/services/canonical_slice_sql.py`
   (`array_agg(eval_cp ORDER BY ply)[1]` per span, plus the `LEAD()` next-span entry eval);
-- `app/repositories/stats_repository.py` (`middlegame_entry_subquery`, `middlegame_entry_lateral`, docstring says
-  "eval AFTER that move");
+- `app/repositories/stats_repository.py` (`middlegame_entry_subquery`, `middlegame_entry_lateral`, fix the
+  docstring);
 - `scripts/benchmarks/sql.py` and `scripts/benchmarks/entry_eval.py`.
 
-No engine work: the eval of position P already exists on row P-1 for every post-move game. Afterwards the
-benchmarks are regenerated in full and every zone band, percentile anchor and LLM zone bound derived from entry
-evals is refreshed.
+Data: an idempotent move script, on prod, benchmark and dev, with three cases:
+- entry-only games: shift the entry rows from row P to row P-1. In these games row P-1 is always NULL, so nothing is
+  overwritten and nothing is lost (except a ply-0 entry, D3). Shift each game's rows in one UPDATE that reads the old
+  values, so adjacent entry rows (entries at ply 20 and 21) do not overwrite each other;
+- lichess-eval games with entry-filled rows: clear row P (D4);
+- half-finished full-pass games: clear and re-queue (D5).
 
-## Prevention: one place that knows the convention (added 2026-12-02, owner agreed to the direction)
+DATA-GAPS entry for the reader gap, and one for the lichess rows if D4's count is non-zero.
 
-The off-by-one defects of 2026 (the study samplers in August, the lease and hole test in SEED-261202-k8r, the
-readers here) share a cause: `eval_cp` on a row means "after this move" or "before this move" depending on which
-pass wrote it, nothing on the row says which, and every consumer works it out for itself.
+How the conventions coexist today: a game holds one convention at a time. The entry pass fills only the 2 to 6
+entry rows of an otherwise empty game; when the full pass arrives it rewrites every row post-move (row P's entry
+value is overwritten by the eval of P+1, the eval of P is recomputed onto row P-1), so the switch loses nothing. The
+only true mixes are the transient half-finished games (D5) and the lichess rows (D4).
 
-**Part of this seed's scope: a single accessor.** One Python helper and one SQL fragment answer "the eval of
-position Q" and hold the provenance rule. Every reader listed above goes through it; so do the benchmark scripts.
-The ground-truth pipeline test of Phase 271 (D-17) keeps its expected convention in one helper, which this phase
-updates together with the accessor.
-
-**Open decision: one stored convention.** The entry pass could write the eval of position P onto row P-1, like
-every other writer. The accessor then needs no provenance rule at all. This is the cleaner end state and the
-riskier change. What has to hold before it is chosen:
-- Phase 271's fix is live. With the old hole test, an entry eval on row P-1 would hide a failed search of
-  position P exactly as the entry eval on row P hides P+1 today.
-- Everything that asks "is the entry eval there?" moves with it: `_collect_target_specs` (which also uses that
-  test to preserve lichess %evals), the entry claim and pending-pick SQL, the import-time covered-game gate, and
-  the benchmark entry-eval scripts.
-- Existing entry-only rows are moved (row P to row P-1) on prod, benchmark and dev. No engine work, but games in a
-  half-finished full pass hold a mix of both kinds and must be told apart row by row.
-- The rollout cannot be one step. Readers and rows change at different moments, so readers first read both places,
-  then the rows move and the writer switches, then the fallback goes. Each step is a release.
-- An entry at the first row of a game (custom start position already in an endgame) has no row P-1.
-- Remote workers keep submitting entry evals by position ply; the server maps them. Confirm no worker release is
-  needed.
-- The endgame readers lose their index-only scan either way (see Query cost below).
-Recommendation: build the accessor first, in this phase. Decide the stored convention only after counting the
-entry-only rows and the half-finished games; if the accessor already confines the rule to one place, moving the
-rows may not be worth three releases.
-
-**Not recommended as a gate: a grep lint for `ply +/- 1`.** Most such arithmetic is legitimate (the flaw at N and
-its refutation at N+1, clocks at entry+1, the move explorer's next-ply join), so a lint would fill up with
-exemptions and stop being read. The accessor plus the ground-truth test cover the same risk. Distinct types for
-"position ply" and "row ply" are an option inside the accessor if they cost nothing with ty.
+Afterwards: full benchmark regeneration and refresh of every zone band, percentile anchor and LLM zone bound derived
+from entry evals.
 
 ## Open Questions
 
-- **Is the one-move lag wanted anywhere?** The `stats_repository` docstring states it as the convention. Check
-  whether that was a decision or a description of what lichess data happened to give.
-- **Row P-1 missing or NULL.** A Path C hole on row P-1, or an entry at the first row of a game that starts from a
-  custom position. Decide the fallback (row P, or no eval and therefore parity).
-- **Mixed rows in lichess-eval games.** The entry pass fills row P no-shift when lichess left that row without an
-  %eval. Such a row sits in a post-move game but holds the eval of position P. Count them and decide the rule.
-- **Query cost.** The endgame readers get the entry eval from an index-only scan on `ix_gp_user_endgame_game`
-  (`INCLUDE (eval_cp, eval_mate)`). Row P-1 lies outside the span (other `endgame_class` or none), so it needs an
-  extra primary-key lookup per span. Measure on the heaviest user before choosing the SQL shape.
+Only what needs evidence the phase produces:
+- **Count of lichess entry rows filled by the entry pass** (D4), from a PGN parse on a sample.
+- **Query cost** (D7), measured on the heaviest prod user.
+- **Size of the user-visible shift** (D8), before and after for a user sample and the benchmark zones.
 - **Entry-only games stay at depth 15.** Their numbers still move a little when the full pass arrives; this seed
-  removes the one-move jump, not the depth difference.
-- **Size of the user-visible shift.** Before and after for a sample of users (conversion, parity and recovery
-  rates, Endgame Skill, opening avg eval), and for the benchmark zones, as the owner spot-check before merge.
+  removes the one-move jump, not the depth difference. No action.
 - **Studies and scripts that pair a FEN with a stored eval** follow their own per-row rule (memory: two eval ply
-  conventions); they are out of scope unless they import the changed readers.
+  conventions). After the move they can drop that rule; in scope only if they import the changed readers, otherwise a
+  follow-up.
 
 ## Related
 
-- `.planning/seeds/SEED-261202-k8r-incremental-lease-skips-lose-lines-and-entry-flaws.md`: D6 and the section
-  "Entry-eval readers" hold the code read and the measurement. Its repair must be finished first.
+- `.planning/seeds/closed/SEED-044-flaw-eval-offbyone-engine-games.md`: the June 2026 off-by-one and the
+  "post-move storage everywhere" decision this seed completes.
+- `.planning/seeds/closed/SEED-261202-k8r-incremental-lease-skips-lose-lines-and-entry-flaws.md`: D6 and the section
+  "Entry-eval readers" hold the code read and the first measurement.
+- `.planning/DATA-GAPS.md` #20 (done) and the "one accessor" prevention line.
 - Benchmarks: `reports/benchmark/benchmarks-latest.md` and the `/benchmarks` skill.

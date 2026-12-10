@@ -43,6 +43,16 @@ _ENTRY_SUBMIT_URL = "/api/eval/remote/entry-submit"
 # 4 non-terminal plies (0-3) + 1 terminal eval-donor ply (4).
 _TWO_MOVE_PGN: str = "1. e4 e5 *"
 
+
+def _entry_fixture_phase(ply: int) -> int:
+    """Phase of the entry-pass fixture rows: opening at ply 0, middlegame from ply 1.
+
+    The middlegame entry is then ply 1, whose eval the entry pass stores on row 0
+    (Phase 281). An entry at ply 0 has no row before it and is never a target (D-03).
+    """
+    return 1 if ply > 0 else 0
+
+
 # Token used for tests that exercise a correctly-configured server.
 _TEST_TOKEN: str = "test-operator-secret-xyz"
 
@@ -769,7 +779,13 @@ async def test_entry_lease_returns_positions(
         user_id,
         game_with_positions,
         [
-            {"ply": ply, "full_hash": 9000 + ply, "phase": 1, "eval_cp": None, "eval_mate": None}
+            {
+                "ply": ply,
+                "full_hash": 9000 + ply,
+                "phase": _entry_fixture_phase(ply),
+                "eval_cp": None,
+                "eval_mate": None,
+            }
             for ply in range(4)
         ],
     )
@@ -1278,19 +1294,19 @@ async def test_entry_submit_sf_version_mismatch(monkeypatch: pytest.MonkeyPatch)
 
 
 @pytest.mark.asyncio
-async def test_entry_submit_no_shift(
+async def test_entry_submit_stores_on_previous_row(
     monkeypatch: pytest.MonkeyPatch,
     eval_worker_session_maker: async_sessionmaker[AsyncSession],
     eval_worker_test_user: int,
 ) -> None:
-    """Entry-submit writes eval at the EXACT submitted ply — NO +1 post-move shift.
+    """Entry-submit stores the eval of entry position P on row P-1 (Phase 281, AC-3).
 
-    The inverse of test_submit_applies_post_move_shift (which verifies the +1 shift
-    for full-ply /submit). Entry-ply uses _apply_entry_eval_results (no shift); the worker
-    submits at ply N and the server must store at row ply=N.
+    The worker submits by position ply (the eval of the FEN the lease shipped for ply P);
+    the server stores it on row P-1, the post-move convention of every other writer, and
+    leaves row P untouched. Before Phase 281 it stored it on row P.
 
-    For _TWO_MOVE_PGN "1. e4 e5 *": ply 0 is the middlegame entry (first half-move).
-    Submit eval_cp=77 at ply=0 → row ply=0 must store eval_cp=77 (not shifted to ply=-1).
+    For _TWO_MOVE_PGN "1. e4 e5 *" with the fixture phases: ply 1 is the middlegame entry.
+    Submit eval_cp=77 at ply=1 → row 0 must store 77, row 1 must stay NULL.
     """
     from app.services.eval_drain import ENTRY_LEASE_BACKLOG_THRESHOLD
 
@@ -1314,7 +1330,13 @@ async def test_entry_submit_no_shift(
         user_id,
         game_id,
         [
-            {"ply": ply, "full_hash": 10000 + ply, "phase": 1, "eval_cp": None, "eval_mate": None}
+            {
+                "ply": ply,
+                "full_hash": 10000 + ply,
+                "phase": _entry_fixture_phase(ply),
+                "eval_cp": None,
+                "eval_mate": None,
+            }
             for ply in range(4)
         ],
     )
@@ -1353,13 +1375,16 @@ async def test_entry_submit_no_shift(
             f"Expected 200 on entry-submit, got {resp.status_code}: {resp.text}"
         )
 
-        # No-shift assertion: eval must be at the EXACT submitted ply (not shifted).
-        row = await _get_game_position(eval_worker_session_maker, game_id, ply=target_ply)
-        assert row is not None, f"game_positions row at ply={target_ply} must exist"
-        assert row["eval_cp"] == eval_cp_value, (
-            f"Entry-ply must write eval_cp={eval_cp_value} at ply={target_ply} (no +1 shift). "
-            f"Got eval_cp={row['eval_cp']}. "
-            "If the value landed at a different ply, the +1 shift was accidentally applied."
+        assert target_ply == 1, f"the middlegame entry is ply 1, got {target_ply}"
+        stored = await _get_game_position(eval_worker_session_maker, game_id, ply=target_ply - 1)
+        entry_row = await _get_game_position(eval_worker_session_maker, game_id, ply=target_ply)
+        assert stored is not None and entry_row is not None
+        assert stored["eval_cp"] == eval_cp_value, (
+            f"the eval of position {target_ply} must be stored on row {target_ply - 1}, "
+            f"got {stored['eval_cp']}"
+        )
+        assert entry_row["eval_cp"] is None, (
+            f"the entry row {target_ply} itself must stay empty, got {entry_row['eval_cp']}"
         )
     finally:
         await _delete_games(eval_worker_session_maker, [game_id, *pad_ids])
@@ -1395,7 +1420,13 @@ async def test_entry_submit_stamps_evals_completed_at(
         user_id,
         game_id,
         [
-            {"ply": ply, "full_hash": 11000 + ply, "phase": 1, "eval_cp": None, "eval_mate": None}
+            {
+                "ply": ply,
+                "full_hash": 11000 + ply,
+                "phase": _entry_fixture_phase(ply),
+                "eval_cp": None,
+                "eval_mate": None,
+            }
             for ply in range(4)
         ],
     )
@@ -1474,7 +1505,13 @@ async def test_entry_submit_stamps_full_leased_set_including_zero_target_games(
         user_id,
         game_id,
         [
-            {"ply": ply, "full_hash": 13000 + ply, "phase": 1, "eval_cp": None, "eval_mate": None}
+            {
+                "ply": ply,
+                "full_hash": 13000 + ply,
+                "phase": _entry_fixture_phase(ply),
+                "eval_cp": None,
+                "eval_mate": None,
+            }
             for ply in range(4)
         ],
     )
@@ -1638,7 +1675,13 @@ async def test_entry_submit_idempotent(
         user_id,
         game_id,
         [
-            {"ply": ply, "full_hash": 12000 + ply, "phase": 1, "eval_cp": None, "eval_mate": None}
+            {
+                "ply": ply,
+                "full_hash": 12000 + ply,
+                "phase": _entry_fixture_phase(ply),
+                "eval_cp": None,
+                "eval_mate": None,
+            }
             for ply in range(4)
         ],
     )

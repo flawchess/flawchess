@@ -1,6 +1,6 @@
 ---
 id: SEED-261128-lf7
-status: promoted
+status: closed
 planted: 2026-11-28
 planted_during: explore session, no active phase
 trigger_when: promoted the same day

@@ -124,7 +124,7 @@ cache (heals on its own since #472), any frontend change, new worker lanes.
 **Downstream agents MUST read these before planning or implementing.**
 
 ### Investigation and plan
-- `.planning/seeds/SEED-261112-s4v-short-stored-engine-lines.md` — root cause, what is wrong in storage, derived
+- `.planning/seeds/closed/SEED-261112-s4v-short-stored-engine-lines.md` — root cause, what is wrong in storage, derived
   data map, Part B repair plan, time estimates, the empty opening-line edge case, breadcrumbs with function names.
 - `.planning/quick/261112-j47-engine-wrapper-keep-last-exact-info-line/261112-j47-SUMMARY.md` — the engine wrapper
   fix this phase's re-searches rely on (`_select_final_infos`).

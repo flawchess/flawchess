@@ -1,6 +1,6 @@
 ---
 id: SEED-261201-r7k
-status: promoted
+status: closed
 planted: 2026-12-01
 planted_during: explore session, no active phase (owner asked for a lichess/chess.com style board resize handle)
 trigger_when: when the owner picks the next frontend phase; no dependency on other work

@@ -1,6 +1,6 @@
 # Phase 271: Stop the lease from losing flaw lines and entry-ply flaws, and repair the backlog (SEED-261202-k8r)
 
-Promoted 2026-12-02 from `.planning/seeds/SEED-261202-k8r-incremental-lease-skips-lose-lines-and-entry-flaws.md`.
+Promoted 2026-12-02 from `.planning/seeds/closed/SEED-261202-k8r-incremental-lease-skips-lose-lines-and-entry-flaws.md`.
 The seed holds the evidence, the mechanisms, the measurements and the alternatives set aside; this file holds what
 is locked for the build. "Position Q" is the board before move Q; row Q stores the eval of position Q+1 (post-move)
 and the best move of position Q.

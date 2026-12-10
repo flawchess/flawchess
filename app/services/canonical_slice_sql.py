@@ -78,6 +78,8 @@ from __future__ import annotations
 from datetime import date
 from typing import Final, Literal, Mapping, TypeAlias
 
+from app.models.game_position import eval_of_position_lateral_sql
+
 from app.services.chesscom_to_lichess import (
     ChessComSourceTC,
     composed_chesscom_to_lichess_grid,
@@ -162,6 +164,34 @@ _CP_PER_PAWN: Final[int] = 100
 # the f-string into SQL has no injection surface).
 _OPENING_OUT_BASELINE_CP_WHITE: Final[int] = round(EVAL_BASELINE_PAWNS_WHITE * _CP_PER_PAWN)
 _OPENING_OUT_BASELINE_CP_BLACK: Final[int] = round(EVAL_BASELINE_PAWNS_BLACK * _CP_PER_PAWN)
+
+# Entry evals (Phase 281, DATA-GAPS #29): the eval of an entry POSITION is stored on the row
+# before it (post-move convention, ``app/models/game_position.py::eval_row_ply``), so every
+# builder reads it through ``eval_of_position_lateral_sql``, one primary-key probe per entry.
+# These builders took the entry row's own eval before, the eval one move after the entry.
+_ENTRY_EVAL_LATERAL_EG: Final[str] = eval_of_position_lateral_sql(
+    "ev", "eg.user_id", "eg.game_id", "eg.entry_ply"
+)
+_ENTRY_EVAL_LATERAL_SPAN: Final[str] = eval_of_position_lateral_sql(
+    "ev", "s.user_id", "s.game_id", "s.span_min_ply"
+)
+_ENTRY_EVAL_LATERAL_MG: Final[str] = eval_of_position_lateral_sql(
+    "ev", "me_row.user_id", "me_row.game_id", "me_row.ply"
+)
+# ``spans`` for the conversion / parity / recovery rate builders: one row per endgame game
+# (>= 6 endgame plies) with the eval of its first endgame position.
+_FIRST_ENDGAME_ENTRY_SPANS_CTE: Final[str] = f"""spans AS (
+  SELECT s.game_id, ev.eval_cp AS entry_eval_cp, ev.eval_mate AS entry_eval_mate
+  FROM (
+    SELECT gp.user_id, gp.game_id, min(gp.ply) AS span_min_ply
+    FROM game_positions gp
+    JOIN recent_capped rc ON rc.id = gp.game_id
+    WHERE gp.endgame_class IS NOT NULL
+    GROUP BY gp.user_id, gp.game_id
+    HAVING count(gp.ply) >= 6
+  ) s
+  {_ENTRY_EVAL_LATERAL_SPAN}
+)"""
 _OPENING_OUT_CUT_CP: Final[int] = round(OPENING_OUT_THRESHOLD_PAWNS * _CP_PER_PAWN)
 # D-02: a game with no middlegame ply counts by result only when it ended this way.
 _DECISIVE_EARLY_TERMINATIONS: Final[tuple[str, ...]] = ("resignation", "checkmate", "timeout")
@@ -725,16 +755,16 @@ endgame_game_ids AS (
   -- entry_rows inherits the scoping automatically via its JOIN on endgame_game_ids.
   -- HAVING count(*) >= 6 counts rows within each retained game; membership filtering
   -- does not alter the per-game count or the retained game set.
-  SELECT game_id FROM game_positions
+  -- user_id and entry_ply (the first endgame ply) feed entry_rows' eval lookup.
+  SELECT user_id, game_id, min(ply) AS entry_ply FROM game_positions
   WHERE endgame_class IS NOT NULL AND game_id IN (SELECT id FROM recent_capped)
-  GROUP BY game_id HAVING count(*) >= 6
+  GROUP BY user_id, game_id HAVING count(*) >= 6
 ),
 entry_rows AS (
-  SELECT gp.game_id, gp.eval_cp, gp.eval_mate,
-         ROW_NUMBER() OVER (PARTITION BY gp.game_id ORDER BY gp.ply ASC) AS rn
-  FROM game_positions gp
-  JOIN endgame_game_ids eg ON eg.game_id = gp.game_id
-  WHERE gp.endgame_class IS NOT NULL
+  -- The eval of the first endgame position, stored on the row before it (Phase 281).
+  SELECT eg.game_id, ev.eval_cp, ev.eval_mate
+  FROM endgame_game_ids eg
+  {_ENTRY_EVAL_LATERAL_EG}
 ),
 scored AS (
   SELECT
@@ -759,7 +789,7 @@ scored AS (
       END
     ) AS d_i
   FROM recent_capped rc
-  JOIN entry_rows er ON er.game_id = rc.id AND er.rn = 1
+  JOIN entry_rows er ON er.game_id = rc.id
 ),
 per_user AS (
   SELECT
@@ -808,16 +838,19 @@ def per_user_cte_score_gap_bucket_tc(
     ueag = _user_elo_at_game_expr()
     return f"""{_recent_capped_per_tc_cte(snapshot_date, tc)},
 spans AS (
-  SELECT
-    gp.game_id, gp.endgame_class,
-    (array_agg(gp.eval_cp   ORDER BY gp.ply ASC))[1] AS entry_eval_cp,
-    (array_agg(gp.eval_mate ORDER BY gp.ply ASC))[1] AS entry_eval_mate,
-    min(gp.ply) AS span_min_ply
-  FROM game_positions gp
-  JOIN recent_capped rc ON rc.id = gp.game_id
-  WHERE gp.endgame_class IS NOT NULL
-  GROUP BY gp.game_id, gp.endgame_class
-  HAVING count(gp.ply) >= 6
+  -- One row per (game, endgame_class) span; the entry eval is the eval of the span's
+  -- first position, stored on the row before it (Phase 281).
+  SELECT s.game_id, s.endgame_class,
+         ev.eval_cp AS entry_eval_cp, ev.eval_mate AS entry_eval_mate, s.span_min_ply
+  FROM (
+    SELECT gp.user_id, gp.game_id, gp.endgame_class, min(gp.ply) AS span_min_ply
+    FROM game_positions gp
+    JOIN recent_capped rc ON rc.id = gp.game_id
+    WHERE gp.endgame_class IS NOT NULL
+    GROUP BY gp.user_id, gp.game_id, gp.endgame_class
+    HAVING count(gp.ply) >= 6
+  ) s
+  {_ENTRY_EVAL_LATERAL_SPAN}
 ),
 spans_with_next AS (
   SELECT s.*,
@@ -920,16 +953,7 @@ def per_user_cte_conv_rate_tc(
     _ = source  # cohort difference is in selected_users_cte; pooled body is identical
     ueag = _user_elo_at_game_expr()
     return f"""{_recent_capped_per_tc_cte(snapshot_date, tc)},
-spans AS (
-  SELECT gp.game_id,
-         (array_agg(gp.eval_cp   ORDER BY gp.ply ASC))[1] AS entry_eval_cp,
-         (array_agg(gp.eval_mate ORDER BY gp.ply ASC))[1] AS entry_eval_mate
-  FROM game_positions gp
-  JOIN recent_capped rc ON rc.id = gp.game_id
-  WHERE gp.endgame_class IS NOT NULL
-  GROUP BY gp.game_id
-  HAVING count(gp.ply) >= 6
-),
+{_FIRST_ENDGAME_ENTRY_SPANS_CTE},
 bucket_rows AS (
   SELECT g.user_id,
     CASE
@@ -986,16 +1010,7 @@ def per_user_cte_parity_rate_tc(
     _ = source  # cohort difference is in selected_users_cte; pooled body is identical
     ueag = _user_elo_at_game_expr()
     return f"""{_recent_capped_per_tc_cte(snapshot_date, tc)},
-spans AS (
-  SELECT gp.game_id,
-         (array_agg(gp.eval_cp   ORDER BY gp.ply ASC))[1] AS entry_eval_cp,
-         (array_agg(gp.eval_mate ORDER BY gp.ply ASC))[1] AS entry_eval_mate
-  FROM game_positions gp
-  JOIN recent_capped rc ON rc.id = gp.game_id
-  WHERE gp.endgame_class IS NOT NULL
-  GROUP BY gp.game_id
-  HAVING count(gp.ply) >= 6
-),
+{_FIRST_ENDGAME_ENTRY_SPANS_CTE},
 bucket_rows AS (
   SELECT g.user_id,
     CASE
@@ -1065,16 +1080,7 @@ def per_user_cte_recovery_rate_tc(
     _ = source  # cohort difference is in selected_users_cte; pooled body is identical
     ueag = _user_elo_at_game_expr()
     return f"""{_recent_capped_per_tc_cte(snapshot_date, tc)},
-spans AS (
-  SELECT gp.game_id,
-         (array_agg(gp.eval_cp   ORDER BY gp.ply ASC))[1] AS entry_eval_cp,
-         (array_agg(gp.eval_mate ORDER BY gp.ply ASC))[1] AS entry_eval_mate
-  FROM game_positions gp
-  JOIN recent_capped rc ON rc.id = gp.game_id
-  WHERE gp.endgame_class IS NOT NULL
-  GROUP BY gp.game_id
-  HAVING count(gp.ply) >= 6
-),
+{_FIRST_ENDGAME_ENTRY_SPANS_CTE},
 bucket_rows AS (
   SELECT g.user_id,
     CASE
@@ -1398,7 +1404,8 @@ def _opening_out_classified_cte() -> str:
 
     * Middlegame entry = the game's first ply with ``phase = 1``. ``gp.user_id =
       rc.user_id`` in the join lets the ``(user_id, game_id, ply)`` PK drive an
-      index scan.
+      index scan. Its eval is the eval of that position, stored on the row before it
+      (Phase 281; a ply-0 entry reads NULL, so the game does not qualify).
     * No middlegame ply: counts by result only for resignation / checkmate / timeout
       with a decisive result (win = +1, loss = -1); draws, abandoned, unknown and NULL
       termination are NULL.
@@ -1419,11 +1426,16 @@ def _opening_out_classified_cte() -> str:
     )
     centred = f"(me.eval_cp * {colour_sign} - {baseline})"
     return f"""opening_out_mg_entry AS (
-  SELECT DISTINCT ON (gp.game_id) gp.game_id, gp.eval_cp, gp.eval_mate
-  FROM game_positions gp
-  JOIN recent_capped rc ON rc.id = gp.game_id AND gp.user_id = rc.user_id
-  WHERE gp.phase = {_MIDDLEGAME_PHASE}
-  ORDER BY gp.game_id, gp.ply
+  -- The eval of the middlegame-entry position, stored on the row before it (Phase 281).
+  SELECT me_row.game_id, ev.eval_cp, ev.eval_mate
+  FROM (
+    SELECT DISTINCT ON (gp.game_id) gp.user_id, gp.game_id, gp.ply
+    FROM game_positions gp
+    JOIN recent_capped rc ON rc.id = gp.game_id AND gp.user_id = rc.user_id
+    WHERE gp.phase = {_MIDDLEGAME_PHASE}
+    ORDER BY gp.game_id, gp.ply
+  ) me_row
+  {_ENTRY_EVAL_LATERAL_MG}
 ),
 opening_out_classified AS (
   SELECT rc.id AS game_id, rc.user_id, rc.user_color::text AS user_color,

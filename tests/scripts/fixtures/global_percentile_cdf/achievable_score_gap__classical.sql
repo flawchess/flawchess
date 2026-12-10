@@ -34,16 +34,20 @@ endgame_game_ids AS (
   -- entry_rows inherits the scoping automatically via its JOIN on endgame_game_ids.
   -- HAVING count(*) >= 6 counts rows within each retained game; membership filtering
   -- does not alter the per-game count or the retained game set.
-  SELECT game_id FROM game_positions
+  -- user_id and entry_ply (the first endgame ply) feed entry_rows' eval lookup.
+  SELECT user_id, game_id, min(ply) AS entry_ply FROM game_positions
   WHERE endgame_class IS NOT NULL AND game_id IN (SELECT id FROM recent_capped)
-  GROUP BY game_id HAVING count(*) >= 6
+  GROUP BY user_id, game_id HAVING count(*) >= 6
 ),
 entry_rows AS (
-  SELECT gp.game_id, gp.eval_cp, gp.eval_mate,
-         ROW_NUMBER() OVER (PARTITION BY gp.game_id ORDER BY gp.ply ASC) AS rn
-  FROM game_positions gp
-  JOIN endgame_game_ids eg ON eg.game_id = gp.game_id
-  WHERE gp.endgame_class IS NOT NULL
+  -- The eval of the first endgame position, stored on the row before it (Phase 281).
+  SELECT eg.game_id, ev.eval_cp, ev.eval_mate
+  FROM endgame_game_ids eg
+  LEFT JOIN LATERAL (
+    SELECT ev_row.eval_cp, ev_row.eval_mate FROM game_positions ev_row
+    WHERE ev_row.user_id = eg.user_id AND ev_row.game_id = eg.game_id AND ev_row.ply = eg.entry_ply - 1
+    LIMIT 1
+  ) ev ON true
 ),
 scored AS (
   SELECT
@@ -68,7 +72,7 @@ scored AS (
       END
     ) AS d_i
   FROM recent_capped rc
-  JOIN entry_rows er ON er.game_id = rc.id AND er.rn = 1
+  JOIN entry_rows er ON er.game_id = rc.id
 ),
 per_user AS (
   SELECT

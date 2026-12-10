@@ -212,7 +212,8 @@ async def test_worker_heartbeat_accumulates_across_all_three_submit_lanes(
                     {
                         "ply": p,
                         "full_hash": 900000 + gid * 10 + p,
-                        "phase": 1,
+                        # Middlegame entry at ply 1 (a ply-0 entry is never a target).
+                        "phase": 1 if p > 0 else 0,
                         "eval_cp": None,
                         "eval_mate": None,
                     }
@@ -226,8 +227,8 @@ async def test_worker_heartbeat_accumulates_across_all_three_submit_lanes(
         entry_payload = {
             "sf_version": "Stockfish 18",
             "evals": [
-                {"game_id": entry_game_a, "ply": 0, "eval_cp": 10, "eval_mate": None},
-                {"game_id": entry_game_b, "ply": 0, "eval_cp": 20, "eval_mate": None},
+                {"game_id": entry_game_a, "ply": 1, "eval_cp": 10, "eval_mate": None},
+                {"game_id": entry_game_b, "ply": 1, "eval_cp": 20, "eval_mate": None},
             ],
         }
         async with _make_client() as client:

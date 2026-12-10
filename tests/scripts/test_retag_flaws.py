@@ -541,6 +541,56 @@ class TestRetagOnlyMateScope:
         assert tags[4] != int(TacticMotifInt.MATE)
 
 
+_MANY_GAME_IDS = 40_000
+
+
+class TestRetagGameIdsScope:
+    """--game-ids-file re-tags only the flaws of the listed games (DATA-GAPS #28 retag)."""
+
+    @pytest.mark.asyncio
+    async def test_unlisted_game_is_left_alone_and_listed_game_is_retagged(
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        retag_fixture: tuple[int, int, int, int],
+        tmp_path: Path,
+    ) -> None:
+        """A full run suppresses the fixture's non-forcing missed tag. Scoped to another
+        game it must not; scoped to the fixture game it must."""
+        from scripts.retag_flaws import run_backfill
+
+        user_id, game_id, flaw_ply, _ = retag_fixture
+
+        async def run_scoped(game_ids: list[int]) -> None:
+            await run_backfill(
+                db="dev",
+                user_id=user_id,
+                only_tagged=False,
+                game_ids=game_ids,
+                dry_run=False,
+                limit=None,
+                workers=1,
+                margin=ONLY_MOVE_WIN_PROB_MARGIN,
+                session_maker=session_factory,
+                report_dir=tmp_path,
+            )
+
+        tags_before = await _read_flaw_tags(session_factory, user_id, game_id, flaw_ply)
+        await run_scoped([game_id + 1])
+        assert await _read_flaw_tags(session_factory, user_id, game_id, flaw_ply) == tags_before
+
+        # Longer than asyncpg's 32,767 bind-parameter cap: the filter must bind one array.
+        await run_scoped([*range(-_MANY_GAME_IDS, 0), game_id])
+        assert await _read_flaw_tags(session_factory, user_id, game_id, flaw_ply) != tags_before
+
+    def test_game_ids_file_reads_the_first_field_of_each_line(self, tmp_path: Path) -> None:
+        """A repair script's repaired-rows log (`game_id ply` per line) works as is."""
+        from scripts.retag_flaws import _read_game_ids
+
+        path = tmp_path / "rows.txt"
+        path.write_text("3271194 19\n3252518 13\n\n3271194 21\n")
+        assert _read_game_ids(path) == [3252518, 3271194]
+
+
 # ---------------------------------------------------------------------------
 # Margin sensitivity — larger margin suppresses more tags (--margin tunability)
 # ---------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 ---
 id: SEED-261112-s4v
-status: promoted
+status: closed
+closed: 2026-12-09
 promoted_to: Phase 252
 promoted: 2026-11-12
 planted: 2026-11-12

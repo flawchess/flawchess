@@ -179,7 +179,20 @@ async def _seed_game_with_phases(
         )
     )
 
-    # MG-entry row (phase=1) — carries eval_cp and user clock
+    # The row before the MG entry carries the eval of the MG-entry position (Phase 281).
+    session.add(
+        GamePosition(
+            game_id=game.id,
+            user_id=user_id,
+            ply=ply_count + 9,
+            full_hash=full_hash + 9,
+            white_hash=full_hash + 1009,
+            black_hash=full_hash + 2009,
+            phase=0,
+            eval_cp=mg_eval_cp,
+        )
+    )
+    # MG-entry row (phase=1) — carries the user clock
     session.add(
         GamePosition(
             game_id=game.id,
@@ -189,7 +202,6 @@ async def _seed_game_with_phases(
             white_hash=full_hash + 1000,
             black_hash=full_hash + 2000,
             phase=1,
-            eval_cp=mg_eval_cp,
             clock_seconds=user_clock,
         )
     )
@@ -438,6 +450,19 @@ class TestGetMostPlayedOpeningsPhaseEntry:
                     phase=None,
                 )
             )
+            # Row before the MG entry: the eval of the MG-entry position (Phase 281).
+            db_session.add(
+                GamePosition(
+                    game_id=game.id,
+                    user_id=uid,
+                    ply=MIN_PLY_WHITE + 9,
+                    full_hash=hash_b + 9,
+                    white_hash=hash_b + 1009,
+                    black_hash=hash_b + 2009,
+                    phase=0,
+                    eval_cp=50,
+                )
+            )
             db_session.add(
                 GamePosition(
                     game_id=game.id,
@@ -447,7 +472,6 @@ class TestGetMostPlayedOpeningsPhaseEntry:
                     white_hash=hash_b + 1000,
                     black_hash=hash_b + 2000,
                     phase=1,
-                    eval_cp=50,
                 )
             )
             await db_session.flush()

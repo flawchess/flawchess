@@ -19,9 +19,11 @@ STUCK_IMPORT_HOURS=2
 WORKER_QUIET_HOURS=1
 # Eval-pipeline canaries (Phase 271, SEED-261202-k8r): engine games completed in the last
 # CANARY_WINDOW_HOURS, guests and lichess-eval games excluded. WARN only, never FAIL.
-# The three thresholds are PROVISIONAL: they are to be reset from the first week of data
-# after the lease fix is live (Phase 271 AC-9), not from a guess. Before the fix the
-# values were 2.09% (a), 2,476 of 14,908 lines (b) and 3.9% against 8.8% / 6.8% (c).
+# Thresholds reset 2026-12-09 from the first week after the fix (Phase 271 AC-9, daily
+# readings 2026-12-05 to 2026-12-09). Before the fix: 2.09% (a), 2,476 of 14,908 lines (b),
+# 3.9% against 8.8% / 6.8% (c, ratio 0.50). After: a 0.03 to 0.15% per day; b 0 on
+# most days, 1 line on 2026-12-04 (duplicate submit, fixed in release #540) and 2 on
+# 2026-12-06 (healed since, not traced); c ratio 0.96 to 1.16.
 CANARY_WINDOW_HOURS=24
 # Games completed before the fix went live are known-bad and are left out, so the first
 # morning after the deploy does not warn about old damage. Overridable from the
@@ -30,14 +32,21 @@ CANARY_NOT_BEFORE="${CANARY_NOT_BEFORE:-2026-12-03 00:00:00+00}"
 # Games stamped at the attempt cap (Path C) are listed on their own line: their
 # leftovers are expected. full_eval_attempts stays at MAX_EVAL_ATTEMPTS - 1 on that path.
 CANARY_CAP_ATTEMPTS=4
-# (a) share of non-last rows without a best move, in percent.
+# (a) share of non-last rows without a best move, in percent. About 3x the worst day
+# after the fix, 4x below the level before it.
 CANARY_NULL_BEST_MOVE_WARN_PCT=0.5
 # (b) number of `[]` flaw lines whose node-0 row has no pv, outside attempt-cap games.
 CANARY_EMPTY_LINE_WARN_COUNT=0
 # (c) flaw rate at the middlegame entry ply, as a percentage of the mean rate one ply
-# before and after it; judged only from CANARY_MIN_ENTRY_GAMES games on.
-CANARY_ENTRY_FLAW_WARN_PCT_OF_NEIGHBOURS=50
-CANARY_MIN_ENTRY_GAMES=200
+# before and after it; judged only from CANARY_MIN_ENTRY_GAMES games on. The defect sat
+# at 50%, healthy days at 96 to 116%; 70% is about 3 standard deviations below 100% at
+# 500 games, so a quiet day below that floor is not judged.
+CANARY_ENTRY_FLAW_WARN_PCT_OF_NEIGHBOURS=70
+CANARY_MIN_ENTRY_GAMES=500
+# (s) engine games without the full-eval stamp whose middlegame-entry eval sits on the entry
+# row, the layout before Phase 281 (SEED-261202-e4n). 0 after the row move: one case means a
+# writer stores entry evals the old way again.
+CANARY_OLD_ENTRY_LAYOUT_WARN_COUNT=0
 # Canaries d to j (Phase 272, SEED-261204-w3p). The SQL of all canaries lives in
 # bin/health_canaries.sql, which explains each check; every CANARY_* constant here is
 # passed to it. All values below are PROVISIONAL, set from the single reading of
@@ -83,8 +92,11 @@ CANARY_CLOCK_MAX_AGE_DAYS=365
 CANARY_IMPOSSIBLE_ROW_WARN_PCT=0
 # Games with moves without accuracy or ACPL: 0.47%.
 CANARY_NULL_ACCURACY_WARN_PCT=5
-# Games completed in the window that still wait for the blob pass, or for a Maia or
-# facepalm pass: 0 of 3,234 (only games completed in the last minute or two wait).
+# Games completed in the window that still wait for a Maia or facepalm pass: 0 of 3,234
+# (only games completed in the last minute or two wait). The games waiting for the blob
+# pass are shown, not judged: that pass draws games by lottery, so an import burst leaves
+# hours of backlog while it runs at full speed (2026-12-09: 1,441 of 4,908 waiting, with
+# about 300 games stamped an hour). Canary r judges whether that pass has stopped.
 CANARY_PENDING_PASS_WARN_PCT=10
 # Flaws without a stored line on the flaw row or the row after: 1 of 23,107.
 CANARY_MISSING_LINE_WARN_PCT=0.5
@@ -184,6 +196,12 @@ CANARY_TC_RAPID_UP_TO_S=1800
 # (o) lichess games imported with an eval in the PGN and no lichess-eval stamp, in percent.
 # Reading 0 of 13,585 lichess games in seven days.
 CANARY_PGN_EVAL_UNSTAMPED_WARN_PCT=0
+# (r) the blob pass has stopped: games have waited for their line blobs for more than
+# CANARY_BLOB_STALL_HOURS while it stamped fewer than CANARY_BLOB_STALL_MIN_STAMPS games
+# in that time. Reading on 2026-12-09, during a 7,000-game import: 1,510 games waiting for
+# more than 2 h, 584 stamped in 2 h. Every waiting game is a finding once nothing moves.
+CANARY_BLOB_STALL_HOURS=2
+CANARY_BLOB_STALL_MIN_STAMPS=20
 # Offsite DB backup (Phase 265). One missed night is a WARN, two are a FAIL.
 BACKUP_CONF="${BACKUP_CONF:-$HOME/.config/flawchess/backup.conf}"
 BACKUP_WARN_HOURS=26

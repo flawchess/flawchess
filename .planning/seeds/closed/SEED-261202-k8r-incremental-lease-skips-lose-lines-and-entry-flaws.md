@@ -1,6 +1,6 @@
 ---
 id: SEED-261202-k8r
-status: promoted
+status: closed. Resolved by Phase 271 (forward fix release #536, repair script #537; prod and benchmark repaired, closed 2026-12-09).
 planted: 2026-12-02
 planted_during: Phase 252 final prod check (explore session); the check found ~8.5% empty `[]` line blobs on flaws after ply 20, traced to SEED-076
 trigger_when: Now. Both defects still produce bad rows on every newly analysed engine game, and Phase 252's benchmark §5 refresh (plan 09) waits on this phase's benchmark repair (D4)
@@ -220,7 +220,7 @@ Defaults settled in the session (owner may override):
 - `.planning/seeds/closed/SEED-076-drain-timeout-hole-hardening.md`: introduced the incremental lease; its follow-up
   260703-qgp fixed the opening-cache pv loss only.
 - `.planning/seeds/SEED-261202-e4n-strict-entry-eval-readers.md`: the reader change set aside in D6.
-- `.planning/seeds/SEED-261112-s4v-short-stored-engine-lines.md` and Phase 252: repair script, feeder, retag and gates
+- `.planning/seeds/closed/SEED-261112-s4v-short-stored-engine-lines.md` and Phase 252: repair script, feeder, retag and gates
   to reuse; Phase 252 plan 09 (§5 refresh) waits on this (D4).
 - Code: `app/routers/eval_remote.py` (`_lease_position_redundant`, `_build_lease_positions`, `_apply_atomic_submit`),
   `app/services/eval_apply.py` (`_write_flaw_pvs`, `_derive_atomic_sentinel_lines`, `_apply_full_eval_results`,

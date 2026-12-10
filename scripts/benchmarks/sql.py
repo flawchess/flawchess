@@ -16,6 +16,8 @@ from __future__ import annotations
 
 from typing import Literal
 
+from app.models.game_position import eval_of_position_lateral_sql
+
 TcBucket = Literal["bullet", "blitz", "rapid", "classical"]
 
 # ELO bucket anchors (400-wide). A rating falls in the highest anchor <= rating;
@@ -121,16 +123,23 @@ CLOCK_MIN_GAMES: int = 20
 PRESSURE_BIN_MIN_GAMES: int = 5
 PRESSURE_BIN_NEUTRAL_CAP: float = 0.06
 
-# First endgame-class ply per endgame-reaching game (rn = 1), carrying its eval
+# One row per endgame-reaching game with the eval of its first endgame position
 # (SKILL.md §3.1.3/§3.1.5 "entry_rows"). Requires `endgame_game_ids` already in the
 # WITH clause; a CTE body for inclusion after it.
+# Phase 281 (DATA-GAPS #29): the eval of a position is stored on the row before it, so it
+# is read through `eval_of_position_lateral_sql`. This took the entry row's own eval
+# before (ROW_NUMBER rn = 1), the eval one move after the endgame began.
 ENTRY_ROWS_CTE: str = (
     "entry_rows AS (\n"
-    "  SELECT gp.game_id, gp.eval_cp, gp.eval_mate,\n"
-    "         ROW_NUMBER() OVER (PARTITION BY gp.game_id ORDER BY gp.ply ASC) AS rn\n"
-    "  FROM game_positions gp\n"
-    "  JOIN endgame_game_ids eg ON eg.game_id = gp.game_id\n"
-    "  WHERE gp.endgame_class IS NOT NULL\n"
+    "  SELECT fe.game_id, ev.eval_cp, ev.eval_mate\n"
+    "  FROM (\n"
+    "    SELECT gp.user_id, gp.game_id, min(gp.ply) AS entry_ply\n"
+    "    FROM game_positions gp\n"
+    "    JOIN endgame_game_ids eg ON eg.game_id = gp.game_id\n"
+    "    WHERE gp.endgame_class IS NOT NULL\n"
+    "    GROUP BY gp.user_id, gp.game_id\n"
+    "  ) fe\n"
+    f"  {eval_of_position_lateral_sql('ev', 'fe.user_id', 'fe.game_id', 'fe.entry_ply')}\n"
     ")"
 )
 
@@ -218,8 +227,8 @@ def span_gap_ctes() -> str:
     """spans / spans_with_next / gap_rows CTE chain for per-span ΔES (SKILL.md §3.2.2/§3.4.2/§3.4.3).
 
     One row per (game, endgame_class) span of >=6 plies, carrying the span's entry eval
-    (`array_agg[1]` over the span plies) and the next span's entry eval (`LEAD` over the
-    game's spans). `gap_rows` projects, per user-game-span: user_id, game-time elo_bucket,
+    (the eval of its first position, read from the row before it: Phase 281) and the next
+    span's entry eval (`LEAD` over the game's spans). `gap_rows` projects, per user-game-span: user_id, game-time elo_bucket,
     tc, endgame_class, the entry-eval conv/par/recov `bucket`, and `gap_span = ES_exit −
     ES_entry` (exit = next span's entry ES, or the game result on the terminal span; entry
     = the span's own entry ES, NULL → span dropped downstream). Requires `selected_users`
@@ -233,16 +242,19 @@ def span_gap_ctes() -> str:
     entry_es = span_es_sql("swn.entry_eval_cp", "swn.entry_eval_mate", sign, "NULL")
     return (
         "spans AS (\n"
-        "  SELECT gp.game_id, gp.endgame_class,\n"
-        "         (array_agg(gp.eval_cp ORDER BY gp.ply ASC))[1] AS entry_eval_cp,\n"
-        "         (array_agg(gp.eval_mate ORDER BY gp.ply ASC))[1] AS entry_eval_mate,\n"
-        "         min(gp.ply) AS span_min_ply\n"
-        "  FROM game_positions gp\n"
-        "  JOIN games g ON g.id = gp.game_id\n"
-        "  JOIN selected_users su ON su.user_id = g.user_id\n"
-        "  WHERE gp.endgame_class IS NOT NULL\n"
-        f"    AND {BASE_GAME_FILTER}\n"
-        f"  GROUP BY gp.game_id, gp.endgame_class HAVING count(gp.ply) >= {MIN_ENDGAME_PLIES}\n"
+        "  SELECT s.game_id, s.endgame_class,\n"
+        "         ev.eval_cp AS entry_eval_cp, ev.eval_mate AS entry_eval_mate, s.span_min_ply\n"
+        "  FROM (\n"
+        "    SELECT gp.user_id, gp.game_id, gp.endgame_class, min(gp.ply) AS span_min_ply\n"
+        "    FROM game_positions gp\n"
+        "    JOIN games g ON g.id = gp.game_id\n"
+        "    JOIN selected_users su ON su.user_id = g.user_id\n"
+        "    WHERE gp.endgame_class IS NOT NULL\n"
+        f"      AND {BASE_GAME_FILTER}\n"
+        "    GROUP BY gp.user_id, gp.game_id, gp.endgame_class\n"
+        f"    HAVING count(gp.ply) >= {MIN_ENDGAME_PLIES}\n"
+        "  ) s\n"
+        f"  {eval_of_position_lateral_sql('ev', 's.user_id', 's.game_id', 's.span_min_ply')}\n"
         "),\n"
         "spans_with_next AS (\n"
         "  SELECT s.*,\n"

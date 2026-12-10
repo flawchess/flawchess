@@ -6,7 +6,8 @@ classification the SQL builder must produce (``expected_side``), so the expected
 per-colour counts are derived from the spec list, never retyped in a test.
 
 Classification contract (CONTEXT D-01, D-02):
-  * First middlegame ply = min(ply) with phase = 1.
+  * First middlegame ply = min(ply) with phase = 1; its eval is the eval of that
+    position, stored on the row before it (post-move convention, Phase 281).
   * User-POV eval minus the colour baseline (+25 cp White, -25 cp Black); at or below
     -100 cp is worse (-1), at or above +100 cp is better (+1), otherwise even (0).
     For White that is eval_cp <= -75 / >= +125; for Black eval_cp >= +125 / <= -75.
@@ -276,24 +277,31 @@ def _position(
 
 
 def _positions_for(user_id: int, game_id: int, spec: OpeningSpec) -> list[GamePosition]:
-    """Plies 0-9 are phase 0; a spec with an MG entry adds ply 10 (spec evals) and ply 11."""
-    rows = [_position(user_id, game_id, ply, OPENING_PHASE) for ply in range(OPENING_PLY_COUNT)]
-    if spec.has_mg_entry:
-        rows.append(
-            _position(
-                user_id,
-                game_id,
-                MG_ENTRY_PLY,
-                MIDDLEGAME_PHASE,
-                eval_cp=spec.mg_eval_cp,
-                eval_mate=spec.mg_eval_mate,
-            )
+    """Plies 0-9 are phase 0; a spec with an MG entry adds plies 10 and 11 (phase 1).
+
+    Evals follow the stored post-move convention (Phase 281): the eval of position P is on
+    row P-1. So the spec's middlegame-entry eval (position 10) is on row 9, the last
+    opening row, and the later middlegame eval (position 11) on row 10, the entry row
+    itself, where a reader one move late would pick it up.
+    """
+    rows = [_position(user_id, game_id, ply, OPENING_PHASE) for ply in range(OPENING_PLY_COUNT - 1)]
+    if not spec.has_mg_entry:
+        rows.append(_position(user_id, game_id, OPENING_PLY_COUNT - 1, OPENING_PHASE))
+        return rows
+    rows.append(
+        _position(
+            user_id,
+            game_id,
+            MG_ENTRY_PLY - 1,
+            OPENING_PHASE,
+            eval_cp=spec.mg_eval_cp,
+            eval_mate=spec.mg_eval_mate,
         )
-        rows.append(
-            _position(
-                user_id, game_id, MG_LATER_PLY, MIDDLEGAME_PHASE, eval_cp=spec.later_mg_eval_cp
-            )
-        )
+    )
+    rows.append(
+        _position(user_id, game_id, MG_ENTRY_PLY, MIDDLEGAME_PHASE, eval_cp=spec.later_mg_eval_cp)
+    )
+    rows.append(_position(user_id, game_id, MG_LATER_PLY, MIDDLEGAME_PHASE))
     return rows
 
 

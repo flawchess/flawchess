@@ -247,6 +247,25 @@ async def _seed_canonical_slice_user(
             else:
                 eval_low, eval_high = None, None
 
+            # The row before the span holds the eval of the span's entry position
+            # (post-move convention, Phase 281); the span rows hold later positions'.
+            session.add(
+                GamePosition(
+                    game_id=game.id,
+                    user_id=user_id,
+                    ply=_SPAN_START_PLY - 1,
+                    full_hash=10_000_000 + idx * 100 + 99,
+                    white_hash=20_000_000 + idx * 100 + 99,
+                    black_hash=30_000_000 + idx * 100 + 99,
+                    endgame_class=None,
+                    eval_cp=(
+                        _eval_drift(eval_low, eval_high, 0)
+                        if eval_low is not None and eval_high is not None
+                        else None
+                    ),
+                    eval_mate=None,
+                )
+            )
             for offset in range(_ENDGAME_PLY_SPAN_LEN):
                 if eval_low is not None and eval_high is not None:
                     eval_cp = _eval_drift(eval_low, eval_high, offset)

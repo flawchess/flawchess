@@ -1,7 +1,7 @@
 """Numeric acceptance gate for Chapter 1 (regression oracle).
 
 Runs the ported §1 queries against the live benchmark DB (localhost:5433) and
-asserts every value matches `reports/benchmark/benchmarks-latest.md` (2026-05-27
+asserts every value matches `reports/benchmark/benchmarks-latest.md` (2026-12-09
 snapshot). Skips when the benchmark DB is unreachable (e.g. CI, or `bin/benchmark_db.sh`
 not started) — it is a local calibration-source regression check, not a unit test.
 
@@ -20,11 +20,11 @@ pytestmark = pytest.mark.asyncio
 
 # `benchmark_session` fixture lives in conftest.py (shared with the other chapter gates).
 
-# --- expected values, transcribed from benchmarks-latest.md (2026-05-27) -------
+# --- expected values, transcribed from benchmarks-latest.md (2026-12-09) -------
 
 EXPECTED_POPULATION = {"users": 4697, "games": 2767158, "positions": 190934222}
 
-EXPECTED_EVAL = {"endgame_games": 1538585, "with_eval": 1538581}
+EXPECTED_EVAL = {"endgame_games": 1538585, "with_eval": 1538582}
 
 # (elo, tc) -> completed users (selection-pool coverage grid).
 EXPECTED_COVERAGE: dict[tuple[int, str], int] = {
@@ -63,31 +63,31 @@ EXPECTED_GAME_TIME: dict[tuple[int, str], tuple[int, int]] = {
 # Equal-footing counterparts are gated by the pooled invariants below rather than cell by
 # cell — the grid is already the thing that regresses if the cohort filter drifts.
 EXPECTED_ANALYSIS_SHARE: dict[tuple[int, str], tuple[int, int]] = {
-    (800, "bullet"): (15914, 138400),
-    (1200, "bullet"): (16774, 184122),
-    (1600, "bullet"): (12666, 193294),
-    (2000, "bullet"): (13284, 190624),
-    (2400, "bullet"): (17180, 175462),
-    (800, "blitz"): (20991, 135447),
-    (1200, "blitz"): (25380, 181336),
-    (1600, "blitz"): (27636, 189074),
-    (2000, "blitz"): (37527, 183668),
-    (2400, "blitz"): (79609, 144349),
-    (800, "rapid"): (21355, 115483),
-    (1200, "rapid"): (31735, 148778),
-    (1600, "rapid"): (39772, 158664),
-    (2000, "rapid"): (59357, 136965),
-    (2400, "rapid"): (49068, 69945),
-    (800, "classical"): (6105, 22494),
-    (1200, "classical"): (21913, 54337),
-    (1600, "classical"): (40060, 69725),
-    (2000, "classical"): (26427, 35864),
-    (2400, "classical"): (473, 609),
+    (800, "bullet"): (24972, 138400),
+    (1200, "bullet"): (27891, 184122),
+    (1600, "bullet"): (23978, 193294),
+    (2000, "bullet"): (24357, 190624),
+    (2400, "bullet"): (27163, 175462),
+    (800, "blitz"): (35867, 135447),
+    (1200, "blitz"): (43226, 181336),
+    (1600, "blitz"): (45418, 189074),
+    (2000, "blitz"): (53792, 183668),
+    (2400, "blitz"): (86699, 144349),
+    (800, "rapid"): (36490, 115483),
+    (1200, "rapid"): (47737, 148778),
+    (1600, "rapid"): (55456, 158664),
+    (2000, "rapid"): (70171, 136965),
+    (2400, "rapid"): (51510, 69945),
+    (800, "classical"): (11129, 22494),
+    (1200, "classical"): (31341, 54337),
+    (1600, "classical"): (47281, 69725),
+    (2000, "classical"): (28329, 35864),
+    (2400, "classical"): (476, 609),
 }
 
 # Pooled totals with the sparse (2400, classical) cell excluded, as the report renders them.
-EXPECTED_ANALYSIS_POOLED = {"analyzed": 562753, "games": 2528031}
-EXPECTED_ANALYSIS_POOLED_EF = {"analyzed": 397114, "games": 1989576}
+EXPECTED_ANALYSIS_POOLED = {"analyzed": 772807, "games": 2528031}
+EXPECTED_ANALYSIS_POOLED_EF = {"analyzed": 607168, "games": 1989576}
 
 # Representative status cells (C/S/F/U), incl. the pool-limited / sparse cells whose
 # 'unattempted' is absent from the query result and must render as 0.

@@ -132,18 +132,23 @@ def _span(
     opp_clock: float | None = None,
     null_first_user_clock: bool = False,
 ) -> list[_PosSpec]:
-    """An endgame span of ``n_plies`` consecutive plies.
+    """An endgame span of ``n_plies`` consecutive plies, preceded by the row before it.
 
     ``entry_cp`` / ``entry_mate`` are USER-perspective; they are stored
-    white-perspective (the column convention). Clocks: the side that moves at an even
+    white-perspective (the column convention), on the row BEFORE the span: the eval of
+    position P lives on row P-1 (post-move convention, Phase 281). That row is not an
+    endgame row (``endgame_class`` NULL), so it never joins the span. Clocks: the side that moves at an even
     ply is white; each side's clock drops one tick per own move. With
     ``null_first_user_clock`` the user's first clock reading is NULL, so the entry
     clock must come from the user's NEXT same-parity ply ("first non-null" rule).
     """
     sign = 1 if user_color == "white" else -1
     span = [_PosSpec(ply=start_ply + i, endgame_class=endgame_class) for i in range(n_plies)]
-    span[0].eval_cp = None if entry_cp is None else entry_cp * sign
-    span[0].eval_mate = None if entry_mate is None else entry_mate * sign
+    before_span = _PosSpec(
+        ply=start_ply - 1,
+        eval_cp=None if entry_cp is None else entry_cp * sign,
+        eval_mate=None if entry_mate is None else entry_mate * sign,
+    )
     if user_clock is not None and opp_clock is not None:
         white0, black0 = (user_clock, opp_clock) if sign == 1 else (opp_clock, user_clock)
         for i, pos in enumerate(span):
@@ -152,7 +157,7 @@ def _span(
         if null_first_user_clock:
             user_parity = 0 if sign == 1 else 1
             span[(user_parity - start_ply) % 2].clock_seconds = None
-    return span
+    return [before_span, *span]
 
 
 def _outcome_cycle(idx: int, dominant: str) -> str:

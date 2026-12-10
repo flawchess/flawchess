@@ -4,7 +4,8 @@ POST /eval/remote/entry-lease  — claim a batch of pending
                                  entry-ply (import-time) games. A backlog existence probe
                                  gates this endpoint; returns 204 when backlog < threshold.
 POST /eval/remote/entry-submit — apply depth-15 entry-ply evals
-                                 via the no-shift write path (_apply_entry_eval_results).
+                                 via _apply_entry_eval_results (which stores position P's
+                                 eval on row P-1, Phase 281).
 POST /eval/remote/atomic-lease — versioned lease for the
                                  eval+blob worker pipeline. Claims via claim_eval_job
                                  (tier-1 > tier-3), returns the FEN-per-ply shape
@@ -46,8 +47,9 @@ Expected / non-exception status codes (do NOT Sentry-capture):
 The server owns ALL storage convention: workers are dumb FEN→eval functions.
 The atomic-submit endpoint calls _apply_full_eval_results with the worker's ply-keyed
 evals; the +1 post-move shift is applied there, not by the worker.
-The entry-submit endpoint calls _apply_entry_eval_results (no shift) — entry-ply targets are
-already position-keyed at the correct row; do NOT use _apply_full_eval_results.
+The entry-submit endpoint calls _apply_entry_eval_results, which stores the eval of entry
+position P on row P-1 (the same post-move convention, Phase 281); do NOT use
+_apply_full_eval_results (its targets and terminal donor are full-game, not entry plies).
 """
 
 import functools
@@ -253,8 +255,9 @@ def _lease_position_redundant(
     Bug fix (SEED-261202-k8r, Phase 271): this function also used to omit position Q when
     row Q-1 already carried an eval ("incremental lease"). A stored eval does not prove
     that position Q was searched:
-    - the import-time entry pass writes the eval of position P into row P (no shift), so
-      the first lease skipped position P+1 after every middlegame and endgame-span entry.
+    - the import-time entry pass wrote the eval of position P into row P (before Phase 281;
+      it writes row P-1 now), so the first lease skipped position P+1 after every
+      middlegame and endgame-span entry.
       It was never searched, its best move stayed NULL and the flaw on the entry move was
       booked on the next move;
     - on a re-lease, the positions resolved in an earlier round were left out, so the
@@ -677,11 +680,12 @@ async def entry_submit_eval(
     _auth: Annotated[None, Depends(require_operator_token)],
     worker_id: Annotated[str, Depends(worker_id_label)],
 ) -> EntrySubmitResponse:
-    """Apply depth-15 entry-ply evals via the no-shift write path.
+    """Apply depth-15 entry-ply evals via _apply_entry_eval_results.
 
-    CRITICAL: uses _apply_entry_eval_results (no +1 shift), NOT _apply_full_eval_results.
-    Entry-ply targets are already position-keyed at the correct row; applying the
-    full-ply +1 shift would corrupt the midgame/endgame-span-entry evals.
+    Workers submit by position ply (the eval of the FEN the lease shipped for ply P); the
+    server stores it on row P-1, the post-move convention (Phase 281, D-02), so no worker
+    release was needed for the shift. Do NOT route through _apply_full_eval_results: its
+    targets and terminal donor are full-game, not entry plies.
 
     The server re-derives _EntryPlyEvalTarget objects from each game_id so ply/endgame_class
     stay server-controlled. The worker payload can only set eval_cp/eval_mate
@@ -769,8 +773,9 @@ async def entry_submit_eval(
     stamped_count = 0
     try:
         async with async_session_maker() as write_session:
-            # _apply_entry_eval_results: NO +1 shift — entry-ply positions are already at the
-            # correct row (do NOT use _apply_full_eval_results here).
+            # _apply_entry_eval_results stores the eval of entry position P on row P-1
+            # (post-move, Phase 281). Targets carry the position's ply, never the row: the
+            # shift happens there only. Do NOT use _apply_full_eval_results here.
             if eval_targets:
                 await _apply_entry_eval_results(write_session, eval_targets, eval_results)
 

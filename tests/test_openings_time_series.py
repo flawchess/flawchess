@@ -168,6 +168,11 @@ def _unique_id() -> str:
     return str(uuid.uuid4())
 
 
+# The eval stored on a middlegame row itself (the eval of the NEXT position) when the test
+# does not set it: a large value, so a reader one move late moves every assertion.
+_NEXT_POSITION_EVAL_CP: int = 777
+
+
 async def _seed_game_with_position(
     session: AsyncSession,
     *,
@@ -185,8 +190,12 @@ async def _seed_game_with_position(
 
     ``mg_evals`` adds middlegame (phase=1) rows as (ply, eval_cp, eval_mate) at
     distinct plies (the PK is user_id, game_id, ply); the FIRST by ply is the
-    middlegame-entry row. ``opening_phase_eval_cp`` adds a phase=0 row with that
-    eval at ply 5, which must never be picked as the middlegame-entry eval.
+    middlegame-entry row. The eval is the eval of THAT POSITION, so it is stored on row
+    ply-1 (post-move convention, Phase 281): a phase=0 row unless ply-1 is itself one of
+    the middlegame rows. A middlegame row whose own eval is not set that way carries
+    ``_NEXT_POSITION_EVAL_CP``, the eval of the next position, which a reader one move
+    late would pick up. ``opening_phase_eval_cp`` adds a phase=0 row with that eval at
+    ply 5, which must never be picked as the middlegame-entry eval.
 
     The combination of user_color on Game and full_hash on GamePosition is
     what query_time_series matches against — the bookmark's color parameter
@@ -233,7 +242,14 @@ async def _seed_game_with_position(
                 eval_cp=opening_phase_eval_cp,
             )
         )
+    mg_plies = {ply for ply, _cp, _mate in mg_evals}
+    # row ply -> (phase, eval_cp, eval_mate)
+    rows: dict[int, tuple[int, int | None, int | None]] = {
+        ply: (1, _NEXT_POSITION_EVAL_CP, None) for ply in mg_plies
+    }
     for ply, eval_cp, eval_mate in mg_evals:
+        rows[ply - 1] = (1 if ply - 1 in mg_plies else 0, eval_cp, eval_mate)
+    for ply, (phase, eval_cp, eval_mate) in rows.items():
         session.add(
             GamePosition(
                 game_id=game.id,
@@ -242,7 +258,7 @@ async def _seed_game_with_position(
                 full_hash=full_hash + 10_000_000 + ply,
                 white_hash=full_hash + 11_000_000 + ply,
                 black_hash=full_hash + 12_000_000 + ply,
-                phase=1,
+                phase=phase,
                 eval_cp=eval_cp,
                 eval_mate=eval_mate,
             )
@@ -1171,7 +1187,9 @@ class TestEvalExpectedSeries:
 
     @pytest.mark.asyncio
     async def test_first_middlegame_row_by_ply_is_used(self, db_session: AsyncSession) -> None:
-        """The first phase=1 row by ply is the entry eval; later rows are ignored."""
+        """The eval of the first phase=1 position by ply is the entry eval; later ones are
+        ignored. Row 20 holds the eval of position 21 (-300): the pre-Phase-281 reader
+        read it."""
         fh = 9_700_001
         games = [[(20, 100, None), (21, -300, None)]] * 12
         await _seed_eval_games(

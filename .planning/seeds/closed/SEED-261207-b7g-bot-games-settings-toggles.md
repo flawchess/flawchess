@@ -1,6 +1,7 @@
 ---
 id: SEED-261207-b7g
-status: promoted
+status: closed
+closed: 2026-12-07
 planted: 2026-12-07
 planted_during: explore session (players asking for bot games in their statistics), branch phase/273-threat-check-mvp
 trigger_when: next product phase after Threat Check (Phase 273) merges

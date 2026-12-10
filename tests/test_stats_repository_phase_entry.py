@@ -113,7 +113,9 @@ async def _make_game_with_phase_entries(
     """Create one Game + GamePosition rows (opening anchor + MG-entry + opp-clock row).
 
     - Opening hash row at ply=2, phase=0 (NULL) — anchors the opening lookup.
-    - MG-entry row at ply=10, phase=1 — carries eval_cp / eval_mate.
+    - Row ply=9, phase=0 — carries eval_cp / eval_mate: the eval of the MG-entry
+      position 10 (post-move convention, Phase 281).
+    - MG-entry row at ply=10, phase=1 — carries the user clock, no eval.
     - Opponent clock row at ply=11, phase=1 — carries opp_clock for clock-diff.
     """
     game = await _seed_game(
@@ -140,6 +142,20 @@ async def _make_game_with_phase_entries(
         )
     )
 
+    # The row before the MG entry holds the eval of the MG-entry position (Phase 281).
+    session.add(
+        GamePosition(
+            game_id=game.id,
+            user_id=user_id,
+            ply=MG_ENTRY_PLY - 1,
+            full_hash=full_hash + 9,
+            white_hash=full_hash + 1009,
+            black_hash=full_hash + 2009,
+            phase=0,
+            eval_cp=mg_eval_cp,
+            eval_mate=mg_eval_mate,
+        )
+    )
     # MG-entry row
     session.add(
         GamePosition(
@@ -150,8 +166,6 @@ async def _make_game_with_phase_entries(
             white_hash=full_hash + 1000,
             black_hash=full_hash + 2000,
             phase=1,
-            eval_cp=mg_eval_cp,
-            eval_mate=mg_eval_mate,
             clock_seconds=user_clock,
         )
     )
