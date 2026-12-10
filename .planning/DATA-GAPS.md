@@ -18,7 +18,7 @@ with a known remainder), **not repaired** (fixed going forward only).
 
 | # | Incident | Discovered | One-ply? | DBs | Fix ran on | Phase / quick | Seed | Daily canary | State |
 |---|---|---|---|---|---|---|---|---|---|
-| 30 | [Lichess-eval rows the entry pass filled with a duplicate](#30-lichess-eval-rows-the-entry-pass-filled-with-a-duplicate) | 2026-12-09 | **yes** | both | single machine (Phase 281 move script) | 281 | [e4n](seeds/SEED-261202-e4n-strict-entry-eval-readers.md) | none planned (needs a PGN parse) | **done** (prod 2026-12-10) |
+| 30 | [Lichess-eval rows the entry pass filled with a duplicate](#30-lichess-eval-rows-the-entry-pass-filled-with-a-duplicate) | 2026-12-09 | **yes** | both | single machine (Phase 281 move script) | 281 | [e4n](seeds/SEED-261202-e4n-strict-entry-eval-readers.md) | none planned (needs a PGN parse) | **done, residue** (prod 2026-12-10; flaws not reclassified, SEED-261210-r5f) |
 | 29 | [Entry readers one move late (two stored eval conventions)](#29-entry-readers-one-move-late-two-stored-eval-conventions) | 2026-12-02 (measured), 2026-12-09 (registered) | **yes** | both | single machine (Phase 281 move script) | 281 | [e4n](seeds/SEED-261202-e4n-strict-entry-eval-readers.md) | s (old layout back) | **done** (prod 2026-12-10, canary s 0) |
 | 28 | [Lease skips the #20 repair could not see](#28-lease-skips-the-20-repair-could-not-see) | 2026-12-08 | **yes** | both | single machine (ai-slim) | 271 | none | none (needs an engine to see) | **done**: prod 2026-12-08, benchmark 2026-12-09; retag 2026-12-09 |
 | 27 | [Mate lines on a centipawn eval in June-2026 games](#27-mate-lines-on-a-centipawn-eval-in-june-2026-games) | 2026-12-08 | no (June class); the October case is #28 | prod (benchmark not checked) | none | none | none | l (older lines, 1% tolerance) | **not repaired** |
@@ -94,7 +94,9 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 - **Fix:** Phase 281 move script, D-16: per row from the PGN, a duplicate is cleared, a value whose row P-1 is
   empty moves there. Flaws classified from the old value are not reclassified (deferred, Phase 281 SUMMARY).
 - **Canary:** none planned; finding the rows needs the PGN.
-- **State: done.** Dev done 2026-12-10 (116 games; 2 ambiguous games cleared on the 15:16 UTC re-run). Benchmark
+- **State: done, residue.** Residue: the flaws of the rewritten games were classified from the old values and are
+  not reclassified (prod 965 games, about 360 with the change before the last move; benchmark 29,730), see
+  SEED-261210-r5f. Dev done 2026-12-10 (116 games; 2 ambiguous games cleared on the 15:16 UTC re-run). Benchmark
   done 2026-12-10: 29,730 games fixed, second run 0 rows (46 adjacent-entry games skipped as ambiguous, by design).
   Prod done 2026-12-10 after the deploy (new code live 15:52:23 UTC, `--old-code-until 2026-12-10T15:53:00+00:00`):
   950 fixed (2 re-queued), 14 ambiguous games the old code wrote cleared and re-queued, 1 mixed cleared, 4 not
