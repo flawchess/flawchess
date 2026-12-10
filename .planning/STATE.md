@@ -23,7 +23,7 @@ Last activity: 2026-12-10 - Phase 281 released and its prod legs done (one store
 
 Open threads carried forward (not blockers):
 
-- Phase 281 follow-ups: SEED-261210-r5f (reclassify flaws in the prod lichess games the D-16 move rewrote, list in `temp/entry-eval-move/d16-lichess-games-prod.txt`), SEED-261210-k2j (prod JIT), SEED-261210-w8n (drop the endgame index INCLUDE). Small residue, not seeded: one stale cohort-CDF cell on prod (score_gap_conv, 2050, classical; the seed upserts and never deletes; 0 users affected today) and 119 percentile rows of 52 users the recompute did not refresh (pre-existing Stage B upsert-only).
+- Phase 281 follow-ups: SEED-261210-r5f (reclassify flaws in the prod lichess games the D-16 move rewrote, list in `temp/entry-eval-move/d16-lichess-games-prod.txt`), SEED-261210-k2j (prod JIT), SEED-261210-w8n (drop the endgame index INCLUDE). Small residue, not seeded: 119 percentile rows of 52 users the recompute did not refresh (pre-existing Stage B upsert-only).
 
 - Phase 274 follow-up (`phases/274-lichess-eval-terminal-line/UAT.md`): prod done (repair 2026-12-05, 0 NULL last-move lines by 2026-12-09, canary i 0; DATA-GAPS #23 done, #24 done on prod). Benchmark relink and tier-4 rebuild done 2026-12-09 (856 armed-lane lines, DATA-GAPS #24 done; the 32,627 NULL last-move lines are in unarmed games the lane never walks by design). Open: the forward-fix query (U-2) and the owner spot-check (U-4). Review finding 2 (lichess-eval flaws classified on lichess evals, lines derived on Stockfish evals) is deferred, pre-existing.
 

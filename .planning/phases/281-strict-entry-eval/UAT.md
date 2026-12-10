@@ -11,7 +11,7 @@
 | 4 second run | 16:42 to 16:50 UTC: already_new 32,227, lichess_ambiguous 2 (re-stamped after `DEPLOY`, skipped), 0 old-layout rows. It wrote 17 rows in 4 games imported at 16:47 that the full pass was in the middle of (D-05 by design); their entry rows were back in the new layout within seconds |
 | 5 canary s | prod 0 of 32,644 |
 | 6 DATA-GAPS | #29 and #30 set to done |
-| 7 CDF seed | 147,609 upserted, 0 errors; spot rows equal `app/data/cohort_cdf.tsv`. One stale cell stays: (score_gap_conv, 2050, classical), suppressed in the new CDF (96 users, floor 100) but kept by the upsert-only seed; 0 prod users have a classical anchor in 2025 to 2075 today |
+| 7 CDF seed | 147,609 upserted, 0 errors; spot rows equal `app/data/cohort_cdf.tsv`. One stale cell was left by the upsert-only seed: (score_gap_conv, 2050, classical), suppressed in the new CDF (96 users, floor 100); its 99 rows deleted on prod 2026-12-10 (owner's go, backup and script in `temp/281-strict-entry-eval/cdf-cleanup/`), table now equal to the file (147,609 rows, 1,491 cells) |
 | 8 percentiles | 741 users in 22 min, 0 errors. User 28 rapid: conversion 61.2, recovery 47.6, parity 3.8, white "came out better" 69.4 (as approved). 119 rows of 52 users (87 entry-eval) not refreshed: the pre-existing upsert-never-deletes caveat |
 | 9 dev :8000 | `--reload` from the main checkout picked up the merge at 15:14 UTC |
 | 10 dev move | first run 1,918 games, 4,071 rows (1,916 half-finished the old code refilled, 2 ambiguous_old); second run 0 rows; canary s 0 of 148,033 |

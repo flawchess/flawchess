@@ -403,8 +403,8 @@ existing Recharts dev prop warnings.
 ### Open after the merge, deferred, seeds
 
 - `UAT.md`: all legs done 2026-12-10 (prod and dev moves, canary s 0 on both, CDF seed, percentile
-  recompute, :8001 restart). Residue: one stale CDF cell on prod (score_gap_conv, 2050, classical) and
-  119 percentile rows of 52 users not refreshed, both from upsert-only writers (UAT.md Results).
+  recompute, :8001 restart). Residue: 119 percentile rows of 52 users not refreshed (upsert-only Stage B).
+  The stale CDF cell the upsert-only seed left (score_gap_conv, 2050, classical) was deleted on prod.
 - Seeds: SEED-261210-r5f (reclassify flaws of the lichess games D-16 rewrote),
   SEED-261210-k2j (prod JIT thresholds), SEED-261210-w8n (drop the INCLUDE columns of
   `ix_gp_user_endgame_game`).
