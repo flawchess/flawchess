@@ -1,5 +1,27 @@
 # Phase 281: legs that stay open after the merge
 
+## Results (2026-12-10, owner's go): all legs done
+
+| Step | Result |
+|---|---|
+| 1 deploy | Release PR #551, `7e2f8ce08` on `production`; new backend container started 15:52:23 UTC, site 200 |
+| 2 `DEPLOY` | `2026-12-10T15:53:00+00:00` (container start, rounded to the later side) |
+| 3 dry run | 15:53 UTC: shift 32,414; lichess_fixed 950; lichess_ambiguous_old 14; lichess_mixed 1; lichess_clean 118,743; lichess_engine_rows 4; stray 145; half_finished 14; undecidable 0. Lichess buckets identical to 13:01; shift is 898 lower because the full pass finished 1,517 engine games since 13:01 (out of scope) while 678 were imported |
+| 4 real run | 16:01 to 16:42 UTC: 33,156 games, 129,638 rows written, 0 changed under the lock; shift 32,191, lichess_fixed 950, ambiguous_old 14, mixed 1; 17 games re-queued, all 17 re-stamped by the new code by 16:33 |
+| 4 second run | 16:42 to 16:50 UTC: already_new 32,227, lichess_ambiguous 2 (re-stamped after `DEPLOY`, skipped), 0 old-layout rows. It wrote 17 rows in 4 games imported at 16:47 that the full pass was in the middle of (D-05 by design); their entry rows were back in the new layout within seconds |
+| 5 canary s | prod 0 of 32,644 |
+| 6 DATA-GAPS | #29 and #30 set to done |
+| 7 CDF seed | 147,609 upserted, 0 errors; spot rows equal `app/data/cohort_cdf.tsv`. One stale cell stays: (score_gap_conv, 2050, classical), suppressed in the new CDF (96 users, floor 100) but kept by the upsert-only seed; 0 prod users have a classical anchor in 2025 to 2075 today |
+| 8 percentiles | 741 users in 22 min, 0 errors. User 28 rapid: conversion 61.2, recovery 47.6, parity 3.8, white "came out better" 69.4 (as approved). 119 rows of 52 users (87 entry-eval) not refreshed: the pre-existing upsert-never-deletes caveat |
+| 9 dev :8000 | `--reload` from the main checkout picked up the merge at 15:14 UTC |
+| 10 dev move | first run 1,918 games, 4,071 rows (1,916 half-finished the old code refilled, 2 ambiguous_old); second run 0 rows; canary s 0 of 148,033 |
+| 11 :8001 | restarted with `bin/run_benchmark_backend.sh` from the main checkout, Maia loaded |
+
+Reports: `temp/entry-eval-move/` (prod), `temp/281-strict-entry-eval/move/` (dev, second prod run log,
+percentile backfill log), `temp/281-strict-entry-eval/deploy/deploy.log`.
+
+## The plan as written before the run
+
 The prod legs need the owner's go and run in this order, the move as soon as possible after
 the deploy. Between the deploy and the move, the new readers look at row Q-1 of about 32k
 entry-only prod games whose eval still sits on row Q. Those games read a NULL entry eval: they

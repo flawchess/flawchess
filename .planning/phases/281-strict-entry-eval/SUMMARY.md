@@ -24,7 +24,7 @@ owner spot-check. Open threads at the end of this file.
 | AC-12 | done | `reports/benchmark/benchmarks-latest.md` (2026-12-10, archived pre-move baseline `benchmarks-2026-12-09.md`); zone diff below |
 | AC-13 | **approved by the owner** (2026-12-10, after the user 28 question below) | user table, percentile table, shift split and zone diff below |
 | AC-14 canary | benchmark done, dev after merge | canary s, 4 tests in `tests/test_health_canaries_game_rows.py`; benchmark after the move **0 of 1,791,059**; prod before the move 31,937 of 32,417; dev 1,385 (old-code dev backend, see dev runs) |
-| AC-15 | post-merge, owner's go | `UAT.md` steps 1 to 6 (prod deploy, the cutoff time, dry run, move twice with `--old-code-until`, canary s 0), then the CDF seed and the percentile backfill (steps 7, 8) |
+| AC-15 | **pass** (2026-12-10, after the deploy) | `UAT.md` Results: release PR #551; move with `--old-code-until 2026-12-10T15:53:00+00:00`, 33,156 games and 129,638 rows; second run 0 old-layout rows (4 in-flight full-pass games re-queued by design); canary s on prod 0 of 32,644; CDF seeded (147,609 rows); percentiles recomputed for 741 users, user 28 as approved |
 
 Full backend suite after each stage: 7,692 passed, 9 skipped (2026-12-10).
 
@@ -402,9 +402,9 @@ existing Recharts dev prop warnings.
 
 ### Open after the merge, deferred, seeds
 
-- `UAT.md`: prod deploy, move twice, canary s 0, CDF seed, percentile backfill (AC-15 and the
-  AC-12 follow-through); dev leg of AC-14 (restart :8000 on main, move twice, canary s 0);
-  restart :8001 with the normal launcher.
+- `UAT.md`: all legs done 2026-12-10 (prod and dev moves, canary s 0 on both, CDF seed, percentile
+  recompute, :8001 restart). Residue: one stale CDF cell on prod (score_gap_conv, 2050, classical) and
+  119 percentile rows of 52 users not refreshed, both from upsert-only writers (UAT.md Results).
 - Seeds: SEED-261210-r5f (reclassify flaws of the lichess games D-16 rewrote),
   SEED-261210-k2j (prod JIT thresholds), SEED-261210-w8n (drop the INCLUDE columns of
   `ix_gp_user_endgame_game`).

@@ -18,8 +18,8 @@ with a known remainder), **not repaired** (fixed going forward only).
 
 | # | Incident | Discovered | One-ply? | DBs | Fix ran on | Phase / quick | Seed | Daily canary | State |
 |---|---|---|---|---|---|---|---|---|---|
-| 30 | [Lichess-eval rows the entry pass filled with a duplicate](#30-lichess-eval-rows-the-entry-pass-filled-with-a-duplicate) | 2026-12-09 | **yes** | both | single machine (Phase 281 move script) | 281 | [e4n](seeds/SEED-261202-e4n-strict-entry-eval-readers.md) | none planned (needs a PGN parse) | **repair running** (dev and benchmark done, prod after deploy) |
-| 29 | [Entry readers one move late (two stored eval conventions)](#29-entry-readers-one-move-late-two-stored-eval-conventions) | 2026-12-02 (measured), 2026-12-09 (registered) | **yes** | both | single machine (Phase 281 move script) | 281 | [e4n](seeds/SEED-261202-e4n-strict-entry-eval-readers.md) | s (old layout back) | **repair running** (dev and benchmark done, prod after deploy) |
+| 30 | [Lichess-eval rows the entry pass filled with a duplicate](#30-lichess-eval-rows-the-entry-pass-filled-with-a-duplicate) | 2026-12-09 | **yes** | both | single machine (Phase 281 move script) | 281 | [e4n](seeds/SEED-261202-e4n-strict-entry-eval-readers.md) | none planned (needs a PGN parse) | **done** (prod 2026-12-10) |
+| 29 | [Entry readers one move late (two stored eval conventions)](#29-entry-readers-one-move-late-two-stored-eval-conventions) | 2026-12-02 (measured), 2026-12-09 (registered) | **yes** | both | single machine (Phase 281 move script) | 281 | [e4n](seeds/SEED-261202-e4n-strict-entry-eval-readers.md) | s (old layout back) | **done** (prod 2026-12-10, canary s 0) |
 | 28 | [Lease skips the #20 repair could not see](#28-lease-skips-the-20-repair-could-not-see) | 2026-12-08 | **yes** | both | single machine (ai-slim) | 271 | none | none (needs an engine to see) | **done**: prod 2026-12-08, benchmark 2026-12-09; retag 2026-12-09 |
 | 27 | [Mate lines on a centipawn eval in June-2026 games](#27-mate-lines-on-a-centipawn-eval-in-june-2026-games) | 2026-12-08 | no (June class); the October case is #28 | prod (benchmark not checked) | none | none | none | l (older lines, 1% tolerance) | **not repaired** |
 | 26 | [Flaw rows of an earlier analysis left on June-2026 games](#26-flaw-rows-of-an-earlier-analysis-left-on-june-2026-games) | 2026-09-27 (counts), 2026-12-06 (cause) | no | prod (benchmark not checked) | single machine (ai-slim) | none (direct fix) | none | k (older lines) | **done, residue**: 1,258 games re-derived 2026-12-06; 22 new flaws without lines, Maia re-score of 1,249 games open |
@@ -94,9 +94,13 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 - **Fix:** Phase 281 move script, D-16: per row from the PGN, a duplicate is cleared, a value whose row P-1 is
   empty moves there. Flaws classified from the old value are not reclassified (deferred, Phase 281 SUMMARY).
 - **Canary:** none planned; finding the rows needs the PGN.
-- **State: repair running.** Dev done 2026-12-10 (116 games). Benchmark done 2026-12-10: 29,730 games fixed,
-  second run 0 rows (46 adjacent-entry games skipped as ambiguous, by design). Prod after the Phase 281 deploy
-  (dry run: 950 fixed, 1 cleared, 14 ambiguous, 4 not matching the PGN; UAT.md).
+- **State: done.** Dev done 2026-12-10 (116 games; 2 ambiguous games cleared on the 15:16 UTC re-run). Benchmark
+  done 2026-12-10: 29,730 games fixed, second run 0 rows (46 adjacent-entry games skipped as ambiguous, by design).
+  Prod done 2026-12-10 after the deploy (new code live 15:52:23 UTC, `--old-code-until 2026-12-10T15:53:00+00:00`):
+  950 fixed (2 re-queued), 14 ambiguous games the old code wrote cleared and re-queued, 1 mixed cleared, 4 not
+  matching the PGN left alone, 145 stray rows left alone. Second run: 0 lichess rows written (2 ambiguous games
+  re-stamped by the new code skipped). Flaws classified from the old values are not reclassified
+  (SEED-261210-r5f; game list `temp/entry-eval-move/d16-lichess-games-prod.txt`).
 
 ### 29. Entry readers one move late (two stored eval conventions)
 
@@ -118,9 +122,13 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
   rows on prod, benchmark and dev; benchmark zones regenerated.
 - **Canary:** s (Phase 281): engine games without the full-eval stamp whose middlegame-entry eval sits on the
   entry row. Prod before the move: 31,937 of 32,417.
-- **State: repair running.** Dev done 2026-12-10 (143,406 shifted). Benchmark done 2026-12-10: 1,791,151
-  shifted, 7 half-finished cleared and refilled by the lane; second run 0 rows. Prod after the Phase 281 deploy
-  (dry run: 31,963 to shift; UAT.md).
+- **State: done.** Dev done 2026-12-10 (143,406 shifted; after :8000 ran the new code, a re-run cleared the 1,916
+  half-finished games the old code had refilled, and the second run wrote 0; canary s 0 of 148,033). Benchmark
+  done 2026-12-10: 1,791,151 shifted, 7 half-finished cleared and refilled by the lane; second run 0 rows. Prod
+  done 2026-12-10 after the deploy (16:01 to 16:42 UTC): 32,191 shifted, 33,156 games and 129,638 rows written,
+  0 changed under the lock. Second run: 0 old-layout rows; it re-queued 4 games imported at 16:47 that the full
+  pass was in the middle of (D-05 cannot tell them from the old layout; their entry rows were refilled in the new
+  layout within seconds). Canary s on prod: 0 of 32,644. Percentiles recomputed for 741 users the same day.
 
 ### 28. Lease skips the #20 repair could not see
 
