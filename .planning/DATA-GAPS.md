@@ -18,8 +18,8 @@ with a known remainder), **not repaired** (fixed going forward only).
 
 | # | Incident | Discovered | One-ply? | DBs | Fix ran on | Phase / quick | Seed | Daily canary | State |
 |---|---|---|---|---|---|---|---|---|---|
-| 30 | [Lichess-eval rows the entry pass filled with a duplicate](#30-lichess-eval-rows-the-entry-pass-filled-with-a-duplicate) | 2026-12-09 | **yes** | both | single machine (Phase 281 move script) | 281 | [e4n](seeds/SEED-261202-e4n-strict-entry-eval-readers.md) | none planned (needs a PGN parse) | **done, residue** (prod 2026-12-10; flaws not reclassified, SEED-261210-r5f) |
-| 29 | [Entry readers one move late (two stored eval conventions)](#29-entry-readers-one-move-late-two-stored-eval-conventions) | 2026-12-02 (measured), 2026-12-09 (registered) | **yes** | both | single machine (Phase 281 move script) | 281 | [e4n](seeds/SEED-261202-e4n-strict-entry-eval-readers.md) | s (old layout back) | **done** (prod 2026-12-10, canary s 0) |
+| 30 | [Lichess-eval rows the entry pass filled with a duplicate](#30-lichess-eval-rows-the-entry-pass-filled-with-a-duplicate) | 2026-12-09 | **yes** | both | single machine (Phase 281 move script) | 281 | [e4n](seeds/closed/SEED-261202-e4n-strict-entry-eval-readers.md) | none planned (needs a PGN parse) | **done, residue** (prod 2026-12-10; flaws not reclassified, SEED-261210-r5f) |
+| 29 | [Entry readers one move late (two stored eval conventions)](#29-entry-readers-one-move-late-two-stored-eval-conventions) | 2026-12-02 (measured), 2026-12-09 (registered) | **yes** | both | single machine (Phase 281 move script) | 281 | [e4n](seeds/closed/SEED-261202-e4n-strict-entry-eval-readers.md) | s (old layout back) | **done** (prod 2026-12-10, canary s 0) |
 | 28 | [Lease skips the #20 repair could not see](#28-lease-skips-the-20-repair-could-not-see) | 2026-12-08 | **yes** | both | single machine (ai-slim) | 271 | none | none (needs an engine to see) | **done**: prod 2026-12-08, benchmark 2026-12-09; retag 2026-12-09 |
 | 27 | [Mate lines on a centipawn eval in June-2026 games](#27-mate-lines-on-a-centipawn-eval-in-june-2026-games) | 2026-12-08 | no (June class); the October case is #28 | prod (benchmark not checked) | none | none | none | l (older lines, 1% tolerance) | **not repaired** |
 | 26 | [Flaw rows of an earlier analysis left on June-2026 games](#26-flaw-rows-of-an-earlier-analysis-left-on-june-2026-games) | 2026-09-27 (counts), 2026-12-06 (cause) | no | prod (benchmark not checked) | single machine (ai-slim) | none (direct fix) | none | k (older lines) | **done, residue**: 1,258 games re-derived 2026-12-06; 22 new flaws without lines, Maia re-score of 1,249 games open |
@@ -72,7 +72,7 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 
 ### 30. Lichess-eval rows the entry pass filled with a duplicate
 
-- **Seed / phase:** [e4n](seeds/SEED-261202-e4n-strict-entry-eval-readers.md) D4, Phase 281 D-04 and AC-11.
+- **Seed / phase:** [e4n](seeds/closed/SEED-261202-e4n-strict-entry-eval-readers.md) D4, Phase 281 D-04 and AC-11.
 - **Discovered:** 2026-12-09 (count), during Phase 281.
 - **Gap:** when lichess left move P (an entry ply) without `%eval`, the import-time entry pass tested row P, found
   it empty and wrote the eval of position P there. Row P-1 already holds lichess's eval of position P, so row P is a
@@ -106,7 +106,7 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 
 ### 29. Entry readers one move late (two stored eval conventions)
 
-- **Seed / phase:** [e4n](seeds/SEED-261202-e4n-strict-entry-eval-readers.md), Phase 281.
+- **Seed / phase:** [e4n](seeds/closed/SEED-261202-e4n-strict-entry-eval-readers.md), Phase 281.
 - **Discovered:** 2026-12-02 (measured in the review of SEED-261202-k8r, its D6), registered 2026-12-09.
 - **Gap:** every writer stores the eval of position P on row P-1 (post-move) except the import-time entry pass,
   which stores it on row P. The endgame-entry and middlegame-entry readers read row P, so in fully analysed and
@@ -774,7 +774,7 @@ mismatch, ply gaps, clocks, time-control bucket, rating, ECO.
 
 ## Known gaps without a repair
 
-- **Entry-eval readers one move late** ([SEED-261202-e4n](seeds/SEED-261202-e4n-strict-entry-eval-readers.md)).
+- **Entry-eval readers one move late** ([SEED-261202-e4n](seeds/closed/SEED-261202-e4n-strict-entry-eval-readers.md)).
   Endgame and middlegame-entry readers take the eval from the entry row, which for full-pass games is the eval
   after the entry move. About 6% of endgame spans are misfiled (7.7% bucket difference against a 1.9% noise floor
   on 1,655 spans). **One-ply.** Unblocked: #20 and #28 are repaired (2026-12-09).
