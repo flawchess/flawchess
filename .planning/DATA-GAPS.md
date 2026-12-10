@@ -18,6 +18,7 @@ with a known remainder), **not repaired** (fixed going forward only).
 
 | # | Incident | Discovered | One-ply? | DBs | Fix ran on | Phase / quick | Seed | Daily canary | State |
 |---|---|---|---|---|---|---|---|---|---|
+| 31 | [Long lichess-eval games without evals past ply 200](#31-long-lichess-eval-games-without-evals-past-ply-200) | 2026-12-10 | no | prod (benchmark 0) | none | none | [t2h](seeds/SEED-261210-t2h-lichess-eval-tail-past-ply-200.md) | k (lichess-eval, only when coverage < 0.90) | **open** (not repaired, not fixed going forward) |
 | 30 | [Lichess-eval rows the entry pass filled with a duplicate](#30-lichess-eval-rows-the-entry-pass-filled-with-a-duplicate) | 2026-12-09 | **yes** | both | single machine (Phase 281 move script) | 281 | [e4n](seeds/closed/SEED-261202-e4n-strict-entry-eval-readers.md) | none planned (needs a PGN parse) | **done, residue** (prod 2026-12-10; flaws not reclassified, SEED-261210-r5f) |
 | 29 | [Entry readers one move late (two stored eval conventions)](#29-entry-readers-one-move-late-two-stored-eval-conventions) | 2026-12-02 (measured), 2026-12-09 (registered) | **yes** | both | single machine (Phase 281 move script) | 281 | [e4n](seeds/closed/SEED-261202-e4n-strict-entry-eval-readers.md) | s (old layout back) | **done** (prod 2026-12-10, canary s 0) |
 | 28 | [Lease skips the #20 repair could not see](#28-lease-skips-the-20-repair-could-not-see) | 2026-12-08 | **yes** | both | single machine (ai-slim) | 271 | none | none (needs an engine to see) | **done**: prod 2026-12-08, benchmark 2026-12-09; retag 2026-12-09 |
@@ -69,6 +70,35 @@ samplers (SEED-145, SEED-153 ledgers; no stored data). Guards in place now:
 Still missing: one accessor for "eval of position Q" that every reader uses (SEED-261202-e4n).
 
 ## Incidents
+
+### 31. Long lichess-eval games without evals past ply 200
+
+- **Seed / phase:** [t2h](seeds/SEED-261210-t2h-lichess-eval-tail-past-ply-200.md). No phase yet.
+- **Discovered:** 2026-12-10, morning health check: canary k (lichess-eval) warned on 16 of 9,499 flaws, all in
+  game 3475939 (lichess classical, 266 plies, imported 2026-12-09).
+- **Gap:** lichess's server analysis stops after 200 plies, so the PGN of a longer game has no `%eval` from
+  ply 200 on. A game with `lichess_evals_at` set never gets evals from our full pass (it fills PVs and best moves
+  only), so those rows stay empty. When fewer than 90% of the movable rows have an eval (`EVAL_COVERAGE_MIN`),
+  `classify_game_flaws` returns `GameNotAnalyzed` and the game has no flaw rows at all, while its count columns
+  hold lichess's own counts from the import (`normalization.py`, the `analysis` field). Above 90% the flaw rows
+  stop at ply 199 and the tail is never classified.
+- **Size:** prod 2026-12-10, non-guest lichess-eval games with the full-eval stamp and more than 201 plies: 178
+  games, **32 with empty rows from ply 200 on** (31 start at ply 200, 1 at ply 300: game 2877749). **12 have no
+  flaw rows** (coverage 0.71 to 0.89, all with the count columns filled); 20 have flaw rows only before the gap. Imported
+  2026-04-11 to 2026-12-09, so new cases keep coming. Benchmark: 0 of 1,098 long lichess-eval games (rows hold
+  our engine's evals).
+  Query: lichess-eval games with `ply_count > 201` whose rows below `ply_count - 1` have no eval from ply 200 on.
+- **Cause:** not one-ply-off. The pipeline assumes a lichess-eval game is analysed by lichess end to end;
+  lichess's analysis has a ply limit.
+- **Prevention:** a coverage check at the point a game is marked as a lichess-eval game (or at the full-eval
+  stamp) would have shown it. The full-eval stamp is set on a game the classifier calls not analysed.
+- **DBs:** prod.
+- **Fix:** none yet. Direction in the seed: let the full pass evaluate the rows lichess left empty, then
+  reclassify the 32 games.
+- **Canary:** k (lichess-eval line) sees only the no-flaw-rows case, and only for a game completed in the
+  window or drawn by the one-in-500 older sample. The 20 games with a partial tail are invisible (a row without
+  an eval implies no flaw).
+- **State: open.** Neither repaired nor fixed going forward.
 
 ### 30. Lichess-eval rows the entry pass filled with a duplicate
 
