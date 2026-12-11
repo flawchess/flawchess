@@ -59,7 +59,19 @@ windows by difficulty, a "Train this" link from the Library.
 
 D-01 to D-09 are the owner's, settled in the discuss of 2026-12-11 and carried from the seed's "Phase 2"
 section (P2-1 to P2-9), where the reasoning is. D-10 is the owner's deferral at the 273 close. D-11
-onward are implementation decisions (Claude, overridable).
+onward are implementation decisions by Claude; the owner agreed to all of them as written on 2026-12-11
+("agreed on all").
+
+### Working mode (owner, 2026-12-11)
+
+The phase is implemented autonomously, in a new session. Nothing is asked along the way: every decision
+that comes up is taken by Claude with its reason and collected, numbered, in `UAT.md` under "Decisions
+and questions for the owner", and the owner answers them in one human UAT at the end. That covers the
+owner's legs too: the rule-round sheet of D-10 is prepared with Claude's own labels as a proposal, the
+rules go live in the registry on that proposal, and the owner confirms or corrects the sheet at the UAT;
+the same for Spike's steps and example boards (AC-13) and the Score % verdict (AC-12). The phase is not
+merged before that UAT: the close stops at the owner spot-check with everything else done. No deploy, no
+prod writes (`fill_pool.py` on prod and the real-phone leg stay owner legs), no `bin/reset_db.sh`.
 
 ### Owner decisions
 
