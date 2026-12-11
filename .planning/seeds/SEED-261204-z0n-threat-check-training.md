@@ -17,6 +17,10 @@ most allowed-loss blunders, where Blunder Check catches the symptom.
 Promoted 2026-12-04 to Phase 273 (`.planning/phases/273-threat-check-mvp/`), the playable MVP. Decisions are
 numbered anew there (D-01 to D-25). Phase 2 (schedule, streak, leaderboards, launch) and Level 2 stay here.
 
+Promoted 2026-12-11 to Phase 282 (`.planning/phases/282-threat-check-train-mode/`): the "Phase 2" section below
+(P2-1 to P2-9 are D-01 to D-09 there) and the findings carried over from the Phase 273 close review. Level 2
+stays here.
+
 ## Why This Matters
 
 - Inspired by GM Noel Studer coaching Alessia (https://www.youtube.com/watch?v=mYXvzukRaMY). The

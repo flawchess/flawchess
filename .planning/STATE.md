@@ -5,11 +5,11 @@ with a phase's `SUMMARY.md` (see `CLAUDE.md` "Project Management"). The GSD-era 
 with its accumulated decisions, quick-task log and metrics up to the v2.32 close, is archived
 as `milestones/STATE-through-v2.32.md`.
 
-Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 282.
+Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 283.
 
 ## Current Position
 
-Phase 281 (one stored eval convention, SEED-261202-e4n) merged to `main` and released 2026-12-10 (PR #551): every entry-eval reader takes the eval of the entry position, the entry pass writes post-move, benchmarks and the nine entry-eval CDF metrics regenerated. Prod, benchmark and dev rows moved, canary s 0, prod CDF seeded and percentiles recomputed (`phases/281-strict-entry-eval/UAT.md`). Phase 273 (Threat Check, playable MVP on a beta-only Train tab, SEED-261204-z0n) merged to `main` 2026-12-11, not released yet: the drill at `/train/threat-check` and the Threat arrows switch in Settings > Board, both for beta users only, six `threat_check_*` tables (migrations `1d97bdf0d10d` and `a4c6e8f0b392`, one Alembic head). The next phase is 282, Threat Check as a Train mode (schedule, streak, leaderboards, settings, rules stepper, report button, public launch); its decisions P2-1 to P2-9 are settled in the seed's "Phase 2" section, the phase is not promoted yet. Next phase number: 282.
+Phase 281 (one stored eval convention, SEED-261202-e4n) merged to `main` and released 2026-12-10 (PR #551): every entry-eval reader takes the eval of the entry position, the entry pass writes post-move, benchmarks and the nine entry-eval CDF metrics regenerated. Prod, benchmark and dev rows moved, canary s 0, prod CDF seeded and percentiles recomputed (`phases/281-strict-entry-eval/UAT.md`). Phase 273 (Threat Check, playable MVP on a beta-only Train tab, SEED-261204-z0n) merged to `main` 2026-12-11, not released yet: the drill at `/train/threat-check` and the Threat arrows switch in Settings > Board, both for beta users only, six `threat_check_*` tables (migrations `1d97bdf0d10d` and `a4c6e8f0b392`, one Alembic head). Phase 282, Threat Check as a Train mode (schedule, streak, leaderboards, settings, rules stepper, report button, rule round 5, public launch), was promoted 2026-12-11 on branch `phase/282-threat-check-train-mode`: `phases/282-threat-check-train-mode/CONTEXT.md` holds D-01 to D-28 and AC-1 to AC-17, no code yet. Next phase number: 283.
 
 Status: v2.33, v2.34 and v2.35 closed 2026-12-09 (retroactive, tags on the forward-ports of releases #535, #543 and #550)
 
@@ -19,7 +19,7 @@ Status: v2.33, v2.34 and v2.35 closed 2026-12-09 (retroactive, tags on the forwa
 
 Per-phase detail is in `MILESTONES.md`, `milestones/v2.3{3,4,5}-ROADMAP.md` and each phase's `SUMMARY.md`. Not released: 17 commits on `main` after the v2.35 tag; the only user-facing one is Phase 252's refit tactic registry (`app/services/tactic_delta_zones.py`, the `[Unreleased]` changelog bullet), which ships with the next release.
 
-Last activity: 2026-12-11 - Phase 273 merged (Threat Check MVP, beta only)
+Last activity: 2026-12-11 - Phase 273 merged (Threat Check MVP, beta only), Phase 282 promoted
 
 Open threads carried forward (not blockers):
 
@@ -81,4 +81,4 @@ Open threads carried forward (not blockers):
 
 See: .planning/PROJECT.md (updated 2026-11-22 after Phase 259)
 Core value: Position-precise WDL across openings + endgames + time pressure on top of users' actual chess.com / lichess games, with personalized LLM commentary and an auto-generated opening-strengths/weaknesses report.
-Current focus: **v2.33, v2.34 and v2.35 closed 2026-12-09**; phases 252 and 264–280 except 273 regrouped into v2.33 Analysis Redesign & Desktop Board Fit (264–270, releases #516–#535), v2.34 Analysis Data Integrity & Health Canaries (252, 271, 272, 274, 275, #536–#543) and v2.35 Best-Move Arrows, Post-Flaw Boards & Second Chances (276–280, #544–#550), each tagged with a GitHub release on a production forward-port. No open milestone. Phase 273 (Threat Check MVP, beta only) merged 2026-12-11, unreleased.
+Current focus: **v2.33, v2.34 and v2.35 closed 2026-12-09**; phases 252 and 264–280 except 273 regrouped into v2.33 Analysis Redesign & Desktop Board Fit (264–270, releases #516–#535), v2.34 Analysis Data Integrity & Health Canaries (252, 271, 272, 274, 275, #536–#543) and v2.35 Best-Move Arrows, Post-Flaw Boards & Second Chances (276–280, #544–#550), each tagged with a GitHub release on a production forward-port. No open milestone. Phase 273 (Threat Check MVP, beta only) merged 2026-12-11, unreleased. Phase 282 (Threat Check as a Train mode) is open on its branch.

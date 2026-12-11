@@ -148,7 +148,7 @@
 
 ## Active Phases
 
-No open milestone. Standalone phases continue absolute numbering from v2.35's Phase 280 (next: 282). Phase 273 (Threat Check MVP, beta only) merged 2026-12-11, not released yet. Phase 281 (one stored eval convention) merged and released 2026-12-10. Each joins whichever milestone is labelled after it ships.
+No open milestone. Standalone phases continue absolute numbering from v2.35's Phase 280 (next: 283). Phase 273 (Threat Check MVP, beta only) merged 2026-12-11, not released yet. Phase 282 (Threat Check as a Train mode) is open. Phase 281 (one stored eval convention) merged and released 2026-12-10. Each joins whichever milestone is labelled after it ships.
 
 Phase detail for every shipped milestone lives in `milestones/vX.Y-ROADMAP.md` and the per-milestone summaries in [MILESTONES.md](MILESTONES.md). Phase directories stay in `phases/` from v2.33 on (up to v2.32 they were archived under `milestones/vX.Y-phases/`).
 
@@ -163,6 +163,18 @@ leaderboards are a second phase. Decisions and acceptance criteria in `phases/27
 
 **Depends on**: nothing.
 **Status**: Complete, merged to `main` 2026-12-11 (not released yet). AC-1 to AC-13 and AC-15 pass, AC-14 (arrow input on a real phone) is the owner's open leg in `phases/273-threat-check-mvp/UAT.md`. Evidence in `phases/273-threat-check-mvp/SUMMARY.md`. The second phase (Train-mode integration and launch) is 282, decisions in the seed.
+
+### Phase 282: Threat Check as a Train mode (SEED-261204-z0n, part 2)
+
+**Goal**: The beta-only Threat Check drill becomes the third Train mode for everyone, guests included: its own
+session size (default 3, 0 to 18) on the shared schedule, required for the streak like the other modes, Points and
+Score % leaderboards with medals, a live mode card with Spike as coach, the rules explained by the mode's coach on
+the first start (Spike for Threat Check, Bruno for Blunder Check), and a report button on the solution with a
+triage script. Stored keys carry a rules version, and the grader findings G1 to G3 of the Phase 273 review are
+settled as rule round 5. Decisions and acceptance criteria in `phases/282-threat-check-train-mode/CONTEXT.md`.
+
+**Depends on**: Phase 273 (merged).
+**Status**: Promoted 2026-12-11, branch `phase/282-threat-check-train-mode`. CONTEXT written (D-01 to D-28, AC-1 to AC-17), no code yet.
 
 ### Phase 281: One stored eval convention (post-move everywhere), entry-eval readers on the entry position (SEED-261202-e4n)
 
