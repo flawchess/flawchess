@@ -8,15 +8,21 @@ A later session continues from this file: read "Progress log" bottom-up, then th
 
 ## Steps (order of work from CONTEXT.md)
 
-1. [ ] **Rules version and reports** (D-11 to D-14, AC-1 to AC-3)
-   - [ ] Migration A: `threat_check_windows.rules_version` (SMALLINT NOT NULL DEFAULT 1),
-         `threat_check_reports`
-   - [ ] `THREAT_RULES_VERSION` constant + fingerprint test
-   - [ ] Version filter on own and pool reads; stale prepared session dropped at Start and on the
-         landing; prep deletes unserved older windows
-   - [ ] `POST /threat-check/sessions/{id}/windows/{position}/reports` + schema + tests
-   - [ ] Report button on the solution (frontend) + component test
-   - [ ] `scripts/threat_check/triage_reports.py` + test with a stub grader
+1. [x] **Rules version and reports** (D-11 to D-14, AC-1 to AC-3), done 2026-12-11
+   - [x] Migration A `c2e4a6b8d0f1` (applied on dev): `rules_version`, `threat_check_reports`;
+         test `tests/test_phase_282_rules_version_migration.py`
+   - [x] `THREAT_RULES_VERSION` + `tests/services/test_threat_rules_version.py` (proven: fails on an
+         unbumped change of `THREAT_ES_DROP` and of a `GraderRules` default)
+   - [x] Version filter, stale prepared session dropped at Start and by the prep task, prep deletes
+         unserved older windows: `tests/routers/test_threat_check_rules_version.py`
+         (mutation-checked: filter and drop each reverted, one test fails each)
+   - [x] Report endpoint + solution carries the own report: same test file
+   - [x] Report button `ThreatCheckReport.tsx` + 5 tests in `ThreatCheckSolution.test.tsx`
+   - [x] `scripts/threat_check/triage_reports.py` + `tests/routers/test_threat_check_triage.py`
+   - Left for later steps: the landing-load drop of a stale prepared session rides on D-18 (step 7);
+     the real triage run on dev after the UAT's reports (step 8); guest purge must delete
+     `threat_check_sessions` once guests are allowed (step 6, `guest_cleanup_service.py`);
+     `docs/dev-tooling.md` entries for `triage_reports.py` and `fill_pool.py` (step 7)
 2. [ ] **Rule round 5** (D-10, AC-4): G1 to G3 as switches, measured against labels, sheet of changed
        keys with Claude's labels as the proposal, rules on, version 2
 3. [ ] **Search outside the transaction and carried-over fixes** (D-22 to D-25, AC-10, AC-15)
@@ -34,9 +40,13 @@ A later session continues from this file: read "Progress log" bottom-up, then th
 
 Mirrored in `UAT.md` (numbered there as Q-n). Short form here so the code can cite them.
 
-(none yet)
+See `UAT.md` Q-1 to Q-7 (step 1).
 
 ## Progress log
 
 - 2026-12-11, session 1: read CONTEXT, 273 SUMMARY, the seed's Phase 2 section, 251 CONTEXT and the
   threat-check backend. Plan written. Starting step 1.
+- 2026-12-11, session 1: step 1 done in three commits (backend, report button, triage script). Test
+  helpers of the threat-check API tests now live in `tests/threat_check_api.py` (plain helpers) and
+  `tests/routers/conftest.py` (fixtures `clock`, `scheduled`, `ctx`; a module opts into `scheduled`
+  with `pytestmark = pytest.mark.usefixtures("scheduled")`). Next: step 2, rule round 5.
