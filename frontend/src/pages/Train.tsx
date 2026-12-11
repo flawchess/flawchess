@@ -39,6 +39,7 @@ import { TrainMedalDialogHost } from '@/components/train/medals/TrainMedalDialog
 import { TrainSubnav } from '@/components/train/TrainSubnav';
 import { TrainArchiveTab } from '@/components/train/TrainArchiveTab';
 import { BlunderCheckTab } from '@/components/train/blunder-check/BlunderCheckTab';
+import { ThreatCheckTab } from '@/components/train/threat-check/ThreatCheckTab';
 import { TrainTodayActionsContext } from '@/components/train/trainTodayActions';
 import type { TrainTodayActions } from '@/components/train/trainTodayActions';
 import {
@@ -167,6 +168,11 @@ export default function TrainPage(): ReactElement {
   // Set by BlunderCheckTab while a drill is on screen, so the page goes immersive like
   // the solve loop.
   const [blunderImmersive, setBlunderImmersive] = useState(false);
+  // Threat Check (Phase 273) is a beta-only tab (D-15, AC-10). `beta_enabled` comes from the
+  // profile, never useAuth().user (always null, carries no beta flag).
+  const isBeta = profile?.beta_enabled === true;
+  const isThreatCheck = route?.tab === 'threat-check';
+  const [threatImmersive, setThreatImmersive] = useState(false);
   const queryClient = useQueryClient();
   const exitBlunderCheck = useCallback((): void => {
     setBlunderCheckActive(false);
@@ -181,10 +187,16 @@ export default function TrainPage(): ReactElement {
   const recordRouteStep = useRecordFeatureRoute();
   const showStartRouteDot = useRouteDot('control:train-start');
   const showTodayRouteDot = useRouteDot('subtab:train-today');
-  const pageImmersive = loop.immersive || (blunderCheckActive && blunderImmersive);
+  const pageImmersive =
+    loop.immersive || (blunderCheckActive && blunderImmersive) || (isThreatCheck && threatImmersive);
 
   // All hooks are above: an unknown /train/* path lands on Today.
   if (route === null) {
+    return <Navigate to={TRAIN_TAB_PATHS.today} replace />;
+  }
+
+  // Defense in depth: the server's beta gate is the real control.
+  if (isThreatCheck && profile != null && !isBeta) {
     return <Navigate to={TRAIN_TAB_PATHS.today} replace />;
   }
 
@@ -252,7 +264,7 @@ export default function TrainPage(): ReactElement {
     <div
       className={
         pageImmersive
-          ? trainPageClass(showLoop || blunderImmersive, restoredActive)
+          ? trainPageClass(showLoop || blunderImmersive || threatImmersive, restoredActive)
           : TRAIN_TAB_PAGE_CLASS
       }
       data-testid="train-page"
@@ -261,6 +273,7 @@ export default function TrainPage(): ReactElement {
         <TrainSubnav
           active={route.tab}
           showTodayRouteDot={showTodayRouteDot}
+          showThreatCheck={isBeta}
         />
       )}
       {/* The layout owns the medal dialog so it opens on any tab (a Leaderboard
@@ -319,6 +332,11 @@ export default function TrainPage(): ReactElement {
       {route.tab === 'archive' && (
         <div className="mt-4" data-testid="train-archive-panel">
           <TrainArchiveTab list={route.list} />
+        </div>
+      )}
+      {isThreatCheck && (
+        <div className={cn(!threatImmersive && 'mt-4')} data-testid="train-threat-check-panel">
+          <ThreatCheckTab onImmersiveChange={setThreatImmersive} />
         </div>
       )}
       {isToday && blunderCheckActive && (

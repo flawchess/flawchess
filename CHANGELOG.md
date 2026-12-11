@@ -8,6 +8,11 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ## [Unreleased]
 
+### Added
+
+- Train, beta testers only: Threat Check, a third training mode on its own tab. A stretch of a real game is replayed, and after each opponent move you have 10 seconds to draw the opponent's biggest threat as an arrow or to press No threat. The biggest threat scores 3 points, a smaller one 1, a correct No threat 1, and a wrong answer ends the sequence and shows the solution with the threat's line, your arrow's line and what happened in the game. A session is six sequences and ends with a score in percent. Schedule, streak and leaderboards follow when the mode opens to everyone.
+- Settings, Board section, beta testers only: a Threat arrows switch. On the analysis board it draws what the side that just moved threatens, by the same rules as Threat Check: the biggest threat as a solid red arrow, smaller ones translucent.
+
 ### Changed
 
 - Endgames and Openings: every number built on the engine eval at the start of the middlegame or the endgame now uses the eval of that exact position. For most fully analysed and lichess-analysed games it was read one move late before. Entry evals, conversion, parity and recovery rates, the eval score gaps, "came out of the opening worse or better" and the eval after the opening shift by a few percent either way, and their percentiles against other players move with them (Phase 281).

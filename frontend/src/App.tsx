@@ -481,6 +481,7 @@ function renderBoardControlsBar(boardControls: MobileBoardControls): ReactElemen
         onNext={boardControls.onNext}
         // The tour's Analyze step spotlights the Analyze button alone.
         spotlightAnalyze={boardControls.spotlightAnalyze === true}
+        analyzeNewTab={boardControls.analyzeNewTab === true}
         className="flex-1"
       />
     );

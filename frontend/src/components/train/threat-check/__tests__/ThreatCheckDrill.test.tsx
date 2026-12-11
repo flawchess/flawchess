@@ -1,0 +1,144 @@
+// @vitest-environment jsdom
+/**
+ * ThreatCheckDrill (Phase 273): the window on screen. One answer per question, also when the
+ * clock and a click meet. The board is mocked.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { pickPuzzleHost } from '@/lib/trainBotCopy';
+import type { ThreatAnswerResponse, ThreatWindowStartResponse } from '@/types/threatCheck';
+
+vi.mock('@/hooks/useIsDesktop', () => ({
+  useIsDesktop: () => false,
+  useIsSmUp: () => true,
+  useIsTrainSideLayout: () => true,
+  useIsTrainSideBand: () => false,
+  useIsPortraitSmBand: () => false,
+  useIsTrainShortSide: () => false,
+  useIsTrainBandBar: () => false,
+  useTrainBoardGutter: (defaultPx: number) => defaultPx,
+}));
+const boardApi = vi.hoisted(() => ({ drop: (() => false) as (from: string, to: string) => boolean }));
+vi.mock('@/components/board/ChessBoard', () => ({
+  ChessBoard: ({ onPieceDrop }: { onPieceDrop: (from: string, to: string) => boolean }) => {
+    boardApi.drop = onPieceDrop;
+    return <div data-testid="board-mock" />;
+  },
+}));
+const sounds = vi.hoisted(() => ({ playSound: vi.fn() }));
+vi.mock('@/lib/sounds', async (orig) => ({ ...(await orig<object>()), playSound: sounds.playSound, unlockAudio: vi.fn() }));
+
+import { ThreatCheckDrill } from '@/components/train/threat-check/ThreatCheckDrill';
+
+const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const QUESTION_MS = 10_000;
+const TIMER_REMAINING_MS = 10_400;
+const JUST_BEFORE_DEADLINE_MS = 9_850;
+const PAST_DEADLINE_MS = 200;
+const READY_POLL_MS = 10;
+const READY_POLL_LIMIT = 100;
+
+function windowResponse(over: Partial<ThreatWindowStartResponse>): ThreatWindowStartResponse {
+  return {
+    position: 0,
+    start_fen: START_FEN,
+    orientation: 'black',
+    prior_uci: null,
+    is_own: true,
+    awaiting_ready: true,
+    shown_ucis: [],
+    answered: [],
+    prompt: null,
+    question_seconds: QUESTION_MS / 1000,
+    window_points: 0,
+    session_points: 0,
+    outcome: null,
+    ...over,
+  };
+}
+
+const TIMEOUT_GRADE: ThreatAnswerResponse = {
+  question_idx: 1,
+  result: 'timeout',
+  points_awarded: 0,
+  window_points: 0,
+  session_points: 0,
+  window_ended: true,
+  outcome: 'timeout',
+  next_prompt: null,
+};
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe('ThreatCheckDrill', () => {
+  it('posts one answer when the clock runs out and a click lands before the next render', async () => {
+    vi.useFakeTimers();
+    const pending: ((response: ThreatAnswerResponse) => void)[] = [];
+    const answer = vi.fn(() => new Promise<ThreatAnswerResponse>((resolve) => pending.push(resolve)));
+    const startWindow = vi.fn(async () => windowResponse({}));
+    const beginWindow = vi.fn(async () =>
+      windowResponse({
+        awaiting_ready: false,
+        prompt: { question_idx: 1, path_ucis: ['e2e4'], timer_remaining_ms: TIMER_REMAINING_MS },
+      }),
+    );
+    const session = {
+      startWindow: { mutateAsync: startWindow },
+      beginWindow: { mutateAsync: beginWindow },
+      answer: { mutateAsync: answer },
+    } as unknown as Parameters<typeof ThreatCheckDrill>[0]['session'];
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <TooltipProvider>
+            <ThreatCheckDrill
+              sessionId={1}
+              position={0}
+              session={session}
+              persona={pickPuzzleHost(true)}
+              progress={{ position: 0, windowCount: 3, total: 0, landing: null }}
+              onPoints={() => undefined}
+              onEnded={() => undefined}
+            />
+          </TooltipProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    fireEvent.click(screen.getByTestId('threat-check-btn-ready'));
+    const noThreatDisabled = (): boolean =>
+      screen.queryByTestId('threat-check-btn-no-threat')?.hasAttribute('disabled') !== false;
+    for (let i = 0; i < READY_POLL_LIMIT && noThreatDisabled(); i++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(READY_POLL_MS);
+      });
+    }
+    expect(noThreatDisabled()).toBe(false);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(JUST_BEFORE_DEADLINE_MS);
+    });
+    expect(answer).not.toHaveBeenCalled();
+
+    // The deadline tick fires outside act, so React has not rendered the new phase yet: the
+    // button is still live for the click that follows.
+    vi.advanceTimersByTime(PAST_DEADLINE_MS);
+    fireEvent.click(screen.getByTestId('threat-check-btn-no-threat'));
+
+    expect(answer).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      pending[0]?.(TIMEOUT_GRADE);
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    // The grade stays on screen: nothing reloaded the window over it.
+    expect(screen.getByTestId('threat-check-grade').textContent).toContain('Time is up');
+    expect(startWindow).toHaveBeenCalledTimes(1);
+  });
+});

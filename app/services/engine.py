@@ -51,7 +51,7 @@ import os
 import shutil
 import sys
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, NamedTuple
 
 import chess
 import sentry_sdk
@@ -456,6 +456,48 @@ def _select_final_infos(
     return [line for _, line in selected]
 
 
+def _is_complete_iteration(block: Sequence[chess.engine.InfoDict], size: int) -> bool:
+    """Every root move of a MultiPV block has an exact score, all at one depth."""
+    if len(block) != size or any(_is_bound_line(info) for info in block):
+        return False
+    return len({info.get("depth") for info in block}) == 1
+
+
+def _select_complete_iteration_infos(
+    infos: Sequence[chess.engine.InfoDict], multipv: int
+) -> list[chess.engine.InfoDict]:
+    """The lines of the last iteration every MultiPV index finished, in index order.
+
+    Bug fix (Phase 273, overlay review 14): `_select_final_infos` picks the last exact
+    line per index on its own. Stockfish prints all MultiPV lines as one block, and the
+    block of a search stopped by the node limit mixes two iterations: the index it was
+    working on is a bound line with a 2-ply pv, the ones after it still carry the
+    previous depth. Per index, the bound line fell back to the block before, where that
+    index held another root move, so one move came back twice and another was lost
+    (measured: a duplicate in 7.5% of Threat Check's recorded 4-line searches). The
+    grader then read the three distinct lines as "few legal moves", measured against
+    nothing, and called every costly line a threat.
+
+    A block is the run of pv lines from index 1 up to the next index 1. The last block
+    of full size with no bound line and one depth is one finished iteration: distinct
+    root moves, scores that compare. With no such block (a search too short to finish
+    one), falls back to `_select_final_infos`, which also covers a mated root.
+    """
+    blocks: list[list[chess.engine.InfoDict]] = []
+    for info in infos:
+        if not info.get("pv"):
+            continue
+        if info.get("multipv", 1) == 1 or not blocks:
+            blocks.append([])
+        blocks[-1].append(info)
+    size = max((len(block) for block in blocks), default=0)
+    for block in reversed(blocks):
+        if _is_complete_iteration(block, size):
+            return block
+    fallback = _select_final_infos(infos, multipv)
+    return fallback if isinstance(fallback, list) else [fallback]
+
+
 async def _collect_analysis_infos(
     protocol: chess.engine.UciProtocol,
     board: chess.Board,
@@ -610,6 +652,7 @@ class EnginePool:
         *,
         multipv: int | None = None,
         root_moves: Sequence[chess.Move] | None = None,
+        complete_iteration: bool = False,
     ) -> chess.engine.InfoDict | list[chess.engine.InfoDict] | None:
         """Shared worker-acquisition / analyse / failure-restart path.
 
@@ -619,6 +662,10 @@ class EnginePool:
         callers is whether `multipv` and `root_moves` are passed to
         `protocol.analysis()`; everything else (post-processing into (cp, mate), raw InfoDict, or list[InfoDict])
         is the caller's responsibility.
+
+        `complete_iteration` (MultiPV only) returns the lines of the last iteration
+        every index finished instead (`_select_complete_iteration_infos`): for a caller
+        that compares the lines with each other.
 
         Returns the final exact info line(s) of the search (see
         `_select_final_infos`) — a scalar InfoDict when multipv is None, or a
@@ -687,6 +734,8 @@ class EnginePool:
                 sentry_sdk.capture_exception(exc)
                 await self._restart_worker(idx)
                 return None
+            if complete_iteration and multipv is not None:
+                return _select_complete_iteration_infos(infos, multipv)
             return _select_final_infos(infos, multipv)
         finally:
             self._available.put_nowait(idx)
@@ -831,3 +880,68 @@ class EnginePool:
         if result is None or not isinstance(result, list):
             return None
         return result
+
+    async def analyse_multipv_lines(
+        self,
+        board: chess.Board,
+        *,
+        nodes: int,
+        multipv: int,
+        timeout_s: float,
+        root_moves: Sequence[chess.Move] | None = None,
+    ) -> list[PvLine] | None:
+        """One MultiPV search at a caller-chosen node budget, as white-POV (cp, mate, pv) lines.
+
+        For callers with their own budget (Threat Check's null-move grader, Phase 273 D-22). Lines
+        are in MultiPV order; a line without score is dropped, one without pv keeps an empty pv. The
+        pv is capped at PV_CAP_PLIES. `root_moves` restricts the root (UCI `searchmoves`; Threat
+        Check's false-alarm line, D-35). Returns None on engine failure (same contract as
+        evaluate()).
+
+        The lines are those of the last iteration every index finished, so they are distinct root
+        moves at one depth (`_select_complete_iteration_infos`): the grader compares them with
+        each other.
+        """
+        result = await self._acquire_and_analyse(
+            board,
+            chess.engine.Limit(nodes=nodes),
+            timeout_s,
+            multipv=multipv,
+            root_moves=root_moves,
+            complete_iteration=True,
+        )
+        if result is None or not isinstance(result, list):
+            return None
+        return [line for info in result if (line := _info_to_pv_line(info)) is not None]
+
+
+class PvLine(NamedTuple):
+    """One search line: white-POV eval (clamped like evaluate()) and the pv as UCI tokens."""
+
+    cp: int | None
+    mate: int | None
+    pv: tuple[str, ...]
+
+
+def _info_to_pv_line(info: chess.engine.InfoDict) -> PvLine | None:
+    cp, mate = _score_to_cp_mate(info)
+    if cp is None and mate is None:
+        return None
+    pv = info.get("pv") or []
+    return PvLine(cp, mate, tuple(move.uci() for move in pv[:PV_CAP_PLIES]))
+
+
+async def analyse_multipv_lines(
+    board: chess.Board,
+    *,
+    nodes: int,
+    multipv: int,
+    timeout_s: float,
+    root_moves: Sequence[chess.Move] | None = None,
+) -> list[PvLine] | None:
+    """Module-level wrapper of `EnginePool.analyse_multipv_lines` on the shared pool."""
+    if _pool is None:
+        return None
+    return await _pool.analyse_multipv_lines(
+        board, nodes=nodes, multipv=multipv, timeout_s=timeout_s, root_moves=root_moves
+    )

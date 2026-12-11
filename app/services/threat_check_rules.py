@@ -1,0 +1,146 @@
+"""Threshold registry of the Threat Check drill (Phase 273, SEED-261204-z0n).
+
+The single home of every Threat Check number: the grader rules (D-55), the engine budget (D-22),
+the question eligibility band (D-18, D-56) and the timer and points (D-11, D-12, D-16, D-70).
+`scripts/gen_threat_check_ts.py` mirrors the values into `frontend/src/generated/threatCheck.ts`
+(D-14); CI blocks drift. No I/O, constants only.
+
+Ply convention of the grader: the threat move is line ply 0, so "within 4 plies" is the threat move
+plus THREAT_LINE_DEPTH (3) more plies.
+"""
+
+from __future__ import annotations
+
+from typing import Final
+
+from app.services.blunder_check_rules import (
+    BLUNDER_CHECK_SESSION_WINDOWS,
+    BLUNDER_ES_HIGH,
+    BLUNDER_ES_LOW,
+    FOREIGN_RATING_BAND,
+)
+
+# ---------------------------------------------------------------------------
+# Grader rules (D-55, which replaces D-02, D-03, D-26, D-28, D-32 and D-45). Everything is judged on
+# the position after the player passes, the opponent to move. A move is a threat when it passes the
+# material test or the engine test; see `threat_grader.py` for the steps.
+# ---------------------------------------------------------------------------
+
+# Material test: the opponent must force a net win of at least this much (pawn units, 1 / 3 / 3 / 5
+# / 9) or a mate. One pawn counts: the owner's spot-check called clean pawn wins threats.
+THREAT_MIN_MATERIAL: Final[int] = 1
+# Material test (D-62): a forced win is a threat only when it wins at most this much less than the
+# heaviest forced win of the position (a mate always counts). UAT: with a queen en prise every move
+# that added a second attack "won material" (a pawn push hitting a bishop, a pawn capture) and was
+# accepted next to the queen capture, though it only rode on that threat. One pawn of slack keeps
+# near-equal wins (a piece, or a piece for a pawn) side by side.
+THREAT_MATERIAL_TIER_MARGIN: Final[int] = 1
+# Material test: plies searched after the threat move ("within the move plus three plies"), before
+# the capture quiescence. Also the depth of the anchor prefilter's quiet walk.
+THREAT_LINE_DEPTH: Final[int] = 3
+# Material test: captures (and queen promotions) are played out for at most this many plies at the
+# end of a line, so a win is not read in the middle of an exchange.
+MATERIAL_SEARCH_QUIESCENCE_PLIES: Final[int] = 8
+# Material test: a side in check gets one more ply, at most this often per line.
+MATERIAL_SEARCH_CHECK_EXTENSIONS: Final[int] = 2
+# Material test: node budget of the pure-Python search. Measured on 2,535 positions: median 21k
+# nodes (0.7 s), 99.5% under 285k, the worst 3.0M (90 s). A search that hits the cap asks no
+# question (the key could miss a threat).
+MATERIAL_SEARCH_NODE_CAP: Final[int] = 300_000
+# Engine test: a move of the null-move MultiPV search costs the player at least this much expected
+# score (their ES before the question minus their ES at the end of the line) ...
+THREAT_ES_DROP: Final[float] = 0.15
+# ... and at least this much more than the last MultiPV line does (the fourth-best move; costs
+# below zero count as zero). The comparison separates "this move is dangerous" from "any move is
+# good for the opponent because the player needed their own move" (the UAT puzzle: four moves each
+# cost 0.4 to 0.5 because they parried the player's own threat).
+THREAT_STANDOUT_ES_MARGIN: Final[float] = 0.15
+# The engine test has one more condition without a number (D-65): a move that only takes away a
+# capture the player could have made with profit (a parry) never passes it. See
+# `threat_grader._is_parry`.
+# The material test has one more condition without a number (D-67): a forced win that another one
+# makes redundant (it wins as much, or takes the same pieces, sooner) is a delay and leaves the
+# key. See `threat_grader._delays`.
+# Anchor prefilter (D-33, engine-free candidate order in `threat_check_windows.py`): the stored
+# refutation replayed after a pass must still win this much in the facepalm quiet walk. Its
+# desperado exclusion is off: on the null-move board the mover is the threatening side, so the
+# exclusion credits it with every trade it starts by a quiet move (D-31).
+ANCHOR_REPLAY_MIN_MATERIAL: Final[int] = 2
+THREAT_WALK_DESPERADO_EXCLUSION: Final[bool] = False
+
+# ---------------------------------------------------------------------------
+# Engine budget (D-22): the grader's own, separate from engine._NODES_BUDGET (1M).
+# ---------------------------------------------------------------------------
+
+THREAT_SEARCH_NODES: Final[int] = 400_000
+THREAT_SEARCH_MULTIPV: Final[int] = 4
+
+# ---------------------------------------------------------------------------
+# Question eligibility (D-18, tightened by D-56): Blunder Check's undecided-position rule on the
+# player's ES before the question, an engine eval between -2 and +3 from their side (about 0.32 to
+# 0.75). Outside it expected score is flat, so the engine test is blind, and a threat in a decided
+# game teaches little.
+# ---------------------------------------------------------------------------
+
+QUESTION_ES_LOW: Final[float] = BLUNDER_ES_LOW
+QUESTION_ES_HIGH: Final[float] = BLUNDER_ES_HIGH
+
+# ---------------------------------------------------------------------------
+# Timer and points (D-11, D-12, D-16)
+# ---------------------------------------------------------------------------
+
+QUESTION_SECONDS: Final[int] = 10
+THREAT_POINTS: Final[int] = 3
+# D-70: an arrow on a smaller threat next to a bigger one (the drill asks for the biggest): a real
+# threat was seen, the main one missed. The window goes on.
+SMALLER_THREAT_POINTS: Final[int] = 1
+NO_THREAT_POINTS: Final[int] = 1
+UNCLEAR_POINTS: Final[int] = 1
+# D-09: the client animates each game move toward a question at this pace; the question's clock
+# starts once the moves have played (the server adds the same allowance to the prompt time).
+MOVE_ANIMATION_MS: Final[int] = 400
+# A client answer is accepted up to this long after the deadline (network and animation latency);
+# past it the server settles the question as a timeout.
+ANSWER_GRACE_MS: Final[int] = 2_000
+
+# ---------------------------------------------------------------------------
+# Windows and sessions (D-05, D-06, D-07, D-21, D-39, D-23, D-34)
+# ---------------------------------------------------------------------------
+
+# D-23: Blunder Check's session size, not configurable in this phase.
+THREAT_CHECK_SESSION_WINDOWS: Final[int] = BLUNDER_CHECK_SESSION_WINDOWS
+# D-39: questions in a window, the anchor included: Blunder Check's lengths, one range for every
+# window. An anchored window may run shorter
+# than its drawn count (the clean stretch before the anchor: no earlier flaw of the responding
+# player, the ply floor) but never below the minimum; such an anchor is dropped.
+WINDOW_MIN_QUESTIONS: Final[int] = 3
+WINDOW_MAX_QUESTIONS: Final[int] = 5
+# D-58 (drops D-21): no threat-free windows. Every window ends at a real blunder; under D-55 nearly
+# half of all questions hold a threat anyway, and a stretch of three to five questions without one
+# is rare (13% of five-question stretches hold three in a row), slow to find and dull to play.
+# D-07: share of windows drawn from the trainer's own games (the rest from the shared pool).
+OWN_ORIGIN_SHARE: Final[float] = 0.5
+# D-07: half-width of the pinned-Elo band around the trainer's level (Blunder Check's band).
+POOL_RATING_BAND: Final[int] = FOREIGN_RATING_BAND
+# No question before this ply (opening theory); the calibration's floor.
+MIN_QUESTION_PLY: Final[int] = 16
+
+# ---------------------------------------------------------------------------
+# Preparation budget (D-13, D-33)
+# ---------------------------------------------------------------------------
+
+# D-13: unserved pool windows a trainer's band keeps; a refill tops the band up to this.
+POOL_MIN_STOCK: Final[int] = 2 * THREAT_CHECK_SESSION_WINDOWS
+# Anchor candidates searched per prepared window before the slot is given up (D-33: a candidate
+# that does not confirm costs one search). The calibration measured 2.0 searches per executed
+# anchor with the null-replay order, so this leaves room for a run of misses.
+MAX_ANCHOR_ATTEMPTS_PER_WINDOW: Final[int] = 8
+# Candidate games loaded per preparation batch (own games, or a pool refill's foreign games).
+PREP_BATCH_GAMES: Final[int] = 40
+# TABLESAMPLE SYSTEM percentages of the games table for a pool refill, tried in order until the
+# sample holds enough candidates (Blunder Check's foreign pick starts at 2%). The wider step serves
+# thin bands; it runs in the background preparation, never in a request.
+POOL_SAMPLE_PERCENTS: Final[tuple[float, ...]] = (2.0, 20.0)
+# Raw-rating prefilter margin beyond the band (platform scales differ; the band is checked on the
+# pinned Elo). Blunder Check's FOREIGN_RAW_PREFILTER_MARGIN.
+POOL_RAW_PREFILTER_MARGIN: Final[int] = 500

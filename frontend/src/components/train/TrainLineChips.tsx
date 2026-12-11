@@ -121,7 +121,7 @@ function LineChip({
         <ArrowUpRight
           aria-hidden
           className="ml-auto size-4 shrink-0"
-          style={{ color: chipArrowColor(chip.roles, chip.quality) }}
+          style={{ color: chip.arrowColor ?? chipArrowColor(chip.roles, chip.quality) }}
           data-testid={`${testid}-arrow`}
         />
       </span>

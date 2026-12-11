@@ -220,6 +220,71 @@ Defaults (Claude, overridable):
 - No exclusion after captures; the material test handles pending recaptures.
 - Window length 4-6 questions (named constant), tuned in calibration.
 
+## Phase 2: Threat Check as a Train mode (owner, 2026-12-11)
+
+Settled in a discuss session on the Phase 273 branch, after rule rounds D-69 to D-73. The owner agreed
+to every recommendation as written. Order: close Phase 273 (beta only) first, then promote this part
+as one phase (next number after 273's close; 282 on 2026-12-11). Precedent: Phase 251
+(`.planning/milestones/v2.30-phases/251-.../251-CONTEXT.md`).
+
+- **P2-1 One phase after 273's close.** The grader gets its own review inside 273; the integration is
+  reviewed apart from it. Inside the phase, the rules version and the report button are built first, so
+  they are in use during the UAT.
+- **P2-2 Streak and default size.** Phase 251's rule holds: every mode with a size above 0 is required
+  for the streak on a scheduled day. Threat Check defaults to **3** sequences for everyone, existing
+  users included (not 6: a third mode at 6 lengthens the daily session, and the key is still being
+  corrected). A launch notice names the setting. "Never all modes at 0" extends to three modes.
+- **P2-3 Rules version on stored keys.** `rules_version` on prepared windows, bumped by hand with every
+  rule change in `app/services/threat_check_rules.py`. At deploy, unserved windows of an older version
+  (pool and prepared sessions) are dropped and prepared again. Served history and its points are never
+  regraded. A report stores the version it was made against.
+- **P2-4 No "being prepared" on the first Start.** The pool is filled per rating band at deploy, and
+  the preparation of a trainer's first session starts when the Train landing loads with the mode on,
+  not at Start. Cost is not the limit: Blunder Check ran about 20 sessions a day on prod (44 users in
+  the week before 2026-12-11), and one Threat Check session took 44 s of engine CPU to prepare on dev.
+- **P2-5 Leaderboards.** Two boards, Points and Score %, a third mode in the card's switch, medals per
+  mode and the 18-sequence minimum on Score %, all as Blunder Check. Acceptance criterion: the Score %
+  of "always No threat" and of "always the obvious capture" is measured again (41% for the first on
+  2026-12-04, before D-58 and D-70). No points are refunded when a report turns out right.
+- **P2-6 Settings.** `train_settings.threat_check_per_session`, 0 to 18 in steps of 3, on the same mode
+  card: slider, then the motivation and the rules under "Why and how it works". A size above the
+  prepared session is topped up from the pool. The slider maximum is confirmed against the measured
+  prod supply per band. Users without rated games use the Blunder Check level; no second picker.
+- **P2-7 Rules by the mode's coach, on the first start.** Threat Check: a short stepper spoken by
+  Spike the Hedgehog (the card's coach), with example boards: what a threat is, the biggest one counts,
+  what is not a threat (a recapture, a parry), then timer and points. Blunder Check: its four existing
+  first-sequence steps (`blunderCheckIntroSteps`), spoken by Bruno the Badger, content unchanged. Both
+  can be opened again from the card's settings. The hosts inside a session stay randomly drawn.
+- **P2-8 Report a disagreement.** A button on the solution, per question, with three one-tap reasons
+  ("Not a real threat", "A threat was missed", "My answer should count") and an optional comment.
+  Stored in its own table (`threat_check_reports`: the served question, reason, comment, rules
+  version; one per user and question), not in `feedback`. A triage script regrades each reported
+  position under the current rules, drops what a later rule already fixed and writes the rest in the
+  `reports/threat-check/rule-candidates-*.md` format.
+- **P2-9 Unchanged.** The Threats beta tab goes and the teaser card becomes the live mode card. Threat
+  arrows on the analysis board (D-68) stay beta. No cooldown against Blunder Check (D-08). The
+  real-phone leg (273 AC-14) is done before the launch.
+
+### Carried over from the Phase 273 close review (2026-12-11)
+
+Detail and sizes in `.planning/phases/273-threat-check-mvp/SUMMARY.md`, "Review". Rule changes ship
+behind `rules_version` (P2-3), each measured against the labels first.
+
+- **G1 Equal-valued lines.** The key can depend on which of several equal lines the material search
+  returns first, and that order is not colour-symmetric (`overlay-18`: Nd6 as recorded, the mirror of
+  Bxd7 with colours swapped). 4 of 788 recorded questions. Needs a rule for ties (test all equal lines,
+  or a colour-symmetric order), and matters for the TypeScript port (SEED-261204-eji), whose move order
+  differs.
+- **G2 The deeper confirmation's node cap** keeps a move in the key silently (1 of 40 confirmations).
+  Surface the cap, or raise it.
+- **G3 A mate sets no tier** (open since D-70): next to a mate in 1, every slower forced win is a full
+  key move. 10 of 913 recorded threat questions.
+- Smaller: the mutual-pair case of the redundancy test, a promoting capture in check on the overlay,
+  `_newly_en_prise` double subtraction, D-71's block test at the node limit, D-63's floor with delays.
+- **Before the launch:** run an arrow's own-line search outside the request transaction (the trainer
+  lock and a DB connection are held for the search today); keep a window's solution across a reload;
+  keep threat-arrow request errors out of Sentry; recheck prepared sessions when a game is deleted.
+
 ## Open Questions
 
 - **Calibration:** owner spot-check of about 30 positions for the D1/D2 thresholds and the 4-ply

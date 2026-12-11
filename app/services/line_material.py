@@ -259,7 +259,11 @@ def _ends_in_exchange(steps: Sequence[_Step]) -> bool:
 
 
 def _quiet_loss(
-    first_victim: int, steps: Sequence[_Step], depth: int, end_board: chess.Board
+    first_victim: int,
+    steps: Sequence[_Step],
+    depth: int,
+    end_board: chess.Board,
+    desperado_exclusion: bool = True,
 ) -> int | None:
     """Net loss at `depth` read at the first quiet point; None when the line is too short to tell."""
     if not steps:
@@ -273,6 +277,8 @@ def _quiet_loss(
     quiet_square: int | None = None
     for step in steps[:end]:
         loss, quiet_square = _count_step(loss, quiet_square, step)
+        if not desperado_exclusion:
+            quiet_square = None
     if end == len(steps) and ends_in_exchange:
         # The line stops inside an exchange: settle it with a static exchange on that square.
         last = steps[-1]
@@ -282,7 +288,7 @@ def _quiet_loss(
 
 
 def _quiet_facts_after_first_move(
-    pre_board: chess.Board, first: chess.Move, rest: list[str]
+    pre_board: chess.Board, first: chess.Move, rest: list[str], desperado_exclusion: bool = True
 ) -> LineFacts:
     """Shared counting for the played line and the best line (odd depths only, even depths None)."""
     board = pre_board.copy(stack=False)
@@ -302,7 +308,9 @@ def _quiet_facts_after_first_move(
         return null_line_facts()
     loss_by_depth: dict[int, int | None] = dict.fromkeys(LINE_MATERIAL_DEPTHS)
     for depth in LINE_LOSS_DEPTHS:
-        loss_by_depth[depth] = _quiet_loss(first_victim, steps, depth, end_board)
+        loss_by_depth[depth] = _quiet_loss(
+            first_victim, steps, depth, end_board, desperado_exclusion
+        )
     return LineFacts(
         loss_by_depth=loss_by_depth,
         mate_ply=_mate_ply(steps),
@@ -325,8 +333,15 @@ def quiet_line_facts(pre_board: chess.Board, played_uci: str, pv: str | None) ->
     return _quiet_facts_after_first_move(pre_board, played, pv.split(_PV_SEPARATOR))
 
 
-def quiet_best_line_facts(pre_board: chess.Board, best_pv: str | None) -> LineFacts:
+def quiet_best_line_facts(
+    pre_board: chess.Board, best_pv: str | None, *, desperado_exclusion: bool = True
+) -> LineFacts:
     """Quiet-point line facts for the best line (D-02; no I/O, `pre_board` is never mutated).
+
+    `desperado_exclusion=False` (Phase 273, the Threat Check grader on a null-move board) counts
+    every capture: the exclusion ignores a capture of a piece the MOVER just placed quietly, which
+    in a threat line credits the threatening side with every trade it starts by a quiet move (a
+    queen trade `Qe7 Qxe7+ Kxe7` read as +9). The facepalm callers keep the default.
 
     `best_pv` is `game_positions.pv` at the flaw ply: the best move first, then its line. A missing,
     empty, malformed or illegal best line gives all-None facts and never raises; a best move that
@@ -339,4 +354,4 @@ def quiet_best_line_facts(pre_board: chess.Board, best_pv: str | None) -> LineFa
     best = _parse_move(tokens[0])
     if best is None or best not in pre_board.legal_moves:
         return null_line_facts()
-    return _quiet_facts_after_first_move(pre_board, best, tokens[1:])
+    return _quiet_facts_after_first_move(pre_board, best, tokens[1:], desperado_exclusion)

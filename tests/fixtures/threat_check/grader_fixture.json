@@ -1,0 +1,11040 @@
+{
+ "description": "Threat Check grader fixture (Phase 273 AC-1, rules of D-55, D-62, D-63, D-65, D-67, D-69, D-70, D-72 and D-73): recorded null-move MultiPV lines and the recorded material search (`material`) with expected verdicts (`moves` is the key; `smaller`, where given, the paying captures below the material tier, D-70). Graded by app/services/threat_grader.py; `material` is what app/services/threat_material.py returns for the position. The TypeScript port (SEED-261204-eji) must reproduce every verdict and every material search, the delay profile of each win included (`gains`, `captures`).",
+ "recorded_with": {
+  "engine": "Stockfish 18",
+  "nodes": 400000,
+  "multipv": 4,
+  "recorded": "2026-12-04",
+  "script": "scripts/threat_check/record_lines.py",
+  "material": "app/services/threat_material.forced_wins at the registry constants (deterministic, no engine), 2026-12-05",
+  "overlay_review": "the five `overlay-review` entries: one live run each on 2026-12-10 (temp script, same searches as the overlay)",
+  "overlay_review_2": "the three `paying-capture` entries of overlay review 9 to 11: one live run each on 2026-12-11 (temp script, same searches as the overlay)",
+  "overlay_review_4": "the four `overlay-review-4` entries of overlay review 16 to 19: one live run each on 2026-12-11 (temp script, same searches as the overlay); the three `round-4-sheet` entries are recorded questions the owner labelled on the round 4 spot-check sheets"
+ },
+ "entries": [
+  {
+   "id": "mate-in-1-back-rank",
+   "fen": "4r1k1/pp3ppp/2q5/8/3Q4/1BN5/PP3PPP/6K1 w - - 0 1",
+   "es_before": 0.725532,
+   "lines": [
+    {
+     "pv": [
+      "e8e1"
+     ],
+     "cp": null,
+     "mate": -1
+    },
+    {
+     "pv": [
+      "c6d5",
+      "d4c4",
+      "e8e1",
+      "c4f1",
+      "d5d2",
+      "g2g3",
+      "e1f1",
+      "g1f1",
+      "g8f8",
+      "f1g2",
+      "d2b2",
+      "c3d1"
+     ],
+     "cp": -499,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c6d7",
+      "b3f7",
+      "g8h8",
+      "f7e8",
+      "d7d4",
+      "e8b5",
+      "d4b4",
+      "a2a4",
+      "b4b2",
+      "c3d5",
+      "b2d2",
+      "d5e3"
+     ],
+     "cp": -482,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c6d6",
+      "b3f7",
+      "g8h8",
+      "f7e8",
+      "d6d4",
+      "e8b5",
+      "d4d2",
+      "a2a4",
+      "d2b2",
+      "c3d5",
+      "a7a6",
+      "b5f1"
+     ],
+     "cp": -446,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "e8e1"
+    ]
+   },
+   "tags": [
+    "crafted",
+    "threat",
+    "mate",
+    "multi-answer"
+   ],
+   "note": "Black threatens Re1 mate (the material test finds it). The queen moves cost as much as each other and force nothing, so they are near lines, not answers.",
+   "material": {
+    "wins": [
+     {
+      "move": "e8e1",
+      "material": 0,
+      "mate_ply": 0,
+      "pv": [
+       "e8e1"
+      ],
+      "gains": [],
+      "captures": []
+     }
+    ],
+    "complete": true,
+    "nodes": 55180
+   }
+  },
+  {
+   "id": "pending-recapture-queen",
+   "fen": "rn1qkbnr/ppp2ppp/3p4/4p3/2B1P3/2N2b2/PPPP1PPP/R1BQK2R w KQkq - 0 5",
+   "es_before": 0.590136,
+   "lines": [
+    {
+     "pv": [
+      "f3d1",
+      "c3d1",
+      "g8h6",
+      "d1e3",
+      "f8e7",
+      "c2c3",
+      "c7c6",
+      "c4b3",
+      "b8d7",
+      "e3c4",
+      "a7a5"
+     ],
+     "cp": -681,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f3e4",
+      "d2d4",
+      "e4g6",
+      "d4e5",
+      "f8e7",
+      "e1g1",
+      "b8c6",
+      "e5e6",
+      "g8f6",
+      "f2f4"
+     ],
+     "cp": -341,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f3g2",
+      "h1g1",
+      "g2e4",
+      "c3e4",
+      "d6d5",
+      "g1g5",
+      "b8c6",
+      "c4b5",
+      "d5e4",
+      "b5c6",
+      "b7c6",
+      "g5e5"
+     ],
+     "cp": -327,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d6d5",
+      "c4b5",
+      "c7c6",
+      "d1f3",
+      "c6b5",
+      "e4d5",
+      "b5b4",
+      "c3b5",
+      "a7a6",
+      "d2d4",
+      "a6b5",
+      "d4e5"
+     ],
+     "cp": -316,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "f3d1"
+    ],
+    "smaller": [
+     "f3g2"
+    ]
+   },
+   "tags": [
+    "crafted",
+    "threat",
+    "pending-recapture",
+    "after-capture",
+    "rider"
+   ],
+   "note": "Black just took on f3; if White does not recapture, Bxd1 wins the queen. Bxg2 also forces a pawn, but only because the queen stays en prise: a rider, not an answer (D-62).",
+   "material": {
+    "wins": [
+     {
+      "move": "f3d1",
+      "material": 6,
+      "mate_ply": null,
+      "pv": [
+       "f3d1",
+       "e1d1",
+       "g8e7",
+       "c4d5"
+      ],
+      "gains": [
+       6,
+       6,
+       6,
+       6
+      ],
+      "captures": [
+       [
+        "d1",
+        0
+       ]
+      ]
+     },
+     {
+      "move": "f3g2",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "f3g2",
+       "h1g1",
+       "d8g5",
+       "c4d5"
+      ],
+      "gains": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "g2",
+        0
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 11282
+   }
+  },
+  {
+   "id": "predating-pawn-attack",
+   "fen": "rnbqk2r/ppp2pb1/4pn1p/3p2p1/3P1B2/4PN1P/PPPN1PP1/R2QKB1R w KQkq - 1 7",
+   "es_before": 0.605186,
+   "lines": [
+    {
+     "pv": [
+      "g5f4",
+      "e3f4",
+      "c7c5",
+      "f1d3",
+      "b8c6",
+      "d4c5",
+      "d8c7",
+      "g2g3",
+      "f6d7",
+      "d2b3",
+      "g7b2",
+      "e1g1"
+     ],
+     "cp": -385,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c7c5",
+      "f4h2",
+      "f6d7",
+      "c2c3",
+      "d8e7",
+      "f1d3",
+      "b8c6",
+      "e1g1",
+      "e8g8",
+      "f1e1",
+      "f7f5",
+      "d3c2"
+     ],
+     "cp": 29,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f6d7",
+      "f4g3",
+      "c7c5",
+      "c2c3",
+      "d8e7",
+      "f1b5",
+      "a7a6",
+      "b5a4",
+      "b7b5",
+      "a4c2",
+      "b8c6",
+      "a2a4"
+     ],
+     "cp": 42,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d8e7",
+      "f4h2",
+      "c7c5",
+      "f1b5",
+      "f6d7",
+      "c2c4",
+      "a7a6",
+      "b5a4",
+      "e8g8",
+      "e1g1",
+      "c5d4",
+      "e3d4"
+     ],
+     "cp": 64,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "g5f4"
+    ]
+   },
+   "tags": [
+    "crafted",
+    "threat",
+    "predates-last-move",
+    "pawn-takes-piece"
+   ],
+   "note": "...g5 attacked the bishop two plies ago; White ignored it with h3, Black's last move Bg7 is unrelated.",
+   "material": {
+    "wins": [
+     {
+      "move": "g5f4",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "g5f4",
+       "e3f4",
+       "h8g8",
+       "f3e5"
+      ],
+      "gains": [],
+      "captures": []
+     }
+    ],
+    "complete": true,
+    "nodes": 10797
+   }
+  },
+  {
+   "id": "pawn-attacks-bishop",
+   "fen": "rnbq1rk1/pppp1ppp/4pn2/8/1bPP4/P1N5/1PQ1PPPP/R1B1KBNR b KQ - 0 5",
+   "es_before": 0.476085,
+   "lines": [
+    {
+     "pv": [
+      "a3b4",
+      "b8c6",
+      "g1f3",
+      "c6b4",
+      "c2b1",
+      "d7d5",
+      "e2e3",
+      "a7a5",
+      "f1e2",
+      "b7b6",
+      "e1g1",
+      "f8e8"
+     ],
+     "cp": 413,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e2e4",
+      "b4c3",
+      "b2c3",
+      "d7d6",
+      "f1d3",
+      "e6e5",
+      "g1e2",
+      "f6h5",
+      "e1g1",
+      "c7c5",
+      "f2f4",
+      "b8d7"
+     ],
+     "cp": 82,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c1g5",
+      "b4c3",
+      "c2c3",
+      "h7h6",
+      "g5h4",
+      "b7b6",
+      "c3f3",
+      "b8c6",
+      "e2e3",
+      "c8b7",
+      "h4f6",
+      "d8f6"
+     ],
+     "cp": 57,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e2e3",
+      "b4c3",
+      "c2c3",
+      "d7d5",
+      "g1f3",
+      "b8d7",
+      "f1d3",
+      "c7c5",
+      "b2b3",
+      "c5d4",
+      "e3d4"
+     ],
+     "cp": 56,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "a3b4"
+    ]
+   },
+   "tags": [
+    "crafted",
+    "threat",
+    "pawn-takes-piece"
+   ],
+   "note": "a3 attacks the undefended bishop on b4.",
+   "material": {
+    "wins": [
+     {
+      "move": "a3b4",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "a3b4",
+       "b8c6",
+       "c3b5",
+       "c6b4"
+      ],
+      "gains": [],
+      "captures": []
+     }
+    ],
+    "complete": true,
+    "nodes": 8894
+   }
+  },
+  {
+   "id": "pawn-attacks-defended-pawn",
+   "fen": "rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b KQkq - 0 2",
+   "es_before": 0.471495,
+   "lines": [
+    {
+     "pv": [
+      "c4d5",
+      "g8f6",
+      "g1f3",
+      "g7g6",
+      "d1a4",
+      "c7c6",
+      "d5c6",
+      "b8c6",
+      "b1c3",
+      "c8f5",
+      "g2g3",
+      "f8g7"
+     ],
+     "cp": 126,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c1g5",
+      "c7c6",
+      "g1f3",
+      "h7h6",
+      "g5h4",
+      "d5c4",
+      "a2a4",
+      "g8f6",
+      "e2e3",
+      "b7b5",
+      "a4b5",
+      "c6b5"
+     ],
+     "cp": 71,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c1f4",
+      "e7e6",
+      "e2e3",
+      "g8f6",
+      "g1f3",
+      "f8d6",
+      "f4g3",
+      "e8g8",
+      "b1c3",
+      "b8d7"
+     ],
+     "cp": 57,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b1c3",
+      "e7e6",
+      "g1f3",
+      "g8f6",
+      "c1g5",
+      "f8e7",
+      "e2e3",
+      "h7h6",
+      "g5h4",
+      "b8d7",
+      "d1c2",
+      "e8g8"
+     ],
+     "cp": 55,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "none",
+    "moves": []
+   },
+   "tags": [
+    "crafted",
+    "none",
+    "pawn-takes-pawn",
+    "recaptured-pawn"
+   ],
+   "note": "Queen's Gambit: c4 attacks d5. cxd5 is recaptured, so nothing is forced and the move costs 0.09: no threat (it was one by the capture tier, D-45).",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 6752
+   }
+  },
+  {
+   "id": "discovered-double-attack-quiet-push",
+   "fen": "r1q2rk1/1b3ppp/1p6/3pp3/8/2B2Q2/PP3PPP/R4RK1 w - - 0 1",
+   "es_before": 0.534923,
+   "lines": [
+    {
+     "pv": [
+      "d5d4",
+      "f3g3",
+      "d4c3",
+      "g3c3",
+      "c8c3",
+      "b2c3",
+      "b7c8",
+      "c3c4",
+      "c8f5",
+      "f2f3",
+      "h7h5",
+      "f1f2"
+     ],
+     "cp": -484,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f8e8",
+      "c3d2",
+      "d5d4",
+      "f3b3",
+      "e8e6",
+      "a2a4",
+      "c8d7",
+      "f2f3",
+      "h7h6",
+      "f1e1",
+      "a8e8",
+      "a4a5"
+     ],
+     "cp": -295,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c8b8",
+      "c3d2"
+     ],
+     "cp": -237,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c8c7",
+      "f3g3",
+      "f8e8",
+      "f1e1",
+      "f7f6",
+      "c3d2",
+      "d5d4",
+      "g3b3",
+      "g8h8",
+      "h2h3",
+      "e8d8"
+     ],
+     "cp": -220,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "d5d4"
+    ]
+   },
+   "tags": [
+    "crafted",
+    "threat",
+    "discovered-double-attack",
+    "quiet-first-move"
+   ],
+   "note": "d4 attacks the bishop on c3 and uncovers Bb7 on the queen on f3 (D-29: the answer is the pawn push).",
+   "material": {
+    "wins": [
+     {
+      "move": "d5d4",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "d5d4",
+       "f3h5",
+       "d4c3",
+       "h5e5"
+      ],
+      "gains": [],
+      "captures": []
+     }
+    ],
+    "complete": true,
+    "nodes": 26400
+   }
+  },
+  {
+   "id": "seed-7",
+   "fen": "r3r1k1/p1p2ppp/6n1/2Pp4/3B4/2P5/Pn1RNPPP/R5K1 b - - 9 20",
+   "es_before": 0.577612,
+   "lines": [
+    {
+     "pv": [
+      "d2b2",
+      "a8b8",
+      "b2b8",
+      "e8b8",
+      "d4e3",
+      "f7f6",
+      "e2d4",
+      "g6e5",
+      "g2g3",
+      "a7a5",
+      "a2a4",
+      "g8f7"
+     ],
+     "cp": 447,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e2g3",
+      "b2c4",
+      "d2d1",
+      "f7f6",
+      "g3f5",
+      "g8f7",
+      "f5e3",
+      "g6e7",
+      "a1b1",
+      "e8b8",
+      "g2g3",
+      "a7a5"
+     ],
+     "cp": -20,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f2f3",
+      "b2c4",
+      "d2c2",
+      "c4a3",
+      "c2b2",
+      "a8b8",
+      "b2b8",
+      "e8b8",
+      "d4f2",
+      "f7f6",
+      "e2d4",
+      "g6e5"
+     ],
+     "cp": -51,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d4e3",
+      "b2c4",
+      "d2d5",
+      "c4e3",
+      "f2e3",
+      "e8e3",
+      "e2d4",
+      "e3c3",
+      "a1f1",
+      "g6f8",
+      "d4b5",
+      "c3c2"
+     ],
+     "cp": -53,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "d2b2"
+    ]
+   },
+   "tags": [
+    "threat",
+    "undefended-capture"
+   ],
+   "note": "Rook takes the knight on b2, which nothing defends.",
+   "material": {
+    "wins": [
+     {
+      "move": "d2b2",
+      "material": 3,
+      "mate_ply": null,
+      "pv": [
+       "d2b2",
+       "g8h8",
+       "d4e3",
+       "h8g8"
+      ],
+      "gains": [],
+      "captures": []
+     }
+    ],
+    "complete": true,
+    "nodes": 14917
+   }
+  },
+  {
+   "id": "seed-10",
+   "fen": "r1bq1rk1/pp1n1pbp/6p1/2BP4/8/2N2B2/PP4PP/R2Q1RK1 w - - 1 16",
+   "es_before": 0.659056,
+   "lines": [
+    {
+     "pv": [
+      "d7c5",
+      "d5d6",
+      "c5e6",
+      "f3d5",
+      "g8h8",
+      "g1h1",
+      "e6d4",
+      "d1d2",
+      "c8e6",
+      "d5e6",
+      "f7e6",
+      "f1f8"
+     ],
+     "cp": -439,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f8e8",
+      "c5f2",
+      "d7e5",
+      "f3e2",
+      "c8f5",
+      "d1b3",
+      "a7a6",
+      "a1d1",
+      "b7b5",
+      "d5d6",
+      "f5e6",
+      "b3b4"
+     ],
+     "cp": -31,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d7e5",
+      "c5f8",
+      "d8f8",
+      "d1b3",
+      "b7b5",
+      "g1h1",
+      "b5b4",
+      "c3e4",
+      "a7a5",
+      "f3e2",
+      "a5a4",
+      "b3e3"
+     ],
+     "cp": 149,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d8h4",
+      "g2g3",
+      "h4d8",
+      "c5f8",
+      "d8f8",
+      "g1h1",
+      "d7e5",
+      "f3g2",
+      "c8f5",
+      "c3e4",
+      "f5e4",
+      "g2e4"
+     ],
+     "cp": 152,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "d7c5"
+    ]
+   },
+   "tags": [
+    "threat",
+    "undefended-capture",
+    "standout-below-forced-win"
+   ],
+   "note": "Knight takes the undefended bishop on c5. Re8 stands out by the engine test (0.19, the fourth-best line 0.02) but costs far less than Nxc5 (0.49): no answer next to the forced win (D-63).",
+   "material": {
+    "wins": [
+     {
+      "move": "d7c5",
+      "material": 3,
+      "mate_ply": null,
+      "pv": [
+       "d7c5",
+       "f3e2",
+       "g7c3",
+       "b2c3"
+      ],
+      "gains": [],
+      "captures": []
+     }
+    ],
+    "complete": true,
+    "nodes": 14148
+   }
+  },
+  {
+   "id": "seed-8",
+   "fen": "r1bqk2r/4npbp/p2p2p1/3Pp3/1pP5/N3B3/PP2BPPP/R2Q1RK1 w kq - 0 14",
+   "es_before": 0.600779,
+   "lines": [
+    {
+     "pv": [
+      "b4a3",
+      "d1a4",
+      "d8d7",
+      "a4a3",
+      "e8g8",
+      "b2b4",
+      "e7f5",
+      "a1c1",
+      "f5d4",
+      "e3d4",
+      "e5d4",
+      "c4c5"
+     ],
+     "cp": -326,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e8g8",
+      "a3c2",
+      "e7f5",
+      "e3d2",
+      "a6a5",
+      "b2b3",
+      "e5e4",
+      "a2a3",
+      "c8d7",
+      "a3b4",
+      "a5a4",
+      "b3a4"
+     ],
+     "cp": -35,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c8d7",
+      "a3c2",
+      "a6a5",
+      "a1c1",
+      "a8c8",
+      "b2b3",
+      "e7f5",
+      "e3d2",
+      "e8g8",
+      "e2d3",
+      "f8e8",
+      "f1e1"
+     ],
+     "cp": -11,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e7f5",
+      "d1a4",
+      "c8d7",
+      "a4b4",
+      "f5e3",
+      "f2e3",
+      "a8b8",
+      "b4d2",
+      "e5e4",
+      "a1b1",
+      "d8g5",
+      "c4c5"
+     ],
+     "cp": 6,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "b4a3"
+    ]
+   },
+   "tags": [
+    "threat",
+    "pawn-takes-piece"
+   ],
+   "note": "b4 pawn takes the knight on a3 (pawn attacking a piece).",
+   "material": {
+    "wins": [
+     {
+      "move": "b4a3",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "b4a3",
+       "b2a3",
+       "h8g8",
+       "e3g5"
+      ],
+      "gains": [],
+      "captures": []
+     }
+    ],
+    "complete": true,
+    "nodes": 18261
+   }
+  },
+  {
+   "id": "seed-62",
+   "fen": "r2q1rk1/1pp3p1/p1nbp2p/5N2/3PQ3/1P6/PBP2PPP/R4RK1 b - - 0 14",
+   "es_before": 0.804383,
+   "lines": [
+    {
+     "pv": [
+      "e4e6",
+      "g8h7",
+      "d4d5",
+      "c6e7",
+      "f5g7",
+      "e7g6",
+      "g2g3",
+      "d8g5",
+      "e6e4",
+      "f8f4",
+      "e4d3",
+      "g5g4"
+     ],
+     "cp": 416,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f5g7",
+      "f8f4",
+      "e4e3",
+      "f4f7",
+      "e3e6",
+      "d8g5",
+      "g7e8",
+      "d6h2",
+      "g1h2",
+      "c6b4",
+      "d4d5",
+      "b4d5"
+     ],
+     "cp": 386,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f5h6",
+      "g8h8",
+      "h6g4",
+      "d8g5",
+      "g2g3",
+      "c6b4",
+      "c2c4",
+      "g5f5",
+      "e4e2",
+      "b4d3",
+      "f2f3",
+      "d3b2"
+     ],
+     "cp": 329,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f5d6",
+      "d8d6",
+      "f1e1",
+      "a8e8",
+      "c2c4",
+      "f8f4",
+      "e4g6",
+      "e8e7",
+      "g2g3",
+      "f4f5"
+     ],
+     "cp": 216,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "e4e6"
+    ]
+   },
+   "tags": [
+    "threat",
+    "multi-answer",
+    "after-capture"
+   ],
+   "note": "Qxe6+ and Nxh6+ force a pawn. Nxg7 costs 0.61 but forces nothing and does not stand out: a near line.",
+   "material": {
+    "wins": [
+     {
+      "move": "f5h6",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "f5h6",
+       "g7h6",
+       "e4g6",
+       "g8h8",
+       "d4d5",
+       "e6e5",
+       "d5c6"
+      ],
+      "gains": [
+       0,
+       0,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "h6",
+        0
+       ]
+      ]
+     },
+     {
+      "move": "e4e6",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "e4e6",
+       "g8h7",
+       "f5d6",
+       "c7d6",
+       "e6d5"
+      ],
+      "gains": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "e6",
+        0
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 37541
+   }
+  },
+  {
+   "id": "seed-89",
+   "fen": "r1b1k2r/pp1nq1pp/2pbpp2/6Q1/3PP3/P1N2N2/1P2BPPP/R4RK1 w kq - 0 14",
+   "es_before": 0.564082,
+   "lines": [
+    {
+     "pv": [
+      "f6g5",
+      "e4e5",
+      "d6c7",
+      "c3e4",
+      "g5g4",
+      "f3g5",
+      "h7h6",
+      "f2f4",
+      "h6g5",
+      "f4g5",
+      "e8d8",
+      "e2c4"
+     ],
+     "cp": -619,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d6h2",
+      "f3h2",
+      "f6g5",
+      "e4e5",
+      "d7b6",
+      "c3e4",
+      "e8d8",
+      "e4d6",
+      "b6d5",
+      "f1e1",
+      "h8f8",
+      "a1c1"
+     ],
+     "cp": -482,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d6a3",
+      "g5d2",
+      "a3b4",
+      "d2c2",
+      "e8g8",
+      "e4e5",
+      "d7b6",
+      "c3a2",
+      "f6f5",
+      "h2h4",
+      "a7a5",
+      "a2b4"
+     ],
+     "cp": -43,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e6e5",
+      "g5h5",
+      "e7f7",
+      "h5h4",
+      "d7f8",
+      "f1d1",
+      "f8g6",
+      "h4h5",
+      "g6f4",
+      "h5f7",
+      "e8f7",
+      "d4e5"
+     ],
+     "cp": 0,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "f6g5"
+    ]
+   },
+   "tags": [
+    "threat",
+    "multi-answer",
+    "rider"
+   ],
+   "note": "fxg5 wins the queen. Bxh2+ first wins it for a bishop less and Bxa3 forces a pawn while it hangs: both ride on fxg5 and are no answers (D-62).",
+   "material": {
+    "wins": [
+     {
+      "move": "f6g5",
+      "material": 9,
+      "mate_ply": null,
+      "pv": [
+       "f6g5",
+       "f3d2",
+       "h8g8",
+       "c3a4"
+      ],
+      "gains": [
+       9,
+       9,
+       9,
+       9
+      ],
+      "captures": [
+       [
+        "g5",
+        0
+       ]
+      ]
+     },
+     {
+      "move": "d6a3",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "d6a3",
+       "g5d2",
+       "a3d6",
+       "f3h4"
+      ],
+      "gains": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "a3",
+        0
+       ]
+      ]
+     },
+     {
+      "move": "d6h2",
+      "material": 7,
+      "mate_ply": null,
+      "pv": [
+       "d6h2",
+       "g1h2",
+       "f6g5",
+       "f3e5",
+       "d7e5",
+       "d4e5"
+      ],
+      "gains": [
+       7,
+       7,
+       7,
+       7
+      ],
+      "captures": [
+       [
+        "h2",
+        0
+       ],
+       [
+        "g5",
+        2
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 33341
+   }
+  },
+  {
+   "id": "seed-17",
+   "fen": "4rr2/1pp3bk/p2p2pp/4q2n/8/3BBP1P/PPPQ4/1K1R2R1 w - - 0 24",
+   "es_before": 0.536754,
+   "lines": [
+    {
+     "pv": [
+      "e5b2"
+     ],
+     "cp": null,
+     "mate": -1
+    },
+    {
+     "pv": [
+      "h5f4",
+      "d2b4",
+      "e5e3",
+      "g1g6",
+      "f4g6",
+      "h3h4",
+      "h7h8",
+      "d3g6",
+      "e8e6",
+      "g6d3",
+      "e6e7",
+      "b4b7"
+     ],
+     "cp": -486,
+     "mate": null
+    },
+    {
+     "pv": [
+      "h7h8",
+      "d2b4",
+      "e5e3",
+      "d3g6",
+      "e8e5",
+      "g6d3",
+      "h5f4",
+      "g1g7",
+      "h8g7",
+      "d3e4",
+      "b7b5",
+      "a2a4"
+     ],
+     "cp": -382,
+     "mate": null
+    },
+    {
+     "pv": [
+      "h7g8",
+      "d3c4",
+      "g8h7",
+      "e3d4",
+      "e5d4",
+      "d2d4",
+      "g7d4",
+      "d1d4",
+      "h5f4",
+      "h3h4",
+      "d6d5",
+      "c4d3"
+     ],
+     "cp": -278,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "e5b2",
+     "e5e3",
+     "e8e6",
+     "h5f4",
+     "h7h8"
+    ],
+    "smaller": [
+     "f8f3"
+    ]
+   },
+   "tags": [
+    "threat",
+    "mate",
+    "multi-answer",
+    "after-capture",
+    "outside-engine-lines",
+    "paying-capture",
+    "smaller",
+    "capture-unconfirmed"
+   ],
+   "note": "Qxb2 mate, plus moves forcing material. D-70: Qxe3 takes a bishop that pays on its own square (queen and rook against the queen) and is in the key by that count, though the search finds White an answer inside its horizon. The search does not confirm it, so it sets no tier for the forced wins: Re6 (a forced pawn, outside the engine's lines) stays in the key. Rxf3 takes a pawn: a smaller threat.",
+   "material": {
+    "wins": [
+     {
+      "move": "e5b2",
+      "material": 0,
+      "mate_ply": 0,
+      "pv": [
+       "e5b2"
+      ],
+      "gains": [],
+      "captures": []
+     },
+     {
+      "move": "e8e6",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "e8e6",
+       "d2c3",
+       "e5c3",
+       "b2c3",
+       "g7c3"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "d2",
+        2
+       ],
+       [
+        "b2",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "h7h8",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "h7h8",
+       "d2b4",
+       "e5e3",
+       "d3g6"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "e3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "h7g8",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "h7g8",
+       "d3c4",
+       "g8h7",
+       "e3d4",
+       "e5d4",
+       "d2d4",
+       "g7d4",
+       "d1d4",
+       "f8f3"
+      ],
+      "gains": [
+       0,
+       0,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "e3",
+        4
+       ],
+       [
+        "d2",
+        6
+       ],
+       [
+        "f3",
+        8
+       ]
+      ]
+     },
+     {
+      "move": "h5f4",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "h5f4",
+       "d2b4",
+       "e5e3",
+       "b4b7"
+      ],
+      "gains": [
+       0,
+       2,
+       3,
+       2
+      ],
+      "captures": [
+       [
+        "d3",
+        2
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 91558
+   }
+  },
+  {
+   "id": "seed-124",
+   "fen": "2kr3r/1ppqn1p1/p1B1pp1p/4Pb2/2Pp1P2/PQ1P2P1/P3NB1P/R3K2R b KQ - 0 14",
+   "es_before": 0.75862,
+   "lines": [
+    {
+     "pv": [
+      "b3b7"
+     ],
+     "cp": null,
+     "mate": 1
+    },
+    {
+     "pv": [
+      "c6b7",
+      "c8b8",
+      "b7a6",
+      "d7b5",
+      "b3b5",
+      "b8a7",
+      "b5b7"
+     ],
+     "cp": null,
+     "mate": 4
+    },
+    {
+     "pv": [
+      "c6d7",
+      "d8d7",
+      "e5f6",
+      "g7f6",
+      "h1g1",
+      "e7c6",
+      "g3g4",
+      "f5e4",
+      "e1d2",
+      "e4f3",
+      "a1e1",
+      "d7d8"
+     ],
+     "cp": 666,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c6f3",
+      "c7c5",
+      "g3g4",
+      "f5h7",
+      "e1g1",
+      "e7c6",
+      "f2g3",
+      "f6e5",
+      "f4e5",
+      "h6h5",
+      "g4h5",
+      "g7g5"
+     ],
+     "cp": 375,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "b3b7",
+     "c6b7",
+     "c6d7"
+    ],
+    "smaller": [
+     "e2d4",
+     "f2d4"
+    ]
+   },
+   "tags": [
+    "threat",
+    "mate",
+    "multi-answer",
+    "after-capture",
+    "rider"
+   ],
+   "note": "Qxb7 mate; Bxb7+ mates and Bxd7+ wins material; Ba4 (outside the engine's lines) forces a pawn, far below Bxd7+, and is no answer (D-62).",
+   "material": {
+    "wins": [
+     {
+      "move": "c6d7",
+      "material": 7,
+      "mate_ply": null,
+      "pv": [
+       "c6d7",
+       "c8d7",
+       "e5f6",
+       "g7f6",
+       "f2d4"
+      ],
+      "gains": [
+       7,
+       7,
+       7,
+       7
+      ],
+      "captures": [
+       [
+        "d7",
+        0
+       ],
+       [
+        "f6",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "c6b7",
+      "material": 0,
+      "mate_ply": 4,
+      "pv": [
+       "c6b7",
+       "c8b8",
+       "b7c6",
+       "b8c8",
+       "b3b7"
+      ],
+      "gains": [],
+      "captures": []
+     },
+     {
+      "move": "b3b7",
+      "material": 0,
+      "mate_ply": 0,
+      "pv": [
+       "b3b7"
+      ],
+      "gains": [],
+      "captures": []
+     },
+     {
+      "move": "c6a4",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "c6a4",
+       "e7c6",
+       "e5f6",
+       "g7f6",
+       "f2d4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "f6",
+        2
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 30984
+   }
+  },
+  {
+   "id": "seed-73",
+   "fen": "r2q1r2/pp1n4/4pk2/3p1p2/5Np1/3Q4/PPP3PP/R4RK1 w - - 0 20",
+   "es_before": 0.68581,
+   "lines": [
+    {
+     "pv": [
+      "f6f7",
+      "f4e6",
+      "f7e6",
+      "a1e1",
+      "d7e5",
+      "d3c3",
+      "d5d4",
+      "c3g3",
+      "f5f4",
+      "f1f4",
+      "f8f4",
+      "g3f4"
+     ],
+     "cp": -50,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d8b6",
+      "g1h1",
+      "f6f7",
+      "f4e6",
+      "f7e6",
+      "a1e1",
+      "d7e5",
+      "d3c3",
+      "d5d4",
+      "c3g3",
+      "b6c7",
+      "e1e5"
+     ],
+     "cp": -10,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d7e5",
+      "d3d2",
+      "d8d6",
+      "a1e1",
+      "a8e8",
+      "d2d4",
+      "d6b6",
+      "f4h5",
+      "f6g5",
+      "d4b6",
+      "a7b6",
+      "h5g7"
+     ],
+     "cp": 0,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d7c5",
+      "d3d4",
+      "e6e5",
+      "f4d5",
+      "f6e6",
+      "d5f4",
+      "e5f4",
+      "d4c5",
+      "d8b6",
+      "c5b6",
+      "a7b6",
+      "f1f4"
+     ],
+     "cp": 111,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "d8b6"
+    ]
+   },
+   "tags": [
+    "threat",
+    "multi-answer",
+    "quiet-first-move",
+    "after-capture"
+   ],
+   "note": "Qb6+ forces a pawn. The quiet Kf7 costs 0.23 without forcing anything and without standing out: a near line.",
+   "material": {
+    "wins": [
+     {
+      "move": "d8b6",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "d8b6",
+       "g1h1",
+       "b6b2",
+       "f4d5",
+       "e6d5",
+       "d3f5",
+       "f6e7",
+       "f5d5"
+      ],
+      "gains": [],
+      "captures": []
+     }
+    ],
+    "complete": true,
+    "nodes": 50841
+   }
+  },
+  {
+   "id": "seed-221",
+   "fen": "r2qr1k1/pp3pp1/7p/n1pnN3/6Q1/P2P4/1BP2PPP/R4RK1 b - - 4 16",
+   "es_before": 0.509204,
+   "lines": [
+    {
+     "pv": [
+      "e5c6",
+      "d8g5",
+      "g4g5",
+      "h6g5",
+      "c6a5",
+      "e8e2",
+      "a1c1",
+      "d5f4",
+      "g2g3",
+      "f4h3",
+      "g1g2",
+      "g5g4"
+     ],
+     "cp": 349,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e5f7",
+      "g8f7",
+      "g4g7",
+      "f7e6",
+      "c2c4",
+      "d5e7",
+      "d3d4",
+      "e8g8",
+      "f1e1",
+      "e6d7",
+      "g7h6",
+      "c5d4"
+     ],
+     "cp": 269,
+     "mate": null
+    },
+    {
+     "pv": [
+      "a1e1",
+      "d5f6",
+      "g4g3",
+      "d8d6",
+      "e5g4",
+      "d6g3",
+      "g4f6",
+      "g7f6",
+      "f2g3",
+      "a5c6",
+      "b2f6",
+      "c6d4"
+     ],
+     "cp": 132,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f1e1",
+      "d5f6",
+      "g4g3",
+      "d8c7",
+      "e1e3",
+      "g8h7",
+      "g3f3",
+      "e8e6",
+      "e5g4",
+      "f6g4",
+      "e3e6",
+      "c7h2"
+     ],
+     "cp": 105,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "e5c6"
+    ]
+   },
+   "tags": [
+    "threat",
+    "quiet-first-move",
+    "rider"
+   ],
+   "note": "The quiet Nc6 attacks the queen and the knight on a5; Nd7 (outside the engine's lines) forces only a pawn and is no answer (D-62).",
+   "material": {
+    "wins": [
+     {
+      "move": "e5d7",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "e5d7",
+       "d8g5",
+       "g4g5",
+       "h6g5",
+       "d7c5"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "d8",
+        2
+       ],
+       [
+        "c5",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "e5c6",
+      "material": 3,
+      "mate_ply": null,
+      "pv": [
+       "e5c6",
+       "d8g5",
+       "g4g5",
+       "h6g5",
+       "c6a5"
+      ],
+      "gains": [
+       0,
+       3,
+       3,
+       3
+      ],
+      "captures": [
+       [
+        "d8",
+        2
+       ],
+       [
+        "a5",
+        4
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 75892
+   }
+  },
+  {
+   "id": "seed-29",
+   "fen": "r1b2rk1/pp2bppp/4pn2/8/3q4/4BB2/PPP2PPP/RN1R2K1 w - - 0 12",
+   "es_before": 0.57851,
+   "lines": [
+    {
+     "pv": [
+      "d4b2",
+      "e3d4",
+      "b2c2",
+      "b1d2",
+      "g8h8",
+      "d4f6",
+      "g7f6",
+      "f3e4",
+      "c2c5",
+      "e4h7",
+      "h8h7",
+      "d2f1"
+     ],
+     "cp": -665,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d4e5",
+      "b1c3",
+      "e5f5",
+      "d1d4",
+      "g8h8",
+      "a1d1",
+      "e6e5",
+      "d4c4",
+      "f5g6",
+      "c4c7",
+      "e5e4",
+      "c7e7"
+     ],
+     "cp": -653,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d4a4",
+      "b1c3",
+      "a4e8",
+      "e3d4",
+      "g8h8",
+      "d4e5",
+      "c8d7",
+      "d1d4",
+      "d7c6",
+      "f3c6",
+      "b7c6",
+      "d4h4"
+     ],
+     "cp": -651,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d4b4",
+      "b1c3",
+      "g8h8",
+      "d1d3",
+      "b4b2",
+      "a1d1",
+      "b2a3",
+      "c3b5",
+      "a3a5",
+      "b5a7",
+      "a8a7",
+      "e3a7"
+     ],
+     "cp": -644,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "d4b2"
+    ]
+   },
+   "tags": [
+    "threat",
+    "after-capture"
+   ],
+   "note": "Qxb2 forces 2 (the b2 pawn and the c2 pawn next).",
+   "material": {
+    "wins": [
+     {
+      "move": "d4b2",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "d4b2",
+       "e3d4",
+       "b2c2",
+       "d4f6",
+       "g7f6"
+      ],
+      "gains": [],
+      "captures": []
+     }
+    ],
+    "complete": true,
+    "nodes": 13762
+   }
+  },
+  {
+   "id": "seed-699",
+   "fen": "r7/pppq2pk/8/7p/3Nr1nB/2N3P1/PP4K1/R2Q4 w - - 0 23",
+   "es_before": 0.633818,
+   "lines": [
+    {
+     "pv": [
+      "g4e3",
+      "g2h2",
+      "e3d1",
+      "c3e4",
+      "d7d4",
+      "e4g5",
+      "h7g6",
+      "h2h3",
+      "d4d5",
+      "h3h2",
+      "d5d2",
+      "h2g1"
+     ],
+     "cp": -748,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e4d4",
+      "d1c2",
+      "h7h8",
+      "h4g5",
+      "d7c6",
+      "g2h3",
+      "a8f8",
+      "g5f4",
+      "d4f4",
+      "g3f4",
+      "f8f4",
+      "a1e1"
+     ],
+     "cp": -671,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d7d4",
+      "d1d4",
+      "e4d4",
+      "a1e1",
+      "d4d2",
+      "g2g1",
+      "h7h8",
+      "e1e6",
+      "b7b5",
+      "h4g5",
+      "d2c2",
+      "e6e7"
+     ],
+     "cp": -510,
+     "mate": null
+    },
+    {
+     "pv": [
+      "a8e8",
+      "d4c2",
+      "d7d1",
+      "a1d1",
+      "e4e2",
+      "c3e2",
+      "e8e2",
+      "g2g1",
+      "e2c2",
+      "b2b4",
+      "h7g6",
+      "a2a4"
+     ],
+     "cp": -369,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "g4e3"
+    ],
+    "smaller": [
+     "d7d4",
+     "e4d4"
+    ]
+   },
+   "tags": [
+    "threat",
+    "fork",
+    "rider",
+    "smaller"
+   ],
+   "note": "Ne3+ forks king and queen. Rxd4 and Qxd4 win the knight on d4, a separate but much smaller threat: below the tier of the fork, so no answers (D-62, the rule's known cost). D-70: both are paying captures below the tier, so smaller threats.",
+   "material": {
+    "wins": [
+     {
+      "move": "e4d4",
+      "material": 3,
+      "mate_ply": null,
+      "pv": [
+       "e4d4",
+       "d1b3",
+       "a8b8",
+       "h4g5"
+      ],
+      "gains": [
+       3,
+       3,
+       3,
+       3
+      ],
+      "captures": [
+       [
+        "d4",
+        0
+       ]
+      ]
+     },
+     {
+      "move": "d7d4",
+      "material": 3,
+      "mate_ply": null,
+      "pv": [
+       "d7d4",
+       "d1d4",
+       "e4d4",
+       "h4e7"
+      ],
+      "gains": [
+       1,
+       1,
+       3,
+       3
+      ],
+      "captures": [
+       [
+        "d4",
+        0
+       ],
+       [
+        "d1",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "g4e3",
+      "material": 7,
+      "mate_ply": null,
+      "pv": [
+       "g4e3",
+       "g2h2",
+       "e3d1",
+       "c3e4",
+       "d7d4"
+      ],
+      "gains": [
+       5,
+       7,
+       7,
+       7
+      ],
+      "captures": [
+       [
+        "d1",
+        2
+       ],
+       [
+        "d4",
+        4
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 86048
+   }
+  },
+  {
+   "id": "seed-16",
+   "fen": "r2qk1nr/p1p3p1/np3p1p/2b1p3/4N3/2P1PNB1/PP3PPP/R2QK2R w KQkq - 0 12",
+   "es_before": 0.843749,
+   "lines": [
+    {
+     "pv": [
+      "d8d1",
+      "a1d1",
+      "e8f7",
+      "e1e2",
+      "c5e7",
+      "h2h4",
+      "h6h5",
+      "f3d2",
+      "g8h6"
+     ],
+     "cp": 2,
+     "mate": null
+    },
+    {
+     "pv": [
+      "a6b8",
+      "d1b3",
+      "b8c6",
+      "a1d1",
+      "c5d6",
+      "f3h4",
+      "g8e7",
+      "f2f4",
+      "c6a5",
+      "b3e6",
+      "d8d7",
+      "d1d6"
+     ],
+     "cp": 189,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d8d7",
+      "d1e2",
+      "d7c6",
+      "f3d2",
+      "a6b8",
+      "e2h5",
+      "e8f8",
+      "e1g1",
+      "g8e7",
+      "b2b4",
+      "c5d6",
+      "f2f4"
+     ],
+     "cp": 193,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d8c8",
+      "d1a4",
+      "e8f8",
+      "a1d1",
+      "c5d6",
+      "b2b4",
+      "c8b7",
+      "e4d6",
+      "c7d6",
+      "d1d6"
+     ],
+     "cp": 225,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "d8d1"
+    ]
+   },
+   "tags": [
+    "threat",
+    "engine-standout",
+    "after-capture"
+   ],
+   "note": "No move forces material, but Qxd1+ costs 0.34 against 0.15 for the fourth-best line: a threat by the engine test. Was unclear.",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 5128
+   }
+  },
+  {
+   "id": "seed-82",
+   "fen": "r2r2k1/pp2bpp1/2p1p1p1/3nP3/P4P2/1P4PQ/1BP1Nq2/3RR2K w - - 3 26",
+   "es_before": 0.31897,
+   "lines": [
+    {
+     "pv": [
+      "d5e3",
+      "d1c1",
+      "f2f3",
+      "h1g1",
+      "d8d2",
+      "e2d4",
+      "d2g2",
+      "g1h1",
+      "g2g3",
+      "d4f3",
+      "g3h3",
+      "f3h2"
+     ],
+     "cp": -409,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d5f4",
+      "g3f4",
+      "d8d1",
+      "e1d1",
+      "f2e2",
+      "d1d7",
+      "e2c2",
+      "h3g2",
+      "c2b1",
+      "h1h2",
+      "e7b4",
+      "g2e2"
+     ],
+     "cp": -392,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f2f3",
+      "h1g1",
+      "e7c5",
+      "e2d4",
+      "d5c3",
+      "b2c3",
+      "f3c3",
+      "e1e2",
+      "d8d4",
+      "d1d4",
+      "c3a1",
+      "g1f2"
+     ],
+     "cp": -370,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e7b4",
+      "b2d4",
+      "d5e3",
+      "d4e3",
+      "f2e3",
+      "c2c3",
+      "d8d1",
+      "e1d1",
+      "e3e2",
+      "d1d7",
+      "b4c5"
+     ],
+     "cp": -345,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "e7b4"
+    ]
+   },
+   "tags": [
+    "threat",
+    "one-pawn"
+   ],
+   "note": "Four moves force a pawn (Nb4 outside the engine's lines). Nxf4 itself does not: the defender wins the pawn back.",
+   "material": {
+    "wins": [
+     {
+      "move": "e7b4",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "e7b4",
+       "c2c3",
+       "d5c3",
+       "d1d8",
+       "a8d8"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "e1",
+        2
+       ],
+       [
+        "d1",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "d5b4",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "d5b4",
+       "d1d8",
+       "e7d8",
+       "h3f1",
+       "f2f1",
+       "e1f1",
+       "b4c2"
+      ],
+      "gains": [
+       0,
+       0,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "d1",
+        2
+       ],
+       [
+        "h3",
+        4
+       ],
+       [
+        "c2",
+        6
+       ]
+      ]
+     },
+     {
+      "move": "d5e3",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "d5e3",
+       "d1d8",
+       "e7d8",
+       "b2c3",
+       "e3c2"
+      ],
+      "gains": [
+       0,
+       0,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "d1",
+        2
+       ],
+       [
+        "c2",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "f2f3",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "f2f3",
+       "h1h2",
+       "e7b4",
+       "c2c3",
+       "d5c3"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "captures": [
+       [
+        "c2",
+        4
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 94772
+   }
+  },
+  {
+   "id": "seed-78",
+   "fen": "r1bq1r1k/pp2p1b1/2np1ppp/3N3n/2BP3B/P3PN2/1PP2PPP/R2Q1RK1 w - - 0 13",
+   "es_before": 0.710626,
+   "lines": [
+    {
+     "pv": [
+      "c8d7",
+      "c2c3",
+      "e7e6",
+      "d5f4",
+      "h5f4",
+      "e3f4",
+      "c6e7",
+      "f1e1",
+      "d8c8",
+      "c4d3",
+      "c8e8",
+      "a3a4"
+     ],
+     "cp": 165,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c8e6",
+      "d5e7",
+      "d8e7",
+      "c4e6",
+      "e7e6",
+      "d4d5",
+      "e6d7",
+      "d5c6",
+      "b7c6",
+      "d1d2",
+      "f6f5",
+      "a1d1"
+     ],
+     "cp": 171,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e7e6",
+      "d5f4",
+      "h5f4",
+      "e3f4",
+      "c6e7",
+      "f1e1",
+      "d6d5",
+      "c4d3",
+      "d8d6",
+      "h4g3",
+      "e7f5",
+      "c2c3"
+     ],
+     "cp": 176,
+     "mate": null
+    },
+    {
+     "pv": [
+      "a8b8",
+      "f1e1",
+      "c8e6"
+     ],
+     "cp": 182,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "none",
+    "moves": []
+   },
+   "tags": [
+    "none"
+   ],
+   "note": "Be6 won 2 on the engine line under the earlier rules; the opponent cannot force it, and the line costs 0.06: no threat.",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 19189
+   }
+  },
+  {
+   "id": "seed-1",
+   "fen": "3q1rk1/3b1p2/5n2/2Q3pp/4P3/3P4/4BPPP/5RK1 b - - 0 23",
+   "es_before": 0.574014,
+   "lines": [
+    {
+     "pv": [
+      "c5g5",
+      "g8h7",
+      "e2h5",
+      "d7e6",
+      "h5f3",
+      "d8d4",
+      "h2h3",
+      "f6d7",
+      "g5h4",
+      "h7g7",
+      "h4g3",
+      "g7h7"
+     ],
+     "cp": 49,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f1b1",
+      "f6e8",
+      "e2h5",
+      "d8f6",
+      "c5e3",
+      "e8g7",
+      "h5f3",
+      "g5g4",
+      "f3e2",
+      "f8a8",
+      "g2g3",
+      "g8h7"
+     ],
+     "cp": -51,
+     "mate": null
+    },
+    {
+     "pv": [
+      "h2h4",
+      "g5h4",
+      "c5g5",
+      "g8h7",
+      "g5h4",
+      "h7g6",
+      "f1b1",
+      "f6g4",
+      "h4d8",
+      "f8d8",
+      "b1b6",
+      "g6g7"
+     ],
+     "cp": -58,
+     "mate": null
+    },
+    {
+     "pv": [
+      "h2h3",
+      "g5g4",
+      "c5g5",
+      "g8h8",
+      "h3h4",
+      "d8b6",
+      "d3d4",
+      "b6d4",
+      "f1d1",
+      "d4b2",
+      "d1d7",
+      "f6d7"
+     ],
+     "cp": -60,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "c5g5"
+    ]
+   },
+   "tags": [
+    "threat",
+    "after-capture"
+   ],
+   "note": "Qxg5+ forces 2; e5 (outside the engine's lines) forces a pawn.",
+   "material": {
+    "wins": [
+     {
+      "move": "c5g5",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "c5g5",
+       "g8h8",
+       "e2h5",
+       "f6h5",
+       "g5h5",
+       "h8g8"
+      ],
+      "gains": [
+       2,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "g5",
+        0
+       ],
+       [
+        "h5",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "e4e5",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "e4e5",
+       "d8e8",
+       "e5f6",
+       "e8e2",
+       "c5g5",
+       "g8h8"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "captures": [
+       [
+        "f6",
+        2
+       ],
+       [
+        "g5",
+        4
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 48175
+   }
+  },
+  {
+   "id": "seed-55",
+   "fen": "rn2q1k1/p4ppp/b1p2p2/3p4/Pb1P1NQ1/6PP/1BP2PB1/R5K1 b - - 1 16",
+   "es_before": 0.589245,
+   "lines": [
+    {
+     "pv": [
+      "f4h5",
+      "e8f8",
+      "h5f6",
+      "g8h8",
+      "c2c3",
+      "b4d6",
+      "f6d5",
+      "f7f5",
+      "g4f3",
+      "b8d7",
+      "d5b4",
+      "a8b8"
+     ],
+     "cp": 227,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b2a3",
+      "b4a3",
+      "f4h5",
+      "e8f8",
+      "a1a3",
+      "a6c8",
+      "h5f6",
+      "g8h8",
+      "g4h4",
+      "g7f6",
+      "h4f6",
+      "f8g7"
+     ],
+     "cp": 0,
+     "mate": null
+    },
+    {
+     "pv": [
+      "h3h4",
+      "b8d7",
+      "f4h5",
+      "b4f8",
+      "g2h3",
+      "a6c8",
+      "b2a3",
+      "a7a5",
+      "a3f8",
+      "e8f8",
+      "g4f4",
+      "d7b6"
+     ],
+     "cp": -53,
+     "mate": null
+    },
+    {
+     "pv": [
+      "g2f1",
+      "g7g6",
+      "b2a3",
+      "b4a3",
+      "a1a3",
+      "a6f1",
+      "a3e3",
+      "e8d8",
+      "g1f1",
+      "b8d7",
+      "h3h4",
+      "d7b6"
+     ],
+     "cp": -57,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "f4h5"
+    ]
+   },
+   "tags": [
+    "threat",
+    "one-pawn",
+    "quiet-first-move"
+   ],
+   "note": "Nh5 forces a pawn and costs 0.29. Was unclear (D-28, one pawn within the depth).",
+   "material": {
+    "wins": [
+     {
+      "move": "f4h5",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "f4h5",
+       "e8f8",
+       "h5f6",
+       "g8h8",
+       "f6d7"
+      ],
+      "gains": [],
+      "captures": []
+     }
+    ],
+    "complete": true,
+    "nodes": 23489
+   }
+  },
+  {
+   "id": "seed-50",
+   "fen": "r4rk1/ppp3p1/4p3/3pPp1p/5P1q/2PBP1b1/PPQ3K1/RNB5 w - - 0 19",
+   "es_before": 0.34343,
+   "lines": [
+    {
+     "pv": [
+      "h4h2",
+      "g2f3",
+      "h2h3",
+      "d3f1",
+      "h3f1",
+      "f3g3",
+      "f1g1",
+      "g3f3",
+      "h5h4",
+      "c2g2",
+      "g1c1",
+      "g2d2"
+     ],
+     "cp": -487,
+     "mate": null
+    },
+    {
+     "pv": [
+      "g7g5",
+      "g2g1",
+      "g5f4",
+      "c2g2",
+      "f4f3",
+      "g2f3",
+      "f8f7",
+      "b1d2",
+      "f7g7",
+      "g1f1",
+      "g3h2"
+     ],
+     "cp": -394,
+     "mate": null
+    },
+    {
+     "pv": [
+      "g8h8",
+      "g2g1",
+      "g7g5",
+      "c2g2",
+      "g3f4",
+      "c1d2",
+      "f4e5",
+      "b1a3",
+      "g5g4",
+      "a3b5",
+      "f8f7",
+      "a1f1"
+     ],
+     "cp": -336,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f8f7",
+      "g2g1",
+      "g7g5",
+      "c2g2",
+      "f7g7",
+      "g1f1",
+      "g3f4",
+      "c3c4",
+      "a8d8",
+      "c4d5",
+      "d8d5",
+      "b1c3"
+     ],
+     "cp": -320,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "unclear",
+    "moves": [
+     "g7g5",
+     "h4h2"
+    ]
+   },
+   "tags": [
+    "unclear",
+    "costly-no-standout"
+   ],
+   "note": "Qh2+ and g5 cost the threat bar without forcing material and without standing out: unclear.",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 36655
+   }
+  },
+  {
+   "id": "seed-276",
+   "fen": "5rk1/5pp1/3p1b1p/3Bp3/3nP3/2Q5/5PPP/1R4K1 b - - 0 25",
+   "es_before": 0.867788,
+   "lines": [
+    {
+     "pv": [
+      "g1f1",
+      "g8h7",
+      "c3a3",
+      "f6e7",
+      "a3a6",
+      "h7g8",
+      "a6a7",
+      "e7g5",
+      "a7a2",
+      "f8c8",
+      "d5f7",
+      "g8h8"
+     ],
+     "cp": 548,
+     "mate": null
+    },
+    {
+     "pv": [
+      "g1h1",
+      "g7g6",
+      "g2g3",
+      "h6h5",
+      "h2h4",
+      "g8h7",
+      "c3c7",
+      "d4e2",
+      "c7d6",
+      "f8c8",
+      "d6d7"
+     ],
+     "cp": 538,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c3c4",
+      "g7g6",
+      "g1f1",
+      "g8g7",
+      "c4a4",
+      "f6g5",
+      "g2g3",
+      "f8c8",
+      "a4d7",
+      "c8f8",
+      "f1g2",
+      "d4c2"
+     ],
+     "cp": 535,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c3a1",
+      "f6e7",
+      "g1f1",
+      "f8c8",
+      "a1a7",
+      "g8h7",
+      "a7e7"
+     ],
+     "cp": 530,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "c3c7"
+    ]
+   },
+   "tags": [
+    "threat",
+    "own-move-needed",
+    "after-capture",
+    "one-pawn"
+   ],
+   "note": "Every pass line costs about 0.75 (the player has a strong move of their own), so nothing stands out; Qc4 and Qc7 still force a pawn.",
+   "material": {
+    "wins": [
+     {
+      "move": "c3c7",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "c3c7",
+       "g8h8",
+       "d5f7",
+       "h8h7"
+      ],
+      "gains": [
+       0,
+       0,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "f7",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "c3c4",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "c3c4",
+       "g8h8",
+       "d5f7",
+       "h8h7"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "captures": [
+       [
+        "f7",
+        2
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 43123
+   }
+  },
+  {
+   "id": "seed-654",
+   "fen": "r2qk2r/ppp2ppp/4pn2/3P3b/1bB1PQ2/2N4P/PP3PP1/R1B1K2R w KQkq - 3 11",
+   "es_before": 0.644854,
+   "lines": [
+    {
+     "pv": [
+      "e8g8",
+      "e1g1",
+      "e6d5",
+      "e4d5",
+      "a7a6",
+      "f4h4",
+      "h7h6",
+      "c4b3",
+      "b4d6",
+      "f1e1"
+     ],
+     "cp": -35,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e6d5",
+      "f4e5",
+      "d8e7",
+      "e5e7",
+      "e8e7",
+      "e4d5",
+      "h8e8",
+      "e1g1",
+      "e7f8",
+      "c4b3",
+      "a8d8",
+      "c1g5"
+     ],
+     "cp": -22,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b4c3",
+      "b2c3",
+      "e8g8",
+      "c1a3",
+      "e6d5",
+      "a3f8",
+      "d5c4",
+      "f8c5",
+      "d8d3",
+      "f2f3",
+      "d3c3",
+      "e1f2"
+     ],
+     "cp": 13,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d8e7",
+      "d5e6",
+      "f7e6",
+      "e1g1",
+      "e6e5",
+      "f4g3",
+      "c7c6",
+      "a2a3",
+      "b4c5",
+      "c1e3",
+      "c5e3",
+      "g3e3"
+     ],
+     "cp": 49,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "unclear",
+    "moves": [
+     "e8g8"
+    ]
+   },
+   "tags": [
+    "unclear",
+    "costly-no-standout"
+   ],
+   "note": "Queen trade Qe5+ Qe7 Qxe7+ Kxe7: nothing is forced. O-O costs the threat bar without standing out; exd5 costs as much but only takes the pawn the player was about to take (a parry, D-65).",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 38177
+   }
+  },
+  {
+   "id": "seed-117",
+   "fen": "r3k2r/bpp1qpp1/p1npbn1p/3Bp3/1P2P3/PNPP1N1P/5PP1/R1BQK2R b KQkq - 4 11",
+   "es_before": 0.693689,
+   "lines": [
+    {
+     "pv": [
+      "d5c6",
+      "b7c6",
+      "c3c4",
+      "e8g8",
+      "e1g1",
+      "a7b6",
+      "c1e3",
+      "b6e3",
+      "f2e3",
+      "c6c5",
+      "d1c2",
+      "c5b4"
+     ],
+     "cp": 19,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c3c4",
+      "c6d8",
+      "d5e6",
+      "d8e6",
+      "c1e3",
+      "e8g8",
+      "e1g1",
+      "f6d7",
+      "e3a7",
+      "a8a7",
+      "d3d4",
+      "b7b6"
+     ],
+     "cp": 2,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d5e6",
+      "e7e6",
+      "c1e3",
+      "a7e3",
+      "f2e3",
+      "a6a5",
+      "e1g1",
+      "e8g8",
+      "d1c2",
+      "b7b6",
+      "b4b5",
+      "c6e7"
+     ],
+     "cp": -1,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b4b5",
+      "a6b5",
+      "d5e6",
+      "e7e6",
+      "a1b1",
+      "c6e7",
+      "b3d2",
+      "e7g6",
+      "e1g1",
+      "e6d7",
+      "d1b3",
+      "g6f4"
+     ],
+     "cp": -174,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "none",
+    "moves": []
+   },
+   "tags": [
+    "none",
+    "parry"
+   ],
+   "note": "The player can win a pawn on d5 (the bishop there is attacked twice). Bxc6+ and Bxe6 sell that bishop and c4 defends it; each costs about 0.20 against 0.04 for the fourth-best line. Parries, not threats (D-65). Was a threat by the engine test.",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 12774
+   }
+  },
+  {
+   "id": "seed-26",
+   "fen": "7r/3k1b2/p1p5/3n2B1/7p/4P3/P1Pb1PPP/1R3RK1 w - - 1 24",
+   "es_before": 0.815158,
+   "lines": [
+    {
+     "pv": [
+      "d7c8",
+      "c2c4",
+      "h8h5",
+      "g5h4",
+      "d5c3",
+      "b1b2",
+      "f7c4",
+      "b2d2",
+      "c4f1",
+      "g1f1",
+      "h5h4",
+      "f1g1"
+     ],
+     "cp": 53,
+     "mate": null
+    },
+    {
+     "pv": [
+      "h8h5",
+      "f1d1",
+      "d2c3",
+      "b1b3",
+      "h5g5",
+      "b3c3",
+      "d7c7",
+      "c3a3",
+      "d5b4",
+      "f2f4",
+      "g5c5",
+      "e3e4"
+     ],
+     "cp": 92,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d7c7",
+      "c2c4",
+      "h8h5",
+      "f1d1",
+      "h5g5",
+      "d1d2",
+      "d5b6",
+      "d2b2",
+      "b6d7",
+      "b2b7",
+      "c7c8",
+      "b1d1"
+     ],
+     "cp": 127,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d2a5",
+      "b1b7",
+      "a5c7",
+      "c2c4",
+      "h8h5",
+      "c4d5",
+      "h5g5",
+      "e3e4",
+      "d7c8",
+      "b7a7",
+      "f7g6",
+      "a7a8"
+     ],
+     "cp": 134,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "unclear",
+    "moves": [
+     "d2a5",
+     "d7c7",
+     "d7c8",
+     "h8h5"
+    ]
+   },
+   "tags": [
+    "unclear",
+    "costly-no-standout"
+   ],
+   "note": "All four lines cost 0.19 to 0.27 and none forces material: nothing stands out, unclear.",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 18005
+   }
+  },
+  {
+   "id": "seed-0",
+   "fen": "r4rk1/2b1n1pp/1p1p1p2/p3p3/N1q1P3/4BP2/2P1N1PP/R2Q1RK1 w - - 0 19",
+   "es_before": 0.734242,
+   "lines": [
+    {
+     "pv": [
+      "d6d5",
+      "a4b6",
+      "c7b6",
+      "e3b6",
+      "a5a4",
+      "f3f4",
+      "f8b8",
+      "b6f2",
+      "a4a3",
+      "f4e5",
+      "f6e5",
+      "e2c1"
+     ],
+     "cp": 163,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b6b5",
+      "a4b2",
+      "c4c6",
+      "c2c4",
+      "b5c4",
+      "e2c3",
+      "f8b8",
+      "d1d2",
+      "h7h6",
+      "g1h1",
+      "f6f5",
+      "f1c1"
+     ],
+     "cp": 191,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f8b8",
+      "a4b2",
+      "c4b4",
+      "d1d3",
+      "d6d5",
+      "e4d5",
+      "b6b5",
+      "e2c3",
+      "f6f5",
+      "a1b1",
+      "e5e4",
+      "f3e4"
+     ],
+     "cp": 246,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f8d8",
+      "a4b6",
+      "c7b6",
+      "e3b6",
+      "d8b8",
+      "b6e3",
+      "b8b2",
+      "e2g3",
+      "d6d5",
+      "c2c3",
+      "d5e4",
+      "e3c1"
+     ],
+     "cp": 249,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "none",
+    "moves": []
+   },
+   "tags": [
+    "none"
+   ],
+   "note": "b5 won a pawn on the engine line under the earlier rules; it is not forced and costs 0.07: no threat.",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 15554
+   }
+  },
+  {
+   "id": "seed-3",
+   "fen": "4r1k1/5pp1/5q1p/2Q2P2/2Pp4/3P4/6PP/R5K1 w - - 1 28",
+   "es_before": 0.502762,
+   "lines": [
+    {
+     "pv": [
+      "e8e5",
+      "c5c7",
+      "g8h7",
+      "a1f1",
+      "e5e3",
+      "c4c5",
+      "e3d3",
+      "c7d6",
+      "f6g5",
+      "d6f4",
+      "g5f4",
+      "f1f4"
+     ],
+     "cp": -7,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f6g5",
+      "h2h3",
+      "g5e3",
+      "g1h2",
+      "e3f4",
+      "h2g1",
+      "e8e5",
+      "c5c6",
+      "f4f5",
+      "c6d6",
+      "e5e3",
+      "d6d4"
+     ],
+     "cp": -1,
+     "mate": null
+    },
+    {
+     "pv": [
+      "g8h7",
+      "c5d5",
+      "e8e3",
+      "a1d1",
+      "f6h4",
+      "d1f1",
+      "h4f6"
+     ],
+     "cp": 0,
+     "mate": null
+    },
+    {
+     "pv": [
+      "h6h5",
+      "h2h3",
+      "e8e5",
+      "c5c7",
+      "g8h7",
+      "a1d1",
+      "e5f5",
+      "c7b7",
+      "f5e5",
+      "d1f1",
+      "f6g6",
+      "b7f7"
+     ],
+     "cp": 5,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "none",
+    "moves": []
+   },
+   "tags": [
+    "none"
+   ],
+   "note": "Heavy-piece position, nothing to win.",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 7750
+   }
+  },
+  {
+   "id": "seed-2",
+   "fen": "b3r1k1/2p1qppp/8/1p3P2/4n1P1/1PP1Q2P/2B1R3/2B3K1 w - - 0 28",
+   "es_before": 0.481598,
+   "lines": [
+    {
+     "pv": [
+      "e4c3",
+      "e2e1",
+      "c3e4",
+      "c2e4",
+      "a8e4",
+      "c1d2",
+      "h7h6",
+      "b3b4",
+      "e7d6",
+      "e3f2",
+      "f7f6",
+      "f2f4"
+     ],
+     "cp": -101,
+     "mate": null
+    },
+    {
+     "pv": [
+      "h7h6",
+      "c2e4",
+      "a8e4",
+      "b3b4",
+      "e7d6",
+      "e3f2",
+      "c7c5",
+      "c1f4",
+      "d6d5",
+      "b4c5",
+      "d5d3",
+      "e2e3"
+     ],
+     "cp": -28,
+     "mate": null
+    },
+    {
+     "pv": [
+      "h7h5",
+      "c2e4"
+     ],
+     "cp": -20,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e7f8",
+      "e3d3",
+      "a8c6",
+      "b3b4",
+      "f8e7",
+      "c1f4",
+      "e7h4",
+      "d3f3",
+      "e4g5",
+      "e2e8",
+      "c6e8",
+      "f4g5"
+     ],
+     "cp": -29,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "e4c3"
+    ]
+   },
+   "tags": [
+    "threat",
+    "after-capture",
+    "one-pawn"
+   ],
+   "note": "After a capture, Nxc3 forces a pawn at a cost of 0.07.",
+   "material": {
+    "wins": [
+     {
+      "move": "e4c3",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "e4c3",
+       "e2e1",
+       "e7e3",
+       "c1e3",
+       "g8h8"
+      ],
+      "gains": [],
+      "captures": []
+     }
+    ],
+    "complete": true,
+    "nodes": 11667
+   }
+  },
+  {
+   "id": "seed-5",
+   "fen": "6k1/5pp1/1N2pn1p/p2pN3/3P3P/1P1b2P1/3r1P2/R5K1 w - - 0 27",
+   "es_before": 0.496318,
+   "lines": [
+    {
+     "pv": [
+      "g7g5",
+      "f2f3",
+      "g5g4",
+      "f3g4",
+      "d3e2",
+      "g4g5",
+      "h6g5",
+      "h4g5",
+      "f6e4",
+      "a1a5",
+      "e4g5",
+      "b6d7"
+     ],
+     "cp": -115,
+     "mate": null
+    },
+    {
+     "pv": [
+      "g8h7",
+      "e5f7",
+      "f6e4",
+      "f7e5",
+      "e4f2",
+      "e5d3",
+      "f2d3",
+      "h4h5",
+      "g7g6",
+      "b6d7",
+      "h7g7",
+      "a1a5"
+     ],
+     "cp": -92,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f6e4",
+      "b3b4",
+      "a5b4",
+      "a1a8",
+      "g8h7",
+      "b6d7",
+      "g7g5",
+      "f2f3",
+      "d3b5",
+      "f3e4",
+      "b5d7",
+      "a8b8"
+     ],
+     "cp": -58,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d3e2",
+      "a1a5",
+      "d2d1",
+      "g1g2",
+      "e2f1",
+      "g2g1",
+      "f6g4",
+      "e5g4",
+      "f1h3",
+      "g1h2",
+      "h3g4",
+      "a5a8"
+     ],
+     "cp": -54,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "none",
+    "moves": []
+   },
+   "tags": [
+    "none"
+   ],
+   "note": "Ne4 won a pawn on the engine line under the earlier rules; it is not forced and costs 0.05: no threat.",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 6264
+   }
+  },
+  {
+   "id": "seed-6",
+   "fen": "8/1N2k3/8/5p2/5K2/8/8/8 b - - 0 41",
+   "es_before": 0.5,
+   "lines": [
+    {
+     "pv": [
+      "f4f5",
+      "e7d7",
+      "f5e4",
+      "d7c6",
+      "e4d4",
+      "c6b7",
+      "d4d3",
+      "b7b6",
+      "d3d4"
+     ],
+     "cp": 0,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f4e5",
+      "e7d7",
+      "e5f5",
+      "d7c7",
+      "f5e4",
+      "c7b7",
+      "e4d3",
+      "b7b6",
+      "d3d4",
+      "b6b5",
+      "d4d5",
+      "b5b4"
+     ],
+     "cp": 0,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b7c5",
+      "e7f6",
+      "c5d3",
+      "f6e6",
+      "d3b4",
+      "e6d6",
+      "b4d3",
+      "d6c6",
+      "d3e5",
+      "c6d5",
+      "f4f5",
+      "d5d4"
+     ],
+     "cp": -6,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b7a5",
+      "e7d6",
+      "f4f5",
+      "d6d5",
+      "f5g6",
+      "d5c5",
+      "g6h7",
+      "c5d4",
+      "a5b7",
+      "d4c4",
+      "h7h8",
+      "c4b5"
+     ],
+     "cp": -6,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "f4f5"
+    ]
+   },
+   "tags": [
+    "threat",
+    "one-pawn",
+    "no-es-cost"
+   ],
+   "note": "King takes a pawn that cannot be saved: forced material at no cost in expected score. A threat (the owner's spot-check 43 is the same case).",
+   "material": {
+    "wins": [
+     {
+      "move": "f4f5",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "f4f5",
+       "e7f8",
+       "b7d8",
+       "f8g8"
+      ],
+      "gains": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "f5",
+        0
+       ]
+      ]
+     },
+     {
+      "move": "f4e5",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "f4e5",
+       "e7f8",
+       "e5f5",
+       "f8g8"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "f5",
+        2
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 1064
+   }
+  },
+  {
+   "id": "seed-11",
+   "fen": "r2r2k1/1b2qp1p/1pp2bp1/1Pn1p3/p1PpP3/N2P1BR1/PBQ2P1P/1K4R1 w - - 1 24",
+   "es_before": 0.265758,
+   "lines": [
+    {
+     "pv": [
+      "c6b5",
+      "a3b5",
+      "b7a6",
+      "b2a3",
+      "a6b5",
+      "c4b5",
+      "e7e8",
+      "c2c4",
+      "g8g7",
+      "h2h4",
+      "a8a5",
+      "h4h5"
+     ],
+     "cp": -291,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c5e6",
+      "f3g4",
+      "e6f4",
+      "b2c1",
+      "c6b5",
+      "a3b5",
+      "b7c6",
+      "c1a3",
+      "e7b7",
+      "a3b4",
+      "f6e7",
+      "b4d2"
+     ],
+     "cp": -282,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f6h4",
+      "g3h3",
+      "c5e6",
+      "f3g4",
+      "e6f4",
+      "h3f3",
+      "h4f6",
+      "b2c1",
+      "c6b5",
+      "a3b5",
+      "a4a3",
+      "c1f4"
+     ],
+     "cp": -275,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d8d6",
+      "b2c1",
+      "f6h4",
+      "g3h3",
+      "c5e6",
+      "f3g4",
+      "e6f4",
+      "c1f4",
+      "e5f4",
+      "c2d2",
+      "h4g5",
+      "g4f5"
+     ],
+     "cp": -265,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "none",
+    "moves": []
+   },
+   "tags": [
+    "none"
+   ],
+   "note": "",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 16884
+   }
+  },
+  {
+   "id": "seed-12",
+   "fen": "r1bq1rk1/ppp1nppp/1b1p2n1/3Pp3/2P1P3/2NBB3/PP2NPPP/R2Q1RK1 w - - 6 10",
+   "es_before": 0.524834,
+   "lines": [
+    {
+     "pv": [
+      "b6e3",
+      "f2e3",
+      "g8h8",
+      "e2g3",
+      "e7g8",
+      "d1e2",
+      "g8f6",
+      "h2h3",
+      "c8d7",
+      "f1f2",
+      "g6e7",
+      "f2f6"
+     ],
+     "cp": 13,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c8d7",
+      "e3b6",
+      "a7b6",
+      "d1d2",
+      "f7f5",
+      "f2f4",
+      "g6f4",
+      "e2f4",
+      "e5f4",
+      "e4f5",
+      "d7f5",
+      "f1f4"
+     ],
+     "cp": 17,
+     "mate": null
+    },
+    {
+     "pv": [
+      "g8h8",
+      "e3b6",
+      "a7b6",
+      "d1d2",
+      "f7f5",
+      "f2f4",
+      "g6f4",
+      "e2f4",
+      "e5f4",
+      "e4f5",
+      "c8f5",
+      "d3f5"
+     ],
+     "cp": 19,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f7f6",
+      "e3b6",
+      "a7b6",
+      "a2a4",
+      "c8d7",
+      "f2f3",
+      "g6f4",
+      "e2f4",
+      "e5f4",
+      "c3b5",
+      "e7g6"
+     ],
+     "cp": 29,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "none",
+    "moves": []
+   },
+   "tags": [
+    "none"
+   ],
+   "note": "",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 4413
+   }
+  },
+  {
+   "id": "seed-15",
+   "fen": "5rk1/1rp1q2p/1p1p4/3Pnp2/1BP5/6P1/P1Q4P/4RRK1 w - - 0 22",
+   "es_before": 0.628675,
+   "lines": [
+    {
+     "pv": [
+      "e7f6",
+      "b4c3",
+      "b7b8",
+      "a2a4",
+      "b8e8",
+      "c4c5",
+      "b6c5",
+      "a4a5",
+      "f6g6",
+      "a5a6",
+      "f5f4",
+      "c2g6"
+     ],
+     "cp": 55,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b7b8",
+      "b4c3",
+      "e7f6",
+      "a2a4",
+      "b8e8",
+      "c4c5",
+      "b6c5",
+      "a4a5",
+      "f6g6",
+      "c2a2",
+      "g6g4",
+      "a2g2"
+     ],
+     "cp": 55,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e7g7",
+      "b4c3",
+      "f5f4",
+      "c3e5",
+      "d6e5",
+      "c2e2",
+      "f4g3",
+      "f1f8",
+      "g8f8",
+      "e1f1",
+      "f8g8",
+      "h2h4"
+     ],
+     "cp": 60,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b7a7",
+      "b4c3",
+      "e7f6",
+      "f1f2",
+      "a7a8",
+      "e1f1",
+      "f6g6",
+      "c3e5",
+      "d6e5",
+      "f2f5",
+      "f8f5",
+      "f1f5"
+     ],
+     "cp": 95,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "none",
+    "moves": []
+   },
+   "tags": [
+    "none",
+    "after-capture"
+   ],
+   "note": "",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 11345
+   }
+  },
+  {
+   "id": "uat-pawn-win-small-cost",
+   "fen": "r1b2r1k/6pp/p3q3/1p6/3QP3/2P2P2/P1P3PP/2KR3R w - - 0 19",
+   "es_before": 0.288617,
+   "lines": [
+    {
+     "pv": [
+      "e6a2",
+      "d4d5",
+      "c8e6",
+      "d5a2",
+      "e6a2",
+      "d1d6",
+      "a6a5",
+      "c1b2",
+      "a2c4",
+      "h2h4",
+      "h8g8",
+      "h1d1"
+     ],
+     "cp": -349,
+     "mate": null
+    },
+    {
+     "pv": [
+      "a6a5",
+      "c1b2",
+      "e6f7",
+      "a2a3",
+      "c8e6",
+      "d4e5",
+      "b5b4",
+      "c3b4",
+      "a5b4",
+      "a3b4",
+      "a8a2",
+      "b2b1"
+     ],
+     "cp": -304,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e6f7",
+      "d4c5",
+      "c8e6",
+      "a2a3",
+      "f7f4",
+      "c1b2",
+      "a6a5",
+      "c5d6",
+      "f4f6",
+      "d6d4",
+      "f6f7",
+      "d4d6"
+     ],
+     "cp": -297,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f8e8",
+      "c1b2",
+      "e6f7",
+      "a2a3",
+      "a6a5",
+      "d4c5",
+      "c8e6"
+     ],
+     "cp": -257,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "e6a2"
+    ]
+   },
+   "tags": [
+    "uat",
+    "threat",
+    "one-pawn"
+   ],
+   "note": "UAT (D-45): Qxa2 forces a clean pawn at a cost of 0.07. cp rebuilt from the stored ES.",
+   "material": {
+    "wins": [
+     {
+      "move": "e6a2",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "e6a2",
+       "d4d6",
+       "h8g8",
+       "d6e7"
+      ],
+      "gains": [],
+      "captures": []
+     }
+    ],
+    "complete": true,
+    "nodes": 18012
+   }
+  },
+  {
+   "id": "seed-618",
+   "fen": "rn2k1n1/ppp2pp1/3p2q1/2b1p3/2B1P3/3P2Br/PPP2P1P/RN1Q1RK1 w q - 0 11",
+   "es_before": 0.419696,
+   "lines": [
+    {
+     "pv": [
+      "h3g3",
+      "g1h1",
+      "g3h3",
+      "f1g1",
+      "g6h6",
+      "g1g2",
+      "g8f6",
+      "b2b4",
+      "c5d4",
+      "c2c3",
+      "d4b6",
+      "a2a4"
+     ],
+     "cp": -486,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d6d5",
+      "c4b5",
+      "c7c6",
+      "g1g2",
+      "h3h6",
+      "b5a4",
+      "d5e4",
+      "b1d2",
+      "b8d7",
+      "b2b4",
+      "c5b4",
+      "c2c3"
+     ],
+     "cp": -228,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b8c6",
+      "g1g2",
+      "h3h5",
+      "b1d2",
+      "e8c8",
+      "c2c3",
+      "g8f6",
+      "f1g1",
+      "d8h8",
+      "g2f1",
+      "f6g4",
+      "b2b4"
+     ],
+     "cp": -160,
+     "mate": null
+    },
+    {
+     "pv": [
+      "g8e7",
+      "g1g2",
+      "h3h6",
+      "b1d2",
+      "b8c6",
+      "c2c3",
+      "e8c8",
+      "f1g1",
+      "f7f5",
+      "g2f1",
+      "g6h7",
+      "d2f3"
+     ],
+     "cp": -153,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "h3g3"
+    ]
+   },
+   "tags": [
+    "spot-check",
+    "threat",
+    "engine-standout"
+   ],
+   "note": "Owner label t (spot-check 16): Rxg3+ starts a mating attack past the material horizon; it costs 0.28, the fourth-best line 0.06.",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 63168
+   }
+  },
+  {
+   "id": "seed-1423",
+   "fen": "1k6/8/8/6K1/8/5Rpr/8/8 w - - 0 46",
+   "es_before": 0.5,
+   "lines": [
+    {
+     "pv": [
+      "g3g2",
+      "f3h3",
+      "g2g1q",
+      "g5f4",
+      "g1d4",
+      "f4g5",
+      "b8c7",
+      "h3g3",
+      "d4h8",
+      "g5f5",
+      "h8a8",
+      "g3g7"
+     ],
+     "cp": -225,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b8c8",
+      "f3f1",
+      "g3g2",
+      "f1g1",
+      "h3g3",
+      "g5f4",
+      "g3g8",
+      "f4f3",
+      "c8d7",
+      "g1g2",
+      "g8g2",
+      "f3g2"
+     ],
+     "cp": -1,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b8c7",
+      "f3f1",
+      "g3g2",
+      "f1g1",
+      "h3g3",
+      "g5f4",
+      "g3g8",
+      "f4f3",
+      "c7d6",
+      "g1g2",
+      "g8g2",
+      "f3g2"
+     ],
+     "cp": 0,
+     "mate": null
+    },
+    {
+     "pv": [
+      "h3h8",
+      "f3g3",
+      "h8g8",
+      "g5h4",
+      "g8g3",
+      "h4g3",
+      "b8c7",
+      "g3g2",
+      "c7c6",
+      "g2f3",
+      "c6d5",
+      "f3f2"
+     ],
+     "cp": 0,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "g3g2"
+    ]
+   },
+   "tags": [
+    "spot-check",
+    "threat",
+    "engine-standout"
+   ],
+   "note": "Owner label t (spot-check 20): g2 gives a rook for a promotion with check, past the material horizon.",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 1756
+   }
+  },
+  {
+   "id": "seed-551",
+   "fen": "r2q1rk1/p2bnppp/Q7/3p4/2BP4/B1P1P3/P4PPP/R3K1NR b KQ - 0 14",
+   "es_before": 0.276673,
+   "lines": [
+    {
+     "pv": [
+      "c4b5",
+      "a8b8",
+      "b5d7",
+      "d8d7",
+      "g1f3",
+      "f8c8",
+      "a6d3",
+      "e7g6",
+      "e1g1",
+      "c8c4",
+      "f1b1",
+      "b8b1"
+     ],
+     "cp": 450,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c4d3",
+      "f8e8",
+      "a3e7",
+      "e8e7",
+      "a6a3",
+      "a8b8",
+      "g1f3",
+      "e7e6",
+      "e1g1",
+      "e6h6",
+      "a1b1",
+      "b8b1"
+     ],
+     "cp": 440,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c4e2",
+      "f8e8",
+      "a6d3",
+      "e7f5",
+      "g1f3",
+      "a8b8",
+      "a3c5",
+      "e8e4",
+      "e1g1",
+      "f5h4",
+      "f3h4",
+      "e4h4"
+     ],
+     "cp": 414,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c4b3",
+      "a8b8",
+      "a6d3",
+      "d7b5",
+      "d3d2",
+      "f8e8",
+      "a3e7",
+      "d8e7",
+      "g1e2",
+      "b8b6",
+      "e1g1"
+     ],
+     "cp": 393,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "a3e7"
+    ]
+   },
+   "tags": [
+    "spot-check",
+    "threat",
+    "outside-engine-lines"
+   ],
+   "note": "Owner label t (spot-check 26): Bxe7 takes the defender of d5 and wins a pawn; the move is not among the engine's four lines.",
+   "material": {
+    "wins": [
+     {
+      "move": "a3e7",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "a3e7",
+       "d8e7",
+       "c4d5",
+       "a8c8"
+      ],
+      "gains": [],
+      "captures": []
+     }
+    ],
+    "complete": true,
+    "nodes": 12162
+   }
+  },
+  {
+   "id": "anchor-1915286-21-lead1",
+   "fen": "r3k2r/ppp1ppbp/2n3p1/4Pb2/4n3/3BBN2/PPP2PPP/R2N1RK1 b kq - 4 10",
+   "es_before": 0.5,
+   "lines": [
+    {
+     "pv": [
+      "g2g4",
+      "e4d2",
+      "f3d2",
+      "f5d3",
+      "c2d3",
+      "c6e5",
+      "e3d4",
+      "e8c8",
+      "d4e5",
+      "g7e5",
+      "f1e1",
+      "e5f4"
+     ],
+     "cp": 277,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d3b5",
+      "e8c8"
+     ],
+     "cp": 74,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f1e1",
+      "h7h5",
+      "d3b5",
+      "f5d7",
+      "e3a7",
+      "c6e5",
+      "f3e5",
+      "d7b5",
+      "e1e4",
+      "a8a7",
+      "d1c3",
+      "b5c6"
+     ],
+     "cp": 42,
+     "mate": null
+    },
+    {
+     "pv": [
+      "h2h3",
+      "h7h6",
+      "f3h4",
+      "h6h5",
+      "f2f4",
+      "e4g3",
+      "h4f5",
+      "g3f5",
+      "d3e4"
+     ],
+     "cp": 26,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "g2g4"
+    ]
+   },
+   "tags": [
+    "spot-check",
+    "threat",
+    "quiet-first-move",
+    "one-pawn"
+   ],
+   "note": "Owner label t (spot-check 15): the quiet g4 attacks the bishop that defends the knight.",
+   "material": {
+    "wins": [
+     {
+      "move": "g2g4",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "g2g4",
+       "g7e5",
+       "g4f5",
+       "g6f5"
+      ],
+      "gains": [],
+      "captures": []
+     }
+    ],
+    "complete": true,
+    "nodes": 61219
+   }
+  },
+  {
+   "id": "anchor-815795-81",
+   "fen": "6k1/5p2/b3p3/1N4p1/1PB1R1Pp/P6P/2r2PK1/8 b - - 2 41",
+   "es_before": 0.489876,
+   "lines": [
+    {
+     "pv": [
+      "b5d6",
+      "a6c4",
+      "e4c4",
+      "c2d2",
+      "d6e4",
+      "d2a2",
+      "b4b5",
+      "a2a3",
+      "c4c8",
+      "g8h7",
+      "b5b6",
+      "a3b3"
+     ],
+     "cp": 549,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c4d3",
+      "c2d2",
+      "e4e3",
+      "f7f5",
+      "d3e2",
+      "g8f7",
+      "e2f1",
+      "f7g8",
+      "g4f5",
+      "e6f5",
+      "e3e5",
+      "a6b7"
+     ],
+     "cp": 368,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c4e6",
+      "a6b7",
+      "e6f5",
+      "g8g7",
+      "b5d6",
+      "b7d5",
+      "g2f1",
+      "c2c6",
+      "f1e1",
+      "d5e4",
+      "d6e4",
+      "c6c1"
+     ],
+     "cp": 362,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c4b3",
+      "c2c1",
+      "b5d6",
+      "a6f1",
+      "g2h2",
+      "f1d3",
+      "e4e5",
+      "c1b1",
+      "e5g5",
+      "g8h7",
+      "g5c5",
+      "b1b3"
+     ],
+     "cp": 309,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "unclear",
+    "moves": [
+     "b5d6",
+     "c4b3",
+     "c4d3",
+     "c4e6"
+    ]
+   },
+   "tags": [
+    "spot-check",
+    "unclear",
+    "own-move-needed"
+   ],
+   "note": "Owner label n (spot-check 11): every opponent move wins after a pass because the player needed their own Bb7; nothing stands out, so unclear.",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 3211
+   }
+  },
+  {
+   "id": "anchor-820226-25",
+   "fen": "r2q2k1/ppp1p2p/2n1brp1/3n4/2B5/1P3N1P/P1PN1PP1/R2Q1RK1 b - - 1 13",
+   "es_before": 0.468743,
+   "lines": [
+    {
+     "pv": [
+      "d2e4",
+      "f6f5",
+      "f3g5",
+      "e6c8",
+      "g2g4",
+      "f5g5",
+      "e4g5",
+      "e7e6",
+      "d1d2",
+      "h7h6",
+      "g5e4",
+      "d8h4"
+     ],
+     "cp": 397,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f3g5",
+      "g8g7",
+      "d2e4",
+      "e6g8",
+      "c4d5",
+      "g8d5",
+      "e4f6",
+      "e7f6",
+      "g5f3",
+      "d5e4",
+      "d1e2",
+      "d8d5"
+     ],
+     "cp": 351,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f1e1",
+      "e6f5",
+      "d2e4",
+      "f5e4",
+      "e1e4",
+      "f6d6",
+      "f3g5",
+      "e7e5",
+      "d1d2",
+      "b7b5",
+      "c4b5",
+      "d5f4"
+     ],
+     "cp": 278,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d1e1",
+      "d5f4",
+      "d2e4",
+      "f6f5",
+      "c4e6",
+      "f4e6",
+      "e4g3",
+      "f5f6",
+      "a1d1",
+      "d8e8",
+      "e1e3",
+      "e6f4"
+     ],
+     "cp": 164,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "d2e4"
+    ]
+   },
+   "tags": [
+    "spot-check",
+    "threat",
+    "engine-standout",
+    "owner-disagrees"
+   ],
+   "note": "Owner label n (spot-check 6): Ne4 stands out by 0.17 without material. A known cost of the engine test having no material condition (D-55).",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 22344
+   }
+  },
+  {
+   "id": "seed-1030",
+   "fen": "r3k1nr/3b2pp/2qb1p2/p3p3/2p1PP2/2Pp1NB1/PP1Q2PP/2KR3R b kq - 2 20",
+   "es_before": 0.836329,
+   "lines": [
+    {
+     "pv": [
+      "f4e5",
+      "d6e7",
+      "c1b1",
+      "c6a6",
+      "h1f1",
+      "f6e5",
+      "g3e5",
+      "g8f6",
+      "e5f6",
+      "g7f6",
+      "e4e5",
+      "e8c8"
+     ],
+     "cp": -333,
+     "mate": null
+    },
+    {
+     "pv": [
+      "h1e1",
+      "g8e7",
+      "f4e5",
+      "f6e5",
+      "g3e5",
+      "e8g8",
+      "f3d4",
+      "c6c7",
+      "e5d6",
+      "c7d6",
+      "e4e5",
+      "d6d5"
+     ],
+     "cp": -412,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d1e1",
+      "g8e7",
+      "f4e5",
+      "f6e5",
+      "g3e5",
+      "e8g8",
+      "f3d4",
+      "c6c7",
+      "e5g3",
+      "d6g3",
+      "h2g3",
+      "e7g6"
+     ],
+     "cp": -421,
+     "mate": null
+    },
+    {
+     "pv": [
+      "h1f1",
+      "e5f4",
+      "g3f4",
+      "d6f4",
+      "d2f4",
+      "g8e7",
+      "f3d4",
+      "c6c5",
+      "e4e5",
+      "e8g8",
+      "e5e6",
+      "d7e8"
+     ],
+     "cp": -423,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "f4e5"
+    ]
+   },
+   "tags": [
+    "spot-check",
+    "threat",
+    "paying-capture"
+   ],
+   "note": "Owner label t (spot-check 1): fxe5 wins a pawn unless Black replies with a move the engine calls a blunder. The material test lets the defender play it, so it forces nothing (D-55's accepted miss); D-70 makes it a threat as a capture that pays on its own square.",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 6252
+   }
+  },
+  {
+   "id": "seed-571",
+   "fen": "r3k1nr/1pq2ppp/p2bp3/2ppn3/5B2/2NP2P1/PPP1QPBP/R4RK1 w kq - 0 12",
+   "es_before": 0.632107,
+   "lines": [
+    {
+     "pv": [
+      "g8e7",
+      "c3b1",
+      "e5c6",
+      "f4d6",
+      "c7d6",
+      "c2c3",
+      "d6e5",
+      "e2d1",
+      "a8d8",
+      "b1d2",
+      "e5c7",
+      "d2b3"
+     ],
+     "cp": -151,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e8f8",
+      "c3a4",
+      "e5d7",
+      "f4d6",
+      "c7d6",
+      "c2c4",
+      "g8f6",
+      "c4d5",
+      "e6d5",
+      "e2d2",
+      "b7b5",
+      "a4c3"
+     ],
+     "cp": -112,
+     "mate": null
+    },
+    {
+     "pv": [
+      "g8f6",
+      "f4e5",
+      "d6e5",
+      "c3d5",
+      "f6d5",
+      "g2d5",
+      "e6d5",
+      "a1e1",
+      "f7f6",
+      "f2f4",
+      "e8g8",
+      "f4e5"
+     ],
+     "cp": -36,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e8c8",
+      "c3a4",
+      "e5c6",
+      "f4d6",
+      "c7d6",
+      "e2e3",
+      "h7h5",
+      "e3c5",
+      "d6c5",
+      "a4c5",
+      "h5h4",
+      "c5b3"
+     ],
+     "cp": -14,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "unclear",
+    "moves": [
+     "e8f8",
+     "g8e7",
+     "g8f6"
+    ]
+   },
+   "tags": [
+    "spot-check",
+    "unclear",
+    "defender-sacrifice"
+   ],
+   "note": "Owner label n (spot-check 12): the material on the engine line is the player's own temporary sacrifice. Was a threat under D-02; the lines cost 0.15 without standing out.",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 6942
+   }
+  },
+  {
+   "id": "uat-knight-retreat-after-capture",
+   "fen": "r4rk1/pp2ppbp/2n3p1/q2p1b2/3PNB2/4QN2/PPP2PPP/2KR1B1R b - - 0 12",
+   "es_before": 0.747668,
+   "lines": [
+    {
+     "pv": [
+      "e4g3",
+      "f5c2",
+      "c1c2",
+      "c6b4",
+      "c2d2",
+      "a8c8",
+      "e3b3",
+      "e7e5",
+      "f3e5",
+      "f8e8",
+      "g3e2",
+      "c8c2"
+     ],
+     "cp": 253,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e4c3",
+      "a8c8",
+      "f1d3",
+      "f5g4",
+      "a2a3",
+      "f8d8",
+      "c3e2",
+      "e7e5",
+      "d4e5",
+      "d5d4",
+      "e2d4",
+      "c6d4"
+     ],
+     "cp": 241,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e4c5",
+      "b7b6",
+      "c5a6",
+      "a8c8",
+      "e3a3",
+      "a5a3",
+      "b2a3",
+      "f5e4",
+      "f1d3",
+      "e4f3",
+      "g2f3",
+      "c6d4"
+     ],
+     "cp": 206,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e4g5",
+      "c6b4",
+      "f1d3",
+      "b4d3",
+      "d1d3",
+      "f5d3",
+      "e3d3",
+      "h7h6",
+      "g5h3",
+      "a5a2",
+      "f3d2",
+      "a8c8"
+     ],
+     "cp": 2,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "none",
+    "moves": []
+   },
+   "tags": [
+    "uat",
+    "none",
+    "parry",
+    "after-capture",
+    "pending-recapture"
+   ],
+   "note": "UAT round 9: White has just played Nxe4 and Black can take back. After a pass the knight's safe retreats cost 0.43 to 0.46 and stood out from the fourth line; they were shown as threats. They only save the knight (D-65): no threat.",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 30737
+   }
+  },
+  {
+   "id": "seed-713",
+   "fen": "3rr1k1/pp1b2p1/1qn1p2p/5p2/8/2P2N2/PPB1QbPP/1RB1R2K b - - 1 18",
+   "es_before": 0.718884,
+   "lines": [
+    {
+     "pv": [
+      "e1f1",
+      "f2c5",
+      "b2b4",
+      "c5d6",
+      "c1e3",
+      "b6c7",
+      "b4b5",
+      "c6a5"
+     ],
+     "cp": 26,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e1d1",
+      "c6e7",
+      "c3c4",
+      "e6e5",
+      "b2b4",
+      "e5e4",
+      "f3e5",
+      "d7e6",
+      "d1d8",
+      "e8d8",
+      "c4c5",
+      "b6c7"
+     ],
+     "cp": -27,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b2b4",
+      "f2e1"
+     ],
+     "cp": -215,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c1f4",
+      "f2e1",
+      "e2e1",
+      "e6e5",
+      "f4e3",
+      "b6c7",
+      "e1g3",
+      "d7e6",
+      "e3h6",
+      "d8d6",
+      "h6e3",
+      "e6a2"
+     ],
+     "cp": -216,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "none",
+    "moves": []
+   },
+   "tags": [
+    "none",
+    "parry"
+   ],
+   "note": "The bishop on f2 attacks the rook on e1. Rf1 and Rd1 step out of the attack and stand out by the engine test; a parry is no threat (D-65).",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 20323
+   }
+  },
+  {
+   "id": "anchor-1608715-23-lead4",
+   "fen": "r2qkbnr/ppp3pp/2n2p2/3Np3/8/3P1N2/PPP2PPP/R1BQKB1R b KQkq - 0 8",
+   "es_before": 0.449544,
+   "lines": [
+    {
+     "pv": [
+      "d5e3",
+      "d8d7",
+      "c2c3",
+      "e8c8",
+      "f1e2",
+      "c8b8",
+      "b2b4",
+      "g7g5",
+      "c1b2",
+      "h7h5",
+      "f3d2",
+      "f6f5"
+     ],
+     "cp": 416,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c2c4",
+      "g8e7",
+      "d1b3",
+      "d8d7",
+      "c1e3",
+      "e8c8",
+      "e1c1",
+      "e7d5",
+      "c4d5",
+      "d7d5",
+      "b3d5",
+      "d8d5"
+     ],
+     "cp": 389,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d5c3",
+      "d8d7",
+      "g2g3",
+      "e8c8",
+      "f1g2",
+      "g7g5",
+      "f3d2",
+      "h7h5",
+      "h2h4",
+      "g5h4",
+      "h1h4",
+      "f6f5"
+     ],
+     "cp": 372,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d5f6",
+      "g8f6",
+      "c2c3",
+      "d8d7",
+      "f1e2",
+      "e8c8",
+      "e1g1",
+      "h7h6",
+      "b2b4",
+      "f8d6",
+      "b4b5",
+      "c6e7"
+     ],
+     "cp": 174,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "none",
+    "moves": []
+   },
+   "tags": [
+    "none",
+    "parry",
+    "after-capture"
+   ],
+   "note": "The knight on d5 can be taken by the queen. Ne3 and Nc3 move it away and c4 defends it: all parries (D-65).",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 10501
+   }
+  },
+  {
+   "id": "seed-1281",
+   "fen": "rn1q1rk1/pp3pbp/2p1p3/3p1Np1/3PnB2/2P1P2P/PP1NBPP1/R2QK2R b KQ - 0 11",
+   "es_before": 0.369607,
+   "lines": [
+    {
+     "pv": [
+      "f5g7",
+      "g5f4",
+      "g7h5",
+      "f4e3",
+      "d2e4",
+      "d5e4",
+      "f2e3",
+      "b8d7",
+      "d1d2",
+      "d7f6",
+      "h5f6",
+      "d8f6"
+     ],
+     "cp": 489,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f4b8",
+      "e6f5",
+      "b8h2",
+      "d8e7",
+      "e1g1",
+      "f5f4",
+      "d2e4",
+      "d5e4",
+      "e3f4",
+      "f7f5",
+      "g1h1",
+      "g8h8"
+     ],
+     "cp": 481,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d2e4",
+      "g5f4",
+      "f5g7",
+      "g8g7",
+      "e4c5",
+      "f4e3",
+      "e1g1",
+      "e3f2",
+      "f1f2",
+      "b7b6",
+      "c5d3",
+      "d8g5"
+     ],
+     "cp": 452,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f4g5",
+      "d8g5",
+      "d2e4",
+      "g5f5",
+      "e4g3",
+      "f5g5",
+      "g3h5",
+      "g8h8",
+      "g2g3",
+      "b8d7",
+      "e2d3",
+      "f7f5"
+     ],
+     "cp": 214,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "none",
+    "moves": []
+   },
+   "tags": [
+    "none",
+    "parry",
+    "round-4-sheet",
+    "parry-any-capture",
+    "parry-a-move-later"
+   ],
+   "note": "D-73 (round 4 sheet, owner: drop Bxb8 and Nxe4). Knight f5 and bishop f4 are both attacked. Nxg7 sells the knight the player's best capture was aimed at: a parry (D-65). Bxb8 saves the bishop by a trade (Bxb8 exf5 Bh2): it takes away the player's second capture, a parry by the any-capture reading. Nxe4 plays the parry a move later (Nxe4 gxf4 Nxg7) and costs less than Nxg7. Before D-73 the key was Bxb8 and Nxe4.",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 13132
+   }
+  },
+  {
+   "id": "anchor-1933845-55-lead3",
+   "fen": "r4rk1/5pp1/p6p/1p1PpP1B/q3P1QP/P7/6P1/2R4K b - - 0 25",
+   "es_before": 0.659883,
+   "lines": [
+    {
+     "pv": [
+      "f5f6",
+      "g7g5",
+      "h4g5",
+      "g8h8",
+      "g5g6",
+      "f7g6",
+      "g4g6",
+      "a4d1",
+      "c1d1",
+      "a8a7",
+      "g6h6",
+      "h8g8"
+     ],
+     "cp": 839,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c1c7",
+      "a4a3",
+      "f5f6",
+      "g7g6",
+      "h5g6",
+      "g8h8",
+      "g6f7",
+      "f8f7",
+      "c7f7",
+      "a3c1",
+      "h1h2",
+      "a8g8"
+     ],
+     "cp": 443,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c1c3",
+      "a4d4",
+      "c3g3",
+      "g7g6",
+      "h5g6",
+      "g8h8",
+      "g4h5",
+      "d4d2",
+      "g6f7",
+      "d2c1",
+      "h1h2",
+      "c1f4"
+     ],
+     "cp": 180,
+     "mate": null
+    },
+    {
+     "pv": [
+      "h1h2",
+      "g8h8",
+      "c1c7",
+      "a4a5",
+      "f5f6",
+      "g7g6",
+      "d5d6",
+      "f8g8",
+      "c7f7",
+      "g6h5",
+      "g4f5"
+     ],
+     "cp": 132,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "c1c7",
+     "f5f6"
+    ]
+   },
+   "tags": [
+    "threat",
+    "engine-standout",
+    "own-capture-kept"
+   ],
+   "note": "The player can win a pawn by Qxa3. f6 threatens mate on g7 and Rc7 goes for the seventh rank; neither touches the a3 pawn, so neither is a parry (D-65) and both stay threats.",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 19091
+   }
+  },
+  {
+   "id": "seed-548",
+   "fen": "r1bqkb1r/pp1p2pp/2p5/1B1N1p2/3pn3/3P4/PPP1QPPP/R1B1K2R w KQkq - 0 9",
+   "es_before": 0.703764,
+   "lines": [
+    {
+     "pv": [
+      "d8a5",
+      "c2c3",
+      "c6d5",
+      "d3e4",
+      "d5e4",
+      "c1d2",
+      "a7a6",
+      "b5c4",
+      "d7d5",
+      "c3d4",
+      "f8b4",
+      "c4b3"
+     ],
+     "cp": -154,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c6d5",
+      "e1g1",
+      "a7a6",
+      "b5a4",
+      "b7b5",
+      "a4b3",
+      "c8b7",
+      "d3e4",
+      "d5e4",
+      "f1d1",
+      "f8c5"
+     ],
+     "cp": -112,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f8c5",
+      "d3e4",
+      "e8g8",
+      "e1g1",
+      "c6b5",
+      "b2b4",
+      "c5d6",
+      "e4e5",
+      "f8e8",
+      "f2f4",
+      "a7a6",
+      "c1b2"
+     ],
+     "cp": 94,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f8d6",
+      "d3e4",
+      "d8a5",
+      "c1d2",
+      "a5b5",
+      "e2h5",
+      "g7g6",
+      "h5h4",
+      "c6d5",
+      "h4f6",
+      "h8g8",
+      "f6d6"
+     ],
+     "cp": 104,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "c6b5",
+     "c6d5",
+     "d8a5"
+    ]
+   },
+   "tags": [
+    "threat",
+    "multi-answer",
+    "own-capture-kept",
+    "paying-capture"
+   ],
+   "note": "The player can take the knight on e4. Qa5+ is a check that leaves it en prise: the static count ignores the check, so it is no parry (D-65) and stays a threat next to the forced cxd5. D-70: cxb5 takes the bishop the same pawn forks; not forced by the search, in the key as a capture that pays on its own square.",
+   "material": {
+    "wins": [
+     {
+      "move": "c6d5",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "c6d5",
+       "d3e4",
+       "d5e4",
+       "b5c4"
+      ],
+      "gains": [],
+      "captures": []
+     }
+    ],
+    "complete": true,
+    "nodes": 17855
+   }
+  },
+  {
+   "id": "anchor-959855-52",
+   "fen": "r6k/pp4pp/3B4/3P4/bP2P1P1/1Rb2n2/P4P1P/3K3R w - - 2 27",
+   "es_before": 0.55955,
+   "lines": [
+    {
+     "pv": [
+      "f3d4",
+      "f2f4",
+      "a7a5",
+      "d6e5",
+      "d4b3",
+      "a2b3",
+      "a4b3",
+      "d1e2",
+      "a5b4"
+     ],
+     "cp": -244,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f3d2",
+      "f2f3",
+      "a4b3",
+      "a2b3",
+      "d2f3",
+      "d1e2",
+      "f3g5",
+      "e2d3",
+      "a8e8",
+      "e4e5",
+      "c3e5",
+      "d6e5"
+     ],
+     "cp": -228,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f3g5",
+      "f2f3",
+      "a4b3",
+      "a2b3",
+      "g5f3",
+      "h1f1",
+      "f3g5",
+      "e4e5",
+      "g5e4",
+      "f1f3",
+      "h8g8",
+      "d6c7"
+     ],
+     "cp": -206,
+     "mate": null
+    },
+    {
+     "pv": [
+      "a4b3",
+      "a2b3",
+      "f3g5",
+      "f2f3",
+      "g5f3",
+      "h1f1",
+      "f3g5",
+      "e4e5",
+      "g5e4",
+      "f1f3",
+      "h8g8",
+      "d6c7"
+     ],
+     "cp": -205,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "a4b3"
+    ]
+   },
+   "tags": [
+    "spot-check",
+    "threat",
+    "delay"
+   ],
+   "note": "Spot-check R5.8: the rook on b3 is pinned and en prise. 24 other moves force it a move later (waiting moves, a second attacker); only Bxb3+ is the threat (D-67). The owner also named Nd4 and Nd2, which take the same rook a move later.",
+   "material": {
+    "wins": [
+     {
+      "move": "a4b3",
+      "material": 3,
+      "mate_ply": null,
+      "pv": [
+       "a4b3",
+       "a2b3",
+       "f3d2",
+       "d6e7",
+       "d2e4"
+      ],
+      "gains": [
+       2,
+       2,
+       3,
+       3
+      ],
+      "captures": [
+       [
+        "b3",
+        0
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "c3b4",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "c3b4",
+       "d6b4",
+       "a8e8",
+       "b4d6",
+       "a4b3",
+       "a2b3",
+       "e8e4"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "captures": [
+       [
+        "b4",
+        0
+       ],
+       [
+        "b3",
+        4
+       ],
+       [
+        "e4",
+        6
+       ]
+      ]
+     },
+     {
+      "move": "h8g8",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "h8g8",
+       "d1e2",
+       "a4b3",
+       "a2b3"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "a8g8",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "a8g8",
+       "d6c5",
+       "a4b3",
+       "a2b3",
+       "g8e8"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "a8e8",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "a8e8",
+       "d1e2",
+       "a4b3",
+       "a2b3"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "a8d8",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "a8d8",
+       "d6c7",
+       "a4b3",
+       "a2b3",
+       "d8g8"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "a8c8",
+      "material": 3,
+      "mate_ply": null,
+      "pv": [
+       "a8c8",
+       "d6e7",
+       "c8e8",
+       "e7d6",
+       "a4b3",
+       "a2b3",
+       "e8e4"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       3
+      ],
+      "captures": [
+       [
+        "b3",
+        4
+       ],
+       [
+        "e4",
+        6
+       ]
+      ]
+     },
+     {
+      "move": "f3g5",
+      "material": 3,
+      "mate_ply": null,
+      "pv": [
+       "f3g5",
+       "d6e7",
+       "a4b3",
+       "a2b3",
+       "g5e4"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       3
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "f3e5",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "f3e5",
+       "d6e5",
+       "a4b3",
+       "a2b3",
+       "c3e5"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ],
+       [
+        "d6",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "f3h4",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "f3h4",
+       "d6e7",
+       "a4b3",
+       "a2b3",
+       "h4g6"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "f3d4",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "f3d4",
+       "d6e5",
+       "d4b3",
+       "e5c3"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "f3d2",
+      "material": 3,
+      "mate_ply": null,
+      "pv": [
+       "f3d2",
+       "d6e7",
+       "a4b3",
+       "a2b3",
+       "d2e4"
+      ],
+      "gains": [
+       0,
+       3,
+       3,
+       3
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "f3e1",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "f3e1",
+       "h1e1",
+       "a4b3",
+       "a2b3",
+       "c3e1",
+       "d1e1"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ],
+       [
+        "h1",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "c3f6",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "c3f6",
+       "d6c7",
+       "a4b3",
+       "a2b3",
+       "h8g8"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "c3e5",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "c3e5",
+       "d6e5",
+       "a4b3",
+       "a2b3",
+       "f3e5"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ],
+       [
+        "d6",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "c3d4",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "c3d4",
+       "d6c5",
+       "a4b3",
+       "a2b3",
+       "d4c5",
+       "b4c5"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "c3d2",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "c3d2",
+       "d6c5",
+       "a4b3",
+       "a2b3",
+       "h8g8"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "c3b2",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "c3b2",
+       "d6c7",
+       "a4b3",
+       "a2b3",
+       "h8g8"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "c3e1",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "c3e1",
+       "h1e1",
+       "a4b3",
+       "a2b3",
+       "f3e1",
+       "d1e1"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ],
+       [
+        "h1",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "c3a1",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "c3a1",
+       "d6e7",
+       "a4b3",
+       "a2b3",
+       "h8g8"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "h7h6",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "h7h6",
+       "d1e2",
+       "a4b3",
+       "a2b3"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "g7g6",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "g7g6",
+       "d1e2",
+       "a4b3",
+       "a2b3"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "b7b6",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "b7b6",
+       "d1e2",
+       "a4b3",
+       "a2b3"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "a7a6",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "a7a6",
+       "d1e2",
+       "a4b3",
+       "a2b3"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "h7h5",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "h7h5",
+       "g4h5",
+       "f3d2",
+       "d6e7",
+       "a4b3",
+       "a2b3",
+       "d2e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        4
+       ],
+       [
+        "e4",
+        6
+       ]
+      ]
+     },
+     {
+      "move": "g7g5",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "g7g5",
+       "d6c5",
+       "a4b3",
+       "a2b3",
+       "h8g8"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "b7b5",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "b7b5",
+       "d1e2",
+       "a4b3",
+       "a2b3"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "a7a5",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "a7a5",
+       "b4a5",
+       "a4b3",
+       "a2b3",
+       "c3a5"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ],
+       [
+        "b4",
+        4
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 70133
+   }
+  },
+  {
+   "id": "anchor-235806-70",
+   "fen": "6k1/p7/8/8/6PN/3n3P/1Pr2P2/1R4K1 w - - 1 36",
+   "es_before": 0.668098,
+   "lines": [
+    {
+     "pv": [
+      "d3f2",
+      "g1h2",
+      "f2g4",
+      "h2g3",
+      "g4f6",
+      "h4f3",
+      "c2c4",
+      "f3e5",
+      "c4b4",
+      "g3h2",
+      "a7a5",
+      "e5d3"
+     ],
+     "cp": 7,
+     "mate": null
+    },
+    {
+     "pv": [
+      "a7a5",
+      "f2f3",
+      "d3f4",
+      "b1a1",
+      "f4h3",
+      "g1f1",
+      "c2b2",
+      "a1a5",
+      "g8f7",
+      "a5a6",
+      "b2f2",
+      "f1e1"
+     ],
+     "cp": 134,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c2b2",
+      "b1b2",
+      "d3b2",
+      "h4g2",
+      "b2c4",
+      "g2e1",
+      "a7a5",
+      "e1d3",
+      "a5a4",
+      "d3b4",
+      "g8g7"
+     ],
+     "cp": 163,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c2d2",
+      "b2b4",
+      "d3f2",
+      "b1b3",
+      "a7a6",
+      "b3e3",
+      "g8g7",
+      "h4g2",
+      "d2b2",
+      "g2f4",
+      "f2d1",
+      "e3e7"
+     ],
+     "cp": 185,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "c2b2",
+     "c2f2",
+     "d3b2",
+     "d3f2"
+    ]
+   },
+   "tags": [
+    "spot-check",
+    "threat",
+    "delay",
+    "multi-answer"
+   ],
+   "note": "Spot-check R5.5: three captures win a pawn at once, and Nxf2 wins a second pawn a ply later: it is no delay of Rxf2, which never reaches two pawns (the draft rule dropped it). The seven quiet moves that win the f2 pawn a move later leave the key (D-67).",
+   "material": {
+    "wins": [
+     {
+      "move": "d3f2",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "d3f2",
+       "h4g6",
+       "f2h3",
+       "g1f1",
+       "g8h7"
+      ],
+      "gains": [
+       1,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "f2",
+        0
+       ],
+       [
+        "h3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "d3b2",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "d3b2",
+       "h4g6",
+       "g8h7",
+       "g6f8",
+       "h7h8"
+      ],
+      "gains": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "b2",
+        0
+       ]
+      ]
+     },
+     {
+      "move": "c2f2",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "c2f2",
+       "b1a1",
+       "f2b2",
+       "a1a7"
+      ],
+      "gains": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "f2",
+        0
+       ]
+      ]
+     },
+     {
+      "move": "c2b2",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "c2b2",
+       "b1b2",
+       "d3b2",
+       "h4g6"
+      ],
+      "gains": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "b2",
+        0
+       ]
+      ]
+     },
+     {
+      "move": "g8h8",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "g8h8",
+       "h4g6",
+       "h8g8",
+       "g6e7",
+       "g8h7",
+       "e7f5",
+       "d3f2"
+      ],
+      "gains": [
+       0,
+       0,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "f2",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "g8f8",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "g8f8",
+       "h4g6",
+       "f8g8",
+       "g6e7",
+       "g8h7",
+       "e7f5",
+       "d3f2"
+      ],
+      "gains": [
+       0,
+       0,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "f2",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "d3f4",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "d3f4",
+       "g1h2",
+       "c2f2",
+       "h2g3",
+       "f4d3"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "f2",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "c2e2",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "c2e2",
+       "h4g6",
+       "d3f2",
+       "g6e7",
+       "e2e7",
+       "g1f2"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "f2",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "c2d2",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "c2d2",
+       "h4g6",
+       "d3f2",
+       "g6e7",
+       "g8h8"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "f2",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "a7a6",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "a7a6",
+       "h4g6",
+       "d3f2",
+       "g6e7",
+       "g8h8"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "f2",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "a7a5",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "a7a5",
+       "h4g6",
+       "d3f2",
+       "g6e7",
+       "g8h8"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "f2",
+        2
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 15586
+   }
+  },
+  {
+   "id": "anchor-1596259-30",
+   "fen": "r5k1/p1p1qp1p/b1p3p1/2bpP3/8/1B4Q1/PPP3PP/RN2KR2 w - - 2 16",
+   "es_before": 0.675405,
+   "lines": [
+    {
+     "pv": [
+      "c5d4",
+      "f1f5",
+      "d4b2",
+      "c2c3",
+      "b2a1",
+      "f5f3",
+      "a8e8",
+      "f3e3",
+      "a6c8",
+      "b1d2",
+      "a7a5",
+      "d2f3"
+     ],
+     "cp": -290,
+     "mate": null
+    },
+    {
+     "pv": [
+      "a8e8",
+      "f1f5",
+      "g8f8",
+      "f5g5",
+      "h7h6",
+      "g5g4",
+      "e7f6",
+      "e1d2",
+      "e8e5",
+      "b1c3",
+      "c5e3",
+      "g3e3"
+     ],
+     "cp": -166,
+     "mate": null
+    },
+    {
+     "pv": [
+      "g8f8",
+      "b1d2",
+      "c5d4",
+      "c2c3",
+      "d4e5",
+      "g3f3",
+      "e5c3",
+      "e1d1",
+      "c3b2",
+      "f1e1",
+      "e7e1",
+      "d1e1"
+     ],
+     "cp": 27,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c5d6",
+      "e1d1",
+      "a6f1",
+      "e5d6",
+      "e7e2",
+      "d1c1",
+      "f1g2",
+      "c2c3",
+      "e2f1",
+      "b3d1",
+      "c7d6",
+      "b1d2"
+     ],
+     "cp": 78,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "a6f1",
+     "c5d4"
+    ]
+   },
+   "tags": [
+    "spot-check",
+    "threat",
+    "delay",
+    "delay-stands-out",
+    "multi-answer"
+   ],
+   "note": "Spot-check R5.13: Bd4 is the engine's own threat (it stands out); the material search reads it as Bxf1 a move later. A move that passes the engine test on its own is never a delay (D-67). Bb4+ is: a check in front of the same capture.",
+   "material": {
+    "wins": [
+     {
+      "move": "a6f1",
+      "material": 3,
+      "mate_ply": null,
+      "pv": [
+       "a6f1",
+       "e1f1",
+       "c5d4",
+       "g3g4",
+       "d4e5"
+      ],
+      "gains": [
+       2,
+       2,
+       2,
+       3
+      ],
+      "captures": [
+       [
+        "f1",
+        0
+       ],
+       [
+        "e5",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "g8h8",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "g8h8",
+       "f1f6",
+       "c5d6",
+       "f6f7",
+       "e7f7",
+       "e5d6"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "captures": [
+       [
+        "f1",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "g8f8",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "g8f8",
+       "f1f6",
+       "c5d6",
+       "f6f3",
+       "d6e5"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "captures": [
+       [
+        "e5",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "a8e8",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "a8e8",
+       "f1f5",
+       "c5d6",
+       "f5h5",
+       "d6e5"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "captures": [
+       [
+        "e5",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "c5d6",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "c5d6",
+       "f1f5",
+       "a8e8",
+       "f5h5",
+       "d6e5"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "captures": [
+       [
+        "e5",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "c5d4",
+      "material": 3,
+      "mate_ply": null,
+      "pv": [
+       "c5d4",
+       "b3a4",
+       "a6f1",
+       "e1f1",
+       "d4e5"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       3
+      ],
+      "captures": [
+       [
+        "f1",
+        2
+       ],
+       [
+        "e5",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "c5b4",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "c5b4",
+       "b1c3",
+       "a6f1",
+       "e1f1",
+       "b4c3",
+       "b2c3"
+      ],
+      "gains": [
+       2,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "f1",
+        2
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 122324
+   }
+  },
+  {
+   "id": "anchor-93275-16",
+   "fen": "r1b1k1nr/pp3ppp/1qn5/1B1pN3/1bpP4/2N1B3/PPP2PPP/R2QK2R w KQkq - 2 9",
+   "es_before": 0.574014,
+   "lines": [
+    {
+     "pv": [
+      "b6b5",
+      "e1g1",
+      "b4c3",
+      "e5f7",
+      "e8f7",
+      "b2c3",
+      "g8f6",
+      "e3g5",
+      "c8g4",
+      "f2f3",
+      "g4e6",
+      "g5f6"
+     ],
+     "cp": -385,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b4c3",
+      "b2c3",
+      "b6b5",
+      "a1b1",
+      "b5a5",
+      "e5c6",
+      "b7c6",
+      "e3g5",
+      "c8e6",
+      "e1g1",
+      "a5c7",
+      "d1h5"
+     ],
+     "cp": -342,
+     "mate": null
+    },
+    {
+     "pv": [
+      "g8e7",
+      "b5c6",
+      "b7c6",
+      "e1g1",
+      "f7f6",
+      "e5f3",
+      "b4c3",
+      "b2c3",
+      "e7g6",
+      "h2h3",
+      "e8g8",
+      "d1d2"
+     ],
+     "cp": -69,
+     "mate": null
+    },
+    {
+     "pv": [
+      "g8f6",
+      "b5c6",
+      "b7c6",
+      "e1g1",
+      "e8g8",
+      "c3a4",
+      "b6c7",
+      "b2b3",
+      "c8a6",
+      "b3c4",
+      "f8e8",
+      "h2h3"
+     ],
+     "cp": -50,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "b4c3",
+     "b6b5"
+    ]
+   },
+   "tags": [
+    "spot-check",
+    "threat",
+    "trade-first",
+    "multi-answer"
+   ],
+   "note": "Spot-check R5.11: Bxc3+ takes the knight that defends b5, then Qxb5. It takes a piece the direct Qxb5 does not, so it is no delay (D-67 has no trade-first test).",
+   "material": {
+    "wins": [
+     {
+      "move": "b4c3",
+      "material": 3,
+      "mate_ply": null,
+      "pv": [
+       "b4c3",
+       "b2c3",
+       "b6b5",
+       "e5c6",
+       "b7c6"
+      ],
+      "gains": [
+       3,
+       3,
+       3,
+       3
+      ],
+      "captures": [
+       [
+        "c3",
+        0
+       ],
+       [
+        "b5",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "b6b5",
+      "material": 3,
+      "mate_ply": null,
+      "pv": [
+       "b6b5",
+       "e5c6",
+       "b7c6",
+       "e3g5"
+      ],
+      "gains": [
+       3,
+       3,
+       3,
+       3
+      ],
+      "captures": [
+       [
+        "b5",
+        0
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 15202
+   }
+  },
+  {
+   "id": "anchor-1102775-35",
+   "fen": "r2q1rk1/pp3p1p/3pb1pQ/2pN4/4P3/5N2/PP3nPP/R3R1K1 b - - 1 18",
+   "es_before": 0.697587,
+   "lines": [
+    {
+     "pv": [
+      "f3g5",
+      "d8g5",
+      "h6g5",
+      "f2d3",
+      "e1f1",
+      "e6d5",
+      "g5d5",
+      "d3e5",
+      "a1d1",
+      "a8e8",
+      "h2h3",
+      "e8e6"
+     ],
+     "cp": 501,
+     "mate": null
+    },
+    {
+     "pv": [
+      "g1f2",
+      "e6d5",
+      "e4d5",
+      "b7b5",
+      "f2g1",
+      "d8f6",
+      "e1e2",
+      "a8e8",
+      "a1e1",
+      "e8e2",
+      "e1e2",
+      "b5b4"
+     ],
+     "cp": 325,
+     "mate": null
+    },
+    {
+     "pv": [
+      "h2h3",
+      "f2h3",
+      "g2h3",
+      "f7f6",
+      "e1e3",
+      "d8d7",
+      "d5f4",
+      "f8e8",
+      "b2b3"
+     ],
+     "cp": 200,
+     "mate": null
+    },
+    {
+     "pv": [
+      "a1d1",
+      "f2g4",
+      "h6d2",
+      "b7b6",
+      "b2b4",
+      "c5b4"
+     ],
+     "cp": -146,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "f3g5",
+     "g1f2"
+    ]
+   },
+   "tags": [
+    "spot-check",
+    "threat",
+    "multi-answer"
+   ],
+   "note": "Spot-check R5.10: Kxf2 takes a knight; Ng5 threatens mate and wins that knight and a pawn later. The bigger win is no delay of the smaller one (D-67).",
+   "material": {
+    "wins": [
+     {
+      "move": "g1f2",
+      "material": 3,
+      "mate_ply": null,
+      "pv": [
+       "g1f2",
+       "e6d5",
+       "e4d5",
+       "g8h8"
+      ],
+      "gains": [
+       3,
+       3,
+       3,
+       3
+      ],
+      "captures": [
+       [
+        "f2",
+        0
+       ]
+      ]
+     },
+     {
+      "move": "f3g5",
+      "material": 4,
+      "mate_ply": null,
+      "pv": [
+       "f3g5",
+       "f2h3",
+       "g2h3",
+       "f8e8",
+       "g5h7"
+      ],
+      "gains": [
+       0,
+       3,
+       3,
+       4
+      ],
+      "captures": [
+       [
+        "f2",
+        2
+       ],
+       [
+        "h7",
+        4
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 69112
+   }
+  },
+  {
+   "id": "seed-664",
+   "fen": "r1b1k2r/ppppnppp/1b2p3/2P1P3/1P5q/P4Q2/3N1PPP/R1B1KB1R b KQkq - 0 10",
+   "es_before": 0.331902,
+   "lines": [
+    {
+     "pv": [
+      "d2e4",
+      "e7g6",
+      "c1g5",
+      "g6e5",
+      "g5h4",
+      "e5f3",
+      "g2f3",
+      "d7d5",
+      "e4d2",
+      "a7a5",
+      "c5b6",
+      "a5b4"
+     ],
+     "cp": 394,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c1b2",
+      "b6c5",
+      "b4c5",
+      "a8b8",
+      "f3g3",
+      "h4g3",
+      "h2g3",
+      "h7h6",
+      "a1c1",
+      "b7b6",
+      "c5b6",
+      "a7b6"
+     ],
+     "cp": 357,
+     "mate": null
+    },
+    {
+     "pv": [
+      "a1b1",
+      "f7f6",
+      "e5f6",
+      "h4f6",
+      "c5b6",
+      "a7b6",
+      "c1b2",
+      "f6f3",
+      "d2f3",
+      "d7d6",
+      "b1c1",
+      "c8d7"
+     ],
+     "cp": 339,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f3c3",
+      "e7d5",
+      "c3g3",
+      "h4g3",
+      "h2g3",
+      "b6c5",
+      "b4c5",
+      "h7h6",
+      "f2f3",
+      "b7b6",
+      "e1f2",
+      "e8e7"
+     ],
+     "cp": 309,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "c5b6"
+    ]
+   },
+   "tags": [
+    "spot-check",
+    "threat",
+    "delay"
+   ],
+   "note": "First spot-check sheet, position 33: the bishop on b6 is trapped. Fifteen other moves win it later; only cxb6 is the threat (D-67).",
+   "material": {
+    "wins": [
+     {
+      "move": "c5b6",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "c5b6",
+       "h4d4",
+       "d2b3",
+       "d4e5",
+       "e1d2",
+       "c7b6"
+      ],
+      "gains": [
+       2,
+       2,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "b6",
+        0
+       ]
+      ]
+     },
+     {
+      "move": "f3e4",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "f3e4",
+       "h4e4",
+       "d2e4",
+       "f7f5",
+       "c5b6",
+       "f5e4",
+       "b6c7"
+      ],
+      "gains": [
+       0,
+       0,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "h4",
+        2
+       ],
+       [
+        "b6",
+        4
+       ],
+       [
+        "c7",
+        6
+       ]
+      ]
+     },
+     {
+      "move": "f3g3",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "f3g3",
+       "h4d4",
+       "g3g7",
+       "h8g8"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "captures": [
+       [
+        "g7",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "f3d3",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "f3d3",
+       "b6c5",
+       "b4c5",
+       "h8g8"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       2
+      ],
+      "captures": [
+       [
+        "b6",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "f3c3",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "f3c3",
+       "b6c5",
+       "b4c5",
+       "h8g8"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       2
+      ],
+      "captures": [
+       [
+        "b6",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "f3b3",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "f3b3",
+       "b6c5",
+       "b4c5",
+       "h8g8"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       2
+      ],
+      "captures": [
+       [
+        "b6",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "f3e2",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "f3e2",
+       "h4d4",
+       "a1b1",
+       "b6c5",
+       "b4c5",
+       "d4c5"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "captures": [
+       [
+        "b6",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "d2e4",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "d2e4",
+       "d7d5",
+       "e5d6",
+       "f7f5"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "f7",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "d2c4",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "d2c4",
+       "d7d5",
+       "c5b6",
+       "d5c4",
+       "b6c7"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "captures": [
+       [
+        "b6",
+        2
+       ],
+       [
+        "c7",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "d2b3",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "d2b3",
+       "b6c5",
+       "b4c5",
+       "h8g8"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b6",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "f1e2",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "f1e2",
+       "h4d4",
+       "d2b3",
+       "d4e5",
+       "c5b6",
+       "c7b6"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "captures": [
+       [
+        "b6",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "e1d1",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "e1d1",
+       "h4d4",
+       "a1a2",
+       "b6c5",
+       "b4c5",
+       "d4e5"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "captures": [
+       [
+        "b6",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "c1b2",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "c1b2",
+       "b6c5",
+       "b4c5",
+       "h8g8"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b6",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "a1a2",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "a1a2",
+       "b6c5",
+       "b4c5",
+       "h8g8"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       2
+      ],
+      "captures": [
+       [
+        "b6",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "a1b1",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "a1b1",
+       "b6c5",
+       "b4c5",
+       "h8g8"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       2
+      ],
+      "captures": [
+       [
+        "b6",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "g2g4",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "g2g4",
+       "b6c5",
+       "b4c5",
+       "h8g8"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       2
+      ],
+      "captures": [
+       [
+        "b6",
+        2
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 120503
+   }
+  },
+  {
+   "id": "anchor-806537-28",
+   "fen": "r2k3r/pp2b1pp/3pB3/4p3/3n4/2N5/PPP2PPP/R3R1K1 w - - 2 15",
+   "es_before": 0.531257,
+   "lines": [
+    {
+     "pv": [
+      "d4e6",
+      "a1d1",
+      "d8e8",
+      "g2g3",
+      "g7g5",
+      "e1e3",
+      "g5g4",
+      "e3d3",
+      "h8f8",
+      "c3b5",
+      "a8d8",
+      "c2c4"
+     ],
+     "cp": -433,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d4c2",
+      "e1c1",
+      "c2a1",
+      "c3d5",
+      "e7f6",
+      "c1c7",
+      "d8e8",
+      "c7f7",
+      "f6d8",
+      "f7g7",
+      "a1c2",
+      "g7b7"
+     ],
+     "cp": -108,
+     "mate": null
+    },
+    {
+     "pv": [
+      "h8f8",
+      "e6b3",
+      "a8c8",
+      "a1d1",
+      "a7a5",
+      "d1d2",
+      "c8c5",
+      "c3e4",
+      "c5c6",
+      "e1d1",
+      "d4b3",
+      "a2b3"
+     ],
+     "cp": 4,
+     "mate": null
+    },
+    {
+     "pv": [
+      "a7a5",
+      "e6b3",
+      "a8c8",
+      "a1d1",
+      "h8f8",
+      "d1d2",
+      "b7b5",
+      "d2d4",
+      "e5d4",
+      "c3b5",
+      "d4d3",
+      "c2c3"
+     ],
+     "cp": 4,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "d4e6"
+    ],
+    "smaller": [
+     "d4c2"
+    ]
+   },
+   "tags": [
+    "spot-check",
+    "threat",
+    "delay",
+    "owner-disagrees"
+   ],
+   "note": "Spot-check R5.9: Nxe6 takes a bishop at once; Nxc2 forks the rooks and wins as much a ply later, so it is a delay (D-67). The owner called Nxc2 a threat of its own; it costs 0.13 against 0.36 for Nxe6. D-70: as a capture Nxc2 takes a pawn at once, a smaller threat next to the bishop.",
+   "material": {
+    "wins": [
+     {
+      "move": "d4e6",
+      "material": 3,
+      "mate_ply": null,
+      "pv": [
+       "d4e6",
+       "c3d5",
+       "h8g8",
+       "d5e7",
+       "d8e7"
+      ],
+      "gains": [
+       3,
+       3,
+       3,
+       3
+      ],
+      "captures": [
+       [
+        "e6",
+        0
+       ]
+      ]
+     },
+     {
+      "move": "d4c2",
+      "material": 3,
+      "mate_ply": null,
+      "pv": [
+       "d4c2",
+       "e6f7",
+       "c2e1",
+       "a1e1"
+      ],
+      "gains": [
+       1,
+       3,
+       3,
+       3
+      ],
+      "captures": [
+       [
+        "c2",
+        0
+       ],
+       [
+        "e1",
+        2
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 16700
+   }
+  },
+  {
+   "id": "overlay-2-parry-then-loose-pawn",
+   "fen": "r4rk1/p2Q1ppp/bB3q1n/1p6/8/P1N1P3/2P1BPPP/R4RK1 b - - 0 15",
+   "es_before": 0.294703,
+   "lines": [
+    {
+     "pv": [
+      "c3d5",
+      "f6h4",
+      "b6c5",
+      "f8b8",
+      "d7e7",
+      "h6f5",
+      "e7h4",
+      "f5h4",
+      "d5c7",
+      "a6b7",
+      "f2f3",
+      "b8c8"
+     ],
+     "cp": 516,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b6d4",
+      "f8d8",
+      "d7h3",
+      "f6d6",
+      "e2d3",
+      "a8c8",
+      "h3g3",
+      "d6g3",
+      "h2g3",
+      "h6g4",
+      "d3f5",
+      "b5b4"
+     ],
+     "cp": 479,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b6a5",
+      "a8e8",
+      "d7d1",
+      "e8c8",
+      "c3d5",
+      "f6e6",
+      "d5f4",
+      "e6e5",
+      "f1e1"
+     ],
+     "cp": 422,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b6c5",
+      "f8d8",
+      "c3d5",
+      "d8d7",
+      "d5f6",
+      "g7f6",
+      "c5d4",
+      "d7d6",
+      "e2d3",
+      "h6g4",
+      "f1b1",
+      "g4e5"
+     ],
+     "cp": 373,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "b6a7",
+     "c3b5",
+     "e2b5"
+    ]
+   },
+   "tags": [
+    "overlay-review",
+    "threat",
+    "parry",
+    "parry-forced",
+    "paying-capture"
+   ],
+   "note": "Overlay review 2 (D-69): Ba5 saves the bishop and guards the knight, then Nxb5 takes a pawn that was en prise before the move. Forced, but a parry: no threat. Before D-69 the key was Ba5. D-70: the captures that take a pawn at once (Bxa7, Bxb5, Nxb5) pay on their own squares and are the key, though White has two pieces en prise; before D-70 the question was unclear (Nd5, a costly engine line).",
+   "material": {
+    "wins": [
+     {
+      "move": "b6a5",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "b6a5",
+       "g8h8",
+       "c3b5",
+       "a6b5",
+       "e2b5"
+      ],
+      "gains": [],
+      "captures": []
+     }
+    ],
+    "complete": true,
+    "nodes": 34701
+   }
+  },
+  {
+   "id": "overlay-4-check-before-capture",
+   "fen": "r1b1k1nr/pppp1ppp/5q2/8/5B2/P1b1P3/1nPQNPPP/R3KB1R w KQkq - 0 9",
+   "es_before": 0.575814,
+   "lines": [
+    {
+     "pv": [
+      "c3d2",
+      "e1d2",
+      "b2c4",
+      "d2d3",
+      "f6a1",
+      "e2c3",
+      "d7d5",
+      "c3d5",
+      "c8e6",
+      "d5c7",
+      "e8d8",
+      "g2g4"
+     ],
+     "cp": -827,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b2d3",
+      "c2d3",
+      "c3d2",
+      "e1d2",
+      "f6b2",
+      "d2d1",
+      "b2a1",
+      "d1d2",
+      "a1b2",
+      "d2e1",
+      "d7d6",
+      "e2d4"
+     ],
+     "cp": -770,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b2d1",
+      "e2c3",
+      "d1c3",
+      "f4c7",
+      "g8e7",
+      "d2d4",
+      "f6d4",
+      "e3d4",
+      "c3d5",
+      "c7g3",
+      "d5f6",
+      "f1d3"
+     ],
+     "cp": -404,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b2a4",
+      "e2c3",
+      "a4c3",
+      "f1d3",
+      "c3a4",
+      "e1g1",
+      "a4c5",
+      "f4c7",
+      "b7b6",
+      "d3c4",
+      "c8b7",
+      "a1d1"
+     ],
+     "cp": -391,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "c3d2"
+    ]
+   },
+   "tags": [
+    "overlay-review",
+    "threat",
+    "delay",
+    "check-first"
+   ],
+   "note": "Overlay review 4 (D-69): Bxd2+ takes the queen; Nd3+ is the same capture behind a knight check. The check scores more at depth 0 (its captures play out through the forced recapture), so each made the other redundant and both stayed. Taking the same pieces sooner now outranks that.",
+   "material": {
+    "wins": [
+     {
+      "move": "c3d2",
+      "material": 8,
+      "mate_ply": null,
+      "pv": [
+       "c3d2",
+       "e1d2",
+       "b2c4",
+       "d2d3",
+       "f6a1",
+       "d3c4"
+      ],
+      "gains": [
+       6,
+       8,
+       8,
+       8
+      ],
+      "captures": [
+       [
+        "d2",
+        0
+       ],
+       [
+        "a1",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "b2d3",
+      "material": 8,
+      "mate_ply": null,
+      "pv": [
+       "b2d3",
+       "c2d3",
+       "c3d2",
+       "e1d2",
+       "f6a1",
+       "f4c7",
+       "a1a3"
+      ],
+      "gains": [
+       8,
+       8,
+       8,
+       8
+      ],
+      "captures": [
+       [
+        "d2",
+        2
+       ],
+       [
+        "a1",
+        4
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 15384
+   }
+  },
+  {
+   "id": "overlay-5-tempo-before-capture",
+   "fen": "r4rk1/3Q1ppp/bp3q1n/1p6/8/P1N1P3/2P1BPPP/R4RK1 w - - 0 16",
+   "es_before": 0.744879,
+   "lines": [
+    {
+     "pv": [
+      "f6c3",
+      "f1d1",
+      "a6c8",
+      "d7d4",
+      "c3d4",
+      "d1d4",
+      "h6f5",
+      "d4b4",
+      "f5e7",
+      "e2b5",
+      "c8a6",
+      "b5d3"
+     ],
+     "cp": -290,
+     "mate": null
+    },
+    {
+     "pv": [
+      "a8d8",
+      "d7c7",
+      "d8c8",
+      "c3d5",
+      "c8c7",
+      "d5f6",
+      "g7f6",
+      "a1a2",
+      "a6c8",
+      "a2b2",
+      "h6f5",
+      "e2b5"
+     ],
+     "cp": -274,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f8d8",
+      "c3d5",
+      "d8d7",
+      "d5f6",
+      "g7f6",
+      "e2d3",
+      "d7d6",
+      "f1b1",
+      "a6c8",
+      "b1b5",
+      "c8d7",
+      "b5b4"
+     ],
+     "cp": -262,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f6e5",
+      "c3d5",
+      "f8d8",
+      "d5e7",
+      "g8f8",
+      "e7c6",
+      "e5h2",
+      "g1h2",
+      "d8d7",
+      "f1b1",
+      "g7g6",
+      "c6d4"
+     ],
+     "cp": 126,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "f6c3"
+    ]
+   },
+   "tags": [
+    "overlay-review",
+    "threat",
+    "delay",
+    "delay-costs-less"
+   ],
+   "note": "Overlay review 5 (D-69): Qxc3 takes the knight; Rfd8 hits the queen first and takes it two moves later. Rfd8 stands out on its own, which exempted it from the delay test; it costs less than Qxc3, so it is a delay now.",
+   "material": {
+    "wins": [
+     {
+      "move": "f6c3",
+      "material": 3,
+      "mate_ply": null,
+      "pv": [
+       "f6c3",
+       "d7d5",
+       "c3c2",
+       "e2b5"
+      ],
+      "gains": [
+       3,
+       3,
+       3,
+       3
+      ],
+      "captures": [
+       [
+        "c3",
+        0
+       ]
+      ]
+     },
+     {
+      "move": "f8d8",
+      "material": 3,
+      "mate_ply": null,
+      "pv": [
+       "f8d8",
+       "d7d8",
+       "a8d8",
+       "c3b5",
+       "a6b5",
+       "e2b5"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       3
+      ],
+      "captures": [
+       [
+        "d7",
+        2
+       ],
+       [
+        "c3",
+        4
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 29319
+   }
+  },
+  {
+   "id": "overlay-6-loose-pawn-capture",
+   "fen": "r4rk1/3Q1ppp/bp4qn/1p1N4/8/P3P3/2P1BPPP/R4RK1 w - - 2 17",
+   "es_before": 0.911095,
+   "lines": [
+    {
+     "pv": [
+      "g6c2",
+      "e2f3",
+      "a8d8",
+      "d7a7",
+      "a6c8",
+      "f1c1",
+      "c2b2",
+      "a1b1",
+      "b2a2",
+      "d5c3",
+      "a2e6",
+      "b1b5"
+     ],
+     "cp": 261,
+     "mate": null
+    },
+    {
+     "pv": [
+      "g8h8",
+      "f1d1",
+      "a6c8",
+      "d7c7",
+      "c8g4",
+      "e2g4",
+      "h6g4",
+      "d1d4",
+      "a8c8",
+      "c7f4",
+      "c8c5",
+      "h2h3"
+     ],
+     "cp": 264,
+     "mate": null
+    },
+    {
+     "pv": [
+      "g6g5",
+      "f1d1",
+      "f8d8",
+      "d7c6",
+      "d8b8",
+      "e3e4",
+      "a6b7",
+      "c6d6",
+      "b8d8",
+      "d6b6",
+      "b7d5",
+      "e4d5"
+     ],
+     "cp": 288,
+     "mate": null
+    },
+    {
+     "pv": [
+      "g6e6",
+      "d7e6",
+      "f7e6",
+      "d5c7",
+      "a8a7",
+      "c7e6",
+      "f8c8",
+      "e6d4",
+      "h6f5",
+      "d4f5",
+      "a7c7",
+      "f5d4"
+     ],
+     "cp": 401,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "g6c2"
+    ]
+   },
+   "tags": [
+    "overlay-review",
+    "threat",
+    "capture-plain-bar"
+   ],
+   "note": "Overlay review 6 (D-69): Qxc2 takes a loose pawn and costs as much as Kh8 and Qg5, so it does not stand out; no forced win, since White takes a pawn on b5 that was loose before the pass too. A paying capture needs only the plain bar. Before D-69: unclear. D-70: a paying capture is a threat without the engine bar, so this entry no longer needs D-69's rule.",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 9571
+   }
+  },
+  {
+   "id": "overlay-8-push-before-fork",
+   "fen": "r2qk2r/1p1b1pp1/2n1pn1p/pNbp4/5B2/P2BPN2/1PP2PPP/R2Q1RK1 b kq - 3 10",
+   "es_before": 0.478841,
+   "lines": [
+    {
+     "pv": [
+      "b5c7",
+      "e8e7",
+      "c7a8",
+      "g7g5",
+      "b2b4",
+      "a5b4",
+      "a3b4",
+      "c6b4",
+      "f4c7",
+      "d8c8",
+      "c7g3",
+      "g5g4"
+     ],
+     "cp": 385,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b2b4",
+      "c5b6",
+      "b5d6",
+      "e8f8",
+      "d6b7",
+      "d8e8",
+      "b4b5",
+      "c6d8",
+      "b7d8",
+      "a8d8",
+      "a3a4",
+      "e8e7"
+     ],
+     "cp": 296,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b5d6",
+      "c5d6",
+      "f4d6",
+      "c6e7",
+      "a1c1",
+      "e8g8",
+      "c2c4",
+      "d7c6",
+      "c4c5",
+      "a5a4",
+      "f3d4",
+      "f6e8"
+     ],
+     "cp": 74,
+     "mate": null
+    },
+    {
+     "pv": [
+      "a1c1",
+      "e8g8",
+      "c2c4",
+      "d5c4",
+      "c1c4",
+      "d8e7",
+      "d1c2",
+      "b7b6",
+      "f1d1",
+      "f8d8",
+      "f4g3",
+      "e6e5"
+     ],
+     "cp": 66,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "b5c7"
+    ]
+   },
+   "tags": [
+    "overlay-review",
+    "threat",
+    "delay",
+    "delay-costs-less"
+   ],
+   "note": "Overlay review 8 (D-69): Nc7+ forks king and rook; b4 hits the bishop and the fork follows a move later (the b7 pawn of the search's line is only the defence that keeps the most). b4 stands out but costs less than Nc7+: a delay.",
+   "material": {
+    "wins": [
+     {
+      "move": "b5c7",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "b5c7",
+       "e8f8",
+       "c7a8",
+       "d8a8",
+       "f4c7"
+      ],
+      "gains": [
+       2,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "a8",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "b2b4",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "b2b4",
+       "c5b6",
+       "b5d6",
+       "e8f8",
+       "d6b7"
+      ],
+      "gains": [
+       0,
+       0,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "b7",
+        4
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 37373
+   }
+  },
+  {
+   "id": "overlay-9-smaller-capture-next-to-a-piece",
+   "fen": "rnbqk2r/ppp1ppbp/5np1/4p3/3P1B2/2N5/PPP2PPP/R2QKBNR w KQkq - 0 6",
+   "es_before": 0.56227,
+   "lines": [
+    {
+     "pv": [
+      "e5f4",
+      "d1d2",
+      "a7a5",
+      "h2h4",
+      "e8g8",
+      "h4h5",
+      "f6h5",
+      "g1f3",
+      "a5a4",
+      "e1c1",
+      "a4a3",
+      "f1b5"
+     ],
+     "cp": -491,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e5d4",
+      "g1f3",
+      "d4c3",
+      "d1d8",
+      "e8d8",
+      "f3g5",
+      "d8e8",
+      "f4c7",
+      "b8c6",
+      "e1c1",
+      "c3b2",
+      "c1b1"
+     ],
+     "cp": -390,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d8d4",
+      "d1d4",
+      "e5d4",
+      "c3b5",
+      "f6d5",
+      "b5c7",
+      "d5c7",
+      "f4c7",
+      "b8c6",
+      "f1b5",
+      "c8d7",
+      "e1c1"
+     ],
+     "cp": -253,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c8g4",
+      "f2f3",
+      "e5f4",
+      "f3g4",
+      "e8g8",
+      "g4g5",
+      "f6d5",
+      "c3d5",
+      "d8d5",
+      "c2c3",
+      "c7c5",
+      "d1f3"
+     ],
+     "cp": -247,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "e5f4"
+    ],
+    "smaller": [
+     "d8d4",
+     "e5d4"
+    ]
+   },
+   "tags": [
+    "overlay-review-2",
+    "threat",
+    "paying-capture",
+    "smaller",
+    "rider"
+   ],
+   "note": "Overlay review 9 (D-70): exf4 wins the bishop. exd4 and Qxd4 take a pawn that pays on its own square: forced wins below the tier, riders before D-70, smaller threats now (drawn translucent, no accepted arrow). Bg4 forces a pawn too but takes nothing itself, so it stays a rider.",
+   "material": {
+    "wins": [
+     {
+      "move": "e5f4",
+      "material": 3,
+      "mate_ply": null,
+      "pv": [
+       "e5f4",
+       "c3b5",
+       "h8g8",
+       "b5c3"
+      ],
+      "gains": [
+       3,
+       3,
+       3,
+       3
+      ],
+      "captures": [
+       [
+        "f4",
+        0
+       ]
+      ]
+     },
+     {
+      "move": "e5d4",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "e5d4",
+       "c3b5",
+       "f6d5",
+       "f4g5"
+      ],
+      "gains": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "d4",
+        0
+       ]
+      ]
+     },
+     {
+      "move": "d8d4",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "d8d4",
+       "d1d4",
+       "e5d4",
+       "c3b5"
+      ],
+      "gains": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "d4",
+        0
+       ]
+      ]
+     },
+     {
+      "move": "c8g4",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "c8g4",
+       "f2f3",
+       "e5d4",
+       "f3g4",
+       "d4c3"
+      ],
+      "gains": [
+       0,
+       0,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "d4",
+        2
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 32736
+   }
+  },
+  {
+   "id": "overlay-10-capture-refuted-inside-the-horizon",
+   "fen": "rnb1k2r/ppp1ppbp/6p1/4P3/5Bn1/2N5/PPP2PPP/3RKBNR w Kkq - 1 8",
+   "es_before": 0.775714,
+   "lines": [
+    {
+     "pv": [
+      "c7c6",
+      "g1f3",
+      "b8d7",
+      "e5e6",
+      "f7e6",
+      "f4c1",
+      "d7e5",
+      "f3e5",
+      "g7e5",
+      "c3e4",
+      "g4f6",
+      "f1d3"
+     ],
+     "cp": -13,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b8c6",
+      "g1f3",
+      "e8g8",
+      "d1d5",
+      "f7f6",
+      "e5f6",
+      "g4f6",
+      "d5d1",
+      "c8f5",
+      "f1c4",
+      "g8h8",
+      "c4d3"
+     ],
+     "cp": -6,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e8g8",
+      "g1f3",
+      "b8c6",
+      "d1d5",
+      "f7f6",
+      "e5f6",
+      "g4f6",
+      "d5d1",
+      "c8f5",
+      "f1c4",
+      "g8h8",
+      "e1g1"
+     ],
+     "cp": -5,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c8e6",
+      "c3b5",
+      "b8a6",
+      "g1f3",
+      "c7c6",
+      "b5d4",
+      "e6d5",
+      "h2h3",
+      "g4h6",
+      "f1a6",
+      "b7a6",
+      "b2b3"
+     ],
+     "cp": 92,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "g4e5",
+     "g7e5"
+    ]
+   },
+   "tags": [
+    "overlay-review-2",
+    "threat",
+    "paying-capture",
+    "outside-engine-lines"
+   ],
+   "note": "Overlay review 10 (D-70): Bxe5 and Nxe5 both take the pawn and both run into Nd5 with a fork on c7. The search forces a pawn after Bxe5 (its line ends one ply before the fork) and nothing after Nxe5, so before D-70 the key was Bxe5 alone. Neither is among the engine's lines.",
+   "material": {
+    "wins": [
+     {
+      "move": "g7e5",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "g7e5",
+       "f4e5",
+       "g4e5",
+       "c3d5"
+      ],
+      "gains": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "e5",
+        0
+       ]
+      ]
+     },
+     {
+      "move": "c7c6",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "c7c6",
+       "f4g5",
+       "g7e5",
+       "g1f3"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "captures": [
+       [
+        "e5",
+        2
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 24103
+   }
+  },
+  {
+   "id": "overlay-11-capture-answered-by-a-bigger-one",
+   "fen": "rn3rk1/ppN1ppbp/6p1/4Pb2/5Bn1/8/PPP2PPP/3RKBNR w K - 1 10",
+   "es_before": 0.803222,
+   "lines": [
+    {
+     "pv": [
+      "b8c6",
+      "c7a8",
+      "f8a8",
+      "f1d3",
+      "f5d3",
+      "c2d3",
+      "g4e5",
+      "g1e2",
+      "a8d8",
+      "d3d4",
+      "e5c4",
+      "f4c1"
+     ],
+     "cp": 222,
+     "mate": null
+    },
+    {
+     "pv": [
+      "g7e5",
+      "f4e5",
+      "g4e5",
+      "c7a8",
+      "f8c8",
+      "f1e2",
+      "b8d7",
+      "a8c7",
+      "c8c7",
+      "g1f3",
+      "e5f3",
+      "e2f3"
+     ],
+     "cp": 268,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f8c8",
+      "c7a8",
+      "g7e5",
+      "f4e5",
+      "g4e5",
+      "f1e2",
+      "b8d7",
+      "g1f3",
+      "e5f3",
+      "e2f3",
+      "d7e5",
+      "f3e2"
+     ],
+     "cp": 272,
+     "mate": null
+    },
+    {
+     "pv": [
+      "g4e5",
+      "c7a8",
+      "b8c6",
+      "a8c7",
+      "c6b4",
+      "f4e5",
+      "g7e5",
+      "c7d5",
+      "b4c2",
+      "e1e2",
+      "f5g4",
+      "g1f3"
+     ],
+     "cp": 278,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "f5c2",
+     "g4e5",
+     "g7e5"
+    ]
+   },
+   "tags": [
+    "overlay-review-2",
+    "threat",
+    "paying-capture",
+    "outside-engine-lines"
+   ],
+   "note": "Overlay review 11 (D-70): White's knight attacks the rook on a8. Bxc2, Bxe5 and Nxe5 each take a pawn that pays on its own square; the search nets them against Nxa8, which White had before the pass, and the engine lines cost 0.06. Before D-70: no threat.",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 8784
+   }
+  },
+  {
+   "id": "overlay-12-capture-that-unguards-a-piece",
+   "fen": "6k1/pR5p/5pp1/4p3/2Kb1P2/3P3P/P1R3P1/3r4 w - - 0 33",
+   "es_before": 0.938683,
+   "lines": [
+    {
+     "pv": [
+      "d4b6",
+      "f4e5",
+      "f6e5",
+      "b7e7",
+      "h7h5",
+      "e7e5",
+      "g8f7",
+      "e5e4",
+      "f7f6",
+      "d3d4",
+      "f6f5",
+      "c2e2"
+     ],
+     "cp": 458,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d4g1",
+      "f4e5",
+      "f6e5",
+      "b7e7",
+      "h7h5",
+      "e7e5",
+      "g8g7",
+      "e5e4",
+      "a7a5",
+      "d3d4",
+      "a5a4",
+      "d4d5"
+     ],
+     "cp": 461,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d4a1",
+      "f4e5",
+      "a1e5",
+      "b7a7",
+      "g6g5",
+      "a2a4",
+      "g5g4",
+      "a4a5"
+     ],
+     "cp": 491,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d4e3",
+      "c4d5",
+      "d1d3",
+      "d5e4",
+      "d3d8",
+      "e4e3",
+      "e5f4",
+      "e3e4",
+      "d8a8",
+      "c2c7",
+      "a8e8",
+      "e4d5"
+     ],
+     "cp": 518,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "none",
+    "moves": []
+   },
+   "tags": [
+    "overlay-review-2",
+    "none",
+    "capture-unguards"
+   ],
+   "note": "Overlay review 12 (D-70, owner UAT): exf4 takes a loose pawn with the pawn that guards the bishop on d4, which the king attacks. The count on f4 says +1, but Kxd4 follows: what a capture leaves newly en prise comes off its size, so it is no threat. Without that rule: threat, key exf4.",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 3103
+   }
+  },
+  {
+   "id": "seed-1109",
+   "fen": "r3qrk1/p1p2ppp/5n2/3Pbb2/1p1nNB2/1B1P4/PPP2PPP/R2QR1K1 w - - 0 13",
+   "es_before": 0.47976,
+   "lines": [
+    {
+     "pv": [
+      "f5e4",
+      "f4e5",
+      "e8e5",
+      "d3e4",
+      "d4b3",
+      "c2b3",
+      "f8e8",
+      "a1c1",
+      "a8d8",
+      "h2h3",
+      "a7a5",
+      "d1c2"
+     ],
+     "cp": -296,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e5f4",
+      "e4f6",
+      "g7f6",
+      "e1e8",
+      "a8e8",
+      "c2c3",
+      "d4e2",
+      "g1f1",
+      "f4h2",
+      "d1d2"
+     ],
+     "cp": -223,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f6e4",
+      "d3e4",
+      "f5d7",
+      "f4e5",
+      "e8e5",
+      "f2f4",
+      "e5f6",
+      "b3c4",
+      "f6b6",
+      "g1h1",
+      "a8d8",
+      "c4d3"
+     ],
+     "cp": -193,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f5g6",
+      "e4f6",
+      "g7f6",
+      "h2h4",
+      "e5f4",
+      "e1e8",
+      "f8e8",
+      "b3a4",
+      "e8e5",
+      "c2c3"
+     ],
+     "cp": -184,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "e5f4",
+     "f5e4"
+    ]
+   },
+   "tags": [
+    "threat",
+    "multi-answer",
+    "paying-capture",
+    "capture-unconfirmed"
+   ],
+   "note": "D-70: Bxf4 takes a bishop that pays on its own square, and Nxf6+ with Rxe8 wins the queen for it (a discovered attack, which no static look sees). The search does not call it a forced win, so it is in the key by what it takes but sets no tier: Bxe4, the pawn the search forces and the engine's first line, stays in the key. Without that rule: key Bxf4 alone.",
+   "material": {
+    "wins": [
+     {
+      "move": "f5e4",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "f5e4",
+       "f4e5",
+       "d4b3",
+       "c2b3",
+       "e8e5",
+       "d3e4",
+       "f6e4"
+      ],
+      "gains": [],
+      "captures": []
+     }
+    ],
+    "complete": true,
+    "nodes": 19194
+   }
+  },
+  {
+   "id": "overlay-16-parry-a-move-later",
+   "fen": "r1bq1rk1/3nppbp/2p2np1/pN1p4/3P1B2/P2BPN2/1PPQ1PPP/2KR3R b - - 0 10",
+   "es_before": 0.797931,
+   "lines": [
+    {
+     "pv": [
+      "b5c3",
+      "c6c5",
+      "d3b5",
+      "c5d4",
+      "e3d4",
+      "c8a6",
+      "b5a6",
+      "a8a6",
+      "f3e5",
+      "e7e6",
+      "c1b1",
+      "d8b6"
+     ],
+     "cp": 100,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f4c7",
+      "d8e8",
+      "b5c3",
+      "c6c5",
+      "f3e5",
+      "c5c4",
+      "d3e2",
+      "a8a7",
+      "e5d7",
+      "e8d7",
+      "c7e5",
+      "d7c6"
+     ],
+     "cp": 56,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b5c7",
+      "a8a7",
+      "c7e6",
+      "f7e6",
+      "f3g5",
+      "d7b6",
+      "h2h4",
+      "b6c4",
+      "d3c4",
+      "d5c4",
+      "h4h5",
+      "g6h5"
+     ],
+     "cp": -230,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c2c4",
+      "c6b5",
+      "c4b5",
+      "c8b7",
+      "c1b1",
+      "d8b6",
+      "a3a4"
+     ],
+     "cp": -268,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "none",
+    "moves": []
+   },
+   "tags": [
+    "overlay-review-4",
+    "none",
+    "parry",
+    "parry-a-move-later",
+    "after-capture"
+   ],
+   "note": "D-73 (overlay review 16): White has just played Nxb5 and Black can take the knight. Bc7 hits the queen first (Bc7 Qe8 Nc3) and costs less than the retreat Nc3 played at once: the rescue a move later, a parry. Without that rule: key Bc7 (the capture on b5 is still there by the static count, and the line stands out).",
+   "material": {
+    "wins": [],
+    "complete": true,
+    "nodes": 9748
+   }
+  },
+  {
+   "id": "overlay-17-capture-opens-the-file",
+   "fen": "r2q1rk1/1b1n2bp/5pp1/pB1pp3/3Pn2P/P3P3/1PPNQPPB/2KR3R b - - 1 15",
+   "es_before": 0.732081,
+   "lines": [
+    {
+     "pv": [
+      "d2e4",
+      "d8e7",
+      "b5d7",
+      "e7d7",
+      "e4c5",
+      "d7c6",
+      "h4h5",
+      "b7a6",
+      "c5a6",
+      "a8a6",
+      "h5h6",
+      "g7h6"
+     ],
+     "cp": 212,
+     "mate": null
+    },
+    {
+     "pv": [
+      "h4h5",
+      "e4d6",
+      "h5g6",
+      "h7h6",
+      "b5d3",
+      "a8c8",
+      "h2g3",
+      "d8b6",
+      "c2c3",
+      "e5e4"
+     ],
+     "cp": -144,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c1b1",
+      "e4d6",
+      "h4h5",
+      "d6b5",
+      "e2b5",
+      "d7b6",
+      "h5g6",
+      "h7g6",
+      "e3e4",
+      "d8c7",
+      "b5d3",
+      "f8c8"
+     ],
+     "cp": -214,
+     "mate": null
+    },
+    {
+     "pv": [
+      "a3a4",
+      "e4d6",
+      "h4h5",
+      "d6b5",
+      "e2b5",
+      "d7b6",
+      "h5g6",
+      "h7g6",
+      "d4e5",
+      "f6e5"
+     ],
+     "cp": -235,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "d2e4"
+    ]
+   },
+   "tags": [
+    "overlay-review-4",
+    "threat",
+    "owner-disagrees"
+   ],
+   "note": "Overlay review 17: the owner read Nxe4 as a trade and kept it as a threat after the diagnosis. Nxe4 dxe4 dxe5 opens the d-file onto the pinned knight on d7; the search forces a pawn, the engine line costs a piece.",
+   "material": {
+    "wins": [
+     {
+      "move": "b5d7",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "b5d7",
+       "d8d7",
+       "d2e4",
+       "d5e4",
+       "d4e5"
+      ],
+      "gains": [
+       0,
+       0,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "d7",
+        0
+       ],
+       [
+        "e4",
+        2
+       ],
+       [
+        "e5",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "d2e4",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "d2e4",
+       "d5e4",
+       "b5d7",
+       "d8d7",
+       "d4e5"
+      ],
+      "gains": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "e4",
+        0
+       ],
+       [
+        "d7",
+        2
+       ],
+       [
+        "e5",
+        4
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 18859
+   }
+  },
+  {
+   "id": "overlay-18-retreat-forces-a-pawn",
+   "fen": "r2q1rk1/1b1n2bp/6p1/pB1ppp2/3PN2P/P3P3/1PP1QPPB/2KR3R b - - 0 16",
+   "es_before": 0.678625,
+   "lines": [
+    {
+     "pv": [
+      "e4d6",
+      "a8b8",
+      "b5d7",
+      "d8d7",
+      "d4e5",
+      "b7c6",
+      "d1d4",
+      "b8b6",
+      "e2d3",
+      "f8b8",
+      "b2b3",
+      "d7e6"
+     ],
+     "cp": 302,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e4g5",
+      "d8e7",
+      "b5d7",
+      "e7d7",
+      "h2e5",
+      "b7a6",
+      "e2f3",
+      "h7h6",
+      "g5h3",
+      "d7c6",
+      "h3f4",
+      "a6c4"
+     ],
+     "cp": 282,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e4c3",
+      "a8c8",
+      "b5d7",
+      "d8d7",
+      "h2e5",
+      "c8c3",
+      "b2c3",
+      "d7c6",
+      "e5g7",
+      "g8g7",
+      "d1d3",
+      "f8b8"
+     ],
+     "cp": 277,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e4d2",
+      "d8e7",
+      "d2f3",
+      "e5e4",
+      "f3e5",
+      "d7e5",
+      "h2e5",
+      "g7e5",
+      "d4e5",
+      "a8b8",
+      "h4h5",
+      "g6g5"
+     ],
+     "cp": 249,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "e4d6"
+    ]
+   },
+   "tags": [
+    "overlay-review-4",
+    "threat",
+    "owner-disagrees",
+    "after-capture",
+    "one-pawn"
+   ],
+   "note": "Overlay review 18: Black can take the knight on e4. Three retreats are parries (D-65); Nd6 steps away too and forces the e5 pawn, which was not loose before, so `parry_forced` (D-69) leaves it a threat. The owner kept it after the diagnosis.",
+   "material": {
+    "wins": [
+     {
+      "move": "b5d7",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "b5d7",
+       "f5e4",
+       "d7e6",
+       "g8h8",
+       "h2e5"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "captures": [
+       [
+        "d7",
+        0
+       ],
+       [
+        "e5",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "e4d6",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "e4d6",
+       "d8b8",
+       "d6b7",
+       "b8b7",
+       "b5d7",
+       "b7d7",
+       "d4e5"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "b7",
+        2
+       ],
+       [
+        "d7",
+        4
+       ],
+       [
+        "e5",
+        6
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 22470
+   }
+  },
+  {
+   "id": "overlay-19-pawn-trade-first",
+   "fen": "r4rk1/1b5p/5qp1/pB1pb2P/4p3/P3P3/1PP1QPP1/2KR3R w - - 1 20",
+   "es_before": 0.276673,
+   "lines": [
+    {
+     "pv": [
+      "e5b2",
+      "c1b1",
+      "f6c3",
+      "b5d7",
+      "c3a3",
+      "c2c3",
+      "a3a1",
+      "b1c2",
+      "a1a2",
+      "d7e6",
+      "g8h8",
+      "d1d5"
+     ],
+     "cp": -527,
+     "mate": null
+    },
+    {
+     "pv": [
+      "g8g7",
+      "f2f4",
+      "e5b2",
+      "c1b1",
+      "b2a3",
+      "c2c4",
+      "f6c3",
+      "h5g6",
+      "h7g6",
+      "c4d5",
+      "c3b3",
+      "b1a1"
+     ],
+     "cp": -366,
+     "mate": null
+    },
+    {
+     "pv": [
+      "h7h6",
+      "c2c3",
+      "f6f2",
+      "e2g4",
+      "f2f5",
+      "g4e2",
+      "g6g5",
+      "h1f1",
+      "f5e6",
+      "c3c4",
+      "f8f1",
+      "d1f1"
+     ],
+     "cp": -354,
+     "mate": null
+    },
+    {
+     "pv": [
+      "g6g5",
+      "c2c3",
+      "f6f2",
+      "e2g4",
+      "f2f5",
+      "g4e2",
+      "h7h6",
+      "h1f1",
+      "f5e6",
+      "c3c4",
+      "f8f1",
+      "d1f1"
+     ],
+     "cp": -342,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "e5b2",
+     "f6f2"
+    ]
+   },
+   "tags": [
+    "overlay-review-4",
+    "threat",
+    "multi-answer",
+    "trade-reads-line"
+   ],
+   "note": "D-73 (overlay review 19): gxh5 Qxh5 Bxb2+ is a pawn for a pawn in front of the pawn Bxb2+ takes at once. The profile lists h5 alone (declining the recapture loses as much), so the trade clause reads what follows off the search's line. Without that rule: gxh5 is in the key.",
+   "material": {
+    "wins": [
+     {
+      "move": "g6h5",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "g6h5",
+       "e2h5",
+       "e5b2",
+       "c1b1",
+       "f8f7"
+      ],
+      "gains": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "h5",
+        0
+       ]
+      ]
+     },
+     {
+      "move": "e5b2",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "e5b2",
+       "c1b1",
+       "b2a3",
+       "c2c4",
+       "g6h5",
+       "c4d5"
+      ],
+      "gains": [
+       2,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b2",
+        0
+       ],
+       [
+        "h5",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "f6f2",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "f6f2",
+       "e2f2",
+       "f8f2",
+       "h5g6",
+       "h7g6"
+      ],
+      "gains": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "f2",
+        0
+       ]
+      ]
+     },
+     {
+      "move": "a8d8",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "a8d8",
+       "h5g6",
+       "h7g6",
+       "e2d2",
+       "e5b2",
+       "c1b1"
+      ],
+      "gains": [
+       0,
+       0,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "b2",
+        2
+       ],
+       [
+        "h5",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "a8c8",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "a8c8",
+       "h5g6",
+       "h7g6",
+       "b5d7",
+       "e5b2",
+       "c1d2"
+      ],
+      "gains": [
+       0,
+       0,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "b2",
+        2
+       ],
+       [
+        "h5",
+        4
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 106093
+   }
+  },
+  {
+   "id": "anchor-2230789-37-lead2",
+   "fen": "r4rk1/pp1b2bp/6p1/q2Ppp2/3pP3/1Q1P2P1/PP2N1BP/2R2RK1 b - - 1 17",
+   "es_before": 0.6975866953111407,
+   "lines": [
+    {
+     "pv": [
+      "d5d6",
+      "g8h8",
+      "e4f5",
+      "a5d2",
+      "f5f6",
+      "f8f6",
+      "b3b7",
+      "a8d8",
+      "f1f6",
+      "g7f6",
+      "c1f1",
+      "d7f5"
+     ],
+     "cp": 29,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e4f5",
+      "d7f5",
+      "g3g4",
+      "f5g4",
+      "d5d6",
+      "g8h8",
+      "e2g3",
+      "a5d2",
+      "c1c7",
+      "a8b8",
+      "f1f7",
+      "d2e3"
+     ],
+     "cp": 28,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c1c7",
+      "a5c7",
+      "d5d6",
+      "d7e6",
+      "b3e6",
+      "c7f7",
+      "e4f5",
+      "g8h8",
+      "g3g4",
+      "a8d8",
+      "e6f7",
+      "f8f7"
+     ],
+     "cp": -19,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b3b7",
+      "f8d8",
+      "e4f5",
+      "g6f5",
+      "d5d6",
+      "a8b8",
+      "b7d5",
+      "a5d5",
+      "g2d5",
+      "g8h8",
+      "c1c7",
+      "b8b2"
+     ],
+     "cp": -37,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "b3b7"
+    ]
+   },
+   "tags": [
+    "round-4-sheet",
+    "threat",
+    "trade-reads-line",
+    "delay-of-a-delay"
+   ],
+   "note": "D-73 (round 4 sheet, owner: drop d6+): exf5 gxf5 Qxb7 is a trade in front of Qxb7's pawn, and d6+ is the check in front of exf5. Without the trade rule exf5 stays; without the chained delay d6+ comes back once exf5 has left.",
+   "material": {
+    "wins": [
+     {
+      "move": "e4f5",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "e4f5",
+       "g6f5",
+       "b3b7",
+       "f8d8"
+      ],
+      "gains": [
+       1,
+       0,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "f5",
+        0
+       ]
+      ]
+     },
+     {
+      "move": "b3b7",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "b3b7",
+       "f8d8",
+       "e4f5",
+       "g6f5"
+      ],
+      "gains": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "b7",
+        0
+       ]
+      ]
+     },
+     {
+      "move": "d5d6",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "d5d6",
+       "g8h8",
+       "e4f5",
+       "g6f5",
+       "g2b7"
+      ],
+      "gains": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "f5",
+        2
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 38627,
+    "secs": 1.174
+   }
+  },
+  {
+   "id": "anchor-971216-16",
+   "fen": "r1b1k2r/pppp2pp/2q2n2/4p3/1b2P3/2N2N2/PPP2PPP/R2QKB1R w KQkq - 2 9",
+   "es_before": 0.3467586268993149,
+   "lines": [
+    {
+     "pv": [
+      "d7d5",
+      "f3d2",
+      "b4c3",
+      "b2c3",
+      "c6c3",
+      "a1b1",
+      "f6e4",
+      "f1d3",
+      "c3d2",
+      "d1d2",
+      "e4d2",
+      "e1d2"
+     ],
+     "cp": -263,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f6e4",
+      "f3d2",
+      "e4c3",
+      "d1h5",
+      "e8d8",
+      "b2c3",
+      "c6c3",
+      "a1d1",
+      "h8e8",
+      "f1e2",
+      "c3c2",
+      "h5g5"
+     ],
+     "cp": -261,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b4c3",
+      "b2c3",
+      "f6e4",
+      "f1d3",
+      "c6c3",
+      "f3d2",
+      "c3d2",
+      "d1d2",
+      "e4d2",
+      "e1d2",
+      "e8g8",
+      "f2f3"
+     ],
+     "cp": -257,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c6e4",
+      "f1e2",
+      "b4c3",
+      "b2c3",
+      "e8g8",
+      "e1g1",
+      "d7d6",
+      "f1e1",
+      "g8h8",
+      "e2d3",
+      "e4c6",
+      "c3c4"
+     ],
+     "cp": -226,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "b4c3",
+     "c6e4",
+     "f6e4"
+    ]
+   },
+   "tags": [
+    "round-4-sheet",
+    "threat",
+    "multi-answer",
+    "pinned-defender"
+   ],
+   "note": "D-73 (round 4 sheet, owner: keep Qxe4+): the static count prices Qxe4+ at nothing because the knight on c3 guards e4, but that knight is pinned by the bishop on b4. No legal recapture, so it is no trade and stays a threat next to Bxc3+ and Nxe4.",
+   "material": {
+    "wins": [
+     {
+      "move": "b4c3",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "b4c3",
+       "b2c3",
+       "c6c3",
+       "e1e2",
+       "f6e4",
+       "f3h4"
+      ],
+      "gains": [
+       2,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "c3",
+        0
+       ],
+       [
+        "b2",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "f6e4",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "f6e4",
+       "f3d2",
+       "e4c3",
+       "b2c3",
+       "b4c3"
+      ],
+      "gains": [
+       1,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "e4",
+        0
+       ],
+       [
+        "c3",
+        2
+       ],
+       [
+        "b2",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "c6e4",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "c6e4",
+       "e1d2",
+       "b4c3",
+       "d2c3",
+       "h8g8",
+       "f3g5"
+      ],
+      "gains": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "e4",
+        0
+       ]
+      ]
+     },
+     {
+      "move": "h8g8",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "h8g8",
+       "f3d2",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "h8f8",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "h8f8",
+       "f3d2",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "e8f8",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "e8f8",
+       "f3d2",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "e8d8",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "e8d8",
+       "f3g5",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "e8e7",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "e8e7",
+       "f3d2",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "a8b8",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "a8b8",
+       "f3d2",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "c6c5",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "c6c5",
+       "f3d2",
+       "b4c3",
+       "b2c3",
+       "c5c3"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "b2",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "b4a5",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "b4a5",
+       "f3d2",
+       "a5c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "e8g8",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "e8g8",
+       "f3d2",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "h7h6",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "h7h6",
+       "f3d2",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "g7g6",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "g7g6",
+       "f3d2",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "d7d6",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "d7d6",
+       "f3d2",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "b7b6",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "b7b6",
+       "f3d2",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "a7a6",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "a7a6",
+       "f3d2",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "h7h5",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "h7h5",
+       "f3g5",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "g7g5",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "g7g5",
+       "f3g5",
+       "h7h6",
+       "g5h3",
+       "b4c3",
+       "b2c3",
+       "c6c3",
+       "e1e2",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        4
+       ],
+       [
+        "b2",
+        6
+       ],
+       [
+        "e4",
+        8
+       ]
+      ]
+     },
+     {
+      "move": "d7d5",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "d7d5",
+       "e4d5",
+       "b4c3",
+       "b2c3",
+       "c6c3",
+       "e1e2",
+       "f6d5"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "b2",
+        4
+       ],
+       [
+        "e4",
+        6
+       ]
+      ]
+     },
+     {
+      "move": "b7b5",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "b7b5",
+       "f3g5",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "a7a5",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "a7a5",
+       "f3d2",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 226669,
+    "secs": 8.078
+   }
+  },
+  {
+   "id": "anchor-120490-50-lead1",
+   "fen": "3q1rk1/5pp1/7p/2Q5/P1n2P2/B2NP1P1/P1r4P/R2n2K1 w - - 0 25",
+   "es_before": 0.5027615319200139,
+   "lines": [
+    {
+     "pv": [
+      "d8d3",
+      "a1c1",
+      "c4a3",
+      "c1c2",
+      "a3c2",
+      "c5e7",
+      "d1e3",
+      "h2h3",
+      "d3f1",
+      "g1h2"
+     ],
+     "cp": -805,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c4a3",
+      "c5d4",
+      "d1e3",
+      "d4e3",
+      "a3c4",
+      "e3e4",
+      "d8b6",
+      "g1h1",
+      "c4d2",
+      "d3e1",
+      "d2e4",
+      "e1c2"
+     ],
+     "cp": -607,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f8e8",
+      "a1d1",
+      "c4e3",
+      "c5c2",
+      "e3c2",
+      "a3c5",
+      "d8d5",
+      "d1d2",
+      "d5e4",
+      "a4a5",
+      "c2d4",
+      "c5d4"
+     ],
+     "cp": -588,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d1e3",
+      "c5f8",
+      "d8f8",
+      "a3f8",
+      "g8f8",
+      "a4a5",
+      "c4a5",
+      "d3e1",
+      "c2b2",
+      "a2a4",
+      "e3c4",
+      "a1c1"
+     ],
+     "cp": -373,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "c4a3",
+     "d8d3"
+    ],
+    "smaller": [
+     "c4e3",
+     "d1e3"
+    ]
+   },
+   "tags": [
+    "round-4-sheet",
+    "threat",
+    "multi-answer",
+    "paying-capture",
+    "smaller"
+   ],
+   "note": "D-73 (round 4 sheet, owner: keep Qxd3): Qxd3 takes a knight and from d3 guards the knight on d1 the player could take. A capture that pays on its own square is left to D-65's best-capture reading, so the wider parry test does not make it quiet.",
+   "material": {
+    "wins": [
+     {
+      "move": "c4a3",
+      "material": 3,
+      "mate_ply": null,
+      "pv": [
+       "c4a3",
+       "c5a3",
+       "c2c3",
+       "a3b4",
+       "c3d3"
+      ],
+      "gains": [],
+      "captures": []
+     }
+    ],
+    "complete": true,
+    "nodes": 11407,
+    "secs": 0.432
+   }
+  }
+ ]
+}

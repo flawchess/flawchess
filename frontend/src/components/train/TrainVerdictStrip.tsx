@@ -44,7 +44,7 @@ export interface TrainVerdictStripProps {
   /** The expansion body (`TrainVerdictDetails`, or the blunder-check verdict). */
   children: ReactNode;
   /** The `panel-open` target, so the blunder-check strip counts apart from the puzzle one. */
-  panelTarget?: Extract<PanelTarget, 'train-verdict-strip' | 'blunder-check-verdict-strip'>;
+  panelTarget?: Extract<PanelTarget, 'train-verdict-strip' | 'blunder-check-verdict-strip' | 'threat-check-verdict-strip'>;
 }
 
 export function TrainVerdictStrip({

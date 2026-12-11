@@ -74,6 +74,11 @@ export interface ChipGroup {
   quality: TrainMoveQuality | null;
   /** The chip's blunder is a facepalm blunder: its icon and board badge are "???" (blunder check). */
   facepalm?: boolean;
+  /**
+   * The chip's board arrow colour when it is not the reveal's (`chipArrowColor`): Threat Check
+   * draws the threat red and the drawn arrow by its grade.
+   */
+  arrowColor?: string;
 }
 
 export interface BuildChipGroupsInput {

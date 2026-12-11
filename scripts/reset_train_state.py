@@ -22,6 +22,12 @@ WHAT IT DELETES / RESETS (for ONE user)
       behind, so a session completed under a forward-shifted clock kept its
       future ``expires_on`` and the Train page went on showing "Done today"
       for Blunder Check after the reset, however the clock was moved.
+    - ``threat_check_sessions`` — deleted, with their session windows and
+      answers (FK cascade), and the ``threat_check_windows`` prepared for this
+      user's own games. Bug fix: Threat Check (Phase 273) was left out, so a
+      reset kept its open session and its windows graded under older rules.
+      The shared pool and the remembered anchor rejections belong to no user;
+      ``--threat-check-pool`` clears them too (dev / benchmark only).
     - ``train_settings`` — the per-day tick snapshot columns
       (``streak_count``, ``shield_level``, ``streak_settled_through``,
       ``pool_eligible_since``, ``streak_credited_on``) reset to 0/0/NULL/NULL/NULL.
@@ -91,6 +97,11 @@ from app.models.blunder_check import BlunderCheckSession, BlunderCheckWindow  # 
 from app.models.drill_item import DrillItem  # noqa: E402
 from app.models.drill_session import DrillSession  # noqa: E402
 from app.models.drill_solve import DrillSolve  # noqa: E402
+from app.models.threat_check import (  # noqa: E402
+    ThreatCheckAnchorRejection,
+    ThreatCheckSession,
+    ThreatCheckWindow,
+)
 from app.models.train_settings import TrainSettings  # noqa: E402
 
 # Importing ANY `app.models.*` submodule executes `app/models/__init__.py`,
@@ -132,6 +143,13 @@ def _parse_args() -> argparse.Namespace:
         action="store_true",
         help="Also delete the train_settings row (timezone/weekday mask/session size "
         "return to first-touch defaults). Without this, only the streak snapshot resets.",
+    )
+    parser.add_argument(
+        "--threat-check-pool",
+        action="store_true",
+        help="Also delete the shared Threat Check pool (every prepared window) and the "
+        "remembered anchor rejections, e.g. after a grader rule change. Not per user, "
+        "so refused on --db prod.",
     )
     parser.add_argument(
         "--dry-run",
@@ -200,12 +218,40 @@ async def _count_rows(session: AsyncSession, user_id: int) -> dict[str, int]:
             .where(BlunderCheckWindow.user_id == user_id)
         )
     ).scalar_one()
+    counts["threat_check_sessions"] = (
+        await session.execute(
+            select(func.count())
+            .select_from(ThreatCheckSession)
+            .where(ThreatCheckSession.user_id == user_id)
+        )
+    ).scalar_one()
+    counts["threat_check_windows (own)"] = (
+        await session.execute(
+            select(func.count())
+            .select_from(ThreatCheckWindow)
+            .where(ThreatCheckWindow.prepared_for_user_id == user_id)
+        )
+    ).scalar_one()
     counts["train_settings"] = (
         await session.execute(
             select(func.count()).select_from(TrainSettings).where(TrainSettings.user_id == user_id)
         )
     ).scalar_one()
     return counts
+
+
+async def _reset_threat_check(session: AsyncSession, user_id: int, *, pool: bool) -> None:
+    """Delete the user's Threat Check sessions and own windows; with `pool`, every prepared
+    window and anchor rejection (shared, not per user)."""
+    # Session windows and answers go with their session (ON DELETE CASCADE).
+    await session.execute(delete(ThreatCheckSession).where(ThreatCheckSession.user_id == user_id))
+    if pool:
+        await session.execute(delete(ThreatCheckWindow))
+        await session.execute(delete(ThreatCheckAnchorRejection))
+        return
+    await session.execute(
+        delete(ThreatCheckWindow).where(ThreatCheckWindow.prepared_for_user_id == user_id)
+    )
 
 
 async def _reset(session: AsyncSession, user_id: int, *, reset_settings: bool) -> None:
@@ -254,7 +300,10 @@ async def main() -> int:
             if args.dry_run:
                 print("\n--dry-run: nothing written.")
                 return 0
-            if sum(before.values()) == 0:
+            if args.threat_check_pool and args.db == "prod":
+                print("\nRefusing --threat-check-pool on --db prod: the pool is shared.")
+                return 1
+            if sum(before.values()) == 0 and not args.threat_check_pool:
                 print("\nNothing to reset.")
                 return 0
             refusal = _guard_prod(args)
@@ -262,6 +311,7 @@ async def main() -> int:
                 print(f"\n{refusal}")
                 return 1
             await _reset(session, args.user_id, reset_settings=args.reset_settings)
+            await _reset_threat_check(session, args.user_id, pool=args.threat_check_pool)
             await session.commit()
             after = await _count_rows(session, args.user_id)
             settings_note = "deleted" if args.reset_settings else "streak snapshot cleared"

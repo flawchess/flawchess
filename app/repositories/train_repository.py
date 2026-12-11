@@ -5110,6 +5110,30 @@ async def _revealed_flaw(
     )
 
 
+async def revealed_flaw_at(session: AsyncSession, *, game_id: int, ply: int) -> RevealedFlaw | None:
+    """The flaw block of the game owner's blunder at `ply`, for a surface that holds only the
+    game and the ply (Threat Check's anchor, Phase 273). None when the game or its flaw row is gone.
+
+    The same block the puzzle reveal builds (`_revealed_flaw`), keyed on the game's owner, so a
+    foreign game gives its owner's tags; nothing in it identifies the owner.
+    """
+    game = (await session.execute(select(Game).where(Game.id == game_id))).scalar_one_or_none()
+    if game is None:
+        return None
+    flaw_row = (
+        await session.execute(
+            select(GameFlaw).where(
+                GameFlaw.user_id == game.user_id, GameFlaw.game_id == game.id, GameFlaw.ply == ply
+            )
+        )
+    ).scalar_one_or_none()
+    if flaw_row is None:
+        return None
+    return await _revealed_flaw(
+        session, game=game, flaw_row=flaw_row, flaw_owner_id=game.user_id, ply=ply
+    )
+
+
 async def _owner_move_san(
     session: AsyncSession, *, owner_id: int, game_id: int, ply: int
 ) -> str | None:
@@ -5372,6 +5396,7 @@ __all__ = [
     "open_session_for_user",
     "record_solve",
     "reveal_for_puzzle",
+    "revealed_flaw_at",
     "settle_streak_snapshot",
     "upsert_settings",
 ]

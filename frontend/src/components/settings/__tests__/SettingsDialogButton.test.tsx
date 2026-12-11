@@ -21,6 +21,8 @@ vi.mock('@/components/settings/LeaderboardPrivacyCard', () => ({
 vi.mock('@/components/settings/BotGamesCard', () => ({
   BotGamesCard: () => null,
 }));
+// SettingsPanel reads the beta flag for the threat-arrows row (Phase 273 D-68); no QueryClient here.
+vi.mock('@/hooks/useUserProfile', () => ({ useUserProfile: () => ({ data: undefined }) }));
 
 afterEach(() => {
   cleanup();

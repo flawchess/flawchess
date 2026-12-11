@@ -787,6 +787,16 @@ export function blunderCheckReadyCopy(
   return `Check out the position: you play ${side}, and ${mover} moves next.`;
 }
 
+/**
+ * The Threat Check Ready gate bubble (Phase 273 UAT): which side the user plays, since the
+ * board's orientation alone does not say it in an endgame. The opponent always moves next: a
+ * question follows an opponent move. Shorter than Blunder Check's line on purpose: at 375x553
+ * the longer one pushed the Ready button under the bottom bar.
+ */
+export function threatCheckReadyCopy(side: 'white' | 'black'): string {
+  return `You play ${side}. Your opponent moves next.`;
+}
+
 /** The blunder-check end screen's bubble: the band opener and a random training
  * rationale, as one line. Blunder check has no schedule or reminders yet (Phase 251), so there is
  * no "See you ..." or reminder ask. `rng` is injectable per the `pickBot` convention. */

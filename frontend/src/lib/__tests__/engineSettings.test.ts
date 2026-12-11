@@ -233,10 +233,11 @@ describe('useJumpOwnMovesOnly / setJumpOwnMovesOnly', () => {
 });
 
 describe('useBoardArrowSettings / setBoardArrow', () => {
-  it('defaults: the next-move arrow OFF, the best-move arrow ON', () => {
-    expect(DEFAULT_BOARD_ARROWS).toEqual({ nextMoveArrow: false, bestMoveArrow: true });
+  it('defaults: the next-move arrow OFF, the best-move arrow ON, the threat arrows OFF', () => {
+    const defaults = { nextMoveArrow: false, bestMoveArrow: true, threatArrows: false };
+    expect(DEFAULT_BOARD_ARROWS).toEqual(defaults);
     const { result } = renderHook(() => useBoardArrowSettings());
-    expect(result.current).toEqual({ nextMoveArrow: false, bestMoveArrow: true });
+    expect(result.current).toEqual(defaults);
   });
 
   it('persists on as 1 and off as 0, one key per arrow, and re-renders a mounted subscriber', () => {
@@ -244,15 +245,19 @@ describe('useBoardArrowSettings / setBoardArrow', () => {
     act(() => setBoardArrow('nextMoveArrow', true));
     expect(localStorage.getItem(BOARD_ARROW_STORAGE_KEYS.nextMoveArrow)).toBe('1');
     expect(localStorage.getItem(BOARD_ARROW_STORAGE_KEYS.bestMoveArrow)).toBeNull();
-    expect(result.current).toEqual({ nextMoveArrow: true, bestMoveArrow: true });
+    expect(result.current).toEqual({ nextMoveArrow: true, bestMoveArrow: true, threatArrows: false });
     act(() => setBoardArrow('bestMoveArrow', false));
     expect(localStorage.getItem(BOARD_ARROW_STORAGE_KEYS.bestMoveArrow)).toBe('0');
-    expect(result.current).toEqual({ nextMoveArrow: true, bestMoveArrow: false });
+    expect(result.current).toEqual({ nextMoveArrow: true, bestMoveArrow: false, threatArrows: false });
+    act(() => setBoardArrow('threatArrows', true));
+    expect(localStorage.getItem(BOARD_ARROW_STORAGE_KEYS.threatArrows)).toBe('1');
+    expect(result.current).toEqual({ nextMoveArrow: true, bestMoveArrow: false, threatArrows: true });
   });
 
   it.each(['true', 'yes', '', '2'])('reads tampered value %j as each arrow\'s default', (raw) => {
     localStorage.setItem(BOARD_ARROW_STORAGE_KEYS.nextMoveArrow, raw);
     localStorage.setItem(BOARD_ARROW_STORAGE_KEYS.bestMoveArrow, raw);
+    localStorage.setItem(BOARD_ARROW_STORAGE_KEYS.threatArrows, raw);
     const { result } = renderHook(() => useBoardArrowSettings());
     expect(result.current).toEqual(DEFAULT_BOARD_ARROWS);
   });
@@ -282,7 +287,9 @@ describe('useBoardArrowSettings / setBoardArrow', () => {
     const { result } = renderHook(() => useBoardArrowSettings());
     act(() => setBoardArrow('nextMoveArrow', true));
     act(() => setBoardArrow('bestMoveArrow', false));
+    act(() => setBoardArrow('threatArrows', true));
     act(() => resetAllSettings());
+    expect(localStorage.getItem(BOARD_ARROW_STORAGE_KEYS.threatArrows)).toBeNull();
     expect(localStorage.getItem(BOARD_ARROW_STORAGE_KEYS.nextMoveArrow)).toBeNull();
     expect(localStorage.getItem(BOARD_ARROW_STORAGE_KEYS.bestMoveArrow)).toBeNull();
     expect(result.current).toEqual(DEFAULT_BOARD_ARROWS);

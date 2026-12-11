@@ -32,9 +32,15 @@ vi.mock('@/components/settings/LeaderboardPrivacyCard', () => ({
 vi.mock('@/components/settings/BotGamesCard', () => ({
   BotGamesCard: () => <section data-testid="settings-section-bot-games" />,
 }));
+// The beta flag gates the threat-arrows row (Phase 273 D-68); bare render, no QueryClientProvider.
+const { profileMock } = vi.hoisted(() => ({
+  profileMock: { data: undefined as { beta_enabled: boolean } | undefined },
+}));
+vi.mock('@/hooks/useUserProfile', () => ({ useUserProfile: () => profileMock }));
 
 beforeEach(() => {
   trackEventMock.mockClear();
+  profileMock.data = undefined;
 });
 
 afterEach(() => {
@@ -220,6 +226,30 @@ describe('Board arrow switches', () => {
     fireEvent.click(reset);
     expect(screen.getByTestId('settings-next-move-arrow-switch').getAttribute('aria-checked')).toBe('false');
     expect(screen.getByTestId('settings-best-move-arrow-switch').getAttribute('aria-checked')).toBe('true');
+    expect(reset.disabled).toBe(true);
+  });
+
+  it('hides the threat arrows from non-beta users (D-68)', () => {
+    profileMock.data = { beta_enabled: false };
+    render(<SettingsPanel />);
+    expect(screen.queryByTestId('settings-threat-arrows-switch')).toBeNull();
+  });
+
+  it('shows beta users the threat arrows, off by default, persisted, evented and reset (D-68)', () => {
+    profileMock.data = { beta_enabled: true };
+    render(<SettingsPanel />);
+    const board = within(screen.getByTestId('settings-section-board'));
+    const threat = board.getByTestId('settings-threat-arrows-switch');
+    expect(threat.getAttribute('aria-checked')).toBe('false');
+    expect(board.getByLabelText('Threat arrows')).toBeTruthy();
+    const reset = screen.getByTestId('btn-settings-reset') as HTMLButtonElement;
+    expect(reset.disabled).toBe(true);
+    fireEvent.click(threat);
+    expect(localStorage.getItem(BOARD_ARROW_STORAGE_KEYS.threatArrows)).toBe('1');
+    expect(trackEventMock).toHaveBeenLastCalledWith('settings-change', { setting: 'threatArrows', value: 'on' });
+    expect(reset.disabled).toBe(false);
+    fireEvent.click(reset);
+    expect(screen.getByTestId('settings-threat-arrows-switch').getAttribute('aria-checked')).toBe('false');
     expect(reset.disabled).toBe(true);
   });
 });

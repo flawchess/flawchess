@@ -148,7 +148,7 @@
 
 ## Active Phases
 
-No open milestone. Standalone phases continue absolute numbering from v2.35's Phase 280 (next: 282). Phase 273 (Threat Check) is open. Phase 281 (one stored eval convention) merged and released 2026-12-10. Each joins whichever milestone is labelled after it ships.
+No open milestone. Standalone phases continue absolute numbering from v2.35's Phase 280 (next: 282). Phase 273 (Threat Check MVP, beta only) merged 2026-12-11, not released yet. Phase 281 (one stored eval convention) merged and released 2026-12-10. Each joins whichever milestone is labelled after it ships.
 
 Phase detail for every shipped milestone lives in `milestones/vX.Y-ROADMAP.md` and the per-milestone summaries in [MILESTONES.md](MILESTONES.md). Phase directories stay in `phases/` from v2.33 on (up to v2.32 they were archived under `milestones/vX.Y-phases/`).
 
@@ -162,7 +162,7 @@ later routine game against a bot (SEED-261204-eji) can port it. Beta-only tab; s
 leaderboards are a second phase. Decisions and acceptance criteria in `phases/273-threat-check-mvp/CONTEXT.md`.
 
 **Depends on**: nothing.
-**Status**: In progress on branch `phase/273-threat-check-mvp` (28 commits ahead of `main` on 2026-12-09). Its migration already sits on Phase 280's `f1a3c5e7b280`.
+**Status**: Complete, merged to `main` 2026-12-11 (not released yet). AC-1 to AC-13 and AC-15 pass, AC-14 (arrow input on a real phone) is the owner's open leg in `phases/273-threat-check-mvp/UAT.md`. Evidence in `phases/273-threat-check-mvp/SUMMARY.md`. The second phase (Train-mode integration and launch) is 282, decisions in the seed.
 
 ### Phase 281: One stored eval convention (post-move everywhere), entry-eval readers on the entry position (SEED-261202-e4n)
 

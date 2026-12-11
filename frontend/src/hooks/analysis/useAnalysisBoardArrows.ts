@@ -71,6 +71,8 @@ import {
   FLAWCHESS_ENGINE_ARROW,
   BEST_MOVE_ARROW,
   NEXT_MOVE_ARROW,
+  ANALYSIS_THREAT_ARROW,
+  ANALYSIS_SMALLER_THREAT_OPACITY,
   MOVE_HIGHLIGHT_GEM,
   MOVE_HIGHLIGHT_GREAT,
 } from '@/lib/theme';
@@ -89,6 +91,11 @@ export const SHOULD_HAVE_PLAYED_LAYER_KEY = 'should-have-played';
 // engine draws is the settings-driven `fcArrowCount` / `sfArrowCount` option.
 const FLAWCHESS_ENGINE_ARROW_WIDTH = 1.0;
 const STOCKFISH_ENGINE_ARROW_WIDTH = 0.5;
+// The threat arrows (D-68) are as wide as the Stockfish ones: a debugging view that must read at once.
+const THREAT_ARROW_WIDTH = 0.5;
+// layerKeys of the threat arrows: the drill's key and the smaller threats beside it (D-70).
+const THREAT_LAYER_KEY = 'threat';
+const SMALLER_THREAT_LAYER_KEY = 'threat-smaller';
 
 interface EngineArrowStyle {
   /** Solid color of the rank-1 (primary) arrow. */
@@ -313,6 +320,17 @@ export interface UseAnalysisBoardArrowsOptions {
   nextMoveArrowEnabled: boolean;
   /** The green should-have-played arrow on a flawed move. On by default. */
   bestMoveArrowEnabled: boolean;
+  /**
+   * The Threat Check grader's threats at this position (Phase 273 D-68, the beta "Threat arrows"
+   * setting): UCI moves of the side that just moved, unranked. Empty when the setting
+   * is off, the result is pending, or there is no threat.
+   */
+  threatUcis: readonly string[];
+  /**
+   * Smaller threats beside the key (D-70): captures that pay, below the material tier. Drawn in
+   * the same red, translucent. Empty whenever `threatUcis` is.
+   */
+  smallerThreatUcis: readonly string[];
 
   // ── Move-quality bar hover preview ────────────────────────────────────
   hoveredQualityMoves: HoveredQualityMove[] | null;
@@ -398,6 +416,8 @@ export function useAnalysisBoardArrows(
     flawMarkers,
     nextMoveArrowEnabled,
     bestMoveArrowEnabled,
+    threatUcis,
+    smallerThreatUcis,
     hoveredQualityMoves,
     flawChessEnabled,
     flawChessRankedLines,
@@ -564,6 +584,34 @@ export function useAnalysisBoardArrows(
     };
   }, [currentNodeId, isOnMainLine, mainLine, nodes]);
 
+  // Red threat arrows (Phase 273 D-68): what the side that just moved threatens if the side to
+  // move passes, by the Threat Check grader. The key is solid: every key move is an equally
+  // correct answer in the drill, and an order between equal wins was only Stockfish's MultiPV
+  // order (owner UAT: Nxd4 drawn heavier than exd4, both winning the same pawn). A smaller threat
+  // (D-70: the drill asks for the biggest one) is translucent, beneath the key's arrows. They
+  // join every layer but the hover preview, like the next-move arrow.
+  const threatArrows = useMemo<BoardArrow[]>(() => {
+    const arrowsOf = (ucis: readonly string[], layerKey: string, opacity?: number): BoardArrow[] =>
+      ucis.flatMap((uci) => {
+        const squares = uciToSquares(uci);
+        if (squares === null) return [];
+        return [
+          {
+            startSquare: squares.from,
+            endSquare: squares.to,
+            color: ANALYSIS_THREAT_ARROW,
+            width: THREAT_ARROW_WIDTH,
+            layerKey,
+            ...(opacity === undefined ? {} : { opacity }),
+          },
+        ];
+      });
+    return [
+      ...arrowsOf(smallerThreatUcis, SMALLER_THREAT_LAYER_KEY, ANALYSIS_SMALLER_THREAT_OPACITY),
+      ...arrowsOf(threatUcis, THREAT_LAYER_KEY),
+    ];
+  }, [threatUcis, smallerThreatUcis]);
+
   // Green "should have been played" arrow (Phase 276 D-01): on a main-line move the game
   // stored as an inaccuracy, a mistake or a blunder, the engine's best move from the
   // position BEFORE that move. `best_move` at ply k is exactly that (the eval-series row
@@ -686,6 +734,7 @@ export function useAnalysisBoardArrows(
   const showNextMove = nextMoveArrowEnabled && nextMoveArrow !== null && !isHoverIsolated;
   const extraArrows: BoardArrow[] = [
     ...(showShouldHavePlayed ? [shouldHavePlayedArrow] : []),
+    ...(isHoverIsolated ? [] : threatArrows),
     ...(showNextMove ? [nextMoveArrow] : []),
   ];
   const boardArrows: BoardArrow[] | undefined =
