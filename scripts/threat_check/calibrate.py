@@ -58,7 +58,7 @@ from app.services.threat_grader import (  # noqa: E402
     classify_threat,
     null_move_board,
 )
-from app.services.threat_material import MaterialSearch, win_from_json  # noqa: E402
+from app.services.threat_material import ForcedOutcome, MaterialSearch, win_from_json  # noqa: E402
 
 Item = dict[str, Any]
 
@@ -66,10 +66,13 @@ Item = dict[str, Any]
 # once at the registry depth and from one pawn, so a variant may only raise `min_material`.
 MATERIAL_ONLY = replace(DEFAULT_RULES, standout_es_margin=None)
 ENGINE_ONLY = replace(DEFAULT_RULES, min_material=None)
-# Each "before" has the later rules off as well: D-73 came after D-72, D-72 after D-70, D-70 after
-# D-69.
+# Each "before" has the later rules off as well: rule round 5 (Phase 282 D-10) came after D-73,
+# D-73 after D-72, D-72 after D-70, D-70 after D-69.
+BEFORE_ROUND_5 = replace(
+    DEFAULT_RULES, symmetric_order=False, confirm_cap_incomplete=False, mate_sets_tier=False
+)
 BEFORE_D73 = replace(
-    DEFAULT_RULES,
+    BEFORE_ROUND_5,
     parry_a_move_later=False,
     trade_reads_line=False,
     parry_any_capture=False,
@@ -77,15 +80,14 @@ BEFORE_D73 = replace(
 )
 BEFORE_D72 = replace(BEFORE_D73, trade_first_delay=False, confirm_search_wins=False)
 VARIANTS: dict[str, GraderRules] = {
-    "D-55, D-62, D-65, D-67, D-69, D-70, D-72, D-73 (registry): material test or engine test": (
-        DEFAULT_RULES
-    ),
+    "D-55 to D-73 and rule round 5 (registry): material test or engine test": DEFAULT_RULES,
     "material test only": MATERIAL_ONLY,
     "engine test only": ENGINE_ONLY,
     "material test from 2 points": replace(DEFAULT_RULES, min_material=2),
     "no material tier (D-55 before D-62)": replace(DEFAULT_RULES, material_tier_margin=None),
     "no parry test (before D-65)": replace(DEFAULT_RULES, parry_test=False),
     "no delay test (before D-67)": replace(DEFAULT_RULES, delay_test=False),
+    "before rule round 5 (Phase 282: move order, confirmation cap, mate tier)": BEFORE_ROUND_5,
     "before D-73 (overlay review round 4)": BEFORE_D73,
     "before D-72 (no trade-first delay, no deeper confirmation)": BEFORE_D72,
     "before D-70 (no paying captures)": replace(BEFORE_D72, paying_captures=False),
@@ -127,7 +129,7 @@ _MATERIAL: dict[str, dict[str, Any]] = {}
 
 # D-72 confirms a search-only win with a material search of its own (up to a second per win).
 # Every variant asks for the same ones, so the grader's search is kept by position for the run.
-_WON_BACK: dict[tuple[str, int, int, int], bool] = {}
+_WON_BACK: dict[tuple[str, int, int, int, bool], ForcedOutcome] = {}
 _search_forces_win = threat_grader.forces_win
 
 
@@ -137,11 +139,16 @@ def _kept_forces_win(
     depth: int = THREAT_LINE_DEPTH,
     min_material: int = THREAT_MIN_MATERIAL,
     node_cap: int = MATERIAL_SEARCH_NODE_CAP,
-) -> bool:
-    key = (board.epd(), depth, min_material, node_cap)
+    symmetric_order: bool = True,
+) -> ForcedOutcome:
+    key = (board.epd(), depth, min_material, node_cap, symmetric_order)
     if key not in _WON_BACK:
         _WON_BACK[key] = _search_forces_win(
-            board, depth=depth, min_material=min_material, node_cap=node_cap
+            board,
+            depth=depth,
+            min_material=min_material,
+            node_cap=node_cap,
+            symmetric_order=symmetric_order,
         )
     return _WON_BACK[key]
 
@@ -149,11 +156,18 @@ def _kept_forces_win(
 # ty reads each function as a type of its own; the wrapper has the signature of the original.
 threat_grader.forces_win = _kept_forces_win  # ty: ignore[invalid-assignment]
 
+# Rule round 5 (Phase 282 D-10): the material search of the rules before it tried equal moves in
+# the move generator's order, so its recording is a file of its own, made on demand
+# (`record_material.py --generation-order`) and set by `measure_rules.py --material-before`.
+_MATERIAL_BEFORE: dict[str, dict[str, Any]] = {}
+
 
 def material_search(item: Item, rules: GraderRules) -> MaterialSearch:
     """The recorded material search, narrowed to the variant's material bar. A fixture entry
     carries its own recording (`material`)."""
     entry = item.get("material") or _MATERIAL[item["id"]]
+    if not rules.symmetric_order and item["id"] in _MATERIAL_BEFORE:
+        entry = _MATERIAL_BEFORE[item["id"]]
     floor = rules.min_material
     wins = tuple(
         win_from_json(w)

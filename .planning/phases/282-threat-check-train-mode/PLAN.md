@@ -50,3 +50,43 @@ See `UAT.md` Q-1 to Q-7 (step 1).
   helpers of the threat-check API tests now live in `tests/threat_check_api.py` (plain helpers) and
   `tests/routers/conftest.py` (fixtures `clock`, `scheduled`, `ctx`; a module opts into `scheduled`
   with `pytestmark = pytest.mark.usefixtures("scheduled")`). Next: step 2, rule round 5.
+- 2026-12-11, session 2 (stopped by the usage limit, mid step 2). WIP commit, grader tests NOT green.
+  **Done in code:** three `GraderRules` switches, all on: `symmetric_order` (G1: total,
+  colour-symmetric move order in `threat_material._Search._order_key` via `move_tie_key`, the
+  most advanced to-square first; picked from four orders by node count, see the module docstring;
+  also the `capture_gain` tie between equal attackers and the order of `paying_captures`),
+  `confirm_cap_incomplete` (G2: `forces_win` answers "wins" / "holds" / "capped",
+  `ThreatVerdict.unconfirmed`, `complete` False), `mate_sets_tier` (G3: `_mate_tier`, only the
+  fastest forced mates are the key; slower mates are delays, material wins riders, paying captures
+  smaller, no engine-only threat). `_material_key` extracted from `_grade_lines`.
+  **Recordings:** `reports/threat-check/data/material_wins.json.gz` and the fixture's `material`
+  re-recorded in the new order (`record_material.py`, new `--fixture` and `--generation-order`).
+  The old-order recording is `temp/threat-check/round5/material_wins_before.json.gz` (gitignored;
+  remake with `--generation-order`), the old fixture `temp/threat-check/round5/grader_fixture_before.json`.
+  **Measured** (`measure_rules.py --material-before ...`, output in `temp/threat-check/round5/measure.txt`):
+  owner labels unchanged by round 5 (R5 16 of 24, named keys 6 of 7, verdicts 28 of 43, before and
+  after); of 1,742 recorded questions G1 changes 10 keys and 1 verdict (none to threat) plus 3 asked
+  or not by the cap, G3 changes 22 keys (39 moves leave), G2 changes none (0 confirmation caps under
+  the new order). Sheets: `temp/threat-check/round5/sheet_g1.md` (11 entries), `sheet_g3.md` (22).
+  **Left in step 2:**
+  1. Fix the 8 failing tests in `tests/services/test_threat_grader.py`: fixture entries `seed-17`,
+     `seed-124` (review each new key, update `expected`), `test_a_mate_is_always_a_threat_and_sets_no_tier`
+     and `test_a_mate_is_never_a_delay` (G3 changes them: rewrite for the new rule, keep the old
+     behaviour under `mate_sets_tier=False`), `test_material_wins_are_profiled_when_there_are_several`
+     (line order), `test_forces_win_stops_at_the_node_cap` (now "capped"), `..._needs_d70[seed-17]`,
+     `..._needs_its_rule[seed-17]`.
+  2. Not yet measured: whether the unconditional `capture_gain` tie-break changes any recorded key
+     (compare against the old `min(..., key=value)`); if it does, put it on the sheet.
+  3. Run `measure_rules.py --mirror` (written, never run): 0 differences expected under the registry.
+  4. New tests: mirror test over the cheap fixture entries, one fixture entry or unit test per rule
+     (G1 `overlay-18` and its mirror, G2 a capped confirmation via a tiny `material_node_cap`, G3 a
+     mate in 1 next to material wins, a slower mate, a paying capture as smaller).
+  5. Write `reports/threat-check/rule-candidates-2026-12-11-round5.md`: the two sheets with Claude's
+     label per entry as the proposal (owner leg in `UAT.md`). Judge G3 for mates in 2 and 3 there:
+     if a material win next to a slow mate looks like a fair answer, narrow the rule and say so.
+  6. Bump `THREAT_RULES_VERSION` to 2, pin the new fingerprint in
+     `tests/services/test_threat_rules_version.py`, update the fixture's `description` and
+     `recorded_with`, `scripts/threat_check/diagnose_position.py` if it prints `forces_win`.
+  7. `UAT.md`: decisions of step 2 (the tie-break order and why, G2's rule "no question, the overlay
+     still draws", G3's scope, `capture_gain` changed without a switch).
+  Then steps 3 to 8 as listed above.

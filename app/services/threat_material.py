@@ -23,13 +23,24 @@ grader's parry test reads before and after an opponent move (D-65).
 When a position holds several material wins, each one is profiled for the grader's delay test
 (D-67): what it forces at every shallower depth, and which pieces its line takes at which ply. See
 `ForcedWin.gains` and `ForcedWin.captures`.
+
+Move order (Phase 282 D-10, G1). Several lines can force the same material, and the search returns
+the first one it finds, which the grader then reads (delay, trade and parry tests, the deeper
+confirmation). So the order moves are tried in is part of the rules. It is a total order that
+needs nothing from the move generator and is the same with colours swapped (`_Search._order_key`):
+captures by victim and capturer, then promotions, then the to-square, the from-square (the highest
+first, squares counted from the back rank of the player who moves first in the search) and the
+promotion piece. A port with another move generator (SEED-261204-eji) gets the same lines, and a
+position and its mirror image get mirrored lines, node for node. Of four such orders this one
+searched the fewest nodes on a quarter of the recorded positions (22.2 M against 23.7 M for the
+move generator's order, and 6 positions at the node cap against 8; measured 2026-12-11).
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 import chess
 
@@ -66,6 +77,15 @@ _EXCHANGE_VALUE: Final[dict[chess.PieceType, int]] = {
     **_PIECE_VALUE,
     chess.KING: _EXCHANGE_KING_VALUE,
 }
+# G1 (Phase 282 D-10): the ordering score of a move sits above its tie-break, which is the
+# from-square, the to-square (64 each) and the promotion piece (below 8).
+_SQUARES: Final[int] = 64
+_PROMOTION_SPAN: Final[int] = 8
+_ORDER_TIE_SPAN: Final[int] = _SQUARES * _SQUARES * _PROMOTION_SPAN
+# XOR that mirrors a square top to bottom (a1 <-> a8).
+_RANK_FLIP: Final[int] = 56
+# What `forces_win` answers: a win, none, or no answer because the node cap ended the search.
+ForcedOutcome = Literal["wins", "holds", "capped"]
 # D-67: a win is profiled only when the position holds another material win to compare it with.
 _MIN_WINS_TO_COMPARE: Final[int] = 2
 # The recursive call `_search_moves` makes for a child node: (alpha, beta, ply) -> value.
@@ -128,10 +148,28 @@ class _NodeCapReached(Exception):
     pass
 
 
+def square_flip(side: chess.Color) -> int:
+    """XOR that turns a square into the same square counted from `side`'s own back rank: nothing
+    for White, a top-to-bottom mirror for Black. A position and its colour-swapped mirror image
+    then give the same numbers."""
+    return 0 if side == chess.WHITE else _RANK_FLIP
+
+
+def move_tie_key(move: chess.Move, flip: int) -> int:
+    """G1: the canonical tie-break of a move, below `_ORDER_TIE_SPAN`; the lowest goes first. The
+    to-square, then the from-square, each the highest first and counted from one side
+    (`square_flip`), then the promotion piece."""
+    last = _SQUARES - 1
+    squares = (last - (move.to_square ^ flip)) * _SQUARES + (last - (move.from_square ^ flip))
+    return squares * _PROMOTION_SPAN + (move.promotion or 0)
+
+
 class _Search:
-    def __init__(self, board: chess.Board, node_cap: int) -> None:
+    def __init__(self, board: chess.Board, node_cap: int, symmetric_order: bool = True) -> None:
         self.board = board
         self.attacker = board.turn
+        # G1: None keeps ties in the move generator's order (the rules before Phase 282).
+        self.flip = square_flip(board.turn) if symmetric_order else None
         self.node_cap = node_cap
         self.nodes = 0
         self.base = self._material()
@@ -173,7 +211,9 @@ class _Search:
             score += _VICTIM_ORDER_WEIGHT + _CAPTURE_ORDER_BONUS - _PIECE_VALUE[chess.PAWN]
         if move.promotion:
             score += _VICTIM_ORDER_WEIGHT * _PIECE_VALUE[move.promotion]
-        return -score
+        if self.flip is None:
+            return -score
+        return -score * _ORDER_TIE_SPAN + move_tie_key(move, self.flip)
 
     def ordered(self, moves: list[chess.Move]) -> list[chess.Move]:
         return sorted(moves, key=self._order_key)
@@ -286,6 +326,10 @@ def capture_gain(board: chess.Board, square: chess.Square, side: chess.Color) ->
     square, the cheapest attacker first, each side stopping when going on would cost it. 0 when
     the capture does not pay or `square` holds no enemy piece.
 
+    Of two attackers of the same value the one nearer to `side`'s own back rank goes first (G1,
+    Phase 282 D-10): which of them goes first decides what stands behind it, and the plain square
+    order gave a position and its mirror image different exchanges.
+
     A count of attackers and defenders, not a search: whose turn it is, pins, checks and
     promotions are ignored. That is what the parry test of the grader needs (D-65): "is this
     piece still there to be taken", whatever else the opponent's move did.
@@ -298,6 +342,7 @@ def capture_gain(board: chess.Board, square: chess.Square, side: chess.Color) ->
     # gains[i] is what the i-th capture of the exchange takes off the board.
     gains: list[int] = []
     turn = side
+    flip = square_flip(side)
     while True:
         # Removing a capturer from `occupied` opens the line for the piece behind it.
         attackers = board.attackers_mask(turn, square, occupied) & occupied
@@ -305,7 +350,7 @@ def capture_gain(board: chess.Board, square: chess.Square, side: chess.Color) ->
             break
         attacker = min(
             chess.scan_forward(attackers),
-            key=lambda sq: _EXCHANGE_VALUE[board.piece_type_at(sq) or chess.PAWN],
+            key=lambda sq: (_EXCHANGE_VALUE[board.piece_type_at(sq) or chess.PAWN], sq ^ flip),
         )
         gains.append(captured)
         captured = _EXCHANGE_VALUE[board.piece_type_at(attacker) or chess.PAWN]
@@ -386,7 +431,12 @@ def _profile(search: _Search, win: ForcedWin, depth: int, min_material: int) -> 
 
 
 def _profiled(
-    board: chess.Board, wins: list[ForcedWin], depth: int, min_material: int, node_cap: int
+    board: chess.Board,
+    wins: list[ForcedWin],
+    depth: int,
+    min_material: int,
+    node_cap: int,
+    symmetric_order: bool,
 ) -> list[ForcedWin]:
     """The wins with the material ones profiled (D-67), when there are at least two of them: the
     delay test compares material wins with each other. The profile has a node budget of its own;
@@ -394,7 +444,7 @@ def _profiled(
     material = [win for win in wins if win.mate_ply is None]
     if len(material) < _MIN_WINS_TO_COMPARE:
         return wins
-    search = _Search(board, node_cap)
+    search = _Search(board, node_cap, symmetric_order)
     profiles: dict[str, ForcedWin] = {}
     try:
         for win in material:
@@ -410,18 +460,22 @@ def forces_win(
     depth: int = THREAT_LINE_DEPTH,
     min_material: int = THREAT_MIN_MATERIAL,
     node_cap: int = MATERIAL_SEARCH_NODE_CAP,
-) -> bool:
+    symmetric_order: bool = True,
+) -> ForcedOutcome:
     """Whether the side to move in `board` has any move that forces `min_material` or a mate
     within the move plus `depth` plies: `forced_wins` stopped at the first win, without the line
-    and the profiles. False when the node cap ends the search first. The board is not mutated."""
-    search = _Search(board.copy(stack=False), node_cap)
+    and the profiles. "capped" when the node cap ends the search first: no answer, and the caller
+    says what that means (G2, Phase 282 D-10; it used to read as "no win"). The board is not
+    mutated."""
+    search = _Search(board.copy(stack=False), node_cap, symmetric_order)
     try:
-        return any(
+        wins = any(
             search.forced_win(move, depth, min_material) is not None
             for move in search.ordered(list(search.board.legal_moves))
         )
     except _NodeCapReached:
-        return False
+        return "capped"
+    return "wins" if wins else "holds"
 
 
 def forced_wins(
@@ -430,12 +484,14 @@ def forced_wins(
     depth: int = THREAT_LINE_DEPTH,
     min_material: int = THREAT_MIN_MATERIAL,
     node_cap: int = MATERIAL_SEARCH_NODE_CAP,
+    symmetric_order: bool = True,
 ) -> MaterialSearch:
     """Every opponent move in `null_board` (the opponent to move) that forces a material win of at
     least `min_material` or a mate within the move plus `depth` plies. The board is not mutated.
-    `nodes` counts the search for the wins, not their profiles (D-67)."""
+    `nodes` counts the search for the wins, not their profiles (D-67). `symmetric_order` False is
+    a calibration variant: ties in the move generator's order, as before Phase 282 (G1)."""
     board = null_board.copy(stack=False)
-    search = _Search(board, node_cap)
+    search = _Search(board, node_cap, symmetric_order)
     wins: list[ForcedWin] = []
     complete = True
     try:
@@ -446,5 +502,5 @@ def forced_wins(
     except _NodeCapReached:
         complete = False
     if complete:
-        wins = _profiled(board, wins, depth, min_material, node_cap)
+        wins = _profiled(board, wins, depth, min_material, node_cap, symmetric_order)
     return MaterialSearch(wins=tuple(wins), complete=complete, nodes=search.nodes)

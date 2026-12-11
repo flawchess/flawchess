@@ -9,19 +9,39 @@ readings per variant, all from the committed recordings (no engine), each agains
 - the recorded questions: verdict changes, changed keys, and anchors whose game reply is in the key.
 
 With ``--sheet`` it prints a spot-check sheet instead: every recorded question whose key or verdict
-one variant changes, with the graded lines before and after and an empty label line.
+one variant changes, with the graded lines before and after and an empty label line. A variant
+named "before ..." or "without: ..." is the older rule, so its sheet reads from the variant to the
+registry.
+
+Rule round 5 (Phase 282 D-10) changed the order the material search tries equal moves in, so the
+rules before it need a recording of their own (not committed; two and a half minutes to make):
+
+    D=reports/threat-check/data
+    uv run python scripts/threat_check/record_material.py --generation-order \\
+        $D/seed_lines.json.gz $D/anchor_lines.json.gz $D/leadin_lines.json.gz \\
+        --out temp/threat-check/round5/material_wins_before.json.gz
+
+With ``--mirror`` it checks colour symmetry (AC-4 of Phase 282): every recorded question and every
+fixture entry is graded again with colours swapped, under a fresh material search, and must get the
+mirrored verdict, key, smaller threats and completeness.
 
 Usage:
     uv run python scripts/threat_check/measure_rules.py
     uv run python scripts/threat_check/measure_rules.py --sheet "before D-73"
+    uv run python scripts/threat_check/measure_rules.py --sheet "before round 5" \\
+        --material-before temp/threat-check/round5/material_wins_before.json.gz
+    uv run python scripts/threat_check/measure_rules.py --mirror
 """
 
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import re
 import sys
 from dataclasses import replace
+from multiprocessing import Pool
 from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -34,12 +54,14 @@ from app.services.threat_grader import (  # noqa: E402
     GradedLine,
     GraderRules,
     ThreatVerdict,
+    classify_threat,
     null_move_board,
 )
 from scripts.threat_check import calibrate  # noqa: E402
 from scripts.threat_check.calibrate import (  # noqa: E402
     BEFORE_D72,
     BEFORE_D73,
+    BEFORE_ROUND_5,
     Item,
     grade,
     is_asked,
@@ -49,6 +71,7 @@ from scripts.threat_check.calibrate import (  # noqa: E402
 
 _DATA = _REPO_ROOT / "reports" / "threat-check" / "data"
 _SHEET = _REPO_ROOT / "reports" / "threat-check" / "material-search-spotcheck-2026-12-05.md"
+_FIXTURE = _REPO_ROOT / "tests" / "fixtures" / "threat_check" / "grader_fixture.json"
 
 # The rules before D-69 and with one of its four rules off at a time; `engine_delay` is the
 # candidate D-69 left out. The report of 2026-12-10 graded the same switches from the other side
@@ -65,7 +88,13 @@ BEFORE_D69 = replace(
     parry_forced=False,
 )
 VARIANTS: dict[str, GraderRules] = {
-    "registry (D-73)": DEFAULT_RULES,
+    "registry (round 5)": DEFAULT_RULES,
+    "before round 5": BEFORE_ROUND_5,
+    "without: symmetric move order (G1)": replace(DEFAULT_RULES, symmetric_order=False),
+    "without: confirmation cap is incomplete (G2)": replace(
+        DEFAULT_RULES, confirm_cap_incomplete=False
+    ),
+    "without: a mate sets the tier (G3)": replace(DEFAULT_RULES, mate_sets_tier=False),
     "before D-73": BEFORE_D73,
     "without: a parry a move later is a parry": replace(DEFAULT_RULES, parry_a_move_later=False),
     "without: a trade reads the search line": replace(DEFAULT_RULES, trade_reads_line=False),
@@ -196,15 +225,17 @@ def report_verdicts(labels: dict[str, str], by_id: dict[str, Item]) -> None:
 def report_recordings(questions: list[Item], anchors: list[Item]) -> None:
     print(f"\n## Recorded questions ({len(questions)}, {len(anchors)} anchors)\n")
     print(
-        "| variant | threat | unclear | none | verdict changes | keys changed | moves out | moves in | anchor reply in key | with a smaller threat |"
+        "| variant | threat | unclear | none | not asked (cap) | verdict changes | keys changed | moves out | moves in | anchor reply in key | with a smaller threat |"
     )
-    print("|---|---|---|---|---|---|---|---|---|---|")
+    print("|---|---|---|---|---|---|---|---|---|---|---|")
     for name, rules in VARIANTS.items():
         shares = {"threat": 0, "unclear": 0, "none": 0}
         changes: dict[str, int] = {}
-        keys_changed = moves_out = moves_in = smaller = 0
+        keys_changed = moves_out = moves_in = smaller = not_asked = 0
         for item in questions:
             old, new = grade(item), grade(item, rules)
+            # G2: a verdict that is not complete asks no question in the drill.
+            not_asked += not new.complete
             shares[new.verdict] += 1
             smaller += bool(new.smaller)
             if old.verdict != new.verdict:
@@ -222,13 +253,27 @@ def report_recordings(questions: list[Item], anchors: list[Item]) -> None:
             hits += verdict.verdict == "threat" and reply in verdict.moves
         steps = ", ".join(f"{step} {count}" for step, count in sorted(changes.items())) or "-"
         print(
-            f"| {name} | {shares['threat']} | {shares['unclear']} | {shares['none']} | {steps} "
+            f"| {name} | {shares['threat']} | {shares['unclear']} | {shares['none']} | {not_asked} | {steps} "
             f"| {keys_changed} | {moves_out} | {moves_in} | {hits} | {smaller} |"
         )
 
 
 def _key(verdict: ThreatVerdict) -> set[str]:
     return set(verdict.moves) if verdict.verdict == "threat" else set()
+
+
+def _is_older_rule(name: str) -> bool:
+    """A variant that is the rules as they were: its sheet reads from the variant to the registry."""
+    return name.startswith(("before", "without"))
+
+
+def _asked_note(old: ThreatVerdict, new: ThreatVerdict) -> str:
+    if old.complete == new.complete:
+        return ""
+    if new.complete:
+        return " Asked now, not before (node cap)."
+    capped = ", ".join(new.unconfirmed) or "the material search"
+    return f" **No question after the change**: the node cap ended the search ({capped})."
 
 
 def _line_note(line: GradedLine | None) -> str:
@@ -255,7 +300,7 @@ def _sheet_entry(number: int, item: Item, old: ThreatVerdict, new: ThreatVerdict
         "",
         f"Verdict: {old.verdict} -> {new.verdict}. Key now: {names(_key(old))}. "
         f"Leaves: **{names(_key(old) - _key(new))}**. Joins: **{names(_key(new) - _key(old))}**. "
-        f"Key after: {names(_key(new))}.",
+        f"Key after: {names(_key(new))}.{_asked_note(old, new)}",
         "",
         "| move | now | after | cost (ES) | forced material | line |",
         "|---|---|---|---|---|---|",
@@ -278,7 +323,10 @@ def print_sheet(name: str, questions: list[Item]) -> None:
     count = 0
     for item in questions:
         old, new = grade(item), grade(item, rules)
-        if old.verdict == new.verdict and _key(old) == _key(new):
+        if _is_older_rule(name):
+            old, new = new, old
+        same_key = old.verdict == new.verdict and _key(old) == _key(new)
+        if same_key and old.complete == new.complete:
             continue
         count += 1
         entries += _sheet_entry(count, item, old, new)
@@ -292,16 +340,107 @@ def print_sheet(name: str, questions: list[Item]) -> None:
     print("\n".join(entries))
 
 
+def mirror_uci(uci: str) -> str:
+    move = chess.Move.from_uci(uci)
+    return chess.Move(
+        chess.square_mirror(move.from_square), chess.square_mirror(move.to_square), move.promotion
+    ).uci()
+
+
+def mirror_item(item: Item) -> Item:
+    """The question with colours swapped: the board turned top to bottom, every move with it, and
+    the white-POV scores negated. The material search is left out: the mirror gets a fresh one."""
+    return {
+        "id": f"{item['id']}/mirror",
+        "fen": chess.Board(item["fen"]).mirror().fen(),
+        "es_before": item["es_before"],
+        "lines": [
+            {
+                "pv": [mirror_uci(uci) for uci in line["pv"]],
+                "cp": None if line["cp"] is None else -line["cp"],
+                "mate": None if line["mate"] is None else -line["mate"],
+            }
+            for line in item["lines"]
+        ],
+    }
+
+
+def _mirrored(moves: tuple[str, ...]) -> tuple[str, ...]:
+    return tuple(mirror_uci(move) for move in moves)
+
+
+def mirror_difference(verdict: ThreatVerdict, mirror: ThreatVerdict) -> str | None:
+    """What differs between a verdict and the verdict of the mirrored question, None when the
+    mirror got the mirrored answer: verdict, key and smaller threats in the same order, the kind of
+    every line, completeness."""
+    if verdict.verdict != mirror.verdict:
+        return f"verdict {verdict.verdict} / {mirror.verdict}"
+    if _mirrored(verdict.moves) != mirror.moves:
+        return f"key {verdict.moves} / mirror {mirror.moves}"
+    if _mirrored(verdict.smaller) != mirror.smaller:
+        return f"smaller {verdict.smaller} / mirror {mirror.smaller}"
+    if (verdict.complete, _mirrored(verdict.unconfirmed)) != (mirror.complete, mirror.unconfirmed):
+        return f"complete {verdict.complete} / {mirror.complete}"
+    kinds = [(mirror_uci(line.move), line.kind, line.delay, line.smaller) for line in verdict.lines]
+    if kinds != [(line.move, line.kind, line.delay, line.smaller) for line in mirror.lines]:
+        return "line kinds"
+    return None
+
+
+def _mirror_grade(job: tuple[Item, bool]) -> tuple[str, str | None, bool]:
+    """(item id, the difference or None, whether both searches finished). Both material searches
+    are run fresh, so the check does not lean on a recording."""
+    item, symmetric_order = job
+    rules = replace(DEFAULT_RULES, symmetric_order=symmetric_order)
+    verdicts = [
+        classify_threat(
+            chess.Board(each["fen"]), each["es_before"], calibrate.engine_lines(each), rules
+        )
+        for each in (item, mirror_item(item))
+    ]
+    finished = verdicts[0].complete and verdicts[1].complete
+    return item["id"], mirror_difference(*verdicts), finished
+
+
+def report_mirror(items: list[Item], title: str, workers: int) -> None:
+    for name, symmetric_order in (("registry", True), ("without G1", False)):
+        with Pool(workers) as pool:
+            done = pool.map(_mirror_grade, [(item, symmetric_order) for item in items], chunksize=4)
+        differing = [(item_id, diff) for item_id, diff, _ in done if diff is not None]
+        unfinished = sum(not finished for _, _, finished in done)
+        print(
+            f"{title}, {name}: {len(differing)} of {len(items)} differ with colours swapped "
+            f"({unfinished} with a search the node cap ended)"
+        )
+        for item_id, diff in differing:
+            print(f"    {item_id}: {diff}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--sheet", choices=sorted(VARIANTS), help="print one variant's sheet")
+    parser.add_argument(
+        "--material-before",
+        type=Path,
+        help="the material recording of the rules before round 5 (record_material.py --generation-order)",
+    )
+    parser.add_argument("--mirror", action="store_true", help="check colour symmetry (AC-4)")
+    parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 2))
     args = parser.parse_args()
     calibrate._MATERIAL.update(calibrate.load_material(_DATA / "material_wins.json.gz"))
+    if args.material_before:
+        calibrate._MATERIAL_BEFORE.update(calibrate.load_material(args.material_before))
     seeds = calibrate.load(_DATA / "seed_lines.json.gz")
     anchors = calibrate.load(_DATA / "anchor_lines.json.gz")
     leadins = calibrate.load(_DATA / "leadin_lines.json.gz")
     if args.sheet:
         print_sheet(args.sheet, [item for item in seeds + anchors + leadins if is_asked(item)])
+        return
+    if args.mirror:
+        asked_items = [item for item in seeds + anchors + leadins if is_asked(item)]
+        report_mirror(asked_items, "Recorded questions", args.workers)
+        fixture = json.loads(_FIXTURE.read_text())["entries"]
+        report_mirror(fixture, "Fixture entries", args.workers)
         return
     by_id = {item["id"]: item for item in seeds + anchors + leadins if recorded(item)}
     text = _SHEET.read_text()
