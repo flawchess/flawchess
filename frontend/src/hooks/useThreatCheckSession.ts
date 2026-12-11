@@ -11,6 +11,7 @@ import type {
   ThreatAnswerRequest,
   ThreatAnswerResponse,
   ThreatCheckSessionResponse,
+  ThreatReportRequest,
   ThreatSessionResult,
   ThreatWindowSolution,
   ThreatWindowStartResponse,
@@ -37,6 +38,10 @@ interface WindowRef {
 
 interface AnswerVariables extends WindowRef {
   body: ThreatAnswerRequest;
+}
+
+interface ReportVariables extends WindowRef {
+  body: ThreatReportRequest;
 }
 
 export function useThreatCheckSession() {
@@ -72,12 +77,17 @@ export function useThreatCheckSession() {
     mutationFn: ({ sessionId, position }) => threatCheckApi.getSolution(sessionId, position),
   });
 
+  // Phase 282 D-13: the stored row is the record, so nothing else is sent or invalidated.
+  const report = useMutation<ThreatReportRequest, Error, ReportVariables>({
+    mutationFn: ({ sessionId, position, body }) => threatCheckApi.report(sessionId, position, body),
+  });
+
   const finish = useMutation<ThreatSessionResult, Error, number>({
     mutationFn: threatCheckApi.finishSession,
     onSuccess: refresh,
   });
 
-  return { openSession, startSession, startWindow, beginWindow, answer, solution, finish };
+  return { openSession, startSession, startWindow, beginWindow, answer, solution, report, finish };
 }
 
 export type ThreatCheckSession = ReturnType<typeof useThreatCheckSession>;

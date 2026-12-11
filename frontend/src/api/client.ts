@@ -60,6 +60,7 @@ import type {
   ThreatAnswerResponse,
   PositionThreatsResponse,
   ThreatCheckSessionResponse,
+  ThreatReportRequest,
   ThreatSessionResult,
   ThreatWindowSolution,
   ThreatWindowStartResponse,
@@ -459,6 +460,11 @@ export const threatCheckApi = {
       .then(r => r.data),
   finishSession: (sessionId: number) =>
     apiClient.post<ThreatSessionResult>(`/threat-check/sessions/${sessionId}/finish`).then(r => r.data),
+  /** Phase 282 D-13: report a disagreement with one question's key (replaces an earlier one). */
+  report: (sessionId: number, position: number, data: ThreatReportRequest) =>
+    apiClient
+      .post<ThreatReportRequest>(`/threat-check/sessions/${sessionId}/windows/${position}/reports`, data)
+      .then(r => r.data),
   /** D-68: the grader's threats at any analysis-board position (the Threat arrows setting). */
   getPositionThreats: (fen: string, signal?: AbortSignal) =>
     apiClient

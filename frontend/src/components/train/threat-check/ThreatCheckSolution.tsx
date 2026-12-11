@@ -42,6 +42,7 @@ import {
   BlunderCheckStage,
 } from '@/components/train/blunder-check/BlunderCheckStage';
 import { GameMoveLine, VerdictExtras } from '@/components/train/GameMoveLine';
+import { ThreatCheckReport } from '@/components/train/threat-check/ThreatCheckReport';
 import { TrainLineChips } from '@/components/train/TrainLineChips';
 import { TrainMoveTreeList } from '@/components/train/TrainMoveTreeList';
 import { TrainRevealControlsRow, TrainRevealFooter } from '@/components/train/TrainRevealActionBar';
@@ -77,7 +78,7 @@ import { resolveOffRootOverlay } from '@/lib/trainRevealBoardOverlay';
 import type { RevealBoardOverlay } from '@/lib/trainRevealBoardOverlay';
 import type { RoleKey } from '@/lib/trainRevealLines';
 import { cn } from '@/lib/utils';
-import type { ThreatSolutionQuestion, ThreatWindowSolution } from '@/types/threatCheck';
+import type { ThreatQuestionReport, ThreatSolutionQuestion, ThreatWindowSolution } from '@/types/threatCheck';
 
 export interface ThreatCheckSolutionProps {
   solution: ThreatWindowSolution;
@@ -86,6 +87,11 @@ export interface ThreatCheckSolutionProps {
   progress: DrillProgress;
   /** Advances to the next window (or the results). */
   onNext: () => void;
+  /**
+   * Phase 282 D-08: sends the trainer's disagreement with one question's key. Without it the
+   * solution shows no report button.
+   */
+  onReport?: (questionIdx: number, report: ThreatQuestionReport) => Promise<void>;
 }
 
 // A question chip's mark by its grade (D-70: a smaller threat is partial).
@@ -225,7 +231,13 @@ function boardOverlay(
   };
 }
 
-export function ThreatCheckSolution({ solution, persona, progress, onNext }: ThreatCheckSolutionProps): ReactElement {
+export function ThreatCheckSolution({
+  solution,
+  persona,
+  progress,
+  onNext,
+  onReport,
+}: ThreatCheckSolutionProps): ReactElement {
   // Opens on the question that ended the window (the last reached one).
   const [questionPos, setQuestionPos] = useState(Math.max(0, solution.questions.length - 1));
   // The tree on screen, keyed to its question so another question falls back to its default.
@@ -401,7 +413,18 @@ export function ThreatCheckSolution({ solution, persona, progress, onNext }: Thr
               <SolutionVerdict solution={solution} question={question} gameMove={gameMove} showHeading={false} />
             </TrainVerdictStrip>
           )}
-          <QuestionChips questions={solution.questions} active={questionPos} onSelect={setQuestionPos} />
+          {/* The report button sits with the move chips: it is about the move that is selected. */}
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <QuestionChips questions={solution.questions} active={questionPos} onSelect={setQuestionPos} />
+            {onReport !== undefined && (
+              <ThreatCheckReport
+                key={question.question_idx}
+                questionIdx={question.question_idx}
+                report={question.report}
+                onSubmit={(report) => onReport(question.question_idx, report)}
+              />
+            )}
+          </div>
           <div className="flex flex-col gap-4" data-testid="threat-check-solution-lines">
             {chips.length > 0 && (
               <TrainLineChips chips={chips} activeChip={tree.activeChip} onSelect={selectLine} sanOnlyGameMove={null} />

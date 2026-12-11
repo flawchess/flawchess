@@ -46,6 +46,7 @@ function question(over: Partial<ThreatSolutionQuestion> = {}): ThreatSolutionQue
     points_awarded: 0,
     points_possible: 3,
     arrow_line: null,
+    report: null,
     ...over,
   };
 }

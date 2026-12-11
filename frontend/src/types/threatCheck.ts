@@ -119,6 +119,19 @@ export interface ThreatGradedLine {
   smaller: boolean;
 }
 
+/** Phase 282 D-13: the one-tap reasons of a report (mirrors `REPORT_REASONS` on the server). */
+export type ThreatReportReason = 'not_a_threat' | 'threat_missed' | 'answer_should_count';
+
+/** The trainer's disagreement with one question's key. */
+export interface ThreatQuestionReport {
+  reason: ThreatReportReason;
+  comment: string | null;
+}
+
+export interface ThreatReportRequest extends ThreatQuestionReport {
+  question_idx: number;
+}
+
 export interface ThreatSolutionQuestion {
   question_idx: number;
   /** D-40: the game ply of this question's position, where Analyze opens the game. */
@@ -136,6 +149,8 @@ export interface ThreatSolutionQuestion {
   points_possible: number;
   /** D-35: the drawn move's own line when it is not among `lines`. */
   arrow_line: ThreatGradedLine | null;
+  /** Phase 282 D-13: the trainer's own report on this question, if one was sent. */
+  report: ThreatQuestionReport | null;
 }
 
 export interface ThreatWindowSolution {

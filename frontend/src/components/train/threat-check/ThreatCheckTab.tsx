@@ -28,7 +28,12 @@ import type { ThreatCheckSession } from '@/hooks/useThreatCheckSession';
 import type { DrillProgress } from '@/lib/blunderCheckDrill';
 import { unlockAudio } from '@/lib/sounds';
 import { pickPuzzleHost } from '@/lib/trainBotCopy';
-import type { ThreatCheckSessionResponse, ThreatSessionResult, ThreatWindowSolution } from '@/types/threatCheck';
+import type {
+  ThreatCheckSessionResponse,
+  ThreatQuestionReport,
+  ThreatSessionResult,
+  ThreatWindowSolution,
+} from '@/types/threatCheck';
 
 const HTTP_CONFLICT = 409;
 
@@ -175,6 +180,24 @@ export function ThreatCheckTab({
     );
   };
 
+  // Phase 282 D-08: the report is stored on the server and mirrored into the solution on screen,
+  // so the button reads "Reported" without a reload.
+  const sendReport = async (run: Running, questionIdx: number, report: ThreatQuestionReport): Promise<void> => {
+    await session.report.mutateAsync({
+      sessionId: run.sessionId,
+      position: run.position,
+      body: { question_idx: questionIdx, ...report },
+    });
+    setState((prev) => {
+      if (prev.phase !== 'running' || prev.run.solution === null) return prev;
+      if (prev.run.sessionId !== run.sessionId || prev.run.position !== run.position) return prev;
+      const questions = prev.run.solution.questions.map((q) =>
+        q.question_idx === questionIdx ? { ...q, report } : q,
+      );
+      return { phase: 'running', run: { ...prev.run, solution: { ...prev.run.solution, questions } } };
+    });
+  };
+
   const next = (run: Running): void => {
     const position = run.position + 1;
     if (position >= run.windowCount) finish(run);
@@ -239,6 +262,7 @@ export function ThreatCheckTab({
       persona={persona}
       progress={progressOf(run)}
       onNext={() => next(run)}
+      onReport={(questionIdx, report) => sendReport(run, questionIdx, report)}
     />
   );
 }

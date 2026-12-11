@@ -17,7 +17,7 @@ import {
   TRAIN_FOCUS_ARROW_LIT_OPACITY,
 } from '@/lib/theme';
 import { pickPuzzleHost } from '@/lib/trainBotCopy';
-import type { ThreatSolutionQuestion, ThreatWindowSolution } from '@/types/threatCheck';
+import type { ThreatQuestionReport, ThreatSolutionQuestion, ThreatWindowSolution } from '@/types/threatCheck';
 
 vi.mock('@/hooks/useIsDesktop', () => ({
   useIsDesktop: () => false,
@@ -126,6 +126,7 @@ function question(over: Partial<ThreatSolutionQuestion> = {}): ThreatSolutionQue
     points_awarded: 0,
     points_possible: 3,
     arrow_line: null,
+    report: null,
     ...over,
   };
 }
@@ -148,13 +149,21 @@ function solution(over: Partial<ThreatWindowSolution> = {}): ThreatWindowSolutio
   };
 }
 
-async function renderSolution(value: ThreatWindowSolution) {
+type OnReport = (questionIdx: number, report: ThreatQuestionReport) => Promise<void>;
+
+async function renderSolution(value: ThreatWindowSolution, onReport?: OnReport) {
   const { ThreatCheckSolution } = await import('@/components/train/threat-check/ThreatCheckSolution');
   return render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
         <TooltipProvider>
-          <ThreatCheckSolution solution={value} persona={pickPuzzleHost(true)} progress={PROGRESS} onNext={vi.fn()} />
+          <ThreatCheckSolution
+            solution={value}
+            persona={pickPuzzleHost(true)}
+            progress={PROGRESS}
+            onNext={vi.fn()}
+            onReport={onReport}
+          />
         </TooltipProvider>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -663,5 +672,88 @@ describe('ThreatCheckSolution', () => {
     fireEvent.click(screen.getByTestId('threat-check-solution-move-chip-1'));
     expect(screen.queryByTestId('train-chip-game')).toBeNull();
     expect(screen.queryByTestId('threat-check-solution-extras')).toBeNull();
+  });
+});
+
+// Phase 282 D-08, AC-2: the report button on the solution.
+describe('ThreatCheckSolution report', () => {
+  const REPORT_BTN = 'threat-check-btn-report';
+  const SEND = 'threat-check-report-btn-send';
+
+  it('shows no report button without a report handler', async () => {
+    await renderSolution(solution());
+    expect(screen.queryByTestId(REPORT_BTN)).toBeNull();
+  });
+
+  it('sends the selected question with a one-tap reason and a trimmed comment', async () => {
+    const onReport = vi.fn<OnReport>().mockResolvedValue(undefined);
+    const two = solution({
+      questions: [
+        question({ question_idx: 1, verdict: 'none', key_ucis: [], lines: [], result: 'correct_none' }),
+        question({ question_idx: 2 }),
+      ],
+    });
+    await renderSolution(two, onReport);
+    // Opens on the question that ended the window: move 2.
+    fireEvent.click(screen.getByTestId(REPORT_BTN));
+    const dialog = screen.getByTestId('threat-check-report-dialog');
+    expect(within(dialog).getByText('Disagree with move 2?')).toBeTruthy();
+    // No reason picked yet: nothing can be sent.
+    expect((screen.getByTestId(SEND) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('threat-check-report-reason-not-a-threat'));
+    fireEvent.change(screen.getByTestId('threat-check-report-comment'), {
+      target: { value: '  The queen is pinned.  ' },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(SEND));
+    });
+    expect(onReport).toHaveBeenCalledTimes(1);
+    expect(onReport).toHaveBeenCalledWith(2, { reason: 'not_a_threat', comment: 'The queen is pinned.' });
+    expect(screen.queryByTestId('threat-check-report-dialog')).toBeNull();
+  });
+
+  it('reports the question whose chip is selected', async () => {
+    const onReport = vi.fn<OnReport>().mockResolvedValue(undefined);
+    const two = solution({
+      questions: [
+        question({ question_idx: 1, verdict: 'none', key_ucis: [], lines: [], result: 'correct_none' }),
+        question({ question_idx: 2 }),
+      ],
+    });
+    await renderSolution(two, onReport);
+    fireEvent.click(screen.getByTestId('threat-check-solution-move-chip-1'));
+    fireEvent.click(screen.getByTestId(REPORT_BTN));
+    fireEvent.click(screen.getByTestId('threat-check-report-reason-threat-missed'));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(SEND));
+    });
+    expect(onReport).toHaveBeenCalledWith(1, { reason: 'threat_missed', comment: null });
+  });
+
+  it('opens a stored report for editing and marks the button as reported', async () => {
+    const onReport = vi.fn<OnReport>().mockResolvedValue(undefined);
+    const reported = solution({
+      questions: [question({ report: { reason: 'answer_should_count', comment: 'I drew Qxf7.' } })],
+    });
+    await renderSolution(reported, onReport);
+    expect(screen.getByTestId(REPORT_BTN).textContent).toBe('Reported');
+    fireEvent.click(screen.getByTestId(REPORT_BTN));
+    expect(
+      screen.getByTestId('threat-check-report-reason-answer-should-count').getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect((screen.getByTestId('threat-check-report-comment') as HTMLTextAreaElement).value).toBe('I drew Qxf7.');
+    expect(screen.getByTestId(SEND).textContent).toBe('Update');
+  });
+
+  it('keeps the dialog open with an error line when sending fails', async () => {
+    const onReport = vi.fn<OnReport>().mockRejectedValue(new Error('network'));
+    await renderSolution(solution(), onReport);
+    fireEvent.click(screen.getByTestId(REPORT_BTN));
+    fireEvent.click(screen.getByTestId('threat-check-report-reason-not-a-threat'));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(SEND));
+    });
+    expect(screen.getByTestId('threat-check-report-error')).toBeTruthy();
+    expect(screen.getByTestId('threat-check-report-dialog')).toBeTruthy();
   });
 });
