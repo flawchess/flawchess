@@ -21,6 +21,19 @@ from app.services.blunder_check_rules import (
 )
 
 # ---------------------------------------------------------------------------
+# Rules version (Phase 282 D-03, D-11)
+# ---------------------------------------------------------------------------
+
+# The version of the rules a stored key was graded under (`threat_check_windows.rules_version`).
+# Bump it BY HAND with every change that can alter a key or a verdict: a number in the grader-rules,
+# engine-budget or eligibility sections below, a `GraderRules` default, or grader code. Unserved
+# windows of an older version are then never served again and are prepared anew (D-12); served
+# history keeps its key and its points. `tests/services/test_threat_rules_version.py` pins a
+# fingerprint of the registry per version and fails when the registry changes without a bump.
+# 1 = the D-73 rules (Phase 273 close).
+THREAT_RULES_VERSION: Final[int] = 1
+
+# ---------------------------------------------------------------------------
 # Grader rules (D-55, which replaces D-02, D-03, D-26, D-28, D-32 and D-45). Everything is judged on
 # the position after the player passes, the opponent to move. A move is a threat when it passes the
 # material test or the engine test; see `threat_grader.py` for the steps.

@@ -15,6 +15,12 @@ served to many trainers (D-07, D-13):
 - `threat_check_answers`: one row per prompted question.
 - `threat_check_anchor_rejections`: anchor candidates whose one search did not confirm (D-33,
   D-36), so a later preparation never pays for them again.
+- `threat_check_reports` (Phase 282 D-13): a trainer's disagreement with one served question's key,
+  one row per user and question, with the rules version of the key it was made against.
+
+Rules version (Phase 282 D-03, D-11): every window stores the `THREAT_RULES_VERSION` its key was
+graded under. Unserved windows of an older version are never served (filtered at read, deleted
+lazily); served history keeps its key and points.
 
 Deletion semantics (Blunder Check's): a `users` delete cascades the user's sessions and own
 windows; a `games` delete only NULLs `threat_check_windows.game_id`, because the window carries its
@@ -104,6 +110,10 @@ _ANSWER_KINDS = "(0, 1, 2)"
 _RESULTS = "(0, 1, 2, 3, 4, 5, 6, 7)"
 _OUTCOMES = "(0, 1, 2, 3, 4)"
 
+# Phase 282 D-13: the one-tap reasons of a report. TEXT + CHECK (low-volume domain column).
+REPORT_REASONS: tuple[str, ...] = ("not_a_threat", "threat_missed", "answer_should_count")
+REPORT_COMMENT_MAX_LENGTH: int = 500
+
 
 class ThreatCheckWindow(Base):
     """One prepared window: an own window for one trainer or a shared pool window."""
@@ -171,6 +181,10 @@ class ThreatCheckWindow(Base):
     question_count: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     # Engine searches spent on this window, the failed anchor candidates before it included (AC-13).
     searches: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
+    # Phase 282 D-11: the THREAT_RULES_VERSION the key was graded under. The server default 1 is
+    # the D-73 rules every window prepared before this column held; the app always writes the
+    # current version, so a write that forgot it would read as stale and never be served.
+    rules_version: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="1")
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -341,14 +355,62 @@ class ThreatCheckAnchorRejection(Base):
     )
 
 
+class ThreatCheckReport(Base):
+    """A trainer's disagreement with the key of one served question (Phase 282 D-08, D-13).
+
+    One row per user and question: a second report replaces the first. The row is the record (no
+    Umami or Sentry event). `comment` is the user's own text, so the row goes with the account.
+    """
+
+    __tablename__ = "threat_check_reports"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "session_window_id",
+            "question_idx",
+            name="uq_threat_check_reports_user_question",
+        ),
+        CheckConstraint("question_idx BETWEEN 1 AND 6", name="ck_threat_check_reports_idx"),
+        CheckConstraint(
+            "reason IN (" + ", ".join(f"'{reason}'" for reason in REPORT_REASONS) + ")",
+            name="ck_threat_check_reports_reason",
+        ),
+        CheckConstraint(
+            f"comment IS NULL OR char_length(comment) <= {REPORT_COMMENT_MAX_LENGTH}",
+            name="ck_threat_check_reports_comment",
+        ),
+        Index("ix_threat_check_reports_session_window", "session_window_id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    session_window_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("threat_check_session_windows.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    question_idx: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The rules version of the key the trainer saw (the window's), not the version at report time:
+    # an open session is played out on the key it was served with (D-12).
+    rules_version: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
 __all__ = [
     "CORRECT_RESULTS",
+    "REPORT_COMMENT_MAX_LENGTH",
+    "REPORT_REASONS",
     "AnswerKind",
     "AnswerResult",
     "QuestionVerdict",
     "ThreatCheckAnchorRejection",
     "ThreatCheckAnswer",
     "ThreatCheckQuestion",
+    "ThreatCheckReport",
     "ThreatCheckSession",
     "ThreatCheckSessionWindow",
     "ThreatCheckWindow",

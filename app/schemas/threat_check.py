@@ -11,6 +11,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.models.threat_check import REPORT_COMMENT_MAX_LENGTH
+from app.repositories.threat_check_repository import ReportReason
 from app.schemas.train import GameMoveFlaw
 from app.services.threat_check_service import (
     AnswerKindWire,
@@ -118,6 +120,25 @@ class GradedLineWire(BaseModel):
     smaller: bool = False
 
 
+class ReportRequest(BaseModel):
+    """Phase 282 D-13: a disagreement with the key of one reached question."""
+
+    question_idx: int = Field(ge=1, le=6)
+    reason: ReportReason
+    comment: str | None = Field(default=None, max_length=REPORT_COMMENT_MAX_LENGTH)
+
+
+class ReportResponse(BaseModel):
+    question_idx: int
+    reason: ReportReason
+    comment: str | None
+
+
+class QuestionReport(BaseModel):
+    reason: ReportReason
+    comment: str | None
+
+
 class SolutionQuestion(BaseModel):
     question_idx: int
     # The game ply of the question position: where Analyze opens the game for this question.
@@ -133,6 +154,8 @@ class SolutionQuestion(BaseModel):
     points_awarded: int
     points_possible: int
     arrow_line: GradedLineWire | None
+    # The trainer's own report on this question (Phase 282 D-13), so a reload shows it as sent.
+    report: QuestionReport | None = None
 
 
 class WindowSolutionResponse(BaseModel):

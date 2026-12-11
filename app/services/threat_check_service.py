@@ -16,7 +16,7 @@ import datetime
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Final, Literal
+from typing import Any, Final, Literal, cast
 
 import chess
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,6 +28,7 @@ from app.models.threat_check import (
     QuestionVerdict,
     ThreatCheckAnswer,
     ThreatCheckQuestion,
+    ThreatCheckReport,
     ThreatCheckSession,
     ThreatCheckSessionWindow,
     ThreatCheckWindow,
@@ -185,6 +186,9 @@ async def start_or_resume(
     open_header = await repo.session_with_status(session, user_id=user_id, status="open")
     if open_header is not None:
         return await _progress(session, open_header)
+    # Phase 282 D-12: a session prepared under older rules is never opened. It is dropped here
+    # and the start falls through to the stock of the current rules (or to "being prepared").
+    await repo.drop_stale_prepared_session(session, user_id=user_id)
     prepared = await repo.session_with_status(session, user_id=user_id, status="prepared")
     if prepared is not None:
         await repo.activate_prepared(session, header=prepared, now_utc=now_utc)
@@ -640,6 +644,12 @@ async def finish_session(
 
 
 @dataclass(frozen=True)
+class ReportData:
+    reason: repo.ReportReason
+    comment: str | None
+
+
+@dataclass(frozen=True)
 class SolutionQuestionData:
     question_idx: int
     # D-40 (revised, UAT round 2): the game ply of this question's position. Analyze opens the
@@ -657,6 +667,8 @@ class SolutionQuestionData:
     points_possible: int
     # D-35: the drawn move's own line when it is not among `lines`.
     arrow_line: dict[str, Any] | None
+    # Phase 282 D-13: the trainer's own report on this question, if any.
+    report: ReportData | None = None
 
 
 @dataclass(frozen=True)
@@ -741,6 +753,7 @@ async def window_solution(
     if loaded.served.outcome is None:
         raise ThreatCheckConflictError("Window is still open")
     window = loaded.window
+    reports = await repo.reports_for(session, user_id=user_id, session_window_id=loaded.served.id)
     questions: list[SolutionQuestionData] = []
     for row in loaded.answers:
         if row.result is None:
@@ -762,6 +775,7 @@ async def window_solution(
                 points_awarded=row.points_awarded,
                 points_possible=question_points(QuestionVerdict(question.verdict)),
                 arrow_line=await _arrow_line(session, window, question, row),
+                report=_report_data(reports.get(question.idx)),
             )
         )
     reached_anchor = (
@@ -791,3 +805,50 @@ async def window_solution(
         refutation_uci=window.refutation_uci if reached_anchor else None,
         game_flaw=game_flaw,
     )
+
+
+# ---------------------------------------------------------------------------
+# Reports (Phase 282 D-08, D-13)
+# ---------------------------------------------------------------------------
+
+
+def _report_data(row: ThreatCheckReport | None) -> ReportData | None:
+    if row is None:
+        return None
+    return ReportData(reason=cast(repo.ReportReason, row.reason), comment=row.comment)
+
+
+async def report_question(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    session_id: int,
+    position: int,
+    question_idx: int,
+    reason: repo.ReportReason,
+    comment: str | None,
+    now_utc: datetime.datetime,
+) -> ReportData:
+    """Store the trainer's disagreement with one question's key (D-13). Only a question the
+    trainer reached in a window that has ended can be reported: before that the key is not shown,
+    so there is nothing to disagree with (409). A second report replaces the first. The stored
+    rules version is the window's: the key the trainer saw."""
+    loaded = await _load(session, user_id=user_id, session_id=session_id, position=position)
+    if loaded.served.outcome is None:
+        raise ThreatCheckConflictError("Window is still open")
+    if not any(
+        row.question_idx == question_idx and row.result is not None for row in loaded.answers
+    ):
+        raise ThreatCheckNotFoundError
+    cleaned = (comment or "").strip() or None
+    await repo.upsert_report(
+        session,
+        user_id=user_id,
+        session_window_id=loaded.served.id,
+        question_idx=question_idx,
+        reason=reason,
+        comment=cleaned,
+        rules_version=loaded.window.rules_version,
+        now_utc=now_utc,
+    )
+    return ReportData(reason=reason, comment=cleaned)

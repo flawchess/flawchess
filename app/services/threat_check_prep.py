@@ -478,7 +478,13 @@ async def prepare_next_session(user_id: int) -> PrepStats | None:
     started = time.monotonic()
     stats = PrepStats()
     try:
-        async with database.async_session_maker() as session:
+        async with database.async_session_maker() as session, session.begin():
+            # Phase 282 D-12: keys of older rules leave here. A prepared session that holds one
+            # is dropped (so this run prepares it again), and the windows of older rules that no
+            # session references are deleted, which frees their anchors for the builds below.
+            await repo.lock_trainer(session, user_id=user_id)
+            await repo.drop_stale_prepared_session(session, user_id=user_id)
+            await repo.delete_stale_unserved_windows(session)
             if await repo.session_with_status(session, user_id=user_id, status="prepared"):
                 return None
             level = await trainer_level(session, user_id=user_id)

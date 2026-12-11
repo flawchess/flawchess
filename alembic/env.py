@@ -32,6 +32,7 @@ from app.models.threat_check import (  # noqa: F401
     ThreatCheckAnchorRejection,
     ThreatCheckAnswer,
     ThreatCheckQuestion,
+    ThreatCheckReport,
     ThreatCheckSession,
     ThreatCheckSessionWindow,
     ThreatCheckWindow,

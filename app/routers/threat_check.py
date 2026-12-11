@@ -27,6 +27,9 @@ from app.schemas.threat_check import (
     GradedLineWire,
     PositionThreatsResponse,
     Prompt,
+    QuestionReport,
+    ReportRequest,
+    ReportResponse,
     SessionResultResponse,
     SolutionQuestion,
     ThreatCheckSessionResponse,
@@ -337,6 +340,9 @@ async def window_solution(
                 arrow_line=None
                 if q.arrow_line is None
                 else GradedLineWire.model_validate(q.arrow_line),
+                report=None
+                if q.report is None
+                else QuestionReport(reason=q.report.reason, comment=q.report.comment),
             )
             for q in data.questions
         ],
@@ -347,6 +353,36 @@ async def window_solution(
         if data.game_flaw is None
         else GameMoveFlaw.model_validate(data.game_flaw, from_attributes=True),
     )
+
+
+@router.post("/sessions/{session_id}/windows/{position}/reports", response_model=ReportResponse)
+async def report_question(
+    session_id: SessionIdPath,
+    position: PositionPath,
+    body: ReportRequest,
+    session: Annotated[AsyncSession, Depends(get_async_session)],
+    user: BetaUser,
+    now_utc: NowUtc,
+) -> ReportResponse:
+    """Phase 282 D-13: report a disagreement with one question's key; 409 while the window is
+    open. The row is the record: no analytics or Sentry event is sent."""
+    data = await _guarded(
+        session,
+        service.report_question(
+            session,
+            user_id=user.id,
+            session_id=session_id,
+            position=position,
+            question_idx=body.question_idx,
+            reason=body.reason,
+            comment=body.comment,
+            now_utc=now_utc,
+        ),
+        user_id=user.id,
+        session_id=session_id,
+        position=position,
+    )
+    return ReportResponse(question_idx=body.question_idx, reason=data.reason, comment=data.comment)
 
 
 @router.get("/position-threats", response_model=PositionThreatsResponse)

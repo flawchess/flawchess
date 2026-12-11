@@ -16,6 +16,7 @@ from typing import Any, Literal, cast
 from sqlalchemy import (
     and_,
     case,
+    delete,
     exists,
     func,
     literal,
@@ -36,6 +37,7 @@ from app.models.threat_check import (
     ThreatCheckAnchorRejection,
     ThreatCheckAnswer,
     ThreatCheckQuestion,
+    ThreatCheckReport,
     ThreatCheckSession,
     ThreatCheckSessionWindow,
     ThreatCheckWindow,
@@ -47,9 +49,11 @@ from app.services.threat_check_rules import (
     MIN_QUESTION_PLY,
     NO_THREAT_POINTS,
     THREAT_POINTS,
+    THREAT_RULES_VERSION,
     UNCLEAR_POINTS,
 )
 
+ReportReason = Literal["not_a_threat", "threat_missed", "answer_should_count"]
 SessionStatus = Literal["prepared", "open", "completed"]
 
 _BLUNDER = _SEVERITY_INT["blunder"]
@@ -301,6 +305,8 @@ async def insert_window(session: AsyncSession, window: NewWindow) -> int:
         anchor_es_after=window.anchor_es_after,
         question_count=len(window.questions),
         searches=window.searches,
+        # Phase 282 D-11: the key is graded by the rules of this process.
+        rules_version=THREAT_RULES_VERSION,
     )
     session.add(row)
     await session.flush()
@@ -367,6 +373,13 @@ def _not_served_to(user_id: int) -> Any:
     )
 
 
+def _current_rules() -> Any:
+    """Phase 282 D-12: only keys graded under the current rules are served. A window of an older
+    version stays in the table while a session references it (history, an open session played to
+    its end) and is deleted once nothing does (`delete_stale_unserved_windows`)."""
+    return ThreatCheckWindow.rules_version == THREAT_RULES_VERSION
+
+
 def _available(rows: Sequence[Any]) -> list[AvailableWindow]:
     return [
         AvailableWindow(
@@ -384,6 +397,7 @@ async def own_prepared_windows(session: AsyncSession, *, user_id: int) -> list[A
         select(ThreatCheckWindow.id, ThreatCheckWindow.kind, _points_possible())
         .where(
             ThreatCheckWindow.prepared_for_user_id == user_id,
+            _current_rules(),
             # Review fix (273 close): a window whose game was deleted was still served as the
             # trainer's own, with no game to open. Pool draws already skip them (`_pool_base`).
             ThreatCheckWindow.game_id.is_not(None),
@@ -395,12 +409,14 @@ async def own_prepared_windows(session: AsyncSession, *, user_id: int) -> list[A
 
 
 def _pool_base(user_id: int) -> Any:
-    """Pool windows whose game still exists, is not the trainer's own, and not served to them."""
+    """Pool windows of the current rules whose game still exists, is not the trainer's own, and
+    not served to them."""
     return (
         select(ThreatCheckWindow.id, ThreatCheckWindow.kind, _points_possible())
         .join(Game, Game.id == ThreatCheckWindow.game_id)
         .where(
             ThreatCheckWindow.prepared_for_user_id.is_(None),
+            _current_rules(),
             Game.user_id != user_id,
             _not_served_to(user_id),
         )
@@ -641,3 +657,90 @@ async def complete_session(
         .where(ThreatCheckSession.id == session_id)
         .values(status="completed", completed_at=now_utc)
     )
+
+
+# ---------------------------------------------------------------------------
+# Rules version (Phase 282 D-12): stale keys leave lazily
+# ---------------------------------------------------------------------------
+
+
+async def drop_stale_prepared_session(session: AsyncSession, *, user_id: int) -> bool:
+    """Delete the trainer's prepared session when one of its windows was graded under older rules
+    (D-12). Its windows go back to the stock (the stale ones are filtered at read and deleted by
+    the next preparation). True when a session was dropped. The caller holds the trainer lock."""
+    stale = exists().where(
+        ThreatCheckSessionWindow.session_id == ThreatCheckSession.id,
+        ThreatCheckWindow.id == ThreatCheckSessionWindow.window_id,
+        ThreatCheckWindow.rules_version != THREAT_RULES_VERSION,
+    )
+    result = await session.execute(
+        delete(ThreatCheckSession).where(
+            ThreatCheckSession.user_id == user_id,
+            ThreatCheckSession.status == "prepared",
+            stale,
+        )
+    )
+    return bool(getattr(result, "rowcount", 0))
+
+
+async def delete_stale_unserved_windows(session: AsyncSession) -> int:
+    """Delete the windows of older rules that no session references (D-12), own and pool alike, so
+    their anchors can be prepared again under the current rules. A window that sits in any session
+    stays: served history is never regraded, an open session is played out on its key, and a
+    prepared session of another trainer is dropped by that trainer's own next visit."""
+    referenced = exists().where(ThreatCheckSessionWindow.window_id == ThreatCheckWindow.id)
+    result = await session.execute(
+        delete(ThreatCheckWindow).where(
+            ThreatCheckWindow.rules_version != THREAT_RULES_VERSION, not_(referenced)
+        )
+    )
+    return int(getattr(result, "rowcount", 0))
+
+
+# ---------------------------------------------------------------------------
+# Reports (Phase 282 D-08, D-13)
+# ---------------------------------------------------------------------------
+
+
+async def upsert_report(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    session_window_id: int,
+    question_idx: int,
+    reason: ReportReason,
+    comment: str | None,
+    rules_version: int,
+    now_utc: datetime.datetime,
+) -> None:
+    """One report per user and question: a second one replaces the first (D-13)."""
+    stmt = pg_insert(ThreatCheckReport).values(
+        user_id=user_id,
+        session_window_id=session_window_id,
+        question_idx=question_idx,
+        reason=reason,
+        comment=comment,
+        rules_version=rules_version,
+        created_at=now_utc,
+    )
+    stmt = stmt.on_conflict_do_update(
+        constraint="uq_threat_check_reports_user_question",
+        set_={
+            "reason": stmt.excluded.reason,
+            "comment": stmt.excluded.comment,
+            "rules_version": stmt.excluded.rules_version,
+            "created_at": stmt.excluded.created_at,
+        },
+    )
+    await session.execute(stmt)
+
+
+async def reports_for(
+    session: AsyncSession, *, user_id: int, session_window_id: int
+) -> dict[int, ThreatCheckReport]:
+    """The trainer's own reports on one served window, by question index."""
+    stmt = select(ThreatCheckReport).where(
+        ThreatCheckReport.user_id == user_id,
+        ThreatCheckReport.session_window_id == session_window_id,
+    )
+    return {row.question_idx: row for row in (await session.execute(stmt)).scalars().all()}
