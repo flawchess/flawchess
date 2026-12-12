@@ -547,6 +547,73 @@ async def activate_prepared(
     await session.flush()
 
 
+@dataclass(frozen=True)
+class GoneSlot:
+    """A session slot whose window lost its game."""
+
+    session_window_id: int
+    is_own: bool
+    kind: Literal["anchored", "threat_free"]
+
+
+async def gone_game_slots(session: AsyncSession, *, session_id: int) -> list[GoneSlot]:
+    """The session's slots whose window's game was deleted (`game_id` set NULL), in order."""
+    stmt = (
+        select(ThreatCheckSessionWindow.id, ThreatCheckSessionWindow.is_own, ThreatCheckWindow.kind)
+        .join(ThreatCheckWindow, ThreatCheckWindow.id == ThreatCheckSessionWindow.window_id)
+        .where(
+            ThreatCheckSessionWindow.session_id == session_id,
+            ThreatCheckWindow.game_id.is_(None),
+        )
+        .order_by(ThreatCheckSessionWindow.position)
+    )
+    return [
+        GoneSlot(session_window_id=row[0], is_own=row[1], kind=row[2])
+        for row in (await session.execute(stmt)).all()
+    ]
+
+
+async def replace_slot_window(
+    session: AsyncSession, *, session_window_id: int, window: AvailableWindow, is_own: bool
+) -> None:
+    """Put another window into a slot that was never started."""
+    row = await session.get(ThreatCheckSessionWindow, session_window_id)
+    if row is None:
+        return
+    row.window_id = window.window_id
+    row.is_own = is_own
+    row.points_possible = window.points_possible
+    await session.flush()
+
+
+async def remove_slots(
+    session: AsyncSession, *, header: ThreatCheckSession, session_window_ids: Sequence[int]
+) -> None:
+    """Take slots out of a session that was never started and close the gaps in the order."""
+    if not session_window_ids:
+        return
+    removed = set(session_window_ids)
+    rows = await session_windows(session, session_id=header.id)
+    for row in rows:
+        if row.id in removed:
+            await session.delete(row)
+    # The deletes go first: a moved-up slot would meet the (session, position) key otherwise.
+    await session.flush()
+    rest = [row for row in rows if row.id not in removed]
+    for position, row in enumerate(rest):
+        if row.position != position:
+            # One at a time, lowest first, for the same key.
+            row.position = position
+            await session.flush()
+    header.window_count = len(rest)
+    await session.flush()
+
+
+async def delete_session(session: AsyncSession, *, header: ThreatCheckSession) -> None:
+    await session.delete(header)
+    await session.flush()
+
+
 async def session_windows(
     session: AsyncSession, *, session_id: int
 ) -> list[ThreatCheckSessionWindow]:

@@ -57,7 +57,7 @@ from app.services.threat_check_rules import (
 )
 from app.services.threat_grader import null_move_board
 from app.services.threat_search import search_arrow_line
-from app.services.threat_check_windows import draw_slot_plan
+from app.services.threat_check_windows import SlotPlan, draw_slot_plan
 
 VerdictWire = Literal["threat", "unclear", "none"]
 ResultWire = Literal[
@@ -183,6 +183,35 @@ async def _progress(session: AsyncSession, header: ThreatCheckSession) -> Sessio
     )
 
 
+async def _replace_gone_windows(
+    session: AsyncSession, header: ThreatCheckSession, *, user_id: int
+) -> bool:
+    """Phase 282 D-25: a prepared window whose game was deleted since is not served. Its slot
+    takes another window (own stock first for an own slot, the pool first for a foreign one, as
+    at composition), and is dropped when neither has one. False when the session has no window
+    left: it is deleted and the start composes a new one.
+
+    Review finding (273 close): the stock and the pool skip a window without a game, but a
+    session prepared before the delete still held it, and it was served with no game to open.
+    """
+    gone = await repo.gone_game_slots(session, session_id=header.id)
+    if not gone:
+        return True
+    level = await prep.trainer_level(session, user_id=user_id)
+    plan = [SlotPlan("own" if slot.is_own else "foreign", slot.kind) for slot in gone]
+    picked = await prep.compose_windows(session, user_id=user_id, plan=plan, level=level)
+    if not picked and len(gone) == header.window_count:
+        await repo.delete_session(session, header=header)
+        return False
+    for slot, (window, is_own) in zip(gone, picked, strict=False):
+        await repo.replace_slot_window(
+            session, session_window_id=slot.session_window_id, window=window, is_own=is_own
+        )
+    unfilled = [slot.session_window_id for slot in gone[len(picked) :]]
+    await repo.remove_slots(session, header=header, session_window_ids=unfilled)
+    return True
+
+
 async def start_or_resume(
     session: AsyncSession, *, user_id: int, now_utc: datetime.datetime
 ) -> SessionProgress | None:
@@ -197,7 +226,7 @@ async def start_or_resume(
     # and the start falls through to the stock of the current rules (or to "being prepared").
     await repo.drop_stale_prepared_session(session, user_id=user_id)
     prepared = await repo.session_with_status(session, user_id=user_id, status="prepared")
-    if prepared is not None:
+    if prepared is not None and await _replace_gone_windows(session, prepared, user_id=user_id):
         await repo.activate_prepared(session, header=prepared, now_utc=now_utc)
         return await _progress(session, prepared)
     level = await prep.trainer_level(session, user_id=user_id)
