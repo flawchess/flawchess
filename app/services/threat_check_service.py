@@ -8,6 +8,12 @@ user's id.
 Clock (D-11): a prompt's `prompted_at` is when its clock starts, the issue time plus the animation
 allowance of the game moves the client plays toward it. An answer later than the deadline plus
 ANSWER_GRACE_MS is a timeout whatever was sent; a reload settles an expired prompt the same way.
+
+An arrow outside the graded lines needs an engine search before its grade is known (D-48). That
+search runs with no database connection and no trainer lock (Phase 282 D-22): the answer is
+claimed in one short transaction (`answer` and `arrow_uci` written, `result` still empty), searched,
+and graded in a second one. A claimed answer whose grading never finished (the process died, the
+request was cut) is graded by the next read of its window (`_grade_claimed`).
 """
 
 from __future__ import annotations
@@ -15,7 +21,7 @@ from __future__ import annotations
 import datetime
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Final, Literal, cast
 
 import chess
@@ -39,6 +45,7 @@ from app.repositories.train_repository import RevealedFlaw, revealed_flaw_at
 from app.services import threat_check_prep as prep
 from app.services.threat_check_grading import (
     OUTCOME_FOR_RESULT,
+    Grade,
     arrow_matches,
     grade_answer,
     question_points,
@@ -317,6 +324,18 @@ def _open_row(loaded: _Loaded) -> ThreatCheckAnswer | None:
     return next((row for row in loaded.answers if row.result is None), None)
 
 
+def _is_claimed(row: ThreatCheckAnswer) -> bool:
+    """D-22: the answer is in (an arrow, with the time it took) and its grade is not: the search of
+    the drawn move is running, or was cut off before the grade was written."""
+    return row.result is None and row.answer is not None
+
+
+def _claimed_at(row: ThreatCheckAnswer) -> datetime.datetime:
+    """When a claimed answer came in: the prompt time plus the elapsed time stored with the claim
+    (`answered_at` cannot hold it, the table ties that column to the grade)."""
+    return row.prompted_at + datetime.timedelta(milliseconds=row.server_elapsed_ms or 0)
+
+
 def _question(loaded: _Loaded, idx: int) -> ThreatCheckQuestion:
     return next(q for q in loaded.questions if q.idx == idx)
 
@@ -390,7 +409,18 @@ async def start_window(
     if loaded.served.started_at is None:
         loaded.served.started_at = now_utc
     open_row = _open_row(loaded)
-    if open_row is not None and _expired(open_row, now_utc):
+    if open_row is not None and _is_claimed(open_row):
+        # D-22: an answer whose grading never finished is graded now, before anything reads the
+        # window as open (its clock may have run out since, and it was answered in time).
+        loaded, _ = await _grade_claimed(
+            session,
+            loaded,
+            _claim_of(open_row),
+            user_id=user_id,
+            question_idx=open_row.question_idx,
+            now_utc=now_utc,
+        )
+    elif open_row is not None and _expired(open_row, now_utc):
         await _apply_answer(session, loaded, open_row, AnswerKind.TIMEOUT, None, None, now_utc)
         loaded = await _load(session, user_id=user_id, session_id=session_id, position=position)
     await session.flush()
@@ -462,44 +492,19 @@ def _check_arrow(board: chess.Board, arrow_uci: str | None) -> None:
         raise ThreatCheckIllegalMoveError
 
 
-async def _apply_answer(
-    session: AsyncSession,
-    loaded: _Loaded,
-    row: ThreatCheckAnswer,
+def _first_grade(
+    question: ThreatCheckQuestion,
     kind: AnswerKind,
     arrow_uci: str | None,
-    client_elapsed_ms: int | None,
-    now_utc: datetime.datetime,
-) -> tuple[AnswerResult, int, PromptData | None]:
-    """Grade the open question, end the window when wrong or done, else issue the next prompt."""
-    question = _question(loaded, row.question_idx)
+    late: bool,
+    arrow_line: dict[str, Any] | None = None,
+) -> Grade:
+    """The grade from the stored key, and with `arrow_line` (D-48) the grade of an arrow outside
+    the graded lines by its own search."""
     verdict = QuestionVerdict(question.verdict)
     key_ucis = question.key_ucis.split()
-    # D-70: the smaller threats of the question, from its stored lines (none before D-70).
-    smaller_ucis = [str(line["move"]) for line in question.lines if line.get("smaller")]
-    late = _expired(row, now_utc)
-    grade = grade_answer(
-        verdict=verdict,
-        key_ucis=key_ucis,
-        kind=kind,
-        arrow_uci=arrow_uci,
-        late=late,
-        smaller_ucis=smaller_ucis,
-    )
-    # D-48, narrowed by D-55: an arrow outside the graded lines gets its own search before the
-    # grade is written; a failed search keeps the grade above. Every forced win is among the
-    # graded lines (in the key, or below its material tier: D-62), so
-    # the search can no longer turn a wrong arrow into a catch: it accepts a costly arrow on an
-    # unclear or threat-free question and feeds the false-alarm solution (D-35).
-    arrow_line: dict[str, Any] | None = None
-    search_started = time.monotonic()
-    if grade.result in _WRONG_ARROW_RESULTS:
-        arrow_line = await _search_own_line(loaded.window, question, arrow_uci)
-    # Review fix (273 close): the next question's clock started at the request's arrival, so the
-    # search above came out of the player's time for it. It starts once the grade is known.
-    issued_at = now_utc + datetime.timedelta(seconds=time.monotonic() - search_started)
     if arrow_line is not None:
-        grade = grade_answer(
+        return grade_answer(
             verdict=verdict,
             key_ucis=key_ucis,
             kind=kind,
@@ -507,22 +512,61 @@ async def _apply_answer(
             late=late,
             arrow_line_kind=arrow_line["kind"],
         )
-    elapsed = int((now_utc - row.prompted_at).total_seconds() * MS_PER_SECOND)
+    # D-70: the smaller threats of the question, from its stored lines (none before D-70).
+    smaller_ucis = [str(line["move"]) for line in question.lines if line.get("smaller")]
+    return grade_answer(
+        verdict=verdict,
+        key_ucis=key_ucis,
+        kind=kind,
+        arrow_uci=arrow_uci,
+        late=late,
+        smaller_ucis=smaller_ucis,
+    )
+
+
+def _elapsed_ms(row: ThreatCheckAnswer, at: datetime.datetime) -> int:
+    # Bug fix (273 close review): unclamped, a question left open for 25 days overflowed the
+    # int4 column; every later start and answer of that window then failed and the session
+    # could not be finished.
+    elapsed = int((at - row.prompted_at).total_seconds() * MS_PER_SECOND)
+    return min(max(0, elapsed), _INT4_MAX)
+
+
+@dataclass(frozen=True)
+class _Answer:
+    """One answer as it is written: what was sent, when, and what the search of the drawn move
+    found (None when there was no search or it failed)."""
+
+    kind: AnswerKind
+    arrow_uci: str | None
+    client_elapsed_ms: int | None
+    answered_at: datetime.datetime
+    arrow_line: dict[str, Any] | None = None
+
+
+async def _write_grade(
+    session: AsyncSession,
+    loaded: _Loaded,
+    row: ThreatCheckAnswer,
+    answer: _Answer,
+    grade: Grade,
+    issued_at: datetime.datetime,
+) -> PromptData | None:
+    """Write the grade of the open question, end the window when wrong or done, else issue the
+    next prompt, whose clock starts at `issued_at`."""
+    question = _question(loaded, row.question_idx)
     values: dict[str, Any] = {
-        "answer": int(kind),
-        "arrow_uci": arrow_uci if kind == AnswerKind.ARROW else None,
+        "answer": int(answer.kind),
+        "arrow_uci": answer.arrow_uci if answer.kind == AnswerKind.ARROW else None,
         "result": int(grade.result),
         "points_awarded": grade.points,
-        "answered_at": now_utc,
-        "client_elapsed_ms": client_elapsed_ms,
-        # Bug fix (273 close review): unclamped, a question left open for 25 days overflowed the
-        # int4 column; every later start and answer of that window then failed and the session
-        # could not be finished.
-        "server_elapsed_ms": min(max(0, elapsed), _INT4_MAX),
+        "answered_at": answer.answered_at,
+        "client_elapsed_ms": answer.client_elapsed_ms,
+        "server_elapsed_ms": _elapsed_ms(row, answer.answered_at),
     }
-    if arrow_line is not None:
+    if answer.arrow_line is not None:
         # Left out when there is none: asyncpg writes None to JSONB as null::jsonb, not SQL NULL.
-        values["arrow_line"] = arrow_line
+        values["arrow_line"] = answer.arrow_line
     claimed = await repo.claim_answer(
         session,
         session_window_id=row.session_window_id,
@@ -536,10 +580,10 @@ async def _apply_answer(
     next_prompt = None
     if grade.result not in CORRECT_RESULTS:
         served.outcome = int(OUTCOME_FOR_RESULT[grade.result])
-        served.ended_at = now_utc
+        served.ended_at = answer.answered_at
     elif question.idx == len(loaded.questions):
         served.outcome = int(WindowOutcome.CLEARED)
-        served.ended_at = now_utc
+        served.ended_at = answer.answered_at
     else:
         following = _question(loaded, question.idx + 1)
         prompted_at = _prompt_time(issued_at, following.ply - question.ply)
@@ -555,7 +599,115 @@ async def _apply_answer(
             timer_remaining_ms=_remaining_ms(new_row, issued_at),
         )
     await session.flush()
-    return grade.result, grade.points, next_prompt
+    return next_prompt
+
+
+async def _apply_answer(
+    session: AsyncSession,
+    loaded: _Loaded,
+    row: ThreatCheckAnswer,
+    kind: AnswerKind,
+    arrow_uci: str | None,
+    client_elapsed_ms: int | None,
+    now_utc: datetime.datetime,
+) -> tuple[Grade, PromptData | None]:
+    """Grade the open question from the stored key and write it, in the caller's transaction. For
+    an answer that needs no search: "No threat", a timeout, an arrow among the graded lines."""
+    question = _question(loaded, row.question_idx)
+    grade = _first_grade(question, kind, arrow_uci, _expired(row, now_utc))
+    answer = _Answer(kind, arrow_uci, client_elapsed_ms, now_utc)
+    return grade, await _write_grade(session, loaded, row, answer, grade, now_utc)
+
+
+def _needs_search(question: ThreatCheckQuestion, grade: Grade, arrow_uci: str | None) -> bool:
+    """D-48, narrowed by D-55: an arrow outside the graded lines gets its own search before the
+    grade is written. Every forced win is among the graded lines (in the key, or below its
+    material tier: D-62), so the search cannot turn a wrong arrow into a catch: it accepts a
+    costly arrow on an unclear or threat-free question and feeds the false-alarm solution
+    (D-35)."""
+    if grade.result not in _WRONG_ARROW_RESULTS or arrow_uci is None:
+        return False
+    return arrow_uci[:_SQUARES_LEN] not in _line_moves(question.lines)
+
+
+def _claim_of(row: ThreatCheckAnswer) -> _Answer:
+    """A claimed answer as it was sent, read back from its row."""
+    return _Answer(AnswerKind.ARROW, row.arrow_uci, row.client_elapsed_ms, _claimed_at(row))
+
+
+def _prompt_of(loaded: _Loaded, at: datetime.datetime) -> PromptData | None:
+    """The window's open prompt with its time left at `at`, None when no question is open."""
+    open_row = _open_row(loaded)
+    if open_row is None:
+        return None
+    return PromptData(
+        question_idx=open_row.question_idx,
+        path_ucis=_path_to(loaded.window, _question(loaded, open_row.question_idx)),
+        timer_remaining_ms=_remaining_ms(open_row, at),
+    )
+
+
+async def _grade_claimed(
+    session: AsyncSession,
+    loaded: _Loaded,
+    claim: _Answer,
+    *,
+    user_id: int,
+    question_idx: int,
+    now_utc: datetime.datetime,
+) -> tuple[_Loaded, PromptData | None]:
+    """D-22: grade a claimed answer. The transaction is ended first, so the search of the drawn
+    move holds no connection and no trainer lock; the grade is written in a second transaction,
+    under the lock again. Returns the window as it stands after it and the next prompt.
+
+    Review finding (273 close): the search ran inside the request transaction, so every wrong
+    arrow held a pooled connection and the trainer's lock for about a second (up to the search's
+    timeout of ten).
+
+    Two requests can be here for the same answer (the one that claimed it, and a reload that found
+    the claim): each searches, the first to write wins, and the second finds the grade in place
+    and leaves it. A failed search keeps the grade the stored key gives.
+    """
+    question = _question(loaded, question_idx)
+    window = loaded.window
+    position = loaded.served.position
+    session_id = loaded.header.id
+    await session.commit()
+    search_started = time.monotonic()
+    arrow_line = await _search_own_line(window, question, claim.arrow_uci)
+    # Review fix (273 close): the next question's clock started at the request's arrival, so the
+    # search above came out of the player's time for it. It starts once the grade is known.
+    issued_at = now_utc + datetime.timedelta(seconds=time.monotonic() - search_started)
+    await repo.lock_trainer(session, user_id=user_id)
+    # The rows in the session are from before the search; another request may have written since.
+    session.expire_all()
+    loaded = await _load(session, user_id=user_id, session_id=session_id, position=position)
+    row = next(r for r in loaded.answers if r.question_idx == question_idx)
+    if not _is_claimed(row):
+        return loaded, _prompt_of(loaded, issued_at)
+    grade = _first_grade(question, claim.kind, claim.arrow_uci, False, arrow_line)
+    next_prompt = await _write_grade(
+        session, loaded, row, replace(claim, arrow_line=arrow_line), grade, issued_at
+    )
+    loaded = await _load(session, user_id=user_id, session_id=session_id, position=position)
+    return loaded, next_prompt
+
+
+def _answer_outcome(
+    loaded: _Loaded, question_idx: int, session_points: int, next_prompt: PromptData | None
+) -> AnswerOutcomeData:
+    """What the answer endpoint returns, read off the window after the grade was written."""
+    row = next(r for r in loaded.answers if r.question_idx == question_idx)
+    return AnswerOutcomeData(
+        question_idx=question_idx,
+        result=RESULT_WIRE[AnswerResult(row.result)],
+        points_awarded=row.points_awarded,
+        window_points=loaded.served.points_scored,
+        session_points=session_points,
+        window_ended=loaded.served.outcome is not None,
+        outcome=_outcome_wire(loaded.served.outcome),
+        next_prompt=next_prompt,
+    )
 
 
 async def answer_question(
@@ -570,9 +722,12 @@ async def answer_question(
     client_elapsed_ms: int | None,
     now_utc: datetime.datetime,
 ) -> AnswerOutcomeData:
-    """Grade the open question on the server (D-12, D-16); a wrong answer ends the window (D-09)."""
-    # Before the read: an arrow outside the graded lines is searched before its grade is written,
-    # and a second answer sent meanwhile was graded in its place (see `repo.lock_trainer`).
+    """Grade the open question on the server (D-12, D-16); a wrong answer ends the window (D-09).
+
+    An arrow outside the graded lines is claimed, searched with no connection held and graded in
+    a second transaction (D-22, `_grade_claimed`); every other answer is graded here in one."""
+    # Before the read: two answers to one question must not both read it as open (see
+    # `repo.lock_trainer`).
     await repo.lock_trainer(session, user_id=user_id)
     loaded = await _load(session, user_id=user_id, session_id=session_id, position=position)
     open_row = _open_row(loaded)
@@ -580,21 +735,38 @@ async def answer_question(
         raise ThreatCheckConflictError("No open question")
     if open_row.question_idx != question_idx:
         raise ThreatCheckConflictError("Not the open question")
+    if _is_claimed(open_row):
+        # D-22: the first answer's search is running; the claim stands.
+        raise ThreatCheckConflictError("Question already answered")
     answer_kind = _ANSWER_KIND[kind]
+    question = _question(loaded, question_idx)
     if answer_kind == AnswerKind.ARROW:
-        _check_arrow(_question_board(loaded.window, _question(loaded, question_idx)), arrow_uci)
-    result, points, next_prompt = await _apply_answer(
-        session, loaded, open_row, answer_kind, arrow_uci, client_elapsed_ms, now_utc
-    )
-    return AnswerOutcomeData(
-        question_idx=question_idx,
-        result=RESULT_WIRE[result],
-        points_awarded=points,
-        window_points=loaded.served.points_scored,
-        session_points=await _session_points(session, loaded.header.id),
-        window_ended=loaded.served.outcome is not None,
-        outcome=_outcome_wire(loaded.served.outcome),
-        next_prompt=next_prompt,
+        _check_arrow(_question_board(loaded.window, question), arrow_uci)
+    grade = _first_grade(question, answer_kind, arrow_uci, _expired(open_row, now_utc))
+    if _needs_search(question, grade, arrow_uci):
+        claimed = await repo.claim_answer(
+            session,
+            session_window_id=open_row.session_window_id,
+            question_idx=question_idx,
+            values={
+                "answer": int(AnswerKind.ARROW),
+                "arrow_uci": arrow_uci,
+                "client_elapsed_ms": client_elapsed_ms,
+                "server_elapsed_ms": _elapsed_ms(open_row, now_utc),
+            },
+        )
+        if not claimed:
+            raise ThreatCheckConflictError("Question already answered")
+        claim = _Answer(AnswerKind.ARROW, arrow_uci, client_elapsed_ms, now_utc)
+        loaded, next_prompt = await _grade_claimed(
+            session, loaded, claim, user_id=user_id, question_idx=question_idx, now_utc=now_utc
+        )
+    else:
+        answer = _Answer(answer_kind, arrow_uci, client_elapsed_ms, now_utc)
+        next_prompt = await _write_grade(session, loaded, open_row, answer, grade, now_utc)
+        loaded = await _load(session, user_id=user_id, session_id=session_id, position=position)
+    return _answer_outcome(
+        loaded, question_idx, await _session_points(session, loaded.header.id), next_prompt
     )
 
 
@@ -714,25 +886,36 @@ async def _search_own_line(
     return None if graded is None else prep.line_json(graded)
 
 
-async def _arrow_line(
-    session: AsyncSession,
-    window: ThreatCheckWindow,
-    question: ThreatCheckQuestion,
-    row: ThreatCheckAnswer,
-) -> dict[str, Any] | None:
+def _lacks_arrow_line(question: ThreatCheckQuestion, row: ThreatCheckAnswer) -> bool:
+    """A wrong arrow outside the graded lines whose answer-time search failed (D-35, D-48)."""
+    if row.arrow_line is not None or row.result is None:
+        return False
+    if AnswerResult(row.result) not in _WRONG_ARROW_RESULTS or row.arrow_uci is None:
+        return False
+    return row.arrow_uci[:_SQUARES_LEN] not in _line_moves(question.lines)
+
+
+async def _fill_missing_arrow_lines(session: AsyncSession, loaded: _Loaded) -> None:
     """D-35, D-48: the drawn move's own line when it is outside the graded lines. The answer
-    stores it (D-48); the search here is the fallback for a wrong arrow whose answer-time search
-    failed."""
-    if row.arrow_line is not None:
-        return row.arrow_line
-    if AnswerResult(row.result) not in _WRONG_ARROW_RESULTS:
-        return None
-    line = await _search_own_line(window, question, row.arrow_uci)
-    if line is None:
-        return None
-    row.arrow_line = line
+    stores it (D-48); this is the fallback for a wrong arrow whose answer-time search failed.
+    The search runs with no connection held (D-22): the read transaction is ended first and the
+    lines are written in a new one."""
+    missing = [
+        (row, _question(loaded, row.question_idx))
+        for row in loaded.answers
+        if _lacks_arrow_line(_question(loaded, row.question_idx), row)
+    ]
+    if not missing:
+        return
+    await session.commit()
+    found = [
+        (row, await _search_own_line(loaded.window, question, row.arrow_uci))
+        for row, question in missing
+    ]
+    for row, line in found:
+        if line is not None:
+            row.arrow_line = line
     await session.flush()
-    return line
 
 
 def _solution_key(question: ThreatCheckQuestion, row: ThreatCheckAnswer) -> list[str]:
@@ -753,6 +936,7 @@ async def window_solution(
     if loaded.served.outcome is None:
         raise ThreatCheckConflictError("Window is still open")
     window = loaded.window
+    await _fill_missing_arrow_lines(session, loaded)
     reports = await repo.reports_for(session, user_id=user_id, session_window_id=loaded.served.id)
     questions: list[SolutionQuestionData] = []
     for row in loaded.answers:
@@ -774,7 +958,7 @@ async def window_solution(
                 result=RESULT_WIRE[AnswerResult(row.result)],
                 points_awarded=row.points_awarded,
                 points_possible=question_points(QuestionVerdict(question.verdict)),
-                arrow_line=await _arrow_line(session, window, question, row),
+                arrow_line=row.arrow_line,
                 report=_report_data(reports.get(question.idx)),
             )
         )
