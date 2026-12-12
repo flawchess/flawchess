@@ -1,7 +1,7 @@
 """Threat Check API: sessions, answers, grading, solution and preparation (Phase 273).
 
 AC-6 one session ahead, AC-7 origin mix and pool, AC-8 grading and scoring, AC-9 the key stays on
-the server, AC-10 beta only. Windows are seeded directly from the Blunder Check seed game, so no
+the server. Windows are seeded directly from the Blunder Check seed game, so no
 engine runs; preparation runs with a stub grader. Background scheduling is replaced by a recorder.
 """
 
@@ -75,18 +75,8 @@ from tests.threat_check_api import (
 pytestmark = pytest.mark.usefixtures("scheduled")
 
 
-# ---------------------------------------------------------------------------
-# AC-10: beta only
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_non_beta_user_is_refused(ctx: Ctx) -> None:
-    _, token = await ctx.user("tc-nobeta", beta=False)
-    async with api_client(token) as client:
-        assert (await client.post(BASE)).status_code == 403
-        assert (await client.get(f"{BASE}/open")).status_code == 403
-        assert (await client.get(f"{BASE}/1/windows/0/solution")).status_code == 403
+# 273 AC-10 (beta only) ended with Phase 282 D-21: the session routes are open to everyone, see
+# tests/routers/test_threat_check_launch.py. `position-threats` keeps its gate (below).
 
 
 # ---------------------------------------------------------------------------

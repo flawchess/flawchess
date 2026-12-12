@@ -492,6 +492,12 @@ async def lock_trainer(session: AsyncSession, *, user_id: int) -> None:
     )
 
 
+async def is_guest(session: AsyncSession, *, user_id: int) -> bool:
+    """Whether the trainer is a guest account (their sessions hold foreign windows only)."""
+    stmt = select(User.is_guest).where(User.id == user_id)
+    return bool((await session.execute(stmt)).scalar_one_or_none())
+
+
 async def session_with_status(
     session: AsyncSession, *, user_id: int, status: SessionStatus
 ) -> ThreatCheckSession | None:

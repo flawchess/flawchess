@@ -255,7 +255,9 @@ async def _extend(
 ) -> None:
     """Append the windows the session lacks to reach `size`, from the own stock and the pool."""
     level = await prep.trainer_level(session, user_id=user_id)
-    plan = draw_slot_plan(prep.new_rng(), size - header.window_count)
+    plan = await prep.plan_for_trainer(
+        session, user_id=user_id, plan=draw_slot_plan(prep.new_rng(), size - header.window_count)
+    )
     windows = await prep.compose_windows(session, user_id=user_id, plan=plan, level=level)
     await repo.append_slots(session, header=header, windows=windows)
 
@@ -298,7 +300,9 @@ async def start_or_resume(
         )
         return await _progress(session, prepared)
     level = await prep.trainer_level(session, user_id=user_id)
-    plan = draw_slot_plan(prep.new_rng(), size)
+    plan = await prep.plan_for_trainer(
+        session, user_id=user_id, plan=draw_slot_plan(prep.new_rng(), size)
+    )
     windows = await prep.compose_windows(session, user_id=user_id, plan=plan, level=level)
     if len(windows) < len(plan):
         # Bug fix (D-64): a short supply was served as it stood, so a trainer in a thin band got

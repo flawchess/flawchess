@@ -104,6 +104,19 @@ def new_rng() -> random.Random:
     return random.Random()
 
 
+async def plan_for_trainer(
+    session: AsyncSession, *, user_id: int, plan: Sequence[SlotPlan]
+) -> list[SlotPlan]:
+    """The drawn plan as this trainer gets it: a guest's slots are all foreign (Phase 282 D-21).
+
+    Guests play windows from the pool only. No own window is ever built for a guest (see
+    `prepare_next_session`), so the own-stock fallback of `compose_windows` finds nothing either.
+    """
+    if await repo.is_guest(session, user_id=user_id):
+        return [SlotPlan("foreign", slot.kind) for slot in plan]
+    return list(plan)
+
+
 @dataclass
 class PrepStats:
     """What one preparation run spent (AC-13)."""
@@ -493,12 +506,21 @@ async def prepare_next_session(user_id: int) -> PrepStats | None:
             if settings.threat_check_per_session == 0:
                 return None
             level = await trainer_level(session, user_id=user_id)
-            plan = draw_slot_plan(new_rng(), settings.threat_check_per_session)
+            guest = await repo.is_guest(session, user_id=user_id)
+            plan = await plan_for_trainer(
+                session,
+                user_id=user_id,
+                plan=draw_slot_plan(new_rng(), settings.threat_check_per_session),
+            )
         # The pool first: what it cannot supply is built from the trainer's own games (D-64).
         foreign_need = Counter(slot.kind for slot in plan)
         await refill_pool(user_id=user_id, level=level, need=foreign_need, stats=stats)
         async with database.async_session_maker() as session:
             short = await _own_short(session, user_id=user_id, plan=plan, level=level)
+            if guest:
+                # Phase 282 D-21: a guest's games (a guest can import) never become windows, so
+                # a pool that runs short leaves the guest's session short instead.
+                short = dict.fromkeys(short, 0)
             rows = (
                 await repo.own_anchor_candidates(
                     session, user_id=user_id, limit=_CANDIDATES_PER_BATCH

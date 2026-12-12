@@ -1,9 +1,10 @@
-"""Threat Check router (Phase 273, beta only).
+"""Threat Check router (Phase 273; a Train mode for everyone since Phase 282).
 
-Beta-gated (D-15, AC-10): every route depends on `current_beta_user`, so the API itself refuses
-users without the beta flag with 403, not only the hidden frontend tab (Phase 249's gate). Every
-handler scopes by the authenticated user's id, never a client-supplied one: another user's session
-id answers 404. Time-dependent handlers take "now" from the `dev_now_utc` dependency.
+The session routes are open to every authenticated user, registered or guest (282 D-21, as the
+Blunder Check routes since 251 D-18). `GET /threat-check/position-threats`, the analysis board's
+threat arrows, keeps the beta gate (`current_beta_user`, 273 D-68, 282 D-09). Every handler scopes
+by the authenticated user's id, never a client-supplied one: another user's session id answers
+404. Time-dependent handlers take "now" from the `dev_now_utc` dependency.
 """
 
 from __future__ import annotations
@@ -73,6 +74,8 @@ async def current_beta_user(user: Annotated[User, Depends(current_active_user)])
 
 
 BetaUser = Annotated[User, Depends(current_beta_user)]
+# The drill's routes: any authenticated user, guests included (282 D-21).
+Trainer = Annotated[User, Depends(current_active_user)]
 
 
 async def _guarded(
@@ -171,7 +174,7 @@ def _start_response(data: service.WindowStartData) -> WindowStartResponse:
 @router.post("/sessions", response_model=ThreatCheckSessionResponse)
 async def start_session(
     session: Annotated[AsyncSession, Depends(get_async_session)],
-    user: BetaUser,
+    user: Trainer,
     now_utc: NowUtc,
 ) -> ThreatCheckSessionResponse:
     """Resume the open session, start the prepared one, or compose one from the pool."""
@@ -187,7 +190,7 @@ async def start_session(
 @router.get("/sessions/open", response_model=ThreatCheckSessionResponse | None)
 async def get_open_session(
     session: Annotated[AsyncSession, Depends(get_async_session)],
-    user: BetaUser,
+    user: Trainer,
     now_utc: NowUtc,
 ) -> ThreatCheckSessionResponse | None:
     progress = await _guarded(
@@ -203,7 +206,7 @@ async def start_window(
     session_id: SessionIdPath,
     position: PositionPath,
     session: Annotated[AsyncSession, Depends(get_async_session)],
-    user: BetaUser,
+    user: Trainer,
     now_utc: NowUtc,
 ) -> WindowStartResponse:
     """Open or reload a window: the Ready gate or the open question (never its key)."""
@@ -224,7 +227,7 @@ async def begin_window(
     session_id: SessionIdPath,
     position: PositionPath,
     session: Annotated[AsyncSession, Depends(get_async_session)],
-    user: BetaUser,
+    user: Trainer,
     now_utc: NowUtc,
 ) -> WindowStartResponse:
     """Ready on the gate: issue the first question (idempotent)."""
@@ -246,7 +249,7 @@ async def answer_question(
     position: PositionPath,
     body: AnswerRequest,
     session: Annotated[AsyncSession, Depends(get_async_session)],
-    user: BetaUser,
+    user: Trainer,
     now_utc: NowUtc,
 ) -> AnswerResponse:
     """Grade the open question on the server; a wrong answer ends the window."""
@@ -283,7 +286,7 @@ async def answer_question(
 async def finish_session(
     session_id: SessionIdPath,
     session: Annotated[AsyncSession, Depends(get_async_session)],
-    user: BetaUser,
+    user: Trainer,
     now_utc: NowUtc,
 ) -> SessionResultResponse:
     """Score the session (D-12) and prepare the next one in the background (D-13)."""
@@ -309,7 +312,7 @@ async def window_solution(
     session_id: SessionIdPath,
     position: PositionPath,
     session: Annotated[AsyncSession, Depends(get_async_session)],
-    user: BetaUser,
+    user: Trainer,
 ) -> WindowSolutionResponse:
     """The key and lines of the reached questions; 409 while the window is open (AC-9)."""
     data = await _guarded(
@@ -365,7 +368,7 @@ async def report_question(
     position: PositionPath,
     body: ReportRequest,
     session: Annotated[AsyncSession, Depends(get_async_session)],
-    user: BetaUser,
+    user: Trainer,
     now_utc: NowUtc,
 ) -> ReportResponse:
     """Phase 282 D-13: report a disagreement with one question's key; 409 while the window is
