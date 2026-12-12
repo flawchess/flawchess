@@ -423,3 +423,63 @@ Each item: what came up, what was decided and why, and what the alternative woul
   shown on dev as: every level from 600 to 2600 draws 18 windows, in band from 1100 to 1700 and
   nearest-first elsewhere. The in-band case for the other cells is covered by the script test with a
   stub grader and is confirmed for real by the prod fill's own summary (leg L-3).
+
+### Step 8: close (browser UAT)
+
+The UAT ran in headless Chrome driven over the DevTools protocol (the Chrome extension's window
+could not be resized to the usable sizes). Screenshots, the scenario scripts and the evidence log
+(`evidence.log`, one line per check) are in `temp/threat-check-uat/282/` (gitignored).
+
+- **Q-52 Found and fixed: the end screen showed 33% where the Score % board showed 32%.** The session
+  result was rounded to one decimal and rounded again by the ring; the board floors. 46 of 140
+  points read 33% on the end screen and 32% on the board. The result is floored on the server now,
+  like the board and like Blunder Check's result (`192fe743a`, test
+  `test_the_session_score_is_floored_like_the_board`, proven by reverting).
+- **Q-53 Found and fixed: the rules stepper did not fit a phone.** Back and Next were two full-width
+  buttons in one row, so below `sm` the row was twice the screen wide and Next sat off-screen (the
+  page scrolled sideways). At 375x553 Next also ended 72px under the bottom bar on every step with a
+  board, and the "Rules, step by step" dialog on the card was 8 to 11px taller than the screen at
+  375x647, 375x553 and 933x617 without a scroll. Now: Back and Next share the row with the step
+  count between them, the example board has three sizes by viewport height (240, 200 and 128px),
+  and the dialog is capped to the screen. Measured on every step at the six usable sizes: the
+  buttons are on screen without a scroll (`09d9d7c7f`, `e08cf585c`, tests in
+  `TrainRulesStepper.test.tsx`, each proven by reverting). This also changes Blunder Check's
+  stepper, which had the same row. **For your review:** the 128px board on the smallest screen
+  (iPhone SE in Safari) is small but readable (`46-phone-375x553-rules-step-2.jpg`,
+  `57-rules-dialog-phone-375x553.jpg`); the alternative is a 152px board and a scroll on two steps.
+  Recommendation: keep.
+- **Q-54 The drill's host is a random bot, not Spike.** The bubble during the drill, on the solution
+  and on the end screen is spoken by a random host picked per sequence (the end screen by a random
+  "smart" bot), exactly as in Blunder Check and as Phase 273 built it. Spike is the mode's coach on
+  the card and in the rules (D-07, D-26, D-27), which is all CONTEXT.md asks for. A player sees
+  Spike explain the rules and then, say, Vix the Fox grade the answers. Recommendation: keep it for
+  this release (same as Blunder Check, where Bruno explains and a random host grades); if you want
+  the mode's coach to host its drill, that is a small follow-up for both modes at once.
+- **Q-55 The launch notice goes away once a Threat Check session is completed**, also without a tap
+  on its dismiss button, and it shows only within 14 days of the launch date. Seen in the UAT: it
+  showed for an existing user on the first visit and was gone after the first finished session.
+  Recommendation: keep.
+- **Q-56 An arrow drawn within about 300 ms of the opponent's move is not taken.** The UAT driver
+  dragged from a square while the opponent's piece was still sliding onto it and nothing was drawn.
+  A human does not start a drag that fast, and the question's clock is already running, so nothing
+  is lost but a third of a second. Not changed. Recommendation: leave it; look at it only if it
+  shows up on the phone check (L-5).
+- **Q-57 End screen at 375x553: the page scrolls 13px**, and the Done button's lower edge sits 2px
+  under the bottom bar before the scroll. Everything is reachable. The puzzle and Blunder Check end
+  screens behave the same at this size. Not changed.
+
+**What the UAT changed on dev, and how to put it back.** All of it is dev data, none of it is needed:
+
+- User 14 (`Chess_player_lmao`, an existing test account) played two full Train days (2026-12-12
+  and, with the dev clock, 2026-12-13): two Threat Check sessions, two puzzle sessions, two Blunder
+  Check sessions, streak 2, Threat Check size set to 3, one report row (`threat_check_reports` id 1).
+  Reset with `uv run python scripts/reset_train_state.py --user-id 14`.
+- A guest account (user 171) was created by the guest flow and played Threat Check on three dev-clock
+  days. The guest cleanup removes it.
+- Your dev account (user 28): one medal claimed in the dialog (Threat Check Points, week of
+  2027-02-01 on the dev clock). Nothing else was played with it.
+- The dev pool holds the 303 windows and 850 rejections of the fill run (Q-51).
+- **Your own Chrome profile:** before I switched to headless Chrome I set `auth_token` (a 7-day dev
+  token for user 28) and `dev_clock_offset_minutes` in `localStorage` of `localhost:5173` in your
+  browser. I removed the clock offset again, but the previous `auth_token` value was overwritten
+  (same user). If your dev login looks off, log in again.
