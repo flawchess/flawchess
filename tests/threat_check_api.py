@@ -14,11 +14,14 @@ from typing import Any
 
 import chess
 import httpx
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.main import app
+from app.models.threat_check import ThreatCheckSession
+from app.models.train_settings import TrainSettings
 from app.repositories import threat_check_repository as repo
+from app.repositories import train_repository
 from app.services.threat_check_rules import MOVE_ANIMATION_MS
 from app.services.threat_grader import ThreatVerdict
 from app.services.threat_search import GradedQuestion
@@ -122,6 +125,8 @@ async def open_session(
             status="open",
             windows=[(by_id[wid], is_own) for wid in window_ids],
             now_utc=T0,
+            session_date=T0.date(),
+            expires_on=T0.date() + datetime.timedelta(days=1),
         )
         return header.id
 
@@ -210,3 +215,71 @@ async def pool_windows(ctx: Ctx, owner_id: int, count: int, *, elo: int = 1500) 
             for i in range(count)
         ],
     )
+
+
+# ---------------------------------------------------------------------------
+# Phase 282: Threat Check as a Train mode (size, session day, streak)
+# ---------------------------------------------------------------------------
+
+
+async def set_train_settings(test_engine, user_id: int, **values: Any) -> None:
+    """The trainer's settings row (created with the defaults when absent) with these columns."""
+    maker = async_sessionmaker(test_engine, expire_on_commit=False)
+    async with maker() as session, session.begin():
+        await train_repository.get_or_create_settings(session, user_id=user_id)
+        if values:
+            await session.execute(
+                update(TrainSettings).where(TrainSettings.user_id == user_id).values(**values)
+            )
+
+
+async def read_train_settings(test_engine, user_id: int) -> TrainSettings:
+    maker = async_sessionmaker(test_engine, expire_on_commit=False)
+    async with maker() as session:
+        return (
+            await session.execute(select(TrainSettings).where(TrainSettings.user_id == user_id))
+        ).scalar_one()
+
+
+async def stock_windows(ctx: Ctx, user_id: int, count: int, *, first_ply: int = 20) -> list[int]:
+    """`count` own one-question windows (no threat) on one game, prepared and not yet served."""
+    game_id = await ctx.game(user_id)
+    return await insert_windows(
+        ctx.test_engine,
+        [
+            new_window(
+                game_id=game_id,
+                question_plies=[first_ply + 2 * i],
+                questions=[Q_NONE],
+                prepared_for=user_id,
+            )
+            for i in range(count)
+        ],
+    )
+
+
+async def session_slots(ctx: Ctx, session_id: int) -> list[tuple[int, int]]:
+    """(position, window id) of the session's slots, in order."""
+    maker = async_sessionmaker(ctx.test_engine, expire_on_commit=False)
+    async with maker() as session:
+        rows = await repo.session_windows(session, session_id=session_id)
+        return [(row.position, row.window_id) for row in rows]
+
+
+async def session_header(ctx: Ctx, session_id: int) -> ThreatCheckSession:
+    maker = async_sessionmaker(ctx.test_engine, expire_on_commit=False)
+    async with maker() as session:
+        return (
+            await session.execute(
+                select(ThreatCheckSession).where(ThreatCheckSession.id == session_id)
+            )
+        ).scalar_one()
+
+
+async def play_window(client: httpx.AsyncClient, session_id: int, position: int) -> None:
+    """Play a one-question no-threat window to its end with the right answer."""
+    begun = await begin(client, session_id, position)
+    played = await answer(
+        client, session_id, begun["prompt"]["question_idx"], "no_threat", position=position
+    )
+    assert played.status_code == 200, played.text

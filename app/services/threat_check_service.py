@@ -9,6 +9,12 @@ Clock (D-11): a prompt's `prompted_at` is when its clock starts, the issue time 
 allowance of the game moves the client plays toward it. An answer later than the deadline plus
 ANSWER_GRACE_MS is a timeout whatever was sent; a reload settles an expired prompt the same way.
 
+A session belongs to a local day (Phase 282 D-15), as a Blunder Check session does: it gets its
+day and its expiry when it is opened, one session is played per session day (a second Start shows
+the finished one), and an open session whose day has passed is closed at the next Start, its
+unstarted windows going back to the stock. Its size is the trainer's `threat_check_per_session`
+(D-16), applied when the session opens and when the setting changes.
+
 An arrow outside the graded lines needs an engine search before its grade is known (D-48). That
 search runs with no database connection and no trainer lock (Phase 282 D-22): the answer is
 claimed in one short transaction (`answer` and `arrow_uci` written, `result` still empty), searched,
@@ -41,6 +47,7 @@ from app.models.threat_check import (
     WindowOutcome,
 )
 from app.repositories import threat_check_repository as repo
+from app.repositories import train_repository
 from app.repositories.train_repository import RevealedFlaw, revealed_flaw_at
 from app.services import threat_check_prep as prep
 from app.services.threat_check_grading import (
@@ -58,6 +65,7 @@ from app.services.threat_check_rules import (
 from app.services.threat_grader import null_move_board
 from app.services.threat_search import search_arrow_line
 from app.services.threat_check_windows import SlotPlan, draw_slot_plan
+from app.services.train_scheduler import DEFAULT_TIMEZONE, local_today, session_window
 
 VerdictWire = Literal["threat", "unclear", "none"]
 ResultWire = Literal[
@@ -114,6 +122,13 @@ class ThreatCheckNotFoundError(Exception):
     """The session or window does not exist for this user (404)."""
 
 
+# The 409 a Start answers while the mode is switched off in the settings (Phase 282 D-16).
+MODE_OFF_DETAIL: Final = "Threat Check is switched off"
+# The 409 of a start, a begin or an answer on a window of a session that is no longer open
+# (Phase 282 D-15: its day passed, or a size change closed it). Ended windows keep their solutions.
+SESSION_CLOSED_DETAIL: Final = "Session is not open"
+
+
 class ThreatCheckConflictError(Exception):
     """The request does not fit the window's state (409)."""
 
@@ -147,6 +162,9 @@ class SessionProgress:
     current_position: int | None
     session_points: int
     windows: list[WindowProgressData]
+    # Phase 282 D-15: the session of a day that is already done (a second Start that day). The
+    # client goes straight to its score.
+    completed: bool = False
 
 
 def _outcome_wire(outcome: int | None) -> OutcomeWire | None:
@@ -161,12 +179,16 @@ def _state(row: ThreatCheckSessionWindow) -> WindowStateWire:
 
 async def _progress(session: AsyncSession, header: ThreatCheckSession) -> SessionProgress:
     rows = await repo.session_windows(session, session_id=header.id)
-    open_positions = [row.position for row in rows if row.outcome is None]
+    # A closed session has no window to play, also when a resize completed it over a window that
+    # was shown but never ended (D-16).
+    is_open = header.status == "open"
+    open_positions = [row.position for row in rows if row.outcome is None and is_open]
     return SessionProgress(
         session_id=header.id,
         window_count=header.window_count,
         current_position=min(open_positions) if open_positions else None,
         session_points=sum(row.points_scored for row in rows),
+        completed=header.status == "completed",
         windows=[
             WindowProgressData(
                 position=row.position,
@@ -176,7 +198,9 @@ async def _progress(session: AsyncSession, header: ThreatCheckSession) -> Sessio
                 # Review fix (273 close, AC-9): a window's possible points give away how many
                 # of its questions hold a threat ((points - questions) / 2), so they stay on
                 # the server until the window has ended.
-                points_possible=row.points_possible if row.outcome is not None else None,
+                points_possible=(
+                    row.points_possible if row.outcome is not None or not is_open else None
+                ),
             )
             for row in rows
         ],
@@ -212,25 +236,69 @@ async def _replace_gone_windows(
     return True
 
 
+async def _fit_prepared(
+    session: AsyncSession, header: ThreatCheckSession, *, user_id: int, size: int
+) -> None:
+    """Phase 282 D-16: a prepared session takes the trainer's current size as it opens. A longer
+    one loses its last slots (their windows stay prepared for the next session); a shorter one
+    is topped up from the own leftovers and the pool, as far as they reach."""
+    if header.window_count > size:
+        rows = await repo.session_windows(session, session_id=header.id)
+        surplus = [row.id for row in rows if row.position >= size]
+        await repo.remove_slots(session, header=header, session_window_ids=surplus)
+    elif header.window_count < size:
+        await _extend(session, header, user_id=user_id, size=size)
+
+
+async def _extend(
+    session: AsyncSession, header: ThreatCheckSession, *, user_id: int, size: int
+) -> None:
+    """Append the windows the session lacks to reach `size`, from the own stock and the pool."""
+    level = await prep.trainer_level(session, user_id=user_id)
+    plan = draw_slot_plan(prep.new_rng(), size - header.window_count)
+    windows = await prep.compose_windows(session, user_id=user_id, plan=plan, level=level)
+    await repo.append_slots(session, header=header, windows=windows)
+
+
 async def start_or_resume(
     session: AsyncSession, *, user_id: int, now_utc: datetime.datetime
 ) -> SessionProgress | None:
-    """The open session, else the prepared one (D-13), else a session composed now from the
-    prepared own windows and the pool (a first session, a guest, D-07). None while the supply is
-    short of a full session: one is then prepared in the background (D-64)."""
+    """The open session, else the day's finished one, else the prepared one (D-13), else a session
+    composed now from the prepared own windows and the pool (a first session, a guest, D-07).
+    None while the supply is short of a full session: one is then prepared in the background
+    (D-64).
+
+    Phase 282: one session per session day (D-15). An open session of a day that has passed is
+    closed first; a session finished today is returned as it is (the client shows its score).
+    The session opens with the trainer's stored size (D-16). Refused with a conflict while the
+    mode is switched off.
+    """
     await repo.lock_trainer(session, user_id=user_id)
+    settings = await train_repository.get_or_create_settings(session, user_id=user_id)
+    size = settings.threat_check_per_session
+    if size == 0:
+        raise ThreatCheckConflictError(MODE_OFF_DETAIL)
+    today = local_today(settings.timezone, now_utc)
+    await repo.expire_stale_sessions(session, user_id=user_id, today=today)
     open_header = await repo.session_with_status(session, user_id=user_id, status="open")
     if open_header is not None:
         return await _progress(session, open_header)
+    done = await repo.completed_session_in_window(session, user_id=user_id, today=today)
+    if done is not None:
+        return await _progress(session, done)
+    expires_on = session_window(today, settings.weekday_mask)
     # Phase 282 D-12: a session prepared under older rules is never opened. It is dropped here
     # and the start falls through to the stock of the current rules (or to "being prepared").
     await repo.drop_stale_prepared_session(session, user_id=user_id)
     prepared = await repo.session_with_status(session, user_id=user_id, status="prepared")
     if prepared is not None and await _replace_gone_windows(session, prepared, user_id=user_id):
-        await repo.activate_prepared(session, header=prepared, now_utc=now_utc)
+        await _fit_prepared(session, prepared, user_id=user_id, size=size)
+        await repo.activate_prepared(
+            session, header=prepared, now_utc=now_utc, session_date=today, expires_on=expires_on
+        )
         return await _progress(session, prepared)
     level = await prep.trainer_level(session, user_id=user_id)
-    plan = draw_slot_plan(prep.new_rng())
+    plan = draw_slot_plan(prep.new_rng(), size)
     windows = await prep.compose_windows(session, user_id=user_id, plan=plan, level=level)
     if len(windows) < len(plan):
         # Bug fix (D-64): a short supply was served as it stood, so a trainer in a thin band got
@@ -241,9 +309,39 @@ async def start_or_resume(
     # The band is topped up in the background (D-13 minimum stock).
     prep.schedule_pool_refill(user_id, level)
     header = await repo.insert_session(
-        session, user_id=user_id, status="open", windows=windows, now_utc=now_utc
+        session,
+        user_id=user_id,
+        status="open",
+        windows=windows,
+        now_utc=now_utc,
+        session_date=today,
+        expires_on=expires_on,
     )
     return await _progress(session, header)
+
+
+async def resize_for_settings(
+    session: AsyncSession, *, user_id: int, new_size: int, now_utc: datetime.datetime
+) -> bool:
+    """Apply a new Threat Check size to the open session (Phase 282 D-16, the rules of 251
+    D-06); True when that completed it. Runs after the new size is stored and before the day
+    credit. A larger size appends windows from the own stock and the pool; a prepared session is
+    left alone, it takes the size when it opens (`_fit_prepared`)."""
+    await repo.lock_trainer(session, user_id=user_id)
+    settings = await train_repository.get_or_create_settings(session, user_id=user_id)
+    today = local_today(settings.timezone, now_utc)
+    header = await repo.open_session_in_window(session, user_id=user_id, today=today)
+    if header is None:
+        return False
+    outcome = await repo.resize_open_session(
+        session, header=header, new_size=new_size, now_utc=now_utc
+    )
+    if outcome == "needs_extension":
+        await _extend(session, header, user_id=user_id, size=new_size)
+    if outcome in ("completed", "expired"):
+        # The day's session is closed: the next one is prepared as after a finish (D-13).
+        prep.schedule_preparation(user_id)
+    return outcome == "completed"
 
 
 async def has_live_question(
@@ -256,8 +354,19 @@ async def has_live_question(
     )
 
 
-async def get_open_session(session: AsyncSession, *, user_id: int) -> SessionProgress | None:
-    header = await repo.session_with_status(session, user_id=user_id, status="open")
+async def get_open_session(
+    session: AsyncSession, *, user_id: int, now_utc: datetime.datetime
+) -> SessionProgress | None:
+    """The trainer's current open session, or None. Read-only: never creates a settings row.
+
+    The day comes from the stored settings (the defaults when there are none yet), so a session
+    whose day has passed reads as absent without any write (D-15).
+    """
+    settings = await train_repository.get_settings(session, user_id=user_id)
+    timezone = DEFAULT_TIMEZONE if settings is None else settings.timezone
+    header = await repo.open_session_in_window(
+        session, user_id=user_id, today=local_today(timezone, now_utc)
+    )
     return None if header is None else await _progress(session, header)
 
 
@@ -376,7 +485,7 @@ async def _session_points(session: AsyncSession, session_id: int) -> int:
 
 async def _check_startable(session: AsyncSession, loaded: _Loaded) -> None:
     if loaded.header.status != "open" and loaded.served.outcome is None:
-        raise ThreatCheckConflictError("Session is not open")
+        raise ThreatCheckConflictError(SESSION_CLOSED_DETAIL)
     rows = await repo.session_windows(session, session_id=loaded.header.id)
     if any(r.position < loaded.served.position and r.outcome is None for r in rows):
         raise ThreatCheckConflictError("An earlier window is still open")
@@ -760,6 +869,8 @@ async def answer_question(
     await repo.lock_trainer(session, user_id=user_id)
     loaded = await _load(session, user_id=user_id, session_id=session_id, position=position)
     open_row = _open_row(loaded)
+    if loaded.header.status != "open":
+        raise ThreatCheckConflictError(SESSION_CLOSED_DETAIL)
     if loaded.served.outcome is not None or open_row is None:
         raise ThreatCheckConflictError("No open question")
     if open_row.question_idx != question_idx:
@@ -817,26 +928,43 @@ async def finish_session(
     session: AsyncSession, *, user_id: int, session_id: int, now_utc: datetime.datetime
 ) -> SessionResult:
     """Score the session once every window ended (unreached questions count as possible points,
-    D-12) and prepare the trainer's next session (D-13). Idempotent: a second call schedules
-    nothing."""
+    D-12), credit its day to the streak (Phase 282 D-19) and prepare the trainer's next session
+    (D-13). Idempotent: a second call credits and schedules nothing, and a session that is
+    already closed (finished, or completed by a resize) answers its result."""
     header = await repo.get_session_for_user(session, user_id=user_id, session_id=session_id)
     if header is None or header.status == "prepared":
         raise ThreatCheckNotFoundError
     progress = await _progress(session, header)
-    if any(w.outcome is None for w in progress.windows):
-        raise ThreatCheckConflictError("Session has open windows")
     if header.status == "open":
+        if any(w.outcome is None for w in progress.windows):
+            raise ThreatCheckConflictError("Session has open windows")
         await repo.complete_session(session, session_id=session_id, now_utc=now_utc)
+        if header.session_date is not None:
+            # Only the call that closes the session credits the day, so a repeated finish never
+            # does. The day is the session's own, read scoped by (session id, user id).
+            await train_repository.apply_day_completion(
+                session, user_id=user_id, day=header.session_date, now_utc=now_utc
+            )
         prep.schedule_preparation(user_id)
-    # Every window has ended here, so each carries its possible points.
-    possible = sum(w.points_possible or 0 for w in progress.windows)
+        progress = await _progress(session, await _reloaded(session, header))
+    # A session closed by a size change or by its day can hold a window that was shown and never
+    # ended (D-16). It is not part of the result: the score counts the windows that were played
+    # to an end, as the boards do.
+    ended = [w for w in progress.windows if w.outcome is not None]
+    possible = sum(w.points_possible or 0 for w in ended)
     return SessionResult(
         session_id=session_id,
         session_points=progress.session_points,
         points_possible=possible,
         score_pct=round(100 * progress.session_points / possible, 1) if possible else 0.0,
-        windows=progress.windows,
+        windows=ended,
     )
+
+
+async def _reloaded(session: AsyncSession, header: ThreatCheckSession) -> ThreatCheckSession:
+    """The header as stored after a core UPDATE (`complete_session` does not touch the object)."""
+    await session.refresh(header)
+    return header
 
 
 # ---------------------------------------------------------------------------

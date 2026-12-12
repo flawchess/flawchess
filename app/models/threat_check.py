@@ -37,6 +37,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -220,10 +221,19 @@ class ThreatCheckSession(Base):
 
     __tablename__ = "threat_check_sessions"
     __table_args__ = (
+        # Phase 282 D-15: 'expired' joins the set, like blunder_check_sessions (a session past its
+        # day, or closed by a size change to 0).
         CheckConstraint(
-            "status IN ('prepared', 'open', 'completed')", name="ck_threat_check_sessions_status"
+            "status IN ('prepared', 'open', 'completed', 'expired')",
+            name="ck_threat_check_sessions_status",
         ),
         CheckConstraint("window_count >= 1", name="ck_threat_check_sessions_window_count"),
+        # D-15: a prepared session has no day; every other status has a day and an expiry.
+        CheckConstraint(
+            "(session_date IS NULL) = (expires_on IS NULL) "
+            "AND (status = 'prepared') = (session_date IS NULL)",
+            name="ck_threat_check_sessions_day",
+        ),
         Index(
             "uq_threat_check_sessions_user_open",
             "user_id",
@@ -236,11 +246,18 @@ class ThreatCheckSession(Base):
             unique=True,
             postgresql_where=text("status = 'prepared'"),
         ),
+        # Phase 282: the per-day lookups (completed session on a local day, streak days).
+        Index("ix_threat_check_sessions_user_date", "user_id", "session_date"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False)
+    # Phase 282 D-15: the trainer's local day the session was opened on and the first local day it
+    # is no longer current (`train_scheduler.session_window`), the window model of
+    # blunder_check_sessions. Both NULL while the session is only prepared.
+    session_date: Mapped[datetime.date | None] = mapped_column(Date, nullable=True)
+    expires_on: Mapped[datetime.date | None] = mapped_column(Date, nullable=True)
     window_count: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
@@ -273,6 +290,12 @@ class ThreatCheckSessionWindow(Base):
             "(outcome IS NULL) = (ended_at IS NULL)", name="ck_threat_check_session_windows_ended"
         ),
         Index("ix_threat_check_session_windows_window", "window_id"),
+        # Phase 282: feeds the weekly board aggregate (mirrors ix_blunder_check_windows_ended_at).
+        Index(
+            "ix_threat_check_session_windows_ended_at",
+            "ended_at",
+            postgresql_where=text("ended_at IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)

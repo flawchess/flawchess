@@ -487,8 +487,13 @@ async def prepare_next_session(user_id: int) -> PrepStats | None:
             await repo.delete_stale_unserved_windows(session)
             if await repo.session_with_status(session, user_id=user_id, status="prepared"):
                 return None
+            # Phase 282 D-16: the next session is built at the trainer's current size. Nothing
+            # is prepared while the mode is switched off.
+            settings = await train_repository.get_or_create_settings(session, user_id=user_id)
+            if settings.threat_check_per_session == 0:
+                return None
             level = await trainer_level(session, user_id=user_id)
-            plan = draw_slot_plan(new_rng())
+            plan = draw_slot_plan(new_rng(), settings.threat_check_per_session)
         # The pool first: what it cannot supply is built from the trainer's own games (D-64).
         foreign_need = Counter(slot.kind for slot in plan)
         await refill_pool(user_id=user_id, level=level, need=foreign_need, stats=stats)

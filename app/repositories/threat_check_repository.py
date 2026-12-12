@@ -517,10 +517,18 @@ async def insert_session(
     status: SessionStatus,
     windows: Sequence[tuple[AvailableWindow, bool]],
     now_utc: datetime.datetime | None,
+    session_date: datetime.date | None = None,
+    expires_on: datetime.date | None = None,
 ) -> ThreatCheckSession:
-    """A session with its windows in order; each window comes with its is_own flag."""
+    """A session with its windows in order; each window comes with its is_own flag. An open
+    session carries its local day and its expiry (Phase 282 D-15), a prepared one neither."""
     header = ThreatCheckSession(
-        user_id=user_id, status=status, window_count=len(windows), started_at=now_utc
+        user_id=user_id,
+        status=status,
+        window_count=len(windows),
+        started_at=now_utc,
+        session_date=session_date,
+        expires_on=expires_on,
     )
     session.add(header)
     await session.flush()
@@ -540,10 +548,43 @@ async def insert_session(
 
 
 async def activate_prepared(
-    session: AsyncSession, *, header: ThreatCheckSession, now_utc: datetime.datetime
+    session: AsyncSession,
+    *,
+    header: ThreatCheckSession,
+    now_utc: datetime.datetime,
+    session_date: datetime.date,
+    expires_on: datetime.date,
 ) -> None:
+    """Open a prepared session: it gets its local day and its expiry here (Phase 282 D-15)."""
     header.status = "open"
     header.started_at = now_utc
+    header.session_date = session_date
+    header.expires_on = expires_on
+    await session.flush()
+
+
+async def append_slots(
+    session: AsyncSession,
+    *,
+    header: ThreatCheckSession,
+    windows: Sequence[tuple[AvailableWindow, bool]],
+) -> None:
+    """Add windows after the session's last slot and raise `window_count` to match (a top-up to
+    the stored size, or the extension of an open session, Phase 282 D-16)."""
+    if not windows:
+        return
+    session.add_all(
+        ThreatCheckSessionWindow(
+            session_id=header.id,
+            position=header.window_count + offset,
+            user_id=header.user_id,
+            window_id=window.window_id,
+            is_own=is_own,
+            points_possible=window.points_possible,
+        )
+        for offset, (window, is_own) in enumerate(windows)
+    )
+    header.window_count += len(windows)
     await session.flush()
 
 
@@ -724,6 +765,139 @@ async def complete_session(
         .where(ThreatCheckSession.id == session_id)
         .values(status="completed", completed_at=now_utc)
     )
+
+
+# ---------------------------------------------------------------------------
+# Session day, expiry and resize (Phase 282 D-15, D-16)
+# ---------------------------------------------------------------------------
+
+
+async def open_session_in_window(
+    session: AsyncSession, *, user_id: int, today: datetime.date
+) -> ThreatCheckSession | None:
+    """The trainer's open session whose day has not passed, or None.
+
+    An open row whose window has elapsed (`expires_on <= today`) is not current: reads ignore it
+    and never write (the start path closes it, see `expire_stale_sessions`).
+    """
+    stmt = select(ThreatCheckSession).where(
+        ThreatCheckSession.user_id == user_id,
+        ThreatCheckSession.status == "open",
+        ThreatCheckSession.expires_on > today,
+    )
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def completed_session_in_window(
+    session: AsyncSession, *, user_id: int, today: datetime.date
+) -> ThreatCheckSession | None:
+    """The trainer's newest completed session still inside its window, or None: the day is done
+    and a second Start shows its score instead of opening another session (as Blunder Check)."""
+    stmt = (
+        select(ThreatCheckSession)
+        .where(
+            ThreatCheckSession.user_id == user_id,
+            ThreatCheckSession.status == "completed",
+            ThreatCheckSession.expires_on > today,
+        )
+        .order_by(ThreatCheckSession.id.desc())
+        .limit(1)
+    )
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def _delete_unstarted_slots(session: AsyncSession, *, session_ids: Sequence[int]) -> None:
+    """Delete the slots of these sessions that were never started. Their windows are then served
+    to nobody, so they are back in the trainer's stock or in the pool (`_not_served_to`)."""
+    await session.execute(
+        delete(ThreatCheckSessionWindow)
+        .where(
+            ThreatCheckSessionWindow.session_id.in_(session_ids),
+            ThreatCheckSessionWindow.started_at.is_(None),
+        )
+        .execution_options(synchronize_session=False)
+    )
+
+
+async def expire_stale_sessions(
+    session: AsyncSession, *, user_id: int, today: datetime.date
+) -> None:
+    """Close the trainer's open sessions whose day has passed (`expires_on <= today`, D-15).
+
+    They become 'expired' and lose the slots that were never started: a window the trainer was
+    never shown is served again later. Started windows stay stored, so a shown window is never
+    served twice (AC-7). The caller holds the trainer lock.
+    """
+    expired_ids = (
+        (
+            await session.execute(
+                update(ThreatCheckSession)
+                .where(
+                    ThreatCheckSession.user_id == user_id,
+                    ThreatCheckSession.status == "open",
+                    ThreatCheckSession.expires_on <= today,
+                )
+                .values(status="expired")
+                .returning(ThreatCheckSession.id)
+                .execution_options(synchronize_session=False)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if expired_ids:
+        await _delete_unstarted_slots(session, session_ids=list(expired_ids))
+
+
+ResizeOutcome = Literal["none", "expired", "completed", "shortened", "needs_extension"]
+
+
+async def resize_open_session(
+    session: AsyncSession,
+    *,
+    header: ThreatCheckSession,
+    new_size: int,
+    now_utc: datetime.datetime,
+) -> ResizeOutcome:
+    """Apply the resize rules of 251 D-06 to the trainer's open session (Phase 282 D-16).
+
+    With `ended` = slots that have an outcome:
+
+    - `new_size == 0`: the session becomes 'expired' (the mode is not part of today) and its
+      never-started slots are deleted; points on ended windows stay. -> "expired".
+    - `0 < new_size <= ended`: never-started slots are deleted, `window_count` becomes the number
+      of slots left (a shown but unended window stays) and the session is completed now.
+      -> "completed" (the caller credits the day).
+    - `ended < new_size < window_count`: the slots from position `new_size` on (all never
+      started, windows run in order) are deleted. -> "shortened".
+    - `new_size > window_count`: nothing is written; the service composes the extra windows and
+      appends them. -> "needs_extension".
+    - `new_size == window_count`: nothing to do. -> "none".
+
+    Only an open session is passed in, so a completed one never reopens. No outcome or points
+    value of an existing slot is ever written. The caller holds the trainer lock.
+    """
+    rows = await session_windows(session, session_id=header.id)
+    unstarted = [row.id for row in rows if row.started_at is None]
+    ended = sum(1 for row in rows if row.outcome is not None)
+    if new_size == 0:
+        header.status = "expired"
+        await session.flush()
+        await _delete_unstarted_slots(session, session_ids=[header.id])
+        return "expired"
+    if new_size <= ended:
+        await remove_slots(session, header=header, session_window_ids=unstarted)
+        header.status = "completed"
+        header.completed_at = now_utc
+        await session.flush()
+        return "completed"
+    if new_size < header.window_count:
+        surplus = [row.id for row in rows if row.position >= new_size and row.started_at is None]
+        await remove_slots(session, header=header, session_window_ids=surplus)
+        return "shortened"
+    if new_size > header.window_count:
+        return "needs_extension"
+    return "none"
 
 
 # ---------------------------------------------------------------------------

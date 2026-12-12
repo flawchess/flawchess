@@ -45,12 +45,17 @@ from app.core.config import settings as config_settings
 from app.models.blunder_check import BlunderCheckSession
 from app.models.drill_session import DrillSession
 from app.models.push_subscription import PushSubscription
+from app.models.threat_check import ThreatCheckSession
 from app.models.train_settings import TrainSettings
 from app.models.user import User
 from app.repositories import train_reminder_repository, train_repository
 from app.services import push_send
 from app.services.train_scheduler import ALL_WEEKDAYS_MASK
 from tests.conftest import ensure_test_user
+
+# Phase 282: these tests are about the puzzle and blunder-check rules, so Threat Check (on by
+# default at size 3) is switched off for the settings rows they create.
+pytestmark = pytest.mark.usefixtures("threat_check_off")
 
 _USER_ID = 93400
 _TODAY = datetime.date(2026, 1, 15)
@@ -368,8 +373,11 @@ async def _seed_committed_settings(
     streak_settled_through: datetime.date | None = None,
     pool_eligible_since: datetime.date | None = None,
     blunder_check_per_session: int | None = None,
+    threat_check_per_session: int = 0,
 ) -> None:
-    # Omitted from the insert when not given, so the server default (6) applies.
+    # Omitted from the insert when not given, so the server default (6) applies. Threat Check
+    # (Phase 282) is off unless a test asks for it: the table's default of 3 would make it a
+    # required mode of every day here.
     optional: dict[str, int] = (
         {}
         if blunder_check_per_session is None
@@ -388,6 +396,7 @@ async def _seed_committed_settings(
                 shield_level=shield_level,
                 streak_settled_through=streak_settled_through,
                 pool_eligible_since=pool_eligible_since,
+                threat_check_per_session=threat_check_per_session,
                 **optional,
             )
         )
@@ -453,6 +462,28 @@ async def _seed_committed_blunder_check_session(
         await session.commit()
 
 
+async def _seed_committed_threat_check_session(
+    session_maker: async_sessionmaker[AsyncSession],
+    *,
+    user_id: int,
+    session_date: datetime.date,
+) -> None:
+    """A completed Threat Check session dated `session_date` (header only, no windows)."""
+    completed_at = datetime.datetime.now(datetime.timezone.utc)
+    async with session_maker() as session:
+        session.add(
+            ThreatCheckSession(
+                user_id=user_id,
+                status="completed",
+                window_count=1,
+                session_date=session_date,
+                expires_on=session_date + datetime.timedelta(days=1),
+                completed_at=completed_at,
+            )
+        )
+        await session.commit()
+
+
 async def _seed_ready_candidate(
     session_maker: async_sessionmaker[AsyncSession],
     *,
@@ -466,6 +497,7 @@ async def _seed_ready_candidate(
     is_guest: bool = False,
     n_subscriptions: int = 1,
     blunder_check_per_session: int | None = None,
+    threat_check_per_session: int = 0,
 ) -> int:
     """Seed a fully-eligible candidate (all gates open at `_NOW`, hour 12 UTC).
 
@@ -485,6 +517,7 @@ async def _seed_ready_candidate(
         streak_settled_through=streak_settled_through,
         pool_eligible_since=pool_eligible_since,
         blunder_check_per_session=blunder_check_per_session,
+        threat_check_per_session=threat_check_per_session,
     )
     for _ in range(n_subscriptions):
         await _seed_committed_subscription(session_maker, user_id=user_id)
@@ -673,6 +706,43 @@ class TestAlreadyTrained:
         )
         await _seed_committed_blunder_check_session(
             real_session_maker, user_id=user_id, session_date=datetime.date(2026, 8, 1)
+        )
+        with _mock_send_to_user() as mock_send:
+            summary = await train_reminder_service.send_due_reminders(_NOW)
+        mock_send.assert_not_called()
+        assert summary.claimed == 0
+
+    async def test_reminder_sent_while_threat_check_is_pending(
+        self, real_session_maker: async_sessionmaker[AsyncSession]
+    ) -> None:
+        """Phase 282 D-19 (AC-6): three modes on, puzzles and blunder check done, Threat Check
+        still owed: the nudge fires."""
+        today = datetime.date(2026, 8, 1)
+        user_id = await _seed_ready_candidate(real_session_maker, threat_check_per_session=3)
+        await _seed_committed_drill_session(
+            real_session_maker, user_id=user_id, session_date=today, completed=True
+        )
+        await _seed_committed_blunder_check_session(
+            real_session_maker, user_id=user_id, session_date=today
+        )
+        with _mock_send_to_user() as mock_send:
+            summary = await train_reminder_service.send_due_reminders(_NOW)
+        mock_send.assert_awaited_once()
+        assert summary.claimed == 1
+
+    async def test_reminder_skipped_when_all_three_modes_are_done(
+        self, real_session_maker: async_sessionmaker[AsyncSession]
+    ) -> None:
+        today = datetime.date(2026, 8, 1)
+        user_id = await _seed_ready_candidate(real_session_maker, threat_check_per_session=3)
+        await _seed_committed_drill_session(
+            real_session_maker, user_id=user_id, session_date=today, completed=True
+        )
+        await _seed_committed_blunder_check_session(
+            real_session_maker, user_id=user_id, session_date=today
+        )
+        await _seed_committed_threat_check_session(
+            real_session_maker, user_id=user_id, session_date=today
         )
         with _mock_send_to_user() as mock_send:
             summary = await train_reminder_service.send_due_reminders(_NOW)

@@ -144,7 +144,7 @@ async def test_prepared_session_with_an_older_window_is_dropped_and_prepared_aga
     await _set_version(ctx.test_engine, [stale_id], _STALE_VERSION)
     monkeypatch.setattr(prep, "new_grader", lambda: StubGrader({anchor: refutation}))
     monkeypatch.setattr(prep, "new_rng", lambda: random.Random(1))
-    monkeypatch.setattr(prep, "draw_slot_plan", lambda rng: [SlotPlan("own", "anchored")] * 2)
+    monkeypatch.setattr(prep, "draw_slot_plan", lambda rng, size: [SlotPlan("own", "anchored")] * 2)
     monkeypatch.setattr(prep, "refill_pool", no_refill)
     async with api_client(token) as client:
         # The stale session is not opened: one fresh window is short of the plan, so the start

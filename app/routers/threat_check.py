@@ -128,6 +128,7 @@ def _session_response(progress: service.SessionProgress) -> ThreatCheckSessionRe
         current_position=progress.current_position,
         session_points=progress.session_points,
         windows=_progress_items(progress.windows),
+        completed=progress.completed,
     )
 
 
@@ -187,9 +188,12 @@ async def start_session(
 async def get_open_session(
     session: Annotated[AsyncSession, Depends(get_async_session)],
     user: BetaUser,
+    now_utc: NowUtc,
 ) -> ThreatCheckSessionResponse | None:
     progress = await _guarded(
-        session, service.get_open_session(session, user_id=user.id), user_id=user.id
+        session,
+        service.get_open_session(session, user_id=user.id, now_utc=now_utc),
+        user_id=user.id,
     )
     return None if progress is None else _session_response(progress)
 

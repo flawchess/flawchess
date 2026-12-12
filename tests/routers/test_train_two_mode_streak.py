@@ -49,6 +49,10 @@ from tests.blunder_check_seed import (
     with_user_blunder,
 )
 
+# Phase 282: these tests are about the puzzle and blunder-check rules, so Threat Check (on by
+# default at size 3) is switched off for the settings rows they create.
+pytestmark = pytest.mark.usefixtures("threat_check_off")
+
 _SESSIONS = "/api/train/sessions"
 _PROGRESS = "/api/train/progress"
 _BC_SESSIONS = "/api/blunder-check/sessions"
@@ -89,6 +93,8 @@ async def _seed_streak_holder(test_engine, user_id: int, *, bc_size: int) -> Non
             streak_settled_through=yesterday,
             pool_eligible_since=yesterday,
             blunder_check_per_session=bc_size,
+            # Phase 282: Threat Check off (the table's default of 3 would make it a required mode).
+            threat_check_per_session=0,
         )
         await session.execute(
             stmt.on_conflict_do_update(
@@ -99,6 +105,7 @@ async def _seed_streak_holder(test_engine, user_id: int, *, bc_size: int) -> Non
                     "streak_settled_through": yesterday,
                     "pool_eligible_since": yesterday,
                     "blunder_check_per_session": bc_size,
+                    "threat_check_per_session": 0,
                 },
             )
         )

@@ -37,6 +37,10 @@ from tests.routers.test_train_two_mode_streak import (
     _seed_streak_holder,
 )
 
+# Phase 282: these tests are about the puzzle and blunder-check rules, so Threat Check (on by
+# default at size 3) is switched off for the settings rows they create.
+pytestmark = pytest.mark.usefixtures("threat_check_off")
+
 _SETTINGS = "/api/train/settings"
 _STARTING_STREAK = 3
 _PUZZLES_SIZE = 6

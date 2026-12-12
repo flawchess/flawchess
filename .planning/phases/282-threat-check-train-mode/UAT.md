@@ -150,3 +150,44 @@ Each item: what came up, what was decided and why, and what the alternative woul
   position-threats request create no Sentry event; every other status still does. The backend keeps
   capturing the engine failure behind a 503 on its side, so an engine outage is still visible in
   Sentry once per failure, from the server. Recommendation: keep.
+
+### Step 4: migration B and the backend integration
+
+- **Q-22 One Threat Check session per session day** (D-15, "as Blunder Check"). A second Start on a
+  day whose session is finished returns that session with `completed: true`, and the client shows
+  its score. The MVP's "Play another session" button therefore goes (step 6). A trainer who wants
+  more windows raises the size before playing. Recommendation: keep; it is what makes the day rule,
+  the Score % board and the size setting mean the same thing in all three modes.
+- **Q-23 Start with the mode at 0 answers 409 "Threat Check is switched off"**, and nothing is
+  prepared for a mode that is off. Switching it on again prepares on the next landing (step 7).
+  Recommendation: keep.
+- **Q-24 A prepared session takes the size when it opens, not when the setting changes** (D-16). A
+  size change while nothing is open writes only the setting; the prepared session is cut from its
+  end or topped up at the next Start. A top-up takes what the own stock and the pool hold, so a
+  session can open below the size when both are short (5 of 6 in the test); it is not held back.
+  Recommendation: keep.
+- **Q-25 A size change that closes the open session prepares the next one**, as a finish does: both
+  the "completed" case (size at or below the windows done) and the "off" case (size 0, the session
+  becomes `expired`). Recommendation: keep.
+- **Q-26 A window that was on screen but not ended when its session closed is not served again and
+  is not scored.** This happens on a resize that completes the session and on expiry. The window
+  stays stored (AC-7: a shown window is never served twice) with no outcome; the session's result
+  and, in step 5, the boards count only windows played to an end. It opens a small dodge: show a
+  window, leave it, lower the size, and the window does not count. I judged that acceptable (it
+  costs a settings change per window and the same dodge exists by letting the day run out);
+  counting it as zero points would instead punish a trainer whose day simply ended mid-window.
+  Recommendation: keep, look at it again with the Score % verdict (AC-12).
+- **Q-27 The launch day needs Threat Check** (D-19 as written, same as Phase 251). The migration
+  stamps `threat_check_streak_from` with the trainer's local date, so earlier days keep their
+  judgement and the deploy day itself needs the third mode. Two consequences for a trainer who
+  trains on the deploy day: (a) finished both older modes before the deploy: the streak was
+  credited at that finish and is not taken back (the day is settled), but the week caption stops
+  counting that day until they also play Threat Check; (b) finishes the second older mode after
+  the deploy: no credit until Threat Check is done too. Stamping the day after instead would
+  avoid both at the cost of one day on which the new mode does not count. Recommendation: keep as
+  decided, and deploy at a quiet hour; say so if you prefer the day-after stamp (one line in the
+  migration).
+- **Q-28 The downgrade of migration B rewrites rows the old CHECKs cannot hold** instead of
+  failing: Threat Check medal rows are deleted, an `expired` Threat Check session becomes
+  `completed`, and a trainer with only Threat Check on gets 6 puzzles back. It is a rollback path
+  for a broken deploy, not a supported way back. Recommendation: keep.

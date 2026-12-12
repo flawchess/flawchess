@@ -448,7 +448,7 @@ async def test_finish_prepares_exactly_one_further_session(
         await set_refutation_pv(ctx.test_engine, game_id=game_id, ply=anchor + 1, pv=refutation)
     monkeypatch.setattr(prep, "new_grader", lambda: StubGrader({anchor: refutation}))
     monkeypatch.setattr(prep, "new_rng", lambda: random.Random(1))
-    monkeypatch.setattr(prep, "draw_slot_plan", lambda rng: [SlotPlan("own", "anchored")] * 2)
+    monkeypatch.setattr(prep, "draw_slot_plan", lambda rng, size: [SlotPlan("own", "anchored")] * 2)
     monkeypatch.setattr(prep, "refill_pool", no_refill)
     session_id = await open_session(ctx, user_id, [([20], [Q_NONE])])
     own_windows = (ThreatCheckWindow.prepared_for_user_id == user_id,)
@@ -469,7 +469,14 @@ async def test_finish_prepares_exactly_one_further_session(
     # A second run prepares nothing more.
     assert await prep.prepare_next_session(user_id) is None
     async with api_client(token) as client:
+        # Phase 282 D-15: the day is done, so a second Start that day shows the finished session
+        # and leaves the prepared one for the next session day.
+        same_day = (await client.post(BASE)).json()
+        assert same_day["session_id"] == session_id and same_day["completed"] is True
+        assert await count(ctx.test_engine, ThreatCheckSession, *prepared) == 1
+        clock.advance(_ONE_DAY_S)
         started = (await client.post(BASE)).json()
+    assert started["session_id"] != session_id and started["completed"] is False
     assert started["window_count"] == 2
     assert await count(ctx.test_engine, ThreatCheckSession, *prepared) == 0
 
@@ -496,7 +503,7 @@ async def test_failed_search_does_not_reject_the_anchor(
     game_id = await ctx.game(user_id, blunder_ply=30)
     grader = _DeadEngineGrader()
     monkeypatch.setattr(prep, "new_grader", lambda: grader)
-    monkeypatch.setattr(prep, "draw_slot_plan", lambda rng: [SlotPlan("own", "anchored")])
+    monkeypatch.setattr(prep, "draw_slot_plan", lambda rng, size: [SlotPlan("own", "anchored")])
     monkeypatch.setattr(prep, "refill_pool", no_refill)
     await prep.prepare_next_session(user_id)
     assert grader.searches == 1
@@ -512,7 +519,7 @@ async def test_unconfirmed_own_anchor_is_rejected_once(
     await ctx.game(user_id, blunder_ply=30)
     grader = StubGrader({})
     monkeypatch.setattr(prep, "new_grader", lambda: grader)
-    monkeypatch.setattr(prep, "draw_slot_plan", lambda rng: [SlotPlan("own", "anchored")])
+    monkeypatch.setattr(prep, "draw_slot_plan", lambda rng, size: [SlotPlan("own", "anchored")])
     monkeypatch.setattr(prep, "refill_pool", no_refill)
     await prep.prepare_next_session(user_id)
     assert grader.searches == 1
@@ -617,7 +624,9 @@ async def test_preparation_builds_own_windows_for_slots_the_pool_cannot_fill(
         game_id = await ctx.game(user_id, blunder_ply=anchor, rating=3400)
         await set_refutation_pv(ctx.test_engine, game_id=game_id, ply=anchor + 1, pv=refutation)
     monkeypatch.setattr(prep, "new_grader", lambda: StubGrader({anchor: refutation}))
-    monkeypatch.setattr(prep, "draw_slot_plan", lambda rng: [SlotPlan("foreign", "anchored")] * 2)
+    monkeypatch.setattr(
+        prep, "draw_slot_plan", lambda rng, size: [SlotPlan("foreign", "anchored")] * 2
+    )
     monkeypatch.setattr(prep, "refill_pool", no_refill)
     stats = await prep.prepare_next_session(user_id)
     assert stats is not None and stats.windows == 2
@@ -649,7 +658,8 @@ async def test_no_window_is_served_twice_and_a_short_supply_is_prepared(
                 client, session_id, begun["prompt"]["question_idx"], "timeout", position=position
             )
         assert (await client.post(f"{BASE}/{session_id}/finish")).status_code == 200
-        # The only pool window was served: the next start finds nothing and prepares again.
+        # The only pool window was served: the next day's start finds nothing and prepares again.
+        clock.advance(_ONE_DAY_S)
         assert (await client.post(BASE)).status_code == 409
     maker = async_sessionmaker(ctx.test_engine, expire_on_commit=False)
     async with maker() as session:
@@ -840,6 +850,7 @@ class _SlowOwnLineSearch:
         )
 
 
+_ONE_DAY_S = 24 * 60 * 60
 _SEARCH_DELAY_S = 0.6
 _SECOND_ANSWER_AFTER_S = 0.2
 

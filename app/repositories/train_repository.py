@@ -49,8 +49,9 @@ from app.models.game import Game
 from app.models.game_flaw import GameFlaw
 from app.models.game_position import GamePosition
 from app.models.herring_pool import HerringPool
+from app.models.threat_check import ThreatCheckSession
 from app.models.train_settings import TrainSettings
-from app.repositories import blunder_check_repository
+from app.repositories import blunder_check_repository, threat_check_repository
 from app.repositories.game_flaws_repository import _SEVERITY_INT
 from app.repositories.library_repository import (
     VisibleTacticSlot,
@@ -125,8 +126,10 @@ from app.services.train_scheduler import (
     DEFAULT_PUZZLES_PER_SESSION,
     DEFAULT_REMINDER_ENABLED,
     DEFAULT_REMINDER_HOUR,
+    DEFAULT_THREAT_CHECK_PER_SESSION,
     DEFAULT_TIMEZONE,
     DEFAULT_WEEKDAY_MASK,
+    THREAT_CHECK_NOTICE_DAYS,
     DayOutcome,
     BlunderCheckLevel,
     ItemState,
@@ -242,6 +245,11 @@ class TrainSettingsRow:
     blunder_check_notice_from: datetime.datetime | None = None
     blunder_check_streak_from: datetime.date | None = None
     streak_credited_on: datetime.date | None = None
+    # Phase 282, the third mode: the Threat Check session size (0 = mode off), the launch notice
+    # stamp and the local launch day (days before it are judged without Threat Check, D-19).
+    threat_check_per_session: int = DEFAULT_THREAT_CHECK_PER_SESSION
+    threat_check_notice_from: datetime.datetime | None = None
+    threat_check_streak_from: datetime.date | None = None
 
 
 @dataclass(frozen=True)
@@ -384,6 +392,9 @@ async def get_settings(session: AsyncSession, *, user_id: int) -> TrainSettingsR
         blunder_check_notice_from=row.blunder_check_notice_from,
         blunder_check_streak_from=row.blunder_check_streak_from,
         streak_credited_on=row.streak_credited_on,
+        threat_check_per_session=row.threat_check_per_session,
+        threat_check_notice_from=row.threat_check_notice_from,
+        threat_check_streak_from=row.threat_check_streak_from,
     )
 
 
@@ -434,6 +445,9 @@ async def get_or_create_settings(session: AsyncSession, *, user_id: int) -> Trai
         # four Phase 251 columns stay NULL so the row never sees the launch notice and the
         # both-modes rule applies from its first day.
         blunder_check_per_session=DEFAULT_BLUNDER_CHECK_PER_SESSION,
+        # Phase 282 D-02: the default Threat Check size; the notice and launch-day stamps stay
+        # NULL for a row created after the launch.
+        threat_check_per_session=DEFAULT_THREAT_CHECK_PER_SESSION,
     )
     # ON CONFLICT DO NOTHING: a concurrent first-touch may have already
     # inserted the row between the get_settings check above and this insert;
@@ -460,6 +474,9 @@ async def get_or_create_settings(session: AsyncSession, *, user_id: int) -> Trai
         blunder_check_notice_from=None,
         blunder_check_streak_from=None,
         streak_credited_on=None,
+        threat_check_per_session=DEFAULT_THREAT_CHECK_PER_SESSION,
+        threat_check_notice_from=None,
+        threat_check_streak_from=None,
     )
 
 
@@ -476,6 +493,7 @@ async def upsert_settings(
     now_utc: datetime.datetime,
     blunder_check_per_session: int | None = None,
     blunder_check_level: BlunderCheckLevel | None = None,
+    threat_check_per_session: int | None = None,
 ) -> TrainSettingsRow:
     """Insert or update one user's `train_settings` row (PUT /train/settings).
 
@@ -545,6 +563,9 @@ async def upsert_settings(
             pre-251 direct caller valid). When the written size differs from the stored one the
             same UPSERT clears `blunder_check_notice_from` (D-21: the launch notice's amount
             claim is stale once the user picked a size).
+        threat_check_per_session: The Threat Check session size, 0-18 (0 = off). None keeps the
+            stored size. A changed size clears `threat_check_notice_from` in the same UPSERT
+            (Phase 282 D-19), as for blunder check.
         blunder_check_level: The stored level a user without rated games composes at. None keeps
             the stored value.
     """
@@ -562,6 +583,11 @@ async def upsert_settings(
     resolved_bc_level = (
         old_row.blunder_check_level if blunder_check_level is None else blunder_check_level
     )
+    resolved_tc_size = (
+        old_row.threat_check_per_session
+        if threat_check_per_session is None
+        else threat_check_per_session
+    )
     stmt = pg_insert(TrainSettings).values(
         user_id=user_id,
         timezone=timezone,
@@ -569,6 +595,7 @@ async def upsert_settings(
         puzzles_per_session=puzzles_per_session,
         blunder_check_per_session=resolved_bc_size,
         blunder_check_level=resolved_bc_level,
+        threat_check_per_session=resolved_tc_size,
         reminder_enabled=reminder_enabled,
         reminder_hour=reminder_hour,
         reminder_intent_at=reminder_intent_at,
@@ -592,6 +619,17 @@ async def upsert_settings(
             ),
             "blunder_check_per_session": stmt.excluded.blunder_check_per_session,
             "blunder_check_level": stmt.excluded.blunder_check_level,
+            # Phase 282 D-19: a changed Threat Check amount clears its launch notice, in SQL
+            # against the stored size for the same reason.
+            "threat_check_notice_from": case(
+                (
+                    TrainSettings.threat_check_per_session
+                    != stmt.excluded.threat_check_per_session,
+                    null(),
+                ),
+                else_=TrainSettings.threat_check_notice_from,
+            ),
+            "threat_check_per_session": stmt.excluded.threat_check_per_session,
             "reminder_enabled": stmt.excluded.reminder_enabled,
             "reminder_hour": stmt.excluded.reminder_hour,
             "reminder_intent_at": stmt.excluded.reminder_intent_at,
@@ -630,6 +668,9 @@ async def upsert_settings(
         TrainSettings.blunder_check_notice_from,
         TrainSettings.blunder_check_streak_from,
         TrainSettings.streak_credited_on,
+        TrainSettings.threat_check_per_session,
+        TrainSettings.threat_check_notice_from,
+        TrainSettings.threat_check_streak_from,
     )
     result = await session.execute(stmt)
     (
@@ -646,6 +687,9 @@ async def upsert_settings(
         blunder_check_notice_from,
         blunder_check_streak_from,
         streak_credited_on,
+        stored_tc_size,
+        threat_check_notice_from,
+        threat_check_streak_from,
     ) = result.one()
     return TrainSettingsRow(
         timezone=timezone,
@@ -667,6 +711,9 @@ async def upsert_settings(
         blunder_check_notice_from=blunder_check_notice_from,
         blunder_check_streak_from=blunder_check_streak_from,
         streak_credited_on=streak_credited_on,
+        threat_check_per_session=stored_tc_size,
+        threat_check_notice_from=threat_check_notice_from,
+        threat_check_streak_from=threat_check_streak_from,
     )
 
 
@@ -1021,11 +1068,19 @@ class BlunderCheckModeProgress(ModeProgress):
 
 
 @dataclass(frozen=True)
+class ThreatCheckModeProgress(ModeProgress):
+    """The Threat Check row: mirrors `app.schemas.train.TrainThreatCheckModeProgress`."""
+
+    points_today: int
+
+
+@dataclass(frozen=True)
 class ModesProgress:
-    """Both modes' rows: mirrors `app.schemas.train.TrainModesProgress`."""
+    """The three modes' rows: mirrors `app.schemas.train.TrainModesProgress`."""
 
     puzzles: ModeProgress
     blunder_check: BlunderCheckModeProgress
+    threat_check: ThreatCheckModeProgress
 
 
 @dataclass(frozen=True)
@@ -1038,7 +1093,8 @@ class ProgressSnapshot:
     page reload. `badge_visible` is a display hint only — it gates no
     server-side authorization; the badge's own number still comes from
     `waiting_count`. `modes`, `day_complete`, `pending_count` and
-    `blunder_check_notice` are the Phase 251 two-mode read model.
+    `blunder_check_notice` are the Phase 251 two-mode read model; Phase 282 adds the third
+    mode's row and `threat_check_notice`.
     """
 
     session_streak_count: int
@@ -1056,6 +1112,7 @@ class ProgressSnapshot:
     day_complete: bool
     pending_count: int
     blunder_check_notice: bool
+    threat_check_notice: bool
 
 
 async def _material_flags(session: AsyncSession, *, user_id: int) -> tuple[bool, bool]:
@@ -1228,15 +1285,28 @@ def _bc_size_for_day(day: datetime.date, settings_row: TrainSettingsRow) -> int:
     return settings_row.blunder_check_per_session
 
 
+def _tc_size_for_day(day: datetime.date, settings_row: TrainSettingsRow) -> int:
+    """The Threat Check size that applies to `day`: 0 before its launch day (Phase 282 D-19).
+
+    The twin of `_bc_size_for_day`: days before `threat_check_streak_from` are judged without
+    Threat Check, so a streak earned before the launch stays as judged. NULL (a row created
+    after launch) means the current size always applies.
+    """
+    streak_from = settings_row.threat_check_streak_from
+    if streak_from is not None and day < streak_from:
+        return 0
+    return settings_row.threat_check_per_session
+
+
 async def complete_days_for(
     session: AsyncSession, *, user_id: int, settings_row: TrainSettingsRow
 ) -> list[datetime.date]:
     """Every local day that is complete for the streak (D-02), feeding `tick_days`.
 
-    Reads the dates of the user's completed puzzle sessions and completed blunder-check
-    sessions (two sequential awaits, never `asyncio.gather`) and keeps the days for which
-    `day_is_complete` holds with the CURRENT per-mode sizes. A mode at size 0 is not part of
-    the day, and days before `blunder_check_streak_from` ignore blunder check (D-18).
+    Reads the dates of the user's completed puzzle, blunder-check and Threat Check sessions
+    (sequential awaits, never `asyncio.gather`) and keeps the days for which `day_is_complete`
+    holds with the CURRENT per-mode sizes. A mode at size 0 is not part of the day, and days
+    before a mode's launch day ignore that mode (251 D-18, 282 D-19).
 
     Args:
         session: AsyncSession.
@@ -1264,14 +1334,27 @@ async def complete_days_for(
             )
         ).all()
     }
+    tc_days = {
+        row[0]
+        for row in (
+            await session.execute(
+                select(ThreatCheckSession.session_date).where(
+                    ThreatCheckSession.user_id == user_id,
+                    ThreatCheckSession.status == "completed",
+                )
+            )
+        ).all()
+    }
     return sorted(
         day
-        for day in puzzle_days | bc_days
+        for day in puzzle_days | bc_days | tc_days
         if day_is_complete(
             puzzles_done=day in puzzle_days,
             bc_done=day in bc_days,
+            tc_done=day in tc_days,
             puzzles_size=settings_row.puzzles_per_session,
             bc_size=_bc_size_for_day(day, settings_row),
+            tc_size=_tc_size_for_day(day, settings_row),
         )
     )
 
@@ -1279,7 +1362,7 @@ async def complete_days_for(
 async def day_complete_on(
     session: AsyncSession, *, user_id: int, day: datetime.date, settings_row: TrainSettingsRow
 ) -> bool:
-    """The same rule as `complete_days_for` for one day (two EXISTS reads).
+    """The same rule as `complete_days_for` for one day (three EXISTS reads).
 
     Args:
         session: AsyncSession.
@@ -1313,11 +1396,26 @@ async def day_complete_on(
             )
         )
     ).scalar_one()
+    tc_done = (
+        await session.execute(
+            select(
+                select(ThreatCheckSession.id)
+                .where(
+                    ThreatCheckSession.user_id == user_id,
+                    ThreatCheckSession.session_date == day,
+                    ThreatCheckSession.status == "completed",
+                )
+                .exists()
+            )
+        )
+    ).scalar_one()
     return day_is_complete(
         puzzles_done=puzzles_done,
         bc_done=bc_done,
+        tc_done=tc_done,
         puzzles_size=settings_row.puzzles_per_session,
         bc_size=_bc_size_for_day(day, settings_row),
+        tc_size=_tc_size_for_day(day, settings_row),
     )
 
 
@@ -1394,10 +1492,13 @@ async def settle_streak_snapshot(
     return view
 
 
-async def _completed_session_exists(session: AsyncSession, *, user_id: int) -> tuple[bool, bool]:
-    """`(puzzles, blunder_check)`: whether any session of each mode ever completed (D-10, D-19).
+async def _completed_session_exists(
+    session: AsyncSession, *, user_id: int
+) -> tuple[bool, bool, bool]:
+    """`(puzzles, blunder_check, threat_check)`: whether any session of each mode ever completed
+    (D-10, D-19).
 
-    Two sequential EXISTS reads, no new column: the flag drives the How it works auto-collapse
+    Three sequential EXISTS reads, no new column: the flag drives the How it works auto-collapse
     and the pitch line, and a completed row is exactly "the user finished this mode once".
     """
     puzzles = (
@@ -1421,7 +1522,8 @@ async def _completed_session_exists(session: AsyncSession, *, user_id: int) -> t
             )
         )
     ).scalar_one()
-    return puzzles, blunder_check
+    threat_check = await threat_check_repository.has_completed_session(session, user_id=user_id)
+    return puzzles, blunder_check, threat_check
 
 
 async def _open_session_has_solves(
@@ -1562,6 +1664,98 @@ async def _blunder_check_mode_progress(
     )
 
 
+async def _threat_check_mode_progress(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    settings_row: TrainSettingsRow,
+    today: datetime.date,
+    first_session_done: bool,
+) -> ThreatCheckModeProgress:
+    """The Threat Check row (Phase 282 D-15, D-19), by the rules of the blunder-check row.
+
+    Off at size 0; done when a completed session is still in its window (its points are the
+    summed window scores); in_progress or pending from an open session of a day that has not
+    passed (an expired row reads as absent, read-only); otherwise pending with the whole size
+    remaining. `pending` is the badge contribution: the remaining count when today is scheduled
+    or a session is open, else 0.
+    """
+    size = settings_row.threat_check_per_session
+
+    def row(state: ModeState, remaining: int, pending: int, points: int) -> ThreatCheckModeProgress:
+        return ThreatCheckModeProgress(
+            size=size,
+            state=state,
+            remaining=remaining,
+            pending=pending,
+            first_session_done=first_session_done,
+            points_today=points,
+        )
+
+    if size == 0:
+        return row("off", 0, 0, 0)
+    completed = await threat_check_repository.completed_session_in_window(
+        session, user_id=user_id, today=today
+    )
+    if completed is not None:
+        slots = await threat_check_repository.session_windows(session, session_id=completed.id)
+        return row("done", 0, 0, sum(slot.points_scored for slot in slots))
+    open_header = await threat_check_repository.open_session_in_window(
+        session, user_id=user_id, today=today
+    )
+    if open_header is None:
+        pending = size if is_scheduled_day(today, settings_row.weekday_mask) else 0
+        return row("pending", size, pending, 0)
+    slots = await threat_check_repository.session_windows(session, session_id=open_header.id)
+    remaining = sum(1 for slot in slots if slot.outcome is None)
+    started = any(slot.started_at is not None for slot in slots)
+    return row("in_progress" if started else "pending", remaining, remaining, 0)
+
+
+async def _threat_check_notice_visible(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    settings_row: TrainSettingsRow,
+    now_utc: datetime.datetime,
+) -> bool:
+    """Whether the one-time "Threat Check is now a Train mode" notice shows (Phase 282 D-19).
+
+    The twin of `_launch_notice_visible`: true only for a row stamped at launch, within
+    `THREAT_CHECK_NOTICE_DAYS` of the stamp, with no Threat Check session completed since.
+    Derived on read. New users and guests carry a NULL stamp; a dismissal and a size change
+    null it.
+    """
+    stamp = settings_row.threat_check_notice_from
+    if stamp is None:
+        return False
+    if now_utc >= stamp + datetime.timedelta(days=THREAT_CHECK_NOTICE_DAYS):
+        return False
+    completed_since = (
+        await session.execute(
+            select(
+                select(ThreatCheckSession.id)
+                .where(
+                    ThreatCheckSession.user_id == user_id,
+                    ThreatCheckSession.status == "completed",
+                    ThreatCheckSession.completed_at >= stamp,
+                )
+                .exists()
+            )
+        )
+    ).scalar_one()
+    return not completed_since
+
+
+async def dismiss_threat_check_notice(session: AsyncSession, *, user_id: int) -> None:
+    """Clear the caller's Threat Check launch notice. Idempotent; caller commits."""
+    await session.execute(
+        update(TrainSettings)
+        .where(TrainSettings.user_id == user_id)
+        .values(threat_check_notice_from=None)
+    )
+
+
 async def _launch_notice_visible(
     session: AsyncSession,
     *,
@@ -1642,7 +1836,11 @@ async def get_progress(
     # material from day one (Phase 251, RESEARCH Pitfall 3). Without this a blunder-check-only
     # user keeps a NULL watermark and every scheduled day resolves neutral.
     has_material = (
-        has_drill_items or has_pool_candidates or settings_row.blunder_check_per_session > 0
+        has_drill_items
+        or has_pool_candidates
+        or settings_row.blunder_check_per_session > 0
+        # Phase 282: the same holds for Threat Check (the pool is its foreign supply).
+        or settings_row.threat_check_per_session > 0
     )
     stamped_pool_eligible_since = await _stamp_pool_eligibility(
         session,
@@ -1692,7 +1890,9 @@ async def get_progress(
         or await _open_unfinished_exists(session, user_id=user_id, today=today)
     )
 
-    puzzles_first_done, bc_first_done = await _completed_session_exists(session, user_id=user_id)
+    puzzles_first_done, bc_first_done, tc_first_done = await _completed_session_exists(
+        session, user_id=user_id
+    )
     puzzles_mode = await _puzzles_mode_progress(
         session,
         user_id=user_id,
@@ -1709,7 +1909,17 @@ async def get_progress(
         today=today,
         first_session_done=bc_first_done,
     )
+    threat_check_mode = await _threat_check_mode_progress(
+        session,
+        user_id=user_id,
+        settings_row=settings_row,
+        today=today,
+        first_session_done=tc_first_done,
+    )
     notice = await _launch_notice_visible(
+        session, user_id=user_id, settings_row=settings_row, now_utc=now_utc
+    )
+    threat_check_notice = await _threat_check_notice_visible(
         session, user_id=user_id, settings_row=settings_row, now_utc=now_utc
     )
     day_complete = await day_complete_on(
@@ -1728,10 +1938,14 @@ async def get_progress(
         pool_state=pool_state,
         next_due_date=next_due_date,
         badge_visible=badge_visible,
-        modes=ModesProgress(puzzles=puzzles_mode, blunder_check=blunder_check_mode),
+        modes=ModesProgress(
+            puzzles=puzzles_mode, blunder_check=blunder_check_mode, threat_check=threat_check_mode
+        ),
         day_complete=day_complete,
-        pending_count=puzzles_mode.pending + blunder_check_mode.pending,
+        # D-19: the nav badge is the sum of the three pending counts.
+        pending_count=puzzles_mode.pending + blunder_check_mode.pending + threat_check_mode.pending,
         blunder_check_notice=notice,
+        threat_check_notice=threat_check_notice,
     )
 
 
@@ -3776,7 +3990,10 @@ async def compose_and_materialize_session(
         settings_row=settings_row,
         today=today,
         has_material=(
-            has_drill_items or has_pool_candidates or settings_row.blunder_check_per_session > 0
+            has_drill_items
+            or has_pool_candidates
+            or settings_row.blunder_check_per_session > 0
+            or settings_row.threat_check_per_session > 0
         ),
     )
 

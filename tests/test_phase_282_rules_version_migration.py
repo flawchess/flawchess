@@ -90,8 +90,9 @@ async def test_report_checks_reject_bad_rows(
     session_id = (
         await db_session.execute(
             sa.text(
-                "INSERT INTO threat_check_sessions (user_id, status, window_count) "
-                "VALUES (:uid, 'completed', 1) RETURNING id"
+                "INSERT INTO threat_check_sessions "
+                "(user_id, status, window_count, session_date, expires_on) "
+                "VALUES (:uid, 'completed', 1, '2026-12-11', '2026-12-12') RETURNING id"
             ),
             {"uid": fresh_test_user.id},
         )

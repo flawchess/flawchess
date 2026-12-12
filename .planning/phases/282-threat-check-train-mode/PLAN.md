@@ -56,8 +56,33 @@ A later session continues from this file: read "Progress log" bottom-up, then th
    - Left for step 6: the Train page must mount the Threat Check host when
      `readThreatSolutionMarker()` is set (as it does for `readBlunderCheckSolutionCache`), since the
      host will no longer be mounted by a tab
-4. [ ] **Migration B and backend integration** (D-15, D-16, D-19, D-20, AC-5 to AC-7): size, session
-       day and expiry, resize, streak, reminder, progress and pending counts
+4. [x] **Migration B and backend integration** (D-15, D-16, D-19, D-20, AC-5 to AC-7), done
+   2026-12-12
+   - [x] Migration B `e4a6c8d0f2b3` (applied on dev, `alembic check` clean): settings columns and
+         CHECKs, session day and expiry, status `expired`, board keys;
+         `tests/test_phase_282_train_mode_migration.py` (chain, round trip over old rows incl. an
+         unknown zone and a guest, 8 rejected rows, downgrade over the new values)
+   - [x] Size: `threat_check_per_session` 0 to 18 step 3 in the schema, default 3, all-off refused by
+         API and table; Start, top-up and preparation use the stored size; a prepared session is
+         fitted when it opens (`_fit_prepared`)
+   - [x] Session day: `session_date` / `expires_on` set at open, `expire_stale_sessions` at Start,
+         one session per day (a second Start returns the finished one with `completed: true`),
+         closed sessions refuse play ("Session is not open")
+   - [x] Resize on a settings change (`resize_for_settings`, the five cases of 251 D-06)
+   - [x] Streak: `day_is_complete` with the third pair, `complete_days_for` / `day_complete_on` with
+         `threat_check_streak_from`, finish credits the day; reminder follows `day_complete_on`
+   - [x] Progress: `modes.threat_check`, `pending_count` over three modes, `threat_check_notice` and
+         `POST /train/threat-check-notice/dismiss`
+   - Tests: `tests/routers/test_threat_check_train_mode.py` (15), `tests/routers/
+     test_train_threat_check_mode.py` (30), `tests/repositories/test_train_three_mode_streak.py`
+     (9), three-mode table in `tests/services/test_train_scheduler.py`, two reminder tests. Each
+     rule proven by reverting it (expiry, unstarted slots freed, fit at open, one per day, resize
+     hook, stored size, closed-session refusals, day credit, day rule, notice window, launch day,
+     result over ended windows).
+   - Older two-mode test modules switch Threat Check off through the `threat_check_off` fixture
+     (`tests/conftest.py`) or `threat_check_per_session=0` in their own seed rows.
+   - Left for step 6 (frontend): the `completed` flag on the session response, the conflicts
+     "Threat Check is switched off" / "Session is not open", the settings and progress types.
 5. [ ] **Leaderboards and medals** (D-05, D-28, AC-8)
 6. [ ] **The page** (D-21, D-26, D-27, AC-9, AC-13, AC-14): live card, stepper for both modes, launch
        notice, tab and beta gate removal, guests, level step
@@ -128,3 +153,9 @@ See `UAT.md` Q-1 to Q-7 (step 1), Q-8 to Q-16 (step 2).
   usePositionThreats tests green (56), `tsc -b`, eslint, knip clean. Decisions Q-17 to Q-21 in
   `UAT.md`. Next: step 4, migration B and the backend integration (size, session day and expiry,
   resize, streak, reminder, progress and pending counts).
+- 2026-12-12, session 5: step 4 finished and committed. Full backend suite green (8231 passed),
+  ruff, ty, depth gate clean. Frontend untouched in this step. Decisions Q-22 to Q-28 in `UAT.md`.
+  Next: step 5, leaderboards and medals (D-05, D-28, AC-8): `LeaderboardBoardKind`, `_BOARD_SPECS`
+  in `train_leaderboard.py`, the weekly aggregate over ended Threat Check session windows
+  (`ix_threat_check_session_windows_ended_at` exists), Score % qualify at 18 windows, medals per
+  mode. The board CHECK is already in migration B.

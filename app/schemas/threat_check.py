@@ -41,6 +41,9 @@ class ThreatCheckSessionResponse(BaseModel):
     current_position: int | None
     session_points: int
     windows: list[WindowProgress]
+    # Phase 282 D-15: true for the session of a day that is already done (a second Start that
+    # day returns it); the client shows its score.
+    completed: bool = False
 
 
 class Prompt(BaseModel):

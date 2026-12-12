@@ -1,12 +1,14 @@
-"""Orchestration of PUT /train/settings (Phase 251 D-04..D-06).
+"""Orchestration of PUT /train/settings (Phase 251 D-04..D-06, Phase 282 D-16).
 
-Both session sizes are editable at any time and the change acts on today's open session and
+Every session size is editable at any time and the change acts on today's open session and
 today's streak within the same request. The sequence is fixed:
 
 1. read the stored row and resolve the optional fields against it (absent keeps the stored value);
-2. refuse a resolved pair that would switch both modes off (D-05, mapped to 422 by the router);
+2. refuse resolved sizes that would switch every mode off (D-05, 282 D-02, mapped to 422 by the
+   router);
 3. `upsert_settings` (settle-before-mutate against the OLD schedule, unchanged);
-4. resize today's open blunder-check session when its size changed (D-06);
+4. resize today's open blunder-check session when its size changed (D-06), and today's open
+   Threat Check session when its size changed (282 D-16);
 5. close today's open puzzle session when puzzles were switched off;
 6. `apply_day_completion` for today, last, so a change that completes the day credits it once
    (the call is idempotent through `streak_credited_on`, so it is safe on every PUT).
@@ -18,27 +20,24 @@ inside the caller's single transaction.
 from __future__ import annotations
 
 import datetime
-from typing import Final
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.repositories import train_repository
 from app.repositories.train_repository import TrainSettingsRow
-from app.services import blunder_check_service
-from app.services.train_scheduler import BlunderCheckLevel, local_today
-
-_BOTH_MODES_OFF_MESSAGE: Final = "At least one of puzzles and blunder check must stay on"
+from app.services import blunder_check_service, threat_check_service
+from app.services.train_scheduler import ALL_MODES_OFF_MESSAGE, BlunderCheckLevel, local_today
 
 
 class TrainSettingsInvalidError(Exception):
-    """The resolved settings would switch both modes off (D-05, mapped to 422).
+    """The resolved settings would switch every mode off (D-05, 282 D-02, mapped to 422).
 
     Expected user input, not a bug, so it is never sent to Sentry. The message is a constant;
     the sizes are not embedded (CLAUDE.md: variable data fragments Sentry grouping).
     """
 
     def __init__(self) -> None:
-        super().__init__(_BOTH_MODES_OFF_MESSAGE)
+        super().__init__(ALL_MODES_OFF_MESSAGE)
 
 
 async def apply_settings_update(
@@ -54,12 +53,13 @@ async def apply_settings_update(
     reminder_hour: int,
     reminder_intent_at: datetime.datetime | None,
     now_utc: datetime.datetime,
+    threat_check_per_session: int | None = None,
 ) -> TrainSettingsRow:
     """Persist a settings PUT and act on today's sessions and streak (D-04, D-06).
 
-    `blunder_check_per_session` / `blunder_check_level` of None keep the stored value (the PUT
-    contract: installed pre-release PWAs omit them). Raises `TrainSettingsInvalidError` when the
-    resolved sizes are both 0, before anything is written.
+    `blunder_check_per_session` / `blunder_check_level` / `threat_check_per_session` of None keep
+    the stored value (the PUT contract: installed pre-release PWAs omit them). Raises
+    `TrainSettingsInvalidError` when the resolved sizes are all 0, before anything is written.
 
     Args:
         session: AsyncSession. Caller commits.
@@ -73,6 +73,8 @@ async def apply_settings_update(
         reminder_hour: The local hour reminders fire at.
         reminder_intent_at: The install-intent instant, or None to clear it.
         now_utc: The current UTC instant (from the `dev_now_utc` dependency).
+        threat_check_per_session: Threat Check session size, 0-18 in steps of 3 (0 = off), or
+            None to keep.
     """
     old_row = await train_repository.get_or_create_settings(session, user_id=user_id)
     resolved_bc_size = (
@@ -80,7 +82,12 @@ async def apply_settings_update(
         if blunder_check_per_session is None
         else blunder_check_per_session
     )
-    if puzzles_per_session == 0 and resolved_bc_size == 0:
+    resolved_tc_size = (
+        old_row.threat_check_per_session
+        if threat_check_per_session is None
+        else threat_check_per_session
+    )
+    if puzzles_per_session == 0 and resolved_bc_size == 0 and resolved_tc_size == 0:
         raise TrainSettingsInvalidError
 
     new_row = await train_repository.upsert_settings(
@@ -91,11 +98,18 @@ async def apply_settings_update(
         puzzles_per_session=puzzles_per_session,
         blunder_check_per_session=resolved_bc_size,
         blunder_check_level=blunder_check_level,
+        threat_check_per_session=resolved_tc_size,
         reminder_enabled=reminder_enabled,
         reminder_hour=reminder_hour,
         reminder_intent_at=reminder_intent_at,
         now_utc=now_utc,
     )
+    if resolved_tc_size != old_row.threat_check_per_session:
+        # Phase 282 D-16: the open Threat Check session follows the new size now, by the same
+        # rules. A resize that completes the session is credited by the call below.
+        await threat_check_service.resize_for_settings(
+            session, user_id=user_id, new_size=resolved_tc_size, now_utc=now_utc
+        )
     if resolved_bc_size != old_row.blunder_check_per_session:
         # D-06: the open blunder-check session follows the new size now, not from the next
         # scheduled day. A resize that completes the session is credited by the call below.

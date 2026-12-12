@@ -587,6 +587,22 @@ def reset_blob_claim_leases() -> None:
     blob_claim_lease.reset_for_tests()
 
 
+@pytest.fixture
+def threat_check_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A settings row created on first touch gets Threat Check switched off (Phase 282).
+
+    For the tests of the puzzle and blunder-check day rules that were written before the third
+    mode: at the default size of 3 every scheduled day of theirs would also need a finished
+    Threat Check session. A module asks for it with
+    `pytestmark = pytest.mark.usefixtures("threat_check_off")`. Rows a test inserts by hand (the
+    table's default applies there) set `threat_check_per_session=0` themselves. The three-mode
+    rule has its own tests, which do not use this fixture.
+    """
+    from app.repositories import train_repository
+
+    monkeypatch.setattr(train_repository, "DEFAULT_THREAT_CHECK_PER_SESSION", 0)
+
+
 @pytest.fixture(autouse=True)
 def _stub_foreign_draw(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
     """Replace the Train foreign-blunder draw with an empty stub (Phase 263).

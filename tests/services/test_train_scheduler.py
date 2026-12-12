@@ -752,13 +752,57 @@ class TestTickDaysStreakResetNotice:
 def test_day_is_complete_truth_table(
     puzzles_done: bool, bc_done: bool, puzzles_size: int, bc_size: int, expected: bool
 ) -> None:
-    """D-02: every mode with a size above 0 must be done; a mode at 0 is not part of the day."""
+    """D-02: every mode with a size above 0 must be done; a mode at 0 is not part of the day.
+    The two-mode table holds unchanged with Threat Check switched off (Phase 282 D-19)."""
     assert (
         day_is_complete(
             puzzles_done=puzzles_done,
             bc_done=bc_done,
+            tc_done=False,
             puzzles_size=puzzles_size,
             bc_size=bc_size,
+            tc_size=0,
+        )
+        is expected
+    )
+
+
+@pytest.mark.parametrize(
+    ("done", "sizes", "expected"),
+    [
+        # Three modes on: all three are needed, one missing is not a complete day.
+        ((True, True, True), (6, 6, 3), True),
+        ((True, True, False), (6, 6, 3), False),
+        ((True, False, True), (6, 6, 3), False),
+        ((False, True, True), (6, 6, 3), False),
+        # Threat Check at 0 is not required, and a leftover Threat Check session never blocks.
+        ((True, True, False), (6, 6, 0), True),
+        ((True, True, True), (6, 6, 0), True),
+        # Threat Check alone, the other two off.
+        ((False, False, True), (0, 0, 3), True),
+        ((False, False, False), (0, 0, 3), False),
+        # Threat Check done does not excuse a required mode.
+        ((False, False, True), (6, 0, 3), False),
+        ((False, True, True), (0, 6, 3), True),
+        # Nothing done is never complete, whatever is switched off.
+        ((False, False, False), (0, 0, 0), False),
+        ((False, False, False), (6, 6, 3), False),
+        # A done Threat Check session at size 0 alone completes the day (as for the other modes).
+        ((False, False, True), (0, 0, 0), True),
+    ],
+)
+def test_day_is_complete_with_three_modes(
+    done: tuple[bool, bool, bool], sizes: tuple[int, int, int], expected: bool
+) -> None:
+    """Phase 282 D-19 (AC-6): the rule extends to a third pair."""
+    assert (
+        day_is_complete(
+            puzzles_done=done[0],
+            bc_done=done[1],
+            tc_done=done[2],
+            puzzles_size=sizes[0],
+            bc_size=sizes[1],
+            tc_size=sizes[2],
         )
         is expected
     )
