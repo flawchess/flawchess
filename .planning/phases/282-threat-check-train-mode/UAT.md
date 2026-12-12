@@ -412,9 +412,10 @@ Each item: what came up, what was decided and why, and what the alternative woul
 - **Q-45 The script grades with the rules of the checkout it runs from** and stamps the windows with
   that checkout's `THREAT_RULES_VERSION`. Run from a branch with other rules it would store keys the
   deployed app serves as current. The banner prints the rules version and the git HEAD, and the
-  instruction is: main checkout at the deployed commit. Alternative: refuse to run unless HEAD equals
-  `origin/production`; left out because it needs a fetch and blocks dev use. Your call whether you
-  want that guard.
+  instruction is: main checkout at the deployed commit. Changed at the close review (D1): with `--db prod --execute` the script
+  now refuses (exit 4) a dirty `app/` and an `app/` that differs from `origin/production`, and a
+  database that already holds a newer rules version; `--skip-deployed-check` overrides the first two,
+  dev is not affected. Recommendation: keep the guard.
 - **Q-46 The fill also writes rejections to prod** (`threat_check_anchor_rejections`), not only
   windows: a candidate the search turned down is never searched again by the app. At the measured
   yield of 26% that is about three rejection rows per stored window (about 3,400 rows for the first
