@@ -128,7 +128,7 @@ A later session continues from this file: read "Progress log" bottom-up, then th
      entry for the three-card landing, the rules stepper and the end screen
 7. [x] **Supply** (D-17, D-18, AC-11, AC-12): prod measurement, `fill_pool.py`, landing-load
        preparation, Score % measurement
-8. [ ] **Close**: browser UAT (AC-14, AC-16), independent review with named claims, `SUMMARY.md`,
+8. [x] **Close** (stopped at the owner spot-check, 2026-12-12): browser UAT (AC-14, AC-16), independent review with named claims, `SUMMARY.md`,
        `STATE.md`, `ROADMAP.md`, changelog, full gate. Stop at the owner spot-check.
 
 ## Decisions taken along the way
@@ -403,3 +403,15 @@ Still to do, in this order:
    outcome, learnings, deferred), STATE.md, ROADMAP.md, tick step 8.
 5. Full pre-merge gate after the last code change (not yet run as a whole since the fixes).
 6. Stop the headless Chrome (background task `b3mfumt9t`), then the final report. No merge.
+
+### Session 9, end: close done up to the owner spot-check
+
+- Scripts (`6aeab5ee1`): D7 triage, D11 score_gaming (report re-run, figures unchanged: 11.5% and
+  25.5% on 305 dev windows), D8 supply note. UAT.md: Q-26 revised, Q-58 to Q-64, L-3 commands,
+  dev-state note. `docs/dev-tooling.md` fill options. SUMMARY.md, STATE.md, ROADMAP.md, changelog
+  Fixed bullet for the day credit.
+- Full pre-merge gate after the last code change: ruff format (695 unchanged), ruff check, ty (app,
+  tests, scripts; analysis), depth gate (2050 functions, no breach), `pytest -n auto -x` 8321 passed,
+  8 skipped; frontend lint 0 errors (4 warnings in the gitignored `coverage/`), build, 7607 tests,
+  knip clean.
+- Next: the owner's human UAT, then the squash-merge (not done here).
