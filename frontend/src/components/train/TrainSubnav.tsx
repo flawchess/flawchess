@@ -40,7 +40,6 @@ export function TrainSubnav({
   showTodayRouteDot: boolean;
 }): ReactElement {
   const navigate = useNavigate();
-  const iconClass = TAB_ICON_CLASS;
 
   // Radix fires `onValueChange` on mousedown and again on the trigger's focus,
   // before the router has re-rendered `active`. Without this guard the same
@@ -62,16 +61,16 @@ export function TrainSubnav({
     <Tabs value={active} onValueChange={handleValueChange}>
       <TabsList variant="brand" className="w-full max-lg:!h-10 max-lg:!p-0" data-testid="train-tabs">
         <TabsTrigger value="today" className="flex-1" data-testid="tab-train-today">
-          <CalendarCheck className={iconClass} />
+          <CalendarCheck className={TAB_ICON_CLASS} />
           Today
           {showTodayRouteDot && <RouteDot testid="train-today-notification-dot" variant="corner" />}
         </TabsTrigger>
         <TabsTrigger value="leaderboard" className="flex-1" data-testid="tab-train-leaderboard">
-          <Trophy className={iconClass} />
+          <Trophy className={TAB_ICON_CLASS} />
           Leaderboard
         </TabsTrigger>
         <TabsTrigger value="archive" className="flex-1" data-testid="tab-train-archive">
-          <Archive className={iconClass} />
+          <Archive className={TAB_ICON_CLASS} />
           Archive
         </TabsTrigger>
       </TabsList>

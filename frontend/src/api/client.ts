@@ -436,8 +436,12 @@ export const blunderCheckApi = {
 
 // ─── Threat Check API ─────────────────────────────────────────────────────────
 
-/** Beta-only Threat Check drill (Phase 273). The server grades every answer and owns the points. */
+/** Threat Check drill (Phase 273; for everyone since Phase 282). The server grades every answer
+ * and owns the points. */
 export const threatCheckApi = {
+  /** The Train landing asks for a first session to be prepared, so the first Start does not wait
+   * (Phase 282 D-18). Answers 204; the server decides whether anything is to do. */
+  prepareSession: () => apiClient.post<void>('/threat-check/sessions/prepare').then(() => undefined),
   getOpenSession: () =>
     apiClient.get<ThreatCheckSessionResponse | null>('/threat-check/sessions/open').then(r => r.data),
   /** Resumes the open session, else starts the prepared one or composes one (409 without supply). */

@@ -52,7 +52,10 @@ function useDismissLaunchNotice(
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: dismiss,
-    onMutate: () => {
+    onMutate: async () => {
+      // A progress read already on its way would land after the flip below and show the notice
+      // again until the dismissal has answered (review finding, Phase 282).
+      await queryClient.cancelQueries({ queryKey: TRAIN_PROGRESS_QUERY_KEY });
       queryClient.setQueryData<TrainProgressResponse>(TRAIN_PROGRESS_QUERY_KEY, (cached) =>
         cached === undefined ? cached : { ...cached, [flag]: false },
       );

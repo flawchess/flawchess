@@ -745,6 +745,30 @@ describe('ThreatCheckSolution report', () => {
     expect(screen.getByTestId(SEND).textContent).toBe('Update');
   });
 
+  it('stays open while the report is on its way, so a failure is seen (review finding)', async () => {
+    let fail: (reason: Error) => void = () => undefined;
+    const onReport = vi.fn<OnReport>().mockReturnValue(
+      new Promise<void>((_resolve, reject) => {
+        fail = reject;
+      }),
+    );
+    await renderSolution(solution(), onReport);
+    fireEvent.click(screen.getByTestId(REPORT_BTN));
+    fireEvent.click(screen.getByTestId('threat-check-report-reason-not-a-threat'));
+    fireEvent.click(screen.getByTestId(SEND));
+
+    // Escape used to close the dialog here, and the error line with it.
+    fireEvent.keyDown(screen.getByTestId('threat-check-report-dialog'), { key: 'Escape' });
+    expect(screen.getByTestId('threat-check-report-dialog')).toBeTruthy();
+    await act(async () => {
+      fail(new Error('network'));
+    });
+    expect(screen.getByTestId('threat-check-report-error')).toBeTruthy();
+    // Once it has answered, Escape closes the dialog again.
+    fireEvent.keyDown(screen.getByTestId('threat-check-report-dialog'), { key: 'Escape' });
+    expect(screen.queryByTestId('threat-check-report-dialog')).toBeNull();
+  });
+
   it('keeps the dialog open with an error line when sending fails', async () => {
     const onReport = vi.fn<OnReport>().mockRejectedValue(new Error('network'));
     await renderSolution(solution(), onReport);

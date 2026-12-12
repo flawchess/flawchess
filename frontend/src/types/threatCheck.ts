@@ -1,5 +1,6 @@
 /**
- * Wire types of the beta-only Threat Check API (Phase 273, app/schemas/threat_check.py).
+ * Wire types of the Threat Check API (Phase 273; a Train mode for everyone since Phase 282,
+ * app/schemas/threat_check.py).
  *
  * Nothing sent before an answer carries a verdict or an accepted move (AC-9): a prompt holds the
  * moves toward the question, a grade holds its own result. The key arrives only with the

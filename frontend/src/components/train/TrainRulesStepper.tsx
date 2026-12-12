@@ -60,8 +60,6 @@ export interface TrainRulesStepperProps {
   onDone: () => void;
   /** Leaves the stepper from its first step (back to the Today card, or closes the dialog). */
   onBack: () => void;
-  /** Disables the last step's button (the session is being started). */
-  busy?: boolean;
 }
 
 function ExampleBoard({ board, slug }: { board: RulesBoard; slug: string }): ReactElement {
@@ -89,7 +87,6 @@ export function TrainRulesStepper({
   doneLabel,
   onDone,
   onBack,
-  busy = false,
 }: TrainRulesStepperProps): ReactElement {
   const [index, setIndex] = useState(0);
   const { slug, steps } = rules;
@@ -120,7 +117,6 @@ export function TrainRulesStepper({
         <Button
           variant="default"
           className={RULES_BUTTON_CLASS}
-          disabled={isLast && busy}
           onClick={isLast ? onDone : () => setIndex(index + 1)}
           data-testid={isLast ? `btn-train-rules-done-${slug}` : `btn-train-rules-next-${slug}`}
         >

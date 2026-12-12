@@ -35,6 +35,7 @@ import { LoadError } from '@/components/ui/load-error';
 import {
   MODE_OFF_DETAIL,
   NO_SUPPLY_DETAIL,
+  OPEN_WINDOWS_DETAIL,
   isThreatCheckConflict,
   useThreatCheckSession,
 } from '@/hooks/useThreatCheckSession';
@@ -71,6 +72,12 @@ const DEFAULT_LEVEL: BlunderCheckLevel = 'intermediate';
  */
 export const SUPPLY_RETRY_MS = 10_000;
 export const SUPPLY_MAX_RETRIES = 18;
+/**
+ * How often one visit of the drill reads its session again because it changed on another device
+ * (a size saved there). A server that kept answering the same would otherwise turn the re-read
+ * into a loop; past this the failure is shown with its Retry.
+ */
+export const MAX_SESSION_RESYNCS = 3;
 
 /** Where the wait for the sequences stands: not waiting, asking again by itself, or given up. */
 type SupplyWait = 'none' | 'waiting' | 'exhausted';
@@ -285,12 +292,39 @@ export function ThreatCheckTab({
     setState({ phase: 'finishing', run, failed: false });
     session.finish.mutate(run.sessionId, {
       onSuccess: (result) => setState({ phase: 'done', result }),
-      onError: () => setState({ phase: 'finishing', run, failed: true }),
+      onError: (error) => {
+        // Bug fix (Phase 282 review): the session was made longer on another device after this
+        // one read it, so its last window here is not its last. The finish answered 409 and
+        // Retry asked the same again for ever. The session is read again and played on.
+        if (isThreatCheckConflict(error, OPEN_WINDOWS_DETAIL)) resync(run);
+        else setState({ phase: 'finishing', run, failed: true });
+      },
     });
   };
 
-  /** Enter an opened session: on the solution still to be seen (D-23), else on its next window. */
-  const enter = (opened: ThreatCheckSessionResponse): void => {
+  /**
+   * The session changed under the drill (a size saved on another device): read it again and go
+   * on from what the server holds, at its next window (the solution on screen before was seen).
+   * No open session any more means it was closed in the meantime: its result is shown.
+   */
+  const resyncs = useRef(0);
+  const resync = (run: Running): void => {
+    if (resyncs.current >= MAX_SESSION_RESYNCS) {
+      setState({ phase: 'finishing', run, failed: true });
+      return;
+    }
+    resyncs.current += 1;
+    setState({ phase: 'finishing', run, failed: false });
+    void session.openSession.refetch().then((read) => {
+      if (read.isError) setState({ phase: 'finishing', run, failed: true });
+      else if (read.data != null && read.data.session_id === run.sessionId) enter(read.data, false);
+      else finish(run);
+    });
+  };
+
+  /** Enter an opened session: on the solution still to be seen (D-23, only when `resume`), else
+   * on its next window. */
+  const enter = (opened: ThreatCheckSessionResponse, resume = true): void => {
     const run = runFor(opened);
     // D-15: today's session is already finished (the card was stale, or a second device played
     // it). A day holds one session, so the Start shows its score; no solution is reopened.
@@ -298,7 +332,7 @@ export function ThreatCheckTab({
       finish(run);
       return;
     }
-    const unseen = unseenSolutionPosition(opened);
+    const unseen = resume ? unseenSolutionPosition(opened) : null;
     // Bug fix (273 close review, D-23): a resume always went on with the next window, so a
     // reload on a solution lost it, and with it the report button and the Analyze link.
     if (unseen !== null) loadSolution({ ...run, position: unseen });
@@ -306,10 +340,18 @@ export function ThreatCheckTab({
     else setState({ phase: 'running', run });
   };
 
+  // Bug fix (Phase 282 review): Try again had no guard, so two quick taps (or a tap landing on
+  // an automatic repeat) sent two starts and entered the session twice.
+  const startInFlight = useRef(false);
   /** Start or resume the day's session. Audio was unlocked in the tap that asked for it: the
    * card's Start, the level step's or the rules' own Start, or Try again. */
   const start = (): void => {
+    if (startInFlight.current) return;
+    startInFlight.current = true;
     session.startSession.mutate(undefined, {
+      onSettled: () => {
+        startInFlight.current = false;
+      },
       onSuccess: (opened) => {
         setSupplyWait('none');
         onStarted?.();
@@ -466,6 +508,7 @@ export function ThreatCheckTab({
         }
         onEnded={() => loadSolution(run)}
         onSessionClosed={() => finish(run)}
+        onSessionChanged={() => resync(run)}
       />
     );
   }

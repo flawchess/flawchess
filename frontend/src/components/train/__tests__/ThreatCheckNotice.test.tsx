@@ -6,7 +6,7 @@
  */
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 vi.mock('@/api/client', async () => {
@@ -32,6 +32,7 @@ import { ThreatCheckNotice } from '@/components/train/ThreatCheckNotice';
 import type { TrainProgressResponse } from '@/types/train';
 import { PHASE_251_PROGRESS_FIELDS } from '@/components/train/__tests__/trainProgressFixtures';
 
+const READ_LANDS_MS = 50;
 const NOTICE_COPY =
   'New: Threat Check. After each opponent move, spot what they threaten and draw it as an arrow. It now counts toward your streak, and you can set the amount or turn it off in the Threat Check settings.';
 
@@ -108,6 +109,36 @@ describe('ThreatCheckNotice (Phase 282 D-19)', () => {
     );
     await waitFor(() => expect(trainApi.getProgress).toHaveBeenCalled());
 
+    expect(screen.queryByTestId('train-threat-check-notice')).toBeNull();
+  });
+
+  it('a progress read already on its way cannot bring the dismissed notice back (review finding)', async () => {
+    vi.mocked(trainApi.dismissThreatCheckNotice).mockReturnValue(new Promise(() => undefined));
+    vi.mocked(trainApi.getProgress).mockResolvedValue({ ...BASE, threat_check_notice: true });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <ThreatCheckNotice />
+      </QueryClientProvider>,
+    );
+    await screen.findByTestId('train-threat-check-notice');
+    // A second read (a window focus) is on its way, and still carries the notice.
+    let land: (value: TrainProgressResponse) => void = () => undefined;
+    vi.mocked(trainApi.getProgress).mockReturnValue(
+      new Promise<TrainProgressResponse>((resolve) => {
+        land = resolve;
+      }),
+    );
+    void client.invalidateQueries({ queryKey: ['train', 'progress'] });
+    await waitFor(() => expect(trainApi.getProgress).toHaveBeenCalledTimes(2));
+
+    fireEvent.click(screen.getByTestId('btn-train-threat-check-notice-dismiss'));
+    await waitFor(() => expect(screen.queryByTestId('train-threat-check-notice')).toBeNull());
+    await act(async () => {
+      land({ ...BASE, threat_check_notice: true });
+      // Long enough for the query to hand a landed read to the component.
+      await new Promise((resolve) => setTimeout(resolve, READ_LANDS_MS));
+    });
     expect(screen.queryByTestId('train-threat-check-notice')).toBeNull();
   });
 

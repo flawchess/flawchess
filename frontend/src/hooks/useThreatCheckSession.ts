@@ -32,13 +32,27 @@ export const MODE_OFF_DETAIL = 'Threat Check is switched off';
  * SESSION_CLOSED_DETAIL in `threat_check_service.py`.
  */
 export const SESSION_CLOSED_DETAIL = 'Session is not open';
+/**
+ * The 409 a finish answers while a window of the session has not ended: the session was made
+ * longer on another device after this one read it. The host re-reads the session and plays on.
+ * Mirrors the reason in `threat_check_service.finish_session`.
+ */
+export const OPEN_WINDOWS_DETAIL = 'Session has open windows';
 const HTTP_CONFLICT = 409;
+const HTTP_NOT_FOUND = 404;
 
 /** Whether `error` is the 409 with this `detail`. */
 export function isThreatCheckConflict(error: unknown, detail: string): boolean {
   if (!axios.isAxiosError(error) || error.response?.status !== HTTP_CONFLICT) return false;
   const data = error.response.data as { detail?: unknown } | undefined;
   return data?.detail === detail;
+}
+/**
+ * Whether `error` is a 404: the window is no longer part of the session (a smaller size saved
+ * on another device took it out). The host re-reads the session.
+ */
+export function isThreatCheckNotFound(error: unknown): boolean {
+  return axios.isAxiosError(error) && error.response?.status === HTTP_NOT_FOUND;
 }
 /**
  * The 409s an answer can meet when the question was settled first (the clock ran out on the
@@ -64,6 +78,19 @@ interface AnswerVariables extends WindowRef {
 
 interface ReportVariables extends WindowRef {
   body: ThreatReportRequest;
+}
+
+/**
+ * The Train landing's request to prepare a first session, so the first Start does not wait for
+ * one (Phase 282 D-18). The server decides whether anything is to do (mode on, no session
+ * waiting, not asked within its cooldown) and answers 204 either way.
+ *
+ * Review fix (Phase 282): the server used to schedule this inside `GET /train/progress`, which
+ * the nav badge reads on every page, so it ran for users who never open Train.
+ */
+export function usePrepareThreatCheck(): () => void {
+  const { mutate } = useMutation({ mutationFn: threatCheckApi.prepareSession });
+  return mutate;
 }
 
 export function useThreatCheckSession() {
@@ -120,6 +147,7 @@ export function useThreatCheckSession() {
   const finish = useMutation<ThreatSessionResult, Error, number>({
     mutationFn: threatCheckApi.finishSession,
     onSuccess: refresh,
+    meta: { expectedConflictDetails: [OPEN_WINDOWS_DETAIL] },
   });
 
   return { openSession, startSession, startWindow, beginWindow, answer, solution, report, finish };

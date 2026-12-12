@@ -108,6 +108,7 @@ describe('ThreatCheckDrill', () => {
               onPoints={() => undefined}
               onEnded={() => undefined}
               onSessionClosed={() => undefined}
+              onSessionChanged={() => undefined}
             />
           </TooltipProvider>
         </MemoryRouter>
@@ -163,6 +164,8 @@ describe('ThreatCheckDrill', () => {
       startWindow: () => Promise<ThreatWindowStartResponse>,
       beginWindow: () => Promise<ThreatWindowStartResponse>,
       onSessionClosed: () => void,
+      onSessionChanged: () => void = () => undefined,
+      onPoints: (points: number) => void = () => undefined,
     ): void {
       const session = {
         startWindow: { mutateAsync: startWindow },
@@ -179,9 +182,10 @@ describe('ThreatCheckDrill', () => {
                 session={session}
                 persona={pickPuzzleHost(true)}
                 progress={{ position: 0, windowCount: 3, total: 0, landing: null }}
-                onPoints={() => undefined}
+                onPoints={onPoints}
                 onEnded={() => undefined}
                 onSessionClosed={onSessionClosed}
+                onSessionChanged={onSessionChanged}
               />
             </TooltipProvider>
           </MemoryRouter>
@@ -217,6 +221,70 @@ describe('ThreatCheckDrill', () => {
       fireEvent.click(await screen.findByTestId('threat-check-btn-ready'));
       await waitFor(() => expect(onSessionClosed).toHaveBeenCalledTimes(1));
       expect(screen.queryByTestId('threat-check-sequence-error')).toBeNull();
+    });
+
+    function notFound(): AxiosError {
+      const headers = new AxiosHeaders();
+      return new AxiosError('Not found', 'ERR_BAD_REQUEST', { headers }, null, {
+        status: 404,
+        statusText: 'Not Found',
+        headers,
+        config: { headers },
+        data: { detail: 'Not found' },
+      });
+    }
+
+    it('hands over to the host when the window is no longer part of the session (review finding)', async () => {
+      // A smaller size saved on another device took the window out: 404, and Retry would ask
+      // for the same window for ever.
+      const onSessionClosed = vi.fn();
+      const onSessionChanged = vi.fn();
+      renderDrill(
+        async () => {
+          throw notFound();
+        },
+        async () => windowResponse({}),
+        onSessionClosed,
+        onSessionChanged,
+      );
+
+      await waitFor(() => expect(onSessionChanged).toHaveBeenCalledTimes(1));
+      expect(onSessionClosed).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('threat-check-sequence-error')).toBeNull();
+    });
+
+    it('hands over to the host when Ready finds the window gone', async () => {
+      const onSessionChanged = vi.fn();
+      renderDrill(
+        async () => windowResponse({}),
+        async () => {
+          throw notFound();
+        },
+        () => undefined,
+        onSessionChanged,
+      );
+
+      fireEvent.click(await screen.findByTestId('threat-check-btn-ready'));
+      await waitFor(() => expect(onSessionChanged).toHaveBeenCalledTimes(1));
+      expect(screen.queryByTestId('threat-check-sequence-error')).toBeNull();
+    });
+
+    it('a loaded window reports the session points it carries (review finding)', async () => {
+      // After a refused answer the window is read again; the header showed the points from
+      // before it until the next grade.
+      const onPoints = vi.fn();
+      const SESSION_POINTS = 7;
+      renderDrill(
+        async () => windowResponse({ session_points: SESSION_POINTS }),
+        async () => windowResponse({ session_points: SESSION_POINTS + 1 }),
+        () => undefined,
+        () => undefined,
+        onPoints,
+      );
+
+      fireEvent.click(await screen.findByTestId('threat-check-btn-ready'));
+      await waitFor(() => expect(onPoints).toHaveBeenCalledTimes(2));
+      expect(onPoints.mock.calls.map((call) => call[0])).toEqual([SESSION_POINTS, SESSION_POINTS + 1]);
     });
 
     it('any other failure to load the window still shows the error with Retry', async () => {

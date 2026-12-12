@@ -27,7 +27,11 @@ import { TRAIN_BUTTON_CLASS } from '@/components/train/buttonStyles';
 import { Button } from '@/components/ui/button';
 import { MOVE_ANIMATION_MS, QUESTION_SECONDS } from '@/generated/threatCheck';
 import { useMoveTimer } from '@/hooks/useMoveTimer';
-import { SESSION_CLOSED_DETAIL, isThreatCheckConflict } from '@/hooks/useThreatCheckSession';
+import {
+  SESSION_CLOSED_DETAIL,
+  isThreatCheckConflict,
+  isThreatCheckNotFound,
+} from '@/hooks/useThreatCheckSession';
 import type { ThreatCheckSession } from '@/hooks/useThreatCheckSession';
 import type { DrillProgress } from '@/lib/blunderCheckDrill';
 import { moveSoundFor, timerZone } from '@/lib/blunderCheckDrill';
@@ -76,9 +80,25 @@ export interface ThreatCheckDrillProps {
   /** The session was closed under the drill (a smaller size saved elsewhere, or its day ended,
    * Phase 282 D-16): the host shows its score. */
   onSessionClosed: () => void;
+  /** The window is no longer part of the session (a smaller size saved elsewhere took it out):
+   * the host reads the session again. */
+  onSessionChanged: () => void;
 }
 
-type WindowRequestProps = Pick<ThreatCheckDrillProps, 'sessionId' | 'position' | 'session' | 'onSessionClosed'>;
+type WindowRequestProps = Pick<
+  ThreatCheckDrillProps,
+  'sessionId' | 'position' | 'session' | 'onSessionClosed' | 'onSessionChanged' | 'onPoints'
+>;
+
+/** The host's callbacks, read through a ref: the host passes fresh closures every render, and
+ * they must not re-run a window request. */
+function useLatest<T>(value: T): { readonly current: T } {
+  const ref = useRef(value);
+  useEffect(() => {
+    ref.current = value;
+  }, [value]);
+  return ref;
+}
 
 /** Loads the window: on mount, and again after a resync. */
 function useWindowLoader(
@@ -88,30 +108,33 @@ function useWindowLoader(
 ): void {
   const loading = state.phase === 'loading';
   const { mutateAsync } = props.session.startWindow;
-  const { sessionId, position, onSessionClosed } = props;
-  // Read through a ref: the host passes a fresh closure every render, and it must not re-run
-  // the request.
-  const closedRef = useRef(onSessionClosed);
-  useEffect(() => {
-    closedRef.current = onSessionClosed;
-  }, [onSessionClosed]);
+  const { sessionId, position } = props;
+  const host = useLatest(props);
   useEffect(() => {
     if (!loading) return;
     let cancelled = false;
     mutateAsync({ sessionId, position }).then(
       (response) => {
-        if (!cancelled) dispatch({ type: 'LOADED', response, now: performance.now() });
+        if (cancelled) return;
+        // Bug fix (Phase 282 review): a re-read after a refused answer (the clock ran out on the
+        // server, the drill is open on a second device) left the header's points as they were
+        // before it, until the next grade.
+        host.current.onPoints(response.session_points);
+        dispatch({ type: 'LOADED', response, now: performance.now() });
       },
       (error: unknown) => {
         if (cancelled) return;
-        if (isThreatCheckConflict(error, SESSION_CLOSED_DETAIL)) closedRef.current();
+        if (isThreatCheckConflict(error, SESSION_CLOSED_DETAIL)) host.current.onSessionClosed();
+        // Bug fix (Phase 282 review): a window a smaller size took out of the session answered
+        // 404 here, and "Try again" asked for the same window for ever.
+        else if (isThreatCheckNotFound(error)) host.current.onSessionChanged();
         else dispatch({ type: 'FAILED', message: 'Failed to load the sequence' });
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [loading, sessionId, position, mutateAsync, dispatch]);
+  }, [loading, sessionId, position, mutateAsync, dispatch, host]);
 }
 
 /** Ready pressed: the server issues the first question. Begin is idempotent server-side. */
@@ -122,28 +145,28 @@ function useWindowBeginner(
 ): void {
   const beginning = state.phase === 'beginning';
   const { mutateAsync } = props.session.beginWindow;
-  const { sessionId, position, onSessionClosed } = props;
-  const closedRef = useRef(onSessionClosed);
-  useEffect(() => {
-    closedRef.current = onSessionClosed;
-  }, [onSessionClosed]);
+  const { sessionId, position } = props;
+  const host = useLatest(props);
   useEffect(() => {
     if (!beginning) return;
     let cancelled = false;
     mutateAsync({ sessionId, position }).then(
       (response) => {
-        if (!cancelled) dispatch({ type: 'LOADED', response, now: performance.now() });
+        if (cancelled) return;
+        host.current.onPoints(response.session_points);
+        dispatch({ type: 'LOADED', response, now: performance.now() });
       },
       (error: unknown) => {
         if (cancelled) return;
-        if (isThreatCheckConflict(error, SESSION_CLOSED_DETAIL)) closedRef.current();
+        if (isThreatCheckConflict(error, SESSION_CLOSED_DETAIL)) host.current.onSessionClosed();
+        else if (isThreatCheckNotFound(error)) host.current.onSessionChanged();
         else dispatch({ type: 'FAILED', message: 'Failed to start the sequence' });
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [beginning, sessionId, position, mutateAsync, dispatch]);
+  }, [beginning, sessionId, position, mutateAsync, dispatch, host]);
 }
 
 /** One animation tick per move toward the question, with its move sound. */

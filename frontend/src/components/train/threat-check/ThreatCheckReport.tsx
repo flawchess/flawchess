@@ -47,6 +47,10 @@ export function ThreatCheckReport({ questionIdx, report, onSubmit }: ThreatCheck
   const [failed, setFailed] = useState(false);
 
   const handleOpenChange = (next: boolean): void => {
+    // Bug fix (Phase 282 review): Escape or a tap outside closed the dialog while the report was
+    // on its way, and a failure then went unseen (the error line lives in the dialog). It stays
+    // open until the request has answered; Cancel is disabled meanwhile for the same reason.
+    if (!next && pending) return;
     if (next) {
       // Opens on what is stored, so a second report starts from the first.
       setReason(report?.reason ?? null);

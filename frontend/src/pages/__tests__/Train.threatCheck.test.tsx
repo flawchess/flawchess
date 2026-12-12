@@ -10,8 +10,10 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentType } from 'react';
+import { useEffect } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, useLocation } from 'react-router';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router';
+import type { NavigateFunction } from 'react-router';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import {
   PHASE_251_PROGRESS_FIELDS,
@@ -232,6 +234,7 @@ const blunderCompose = vi.fn(async (): Promise<BlunderCheckSessionResponse> => B
 const threatOpen = vi.fn(async (): Promise<ThreatCheckSessionResponse | null> => null);
 const threatStart = vi.fn(async (): Promise<ThreatCheckSessionResponse> => THREAT_SESSION);
 const threatFinish = vi.fn(async (): Promise<ThreatSessionResult> => THREAT_RESULT);
+const threatPrepare = vi.fn(async (): Promise<void> => undefined);
 const featureRoutePost = vi.fn<(url: string, body?: unknown) => Promise<{ data: FeatureRouteState }>>(async () => ({
   data: { steps: {}, current: null },
 }));
@@ -272,6 +275,7 @@ vi.mock('@/api/client', async () => {
       finishSession: async () => BLUNDER_RESULT,
     },
     threatCheckApi: {
+      prepareSession: () => threatPrepare(),
       getOpenSession: () => threatOpen(),
       startSession: () => threatStart(),
       // The window request stays pending: these tests only need the drill shell on screen.
@@ -303,7 +307,14 @@ class FakeWorker {
 
 let TrainPage: ComponentType;
 
+/** The router's navigate, for leaving a route the way a nav link or the browser's Back does. */
+let routerNavigate: NavigateFunction = () => undefined;
+
 function LocationProbe() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    routerNavigate = navigate;
+  }, [navigate]);
   return <div data-testid="location-probe">{useLocation().pathname}</div>;
 }
 
@@ -362,6 +373,7 @@ beforeEach(() => {
   threatStart.mockReset();
   threatStart.mockImplementation(async () => THREAT_SESSION);
   threatFinish.mockClear();
+  threatPrepare.mockClear();
   featureRoutePost.mockClear();
   unlockAudio.mockClear();
   localStorage.clear();
@@ -521,7 +533,45 @@ describe('Train: Threat Check from the Today card (D-21, AC-9)', () => {
   });
 });
 
+describe('Train: the landing asks for a first session to be prepared (D-18)', () => {
+  it('sends the request when Today comes on screen, for a guest too', async () => {
+    profileState.isGuest = true;
+    renderTrainPage();
+
+    await screen.findByTestId('btn-train-threat-check-start');
+    await waitFor(() => expect(threatPrepare).toHaveBeenCalledTimes(1));
+  });
+
+  it('sends nothing from another tab of the page', async () => {
+    renderTrainPage(['/train/leaderboard']);
+
+    await screen.findByTestId('train-leaderboard-panel');
+    await act(async () => {});
+    expect(threatPrepare).not.toHaveBeenCalled();
+  });
+});
+
 describe('Train: a visit of the drill route never creates a session (D-27)', () => {
+  it('coming back to the drill route after leaving it starts nothing (review finding)', async () => {
+    // The Start flag outlived a drill left by a nav link or the browser's Back, so Back or
+    // Forward onto the route started a session without a tap.
+    renderTrainPage();
+    fireEvent.click(await screen.findByTestId('btn-train-threat-check-start'));
+    await waitFor(() => expect(threatStart).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      await routerNavigate('/train/leaderboard');
+    });
+    await screen.findByTestId('train-leaderboard-panel');
+    await act(async () => {
+      await routerNavigate(DRILL_PATH);
+    });
+
+    // A plain visit: it reads the open session (none here) and returns to Today.
+    await waitFor(() => expect(currentPath()).toBe('/train'));
+    expect(threatStart).toHaveBeenCalledTimes(1);
+  });
+
   it('a deep link without an open session lands on Today, and nothing is started', async () => {
     // A first-time user without a level: not even the gates may show.
     getProgress.mockImplementation(async () => progressWith({ threatFirstSessionDone: false, needsLevel: true }));

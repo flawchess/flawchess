@@ -19,7 +19,7 @@ import {
   PHASE_251_PROGRESS_FIELDS,
   THREAT_CHECK_MODE,
 } from '@/components/train/__tests__/trainProgressFixtures';
-import { MODE_OFF_DETAIL, NO_SUPPLY_DETAIL } from '@/hooks/useThreatCheckSession';
+import { MODE_OFF_DETAIL, NO_SUPPLY_DETAIL, OPEN_WINDOWS_DETAIL } from '@/hooks/useThreatCheckSession';
 import {
   readThreatSolutionMarker,
   saveThreatSolutionMarker,
@@ -55,11 +55,22 @@ vi.mock('@/lib/analytics', async () => {
   return { ...actual, trackFeature };
 });
 vi.mock('@/components/train/threat-check/ThreatCheckDrill', () => ({
-  ThreatCheckDrill: ({ position, onSessionClosed }: { position: number; onSessionClosed: () => void }) => (
+  ThreatCheckDrill: ({
+    position,
+    onSessionClosed,
+    onSessionChanged,
+  }: {
+    position: number;
+    onSessionClosed: () => void;
+    onSessionChanged: () => void;
+  }) => (
     <div data-testid="drill-stub">
       <span data-testid="drill-stub-position">{position}</span>
       <button type="button" data-testid="drill-stub-closed" onClick={onSessionClosed}>
         Session closed
+      </button>
+      <button type="button" data-testid="drill-stub-changed" onClick={onSessionChanged}>
+        Session changed
       </button>
     </div>
   ),
@@ -83,7 +94,7 @@ vi.mock('@/components/train/threat-check/ThreatCheckEndScreen', () => ({
   ),
 }));
 
-import { SUPPLY_MAX_RETRIES, SUPPLY_RETRY_MS, ThreatCheckTab } from '../ThreatCheckTab';
+import { MAX_SESSION_RESYNCS, SUPPLY_MAX_RETRIES, SUPPLY_RETRY_MS, ThreatCheckTab } from '../ThreatCheckTab';
 
 const HTTP_CONFLICT = 409;
 const HTTP_SERVER_ERROR = 500;
@@ -530,6 +541,68 @@ describe('ThreatCheckTab with a Start request (the Today card\'s Start)', () => 
     expect(api.startSession).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('threat-check-btn-back'));
     expect(onExit).toHaveBeenCalledTimes(1);
+  });
+
+  it('a second Try again while the first is on its way sends no second start', async () => {
+    api.startSession.mockRejectedValueOnce(httpError(HTTP_SERVER_ERROR));
+    renderTab(true);
+    const retry = await screen.findByTestId('threat-check-btn-retry-start');
+    // The retried start stays on its way.
+    api.startSession.mockReturnValue(new Promise<ThreatCheckSessionResponse>(() => undefined));
+
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+    await waitFor(() => expect(api.startSession).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(api.startSession).toHaveBeenCalledTimes(2);
+  });
+
+  describe('a session resized on another device after its start (review finding, Phase 282)', () => {
+    it('a longer session: the refused finish reads it again and plays its next window', async () => {
+      // This device read a session of one window; another device then made it two.
+      api.startSession.mockResolvedValue(PLAYED_SESSION);
+      api.finishSession.mockRejectedValueOnce(httpError(HTTP_CONFLICT, OPEN_WINDOWS_DETAIL));
+      api.getOpenSession.mockResolvedValue(midSession('pending'));
+      renderTab(true);
+
+      fireEvent.click(await screen.findByTestId('solution-stub-next'));
+      // Straight to the new window: the solution before it was seen already.
+      expect((await screen.findByTestId('drill-stub-position')).textContent).toBe('1');
+      expect(screen.queryByTestId('threat-check-btn-retry-finish')).toBeNull();
+      expect(api.finishSession).toHaveBeenCalledTimes(1);
+    });
+
+    it('a window taken out of the session: the drill hands over and the session is finished', async () => {
+      // All windows the shorter session keeps have ended; it was not finished yet.
+      api.getOpenSession.mockResolvedValue(PLAYED_SESSION);
+      renderTab(true);
+
+      fireEvent.click(await screen.findByTestId('drill-stub-changed'));
+      await screen.findByTestId('end-stub');
+      expect(api.finishSession).toHaveBeenCalledTimes(1);
+    });
+
+    it('a session closed in the meantime ends on its score', async () => {
+      api.getOpenSession.mockResolvedValue(null);
+      renderTab(true);
+
+      fireEvent.click(await screen.findByTestId('drill-stub-changed'));
+      await screen.findByTestId('end-stub');
+    });
+
+    it('a server that keeps refusing the finish ends on the failure, not in a loop', async () => {
+      api.startSession.mockResolvedValue(PLAYED_SESSION);
+      api.finishSession.mockRejectedValue(httpError(HTTP_CONFLICT, OPEN_WINDOWS_DETAIL));
+      // The re-read keeps answering a session with nothing left to play.
+      api.getOpenSession.mockResolvedValue(PLAYED_SESSION);
+      renderTab(true);
+
+      fireEvent.click(await screen.findByTestId('solution-stub-next'));
+      expect(await screen.findByTestId('threat-check-btn-retry-finish')).toBeTruthy();
+      expect(api.finishSession).toHaveBeenCalledTimes(1 + MAX_SESSION_RESYNCS);
+    });
   });
 
   it('a session closed under the drill ends on its score (D-16)', async () => {

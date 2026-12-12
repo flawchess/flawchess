@@ -34,6 +34,7 @@ import type { UseTrainLoopResult } from '@/hooks/useTrainLoop';
 import { useRouteDot } from '@/hooks/useFeatureRoute';
 import { useRecordFeatureRoute } from '@/hooks/useRecordFeatureRoute';
 import { TRAIN_PROGRESS_QUERY_KEY } from '@/hooks/useTrainProgress';
+import { usePrepareThreatCheck } from '@/hooks/useThreatCheckSession';
 import { hasImportedGames, useUserProfile } from '@/hooks/useUserProfile';
 import { TrainStartScreen } from '@/components/train/TrainStartScreen';
 import { TrainSolveScreen } from '@/components/train/TrainSolveScreen';
@@ -179,6 +180,15 @@ export default function TrainPage(): ReactElement {
   // or a deep link never starts a session, it only resumes one.
   const isThreatCheck = route?.tab === 'threat-check';
   const [threatStartRequested, setThreatStartRequested] = useState(false);
+  // Bug fix (Phase 282 review): the flag outlived the drill when the route was left without the
+  // host's exit (a nav link, the browser's Back), so coming back with Back or Forward started a
+  // session without a tap. It is dropped when the route is left. Tracked from the last render,
+  // not as "off the route": the Start tap sets the flag one render before its navigation lands.
+  const [wasThreatCheck, setWasThreatCheck] = useState(isThreatCheck);
+  if (wasThreatCheck !== isThreatCheck) {
+    setWasThreatCheck(isThreatCheck);
+    if (!isThreatCheck) setThreatStartRequested(false);
+  }
   const [threatImmersive, setThreatImmersive] = useState(false);
   // The mode a Threat Check score screen handed off to (D-27). Its start has to wait until
   // Today is on screen: the solve loop and the blunder-check host render only there.
@@ -201,6 +211,13 @@ export default function TrainPage(): ReactElement {
   // profile to resolve.
   const canTrain = profile != null;
   const loop = useTrainLoop({ isToday, canTrain });
+  // Phase 282 D-18: the landing asks for a first Threat Check session to be prepared, so the
+  // first Start does not wait. Sent when Today comes on screen and after a settings save (the
+  // mode may just have been switched on); the server decides whether anything is to do.
+  const prepareThreatCheck = usePrepareThreatCheck();
+  useEffect(() => {
+    if (isToday && canTrain) prepareThreatCheck();
+  }, [isToday, canTrain, prepareThreatCheck]);
   const { trainSession, showLoop, showScoreScreen, restoredActive } = loop;
   const recordRouteStep = useRecordFeatureRoute();
   const showStartRouteDot = useRouteDot('control:train-start');
@@ -370,7 +387,10 @@ export default function TrainPage(): ReactElement {
             isStarting={trainSession.isStarting}
             isStartError={trainSession.isStartError}
             sessionScore={trainSession.sessionScore}
-            onSettingsSaved={loop.requestSessionReread}
+            onSettingsSaved={() => {
+              loop.requestSessionReread();
+              prepareThreatCheck();
+            }}
             onRetry={loop.requestSessionReread}
             isGuest={isGuest}
             hasGames={hasGames}
