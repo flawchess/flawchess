@@ -6,7 +6,8 @@ otherwise.
 
 ## Owner legs
 
-More legs are added as the phase proceeds (Spike's steps, Score % verdict, phone check, prod pool fill).
+Five legs: the rule-round sheet (L-1), Spike's steps (L-2), the prod pool fill (L-3), the Score % verdict
+(L-4) and the phone check (L-5).
 
 ### L-1 Rule round 5: label the sheet (D-10, AC-4)
 
@@ -48,6 +49,76 @@ exactly as the step says. My best version, for your edit:
 
 Things to judge: whether step 3 carries too much (trade and parry in one step); whether the example in
 step 2 should be a fork of two pieces instead of piece and pawn; whether four steps is the right length.
+
+### L-3 Fill the pool on prod (D-17, AC-11)
+
+After the deploy and its migrations, from the main checkout at the deployed commit (the script grades
+with the local rules and stamps the windows with the local rules version, Q-45). It needs a local
+Stockfish, as the dev backend does. Terminal 1:
+
+```bash
+bin/prod_db_tunnel.sh watch
+```
+
+Terminal 2, the dry run first (read-only connection, no engine, a minute or two):
+
+```bash
+uv run python scripts/threat_check/fill_pool.py --db prod
+```
+
+Expected: the banner with rules version 2 and the deployed commit, 20 cells with stock 0/60 (or what
+the app's own refill stored in the meantime), candidates in every cell, "1200 windows missing". Then
+the real run:
+
+```bash
+PYTHONUNBUFFERED=1 uv run python scripts/threat_check/fill_pool.py --db prod --execute --workers 4 \
+  2>&1 | tee temp/threat-check/fill-pool-prod.log
+```
+
+About 70 minutes (17 windows a minute on dev). For half the time, two terminals with disjoint ranges
+instead (Q-48): `--min-elo 600 --max-elo 1600` and `--min-elo 1600 --max-elo 2600`, each with
+`--workers 4` (8 connections in total; prod `max_connections` is 50).
+
+What it writes: pool windows with their questions, and rejections (Q-46). Nothing is updated or
+deleted, each window is its own transaction. Ctrl-C stops it after the windows in hand; a re-run of the
+same command counts the stock again and continues, also after a tunnel drop or the 02:15 UTC reboot.
+Exit code 0 and a summary without "still short" means every cell holds 60. Exit code 2 names the cells
+that stayed short; run it again for those (`--min-elo`, `--max-elo`), and tell me if a cell is given up
+twice.
+
+Dev evidence: `reports/threat-check/supply-2026-12-12.md`, "The dev run".
+
+### L-4 Verdict: is the Score % board worth publishing? (AC-12)
+
+`reports/threat-check/score-gaming-2026-12-12.md` (`scripts/threat_check/score_gaming.py --db dev
+--engine`, graded with the app's own grader, arrows outside the stored lines searched as the app does):
+
+| Strategy | Score % on the board (303 dev windows, played as the drill plays them) |
+|---|---|
+| Always No threat | 11.5% |
+| Always the most valuable capture | 25.6% |
+| For scale: a trainer right on 60% / 70% / 80% / 90% of the questions | 31.9% / 43.5% / 58.2% / 76.8% |
+
+On the 1,742 recorded questions taken one by one, "always No threat" is right 47% of the time for 23%
+of the points and the capture is right 43% of the time for 54% of the points (a threat is worth 3, and
+the biggest capture is often it). What brings 54% down to 26% on the board is the window rule: the first
+wrong answer ends the sequence and the points of the questions never reached still count as possible.
+
+My proposal: publish. The better of the two strategies scores what a trainer scores who gets barely
+more than half of the questions right, the board needs 18 sequences in the week to qualify, and
+"always the most valuable capture" is not free either: finding that capture on every board is half of
+what the drill teaches. What I cannot show: how real trainers score. Threat Check has never run on
+prod and dev holds only test play, so "26% is the bottom of the board" is an expectation. A check two
+weeks after the launch settles it (the weekly aggregates of `threat_check_session_windows`); if the
+median trainer sits near 26%, raise the qualifying minimum or hide the board.
+
+### L-5 Arrow input on a real phone (AC-17, 273 AC-14)
+
+Before the release that launches the mode, on your phone against the dev or the deployed app: play one
+Threat Check session and confirm that (1) a drag from a piece to a square draws the arrow and submits
+it, also when it starts near the board's edge, (2) the page does not scroll or pull-to-refresh while
+drawing, (3) "No threat" and the report button are reachable with the thumb, (4) the rules stepper
+and the end screen fit without horizontal scrolling. Note the result here.
 
 ## Decisions and questions for the owner
 
@@ -286,3 +357,69 @@ Each item: what came up, what was decided and why, and what the alternative woul
 - **Q-40 No sequences ready: "Your sequences are being prepared. This takes a minute or two, please
   try again shortly."** with Try again and Back. Step 7 makes this screen start by itself once the
   preparation has finished (D-18). Recommendation: keep the wording.
+
+### Step 7: supply
+
+- **Q-41 The landing preparation runs at most once per trainer in ten minutes, and it reads the open
+  session from the table** (D-18). `GET /train/progress` is called on every landing load and by the
+  nav badge, so "idempotent under the trainer lock" alone would start a preparation run on each call
+  for a trainer whose games yield nothing. The cooldown (`LANDING_PREP_COOLDOWN_S`, in-process, lost
+  on a restart, which only allows one extra run) caps that. An open but unplayed session reads
+  "pending" in the progress, exactly like no session, so the state cannot be used: the check is "an
+  open session, or a prepared one of the current rules" in the table. A session prepared under older
+  rules does not count, so the landing replaces it before the Start. Recommendation: keep.
+- **Q-42 "Starts by itself" is the Start route asked again, not a new endpoint** (D-18). On a Start
+  that finds no sequences, the screen keeps "Your sequences are being prepared. This takes a minute or
+  two, and your session starts by itself as soon as they are ready." (Back only) and repeats the
+  Start every 10 seconds, at most 18 times (3 minutes). After that: "Your sequences are not ready yet.
+  Please try again in a few minutes." with Try again and Back. This replaces the wording of Q-40. A
+  session that opens by itself is safe because the drill waits at its Ready gate before any clock
+  starts. Alternative: a status endpoint to poll; it would save nothing, since the Start is what has
+  to happen anyway. Copy is a judgement output: edit freely.
+- **Q-43 Grid, target and slider maximum** (D-17, AC-11; report
+  `reports/threat-check/supply-2026-12-12.md`). 20 cells of 100 pinned Elo from 600 to 2600, 60
+  windows per cell (1,200 in total), slider maximum stays 18. A trainer's band (level ± 150) holds
+  three cells, about 180 windows: ten sessions of 18 for someone who plays pool windows only. Prod has
+  2,305,567 candidates and the thinnest cell (800 to 900) supports 47 times the target, so supply is
+  not the limit; the target is set by how long the fill takes (about 70 minutes) and by not storing
+  windows nobody plays. Alternative: a higher target (120) for twice the time. Recommendation: start
+  with 60; `--target 120` tops up later without touching what is stored.
+- **Q-44 `fill_pool.py` is a dry run unless `--execute` is given**, and the dry run opens a read-only
+  connection (`default_transaction_read_only`), so it cannot write even by a bug. CONTEXT says "dry
+  run first"; making it the default means a forgotten flag never writes prod. Recommendation: keep.
+- **Q-45 The script grades with the rules of the checkout it runs from** and stamps the windows with
+  that checkout's `THREAT_RULES_VERSION`. Run from a branch with other rules it would store keys the
+  deployed app serves as current. The banner prints the rules version and the git HEAD, and the
+  instruction is: main checkout at the deployed commit. Alternative: refuse to run unless HEAD equals
+  `origin/production`; left out because it needs a fetch and blocks dev use. Your call whether you
+  want that guard.
+- **Q-46 The fill also writes rejections to prod** (`threat_check_anchor_rejections`), not only
+  windows: a candidate the search turned down is never searched again by the app. At the measured
+  yield of 26% that is about three rejection rows per stored window (about 3,400 rows for the first
+  fill). Nothing is updated or deleted. Recommendation: keep; it is what saves prod CPU later.
+- **Q-47 One sample per round feeds every cell that is still short.** The first version sampled per
+  cell, which on prod would have re-read wide samples for the thin cells; the dev dry run took 67 s
+  against 11 s now. A cell is given up after five rounds in a row that stored nothing for it, and the
+  run then ends with exit code 2 and names the cell. Recommendation: keep.
+- **Q-48 One fill process does about 17 windows a minute whatever `--workers` is.** The grader's
+  material search is Python and runs in the script's one process (it took 88% of a core on dev with
+  the engines at 17% each). More engines do not help; two processes on disjoint ranges do
+  (`--min-elo 600 --max-elo 1600` and `--min-elo 1600 --max-elo 2600` in two terminals share no
+  cell, so they cannot collide). Not fixed here: a process pool for the material search is a change
+  to the grader's plumbing, out of this phase's scope. Recommendation: accept 70 minutes for a
+  one-off, or run two processes.
+- **Q-49 The end cells collect clamped ratings.** A window's pinned Elo is clamped to the ladder 600
+  to 2600, so the cell 600 to 700 holds everyone below 700 and 2500 to 2600 everyone above 2500. A
+  2800 player's blunders are served to a 2550 trainer. This is how the pool has always stored them
+  (273), the fill only makes it visible. Recommendation: keep.
+- **Q-50 The supply query counts by 50-point rating bins and maps each bin's midpoint to pinned
+  Elo.** A cell's count is therefore approximate at its edges. At 47 times the target in the thinnest
+  cell the error cannot change the verdict. The committed rows
+  (`reports/threat-check/data/supply_rows_prod_2026-12-12.json.gz`) are counts only: platform, time
+  control, rating bin, number of candidates and games. Recommendation: fine to keep in the public
+  repository; say so if you would rather not.
+- **Q-51 Dev can only fill the cells 1200 to 1700** (its games are yours and a few test accounts).
+  AC-11's "a trainer at every level of the grid starts a session of the maximum size" is therefore
+  shown on dev as: every level from 600 to 2600 draws 18 windows, in band from 1100 to 1700 and
+  nearest-first elsewhere. The in-band case for the other cells is covered by the script test with a
+  stub grader and is confirmed for real by the prod fill's own summary (leg L-3).

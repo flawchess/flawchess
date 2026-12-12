@@ -55,15 +55,15 @@ from app.services.threat_check_rules import (  # noqa: E402
 
 RAW_BIN_WIDTH: Final[int] = 50
 STATEMENT_TIMEOUT_MS: Final[int] = 600_000
-# Share of searched candidates that become a window. Dev measured 24 windows for 30 rejections
-# (44%) under the round-4 rules; the report plans with a lower figure, since rule round 5 and
-# the higher bands have not been measured.
+# Share of searched candidates that become a window. The dev fill of 2026-12-12 under the final
+# rules stored 303 windows for 850 rejections (26%); the higher and lower bands have not been
+# measured, so the report plans with a slightly lower figure.
 PLANNED_YIELD: Final[float] = 0.25
-# Engine cost per stored window, searches and seconds, as dev measured them (Phase 273 AC-13 and
-# the `searches` column: 4.8 searches per window, 0.8 s of one engine per search).
-SEARCHES_PER_WINDOW: Final[float] = 4.8
-SECONDS_PER_SEARCH: Final[float] = 0.8
-SECONDS_PER_MINUTE: Final[int] = 60
+# Throughput of one `fill_pool.py` process, measured by the same dev run: 303 windows in 1,034 s
+# with 4 engines (6.5 searches per stored window, rejections included). The grader's material
+# search is Python in the script's one process and takes most of a core, so more engines do not
+# make one process faster; two processes on disjoint cell ranges do.
+FILL_WINDOWS_PER_MINUTE: Final[float] = 17.6
 
 # The player moved at an even ply when White (ply is 0-based). Severity 2 is a blunder.
 _ROWS_SQL: Final[str] = f"""
@@ -139,7 +139,7 @@ def render(cells: Sequence[CellSupply], *, source: str) -> str:
     thinnest = min(cells, key=lambda c: c.windows_supported)
     cells_per_band = (2 * POOL_RATING_BAND) // POOL_FILL_CELL_WIDTH
     band_stock = cells_per_band * POOL_FILL_CELL_TARGET
-    engine_minutes = total_target * SEARCHES_PER_WINDOW * SECONDS_PER_SEARCH / SECONDS_PER_MINUTE
+    fill_minutes = total_target / FILL_WINDOWS_PER_MINUTE
     lines = [
         "# Threat Check supply per rating cell",
         "",
@@ -155,8 +155,8 @@ def render(cells: Sequence[CellSupply], *, source: str) -> str:
         f"maximum ({THREAT_CHECK_SIZE_MAX}) for a trainer who plays pool windows only",
         f"- Planned yield: {PLANNED_YIELD:.0%} of searched candidates become a window, one window "
         "per game at most",
-        f"- Engine time for the whole grid: about {engine_minutes:.0f} minutes of one engine "
-        f"({SEARCHES_PER_WINDOW} searches per window, {SECONDS_PER_SEARCH} s per search)",
+        f"- Time to fill the whole grid: about {fill_minutes:.0f} minutes for one `fill_pool.py` "
+        f"process ({FILL_WINDOWS_PER_MINUTE} windows a minute on the dev machine, 4 engines)",
         f"- Thinnest cell: {thinnest.low} to {thinnest.high} with {thinnest.candidates:,} "
         f"candidates, enough for {thinnest.windows_supported:,} windows",
         "- Cells that cannot reach the target: "
