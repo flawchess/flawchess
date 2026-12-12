@@ -38,6 +38,9 @@ export interface ThreatCheckSessionResponse {
   current_position: number | null;
   session_points: number;
   windows: ThreatWindowProgress[];
+  /** True when Start answered with today's finished session (one session per session day,
+   * Phase 282 D-15): the client shows its score instead of a drill. */
+  completed: boolean;
 }
 
 export interface ThreatPrompt {

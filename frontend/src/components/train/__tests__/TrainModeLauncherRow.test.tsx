@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /**
- * TrainModeLauncherRow.test.tsx: one launcher row in the four D-09 states for both modes.
+ * TrainModeLauncherRow.test.tsx: one launcher row in the four D-09 states for the three modes
+ * (Threat Check since Phase 282).
  * Start / Resume call the page's actions from `TrainTodayActionsContext`; plan 251-10 extends
  * this file for the level step.
  */
@@ -13,21 +14,34 @@ import { TrainTodayActionsContext } from '@/components/train/trainTodayActions';
 import {
   BLUNDER_CHECK_MODE,
   PUZZLES_MODE,
+  THREAT_CHECK_MODE,
 } from '@/components/train/__tests__/trainProgressFixtures';
 import type { TrainModeProgress } from '@/types/train';
 
 const startPuzzles = vi.fn();
 const startBlunderCheck = vi.fn();
+const startThreatCheck = vi.fn();
+const START_ACTIONS = {
+  puzzles: startPuzzles,
+  blunder_check: startBlunderCheck,
+  threat_check: startThreatCheck,
+} as const;
+const BASE_PROGRESS: Record<TrainLauncherMode, TrainModeProgress> = {
+  puzzles: PUZZLES_MODE,
+  blunder_check: BLUNDER_CHECK_MODE,
+  threat_check: THREAT_CHECK_MODE,
+};
 
 afterEach(() => {
   cleanup();
   startPuzzles.mockReset();
   startBlunderCheck.mockReset();
+  startThreatCheck.mockReset();
 });
 
 function Wrapper({ children }: { children: ReactNode }): ReactNode {
   return (
-    <TrainTodayActionsContext.Provider value={{ startPuzzles, startBlunderCheck }}>
+    <TrainTodayActionsContext.Provider value={{ startPuzzles, startBlunderCheck, startThreatCheck }}>
       {children}
     </TrainTodayActionsContext.Provider>
   );
@@ -38,7 +52,7 @@ function renderRow(
   progress: Partial<TrainModeProgress>,
   extra: Partial<Parameters<typeof TrainModeLauncherRow>[0]> = {},
 ): void {
-  const base = mode === 'puzzles' ? PUZZLES_MODE : BLUNDER_CHECK_MODE;
+  const base = BASE_PROGRESS[mode];
   render(
     <TrainModeLauncherRow mode={mode} progress={{ ...base, ...progress }} pointsToday={0} {...extra} />,
     { wrapper: Wrapper },
@@ -63,6 +77,12 @@ const MODES: ReadonlyArray<{
     startId: 'btn-train-blunder-check-start',
     resumeId: 'btn-train-blunder-check-start',
   },
+  {
+    mode: 'threat_check',
+    slug: 'threat-check',
+    startId: 'btn-train-threat-check-start',
+    resumeId: 'btn-train-threat-check-start',
+  },
 ];
 
 describe.each(MODES)('TrainModeLauncherRow: $mode', ({ mode, slug, startId, resumeId }) => {
@@ -78,8 +98,10 @@ describe.each(MODES)('TrainModeLauncherRow: $mode', ({ mode, slug, startId, resu
     const button = screen.getByTestId(startId);
     expect(button.textContent).toBe('Start');
     fireEvent.click(button);
-    expect(mode === 'puzzles' ? startPuzzles : startBlunderCheck).toHaveBeenCalledTimes(1);
-    expect(mode === 'puzzles' ? startBlunderCheck : startPuzzles).not.toHaveBeenCalled();
+    // The mode's own action, and no other mode's.
+    for (const [key, action] of Object.entries(START_ACTIONS)) {
+      expect(action).toHaveBeenCalledTimes(key === mode ? 1 : 0);
+    }
   });
 
   it('pending with nothing counted toward the badge (off a scheduled day): no badge, Start stays', () => {
@@ -146,13 +168,40 @@ describe('TrainModeLauncherRow: puzzles route dot', () => {
     expect(screen.getByTestId('btn-train-start').querySelector('[data-testid="train-start-notification-dot"]')).not.toBeNull();
   });
 
-  it('renders no dot by default, and never on the Blunder Check row', () => {
+  it('renders no dot by default', () => {
     renderRow('puzzles', { state: 'pending', remaining: 4, pending: 4 });
     expect(screen.queryByTestId('train-start-notification-dot')).toBeNull();
     cleanup();
 
-    renderRow('blunder_check', { state: 'pending', remaining: 4, pending: 4 }, { showRouteDot: true });
+    renderRow('threat_check', { state: 'pending', remaining: 3, pending: 3 });
+    expect(screen.queryByTestId('train-threat-check-start-notification-dot')).toBeNull();
+  });
+});
+
+describe('TrainModeLauncherRow: Threat Check route dot (Phase 282 D-27)', () => {
+  it('puts its own dot inside the Threat Check Start, and inside Resume', () => {
+    renderRow('threat_check', { state: 'pending', remaining: 3, pending: 3 }, { showRouteDot: true });
+    expect(
+      screen
+        .getByTestId('btn-train-threat-check-start')
+        .querySelector('[data-testid="train-threat-check-start-notification-dot"]'),
+    ).not.toBeNull();
+    // Not the puzzles step's dot: each step has its own testid.
     expect(screen.queryByTestId('train-start-notification-dot')).toBeNull();
+    cleanup();
+
+    renderRow('threat_check', { state: 'in_progress', remaining: 2, pending: 2 }, { showRouteDot: true });
+    expect(screen.getByTestId('btn-train-threat-check-start').textContent).toContain('Resume');
+    expect(screen.getByTestId('train-threat-check-start-notification-dot')).not.toBeNull();
+  });
+
+  it('shows no dot on a done or an off row: there is no Start to point at', () => {
+    renderRow('threat_check', { state: 'done', remaining: 0, pending: 0 }, { showRouteDot: true });
+    expect(screen.queryByTestId('train-threat-check-start-notification-dot')).toBeNull();
+    cleanup();
+
+    renderRow('threat_check', { state: 'off', size: 0, remaining: 0, pending: 0 }, { showRouteDot: true });
+    expect(screen.queryByTestId('train-threat-check-start-notification-dot')).toBeNull();
   });
 });
 

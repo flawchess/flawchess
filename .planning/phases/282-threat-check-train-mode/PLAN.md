@@ -97,8 +97,35 @@ A later session continues from this file: read "Progress log" bottom-up, then th
          `TrainLeaderboardCard.test.tsx` "three-way mode switch" (6 tests, fail with the mode
          removed).
    - Left for step 6: the Threat Check end screen's link to its boards (D-28).
-6. [ ] **The page** (D-21, D-26, D-27, AC-9, AC-13, AC-14): live card, stepper for both modes, launch
-       notice, tab and beta gate removal, guests, level step
+6. [x] **The page** (D-21, D-26, D-27, AC-9, AC-13), done 2026-12-12 (AC-14's browser leg is in step 8)
+   - [x] Backend (`fbb81652d`): beta gate off the session routes (kept on `position-threats`), guests
+         on pool windows only, guest purge deletes Threat Check sessions
+   - [x] Live mode card with Spike (`TrainModeSettings`, slider 0 to 18 step 3, no level picker, Turn
+         on = 3), launch notice (`ThreatCheckNotice` on the shared `TrainLaunchNotice`), landing
+         grid of three cards and the one "???" teaser (`display: contents` wrappers)
+   - [x] Shared rules stepper (`TrainRulesStepper`, `lib/trainRules.ts`) before a first session in
+         both drills and behind "Rules, step by step" on both cards; Blunder Check's four texts
+         moved out of its Ready gate; shared gates in `hooks/useTrainStartGates.ts`
+   - [x] `/train/threat-check` is the drill's route, not a tab: host `ThreatCheckTab` rewritten
+         (Start request from the card, resume on a reload, a visit never creates a session,
+         `completed`, the two 409s, the session closed under the drill), end screen on
+         `TrainScoreScreenView` with the board link and no "Play another session", Threats tab and
+         beta redirect removed
+   - [x] Hand-off in the order Puzzles, Blunder Check, Threat Check on all three score screens
+         (`useContinueAction`), from the drill route through `handOffToToday`
+   - [x] Feature-route step `threat-check` (last; backend Literal, frontend registry, recorded on a
+         successful Start)
+   - [x] Tests: `Train.threatCheck.test.tsx` (15), `ThreatCheckTab.test.tsx` (27),
+         `ThreatCheckEndScreen.test.tsx` (13), `ThreatCheckNotice.test.tsx` (5), additions in
+         `TrainModeSettings`, `TrainStartScreen`, `TrainModeLauncherRow`, `TrainScoreScreen`,
+         `BlunderCheckEndScreen`, `BlunderCheckTab`, `ThreatCheckDrill`, `featureRoute`,
+         `tests/test_feature_route.py`, `tests/services/test_blunder_check_rules.py`
+   - [x] Mutation-checked (each reverted, the named tests fail): a visit starts a session (7 tests),
+         a finished session not sent to its score (1), rules on a resume (2), hand-off not consumed
+         on Today (2), start flag (12), route step (1), refresh awaited (1), step missing from the
+         backend Literal (2)
+   - Left for step 8: the browser check at the usable sizes and the `docs/mobile-foldable-layout.md`
+     entry for the three-card landing, the rules stepper and the end screen
 7. [ ] **Supply** (D-17, D-18, AC-11, AC-12): prod measurement, `fill_pool.py`, landing-load
        preparation, Score % measurement
 8. [ ] **Close**: browser UAT (AC-14, AC-16), independent review with named claims, `SUMMARY.md`,
@@ -180,3 +207,13 @@ See `UAT.md` Q-1 to Q-7 (step 1), Q-8 to Q-16 (step 2).
   launch notice, level step, discovery dot, score-screen hand-off and board link, remove the
   Threats tab and "Play another session", mount the host from the Train page (also when
   `readThreatSolutionMarker()` is set), handle `completed` and the two new conflicts.
+- 2026-12-12, session 6: step 6 finished (backend `fbb81652d`, frontend in the next commit). Full
+  frontend suite 7582 passed, `tsc -b`, eslint, knip clean; `tests/test_feature_route.py` and
+  `tests/services/test_blunder_check_rules.py` green, ruff and ty clean. One real bug found by a
+  test and fixed: the session hook awaited two refetches inside the mutation's `onSuccess`, so the
+  drill opened only after the progress read came back (Q-39). Decisions Q-30 to Q-40 and owner leg
+  L-2 (Spike's steps) in `UAT.md`. Next: step 7, supply: read-only prod measurement and report in
+  `reports/threat-check/`, `scripts/threat_check/fill_pool.py` (dry run only here), the
+  landing-load preparation in `GET /train/progress` (needs an autouse neutralizer in
+  `tests/conftest.py`; also drops a stale prepared session there), the "being prepared" screen
+  starting by itself, the Score % gaming measurement (AC-12), `docs/dev-tooling.md` entries.

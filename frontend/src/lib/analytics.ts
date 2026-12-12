@@ -355,6 +355,8 @@ export const TRAIN_PUZZLES_PER_SESSION_VALUES = [
 
 /** The blunder-check sequences-per-session grid as strings: 0 (the mode off) to 18 in steps of 3. */
 export const TRAIN_BLUNDER_CHECK_PER_SESSION_VALUES = ['0', '3', '6', '9', '12', '15', '18'] as const;
+/** The Threat Check sequences-per-session grid as strings: 0 (the mode off) to 18 in steps of 3. */
+export const TRAIN_THREAT_CHECK_PER_SESSION_VALUES = ['0', '3', '6', '9', '12', '15', '18'] as const;
 /**
  * Exact reminder hour, kept rather than coarse buckets: 24 bounded literals carry
  * no PII and the exact hour is the useful scheduling signal. A test in
@@ -417,6 +419,9 @@ export const PANEL_TARGETS = [
   'train-verdict-strip',
   'blunder-check-verdict-strip',
   'threat-check-verdict-strip',
+  // Phase 282: a mode's rules stepper opened from its card (the first-start stepper opens by itself).
+  'train-rules-blunder-check',
+  'train-rules-threat-check',
   'opening-insights-more',
   'opening-insights-played-before',
   'opening-stats-more',
@@ -449,6 +454,9 @@ export const ACTION_TARGETS = [
   'train-mode-turn-on-puzzles',
   'train-mode-turn-on-blunder-check',
   'train-blunder-check-notice-dismiss',
+  // Phase 282: the same two for Threat Check.
+  'train-mode-turn-on-threat-check',
+  'train-threat-check-notice-dismiss',
   // Phase 273: Threat Check's solution (answers and sessions are DB-known, these are not).
   'threat-check-analyze',
   'threat-check-line',
@@ -458,7 +466,12 @@ type ActionTarget = (typeof ACTION_TARGETS)[number];
 export const NAV_DESTINATIONS = ['library', 'train', 'bots', 'openings', 'endgames', 'analysis'] as const;
 type NavDestination = (typeof NAV_DESTINATIONS)[number];
 
-export const NAV_SOURCES = ['more-drawer', 'train-rank-line', 'blunder-check-score-screen'] as const;
+export const NAV_SOURCES = [
+  'more-drawer',
+  'train-rank-line',
+  'blunder-check-score-screen',
+  'threat-check-score-screen',
+] as const;
 type NavSource = (typeof NAV_SOURCES)[number];
 
 /** Map a nav link path to its destination; null for anything else (admin and activity can never be named). */
@@ -497,6 +510,7 @@ export const OPTION_TARGETS = [
   'train-puzzles-per-session',
   'train-blunder-check-per-session',
   'train-blunder-check-level',
+  'train-threat-check-per-session',
   'train-reminder-hour',
   'endgame-stats-tc',
   'library-stats-tc',
@@ -537,6 +551,7 @@ export type OptionChangeProps =
   | { target: 'train-blunder-check-per-session'; value: (typeof TRAIN_BLUNDER_CHECK_PER_SESSION_VALUES)[number] }
   // The three self-declared level literals (D-17).
   | { target: 'train-blunder-check-level'; value: BlunderCheckLevel }
+  | { target: 'train-threat-check-per-session'; value: (typeof TRAIN_THREAT_CHECK_PER_SESSION_VALUES)[number] }
   | { target: 'train-reminder-hour'; value: (typeof REMINDER_HOUR_VALUES)[number] }
   // The synced time-control switch on the Endgame Stats tab.
   | { target: 'endgame-stats-tc'; value: TimeControlBucket }

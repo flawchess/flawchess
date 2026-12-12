@@ -9,12 +9,9 @@
  * progress has not loaded.
  */
 import type { ReactElement } from 'react';
-import { X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { TrainLaunchNotice } from '@/components/train/TrainLaunchNotice';
 import { useDismissBlunderCheckNotice, useTrainProgress } from '@/hooks/useTrainProgress';
 import { trackFeature } from '@/lib/analytics';
-import { LAUNCH_NOTICE_TINT_CLASS } from '@/lib/theme';
-import { cn } from '@/lib/utils';
 
 export function BlunderCheckNotice(): ReactElement | null {
   const { data } = useTrainProgress();
@@ -26,27 +23,15 @@ export function BlunderCheckNotice(): ReactElement | null {
 function NoticeBody(): ReactElement {
   const dismiss = useDismissBlunderCheckNotice();
   return (
-    <div
-      className={cn('flex w-full items-start gap-2 rounded-md py-2 pl-3 pr-1', LAUNCH_NOTICE_TINT_CLASS)}
-      data-testid="train-blunder-check-notice"
+    <TrainLaunchNotice
+      slug="blunder-check"
+      onDismiss={() => {
+        trackFeature('action', { target: 'train-blunder-check-notice-dismiss' });
+        dismiss.mutate();
+      }}
     >
-      <p className="flex-1 self-center text-sm">
-        New: Blunder Check. Call each move of a real game before it is played: good or blunder? It
-        now counts toward your streak, and you can set the amount or turn it off in the Blunder Check settings.
-      </p>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="flex-shrink-0"
-        aria-label="Dismiss"
-        data-testid="btn-train-blunder-check-notice-dismiss"
-        onClick={() => {
-          trackFeature('action', { target: 'train-blunder-check-notice-dismiss' });
-          dismiss.mutate();
-        }}
-      >
-        <X className="h-4 w-4" aria-hidden="true" />
-      </Button>
-    </div>
+      New: Blunder Check. Call each move of a real game before it is played: good or blunder? It
+      now counts toward your streak, and you can set the amount or turn it off in the Blunder Check settings.
+    </TrainLaunchNotice>
   );
 }

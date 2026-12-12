@@ -36,12 +36,25 @@ export function useTrainProgress(options?: { enabled?: boolean }) {
  * No Sentry call here: the global MutationCache.onError already captures every mutation error.
  */
 export function useDismissBlunderCheckNotice() {
+  return useDismissLaunchNotice(trainApi.dismissBlunderCheckNotice, 'blunder_check_notice');
+}
+
+/** POST /train/threat-check-notice/dismiss: the Threat Check launch notice (Phase 282 D-19),
+ * with the same optimistic flip as the blunder-check one. */
+export function useDismissThreatCheckNotice() {
+  return useDismissLaunchNotice(trainApi.dismissThreatCheckNotice, 'threat_check_notice');
+}
+
+function useDismissLaunchNotice(
+  dismiss: () => Promise<void>,
+  flag: 'blunder_check_notice' | 'threat_check_notice',
+) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: trainApi.dismissBlunderCheckNotice,
+    mutationFn: dismiss,
     onMutate: () => {
       queryClient.setQueryData<TrainProgressResponse>(TRAIN_PROGRESS_QUERY_KEY, (cached) =>
-        cached === undefined ? cached : { ...cached, blunder_check_notice: false },
+        cached === undefined ? cached : { ...cached, [flag]: false },
       );
     },
     onSettled: () => {

@@ -24,6 +24,31 @@ rules are on in the registry (rules version 2) on that proposal. 28 of the 33 pr
 Also visible on the sheet without being a round 5 change: G1 entry 5, where g5 wins a pinned knight
 outright and reads as a delay of Bxf6+ (Q-14).
 
+### L-2 Spike's rules steps and example boards (D-26, AC-13)
+
+Source: `frontend/src/lib/trainRules.ts`. Shown before a first Threat Check session and behind "Rules,
+step by step" on the card. Each board is a position of the grader fixture, so the example is graded
+exactly as the step says. My best version, for your edit:
+
+1. "A threat is what your opponent would do if you passed your move: win material or give mate. Here
+   the pawn has just stepped up to your bishop. You answer by drawing the threat as an arrow, from the
+   pawn to the bishop." Board: a Nimzo-Indian after a3 (you are Black), red arrow a3 to b4. Caption
+   "The threat: the pawn takes the bishop."
+2. "Sometimes there is more than one threat. Then the biggest one is the answer. Here the pawn can take
+   your bishop or your pawn, and the bishop is worth more. An arrow on the smaller threat still earns a
+   part of the points." Board: Black's e5 pawn forks d4 and the bishop on f4 (you are White), red arrow
+   e5 to f4, yellow e5 to d4. Caption "Red: the biggest threat. Yellow: a smaller one."
+3. "Not every capture is a threat. If you can simply take back, it is a trade, and a move that only
+   saves a piece you attack is a parry. When your opponent threatens nothing, press No threat." Board:
+   the Queen's Gambit after c4 (you are Black), grey arrow c4 to d5. Caption "No threat: if the pawn
+   takes, you take back."
+4. "You have 10 seconds for each question. The biggest threat earns 3 points, a smaller one 1, and a
+   correct No threat 1. A wrong answer ends the sequence and shows you the solution." No board. The
+   numbers come from the generated constants, not from the text.
+
+Things to judge: whether step 3 carries too much (trade and parry in one step); whether the example in
+step 2 should be a fork of two pieces instead of piece and pawn; whether four steps is the right length.
+
 ## Decisions and questions for the owner
 
 Each item: what came up, what was decided and why, and what the alternative would be.
@@ -203,3 +228,61 @@ Each item: what came up, what was decided and why, and what the alternative woul
   crosshair of the old Threats tab. Existing Blunder Check copy spells "Blunder check" in running
   text; I wrote "Threat Check" with both capitals everywhere, as the MVP did. Recommendation:
   keep, or tell me which casing you want for both modes.
+
+### Step 6: the page
+
+- **Q-30 A guest gets pool windows only, and a guest's games feed no own windows** (D-21). The
+  preparation for own windows needs a full engine pass per game, which guests' games rarely have, and
+  a guest's games are purged with the account. The purge now deletes a guest's Threat Check sessions
+  too. Recommendation: keep; revisit only if guests with imported games ask for their own sequences.
+- **Q-31 A visit of `/train/threat-check` never creates a session.** Only the card's Start (or a
+  score screen's Continue) does. A reload or deep link resumes an open session, and with none open it
+  returns to Today. Reason: a session counts for the day and the streak, so a bookmark or a browser
+  Back must not start one. The Start and the exit replace the history entry, so Back from Today does
+  not walk into the drill again. Recommendation: keep.
+- **Q-32 Threat Check has no level picker of its own; it reuses Blunder Check's level** (D-16 leaves
+  the level shared). A user without a level picks it once on the way into a first Threat Check
+  session, on Blunder Check's level step with Threat Check wording ("It sets how strong the players in
+  your sequences are. You can change it later in the Blunder Check settings."). Recommendation: keep
+  one level for both; a second picker is a second thing to explain.
+- **Q-33 Order before a first session: level step, then the rules, then the session.** The same in
+  both drills. Blunder Check's four rules texts left its Ready gate and moved into the stepper, so
+  the rules are read before the session is composed instead of while its first window waits. A
+  resume skips the rules (the session was started past them). Recommendation: keep.
+- **Q-34 The landing grid from `lg`: streak and schedule, then the three mode cards and the "???"
+  teaser as a 2x2.** The mode cards became direct grid items (`display: contents` on their wrapper),
+  so the fourth cell holds the teaser and nothing is left half-empty. Below `lg` one column: streak,
+  puzzles, Blunder Check, Threat Check, schedule, teaser. Recommendation: keep; judge it in the
+  browser UAT screenshots.
+- **Q-35 "Turn on" for Threat Check sets 3 sequences** (the default of D-16), the other two modes 6
+  as before. Recommendation: keep.
+- **Q-36 The feature-discovery step `threat-check` is the last step of the route and completes on a
+  session that actually started**, not on the tap and not on a visit. Last, because the step registry
+  is append-only (stored states name steps by id and the order drives the dot); a user who finished
+  the route gets the dot on the Train nav item at once, a new user after the Library step. A Start
+  that finds no sequences ready leaves the dot. Recommendation: keep.
+- **Q-37 Hand-off order and mechanism** (D-27): each score screen offers the first other mode in the
+  order Puzzles, Blunder Check, Threat Check that is pending or in progress, e.g. after Threat Check
+  with everything owed it says "Continue with Puzzles". From the Threat Check score (on the drill
+  route) the tap unlocks audio, returns to Today and starts the mode there. Recommendation: keep.
+- **Q-38 The Threat Check end screen** uses the puzzle score screen's layout: points and Score %, a
+  list of the sequences with their outcome ("No mistake", "Missed threat", "Wrong arrow", "False
+  alarm", "Out of time"), a link to the Threat Check boards, Continue and Done; "Play another
+  session" is gone (D-15). The bubble is spoken by a random smart bot, as on the other score
+  screens, with one of seven new rationale lines (`THREAT_CHECK_RATIONALES` in `trainBotCopy.ts`).
+  Copy for your review, with the card's pitch "Every move your opponent makes wants something. See it
+  first: after each of their moves, show me what they threaten.", its motivation "Most blunders are
+  not bad plans, they are missed threats: you play your own idea and never ask what the last move was
+  for. This drill turns that question into a habit, so in your games you ask it before every move.",
+  the four rules lines under "Why and how it works" (`THREAT_CHECK_RULES`), and the launch notice
+  "New: Threat Check. After each opponent move, spot what they threaten and draw it as an arrow. It
+  now counts toward your streak, and you can set the amount or turn it off in the Threat Check
+  settings." Recommendation: read them in the app during the UAT and edit freely.
+- **Q-39 Found and fixed: the drill opened only after the progress read came back.** The session
+  hook returned a promise from the mutation's success handler (two refetches awaited), which delays
+  the caller's own handler. On a slow connection Start would sit on "Opening" for a second request.
+  The refresh is now fire-and-forget. Test "waits for the progress response before starting"
+  (`ThreatCheckTab.test.tsx`), proven by restoring the awaited version. No decision needed.
+- **Q-40 No sequences ready: "Your sequences are being prepared. This takes a minute or two, please
+  try again shortly."** with Try again and Back. Step 7 makes this screen start by itself once the
+  preparation has finished (D-18). Recommendation: keep the wording.

@@ -27,6 +27,7 @@ import { TRAIN_BUTTON_CLASS } from '@/components/train/buttonStyles';
 import { Button } from '@/components/ui/button';
 import { MOVE_ANIMATION_MS, QUESTION_SECONDS } from '@/generated/threatCheck';
 import { useMoveTimer } from '@/hooks/useMoveTimer';
+import { SESSION_CLOSED_DETAIL, isThreatCheckConflict } from '@/hooks/useThreatCheckSession';
 import type { ThreatCheckSession } from '@/hooks/useThreatCheckSession';
 import type { DrillProgress } from '@/lib/blunderCheckDrill';
 import { moveSoundFor, timerZone } from '@/lib/blunderCheckDrill';
@@ -72,17 +73,28 @@ export interface ThreatCheckDrillProps {
   onPoints: (sessionPoints: number) => void;
   /** The window has ended (after the last grade's hold). */
   onEnded: () => void;
+  /** The session was closed under the drill (a smaller size saved elsewhere, or its day ended,
+   * Phase 282 D-16): the host shows its score. */
+  onSessionClosed: () => void;
 }
+
+type WindowRequestProps = Pick<ThreatCheckDrillProps, 'sessionId' | 'position' | 'session' | 'onSessionClosed'>;
 
 /** Loads the window: on mount, and again after a resync. */
 function useWindowLoader(
   state: WindowState,
   dispatch: DrillDispatch,
-  props: Pick<ThreatCheckDrillProps, 'sessionId' | 'position' | 'session'>,
+  props: WindowRequestProps,
 ): void {
   const loading = state.phase === 'loading';
   const { mutateAsync } = props.session.startWindow;
-  const { sessionId, position } = props;
+  const { sessionId, position, onSessionClosed } = props;
+  // Read through a ref: the host passes a fresh closure every render, and it must not re-run
+  // the request.
+  const closedRef = useRef(onSessionClosed);
+  useEffect(() => {
+    closedRef.current = onSessionClosed;
+  }, [onSessionClosed]);
   useEffect(() => {
     if (!loading) return;
     let cancelled = false;
@@ -90,8 +102,10 @@ function useWindowLoader(
       (response) => {
         if (!cancelled) dispatch({ type: 'LOADED', response, now: performance.now() });
       },
-      () => {
-        if (!cancelled) dispatch({ type: 'FAILED', message: 'Failed to load the sequence' });
+      (error: unknown) => {
+        if (cancelled) return;
+        if (isThreatCheckConflict(error, SESSION_CLOSED_DETAIL)) closedRef.current();
+        else dispatch({ type: 'FAILED', message: 'Failed to load the sequence' });
       },
     );
     return () => {
@@ -104,11 +118,15 @@ function useWindowLoader(
 function useWindowBeginner(
   state: WindowState,
   dispatch: DrillDispatch,
-  props: Pick<ThreatCheckDrillProps, 'sessionId' | 'position' | 'session'>,
+  props: WindowRequestProps,
 ): void {
   const beginning = state.phase === 'beginning';
   const { mutateAsync } = props.session.beginWindow;
-  const { sessionId, position } = props;
+  const { sessionId, position, onSessionClosed } = props;
+  const closedRef = useRef(onSessionClosed);
+  useEffect(() => {
+    closedRef.current = onSessionClosed;
+  }, [onSessionClosed]);
   useEffect(() => {
     if (!beginning) return;
     let cancelled = false;
@@ -116,8 +134,10 @@ function useWindowBeginner(
       (response) => {
         if (!cancelled) dispatch({ type: 'LOADED', response, now: performance.now() });
       },
-      () => {
-        if (!cancelled) dispatch({ type: 'FAILED', message: 'Failed to start the sequence' });
+      (error: unknown) => {
+        if (cancelled) return;
+        if (isThreatCheckConflict(error, SESSION_CLOSED_DETAIL)) closedRef.current();
+        else dispatch({ type: 'FAILED', message: 'Failed to start the sequence' });
       },
     );
     return () => {

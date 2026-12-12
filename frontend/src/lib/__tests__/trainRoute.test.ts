@@ -4,6 +4,7 @@ import {
   buildArchivePath,
   parseArchivePage,
   parseTrainRoute,
+  THREAT_CHECK_DRILL_PATH,
   TRAIN_TAB_PATHS,
 } from '@/lib/trainRoute';
 
@@ -17,7 +18,7 @@ describe('parseTrainRoute', () => {
     ['/train/archive/', { tab: 'archive', list: 'mastered' }],
     ['/train/archive/parked', { tab: 'archive', list: 'parked' }],
     ['/train/archive/parked/', { tab: 'archive', list: 'parked' }],
-    // Phase 273: the beta-only Threat Check tab (the page redirects non-beta users).
+    // The Threat Check drill's own route (Phase 282 D-27): no tab, but a reload stays in it.
     ['/train/threat-check', { tab: 'threat-check' }],
     ['/train/threat-check/', { tab: 'threat-check' }],
     ['/train/threat-check/extra', null],
@@ -40,8 +41,13 @@ describe('parseTrainRoute', () => {
     expect(parseTrainRoute(TRAIN_TAB_PATHS.today)).toEqual({ tab: 'today' });
     expect(parseTrainRoute(TRAIN_TAB_PATHS.leaderboard)).toEqual({ tab: 'leaderboard' });
     expect(parseTrainRoute(TRAIN_TAB_PATHS.archive)).toEqual({ tab: 'archive', list: 'mastered' });
-    expect(parseTrainRoute(TRAIN_TAB_PATHS['threat-check'])).toEqual({ tab: 'threat-check' });
-    expect(Object.keys(TRAIN_TAB_PATHS)).toEqual(['today', 'leaderboard', 'archive', 'threat-check']);
+    // Three tabs: the drill's route is not one of them.
+    expect(Object.keys(TRAIN_TAB_PATHS)).toEqual(['today', 'leaderboard', 'archive']);
+  });
+
+  it('the Threat Check drill path parses to its own route', () => {
+    expect(THREAT_CHECK_DRILL_PATH).toBe('/train/threat-check');
+    expect(parseTrainRoute(THREAT_CHECK_DRILL_PATH)).toEqual({ tab: 'threat-check' });
   });
 });
 

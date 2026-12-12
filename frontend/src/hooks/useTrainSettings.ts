@@ -34,6 +34,8 @@ export interface TrainSettingsDraft {
    * omits them keeps the stored value (plan 04's PUT contract). */
   blunderCheckPerSession?: number;
   blunderCheckLevel?: BlunderCheckLevel;
+  /** Optional Threat Check size (Phase 282): omitted keeps the stored value. */
+  threatCheckPerSession?: number;
 }
 
 /**
@@ -62,6 +64,7 @@ export function useTrainSettings(options?: { enabled?: boolean }) {
       reminderIntentAt,
       blunderCheckPerSession,
       blunderCheckLevel,
+      threatCheckPerSession,
     }: TrainSettingsDraft) => {
       const body: TrainSettingsUpdate = {
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -73,6 +76,7 @@ export function useTrainSettings(options?: { enabled?: boolean }) {
         // `!== undefined`, not truthiness: 0 is the mode off and must be sent.
         ...(blunderCheckPerSession !== undefined && { blunder_check_per_session: blunderCheckPerSession }),
         ...(blunderCheckLevel !== undefined && { blunder_check_level: blunderCheckLevel }),
+        ...(threatCheckPerSession !== undefined && { threat_check_per_session: threatCheckPerSession }),
       };
       return trainApi.updateSettings(body);
     },

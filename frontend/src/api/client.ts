@@ -358,6 +358,9 @@ export const trainApi = {
   /** Dismisses the blunder-check launch notice on the streak card (204, idempotent, caller-scoped). */
   dismissBlunderCheckNotice: () =>
     apiClient.post<void>('/train/blunder-check-notice/dismiss').then(() => undefined),
+  /** Dismisses the Threat Check launch notice (204, idempotent, caller-scoped; Phase 282). */
+  dismissThreatCheckNotice: () =>
+    apiClient.post<void>('/train/threat-check-notice/dismiss').then(() => undefined),
   /** Weekly Points + Accuracy boards. `sessionId` (score screen only)
    * asks the server to fill `rank_without_session`; omitted for the landing card. */
   getLeaderboard: (sessionId?: number) =>

@@ -14,7 +14,8 @@
 
 import type { ArchiveList } from '@/types/train';
 
-export type TrainTab = 'today' | 'leaderboard' | 'archive' | 'threat-check';
+/** The tabs of the Train subnav. */
+export type TrainTab = 'today' | 'leaderboard' | 'archive';
 
 export type TrainRoute =
   | { tab: 'today' }
@@ -28,9 +29,13 @@ export const TRAIN_TAB_PATHS: Record<TrainTab, string> = {
   today: '/train',
   leaderboard: '/train/leaderboard',
   archive: '/train/archive',
-  /** Beta only (Phase 273, D-15); the page sends everyone else to Today. */
-  'threat-check': '/train/threat-check',
 };
+
+/**
+ * The Threat Check drill's route (Phase 282 D-27). It is no tab: the Today card's Start opens
+ * it, and its exit returns to Today. Kept as its own path so a reload stays in the drill.
+ */
+export const THREAT_CHECK_DRILL_PATH = '/train/threat-check';
 
 /** Path of the Parked list; Mastered is the Archive tab's own path. */
 const ARCHIVE_PARKED_PATH = `${TRAIN_TAB_PATHS.archive}/parked`;
@@ -43,7 +48,7 @@ export function parseTrainRoute(pathname: string): TrainRoute | null {
   if (path === TRAIN_TAB_PATHS.leaderboard) return { tab: 'leaderboard' };
   if (path === TRAIN_TAB_PATHS.archive) return { tab: 'archive', list: 'mastered' };
   if (path === ARCHIVE_PARKED_PATH) return { tab: 'archive', list: 'parked' };
-  if (path === TRAIN_TAB_PATHS['threat-check']) return { tab: 'threat-check' };
+  if (path === THREAT_CHECK_DRILL_PATH) return { tab: 'threat-check' };
   return null;
 }
 

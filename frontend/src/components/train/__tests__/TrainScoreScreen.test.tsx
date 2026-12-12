@@ -26,7 +26,11 @@ import { TrainScoreScreen } from '@/components/train/TrainScoreScreen';
 import type { TrainScoreScreenProps } from '@/components/train/TrainScoreScreen';
 import type { SolvedResult, TrainModeState, TrainProgressResponse, TrainSettingsResponse } from '@/types/train';
 import { TrainTodayActionsContext } from '@/components/train/trainTodayActions';
-import { BLUNDER_CHECK_MODE, PHASE_251_PROGRESS_FIELDS } from '@/components/train/__tests__/trainProgressFixtures';
+import {
+  BLUNDER_CHECK_MODE,
+  PHASE_251_PROGRESS_FIELDS,
+  THREAT_CHECK_MODE,
+} from '@/components/train/__tests__/trainProgressFixtures';
 import type { TrainSessionScore } from '@/lib/trainScore';
 import { GUEST_SIGNUP_ASK_SCORE } from '@/lib/trainBotCopy';
 import { isUpdateSessionActive } from '@/lib/updateReload';
@@ -829,5 +833,86 @@ describe('TrainScoreScreen continue with Blunder Check (D-12)', () => {
   it('shows no continue button before the progress has loaded', () => {
     renderWithActions();
     expect(screen.queryByTestId('btn-train-continue-blunder-check')).toBeNull();
+  });
+
+  describe('with Threat Check, the third mode (Phase 282 D-27)', () => {
+    const startThreatCheck = vi.fn();
+
+    function progressWithStates(
+      blunderCheck: TrainModeState,
+      threatCheck: TrainModeState,
+    ): { data: TrainProgressResponse } {
+      return {
+        data: {
+          ...PHASE_251_PROGRESS_FIELDS,
+          modes: {
+            ...PHASE_251_PROGRESS_FIELDS.modes,
+            blunder_check: { ...BLUNDER_CHECK_MODE, state: blunderCheck },
+            threat_check: { ...THREAT_CHECK_MODE, state: threatCheck },
+          },
+        } as TrainProgressResponse,
+      };
+    }
+
+    function renderWithThreeActions() {
+      return render(
+        <TrainTodayActionsContext.Provider value={{ startPuzzles, startBlunderCheck, startThreatCheck }}>
+          <TrainScoreScreen
+            score={{ total: 12, max: 20 }}
+            nextSessionDate={NEXT_SESSION_DATE}
+            onDone={onDone}
+            solvedOutcomes={[]}
+            noOwnPuzzles={false}
+            hasGames={true}
+            isGuest={false}
+            sessionId={42}
+          />
+        </TrainTodayActionsContext.Provider>,
+        { wrapper: MemoryRouter },
+      );
+    }
+
+    afterEach(() => {
+      startThreatCheck.mockReset();
+    });
+
+    it('Blunder Check comes first while both drills are owed', () => {
+      progressMock.mockReturnValue(progressWithStates('pending', 'pending'));
+      renderWithThreeActions();
+
+      expect(screen.getByTestId('btn-train-continue-blunder-check')).toBeTruthy();
+      expect(screen.queryByTestId('btn-train-continue-threat-check')).toBeNull();
+    });
+
+    it.each<TrainModeState>(['done', 'off'])(
+      'hands off to Threat Check once Blunder Check is %s',
+      (blunderCheck) => {
+        progressMock.mockReturnValue(progressWithStates(blunderCheck, 'pending'));
+        renderWithThreeActions();
+
+        const button = screen.getByTestId('btn-train-continue-threat-check');
+        expect(button.textContent).toBe('Continue with Threat Check');
+        fireEvent.click(button);
+        expect(startThreatCheck).toHaveBeenCalledTimes(1);
+        expect(startBlunderCheck).not.toHaveBeenCalled();
+        expect(startPuzzles).not.toHaveBeenCalled();
+      },
+    );
+
+    it('resumes a Threat Check session left open', () => {
+      progressMock.mockReturnValue(progressWithStates('done', 'in_progress'));
+      renderWithThreeActions();
+
+      expect(screen.getByTestId('btn-train-continue-threat-check')).toBeTruthy();
+    });
+
+    it('offers nothing when both drills are done or off', () => {
+      progressMock.mockReturnValue(progressWithStates('done', 'off'));
+      renderWithThreeActions();
+
+      expect(screen.queryByTestId('btn-train-continue-blunder-check')).toBeNull();
+      expect(screen.queryByTestId('btn-train-continue-threat-check')).toBeNull();
+      expect(screen.getByTestId('btn-train-done')).toBeTruthy();
+    });
   });
 });

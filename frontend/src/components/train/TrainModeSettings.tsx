@@ -1,26 +1,32 @@
 /**
- * TrainModeSettings: one card per Train mode (Personalized Puzzles and Blunder Check) on the
- * Train landing (D-08, merged with the launcher rows after Phase 251). The two cards sit side
- * by side on desktop, the landing grid's second row, and stack on phones.
+ * TrainModeSettings: one card per Train mode (Personalized Puzzles, Blunder Check and, since
+ * Phase 282, Threat Check) on the Train landing (D-08, merged with the launcher rows after
+ * Phase 251). On desktop the cards sit two to a row in the landing grid, with the remaining
+ * teaser beside the third (282 D-27); they stack on phones. The component renders no box of
+ * its own: its wrappers are `display: contents`, so the notices and the cards are items of the
+ * landing grid (`TrainStartScreen`'s `LandingGrid`).
  *
  * Each card stacks the mode's launcher row (`TrainModeLauncherRow`: name, the red count badge, the
  * status line and Start / Resume / Turn on), the mode's coach saying its one-sentence pitch
  * (always visible), and a collapsed "Settings" footer with the summary ("N per session" or
  * "Off"). Opening it reveals the session-size slider, for Blunder Check the level picker, then
  * the rationale and the rules under one "Why and how it works" heading (Phase 251 UAT: the
- * rules are no longer a collapsible). The Blunder Check launch notice (`BlunderCheckNotice`)
- * sits above the cards. Until the progress has loaded a card shows the mode name in place of
- * the launcher row.
+ * rules are no longer a collapsible). Blunder Check and Threat Check add a "Rules" entry there
+ * that opens the mode's rules stepper in a dialog (282 D-26). The launch notices
+ * (`BlunderCheckNotice`, `ThreatCheckNotice`) sit above the cards. Until the progress has
+ * loaded a card shows the mode name in place of the launcher row.
  *
  * The coach (owner, 2026-12-06) is a fixed persona per mode: Riko the Raccoon for the puzzles,
- * Bruno the Badger for Blunder Check. The face sits inside the bubble with no name and no tail
+ * Bruno the Badger for Blunder Check, Spike the Hedgehog for Threat Check. The face sits inside the bubble with no name and no tail
  * (`TrainBotBubble`'s `avatarInside`), the same compact bubble as the teasers below, so the
  * playable cards have as much personality as the locked ones. The coach is on the card only:
  * the sessions keep their randomly drawn hosts.
  *
  * - D-04: each slider runs from 0 (shown as Off) in steps of 3.
  * - D-05: the slider of the last active mode stops at 3 and shows a hint to untick days for a
- *   break; the shared draft also refuses a patch that would set both sizes to 0.
+ *   break; the shared draft also refuses a patch that would set every size to 0.
+ * - 282 D-06: Threat Check has no level picker of its own. A user without rated games plays at
+ *   the Blunder Check level.
  * - D-17: the level picker shows only to users without rated games; the stored level is
  *   preselected (Intermediate while none is stored).
  *
@@ -35,26 +41,35 @@ import { useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { BlunderCheckNotice } from '@/components/train/BlunderCheckNotice';
-import { TRAIN_LANDING_CARD_MIN_H_CLASS, TRAIN_LANDING_CARD_ROW_CLASS } from '@/components/train/landingStyles';
+import { TRAIN_BUTTON_CLASS } from '@/components/train/buttonStyles';
+import { TRAIN_LANDING_CARD_MIN_H_CLASS } from '@/components/train/landingStyles';
+import { ThreatCheckNotice } from '@/components/train/ThreatCheckNotice';
 import { TrainBotBubble } from '@/components/train/TrainBotBubble';
 import { TrainModeLauncherRow } from '@/components/train/TrainModeLauncherRow';
 import type { TrainLauncherMode } from '@/components/train/TrainModeLauncherRow';
 import { puzzlesRowProgress } from '@/components/train/puzzlesLanding';
 import type { PuzzlesLanding } from '@/components/train/puzzlesLanding';
+import { TrainRulesStepper } from '@/components/train/TrainRulesStepper';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Slider } from '@/components/ui/slider';
 import { ToggleChipButton } from '@/components/ui/toggle-chip-button';
 import { useDebouncedTrackFeature } from '@/hooks/useDebouncedTrackFeature';
+import { useTrackedOpen } from '@/hooks/useTrackedOpen';
 import { useTrainProgress } from '@/hooks/useTrainProgress';
 import { PERSONA_REGISTRY } from '@/lib/personas/personaRegistry';
 import type { PersonaId } from '@/lib/personas/personaRegistry';
 import { BLUNDER_CHECK_RULES } from '@/lib/trainBotCopy';
+import { MODE_RULES, THREAT_CHECK_RULES } from '@/lib/trainRules';
+import type { RulesMode } from '@/lib/trainRules';
 import type { EditableTrainSettings, TrainSettingsDraftApi } from '@/hooks/useTrainSettingsDraft';
 import {
   enumeratedValue,
   trackFeature,
   TRAIN_BLUNDER_CHECK_PER_SESSION_VALUES,
   TRAIN_PUZZLES_PER_SESSION_VALUES,
+  TRAIN_THREAT_CHECK_PER_SESSION_VALUES,
 } from '@/lib/analytics';
 import { cn } from '@/lib/utils';
 import type { BlunderCheckLevel } from '@/types/train';
@@ -70,10 +85,18 @@ export const PUZZLES_PER_SESSION_STEP = 3;
 export const BLUNDER_CHECK_PER_SESSION_MIN = 0;
 export const BLUNDER_CHECK_PER_SESSION_MAX = 18;
 export const BLUNDER_CHECK_PER_SESSION_STEP = 3;
+/** Threat Check sequences per session: 0 (Off) to 18 in steps of 3 (282 D-06). Mirrors
+ * THREAT_CHECK_PER_SESSION_MAX / _STEP in `app/services/train_scheduler.py`. */
+export const THREAT_CHECK_PER_SESSION_MIN = 0;
+export const THREAT_CHECK_PER_SESSION_MAX = 18;
+export const THREAT_CHECK_PER_SESSION_STEP = 3;
 /** The slider floor of the last active mode: at least one mode must stay on (D-05). */
 export const MODE_SIZE_MIN_ACTIVE = 3;
 /** The size a launcher row's "Turn on" sets (the product default, 6). */
 export const DEFAULT_MODE_SIZE = 6;
+/** The size Threat Check's "Turn on" sets: its own default (282 D-02), mirroring
+ * DEFAULT_THREAT_CHECK_PER_SESSION in `app/services/train_scheduler.py`. */
+export const DEFAULT_THREAT_CHECK_SIZE = 3;
 
 /** Mirror `CORRECT_RETRY_DAYS` / `FAIL_RETRY_DAYS` in `app/services/train_scheduler.py`. */
 const PUZZLE_CORRECT_RETRY_DAYS = 10;
@@ -87,8 +110,10 @@ const BLUNDER_CHECK_VIDEO_URL = 'https://www.youtube.com/watch?v=K9vKzNJAp3U&t=1
 const RATIONALE_TITLE = 'Why and how it works';
 const SETTINGS_TOGGLE_LABEL = 'Settings';
 const LEVEL_LABEL = 'Your level (sets how hard the blunders are)';
+const RULES_BUTTON_LABEL = 'Rules, step by step';
+const RULES_DONE_LABEL = 'Got it';
 
-type ModeSlug = 'puzzles' | 'blunder-check';
+type ModeSlug = 'puzzles' | 'blunder-check' | 'threat-check';
 
 interface ModeConfig {
   slug: ModeSlug;
@@ -100,7 +125,9 @@ interface ModeConfig {
   /** Why the training helps, shown under the slider, above the rules (Phase 251 UAT). */
   motivation: ReactNode;
   howItWorks: readonly string[];
-  sizeKey: 'puzzlesPerSession' | 'blunderCheckPerSession';
+  /** The mode whose rules stepper the "Rules" entry opens; the puzzles have none. */
+  rulesMode?: RulesMode;
+  sizeKey: 'puzzlesPerSession' | 'blunderCheckPerSession' | 'threatCheckPerSession';
   sliderTestId: string;
   valueTestId: string;
   thumbLabel: string;
@@ -156,6 +183,7 @@ const BLUNDER_CHECK_CONFIG: ModeConfig = {
     </>
   ),
   howItWorks: BLUNDER_CHECK_RULES,
+  rulesMode: 'blunder_check',
   sizeKey: 'blunderCheckPerSession',
   sliderTestId: 'filter-blunder-check-per-session',
   valueTestId: 'train-blunder-check-per-session-value',
@@ -163,6 +191,25 @@ const BLUNDER_CHECK_CONFIG: ModeConfig = {
   min: BLUNDER_CHECK_PER_SESSION_MIN,
   max: BLUNDER_CHECK_PER_SESSION_MAX,
   step: BLUNDER_CHECK_PER_SESSION_STEP,
+};
+
+const THREAT_CHECK_CONFIG: ModeConfig = {
+  slug: 'threat-check',
+  title: 'Threat Check',
+  // Spike the Hedgehog.
+  coachId: 'wall-1000',
+  pitch: 'Every move your opponent makes wants something. See it first: after each of their moves, show me what they threaten.',
+  motivation:
+    'Most blunders are not bad plans, they are missed threats: you play your own idea and never ask what the last move was for. This drill turns that question into a habit, so in your games you ask it before every move.',
+  howItWorks: THREAT_CHECK_RULES,
+  rulesMode: 'threat_check',
+  sizeKey: 'threatCheckPerSession',
+  sliderTestId: 'filter-threat-check-per-session',
+  valueTestId: 'train-threat-check-per-session-value',
+  thumbLabel: 'Threat Check sequences per session',
+  min: THREAT_CHECK_PER_SESSION_MIN,
+  max: THREAT_CHECK_PER_SESSION_MAX,
+  step: THREAT_CHECK_PER_SESSION_STEP,
 };
 
 interface LevelOption {
@@ -179,13 +226,18 @@ const LEVEL_OPTIONS: readonly LevelOption[] = [
 /** The level shown selected while none is stored (matches the one-time level step's default). */
 const DEFAULT_LEVEL: BlunderCheckLevel = 'intermediate';
 
-/** Tracks a committed slider value; the two modes use different registered value lists. */
+/** Tracks a committed slider value; each mode has its own registered target and value list. */
 function useTrackSizeCommit(slug: ModeSlug): (committed: number) => void {
   const track = useDebouncedTrackFeature('option-change');
   return (committed: number): void => {
     if (slug === 'puzzles') {
       const value = enumeratedValue(TRAIN_PUZZLES_PER_SESSION_VALUES, committed);
       if (value !== null) track({ target: 'train-puzzles-per-session', value });
+      return;
+    }
+    if (slug === 'threat-check') {
+      const value = enumeratedValue(TRAIN_THREAT_CHECK_PER_SESSION_VALUES, committed);
+      if (value !== null) track({ target: 'train-threat-check-per-session', value });
       return;
     }
     const value = enumeratedValue(TRAIN_BLUNDER_CHECK_PER_SESSION_VALUES, committed);
@@ -197,7 +249,7 @@ interface SizeSliderProps {
   config: ModeConfig;
   /** The draft's value, or null while settings are still loading. */
   size: number | null;
-  /** True when the other mode is off, so this is the last active mode (D-05). */
+  /** True when every other mode is off, so this is the last active mode (D-05). */
   isLastActive: boolean;
   disabled: boolean;
   onSizeChange: (size: number) => void;
@@ -261,6 +313,47 @@ function SizeSlider({ config, size, isLastActive, disabled, onSizeChange }: Size
   );
 }
 
+const RULES_PANEL_TARGET = {
+  blunder_check: 'train-rules-blunder-check',
+  threat_check: 'train-rules-threat-check',
+} as const;
+
+/**
+ * The "Rules" entry under "Why and how it works" (282 D-26): opens the mode's rules stepper, the
+ * one a first start shows, in a dialog. The stepper remounts on every opening, so it always
+ * starts at its first step.
+ */
+function RulesEntry({ mode, title }: { mode: RulesMode; title: string }): ReactElement {
+  const rules = MODE_RULES[mode];
+  const [open, setOpen] = useTrackedOpen(() => trackFeature('panel-open', { target: RULES_PANEL_TARGET[mode] }));
+  return (
+    <>
+      <Button
+        variant="brand-outline"
+        className={cn(TRAIN_BUTTON_CLASS, 'self-start')}
+        onClick={() => setOpen(true)}
+        data-testid={`btn-train-mode-rules-${rules.slug}`}
+      >
+        {RULES_BUTTON_LABEL}
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent data-testid={`train-rules-dialog-${rules.slug}`}>
+          <DialogHeader>
+            <DialogTitle>{`${title}: the rules`}</DialogTitle>
+            <DialogDescription className="sr-only">{`How ${title} works, step by step.`}</DialogDescription>
+          </DialogHeader>
+          <TrainRulesStepper
+            rules={rules}
+            doneLabel={RULES_DONE_LABEL}
+            onDone={() => setOpen(false)}
+            onBack={() => setOpen(false)}
+          />
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
 /** Why the mode helps and its rules, always shown under the slider (the pitch sits above it). */
 function HowItWorks({ config }: { config: ModeConfig }): ReactElement {
   return (
@@ -274,6 +367,7 @@ function HowItWorks({ config }: { config: ModeConfig }): ReactElement {
           <li key={line}>{line}</li>
         ))}
       </ul>
+      {config.rulesMode !== undefined && <RulesEntry mode={config.rulesMode} title={config.title} />}
     </div>
   );
 }
@@ -339,9 +433,10 @@ function ModeRow({
   const summary = summaryText(size);
   return (
     // Same desktop minimum as the streak card; the spare height goes above the settings footer.
+    // Top-aligned in the landing grid, so opening one card's settings grows that card only.
     <Card
       as="section"
-      className={cn('flex w-full flex-col', TRAIN_LANDING_CARD_MIN_H_CLASS)}
+      className={cn('flex w-full min-w-0 flex-col lg:self-start', TRAIN_LANDING_CARD_MIN_H_CLASS)}
       data-testid={`train-mode-settings-${config.slug}`}
     >
       <div className="flex w-full flex-col gap-3 px-4 pt-4">
@@ -394,6 +489,8 @@ export interface TrainModeSettingsProps {
   puzzlesStartError?: boolean;
   /** Puts the feature-route dot on the puzzles Start / Resume button. */
   showRouteDot?: boolean;
+  /** Puts the feature-route dot on the Threat Check Start / Resume button (its own step). */
+  showThreatCheckRouteDot?: boolean;
   /** Called by an off mode's Turn on button; no button renders without it. */
   onTurnOn?: (mode: TrainLauncherMode) => void;
 }
@@ -414,6 +511,7 @@ export function TrainModeSettings({
   puzzlesStarting = false,
   puzzlesStartError = false,
   showRouteDot = false,
+  showThreatCheckRouteDot = false,
   onTurnOn,
 }: TrainModeSettingsProps): ReactElement {
   const { draft, update, isPending } = settingsDraft;
@@ -422,6 +520,7 @@ export function TrainModeSettings({
   const disabled = isPending || draft === null;
   const puzzlesSize = sizeOf(draft, PUZZLES_CONFIG);
   const blunderCheckSize = sizeOf(draft, BLUNDER_CHECK_CONFIG);
+  const threatCheckSize = sizeOf(draft, THREAT_CHECK_CONFIG);
   const blunderCheckProgress = modes?.blunder_check;
 
   const handleLevelChange = (level: BlunderCheckLevel): void => {
@@ -460,28 +559,49 @@ export function TrainModeSettings({
       onTurnOn={onTurnOn}
     />
   );
+  const threatCheckLauncher = modes && (
+    <TrainModeLauncherRow
+      mode="threat_check"
+      progress={modes.threat_check}
+      pointsToday={modes.threat_check.points_today}
+      // As for Blunder Check: no second mode starts while the puzzles Start composes.
+      disabled={puzzlesStarting}
+      showRouteDot={showThreatCheckRouteDot}
+      onTurnOn={onTurnOn}
+    />
+  );
 
   return (
-    <div className="flex w-full flex-col gap-4" data-testid="train-mode-settings">
+    // `contents`: the notices and the cards are items of the landing grid, so the remaining
+    // teaser can sit beside the third card on desktop (282 D-27).
+    <div className="contents" data-testid="train-mode-settings">
       <BlunderCheckNotice />
-      {/* Top-aligned, so opening one card's settings grows that card only. */}
-      <div className={cn(TRAIN_LANDING_CARD_ROW_CLASS, 'items-start')} data-testid="train-mode-cards">
+      <ThreatCheckNotice />
+      <div className="contents" data-testid="train-mode-cards">
         <ModeRow
           config={PUZZLES_CONFIG}
           launcher={puzzlesLauncher}
           size={puzzlesSize}
-          isLastActive={isOff(blunderCheckSize)}
+          isLastActive={isOff(blunderCheckSize) && isOff(threatCheckSize)}
           disabled={disabled}
           onSizeChange={(size) => update({ puzzlesPerSession: size })}
         />
         <ModeRow
           config={BLUNDER_CHECK_CONFIG}
           size={blunderCheckSize}
-          isLastActive={isOff(puzzlesSize)}
+          isLastActive={isOff(puzzlesSize) && isOff(threatCheckSize)}
           disabled={disabled}
           onSizeChange={(size) => update({ blunderCheckPerSession: size })}
           extra={levelPicker}
           launcher={blunderCheckLauncher}
+        />
+        <ModeRow
+          config={THREAT_CHECK_CONFIG}
+          size={threatCheckSize}
+          isLastActive={isOff(puzzlesSize) && isOff(blunderCheckSize)}
+          disabled={disabled}
+          onSizeChange={(size) => update({ threatCheckPerSession: size })}
+          launcher={threatCheckLauncher}
         />
       </div>
     </div>

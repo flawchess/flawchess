@@ -1,20 +1,38 @@
 // @vitest-environment jsdom
 /**
- * ThreatCheckTab (Phase 273): the session host's start and end states, and which screen a resume
- * or a reload lands on (Phase 282 D-23). The drill and the solution are stubs here.
+ * ThreatCheckTab: the Threat Check drill's host on its own route (Phase 282 D-21, D-26, D-27).
+ *
+ * With a Start request it shows the one-time level step and Spike's rules, then starts or
+ * resumes the day's session; without one (a reload, a deep link) it only resumes, and returns to
+ * the Today card when no session is open. Also covers which screen a resume or a reload lands on
+ * (D-23) and the session closed under the drill (D-16). The drill, the solution and the end
+ * screen are stubs here.
  */
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AxiosError, AxiosHeaders } from 'axios';
+import { MemoryRouter } from 'react-router';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { NO_SUPPLY_DETAIL } from '@/hooks/useThreatCheckSession';
+import {
+  PHASE_251_PROGRESS_FIELDS,
+  THREAT_CHECK_MODE,
+} from '@/components/train/__tests__/trainProgressFixtures';
+import { MODE_OFF_DETAIL, NO_SUPPLY_DETAIL } from '@/hooks/useThreatCheckSession';
 import {
   readThreatSolutionMarker,
   saveThreatSolutionMarker,
   unseenSolutionPosition,
 } from '@/lib/threatCheckSolutionMarker';
+import { MODE_RULES } from '@/lib/trainRules';
 import type { ThreatCheckSessionResponse, ThreatSessionResult, ThreatWindowProgress } from '@/types/threatCheck';
+import type {
+  TrainModeState,
+  TrainProgressResponse,
+  TrainSettingsResponse,
+  TrainSettingsUpdate,
+} from '@/types/train';
 
 const api = vi.hoisted(() => ({
   getOpenSession: vi.fn(),
@@ -22,10 +40,29 @@ const api = vi.hoisted(() => ({
   finishSession: vi.fn(),
   getSolution: vi.fn(),
 }));
-vi.mock('@/api/client', () => ({ threatCheckApi: api }));
-vi.mock('@/lib/sounds', () => ({ unlockAudio: vi.fn() }));
+const train = vi.hoisted(() => ({
+  getProgress: vi.fn(),
+  getSettings: vi.fn(),
+  updateSettings: vi.fn(),
+}));
+vi.mock('@/api/client', () => ({ threatCheckApi: api, trainApi: train }));
+const unlockAudio = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/sounds', () => ({ unlockAudio }));
+// The level step's option-change is the host's only event.
+const trackFeature = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/analytics', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/analytics')>('@/lib/analytics');
+  return { ...actual, trackFeature };
+});
 vi.mock('@/components/train/threat-check/ThreatCheckDrill', () => ({
-  ThreatCheckDrill: ({ position }: { position: number }) => <div data-testid="drill-stub">{position}</div>,
+  ThreatCheckDrill: ({ position, onSessionClosed }: { position: number; onSessionClosed: () => void }) => (
+    <div data-testid="drill-stub">
+      <span data-testid="drill-stub-position">{position}</span>
+      <button type="button" data-testid="drill-stub-closed" onClick={onSessionClosed}>
+        Session closed
+      </button>
+    </div>
+  ),
 }));
 vi.mock('@/components/train/threat-check/ThreatCheckSolution', () => ({
   ThreatCheckSolution: ({ persona, onNext }: { persona: { id: string }; onNext: () => void }) => (
@@ -36,18 +73,84 @@ vi.mock('@/components/train/threat-check/ThreatCheckSolution', () => ({
     </div>
   ),
 }));
+vi.mock('@/components/train/threat-check/ThreatCheckEndScreen', () => ({
+  ThreatCheckEndScreen: ({ result, onDone }: { result: { score_pct: number }; onDone: () => void }) => (
+    <div data-testid="end-stub" data-score={result.score_pct}>
+      <button type="button" data-testid="end-stub-done" onClick={onDone}>
+        Done
+      </button>
+    </div>
+  ),
+}));
 
 import { ThreatCheckTab } from '../ThreatCheckTab';
 
 const HTTP_CONFLICT = 409;
+const HTTP_SERVER_ERROR = 500;
 const SESSION_ID = 7;
+const RULES_STEP_COUNT = MODE_RULES.threat_check.steps.length;
 
-/** A session whose one window has ended: the start goes straight to the finish. */
+const SETTINGS: TrainSettingsResponse = {
+  timezone: 'UTC',
+  weekday_mask: 127,
+  puzzles_per_session: 6,
+  reminder_enabled: true,
+  reminder_hour: 9,
+  reminder_intent_at: '2026-01-01T00:00:00Z',
+  intro_seen_at: '2026-01-01T00:00:00Z',
+  reveal_tour_stage: 3,
+  sr_explained_at: '2026-01-01T00:00:00Z',
+  has_mobile_subscription: false,
+  blunder_check_per_session: 6,
+  blunder_check_level: null,
+  threat_check_per_session: 3,
+};
+
+/** The progress a host reads its two gates from. */
+function progressWith({
+  needsLevel = false,
+  firstSessionDone = true,
+  state = 'pending',
+}: {
+  needsLevel?: boolean;
+  firstSessionDone?: boolean;
+  state?: TrainModeState;
+} = {}): TrainProgressResponse {
+  return {
+    ...PHASE_251_PROGRESS_FIELDS,
+    modes: {
+      ...PHASE_251_PROGRESS_FIELDS.modes,
+      blunder_check: { ...PHASE_251_PROGRESS_FIELDS.modes.blunder_check, needs_level: needsLevel },
+      threat_check: { ...THREAT_CHECK_MODE, first_session_done: firstSessionDone, state },
+    },
+  } as TrainProgressResponse;
+}
+
+const PENDING: ThreatWindowProgress = {
+  position: 0,
+  state: 'pending',
+  outcome: null,
+  points_scored: 0,
+  points_possible: null,
+};
+
+/** A session just composed: its first window is still to play. */
+const FRESH_SESSION: ThreatCheckSessionResponse = {
+  session_id: SESSION_ID,
+  window_count: 3,
+  current_position: 0,
+  session_points: 0,
+  completed: false,
+  windows: [PENDING, { ...PENDING, position: 1 }, { ...PENDING, position: 2 }],
+};
+
+/** An open session whose one window has ended: its solution was never left. */
 const PLAYED_SESSION: ThreatCheckSessionResponse = {
   session_id: SESSION_ID,
   window_count: 1,
   current_position: null,
   session_points: 3,
+  completed: false,
   windows: [{ position: 0, state: 'ended', outcome: 'cleared', points_scored: 3, points_possible: 3 }],
 };
 
@@ -74,140 +177,392 @@ function midSession(second: 'pending' | 'active'): ThreatCheckSessionResponse {
     window_count: 2,
     current_position: 1,
     session_points: 0,
+    completed: false,
     windows: [ENDED, { position: 1, state: second, outcome: null, points_scored: 0, points_possible: null }],
   };
 }
 
-function noSupplyError(): AxiosError {
+function httpError(status: number, detail?: string): AxiosError {
   const headers = new AxiosHeaders();
-  return new AxiosError('Conflict', 'ERR_BAD_REQUEST', { headers }, null, {
-    status: HTTP_CONFLICT,
-    statusText: 'Conflict',
+  return new AxiosError('Request failed', 'ERR_BAD_REQUEST', { headers }, null, {
+    status,
+    statusText: 'Error',
     headers,
     config: { headers },
-    data: { detail: NO_SUPPLY_DETAIL },
+    data: detail === undefined ? {} : { detail },
   });
 }
 
-function renderTab(): void {
+interface Callbacks {
+  onImmersiveChange: ReturnType<typeof vi.fn<(immersive: boolean) => void>>;
+  onExit: ReturnType<typeof vi.fn<() => void>>;
+  onStarted: ReturnType<typeof vi.fn<() => void>>;
+}
+
+function renderTab(startRequested: boolean, { strict = false }: { strict?: boolean } = {}): Callbacks {
+  const callbacks: Callbacks = { onImmersiveChange: vi.fn(), onExit: vi.fn(), onStarted: vi.fn() };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  render(
+  const tree = (
     <QueryClientProvider client={client}>
-      <TooltipProvider>
-        <ThreatCheckTab onImmersiveChange={() => undefined} />
-      </TooltipProvider>
-    </QueryClientProvider>,
+      <MemoryRouter>
+        <TooltipProvider>
+          <ThreatCheckTab startRequested={startRequested} {...callbacks} />
+        </TooltipProvider>
+      </MemoryRouter>
+    </QueryClientProvider>
   );
+  render(strict ? <StrictMode>{tree}</StrictMode> : tree);
+  return callbacks;
+}
+
+/** Steps through Spike's rules to the last button and presses it. */
+function passRules(): void {
+  for (let step = 1; step < RULES_STEP_COUNT; step += 1) {
+    fireEvent.click(screen.getByTestId('btn-train-rules-next-threat-check'));
+  }
+  fireEvent.click(screen.getByTestId('btn-train-rules-done-threat-check'));
 }
 
 beforeEach(() => {
   // The stubbed solution ignores its data; the host only needs the request to resolve.
   api.getSolution.mockResolvedValue({ questions: [] });
+  api.getOpenSession.mockResolvedValue(null);
+  api.startSession.mockResolvedValue(FRESH_SESSION);
+  api.finishSession.mockResolvedValue(RESULT);
+  train.getProgress.mockImplementation(async () => progressWith());
+  train.getSettings.mockResolvedValue(SETTINGS);
+  train.updateSettings.mockImplementation(async (body: TrainSettingsUpdate) => ({
+    ...SETTINGS,
+    blunder_check_level: body.blunder_check_level ?? null,
+  }));
 });
 
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   sessionStorage.clear();
 });
 
-describe('ThreatCheckTab', () => {
-  it('shows the "being prepared" line when Play another session finds no session ready', async () => {
-    api.getOpenSession.mockResolvedValue(PLAYED_SESSION);
-    api.startSession.mockResolvedValueOnce(PLAYED_SESSION);
-    // Finishing closes the session, so the open-session query it refreshes finds none.
-    api.finishSession.mockImplementation(() => {
-      api.getOpenSession.mockResolvedValue(null);
-      return Promise.resolve(RESULT);
-    });
-    renderTab();
+describe('ThreatCheckTab with a Start request (the Today card\'s Start)', () => {
+  it('starts the session at once for a user past the rules, immersive from the first paint', async () => {
+    const { onImmersiveChange, onStarted, onExit } = renderTab(true);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Resume' }));
-    // D-23: the last window's Next was never pressed, so its solution comes first.
-    fireEvent.click(await screen.findByTestId('solution-stub-next'));
-    const again = await screen.findByTestId('threat-check-btn-again');
-
-    // The next session is still being prepared: the start answers 409.
-    api.startSession.mockRejectedValueOnce(noSupplyError());
-    fireEvent.click(again);
-
-    expect(await screen.findByTestId('threat-check-no-supply')).toBeTruthy();
-    expect(screen.queryByTestId('threat-check-end')).toBeNull();
-    expect(screen.getByTestId('threat-check-btn-start').textContent).toBe('Start');
+    expect(screen.getByTestId('threat-check-opening')).toBeTruthy();
+    expect(onImmersiveChange).toHaveBeenLastCalledWith(true);
+    expect((await screen.findByTestId('drill-stub-position')).textContent).toBe('0');
+    expect(api.startSession).toHaveBeenCalledTimes(1);
+    expect(onStarted).toHaveBeenCalledTimes(1);
+    expect(onExit).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('train-rules-threat-check')).toBeNull();
+    expect(screen.queryByTestId('blunder-check-level-step')).toBeNull();
+    // The host tracks nothing: the session row records the start.
+    expect(trackFeature).not.toHaveBeenCalled();
   });
 
-  it('resumes onto the solution of the last ended window when its Next was never pressed', async () => {
-    const session = midSession('pending');
-    api.getOpenSession.mockResolvedValue(session);
-    api.startSession.mockResolvedValueOnce(session);
-    renderTab();
+  it('sends one start request even when the mount effect runs twice (StrictMode)', async () => {
+    renderTab(true, { strict: true });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Resume' }));
+    await screen.findByTestId('drill-stub');
+    expect(api.startSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for the progress response before starting', async () => {
+    let resolveProgress: (progress: TrainProgressResponse) => void = () => undefined;
+    train.getProgress.mockImplementation(
+      () => new Promise<TrainProgressResponse>((resolve) => (resolveProgress = resolve)),
+    );
+    renderTab(true);
+
+    await waitFor(() => expect(train.getProgress).toHaveBeenCalled());
+    expect(api.startSession).not.toHaveBeenCalled();
+    await act(async () => resolveProgress(progressWith()));
+    // The start refreshes the progress, and that second read never settles here: the first
+    // window must not wait for it.
+    await screen.findByTestId('drill-stub');
+    expect(api.startSession).toHaveBeenCalledTimes(1);
+    expect(train.getProgress).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows Spike\'s rules before a first session, and their last button starts it (D-26, AC-13)', async () => {
+    train.getProgress.mockImplementation(async () => progressWith({ firstSessionDone: false }));
+    const { onStarted } = renderTab(true);
+
+    const rules = await screen.findByTestId('train-rules-threat-check');
+    expect(rules.querySelector('[data-testid="train-bot-bubble"]')?.getAttribute('aria-label')).toBe(
+      'Spike the Hedgehog',
+    );
+    expect(screen.getByTestId('train-rules-text-threat-check').textContent).toBe(
+      MODE_RULES.threat_check.steps[0]?.text,
+    );
+    expect(screen.getByTestId('train-rules-board-threat-check')).toBeTruthy();
+    expect(api.startSession).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('threat-check-opening')).toBeNull();
+
+    passRules();
+    expect((await screen.findByTestId('drill-stub-position')).textContent).toBe('0');
+    expect(api.startSession).toHaveBeenCalledTimes(1);
+    expect(onStarted).toHaveBeenCalledTimes(1);
+    // The rules' Start is a tap: the drill's sounds play from timers.
+    expect(unlockAudio).toHaveBeenCalled();
+    expect(screen.queryByTestId('train-rules-threat-check')).toBeNull();
+  });
+
+  it('Back on the rules\' first step leaves without starting', async () => {
+    train.getProgress.mockImplementation(async () => progressWith({ firstSessionDone: false }));
+    const { onExit } = renderTab(true);
+
+    fireEvent.click(await screen.findByTestId('btn-train-rules-back-threat-check'));
+    expect(onExit).toHaveBeenCalledTimes(1);
+    expect(api.startSession).not.toHaveBeenCalled();
+  });
+
+  it('skips the rules on a resume: a session under way was started past them', async () => {
+    train.getProgress.mockImplementation(async () =>
+      progressWith({ firstSessionDone: false, state: 'in_progress' }),
+    );
+    api.startSession.mockResolvedValue(midSession('active'));
+    renderTab(true);
+
+    expect((await screen.findByTestId('drill-stub-position')).textContent).toBe('1');
+    expect(screen.queryByTestId('train-rules-threat-check')).toBeNull();
+    expect(api.getSolution).not.toHaveBeenCalled();
+  });
+
+  it('asks for the level once, with Threat Check\'s copy, then shows the rules, then starts (D-21, AC-9)', async () => {
+    train.getProgress.mockImplementation(async () => progressWith({ needsLevel: true, firstSessionDone: false }));
+    renderTab(true);
+
+    const step = await screen.findByTestId('blunder-check-level-step');
+    expect(step.textContent).toContain('show what they threaten');
+    expect(step.textContent).not.toContain('good or blunder');
+    expect(screen.queryByTestId('train-rules-threat-check')).toBeNull();
+    await waitFor(() =>
+      expect((screen.getByTestId('btn-blunder-check-level-start') as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(screen.getByTestId('btn-blunder-check-level-beginner'));
+    fireEvent.click(screen.getByTestId('btn-blunder-check-level-start'));
+
+    // The level is the shared one: it is stored as the Blunder Check level.
+    await screen.findByTestId('train-rules-threat-check');
+    expect(train.updateSettings).toHaveBeenCalledTimes(1);
+    expect(train.updateSettings.mock.calls[0]?.[0]).toMatchObject({ blunder_check_level: 'beginner' });
+    expect(trackFeature).toHaveBeenCalledWith('option-change', {
+      target: 'train-blunder-check-level',
+      value: 'beginner',
+    });
+    expect(api.startSession).not.toHaveBeenCalled();
+
+    passRules();
+    await screen.findByTestId('drill-stub');
+    expect(api.startSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed level save shows the error and starts nothing', async () => {
+    train.getProgress.mockImplementation(async () => progressWith({ needsLevel: true }));
+    train.updateSettings.mockRejectedValue(httpError(HTTP_SERVER_ERROR));
+    renderTab(true);
+
+    await screen.findByTestId('blunder-check-level-step');
+    await waitFor(() =>
+      expect((screen.getByTestId('btn-blunder-check-level-start') as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(screen.getByTestId('btn-blunder-check-level-start'));
+
+    await waitFor(() => expect(train.updateSettings).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId('blunder-check-level-step')).toBeTruthy();
+    expect(api.startSession).not.toHaveBeenCalled();
+  });
+
+  it('resumes onto the solution of the last ended window when its Next was never pressed (D-23)', async () => {
+    api.startSession.mockResolvedValue(midSession('pending'));
+    renderTab(true);
 
     expect(await screen.findByTestId('solution-stub')).toBeTruthy();
     expect(api.getSolution).toHaveBeenCalledWith(SESSION_ID, 0);
     expect(screen.queryByTestId('drill-stub')).toBeNull();
     // Next goes on with the window after it and forgets the solution.
     fireEvent.click(screen.getByTestId('solution-stub-next'));
-    expect((await screen.findByTestId('drill-stub')).textContent).toBe('1');
+    expect((await screen.findByTestId('drill-stub-position')).textContent).toBe('1');
     expect(readThreatSolutionMarker()).toBeNull();
   });
 
-  it('resumes onto the next window once it was started', async () => {
-    const session = midSession('active');
-    api.getOpenSession.mockResolvedValue(session);
-    api.startSession.mockResolvedValueOnce(session);
-    renderTab();
+  it('a Start that answers today\'s finished session shows its score, not a solution (D-15)', async () => {
+    api.startSession.mockResolvedValue({ ...PLAYED_SESSION, completed: true });
+    const { onImmersiveChange, onExit } = renderTab(true);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Resume' }));
-
-    expect((await screen.findByTestId('drill-stub')).textContent).toBe('1');
+    const end = await screen.findByTestId('end-stub');
+    expect(end.getAttribute('data-score')).toBe('100');
+    // The mutation passes its own context as a second argument.
+    expect(api.finishSession.mock.calls[0]?.[0]).toBe(SESSION_ID);
     expect(api.getSolution).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('solution-stub')).toBeNull();
+    // The score screen is not immersive: the tab bar is back.
+    expect(onImmersiveChange).toHaveBeenLastCalledWith(false);
+    fireEvent.click(screen.getByTestId('end-stub-done'));
+    expect(onExit).toHaveBeenCalledTimes(1);
   });
 
-  it('reopens the solution after a reload without a click, with the same host', async () => {
+  it('finishing the last window ends on the score, with no way to start another session (D-15)', async () => {
+    api.startSession.mockResolvedValue(PLAYED_SESSION);
+    renderTab(true);
+
+    fireEvent.click(await screen.findByTestId('solution-stub-next'));
+    await screen.findByTestId('end-stub');
+    expect(api.finishSession).toHaveBeenCalledTimes(1);
+    expect(api.startSession).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('threat-check-btn-again')).toBeNull();
+    expect(screen.queryByTestId('threat-check-btn-start')).toBeNull();
+  });
+
+  it('says the sequences are being prepared when none is ready, with Try again and Back', async () => {
+    api.startSession.mockRejectedValueOnce(httpError(HTTP_CONFLICT, NO_SUPPLY_DETAIL));
+    const { onExit, onStarted } = renderTab(true);
+
+    expect((await screen.findByTestId('threat-check-no-supply')).textContent).toContain('being prepared');
+    expect(onStarted).not.toHaveBeenCalled();
+    expect(onExit).not.toHaveBeenCalled();
+
+    // The preparation finished meanwhile: Try again starts the session.
+    fireEvent.click(screen.getByTestId('threat-check-btn-retry-start'));
+    await screen.findByTestId('drill-stub');
+    expect(api.startSession).toHaveBeenCalledTimes(2);
+    expect(onStarted).toHaveBeenCalledTimes(1);
+  });
+
+  it('Back from the "being prepared" line returns to the Today card', async () => {
+    api.startSession.mockRejectedValue(httpError(HTTP_CONFLICT, NO_SUPPLY_DETAIL));
+    const { onExit } = renderTab(true);
+
+    await screen.findByTestId('threat-check-no-supply');
+    fireEvent.click(screen.getByTestId('threat-check-btn-back'));
+    expect(onExit).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns to the Today card when the mode was switched off elsewhere (D-16)', async () => {
+    api.startSession.mockRejectedValue(httpError(HTTP_CONFLICT, MODE_OFF_DETAIL));
+    const { onExit } = renderTab(true);
+
+    await waitFor(() => expect(onExit).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('drill-stub')).toBeNull();
+  });
+
+  it('any other start failure shows the error with Try again and Back', async () => {
+    api.startSession.mockRejectedValue(httpError(HTTP_SERVER_ERROR));
+    const { onExit } = renderTab(true);
+
+    expect((await screen.findByTestId('threat-check-start-error')).textContent).toBe(
+      'Failed to start a session. Something went wrong. Please try again in a moment.',
+    );
+    expect(screen.queryByTestId('threat-check-no-supply')).toBeNull();
+    expect(screen.getByTestId('threat-check-btn-retry-start')).toBeTruthy();
+    expect(onExit).not.toHaveBeenCalled();
+  });
+
+  it('a failed progress read shows the load error with Back and starts nothing', async () => {
+    train.getProgress.mockRejectedValue(httpError(HTTP_SERVER_ERROR));
+    const { onExit } = renderTab(true);
+
+    expect((await screen.findByTestId('threat-check-load-error')).textContent).toBe(
+      'Failed to load Threat Check. Something went wrong. Please try again in a moment.',
+    );
+    expect(api.startSession).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('threat-check-btn-back'));
+    expect(onExit).toHaveBeenCalledTimes(1);
+  });
+
+  it('a session closed under the drill ends on its score (D-16)', async () => {
+    renderTab(true);
+
+    fireEvent.click(await screen.findByTestId('drill-stub-closed'));
+    await screen.findByTestId('end-stub');
+    // The mutation passes its own context as a second argument.
+    expect(api.finishSession.mock.calls[0]?.[0]).toBe(SESSION_ID);
+  });
+});
+
+describe('ThreatCheckTab without a Start request (a reload, a deep link, Back from Analysis)', () => {
+  it('never starts a session: with none open it returns to the Today card', async () => {
+    api.getOpenSession.mockResolvedValue(null);
+    // A first-time user: the visit must not even show the rules.
+    train.getProgress.mockImplementation(async () => progressWith({ firstSessionDone: false, needsLevel: true }));
+    const { onExit, onStarted } = renderTab(false);
+
+    await waitFor(() => expect(onExit).toHaveBeenCalledTimes(1));
+    expect(api.startSession).not.toHaveBeenCalled();
+    expect(onStarted).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('train-rules-threat-check')).toBeNull();
+    expect(screen.queryByTestId('blunder-check-level-step')).toBeNull();
+  });
+
+  it('resumes the open session on its next window, without a start request', async () => {
+    api.getOpenSession.mockResolvedValue(midSession('active'));
+    const { onExit, onStarted } = renderTab(false);
+
+    expect((await screen.findByTestId('drill-stub-position')).textContent).toBe('1');
+    expect(api.startSession).not.toHaveBeenCalled();
+    expect(api.getSolution).not.toHaveBeenCalled();
+    expect(onExit).not.toHaveBeenCalled();
+    // Not a Start tap: the feature-route step is not recorded here.
+    expect(onStarted).not.toHaveBeenCalled();
+  });
+
+  it('reopens the solution after a reload without a click, with the same host (D-23)', async () => {
     api.getOpenSession.mockResolvedValue(midSession('pending'));
     saveThreatSolutionMarker({ sessionId: SESSION_ID, position: 0, personaId: 'wall-800' });
-    renderTab();
+    renderTab(false);
 
     const solution = await screen.findByTestId('solution-stub');
     expect(solution.getAttribute('data-persona')).toBe('wall-800');
     expect(api.getSolution).toHaveBeenCalledWith(SESSION_ID, 0);
-    // A read, not a start: the open session was already loaded.
+    // A read, not a start.
     expect(api.startSession).not.toHaveBeenCalled();
     expect(readThreatSolutionMarker()).toEqual({ sessionId: SESSION_ID, position: 0, personaId: 'wall-800' });
+  });
+
+  it('reopens a solution still to be seen without a marker too (a closed tab, a second device)', async () => {
+    api.getOpenSession.mockResolvedValue(midSession('pending'));
+    renderTab(false);
+
+    expect(await screen.findByTestId('solution-stub')).toBeTruthy();
+    expect(api.getSolution).toHaveBeenCalledWith(SESSION_ID, 0);
   });
 
   it('drops a marker that no longer names the solution to resume onto', async () => {
     // The session went on (window 1 was started on another device) since the marker was written.
     api.getOpenSession.mockResolvedValue(midSession('active'));
     saveThreatSolutionMarker({ sessionId: SESSION_ID, position: 0, personaId: 'wall-800' });
-    renderTab();
+    renderTab(false);
 
-    expect(await screen.findByRole('button', { name: 'Resume' })).toBeTruthy();
-    await waitFor(() => expect(readThreatSolutionMarker()).toBeNull());
+    expect((await screen.findByTestId('drill-stub-position')).textContent).toBe('1');
+    expect(readThreatSolutionMarker()).toBeNull();
     expect(screen.queryByTestId('solution-stub')).toBeNull();
     expect(api.getSolution).not.toHaveBeenCalled();
   });
 
-  it('drops the marker of another session', async () => {
+  it('drops the marker of another session and returns to the Today card', async () => {
     api.getOpenSession.mockResolvedValue(null);
     saveThreatSolutionMarker({ sessionId: SESSION_ID, position: 0, personaId: 'wall-800' });
-    renderTab();
+    const { onExit } = renderTab(false);
 
-    expect(await screen.findByRole('button', { name: 'Start' })).toBeTruthy();
-    await waitFor(() => expect(readThreatSolutionMarker()).toBeNull());
+    await waitFor(() => expect(onExit).toHaveBeenCalledTimes(1));
+    expect(readThreatSolutionMarker()).toBeNull();
+  });
+
+  it('a failed open-session read shows the load error with Back', async () => {
+    api.getOpenSession.mockRejectedValue(httpError(HTTP_SERVER_ERROR));
+    const { onExit } = renderTab(false);
+
+    expect(await screen.findByTestId('threat-check-load-error')).toBeTruthy();
+    expect(onExit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('threat-check-btn-back'));
+    expect(onExit).toHaveBeenCalledTimes(1);
+    expect(api.startSession).not.toHaveBeenCalled();
   });
 });
 
 describe('unseenSolutionPosition', () => {
   it('is null for a session whose first window is still to play', () => {
-    const fresh: ThreatCheckSessionResponse = {
-      ...midSession('pending'),
-      current_position: 0,
-      windows: [{ ...ENDED, state: 'pending', outcome: null, points_possible: null }],
-    };
-    expect(unseenSolutionPosition(fresh)).toBeNull();
+    expect(unseenSolutionPosition(FRESH_SESSION)).toBeNull();
   });
 
   it('is the last ended window while the next one is pending', () => {

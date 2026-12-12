@@ -4,10 +4,12 @@
  * clock and a click meet. The board is mocked.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { AxiosError, AxiosHeaders } from 'axios';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { SESSION_CLOSED_DETAIL } from '@/hooks/useThreatCheckSession';
 import { pickPuzzleHost } from '@/lib/trainBotCopy';
 import type { ThreatAnswerResponse, ThreatWindowStartResponse } from '@/types/threatCheck';
 
@@ -105,6 +107,7 @@ describe('ThreatCheckDrill', () => {
               progress={{ position: 0, windowCount: 3, total: 0, landing: null }}
               onPoints={() => undefined}
               onEnded={() => undefined}
+              onSessionClosed={() => undefined}
             />
           </TooltipProvider>
         </MemoryRouter>
@@ -140,5 +143,95 @@ describe('ThreatCheckDrill', () => {
     // The grade stays on screen: nothing reloaded the window over it.
     expect(screen.getByTestId('threat-check-grade').textContent).toContain('Time is up');
     expect(startWindow).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a session closed under the drill (Phase 282 D-16)', () => {
+    const HTTP_CONFLICT = 409;
+
+    function conflict(detail: string): AxiosError {
+      const headers = new AxiosHeaders();
+      return new AxiosError('Conflict', 'ERR_BAD_REQUEST', { headers }, null, {
+        status: HTTP_CONFLICT,
+        statusText: 'Conflict',
+        headers,
+        config: { headers },
+        data: { detail },
+      });
+    }
+
+    function renderDrill(
+      startWindow: () => Promise<ThreatWindowStartResponse>,
+      beginWindow: () => Promise<ThreatWindowStartResponse>,
+      onSessionClosed: () => void,
+    ): void {
+      const session = {
+        startWindow: { mutateAsync: startWindow },
+        beginWindow: { mutateAsync: beginWindow },
+        answer: { mutateAsync: vi.fn() },
+      } as unknown as Parameters<typeof ThreatCheckDrill>[0]['session'];
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter>
+            <TooltipProvider>
+              <ThreatCheckDrill
+                sessionId={1}
+                position={0}
+                session={session}
+                persona={pickPuzzleHost(true)}
+                progress={{ position: 0, windowCount: 3, total: 0, landing: null }}
+                onPoints={() => undefined}
+                onEnded={() => undefined}
+                onSessionClosed={onSessionClosed}
+              />
+            </TooltipProvider>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    }
+
+    it('hands over to the host when the window cannot be loaded because the session is closed', async () => {
+      const onSessionClosed = vi.fn();
+      renderDrill(
+        async () => {
+          throw conflict(SESSION_CLOSED_DETAIL);
+        },
+        async () => windowResponse({}),
+        onSessionClosed,
+      );
+
+      await waitFor(() => expect(onSessionClosed).toHaveBeenCalledTimes(1));
+      // Not a failure to retry: the session is over.
+      expect(screen.queryByTestId('threat-check-sequence-error')).toBeNull();
+    });
+
+    it('hands over to the host when Ready finds the session closed', async () => {
+      const onSessionClosed = vi.fn();
+      renderDrill(
+        async () => windowResponse({}),
+        async () => {
+          throw conflict(SESSION_CLOSED_DETAIL);
+        },
+        onSessionClosed,
+      );
+
+      fireEvent.click(await screen.findByTestId('threat-check-btn-ready'));
+      await waitFor(() => expect(onSessionClosed).toHaveBeenCalledTimes(1));
+      expect(screen.queryByTestId('threat-check-sequence-error')).toBeNull();
+    });
+
+    it('any other failure to load the window still shows the error with Retry', async () => {
+      const onSessionClosed = vi.fn();
+      renderDrill(
+        async () => {
+          throw conflict('Window is not the next one');
+        },
+        async () => windowResponse({}),
+        onSessionClosed,
+      );
+
+      expect(await screen.findByTestId('threat-check-sequence-error')).toBeTruthy();
+      expect(screen.getByTestId('threat-check-btn-retry-sequence')).toBeTruthy();
+      expect(onSessionClosed).not.toHaveBeenCalled();
+    });
   });
 });

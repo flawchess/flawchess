@@ -42,7 +42,6 @@ import {
   LEAD_IN_PLY_INTERVAL_MS,
   LEAD_IN_START_DELAY_MS,
   MOVE_REPLY_DELAY_MS,
-  MS_PER_SECOND,
   SESSION_CLOSED_DETAIL,
   SESSION_MOVED_DETAILS,
   STALE_PROMPT_DETAIL,
@@ -57,7 +56,6 @@ import type {
   DrillState,
   DrillWindow,
 } from '@/lib/blunderCheckDrill';
-import { useTrainProgress } from '@/hooks/useTrainProgress';
 import { prefersReducedMotion } from '@/lib/confetti';
 import { saveBlunderCheckSolutionCache } from '@/lib/blunderCheckSolutionCache';
 import type { CachedBlunderCheckSolution } from '@/lib/blunderCheckSolutionCache';
@@ -69,11 +67,7 @@ import { playSound } from '@/lib/sounds';
 import { MOVE_QUALITY_BLUNDER, MOVE_QUALITY_GOOD } from '@/lib/theme';
 import { TRAIN_PLAYED_MOVE_ARROW_WIDTH } from '@/lib/trainArrows';
 import { sideToMoveFromFen } from '@/lib/liveFlaw';
-import {
-  blunderCheckIntroSteps,
-  blunderCheckReadyCopy,
-  pickPuzzleHost,
-} from '@/lib/trainBotCopy';
+import { blunderCheckReadyCopy, pickPuzzleHost } from '@/lib/trainBotCopy';
 import type { RevealTreeSnapshot } from '@/lib/trainRevealLines';
 import type { AnswerKind, AnswerResponse } from '@/types/blunderCheck';
 
@@ -474,7 +468,6 @@ function ReadyGateBubble({
   orientation,
   fen,
   beginning,
-  rulesTimerMs,
   onReady,
 }: {
   persona: Persona;
@@ -483,23 +476,15 @@ function ReadyGateBubble({
    * mid-sequence gate (a stale prompt settled on resume). */
   fen: string;
   beginning: boolean;
-  /** The per-move countdown when this gate is a candidate for the rules (a session's first
-   * sequence), else null. */
-  rulesTimerMs: number | null;
   onReady: () => void;
 }): ReactElement {
-  // The intro shows once: on the first sequence of a user who has never finished a blunder-check
-  // session. While the progress is still loading nothing extra is shown.
-  const progress = useTrainProgress();
-  const showRules =
-    rulesTimerMs !== null && progress.data?.modes.blunder_check.first_session_done === false;
+  // Phase 282 D-26: the rules of a first session are no longer listed here. Bruno's stepper
+  // shows them before the session is composed (`BlunderCheckTab`, `TrainRulesStepper`).
   return (
     <div data-testid="blunder-check-ready-gate">
       <TrainBotBubble
         persona={persona}
         state="prompt"
-        // The rules are long: with the avatar inside the bubble they get the full width.
-        avatarInside={showRules}
         actions={
           <Button
             variant="default"
@@ -512,19 +497,6 @@ function ReadyGateBubble({
           </Button>
         }
       >
-        {showRules && (
-          <div className="mb-2 text-sm" data-testid="blunder-check-ready-rules">
-            {/* The heading sits beside the avatar floated inside the bubble, centered on its
-                height (40px, or 60px on wide layouts); the list clears it, so the bullets
-                never wrap around the avatar. */}
-            <p className="flex min-h-10 items-center font-medium lg:min-h-15">How it works:</p>
-            <ul className="clear-left list-disc pl-5">
-              {blunderCheckIntroSteps(Math.round(rulesTimerMs / MS_PER_SECOND)).map((step) => (
-                <li key={step}>{step}</li>
-              ))}
-            </ul>
-          </div>
-        )}
         <p data-testid="blunder-check-ready-copy">
           {blunderCheckReadyCopy(orientation, sideToMoveFromFen(fen))}
         </p>
@@ -627,7 +599,6 @@ function WindowView({
           orientation={window.orientation}
           fen={fen}
           beginning={state.phase === 'beginning'}
-          rulesTimerMs={window.position === 0 ? window.moveTimerMs : null}
           onReady={onReady}
         />
       ) : (
