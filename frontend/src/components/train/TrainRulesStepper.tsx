@@ -17,15 +17,36 @@
 import { useState } from 'react';
 import type { ReactElement } from 'react';
 import { MiniBoard } from '@/components/board/MiniBoard';
-import { TRAIN_CTA_BUTTON_CLASS } from '@/components/train/buttonStyles';
 import { TrainBotBubble } from '@/components/train/TrainBotBubble';
 import { Button } from '@/components/ui/button';
+import { useIsShorterThan } from '@/hooks/useIsDesktop';
 import { PERSONA_REGISTRY } from '@/lib/personas/personaRegistry';
 import type { ModeRules, RulesBoard } from '@/lib/trainRules';
 
 /** Width of an example board in px: it fits a 375px phone inside the page padding with room to
- * spare, and leaves the buttons on screen at the short phone height (375x553). */
+ * spare. */
 const RULES_BOARD_PX = 240;
+
+/**
+ * The board on a short screen (a phone in Safari, 375x553, or a fold held sideways, 816x528).
+ *
+ * Bug fix (Phase 282 UAT): with the 240px board the Next button ended 72px below the bottom bar
+ * at 375x553, so every step needed a scroll before it could be left. The smaller board keeps
+ * the buttons on screen there.
+ */
+const RULES_BOARD_SHORT_PX = 152;
+/** Viewports lower than this get the short board. Between the two phone heights to verify at:
+ * 553 (short) and 647 (tall enough for the full board). */
+const RULES_SHORT_VIEWPORT_PX = 600;
+
+/**
+ * Back and Next share one row, half each, on a phone; from `sm` they take their own width.
+ *
+ * Bug fix (Phase 282 UAT): both buttons carried the page's full-width CTA class inside one row.
+ * A button does not shrink, so the row was twice the screen wide below `sm`: Next sat off-screen
+ * to the right and the page scrolled sideways. `flex-1` splits the row instead.
+ */
+const RULES_BUTTON_CLASS = 'h-12 flex-1 sm:flex-none lg:h-8';
 
 export interface TrainRulesStepperProps {
   rules: ModeRules;
@@ -39,11 +60,12 @@ export interface TrainRulesStepperProps {
 }
 
 function ExampleBoard({ board, slug }: { board: RulesBoard; slug: string }): ReactElement {
+  const isShort = useIsShorterThan(RULES_SHORT_VIEWPORT_PX);
   return (
     <figure className="flex flex-col items-center gap-2" data-testid={`train-rules-board-${slug}`}>
       <MiniBoard
         fen={board.fen}
-        size={RULES_BOARD_PX}
+        size={isShort ? RULES_BOARD_SHORT_PX : RULES_BOARD_PX}
         flipped={board.flipped}
         arrows={board.arrows}
         lastMove={board.lastMove}
@@ -80,7 +102,7 @@ export function TrainRulesStepper({
       <div className="flex gap-2">
         <Button
           variant="brand-outline"
-          className={TRAIN_CTA_BUTTON_CLASS}
+          className={RULES_BUTTON_CLASS}
           onClick={index === 0 ? onBack : () => setIndex(index - 1)}
           data-testid={`btn-train-rules-back-${slug}`}
         >
@@ -88,7 +110,7 @@ export function TrainRulesStepper({
         </Button>
         <Button
           variant="default"
-          className={TRAIN_CTA_BUTTON_CLASS}
+          className={RULES_BUTTON_CLASS}
           disabled={isLast && busy}
           onClick={isLast ? onDone : () => setIndex(index + 1)}
           data-testid={isLast ? `btn-train-rules-done-${slug}` : `btn-train-rules-next-${slug}`}
