@@ -161,7 +161,8 @@ POOL_SAMPLE_PERCENTS: Final[tuple[float, ...]] = (2.0, 20.0)
 # `responder_elo` is clamped to (the Maia ladder, 600 to 2600); the last cell includes its upper
 # bound. A trainer's band (level +/- POOL_RATING_BAND) is three cells wide, so it holds about
 # three cell targets: 180 windows, ten sessions of the slider maximum (18) for a trainer who
-# plays pool windows only.
+# plays pool windows only. Near the ladder's ends the ladder cuts the band, down to one and a
+# half cells (about 90 windows, five such sessions) at 600 or 2600; the in-app refill covers it.
 POOL_FILL_MIN_ELO: Final[int] = 600
 POOL_FILL_MAX_ELO: Final[int] = 2600
 POOL_FILL_CELL_WIDTH: Final[int] = 100

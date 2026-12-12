@@ -67,6 +67,19 @@ class TestTopCapture:
         assert score_gaming.top_capture(board) == "d5e4"
 
 
+class TestTopCaptureReviewFixes:
+    """Review findings (Phase 282, D11)."""
+
+    def test_the_king_is_the_most_valuable_attacker_not_the_cheapest(self) -> None:
+        # Once White passes, Black can take the rook on d4 with the king or with the knight.
+        board = chess.Board("8/8/2n5/8/3R4/4k3/8/K7 w - - 0 1")
+        assert score_gaming.top_capture(board) == "c6d4"
+
+    def test_a_capture_that_promotes_is_drawn_as_the_queen(self) -> None:
+        board = chess.Board("4k3/8/8/8/8/8/1p6/R3K3 w - - 0 1")
+        assert score_gaming.top_capture(board) == "b2a1q"
+
+
 class TestPlay:
     def test_each_question_on_its_own(self) -> None:
         questions = [
@@ -213,3 +226,10 @@ class TestSupply:
             source="test rows",
         )
         assert "- Cells that cannot reach the target: none" in full
+
+
+def test_the_report_says_how_many_searches_found_no_line() -> None:
+    """Review finding (Phase 282, D11): a search without a line reads as a wrong arrow, and a
+    dead engine looked like a strict reading because the failures were not counted."""
+    report = score_gaming.render([], None, searches=score_gaming.Searches(run=5, failed=2))
+    assert "5 searches, 2 without a line" in report

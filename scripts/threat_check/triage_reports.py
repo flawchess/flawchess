@@ -7,8 +7,10 @@ script regrades every reported position with the real engine under the CURRENT r
 reports:
 
 - fixed: the reason is `not_a_threat` and a move of the key the trainer saw left the key; the
-  reason is `answer_should_count` and the trainer's answer scores now; or, for any reason, the
-  verdict changed.
+  reason is `answer_should_count` and the trainer's answer scores now (a smaller-threat arrow:
+  is in the full key now); or, for any reason, the verdict changed. Only a window prepared under
+  an OLDER rules version can be fixed: a regrade under the rules its key was made with differs
+  only by engine noise, which no rule fixed.
 - still open: the rest, written as a rule-candidates sheet in the format of
   `reports/threat-check/rule-candidates-*.md` (one entry per reported question, with every report
   on it: reason, comment, reported rules version, the trainer's answer), ready for labels.
@@ -221,17 +223,31 @@ def _scored_before(report: Report) -> bool:
     )
 
 
+def _scores_more_now(report: Report, verdict: ThreatVerdict) -> bool:
+    """Whether an `answer_should_count` report's answer earns more under the regraded key.
+
+    Review fix (Phase 282): a smaller-threat arrow scored one point, so it counted as "scored
+    before" and its report read open even when the arrow had joined the full key."""
+    if report.result == AnswerResult.SMALLER_THREAT:
+        return report.arrow_uci is not None and arrow_matches(report.arrow_uci, list(verdict.moves))
+    return _answer_scores_now(report, verdict) and not _scored_before(report)
+
+
 def report_status(question: ReportedQuestion, report: Report, verdict: ThreatVerdict) -> Status:
     """D-14: fixed when the verdict changed, when a `not_a_threat` report's key lost a move, or
-    when an `answer_should_count` report's answer scores now and did not before."""
+    when an `answer_should_count` report's answer scores more now than it did.
+
+    Review fix (Phase 282): a window prepared under the current rules was regraded under the
+    same rules, and engine noise between the two searches read as "fixed by a later rule"."""
+    if question.window_rules_version >= THREAT_RULES_VERSION:
+        return "open"
     if verdict.verdict != question.old_verdict:
         return "fixed"
     if report.reason == "not_a_threat":
         left = set(_old_threat_key(question)) - set(_new_key(verdict))
         return "fixed" if left else "open"
     if report.reason == "answer_should_count":
-        fixed = _answer_scores_now(report, verdict) and not _scored_before(report)
-        return "fixed" if fixed else "open"
+        return "fixed" if _scores_more_now(report, verdict) else "open"
     return "open"
 
 

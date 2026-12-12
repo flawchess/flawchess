@@ -77,6 +77,10 @@ _VALUE: Final = {
     chess.QUEEN: 9,
     chess.KING: 0,
 }
+# The attacker's rank for the tie-break "least valuable attacker". Review fix (Phase 282): the
+# king ranked as the cheapest attacker (value 0), so a king capture won every tie; as an attacker
+# it is the most valuable piece.
+_ATTACKER_VALUE: Final = {**_VALUE, chess.KING: 100}
 PERCENT: Final[int] = 100
 
 
@@ -112,11 +116,13 @@ def top_capture(board: chess.Board) -> str | None:
     passed = null_move_board(board)
     best: tuple[int, int, str] | None = None
     for move in passed.legal_moves:
-        if not passed.is_capture(move):
+        # Review fix (Phase 282): a capture that promotes appeared four times, and the UCI
+        # tie-break chose the bishop. An arrow is squares only; the app reads it as the queen.
+        if not passed.is_capture(move) or move.promotion not in (None, chess.QUEEN):
             continue
         victim = passed.piece_type_at(move.to_square) or chess.PAWN  # en passant: a pawn
         attacker = passed.piece_type_at(move.from_square) or chess.PAWN
-        rank = (-_VALUE[victim], _VALUE[attacker], move.uci())
+        rank = (-_VALUE[victim], _ATTACKER_VALUE[attacker], move.uci())
         if best is None or rank < best:
             best = rank
     return None if best is None else best[2]
@@ -151,9 +157,20 @@ def _line_kind(question: Question, answer: Answer, reading: Reading) -> LineKind
     return None
 
 
-async def resolve_arrow_lines(questions: Sequence[Question], strategy: Strategy) -> int:
+@dataclass(frozen=True)
+class Searches:
+    """The arrow searches `resolve_arrow_lines` ran, and how many found no line.
+
+    Review fix (Phase 282): a search that found no line reads as a wrong arrow, as in the app,
+    but was not counted, so a dead engine looked like a strict reading."""
+
+    run: int
+    failed: int
+
+
+async def resolve_arrow_lines(questions: Sequence[Question], strategy: Strategy) -> Searches:
     """Search every arrow of the strategy that lies outside its question's stored lines, as the
-    app does at answer time. Returns the number of searches."""
+    app does at answer time."""
     await engine_service.start_engine()
     gate = asyncio.Semaphore(_SEARCH_CONCURRENCY)
     jobs: dict[tuple[str, str], Question] = {}
@@ -171,7 +188,7 @@ async def resolve_arrow_lines(questions: Sequence[Question], strategy: Strategy)
         await asyncio.gather(*(_search(key, question) for key, question in jobs.items()))
     finally:
         await engine_service.stop_engine()
-    return len(jobs)
+    return Searches(run=len(jobs), failed=sum(1 for key in jobs if _SEARCHED.get(key) is None))
 
 
 def points_for(question: Question, answer: Answer, *, reading: Reading) -> tuple[int, bool]:
@@ -375,13 +392,15 @@ def render(
     recorded: Sequence[Question],
     windows: Sequence[Sequence[Question]] | None,
     *,
-    searches: int | None,
+    searches: Searches | None,
 ) -> str:
     rows = strategies(searched=searches is not None)
     how = (
         "no engine: an arrow outside a question's stored lines is read strictly and generously"
         if searches is None
-        else f"arrows outside a question's stored lines searched as the app does ({searches:,} searches)"
+        else "arrows outside a question's stored lines searched as the app does "
+        f"({searches.run:,} searches, {searches.failed:,} without a line, read as wrong as in "
+        "the app)"
     )
     lines = [
         "# Threat Check: what thoughtless strategies score (AC-12)",
@@ -432,7 +451,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     windows = asyncio.run(stored_windows(args.db)) if args.db else None
     recorded = recorded_questions()
-    searches: int | None = None
+    searches: Searches | None = None
     if args.engine:
         every = [*recorded, *(q for window in windows or [] for q in window)]
         searches = asyncio.run(resolve_arrow_lines(every, always_top_capture))
