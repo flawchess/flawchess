@@ -97,6 +97,8 @@ function response(
     accuracy,
     blunder_check_points: blunderCheckPoints,
     blunder_check_score: blunderCheckScore,
+    threat_check_points: emptyBoard(),
+    threat_check_score: emptyBoard(),
   };
 }
 

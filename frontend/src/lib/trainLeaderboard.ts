@@ -17,13 +17,15 @@ export const LEADERBOARD_TAB_STORAGE_KEY = 'flawchess_train_leaderboard_tab';
 /** localStorage key for the remembered mode (browser only, D-24). */
 export const LEADERBOARD_MODE_STORAGE_KEY = 'flawchess_train_leaderboard_mode';
 
-/** Which game mode the card shows: the puzzle boards or the Blunder check boards. */
-export type LeaderboardMode = 'puzzles' | 'blunder_check';
+/** Which game mode the card shows: the puzzle, the Blunder check or the Threat Check boards. */
+export type LeaderboardMode = 'puzzles' | 'blunder_check' | 'threat_check';
+/** Every mode, in the order of the switch. */
+export const LEADERBOARD_MODES: readonly LeaderboardMode[] = ['puzzles', 'blunder_check', 'threat_check'];
 
 /**
  * The board slot inside a mode: 'points' is the first board, 'accuracy' the
- * second (Accuracy for puzzles, Score % for Blunder check). One stored value
- * serves both modes, so the name stays 'accuracy' for the second slot.
+ * second (Accuracy for puzzles, Score % for Blunder check and Threat Check). One stored
+ * value serves every mode, so the name stays 'accuracy' for the second slot.
  */
 export type LeaderboardTab = 'points' | 'accuracy';
 
@@ -36,6 +38,7 @@ export const DEFAULT_LEADERBOARD_MODE: LeaderboardMode = 'puzzles';
 const BOARD_KIND_BY_MODE: Record<LeaderboardMode, Record<LeaderboardTab, LeaderboardBoardKind>> = {
   puzzles: { points: 'points', accuracy: 'accuracy' },
   blunder_check: { points: 'blunder_check_points', accuracy: 'blunder_check_score' },
+  threat_check: { points: 'threat_check_points', accuracy: 'threat_check_score' },
 };
 
 /** The board kind shown for a mode and slot. */
@@ -58,6 +61,13 @@ export const ACCURACY_QUALIFY_MIN_PUZZLES = 20;
  */
 export const BLUNDER_CHECK_SCORE_QUALIFY_MIN_WINDOWS = 18;
 
+/**
+ * Threat Check Score % entry threshold, in ended sequences. Mirrors
+ * THREAT_CHECK_SCORE_QUALIFY_MIN_WINDOWS in app/services/train_leaderboard.py, pinned there by
+ * test_tc_board_qualify_constant_is_eighteen_windows and here by trainLeaderboard.test.ts.
+ */
+export const THREAT_CHECK_SCORE_QUALIFY_MIN_WINDOWS = 18;
+
 /** Header info popover: what each board rewards (wording: effort and care, never ability). */
 export const LEADERBOARD_INFO_POINTS_COPY = 'Points mainly rewards how many puzzles you solve.';
 export const LEADERBOARD_INFO_ACCURACY_COPY =
@@ -66,6 +76,15 @@ export const LEADERBOARD_INFO_BLUNDER_CHECK_POINTS_COPY =
   'Points rewards how many Blunder check sequences you play.';
 export const LEADERBOARD_INFO_BLUNDER_CHECK_SCORE_COPY =
   'Score % is your share of the points on offer this week. At equal Score %, more sequences ranks higher.';
+export const LEADERBOARD_INFO_THREAT_CHECK_POINTS_COPY =
+  'Points rewards how many Threat Check sequences you play.';
+/** The two lines of the header popover that describe a mode's boards (first board, second board). */
+export const LEADERBOARD_INFO_COPY: Record<LeaderboardMode, readonly [string, string]> = {
+  puzzles: [LEADERBOARD_INFO_POINTS_COPY, LEADERBOARD_INFO_ACCURACY_COPY],
+  blunder_check: [LEADERBOARD_INFO_BLUNDER_CHECK_POINTS_COPY, LEADERBOARD_INFO_BLUNDER_CHECK_SCORE_COPY],
+  // Score % means the same thing in both sequence modes, so the line is shared.
+  threat_check: [LEADERBOARD_INFO_THREAT_CHECK_POINTS_COPY, LEADERBOARD_INFO_BLUNDER_CHECK_SCORE_COPY],
+};
 export const LEADERBOARD_INFO_MEDALS_COPY =
   "The top 3 on each board win a medal every week. The icons next to a name show that player's medals on this board.";
 /**
@@ -83,11 +102,14 @@ export const ENTER_BOARD_HINT_COPY = "Solve a puzzle to enter this week's board.
 export const BLUNDER_CHECK_EMPTY_WEEK_COPY = 'No one has played Blunder check yet this week. Be the first.';
 export const BLUNDER_CHECK_SCORE_EMPTY_COPY = 'No Score % entries yet this week.';
 export const BLUNDER_CHECK_ENTER_BOARD_HINT_COPY = "Play a Blunder check sequence to enter this week's board.";
+export const THREAT_CHECK_EMPTY_WEEK_COPY = 'No one has played Threat Check yet this week. Be the first.';
+export const THREAT_CHECK_ENTER_BOARD_HINT_COPY = "Play a Threat Check sequence to enter this week's board.";
 
 /** Divider label before the first unranked (tentative) Accuracy row. */
 export const NOT_YET_QUALIFIED_DIVIDER_COPY = `Not yet qualified (${ACCURACY_QUALIFY_MIN_PUZZLES}+ puzzles)`;
 /** Divider label before the first unranked (tentative) Score % row. */
 export const BLUNDER_CHECK_NOT_YET_QUALIFIED_DIVIDER_COPY = `Not yet qualified (${BLUNDER_CHECK_SCORE_QUALIFY_MIN_WINDOWS}+ sequences)`;
+const THREAT_CHECK_NOT_YET_QUALIFIED_DIVIDER_COPY = `Not yet qualified (${THREAT_CHECK_SCORE_QUALIFY_MIN_WINDOWS}+ sequences)`;
 
 /** Shown under the board for guests, above the shared sign-up action pair. */
 export const GUEST_CLAIM_SPOT_COPY = 'Sign up to claim your spot';
@@ -96,6 +118,7 @@ export const GUEST_CLAIM_SPOT_COPY = 'Sign up to claim your spot';
 export const MODE_LABEL: Record<LeaderboardMode, string> = {
   puzzles: 'Puzzles',
   blunder_check: 'Blunder Check',
+  threat_check: 'Threat Check',
 };
 
 /** Label of each board tab, per board kind. */
@@ -104,6 +127,8 @@ export const BOARD_TAB_LABEL: Record<LeaderboardBoardKind, string> = {
   accuracy: 'Accuracy',
   blunder_check_points: 'Points',
   blunder_check_score: 'Score %',
+  threat_check_points: 'Points',
+  threat_check_score: 'Score %',
 };
 
 /** Empty-board copy per board kind. */
@@ -112,6 +137,9 @@ export const EMPTY_BOARD_COPY: Record<LeaderboardBoardKind, string> = {
   accuracy: ACCURACY_EMPTY_COPY,
   blunder_check_points: BLUNDER_CHECK_EMPTY_WEEK_COPY,
   blunder_check_score: BLUNDER_CHECK_SCORE_EMPTY_COPY,
+  threat_check_points: THREAT_CHECK_EMPTY_WEEK_COPY,
+  // The Score % line names no mode, so both sequence modes share it.
+  threat_check_score: BLUNDER_CHECK_SCORE_EMPTY_COPY,
 };
 
 /** Divider copy per board kind (only the qualifying boards ever show it). */
@@ -120,6 +148,8 @@ const QUALIFY_DIVIDER_COPY: Record<LeaderboardBoardKind, string> = {
   accuracy: NOT_YET_QUALIFIED_DIVIDER_COPY,
   blunder_check_points: BLUNDER_CHECK_NOT_YET_QUALIFIED_DIVIDER_COPY,
   blunder_check_score: BLUNDER_CHECK_NOT_YET_QUALIFIED_DIVIDER_COPY,
+  threat_check_points: THREAT_CHECK_NOT_YET_QUALIFIED_DIVIDER_COPY,
+  threat_check_score: THREAT_CHECK_NOT_YET_QUALIFIED_DIVIDER_COPY,
 };
 
 /** The "Not yet qualified (N+ units)" divider label of a board. */
@@ -133,6 +163,8 @@ const VALUE_SUFFIX: Record<LeaderboardBoardKind, string> = {
   accuracy: '%',
   blunder_check_points: ' pts',
   blunder_check_score: '%',
+  threat_check_points: ' pts',
+  threat_check_score: '%',
 };
 
 /** '12 pts' on the Points boards, '89%' on Accuracy and Score %. */
@@ -150,12 +182,14 @@ export function sequenceCountLabel(sequences: number): string {
   return `${sequences} ${sequences === 1 ? 'sequence' : 'sequences'}`;
 }
 
-/** Row count label per board: puzzles on the puzzle boards, sequences on Blunder check. */
+/** Row count label per board: puzzles on the puzzle boards, sequences on the other two modes. */
 const COUNT_LABEL: Record<LeaderboardBoardKind, (count: number) => string> = {
   points: puzzleCountLabel,
   accuracy: puzzleCountLabel,
   blunder_check_points: sequenceCountLabel,
   blunder_check_score: sequenceCountLabel,
+  threat_check_points: sequenceCountLabel,
+  threat_check_score: sequenceCountLabel,
 };
 
 /** The accessible count label of one row. */
@@ -192,11 +226,11 @@ export function writeLeaderboardTab(tab: LeaderboardTab): void {
 }
 
 /**
- * Validates a stored mode (T-251-16: the value is user-editable). Only the two
+ * Validates a stored mode (T-251-16: the value is user-editable). Only the known
  * literals pass; anything else, including null, is Puzzles.
  */
 export function parseLeaderboardMode(value: string | null): LeaderboardMode {
-  return value === 'puzzles' || value === 'blunder_check' ? value : DEFAULT_LEADERBOARD_MODE;
+  return LEADERBOARD_MODES.find((mode) => mode === value) ?? DEFAULT_LEADERBOARD_MODE;
 }
 
 /** Reads the remembered mode. SSR or a throwing localStorage degrade to Puzzles. */
@@ -235,6 +269,8 @@ const ENTER_HINT_COPY: Record<LeaderboardBoardKind, string> = {
   accuracy: ENTER_BOARD_HINT_COPY,
   blunder_check_points: BLUNDER_CHECK_ENTER_BOARD_HINT_COPY,
   blunder_check_score: BLUNDER_CHECK_ENTER_BOARD_HINT_COPY,
+  threat_check_points: THREAT_CHECK_ENTER_BOARD_HINT_COPY,
+  threat_check_score: THREAT_CHECK_ENTER_BOARD_HINT_COPY,
 };
 
 /**
@@ -312,6 +348,8 @@ const RANK_LINE_LABEL: Record<LeaderboardBoardKind, string> = {
   accuracy: 'Accuracy',
   blunder_check_points: 'Blunder check points',
   blunder_check_score: 'Blunder check score',
+  threat_check_points: 'Threat Check points',
+  threat_check_score: 'Threat Check score',
 };
 
 /** Viewer has Points entries but no Accuracy entry: never a count. */

@@ -83,7 +83,20 @@ A later session continues from this file: read "Progress log" bottom-up, then th
      (`tests/conftest.py`) or `threat_check_per_session=0` in their own seed rows.
    - Left for step 6 (frontend): the `completed` flag on the session response, the conflicts
      "Threat Check is switched off" / "Session is not open", the settings and progress types.
-5. [ ] **Leaderboards and medals** (D-05, D-28, AC-8)
+5. [x] **Leaderboards and medals** (D-05, D-28, AC-8), done 2026-12-12
+   - [x] Backend: `threat_check_points` / `threat_check_score` in `LeaderboardBoardKind` and
+         `_BOARD_SPECS`, `fetch_week_tc_aggregates` over ended session windows, Score % at 18,
+         the finalizer writes standings and medals under the new keys, tally per board. The
+         windowed aggregate types are now `WindowTotals` / `WindowAggregate` (shared by both
+         sequence modes). Tests in `tests/services/test_train_leaderboard.py`,
+         `tests/repositories/test_train_leaderboard_repository.py`,
+         `tests/repositories/test_train_medals_finalization.py`,
+         `tests/routers/test_train_leaderboard.py`; four rules proven by reverting.
+   - [x] Frontend: third mode in `TrainLeaderboardCard`'s switch, copy and labels in
+         `lib/trainLeaderboard.ts` and `lib/trainMedals.ts`, three `tab-switch` targets;
+         `TrainLeaderboardCard.test.tsx` "three-way mode switch" (6 tests, fail with the mode
+         removed).
+   - Left for step 6: the Threat Check end screen's link to its boards (D-28).
 6. [ ] **The page** (D-21, D-26, D-27, AC-9, AC-13, AC-14): live card, stepper for both modes, launch
        notice, tab and beta gate removal, guests, level step
 7. [ ] **Supply** (D-17, D-18, AC-11, AC-12): prod measurement, `fill_pool.py`, landing-load
@@ -159,3 +172,11 @@ See `UAT.md` Q-1 to Q-7 (step 1), Q-8 to Q-16 (step 2).
   in `train_leaderboard.py`, the weekly aggregate over ended Threat Check session windows
   (`ix_threat_check_session_windows_ended_at` exists), Score % qualify at 18 windows, medals per
   mode. The board CHECK is already in migration B.
+- 2026-12-12, session 5 (cont.): step 5 finished and committed (backend `f3ebb5487`, frontend in
+  the next commit). Backend suite 8242 passed; frontend leaderboard and lib tests green, `tsc -b`,
+  eslint, knip clean. Decision Q-29 in `UAT.md`. Next: step 6, the page (D-21, D-26, D-27, AC-9,
+  AC-13, AC-14): remove the beta gate from the session routes (keep it on `position-threats`),
+  guests, guest purge, live mode card with Spike, slider 0 to 18 step 3, shared rules stepper,
+  launch notice, level step, discovery dot, score-screen hand-off and board link, remove the
+  Threats tab and "Play another session", mount the host from the Train page (also when
+  `readThreatSolutionMarker()` is set), handle `completed` and the two new conflicts.

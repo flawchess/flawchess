@@ -49,12 +49,14 @@ describe('tallyAriaLabel', () => {
 });
 
 describe('BOARD_LABEL', () => {
-  it('names all four boards with their mode', () => {
+  it('names every board with its mode', () => {
     expect(BOARD_LABEL).toEqual({
       points: 'Puzzles Points',
       accuracy: 'Puzzles Accuracy',
       blunder_check_points: 'Blunder check Points',
       blunder_check_score: 'Blunder check Score %',
+      threat_check_points: 'Threat Check Points',
+      threat_check_score: 'Threat Check Score %',
     });
   });
 });

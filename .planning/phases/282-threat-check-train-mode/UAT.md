@@ -191,3 +191,15 @@ Each item: what came up, what was decided and why, and what the alternative woul
   failing: Threat Check medal rows are deleted, an `expired` Threat Check session becomes
   `completed`, and a trainer with only Threat Check on gets 6 puzzles back. It is a rollback path
   for a broken deploy, not a supported way back. Recommendation: keep.
+
+### Step 5: leaderboards and medals
+
+- **Q-29 Board copy (judgement output, for your spot-check).** Mode label "Threat Check"; tabs
+  "Points" and "Score %"; info popover "Points rewards how many Threat Check sequences you play."
+  plus the Blunder Check Score % line unchanged ("Score % is your share of the points on offer
+  this week. At equal Score %, more sequences ranks higher."); empty board "No one has played
+  Threat Check yet this week. Be the first."; hint "Play a Threat Check sequence to enter this
+  week's board."; medal names "Threat Check Points" and "Threat Check Score %"; row icon the
+  crosshair of the old Threats tab. Existing Blunder Check copy spells "Blunder check" in running
+  text; I wrote "Threat Check" with both capitals everywhere, as the MVP did. Recommendation:
+  keep, or tell me which casing you want for both modes.

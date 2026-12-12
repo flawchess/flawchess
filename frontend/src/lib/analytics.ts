@@ -279,7 +279,7 @@ export const ANALYSIS_TAB_IDS = ['moves', 'eval', 'human', 'flawchess', 'stats']
 export type AnalysisTabId = (typeof ANALYSIS_TAB_IDS)[number];
 
 /**
- * Train weekly leaderboard tabs and the Puzzles / Blunder check mode switch, sent as
+ * Train weekly leaderboard tabs and the Puzzles / Blunder check / Threat Check mode switch, sent as
  * `tab-switch` targets. Append-only: the first two keep their names so Umami history stays joined.
  */
 export const LEADERBOARD_TAB_IDS = [
@@ -289,6 +289,9 @@ export const LEADERBOARD_TAB_IDS = [
   'leaderboard-mode-blunder-check',
   'leaderboard-blunder-check-points',
   'leaderboard-blunder-check-score',
+  'leaderboard-mode-threat-check',
+  'leaderboard-threat-check-points',
+  'leaderboard-threat-check-score',
 ] as const;
 export type LeaderboardTabId = (typeof LEADERBOARD_TAB_IDS)[number];
 

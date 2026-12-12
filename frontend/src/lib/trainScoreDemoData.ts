@@ -94,6 +94,8 @@ function leaderboard(
     accuracy: board(accuracy),
     blunder_check_points: board(null),
     blunder_check_score: board(null),
+    threat_check_points: board(null),
+    threat_check_score: board(null),
   };
 }
 

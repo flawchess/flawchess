@@ -546,7 +546,9 @@ export type LeaderboardBoardKind =
   | 'points'
   | 'accuracy'
   | 'blunder_check_points'
-  | 'blunder_check_score';
+  | 'blunder_check_score'
+  | 'threat_check_points'
+  | 'threat_check_score';
 
 /**
  * Row visibility. `'public'` for every row except the viewer's own private
@@ -649,6 +651,10 @@ export interface TrainLeaderboardResponse {
    * its rows is the sequence count; `rank_without_session` is always null here.
    */
   blunder_check_score: LeaderboardBoard;
+  /** Threat Check points (Phase 282); `puzzles` on its rows is the sequence (window) count. */
+  threat_check_points: LeaderboardBoard;
+  /** Threat Check Score %: tentative (rank null) below 18 sequences, as blunder check. */
+  threat_check_score: LeaderboardBoard;
 }
 
 // ─── Medal claim ─────────────────────────────────────────────────
