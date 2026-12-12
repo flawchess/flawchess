@@ -27,6 +27,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 - Blunder Check: starting a session is faster for players with many analysed games.
 - Lichess games whose lichess analysis stops before the end of the game (very long games, and a few short ones) now get engine evals, mistakes, blunders and accuracy for the remaining moves.
+- Train: finishing the day's last session after midnight (the session stays open until the next Start) gave the streak a second freeze for the same day. The day is now credited once.
 
 ## [v2.35] Best-Move Arrows, Post-Flaw Boards & Second Chances — 2026-12-08
 
