@@ -36,7 +36,26 @@ A later session continues from this file: read "Progress log" bottom-up, then th
    - Left for the close: add Q-13 and Q-14 of `UAT.md` to the seed as candidates for rule round 6;
      evidence for AC-4 in `SUMMARY.md` is the sheet's header plus `temp/threat-check/round5/mirror.txt`
      and `measure.txt` (re-run the two commands at the close and paste the output)
-3. [ ] **Search outside the transaction and carried-over fixes** (D-22 to D-25, AC-10, AC-15)
+3. [x] **Search outside the transaction and carried-over fixes** (D-22 to D-25, AC-10, AC-15),
+       done 2026-12-12
+   - [x] D-22: `answer_question` claims (answer and arrow written, `result` empty), `_grade_claimed`
+         commits, searches, re-locks and writes the grade; `start_window` grades a claim it finds;
+         the solution's fallback search commits first too. Tests
+         `tests/routers/test_threat_check_search_outside_tx.py` (pool `checkedout()` is 0 and the
+         trainer lock is free during the search; a grading that died is graded on the next read; a
+         reload during the search does not grade twice); the 273 overtaking test still passes. Each
+         part proven by reverting it
+   - [x] D-25: `_replace_gone_windows` at Start; `tests/routers/test_threat_check_gone_game.py`
+         (4 tests, all fail with the call removed)
+   - [x] D-23: a resume opens the solution of the last ended window while the next one is `pending`
+         (`unseenSolutionPosition`), and a reload in the same tab does so without a click
+         (`lib/threatCheckSolutionMarker.ts`); tests in `ThreatCheckTab.test.tsx`
+   - [x] D-24: `meta.expectedErrorStatuses` on the position-threats query (409, 422, 503), no
+         refetch on focus or reconnect; tests in `usePositionThreats.test.tsx` against the app's
+         own query client, `queryClient.test.ts`
+   - Left for step 6: the Train page must mount the Threat Check host when
+     `readThreatSolutionMarker()` is set (as it does for `readBlunderCheckSolutionCache`), since the
+     host will no longer be mounted by a tab
 4. [ ] **Migration B and backend integration** (D-15, D-16, D-19, D-20, AC-5 to AC-7): size, session
        day and expiry, resize, streak, reminder, progress and pending counts
 5. [ ] **Leaderboards and medals** (D-05, D-28, AC-8)
@@ -104,3 +123,8 @@ See `UAT.md` Q-1 to Q-7 (step 1), Q-8 to Q-16 (step 2).
 - 2026-12-12, session 3: step 2 finished (the seven items listed above are done; the mirror helpers
   live in `scripts/threat_check/mirror.py`, shared by `measure_rules.py --mirror` and the grader tests).
   All Threat Check tests green (431). Next: step 3, search outside the transaction (D-22 to D-25).
+- 2026-12-12, session 4: step 3 finished (commits `43f7c5b92`, `0c8dac909` and the D-23/D-24 commit).
+  Backend Threat Check API tests green (89), frontend threat-check, queryClient and
+  usePositionThreats tests green (56), `tsc -b`, eslint, knip clean. Decisions Q-17 to Q-21 in
+  `UAT.md`. Next: step 4, migration B and the backend integration (size, session day and expiry,
+  resize, streak, reminder, progress and pending counts).

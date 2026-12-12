@@ -5,10 +5,14 @@
  * finish it for the Score %. The server owns every grade and point; this host only tracks which
  * window is on screen. Finishing schedules the next session's preparation server-side (D-13).
  *
+ * A window's solution survives a reload (Phase 282 D-23): a resume opens the solution of the last
+ * ended window while the window after it was never started (its Next was never pressed), and a
+ * reload in the same tab does so without a click (`threatCheckSolutionMarker.ts`).
+ *
  * No Umami event for starting or answering: the session and answer rows record both.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import axios from 'axios';
 import { BlunderCheckStageMessage } from '@/components/train/blunder-check/BlunderCheckStage';
@@ -26,7 +30,15 @@ import {
 import { NO_SUPPLY_DETAIL, useThreatCheckSession } from '@/hooks/useThreatCheckSession';
 import type { ThreatCheckSession } from '@/hooks/useThreatCheckSession';
 import type { DrillProgress } from '@/lib/blunderCheckDrill';
+import { PERSONA_REGISTRY } from '@/lib/personas/personaRegistry';
+import type { Persona } from '@/lib/personas/personaRegistry';
 import { unlockAudio } from '@/lib/sounds';
+import {
+  clearThreatSolutionMarker,
+  readThreatSolutionMarker,
+  saveThreatSolutionMarker,
+  unseenSolutionPosition,
+} from '@/lib/threatCheckSolutionMarker';
 import { pickPuzzleHost } from '@/lib/trainBotCopy';
 import type {
   ThreatCheckSessionResponse,
@@ -70,6 +82,15 @@ function runFor(session: ThreatCheckSessionResponse): Running {
     solution: null,
     solutionFailed: false,
   };
+}
+
+/** The window's host: the bot of the solution a reload reopens (D-23), else a random one. */
+function hostFor(hostKey: string | null): Persona {
+  const marker = readThreatSolutionMarker();
+  if (marker !== null && hostKey === `${marker.sessionId}-${marker.position}`) {
+    return PERSONA_REGISTRY[marker.personaId];
+  }
+  return pickPuzzleHost(true);
 }
 
 function progressOf(run: Running): DrillProgress {
@@ -134,8 +155,7 @@ export function ThreatCheckTab({
   // A random bot hosts each window, as in Blunder Check: it asks the questions and gives the
   // solution. Drawn here so the drill and the solution of one window share it.
   const hostKey = state.phase === 'running' ? `${state.run.sessionId}-${state.run.position}` : null;
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `hostKey` is not read inside: it only re-runs the random draw for each new window.
-  const persona = useMemo(() => pickPuzzleHost(true), [hostKey]);
+  const persona = useMemo(() => hostFor(hostKey), [hostKey]);
   useEffect(() => {
     onImmersiveChange(immersive);
     return () => onImmersiveChange(false);
@@ -149,16 +169,22 @@ export function ThreatCheckTab({
     });
   };
 
+  /** Enter an opened session: on the solution still to be seen (D-23), else on its next window. */
+  const enter = (opened: ThreatCheckSessionResponse): void => {
+    const run = runFor(opened);
+    const unseen = unseenSolutionPosition(opened);
+    // Bug fix (273 close review, D-23): a resume always went on with the next window, so a
+    // reload on a solution lost it, and with it the report button and the Analyze link.
+    if (unseen !== null) loadSolution({ ...run, position: unseen });
+    else if (run.position >= run.windowCount) finish(run);
+    else setState({ phase: 'running', run });
+  };
+
   const start = (): void => {
     // The move sounds play from timers, not from a tap: unlock audio in this one.
     unlockAudio();
     session.startSession.mutate(undefined, {
-      onSuccess: (opened) => {
-        const run = runFor(opened);
-        // Every window already ended (a resume after the last solution): score it.
-        if (run.position >= run.windowCount) finish(run);
-        else setState({ phase: 'running', run });
-      },
+      onSuccess: enter,
       // Bug fix (273 close UAT): "Play another session" right after a finish answers 409 while
       // the next session is still being prepared (about a minute, D-13). The end screen shows no
       // start error, so the button looked dead. The start card does: it has the "being prepared"
@@ -169,6 +195,9 @@ export function ThreatCheckTab({
 
   const loadSolution = (run: Running): void => {
     setState({ phase: 'running', run: { ...run, view: 'solution', solution: null, solutionFailed: false } });
+    // The host is drawn per window, and this window's is the one in the marker after a reload.
+    const host = hostFor(`${run.sessionId}-${run.position}`);
+    saveThreatSolutionMarker({ sessionId: run.sessionId, position: run.position, personaId: host.id });
     session.solution.mutate(
       { sessionId: run.sessionId, position: run.position },
       {
@@ -199,10 +228,31 @@ export function ThreatCheckTab({
   };
 
   const next = (run: Running): void => {
+    clearThreatSolutionMarker();
+    // A reopened solution (D-23) was entered without a tap: the next window's sounds need this one.
+    unlockAudio();
     const position = run.position + 1;
     if (position >= run.windowCount) finish(run);
     else setState({ phase: 'running', run: { ...run, position, view: 'drill', solution: null } });
   };
+
+  // D-23: a reload on a solution reopens it without a click, when the marker still names the
+  // solution the open session would resume onto. Anything else drops the marker.
+  const [marker] = useState(readThreatSolutionMarker);
+  const reopened = useRef(false);
+  const openData = session.openSession.data;
+  const openSettled = !session.openSession.isPending;
+  useEffect(() => {
+    if (marker === null || reopened.current || !openSettled) return;
+    reopened.current = true;
+    const matches =
+      openData != null &&
+      openData.session_id === marker.sessionId &&
+      unseenSolutionPosition(openData) === marker.position;
+    if (matches) enter(openData);
+    else clearThreatSolutionMarker();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once, when the open session has loaded; `enter` is a fresh closure every render.
+  }, [marker, openData, openSettled]);
 
   if (state.phase === 'start') return <StartCard session={session} onStart={start} />;
   if (state.phase === 'done') {

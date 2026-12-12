@@ -117,3 +117,36 @@ Each item: what came up, what was decided and why, and what the alternative woul
   dev and, at the release, on prod: prepared sessions are dropped and prepared again at the next Start
   or landing load, and the pool is refilled by the prep task and by `fill_pool.py` (step 7). Nothing to
   decide; listed so the first minutes after the deploy are no surprise.
+
+### Step 3: search outside the transaction and the carried-over fixes
+
+- **Q-17 A claimed answer is stored on the answer row itself, without a new column** (D-22): the claim
+  writes `answer`, `arrow_uci` and the elapsed time and leaves `result` empty; "claimed" is
+  `answer IS NOT NULL AND result IS NULL`. The table's rule "answered_at is set exactly when result
+  is" stays, so the time the answer came in is rebuilt from `prompted_at + server_elapsed_ms` when the
+  grade is written later. Reason: no migration, and no third state for every reader of the table to
+  learn. Recommendation: keep.
+- **Q-18 A claimed answer found by a reload is graded even when its clock has run out since** (D-22):
+  it was sent in time, so it is graded as an arrow by its search, never settled as a timeout. When the
+  search fails again it keeps the grade the stored key gives (a wrong arrow or a false alarm), as
+  before this phase. Two requests can search the same claimed answer at once (the answering request and
+  a reload); the first to write wins and the second leaves the grade alone. Recommendation: keep.
+- **Q-19 A gone window with no replacement shortens the session** (D-25): the slot takes an own window
+  from the stock first when it was an own slot, a pool window first when it was foreign, and is dropped
+  when neither has one. A prepared session with nothing left is deleted and Start answers "being
+  prepared" as on a first visit. The alternative (hold Start back until the preparation refills the
+  slot) makes the trainer wait about a minute for one window. Only prepared sessions are checked: a
+  window of an open session whose game is deleted mid-session is still played (it carries its own
+  moves) and only lacks the game link. Recommendation: keep.
+- **Q-20 "Next was never pressed" is decided by the server's state, not by a browser flag** (D-23): a
+  resume opens the solution of the last ended window while the window after it was never started (the
+  drill starts its window as it mounts), and for the last window while the session is not finished.
+  So the solution also comes back after a closed tab or on a second device, through Resume. A
+  per-tab marker in sessionStorage only removes the click: after a reload, or the browser's back
+  button from the Analyze link, the solution opens by itself with the same bot, as Blunder Check does.
+  Side effect: a session whose last solution was left open now shows that solution once more before
+  its score (before, Resume went straight to the score). Recommendation: keep.
+- **Q-21 Expected threat-arrow errors are named by HTTP status** (D-24): 409, 422 and 503 of the
+  position-threats request create no Sentry event; every other status still does. The backend keeps
+  capturing the engine failure behind a 503 on its side, so an engine outage is still visible in
+  Sentry once per failure, from the server. Recommendation: keep.

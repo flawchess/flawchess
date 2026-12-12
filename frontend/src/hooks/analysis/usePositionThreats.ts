@@ -35,6 +35,14 @@ export interface PositionThreats {
   smaller: readonly string[];
 }
 
+/**
+ * The answers that mean "no arrows for this position", not a bug (Phase 282 D-24): 409 while one
+ * of the user's Threat Check questions is on the clock, 422 for a position the grader refuses
+ * (game over, no legal null move), 503 without an engine. They draw nothing and stay out of
+ * Sentry (`lib/queryClient.ts`); any other failure is still reported.
+ */
+export const EXPECTED_THREAT_ARROW_STATUSES: readonly number[] = [409, 422, 503];
+
 const NO_THREATS: PositionThreats = { threats: [], smaller: [] };
 
 /** The FEN without the half-move clock and move number, which change nothing about a threat. */
@@ -53,6 +61,12 @@ export function usePositionThreats(fen: string, enabled: boolean): PositionThrea
     gcTime: THREAT_ARROWS_GC_MS,
     // A failure is an engine outage (503): retrying would double a 2 s search for nothing.
     retry: false,
+    // Bug fix (273 close review, D-24): a failed query has no data, so it counts as stale and
+    // was asked again on every return to the tab (and on reconnect), each time for the same
+    // expected error and another Sentry event.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    meta: { expectedErrorStatuses: EXPECTED_THREAT_ARROW_STATUSES },
   });
   if (!enabled || !settled || query.data === undefined) return NO_THREATS;
   // The query's own object: stable between renders, so the arrow memos downstream hold.
