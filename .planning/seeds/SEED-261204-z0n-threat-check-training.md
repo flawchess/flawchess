@@ -289,6 +289,27 @@ behind `rules_version` (P2-3), each measured against the labels first.
   lock and a DB connection are held for the search today); keep a window's solution across a reload;
   keep threat-arrow request errors out of Sentry; recheck prepared sessions when a game is deleted.
 
+### Carried over from Phase 282 (2026-12-12)
+
+Phase 282 built the "Phase 2" section above and settled G1 to G3 as rule round 5 (rules version 2).
+Its "Before the launch" items above are done. Open after it:
+
+- **Rule round 6 candidates** (`phases/282-threat-check-train-mode/UAT.md` Q-13, Q-14):
+  - The deeper confirmation (273 D-72) depends on which of several equal defences the search
+    returns. On the round-5 sheet's G1 entry 10 one defence lets the attacker win the pawn back and
+    the other does not, so a move became a key move the engine does not rate. Fix: confirm a
+    search-only win against every equal defence. One doubtful key in 1,742 recorded questions.
+  - A move that wins more can read as a delay of a move that takes the same piece sooner (sheet G1
+    entry 5: g5 wins the pinned knight, 3, and is the delay of Bxf6+, 2, missing the stand-out
+    exemption by 0.008). A trainer who draws it gets a wrong arrow.
+  - Trainers' reports (`threat_check_reports`, triaged by `scripts/threat_check/triage_reports.py`)
+    are the input for this round from the launch on.
+- **Score % board:** re-check the gaming numbers against real play two weeks after the launch
+  (`reports/threat-check/score-gaming-2026-12-12.md`, UAT L-4).
+- **The drill's host:** a random bot hosts the drill, the solution and the end screen, as in Blunder
+  Check; Spike only explains the rules. Whether the mode's coach should host its own drill is open
+  for both modes (UAT Q-54).
+
 ## Open Questions
 
 - **Calibration:** owner spot-check of about 30 positions for the D1/D2 thresholds and the 4-ply
