@@ -156,6 +156,33 @@ PREP_BATCH_GAMES: Final[int] = 40
 # sample holds enough candidates (Blunder Check's foreign pick starts at 2%). The wider step serves
 # thin bands; it runs in the background preparation, never in a request.
 POOL_SAMPLE_PERCENTS: Final[tuple[float, ...]] = (2.0, 20.0)
+# Phase 282 D-17: the grid `scripts/threat_check/fill_pool.py` fills, from the supply measurement
+# (`reports/threat-check/supply-2026-12-12.md`). Cells of pinned Elo over the ladder a window's
+# `responder_elo` is clamped to (the Maia ladder, 600 to 2600); the last cell includes its upper
+# bound. A trainer's band (level +/- POOL_RATING_BAND) is three cells wide, so it holds about
+# three cell targets: 180 windows, ten sessions of the slider maximum (18) for a trainer who
+# plays pool windows only.
+POOL_FILL_MIN_ELO: Final[int] = 600
+POOL_FILL_MAX_ELO: Final[int] = 2600
+POOL_FILL_CELL_WIDTH: Final[int] = 100
+POOL_FILL_CELL_TARGET: Final[int] = 60
+# The slider maximum the supply was measured against (`train_scheduler` owns the setting).
+THREAT_CHECK_SIZE_MAX: Final[int] = 18
+
+
+def pool_fill_cells() -> list[tuple[int, int]]:
+    """The (low, high) pinned-Elo cells of the fill grid, low inclusive and high exclusive
+    except in the last cell, which takes the ladder's top value too."""
+    return [
+        (low, low + POOL_FILL_CELL_WIDTH)
+        for low in range(POOL_FILL_MIN_ELO, POOL_FILL_MAX_ELO, POOL_FILL_CELL_WIDTH)
+    ]
+
+
+# Phase 282 D-18: a landing load prepares a first session at most once per this many seconds per
+# trainer. A preparation that leaves no session (nothing to build from) would otherwise run again
+# on every refetch of the landing's progress.
+LANDING_PREP_COOLDOWN_S: Final[int] = 600
 # Raw-rating prefilter margin beyond the band (platform scales differ; the band is checked on the
 # pinned Elo). Blunder Check's FOREIGN_RAW_PREFILTER_MARGIN.
 POOL_RAW_PREFILTER_MARGIN: Final[int] = 500

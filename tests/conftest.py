@@ -587,6 +587,29 @@ def reset_blob_claim_leases() -> None:
     blob_claim_lease.reset_for_tests()
 
 
+@pytest.fixture(autouse=True)
+def _no_landing_preparation(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No Threat Check preparation is spawned by `GET /train/progress` in tests (Phase 282 D-18).
+
+    The landing schedules a background run that samples games across the whole database and
+    searches with the engine. With the mode on by default, every test that reads the progress
+    would start one, on connections that outlive the test. A test of the landing-load
+    preparation itself requests `real_landing_preparation` and patches what it needs.
+    """
+    if "real_landing_preparation" in request.fixturenames:
+        return
+    from app.services import threat_check_prep
+
+    monkeypatch.setattr(threat_check_prep, "schedule_landing_preparation", lambda user_id: False)
+
+
+@pytest.fixture
+def real_landing_preparation() -> None:
+    """Opt out of `_no_landing_preparation`: the test exercises the landing-load scheduling."""
+
+
 @pytest.fixture
 def threat_check_off(monkeypatch: pytest.MonkeyPatch) -> None:
     """A settings row created on first touch gets Threat Check switched off (Phase 282).

@@ -21,6 +21,7 @@ from sqlalchemy import (
     func,
     literal,
     not_,
+    or_,
     select,
     tablesample,
     text,
@@ -157,31 +158,34 @@ async def own_anchor_candidates(
 
 
 def _sampled_foreign_games(
-    *, exclude_user_id: int, raw_low: int, raw_high: int, sample_percent: float
+    *, exclude_user_id: int | None, raw_low: int, raw_high: int, sample_percent: float
 ) -> Any:
-    """Other non-guest users' fully evaluated games, owner's raw rating in range (TABLESAMPLE)."""
+    """Non-guest users' fully evaluated games, owner's raw rating in range (TABLESAMPLE), without
+    the games of `exclude_user_id` (the trainer a refill runs for; None for the operator fill,
+    which builds for everyone)."""
     sampled = tablesample(Game.__table__, func.system(sample_percent), name="g")
     owner_rating = case(
         (sampled.c.user_color == "white", sampled.c.white_rating), else_=sampled.c.black_rating
     )
-    return (
+    stmt = (
         select(sampled.c.id, sampled.c.user_id, sampled.c.user_color)
         .join(User, User.id == sampled.c.user_id)
         .where(
-            sampled.c.user_id != exclude_user_id,
             User.is_guest.is_(False),
             sampled.c.full_evals_completed_at.isnot(None),
             sampled.c.platform.in_(ANALYTICS_INCLUDED_PLATFORMS),
             owner_rating.between(raw_low, raw_high),
         )
-        .subquery("sg")
     )
+    if exclude_user_id is not None:
+        stmt = stmt.where(sampled.c.user_id != exclude_user_id)
+    return stmt.subquery("sg")
 
 
 async def pool_anchor_candidates(
     session: AsyncSession,
     *,
-    exclude_user_id: int,
+    exclude_user_id: int | None,
     raw_low: int,
     raw_high: int,
     sample_percent: float,
@@ -202,6 +206,38 @@ async def pool_anchor_candidates(
         .limit(limit)
     )
     return _anchor_rows((await session.execute(stmt)).all())
+
+
+@dataclass(frozen=True, slots=True)
+class GameEloInputs:
+    """What the pinned Elo of a game's owner is computed from."""
+
+    game_id: int
+    platform: str
+    time_control_bucket: str | None
+    time_control_str: str | None
+    owner_rating: int | None
+
+
+async def game_elo_inputs(session: AsyncSession, *, game_ids: Sequence[int]) -> list[GameEloInputs]:
+    """The Elo inputs of the games, without their PGN (Phase 282 D-17: the operator fill sorts
+    sampled candidates into rating cells before it loads a game)."""
+    if not game_ids:
+        return []
+    owner_rating = case((Game.user_color == "white", Game.white_rating), else_=Game.black_rating)
+    stmt = select(
+        Game.id, Game.platform, Game.time_control_bucket, Game.time_control_str, owner_rating
+    ).where(Game.id.in_(game_ids))
+    return [
+        GameEloInputs(
+            game_id=r[0],
+            platform=r[1],
+            time_control_bucket=r[2],
+            time_control_str=r[3],
+            owner_rating=r[4],
+        )
+        for r in (await session.execute(stmt)).all()
+    ]
 
 
 async def load_games(session: AsyncSession, *, game_ids: Sequence[int]) -> list[GameRow]:
@@ -451,6 +487,28 @@ async def pool_windows(
     return _available((await session.execute(stmt)).all())
 
 
+async def count_pool_in_cell(
+    session: AsyncSession, *, low: int, high: int, include_high: bool
+) -> int:
+    """Pool windows of the current rules whose game still exists, with a pinned Elo in the cell
+    (Phase 282 D-17). The stock of the operator fill: counted for everyone, not for one trainer."""
+    elo = ThreatCheckWindow.responder_elo
+    upper = elo <= high if include_high else elo < high
+    stmt = (
+        select(func.count())
+        .select_from(ThreatCheckWindow)
+        .join(Game, Game.id == ThreatCheckWindow.game_id)
+        .where(
+            ThreatCheckWindow.prepared_for_user_id.is_(None),
+            ThreatCheckWindow.kind == "anchored",
+            _current_rules(),
+            elo >= low,
+            upper,
+        )
+    )
+    return int((await session.execute(stmt)).scalar_one())
+
+
 async def count_pool_in_band(
     session: AsyncSession,
     *,
@@ -505,6 +563,27 @@ async def session_with_status(
         ThreatCheckSession.user_id == user_id, ThreatCheckSession.status == status
     )
     return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def has_session_to_start(session: AsyncSession, *, user_id: int) -> bool:
+    """True when a Start has a session waiting (Phase 282 D-18): an open one, or a prepared one
+    whose windows are all of the current rules. One prepared under older rules counts as none,
+    a Start would drop it (`drop_stale_prepared_session`)."""
+    stale = exists().where(
+        ThreatCheckSessionWindow.session_id == ThreatCheckSession.id,
+        ThreatCheckWindow.id == ThreatCheckSessionWindow.window_id,
+        ThreatCheckWindow.rules_version != THREAT_RULES_VERSION,
+    )
+    stmt = select(
+        exists().where(
+            ThreatCheckSession.user_id == user_id,
+            or_(
+                ThreatCheckSession.status == "open",
+                and_(ThreatCheckSession.status == "prepared", not_(stale)),
+            ),
+        )
+    )
+    return bool((await session.execute(stmt)).scalar_one())
 
 
 async def has_completed_session(session: AsyncSession, *, user_id: int) -> bool:

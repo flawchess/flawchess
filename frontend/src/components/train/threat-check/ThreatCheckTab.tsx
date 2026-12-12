@@ -63,6 +63,18 @@ import type { BlunderCheckLevel } from '@/types/train';
 /** The level preselected on the one-time level step (D-21, as in Blunder Check). */
 const DEFAULT_LEVEL: BlunderCheckLevel = 'intermediate';
 
+/**
+ * Phase 282 D-18: while the sequences are being prepared the host asks again by itself, this
+ * often and at most this many times (three minutes; a preparation takes about half a minute).
+ * After that the screen offers Try again. The session it starts waits on its Ready gate, so
+ * nothing runs against a player who looked away.
+ */
+export const SUPPLY_RETRY_MS = 10_000;
+export const SUPPLY_MAX_RETRIES = 18;
+
+/** Where the wait for the sequences stands: not waiting, asking again by itself, or given up. */
+type SupplyWait = 'none' | 'waiting' | 'exhausted';
+
 interface Running {
   sessionId: number;
   windowCount: number;
@@ -142,6 +154,8 @@ interface OpeningViewProps {
   rulesGate: RulesGate;
   /** The start request's failure, null while none. */
   startError: unknown;
+  /** No sequences were ready at the last start (D-18). */
+  supplyWait: SupplyWait;
   /** The open-session read failed (the resume of a reload or a deep link). */
   openFailed: boolean;
   onRetryStart: () => void;
@@ -153,7 +167,7 @@ interface OpeningViewProps {
  * a way back, or the wait.
  */
 function OpeningView(props: OpeningViewProps): ReactElement {
-  const { startRequested, levelGate, rulesGate, startError, openFailed, onRetryStart, onExit } = props;
+  const { startRequested, levelGate, rulesGate, startError, supplyWait, openFailed, onRetryStart, onExit } = props;
   const waiting = (
     <p className="py-4 text-center text-sm text-muted-foreground" data-testid="threat-check-opening">
       Preparing your Threat Check...
@@ -197,16 +211,27 @@ function OpeningView(props: OpeningViewProps): ReactElement {
       />
     );
   }
-  if (startError === null) return waiting;
-  if (isThreatCheckConflict(startError, NO_SUPPLY_DETAIL)) {
+  // Before the start error: the request is repeated while waiting, and each repeat clears it.
+  if (supplyWait === 'waiting') {
     return (
-      <OpeningNotice onRetry={onRetryStart} onExit={onExit}>
+      <OpeningNotice onExit={onExit}>
         <p className="text-sm text-muted-foreground" data-testid="threat-check-no-supply">
-          Your sequences are being prepared. This takes a minute or two, please try again shortly.
+          Your sequences are being prepared. This takes a minute or two, and your session starts by itself as soon
+          as they are ready.
         </p>
       </OpeningNotice>
     );
   }
+  if (supplyWait === 'exhausted') {
+    return (
+      <OpeningNotice onRetry={onRetryStart} onExit={onExit}>
+        <p className="text-sm text-muted-foreground" data-testid="threat-check-no-supply-exhausted">
+          Your sequences are not ready yet. Please try again in a few minutes.
+        </p>
+      </OpeningNotice>
+    );
+  }
+  if (startError === null) return waiting;
   return (
     <OpeningNotice onRetry={onRetryStart} onExit={onExit}>
       <p className="text-sm text-muted-foreground" data-testid="threat-check-start-error">
@@ -239,6 +264,11 @@ export function ThreatCheckTab({
   const levelGate = useLevelGate();
   const rulesGate = useRulesGate('threat_check');
   const [state, setState] = useState<HostState>({ phase: 'opening' });
+  const [supplyWait, setSupplyWait] = useState<SupplyWait>('none');
+  // Starts that found no sequences ready: each one arms the next automatic repeat (D-18).
+  const [supplyFailures, setSupplyFailures] = useState(0);
+  // Automatic repeats of the start since the last tap.
+  const supplyRetries = useRef(0);
   // Everything but the score takes over the page, from the first paint: the tab bar does not
   // flash between the Start tap and the first window (as in Blunder Check).
   const immersive = state.phase !== 'done';
@@ -281,12 +311,18 @@ export function ThreatCheckTab({
   const start = (): void => {
     session.startSession.mutate(undefined, {
       onSuccess: (opened) => {
+        setSupplyWait('none');
         onStarted?.();
         enter(opened);
       },
       onError: (error) => {
         // The mode was switched off elsewhere (D-16): the card was stale, go back to it.
         if (isThreatCheckConflict(error, MODE_OFF_DETAIL)) onExit();
+        else if (isThreatCheckConflict(error, NO_SUPPLY_DETAIL)) {
+          // D-18: the start has scheduled the preparation; ask again until it is ready.
+          setSupplyWait(supplyRetries.current < SUPPLY_MAX_RETRIES ? 'waiting' : 'exhausted');
+          setSupplyFailures((count) => count + 1);
+        } else setSupplyWait('none');
       },
     });
   };
@@ -366,6 +402,18 @@ export function ThreatCheckTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once, when the gates or the open session have settled; `start`, `enter` and `onExit` are fresh closures every render.
   }, [startRequested, gatesClear, openSettled, openData]);
 
+  // D-18: the session starts by itself when the sequences are ready. One timer per failed start,
+  // so a repeat still on its way never has a second one sent after it.
+  useEffect(() => {
+    if (supplyWait !== 'waiting') return undefined;
+    const timer = window.setTimeout(() => {
+      supplyRetries.current += 1;
+      start();
+    }, SUPPLY_RETRY_MS);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one timer per failed start; `start` is a fresh closure every render.
+  }, [supplyWait, supplyFailures]);
+
   if (state.phase === 'opening') {
     return (
       <OpeningView
@@ -373,10 +421,13 @@ export function ThreatCheckTab({
         levelGate={levelGate}
         rulesGate={rulesGate}
         startError={session.startSession.error}
+        supplyWait={supplyWait}
         openFailed={session.openSession.isError}
         onRetryStart={() => {
           // The move sounds play from timers, not from a tap: unlock audio in this one.
           unlockAudio();
+          // A tap starts a new round of automatic repeats.
+          supplyRetries.current = 0;
           start();
         }}
         onExit={onExit}

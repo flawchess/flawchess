@@ -83,7 +83,7 @@ vi.mock('@/components/train/threat-check/ThreatCheckEndScreen', () => ({
   ),
 }));
 
-import { ThreatCheckTab } from '../ThreatCheckTab';
+import { SUPPLY_MAX_RETRIES, SUPPLY_RETRY_MS, ThreatCheckTab } from '../ThreatCheckTab';
 
 const HTTP_CONFLICT = 409;
 const HTTP_SERVER_ERROR = 500;
@@ -414,28 +414,90 @@ describe('ThreatCheckTab with a Start request (the Today card\'s Start)', () => 
     expect(screen.queryByTestId('threat-check-btn-start')).toBeNull();
   });
 
-  it('says the sequences are being prepared when none is ready, with Try again and Back', async () => {
-    api.startSession.mockRejectedValueOnce(httpError(HTTP_CONFLICT, NO_SUPPLY_DETAIL));
-    const { onExit, onStarted } = renderTab(true);
+  describe('no sequences ready: the session starts by itself (Phase 282 D-18)', () => {
+    beforeEach(() => {
+      // Real time still passes for the async utilities; the retry timer is advanced by hand.
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
 
-    expect((await screen.findByTestId('threat-check-no-supply')).textContent).toContain('being prepared');
-    expect(onStarted).not.toHaveBeenCalled();
-    expect(onExit).not.toHaveBeenCalled();
+    async function advance(ms: number): Promise<void> {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+    }
 
-    // The preparation finished meanwhile: Try again starts the session.
-    fireEvent.click(screen.getByTestId('threat-check-btn-retry-start'));
-    await screen.findByTestId('drill-stub');
-    expect(api.startSession).toHaveBeenCalledTimes(2);
-    expect(onStarted).toHaveBeenCalledTimes(1);
-  });
+    it('says the sequences are being prepared and starts once they are ready, without a tap', async () => {
+      api.startSession.mockRejectedValueOnce(httpError(HTTP_CONFLICT, NO_SUPPLY_DETAIL));
+      const { onExit, onStarted } = renderTab(true);
 
-  it('Back from the "being prepared" line returns to the Today card', async () => {
-    api.startSession.mockRejectedValue(httpError(HTTP_CONFLICT, NO_SUPPLY_DETAIL));
-    const { onExit } = renderTab(true);
+      const line = await screen.findByTestId('threat-check-no-supply');
+      expect(line.textContent).toContain('being prepared');
+      expect(line.textContent).toContain('starts by itself');
+      // Nothing to press while the host asks again by itself, only the way back.
+      expect(screen.queryByTestId('threat-check-btn-retry-start')).toBeNull();
+      expect(screen.getByTestId('threat-check-btn-back')).toBeTruthy();
+      expect(onStarted).not.toHaveBeenCalled();
 
-    await screen.findByTestId('threat-check-no-supply');
-    fireEvent.click(screen.getByTestId('threat-check-btn-back'));
-    expect(onExit).toHaveBeenCalledTimes(1);
+      // Not before the interval has passed (real time moves the fake clock a little too).
+      await advance(SUPPLY_RETRY_MS / 2);
+      expect(api.startSession).toHaveBeenCalledTimes(1);
+      await advance(SUPPLY_RETRY_MS / 2);
+      await screen.findByTestId('drill-stub');
+      expect(api.startSession).toHaveBeenCalledTimes(2);
+      expect(onStarted).toHaveBeenCalledTimes(1);
+      expect(onExit).not.toHaveBeenCalled();
+    });
+
+    it('asks once per interval while the preparation runs, and the line stays on screen', async () => {
+      api.startSession.mockRejectedValue(httpError(HTTP_CONFLICT, NO_SUPPLY_DETAIL));
+      renderTab(true);
+      await screen.findByTestId('threat-check-no-supply');
+
+      for (let repeat = 1; repeat <= 3; repeat += 1) {
+        await advance(SUPPLY_RETRY_MS);
+        await waitFor(() => expect(api.startSession).toHaveBeenCalledTimes(1 + repeat));
+        // No flicker back to the plain wait between two requests.
+        expect(screen.getByTestId('threat-check-no-supply')).toBeTruthy();
+      }
+    });
+
+    it('gives up after the last repeat and offers Try again, which starts a new round', async () => {
+      api.startSession.mockRejectedValue(httpError(HTTP_CONFLICT, NO_SUPPLY_DETAIL));
+      renderTab(true);
+      await screen.findByTestId('threat-check-no-supply');
+
+      for (let repeat = 1; repeat <= SUPPLY_MAX_RETRIES; repeat += 1) {
+        await advance(SUPPLY_RETRY_MS);
+        await waitFor(() => expect(api.startSession).toHaveBeenCalledTimes(1 + repeat));
+      }
+      const exhausted = await screen.findByTestId('threat-check-no-supply-exhausted');
+      expect(exhausted.textContent).toContain('not ready yet');
+      expect(screen.queryByTestId('threat-check-no-supply')).toBeNull();
+      // No further request by itself.
+      await advance(SUPPLY_RETRY_MS * 3);
+      expect(api.startSession).toHaveBeenCalledTimes(1 + SUPPLY_MAX_RETRIES);
+
+      fireEvent.click(screen.getByTestId('threat-check-btn-retry-start'));
+      await screen.findByTestId('threat-check-no-supply');
+      expect(api.startSession).toHaveBeenCalledTimes(2 + SUPPLY_MAX_RETRIES);
+      await advance(SUPPLY_RETRY_MS);
+      await waitFor(() => expect(api.startSession).toHaveBeenCalledTimes(3 + SUPPLY_MAX_RETRIES));
+    });
+
+    it('Back returns to the Today card, and nothing is asked after the host is gone', async () => {
+      api.startSession.mockRejectedValue(httpError(HTTP_CONFLICT, NO_SUPPLY_DETAIL));
+      const { onExit } = renderTab(true);
+
+      await screen.findByTestId('threat-check-no-supply');
+      fireEvent.click(screen.getByTestId('threat-check-btn-back'));
+      expect(onExit).toHaveBeenCalledTimes(1);
+      cleanup();
+      await advance(SUPPLY_RETRY_MS * 2);
+      expect(api.startSession).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('returns to the Today card when the mode was switched off elsewhere (D-16)', async () => {

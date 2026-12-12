@@ -66,6 +66,7 @@ from app.schemas.train import (
     UnclaimedMedalsResponse,
     VettedMove,
 )
+from app.services import threat_check_service
 from app.services.train_leaderboard import get_weekly_leaderboard
 from app.services.train_medals import (
     claim_medals,
@@ -390,6 +391,11 @@ async def get_train_progress(
     try:
         progress = await train_repository.get_progress(session, user_id=user.id, now_utc=now_utc)
         await session.commit()
+        # Phase 282 D-18: the landing prepares a first Threat Check session, so the first Start
+        # does not wait for one. Scheduled after the commit; the run uses its own sessions.
+        await threat_check_service.prepare_on_landing(
+            session, user_id=user.id, state=progress.modes.threat_check.state
+        )
     except Exception:
         await session.rollback()
         sentry_sdk.set_context("train", {"user_id": str(user.id)})

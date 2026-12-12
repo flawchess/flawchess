@@ -45,6 +45,13 @@ _NOT_KEY_RELEVANT = frozenset(
         "PREP_BATCH_GAMES",
         "POOL_SAMPLE_PERCENTS",
         "POOL_RAW_PREFILTER_MARGIN",
+        # Phase 282 D-17, D-18: the operator fill's grid and the landing-load cooldown.
+        "POOL_FILL_MIN_ELO",
+        "POOL_FILL_MAX_ELO",
+        "POOL_FILL_CELL_WIDTH",
+        "POOL_FILL_CELL_TARGET",
+        "THREAT_CHECK_SIZE_MAX",
+        "LANDING_PREP_COOLDOWN_S",
     }
 )
 # Imported into the registry module, not defined there.

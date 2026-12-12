@@ -24,7 +24,7 @@ from typing import Any, Literal, cast
 
 import chess
 import sentry_sdk
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core import database
 from app.models.threat_check import QuestionVerdict
@@ -48,6 +48,7 @@ from app.services.blunder_check_selection import (
 )
 from app.services.normalization import is_correspondence_time_control
 from app.services.threat_check_rules import (
+    LANDING_PREP_COOLDOWN_S,
     MAX_ANCHOR_ATTEMPTS_PER_WINDOW,
     POOL_MIN_STOCK,
     POOL_RATING_BAND,
@@ -92,6 +93,9 @@ _preparing: set[int] = set()
 _pool_lock = asyncio.Lock()
 # Strong references to the background tasks (asyncio keeps only weak ones).
 _background: set[asyncio.Task[Any]] = set()
+# Phase 282 D-18: when a landing load last scheduled a preparation per trainer (monotonic
+# seconds). In-process like `_preparing`; a restart only allows one more early run.
+_landing_scheduled_at: dict[int, float] = {}
 
 
 def new_grader() -> Grader:
@@ -143,16 +147,32 @@ async def trainer_level(session: AsyncSession, *, user_id: int) -> float:
     return user_level_elo(rows, fallback=fallback)
 
 
-def _responder_elo(game: GameRow) -> int | None:
-    if game.owner_rating is None:
+def pinned_responder_elo(
+    *,
+    owner_rating: int | None,
+    platform: str,
+    time_control_bucket: str | None,
+    time_control_str: str | None,
+) -> int | None:
+    """The pinned Elo a window of this game is stored and drawn by (`responder_elo`)."""
+    if owner_rating is None:
         return None
     return round(
         pinned_elo_for_mover(
-            raw_rating=game.owner_rating,
-            platform=cast(Platform, game.platform),
-            time_control_bucket=cast(TimeControlBucket | None, game.time_control_bucket),
-            is_correspondence=is_correspondence_time_control(game.time_control_str),
+            raw_rating=owner_rating,
+            platform=cast(Platform, platform),
+            time_control_bucket=cast(TimeControlBucket | None, time_control_bucket),
+            is_correspondence=is_correspondence_time_control(time_control_str),
         )
+    )
+
+
+def _responder_elo(game: GameRow) -> int | None:
+    return pinned_responder_elo(
+        owner_rating=game.owner_rating,
+        platform=game.platform,
+        time_control_bucket=game.time_control_bucket,
+        time_control_str=game.time_control_str,
     )
 
 
@@ -197,10 +217,21 @@ def _stretch(
     return _LoadedGame(game=game, stretch=stretch, positions=by_ply)
 
 
-async def _load_games(game_ids: Sequence[int]) -> dict[int, _LoadedGame]:
+SessionMaker = async_sessionmaker[AsyncSession]
+
+
+def _maker(session_maker: SessionMaker | None) -> SessionMaker:
+    """The app's session maker unless the caller brings its own (`fill_pool.py`, Phase 282
+    D-17: an operator script on another database)."""
+    return database.async_session_maker if session_maker is None else session_maker
+
+
+async def _load_games(
+    game_ids: Sequence[int], *, session_maker: SessionMaker | None = None
+) -> dict[int, _LoadedGame]:
     """Read the games, positions and flaw plies in one short session."""
     loaded: dict[int, _LoadedGame] = {}
-    async with database.async_session_maker() as session:
+    async with _maker(session_maker)() as session:
         for game in await repo.load_games(session, game_ids=list(dict.fromkeys(game_ids))):
             positions = await repo.load_positions(
                 session, owner_id=game.owner_id, game_id=game.game_id
@@ -277,7 +308,9 @@ def _new_window(
 
 
 @dataclass
-class _Built:
+class Built:
+    """What one build produced: the windows to store and the candidates rejected for good."""
+
     windows: list[NewWindow] = field(default_factory=list)
     rejections: list[tuple[int, int]] = field(default_factory=list)
 
@@ -303,20 +336,21 @@ def _anchor_candidates(
     return out
 
 
-async def _build_anchored(
+async def build_anchored(
     rows: Sequence[AnchorRow],
     *,
     count: int,
     prepared_for: int | None,
     grader: Grader,
     rng: random.Random,
-    out: _Built,
+    out: Built,
+    session_maker: SessionMaker | None = None,
 ) -> None:
     """Up to `count` anchored windows, one per game, in the D-33 order; failed candidates are
     recorded as rejections (D-36) so they are never searched again."""
     if count <= 0 or not rows:
         return
-    games = await _load_games([r.game_id for r in rows])
+    games = await _load_games([r.game_id for r in rows], session_maker=session_maker)
     used_games: set[int] = set()
     attempts = 0
     spent = 0
@@ -348,7 +382,7 @@ async def _build_anchored(
         spent = 0
 
 
-async def _write(built: _Built) -> None:
+async def _write(built: Built) -> None:
     async with database.async_session_maker() as session, session.begin():
         for window in built.windows:
             await repo.insert_window(session, window)
@@ -403,8 +437,8 @@ async def _build_and_write(
 ) -> None:
     grader = new_grader()
     rng = new_rng()
-    built = _Built()
-    await _build_anchored(
+    built = Built()
+    await build_anchored(
         rows,
         count=short.get("anchored", 0),
         prepared_for=prepared_for,
@@ -575,6 +609,25 @@ def _spawn(user_id: int, kind: Literal["prepare", "refill"], level: float = 0.0)
 def schedule_preparation(user_id: int) -> None:
     """Finishing a session prepares exactly one further session (D-13, AC-6)."""
     _spawn(user_id, "prepare")
+
+
+def schedule_landing_preparation(user_id: int) -> bool:
+    """The landing prepares a first session (Phase 282 D-18): the caller found the mode on and
+    neither an open nor a prepared session. True when a run was scheduled.
+
+    At most one run per trainer per LANDING_PREP_COOLDOWN_S, and none while one is in progress:
+    the landing's progress is read again on every focus and after every save, and a preparation
+    that leaves no session (nothing to build from) must not search again each time. The run
+    itself is idempotent under the trainer lock (`prepare_next_session`). A Start that finds no
+    supply still schedules its own run (`schedule_preparation`), without this limit.
+    """
+    now = time.monotonic()
+    last = _landing_scheduled_at.get(user_id)
+    if user_id in _preparing or (last is not None and now - last < LANDING_PREP_COOLDOWN_S):
+        return False
+    _landing_scheduled_at[user_id] = now
+    _spawn(user_id, "prepare")
+    return True
 
 
 def schedule_pool_refill(user_id: int, level: float) -> None:

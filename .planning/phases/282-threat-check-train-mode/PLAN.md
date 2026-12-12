@@ -217,3 +217,51 @@ See `UAT.md` Q-1 to Q-7 (step 1), Q-8 to Q-16 (step 2).
   landing-load preparation in `GET /train/progress` (needs an autouse neutralizer in
   `tests/conftest.py`; also drops a stale prepared session there), the "being prepared" screen
   starting by itself, the Score % gaming measurement (AC-12), `docs/dev-tooling.md` entries.
+
+### Session 7 (2026-12-12): step 7 in progress, stopped at the usage limit
+
+Committed in this state (code and tests done, records still open):
+
+- D-18 landing preparation (`prepare_on_landing`, `schedule_landing_preparation`, 10-minute cooldown per
+  trainer, `has_session_to_start`), tests `tests/routers/test_threat_check_landing_prep.py` (10).
+- Automatic start on the "being prepared" screen (`ThreatCheckTab.tsx`: every 10 s, 18 times, then
+  "exhausted" with Try again), 4 tests in `ThreatCheckTab.test.tsx`.
+- `scripts/threat_check/fill_pool.py` (dry run by default, `--execute` writes), tests
+  `tests/routers/test_threat_check_fill_pool.py` (14). `measure_supply.py` and `score_gaming.py`, tests
+  `tests/services/test_threat_check_measurements.py` (16). All mutation-proven.
+- Prod supply rows (counts only): `reports/threat-check/data/supply_rows_prod_2026-12-12.json.gz`.
+  2,305,567 candidates, no cell short, thinnest cell 800 to 900 with 11,239.
+- `docs/dev-tooling.md` entries for the four Threat Check scripts.
+
+Still to do for step 7:
+
+1. Dev fill (`fill_pool.py --db dev --execute --workers 4`) was still running when the session stopped:
+   read `temp/threat-check/fill-pool-dev-2026-12-12.log` (ends with an `exit N` line; re-run to continue
+   if it was cut off). Dev has candidates only for cells 1100 to 1700. Then the AC-11 manual check: for
+   every grid level, `repo.pool_windows(user_id=<unused id>, kind="anchored", level=L, band=150, limit=18)`
+   returns 18 rows (other levels are served nearest-first).
+2. The fill is slower than planned: the material search is Python in the script's one process (about
+   88% of a core), so about 16 windows a minute on dev whatever `--workers` is. Correct the engine-time
+   estimate in `measure_supply.py` (77 minutes was for one engine at 0.8 s per search) from the run's
+   summary, and tell the owner that two instances with disjoint `--min-elo/--max-elo` run in parallel.
+3. Write `reports/threat-check/supply-2026-12-12.md` (`measure_supply.py --rows-json
+   reports/threat-check/data/supply_rows_prod_2026-12-12.json.gz --out ...`) plus the per-user
+   percentiles (p10 85, p25 399, p50 1,688, p75 3,698, p90 7,962) and the verdict (grid of 20 cells,
+   target 60, slider maximum 18 holds).
+4. AC-12: run `score_gaming.py --db dev --engine` once the fill has ended (the engine competes with it).
+   Without the engine: recorded questions, "always No threat" 23.1%, "most valuable capture" 53.6%
+   strict to 70.0% generous; dev windows played as the drill plays them, 12.8% and 24.2% to 51.3%. No
+   real-play baseline exists (Threat Check tables are not on prod yet; dev holds 18 test windows), so
+   the verdict proposal rests on the script's reference scale. Numbers go to SUMMARY.md, the verdict
+   proposal to UAT.md.
+5. UAT.md: Q-41 onward (cooldown and open-session check of the landing preparation; the auto-start
+   polls Start and relies on the Ready gate; the two no-supply notices; grid, target and yield; dry run
+   by default and read-only at connection level; one shared sample per round; the script grades with the
+   local checkout's rules; rejections are written to prod too; end cells collect clamped ratings; the
+   supply query uses 50-point bin midpoints) and the owner legs with exact commands (prod pool fill:
+   `bin/prod_db_tunnel.sh watch`, dry run, then `--db prod --execute --workers 4` from the main checkout
+   at the deployed commit after the migrations; Score % verdict; phone check AC-17).
+6. Tick step 7 here, then step 8 (browser UAT, review, SUMMARY, STATE, ROADMAP, changelog, full gate).
+
+Checks at this commit: ruff, ty, depth gate, `tsc -b`, eslint, knip clean; Threat Check router and
+service tests 146 passed; the full backend and frontend suites were last run after step 6.

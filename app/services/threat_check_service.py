@@ -324,6 +324,25 @@ async def start_or_resume(
     return await _progress(session, header)
 
 
+async def prepare_on_landing(
+    session: AsyncSession, *, user_id: int, state: train_repository.ModeState
+) -> bool:
+    """Schedule the trainer's first session when the landing loads (Phase 282 D-18); True when a
+    preparation was scheduled.
+
+    `state` is the mode's row on the Today card: nothing is prepared while the mode is off.
+    Otherwise an open session or a prepared one of the current rules means a Start has what it
+    needs. The open session is read from the table, not from `state`: a session opened but not
+    yet played still reads "pending" there. A day already finished still prepares the next
+    session when none is waiting (the run scheduled by the finish may have failed).
+    """
+    if state == "off":
+        return False
+    if await repo.has_session_to_start(session, user_id=user_id):
+        return False
+    return prep.schedule_landing_preparation(user_id)
+
+
 async def resize_for_settings(
     session: AsyncSession, *, user_id: int, new_size: int, now_utc: datetime.datetime
 ) -> bool:
