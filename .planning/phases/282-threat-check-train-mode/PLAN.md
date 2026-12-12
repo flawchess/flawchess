@@ -346,3 +346,60 @@ Order of the fixes: 1 fill_pool (in progress: code written, tests to adapt and a
 (B1, B4, B6, B7, B8, B10, C3, B2, A1, C8), 3 frontend (E1, E3 to E7, E9, the prepare call),
 4 scripts (D7 triage, D11 score_gaming and its report, D8 supply note), 5 UAT.md (new questions,
 L-3 commands), docs/dev-tooling.md. Each bug fix with a test proven by reverting.
+
+### Session 9 (2026-12-12): review fixes, groups 2 and 3 done
+
+Committed: `8ba678d09` (backend) and `1f7012ac2` (frontend). Every fix has a test that fails with
+the fix reverted (mutation runs, all caught). Working tree clean after this entry.
+
+Backend, done:
+- B1/C1: a question left on the clock ends as a timeout when its session closes (day expiry, size
+  change), dated at the moment its clock ran out (`_settle_shown_windows`). A window at its Ready
+  gate and a claimed answer stay without an outcome. Size 0 and back on the same day continues the
+  day's session (`_reopen_switched_off`, `repo.switched_off_session_in_window`); a switched-off
+  session nobody saw is deleted and a fresh one composed. This revises my own Q-26 (not a D-xx).
+- B4 result sums ended windows on both sides. B6 `finish_session` takes the trainer lock,
+  `complete_session` only moves an open session. B7 a search that raises is treated as one that
+  found nothing, in the grade and in the solution's fallback (`_own_line_or_none`). B8 NUL dropped
+  from a report comment. B10 `has_session_to_start` ignores an open session of a passed day.
+  B11 `SessionStatus` has "expired".
+- C3: a session finished after midnight credits its day once (`_credited_by_this_walk` in
+  `train_repository.apply_day_completion`). Shared code: it fixes the same double freeze for
+  Blunder Check. To list as a UAT question.
+- B2/C4/C7: the landing preparation is `POST /threat-check/sessions/prepare`, sent by the Train
+  landing only; `GET /train/progress` schedules nothing; one preparation at a time
+  (`_prepare_lock`). Deviation from D-18's mechanism (same outcome): SUMMARY and a UAT question.
+- A1/D3b: `prep._write` stores each row under a savepoint; an unexpected constraint goes to Sentry.
+- C8: `aggregates_for_board` requires the Threat Check aggregates.
+
+Frontend, done: E1 (finish 409 "Session has open windows" and a 404 window re-read the session,
+at most `MAX_SESSION_RESYNCS` = 3 per visit), E3, E4, E5, E6, E7, E9, the prepare request from
+the landing (Today on screen, and after a settings save).
+
+Checks: backend Threat Check and Train suites 1492 passed; frontend full suite 417 files / 7607
+passed; `tsc -b`, eslint (0 errors), knip clean; ruff, ty, depth gate clean on `app/`.
+Browser (headless Chrome, user 14, dev clock +90 days, `temp/threat-check-uat/282/s36.mjs`,
+screenshots 61 to 63): `/library` sends 1 progress read and 0 prepare requests; the Train landing
+sends the prepare request (204); session 29 with window 2 on the clock, size 0 (Start answers 409
+"switched off"), size 3, Start: the same session 29, outcomes missed / timeout / open, opens on
+the timed-out window's solution; end screen "Sequences: 3, Missed threat: 2, Out of time: 1"; a
+further Start that day answers session 29, completed.
+
+Still to do, in this order:
+1. Scripts: D7 triage (never "fixed" when the window's rules version is the current one; a
+   smaller-threat arrow now in the full key counts as fixed), D11 `score_gaming.py` (king is not
+   the cheapest attacker, promotion arrow resolves to the queen, count failed arrow searches) and
+   re-run `score_gaming.py --db dev --engine` for the report, D8 supply report note.
+2. UAT.md: rewrite Q-26; new questions for B1 (timeout on close, one session per day through size
+   0; the Blunder Check twin is unchanged), C3 (shared day credit), B2 (prepare request instead of
+   the progress read), D7 (direction-blind "verdict changed" is D-14 as written), and the
+   no-change list (A2, A3, A7, A8, B3, B5, B9, C2, C5, E2, E8); "What the UAT changed on dev":
+   user 14 played a third day at dev clock +90 days. L-3 commands: no `| tee`, `--log-file
+   temp/threat-check/fill-pool-prod.log`, `git fetch origin production` first, exit codes
+   0/2/3/4/130, the deployed-code guard and `--skip-deployed-check`. `docs/dev-tooling.md` entry
+   for the fill options.
+3. CHANGELOG: nothing new is user-facing beyond the existing bullets (check once).
+4. SUMMARY.md (AC-1 to AC-17 with evidence, deviations incl. D-18's mechanism and Q-26, review
+   outcome, learnings, deferred), STATE.md, ROADMAP.md, tick step 8.
+5. Full pre-merge gate after the last code change (not yet run as a whole since the fixes).
+6. Stop the headless Chrome (background task `b3mfumt9t`), then the final report. No merge.
