@@ -7,6 +7,7 @@ caller deletes what it seeds in `finally` (`delete_threat_check_rows` and `delet
 
 from __future__ import annotations
 
+import datetime
 import io
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -15,14 +16,16 @@ from typing import Any, Literal
 import chess
 import chess.pgn
 from sqlalchemy import delete, update
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.game_position import GamePosition
 from app.models.threat_check import (
     QuestionVerdict,
     ThreatCheckAnchorRejection,
     ThreatCheckSession,
+    ThreatCheckSessionWindow,
     ThreatCheckWindow,
+    WindowOutcome,
 )
 from app.repositories import threat_check_repository as repo
 from app.repositories.threat_check_repository import NewQuestion, NewWindow
@@ -176,3 +179,64 @@ async def delete_threat_check_rows(
                     ThreatCheckAnchorRejection.game_id.in_(game_ids)
                 )
             )
+
+
+async def seed_served_windows(
+    db: AsyncSession,
+    user_id: int,
+    *,
+    ended_at: datetime.datetime,
+    count: int,
+    scored: int,
+    possible: int,
+    shown: int = 0,
+    status: Literal["completed", "expired"] = "completed",
+) -> int:
+    """One Threat Check session of `user_id` with `count` windows ended at `ended_at` (each with
+    these points) and `shown` more that were started and never ended. Header and slots only, on
+    threat-free own windows without questions (they go with the user when it is deleted): what
+    the weekly boards read (Phase 282). Flushes, never commits; returns the session id.
+    """
+    day = ended_at.date()
+    header = ThreatCheckSession(
+        user_id=user_id,
+        status=status,
+        window_count=count + shown,
+        started_at=ended_at,
+        completed_at=ended_at if status == "completed" else None,
+        session_date=day,
+        expires_on=day + datetime.timedelta(days=1),
+    )
+    db.add(header)
+    windows = [
+        ThreatCheckWindow(
+            kind="threat_free",
+            prepared_for_user_id=user_id,
+            responder_is_white=True,
+            start_fen=chess.STARTING_FEN,
+            move_ucis="e2e4",
+            first_ply=0,
+            question_count=1,
+        )
+        for _ in range(count + shown)
+    ]
+    db.add_all(windows)
+    await db.flush()
+    for position, window in enumerate(windows):
+        ended = position < count
+        db.add(
+            ThreatCheckSessionWindow(
+                session_id=header.id,
+                position=position,
+                user_id=user_id,
+                window_id=window.id,
+                is_own=True,
+                points_possible=possible,
+                points_scored=scored if ended else 0,
+                outcome=int(WindowOutcome.CLEARED) if ended else None,
+                started_at=ended_at,
+                ended_at=ended_at if ended else None,
+            )
+        )
+    await db.flush()
+    return header.id

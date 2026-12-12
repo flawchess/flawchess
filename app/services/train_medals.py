@@ -38,6 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.repositories.train_leaderboard_repository import (
     fetch_week_aggregates,
     fetch_week_bc_aggregates,
+    fetch_week_tc_aggregates,
 )
 from app.repositories.train_medals_repository import (
     NewStanding,
@@ -102,6 +103,9 @@ async def finalize_due_weeks(session: AsyncSession, *, now_utc: datetime.datetim
         bc_aggregates = await fetch_week_bc_aggregates(
             session, week_start=week_start, week_end=week_end
         )
+        tc_aggregates = await fetch_week_tc_aggregates(
+            session, week_start=week_start, week_end=week_end
+        )
         rows = [
             NewStanding(
                 board=kind,
@@ -114,7 +118,7 @@ async def finalize_due_weeks(session: AsyncSession, *, now_utc: datetime.datetim
             )
             for kind in _BOARDS
             for standing in final_standings(
-                kind, aggregates_for_board(kind, aggregates, bc_aggregates)
+                kind, aggregates_for_board(kind, aggregates, bc_aggregates, tc_aggregates)
             )
         ]
         await insert_standings(session, week_start=week, rows=rows)

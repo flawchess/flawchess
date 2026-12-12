@@ -1093,9 +1093,17 @@ class TrainArchiveResponse(BaseModel):
     total: int
 
 
-# Two puzzle boards plus two blunder-check boards (Phase 251, D-14). The stored values of
-# `train_weekly_standings.board`: one-way names, never renamed (installed PWAs cache them).
-LeaderboardBoardKind = Literal["points", "accuracy", "blunder_check_points", "blunder_check_score"]
+# Two puzzle boards, two blunder-check boards (Phase 251, D-14) and two Threat Check boards
+# (Phase 282, D-05). The stored values of `train_weekly_standings.board`: one-way names, never
+# renamed (installed PWAs cache them). The order is the page order.
+LeaderboardBoardKind = Literal[
+    "points",
+    "accuracy",
+    "blunder_check_points",
+    "blunder_check_score",
+    "threat_check_points",
+    "threat_check_score",
+]
 LeaderboardVisibility = Literal["public", "hidden", "guest"]
 MedalKind = Literal["gold", "silver", "bronze"]
 
@@ -1201,6 +1209,8 @@ class TrainLeaderboardResponse(BaseModel):
     accuracy: LeaderboardBoard
     blunder_check_points: LeaderboardBoard
     blunder_check_score: LeaderboardBoard
+    threat_check_points: LeaderboardBoard
+    threat_check_score: LeaderboardBoard
 
 
 # About a year of both boards. Caps the unclaimed read and the claim body, so a dialog's
