@@ -591,11 +591,11 @@ def reset_blob_claim_leases() -> None:
 def _no_landing_preparation(
     request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """No Threat Check preparation is spawned by `GET /train/progress` in tests (Phase 282 D-18).
+    """No Threat Check preparation is spawned by the landing's prepare request in tests (Phase 282
+    D-18).
 
     The landing schedules a background run that samples games across the whole database and
-    searches with the engine. With the mode on by default, every test that reads the progress
-    would start one, on connections that outlive the test. A test of the landing-load
+    searches with the engine, on connections that outlive the test. A test of the landing-load
     preparation itself requests `real_landing_preparation` and patches what it needs.
     """
     if "real_landing_preparation" in request.fixturenames:

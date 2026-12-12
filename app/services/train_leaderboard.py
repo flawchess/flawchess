@@ -319,7 +319,7 @@ def aggregates_for_board(
     kind: LeaderboardBoardKind,
     puzzle_aggregates: Sequence[WeeklyAggregate],
     bc_aggregates: Sequence[WindowAggregate],
-    tc_aggregates: Sequence[WindowAggregate] = (),
+    tc_aggregates: Sequence[WindowAggregate],
 ) -> Sequence[Aggregate]:
     """The aggregates a board ranks: puzzle solves, blunder-check windows or Threat Check
     windows, by its mode."""

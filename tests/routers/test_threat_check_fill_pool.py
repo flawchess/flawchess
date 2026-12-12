@@ -27,6 +27,7 @@ from app.models.threat_check import (
     ThreatCheckWindow,
 )
 from app.repositories.threat_check_repository import NewWindow
+from app.services import threat_check_prep as prep
 from app.services.threat_check_windows import GradedQuestion
 from app.services.threat_check_rules import (
     POOL_FILL_CELL_TARGET,
@@ -677,3 +678,45 @@ def test_the_exit_codes_tell_a_short_supply_from_a_stop_and_a_dead_engine() -> N
         fill_pool.EXIT_REFUSED,
     }
     assert codes == {0, 2, 130, 3, 4}
+
+
+# ---------------------------------------------------------------------------
+# The app's own writer next to the fill (review findings, Phase 282)
+# ---------------------------------------------------------------------------
+
+
+async def test_the_apps_writer_skips_a_refused_row_and_keeps_the_rest(ctx: Ctx) -> None:
+    """`prep._write` stored a build in one transaction without a savepoint: one pool anchor that
+    this script (or another trainer's refill) had stored first, or one game deleted since the
+    candidates were read, lost the whole batch and failed the trainer's preparation."""
+    stranger_id, _ = await ctx.user("tc-write-skip")
+    taken, free, gone = await _candidate_games(ctx, stranger_id, 3)
+    assert await fill_pool._store_window(_maker(ctx), _pool_window(taken)) == "stored"
+    async with _maker(ctx)() as session, session.begin():
+        await session.execute(delete(Game).where(Game.id == gone))
+    built = prep.Built(
+        windows=[_pool_window(taken), _pool_window(gone), _pool_window(free)],
+        rejections=[(gone, _ANCHOR), (free, _ANCHOR + 2)],
+    )
+    assert await prep._write(built) == 1
+    assert await count(ctx.test_engine, ThreatCheckWindow, *_pool_of([taken, free])) == 2
+    rejected = ThreatCheckAnchorRejection.game_id == free
+    assert await count(ctx.test_engine, ThreatCheckAnchorRejection, rejected) == 1
+
+
+async def test_one_preparation_runs_at_a_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The runs of different trainers were not serialized: each searches on the shared engine
+    pool and in this process, next to the players' own answers."""
+    running: list[int] = []
+    overlaps: list[tuple[int, ...]] = []
+
+    async def one_run(user_id: int) -> None:
+        running.append(user_id)
+        overlaps.append(tuple(running))
+        await asyncio.sleep(0.01)
+        running.remove(user_id)
+
+    monkeypatch.setattr(prep, "_prepare_next_session", one_run)
+    await asyncio.gather(*(prep.prepare_next_session(user_id) for user_id in (1, 2, 3)))
+    assert sorted(overlaps) == [(1,), (2,), (3,)]
+    assert prep._preparing == set()

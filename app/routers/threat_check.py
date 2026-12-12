@@ -187,6 +187,24 @@ async def start_session(
     return _session_response(progress)
 
 
+@router.post("/sessions/prepare", status_code=204)
+async def prepare_session(
+    session: Annotated[AsyncSession, Depends(get_async_session)],
+    user: Trainer,
+    now_utc: NowUtc,
+) -> None:
+    """The Train landing asks for a first session to be prepared (Phase 282 D-18), so the first
+    Start does not wait for one. Schedules a background run when the mode is on and neither an
+    open nor a prepared session is waiting; otherwise it does nothing. Sent by the Train page
+    only, never by the nav badge's progress read (review fix: see `prepare_on_landing`)."""
+    await _guarded(
+        session,
+        service.prepare_on_landing(session, user_id=user.id, now_utc=now_utc),
+        user_id=user.id,
+    )
+    await session.commit()
+
+
 @router.get("/sessions/open", response_model=ThreatCheckSessionResponse | None)
 async def get_open_session(
     session: Annotated[AsyncSession, Depends(get_async_session)],

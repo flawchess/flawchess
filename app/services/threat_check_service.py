@@ -31,6 +31,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Final, Literal, cast
 
 import chess
+import sentry_sdk
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.threat_check import (
@@ -263,6 +264,75 @@ async def _extend(
     await repo.append_slots(session, header=header, windows=windows)
 
 
+async def _settle_shown_windows(
+    session: AsyncSession, header: ThreatCheckSession, *, user_id: int, now_utc: datetime.datetime
+) -> None:
+    """End every window of a closing session whose question was on the clock as a timeout.
+
+    Bug fix (Phase 282 review, two reviewers): a timeout was written only when the client came
+    back to the window. A trainer who left a doubtful question, let the day run out or closed
+    the session with the size setting, kept the window off the boards: Score % could be held
+    near 100% by walking away. The window now ends as the server would have ended it on the next
+    read, at the moment its clock ran out (or now, when the session is closed during the clock).
+
+    A window at its Ready gate has no question on the clock and stays without an outcome, and so
+    does a claimed answer whose search never finished (it was answered in time)."""
+    for slot in await repo.session_windows(session, session_id=header.id):
+        if slot.started_at is None or slot.outcome is not None:
+            continue
+        loaded = await _load(session, user_id=user_id, session_id=header.id, position=slot.position)
+        open_row = _open_row(loaded)
+        if open_row is None or _is_claimed(open_row):
+            continue
+        ended_at = min(now_utc, _deadline(open_row))
+        await _apply_answer(session, loaded, open_row, AnswerKind.TIMEOUT, None, None, ended_at)
+
+
+async def _complete_by_size(
+    session: AsyncSession, header: ThreatCheckSession, *, user_id: int, now_utc: datetime.datetime
+) -> None:
+    """What follows a resize that completed the session: its question on the clock is settled,
+    the day is credited and the next session is prepared, as after a finish."""
+    await _settle_shown_windows(session, header, user_id=user_id, now_utc=now_utc)
+    if header.session_date is not None:
+        await train_repository.apply_day_completion(
+            session, user_id=user_id, day=header.session_date, now_utc=now_utc
+        )
+    prep.schedule_preparation(user_id)
+
+
+async def _reopen_switched_off(
+    session: AsyncSession,
+    header: ThreatCheckSession,
+    *,
+    user_id: int,
+    size: int,
+    now_utc: datetime.datetime,
+) -> SessionProgress | None:
+    """Continue the day's session that was closed by switching the mode off, at the current size.
+
+    Bug fix (Phase 282 review, two reviewers): size 0 and back to N opened a NEW session on the
+    same day, as often as the trainer liked: the Points board had no daily limit and a hard
+    window could be thrown away for a fresh session. The day keeps its one session (D-15): the
+    windows already shown stay, and the session is cut or topped up to the size like an open one
+    (251 D-06). None when nothing of it was ever shown: it is deleted and the Start goes on."""
+    slots = await repo.session_windows(session, session_id=header.id)
+    if not slots:
+        await session.delete(header)
+        await session.flush()
+        return None
+    header.status = "open"
+    # Size 0 deleted the unstarted slots without touching the count.
+    header.window_count = len(slots)
+    await session.flush()
+    outcome = await repo.resize_open_session(session, header=header, new_size=size, now_utc=now_utc)
+    if outcome == "needs_extension":
+        await _extend(session, header, user_id=user_id, size=size)
+    if outcome == "completed":
+        await _complete_by_size(session, header, user_id=user_id, now_utc=now_utc)
+    return await _progress(session, header)
+
+
 async def start_or_resume(
     session: AsyncSession, *, user_id: int, now_utc: datetime.datetime
 ) -> SessionProgress | None:
@@ -282,6 +352,8 @@ async def start_or_resume(
     if size == 0:
         raise ThreatCheckConflictError(MODE_OFF_DETAIL)
     today = local_today(settings.timezone, now_utc)
+    for stale in await repo.stale_open_sessions(session, user_id=user_id, today=today):
+        await _settle_shown_windows(session, stale, user_id=user_id, now_utc=now_utc)
     await repo.expire_stale_sessions(session, user_id=user_id, today=today)
     open_header = await repo.session_with_status(session, user_id=user_id, status="open")
     if open_header is not None:
@@ -289,6 +361,13 @@ async def start_or_resume(
     done = await repo.completed_session_in_window(session, user_id=user_id, today=today)
     if done is not None:
         return await _progress(session, done)
+    switched_off = await repo.switched_off_session_in_window(session, user_id=user_id, today=today)
+    if switched_off is not None:
+        reopened = await _reopen_switched_off(
+            session, switched_off, user_id=user_id, size=size, now_utc=now_utc
+        )
+        if reopened is not None:
+            return reopened
     expires_on = session_window(today, settings.weekday_mask)
     # Phase 282 D-12: a session prepared under older rules is never opened. It is dropped here
     # and the start falls through to the stock of the current rules (or to "being prepared").
@@ -326,20 +405,26 @@ async def start_or_resume(
 
 
 async def prepare_on_landing(
-    session: AsyncSession, *, user_id: int, state: train_repository.ModeState
+    session: AsyncSession, *, user_id: int, now_utc: datetime.datetime
 ) -> bool:
-    """Schedule the trainer's first session when the landing loads (Phase 282 D-18); True when a
-    preparation was scheduled.
+    """Schedule the trainer's first session when the Train landing loads (Phase 282 D-18); True
+    when a preparation was scheduled.
 
-    `state` is the mode's row on the Today card: nothing is prepared while the mode is off.
-    Otherwise an open session or a prepared one of the current rules means a Start has what it
-    needs. The open session is read from the table, not from `state`: a session opened but not
-    yet played still reads "pending" there. A day already finished still prepares the next
-    session when none is waiting (the run scheduled by the finish may have failed).
+    Nothing is prepared while the mode is off. Otherwise an open session of today or a prepared
+    one of the current rules means a Start has what it needs. A day already finished still
+    prepares the next session when none is waiting (the run scheduled by the finish may have
+    failed).
+
+    Review fix (Phase 282, two reviewers): this ran inside `GET /train/progress`, which is also
+    the nav badge's read on every page. Every registered user's first page view after a deploy
+    (and after every rules bump) then started engine searches in the API process, also for
+    users who never open Train. It is its own request now, sent by the Train landing only.
     """
-    if state == "off":
+    settings = await train_repository.get_or_create_settings(session, user_id=user_id)
+    if settings.threat_check_per_session == 0:
         return False
-    if await repo.has_session_to_start(session, user_id=user_id):
+    today = local_today(settings.timezone, now_utc)
+    if await repo.has_session_to_start(session, user_id=user_id, today=today):
         return False
     return prep.schedule_landing_preparation(user_id)
 
@@ -363,7 +448,9 @@ async def resize_for_settings(
     if outcome == "needs_extension":
         await _extend(session, header, user_id=user_id, size=new_size)
     if outcome in ("completed", "expired"):
-        # The day's session is closed: the next one is prepared as after a finish (D-13).
+        # The day's session is closed: a question on the clock ends as a timeout, and the next
+        # session is prepared as after a finish (D-13).
+        await _settle_shown_windows(session, header, user_id=user_id, now_utc=now_utc)
         prep.schedule_preparation(user_id)
     return outcome == "completed"
 
@@ -836,7 +923,7 @@ async def _grade_claimed(
     session_id = loaded.header.id
     await session.commit()
     search_started = time.monotonic()
-    arrow_line = await _search_own_line(window, question, claim.arrow_uci)
+    arrow_line = await _own_line_or_none(window, question, claim.arrow_uci)
     # Review fix (273 close): the next question's clock started at the request's arrival, so the
     # search above came out of the player's time for it. It starts once the grade is known.
     issued_at = now_utc + datetime.timedelta(seconds=time.monotonic() - search_started)
@@ -955,6 +1042,10 @@ async def finish_session(
     D-12), credit its day to the streak (Phase 282 D-19) and prepare the trainer's next session
     (D-13). Idempotent: a second call credits and schedules nothing, and a session that is
     already closed (finished, or completed by a resize) answers its result."""
+    # Bug fix (Phase 282 review): the finish took no trainer lock, so it could overtake a
+    # settings change (a session extended a moment earlier was closed with its new windows
+    # unplayed). It queues behind the resize now and reads the session as the resize left it.
+    await repo.lock_trainer(session, user_id=user_id)
     header = await repo.get_session_for_user(session, user_id=user_id, session_id=session_id)
     if header is None or header.status == "prepared":
         raise ThreatCheckNotFoundError
@@ -962,8 +1053,8 @@ async def finish_session(
     if header.status == "open":
         if any(w.outcome is None for w in progress.windows):
             raise ThreatCheckConflictError("Session has open windows")
-        await repo.complete_session(session, session_id=session_id, now_utc=now_utc)
-        if header.session_date is not None:
+        moved = await repo.complete_session(session, session_id=session_id, now_utc=now_utc)
+        if moved and header.session_date is not None:
             # Only the call that closes the session credits the day, so a repeated finish never
             # does. The day is the session's own, read scoped by (session id, user id).
             await train_repository.apply_day_completion(
@@ -976,14 +1067,18 @@ async def finish_session(
     # to an end, as the boards do.
     ended = [w for w in progress.windows if w.outcome is not None]
     possible = sum(w.points_possible or 0 for w in ended)
+    # Bug fix (Phase 282 review): the points were the session's total, which includes a window
+    # that never ended while the possible points leave it out: 5 of 3, "166%". Both sides count
+    # the ended windows now, as the boards do.
+    points = sum(w.points_scored for w in ended)
     return SessionResult(
         session_id=session_id,
-        session_points=progress.session_points,
+        session_points=points,
         points_possible=possible,
         # Bug fix (Phase 282 UAT): this was rounded to one decimal and the end screen's ring rounded
         # it again, so a session of 46 of 140 points read 33% there and 32% on the Score % board,
         # which floors. Floored here like the board and like Blunder Check's result.
-        score_pct=score_pct(progress.session_points, possible),
+        score_pct=score_pct(points, possible),
         windows=ended,
     )
 
@@ -1070,6 +1165,28 @@ async def _search_own_line(
     return None if graded is None else prep.line_json(graded)
 
 
+async def _own_line_or_none(
+    window: ThreatCheckWindow, question: ThreatCheckQuestion, arrow_uci: str | None
+) -> dict[str, Any] | None:
+    """`_search_own_line`, with a search that raises treated as one that found nothing.
+
+    Bug fix (Phase 282 review): an answer is claimed (and committed) before its search, so a
+    search that RAISED (not one that returned nothing) left the answer claimed for good: every
+    reload ran the same search and failed, a new answer got 409, and the window was stuck until
+    its day ended. The answer is graded from the stored key instead, and the solution, which
+    searches again for a line that is still missing, opens without it.
+    """
+    try:
+        return await _search_own_line(window, question, arrow_uci)
+    except Exception as exc:
+        sentry_sdk.set_tag("source", "threat_check")
+        sentry_sdk.set_context(
+            "threat_check", {"window_id": window.id, "question_idx": question.idx}
+        )
+        sentry_sdk.capture_exception(exc)
+        return None
+
+
 def _lacks_arrow_line(question: ThreatCheckQuestion, row: ThreatCheckAnswer) -> bool:
     """A wrong arrow outside the graded lines whose answer-time search failed (D-35, D-48)."""
     if row.arrow_line is not None or row.result is None:
@@ -1093,7 +1210,7 @@ async def _fill_missing_arrow_lines(session: AsyncSession, loaded: _Loaded) -> N
         return
     await session.commit()
     found = [
-        (row, await _search_own_line(loaded.window, question, row.arrow_uci))
+        (row, await _own_line_or_none(loaded.window, question, row.arrow_uci))
         for row, question in missing
     ]
     for row, line in found:

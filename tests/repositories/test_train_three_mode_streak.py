@@ -89,10 +89,12 @@ async def _purge(test_engine, user_id: int) -> None:
             await session.execute(delete(mode).where(mode.user_id == user_id))
 
 
-async def _credit(test_engine, user_id: int, day: datetime.date) -> bool:
+async def _credit(
+    test_engine, user_id: int, day: datetime.date, now_utc: datetime.datetime = _NOW
+) -> bool:
     async with _maker(test_engine)() as session, session.begin():
         return await train_repository.apply_day_completion(
-            session, user_id=user_id, day=day, now_utc=_NOW
+            session, user_id=user_id, day=day, now_utc=now_utc
         )
 
 
@@ -137,6 +139,40 @@ async def test_the_third_finish_credits_the_day_once(test_engine) -> None:
         assert await _credit(test_engine, user_id, _DAY) is False
         assert (await _streak(test_engine, user_id))[0] == _STREAK + 1
         assert (await _progress_at(test_engine, user_id, _NOW)).day_complete is True
+    finally:
+        await _purge(test_engine, user_id)
+
+
+async def test_a_finish_after_midnight_credits_its_day_once(test_engine) -> None:
+    """Review finding (Phase 282): the day's last session is finished ten minutes after its day
+    ended. The walk inside the credit call judges the day (streak +1, one freeze); the credit
+    itself must not add a second freeze on top."""
+    user_id = await _holder(test_engine, "three-mode-midnight")
+    after_midnight = datetime.datetime(2026, 12, 16, 0, 10, tzinfo=datetime.timezone.utc)
+    try:
+        await _done(test_engine, user_id, _DAY, _ALL)
+        assert await _credit(test_engine, user_id, _DAY, after_midnight) is True
+        assert await _streak(test_engine, user_id) == (_STREAK + 1, _SHIELD + 1)
+        assert await _credit(test_engine, user_id, _DAY, after_midnight) is False
+        assert await _streak(test_engine, user_id) == (_STREAK + 1, _SHIELD + 1)
+    finally:
+        await _purge(test_engine, user_id)
+
+
+async def test_a_day_judged_missed_earlier_still_earns_its_freeze_when_completed_late(
+    test_engine,
+) -> None:
+    """The other late completion stays as it was: the day was settled as missed by an earlier
+    read (one freeze used), and finishing it afterwards gives a freeze back, no streak."""
+    user_id = await _holder(test_engine, "three-mode-late")
+    next_day = _NOW + datetime.timedelta(days=1)
+    try:
+        await _done(test_engine, user_id, _DAY, _WITHOUT_THREAT_CHECK)
+        missed = await _progress_at(test_engine, user_id, next_day)
+        assert (missed.session_streak_count, missed.shield_level) == (_STREAK, _SHIELD - 1)
+        await _done(test_engine, user_id, _DAY, (ThreatCheckSession,))
+        assert await _credit(test_engine, user_id, _DAY, next_day) is True
+        assert await _streak(test_engine, user_id) == (_STREAK, _SHIELD)
     finally:
         await _purge(test_engine, user_id)
 

@@ -1,9 +1,11 @@
 """The landing prepares a first Threat Check session (Phase 282 D-18, AC-11).
 
-`GET /train/progress` schedules a preparation when the mode is on and the trainer has neither an
-open nor a prepared session of the current rules, at most once per cooldown. The other tests of
-the suite never spawn that run (`_no_landing_preparation` in `tests/conftest.py`); this module
-opts in with `real_landing_preparation`.
+The Train landing sends `POST /threat-check/sessions/prepare`, which schedules a preparation when
+the mode is on and the trainer has neither an open session of today nor a prepared one of the
+current rules, at most once per cooldown. The nav badge's `GET /train/progress` schedules nothing
+(review fix, Phase 282). The other tests of the suite never spawn that run
+(`_no_landing_preparation` in `tests/conftest.py`); this module opts in with
+`real_landing_preparation`.
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ from app.services.threat_check_windows import SlotPlan
 from tests.threat_check_api import (
     BASE,
     Q_NONE,
+    Clock,
     Ctx,
     StubGrader,
     api_client,
@@ -41,6 +44,8 @@ pytestmark = [
 ]
 
 _PROGRESS = "/api/train/progress"
+_PREPARE = f"{BASE}/prepare"
+_ONE_DAY_S = 24 * 60 * 60
 _SIZE = 3
 
 
@@ -59,9 +64,12 @@ def spawned(monkeypatch: pytest.MonkeyPatch) -> list[int]:
 
 
 async def _load_landing(token: str) -> dict[str, Any]:
+    """What the Train landing sends: its progress read and the request to prepare a session."""
     async with api_client(token) as client:
         response = await client.get(_PROGRESS)
+        prepared = await client.post(_PREPARE)
     assert response.status_code == 200, response.text
+    assert prepared.status_code == 204, prepared.text
     return response.json()
 
 
@@ -87,6 +95,32 @@ async def test_loading_the_landing_schedules_a_preparation_once(
     assert spawned == [user_id]
     # The landing reads its progress again on every focus: no second run inside the cooldown.
     await _load_landing(token)
+    await _load_landing(token)
+    assert spawned == [user_id]
+
+
+async def test_the_progress_read_alone_prepares_nothing(ctx: Ctx, spawned: list[int]) -> None:
+    """Review finding (Phase 282): the preparation hung on `GET /train/progress`, which the nav
+    badge reads on every page. Every user's first page view after a deploy started engine
+    searches in the API process, whether or not they ever open Train."""
+    _, token = await ctx.user("tc-land-badge")
+    async with api_client(token) as client:
+        for _ in range(3):
+            assert (await client.get(_PROGRESS)).status_code == 200
+    assert spawned == []
+
+
+async def test_an_open_session_of_a_day_that_has_passed_does_not_count(
+    ctx: Ctx, clock: Clock, spawned: list[int]
+) -> None:
+    """Review finding (Phase 282): a session left unfinished yesterday is closed by the next
+    Start, so it is no session to start. Counting it left the trainer without a prepared
+    session, and that Start composed one on the spot, without windows from the own games."""
+    user_id, token = await ctx.user("tc-land-stale-open")
+    await open_session(ctx, user_id, [([20], [Q_NONE])])
+    await _load_landing(token)
+    assert spawned == []
+    clock.advance(_ONE_DAY_S)
     await _load_landing(token)
     assert spawned == [user_id]
 

@@ -4714,6 +4714,28 @@ async def _mark_session_complete_if_done(
     return remaining == 0
 
 
+def _credited_by_this_walk(
+    settings_row: TrainSettingsRow, settled: TickSnapshot, day: datetime.date
+) -> bool:
+    """Whether the lazy walk of THIS call judged the complete day `day` as fulfilled.
+
+    True when `day` is a scheduled day the user was eligible on, lay beyond the boundary stored
+    before the walk and lies within the boundary after it. `settings_row` is the row as read
+    before the walk. A day settled by an EARLIER call (judged missed then, completed late now)
+    is not covered: that one still earns its freeze as a late completion.
+    """
+    before = settings_row.streak_settled_through
+    eligible_since = settings_row.pool_eligible_since
+    return (
+        is_scheduled_day(day, settings_row.weekday_mask)
+        and eligible_since is not None
+        and day >= eligible_since
+        and (before is None or day > before)
+        and settled.settled_through is not None
+        and day <= settled.settled_through
+    )
+
+
 async def apply_day_completion(
     session: AsyncSession, *, user_id: int, day: datetime.date, now_utc: datetime.datetime
 ) -> bool:
@@ -4800,13 +4822,27 @@ async def apply_day_completion(
     if not await day_complete_on(session, user_id=user_id, day=day, settings_row=settings_row):
         return False
 
+    not_yet_credited = TrainSettings.streak_credited_on.is_distinct_from(day)
+    if _credited_by_this_walk(settings_row, settled, day):
+        # Bug fix (Phase 282 review): a session finished after its day had passed (a blunder-check
+        # or Threat Check session stays playable until the next Start) was credited twice. The
+        # session is already completed when this runs, so the walk above judged its day as
+        # fulfilled (streak +1, freeze +1) and moved the boundary onto it; the code below then
+        # saw "an already-settled day" and added a second freeze as a late completion. The walk's
+        # credit is the day's credit: only the idempotency key is stamped.
+        stamped = await session.execute(
+            update(TrainSettings)
+            .where(TrainSettings.user_id == user_id, not_yet_credited)
+            .values(streak_credited_on=day)
+        )
+        return stamped.rowcount > 0  # ty: ignore[unresolved-attribute]  # SQLAlchemy DML result carries rowcount
+
     fulfilled = is_scheduled_day(day, settings_row.weekday_mask) and (
         settled.settled_through is None or day > settled.settled_through
     )
     outcome: DayOutcome = "fulfilled" if fulfilled else "credit_only"
     judged = _judge_one_day(settled, day=day, outcome=outcome)
 
-    not_yet_credited = TrainSettings.streak_credited_on.is_distinct_from(day)
     if outcome == "fulfilled":
         new_settled_through = judged.settled_through
         result = await session.execute(

@@ -55,7 +55,7 @@ from app.services.threat_check_rules import (
 )
 
 ReportReason = Literal["not_a_threat", "threat_missed", "answer_should_count"]
-SessionStatus = Literal["prepared", "open", "completed"]
+SessionStatus = Literal["prepared", "open", "completed", "expired"]
 
 _BLUNDER = _SEVERITY_INT["blunder"]
 _FLAW_SEVERITIES = tuple(_SEVERITY_INT.values())
@@ -565,10 +565,16 @@ async def session_with_status(
     return (await session.execute(stmt)).scalar_one_or_none()
 
 
-async def has_session_to_start(session: AsyncSession, *, user_id: int) -> bool:
-    """True when a Start has a session waiting (Phase 282 D-18): an open one, or a prepared one
-    whose windows are all of the current rules. One prepared under older rules counts as none,
-    a Start would drop it (`drop_stale_prepared_session`)."""
+async def has_session_to_start(
+    session: AsyncSession, *, user_id: int, today: datetime.date
+) -> bool:
+    """True when a Start has a session waiting (Phase 282 D-18): an open one whose day has not
+    passed, or a prepared one whose windows are all of the current rules. One prepared under
+    older rules counts as none, a Start would drop it (`drop_stale_prepared_session`).
+
+    Bug fix (Phase 282 review): an open session of a day that has passed counted too. A trainer
+    who left a session unfinished then got no preparation on the next landing, and the Start,
+    which closes that session, composed on the spot without own-game windows."""
     stale = exists().where(
         ThreatCheckSessionWindow.session_id == ThreatCheckSession.id,
         ThreatCheckWindow.id == ThreatCheckSessionWindow.window_id,
@@ -578,7 +584,7 @@ async def has_session_to_start(session: AsyncSession, *, user_id: int) -> bool:
         exists().where(
             ThreatCheckSession.user_id == user_id,
             or_(
-                ThreatCheckSession.status == "open",
+                and_(ThreatCheckSession.status == "open", ThreatCheckSession.expires_on > today),
                 and_(ThreatCheckSession.status == "prepared", not_(stale)),
             ),
         )
@@ -844,12 +850,18 @@ async def has_open_prompt_since(
 
 async def complete_session(
     session: AsyncSession, *, session_id: int, now_utc: datetime.datetime
-) -> None:
-    await session.execute(
+) -> bool:
+    """Complete an open session; True when this call moved it.
+
+    Bug fix (Phase 282 review): without the status guard a finish that overtook a settings
+    change turned a session just closed by size 0 back to 'completed' and credited the day with
+    the mode off. Only an open session is completed, as in Blunder Check."""
+    result = await session.execute(
         update(ThreatCheckSession)
-        .where(ThreatCheckSession.id == session_id)
+        .where(ThreatCheckSession.id == session_id, ThreatCheckSession.status == "open")
         .values(status="completed", completed_at=now_utc)
     )
+    return bool(getattr(result, "rowcount", 0))
 
 
 # ---------------------------------------------------------------------------
@@ -891,6 +903,37 @@ async def completed_session_in_window(
     return (await session.execute(stmt)).scalar_one_or_none()
 
 
+async def stale_open_sessions(
+    session: AsyncSession, *, user_id: int, today: datetime.date
+) -> list[ThreatCheckSession]:
+    """The trainer's open sessions whose day has passed: what `expire_stale_sessions` closes."""
+    stmt = select(ThreatCheckSession).where(
+        ThreatCheckSession.user_id == user_id,
+        ThreatCheckSession.status == "open",
+        ThreatCheckSession.expires_on <= today,
+    )
+    return list((await session.execute(stmt)).scalars().all())
+
+
+async def switched_off_session_in_window(
+    session: AsyncSession, *, user_id: int, today: datetime.date
+) -> ThreatCheckSession | None:
+    """The trainer's newest session that was closed by switching the mode off and whose day has
+    not passed, or None. A session closed by its day has `expires_on <= today`, so an 'expired'
+    row still inside its window can only come from size 0 (`resize_open_session`)."""
+    stmt = (
+        select(ThreatCheckSession)
+        .where(
+            ThreatCheckSession.user_id == user_id,
+            ThreatCheckSession.status == "expired",
+            ThreatCheckSession.expires_on > today,
+        )
+        .order_by(ThreatCheckSession.id.desc())
+        .limit(1)
+    )
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
 async def _delete_unstarted_slots(session: AsyncSession, *, session_ids: Sequence[int]) -> None:
     """Delete the slots of these sessions that were never started. Their windows are then served
     to nobody, so they are back in the trainer's stock or in the pool (`_not_served_to`)."""
@@ -911,7 +954,8 @@ async def expire_stale_sessions(
 
     They become 'expired' and lose the slots that were never started: a window the trainer was
     never shown is served again later. Started windows stay stored, so a shown window is never
-    served twice (AC-7). The caller holds the trainer lock.
+    served twice (AC-7). The caller holds the trainer lock and has settled the questions that
+    were on the clock (`threat_check_service._settle_shown_windows`).
     """
     expired_ids = (
         (
@@ -960,7 +1004,8 @@ async def resize_open_session(
     - `new_size == window_count`: nothing to do. -> "none".
 
     Only an open session is passed in, so a completed one never reopens. No outcome or points
-    value of an existing slot is ever written. The caller holds the trainer lock.
+    value of an existing slot is written here; when the resize closes the session the service
+    settles a question that was on the clock as a timeout. The caller holds the trainer lock.
     """
     rows = await session_windows(session, session_id=header.id)
     unstarted = [row.id for row in rows if row.started_at is None]

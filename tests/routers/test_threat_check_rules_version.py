@@ -252,6 +252,25 @@ async def _report(client: Any, session_id: int, body: dict[str, Any], position: 
 
 
 @pytest.mark.asyncio
+async def test_a_nul_character_in_a_comment_is_dropped(ctx: Ctx, clock: Clock) -> None:
+    """Review finding (Phase 282): Postgres text cannot hold a NUL, so a comment with one failed
+    in the database: a 500 and a Sentry event that any user could trigger at will."""
+    user_id, token = await ctx.user("tc-report-nul")
+    session_id = await open_session(ctx, user_id, [([20], [Q_NONE])])
+    async with api_client(token) as client:
+        await begin(client, session_id)
+        await answer(client, session_id, 1, "no_threat")
+        sent = await _report(
+            client,
+            session_id,
+            {"question_idx": 1, "reason": "not_a_threat", "comment": "pinned\x00 knight"},
+        )
+    assert sent.status_code == 200, sent.text
+    assert sent.json()["comment"] == "pinned knight"
+    assert [r.comment for r in await _reports(ctx.test_engine, user_id)] == ["pinned knight"]
+
+
+@pytest.mark.asyncio
 async def test_a_reached_question_can_be_reported_once_its_window_ended(
     ctx: Ctx, clock: Clock
 ) -> None:

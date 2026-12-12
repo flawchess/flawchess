@@ -15,13 +15,18 @@ from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.models.threat_check import ThreatCheckSession, ThreatCheckSessionWindow
+from app.models.threat_check import (
+    ThreatCheckSession,
+    ThreatCheckSessionWindow,
+    WindowOutcome,
+)
 from app.repositories import threat_check_repository as repo
 from app.services import threat_check_prep as prep
 from app.services import threat_check_service
+from app.services.threat_check_rules import QUESTION_SECONDS
 from app.services.threat_check_windows import SlotPlan
 from tests.threat_check_api import (
     BASE,
@@ -85,6 +90,12 @@ async def _served_window_ids(ctx: Ctx, user_id: int) -> set[int]:
         for session_id in await _session_ids(ctx, user_id)
         for _, window_id in await session_slots(ctx, session_id)
     }
+
+
+async def _slot_rows(ctx: Ctx, session_id: int) -> list[ThreatCheckSessionWindow]:
+    maker = async_sessionmaker(ctx.test_engine, expire_on_commit=False)
+    async with maker() as session:
+        return list(await repo.session_windows(session, session_id=session_id))
 
 
 async def _session_ids(ctx: Ctx, user_id: int) -> list[int]:
@@ -220,15 +231,16 @@ async def test_a_second_start_on_the_day_shows_the_finished_session(
 async def test_an_unfinished_session_expires_and_only_unseen_windows_come_back(
     ctx: Ctx, clock: Clock, scheduled: Scheduled
 ) -> None:
-    """AC-7: window 0 played, window 1 shown and left, window 2 never opened. The next day the
-    session is closed; window 2 is served again, windows 0 and 1 never are."""
+    """AC-7: window 0 played, window 1 opened at its Ready gate and left, window 2 never opened.
+    The next day the session is closed; window 2 is served again, windows 0 and 1 never are."""
     user_id, token = await ctx.user("tc-expiry")
     session_id = await open_session(ctx, user_id, _specs(3))
     played, shown, unseen = (window_id for _, window_id in await session_slots(ctx, session_id))
     fresh = await stock_windows(ctx, user_id, 2)
     async with api_client(token) as client:
         await play_window(client, session_id, 0)
-        await begin(client, session_id, 1)
+        gate = await client.post(f"{BASE}/{session_id}/windows/1/start")
+        assert gate.status_code == 200, gate.text
         clock.advance(_ONE_DAY_S)
         # A read never writes: the session of yesterday is simply not current any more.
         assert (await client.get(f"{BASE}/open")).json() is None
@@ -246,6 +258,40 @@ async def test_an_unfinished_session_expires_and_only_unseen_windows_come_back(
     assert late_begin.status_code == 409 and late_begin.json()["detail"] == _SESSION_CLOSED
     # An expired session credits no day and is never shown as today's result.
     assert started["completed"] is False
+    # No question of the window at its gate was ever on the clock: it has no outcome.
+    assert [row.outcome for row in await _slot_rows(ctx, session_id)] == [
+        int(WindowOutcome.CLEARED),
+        None,
+    ]
+
+
+async def test_a_question_left_on_the_clock_is_a_timeout_when_its_day_closes(
+    ctx: Ctx, clock: Clock, scheduled: Scheduled
+) -> None:
+    """Review finding (Phase 282): the question of window 1 is on the clock and the trainer never
+    comes back to it. The window used to stay without an outcome, so it reached no board: walking
+    away from a doubtful question kept Score % clean. It ends as a timeout, dated at the moment
+    its clock ran out, when the next Start closes the session."""
+    user_id, token = await ctx.user("tc-expiry-clock")
+    session_id = await open_session(ctx, user_id, _specs(3))
+    await stock_windows(ctx, user_id, 2)
+    async with api_client(token) as client:
+        await play_window(client, session_id, 0)
+        prompted_at = clock.now
+        await begin(client, session_id, 1)
+        clock.advance(_ONE_DAY_S)
+        started = (await client.post(BASE)).json()
+        solution = await client.get(f"{BASE}/{session_id}/windows/1/solution")
+    assert started["session_id"] != session_id
+    assert (await session_header(ctx, session_id)).status == "expired"
+    played, left = await _slot_rows(ctx, session_id)
+    assert left.outcome == int(WindowOutcome.TIMEOUT) and left.points_scored == 0
+    # The clock started after the opponent's move had animated and ran QUESTION_SECONDS.
+    assert left.ended_at is not None
+    ran_out = (left.ended_at - prompted_at).total_seconds()
+    assert QUESTION_SECONDS <= ran_out < QUESTION_SECONDS + 5
+    # The ended window shows its solution like any other.
+    assert solution.status_code == 200, solution.text
 
 
 async def test_a_sparse_schedule_keeps_the_session_until_the_next_session_day(
@@ -292,6 +338,9 @@ async def test_size_zero_closes_the_open_session(
     # The played and the shown window stay stored; the four unseen ones are free again.
     assert await session_slots(ctx, session_id) == before[:2]
     assert refused.status_code == 409 and refused.json()["detail"] == _MODE_OFF
+    # Review fix (Phase 282): the question that was on the clock ends as a timeout, now.
+    left = (await _slot_rows(ctx, session_id))[1]
+    assert left.outcome == int(WindowOutcome.TIMEOUT) and left.ended_at == clock.now
     points = ThreatCheckSessionWindow.points_scored > 0
     in_session = ThreatCheckSessionWindow.session_id == session_id
     assert await count(ctx.test_engine, ThreatCheckSessionWindow, in_session, points) == 1
@@ -331,12 +380,46 @@ async def test_a_size_at_or_below_the_ended_windows_completes_the_session(
     assert again["session_id"] == session_id and again["completed"] is True
     assert again["current_position"] is None
     assert late.status_code == 409 and late.json()["detail"] == _SESSION_CLOSED
-    # The result counts the three windows played to an end, not the one left on screen.
+    # Review fix (Phase 282): the question left on the clock ended as a timeout, so its window
+    # counts in the result (it used to be left out: a hard question could be dropped by a resize).
+    assert result.status_code == 200, result.text
+    scored = result.json()
+    assert (scored["session_points"], scored["points_possible"], scored["score_pct"]) == (3, 4, 75)
+    assert [w["position"] for w in scored["windows"]] == [0, 1, 2, 3]
+    assert scored["windows"][3]["outcome"] == "timeout"
+    assert scheduled.preparations == [user_id]
+
+
+async def test_the_result_counts_ended_windows_only_on_both_sides(
+    ctx: Ctx, clock: Clock, scheduled: Scheduled
+) -> None:
+    """Review finding (Phase 282): a window that never ended (here at its Ready gate, with points
+    from a question answered before the session was closed over it) was left out of the possible
+    points and counted in the points: 5 of 3, "166%"."""
+    user_id, token = await ctx.user("tc-result-ended")
+    await set_train_settings(ctx.test_engine, user_id, threat_check_per_session=6)
+    session_id = await open_session(ctx, user_id, _specs(6))
+    async with api_client(token) as client:
+        for position in range(3):
+            await play_window(client, session_id, position)
+        gate = await client.post(f"{BASE}/{session_id}/windows/3/start")
+        assert gate.status_code == 200, gate.text
+        maker = async_sessionmaker(ctx.test_engine, expire_on_commit=False)
+        async with maker() as session, session.begin():
+            await session.execute(
+                update(ThreatCheckSessionWindow)
+                .where(
+                    ThreatCheckSessionWindow.session_id == session_id,
+                    ThreatCheckSessionWindow.position == 3,
+                )
+                .values(points_scored=2)
+            )
+        assert (await _put_size(client, 3)).status_code == 200
+        result = await client.post(f"{BASE}/{session_id}/finish")
     assert result.status_code == 200, result.text
     scored = result.json()
     assert (scored["session_points"], scored["points_possible"], scored["score_pct"]) == (3, 3, 100)
     assert [w["position"] for w in scored["windows"]] == [0, 1, 2]
-    assert scheduled.preparations == [user_id]
 
 
 async def test_a_smaller_size_above_the_ended_windows_shortens_the_session(
@@ -390,3 +473,135 @@ async def test_a_finished_session_never_reopens(
     assert header.status == "completed" and header.window_count == 3
     assert again["session_id"] == session_id and again["completed"] is True
     assert len(await session_slots(ctx, session_id)) == 3
+
+
+# ---------------------------------------------------------------------------
+# One session per day, also through size 0 (review findings, Phase 282)
+# ---------------------------------------------------------------------------
+
+
+async def test_switching_the_mode_off_and_on_continues_the_days_session(
+    ctx: Ctx, clock: Clock, scheduled: Scheduled
+) -> None:
+    """Size 0 and back to 3 on the same day used to open a second session (and a third, ...):
+    no daily limit on the Points board, and a hard window could be thrown away for a fresh
+    session. The day's session is continued at the new size."""
+    user_id, token = await ctx.user("tc-off-on")
+    session_id = await open_session(ctx, user_id, _specs(3))
+    await stock_windows(ctx, user_id, 3)
+    before = await session_slots(ctx, session_id)
+    async with api_client(token) as client:
+        await play_window(client, session_id, 0)
+        await begin(client, session_id, 1)
+        assert (await _put_size(client, 0)).status_code == 200
+        assert (await session_header(ctx, session_id)).status == "expired"
+        assert (await _put_size(client, 3)).status_code == 200
+        started = (await client.post(BASE)).json()
+        # The continued session is played to its end and finished like any other.
+        await play_window(client, session_id, 2)
+        result = await client.post(f"{BASE}/{session_id}/finish")
+        again = (await client.post(BASE)).json()
+    assert await _session_ids(ctx, user_id) == [session_id]
+    assert started["session_id"] == session_id and started["window_count"] == 3
+    assert [w["outcome"] for w in started["windows"]] == ["cleared", "timeout", None]
+    assert started["current_position"] == 2 and started["completed"] is False
+    # The two windows that were shown keep their slots; the third is drawn anew.
+    assert (await session_slots(ctx, session_id))[:2] == before[:2]
+    assert result.status_code == 200, result.text
+    scored = result.json()
+    # One point per no-threat question: two right answers and the timeout.
+    assert (scored["session_points"], scored["points_possible"]) == (2, 3)
+    assert again["session_id"] == session_id and again["completed"] is True
+
+
+async def test_a_switched_off_session_at_its_size_completes_when_the_mode_returns(
+    ctx: Ctx, clock: Clock, scheduled: Scheduled
+) -> None:
+    """Three windows played of six, mode off, back on at three: the day's session already holds
+    the three windows of the new size, so it is complete (251 D-06) and the day is credited."""
+    user_id, token = await ctx.user("tc-off-on-done")
+    await set_train_settings(ctx.test_engine, user_id, threat_check_per_session=6)
+    session_id = await open_session(ctx, user_id, _specs(6))
+    async with api_client(token) as client:
+        for position in range(3):
+            await play_window(client, session_id, position)
+        assert (await _put_size(client, 0)).status_code == 200
+        assert (await _put_size(client, 3)).status_code == 200
+        started = (await client.post(BASE)).json()
+    header = await session_header(ctx, session_id)
+    assert await _session_ids(ctx, user_id) == [session_id]
+    assert header.status == "completed" and header.window_count == 3
+    assert started["session_id"] == session_id and started["completed"] is True
+
+
+async def test_a_switched_off_session_nobody_saw_gives_way_to_a_fresh_one(
+    ctx: Ctx, clock: Clock, scheduled: Scheduled
+) -> None:
+    user_id, token = await ctx.user("tc-off-on-unseen")
+    session_id = await open_session(ctx, user_id, _specs(3))
+    async with api_client(token) as client:
+        assert (await _put_size(client, 0)).status_code == 200
+        assert (await _put_size(client, 3)).status_code == 200
+        started = (await client.post(BASE)).json()
+    # Nothing of it was shown: its windows were freed by size 0 and the header is gone.
+    assert await _session_ids(ctx, user_id) == [started["session_id"]]
+    assert started["session_id"] != session_id and started["window_count"] == 3
+
+
+async def test_a_session_switched_off_yesterday_stays_closed(
+    ctx: Ctx, clock: Clock, scheduled: Scheduled
+) -> None:
+    user_id, token = await ctx.user("tc-off-yesterday")
+    session_id = await open_session(ctx, user_id, _specs(3))
+    await stock_windows(ctx, user_id, 3)
+    async with api_client(token) as client:
+        await play_window(client, session_id, 0)
+        assert (await _put_size(client, 0)).status_code == 200
+        clock.advance(_ONE_DAY_S)
+        assert (await _put_size(client, 3)).status_code == 200
+        started = (await client.post(BASE)).json()
+    assert started["session_id"] != session_id
+    assert (await session_header(ctx, session_id)).status == "expired"
+
+
+# ---------------------------------------------------------------------------
+# Finish against a settings change (review finding, Phase 282)
+# ---------------------------------------------------------------------------
+
+
+async def test_only_an_open_session_is_completed(ctx: Ctx, clock: Clock) -> None:
+    """A finish that overtook "size 0" turned the session it had just closed to 'completed'."""
+    user_id, _ = await ctx.user("tc-complete-guard")
+    session_id = await open_session(ctx, user_id, _specs(3))
+    maker = async_sessionmaker(ctx.test_engine, expire_on_commit=False)
+    async with maker() as session, session.begin():
+        header = await repo.get_session_for_user(session, user_id=user_id, session_id=session_id)
+        assert header is not None
+        await repo.resize_open_session(session, header=header, new_size=0, now_utc=clock.now)
+    async with maker() as session, session.begin():
+        moved = await repo.complete_session(session, session_id=session_id, now_utc=clock.now)
+    assert moved is False
+    closed = await session_header(ctx, session_id)
+    assert closed.status == "expired" and closed.completed_at is None
+
+
+async def test_a_finish_waits_for_the_trainers_lock(
+    ctx: Ctx, clock: Clock, scheduled: Scheduled, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The finish reads the session under the trainer lock, so it cannot run between the steps
+    of a size change (which holds the same lock)."""
+    user_id, token = await ctx.user("tc-finish-lock")
+    session_id = await open_session(ctx, user_id, _specs(1))
+    locked: list[int] = []
+    real_lock = repo.lock_trainer
+
+    async def spy(session: Any, *, user_id: int) -> None:
+        locked.append(user_id)
+        await real_lock(session, user_id=user_id)
+
+    async with api_client(token) as client:
+        await play_window(client, session_id, 0)
+        monkeypatch.setattr(repo, "lock_trainer", spy)
+        result = await client.post(f"{BASE}/{session_id}/finish")
+    assert result.status_code == 200, result.text
+    assert locked == [user_id]

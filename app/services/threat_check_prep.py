@@ -20,10 +20,11 @@ import time
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Literal, cast
+from typing import Any, Final, Literal, cast
 
 import chess
 import sentry_sdk
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core import database
@@ -91,6 +92,8 @@ _ENOUGH_PER_WINDOW = MAX_ANCHOR_ATTEMPTS_PER_WINDOW
 _preparing: set[int] = set()
 # One pool refill at a time, so two trainers of one band do not build the same windows.
 _pool_lock = asyncio.Lock()
+# One trainer's session is prepared at a time (see `prepare_next_session`).
+_prepare_lock = asyncio.Lock()
 # Strong references to the background tasks (asyncio keeps only weak ones).
 _background: set[asyncio.Task[Any]] = set()
 # Phase 282 D-18: when a landing load last scheduled a preparation per trainer (monotonic
@@ -382,12 +385,45 @@ async def build_anchored(
         spent = 0
 
 
-async def _write(built: Built) -> None:
+# What a refused insert may mean without being a defect: the anchor is stored already (the
+# operator's fill script or another trainer's refill got there first), or the game is gone.
+_EXPECTED_REFUSALS: Final = frozenset({"23505", "23503"})  # unique_violation, foreign_key_violation
+
+
+def _note_refusal(exc: IntegrityError) -> None:
+    """A refused row of a build is skipped; any constraint but the two expected ones is a defect
+    and is reported."""
+    if getattr(exc.orig, "sqlstate", None) in _EXPECTED_REFUSALS:
+        return
+    sentry_sdk.set_tag("source", "threat_check")
+    sentry_sdk.capture_exception(exc)
+
+
+async def _write(built: Built) -> int:
+    """Store a build; returns how many of its windows were stored.
+
+    Bug fix (Phase 282 review, two reviewers): the batch was one transaction without a savepoint,
+    so ONE refused row lost all of it and failed the trainer's preparation: a pool anchor the
+    operator's fill script (or another trainer's refill) stored first, or a game deleted since
+    the candidates were read. Each row has its own savepoint now and a refused one is skipped.
+    """
+    stored = 0
     async with database.async_session_maker() as session, session.begin():
         for window in built.windows:
-            await repo.insert_window(session, window)
+            try:
+                async with session.begin_nested():
+                    await repo.insert_window(session, window)
+            except IntegrityError as exc:
+                _note_refusal(exc)
+                continue
+            stored += 1
         for game_id, ply in built.rejections:
-            await repo.reject_anchor(session, game_id=game_id, ply=ply)
+            try:
+                async with session.begin_nested():
+                    await repo.reject_anchor(session, game_id=game_id, ply=ply)
+            except IntegrityError as exc:
+                _note_refusal(exc)
+    return stored
 
 
 # ---------------------------------------------------------------------------
@@ -522,69 +558,75 @@ async def prepare_next_session(user_id: int) -> PrepStats | None:
     if user_id in _preparing:
         return None
     _preparing.add(user_id)
-    started = time.monotonic()
-    stats = PrepStats()
     try:
-        async with database.async_session_maker() as session, session.begin():
-            # Phase 282 D-12: keys of older rules leave here. A prepared session that holds one
-            # is dropped (so this run prepares it again), and the windows of older rules that no
-            # session references are deleted, which frees their anchors for the builds below.
-            await repo.lock_trainer(session, user_id=user_id)
-            await repo.drop_stale_prepared_session(session, user_id=user_id)
-            await repo.delete_stale_unserved_windows(session)
-            if await repo.session_with_status(session, user_id=user_id, status="prepared"):
-                return None
-            # Phase 282 D-16: the next session is built at the trainer's current size. Nothing
-            # is prepared while the mode is switched off.
-            settings = await train_repository.get_or_create_settings(session, user_id=user_id)
-            if settings.threat_check_per_session == 0:
-                return None
-            level = await trainer_level(session, user_id=user_id)
-            guest = await repo.is_guest(session, user_id=user_id)
-            plan = await plan_for_trainer(
-                session,
-                user_id=user_id,
-                plan=draw_slot_plan(new_rng(), settings.threat_check_per_session),
-            )
-        # The pool first: what it cannot supply is built from the trainer's own games (D-64).
-        foreign_need = Counter(slot.kind for slot in plan)
-        await refill_pool(user_id=user_id, level=level, need=foreign_need, stats=stats)
-        async with database.async_session_maker() as session:
-            short = await _own_short(session, user_id=user_id, plan=plan, level=level)
-            if guest:
-                # Phase 282 D-21: a guest's games (a guest can import) never become windows, so
-                # a pool that runs short leaves the guest's session short instead.
-                short = dict.fromkeys(short, 0)
-            rows = (
-                await repo.own_anchor_candidates(
-                    session, user_id=user_id, limit=_CANDIDATES_PER_BATCH
-                )
-                if short["anchored"]
-                else []
-            )
-        await _build_and_write(rows, short=short, prepared_for=user_id, stats=stats)
-        async with database.async_session_maker() as session, session.begin():
-            # The same lock as a Start (`repo.lock_trainer`): a Start composing a session from
-            # the very windows built above would serve them twice.
-            await repo.lock_trainer(session, user_id=user_id)
-            if await repo.session_with_status(session, user_id=user_id, status="prepared"):
-                return None
-            windows = await compose_windows(session, user_id=user_id, plan=plan, level=level)
-            if windows:
-                await repo.insert_session(
-                    session, user_id=user_id, status="prepared", windows=windows, now_utc=None
-                )
-        stats.wall_s = time.monotonic() - started
-        logger.info(
-            "threat check prepared: %d windows, %d searches, %d rejected, %.1f s",
-            stats.windows,
-            stats.searches,
-            stats.rejected,
-            stats.wall_s,
-        )
-        return stats
+        # One preparation at a time (Phase 282 review): the runs of different trainers were not
+        # serialized, and each searches on the shared engine pool and runs the material search
+        # in this process, next to the players' own answers.
+        async with _prepare_lock:
+            return await _prepare_next_session(user_id)
     finally:
         _preparing.discard(user_id)
+
+
+async def _prepare_next_session(user_id: int) -> PrepStats | None:
+    started = time.monotonic()
+    stats = PrepStats()
+    async with database.async_session_maker() as session, session.begin():
+        # Phase 282 D-12: keys of older rules leave here. A prepared session that holds one
+        # is dropped (so this run prepares it again), and the windows of older rules that no
+        # session references are deleted, which frees their anchors for the builds below.
+        await repo.lock_trainer(session, user_id=user_id)
+        await repo.drop_stale_prepared_session(session, user_id=user_id)
+        await repo.delete_stale_unserved_windows(session)
+        if await repo.session_with_status(session, user_id=user_id, status="prepared"):
+            return None
+        # Phase 282 D-16: the next session is built at the trainer's current size. Nothing
+        # is prepared while the mode is switched off.
+        settings = await train_repository.get_or_create_settings(session, user_id=user_id)
+        if settings.threat_check_per_session == 0:
+            return None
+        level = await trainer_level(session, user_id=user_id)
+        guest = await repo.is_guest(session, user_id=user_id)
+        plan = await plan_for_trainer(
+            session,
+            user_id=user_id,
+            plan=draw_slot_plan(new_rng(), settings.threat_check_per_session),
+        )
+    # The pool first: what it cannot supply is built from the trainer's own games (D-64).
+    foreign_need = Counter(slot.kind for slot in plan)
+    await refill_pool(user_id=user_id, level=level, need=foreign_need, stats=stats)
+    async with database.async_session_maker() as session:
+        short = await _own_short(session, user_id=user_id, plan=plan, level=level)
+        if guest:
+            # Phase 282 D-21: a guest's games (a guest can import) never become windows, so
+            # a pool that runs short leaves the guest's session short instead.
+            short = dict.fromkeys(short, 0)
+        rows = (
+            await repo.own_anchor_candidates(session, user_id=user_id, limit=_CANDIDATES_PER_BATCH)
+            if short["anchored"]
+            else []
+        )
+    await _build_and_write(rows, short=short, prepared_for=user_id, stats=stats)
+    async with database.async_session_maker() as session, session.begin():
+        # The same lock as a Start (`repo.lock_trainer`): a Start composing a session from
+        # the very windows built above would serve them twice.
+        await repo.lock_trainer(session, user_id=user_id)
+        if await repo.session_with_status(session, user_id=user_id, status="prepared"):
+            return None
+        windows = await compose_windows(session, user_id=user_id, plan=plan, level=level)
+        if windows:
+            await repo.insert_session(
+                session, user_id=user_id, status="prepared", windows=windows, now_utc=None
+            )
+    stats.wall_s = time.monotonic() - started
+    logger.info(
+        "threat check prepared: %d windows, %d searches, %d rejected, %.1f s",
+        stats.windows,
+        stats.searches,
+        stats.rejected,
+        stats.wall_s,
+    )
+    return stats
 
 
 async def _run_guarded(user_id: int, kind: Literal["prepare", "refill"], level: float) -> None:

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.models.threat_check import REPORT_COMMENT_MAX_LENGTH
 from app.repositories.threat_check_repository import ReportReason
@@ -130,6 +130,13 @@ class ReportRequest(BaseModel):
     question_idx: int = Field(ge=1, le=6)
     reason: ReportReason
     comment: str | None = Field(default=None, max_length=REPORT_COMMENT_MAX_LENGTH)
+
+    @field_validator("comment")
+    @classmethod
+    def _without_nul(cls, value: str | None) -> str | None:
+        """Bug fix (Phase 282 review): Postgres text cannot hold a NUL character, so a comment
+        with one failed in the database: a 500 and a Sentry event any user could trigger."""
+        return None if value is None else value.replace("\x00", "")
 
 
 class ReportResponse(BaseModel):

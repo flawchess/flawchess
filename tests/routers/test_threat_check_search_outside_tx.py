@@ -74,6 +74,11 @@ class _WatchingSearch:
         return _line(arrow_uci, es_before, self.kind)
 
 
+class _RequestCut(BaseException):
+    """The request ended inside the search, as a cancelled request or a stopped worker does:
+    not an `Exception`, so no handler of the service takes it."""
+
+
 class _DyingSearch:
     """`search_arrow_line` that never comes back: the worker died, the request was cut."""
 
@@ -84,7 +89,16 @@ class _DyingSearch:
         self, board: chess.Board, es_before: float, arrow_uci: str
     ) -> GradedLine | None:
         self.calls += 1
-        raise RuntimeError("the grading was cut off")
+        raise _RequestCut
+
+
+def _is_request_cut(exc: BaseException) -> bool:
+    """`_RequestCut` itself or, through a middleware's task group, a group that holds it."""
+    if isinstance(exc, _RequestCut):
+        return True
+    return isinstance(exc, BaseExceptionGroup) and any(
+        _is_request_cut(inner) for inner in exc.exceptions
+    )
 
 
 async def _answer_row(ctx: Ctx, session_id: int, question_idx: int = 1) -> ThreatCheckAnswer:
@@ -158,8 +172,9 @@ async def test_a_claimed_answer_is_graded_on_the_next_read(
     async with api_client(token) as client:
         await begin(client, session_id)
         clock.advance(4)
-        with pytest.raises(RuntimeError):
+        with pytest.raises(BaseException) as cut:  # noqa: PT011  # may arrive in a group
             await answer(client, session_id, 1, "arrow", arrow)
+        assert _is_request_cut(cut.value)
         assert dying.calls == 1
         # The claim was committed before the search: the answer is in, the grade is not.
         claimed = await _answer_row(ctx, session_id)
@@ -222,3 +237,39 @@ async def test_a_reload_during_the_search_does_not_grade_twice(
     # Graded once: the window's points and the session's are not counted twice.
     assert progress["windows"][0]["points_scored"] == 0
     assert progress["session_points"] == 0
+
+
+@pytest.mark.asyncio
+async def test_a_search_that_raises_grades_the_answer_from_the_stored_key(
+    ctx: Ctx, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review finding (Phase 282): the claim is committed before the search, so a search that
+    raised left the answer claimed for good. Every reload searched again and failed, a new
+    answer was refused, and the window was stuck until its day ended. The answer is graded from
+    the stored key, as after a search that found nothing, and the error goes to Sentry."""
+
+    async def broken(board: chess.Board, es_before: float, arrow_uci: str) -> None:
+        raise RuntimeError("engine pool broken")
+
+    captured: list[BaseException] = []
+    monkeypatch.setattr(threat_check_service, "search_arrow_line", broken)
+    monkeypatch.setattr(threat_check_service.sentry_sdk, "capture_exception", captured.append)
+    user_id, token = await ctx.user("tc-search-raises")
+    session_id = await open_session(ctx, user_id, [([20, 22], [Q_NONE, Q_THREAT])])
+    arrow = null_moves(20)[-1]
+    async with api_client(token) as client:
+        await begin(client, session_id)
+        clock.advance(4)
+        graded = await answer(client, session_id, 1, "arrow", arrow)
+        reload = await client.post(f"{BASE}/{session_id}/windows/0/start")
+        # The solution searches again for the missing line; it opens without it.
+        solution = await client.get(f"{BASE}/{session_id}/windows/0/solution")
+    assert graded.status_code == 200, graded.text
+    # An arrow on a question without a threat, with no line of its own: a false alarm.
+    assert graded.json()["result"] == "false_alarm" and graded.json()["window_ended"] is True
+    assert solution.status_code == 200, solution.text
+    assert solution.json()["questions"][0]["arrow_line"] is None
+    assert [type(exc) for exc in captured] == [RuntimeError, RuntimeError]
+    row = await _answer_row(ctx, session_id)
+    assert row.result is not None and row.answered_at is not None and row.arrow_line is None
+    assert reload.status_code == 200, reload.text
