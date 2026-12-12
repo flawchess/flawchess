@@ -1,6 +1,7 @@
 """Threat Check grader core (Phase 273 AC-1, rules of D-55): the committed fixture, the material
-search, the static exchange of the parry test (D-65), the delay test (D-67) and the threshold
-boundaries.
+search, the static exchange of the parry test (D-65), the delay test (D-67), the threshold
+boundaries, and rule round 5 (Phase 282 D-10, AC-4: colour symmetry, the confirmation's node cap,
+the mate tier).
 
 The fixture holds recorded engine lines (engine evals differ between machines) and the recorded
 material search, so these tests never run an engine.
@@ -9,6 +10,7 @@ material search, so these tests never run an engine.
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -16,6 +18,8 @@ from typing import Any
 import chess
 import pytest
 
+from app.services import threat_search
+from app.services.engine import PvLine
 from app.services.threat_check_rules import (
     QUESTION_ES_HIGH,
     QUESTION_ES_LOW,
@@ -48,6 +52,7 @@ from app.services.threat_material import (
     win_from_json,
     win_json,
 )
+from scripts.threat_check.mirror import mirror_difference, mirror_item, mirror_uci
 
 _FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "threat_check" / "grader_fixture.json"
 _ENTRIES: list[dict[str, Any]] = json.loads(_FIXTURE.read_text())["entries"]
@@ -85,6 +90,8 @@ _REQUIRED_TAGS = (
     "trade-first",
     "paying-capture",
     "smaller",
+    "mate-tier",
+    "slower-mate",
 )
 _MIN_ENTRIES = 30
 # The material search is re-run only on entries this cheap (about a second each at most); the
@@ -374,9 +381,10 @@ def test_material_wins_are_profiled_when_there_are_several() -> None:
     assert wins["d3f2"].captures == (("f2", 0), ("h3", 2))
     assert wins["c2f2"].gains == (1, 1, 1, 1)
     assert wins["c2f2"].captures == (("f2", 0),)
-    # A waiting move wins the same pawn a move later.
+    # A waiting move wins a pawn a move later. Which pawn is the search's first line of several
+    # equal ones: Nxb2, by the move order of rule round 5 (G1).
     assert wins["a7a6"].gains == (0, 1, 1, 1)
-    assert wins["a7a6"].captures == (("f2", 2),)
+    assert wins["a7a6"].captures == (("b2", 2),)
     assert all(win.gains[-1] == win.material for win in result.wins)
 
 
@@ -575,12 +583,57 @@ def test_material_tier_boundary() -> None:
     assert _tier_verdict(below, standout_es_margin=None).moves == ("a3b4",)
 
 
-def test_a_mate_is_always_a_threat_and_sets_no_tier() -> None:
-    # A mate stays next to a heavy material win, and a pawn win stays next to a mate.
+def test_a_mate_is_above_every_material_tier() -> None:
+    # G3 (Phase 282 D-10): next to a forced mate no material win is a key move, however heavy.
     heavy = _wins_of(("a3b4", 9, None), ("e2e3", 0, 2), ("e2e4", 1, None))
-    assert set(_tier_verdict(heavy, standout_es_margin=None).moves) == {"a3b4", "e2e3"}
+    verdict = _tier_verdict(heavy, standout_es_margin=None)
+    assert verdict.moves == ("e2e3",)
+    kinds = {line.move: (line.kind, line.forced, line.delay) for line in verdict.lines}
+    # The material wins ride on the mate: forced, out of the key, and no delays.
+    assert kinds["a3b4"] == ("quiet", True, False)
+    assert kinds["e2e4"] == ("quiet", True, False)
+
+
+def test_without_the_mate_tier_a_mate_sets_no_tier() -> None:
+    # The rules before round 5: a mate stays next to a heavy material win, and a pawn win stays
+    # next to a mate.
+    old = {"standout_es_margin": None, "mate_sets_tier": False}
+    heavy = _wins_of(("a3b4", 9, None), ("e2e3", 0, 2), ("e2e4", 1, None))
+    assert set(_tier_verdict(heavy, **old).moves) == {"a3b4", "e2e3"}
     light = _wins_of(("e2e3", 0, 2), ("e2e4", 1, None))
-    assert set(_tier_verdict(light, standout_es_margin=None).moves) == {"e2e3", "e2e4"}
+    assert set(_tier_verdict(light, **old).moves) == {"e2e3", "e2e4"}
+
+
+def test_a_slower_mate_is_a_delay_of_the_fastest() -> None:
+    # Two mates in one move each are both the key; a mate two moves later is a delay.
+    mates = _wins_of(("e2e3", 0, 0), ("e2e4", 0, 0), ("h2h3", 0, 4))
+    verdict = _tier_verdict(mates, standout_es_margin=None)
+    assert set(verdict.moves) == {"e2e3", "e2e4"}
+    slow = next(line for line in verdict.lines if line.move == "h2h3")
+    assert (slow.kind, slow.delay, slow.mate_ply) == ("quiet", True, 4)
+    # The only mate of the position is the key at any distance.
+    assert _tier_verdict(_wins_of(("h2h3", 0, 4), ("a3b4", 3, None))).moves == ("h2h3",)
+
+
+def test_no_engine_line_is_a_threat_next_to_a_forced_mate() -> None:
+    # g1f3 stands out by the engine test, and without a mate it is the key.
+    assert _tier_verdict(_NO_WINS).moves == ("g1f3",)
+    verdict = _tier_verdict(_wins_of(("h2h3", 0, 0)))
+    assert verdict.moves == ("h2h3",)
+    assert next(line.kind for line in verdict.lines if line.move == "g1f3") == "near"
+
+
+def test_a_paying_capture_next_to_a_mate_is_a_smaller_threat() -> None:
+    # The board's own paying capture (axb4, a bishop) with the paying-capture rule on.
+    verdict = classify_threat(
+        chess.Board(_FEN), 0.5, [], material=_wins_of(("h2h3", 0, 0), ("a3b4", 3, None))
+    )
+    assert (verdict.moves, verdict.smaller) == (("h2h3",), ("a3b4",))
+    plain = replace(DEFAULT_RULES, mate_sets_tier=False)
+    old = classify_threat(
+        chess.Board(_FEN), 0.5, [], plain, _wins_of(("h2h3", 0, 0), ("a3b4", 3, None))
+    )
+    assert (set(old.moves), old.smaller) == ({"h2h3", "a3b4"}, ())
 
 
 def test_material_tier_can_be_turned_off() -> None:
@@ -712,9 +765,12 @@ def test_a_delay_that_stands_out_stays_in_the_key() -> None:
     assert kinds["g1f3"] == ("near", True)
 
 
-def test_a_mate_is_never_a_delay() -> None:
+def test_a_mate_is_never_a_delay_of_a_material_win() -> None:
     mate = ForcedWin("e2e3", 0, 4, ("e2e3", "d7d6"))
-    assert set(_delay_verdict(_TAKES_NOW, mate).moves) == {"a3b4", "e2e3"}
+    # G3: the mate is the key, the capture rides on it.
+    assert _delay_verdict(_TAKES_NOW, mate).moves == ("e2e3",)
+    # The rules before round 5: both, and the mate is no delay of the faster capture.
+    assert set(_delay_verdict(_TAKES_NOW, mate, mate_sets_tier=False).moves) == {"a3b4", "e2e3"}
 
 
 def test_an_unprofiled_win_is_kept() -> None:
@@ -1203,7 +1259,174 @@ def test_a_win_whose_line_cannot_be_replayed_is_not_looked_at() -> None:
     assert classify_threat(board, _ANY_ES, [], material=_forced("e4f6")).moves == ("e4f6",)
 
 
-def test_forces_win_stops_at_the_node_cap() -> None:
+def test_forces_win_says_when_the_node_cap_ended_it() -> None:
     board = null_move_board(chess.Board(_FORK_FEN))
-    assert forces_win(board)
-    assert not forces_win(board, node_cap=1)
+    assert forces_win(board) == "wins"
+    assert forces_win(board, node_cap=1) == "capped"
+    # A quiet position: no move forces anything.
+    assert forces_win(chess.Board()) == "holds"
+
+
+# --- Rule round 5 (Phase 282 D-10): the three findings of the Phase 273 close review. ---
+
+
+@pytest.mark.parametrize(
+    "entry", [e for e in _ENTRIES if "mate-tier" in e["tags"]], ids=lambda e: e["id"]
+)
+def test_mate_tier_entry_needs_g3(entry: dict[str, Any]) -> None:
+    # G3: next to a forced mate the fastest mate alone is the key. Each entry carries the key the
+    # rules gave without it.
+    expected = entry["expected"]
+    graded = (expected["verdict"], expected["moves"], expected.get("smaller", []))
+    assert _key_and_smaller(entry, DEFAULT_RULES) == graded
+    before = entry["without_mate_tier"]
+    without = _key_and_smaller(entry, replace(DEFAULT_RULES, mate_sets_tier=False))
+    assert without == ("threat", before["moves"], before["smaller"])
+    assert without != graded
+
+
+def test_a_slower_mate_in_the_fixture_is_a_delay() -> None:
+    entry = next(e for e in _ENTRIES if "slower-mate" in e["tags"])
+    verdict = classify_threat(
+        chess.Board(entry["fen"]),
+        entry["es_before"],
+        _lines(entry),
+        material=_recorded_material(entry),
+    )
+    mates = {line.move: line for line in verdict.lines if line.mate_ply is not None and line.forced}
+    key, slower = mates["b3b7"], mates["c6b7"]
+    assert (key.kind, key.delay, key.mate_ply) == ("threat", False, 0)
+    assert (slower.kind, slower.delay) == ("near", True)
+    assert slower.mate_ply is not None and slower.mate_ply > 0
+
+
+def test_a_capped_confirmation_makes_the_verdict_incomplete() -> None:
+    # G2: Nc7+ is in the key by the search alone, so D-72 looks one step deeper. With a node cap
+    # that ends that look at once there is no answer: the move stays and the verdict says so.
+    board = chess.Board(_FORK_FEN)
+    material = forced_wins(null_move_board(board))
+    assert material.complete
+    capped = replace(DEFAULT_RULES, material_node_cap=1)
+    verdict = classify_threat(board, _ANY_ES, [], capped, material)
+    assert "b5c7" in verdict.moves
+    assert "b5c7" in verdict.unconfirmed
+    assert not verdict.complete
+    # The rules before round 5: the same key, called complete.
+    silent = classify_threat(
+        board, _ANY_ES, [], replace(capped, confirm_cap_incomplete=False), material
+    )
+    assert silent.moves == verdict.moves
+    assert (silent.complete, silent.unconfirmed) == (True, ())
+    # With the registry's cap the confirmation finishes.
+    confirmed = classify_threat(board, _ANY_ES, [], material=material)
+    assert (confirmed.complete, confirmed.unconfirmed) == (True, ())
+
+
+def test_a_capped_win_that_left_the_key_does_not_count() -> None:
+    # Only a capped win still in the key leaves the key uncertain: with a mate on the board the
+    # material wins are out of the key (G3) and nothing is confirmed at all.
+    board = chess.Board(_FORK_FEN)
+    found = forced_wins(null_move_board(board))
+    material = MaterialSearch(
+        wins=(*found.wins, ForcedWin("h2h3", 0, 0, ("h2h3",))), complete=True, nodes=found.nodes
+    )
+    verdict = classify_threat(
+        board, _ANY_ES, [], replace(DEFAULT_RULES, material_node_cap=1), material
+    )
+    assert verdict.moves == ("h2h3",)
+    assert (verdict.complete, verdict.unconfirmed) == (True, ())
+
+
+class _OneLineSearch:
+    """An engine stub: one flat line per legal move."""
+
+    async def __call__(self, board: chess.Board, multipv: int) -> Sequence[PvLine] | None:
+        return [PvLine(cp=0, mate=None, pv=(m.uci(),)) for m in list(board.legal_moves)[:multipv]]
+
+
+@pytest.mark.asyncio
+async def test_an_unconfirmed_key_asks_no_question(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The stated rule for G2: the drill asks no question whose key is not certain, as with the
+    # main search's cap.
+    board = chess.Board(_FORK_FEN)
+    asked = await threat_search.grade_question(board, 0.5, _OneLineSearch())
+    assert asked is not None and asked.verdict.complete
+
+    def capped(*args: Any, **kwargs: Any) -> ThreatVerdict:
+        rules = replace(DEFAULT_RULES, material_node_cap=1)
+        return classify_threat(args[0], args[1], args[2], rules, kwargs["material"])
+
+    monkeypatch.setattr(threat_search, "classify_threat", capped)
+    assert await threat_search.grade_question(board, 0.5, _OneLineSearch()) is None
+
+
+def _mirror_win(win: ForcedWin) -> ForcedWin:
+    return replace(
+        win,
+        move=mirror_uci(win.move),
+        pv=tuple(mirror_uci(uci) for uci in win.pv),
+        captures=tuple(
+            (chess.square_name(chess.square_mirror(chess.parse_square(square))), ply)
+            for square, ply in win.captures
+        ),
+    )
+
+
+@pytest.mark.parametrize("entry", _CHEAP, ids=[e["id"] for e in _CHEAP])
+def test_the_mirrored_position_gets_the_mirrored_search(entry: dict[str, Any]) -> None:
+    # G1: with colours swapped the material search finds the same wins in the same order, with
+    # mirrored lines and profiles, node for node.
+    recorded = _recorded_material(entry)
+    mirror = forced_wins(null_move_board(chess.Board(entry["fen"]).mirror()))
+    assert mirror.wins == tuple(_mirror_win(win) for win in recorded.wins)
+    assert (mirror.complete, mirror.nodes) == (recorded.complete, recorded.nodes)
+
+
+@pytest.mark.parametrize("entry", _CHEAP, ids=[e["id"] for e in _CHEAP])
+def test_the_mirrored_question_gets_the_mirrored_key(entry: dict[str, Any]) -> None:
+    # AC-4: the whole verdict under a fresh material search, the deeper confirmation included.
+    verdict = classify_threat(
+        chess.Board(entry["fen"]),
+        entry["es_before"],
+        _lines(entry),
+        material=_recorded_material(entry),
+    )
+    mirrored = mirror_item(entry)
+    mirror = classify_threat(chess.Board(mirrored["fen"]), mirrored["es_before"], _lines(mirrored))
+    assert mirror_difference(verdict, mirror) is None
+
+
+# The close review's case for G1: as recorded the key was Nd6, and with colours swapped Bxd7.
+_G1_ENTRY = "overlay-18-retreat-forces-a-pawn"
+
+
+def test_the_move_generators_order_is_not_colour_symmetric() -> None:
+    # The rules before round 5, on the review's own position: the search and its mirror return
+    # different lines, which is what the delay, trade and parry tests then read.
+    entry = next(e for e in _ENTRIES if e["id"] == _G1_ENTRY)
+    board = chess.Board(entry["fen"])
+    plain = forced_wins(null_move_board(board), symmetric_order=False)
+    mirror = forced_wins(null_move_board(board.mirror()), symmetric_order=False)
+    assert mirror.wins != tuple(_mirror_win(win) for win in plain.wins)
+    # With the fixed order they are the same search.
+    fixed = forced_wins(null_move_board(board))
+    assert forced_wins(null_move_board(board.mirror())).wins == tuple(
+        _mirror_win(win) for win in fixed.wins
+    )
+
+
+def test_the_exchange_takes_the_same_attacker_first_with_colours_swapped() -> None:
+    # Two queens attack the queen on d5, one of them with a bishop behind it, and two rooks guard
+    # it. Which queen goes first decides when the bishop joins: the queen on d1 first nets 1, the
+    # one on b3 first nets 5. By square order the position took d1 first and its mirror image b6
+    # (the mirrored b3); the count now starts from the capturing side's own back rank.
+    board = chess.Board("3r3k/3r4/8/3q4/8/1Q6/B7/3Q2K1 w - - 0 1")
+    assert capture_gain(board, chess.D5, chess.WHITE) == 1
+    assert capture_gain(board.mirror(), chess.D4, chess.BLACK) == 1
+    for fen in (entry["fen"] for entry in _CHEAP):
+        position = chess.Board(fen)
+        for square in chess.scan_forward(position.occupied):
+            for side in (chess.WHITE, chess.BLACK):
+                assert capture_gain(position, square, side) == capture_gain(
+                    position.mirror(), chess.square_mirror(square), not side
+                )

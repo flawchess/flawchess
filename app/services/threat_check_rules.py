@@ -31,7 +31,9 @@ from app.services.blunder_check_rules import (
 # history keeps its key and its points. `tests/services/test_threat_rules_version.py` pins a
 # fingerprint of the registry per version and fails when the registry changes without a bump.
 # 1 = the D-73 rules (Phase 273 close).
-THREAT_RULES_VERSION: Final[int] = 1
+# 2 = rule round 5 (Phase 282 D-10): the material search's fixed move order (G1), the deeper
+#     confirmation's node cap makes a verdict incomplete (G2), a forced mate is above every tier (G3).
+THREAT_RULES_VERSION: Final[int] = 2
 
 # ---------------------------------------------------------------------------
 # Grader rules (D-55, which replaces D-02, D-03, D-26, D-28, D-32 and D-45). Everything is judged on

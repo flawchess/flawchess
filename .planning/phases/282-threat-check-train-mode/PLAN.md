@@ -23,8 +23,19 @@ A later session continues from this file: read "Progress log" bottom-up, then th
      the real triage run on dev after the UAT's reports (step 8); guest purge must delete
      `threat_check_sessions` once guests are allowed (step 6, `guest_cleanup_service.py`);
      `docs/dev-tooling.md` entries for `triage_reports.py` and `fill_pool.py` (step 7)
-2. [ ] **Rule round 5** (D-10, AC-4): G1 to G3 as switches, measured against labels, sheet of changed
-       keys with Claude's labels as the proposal, rules on, version 2
+2. [x] **Rule round 5** (D-10, AC-4), done 2026-12-12
+   - [x] Switches `symmetric_order` (G1), `confirm_cap_incomplete` (G2), `mate_sets_tier` (G3), all on
+   - [x] Recordings and the fixture's `material` made again in the new order
+   - [x] Measured against the labels (unchanged) and `measure_rules.py --mirror` (0 of 1,742 and 0 of
+         74 differ); numbers in the sheet's header
+   - [x] Tests in `tests/services/test_threat_grader.py`, each rule proven by reverting it (order
+         tie-break off: 98 fail; exchange tie-break off: 1; mate tier off: 12; cap not surfaced: 2)
+   - [x] Sheet with Claude's labels: `reports/threat-check/rule-candidates-2026-12-11-round5.md`
+         (owner leg L-1 in `UAT.md`)
+   - [x] `THREAT_RULES_VERSION = 2`, fingerprint pinned
+   - Left for the close: add Q-13 and Q-14 of `UAT.md` to the seed as candidates for rule round 6;
+     evidence for AC-4 in `SUMMARY.md` is the sheet's header plus `temp/threat-check/round5/mirror.txt`
+     and `measure.txt` (re-run the two commands at the close and paste the output)
 3. [ ] **Search outside the transaction and carried-over fixes** (D-22 to D-25, AC-10, AC-15)
 4. [ ] **Migration B and backend integration** (D-15, D-16, D-19, D-20, AC-5 to AC-7): size, session
        day and expiry, resize, streak, reminder, progress and pending counts
@@ -40,7 +51,7 @@ A later session continues from this file: read "Progress log" bottom-up, then th
 
 Mirrored in `UAT.md` (numbered there as Q-n). Short form here so the code can cite them.
 
-See `UAT.md` Q-1 to Q-7 (step 1).
+See `UAT.md` Q-1 to Q-7 (step 1), Q-8 to Q-16 (step 2).
 
 ## Progress log
 
@@ -90,3 +101,6 @@ See `UAT.md` Q-1 to Q-7 (step 1).
   7. `UAT.md`: decisions of step 2 (the tie-break order and why, G2's rule "no question, the overlay
      still draws", G3's scope, `capture_gain` changed without a switch).
   Then steps 3 to 8 as listed above.
+- 2026-12-12, session 3: step 2 finished (the seven items listed above are done; the mirror helpers
+  live in `scripts/threat_check/mirror.py`, shared by `measure_rules.py --mirror` and the grader tests).
+  All Threat Check tests green (431). Next: step 3, search outside the transaction (D-22 to D-25).

@@ -1,12 +1,12 @@
 {
- "description": "Threat Check grader fixture (Phase 273 AC-1, rules of D-55, D-62, D-63, D-65, D-67, D-69, D-70, D-72 and D-73): recorded null-move MultiPV lines and the recorded material search (`material`) with expected verdicts (`moves` is the key; `smaller`, where given, the paying captures below the material tier, D-70). Graded by app/services/threat_grader.py; `material` is what app/services/threat_material.py returns for the position. The TypeScript port (SEED-261204-eji) must reproduce every verdict and every material search, the delay profile of each win included (`gains`, `captures`).",
+ "description": "Threat Check grader fixture (Phase 273 AC-1, rules of D-55, D-62, D-63, D-65, D-67, D-69, D-70, D-72, D-73 and rule round 5 of Phase 282): recorded null-move MultiPV lines and the recorded material search (`material`) with expected verdicts (`moves` is the key; `smaller`, where given, the paying captures below the material tier, D-70). Graded by app/services/threat_grader.py; `material` is what app/services/threat_material.py returns for the position. The TypeScript port (SEED-261204-eji) must reproduce every verdict and every material search, the delay profile of each win included (`gains`, `captures`). Rule round 5: the material search tries moves in a fixed order (`threat_material._Search._order_key`), which a port must reproduce to get the same lines; a `mate-tier` entry also carries the key without the mate tier (`without_mate_tier`).",
  "recorded_with": {
   "engine": "Stockfish 18",
   "nodes": 400000,
   "multipv": 4,
   "recorded": "2026-12-04",
   "script": "scripts/threat_check/record_lines.py",
-  "material": "app/services/threat_material.forced_wins at the registry constants (deterministic, no engine), 2026-12-05",
+  "material": "app/services/threat_material.forced_wins at the registry constants (deterministic, no engine); recorded again on 2026-12-11 in the move order of rule round 5 (scripts/threat_check/record_material.py --fixture)",
   "overlay_review": "the five `overlay-review` entries: one live run each on 2026-12-10 (temp script, same searches as the overlay)",
   "overlay_review_2": "the three `paying-capture` entries of overlay review 9 to 11: one live run each on 2026-12-11 (temp script, same searches as the overlay)",
   "overlay_review_4": "the four `overlay-review-4` entries of overlay review 16 to 19: one live run each on 2026-12-11 (temp script, same searches as the overlay); the three `round-4-sheet` entries are recorded questions the owner labelled on the round 4 spot-check sheets"
@@ -1384,27 +1384,23 @@
    "expected": {
     "verdict": "threat",
     "moves": [
-     "e5b2",
-     "e5e3",
-     "e8e6",
-     "h5f4",
-     "h7h8"
+     "e5b2"
     ],
     "smaller": [
+     "e5e3",
      "f8f3"
     ]
    },
    "tags": [
     "threat",
     "mate",
-    "multi-answer",
+    "mate-tier",
     "after-capture",
     "outside-engine-lines",
     "paying-capture",
-    "smaller",
-    "capture-unconfirmed"
+    "smaller"
    ],
-   "note": "Qxb2 mate, plus moves forcing material. D-70: Qxe3 takes a bishop that pays on its own square (queen and rook against the queen) and is in the key by that count, though the search finds White an answer inside its horizon. The search does not confirm it, so it sets no tier for the forced wins: Re6 (a forced pawn, outside the engine's lines) stays in the key. Rxf3 takes a pawn: a smaller threat.",
+   "note": "Qxb2 mate. Rule round 5 (Phase 282 D-10, G3): a forced mate is above every tier, so the mate alone is the key. Nf4 and Kh8 force material and ride on the mate (near lines); Qxe3 takes a bishop that pays on its own square and Rxf3 a pawn: smaller threats (D-70). Before the rule the key held Qxe3, Nf4 and Kh8 next to the mate (`without_mate_tier`).",
    "material": {
     "wins": [
      {
@@ -1531,6 +1527,17 @@
     ],
     "complete": true,
     "nodes": 114859
+   },
+   "without_mate_tier": {
+    "moves": [
+     "e5b2",
+     "e5e3",
+     "h5f4",
+     "h7h8"
+    ],
+    "smaller": [
+     "f8f3"
+    ]
    }
   },
   {
@@ -1598,11 +1605,11 @@
    "expected": {
     "verdict": "threat",
     "moves": [
-     "b3b7",
-     "c6b7",
-     "c6d7"
+     "b3b7"
     ],
     "smaller": [
+     "c6b7",
+     "c6d7",
      "e2d4",
      "f2d4"
     ]
@@ -1610,11 +1617,13 @@
    "tags": [
     "threat",
     "mate",
-    "multi-answer",
+    "mate-tier",
+    "slower-mate",
     "after-capture",
-    "rider"
+    "rider",
+    "smaller"
    ],
-   "note": "Qxb7 mate; Bxb7+ mates and Bxd7+ wins material; Ba4 (outside the engine's lines) forces a pawn, far below Bxd7+, and is no answer (D-62).",
+   "note": "Qxb7 mate. Rule round 5 (Phase 282 D-10, G3): the fastest mate alone is the key. Bxb7+ mates two moves later: a delay (D-67), and as a capture that pays a smaller threat. Bxd7+ takes the queen: a smaller threat next to a mate. Ba4 (outside the engine's lines) forces a pawn and is no answer (D-62). Before the rule Bxb7+ and Bxd7+ were key moves (`without_mate_tier`).",
    "material": {
     "wins": [
      {
@@ -1696,6 +1705,17 @@
     ],
     "complete": true,
     "nodes": 30202
+   },
+   "without_mate_tier": {
+    "moves": [
+     "b3b7",
+     "c6b7",
+     "c6d7"
+    ],
+    "smaller": [
+     "e2d4",
+     "f2d4"
+    ]
    }
   },
   {

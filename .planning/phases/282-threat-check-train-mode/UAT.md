@@ -6,8 +6,23 @@ otherwise.
 
 ## Owner legs
 
-Filled in as the phase proceeds (rule-round sheet, Spike's steps, Score % verdict, phone check, prod
-pool fill).
+More legs are added as the phase proceeds (Spike's steps, Score % verdict, phone check, prod pool fill).
+
+### L-1 Rule round 5: label the sheet (D-10, AC-4)
+
+`reports/threat-check/rule-candidates-2026-12-11-round5.md`: every recorded key the round changes (11
+for G1, 22 for G3, none for G2), each with a `Proposed (Claude):` line and an empty `Label:` line. The
+rules are on in the registry (rules version 2) on that proposal. 28 of the 33 proposals are a plain
+`ok`. The five that need your eye:
+
+- G1 entry 10 (`anchor-1103236-24-lead1`): `drop g5`. The one change I would not defend (see Q-13).
+- G1 entry 3 (`seed-1416`): Bxc3 leaves as a trade in front of Nxc2's pawn; arguable, since the old
+  line took a2, which Bxc3 unguards.
+- G3 entries 11, 17 and 19: a capture that pays (a pawn, a whole rook, the exchange) next to a mate in
+  2 or more becomes a smaller threat (see Q-12).
+
+Also visible on the sheet without being a round 5 change: G1 entry 5, where g5 wins a pinned knight
+outright and reads as a delay of Bxf6+ (Q-14).
 
 ## Decisions and questions for the owner
 
@@ -49,3 +64,56 @@ Each item: what came up, what was decided and why, and what the alternative woul
   ("Not a real threat", "A threat was missed", "My answer should count"), comment placeholder "What did
   you see?", buttons Cancel / Send (Update when a report exists). No analytics event, also not for
   opening the dialog (D-13: the row is the record).
+
+### Step 2: rule round 5
+
+- **Q-8 G1 is settled as a fixed, colour-symmetric move order, not as "test every equal-valued line"**
+  (CONTEXT.md left the choice to the measurement). The owner's labels do not tell the two apart (16 of
+  24, 6 of 7, 28 of 43 before and after), the fixed order costs nothing, a position and its mirror image
+  now get the same answer by construction (0 of 1,742 questions and 0 of 74 fixture entries differ,
+  against 115 and 6 before), and a port with another move generator gets the same lines. What it leaves
+  open is Q-13. Alternative: enumerate every equal line and combine them by a rule, a second search
+  design with its own sheet.
+- **Q-9 Which fixed order.** Four candidates were timed on a quarter of the recorded positions. "Highest
+  to-square first, then highest from-square, counted from the back rank of the side that moves first"
+  searched 22.2 M nodes against 23.7 M for the old order and hit the node cap in 6 positions against 8;
+  the plain ascending order was worse than the old one (25.1 M, 16 caps). So round 5 loses no questions
+  to the cap; it gains two.
+- **Q-10 The static exchange's tie-break changed without a switch.** `capture_gain` took the first of
+  two equal-valued attackers by square order, which is not colour-symmetric either (it matters with two
+  queens, one of them in front of a bishop). It now starts from the capturing side's own back rank. No
+  switch, because the function is called from eight places and the change moves none of the 1,742
+  recorded keys; a unit test pins the two-queens case.
+- **Q-11 G2's stated rule: a key move whose deeper confirmation hit the node cap makes the verdict
+  incomplete, and the drill asks no question there**, exactly as when the main search hits its cap. The
+  move stays in the key and is listed in `ThreatVerdict.unconfirmed`; the analysis board still draws it
+  (it draws a capped main search too). Under the new move order no recorded confirmation hits the cap
+  (the review's case finishes), so this costs no question today. Alternative: raise the cap for the
+  confirmation.
+- **Q-12 G3's scope: any forced mate the search finds, at any distance, is above every tier.** AC-4
+  asks for it next to a mate in 1 (17 of the 22 changed keys). I applied it to mates in 2 and more as
+  well (5 keys): the drill asks for the biggest threat, and a mate is one. A slower forced win there is
+  a wrong arrow (2 cases, both a slower road to the same attack). A capture that pays becomes a smaller
+  threat, one point and the window goes on (3 cases, the hardest being a free rook next to a back-rank
+  mate in 2). Alternative for those three: next to a mate in 2 or more, a paying capture stays a full
+  answer. Recommendation: keep the rule as it is; "smaller threat" is the soft outcome and it keeps one
+  rule for every mate.
+- **Q-13 Known weak spot, not fixed here: the deeper confirmation (D-72) depends on which of several
+  equal defences the search returns.** On the sheet's G1 entry 10 the old line (g5 Nh5) lets White win
+  the pawn back and the new line (g5 Ne2) does not, so g5 became a key move the engine does not rate.
+  The fix is to confirm a search-only win against every equal defence, a change to the search with its
+  own measurement. Recommendation: a candidate for rule round 6, noted in the seed at the close; until
+  then one doubtful key in 1,742.
+- **Q-14 Seen on the sheet, older than round 5: a move that wins more can read as a delay of a move that
+  takes the same piece sooner** (G1 entry 5: g5 wins the pinned knight, 3, and is the delay of Bxf6+, 2,
+  missing the stand-out exemption by 0.008). A trainer who draws g5 gets a wrong arrow. Same
+  recommendation: round 6.
+- **Q-15 The recordings were made again in the new move order** (`material_wins.json.gz` and the
+  fixture's `material`). The older variants in `measure_rules.py` and `calibrate.py` now grade on the
+  new recording, so their numbers can differ by a key or two from the reports of rounds 2 to 4. The
+  recording of the old order is not committed; `record_material.py --generation-order` makes it again
+  in two and a half minutes (the sheet's "before" column needs it).
+- **Q-16 The bump to rules version 2 retires every stored window that was never served** (D-12), on
+  dev and, at the release, on prod: prepared sessions are dropped and prepared again at the next Start
+  or landing load, and the pool is refilled by the prep task and by `fill_pool.py` (step 7). Nothing to
+  decide; listed so the first minutes after the deploy are no surprise.

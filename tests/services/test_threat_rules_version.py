@@ -55,6 +55,8 @@ _FOREIGN_NAMES = frozenset(
 # rules version -> fingerprint of the registry at that version. Append, never edit an old entry.
 _PINNED: dict[int, str] = {
     1: "5e181e4b57283ca7",
+    # Rule round 5 (Phase 282 D-10): three new `GraderRules` switches.
+    2: "fb5505e492b69c15",
 }
 
 

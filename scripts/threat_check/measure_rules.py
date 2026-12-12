@@ -58,6 +58,7 @@ from app.services.threat_grader import (  # noqa: E402
     null_move_board,
 )
 from scripts.threat_check import calibrate  # noqa: E402
+from scripts.threat_check.mirror import mirror_difference, mirror_item  # noqa: E402
 from scripts.threat_check.calibrate import (  # noqa: E402
     BEFORE_D72,
     BEFORE_D73,
@@ -338,53 +339,6 @@ def print_sheet(name: str, questions: list[Item]) -> None:
         'reading under "after".\n'
     )
     print("\n".join(entries))
-
-
-def mirror_uci(uci: str) -> str:
-    move = chess.Move.from_uci(uci)
-    return chess.Move(
-        chess.square_mirror(move.from_square), chess.square_mirror(move.to_square), move.promotion
-    ).uci()
-
-
-def mirror_item(item: Item) -> Item:
-    """The question with colours swapped: the board turned top to bottom, every move with it, and
-    the white-POV scores negated. The material search is left out: the mirror gets a fresh one."""
-    return {
-        "id": f"{item['id']}/mirror",
-        "fen": chess.Board(item["fen"]).mirror().fen(),
-        "es_before": item["es_before"],
-        "lines": [
-            {
-                "pv": [mirror_uci(uci) for uci in line["pv"]],
-                "cp": None if line["cp"] is None else -line["cp"],
-                "mate": None if line["mate"] is None else -line["mate"],
-            }
-            for line in item["lines"]
-        ],
-    }
-
-
-def _mirrored(moves: tuple[str, ...]) -> tuple[str, ...]:
-    return tuple(mirror_uci(move) for move in moves)
-
-
-def mirror_difference(verdict: ThreatVerdict, mirror: ThreatVerdict) -> str | None:
-    """What differs between a verdict and the verdict of the mirrored question, None when the
-    mirror got the mirrored answer: verdict, key and smaller threats in the same order, the kind of
-    every line, completeness."""
-    if verdict.verdict != mirror.verdict:
-        return f"verdict {verdict.verdict} / {mirror.verdict}"
-    if _mirrored(verdict.moves) != mirror.moves:
-        return f"key {verdict.moves} / mirror {mirror.moves}"
-    if _mirrored(verdict.smaller) != mirror.smaller:
-        return f"smaller {verdict.smaller} / mirror {mirror.smaller}"
-    if (verdict.complete, _mirrored(verdict.unconfirmed)) != (mirror.complete, mirror.unconfirmed):
-        return f"complete {verdict.complete} / {mirror.complete}"
-    kinds = [(mirror_uci(line.move), line.kind, line.delay, line.smaller) for line in verdict.lines]
-    if kinds != [(line.move, line.kind, line.delay, line.smaller) for line in mirror.lines]:
-        return "line kinds"
-    return None
 
 
 def _mirror_grade(job: tuple[Item, bool]) -> tuple[str, str | None, bool]:
