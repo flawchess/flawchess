@@ -148,7 +148,7 @@
 
 ## Active Phases
 
-No open milestone. Standalone phases continue absolute numbering from v2.35's Phase 280 (next: 283). Phase 273 (Threat Check MVP, beta only) merged 2026-12-11, not released yet. Phase 282 (Threat Check as a Train mode) is open. Phase 281 (one stored eval convention) merged and released 2026-12-10. Each joins whichever milestone is labelled after it ships.
+No open milestone. Standalone phases continue absolute numbering from v2.35's Phase 280 (next: 283). Phase 273 (Threat Check MVP, beta only) merged 2026-12-11, not released yet. Phase 282 (Threat Check as a Train mode) is closed up to the owner spot-check, not merged. Phase 281 (one stored eval convention) merged and released 2026-12-10. Each joins whichever milestone is labelled after it ships.
 
 Phase detail for every shipped milestone lives in `milestones/vX.Y-ROADMAP.md` and the per-milestone summaries in [MILESTONES.md](MILESTONES.md). Phase directories stay in `phases/` from v2.33 on (up to v2.32 they were archived under `milestones/vX.Y-phases/`).
 
@@ -174,7 +174,7 @@ triage script. Stored keys carry a rules version, and the grader findings G1 to 
 settled as rule round 5. Decisions and acceptance criteria in `phases/282-threat-check-train-mode/CONTEXT.md`.
 
 **Depends on**: Phase 273 (merged).
-**Status**: Promoted 2026-12-11, branch `phase/282-threat-check-train-mode`. CONTEXT written (D-01 to D-28, AC-1 to AC-17), no code yet.
+**Status**: Closed up to the owner spot-check 2026-12-12 on branch `phase/282-threat-check-train-mode`, not merged. AC-1 to AC-11, AC-13 to AC-16 pass; AC-12 measured (owner verdict open); AC-4, AC-11, AC-13 and AC-17 have owner legs (L-1 to L-5 in `phases/282-threat-check-train-mode/UAT.md`, with Q-1 to Q-64). Browser UAT, five-reviewer independent review with its fixes, and the pre-merge gate done. Evidence in `phases/282-threat-check-train-mode/SUMMARY.md`. Merge after the owner's UAT; the prod pool fill (L-3) follows the deploy.
 
 ### Phase 281: One stored eval convention (post-move everywhere), entry-eval readers on the entry position (SEED-261202-e4n)
 

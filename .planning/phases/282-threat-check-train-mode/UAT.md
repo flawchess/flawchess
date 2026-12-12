@@ -60,31 +60,48 @@ Stockfish, as the dev backend does. Terminal 1:
 bin/prod_db_tunnel.sh watch
 ```
 
-Terminal 2, the dry run first (read-only connection, no engine, a minute or two):
+Terminal 2. First make sure the checkout is what prod runs: the script refuses `--db prod --execute`
+when `app/` has uncommitted changes or differs from `origin/production`, and when the database
+already holds windows of a newer rules version (exit 4, with the reason). `--skip-deployed-check`
+overrides the first two; do not use it unless you know why.
+
+```bash
+git fetch origin production
+git status --short app/          # expect nothing
+```
+
+The dry run first (read-only connection, no engine, a minute or two):
 
 ```bash
 uv run python scripts/threat_check/fill_pool.py --db prod
 ```
 
-Expected: the banner with rules version 2 and the deployed commit, 20 cells with stock 0/60 (or what
-the app's own refill stored in the meantime), candidates in every cell, "1200 windows missing". Then
-the real run:
+Expected: a banner with `localhost:15432/flawchess`, rules version 2 and the checkout's commit
+without `-dirty`; 20 cells with stock 0/60 (or what the app's own refill stored in the meantime),
+candidates in every cell, "1200 windows missing", exit 0. Then the real run:
 
 ```bash
 PYTHONUNBUFFERED=1 uv run python scripts/threat_check/fill_pool.py --db prod --execute --workers 4 \
-  2>&1 | tee temp/threat-check/fill-pool-prod.log
+  --log-file temp/threat-check/fill-pool-prod.log; echo "exit $?"
 ```
+
+(No `| tee`: it would hide the exit code and stop the log on Ctrl-C. `--log-file` appends every line.)
 
 About 70 minutes (17 windows a minute on dev). For half the time, two terminals with disjoint ranges
 instead (Q-48): `--min-elo 600 --max-elo 1600` and `--min-elo 1600 --max-elo 2600`, each with
 `--workers 4` (8 connections in total; prod `max_connections` is 50).
 
 What it writes: pool windows with their questions, and rejections (Q-46). Nothing is updated or
-deleted, each window is its own transaction. Ctrl-C stops it after the windows in hand; a re-run of the
-same command counts the stock again and continues, also after a tunnel drop or the 02:15 UTC reboot.
-Exit code 0 and a summary without "still short" means every cell holds 60. Exit code 2 names the cells
-that stayed short; run it again for those (`--min-elo`, `--max-elo`), and tell me if a cell is given up
-twice.
+deleted, each window is its own transaction; before each batch the cell is counted again, so a
+refill of the app at the same time never pushes it over the target. A dropped connection is retried
+(up to 7 times, 10 s apart), so a tunnel blip does not end the run. Ctrl-C stops it after the windows
+in hand; a re-run of the same command counts the stock again and continues, also after the 02:15 UTC
+reboot.
+
+Exit codes: **0** every cell holds the target; **2** some cells stayed short (named in the summary):
+run again for those (`--min-elo`, `--max-elo`) and tell me if a cell is given up twice; **3** the
+engine failed (every search of a batch failed): check Stockfish, nothing is wrong with the supply;
+**4** refused before writing (the reason is printed); **130** stopped with Ctrl-C.
 
 Dev evidence: `reports/threat-check/supply-2026-12-12.md`, "The dev run".
 
@@ -93,11 +110,13 @@ Dev evidence: `reports/threat-check/supply-2026-12-12.md`, "The dev run".
 `reports/threat-check/score-gaming-2026-12-12.md` (`scripts/threat_check/score_gaming.py --db dev
 --engine`, graded with the app's own grader, arrows outside the stored lines searched as the app does):
 
-| Strategy | Score % on the board (303 dev windows, played as the drill plays them) |
+| Strategy | Score % on the board (305 dev windows, played as the drill plays them) |
 |---|---|
 | Always No threat | 11.5% |
-| Always the most valuable capture | 25.6% |
-| For scale: a trainer right on 60% / 70% / 80% / 90% of the questions | 31.9% / 43.5% / 58.2% / 76.8% |
+| Always the most valuable capture | 25.5% |
+| For scale: a trainer right on 60% / 70% / 80% / 90% of the questions | 31.9% / 43.5% / 58.3% / 76.8% |
+
+(Re-run at the close after the review's fixes to the capture strategy; the figures barely moved.)
 
 On the 1,742 recorded questions taken one by one, "always No threat" is right 47% of the time for 23%
 of the points and the capture is right 43% of the time for 54% of the points (a threat is worth 3, and
@@ -251,7 +270,7 @@ Each item: what came up, what was decided and why, and what the alternative woul
 
 - **Q-22 One Threat Check session per session day** (D-15, "as Blunder Check"). A second Start on a
   day whose session is finished returns that session with `completed: true`, and the client shows
-  its score. The MVP's "Play another session" button therefore goes (step 6). A trainer who wants
+  its score. Since the close review this also holds through size 0 and back (Q-59). The MVP's "Play another session" button therefore goes (step 6). A trainer who wants
   more windows raises the size before playing. Recommendation: keep; it is what makes the day rule,
   the Score % board and the size setting mean the same thing in all three modes.
 - **Q-23 Start with the mode at 0 answers 409 "Threat Check is switched off"**, and nothing is
@@ -265,14 +284,14 @@ Each item: what came up, what was decided and why, and what the alternative woul
 - **Q-25 A size change that closes the open session prepares the next one**, as a finish does: both
   the "completed" case (size at or below the windows done) and the "off" case (size 0, the session
   becomes `expired`). Recommendation: keep.
-- **Q-26 A window that was on screen but not ended when its session closed is not served again and
-  is not scored.** This happens on a resize that completes the session and on expiry. The window
-  stays stored (AC-7: a shown window is never served twice) with no outcome; the session's result
-  and, in step 5, the boards count only windows played to an end. It opens a small dodge: show a
-  window, leave it, lower the size, and the window does not count. I judged that acceptable (it
-  costs a settings change per window and the same dodge exists by letting the day run out);
-  counting it as zero points would instead punish a trainer whose day simply ended mid-window.
-  Recommendation: keep, look at it again with the Score % verdict (AC-12).
+- **Q-26 (revised at the close review, see Q-58) A window whose question was on the clock when its
+  session closed ends as a timeout.** My first version left such a window without an outcome, so it
+  counted nowhere; two reviewers showed that walking away from a doubtful question then kept Score %
+  near 100%. Now the question on the clock is settled as a timeout when the session closes (day
+  expiry at the next Start, a size change), dated when its clock ran out. A window only opened at its
+  Ready gate has no question on the clock and still stays without an outcome (no clock ran, nothing
+  was shown but the position before the opponent's move). It is never served again (AC-7).
+  Recommendation: keep the revised rule.
 - **Q-27 The launch day needs Threat Check** (D-19 as written, same as Phase 251). The migration
   stamps `threat_check_streak_from` with the trainer's local date, so earlier days keep their
   judgement and the deploy day itself needs the third mode. Two consequences for a trainer who
@@ -361,7 +380,8 @@ Each item: what came up, what was decided and why, and what the alternative woul
 ### Step 7: supply
 
 - **Q-41 The landing preparation runs at most once per trainer in ten minutes, and it reads the open
-  session from the table** (D-18). `GET /train/progress` is called on every landing load and by the
+  session from the table** (D-18). Changed at the close review: the trigger is no longer the progress
+  read but its own request (Q-61); the cooldown and the table check stay. `GET /train/progress` is called on every landing load and by the
   nav badge, so "idempotent under the trainer lock" alone would start a preparation run on each call
   for a trainer whose games yield nothing. The cooldown (`LANDING_PREP_COOLDOWN_S`, in-process, lost
   on a restart, which only allows one extra run) caps that. An open but unplayed session reads
@@ -379,7 +399,9 @@ Each item: what came up, what was decided and why, and what the alternative woul
 - **Q-43 Grid, target and slider maximum** (D-17, AC-11; report
   `reports/threat-check/supply-2026-12-12.md`). 20 cells of 100 pinned Elo from 600 to 2600, 60
   windows per cell (1,200 in total), slider maximum stays 18. A trainer's band (level ± 150) holds
-  three cells, about 180 windows: ten sessions of 18 for someone who plays pool windows only. Prod has
+  three cells' worth, about 180 windows: ten sessions of 18 for someone who plays pool windows only
+  (at the ladder's ends the band is cut to one and a half cells, about 90 windows; the in-app refill
+  tops it up). Prod has
   2,305,567 candidates and the thinnest cell (800 to 900) supports 47 times the target, so supply is
   not the limit; the target is set by how long the fill takes (about 70 minutes) and by not storing
   windows nobody plays. Alternative: a higher target (120) for twice the time. Recommendation: start
@@ -467,11 +489,73 @@ could not be resized to the usable sizes). Screenshots, the scenario scripts and
 - **Q-57 End screen at 375x553: the page scrolls 13px**, and the Done button's lower edge sits 2px
   under the bottom bar before the scroll. Everything is reachable. Not changed.
 
+### Step 8: close (independent review)
+
+Five fresh reviewers attacked named claims (migrations, sessions and grading, streak and boards,
+the scripts, the frontend). Every finding and what happened to it is in `PLAN.md`, "Review
+findings". The decisions in it that are mine:
+
+- **Q-58 A question on the clock when its session closes is a timeout** (B1, two reviewers). See
+  Q-26. Recommendation: keep.
+- **Q-59 Size 0 and back on the same day continues the day's session** (B1). It used to open a new
+  session each time, so the Points board had no daily limit and a hard window could be thrown away
+  for a fresh session. Start now reopens the day's session that size 0 closed, at the current size
+  (cut or topped up by the 251 D-06 rules; already at or below the windows done: complete, and the
+  day is credited). A switched-off session nobody had seen is deleted and a fresh one composed. A
+  session switched off on an earlier day stays closed. Blunder Check has the same gap (size 0 then
+  N there also opens a second session); I left it unchanged, it is not this phase's code.
+  Recommendation: keep; capture the Blunder Check twin as a small follow-up.
+- **Q-60 A session finished after local midnight credits its day once** (C3). The day credit is
+  shared by all three modes: when the lazy streak walk inside the credit call had already judged the
+  session's day (streak +1, one freeze), the credit added a second freeze as a "late completion". It
+  now only stamps the day as credited. This changes Blunder Check and puzzles too (a session of
+  theirs finished after midnight had the same double freeze). A day judged missed by an EARLIER
+  read and completed late still gets its freeze back, as before. Recommendation: keep.
+- **Q-61 The landing preparation is its own request** (B2, two reviewers; a deviation from D-18's
+  mechanism, not its outcome). D-18 hung it on `GET /train/progress`, which the nav badge reads on
+  every page, so every registered user's first page view after a deploy or a rules bump started
+  engine searches in the API process, also for users who never open Train. The Train landing now
+  sends `POST /threat-check/sessions/prepare` when Today comes on screen and after a settings save;
+  the server decides as before (mode on, nothing waiting, cooldown) and answers 204. One preparation
+  runs at a time across trainers. Recommendation: keep.
+- **Q-62 A session resized on another device is read again, at most three times per visit** (E1).
+  A refused finish ("Session has open windows": it was made longer) or a window that is gone (404:
+  it was made shorter) used to retry the same request for ever. The host reads the open session and
+  plays on from its next window; after three re-reads in one visit it shows the failure with Retry.
+  Recommendation: keep.
+- **Q-63 The triage counts any changed verdict as "fixed", whatever the direction** (D7; D-14 as
+  written). A `not_a_threat` report on a question whose verdict went from threat to unclear is fixed
+  in the reporter's sense; one whose "none" became "threat" is not, but counts as fixed too. Two
+  edge cases are fixed in the script: a window of the current rules is never "fixed" (a regrade
+  under the same rules differs only by engine noise), and a smaller-threat arrow that joined the
+  full key is. Recommendation: tighten D-14 in the next rule round to "fixed when the change goes
+  the reporter's way"; it only matters once reports pile up.
+- **Q-64 Found, not changed, for your call:**
+  - A2: windows held by a dormant trainer's prepared session under older rules, and unserved windows
+    whose game is gone, are never deleted. Dead rows, a few per trainer. Defer.
+  - A3: the launch day (Q-27): a trainer who finished both older modes before the deploy reads
+    "incomplete" in the caption and the reminder afterwards. Part of Q-27.
+  - A7, A8: no beta-era windows on prod (273 was never released); report ids are BIGSERIAL and the
+    rules version has no CHECK. Nits.
+  - B3: a rules bump retires pool anchors that were served once (Q-2).
+  - B5: a session past its day stays playable until the next Start closes it, as in Blunder Check.
+    Its double credit was C3 (Q-60).
+  - B9: the beta threat arrows (`position-threats`, Phase 273) hold a DB connection during their
+    search and their 503 reaches Sentry. Beta only, not this phase's code. Defer.
+  - C2: under a sparse schedule, modes finished on different days of one session window read "done"
+    on the landing while the streak records a miss. Inherited from Phase 251.
+  - C5: the landing's pending count ignores a short supply (D-19: missing supply is a defect).
+  - E2: a failed settings save does not roll the card back (from Phase 251).
+  - E8: the rules stepper's button row splits at `sm` like the shared CTA class; the report reasons
+    are plain buttons like the existing chips.
+
 **What the UAT changed on dev, and how to put it back.** All of it is dev data, none of it is needed:
 
 - User 14 (`Chess_player_lmao`, an existing test account) played two full Train days (2026-12-12
   and, with the dev clock, 2026-12-13): two Threat Check sessions, two puzzle sessions, two Blunder
   Check sessions, streak 2, Threat Check size set to 3, one report row (`threat_check_reports` id 1).
+  At the close review it played a third day (dev clock +90 days): session 29, switched off and on
+  mid-session (Q-59), finished with "Out of time: 1".
   Reset with `uv run python scripts/reset_train_state.py --user-id 14`.
 - A guest account (user 171) was created by the guest flow and played Threat Check on three dev-clock
   days. The scheduled guest cleanup removes old guest accounts.
