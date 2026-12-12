@@ -36,6 +36,7 @@ from app.services.threat_check_rules import (
     UNCLEAR_POINTS,
 )
 from app.services.threat_check_windows import SlotPlan
+from app.services.train_leaderboard import score_percent
 from app.services import threat_check_service, threat_overlay, threat_search
 from app.services.engine import PvLine
 from app.services.threat_grader import GradedLine, LineKind
@@ -375,7 +376,28 @@ async def test_wrong_answers_end_the_window_and_unreached_points_stay_possible(
         finished = (await client.post(f"{BASE}/{session_id}/finish")).json()
         first_points = THREAT_POINTS if question.verdict == "threat" else 1
         assert finished["points_possible"] == first_points + THREAT_POINTS
-        assert finished["score_pct"] == 0.0
+        assert finished["score_pct"] == 0
+
+
+async def test_the_session_score_is_floored_like_the_board(ctx: Ctx, clock: Clock) -> None:
+    """Bug fix (Phase 282 UAT): the end screen showed 33% for 46 of 140 points while the Score %
+    board showed 32% for the same session. The result rounded to one decimal and the ring
+    rounded that again; the board floors (`train_leaderboard.score_percent`), as Blunder Check
+    does on both. 2 of 3 points is 66, not 67."""
+    user_id, token = await ctx.user("tc-score-floor")
+    session_id = await open_session(ctx, user_id, [([20, 22, 24], [Q_NONE, Q_NONE, Q_NONE])])
+    async with api_client(token) as client:
+        await begin(client, session_id)
+        for idx in (1, 2):
+            clock.advance(anim(2) + 2)
+            assert (await answer(client, session_id, idx, "no_threat")).json()[
+                "points_awarded"
+            ] == 1
+        clock.advance(anim(2) + 2)
+        assert (await answer(client, session_id, 3, "timeout")).json()["window_ended"] is True
+        finished = (await client.post(f"{BASE}/{session_id}/finish")).json()
+    assert (finished["session_points"], finished["points_possible"]) == (2, 3)
+    assert finished["score_pct"] == score_percent(2, 3) == 66
 
 
 @pytest.mark.asyncio

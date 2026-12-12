@@ -50,6 +50,7 @@ from app.repositories import threat_check_repository as repo
 from app.repositories import train_repository
 from app.repositories.train_repository import RevealedFlaw, revealed_flaw_at
 from app.services import threat_check_prep as prep
+from app.services.blunder_check_grading import score_pct
 from app.services.threat_check_grading import (
     OUTCOME_FOR_RESULT,
     Grade,
@@ -943,7 +944,7 @@ class SessionResult:
     session_id: int
     session_points: int
     points_possible: int
-    score_pct: float
+    score_pct: int
     windows: list[WindowProgressData]
 
 
@@ -979,7 +980,10 @@ async def finish_session(
         session_id=session_id,
         session_points=progress.session_points,
         points_possible=possible,
-        score_pct=round(100 * progress.session_points / possible, 1) if possible else 0.0,
+        # Bug fix (Phase 282 UAT): this was rounded to one decimal and the end screen's ring rounded
+        # it again, so a session of 46 of 140 points read 33% there and 32% on the Score % board,
+        # which floors. Floored here like the board and like Blunder Check's result.
+        score_pct=score_pct(progress.session_points, possible),
         windows=ended,
     )
 

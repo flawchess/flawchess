@@ -207,7 +207,7 @@ const THREAT_RESULT: ThreatSessionResult = {
   session_id: 9,
   session_points: 6,
   points_possible: 9,
-  score_pct: 66.7,
+  score_pct: 66,
   windows: THREAT_SESSION_DONE.windows,
 };
 

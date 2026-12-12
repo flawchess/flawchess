@@ -97,7 +97,8 @@ class SessionResultResponse(BaseModel):
     session_id: int
     session_points: int
     points_possible: int
-    score_pct: float
+    # Floored whole percent, as the Score % board shows it.
+    score_pct: int
     windows: list[WindowProgress]
 
 
