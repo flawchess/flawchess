@@ -465,8 +465,7 @@ could not be resized to the usable sizes). Screenshots, the scenario scripts and
   is lost but a third of a second. Not changed. Recommendation: leave it; look at it only if it
   shows up on the phone check (L-5).
 - **Q-57 End screen at 375x553: the page scrolls 13px**, and the Done button's lower edge sits 2px
-  under the bottom bar before the scroll. Everything is reachable. The puzzle and Blunder Check end
-  screens behave the same at this size. Not changed.
+  under the bottom bar before the scroll. Everything is reachable. Not changed.
 
 **What the UAT changed on dev, and how to put it back.** All of it is dev data, none of it is needed:
 
@@ -475,7 +474,7 @@ could not be resized to the usable sizes). Screenshots, the scenario scripts and
   Check sessions, streak 2, Threat Check size set to 3, one report row (`threat_check_reports` id 1).
   Reset with `uv run python scripts/reset_train_state.py --user-id 14`.
 - A guest account (user 171) was created by the guest flow and played Threat Check on three dev-clock
-  days. The guest cleanup removes it.
+  days. The scheduled guest cleanup removes old guest accounts.
 - Your dev account (user 28): one medal claimed in the dialog (Threat Check Points, week of
   2027-02-01 on the dev clock). Nothing else was played with it.
 - The dev pool holds the 303 windows and 850 rejections of the fill run (Q-51).

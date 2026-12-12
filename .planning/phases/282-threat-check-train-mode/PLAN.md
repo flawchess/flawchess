@@ -240,3 +240,27 @@ See `UAT.md` Q-1 to Q-7 (step 1), Q-8 to Q-16 (step 2).
 Next: step 8 (browser UAT with screenshots in `temp/threat-check-uat/`, `docs/mobile-foldable-layout.md`,
 independent review with named claims, triage run on dev, SUMMARY, STATE, ROADMAP, changelog, seed
 update, full pre-merge gate; stop at the owner spot-check).
+
+### Session 8 (2026-12-12): step 8, browser UAT done, review running
+
+- `/close-phase 282` started: preflight ok.
+- Browser UAT done in headless Chrome over CDP (driver `temp/threat-check-uat/282/cdp.mjs`, helpers
+  `play.mjs`, scenarios `s01.mjs` to `s35.mjs`, evidence lines in `evidence.log`, screenshots `01` to
+  `60`). Covered: desktop landing, settings, first start with the rules, drill with every grade,
+  report, end screen, hand-offs, leaderboards (AC-14); two dev-clock days with the streak after one,
+  two and three modes (AC-16: stays 1 after one and two modes on day 2, 2 after the third); touch
+  arrows at 375x647; guest flow (level step, rules, pool session); "being prepared" with the automatic
+  start and "not ready yet" with Try again (Start answered 409 by request interception); reload shows
+  the solution (AC-15); every screen at 375x553, 375x647, 475x663, 704x845, 933x617, 1280x800.
+- Found and fixed in the UAT: end-screen Score % rounded instead of floored (`192fe743a`); rules
+  stepper off-screen Next and too tall on short phones, rules dialog taller than the screen
+  (`09d9d7c7f`, `e08cf585c`). UAT.md Q-52 to Q-57 and the dev-state notes.
+- `docs/mobile-foldable-layout.md`: Phase 282 entry. Triage run on dev: 1 report, 0 fixed, 1 open
+  (`temp/threat-check/triage-dev-2026-12-12.md`).
+- Independent review: five fresh reviewers with named claims (migrations and schema; session
+  lifecycle, grading and rules version; streak, boards and medals; the prod-writing scripts; the
+  frontend). Findings and fixes are logged below when they come in.
+
+Next: fix the review findings (each bug fix with a test proven by reverting), then SUMMARY.md,
+STATE.md, ROADMAP.md, CHANGELOG.md, seed update (Q-13, Q-14), the full pre-merge gate, stop the
+headless Chrome, and the final report. No merge.
