@@ -28,15 +28,20 @@ import type { ModeRules, RulesBoard } from '@/lib/trainRules';
 const RULES_BOARD_PX = 240;
 
 /**
- * The board on a short screen (a phone in Safari, 375x553, or a fold held sideways, 816x528).
+ * The board on a screen that is not tall enough for the full one. The stepper shows on the page
+ * and in the card's dialog, and the dialog needs the most room (its title and padding come on
+ * top), so the bands are set by the dialog: it has to fit the screen without a scroll.
  *
  * Bug fix (Phase 282 UAT): with the 240px board the Next button ended 72px below the bottom bar
- * at 375x553, so every step needed a scroll before it could be left. The smaller board keeps
- * the buttons on screen there.
+ * at 375x553 on the page, so every step needed a scroll before it could be left, and the dialog
+ * was taller than the screen at 375x647 and 933x617.
  */
-const RULES_BOARD_SHORT_PX = 152;
-/** Viewports lower than this get the short board. Between the two phone heights to verify at:
- * 553 (short) and 647 (tall enough for the full board). */
+const RULES_BOARD_MEDIUM_PX = 200;
+const RULES_BOARD_SHORT_PX = 128;
+/** Below this viewport height the board is the medium one (375x647, 475x663, 933x617). */
+const RULES_MEDIUM_VIEWPORT_PX = 680;
+/** Below this viewport height the board is the short one (a phone in Safari, 375x553, or a fold
+ * held sideways, 816x528). */
 const RULES_SHORT_VIEWPORT_PX = 600;
 
 /**
@@ -61,11 +66,13 @@ export interface TrainRulesStepperProps {
 
 function ExampleBoard({ board, slug }: { board: RulesBoard; slug: string }): ReactElement {
   const isShort = useIsShorterThan(RULES_SHORT_VIEWPORT_PX);
+  const isMedium = useIsShorterThan(RULES_MEDIUM_VIEWPORT_PX);
+  const mediumOrFull = isMedium ? RULES_BOARD_MEDIUM_PX : RULES_BOARD_PX;
   return (
     <figure className="flex flex-col items-center gap-2" data-testid={`train-rules-board-${slug}`}>
       <MiniBoard
         fen={board.fen}
-        size={isShort ? RULES_BOARD_SHORT_PX : RULES_BOARD_PX}
+        size={isShort ? RULES_BOARD_SHORT_PX : mediumOrFull}
         flipped={board.flipped}
         arrows={board.arrows}
         lastMove={board.lastMove}
@@ -96,10 +103,9 @@ export function TrainRulesStepper({
         <p data-testid={`train-rules-text-${slug}`}>{step.text}</p>
       </TrainBotBubble>
       {step.board !== undefined && <ExampleBoard board={step.board} slug={slug} />}
-      <p className="text-center text-sm text-muted-foreground" data-testid={`train-rules-count-${slug}`}>
-        {`${index + 1} of ${steps.length}`}
-      </p>
-      <div className="flex gap-2">
+      {/* The step count sits between the buttons, not on a line of its own: that line cost the
+          height that pushed the dialog past a short phone screen (Phase 282 UAT). */}
+      <div className="flex items-center gap-2">
         <Button
           variant="brand-outline"
           className={RULES_BUTTON_CLASS}
@@ -108,6 +114,9 @@ export function TrainRulesStepper({
         >
           Back
         </Button>
+        <p className="shrink-0 px-1 text-sm text-muted-foreground" data-testid={`train-rules-count-${slug}`}>
+          {`${index + 1} of ${steps.length}`}
+        </p>
         <Button
           variant="default"
           className={RULES_BUTTON_CLASS}

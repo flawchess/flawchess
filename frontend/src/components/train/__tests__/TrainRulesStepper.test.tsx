@@ -63,12 +63,16 @@ describe('TrainRulesStepper', () => {
   });
 
   // Bug fix (Phase 282 UAT): at 375x553 the Next button was below the bottom bar on every step
-  // with a board. A short screen gets a smaller board; 375x647 keeps the full one.
+  // with a board, and the card's dialog was taller than the screen at 375x647 and 933x617. The
+  // board shrinks in two steps with the viewport height; 800 and up keeps the full one.
   it.each([
-    [553, '152'],
-    [528, '152'],
-    [647, '240'],
+    [528, '128'],
+    [553, '128'],
+    [617, '200'],
+    [647, '200'],
+    [663, '200'],
     [800, '240'],
+    [845, '240'],
   ])('at a viewport %i px high the example board is %s px wide', (height, size) => {
     stubViewportHeight(height);
     renderStepper();
@@ -83,6 +87,8 @@ describe('TrainRulesStepper', () => {
     const back = screen.getByTestId(`btn-train-rules-back-${SLUG}`);
     const next = screen.getByTestId(`btn-train-rules-next-${SLUG}`);
     expect(back.parentElement).toBe(next.parentElement);
+    // The step count shares that row: a line of its own made the dialog too tall for a phone.
+    expect(screen.getByTestId(`train-rules-count-${SLUG}`).parentElement).toBe(back.parentElement);
     for (const button of [back, next]) {
       const classes = button.className.split(/\s+/);
       expect(classes).not.toContain('w-full');

@@ -337,7 +337,12 @@ function RulesEntry({ mode, title }: { mode: RulesMode; title: string }): ReactE
         {RULES_BUTTON_LABEL}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent data-testid={`train-rules-dialog-${rules.slug}`}>
+        {/* Never taller than the screen: the stepper's board is sized so the dialog fits the
+            usable phone and fold heights, and anything lower scrolls inside the dialog. */}
+        <DialogContent
+          className="max-h-[calc(100dvh-0.5rem)] overflow-y-auto"
+          data-testid={`train-rules-dialog-${rules.slug}`}
+        >
           <DialogHeader>
             <DialogTitle>{`${title}: the rules`}</DialogTitle>
             <DialogDescription className="sr-only">{`How ${title} works, step by step.`}</DialogDescription>
