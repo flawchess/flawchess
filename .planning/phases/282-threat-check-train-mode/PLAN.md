@@ -264,3 +264,85 @@ update, full pre-merge gate; stop at the owner spot-check).
 Next: fix the review findings (each bug fix with a test proven by reverting), then SUMMARY.md,
 STATE.md, ROADMAP.md, CHANGELOG.md, seed update (Q-13, Q-14), the full pre-merge gate, stop the
 headless Chrome, and the final report. No merge.
+
+#### Review findings (logged as they come in; A = migrations, B = sessions/grading, C = streak/boards, D = scripts, E = frontend)
+
+Reviewer A (migrations and schema): could not break either migration, downgrade, FKs, locks, guest
+cleanup; no canary needed (no pipeline-written column). Low findings:
+- A1 = D3b `threat_check_prep._write`: one transaction per batch, a unique or FK violation (fill
+  script or a game delete at the same time) rolls the whole batch back. FIX: savepoint per window.
+- A2 stale windows held by a dormant trainer's prepared session, and unserved windows whose game is
+  gone, are never deleted. DEFER (dead rows, small).
+- A3 launch-day stamp: a user who finished puzzles and Blunder Check before the deploy on launch day
+  reads as incomplete afterwards (caption, reminder). Covered by UAT Q-27; add the case there.
+- A4 NUL character in a report comment gives a 500 and a Sentry event. FIX.
+- A5 `has_session_to_start` counts an expired open session, so the landing prepares nothing the day
+  after an abandoned session. FIX.
+- A7 beta-era windows on the first public board: not on prod (273 was never released). No change.
+- A8 nits (`threat_check_reports.id` BIGSERIAL, no CHECK on rules_version). No change.
+
+Reviewer D (scripts): dry run cannot write (confirmed), atomic per window, connection budget fine.
+- D1 (= A6) a checkout whose rules differ from the deployed app is not detected. FIX: for
+  `--db prod --execute` refuse a dirty `app/` tree and an `app/` that differs from
+  `origin/production`; refuse when the DB holds a higher rules version; banner shows it.
+- D2 a dead engine reads as "supply exhausted" (exit 2). FIX: count failed searches, own exit code.
+- D3a stock counted once: a concurrent writer can push a cell over its target. FIX: recount per batch.
+- D4 UAT command `| tee` hides the exit code and breaks on Ctrl-C. FIX: `--log-file`, exit codes.
+- D5 a healed tunnel blip kills the run. FIX: `pool_pre_ping`, retry the store.
+- D6 every IntegrityError counted as duplicate; a rejection's FK error ends the run. FIX.
+- D7 triage "fixed" wrong in edge cases (same-version regrade noise; a smaller-threat arrow now in
+  the key reads open). FIX those two; the direction-blind "verdict changed" is D-14 as written: UAT Q.
+- D8 supply report's "three full cells" claim is wrong at the ladder ends. FIX the note.
+- D9 banner does not show the resolved database. FIX.
+- D10 the sample always spans the whole grid. FIX: limit to the open cells.
+- D11 score_gaming: king as cheapest attacker, underpromotion arrow, failed searches uncounted. FIX,
+  re-run the report.
+
+Reviewer B (sessions, grading, rules version): claim/search/relock path, ownership, replay, D-25,
+D-21, reports and the round-5 symmetry (300 random positions mirrored, 0 differences) not broken.
+- B1 (= C1, two reviewers) a question that ran out is recorded only if the client comes back, and
+  size 0 then N opens a second session the same day: Score % can be kept near 100% by walking away,
+  Points have no daily cap. FIX: settle a begun, unended window as a timeout when its session
+  closes (day or resize); a day's closed session is reopened by Start instead of a new one.
+- B2 (= C4, two reviewers) the "landing" preparation fires from the nav badge's progress read on
+  every page for every registered user, builds not serialized, material search in the API process.
+  FIX: own endpoint called by the Train landing only; one build at a time. Deviation from D-18's
+  mechanism, UAT Q.
+- B3 a rules bump burns pool anchors that were served once. Already UAT Q-2. No change.
+- B4 a session completed by a resize counts points of a window that never ended (166%). FIX.
+- B5 a session past its day can still be played until a Start closes it (as Blunder Check, on
+  purpose). No change; the double credit it enables is C3.
+- B6 (= C6) `finish_session` without trainer lock, `complete_session` without status guard. FIX.
+- B7 a claimed answer whose own-line search raises blocks the window. FIX: grade from the key.
+- B8 (= A4) NUL in a report comment. FIX.
+- B9 `position-threats` (beta, from 273) holds a connection during its search; its 503 reaches
+  Sentry. DEFER (beta only, not this phase's code).
+- B10 (= A5) `has_session_to_start` counts an expired open session. FIX.
+- B11 `SessionStatus` Literal lacks "expired". FIX if a response can carry it.
+
+Reviewer C (streak, boards, medals): settings, medals, regressions, performance not broken.
+- C2 sparse schedule: modes finished on different days of one session window read "done" on the
+  landing but the streak records a miss. Inherited from 251. UAT Q, no change.
+- C3 a finish after local midnight credits the day twice (streak +1 and two freezes). FIX.
+- C5 the pending count ignores short supply. No change (D-19: missing supply is a defect).
+- C7 a failure of the best-effort preparation turns the progress read into a 500. Gone with B2.
+- C8 `tc_aggregates=()` defaults could drop the third mode for a future caller. FIX: required.
+
+Reviewer E (frontend): automatic start, reload, rules gate, notice, updates after a session, report
+core not broken; 728 tests, tsc, eslint clean.
+- E1 a session resized after its Start dead-ends the host (finish 409 / startWindow 404 retry
+  loops, Sentry events). FIX: re-read the open session and enter it; both declared expected.
+- E2 a failed settings save does not roll back (from 251). No change, UAT note.
+- E3 session points lag after a window re-read. FIX.
+- E4 `threatStartRequested` survives leaving the route: browser Back starts a session. FIX.
+- E5 Try again has no in-flight guard. FIX.
+- E6 a report failure is invisible when the dialog was closed while sending. FIX.
+- E7 the launch-notice dismiss can flicker back. FIX (cancelQueries).
+- E8 nits (button row splits at `sm` like the shared CTA class; raw reason buttons like the
+  existing chips). No change.
+- E9 leftovers: stale "beta-only" comments, unused `busy` prop, an alias. FIX.
+
+Order of the fixes: 1 fill_pool (in progress: code written, tests to adapt and add), 2 backend
+(B1, B4, B6, B7, B8, B10, C3, B2, A1, C8), 3 frontend (E1, E3 to E7, E9, the prepare call),
+4 scripts (D7 triage, D11 score_gaming and its report, D8 supply note), 5 UAT.md (new questions,
+L-3 commands), docs/dev-tooling.md. Each bug fix with a test proven by reverting.
