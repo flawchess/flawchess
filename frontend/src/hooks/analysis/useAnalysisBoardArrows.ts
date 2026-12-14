@@ -53,6 +53,7 @@ import {
   withAllowedReplyLabel,
 } from '@/lib/tacticArrows';
 import { uciToSquares } from '@/lib/sanToSquares';
+import { SMALLER_THREAT_ARROW_WIDTH } from '@/lib/trainArrows';
 import {
   buildRankedEngineBadges,
   gradeEngineLines,
@@ -72,7 +73,6 @@ import {
   BEST_MOVE_ARROW,
   NEXT_MOVE_ARROW,
   ANALYSIS_THREAT_ARROW,
-  ANALYSIS_SMALLER_THREAT_OPACITY,
   MOVE_HIGHLIGHT_GEM,
   MOVE_HIGHLIGHT_GREAT,
 } from '@/lib/theme';
@@ -588,27 +588,19 @@ export function useAnalysisBoardArrows(
   // move passes, by the Threat Check grader. The key is solid: every key move is an equally
   // correct answer in the drill, and an order between equal wins was only Stockfish's MultiPV
   // order (owner UAT: Nxd4 drawn heavier than exd4, both winning the same pawn). A smaller threat
-  // (D-70: the drill asks for the biggest one) is translucent, beneath the key's arrows. They
-  // join every layer but the hover preview, like the next-move arrow.
+  // (D-70: the drill asks for the biggest one) is the same red, thin, beneath the key's arrows
+  // (Phase 282 D-29: it was translucent; width now carries the size, as on the Threat Check
+  // solution). They join every layer but the hover preview, like the next-move arrow.
   const threatArrows = useMemo<BoardArrow[]>(() => {
-    const arrowsOf = (ucis: readonly string[], layerKey: string, opacity?: number): BoardArrow[] =>
+    const arrowsOf = (ucis: readonly string[], layerKey: string, width: number): BoardArrow[] =>
       ucis.flatMap((uci) => {
         const squares = uciToSquares(uci);
         if (squares === null) return [];
-        return [
-          {
-            startSquare: squares.from,
-            endSquare: squares.to,
-            color: ANALYSIS_THREAT_ARROW,
-            width: THREAT_ARROW_WIDTH,
-            layerKey,
-            ...(opacity === undefined ? {} : { opacity }),
-          },
-        ];
+        return [{ startSquare: squares.from, endSquare: squares.to, color: ANALYSIS_THREAT_ARROW, width, layerKey }];
       });
     return [
-      ...arrowsOf(smallerThreatUcis, SMALLER_THREAT_LAYER_KEY, ANALYSIS_SMALLER_THREAT_OPACITY),
-      ...arrowsOf(threatUcis, THREAT_LAYER_KEY),
+      ...arrowsOf(smallerThreatUcis, SMALLER_THREAT_LAYER_KEY, SMALLER_THREAT_ARROW_WIDTH),
+      ...arrowsOf(threatUcis, THREAT_LAYER_KEY, THREAT_ARROW_WIDTH),
     ];
   }, [threatUcis, smallerThreatUcis]);
 

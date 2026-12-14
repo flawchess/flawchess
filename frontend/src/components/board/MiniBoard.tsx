@@ -13,6 +13,8 @@ const MINI_HEAD_WIDTH = 0.75;
 const MINI_HEAD_LENGTH_RATIO = 0.7;
 const MINI_ARROW_OPACITY = 0.65;
 const MINI_TIP_OVERSHOOT = 0.16;
+// A thin arrow's shaft and head as a share of the normal ones (Threat Check's smaller threat).
+const MINI_THIN_SCALE = 0.5;
 
 // Depth-label badges and severity corner markers render via ./boardMarkers, shared
 // with the analysis ChessBoard so both boards draw identical marks.
@@ -25,6 +27,8 @@ interface MiniBoardArrow {
   label?: string;
   /** Fill color for the depth-label badge (defaults to white). */
   labelColor?: string;
+  /** A thinner shaft and head, for a lesser move beside a full one (a smaller threat). */
+  thin?: boolean;
 }
 
 /** A small severity dot pinned to the top-right corner of a square's piece. */
@@ -147,8 +151,9 @@ function MiniArrowOverlay({
         const x2 = cx2 + (adx / alen) * MINI_TIP_OVERSHOOT;
         const y2 = cy2 + (ady / alen) * MINI_TIP_OVERSHOOT;
 
-        const shaftHalf = (MINI_SHAFT_WIDTH * sqSize) / 2;
-        const headWidth = MINI_HEAD_WIDTH * sqSize;
+        const scale = a.thin === true ? MINI_THIN_SCALE : 1;
+        const shaftHalf = (MINI_SHAFT_WIDTH * scale * sqSize) / 2;
+        const headWidth = MINI_HEAD_WIDTH * scale * sqSize;
         const headLen = headWidth * MINI_HEAD_LENGTH_RATIO;
 
         const d = buildArrowPath(

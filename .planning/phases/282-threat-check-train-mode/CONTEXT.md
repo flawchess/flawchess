@@ -207,6 +207,15 @@ The drill and the page:
 - **D-28 Leaderboard details as Blunder Check**: a window counts for the week once it has ended; ties by
   count then name; the lifetime medal tally is per mode; the weekly medal dialog shows all of a user's
   medals; the end screen links to the Threat Check boards.
+- **D-29 On the solution an arrow's colour says what the move is, not its grade** (owner, 2026-12-14).
+  Every threat is red, a caught one too (it was green). A smaller threat (273 D-70) is red and thin,
+  as opaque as the threat: on the solution translucency already means "an equally big threat that is
+  not the lit chip" (273 D-66), so size goes by width and opacity keeps meaning "lit". The smaller
+  threats are named ("Smaller threat: Bxd4.", capped like "Also a threat") and drawn even when the
+  arrow missed them; they light with the threat chip. A drawn arrow that is no threat stays grey
+  (273 D-43). The grade lives in the score chip (now partial yellow for a smaller threat's +1), the
+  move chip's mark and the chip label; the drill's grade flash keeps green/yellow/red. The analysis
+  board and the rules example draw smaller threats the same thin red (they were translucent / yellow).
 
 ## Order of work
 

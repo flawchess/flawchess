@@ -11,7 +11,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { DrillProgress } from '@/lib/blunderCheckDrill';
 import {
-  THREAT_CHECK_ARROW_CORRECT,
+  THREAT_CHECK_ARROW_DRAWN_WRONG,
   THREAT_CHECK_ARROW_KEY,
   TRAIN_FOCUS_ARROW_DIM_OPACITY,
   TRAIN_FOCUS_ARROW_LIT_OPACITY,
@@ -40,7 +40,7 @@ vi.mock('@/components/board/ChessBoard', () => ({
     onPieceDrop,
   }: {
     position: string;
-    arrows?: { startSquare: string; endSquare: string; color: string; opacity?: number }[];
+    arrows?: { startSquare: string; endSquare: string; color: string; opacity?: number; width?: number }[];
     squareMarkers?: { square: string }[];
     onPieceDrop: (from: string, to: string) => boolean;
   }) => {
@@ -52,6 +52,7 @@ vi.mock('@/components/board/ChessBoard', () => ({
         data-arrows={(arrows ?? []).map((a) => `${a.startSquare}${a.endSquare}`).join(',')}
         data-colors={(arrows ?? []).map((a) => a.color).join('|')}
         data-opacities={(arrows ?? []).map((a) => a.opacity).join('|')}
+        data-widths={(arrows ?? []).map((a) => a.width).join('|')}
         data-markers={(squareMarkers ?? []).map((m) => m.square).join(',')}
       />
     );
@@ -561,8 +562,9 @@ describe('ThreatCheckSolution', () => {
     expect(litDrawn).toBeGreaterThan(dimThreat ?? 1);
   });
 
-  it('shows a catch as the one green arrow, also when it is not the first key move', async () => {
-    // "One green arrow": the other accepted move is drawn too, but red and translucent (D-66).
+  it('shows a catch as a red arrow, also when it is not the first key move (D-29)', async () => {
+    // The arrow says what the move is, not its grade: a caught threat is red like any threat,
+    // and the other accepted move is drawn too, red and translucent (D-66).
     const other = { ...MATE_LINE, move: 'c4f7', pv: ['c4f7'], mate_ply: null, material: 1 };
     await renderSolution(
       solution({
@@ -585,10 +587,75 @@ describe('ThreatCheckSolution', () => {
     );
     const board = screen.getByTestId('board-mock');
     expect(board.getAttribute('data-arrows')).toBe('c4f7,h5f7');
-    expect(board.getAttribute('data-colors')).toBe(`${THREAT_CHECK_ARROW_KEY}|${THREAT_CHECK_ARROW_CORRECT}`);
+    expect(board.getAttribute('data-colors')).toBe(`${THREAT_CHECK_ARROW_KEY}|${THREAT_CHECK_ARROW_KEY}`);
     // A catch is one chip for the arrow and the threat, as the reveal merges roles.
     expect(screen.getByTestId('train-chip-your-label').textContent).toBe('Arrow = Threat');
     expect(screen.queryByTestId('train-chip-best')).toBeNull();
+  });
+
+  it('draws the smaller threats thin and red, lit with the threat, and names them (D-29)', async () => {
+    const smaller = { ...MATE_LINE, move: 'h5e5', pv: ['h5e5'], mate_ply: null, pays: 1, forced: false, smaller: true };
+    await renderSolution(
+      solution({
+        outcome: 'wrong_arrow',
+        questions: [
+          question({ lines: [MATE_LINE, smaller], answer: 'arrow', arrow_uci: 'c4d5', result: 'wrong_arrow' }),
+        ],
+      }),
+    );
+    expect(screen.getByTestId('threat-check-solution-explanation').textContent).toBe(
+      'Bd5 is not the threat. The threat was Qxf7#. Smaller threat: Qxe5+.',
+    );
+    const board = (): { arrows: string; colors: string[]; widths: number[]; opacities: number[] } => {
+      const el = screen.getByTestId('board-mock');
+      return {
+        arrows: el.getAttribute('data-arrows') ?? '',
+        colors: (el.getAttribute('data-colors') ?? '').split('|'),
+        widths: (el.getAttribute('data-widths') ?? '').split('|').map(Number),
+        opacities: (el.getAttribute('data-opacities') ?? '').split('|').map(Number),
+      };
+    };
+    // The smaller threat first (beneath the chips' arrows), then the drawn arrow and the threat.
+    const opened = board();
+    expect(opened.arrows).toBe('h5e5,c4d5,h5f7');
+    expect(opened.colors).toEqual([THREAT_CHECK_ARROW_KEY, THREAT_CHECK_ARROW_DRAWN_WRONG, THREAT_CHECK_ARROW_KEY]);
+    expect(opened.widths[0]).toBeLessThan(opened.widths[2] ?? 0);
+    // As opaque as the threat while the threat chip is lit, and dimmed with it otherwise.
+    expect(opened.opacities[0]).toBe(TRAIN_FOCUS_ARROW_LIT_OPACITY);
+    expect(opened.opacities[2]).toBe(TRAIN_FOCUS_ARROW_LIT_OPACITY);
+    fireEvent.click(screen.getByTestId('train-chip-your'));
+    const yours = board();
+    expect(yours.opacities[0]).toBe(TRAIN_FOCUS_ARROW_DIM_OPACITY);
+    expect(yours.opacities[2]).toBe(TRAIN_FOCUS_ARROW_DIM_OPACITY);
+  });
+
+  it('draws an arrow on a smaller threat thin and red, its +1 partial (D-29)', async () => {
+    const smaller = { ...MATE_LINE, move: 'h5e5', pv: ['h5e5'], mate_ply: null, pays: 1, forced: false, smaller: true };
+    await renderSolution(
+      solution({
+        outcome: 'cleared',
+        window_points: 1,
+        questions: [
+          question({
+            lines: [MATE_LINE, smaller],
+            answer: 'arrow',
+            arrow_uci: 'h5e5',
+            result: 'smaller_threat',
+            points_awarded: 1,
+          }),
+        ],
+      }),
+    );
+    // The drawn smaller threat has its own sentence, so it is not named again.
+    expect(screen.getByTestId('threat-check-solution-explanation').textContent).toBe(
+      'Qxe5+ is a threat, but there was a bigger one: Qxf7#.',
+    );
+    const el = screen.getByTestId('board-mock');
+    expect(el.getAttribute('data-arrows')).toBe('h5e5,h5f7');
+    expect(el.getAttribute('data-colors')).toBe(`${THREAT_CHECK_ARROW_KEY}|${THREAT_CHECK_ARROW_KEY}`);
+    const [drawnWidth, threatWidth] = (el.getAttribute('data-widths') ?? '').split('|').map(Number);
+    expect(drawnWidth).toBeLessThan(threatWidth ?? 0);
+    expect(screen.getByTestId('threat-check-solution-move-points').getAttribute('data-score-tone')).toBe('partial');
   });
 
   it('opens the game at the question on screen (D-40), for a foreign game too', async () => {

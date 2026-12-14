@@ -34,7 +34,6 @@ import {
   THREAT_CHECK_ARROW_CORRECT,
   THREAT_CHECK_ARROW_DRAWN_WRONG,
   THREAT_CHECK_ARROW_KEY,
-  THREAT_CHECK_ARROW_PARTIAL,
 } from '@/lib/theme';
 import { BLUNDER_CHECK_MOVE_TIMER_SECONDS, blunderCheckIntroSteps } from '@/lib/trainBotCopy';
 
@@ -45,6 +44,8 @@ export interface RulesArrow {
   from: string;
   to: string;
   color: string;
+  /** Drawn thin: a smaller threat beside the biggest one (D-29). */
+  thin?: boolean;
 }
 
 /** A static example position: never playable, the arrows are part of the picture. */
@@ -91,10 +92,11 @@ const THREAT_CHECK_STEPS: readonly RulesStep[] = [
       fen: 'rnbqk2r/ppp1ppbp/5np1/4p3/3P1B2/2N5/PPP2PPP/R2QKBNR w KQkq - 0 6',
       flipped: false,
       arrows: [
-        { from: 'e5', to: 'd4', color: THREAT_CHECK_ARROW_PARTIAL },
+        { from: 'e5', to: 'd4', color: THREAT_CHECK_ARROW_KEY, thin: true },
         { from: 'e5', to: 'f4', color: THREAT_CHECK_ARROW_KEY },
       ],
-      caption: 'Red: the biggest threat. Yellow: a smaller one.',
+      // D-29: the solution's convention, a smaller threat is the same red, thin.
+      caption: 'Thick red: the biggest threat. Thin red: a smaller one.',
     },
   },
   {

@@ -21,10 +21,12 @@
  * Prop-driven (D-24): it shows a solution it is given and reports Next; the only state it holds is
  * which question and which tree are on screen. Every reached question can be reviewed. At the
  * question position the board draws one arrow per chip, the lit chip's opaque and the others
- * translucent, as the reveal does (D-43 colours: the threat red, the drawn arrow green when right
- * and neutral when wrong, the game move thin and white). The moves named as "Also a threat" are
- * red arrows without a chip, so they are always translucent (D-66), like a red herring's
- * alternatives on the puzzle reveal. "You played" wording appears only for the trainer's own game
+ * translucent, as the reveal does. Phase 282 D-29: an arrow's colour says what the move is, not
+ * its grade (the score chip and the move chip's mark carry that): every threat red, a smaller one
+ * thin, a drawn arrow that is no threat neutral, the game move thin and white. The moves named as
+ * "Also a threat" are red arrows without a chip, so they are always translucent (D-66), like a
+ * red herring's alternatives on the puzzle reveal; the smaller threats are thin red arrows that
+ * light with the threat chip. "You played" wording appears only for the trainer's own game
  * (AC-12).
  *
  * Analyze opens the game on /analysis at the question on screen, in a new tab (D-40), so the
@@ -67,8 +69,10 @@ import {
   alsoThreatUcis,
   defaultLineKey,
   gameMoveCopy,
+  litUcis,
   questionExplanation,
   refutationFor,
+  smallerThreatUcis,
   solutionLines,
   solutionOverlay,
 } from '@/lib/threatCheckSolution';
@@ -165,7 +169,12 @@ function SolutionVerdict({ solution, question, gameMove, avatar, showHeading = t
           <span data-testid="threat-check-solution-explanation">
             {questionExplanation(question, refutationFor(solution, question))}
           </span>{' '}
-          <TrainScoreChip points={question.points_awarded} testid="threat-check-solution-move-points" />
+          {/* With its max, a smaller threat's +1 is the partial yellow, not the full green. */}
+          <TrainScoreChip
+            points={question.points_awarded}
+            max={question.points_possible}
+            testid="threat-check-solution-move-points"
+          />
         </p>
       </div>
       {gameMove !== null && (
@@ -205,24 +214,32 @@ function sideOfPiece(fen: string, square: string): TreeSide | null {
   }
 }
 
+/** The threats drawn without a chip: the other accepted moves and the smaller threats. */
+interface ChiplessThreats {
+  also: readonly string[];
+  smaller: readonly string[];
+}
+
 /**
  * What the board draws on top of the position. At the question position: one arrow per chip of
- * both trees, the lit chip's opaque, and the other accepted moves (`alsoUcis`) translucent. Below
- * it: the reveal's stepped-line board, i.e. the engine arrows and the grade of a move the user
- * played.
+ * both trees, the lit chip's opaque, the other accepted moves translucent and the smaller threats
+ * thin, as opaque as the threat (D-29). Below it: the reveal's stepped-line board, i.e. the engine
+ * arrows and the grade of a move the user played.
  */
 function boardOverlay(
   question: ThreatSolutionQuestion,
   lines: readonly SolutionLine[],
-  alsoUcis: readonly string[],
+  threats: ChiplessThreats,
   tree: TrainRevealTree,
   offLineOverlay: Parameters<typeof resolveOffRootOverlay>[0],
   engineArrowCount: number,
 ): RevealBoardOverlay {
   const chips = lines.map((entry) => entry.chip);
   if (!tree.isAtRoot) return resolveOffRootOverlay(offLineOverlay, tree.pvLines, engineArrowCount, tree, chips);
-  const lit = chips.find((chip) => chip.key === tree.activeChip);
-  const overlay = buildChipFocusOverlay(solutionOverlay(lines, alsoUcis), lit === undefined ? null : [lit.uci]);
+  const overlay = buildChipFocusOverlay(
+    solutionOverlay(lines, threats.also, threats.smaller),
+    litUcis(lines, tree.activeChip, threats.smaller),
+  );
   return {
     arrows: overlay.arrows,
     markers: overlay.markers,
@@ -345,7 +362,7 @@ export function ThreatCheckSolution({
   const overlay = boardOverlay(
     question,
     lines,
-    alsoThreatUcis(question, refutationFor(solution, question)),
+    { also: alsoThreatUcis(question, refutationFor(solution, question)), smaller: smallerThreatUcis(question) },
     tree,
     offLineOverlay,
     sfArrows,
