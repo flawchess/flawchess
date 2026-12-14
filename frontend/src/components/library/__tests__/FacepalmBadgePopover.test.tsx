@@ -182,13 +182,17 @@ describe('keyboard', () => {
     expect(isOpen()).toBe(false);
   });
 
-  it('closes on a press outside', () => {
+  it('closes on a press outside', async () => {
     focusEl(trigger());
     // Radix arms its outside-press listener on a 0 ms timer after mount.
     advance(1);
     // Radix defers the outside-press dismissal to the click that follows the press.
     fireEvent.pointerDown(document.body, { pointerType: 'mouse', button: 0 });
     fireEvent.click(document.body);
+    // Since react-dismissable-layer 1.2.4 an untrusted click (every fireEvent click)
+    // dismisses on a queued microtask instead of synchronously; real clicks are
+    // trusted and still dismiss at once. Flush the microtask before asserting.
+    await act(async () => {});
     expect(isOpen()).toBe(false);
   });
 });
