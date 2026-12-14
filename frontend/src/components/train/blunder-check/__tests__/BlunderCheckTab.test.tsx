@@ -205,6 +205,8 @@ vi.mock('@/hooks/useIsDesktop', () => ({
   useIsTrainShortSide: () => false,
   useIsTrainBandBar: () => false,
   useTrainBoardGutter: (defaultPx: number) => defaultPx,
+  // The rules stepper's example board sizes itself by the viewport height.
+  useIsShorterThan: () => false,
 }));
 
 const playSound = vi.hoisted(() => vi.fn());

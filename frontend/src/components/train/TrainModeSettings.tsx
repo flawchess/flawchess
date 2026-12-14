@@ -338,9 +338,11 @@ function RulesEntry({ mode, title }: { mode: RulesMode; title: string }): ReactE
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         {/* Never taller than the screen: the stepper's board is sized so the dialog fits the
-            usable phone and fold heights, and anything lower scrolls inside the dialog. */}
+            usable phone and fold heights, and anything lower scrolls inside the dialog. In the
+            Train side layout the stepper puts the board beside the text, so the dialog widens to
+            hold both columns (a 400px board, the 32px gap and the 384px side column). */}
         <DialogContent
-          className="max-h-[calc(100dvh-0.5rem)] overflow-y-auto"
+          className="max-h-[calc(100dvh-0.5rem)] overflow-y-auto trainside:max-w-[min(56rem,calc(100%-2rem))]"
           data-testid={`train-rules-dialog-${rules.slug}`}
         >
           <DialogHeader>

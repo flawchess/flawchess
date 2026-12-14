@@ -14,12 +14,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** A viewport of the given height, as `matchMedia` answers `(max-height: Npx)` queries. */
-function stubViewportHeight(heightPx: number): void {
+/** A viewport of the given height, as `matchMedia` answers `(max-height: Npx)` queries. With
+ * `side`, the Train side-layout query (`min-width: 1024px`, ...) matches too. */
+function stubViewportHeight(heightPx: number, side = false): void {
   vi.stubGlobal('matchMedia', (query: string) => {
     const max = /max-height:\s*([\d.]+)px/.exec(query);
+    const isSideQuery = query.includes('min-width: 1024px');
     return {
-      matches: max !== null && heightPx <= Number(max[1]),
+      matches: (max !== null && heightPx <= Number(max[1])) || (side && isSideQuery),
       media: query,
       addEventListener: () => {},
       removeEventListener: () => {},
@@ -78,6 +80,48 @@ describe('TrainRulesStepper', () => {
     renderStepper();
     expect(screen.getByTestId('mini-board').dataset.size).toBe(size);
   });
+
+  // Side layout (owner, 2026-12-14): the board sits beside the text, so it is sized by the
+  // height alone, larger than the stacked one.
+  it.each([
+    [393, '200'],
+    [528, '240'],
+    [617, '320'],
+    [700, '320'],
+    [1080, '400'],
+  ])('in the side layout at a viewport %i px high the example board is %s px wide', (height, size) => {
+    stubViewportHeight(height, true);
+    renderStepper();
+    expect(screen.getByTestId('mini-board').dataset.size).toBe(size);
+  });
+
+  it('puts the board on the left and the bubble with the buttons on the right in the side layout', () => {
+    stubViewportHeight(1080, true);
+    renderStepper();
+    const row = screen.getByTestId(`train-rules-${SLUG}`);
+    const side = screen.getByTestId(`train-rules-side-${SLUG}`);
+    expect(row.firstElementChild).toBe(screen.getByTestId(`train-rules-board-${SLUG}`));
+    expect(row.lastElementChild).toBe(side);
+    expect(side.contains(screen.getByTestId(`train-rules-text-${SLUG}`))).toBe(true);
+    expect(side.contains(screen.getByTestId(`btn-train-rules-next-${SLUG}`))).toBe(true);
+  });
+
+  it('stacks the bubble above the board below the side layout', () => {
+    stubViewportHeight(800);
+    renderStepper();
+    expect(screen.queryByTestId(`train-rules-side-${SLUG}`)).toBeNull();
+    const text = screen.getByTestId(`train-rules-text-${SLUG}`);
+    const board = screen.getByTestId(`train-rules-board-${SLUG}`);
+    expect(text.compareDocumentPosition(board) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  // Every step of both modes shows a board, so the two columns hold on every step.
+  it.each(Object.values(MODE_RULES).map((rules) => [rules.slug, rules] as const))(
+    'every %s step has an example board',
+    (_slug, rules) => {
+      expect(rules.steps.every((step) => step.board !== undefined)).toBe(true);
+    },
+  );
 
   // Bug fix (Phase 282 UAT): two full-width buttons in one row made the row twice the screen
   // wide on a phone, with Next off-screen. jsdom has no layout, so the contract is the classes:
