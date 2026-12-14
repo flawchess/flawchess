@@ -343,27 +343,31 @@ async def test_finishing_the_only_required_mode_credits_the_day_once(
     assert again["shield_level"] == after["shield_level"]
 
 
-async def test_finishing_threat_check_alone_does_not_credit_a_three_mode_day(
+async def test_finishing_threat_check_alone_credits_a_three_mode_day(
     ctx: Ctx, clock: Clock, scheduled: Scheduled
 ) -> None:
-    """Puzzles and blunder check are still owed, so the day stays open and no streak ticks."""
+    """282 D-30: Threat Check finished, puzzles and blunder check not started. One finished mode
+    completes the day, so the streak ticks at once (under the every-mode rule it did not)."""
     user_id, token = await ctx.user("tc-streak-owed")
     await _holder(ctx, user_id)
     session_id = await open_session(ctx, user_id, _specs(3))
     async with api_client(token) as client:
         await _play_and_finish(client, session_id, 3)
         after = await _progress(client)
-    assert (after["session_streak_count"], after["day_complete"]) == (_STREAK, False)
+    assert (after["session_streak_count"], after["day_complete"]) == (_STREAK + 1, True)
     assert after["modes"]["threat_check"]["state"] == "done"
+    # The other two modes still count toward the (now grey) nav badge.
+    assert after["modes"]["puzzles"]["state"] != "done"
+    assert after["pending_count"] > 0
     row = await read_train_settings(ctx.test_engine, user_id)
-    assert row.streak_count == _STREAK and row.shield_level == _SHIELD
+    assert row.streak_count == _STREAK + 1 and row.shield_level == _SHIELD + 1
 
 
-async def test_switching_the_owed_modes_off_credits_the_finished_day(
+async def test_switching_the_other_modes_off_does_not_credit_again(
     ctx: Ctx, clock: Clock, scheduled: Scheduled
 ) -> None:
-    """Threat Check done with the other two owed, then both go to 0: the settings change
-    credits the day (the eager path of a settings PUT)."""
+    """Threat Check done (credited at the finish, 282 D-30), then the other two go to 0: the
+    settings PUT's eager credit is idempotent and the streak ticks once."""
     user_id, token = await ctx.user("tc-streak-settings")
     await _holder(ctx, user_id)
     session_id = await open_session(ctx, user_id, _specs(3))

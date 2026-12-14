@@ -6,7 +6,7 @@
  * its own: its wrappers are `display: contents`, so the notices and the cards are items of the
  * landing grid (`TrainStartScreen`'s `LandingGrid`).
  *
- * Each card stacks the mode's launcher row (`TrainModeLauncherRow`: name, the red count badge, the
+ * Each card stacks the mode's launcher row (`TrainModeLauncherRow`: name, the count badge, the
  * status line and Start / Resume / Turn on), the mode's coach saying its one-sentence pitch
  * (always visible), and a collapsed "Settings" footer with the summary ("N per session" or
  * "Off"). Opening it reveals the session-size slider, for Blunder Check the level picker, then
@@ -527,6 +527,8 @@ export function TrainModeSettings({
   const { draft, update, isPending } = settingsDraft;
   const progress = useTrainProgress();
   const modes = progress.data?.modes;
+  // Phase 282 D-30: once one mode is done the day counts; the other rows' counts turn grey.
+  const dayComplete = progress.data?.day_complete ?? false;
   const disabled = isPending || draft === null;
   const puzzlesSize = sizeOf(draft, PUZZLES_CONFIG);
   const blunderCheckSize = sizeOf(draft, BLUNDER_CHECK_CONFIG);
@@ -556,6 +558,7 @@ export function TrainModeSettings({
       startError={puzzlesStartError}
       showRouteDot={showRouteDot}
       onTurnOn={onTurnOn}
+      dayComplete={dayComplete}
     />
   );
   const blunderCheckLauncher = modes && (
@@ -567,6 +570,7 @@ export function TrainModeSettings({
       // would mount its drill and then the puzzle loop on top when the compose landed.
       disabled={puzzlesStarting}
       onTurnOn={onTurnOn}
+      dayComplete={dayComplete}
     />
   );
   const threatCheckLauncher = modes && (
@@ -578,6 +582,7 @@ export function TrainModeSettings({
       disabled={puzzlesStarting}
       showRouteDot={showThreatCheckRouteDot}
       onTurnOn={onTurnOn}
+      dayComplete={dayComplete}
     />
   );
 

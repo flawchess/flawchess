@@ -2,9 +2,10 @@
  * TrainModeLauncherRow: the top row of a mode card on the Train landing (D-08 / D-09). The mode
  * cards (`TrainModeSettings`) put the pitch and the settings toggle under it.
  *
- * The rows are the streak checklist: name, a red badge with the count left, a status line only
- * when there is something to say beyond the badge, and the action, vertically centered on the
- * button. Phase 251 UAT dropped the "N left" line: the red badge already carries the count.
+ * The rows are the streak checklist: name, a badge with the count left (red while the day's streak
+ * goal is open, grey once one mode completed it, Phase 282 D-30, like the nav badge), a status
+ * line only when there is something to say beyond the badge, and the action, vertically centered
+ * on the button. Phase 251 UAT dropped the "N left" line: the red badge already carries the count.
  * Four states:
  *  - pending: badge with the count (hidden at 0), Start; "Nothing waiting" when nothing is left
  *  - in progress: badge with the remaining count, Resume
@@ -25,7 +26,7 @@ import { RouteDot } from '@/components/feature-route/RouteDot';
 import { Button } from '@/components/ui/button';
 import { TRAIN_BUTTON_CLASS } from '@/components/train/buttonStyles';
 import { startActionOf, useTrainTodayActions } from '@/components/train/trainTodayActions';
-import { ROUTE_DOT_COLOR_CLASS } from '@/lib/theme';
+import { TRAIN_NAV_BADGE_DONE_CLASS, TRAIN_NAV_BADGE_DUE_CLASS } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import type { TrainModeKey, TrainModeProgress } from '@/types/train';
 
@@ -59,6 +60,8 @@ export interface TrainModeLauncherRowProps {
   showRouteDot?: boolean;
   /** Renders a Turn on button in the off state when passed. */
   onTurnOn?: (mode: TrainLauncherMode) => void;
+  /** Today's streak goal is met (any one mode done, D-30): the count badge turns grey. */
+  dayComplete?: boolean;
 }
 
 /** Shown under the mode name when Start / Resume failed to compose the session. */
@@ -95,6 +98,7 @@ export function TrainModeLauncherRow({
   startError = false,
   showRouteDot = false,
   onTurnOn,
+  dayComplete = false,
 }: TrainModeLauncherRowProps): ReactElement {
   const actions = useTrainTodayActions();
   const copy = MODE_COPY[mode];
@@ -157,10 +161,11 @@ export function TrainModeLauncherRow({
           {showsBadge(progress) && (
             <span
               className={cn(
-                'flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-sm leading-none font-semibold text-white',
-                ROUTE_DOT_COLOR_CLASS,
+                'flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-sm leading-none font-semibold',
+                dayComplete ? TRAIN_NAV_BADGE_DONE_CLASS : TRAIN_NAV_BADGE_DUE_CLASS,
               )}
               data-testid={`train-launcher-badge-${copy.slug}`}
+              data-state={dayComplete ? 'done' : 'due'}
             >
               {progress.remaining}
             </span>

@@ -167,7 +167,7 @@ leaderboards are a second phase. Decisions and acceptance criteria in `phases/27
 ### Phase 282: Threat Check as a Train mode (SEED-261204-z0n, part 2)
 
 **Goal**: The beta-only Threat Check drill becomes the third Train mode for everyone, guests included: its own
-session size (default 3, 0 to 18) on the shared schedule, required for the streak like the other modes, Points and
+session size (default 6, 0 to 18) on the shared schedule, Points and
 Score % leaderboards with medals, a live mode card with Spike as coach, the rules explained by the mode's coach on
 the first start (Spike for Threat Check, Bruno for Blunder Check), and a report button on the solution with a
 triage script. Stored keys carry a rules version, and the grader findings G1 to G3 of the Phase 273 review are

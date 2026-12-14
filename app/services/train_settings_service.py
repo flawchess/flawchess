@@ -10,8 +10,9 @@ today's streak within the same request. The sequence is fixed:
 4. resize today's open blunder-check session when its size changed (D-06), and today's open
    Threat Check session when its size changed (282 D-16);
 5. close today's open puzzle session when puzzles were switched off;
-6. `apply_day_completion` for today, last, so a change that completes the day credits it once
-   (the call is idempotent through `streak_credited_on`, so it is safe on every PUT).
+6. `apply_day_completion` for today, last, only when a resize in step 4 completed a session: under
+   the any-mode rule (282 D-30) that is the only way a PUT can newly complete a day. Calling it on
+   every PUT let a PUT re-credit a day after `streak_credited_on` had moved to another day.
 
 All steps are sequential awaits on the one `AsyncSession` (CLAUDE.md: never `asyncio.gather`)
 inside the caller's single transaction.
@@ -104,26 +105,32 @@ async def apply_settings_update(
         reminder_intent_at=reminder_intent_at,
         now_utc=now_utc,
     )
+    resize_completed = False
     if resolved_tc_size != old_row.threat_check_per_session:
         # Phase 282 D-16: the open Threat Check session follows the new size now, by the same
         # rules. A resize that completes the session is credited by the call below.
-        await threat_check_service.resize_for_settings(
+        resize_completed |= await threat_check_service.resize_for_settings(
             session, user_id=user_id, new_size=resolved_tc_size, now_utc=now_utc
         )
     if resolved_bc_size != old_row.blunder_check_per_session:
         # D-06: the open blunder-check session follows the new size now, not from the next
         # scheduled day. A resize that completes the session is credited by the call below.
-        await blunder_check_service.resize_for_settings(
+        resize_completed |= await blunder_check_service.resize_for_settings(
             session, user_id=user_id, new_size=resolved_bc_size, now_utc=now_utc
         )
     if puzzles_per_session == 0 and old_row.puzzles_per_session != 0:
         # Puzzles switched off: the open puzzle session no longer counts (D-04, D-06 twin).
         await train_repository.expire_open_session(session, user_id=user_id)
-    # "Today" is resolved with the NEW timezone: the user is acting on the day they now live in.
-    today = local_today(new_row.timezone, now_utc)
-    await train_repository.apply_day_completion(
-        session, user_id=user_id, day=today, now_utc=now_utc
-    )
+    if resize_completed:
+        # Bug fix (Phase 282 D-30 review): this ran on every PUT. Once a late session of an
+        # earlier day had moved `streak_credited_on` off today, any PUT re-credited today (+1
+        # freeze each time). Under the any-mode rule only a resize that completes a session can
+        # newly complete the day. "Today" is resolved with the NEW timezone: the user is acting
+        # on the day they now live in.
+        today = local_today(new_row.timezone, now_utc)
+        await train_repository.apply_day_completion(
+            session, user_id=user_id, day=today, now_utc=now_utc
+        )
     # The day credit moves streak and shield columns, so return the row as persisted.
     refreshed = await train_repository.get_settings(session, user_id=user_id)
     assert refreshed is not None  # upsert_settings above guarantees the row exists.

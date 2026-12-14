@@ -155,16 +155,18 @@ async def _delete_drill_sessions(test_engine, session_ids: list[int]) -> None:
 
 
 @pytest.mark.asyncio
-async def test_day_completion_puzzles_only_waits_for_blunder_check(test_engine) -> None:
-    """Tracer: completing today's puzzles with blunder check pending leaves the streak alone."""
+async def test_day_completion_puzzles_only_ticks_with_blunder_check_on(test_engine) -> None:
+    """282 D-30: completing today's puzzles with blunder check on and not started ticks the
+    streak by one (under the every-mode rule it waited for blunder check)."""
     user_id, token = await register_user("two-mode-wait", beta=False, test_engine=test_engine)
     await _seed_streak_holder(test_engine, user_id, bc_size=DEFAULT_BLUNDER_CHECK_PER_SESSION)
     session_ids: list[int] = []
     try:
         session_ids.append(await _compose_and_solve_puzzles(token, test_engine))
         progress = await _progress(token)
-        assert progress["session_streak_count"] == _STARTING_STREAK
-        assert progress["shield_level"] == _STARTING_SHIELD
+        assert progress["session_streak_count"] == _STARTING_STREAK + 1
+        assert progress["shield_level"] == _STARTING_SHIELD + 1
+        assert progress["day_complete"] is True
     finally:
         await _delete_drill_sessions(test_engine, session_ids)
 

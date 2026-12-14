@@ -961,11 +961,12 @@ class TrainModesProgress(BaseModel):
 class TrainProgressResponse(BaseModel):
     """Response for GET /train/progress.
 
-    `modes` is the per-mode read model the Today card renders; `day_complete` is the both-modes
-    day rule (D-02); `pending_count` is the sum of both modes' badge counts (D-13);
+    `modes` is the per-mode read model the Today card renders; `day_complete` is the any-mode
+    day rule (282 D-30: one finished session of any mode); `pending_count` is the sum of the
+    modes' badge counts (D-13), shown grey by the client once `day_complete` is true;
     `blunder_check_notice` is true while the one-time launch notice shows (D-21). The older
     fields keep their meaning for installed clients. Phase 282: `modes.threat_check` is the third
-    row, the day rule and `pending_count` cover three modes, and `threat_check_notice` is its
+    row, `pending_count` covers three modes, and `threat_check_notice` is its
     launch notice (D-19).
 
     A per-scheduled-day tick plus a 0-7 depletable shield:

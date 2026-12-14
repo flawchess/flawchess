@@ -78,7 +78,7 @@ prod writes (`fill_pool.py` on prod and the real-phone leg stay owner legs), no 
 - **D-01 One phase, tools first** (P2-1). Inside the phase the rules version and the report button are
   built first, so both are in use during the UAT.
 - **D-02 Streak and default size** (P2-2). Phase 251's rule holds: every mode with a size above 0 is
-  required on a scheduled day. Threat Check defaults to **6** sequences (owner raised it from 3 on 2026-12-14) for everyone, existing users
+  required on a scheduled day (**superseded by D-30** on 2026-12-14: one finished mode is enough). Threat Check defaults to **6** sequences (owner raised it from 3 on 2026-12-14) for everyone, existing users
   included. A launch notice names the setting. "Never all modes at 0" extends to three modes.
   Costly to reverse: it changes what every streak holder must do from launch day.
 - **D-03 Rules version on stored keys** (P2-3). `rules_version` on prepared windows, bumped by hand with
@@ -163,7 +163,8 @@ Sessions, size and streak:
   the mode is on and the trainer has neither a prepared nor an open session (idempotent under the
   trainer lock). If a Start still finds nothing, the start card keeps the "being prepared" line and
   starts by itself when the session is ready.
-- **D-19 Streak rule for three modes.** `day_is_complete` takes a third pair (`tc_done`, `tc_size`); a
+- **D-19 Streak rule for three modes** (its rule part **superseded by D-30**; the notice part holds).
+  `day_is_complete` takes a third pair (`tc_done`, `tc_size`); a
   mode at 0 is not part of the day and at least one mode must be done. `threat_check_streak_from` is the
   user's local launch day, stamped by the migration for existing rows: earlier days are judged without
   Threat Check. `threat_check_notice_from` drives the launch notice (existing non-guest rows only, gone
@@ -217,6 +218,35 @@ The drill and the page:
   move chip's mark and the chip label; the drill's grade flash keeps green/yellow/red. The analysis
   board and the rules example draw smaller threats the same thin red (they were translucent / yellow).
 
+### Late decision (owner, 2026-12-14, after the close up to the spot-check)
+
+Settled in an `/explore` session on this branch. The owner chose to fold it into this phase so that no
+user ever sees "all three modes required".
+
+- **D-30 One finished mode completes the day** (reverses 251 D-02 and this phase's D-02/D-19 rule).
+  With three modes at 6, a default day was 18 items; on prod, between 2026-11-20 and 2026-12-14,
+  100 of 527 two-mode user-days (19%, 46 users) had only one mode done and did not count (by
+  current sizes, so approximate). Only about 5 users had ever set a mode to 0. The most active users
+  raise their sizes instead (several at 30 puzzles, 18 Blunder Check).
+  - Rule: a scheduled day counts once any one mode has a completed session that day, whatever its
+    size. `day_is_complete(puzzles_done, bc_done, tc_done)` is a plain OR; the sizes and the
+    `*_streak_from` launch days leave the rule (the columns stay, unread; dropping them is out of
+    scope). "Never all modes at 0" holds. Settled days stay frozen: no streak lost under the old
+    rule is restored (owner accepted). Unsettled days are judged by the new rule, which only helps.
+  - The eager credit (`apply_day_completion`) credits a day only on its FIRST completed session, and
+    the settings PUT calls it only when a resize completed a session (found by the D-30 review:
+    `streak_credited_on` holds one date, so later sessions of an already credited day, and any PUT
+    after the key had moved, minted extra freezes).
+  - Nav badge (owner's idea): the count of the remaining items stays and turns **grey** once the day
+    is complete, red while it is open; it disappears only when every mode is done. The mode cards'
+    count badges follow the same colours (Claude, overridable: a red chip under a grey nav badge
+    would contradict it). Colours are `TRAIN_NAV_BADGE_DUE_CLASS` / `TRAIN_NAV_BADGE_DONE_CLASS`.
+  - Defaults settled by Claude (overridable): the reminder push stops once any mode is done (it asks
+    the same `day_complete_on`); the flame lights on the day's first finished session; the score
+    screens keep offering the next open mode ("Continue with ...", neutral copy); the streak
+    explainer reads "A day counts when you finish a session in any of your modes"; the launch notice
+    announces the rule ("Your streak now needs just one finished mode a day").
+
 ## Order of work
 
 1. Migration A (`rules_version`, `threat_check_reports`), the version filter, the report endpoint and
@@ -260,11 +290,12 @@ Each is an observable outcome with its test or named manual check.
   three sizes at 0 are refused by the API and by the table. A session opens with the stored size
   (trimmed or topped up). Each resize case of 251 D-06 behaves as written. Tests: settings API tests,
   service tests per case, a migration test (existing rows read 3, CHECKs reject bad rows, up and down).
-- **AC-6 Streak.** A scheduled day counts when every mode above 0 is done: three modes on and one
-  missing is not complete; Threat Check at 0 is not required; a day before the user's launch day is
-  judged as before; a streak holder on launch day keeps the streak by finishing all three. The lazy walk
-  and the eager credit agree. The reminder fires while any required mode is pending. Tests: pure tests
-  on `day_is_complete`, repository tests on both paths, a reminder test.
+- **AC-6 Streak** (rewritten for D-30). A scheduled day counts once any one mode has a finished session:
+  each mode alone completes it, nothing done never does, a later finish the same day credits nothing
+  more, a leftover session of a mode at 0 still counts, and the launch day no longer changes the rule.
+  The lazy walk and the eager credit agree. The reminder does not fire once any mode is done. Tests:
+  pure tests on `day_is_complete`, repository tests on both paths, a reminder test; the new tests
+  fail with the old rule restored.
 - **AC-7 Session day and expiry.** An open session belongs to a local day and expires with it; its
   unstarted windows are served again later, its started ones are not. Tests: service tests with the dev
   clock.
@@ -299,7 +330,7 @@ Each is an observable outcome with its test or named manual check.
 - **AC-14 The page.** In the running app: three mode cards with their coaches, Threat Check's row in
   each state of 251 D-09 (pending, in progress, done, off), the slider with its minimum when it is the
   last mode on, the launch notice for an existing user and not for a new one, the nav badge as the sum
-  of three, the hand-off between modes on the score screens, no Threats tab, the leaderboard's third
+  of three (red while the day is open, grey once one mode is done, D-30, also the cards' count badges), the hand-off between modes on the score screens, no Threats tab, the leaderboard's third
   mode. Manual check: browser UAT by Claude on desktop and at the usable phone and fold sizes of
   `frontend/CLAUDE.md`, screenshots in `temp/threat-check-uat/`, `docs/mobile-foldable-layout.md`
   updated.
@@ -307,7 +338,7 @@ Each is an observable outcome with its test or named manual check.
   expected threat-arrow error creates no Sentry event and no refetch on focus; a window whose game was
   deleted is not served from a prepared session. Tests: component and hook tests, a service test.
 - **AC-16 A whole day, end to end.** With the dev clock: a user with all three modes on plays puzzles,
-  Blunder Check and Threat Check, the streak ticks after the third, the boards show the Threat Check
+  Blunder Check and Threat Check, the streak ticks after the first (D-30; it was the third before), the boards show the Threat Check
   points, the next session is prepared, and a report made on the way is in the table. Manual check:
   browser UAT by Claude.
 - **AC-17 Arrow input on a real phone** (273 AC-14). Owner leg, done before the release that launches

@@ -595,30 +595,20 @@ def _judge_one_day(
     )
 
 
-def day_is_complete(
-    *,
-    puzzles_done: bool,
-    bc_done: bool,
-    tc_done: bool,
-    puzzles_size: int,
-    bc_size: int,
-    tc_size: int,
-) -> bool:
-    """The every-mode rule (251 D-02, Phase 282 D-19): is a local day complete for the streak?
+def day_is_complete(*, puzzles_done: bool, bc_done: bool, tc_done: bool) -> bool:
+    """The any-mode rule (Phase 282 D-30): is a local day complete for the streak?
 
-    A mode is satisfied when its per-session size is 0 (the user switched it
-    off, so it is not part of their day) or when it has a completed session
-    dated that day. At least one mode must actually be done, so a day with
-    nothing completed is never complete even when every mode is off.
+    A day counts once any one mode has a completed session dated that day. Until D-30 every
+    mode with a size above 0 was required (251 D-02, 282 D-19); with three modes at 6 that made
+    an 18-item day, and on prod 19% of the two-mode days with any finished session had only one
+    mode done and did not count. The size no longer matters: a mode at 0 is switched off, so it
+    has no new sessions, and a leftover session finished after the switch-off still counts.
 
-    Pure: callers resolve the six inputs (`train_repository.complete_days_for`
-    feeds `tick_days`, `apply_day_completion` feeds the eager path), so the
-    lazy walk and the eager credit apply the same rule.
+    Pure: callers resolve the three inputs (`train_repository.complete_days_for` feeds
+    `tick_days`, `train_repository.day_complete_on` feeds the eager credit and the reminder), so
+    the lazy walk and the eager credit apply the same rule.
     """
-    puzzles_ok = puzzles_size == 0 or puzzles_done
-    bc_ok = bc_size == 0 or bc_done
-    tc_ok = tc_size == 0 or tc_done
-    return puzzles_ok and bc_ok and tc_ok and (puzzles_done or bc_done or tc_done)
+    return puzzles_done or bc_done or tc_done
 
 
 def tick_days(

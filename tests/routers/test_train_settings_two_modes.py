@@ -100,14 +100,14 @@ async def _update_row(test_engine, user_id: int, **values: object) -> None:
 
 
 @pytest.mark.asyncio
-async def test_settings_bc_off_after_puzzles_done_ticks_streak(test_engine) -> None:
-    """Tracer: puzzles done with blunder check pending, then blunder check -> 0 ticks once."""
+async def test_settings_bc_off_after_puzzles_done_ticks_streak_once(test_engine) -> None:
+    """Puzzles done ticks the streak (282 D-30); blunder check -> 0 afterwards ticks nothing more."""
     user_id, token = await register_user("settings-bc-off", beta=False, test_engine=test_engine)
     await _seed_streak_holder(test_engine, user_id, bc_size=DEFAULT_BLUNDER_CHECK_PER_SESSION)
     session_ids: list[int] = []
     try:
         session_ids.append(await _compose_and_solve_puzzles(token, test_engine))
-        assert (await _progress(token))["session_streak_count"] == _STARTING_STREAK
+        assert (await _progress(token))["session_streak_count"] == _STARTING_STREAK + 1
 
         resp = await _put(token, _body(blunder_check_per_session=0))
 
@@ -119,6 +119,38 @@ async def test_settings_bc_off_after_puzzles_done_ticks_streak(test_engine) -> N
         again = await _put(token, _body(blunder_check_per_session=0))
         assert again.status_code == 200, again.text
         assert (await _progress(token))["session_streak_count"] == _STARTING_STREAK + 1
+    finally:
+        await _delete_drill_sessions(test_engine, session_ids)
+
+
+@pytest.mark.asyncio
+async def test_settings_put_without_a_resize_never_recredits_today(test_engine) -> None:
+    """Review finding (D-30): today is credited by its puzzle session; then the one-date key moves
+    to another day (as a late session of an earlier day does). A PUT that completes no session
+    must not credit today again (it ran `apply_day_completion` on every PUT: +1 freeze each)."""
+    user_id, token = await register_user(
+        "settings-no-recredit", beta=False, test_engine=test_engine
+    )
+    await _seed_streak_holder(test_engine, user_id, bc_size=DEFAULT_BLUNDER_CHECK_PER_SESSION)
+    session_ids: list[int] = []
+    try:
+        session_ids.append(await _compose_and_solve_puzzles(token, test_engine))
+        credited = await _stored_row(test_engine, user_id)
+        assert credited.streak_count == _STARTING_STREAK + 1
+        credited_on = credited.streak_credited_on
+        assert credited_on is not None
+        await _update_row(
+            test_engine, user_id, streak_credited_on=credited_on - datetime.timedelta(days=1)
+        )
+
+        for hour in (19, 20):
+            resp = await _put(token, _body(reminder_hour=hour))
+            assert resp.status_code == 200, resp.text
+        after = await _stored_row(test_engine, user_id)
+        assert (after.streak_count, after.shield_level) == (
+            credited.streak_count,
+            credited.shield_level,
+        )
     finally:
         await _delete_drill_sessions(test_engine, session_ids)
 

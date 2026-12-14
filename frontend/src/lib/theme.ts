@@ -271,6 +271,13 @@ export const ACTIVE_FILTER_RING_CLASS = 'ring-2 ring-offset-1';
 // in the app's permanent dark theme and was barely readable.
 export const ANALYSIS_PENDING_TINT_CLASS = 'border border-amber-500/30 bg-amber-500/10';
 
+// The Train nav badge (pending items across the modes) and the mode cards' count badges. Red while
+// the day's streak goal is open;
+// grey once it is met (Phase 282 D-30: one finished mode completes the day), so the count of the
+// other modes' items stays visible without reading as overdue.
+export const TRAIN_NAV_BADGE_DUE_CLASS = 'bg-red-500 text-white';
+export const TRAIN_NAV_BADGE_DONE_CLASS = 'bg-zinc-500 text-white';
+
 // "Coming soon" teaser cards on the Train landing (`TrainTeaserCards`): a dashed, muted outline
 // that sets them apart from the playable mode cards. Also used on their "Coming soon" chip.
 export const TRAIN_TEASER_BORDER_CLASS = 'border border-dashed border-muted-foreground/40';

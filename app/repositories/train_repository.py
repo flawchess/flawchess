@@ -235,18 +235,17 @@ class TrainSettingsRow:
     reveal_tour_stage: int
     # Phase 251 two-mode Train. Defaults sit at the end so a hand-built row keeps compiling;
     # every reader below passes all five explicitly.
-    # `blunder_check_per_session` is the blunder-check session size (0 = mode off, D-02: a mode
-    # at 0 is not part of the day). `blunder_check_streak_from` is the local launch day: days
-    # before it keep the old puzzle-only rule (D-18); NULL on rows created after launch (the
-    # both-modes rule always applies). `streak_credited_on` is the idempotency key of the eager
-    # day credit (`apply_day_completion`).
+    # `blunder_check_per_session` is the blunder-check session size (0 = mode off).
+    # `blunder_check_streak_from` was the local launch day under the every-mode rule (251 D-18);
+    # since the any-mode rule (282 D-30) no reader uses it. `streak_credited_on` is the
+    # idempotency key of the eager day credit (`apply_day_completion`).
     blunder_check_per_session: int = DEFAULT_BLUNDER_CHECK_PER_SESSION
     blunder_check_level: BlunderCheckLevel | None = None
     blunder_check_notice_from: datetime.datetime | None = None
     blunder_check_streak_from: datetime.date | None = None
     streak_credited_on: datetime.date | None = None
     # Phase 282, the third mode: the Threat Check session size (0 = mode off), the launch notice
-    # stamp and the local launch day (days before it are judged without Threat Check, D-19).
+    # stamp and the local launch day (unread since the any-mode rule, D-30; kept with its column).
     threat_check_per_session: int = DEFAULT_THREAT_CHECK_PER_SESSION
     threat_check_notice_from: datetime.datetime | None = None
     threat_check_streak_from: datetime.date | None = None
@@ -442,8 +441,7 @@ async def get_or_create_settings(session: AsyncSession, *, user_id: int) -> Trai
         sr_explained_at=None,
         reveal_tour_stage=0,
         # D-03: a row created after the deploy gets the default blunder-check size; the other
-        # four Phase 251 columns stay NULL so the row never sees the launch notice and the
-        # both-modes rule applies from its first day.
+        # four Phase 251 columns stay NULL so the row never sees the launch notice.
         blunder_check_per_session=DEFAULT_BLUNDER_CHECK_PER_SESSION,
         # Phase 282 D-02: the default Threat Check size; the notice and launch-day stamps stay
         # NULL for a row created after the launch.
@@ -1272,46 +1270,17 @@ async def stamp_onboarding_step(
     return refreshed
 
 
-def _bc_size_for_day(day: datetime.date, settings_row: TrainSettingsRow) -> int:
-    """The blunder-check size that applies to `day`: 0 before the launch day (D-18).
-
-    Days before `blunder_check_streak_from` keep the old puzzle-only rule, so pre-launch days
-    stay as judged and the "N of M this week" caption does not drop on launch day. NULL (a row
-    created after launch) means the current size always applies.
-    """
-    streak_from = settings_row.blunder_check_streak_from
-    if streak_from is not None and day < streak_from:
-        return 0
-    return settings_row.blunder_check_per_session
-
-
-def _tc_size_for_day(day: datetime.date, settings_row: TrainSettingsRow) -> int:
-    """The Threat Check size that applies to `day`: 0 before its launch day (Phase 282 D-19).
-
-    The twin of `_bc_size_for_day`: days before `threat_check_streak_from` are judged without
-    Threat Check, so a streak earned before the launch stays as judged. NULL (a row created
-    after launch) means the current size always applies.
-    """
-    streak_from = settings_row.threat_check_streak_from
-    if streak_from is not None and day < streak_from:
-        return 0
-    return settings_row.threat_check_per_session
-
-
-async def complete_days_for(
-    session: AsyncSession, *, user_id: int, settings_row: TrainSettingsRow
-) -> list[datetime.date]:
-    """Every local day that is complete for the streak (D-02), feeding `tick_days`.
+async def complete_days_for(session: AsyncSession, *, user_id: int) -> list[datetime.date]:
+    """Every local day that is complete for the streak (282 D-30), feeding `tick_days`.
 
     Reads the dates of the user's completed puzzle, blunder-check and Threat Check sessions
     (sequential awaits, never `asyncio.gather`) and keeps the days for which `day_is_complete`
-    holds with the CURRENT per-mode sizes. A mode at size 0 is not part of the day, and days
-    before a mode's launch day ignore that mode (251 D-18, 282 D-19).
+    holds: any one mode done. The sizes and the per-mode launch days no longer enter the rule
+    (they did under the every-mode rule of 251 D-02 / 282 D-19).
 
     Args:
         session: AsyncSession.
         user_id: Authenticated user's internal PK (V4: never client-supplied).
-        settings_row: The user's current `TrainSettingsRow` (sizes and launch day).
     """
     puzzle_days = {
         row[0]
@@ -1349,26 +1318,44 @@ async def complete_days_for(
         day
         for day in puzzle_days | bc_days | tc_days
         if day_is_complete(
-            puzzles_done=day in puzzle_days,
-            bc_done=day in bc_days,
-            tc_done=day in tc_days,
-            puzzles_size=settings_row.puzzles_per_session,
-            bc_size=_bc_size_for_day(day, settings_row),
-            tc_size=_tc_size_for_day(day, settings_row),
+            puzzles_done=day in puzzle_days, bc_done=day in bc_days, tc_done=day in tc_days
         )
     )
 
 
-async def day_complete_on(
-    session: AsyncSession, *, user_id: int, day: datetime.date, settings_row: TrainSettingsRow
-) -> bool:
+async def completed_sessions_on(session: AsyncSession, *, user_id: int, day: datetime.date) -> int:
+    """How many sessions of any mode the user completed on local day `day` (three counts).
+
+    `apply_day_completion` credits a day only on its FIRST completed session (282 D-30).
+
+    Args:
+        session: AsyncSession.
+        user_id: Authenticated user's internal PK (V4: never client-supplied).
+        day: The local day to count.
+    """
+    total = 0
+    for model in (DrillSession, BlunderCheckSession, ThreatCheckSession):
+        total += (
+            await session.execute(
+                select(func.count())
+                .select_from(model)
+                .where(
+                    model.user_id == user_id,
+                    model.session_date == day,
+                    model.status == "completed",
+                )
+            )
+        ).scalar_one()
+    return total
+
+
+async def day_complete_on(session: AsyncSession, *, user_id: int, day: datetime.date) -> bool:
     """The same rule as `complete_days_for` for one day (three EXISTS reads).
 
     Args:
         session: AsyncSession.
         user_id: Authenticated user's internal PK (V4: never client-supplied).
         day: The local day to test.
-        settings_row: The user's current `TrainSettingsRow` (sizes and launch day).
     """
     puzzles_done = (
         await session.execute(
@@ -1409,14 +1396,7 @@ async def day_complete_on(
             )
         )
     ).scalar_one()
-    return day_is_complete(
-        puzzles_done=puzzles_done,
-        bc_done=bc_done,
-        tc_done=tc_done,
-        puzzles_size=settings_row.puzzles_per_session,
-        bc_size=_bc_size_for_day(day, settings_row),
-        tc_size=_tc_size_for_day(day, settings_row),
-    )
+    return day_is_complete(puzzles_done=puzzles_done, bc_done=bc_done, tc_done=tc_done)
 
 
 async def settle_streak_snapshot(
@@ -1427,8 +1407,8 @@ async def settle_streak_snapshot(
 
     THE SINGLE settlement entry point, shared by `GET /train/progress` (here)
     and `PUT /train/settings` (settle-before-mutate). Reads the user's complete
-    days (`complete_days_for`: the both-modes rule over completed puzzle and
-    blunder-check sessions, order-insensitive — `tick_days` buckets
+    days (`complete_days_for`: the any-mode rule of 282 D-30 over completed
+    puzzle, blunder-check and Threat Check sessions, order-insensitive — `tick_days` buckets
     internally), builds the input
     `TickSnapshot` from `settings_row`'s three snapshot fields, calls
     `tick_days` (passing `settings_row.pool_eligible_since` as the eligibility
@@ -1454,9 +1434,7 @@ async def settle_streak_snapshot(
             from `_stamp_pool_eligibility` in the SAME transaction).
         today: The local calendar day (from `local_today`).
     """
-    completed_session_dates = await complete_days_for(
-        session, user_id=user_id, settings_row=settings_row
-    )
+    completed_session_dates = await complete_days_for(session, user_id=user_id)
 
     snapshot = TickSnapshot(
         streak_count=settings_row.streak_count,
@@ -1922,9 +1900,7 @@ async def get_progress(
     threat_check_notice = await _threat_check_notice_visible(
         session, user_id=user_id, settings_row=settings_row, now_utc=now_utc
     )
-    day_complete = await day_complete_on(
-        session, user_id=user_id, day=today, settings_row=settings_row
-    )
+    day_complete = await day_complete_on(session, user_id=user_id, day=today)
 
     return ProgressSnapshot(
         session_streak_count=view.settled.streak_count,
@@ -4739,13 +4715,13 @@ def _credited_by_this_walk(
 async def apply_day_completion(
     session: AsyncSession, *, user_id: int, day: datetime.date, now_utc: datetime.datetime
 ) -> bool:
-    """Credit `day` to the streak IMMEDIATELY when it becomes complete (D-02),
+    """Credit `day` to the streak IMMEDIATELY when it becomes complete (282 D-30),
     correctly composed with the lazy miss walk so neither path can
     double-count or skip a scheduled day.
 
     THE single eager entry point: a puzzle session's last solve (`record_solve`)
-    and a blunder-check finish both call it, and the call that completes the
-    LAST required mode for `day` is the one that credits. Returns True when it
+    and a blunder-check or Threat Check finish all call it, and the FIRST
+    finished session of `day` (any mode, 282 D-30) is the one that credits. Returns True when it
     credited, False when it wrote nothing.
 
     Both branches below route through `_judge_one_day` — the SAME shared
@@ -4768,8 +4744,8 @@ async def apply_day_completion(
        strictly after `today`, so today's own scheduled day is never judged
        by this walk — there is no conflict between the two paths on the
        current day.
-    3. Return False without writing when `day_complete_on(day)` is False (a
-       required mode is still pending) or `streak_credited_on == day` (see the
+    3. Return False without writing when `day_complete_on(day)` is False (no
+       session of any mode is finished that day) or `streak_credited_on == day` (see the
        bug-fix paragraph below).
     4. Choose exactly ONE `DayOutcome` from the POST-settle snapshot
        (`view.settled`), never a stale pre-settle one:
@@ -4819,7 +4795,13 @@ async def apply_day_completion(
 
     if settings_row.streak_credited_on == day:
         return False
-    if not await day_complete_on(session, user_id=user_id, day=day, settings_row=settings_row):
+    # Bug fix (Phase 282 D-30 review): under the any-mode rule a day is complete with its FIRST
+    # finished session, and that finish credited it (same transaction) or the walk judged it.
+    # `streak_credited_on` holds one date only, so a later session of the same day (a Blunder
+    # Check session of Monday finished on Tuesday, after Tuesday was credited) passed the key
+    # check above and minted a spurious freeze as a "late completion". Only the first counts.
+    completed = await completed_sessions_on(session, user_id=user_id, day=day)
+    if completed != 1:
         return False
 
     not_yet_credited = TrainSettings.streak_credited_on.is_distinct_from(day)
@@ -5639,6 +5621,7 @@ __all__ = [
     "complete_days_for",
     "completed_session_in_window",
     "compose_and_materialize_session",
+    "completed_sessions_on",
     "day_complete_on",
     "expire_stale_sessions",
     "get_or_create_settings",

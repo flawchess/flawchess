@@ -238,6 +238,8 @@ as one phase (next number after 273's close; 282 on 2026-12-11). Precedent: Phas
   for the streak on a scheduled day. Threat Check defaults to **3** sequences for everyone, existing
   users included (not 6: a third mode at 6 lengthens the daily session, and the key is still being
   corrected). A launch notice names the setting. "Never all modes at 0" extends to three modes.
+  **Revised 2026-12-14 (owner, Phase 282 D-30):** the default became 6, and the streak now needs only
+  one finished mode a day; the nav badge's count turns grey once the day counts.
 - **P2-3 Rules version on stored keys.** `rules_version` on prepared windows, bumped by hand with every
   rule change in `app/services/threat_check_rules.py`. At deploy, unserved windows of an older version
   (pool and prepared sessions) are dropped and prepared again. Served history and its points are never

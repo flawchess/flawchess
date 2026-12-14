@@ -677,10 +677,11 @@ class TestAlreadyTrained:
         mock_send.assert_awaited_once()
         assert summary.claimed == 1
 
-    async def test_reminder_sent_when_puzzles_done_bc_pending(
+    async def test_reminder_skipped_when_puzzles_done_bc_pending(
         self, real_session_maker: async_sessionmaker[AsyncSession]
     ) -> None:
-        """Puzzles done but blunder check (size 6) still owed: the nudge fires and claims."""
+        """Phase 282 D-30: puzzles done, blunder check (size 6) not started. The day is complete,
+        so no nudge and the day stays unclaimed (it fired under the every-mode rule)."""
         user_id = await _seed_ready_candidate(real_session_maker)
         await _seed_committed_drill_session(
             real_session_maker,
@@ -690,13 +691,13 @@ class TestAlreadyTrained:
         )
         with _mock_send_to_user() as mock_send:
             summary = await train_reminder_service.send_due_reminders(_NOW)
-        mock_send.assert_awaited_once()
-        assert summary.claimed == 1
+        mock_send.assert_not_called()
+        assert summary.claimed == 0
 
     async def test_reminder_skipped_when_day_complete(
         self, real_session_maker: async_sessionmaker[AsyncSession]
     ) -> None:
-        """Both required modes done today: no nudge and the day stays unclaimed."""
+        """Both modes done today: no nudge and the day stays unclaimed."""
         user_id = await _seed_ready_candidate(real_session_maker)
         await _seed_committed_drill_session(
             real_session_maker,
@@ -712,23 +713,20 @@ class TestAlreadyTrained:
         mock_send.assert_not_called()
         assert summary.claimed == 0
 
-    async def test_reminder_sent_while_threat_check_is_pending(
+    async def test_reminder_skipped_when_only_threat_check_is_done(
         self, real_session_maker: async_sessionmaker[AsyncSession]
     ) -> None:
-        """Phase 282 D-19 (AC-6): three modes on, puzzles and blunder check done, Threat Check
-        still owed: the nudge fires."""
+        """Phase 282 D-30: three modes on, only Threat Check finished today: the day is complete
+        and the nudge does not fire."""
         today = datetime.date(2026, 8, 1)
         user_id = await _seed_ready_candidate(real_session_maker, threat_check_per_session=3)
-        await _seed_committed_drill_session(
-            real_session_maker, user_id=user_id, session_date=today, completed=True
-        )
-        await _seed_committed_blunder_check_session(
+        await _seed_committed_threat_check_session(
             real_session_maker, user_id=user_id, session_date=today
         )
         with _mock_send_to_user() as mock_send:
             summary = await train_reminder_service.send_due_reminders(_NOW)
-        mock_send.assert_awaited_once()
-        assert summary.claimed == 1
+        mock_send.assert_not_called()
+        assert summary.claimed == 0
 
     async def test_reminder_skipped_when_all_three_modes_are_done(
         self, real_session_maker: async_sessionmaker[AsyncSession]
@@ -989,11 +987,10 @@ class TestFailureIsolation:
             *,
             user_id: int,
             day: datetime.date,
-            settings_row: train_repository.TrainSettingsRow,
         ) -> bool:
             if user_id == failing_user:
                 raise RuntimeError("simulated candidate failure")
-            return await original(session, user_id=user_id, day=day, settings_row=settings_row)
+            return await original(session, user_id=user_id, day=day)
 
         with (
             patch(

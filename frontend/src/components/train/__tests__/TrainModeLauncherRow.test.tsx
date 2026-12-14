@@ -104,6 +104,22 @@ describe.each(MODES)('TrainModeLauncherRow: $mode', ({ mode, slug, startId, resu
     }
   });
 
+  it('the count badge is red while the day is open and grey once it is complete (282 D-30)', () => {
+    renderRow(mode, { state: 'pending', remaining: 5, pending: 5 });
+    const due = screen.getByTestId(`train-launcher-badge-${slug}`);
+    expect(due.dataset.state).toBe('due');
+    expect(due.className).toContain('bg-red-500');
+    cleanup();
+
+    renderRow(mode, { state: 'pending', remaining: 5, pending: 5 }, { dayComplete: true });
+    const done = screen.getByTestId(`train-launcher-badge-${slug}`);
+    expect(done.textContent).toBe('5');
+    expect(done.dataset.state).toBe('done');
+    expect(done.className).toContain('bg-zinc-500');
+    // The mode stays playable: Start is still there.
+    expect(screen.getByTestId(startId)).not.toBeNull();
+  });
+
   it('pending with nothing counted toward the badge (off a scheduled day): no badge, Start stays', () => {
     renderRow(mode, { state: 'pending', remaining: 5, pending: 0 });
 

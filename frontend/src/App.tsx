@@ -11,6 +11,7 @@ import { Tooltip, TooltipProvider } from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
+import { TRAIN_NAV_BADGE_DONE_CLASS, TRAIN_NAV_BADGE_DUE_CLASS } from '@/lib/theme';
 import { BookOpenIcon, MenuIcon, LogOutIcon, TrophyIcon, DoorOpen, Shield, FolderOpen, Bot, Puzzle, Search, Activity, MessageSquare, Settings as SettingsIcon } from 'lucide-react';
 import {
   Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerClose,
@@ -192,8 +193,10 @@ interface NavIndicators {
   navUnlocked: boolean;
   /** The nav item carrying the route dot, or null when the dot is elsewhere or absent. */
   routeNav: RouteNav | null;
-  /** Rendered pending-count label (both Train modes), or null when the numeric badge is hidden. */
+  /** Rendered pending-count label (all Train modes), or null when the numeric badge is hidden. */
   trainBadgeLabel: string | null;
+  /** True once today's streak goal is met (any one mode done, D-30): the badge turns grey. */
+  trainDayComplete: boolean;
 }
 
 // Shared by NavHeader and MobileBottomBar so the two nav surfaces can never
@@ -204,7 +207,7 @@ function useNavIndicators(): NavIndicators {
   const navUnlocked = useNavUnlocked();
   const placement = useRouteDotPlacement();
   const routeNav = placement?.slot.startsWith('nav:') ? (placement.slot.slice('nav:'.length) as RouteNav) : null;
-  // Numeric Train badge: the server-summed pending count of both modes (D-13); it replaces
+  // Numeric Train badge: the server-summed pending count of all modes (D-13); it replaces
   // the Train nav-level route dot (see NavIndicator). Gated off for guests and locked-nav
   // accounts. The server already applies the scheduled-day gating per mode, so the client
   // does no schedule-mask/timezone math; undefined data (pending/errored) fails closed.
@@ -214,17 +217,23 @@ function useNavIndicators(): NavIndicators {
     trainPendingCount > 0
       ? (trainPendingCount > NAV_BADGE_MAX_DISPLAY ? `${NAV_BADGE_MAX_DISPLAY}+` : String(trainPendingCount))
       : null;
-  return { navUnlocked, routeNav, trainBadgeLabel };
+  // Phase 282 D-30: once one mode is done the day counts for the streak; the count stays and
+  // the badge turns grey. Undefined data fails closed to red (the pre-D-30 look).
+  const trainDayComplete = trainProgressQuery.data?.day_complete ?? false;
+  return { navUnlocked, routeNav, trainBadgeLabel, trainDayComplete };
 }
 
-function TrainBadge({ label, mobile }: { label: string; mobile: boolean }) {
+function TrainBadge({ label, mobile, dayComplete }: { label: string; mobile: boolean; dayComplete: boolean }) {
+  const tone = dayComplete ? TRAIN_NAV_BADGE_DONE_CLASS : TRAIN_NAV_BADGE_DUE_CLASS;
+  const state = dayComplete ? 'done' : 'due';
   if (mobile) {
     return (
       <span
         // `leading-none` + `text-xs` for the same centering/fit reason as
         // the desktop badge below.
-        className="absolute top-1.5 right-[30%] flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 pt-0.5 text-xs leading-none font-semibold text-white"
+        className={`absolute top-1.5 right-[30%] flex h-4 min-w-4 items-center justify-center rounded-full px-1 pt-0.5 text-xs leading-none font-semibold ${tone}`}
         data-testid="train-notification-badge-mobile"
+        data-state={state}
       >
         {label}
       </span>
@@ -244,8 +253,9 @@ function TrainBadge({ label, mobile }: { label: string; mobile: boolean }) {
       // `pt-0.5` is an optical nudge: digits sit above the em box's vertical
       // middle (the descender space is unused), so exact box-centering still
       // reads high.
-      className="absolute top-0 -right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-red-500 px-0.5 pt-0.5 text-xs leading-none font-semibold text-white"
+      className={`absolute top-0 -right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-0.5 pt-0.5 text-xs leading-none font-semibold ${tone}`}
       data-testid="train-notification-badge"
+      data-state={state}
     >
       {label}
     </span>
@@ -259,7 +269,7 @@ function TrainBadge({ label, mobile }: { label: string; mobile: boolean }) {
 function NavIndicator({ to, ind, mobile }: { to: string; ind: NavIndicators; mobile: boolean }) {
   const suffix = mobile ? '-mobile' : '';
   if (to === '/train' && ind.trainBadgeLabel != null) {
-    return <TrainBadge label={ind.trainBadgeLabel} mobile={mobile} />;
+    return <TrainBadge label={ind.trainBadgeLabel} mobile={mobile} dayComplete={ind.trainDayComplete} />;
   }
   if (ind.routeNav !== to) return null;
   return <RouteDot testid={`${to.slice(1)}-notification-dot${suffix}`} variant={mobile ? 'mobile-nav' : 'corner'} />;

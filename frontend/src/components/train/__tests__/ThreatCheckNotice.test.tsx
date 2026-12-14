@@ -34,7 +34,7 @@ import { PHASE_251_PROGRESS_FIELDS } from '@/components/train/__tests__/trainPro
 
 const READ_LANDS_MS = 50;
 const NOTICE_COPY =
-  'New: Threat Check. After each opponent move, spot what they threaten and draw it as an arrow. It now counts toward your streak, and you can set the amount or turn it off in the Threat Check settings.';
+  'New: Threat Check. After each opponent move, spot what they threaten and draw it as an arrow. Your streak now needs just one finished mode a day, so pick whichever you like. You can set the amount or turn Threat Check off in its settings.';
 
 const BASE: TrainProgressResponse = {
   session_streak_count: 3,

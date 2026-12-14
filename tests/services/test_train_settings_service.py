@@ -17,7 +17,7 @@ Coverage, puzzles switched off (`-k puzzles_off`):
 - test_puzzles_off_compose_writes_nothing          : size 0 composes nothing and discards nothing
 - test_puzzles_off_waiting_count_zero              : the waiting count is 0 at size 0
 - test_puzzles_off_closes_open_session             : an open puzzle session is expired, solves stay
-- test_puzzles_off_bc_done_ticks                   : blunder check alone completes the day once
+- test_puzzles_off_after_bc_done_credits_nothing   : switching a mode off credits no day (D-30)
 
 Every seeded game and session is deleted in `finally` (eval lottery isolation).
 """
@@ -274,7 +274,9 @@ async def _settings(test_engine, user_id: int) -> TrainSettings:
 
 @pytest.mark.asyncio
 async def test_resize_to_zero_expires_open_session(test_engine) -> None:
-    """n = 0 expires the open session, drops never-started windows, keeps ended ones and ticks."""
+    """n = 0 expires the open session, drops never-started windows and keeps ended ones. An
+    expired session completes nothing, so the PUT credits no day (282 D-30: the day's puzzle
+    session credits it when it finishes; the raw seed here skips that finish)."""
     user_id, _ = await register_user("resize-zero", beta=False, test_engine=test_engine)
     await _seed_holder(test_engine, user_id)
     drill_ids = [await _seed_completed_puzzle_session(test_engine, user_id, _DAY)]
@@ -287,8 +289,7 @@ async def test_resize_to_zero_expires_open_session(test_engine) -> None:
         assert [w.position for w in windows] == [0, 1]
         assert sum(w.points_scored for w in windows) == 2 * _WINDOW_POINTS
         row = await _settings(test_engine, user_id)
-        assert row.streak_count == _STARTING_STREAK + 1
-        assert row.streak_credited_on == _DAY
+        assert row.streak_count == _STARTING_STREAK
     finally:
         await delete_blunder_check_sessions(test_engine, [session_id])
         await _delete_drill_sessions(test_engine, drill_ids)
@@ -296,10 +297,11 @@ async def test_resize_to_zero_expires_open_session(test_engine) -> None:
 
 @pytest.mark.asyncio
 async def test_resize_at_or_below_done_completes(test_engine) -> None:
-    """2 of 6 windows ended and n = 2: the session completes now and the day credits once."""
+    """2 of 6 windows ended and n = 2: the session completes now and, as the day's first finished
+    session (282 D-30), credits the day once."""
     user_id, _ = await register_user("resize-done", beta=False, test_engine=test_engine)
     await _seed_holder(test_engine, user_id)
-    drill_ids = [await _seed_completed_puzzle_session(test_engine, user_id, _DAY)]
+    drill_ids: list[int] = []
     session_id = await _seed_open_bc_session(test_engine, user_id, total=6, ended=2)
     try:
         await _apply(test_engine, user_id, bc_size=2)
@@ -618,8 +620,10 @@ async def test_puzzles_off_closes_open_session(test_engine) -> None:
 
 
 @pytest.mark.asyncio
-async def test_puzzles_off_bc_done_ticks(test_engine) -> None:
-    """Blunder check done today, then puzzles set to 0: the day completes and the streak ticks once."""
+async def test_puzzles_off_after_bc_done_credits_nothing(test_engine) -> None:
+    """Blunder check done today, then puzzles set to 0. Under the any-mode rule (282 D-30) the
+    Blunder Check finish is what credits the day (the raw seed here skips it); switching a mode
+    off completes no session, so the PUT credits nothing, now or on a repeat."""
     user_id, _ = await register_user("puzzles-off-tick", beta=False, test_engine=test_engine)
     await _seed_holder(test_engine, user_id)
     bc_id = await seed_completed_blunder_check_session(
@@ -629,12 +633,8 @@ async def test_puzzles_off_bc_done_ticks(test_engine) -> None:
         assert (await _settings(test_engine, user_id)).streak_count == _STARTING_STREAK
 
         await _apply(test_engine, user_id, bc_size=_BC_SIZE, puzzles=0)
-
-        row = await _settings(test_engine, user_id)
-        assert row.streak_count == _STARTING_STREAK + 1
-        assert row.streak_credited_on == _DAY
-        # A repeat PUT never credits again.
+        assert (await _settings(test_engine, user_id)).streak_count == _STARTING_STREAK
         await _apply(test_engine, user_id, bc_size=_BC_SIZE, puzzles=0)
-        assert (await _settings(test_engine, user_id)).streak_count == _STARTING_STREAK + 1
+        assert (await _settings(test_engine, user_id)).streak_count == _STARTING_STREAK
     finally:
         await delete_blunder_check_sessions(test_engine, [bc_id])
