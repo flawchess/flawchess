@@ -202,7 +202,7 @@ const THREAT_CHECK_CONFIG: ModeConfig = {
   pitch:
     'Half of these are your own games, where a threat once got past you. Not this time: after each opponent move, show me what they threaten.',
   motivation:
-    'Most blunders are not bad plans, they are missed threats: you play your own idea and never ask what the last move was for. This drill turns that question into a habit, so in your games you ask it before every move. ' +
+    'Most blunders are not bad plans, they are missed threats: you play your own idea and neglect your opponent\'s plan. This drill makes "What does that move threaten?" a habit, so in your games you ask it before every move. ' +
     'About half the sequences come from your imported games and end on a threat you missed there, so the drill works on your own blind spots.',
   howItWorks: THREAT_CHECK_RULES,
   rulesMode: 'threat_check',
