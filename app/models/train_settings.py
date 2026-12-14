@@ -197,9 +197,9 @@ class TrainSettings(Base):
     # required, so pre-launch days stay as judged. NULL (rows created later) = rule always applies.
     blunder_check_streak_from: Mapped[datetime.date | None] = mapped_column(Date, nullable=True)
     # Phase 282: Threat Check as the third Train mode. The server default is the constant
-    # DEFAULT_THREAT_CHECK_PER_SESSION (D-02), so every pre-existing row reads 3.
+    # DEFAULT_THREAT_CHECK_PER_SESSION (D-02), so every pre-existing row reads 6.
     threat_check_per_session: Mapped[int] = mapped_column(
-        SmallInteger, nullable=False, server_default="3"
+        SmallInteger, nullable=False, server_default="6"
     )
     # D-19: when the "Threat Check is now a Train mode" notice started for this user. Stamped by
     # the migration for existing non-guest rows; NULL for guests and rows created later.

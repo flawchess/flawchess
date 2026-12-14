@@ -3,7 +3,7 @@
 Phase 282, D-15, D-19 and D-20 (migration B of two): Threat Check becomes the third Train mode.
 
 train_settings:
-- ``threat_check_per_session`` SMALLINT NOT NULL, server default 3 (D-02: 3 sequences for everyone,
+- ``threat_check_per_session`` SMALLINT NOT NULL, server default 6 (D-02: 6 sequences for everyone,
   existing users included). A constant default is a metadata-only ADD COLUMN. CHECK 0..18; the
   steps of 3 are enforced in the request schema, not here (D-20).
 - ``ck_train_settings_some_mode_on`` becomes a three-way OR (never all modes at 0).
@@ -66,7 +66,7 @@ _LOCAL_ZONE = (
 
 UPGRADE_STATEMENTS: tuple[str, ...] = (
     # --- train_settings ---
-    "ALTER TABLE train_settings ADD COLUMN threat_check_per_session SMALLINT NOT NULL DEFAULT 3",
+    "ALTER TABLE train_settings ADD COLUMN threat_check_per_session SMALLINT NOT NULL DEFAULT 6",
     "ALTER TABLE train_settings ADD CONSTRAINT ck_train_settings_threat_check "
     "CHECK (threat_check_per_session BETWEEN 0 AND 18)",
     "ALTER TABLE train_settings DROP CONSTRAINT ck_train_settings_some_mode_on",

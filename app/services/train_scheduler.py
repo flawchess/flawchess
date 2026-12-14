@@ -114,10 +114,10 @@ CROSS_MODE_COOLDOWN_DAYS: int = 7
 # Days the "blunder check is now a Train mode" notice stays visible after launch (D-21).
 BLUNDER_CHECK_NOTICE_DAYS: int = 14
 
-# Phase 282: Threat Check as the third Train mode. Default sequences per session (D-02: 3 for
+# Phase 282: Threat Check as the third Train mode. Default sequences per session (D-02: 6 for
 # everyone, existing users included), the upper bound and the slider's step (D-06, D-20: the
 # table checks the range, the request schema the step).
-DEFAULT_THREAT_CHECK_PER_SESSION: int = 3
+DEFAULT_THREAT_CHECK_PER_SESSION: int = 6
 THREAT_CHECK_PER_SESSION_MAX: int = 18
 THREAT_CHECK_PER_SESSION_STEP: int = 3
 

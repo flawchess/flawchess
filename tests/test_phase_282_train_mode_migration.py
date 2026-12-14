@@ -164,11 +164,11 @@ async def test_round_trip_over_existing_rows(db_session: AsyncSession) -> None:
     )
     utc_today = await _scalar(db_session, "SELECT (now() AT TIME ZONE 'UTC')::date")
 
-    # Everyone reads 3 sequences; the notice is for real users only; the launch day is local.
-    assert tuple(await _settings_row(db_session, auckland)) == (3, now, auckland_today)
+    # Everyone reads 6 sequences; the notice is for real users only; the launch day is local.
+    assert tuple(await _settings_row(db_session, auckland)) == (6, now, auckland_today)
     # A zone Postgres does not know falls back to UTC instead of aborting the migration.
-    assert tuple(await _settings_row(db_session, unknown_zone)) == (3, now, utc_today)
-    assert tuple(await _settings_row(db_session, guest)) == (3, None, utc_today)
+    assert tuple(await _settings_row(db_session, unknown_zone)) == (6, now, utc_today)
+    assert tuple(await _settings_row(db_session, guest)) == (6, None, utc_today)
 
     # A prepared session has no day; the others get the trainer's local day and the next one.
     assert await _session_day(db_session, prepared) == (None, None)

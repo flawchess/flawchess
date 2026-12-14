@@ -74,9 +74,11 @@ def _specs(windows: int) -> list[tuple[list[int], list[SeedQuestion]]]:
 
 
 async def _holder(ctx: Ctx, user_id: int, **values: Any) -> None:
-    """A streak holder in UTC, every day scheduled, settled and eligible through yesterday."""
+    """A streak holder in UTC, every day scheduled, settled and eligible through yesterday, on a
+    Threat Check size of 3 (pinned, not the default, so the 3-window sessions below fill it)."""
     base: dict[str, Any] = {
         "timezone": "UTC",
+        "threat_check_per_session": 3,
         "weekday_mask": 127,
         "streak_count": _STREAK,
         "shield_level": _SHIELD,
@@ -104,11 +106,11 @@ async def _play_and_finish(client: httpx.AsyncClient, session_id: int, windows: 
 # ---------------------------------------------------------------------------
 
 
-async def test_the_default_size_is_three(ctx: Ctx, clock: Clock) -> None:
+async def test_the_default_size_is_six(ctx: Ctx, clock: Clock) -> None:
     _, token = await ctx.user("tc-set-default")
     async with api_client(token) as client:
         settings = (await client.get(_SETTINGS)).json()
-    assert settings["threat_check_per_session"] == DEFAULT_THREAT_CHECK_PER_SESSION == 3
+    assert settings["threat_check_per_session"] == DEFAULT_THREAT_CHECK_PER_SESSION == 6
 
 
 @pytest.mark.parametrize(

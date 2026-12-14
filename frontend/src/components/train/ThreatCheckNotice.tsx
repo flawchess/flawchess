@@ -1,7 +1,7 @@
 /**
  * ThreatCheckNotice: the Threat Check launch notice (Phase 282 D-02, D-19), above the mode cards.
  *
- * Threat Check starts at 3 sequences for everyone, existing users included, and counts toward
+ * Threat Check starts at 6 sequences for everyone, existing users included, and counts toward
  * the streak from launch day on, so the notice names the setting that changes or switches it
  * off. The server decides when it shows (`threat_check_notice`: accounts that
  * existed at launch, 14 days, hidden after a dismissal, a size change or a finished Threat

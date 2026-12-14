@@ -26,6 +26,7 @@ from app.models.threat_check import (
 from app.repositories import threat_check_repository as repo
 from app.services import threat_check_prep as prep
 from app.services import threat_check_service
+from app.services.train_scheduler import DEFAULT_THREAT_CHECK_PER_SESSION
 from app.services.threat_check_rules import QUESTION_SECONDS
 from app.services.threat_check_windows import SlotPlan
 from tests.threat_check_api import (
@@ -125,15 +126,15 @@ async def test_a_session_opens_with_the_stored_size(
     assert body["completed"] is False
 
 
-async def test_a_new_trainer_gets_three_windows(
+async def test_a_new_trainer_gets_the_default_size(
     ctx: Ctx, clock: Clock, scheduled: Scheduled
 ) -> None:
-    """The default size (no settings row before the first Start) is 3."""
+    """The default size (no settings row before the first Start) is DEFAULT_THREAT_CHECK_PER_SESSION."""
     user_id, token = await ctx.user("tc-default-size")
-    await stock_windows(ctx, user_id, 5)
+    await stock_windows(ctx, user_id, DEFAULT_THREAT_CHECK_PER_SESSION + 2)
     async with api_client(token) as client:
         body = (await client.post(BASE)).json()
-    assert body["window_count"] == 3
+    assert body["window_count"] == DEFAULT_THREAT_CHECK_PER_SESSION
 
 
 async def test_start_is_refused_while_the_mode_is_off(
@@ -210,6 +211,7 @@ async def test_a_second_start_on_the_day_shows_the_finished_session(
     ctx: Ctx, clock: Clock, scheduled: Scheduled
 ) -> None:
     user_id, token = await ctx.user("tc-one-a-day")
+    await set_train_settings(ctx.test_engine, user_id, threat_check_per_session=3)
     session_id = await open_session(ctx, user_id, _specs(1))
     await stock_windows(ctx, user_id, 3)
     async with api_client(token) as client:
@@ -234,6 +236,7 @@ async def test_an_unfinished_session_expires_and_only_unseen_windows_come_back(
     """AC-7: window 0 played, window 1 opened at its Ready gate and left, window 2 never opened.
     The next day the session is closed; window 2 is served again, windows 0 and 1 never are."""
     user_id, token = await ctx.user("tc-expiry")
+    await set_train_settings(ctx.test_engine, user_id, threat_check_per_session=3)
     session_id = await open_session(ctx, user_id, _specs(3))
     played, shown, unseen = (window_id for _, window_id in await session_slots(ctx, session_id))
     fresh = await stock_windows(ctx, user_id, 2)
@@ -273,6 +276,7 @@ async def test_a_question_left_on_the_clock_is_a_timeout_when_its_day_closes(
     away from a doubtful question kept Score % clean. It ends as a timeout, dated at the moment
     its clock ran out, when the next Start closes the session."""
     user_id, token = await ctx.user("tc-expiry-clock")
+    await set_train_settings(ctx.test_engine, user_id, threat_check_per_session=3)
     session_id = await open_session(ctx, user_id, _specs(3))
     await stock_windows(ctx, user_id, 2)
     async with api_client(token) as client:
@@ -442,6 +446,7 @@ async def test_a_smaller_size_above_the_ended_windows_shortens_the_session(
 
 async def test_a_larger_size_appends_windows(ctx: Ctx, clock: Clock, scheduled: Scheduled) -> None:
     user_id, token = await ctx.user("tc-resize-grow")
+    await set_train_settings(ctx.test_engine, user_id, threat_check_per_session=3)
     session_id = await open_session(ctx, user_id, _specs(3))
     before = await session_slots(ctx, session_id)
     extra = await stock_windows(ctx, user_id, 3)

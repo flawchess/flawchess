@@ -96,7 +96,7 @@ export const MODE_SIZE_MIN_ACTIVE = 3;
 export const DEFAULT_MODE_SIZE = 6;
 /** The size Threat Check's "Turn on" sets: its own default (282 D-02), mirroring
  * DEFAULT_THREAT_CHECK_PER_SESSION in `app/services/train_scheduler.py`. */
-export const DEFAULT_THREAT_CHECK_SIZE = 3;
+export const DEFAULT_THREAT_CHECK_SIZE = 6;
 
 /** Mirror `CORRECT_RETRY_DAYS` / `FAIL_RETRY_DAYS` in `app/services/train_scheduler.py`. */
 const PUZZLE_CORRECT_RETRY_DAYS = 10;

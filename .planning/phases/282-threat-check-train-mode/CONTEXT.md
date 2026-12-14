@@ -78,7 +78,7 @@ prod writes (`fill_pool.py` on prod and the real-phone leg stay owner legs), no 
 - **D-01 One phase, tools first** (P2-1). Inside the phase the rules version and the report button are
   built first, so both are in use during the UAT.
 - **D-02 Streak and default size** (P2-2). Phase 251's rule holds: every mode with a size above 0 is
-  required on a scheduled day. Threat Check defaults to **3** sequences for everyone, existing users
+  required on a scheduled day. Threat Check defaults to **6** sequences (owner raised it from 3 on 2026-12-14) for everyone, existing users
   included. A launch notice names the setting. "Never all modes at 0" extends to three modes.
   Costly to reverse: it changes what every streak holder must do from launch day.
 - **D-03 Rules version on stored keys** (P2-3). `rules_version` on prepared windows, bumped by hand with
@@ -172,7 +172,7 @@ Sessions, size and streak:
   three pending counts. Threat Check is always required when it is on: its supply is the prepared
   session, the own leftovers and the pool, and a mode without supply is a defect to fix, not a day to
   excuse.
-- **D-20 Schema.** `threat_check_per_session` SMALLINT NOT NULL DEFAULT 3, CHECK 0 to 18; steps of 3 are
+- **D-20 Schema.** `threat_check_per_session` SMALLINT NOT NULL DEFAULT 6, CHECK 0 to 18; steps of 3 are
   enforced in the request schema, not in the table. `ck_train_settings_some_mode_on` becomes a
   three-way OR. Board keys `threat_check_points` and `threat_check_score` join the board CHECK and
   `LeaderboardBoardKind`. One migration for settings and boards, one for `rules_version` and the report
@@ -256,7 +256,7 @@ Each is an observable outcome with its test or named manual check.
   slower forced win is a full key move (10 of 913 recorded threat questions today). Tests: a mirror test
   over the fixture, fixture entries for each rule. Manual check: the measurement against the labels and
   the owner's labelled sheet, recorded in `SUMMARY.md`.
-- **AC-5 Size and resize.** The size is 0 to 18 in steps of 3, default 3 for existing and new rows; all
+- **AC-5 Size and resize.** The size is 0 to 18 in steps of 3, default 6 for existing and new rows; all
   three sizes at 0 are refused by the API and by the table. A session opens with the stored size
   (trimmed or topped up). Each resize case of 251 D-06 behaves as written. Tests: settings API tests,
   service tests per case, a migration test (existing rows read 3, CHECKs reject bad rows, up and down).

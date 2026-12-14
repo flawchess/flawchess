@@ -1315,7 +1315,7 @@ describe('TrainStartScreen: mode settings rows, Turn on and the two-column layou
     expect(grid.contains(screen.getByTestId('train-landing-host'))).toBe(false);
   });
 
-  it('Turn on in an off Threat Check row sets that mode to its default 3 and sends the action event', async () => {
+  it('Turn on in an off Threat Check row sets that mode to its default 6 and sends the action event', async () => {
     // Threat Check is off in the default fixture.
     renderScreen();
 
@@ -1327,7 +1327,7 @@ describe('TrainStartScreen: mode settings rows, Turn on and the two-column layou
 
     expect(saveMock).toHaveBeenCalledTimes(1);
     const body = saveMock.mock.calls[0]?.[0];
-    expect(body?.threatCheckPerSession).toBe(3);
+    expect(body?.threatCheckPerSession).toBe(6);
     expect(body?.puzzlesPerSession).toBe(6);
     expect(body?.blunderCheckPerSession).toBe(6);
   });
