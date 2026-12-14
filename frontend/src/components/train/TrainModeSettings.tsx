@@ -200,7 +200,7 @@ const THREAT_CHECK_CONFIG: ModeConfig = {
   // Spike the Hedgehog.
   coachId: 'wall-1000',
   pitch:
-    'Half of these are your own games, where a threat once got past you. Not this time: after each opponent move, show me what they threaten.',
+    'I collected threats that got past you in your own games, plus some from players at your level. After each opponent move, show me the threat.',
   motivation:
     'Most blunders are not bad plans, they are missed threats: you play your own idea and neglect your opponent\'s plan. This drill makes "What does that move threaten?" a habit, so in your games you ask it before every move. ' +
     'About half the sequences come from your imported games and end on a threat you missed there, so the drill works on your own blind spots.',
