@@ -785,7 +785,7 @@ describe('Threat Check, the third mode card (Phase 282 D-06, D-26, D-27)', () =>
     expect(blunderCheck.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(card).getByTestId('train-bot-bubble').getAttribute('aria-label')).toBe('Spike the Hedgehog');
     expect(screen.getByTestId('train-mode-pitch-threat-check').textContent).toBe(
-      'I collected threats that got past you in your own games, plus some from players at your level. After each opponent move, show me the threat.',
+      'I collected threats you missed in your own games, plus some from players at your level. Can you spot them now?',
     );
     expect(within(card).getByTestId('train-launcher-row-threat-check')).not.toBeNull();
     expect(screen.getByTestId('train-launcher-badge-threat-check').textContent).toBe('3');
