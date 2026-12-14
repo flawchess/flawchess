@@ -758,6 +758,7 @@ export const BLUNDER_CHECK_MOVE_TIMER_SECONDS = 12;
 
 /** The blunder-check scoring rules, shown under "Why and how it works" in the mode's settings row. */
 export const BLUNDER_CHECK_RULES: readonly string[] = [
+  'About half the sequences come from your imported games, the rest from players at your level.',
   'Some sequences have no blunder at all, so you can never tell when one is coming.',
   `Every correct Good call earns ${BLUNDER_CHECK_SAFE_POINTS} point.`,
   `Catch the blunder for ${BLUNDER_CHECK_CATCH_POINTS} points. Caught or missed, you then get to find a better move for ${BLUNDER_CHECK_BETTER_MOVE_POINTS} more.`,
@@ -770,7 +771,7 @@ export const BLUNDER_CHECK_RULES: readonly string[] = [
  * describes the flow, not the scoring (that is `BLUNDER_CHECK_RULES`). */
 export function blunderCheckIntroSteps(moveTimerSeconds: number): readonly string[] {
   return [
-    'Sequences of moves are replayed on the board. Some may come from your own games.',
+    'Sequences of moves are replayed on the board. About half come from your own games, the rest from players at your level.',
     `Before each of your side's moves is played, an arrow shows it. Call it: Good or Blunder? You have ${moveTimerSeconds} seconds.`,
     'After a blunder, caught or missed, you get to find a better move. Then the solution shows what was going on.',
     'Not every sequence has a blunder, so stay alert on every move.',

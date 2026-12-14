@@ -636,7 +636,7 @@ describe('mode cards: launcher row and pitch (D-08, D-09)', () => {
       'I stole the blunders from your games and turned them into puzzles. Win them back: find the move you missed.',
     );
     expect(screen.getByTestId('train-mode-pitch-blunder-check').textContent).toBe(
-      'We replay a stretch of a real game. Before each move is played, you call it: good or blunder?',
+      'I dug up stretches of real games, half of them yours. Before each move is played, you call it: good or blunder?',
     );
     // Riko coaches the puzzles, Bruno Blunder Check. The compact bubble shows the face and
     // names the coach for screen readers only.
@@ -785,7 +785,7 @@ describe('Threat Check, the third mode card (Phase 282 D-06, D-26, D-27)', () =>
     expect(blunderCheck.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(card).getByTestId('train-bot-bubble').getAttribute('aria-label')).toBe('Spike the Hedgehog');
     expect(screen.getByTestId('train-mode-pitch-threat-check').textContent).toBe(
-      'Every move your opponent makes wants something. See it first: after each of their moves, show me what they threaten.',
+      'Half of these are your own games, where a threat once got past you. Not this time: after each opponent move, show me what they threaten.',
     );
     expect(within(card).getByTestId('train-launcher-row-threat-check')).not.toBeNull();
     expect(screen.getByTestId('train-launcher-badge-threat-check').textContent).toBe('3');

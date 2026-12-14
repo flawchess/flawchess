@@ -164,7 +164,7 @@ const BLUNDER_CHECK_CONFIG: ModeConfig = {
   title: 'Blunder Check',
   // Bruno the Badger.
   coachId: 'wall-1400',
-  pitch: 'We replay a stretch of a real game. Before each move is played, you call it: good or blunder?',
+  pitch: 'I dug up stretches of real games, half of them yours. Before each move is played, you call it: good or blunder?',
   motivation: (
     <>
       Many games are decided by a blunder, and checking every move before you play it is how
@@ -179,7 +179,8 @@ const BLUNDER_CHECK_CONFIG: ModeConfig = {
       >
         How to avoid blunders consistently
       </a>
-      ).
+      ). About half the sequences come from your own games, some with your actual blunders, so you
+      practise the check in positions you really reach.
     </>
   ),
   howItWorks: BLUNDER_CHECK_RULES,
@@ -198,9 +199,11 @@ const THREAT_CHECK_CONFIG: ModeConfig = {
   title: 'Threat Check',
   // Spike the Hedgehog.
   coachId: 'wall-1000',
-  pitch: 'Every move your opponent makes wants something. See it first: after each of their moves, show me what they threaten.',
+  pitch:
+    'Half of these are your own games, where a threat once got past you. Not this time: after each opponent move, show me what they threaten.',
   motivation:
-    'Most blunders are not bad plans, they are missed threats: you play your own idea and never ask what the last move was for. This drill turns that question into a habit, so in your games you ask it before every move.',
+    'Most blunders are not bad plans, they are missed threats: you play your own idea and never ask what the last move was for. This drill turns that question into a habit, so in your games you ask it before every move. ' +
+    'About half the sequences come from your imported games and end on a threat you missed there, so the drill works on your own blind spots.',
   howItWorks: THREAT_CHECK_RULES,
   rulesMode: 'threat_check',
   sizeKey: 'threatCheckPerSession',

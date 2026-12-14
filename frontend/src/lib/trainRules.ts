@@ -76,7 +76,7 @@ export interface ModeRules {
 
 const THREAT_CHECK_STEPS: readonly RulesStep[] = [
   {
-    text: 'A threat is what your opponent would do if you passed your move: win material or give mate. Here the pawn has just stepped up to your bishop. You answer by drawing the threat as an arrow, from the pawn to the bishop.',
+    text: 'Sequences come from real games, about half of them yours. A threat is what your opponent would do if you passed your move: win material or give mate. Here the pawn has just stepped up to your bishop. You answer by drawing the threat as an arrow, from the pawn to the bishop.',
     board: {
       fen: 'rnbq1rk1/pppp1ppp/4pn2/8/1bPP4/P1N5/1PQ1PPPP/R1B1KBNR b KQ - 0 5',
       flipped: true,
@@ -189,5 +189,5 @@ export const THREAT_CHECK_RULES: readonly string[] = [
   `After each opponent move you have ${QUESTION_SECONDS} seconds: draw their biggest threat as an arrow, or press No threat.`,
   `The biggest threat earns ${THREAT_POINTS} points, a smaller one ${SMALLER_THREAT_POINTS}, a correct No threat ${NO_THREAT_POINTS}.`,
   'A wrong answer or running out of time ends the sequence and shows the solution.',
-  'Sequences come from real games. Some may be your own.',
+  'About half the sequences come from your imported games and end on a threat you missed. The rest come from players at your level.',
 ];
