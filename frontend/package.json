@@ -82,16 +82,16 @@
   },
   "overrides": {
     "fast-uri": "^3.1.9",
-    "hono": "^4.13.20",
-    "qs": "^6.17.1",
-    "ip-address": "^10.7.6",
-    "postcss": "^8.5.33",
+    "hono": "^4.13.26",
+    "qs": "^6.17.2",
+    "ip-address": "^10.7.7",
+    "postcss": "^8.5.35",
     "@hono/node-server": "^2.1.11",
-    "brace-expansion": "^5.0.13",
-    "js-yaml": "^4.3.2",
-    "systeminformation": "^5.33.23",
+    "brace-expansion": "^5.1.4",
+    "js-yaml": "^4.3.3",
+    "systeminformation": "^5.33.34",
     "minimatch": "^11.0.9",
-    "glob": "^14.0.6"
+    "glob": "^14.0.9"
   },
   "allowScripts": {
     "protobufjs": false,
