@@ -3,6 +3,7 @@ import { MoveUpRight } from 'lucide-react';
 import { BOARD_CONTROL_ICONS } from '@/components/board/BoardControls';
 import { BotGamesCard } from '@/components/settings/BotGamesCard';
 import { LeaderboardPrivacyCard } from '@/components/settings/LeaderboardPrivacyCard';
+import { useUserProfile } from '@/hooks/useUserProfile';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
@@ -30,7 +31,7 @@ import {
   type SettingId,
 } from '@/lib/engineSettings';
 import { setMuted, useMuted } from '@/lib/sounds';
-import { NEXT_MOVE_ARROW, TAC_MISSED } from '@/lib/theme';
+import { ANALYSIS_THREAT_ARROW, NEXT_MOVE_ARROW, TAC_MISSED } from '@/lib/theme';
 
 /** Umami `setting` value for the sound switch; typed so the event vocabulary stays in SettingId. */
 const SOUND_SETTING_ID: SettingId = 'sound';
@@ -180,7 +181,7 @@ interface BoardArrowRowProps {
 }
 
 /**
- * One of the analysis board's two game-move arrows: a switch, the arrow's name with an
+ * One of the analysis board's arrow switches: a switch, the arrow's name with an
  * icon in its board color, and what the arrow points to. Panel settings, so they are part
  * of Reset.
  */
@@ -211,12 +212,16 @@ export function SettingsPanel() {
   const { fcLines, fcArrows, sfLines, sfArrows } = useEngineDisplaySettings();
   const jumpOwnMovesOnly = useJumpOwnMovesOnly();
   const boardArrows = useBoardArrowSettings();
+  // The threat arrows are a beta debugging view for now (Phase 273 D-68): hidden, not disabled,
+  // for everyone else, and the server refuses them too.
+  const isBeta = useUserProfile().data?.beta_enabled === true;
 
   const isAtDefaults =
     !muted &&
     !jumpOwnMovesOnly &&
     boardArrows.nextMoveArrow === DEFAULT_BOARD_ARROWS.nextMoveArrow &&
     boardArrows.bestMoveArrow === DEFAULT_BOARD_ARROWS.bestMoveArrow &&
+    boardArrows.threatArrows === DEFAULT_BOARD_ARROWS.threatArrows &&
     fcLines === DEFAULT_LINES &&
     sfLines === DEFAULT_LINES &&
     fcArrows === DEFAULT_FC_ARROWS &&
@@ -269,6 +274,15 @@ export function SettingsPanel() {
             description="A green arrow on the analysis board for the move that should have been played, shown on an inaccuracy, mistake or blunder."
             color={TAC_MISSED}
           />
+          {isBeta && (
+            <BoardArrowRow
+              id="threatArrows"
+              testId="settings-threat-arrows-switch"
+              label="Threat arrows"
+              description="Red arrows on the analysis board for what the side that just moved threatens if the other side passes."
+              color={ANALYSIS_THREAT_ARROW}
+            />
+          )}
         </CardBody>
       </Card>
 

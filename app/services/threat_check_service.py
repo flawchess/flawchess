@@ -1,0 +1,793 @@
+"""Threat Check sessions, answers and solutions (Phase 273 D-09 to D-13, D-16, D-17, D-35, D-48).
+
+The key (verdicts and accepted moves) stays on the server until a question is answered (AC-9): a
+prompt carries only the moves that lead to the question; a grade reveals only its own result; the
+solution endpoint refuses while the window is open. Every lookup is scoped by the authenticated
+user's id.
+
+Clock (D-11): a prompt's `prompted_at` is when its clock starts, the issue time plus the animation
+allowance of the game moves the client plays toward it. An answer later than the deadline plus
+ANSWER_GRACE_MS is a timeout whatever was sent; a reload settles an expired prompt the same way.
+"""
+
+from __future__ import annotations
+
+import datetime
+import time
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any, Final, Literal
+
+import chess
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.threat_check import (
+    CORRECT_RESULTS,
+    AnswerKind,
+    AnswerResult,
+    QuestionVerdict,
+    ThreatCheckAnswer,
+    ThreatCheckQuestion,
+    ThreatCheckSession,
+    ThreatCheckSessionWindow,
+    ThreatCheckWindow,
+    WindowOutcome,
+)
+from app.repositories import threat_check_repository as repo
+from app.repositories.train_repository import RevealedFlaw, revealed_flaw_at
+from app.services import threat_check_prep as prep
+from app.services.threat_check_grading import (
+    OUTCOME_FOR_RESULT,
+    arrow_matches,
+    grade_answer,
+    question_points,
+)
+from app.services.threat_check_rules import (
+    ANSWER_GRACE_MS,
+    MOVE_ANIMATION_MS,
+    QUESTION_SECONDS,
+)
+from app.services.threat_grader import null_move_board
+from app.services.threat_search import search_arrow_line
+from app.services.threat_check_windows import draw_slot_plan
+
+VerdictWire = Literal["threat", "unclear", "none"]
+ResultWire = Literal[
+    "caught",
+    "correct_none",
+    "accepted_unclear",
+    "missed",
+    "wrong_arrow",
+    "false_alarm",
+    "timeout",
+    "smaller_threat",
+]
+OutcomeWire = Literal["cleared", "missed", "wrong_arrow", "false_alarm", "timeout"]
+AnswerKindWire = Literal["arrow", "no_threat", "timeout"]
+WindowStateWire = Literal["pending", "active", "ended"]
+
+MS_PER_SECOND: Final = 1000
+_FULL_TIMER_MS: Final = QUESTION_SECONDS * MS_PER_SECOND
+_SQUARES_LEN: Final = 4
+# threat_check_answers.server_elapsed_ms is int4.
+_INT4_MAX: Final = 2**31 - 1
+
+RESULT_WIRE: Final[dict[AnswerResult, ResultWire]] = {
+    AnswerResult.CAUGHT: "caught",
+    AnswerResult.CORRECT_NONE: "correct_none",
+    AnswerResult.ACCEPTED_UNCLEAR: "accepted_unclear",
+    AnswerResult.MISSED: "missed",
+    AnswerResult.WRONG_ARROW: "wrong_arrow",
+    AnswerResult.FALSE_ALARM: "false_alarm",
+    AnswerResult.TIMEOUT: "timeout",
+    AnswerResult.SMALLER_THREAT: "smaller_threat",
+}
+OUTCOME_WIRE: Final[dict[WindowOutcome, OutcomeWire]] = {
+    WindowOutcome.CLEARED: "cleared",
+    WindowOutcome.MISSED: "missed",
+    WindowOutcome.WRONG_ARROW: "wrong_arrow",
+    WindowOutcome.FALSE_ALARM: "false_alarm",
+    WindowOutcome.TIMEOUT: "timeout",
+}
+VERDICT_WIRE: Final[dict[QuestionVerdict, VerdictWire]] = {
+    QuestionVerdict.THREAT: "threat",
+    QuestionVerdict.UNCLEAR: "unclear",
+    QuestionVerdict.NONE: "none",
+}
+_ANSWER_KIND: Final[dict[AnswerKindWire, AnswerKind]] = {
+    "arrow": AnswerKind.ARROW,
+    "no_threat": AnswerKind.NO_THREAT,
+    "timeout": AnswerKind.TIMEOUT,
+}
+_WRONG_ARROW_RESULTS: Final = frozenset({AnswerResult.WRONG_ARROW, AnswerResult.FALSE_ALARM})
+
+
+class ThreatCheckNotFoundError(Exception):
+    """The session or window does not exist for this user (404)."""
+
+
+class ThreatCheckConflictError(Exception):
+    """The request does not fit the window's state (409)."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+class ThreatCheckIllegalMoveError(Exception):
+    """The arrow is not a legal move of the opponent after the pass (422)."""
+
+
+# ---------------------------------------------------------------------------
+# Session progress
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class WindowProgressData:
+    position: int
+    state: WindowStateWire
+    outcome: OutcomeWire | None
+    points_scored: int
+    points_possible: int | None  # None until the window has ended (AC-9)
+
+
+@dataclass(frozen=True)
+class SessionProgress:
+    session_id: int
+    window_count: int
+    current_position: int | None
+    session_points: int
+    windows: list[WindowProgressData]
+
+
+def _outcome_wire(outcome: int | None) -> OutcomeWire | None:
+    return None if outcome is None else OUTCOME_WIRE[WindowOutcome(outcome)]
+
+
+def _state(row: ThreatCheckSessionWindow) -> WindowStateWire:
+    if row.outcome is not None:
+        return "ended"
+    return "active" if row.started_at is not None else "pending"
+
+
+async def _progress(session: AsyncSession, header: ThreatCheckSession) -> SessionProgress:
+    rows = await repo.session_windows(session, session_id=header.id)
+    open_positions = [row.position for row in rows if row.outcome is None]
+    return SessionProgress(
+        session_id=header.id,
+        window_count=header.window_count,
+        current_position=min(open_positions) if open_positions else None,
+        session_points=sum(row.points_scored for row in rows),
+        windows=[
+            WindowProgressData(
+                position=row.position,
+                state=_state(row),
+                outcome=_outcome_wire(row.outcome),
+                points_scored=row.points_scored,
+                # Review fix (273 close, AC-9): a window's possible points give away how many
+                # of its questions hold a threat ((points - questions) / 2), so they stay on
+                # the server until the window has ended.
+                points_possible=row.points_possible if row.outcome is not None else None,
+            )
+            for row in rows
+        ],
+    )
+
+
+async def start_or_resume(
+    session: AsyncSession, *, user_id: int, now_utc: datetime.datetime
+) -> SessionProgress | None:
+    """The open session, else the prepared one (D-13), else a session composed now from the
+    prepared own windows and the pool (a first session, a guest, D-07). None while the supply is
+    short of a full session: one is then prepared in the background (D-64)."""
+    await repo.lock_trainer(session, user_id=user_id)
+    open_header = await repo.session_with_status(session, user_id=user_id, status="open")
+    if open_header is not None:
+        return await _progress(session, open_header)
+    prepared = await repo.session_with_status(session, user_id=user_id, status="prepared")
+    if prepared is not None:
+        await repo.activate_prepared(session, header=prepared, now_utc=now_utc)
+        return await _progress(session, prepared)
+    level = await prep.trainer_level(session, user_id=user_id)
+    plan = draw_slot_plan(prep.new_rng())
+    windows = await prep.compose_windows(session, user_id=user_id, plan=plan, level=level)
+    if len(windows) < len(plan):
+        # Bug fix (D-64): a short supply was served as it stood, so a trainer in a thin band got
+        # a one-window session. The preparation fills the gaps from their own games and leaves a
+        # prepared session (shorter only when nothing more can be built) for the next start.
+        prep.schedule_preparation(user_id)
+        return None
+    # The band is topped up in the background (D-13 minimum stock).
+    prep.schedule_pool_refill(user_id, level)
+    header = await repo.insert_session(
+        session, user_id=user_id, status="open", windows=windows, now_utc=now_utc
+    )
+    return await _progress(session, header)
+
+
+async def has_live_question(
+    session: AsyncSession, *, user_id: int, now_utc: datetime.datetime
+) -> bool:
+    """Whether one of the trainer's questions is on the clock right now (answer grace included)."""
+    live_for = datetime.timedelta(milliseconds=_FULL_TIMER_MS + ANSWER_GRACE_MS)
+    return await repo.has_open_prompt_since(
+        session, user_id=user_id, prompted_after=now_utc - live_for
+    )
+
+
+async def get_open_session(session: AsyncSession, *, user_id: int) -> SessionProgress | None:
+    header = await repo.session_with_status(session, user_id=user_id, status="open")
+    return None if header is None else await _progress(session, header)
+
+
+# ---------------------------------------------------------------------------
+# Window state
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PromptData:
+    question_idx: int
+    # Every move from the window's start position to the question (the client plays the ones it
+    # has not shown yet).
+    path_ucis: list[str]
+    timer_remaining_ms: int
+
+
+@dataclass(frozen=True)
+class AnsweredData:
+    question_idx: int
+    result: ResultWire
+    points_awarded: int
+    arrow_uci: str | None
+
+
+@dataclass(frozen=True)
+class WindowStartData:
+    position: int
+    start_fen: str
+    orientation: Literal["white", "black"]
+    prior_uci: str | None
+    is_own: bool
+    awaiting_ready: bool
+    # The moves already on the board when nothing is open (an ended window).
+    shown_ucis: list[str]
+    answered: list[AnsweredData]
+    prompt: PromptData | None
+    window_points: int
+    session_points: int
+    outcome: OutcomeWire | None
+
+
+@dataclass(frozen=True)
+class _Loaded:
+    header: ThreatCheckSession
+    served: ThreatCheckSessionWindow
+    window: ThreatCheckWindow
+    questions: list[ThreatCheckQuestion]
+    answers: list[ThreatCheckAnswer]
+
+
+async def _load(session: AsyncSession, *, user_id: int, session_id: int, position: int) -> _Loaded:
+    header = await repo.get_session_for_user(session, user_id=user_id, session_id=session_id)
+    if header is None or header.status == "prepared":
+        raise ThreatCheckNotFoundError
+    found = await repo.get_served_window(
+        session, user_id=user_id, session_id=session_id, position=position
+    )
+    if found is None:
+        raise ThreatCheckNotFoundError
+    served, window = found
+    return _Loaded(
+        header=header,
+        served=served,
+        window=window,
+        questions=await repo.questions_for(session, window_id=window.id),
+        answers=await repo.answers_for(session, session_window_id=served.id),
+    )
+
+
+def _moves(window: ThreatCheckWindow) -> list[str]:
+    return window.move_ucis.split()
+
+
+def _path_to(window: ThreatCheckWindow, question: ThreatCheckQuestion) -> list[str]:
+    """The moves from the start position to the question (the opponent's move last)."""
+    return _moves(window)[: question.ply - window.first_ply]
+
+
+def _deadline(row: ThreatCheckAnswer) -> datetime.datetime:
+    return row.prompted_at + datetime.timedelta(milliseconds=_FULL_TIMER_MS)
+
+
+def _remaining_ms(row: ThreatCheckAnswer, now_utc: datetime.datetime) -> int:
+    return max(0, int((_deadline(row) - now_utc).total_seconds() * MS_PER_SECOND))
+
+
+def _expired(row: ThreatCheckAnswer, now_utc: datetime.datetime) -> bool:
+    return now_utc > _deadline(row) + datetime.timedelta(milliseconds=ANSWER_GRACE_MS)
+
+
+def _open_row(loaded: _Loaded) -> ThreatCheckAnswer | None:
+    return next((row for row in loaded.answers if row.result is None), None)
+
+
+def _question(loaded: _Loaded, idx: int) -> ThreatCheckQuestion:
+    return next(q for q in loaded.questions if q.idx == idx)
+
+
+async def _session_points(session: AsyncSession, session_id: int) -> int:
+    rows = await repo.session_windows(session, session_id=session_id)
+    return sum(row.points_scored for row in rows)
+
+
+async def _check_startable(session: AsyncSession, loaded: _Loaded) -> None:
+    if loaded.header.status != "open" and loaded.served.outcome is None:
+        raise ThreatCheckConflictError("Session is not open")
+    rows = await repo.session_windows(session, session_id=loaded.header.id)
+    if any(r.position < loaded.served.position and r.outcome is None for r in rows):
+        raise ThreatCheckConflictError("An earlier window is still open")
+
+
+async def _window_start(
+    session: AsyncSession, loaded: _Loaded, now_utc: datetime.datetime
+) -> WindowStartData:
+    open_row = _open_row(loaded)
+    prompt = None
+    if open_row is not None:
+        prompt = PromptData(
+            question_idx=open_row.question_idx,
+            path_ucis=_path_to(loaded.window, _question(loaded, open_row.question_idx)),
+            timer_remaining_ms=_remaining_ms(open_row, now_utc),
+        )
+    answered = [
+        AnsweredData(
+            question_idx=row.question_idx,
+            result=RESULT_WIRE[AnswerResult(row.result)],
+            points_awarded=row.points_awarded,
+            arrow_uci=row.arrow_uci,
+        )
+        for row in loaded.answers
+        if row.result is not None
+    ]
+    shown: list[str] = []
+    if open_row is None and answered:
+        shown = _path_to(loaded.window, _question(loaded, answered[-1].question_idx))
+    return WindowStartData(
+        position=loaded.served.position,
+        start_fen=loaded.window.start_fen,
+        orientation="white" if loaded.window.responder_is_white else "black",
+        prior_uci=loaded.window.prior_uci,
+        is_own=loaded.served.is_own,
+        awaiting_ready=not loaded.answers and loaded.served.outcome is None,
+        shown_ucis=shown,
+        answered=answered,
+        prompt=prompt,
+        window_points=loaded.served.points_scored,
+        session_points=await _session_points(session, loaded.header.id),
+        outcome=_outcome_wire(loaded.served.outcome),
+    )
+
+
+async def start_window(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    session_id: int,
+    position: int,
+    now_utc: datetime.datetime,
+) -> WindowStartData:
+    """Open (or reload) a window: the Ready gate, or the open prompt with its remaining time. An
+    expired prompt is settled as a timeout first."""
+    await repo.lock_trainer(session, user_id=user_id)
+    loaded = await _load(session, user_id=user_id, session_id=session_id, position=position)
+    await _check_startable(session, loaded)
+    if loaded.served.started_at is None:
+        loaded.served.started_at = now_utc
+    open_row = _open_row(loaded)
+    if open_row is not None and _expired(open_row, now_utc):
+        await _apply_answer(session, loaded, open_row, AnswerKind.TIMEOUT, None, None, now_utc)
+        loaded = await _load(session, user_id=user_id, session_id=session_id, position=position)
+    await session.flush()
+    return await _window_start(session, loaded, now_utc)
+
+
+def _prompt_time(now_utc: datetime.datetime, animated_moves: int) -> datetime.datetime:
+    return now_utc + datetime.timedelta(milliseconds=animated_moves * MOVE_ANIMATION_MS)
+
+
+async def begin_window(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    session_id: int,
+    position: int,
+    now_utc: datetime.datetime,
+) -> WindowStartData:
+    """Ready on the gate: issue the first question; its clock starts after the opponent's move
+    has animated (D-09). Idempotent."""
+    await repo.lock_trainer(session, user_id=user_id)
+    loaded = await _load(session, user_id=user_id, session_id=session_id, position=position)
+    await _check_startable(session, loaded)
+    if loaded.served.started_at is None:
+        loaded.served.started_at = now_utc
+    if not loaded.answers and loaded.served.outcome is None:
+        first = loaded.questions[0]
+        await repo.insert_prompt(
+            session,
+            session_window_id=loaded.served.id,
+            question_idx=first.idx,
+            prompted_at=_prompt_time(now_utc, len(_path_to(loaded.window, first))),
+        )
+        loaded = await _load(session, user_id=user_id, session_id=session_id, position=position)
+    return await _window_start(session, loaded, now_utc)
+
+
+# ---------------------------------------------------------------------------
+# Answers
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class AnswerOutcomeData:
+    question_idx: int
+    result: ResultWire
+    points_awarded: int
+    window_points: int
+    session_points: int
+    window_ended: bool
+    outcome: OutcomeWire | None
+    next_prompt: PromptData | None
+
+
+def _question_board(window: ThreatCheckWindow, question: ThreatCheckQuestion) -> chess.Board:
+    board = chess.Board(window.start_fen)
+    for uci in _path_to(window, question):
+        board.push_uci(uci)
+    return board
+
+
+def _check_arrow(board: chess.Board, arrow_uci: str | None) -> None:
+    """The arrow must be a legal move of the opponent once the player passes (D-11)."""
+    if arrow_uci is None:
+        raise ThreatCheckIllegalMoveError
+    null_board = null_move_board(board)
+    legal = {move.uci()[:_SQUARES_LEN] for move in null_board.legal_moves}
+    if arrow_uci[:_SQUARES_LEN] not in legal:
+        raise ThreatCheckIllegalMoveError
+
+
+async def _apply_answer(
+    session: AsyncSession,
+    loaded: _Loaded,
+    row: ThreatCheckAnswer,
+    kind: AnswerKind,
+    arrow_uci: str | None,
+    client_elapsed_ms: int | None,
+    now_utc: datetime.datetime,
+) -> tuple[AnswerResult, int, PromptData | None]:
+    """Grade the open question, end the window when wrong or done, else issue the next prompt."""
+    question = _question(loaded, row.question_idx)
+    verdict = QuestionVerdict(question.verdict)
+    key_ucis = question.key_ucis.split()
+    # D-70: the smaller threats of the question, from its stored lines (none before D-70).
+    smaller_ucis = [str(line["move"]) for line in question.lines if line.get("smaller")]
+    late = _expired(row, now_utc)
+    grade = grade_answer(
+        verdict=verdict,
+        key_ucis=key_ucis,
+        kind=kind,
+        arrow_uci=arrow_uci,
+        late=late,
+        smaller_ucis=smaller_ucis,
+    )
+    # D-48, narrowed by D-55: an arrow outside the graded lines gets its own search before the
+    # grade is written; a failed search keeps the grade above. Every forced win is among the
+    # graded lines (in the key, or below its material tier: D-62), so
+    # the search can no longer turn a wrong arrow into a catch: it accepts a costly arrow on an
+    # unclear or threat-free question and feeds the false-alarm solution (D-35).
+    arrow_line: dict[str, Any] | None = None
+    search_started = time.monotonic()
+    if grade.result in _WRONG_ARROW_RESULTS:
+        arrow_line = await _search_own_line(loaded.window, question, arrow_uci)
+    # Review fix (273 close): the next question's clock started at the request's arrival, so the
+    # search above came out of the player's time for it. It starts once the grade is known.
+    issued_at = now_utc + datetime.timedelta(seconds=time.monotonic() - search_started)
+    if arrow_line is not None:
+        grade = grade_answer(
+            verdict=verdict,
+            key_ucis=key_ucis,
+            kind=kind,
+            arrow_uci=arrow_uci,
+            late=late,
+            arrow_line_kind=arrow_line["kind"],
+        )
+    elapsed = int((now_utc - row.prompted_at).total_seconds() * MS_PER_SECOND)
+    values: dict[str, Any] = {
+        "answer": int(kind),
+        "arrow_uci": arrow_uci if kind == AnswerKind.ARROW else None,
+        "result": int(grade.result),
+        "points_awarded": grade.points,
+        "answered_at": now_utc,
+        "client_elapsed_ms": client_elapsed_ms,
+        # Bug fix (273 close review): unclamped, a question left open for 25 days overflowed the
+        # int4 column; every later start and answer of that window then failed and the session
+        # could not be finished.
+        "server_elapsed_ms": min(max(0, elapsed), _INT4_MAX),
+    }
+    if arrow_line is not None:
+        # Left out when there is none: asyncpg writes None to JSONB as null::jsonb, not SQL NULL.
+        values["arrow_line"] = arrow_line
+    claimed = await repo.claim_answer(
+        session,
+        session_window_id=row.session_window_id,
+        question_idx=row.question_idx,
+        values=values,
+    )
+    if not claimed:
+        raise ThreatCheckConflictError("Question already answered")
+    served = loaded.served
+    served.points_scored += grade.points
+    next_prompt = None
+    if grade.result not in CORRECT_RESULTS:
+        served.outcome = int(OUTCOME_FOR_RESULT[grade.result])
+        served.ended_at = now_utc
+    elif question.idx == len(loaded.questions):
+        served.outcome = int(WindowOutcome.CLEARED)
+        served.ended_at = now_utc
+    else:
+        following = _question(loaded, question.idx + 1)
+        prompted_at = _prompt_time(issued_at, following.ply - question.ply)
+        new_row = await repo.insert_prompt(
+            session,
+            session_window_id=served.id,
+            question_idx=following.idx,
+            prompted_at=prompted_at,
+        )
+        next_prompt = PromptData(
+            question_idx=following.idx,
+            path_ucis=_path_to(loaded.window, following),
+            timer_remaining_ms=_remaining_ms(new_row, issued_at),
+        )
+    await session.flush()
+    return grade.result, grade.points, next_prompt
+
+
+async def answer_question(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    session_id: int,
+    position: int,
+    question_idx: int,
+    kind: AnswerKindWire,
+    arrow_uci: str | None,
+    client_elapsed_ms: int | None,
+    now_utc: datetime.datetime,
+) -> AnswerOutcomeData:
+    """Grade the open question on the server (D-12, D-16); a wrong answer ends the window (D-09)."""
+    # Before the read: an arrow outside the graded lines is searched before its grade is written,
+    # and a second answer sent meanwhile was graded in its place (see `repo.lock_trainer`).
+    await repo.lock_trainer(session, user_id=user_id)
+    loaded = await _load(session, user_id=user_id, session_id=session_id, position=position)
+    open_row = _open_row(loaded)
+    if loaded.served.outcome is not None or open_row is None:
+        raise ThreatCheckConflictError("No open question")
+    if open_row.question_idx != question_idx:
+        raise ThreatCheckConflictError("Not the open question")
+    answer_kind = _ANSWER_KIND[kind]
+    if answer_kind == AnswerKind.ARROW:
+        _check_arrow(_question_board(loaded.window, _question(loaded, question_idx)), arrow_uci)
+    result, points, next_prompt = await _apply_answer(
+        session, loaded, open_row, answer_kind, arrow_uci, client_elapsed_ms, now_utc
+    )
+    return AnswerOutcomeData(
+        question_idx=question_idx,
+        result=RESULT_WIRE[result],
+        points_awarded=points,
+        window_points=loaded.served.points_scored,
+        session_points=await _session_points(session, loaded.header.id),
+        window_ended=loaded.served.outcome is not None,
+        outcome=_outcome_wire(loaded.served.outcome),
+        next_prompt=next_prompt,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Finish (D-12, D-13)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class SessionResult:
+    session_id: int
+    session_points: int
+    points_possible: int
+    score_pct: float
+    windows: list[WindowProgressData]
+
+
+async def finish_session(
+    session: AsyncSession, *, user_id: int, session_id: int, now_utc: datetime.datetime
+) -> SessionResult:
+    """Score the session once every window ended (unreached questions count as possible points,
+    D-12) and prepare the trainer's next session (D-13). Idempotent: a second call schedules
+    nothing."""
+    header = await repo.get_session_for_user(session, user_id=user_id, session_id=session_id)
+    if header is None or header.status == "prepared":
+        raise ThreatCheckNotFoundError
+    progress = await _progress(session, header)
+    if any(w.outcome is None for w in progress.windows):
+        raise ThreatCheckConflictError("Session has open windows")
+    if header.status == "open":
+        await repo.complete_session(session, session_id=session_id, now_utc=now_utc)
+        prep.schedule_preparation(user_id)
+    # Every window has ended here, so each carries its possible points.
+    possible = sum(w.points_possible or 0 for w in progress.windows)
+    return SessionResult(
+        session_id=session_id,
+        session_points=progress.session_points,
+        points_possible=possible,
+        score_pct=round(100 * progress.session_points / possible, 1) if possible else 0.0,
+        windows=progress.windows,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Solution (D-10, D-17, D-35)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class SolutionQuestionData:
+    question_idx: int
+    # D-40 (revised, UAT round 2): the game ply of this question's position. Analyze opens the
+    # game there for the question on screen (for the anchor: the position before the blunder).
+    ply: int
+    fen: str
+    last_move_uci: str
+    verdict: VerdictWire
+    key_ucis: list[str]
+    lines: list[dict[str, Any]]
+    answer: AnswerKindWire | None
+    arrow_uci: str | None
+    result: ResultWire
+    points_awarded: int
+    points_possible: int
+    # D-35: the drawn move's own line when it is not among `lines`.
+    arrow_line: dict[str, Any] | None
+
+
+@dataclass(frozen=True)
+class SolutionData:
+    is_own: bool
+    game_id: int | None
+    kind: Literal["anchored", "threat_free"]
+    outcome: OutcomeWire
+    orientation: Literal["white", "black"]
+    window_points: int
+    points_possible: int
+    questions: list[SolutionQuestionData]
+    # Anchored window that reached its anchor: the game move and the reply that punished it
+    # (D-42, own and foreign games); what the move cost for the trainer's own game only (D-10).
+    played_uci: str | None
+    played_cost: float | None
+    refutation_uci: str | None
+    # UAT: the game blunder as a flaw (tags, type line, facepalm score), the block the puzzle
+    # reveal and Blunder Check show; None before the anchor and for a deleted game or flaw.
+    game_flaw: RevealedFlaw | None
+
+
+_KIND_WIRE: Final[dict[AnswerKind, AnswerKindWire]] = {v: k for k, v in _ANSWER_KIND.items()}
+
+
+def _line_moves(lines: Sequence[dict[str, Any]]) -> set[str]:
+    return {str(line["move"])[:_SQUARES_LEN] for line in lines}
+
+
+async def _search_own_line(
+    window: ThreatCheckWindow, question: ThreatCheckQuestion, arrow_uci: str | None
+) -> dict[str, Any] | None:
+    """One restricted search of a drawn move outside the graded lines (D-35, D-48), in the stored
+    line shape. None when the move is among the graded lines, not legal, or the engine failed."""
+    if arrow_uci is None or arrow_uci[:_SQUARES_LEN] in _line_moves(question.lines):
+        return None
+    board = _question_board(window, question)
+    null_legal = [m.uci() for m in null_move_board(board).legal_moves]
+    full_uci = next((u for u in null_legal if u[:_SQUARES_LEN] == arrow_uci[:_SQUARES_LEN]), None)
+    if full_uci is None:
+        return None
+    graded = await search_arrow_line(board, question.es_before, full_uci)
+    return None if graded is None else prep.line_json(graded)
+
+
+async def _arrow_line(
+    session: AsyncSession,
+    window: ThreatCheckWindow,
+    question: ThreatCheckQuestion,
+    row: ThreatCheckAnswer,
+) -> dict[str, Any] | None:
+    """D-35, D-48: the drawn move's own line when it is outside the graded lines. The answer
+    stores it (D-48); the search here is the fallback for a wrong arrow whose answer-time search
+    failed."""
+    if row.arrow_line is not None:
+        return row.arrow_line
+    if AnswerResult(row.result) not in _WRONG_ARROW_RESULTS:
+        return None
+    line = await _search_own_line(window, question, row.arrow_uci)
+    if line is None:
+        return None
+    row.arrow_line = line
+    await session.flush()
+    return line
+
+
+def _solution_key(question: ThreatCheckQuestion, row: ThreatCheckAnswer) -> list[str]:
+    """The stored key, plus a caught arrow that was outside it (D-48), so the solution names the
+    drawn move as the threat."""
+    key = question.key_ucis.split()
+    line = row.arrow_line
+    if line is None or AnswerResult(row.result) != AnswerResult.CAUGHT:
+        return key
+    return key if arrow_matches(str(line["move"]), key) else [*key, str(line["move"])]
+
+
+async def window_solution(
+    session: AsyncSession, *, user_id: int, session_id: int, position: int
+) -> SolutionData:
+    """The reached questions with their key and lines, after the window ended (AC-9)."""
+    loaded = await _load(session, user_id=user_id, session_id=session_id, position=position)
+    if loaded.served.outcome is None:
+        raise ThreatCheckConflictError("Window is still open")
+    window = loaded.window
+    questions: list[SolutionQuestionData] = []
+    for row in loaded.answers:
+        if row.result is None:
+            continue
+        question = _question(loaded, row.question_idx)
+        path = _path_to(window, question)
+        questions.append(
+            SolutionQuestionData(
+                question_idx=question.idx,
+                ply=question.ply,
+                fen=_question_board(window, question).fen(),
+                last_move_uci=path[-1],
+                verdict=VERDICT_WIRE[QuestionVerdict(question.verdict)],
+                key_ucis=_solution_key(question, row),
+                lines=list(question.lines),
+                answer=None if row.answer is None else _KIND_WIRE[AnswerKind(row.answer)],
+                arrow_uci=row.arrow_uci,
+                result=RESULT_WIRE[AnswerResult(row.result)],
+                points_awarded=row.points_awarded,
+                points_possible=question_points(QuestionVerdict(question.verdict)),
+                arrow_line=await _arrow_line(session, window, question, row),
+            )
+        )
+    reached_anchor = (
+        window.anchor_ply is not None
+        and bool(questions)
+        and questions[-1].question_idx == len(loaded.questions)
+    )
+    anchor_question = loaded.questions[-1]
+    cost = None
+    if loaded.served.is_own and reached_anchor and window.anchor_es_after is not None:
+        cost = round(anchor_question.es_before - window.anchor_es_after, 4)
+    game_flaw = None
+    if reached_anchor and window.game_id is not None and window.anchor_ply is not None:
+        game_flaw = await revealed_flaw_at(session, game_id=window.game_id, ply=window.anchor_ply)
+    return SolutionData(
+        is_own=loaded.served.is_own,
+        # D-40 (UAT): the game itself is opened for foreign windows too, as Blunder Check does.
+        game_id=window.game_id,
+        kind="anchored" if window.anchor_ply is not None else "threat_free",
+        outcome=OUTCOME_WIRE[WindowOutcome(loaded.served.outcome)],
+        orientation="white" if window.responder_is_white else "black",
+        window_points=loaded.served.points_scored,
+        points_possible=loaded.served.points_possible,
+        questions=questions,
+        played_uci=_moves(window)[-1] if reached_anchor else None,
+        played_cost=cost,
+        refutation_uci=window.refutation_uci if reached_anchor else None,
+        game_flaw=game_flaw,
+    )

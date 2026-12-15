@@ -413,6 +413,7 @@ export const PANEL_TARGETS = [
   'bot-game-more',
   'train-verdict-strip',
   'blunder-check-verdict-strip',
+  'threat-check-verdict-strip',
   'opening-insights-more',
   'opening-insights-played-before',
   'opening-stats-more',
@@ -445,6 +446,9 @@ export const ACTION_TARGETS = [
   'train-mode-turn-on-puzzles',
   'train-mode-turn-on-blunder-check',
   'train-blunder-check-notice-dismiss',
+  // Phase 273: Threat Check's solution (answers and sessions are DB-known, these are not).
+  'threat-check-analyze',
+  'threat-check-line',
 ] as const;
 type ActionTarget = (typeof ACTION_TARGETS)[number];
 

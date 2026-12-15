@@ -37,6 +37,8 @@ import {
   ARROW_OPACITY,
   FLAWCHESS_PRIMARY_ALPHA,
   STOCKFISH_SECONDARY_LINE,
+  ANALYSIS_THREAT_ARROW,
+  ANALYSIS_SMALLER_THREAT_OPACITY,
 } from '@/lib/theme';
 import {
   ENGINE_ARROW_GRADE_MIN_DEPTH,
@@ -117,6 +119,8 @@ function baseOptions(
     flawMarkers: null,
     nextMoveArrowEnabled: true,
     bestMoveArrowEnabled: true,
+    threatUcis: [],
+    smallerThreatUcis: [],
     hoveredQualityMoves: null,
     flawChessEnabled: true,
     flawChessRankedLines: FC_LINES,
@@ -891,5 +895,49 @@ describe('useAnalysisBoardArrows — green should-have-played arrow', () => {
 
   it('not in free analysis (no game loaded)', () => {
     expect(greenArrows(options(2, { isGameMode: false }))).toHaveLength(0);
+  });
+});
+
+// Phase 273 D-68: the Threat Check grader's threats, behind the beta Settings > Board switch.
+describe('useAnalysisBoardArrows — threat arrows', () => {
+  const threatArrows = (overrides: Partial<UseAnalysisBoardArrowsOptions>): BoardArrow[] => {
+    const { result } = renderHook(() => useAnalysisBoardArrows(baseOptions(overrides)));
+    return (result.current.boardArrows ?? []).filter((a) => a.layerKey === 'threat');
+  };
+
+  it('draws none without threats', () => {
+    expect(threatArrows({})).toHaveLength(0);
+  });
+
+  it('draws every threat alike: red and solid, none dimmed (the key is not ranked)', () => {
+    const arrows = threatArrows({ threatUcis: ['c6d4', 'e5d4'] });
+    expect(arrows.map((a) => `${a.startSquare}${a.endSquare}`)).toEqual(['c6d4', 'e5d4']);
+    expect(arrows.every((a) => a.color === ANALYSIS_THREAT_ARROW)).toBe(true);
+    expect(arrows.every((a) => a.opacity === undefined)).toBe(true);
+  });
+
+  it('draws a smaller threat translucent, beneath the key (D-70)', () => {
+    const { result } = renderHook(() =>
+      useAnalysisBoardArrows(baseOptions({ threatUcis: ['e5f4'], smallerThreatUcis: ['e5d4', 'd8d4'] })),
+    );
+    const arrows = (result.current.boardArrows ?? []).filter((a) => a.layerKey?.startsWith('threat'));
+    // The smaller ones first, so the key paints over them.
+    expect(arrows.map((a) => `${a.startSquare}${a.endSquare}:${a.layerKey}`)).toEqual([
+      'e5d4:threat-smaller',
+      'd8d4:threat-smaller',
+      'e5f4:threat',
+    ]);
+    expect(arrows.every((a) => a.color === ANALYSIS_THREAT_ARROW)).toBe(true);
+    expect(arrows.map((a) => a.opacity)).toEqual([
+      ANALYSIS_SMALLER_THREAT_OPACITY,
+      ANALYSIS_SMALLER_THREAT_OPACITY,
+      undefined,
+    ]);
+  });
+
+  it('keeps the engine arrows beside them and yields to the hover preview', () => {
+    const { result } = renderHook(() => useAnalysisBoardArrows(baseOptions({ threatUcis: ['d8d4'] })));
+    expect((result.current.boardArrows ?? []).some((a) => a.layerKey === 'sf-0')).toBe(true);
+    expect(threatArrows({ threatUcis: ['d8d4'], hoveredQualityMoves: [{ san: 'e4', color: '#ff0000' }] })).toHaveLength(0);
   });
 });

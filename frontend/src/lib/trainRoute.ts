@@ -14,12 +14,13 @@
 
 import type { ArchiveList } from '@/types/train';
 
-export type TrainTab = 'today' | 'leaderboard' | 'archive';
+export type TrainTab = 'today' | 'leaderboard' | 'archive' | 'threat-check';
 
 export type TrainRoute =
   | { tab: 'today' }
   | { tab: 'leaderboard' }
-  | { tab: 'archive'; list: ArchiveList };
+  | { tab: 'archive'; list: ArchiveList }
+  | { tab: 'threat-check' };
 
 /** Canonical path of each tab. Bookmarks, reminders and Umami pageview history
  * all key on these, so they are settled and must not change. */
@@ -27,6 +28,8 @@ export const TRAIN_TAB_PATHS: Record<TrainTab, string> = {
   today: '/train',
   leaderboard: '/train/leaderboard',
   archive: '/train/archive',
+  /** Beta only (Phase 273, D-15); the page sends everyone else to Today. */
+  'threat-check': '/train/threat-check',
 };
 
 /** Path of the Parked list; Mastered is the Archive tab's own path. */
@@ -40,6 +43,7 @@ export function parseTrainRoute(pathname: string): TrainRoute | null {
   if (path === TRAIN_TAB_PATHS.leaderboard) return { tab: 'leaderboard' };
   if (path === TRAIN_TAB_PATHS.archive) return { tab: 'archive', list: 'mastered' };
   if (path === ARCHIVE_PARKED_PATH) return { tab: 'archive', list: 'parked' };
+  if (path === TRAIN_TAB_PATHS['threat-check']) return { tab: 'threat-check' };
   return null;
 }
 

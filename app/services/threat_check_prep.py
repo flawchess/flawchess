@@ -1,0 +1,549 @@
+"""Preparation of Threat Check sessions (Phase 273 D-07, D-13, D-33).
+
+When a trainer finishes a session, a background task prepares their next one (one session ahead,
+AC-6): it builds the own windows the drawn plan asks for (D-07: own games at OWN_ORIGIN_SHARE),
+tops up the shared pool of foreign windows in the trainer's rating band when it runs short, and
+stores the next session as 'prepared'. A first session, a guest's session and an own slot without
+supply are served from the pool (`compose_windows`).
+
+Engine work never holds a database connection: candidates and games are read in one short
+session, the searches run, and the windows are written in another (prod `max_connections` is 50).
+Everything runs in the API process on the shared engine pool; there is no worker-fleet job (D-13).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import random
+import time
+from collections import Counter
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any, Literal, cast
+
+import chess
+import sentry_sdk
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core import database
+from app.models.threat_check import QuestionVerdict
+from app.repositories import blunder_check_repository, train_repository
+from app.repositories import threat_check_repository as repo
+from app.repositories.threat_check_repository import (
+    AnchorRow,
+    AvailableWindow,
+    GameRow,
+    NewQuestion,
+    NewWindow,
+    PositionRow,
+)
+from app.schemas.normalization import Platform, TimeControlBucket
+from app.services.best_move_candidates import pinned_elo_for_mover
+from app.services.blunder_check_feedback import mainline
+from app.services.blunder_check_selection import (
+    USER_LEVEL_SCAN_GAMES,
+    level_fallback_elo,
+    user_level_elo,
+)
+from app.services.normalization import is_correspondence_time_control
+from app.services.threat_check_rules import (
+    MAX_ANCHOR_ATTEMPTS_PER_WINDOW,
+    POOL_MIN_STOCK,
+    POOL_RATING_BAND,
+    POOL_RAW_PREFILTER_MARGIN,
+    POOL_SAMPLE_PERCENTS,
+    PREP_BATCH_GAMES,
+)
+from app.services.threat_check_windows import (
+    AnchorCandidate,
+    BuiltWindow,
+    EngineGrader,
+    GameStretch,
+    Grader,
+    SlotPlan,
+    WindowKind,
+    build_anchored_window,
+    draw_question_count,
+    draw_slot_plan,
+    null_replay_passes,
+    order_anchor_candidates,
+)
+from app.services.threat_grader import GradedLine, player_es
+
+logger = logging.getLogger(__name__)
+
+_VERDICT_INT: Mapping[str, QuestionVerdict] = {
+    "none": QuestionVerdict.NONE,
+    "unclear": QuestionVerdict.UNCLEAR,
+    "threat": QuestionVerdict.THREAT,
+}
+# D-58: the kinds a session is built from. "threat_free" rows of before are never served.
+_KINDS: tuple[WindowKind, ...] = ("anchored",)
+_PLIES_PER_TURN = 2
+# Anchor candidate rows read per preparation batch (several per game).
+_CANDIDATES_PER_BATCH = 3 * PREP_BATCH_GAMES
+# A pool sample is wide enough once it holds this many candidates per missing window.
+_ENOUGH_PER_WINDOW = MAX_ANCHOR_ATTEMPTS_PER_WINDOW
+
+# Users whose preparation is running (single uvicorn process; see percentile_compute_registry).
+_preparing: set[int] = set()
+# One pool refill at a time, so two trainers of one band do not build the same windows.
+_pool_lock = asyncio.Lock()
+# Strong references to the background tasks (asyncio keeps only weak ones).
+_background: set[asyncio.Task[Any]] = set()
+
+
+def new_grader() -> Grader:
+    """The grader of a preparation run; tests monkeypatch it to a stub that counts searches."""
+    return EngineGrader()
+
+
+def new_rng() -> random.Random:
+    """The RNG of a preparation run or composition; tests monkeypatch it to a seeded one."""
+    return random.Random()
+
+
+@dataclass
+class PrepStats:
+    """What one preparation run spent (AC-13)."""
+
+    searches: int = 0
+    windows: int = 0
+    rejected: int = 0
+    wall_s: float = 0.0
+    by_kind: Counter[str] = field(default_factory=Counter)
+
+
+# ---------------------------------------------------------------------------
+# Inputs
+# ---------------------------------------------------------------------------
+
+
+async def trainer_level(session: AsyncSession, *, user_id: int) -> float:
+    """Blunder Check's level: median pinned Elo of recent rated games, else the stored level."""
+    settings = await train_repository.get_settings(session, user_id=user_id)
+    fallback = level_fallback_elo(None if settings is None else settings.blunder_check_level)
+    rows = await blunder_check_repository.recent_rated_games(
+        session, user_id=user_id, limit=USER_LEVEL_SCAN_GAMES
+    )
+    return user_level_elo(rows, fallback=fallback)
+
+
+def _responder_elo(game: GameRow) -> int | None:
+    if game.owner_rating is None:
+        return None
+    return round(
+        pinned_elo_for_mover(
+            raw_rating=game.owner_rating,
+            platform=cast(Platform, game.platform),
+            time_control_bucket=cast(TimeControlBucket | None, game.time_control_bucket),
+            is_correspondence=is_correspondence_time_control(game.time_control_str),
+        )
+    )
+
+
+@dataclass(frozen=True)
+class _LoadedGame:
+    game: GameRow
+    stretch: GameStretch
+    positions: Mapping[int, PositionRow]
+
+
+def _stretch(
+    game: GameRow, positions: Sequence[PositionRow], flaw_plies: Sequence[int]
+) -> _LoadedGame | None:
+    """The game seen from its owner (the responding side), ES from stored post-move evals."""
+    parsed = mainline(game.pgn)
+    if parsed is None:
+        return None
+    board, moves = parsed
+    responder_is_white = game.user_color == "white"
+    color = chess.WHITE if responder_is_white else chess.BLACK
+    by_ply = {p.ply: p for p in positions}
+    es_before: dict[int, float] = {}
+    for ply in range(1, len(moves)):
+        # Row ply - 1 holds the eval after the move played from it: the board before `ply`.
+        prev = by_ply.get(ply - 1)
+        if (ply % _PLIES_PER_TURN == 0) != responder_is_white or prev is None:
+            continue
+        es = player_es(prev.eval_cp, prev.eval_mate, color)
+        if es is not None:
+            es_before[ply] = es
+    responder_flaws = frozenset(
+        p for p in flaw_plies if (p % _PLIES_PER_TURN == 0) == responder_is_white
+    )
+    stretch = GameStretch(
+        game_id=game.game_id,
+        moves=tuple(m.uci() for m in moves),
+        responder_is_white=responder_is_white,
+        es_before=es_before,
+        flaw_plies=responder_flaws,
+        initial_fen=board.fen(),
+    )
+    return _LoadedGame(game=game, stretch=stretch, positions=by_ply)
+
+
+async def _load_games(game_ids: Sequence[int]) -> dict[int, _LoadedGame]:
+    """Read the games, positions and flaw plies in one short session."""
+    loaded: dict[int, _LoadedGame] = {}
+    async with database.async_session_maker() as session:
+        for game in await repo.load_games(session, game_ids=list(dict.fromkeys(game_ids))):
+            positions = await repo.load_positions(
+                session, owner_id=game.owner_id, game_id=game.game_id
+            )
+            flaws = await repo.owner_flaw_plies(
+                session, owner_id=game.owner_id, game_id=game.game_id
+            )
+            item = _stretch(game, positions, flaws)
+            if item is not None:
+                loaded[game.game_id] = item
+    return loaded
+
+
+# ---------------------------------------------------------------------------
+# Building
+# ---------------------------------------------------------------------------
+
+
+def line_json(line: GradedLine) -> dict[str, Any]:
+    """The stored shape of a graded line (threat_check_questions.lines, answers.arrow_line)."""
+    return {
+        "move": line.move,
+        "pv": list(line.pv),
+        # None for a forced win outside the engine's lines (D-55): no engine score exists.
+        "es_after": None if line.es_after is None else round(line.es_after, 4),
+        "gain": None if line.gain is None else round(line.gain, 4),
+        "material": line.material,
+        "mate_ply": line.mate_ply,
+        "win_depth": line.win_depth,
+        "kind": line.kind,
+        "forced": line.forced,
+        "parry": line.parry,
+        "delay": line.delay,
+        "pays": line.pays,
+        "smaller": line.smaller,
+    }
+
+
+def _new_window(
+    built: BuiltWindow, loaded: _LoadedGame, *, prepared_for: int | None, searches: int
+) -> NewWindow:
+    anchor_es_after: float | None = None
+    if built.anchor_ply is not None:
+        row = loaded.positions.get(built.anchor_ply)
+        color = chess.WHITE if built.responder_is_white else chess.BLACK
+        if row is not None:
+            anchor_es_after = player_es(row.eval_cp, row.eval_mate, color)
+    return NewWindow(
+        kind=built.kind,
+        prepared_for_user_id=prepared_for,
+        game_id=built.game_id,
+        responder_is_white=built.responder_is_white,
+        responder_elo=_responder_elo(loaded.game),
+        start_fen=built.start_fen,
+        move_ucis=" ".join(built.move_ucis),
+        first_ply=built.first_ply,
+        prior_uci=built.prior_uci,
+        anchor_ply=built.anchor_ply,
+        refutation_uci=built.refutation_uci,
+        anchor_es_after=anchor_es_after,
+        searches=searches,
+        questions=tuple(
+            NewQuestion(
+                idx=idx,
+                ply=q.ply,
+                es_before=q.graded.es_before,
+                verdict=int(_VERDICT_INT[q.graded.verdict.verdict]),
+                key_ucis=" ".join(sorted(q.graded.verdict.moves)),
+                lines=[line_json(line) for line in q.graded.verdict.lines],
+            )
+            for idx, q in enumerate(built.questions, start=1)
+        ),
+    )
+
+
+@dataclass
+class _Built:
+    windows: list[NewWindow] = field(default_factory=list)
+    rejections: list[tuple[int, int]] = field(default_factory=list)
+
+
+def _anchor_candidates(
+    rows: Sequence[AnchorRow], games: Mapping[int, _LoadedGame]
+) -> list[AnchorCandidate]:
+    out: list[AnchorCandidate] = []
+    for row in rows:
+        loaded = games.get(row.game_id)
+        if loaded is None or row.ply >= len(loaded.stretch.moves):
+            continue
+        board = loaded.stretch.board_before(row.ply)
+        out.append(
+            AnchorCandidate(
+                game_id=row.game_id,
+                ply=row.ply,
+                material_loss=row.material_loss,
+                refutation_pv=row.refutation_pv,
+                passes_null_replay=null_replay_passes(board, row.refutation_pv),
+            )
+        )
+    return out
+
+
+async def _build_anchored(
+    rows: Sequence[AnchorRow],
+    *,
+    count: int,
+    prepared_for: int | None,
+    grader: Grader,
+    rng: random.Random,
+    out: _Built,
+) -> None:
+    """Up to `count` anchored windows, one per game, in the D-33 order; failed candidates are
+    recorded as rejections (D-36) so they are never searched again."""
+    if count <= 0 or not rows:
+        return
+    games = await _load_games([r.game_id for r in rows])
+    used_games: set[int] = set()
+    attempts = 0
+    spent = 0
+    for candidate in order_anchor_candidates(_anchor_candidates(rows, games), rng):
+        done = sum(1 for w in out.windows if w.kind == "anchored") >= count
+        if done or attempts >= count * MAX_ANCHOR_ATTEMPTS_PER_WINDOW:
+            break
+        if candidate.game_id in used_games:
+            continue
+        loaded = games[candidate.game_id]
+        before = grader.searches
+        failed_before = grader.failed_searches
+        built = await build_anchored_window(
+            loaded.stretch, candidate, draw_question_count(rng), grader
+        )
+        spent += grader.searches - before
+        if built is None:
+            if grader.searches > before:
+                attempts += 1
+            # A candidate is rejected for good (D-36) only on a verdict. A search that returned
+            # nothing says nothing about the anchor: without this guard a run without a working
+            # engine recorded every candidate it touched as rejected.
+            if grader.searches > before and grader.failed_searches == failed_before:
+                out.rejections.append((candidate.game_id, candidate.ply))
+            continue
+        attempts += 1
+        used_games.add(candidate.game_id)
+        out.windows.append(_new_window(built, loaded, prepared_for=prepared_for, searches=spent))
+        spent = 0
+
+
+async def _write(built: _Built) -> None:
+    async with database.async_session_maker() as session, session.begin():
+        for window in built.windows:
+            await repo.insert_window(session, window)
+        for game_id, ply in built.rejections:
+            await repo.reject_anchor(session, game_id=game_id, ply=ply)
+
+
+# ---------------------------------------------------------------------------
+# The shared pool (D-07, D-13)
+# ---------------------------------------------------------------------------
+
+
+def _stock_target(kind: WindowKind) -> int:
+    return POOL_MIN_STOCK if kind in _KINDS else 0
+
+
+async def refill_pool(
+    *, user_id: int, level: float, need: Mapping[WindowKind, int], stats: PrepStats
+) -> None:
+    """Top the trainer's band up to the minimum stock (and at least `need`) per kind, building
+    foreign windows from sampled games of other users around `level`."""
+    async with _pool_lock:
+        async with database.async_session_maker() as session:
+            short = {
+                kind: max(need.get(kind, 0), _stock_target(kind))
+                - await repo.count_pool_in_band(
+                    session, user_id=user_id, level=level, band=POOL_RATING_BAND, kind=kind
+                )
+                for kind in _KINDS
+            }
+            margin = POOL_RATING_BAND + POOL_RAW_PREFILTER_MARGIN
+            bounds = {"raw_low": int(level - margin), "raw_high": int(level + margin)}
+            rows: list[AnchorRow] = []
+            for percent in POOL_SAMPLE_PERCENTS:
+                if short["anchored"] > 0 and len(rows) < short["anchored"] * _ENOUGH_PER_WINDOW:
+                    rows = await repo.pool_anchor_candidates(
+                        session,
+                        exclude_user_id=user_id,
+                        sample_percent=percent,
+                        limit=_CANDIDATES_PER_BATCH,
+                        **bounds,
+                    )
+        await _build_and_write(rows, short=short, prepared_for=None, stats=stats)
+
+
+async def _build_and_write(
+    rows: Sequence[AnchorRow],
+    *,
+    short: Mapping[WindowKind, int],
+    prepared_for: int | None,
+    stats: PrepStats,
+) -> None:
+    grader = new_grader()
+    rng = new_rng()
+    built = _Built()
+    await _build_anchored(
+        rows,
+        count=short.get("anchored", 0),
+        prepared_for=prepared_for,
+        grader=grader,
+        rng=rng,
+        out=built,
+    )
+    await _write(built)
+    stats.searches += grader.searches
+    stats.windows += len(built.windows)
+    stats.rejected += len(built.rejections)
+    stats.by_kind.update(w.kind for w in built.windows)
+
+
+# ---------------------------------------------------------------------------
+# Composition (shared by the prepared session and a session started without one)
+# ---------------------------------------------------------------------------
+
+
+async def compose_windows(
+    session: AsyncSession, *, user_id: int, plan: Sequence[SlotPlan], level: float
+) -> list[tuple[AvailableWindow, bool]]:
+    """Fill the drawn slots: an own slot takes a prepared own window of its kind, a foreign slot
+    a pool window of its kind, and a slot whose source has run dry takes one from the other source
+    (D-64). Returns (window, is_own) in slot order; shorter than the plan only when both sources
+    together hold fewer windows than it has slots."""
+    own: dict[str, list[AvailableWindow]] = {kind: [] for kind in _KINDS}
+    for window in await repo.own_prepared_windows(session, user_id=user_id):
+        if window.kind in own:
+            own[window.kind].append(window)
+    pool: dict[str, list[AvailableWindow]] = {}
+    for kind in _KINDS:
+        pool[kind] = await repo.pool_windows(
+            session,
+            user_id=user_id,
+            kind=kind,
+            level=level,
+            band=POOL_RATING_BAND,
+            limit=len(plan),
+        )
+    picked: list[tuple[AvailableWindow, bool]] = []
+    for slot in plan:
+        # Bug fix (D-64): a foreign slot never fell back to an own window, so a thin band (few
+        # players near the trainer's rating) gave sessions of one or two windows.
+        prefer_own = slot.origin == "own"
+        take_own = bool(own[slot.kind]) and (prefer_own or not pool[slot.kind])
+        source = own[slot.kind] if take_own else pool[slot.kind]
+        if source:
+            picked.append((source.pop(0), take_own))
+    return picked
+
+
+# ---------------------------------------------------------------------------
+# One session ahead (D-13, AC-6)
+# ---------------------------------------------------------------------------
+
+
+async def _own_short(
+    session: AsyncSession, *, user_id: int, plan: Sequence[SlotPlan], level: float
+) -> dict[WindowKind, int]:
+    """Own windows still to build per kind: the drawn own slots, plus the foreign slots the pool
+    cannot fill (D-64), less the own windows already prepared."""
+    have = Counter(w.kind for w in await repo.own_prepared_windows(session, user_id=user_id))
+    short: dict[WindowKind, int] = {}
+    for kind in _KINDS:
+        slots = sum(1 for slot in plan if slot.kind == kind)
+        own_slots = sum(1 for slot in plan if slot.kind == kind and slot.origin == "own")
+        in_pool = len(
+            await repo.pool_windows(
+                session, user_id=user_id, kind=kind, level=level, band=POOL_RATING_BAND, limit=slots
+            )
+        )
+        short[kind] = max(0, max(own_slots, slots - in_pool) - have[kind])
+    return short
+
+
+async def prepare_next_session(user_id: int) -> PrepStats | None:
+    """Prepare the trainer's next session: a pool top-up, own windows for the drawn own slots and
+    for the slots the pool cannot fill, then a 'prepared' session. None when one is already
+    prepared or a run is in progress."""
+    if user_id in _preparing:
+        return None
+    _preparing.add(user_id)
+    started = time.monotonic()
+    stats = PrepStats()
+    try:
+        async with database.async_session_maker() as session:
+            if await repo.session_with_status(session, user_id=user_id, status="prepared"):
+                return None
+            level = await trainer_level(session, user_id=user_id)
+            plan = draw_slot_plan(new_rng())
+        # The pool first: what it cannot supply is built from the trainer's own games (D-64).
+        foreign_need = Counter(slot.kind for slot in plan)
+        await refill_pool(user_id=user_id, level=level, need=foreign_need, stats=stats)
+        async with database.async_session_maker() as session:
+            short = await _own_short(session, user_id=user_id, plan=plan, level=level)
+            rows = (
+                await repo.own_anchor_candidates(
+                    session, user_id=user_id, limit=_CANDIDATES_PER_BATCH
+                )
+                if short["anchored"]
+                else []
+            )
+        await _build_and_write(rows, short=short, prepared_for=user_id, stats=stats)
+        async with database.async_session_maker() as session, session.begin():
+            # The same lock as a Start (`repo.lock_trainer`): a Start composing a session from
+            # the very windows built above would serve them twice.
+            await repo.lock_trainer(session, user_id=user_id)
+            if await repo.session_with_status(session, user_id=user_id, status="prepared"):
+                return None
+            windows = await compose_windows(session, user_id=user_id, plan=plan, level=level)
+            if windows:
+                await repo.insert_session(
+                    session, user_id=user_id, status="prepared", windows=windows, now_utc=None
+                )
+        stats.wall_s = time.monotonic() - started
+        logger.info(
+            "threat check prepared: %d windows, %d searches, %d rejected, %.1f s",
+            stats.windows,
+            stats.searches,
+            stats.rejected,
+            stats.wall_s,
+        )
+        return stats
+    finally:
+        _preparing.discard(user_id)
+
+
+async def _run_guarded(user_id: int, kind: Literal["prepare", "refill"], level: float) -> None:
+    with sentry_sdk.isolation_scope():
+        try:
+            if kind == "prepare":
+                await prepare_next_session(user_id)
+            else:
+                await refill_pool(user_id=user_id, level=level, need={}, stats=PrepStats())
+        except Exception:
+            sentry_sdk.set_tag("source", "threat_check")
+            sentry_sdk.set_context("threat_check", {"user_id": str(user_id), "task": kind})
+            sentry_sdk.capture_exception()
+
+
+def _spawn(user_id: int, kind: Literal["prepare", "refill"], level: float = 0.0) -> None:
+    task = asyncio.create_task(_run_guarded(user_id, kind, level), name=f"threat-check-{kind}")
+    _background.add(task)
+    task.add_done_callback(_background.discard)
+
+
+def schedule_preparation(user_id: int) -> None:
+    """Finishing a session prepares exactly one further session (D-13, AC-6)."""
+    _spawn(user_id, "prepare")
+
+
+def schedule_pool_refill(user_id: int, level: float) -> None:
+    """A session composed on the spot tops up the trainer's band in the background."""
+    _spawn(user_id, "refill", level)

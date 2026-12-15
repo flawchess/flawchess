@@ -442,13 +442,14 @@ def _unserved_qualifying_blunder_exists(
     foreign pick. It is correlated like `game_id_col`, so no second games join is added here.
 
     "Served" is a window of this user on the same game whose blunder_ply is the blunder's ply
-    (250 D-17). The probe uses ix_game_flaws_game_id for the flaw rows and
-    ix_blunder_check_windows_user_game for the NOT EXISTS; no new index (research Q3 item 5).
+    (250 D-17). The own pick reads the flaw rows from ix_game_flaws_facepalm_inputs (it needs
+    both the severity and the `flaw_owner_id` pin), the foreign pick from ix_game_flaws_game_id;
+    the NOT EXISTS uses ix_blunder_check_windows_user_game.
 
     `flaw_owner_id` pins game_flaws.user_id (the game owner, redundant with the game id) when
     the caller knows it. Bug fix: without it the own-game pick had no selective predicate on
     game_flaws, so on prod the planner hashed a sequential scan of the whole table (17.8 s for
-    one session start). With it the probe is a primary-key lookup per game (about 0.4 s).
+    one session start).
 
     `cooled_pairs` are (game_id, ply) flaws served as puzzles inside the cross-mode cooldown
     (D-16); those flaw rows do not count as unserved here.
@@ -467,6 +468,11 @@ def _unserved_qualifying_blunder_exists(
     score = facepalm_expr(FACEPALM_DRILL_LAMBDA)
     conditions: list[ColumnElement[bool]] = [
         GameFlaw.game_id == game_id_col,
+        # Bug fix: the severity was missing, so the partial index ix_game_flaws_facepalm_inputs
+        # (WHERE severity = 2) could not serve the probe and every candidate game cost reads of
+        # the wide heap rows (17 s uncached for 20k games on prod, 2026-12-15). It also let the
+        # few scored mistakes pick a game `load_blunder_flaws` then finds no blunder in.
+        GameFlaw.severity == _SEVERITY_INT["blunder"],
         score.isnot(None) if min_score is None else score >= min_score,
         # Owner side only: a parity filter on the flaw rows the index probe already fetched.
         player_only_gate(GameFlaw.ply, user_color_col),
@@ -494,7 +500,7 @@ async def pick_own_game_ids(
     Platform is filtered at load time, not here, to keep the scan on the index. No age
     weighting: ordering by age needs the heap and defeats the index scan. `require_facepalm`
     keeps only games holding a qualifying blunder the user has not been served yet; the EXISTS
-    probes ix_game_flaws_game_id per candidate game. `cooled_pairs` (flaws served as puzzles inside
+    reads ix_game_flaws_facepalm_inputs. `cooled_pairs` (flaws served as puzzles inside
     the cross-mode cooldown, D-16) never count as such a blunder. `min_score` (with
     `require_facepalm`) is the probe's score floor; None drops the cut (Phase 261 exploration).
     """

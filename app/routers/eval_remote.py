@@ -354,7 +354,8 @@ def _build_lease_positions(
         game_positions_rows=gp_rows,
         # Bug fix (Phase 274, SEED-261205-t3l): lichess-eval games used to lease no
         # terminal, so a flaw on their last move never got a refutation line (permanent
-        # `[]`). The terminal is leased for its pv; the submit never writes its eval.
+        # `[]`). The terminal is leased for its pv; the submit writes its eval only when
+        # lichess gave the last move none (eval_apply._lichess_gap_eval).
         include_terminal=True,
     )
     if not targets:

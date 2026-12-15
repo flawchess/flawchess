@@ -111,5 +111,9 @@ async def test_reset_is_a_no_op_for_a_user_with_no_train_state(fresh_test_user, 
         "drill_solves": 0,
         "blunder_check_sessions": 0,
         "blunder_check_windows": 0,
+        # Phase 273: the reset script counts the Threat Check tables too; this expectation had
+        # not followed and the test failed on the branch.
+        "threat_check_sessions": 0,
+        "threat_check_windows (own)": 0,
         "train_settings": 0,
     }

@@ -38,7 +38,8 @@ import chess
 import pytest
 import pytest_asyncio
 import sqlalchemy as sa
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tests.services.maia_fakes import assert_maia_lane_state
@@ -187,8 +188,9 @@ async def _insert_game_positions(
 
     Each dict in rows: {"ply": int, "full_hash": int, "eval_cp": int|None,
     "eval_mate": int|None, "best_move": str|None (optional), "pv": str|None (optional),
-    "move_san": str|None (optional)}.
+    "move_san": str|None (optional)}. Sets `games.ply_count` to the highest ply, like the import.
     """
+    from app.models.game import Game
     from app.models.game_position import GamePosition
 
     async with session_maker() as session:
@@ -210,6 +212,10 @@ async def _insert_game_positions(
                     pv=r.get("pv"),
                 )
             )
+        # The import stores the last ply on the game; the hole resweep reads it there.
+        await session.execute(
+            update(Game).where(Game.id == game_id).values(ply_count=max(r["ply"] for r in rows))
+        )
         await session.commit()
 
 
@@ -2255,6 +2261,89 @@ class TestFlawPv:
                 assert by_ply[ply][1:3] == (cp, mate), f"lichess eval at ply {ply} changed"
         finally:
             await _delete_games(full_drain_session_maker, [game_id])
+
+    async def test_lichess_game_gap_gets_engine_evals_and_flaws(
+        self,
+        full_drain_test_user_117: int,
+        full_drain_session_maker: async_sessionmaker[AsyncSession],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """DATA-GAPS #31: lichess gave no eval from ply 4 on. The local drain fills rows 4
+        and 5 with the post-move engine eval, keeps rows 0-3, and the game gets its flaw on
+        the last move. A game ended by mate keeps its last row empty."""
+        from app.models.game_flaw import GameFlaw
+        from app.models.game_position import GamePosition
+
+        now = datetime.now(timezone.utc)
+        mate_sans = ["e4", "e5", "Qh5", "Nc6", "Bc4", "Nf6", "Qxf7#"]
+        for sans, result in ((mate_sans[:6], "1/2-1/2"), (mate_sans, "1-0")):
+            board = chess.Board()
+            fens = [board.fen()]
+            for san in sans:
+                board.push_san(san)
+                fens.append(board.fen())
+            moves = " ".join(f"{i // 2 + 1}. {s}" if i % 2 == 0 else s for i, s in enumerate(sans))
+            game_id = await _insert_game(
+                full_drain_session_maker,
+                full_drain_test_user_117,
+                pgn=f"{moves} {result}",
+                evals_completed_at=now,
+                lichess_evals_at=now,
+            )
+            drain_module = _patch_drain_for_tick_tests(
+                monkeypatch,
+                full_drain_session_maker,
+                game_id,
+                full_drain_test_user_117,
+                is_lichess_eval_game=True,
+            )
+
+            def _eval(board: chess.Board, fens: list[str] = fens) -> tuple[Any, ...]:
+                move = next(iter(board.legal_moves)).uci()
+                ply = fens.index(board.fen())
+                if ply == 6:  # after 3...Nf6??
+                    return (None, 1, "h5f7", "h5f7", None, None, "")
+                return (100 + ply, None, move, move, None, None, "")
+
+            monkeypatch.setattr(
+                drain_module.engine_service, "evaluate_nodes_multipv2", AsyncMock(side_effect=_eval)
+            )
+            lichess = [20, 25, 20, 30]
+            await _insert_game_positions(
+                full_drain_session_maker,
+                full_drain_test_user_117,
+                game_id,
+                [
+                    {
+                        "ply": i,
+                        "full_hash": 0xF31_0000 + i,
+                        "move_san": san,
+                        "eval_cp": lichess[i] if i < len(lichess) else None,
+                    }
+                    for i, san in enumerate([*sans, None])
+                ],  # fmt: skip
+            )
+            try:
+                assert await drain_module._full_drain_tick() is True
+                async with full_drain_session_maker() as verify:
+                    rows = await verify.execute(
+                        select(GamePosition.eval_cp, GamePosition.eval_mate)
+                        .where(GamePosition.game_id == game_id)
+                        .order_by(GamePosition.ply)
+                    )
+                    stored = [tuple(r) for r in rows.all()]
+                    flaw_plies = set(
+                        await verify.scalars(
+                            select(GameFlaw.ply).where(GameFlaw.game_id == game_id)
+                        )
+                    )
+                expected: list[tuple[int | None, int | None]] = [(cp, None) for cp in lichess]
+                expected += [(105, None), (None, 1)]
+                expected += [(None, None)] * (len(sans) - 5)
+                assert stored == expected
+                assert 5 in flaw_plies
+            finally:
+                await _delete_games(full_drain_session_maker, [game_id])
 
     async def test_lichess_game_forced_null_best_move_is_a_hole_not_false_completion(
         self,
@@ -5282,6 +5371,24 @@ class TestResweepHoledGames:
             assert g[2] == 0, f"Swept game: full_eval_attempts must be reset to 0, got {g[2]}"
         finally:
             await _delete_games(full_drain_session_maker, [game_id])
+
+
+def test_holed_game_ids_query_scans_positions_once() -> None:
+    """The daily resweep reads the last ply from games.ply_count and keeps the LIMIT outside.
+
+    max(ply) per game over game_positions took 6 minutes on prod. A LIMIT on the search itself
+    makes the planner probe game_positions game by game.
+    """
+    from app.services.eval_drain import _holed_game_ids_query
+
+    sql = str(_holed_game_ids_query(5).compile(dialect=postgresql.dialect()))
+    search, outer = sql.split("FROM holed")
+    assert "AS MATERIALIZED" in search
+    assert search.count("FROM game_positions") == 1
+    assert "max(" not in search
+    assert "games.ply_count" in search
+    assert "LIMIT" not in search
+    assert "LIMIT" in outer
 
 
 # ─── run_periodic_holed_game_resweep ─────────────────────────────────────────

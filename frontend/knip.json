@@ -16,7 +16,8 @@
     "src/components/ui/popover.tsx",
     "src/components/ui/input-group.tsx",
     "src/generated/endgameZones.ts",
-    "src/generated/botStrengthCurves.ts"
+    "src/generated/botStrengthCurves.ts",
+    "src/generated/threatCheck.ts"
   ],
   "ignoreBinaries": ["cloudflared"],
   "rules": {

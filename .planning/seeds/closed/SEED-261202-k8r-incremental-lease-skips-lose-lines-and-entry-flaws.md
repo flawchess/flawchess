@@ -219,7 +219,7 @@ Defaults settled in the session (owner may override):
 
 - `.planning/seeds/closed/SEED-076-drain-timeout-hole-hardening.md`: introduced the incremental lease; its follow-up
   260703-qgp fixed the opening-cache pv loss only.
-- `.planning/seeds/SEED-261202-e4n-strict-entry-eval-readers.md`: the reader change set aside in D6.
+- `.planning/seeds/closed/SEED-261202-e4n-strict-entry-eval-readers.md`: the reader change set aside in D6.
 - `.planning/seeds/closed/SEED-261112-s4v-short-stored-engine-lines.md` and Phase 252: repair script, feeder, retag and gates
   to reuse; Phase 252 plan 09 (§5 refresh) waits on this (D4).
 - Code: `app/routers/eval_remote.py` (`_lease_position_redundant`, `_build_lease_positions`, `_apply_atomic_submit`),

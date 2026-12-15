@@ -1,6 +1,9 @@
 ---
 id: SEED-261202-e4n
-status: promoted
+status: closed
+closed: 2026-12-10
+promoted_to: Phase 281
+promoted: 2026-12-09
 planted: 2026-12-02
 planted_during: review of SEED-261202-k8r (its D6); the owner chose to keep the readers unchanged there and capture this separately
 discussed: 2026-12-09 (explore discuss step; decisions below, ready for promotion)

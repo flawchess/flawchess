@@ -64,6 +64,11 @@ jobs:
           uv run python scripts/gen_bot_strength_curves.py
           git diff --exit-code frontend/src/generated/botStrengthCurves.ts reports/data/bot-strength-lookup.json
 
+      - name: Threat Check thresholds drift check
+        run: |
+          uv run python scripts/gen_threat_check_ts.py
+          git diff --exit-code frontend/src/generated/threatCheck.ts
+
       - name: Persona calibration drift check
         run: |
           uv run python scripts/gen_persona_calibration.py

@@ -9,7 +9,7 @@
  * At a leaf the list ends in a dimmed engine preview (at most six
  * plies, no eval). A tap on preview token i commits i + 1 plies as real nodes.
  * The Stockfish row sits below the list on every node except the puzzle
- * position, with as many lines as the Stockfish lines setting (each line
+ * position and a finished game, with as many lines as the Stockfish lines setting (each line
  * collapsed behind its own chevron). It always shows lines 1..N, so the top
  * line's live eval reads there, like the analysis board (a live eval pill
  * inside the move list would be confusing). A click on a move in it plays that
@@ -25,6 +25,7 @@ import { useIsTrainSideLayout } from '@/hooks/useIsDesktop';
 import { fenToPly } from '@/hooks/useTrainRevealTree';
 import type { TrainRevealTree } from '@/hooks/useTrainRevealTree';
 import { useEngineDisplaySettings } from '@/lib/engineSettings';
+import { terminalPositionEval } from '@/lib/liveFlaw';
 
 /**
  * Height of the reveal move list: two wrapped token rows on mobile, four on
@@ -116,7 +117,11 @@ export function TrainMoveTreeList({
           bottom (mt-auto) in a column at least as tall as the board, so the row appearing only
           moves Next when the content outgrows the board. The old invisible placeholder (Phase 249
           UAT) left a blank gap above Next on a board shrunk with the resize grip. */}
-      {!tree.isAtRoot && <TrainStockfishRow tree={tree} flipped={flipped} />}
+      {/* Not on a finished game either: the engine has no line there, so the row would stay a
+          skeleton (Threat Check D-53, now for every mode). */}
+      {!tree.isAtRoot && terminalPositionEval(tree.fen) === null && (
+        <TrainStockfishRow tree={tree} flipped={flipped} />
+      )}
     </div>
   );
 }

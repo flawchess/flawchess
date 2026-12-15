@@ -54,6 +54,8 @@ export interface MobileBoardControls {
    * spotlight glow. Not in `NOOP_PAYLOAD`: absent means no spotlight.
    */
   spotlightAnalyze?: boolean;
+  /** Train reveal bar only: Analyze opens in a new tab (Threat Check). Absent: the same tab. */
+  analyzeNewTab?: boolean;
 }
 
 const NOOP_PAYLOAD: MobileBoardControls = Object.freeze({
@@ -117,6 +119,7 @@ export function usePublishMobileBoardControls(controls: PublishedBoardControls |
     onAnalyzeClick,
     // The tour's Analyze-step glow; absent means no spotlight.
     spotlightAnalyze,
+    analyzeNewTab,
   } = controls ?? {};
   const hasControls = controls != null;
 
@@ -136,6 +139,7 @@ export function usePublishMobileBoardControls(controls: PublishedBoardControls |
       analyzeTo,
       onAnalyzeClick,
       spotlightAnalyze,
+      analyzeNewTab,
     });
     return () => setPayload(null);
   }, [
@@ -153,5 +157,6 @@ export function usePublishMobileBoardControls(controls: PublishedBoardControls |
     analyzeTo,
     onAnalyzeClick,
     spotlightAnalyze,
+    analyzeNewTab,
   ]);
 }

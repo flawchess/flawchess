@@ -24,8 +24,9 @@
  * The Jump preference (stop only on your own key moments, default OFF) is a
  * panel setting, so unlike the engine switches it IS covered by Reset.
  *
- * The two board-arrow switches (the white next-move arrow, default OFF; the green
- * best-move arrow, default ON) are panel settings too and covered by Reset.
+ * The board-arrow switches (the white next-move arrow, default OFF; the green
+ * best-move arrow, default ON; the red threat arrows, beta only, default OFF) are panel
+ * settings too and covered by Reset.
  */
 
 import { useSyncExternalStore } from 'react';
@@ -36,9 +37,10 @@ import { setMuted } from '@/lib/sounds';
 export type LineCount = 1 | 2 | 3 | 4 | 5;
 export type ArrowCount = 0 | 1 | 2 | 3;
 export type CountSettingId = 'fcLines' | 'fcArrows' | 'sfLines' | 'sfArrows';
-/** The analysis board's two game-move arrows: the move played next, and the best move
- *  that should have been played instead of a flawed one. */
-export type BoardArrowId = 'nextMoveArrow' | 'bestMoveArrow';
+/** The analysis board's arrow switches: the move played next, the best move that should
+ *  have been played instead of a flawed one, and (beta, Phase 273 D-68) the threats of the
+ *  side that just moved. */
+export type BoardArrowId = 'nextMoveArrow' | 'bestMoveArrow' | 'threatArrows';
 export type SettingId = CountSettingId | BoardArrowId | 'sound' | 'jumpOwnMoves';
 
 export const LINE_COUNT_OPTIONS: readonly LineCount[] = [1, 2, 3, 4, 5];
@@ -89,6 +91,7 @@ const DEFAULT_JUMP_OWN_MOVES_ONLY = false;
 export const BOARD_ARROW_STORAGE_KEYS: Readonly<Record<BoardArrowId, string>> = {
   nextMoveArrow: 'flawchess_settings_arrow_next_move',
   bestMoveArrow: 'flawchess_settings_arrow_best_move',
+  threatArrows: 'flawchess_settings_arrow_threats',
 };
 /** The next move is off by default: stepping through a game it gives the move away, and
  *  the board already carries the engine arrows. The best-move arrow is the point of a
@@ -96,8 +99,10 @@ export const BOARD_ARROW_STORAGE_KEYS: Readonly<Record<BoardArrowId, string>> = 
 export const DEFAULT_BOARD_ARROWS: Readonly<Record<BoardArrowId, boolean>> = {
   nextMoveArrow: false,
   bestMoveArrow: true,
+  // Off: each new position costs a server search, and it is a beta debugging view (D-68).
+  threatArrows: false,
 };
-const BOARD_ARROW_IDS: readonly BoardArrowId[] = ['nextMoveArrow', 'bestMoveArrow'];
+const BOARD_ARROW_IDS: readonly BoardArrowId[] = ['nextMoveArrow', 'bestMoveArrow', 'threatArrows'];
 
 // ─── Validation (type guards, no casts) ─────────────────────────────────────
 
@@ -306,8 +311,9 @@ function readBoardArrow(id: BoardArrowId): boolean {
 
 const getNextMoveArrow = (): boolean => readBoardArrow('nextMoveArrow');
 const getBestMoveArrow = (): boolean => readBoardArrow('bestMoveArrow');
+const getThreatArrows = (): boolean => readBoardArrow('threatArrows');
 
-/** Subscription to the two board-arrow switches of the analysis board. */
+/** Subscription to the board-arrow switches of the analysis board. */
 export function useBoardArrowSettings(): Record<BoardArrowId, boolean> {
   const nextMoveArrow = useSyncExternalStore(
     subscribe,
@@ -319,7 +325,12 @@ export function useBoardArrowSettings(): Record<BoardArrowId, boolean> {
     getBestMoveArrow,
     () => DEFAULT_BOARD_ARROWS.bestMoveArrow,
   );
-  return { nextMoveArrow, bestMoveArrow };
+  const threatArrows = useSyncExternalStore(
+    subscribe,
+    getThreatArrows,
+    () => DEFAULT_BOARD_ARROWS.threatArrows,
+  );
+  return { nextMoveArrow, bestMoveArrow, threatArrows };
 }
 
 /** Persists one board-arrow switch and notifies subscribers. */

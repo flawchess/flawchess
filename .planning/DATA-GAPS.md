@@ -18,8 +18,9 @@ with a known remainder), **not repaired** (fixed going forward only).
 
 | # | Incident | Discovered | One-ply? | DBs | Fix ran on | Phase / quick | Seed | Daily canary | State |
 |---|---|---|---|---|---|---|---|---|---|
-| 30 | [Lichess-eval rows the entry pass filled with a duplicate](#30-lichess-eval-rows-the-entry-pass-filled-with-a-duplicate) | 2026-12-09 | **yes** | both | single machine (Phase 281 move script) | 281 | [e4n](seeds/SEED-261202-e4n-strict-entry-eval-readers.md) | none planned (needs a PGN parse) | **repair running** (dev and benchmark done, prod after deploy) |
-| 29 | [Entry readers one move late (two stored eval conventions)](#29-entry-readers-one-move-late-two-stored-eval-conventions) | 2026-12-02 (measured), 2026-12-09 (registered) | **yes** | both | single machine (Phase 281 move script) | 281 | [e4n](seeds/SEED-261202-e4n-strict-entry-eval-readers.md) | s (old layout back) | **repair running** (dev and benchmark done, prod after deploy) |
+| 31 | [Long lichess-eval games without evals past ply 200](#31-long-lichess-eval-games-without-evals-past-ply-200) | 2026-12-10 | no | prod (benchmark 0) | none | none | [t2h](seeds/SEED-261210-t2h-lichess-eval-tail-past-ply-200.md) | k (lichess-eval, only when coverage < 0.90) | **fixed going forward** on `main` (deploy pending); 15 games repaired 2026-12-15, **22 open** (partial gaps) |
+| 30 | [Lichess-eval rows the entry pass filled with a duplicate](#30-lichess-eval-rows-the-entry-pass-filled-with-a-duplicate) | 2026-12-09 | **yes** | both | single machine (Phase 281 move script) | 281 | [e4n](seeds/closed/SEED-261202-e4n-strict-entry-eval-readers.md) | none planned (needs a PGN parse) | **done, residue** (prod 2026-12-10; flaws not reclassified, SEED-261210-r5f) |
+| 29 | [Entry readers one move late (two stored eval conventions)](#29-entry-readers-one-move-late-two-stored-eval-conventions) | 2026-12-02 (measured), 2026-12-09 (registered) | **yes** | both | single machine (Phase 281 move script) | 281 | [e4n](seeds/closed/SEED-261202-e4n-strict-entry-eval-readers.md) | s (old layout back) | **done** (prod 2026-12-10, canary s 0) |
 | 28 | [Lease skips the #20 repair could not see](#28-lease-skips-the-20-repair-could-not-see) | 2026-12-08 | **yes** | both | single machine (ai-slim) | 271 | none | none (needs an engine to see) | **done**: prod 2026-12-08, benchmark 2026-12-09; retag 2026-12-09 |
 | 27 | [Mate lines on a centipawn eval in June-2026 games](#27-mate-lines-on-a-centipawn-eval-in-june-2026-games) | 2026-12-08 | no (June class); the October case is #28 | prod (benchmark not checked) | none | none | none | l (older lines, 1% tolerance) | **not repaired** |
 | 26 | [Flaw rows of an earlier analysis left on June-2026 games](#26-flaw-rows-of-an-earlier-analysis-left-on-june-2026-games) | 2026-09-27 (counts), 2026-12-06 (cause) | no | prod (benchmark not checked) | single machine (ai-slim) | none (direct fix) | none | k (older lines) | **done, residue**: 1,258 games re-derived 2026-12-06; 22 new flaws without lines, Maia re-score of 1,249 games open |
@@ -33,7 +34,7 @@ with a known remainder), **not repaired** (fixed going forward only).
 | 18 | [Short stored engine lines (1-2 plies)](#18-short-stored-engine-lines) | 2026-11-12 | no | both | single machine + fleet (tier 4) | 252 | [s4v](seeds/closed/SEED-261112-s4v-short-stored-engine-lines.md) | d | **done**: prod 2026-12-02, benchmark 2026-12-08, §5 tactic zones refit 2026-12-09 |
 | 17 | [Platform accuracy in the computed columns](#17-platform-accuracy-and-acpl-in-the-computed-columns) | 2026-10-17 | no | prod | single machine (one UPDATE) | (SEED-202 fix) | [202](seeds/closed/SEED-202-phase-241-suspected-bugs.md) | i (partly), n (since Phase 275) | **done, residue** |
 | 16 | [Lichess evals overwritten by the tier-4 claim](#16-lichess-evals-overwritten-by-the-tier-4-claim) | 2026-10-17 | no | prod | single machine | (SEED-202 fix, #427) | [202](seeds/closed/SEED-202-phase-241-suspected-bugs.md) | m (since Phase 275) | **done, residue** (lichess evals not restored) |
-| 15 | [Short checkmates never classified](#15-short-checkmates-never-classified) | 2026-09-27 | partly | prod | single machine + fleet (tier 4) | quick 260927-ajg | none | f, k | **done, residue** (54) |
+| 15 | [Short checkmates never classified](#15-short-checkmates-never-classified) | 2026-09-27 | partly | prod | single machine + fleet (tier 4) | quick 260927-ajg | none | f, k | **done, residue** (54 custom-start; 7 flaws of 6 lichess checkmates without lines; **open**) |
 | 14 | [Tactic tags on losing lines, cook-port bugs](#14-tactic-tags-on-losing-lines-and-cook-port-bugs) | 2026-09-12 | no (depth index k-1) | both | single machine | 221 | [165](seeds/closed/SEED-165-tactic-tagger-real-game-precision.md) | none | **done** |
 | 13 | [Opening eval cache poisoned](#13-opening-eval-cache-poisoned) | 2026-09-09 | suspected | prod | single machine | 220 | [164](seeds/closed/SEED-164-opening-eval-cache-poisoned-legacy-evals.md) | g | **done, residue** |
 | 12 | [Benchmark lichess-arm games stamped after one ply](#12-benchmark-lichess-arm-games-stamped-after-one-analysed-ply) | 2026-08-22 | no | benchmark | none | none | none | none (benchmark) | stamp reset **not executed** |
@@ -70,9 +71,47 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 
 ## Incidents
 
+### 31. Long lichess-eval games without evals past ply 200
+
+- **Seed / phase:** [t2h](seeds/SEED-261210-t2h-lichess-eval-tail-past-ply-200.md). No phase yet.
+- **Discovered:** 2026-12-10, morning health check: canary k (lichess-eval) warned on 16 of 9,499 flaws, all in
+  game 3475939 (lichess classical, 266 plies, imported 2026-12-09).
+- **Gap:** lichess's server analysis stops after 200 plies, so the PGN of a longer game has no `%eval` from
+  ply 200 on. A game with `lichess_evals_at` set never gets evals from our full pass (it fills PVs and best moves
+  only), so those rows stay empty. When fewer than 90% of the movable rows have an eval (`EVAL_COVERAGE_MIN`),
+  `classify_game_flaws` returns `GameNotAnalyzed` and the game has no flaw rows at all, while its count columns
+  hold lichess's own counts from the import (`normalization.py`, the `analysis` field). Above 90% the flaw rows
+  stop at ply 199 and the tail is never classified.
+- **Size:** prod 2026-12-10, non-guest lichess-eval games with the full-eval stamp and more than 201 plies: 178
+  games, **32 with empty rows from ply 200 on** (31 start at ply 200, 1 at ply 300: game 2877749). **12 have no
+  flaw rows** (coverage 0.71 to 0.89, all with the count columns filled); 20 have flaw rows only before the gap. Imported
+  2026-04-11 to 2026-12-09, so new cases keep coming. Benchmark: 0 of 1,098 long lichess-eval games (rows hold
+  our engine's evals).
+  Query: lichess-eval games with `ply_count > 201` whose rows below `ply_count - 1` have no eval from ply 200 on.
+- **Cause:** not one-ply-off. The pipeline assumes a lichess-eval game is analysed by lichess end to end;
+  lichess's analysis has a ply limit.
+- **Prevention:** a coverage check at the point a game is marked as a lichess-eval game (or at the full-eval
+  stamp) would have shown it. The full-eval stamp is set on a game the classifier calls not analysed.
+- **DBs:** prod.
+- **Not only long games (2026-12-15):** lichess can also stop a few moves before the end of a short game. Four games of
+  9-13 plies (2361825, 2701033, 3234427, 3234616) had no flaw rows for this reason, and 2157466 lacks two rows.
+- **Fix:** `eval_apply._lichess_gap_eval` (2026-12-15, deploy pending). Both lanes already searched every position of
+  these games and dropped the evals; a row lichess left empty now gets our post-move eval, lichess's evals stay. A row
+  that stays empty counts as a hole. Games analysed by prod before the deploy still get the gap.
+- **Repair:** `scripts/repair_lichess_eval_gaps.py --db prod`, 2026-12-15 15:18 UTC, the 15 games without flaw rows (11
+  long, 4 short): 486 evals and 265 flaw rows added, counts taken from the classified rows, 0 errors. Afterwards 0
+  lichess games had counts that differ from their flaw rows. Tier 4 built the lines within minutes, except for game
+  2781214 (78 flaws, over the 1,024-position cap, `[]` on purpose).
+- **Left open:** 22 non-guest games with flaw rows before the gap and none after it (21 long, 1 short), and 2 guest
+  games. Same script without `--game-id`; `--list` names the non-guest ones. Run it after the deploy, so new cases are included.
+- **Canary:** k (lichess-eval line) sees only the no-flaw-rows case, and only for a game completed in the
+  window or drawn by the one-in-500 older sample. The 20 games with a partial tail are invisible (a row without
+  an eval implies no flaw).
+- **State: fixed going forward (deploy pending), partly repaired,** see Left open.
+
 ### 30. Lichess-eval rows the entry pass filled with a duplicate
 
-- **Seed / phase:** [e4n](seeds/SEED-261202-e4n-strict-entry-eval-readers.md) D4, Phase 281 D-04 and AC-11.
+- **Seed / phase:** [e4n](seeds/closed/SEED-261202-e4n-strict-entry-eval-readers.md) D4, Phase 281 D-04 and AC-11.
 - **Discovered:** 2026-12-09 (count), during Phase 281.
 - **Gap:** when lichess left move P (an entry ply) without `%eval`, the import-time entry pass tested row P, found
   it empty and wrote the eval of position P there. Row P-1 already holds lichess's eval of position P, so row P is a
@@ -94,13 +133,19 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 - **Fix:** Phase 281 move script, D-16: per row from the PGN, a duplicate is cleared, a value whose row P-1 is
   empty moves there. Flaws classified from the old value are not reclassified (deferred, Phase 281 SUMMARY).
 - **Canary:** none planned; finding the rows needs the PGN.
-- **State: repair running.** Dev done 2026-12-10 (116 games). Benchmark done 2026-12-10: 29,730 games fixed,
-  second run 0 rows (46 adjacent-entry games skipped as ambiguous, by design). Prod after the Phase 281 deploy
-  (dry run: 950 fixed, 1 cleared, 14 ambiguous, 4 not matching the PGN; UAT.md).
+- **State: done, residue.** Residue: the flaws of the rewritten games were classified from the old values and are
+  not reclassified (prod 965 games, about 360 with the change before the last move; benchmark 29,730), see
+  SEED-261210-r5f. Dev done 2026-12-10 (116 games; 2 ambiguous games cleared on the 15:16 UTC re-run). Benchmark
+  done 2026-12-10: 29,730 games fixed, second run 0 rows (46 adjacent-entry games skipped as ambiguous, by design).
+  Prod done 2026-12-10 after the deploy (new code live 15:52:23 UTC, `--old-code-until 2026-12-10T15:53:00+00:00`):
+  950 fixed (2 re-queued), 14 ambiguous games the old code wrote cleared and re-queued, 1 mixed cleared, 4 not
+  matching the PGN left alone, 145 stray rows left alone. Second run: 0 lichess rows written (2 ambiguous games
+  re-stamped by the new code skipped). Flaws classified from the old values are not reclassified
+  (SEED-261210-r5f; game list `temp/entry-eval-move/d16-lichess-games-prod.txt`).
 
 ### 29. Entry readers one move late (two stored eval conventions)
 
-- **Seed / phase:** [e4n](seeds/SEED-261202-e4n-strict-entry-eval-readers.md), Phase 281.
+- **Seed / phase:** [e4n](seeds/closed/SEED-261202-e4n-strict-entry-eval-readers.md), Phase 281.
 - **Discovered:** 2026-12-02 (measured in the review of SEED-261202-k8r, its D6), registered 2026-12-09.
 - **Gap:** every writer stores the eval of position P on row P-1 (post-move) except the import-time entry pass,
   which stores it on row P. The endgame-entry and middlegame-entry readers read row P, so in fully analysed and
@@ -118,9 +163,13 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
   rows on prod, benchmark and dev; benchmark zones regenerated.
 - **Canary:** s (Phase 281): engine games without the full-eval stamp whose middlegame-entry eval sits on the
   entry row. Prod before the move: 31,937 of 32,417.
-- **State: repair running.** Dev done 2026-12-10 (143,406 shifted). Benchmark done 2026-12-10: 1,791,151
-  shifted, 7 half-finished cleared and refilled by the lane; second run 0 rows. Prod after the Phase 281 deploy
-  (dry run: 31,963 to shift; UAT.md).
+- **State: done.** Dev done 2026-12-10 (143,406 shifted; after :8000 ran the new code, a re-run cleared the 1,916
+  half-finished games the old code had refilled, and the second run wrote 0; canary s 0 of 148,033). Benchmark
+  done 2026-12-10: 1,791,151 shifted, 7 half-finished cleared and refilled by the lane; second run 0 rows. Prod
+  done 2026-12-10 after the deploy (16:01 to 16:42 UTC): 32,191 shifted, 33,156 games and 129,638 rows written,
+  0 changed under the lock. Second run: 0 old-layout rows; it re-queued 4 games imported at 16:47 that the full
+  pass was in the middle of (D-05 cannot tell them from the old layout; their entry rows were refilled in the new
+  layout within seconds). Canary s on prod: 0 of 32,644. Percentiles recomputed for 741 users the same day.
 
 ### 28. Lease skips the #20 repair could not see
 
@@ -561,6 +610,14 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 - **Canary:** f (count columns NULL on a game with moves).
 - **State: done, residue:** 1,016 filled, 54 left (non-standard-start games without evals; 56 in the 2026-11-20
   db-report). The planned post-deploy re-run is not recorded.
+- **Residue found 2026-12-15** (`reports/db-stats/db-report-prod-2026-12-15.md`, Check A): 6 lichess-eval checkmates of
+  7-9 plies (1871151, 2218885, 2218888, 2395971, 2448148, 2590447), analysed 2026-07-24 to 2026-09-25, have count columns
+  but no flaw rows. `--oracle-gap` selects on NULL count columns, which lichess had filled at import. Repaired
+  2026-12-15 14:56 UTC with `backfill_flaws.py --stale-flaws` per user and day: 6 games, 7 flaw rows added, 0 errors,
+  counts and rows agree. Left over, as in #26: the position rows hold no pv, so tier 4 wrote the `[]` sentinel on
+  both lines of all 7 flaws (they need a search), and the 6 games wait for `scripts/backfill_maia_flaws.py`
+  (Maia and facepalm stamps empty). Another 4 short lichess-eval games (2361825, 2701033, 3234427, 3234616; 9-13 plies, no checkmate) also had no flaw rows because lichess gave their
+  last moves no eval: same defect as #31, repaired with it on 2026-12-15.
 
 ### 14. Tactic tags on losing lines and cook-port bugs
 
@@ -764,7 +821,7 @@ mismatch, ply gaps, clocks, time-control bucket, rating, ECO.
 
 ## Known gaps without a repair
 
-- **Entry-eval readers one move late** ([SEED-261202-e4n](seeds/SEED-261202-e4n-strict-entry-eval-readers.md)).
+- **Entry-eval readers one move late** ([SEED-261202-e4n](seeds/closed/SEED-261202-e4n-strict-entry-eval-readers.md)).
   Endgame and middlegame-entry readers take the eval from the entry row, which for full-pass games is the eval
   after the entry move. About 6% of endgame spans are misfiled (7.7% bucket difference against a 1.9% noise floor
   on 1,655 spans). **One-ply.** Unblocked: #20 and #28 are repaired (2026-12-09).

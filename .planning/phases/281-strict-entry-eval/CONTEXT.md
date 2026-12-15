@@ -7,7 +7,7 @@ the head on `main` is `f1a3c5e7b280`.
 
 ## Problem
 
-See the seed (`.planning/seeds/SEED-261202-e4n-strict-entry-eval-readers.md`, "Why This Matters" and "What Was
+See the seed (`.planning/seeds/closed/SEED-261202-e4n-strict-entry-eval-readers.md`, "Why This Matters" and "What Was
 Established"). In short: `eval_cp`/`eval_mate` hold two conventions. Every writer stores the eval of position P on
 row P-1 (post-move), except the import-time entry pass, which stores it on row P. The entry readers read row P,
 so for about 97% of prod games they judge the user one move after the phase began; about 6% of endgame spans land

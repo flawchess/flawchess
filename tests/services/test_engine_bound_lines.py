@@ -17,9 +17,11 @@ from app.services.engine import (
     _NODES_BUDGET,
     PV_CAP_PLIES,
     EnginePool,
+    _select_complete_iteration_infos,
     _select_final_infos,
 )
 from tests.services.engine_fakes import (
+    BoundKind,
     ScriptedAnalysisProtocol,
     make_info,
     make_pool,
@@ -132,6 +134,88 @@ class TestSelectFinalInfos:
     def test_empty_stream_multipv_never_returns_empty_list(self) -> None:
         assert _select_final_infos([], 2) == [{}]
         assert _select_final_infos([], None) == {}
+
+
+# Overlay review 14 (Phase 273): the tail of a real 400k-node MultiPV-4 search of
+# 5rk1/1q3ppp/p2pp1n1/1p6/1P1B4/P1RPP1PP/3Q1P2/6K1 w, as (index, depth, cp, first move, bound).
+# The node limit landed in iteration 15 while index 2 was being searched.
+THREAT_MULTIPV: int = 4
+_DUPLICATE_STREAM: tuple[tuple[int, int, int, str, BoundKind | None], ...] = (
+    (1, 14, -2, "d2c1", None),
+    (2, 14, -3, "d2c2", None),
+    (3, 14, -5, "e3e4", None),
+    (4, 14, -34, "c3c1", None),
+    (1, 15, -4, "e3e4", None),
+    (2, 15, -11, "d2c1", "upper"),
+    (3, 14, -3, "d2c2", None),
+    (4, 14, -34, "c3c1", None),
+)
+_LAST_COMPLETE_MOVES: list[str] = ["d2c1", "d2c2", "e3e4", "c3c1"]
+
+
+def _duplicate_stream() -> list[chess.engine.InfoDict]:
+    return [
+        make_info(depth, cp=cp, pv=move, multipv=index, bound=bound)
+        for index, depth, cp, move, bound in _DUPLICATE_STREAM
+    ]
+
+
+def _first_moves(lines: list[chess.engine.InfoDict]) -> list[str]:
+    return [line["pv"][0].uci() for line in lines]
+
+
+class TestSelectCompleteIteration:
+    def test_per_index_selection_returns_a_root_move_twice(self) -> None:
+        # The defect: index 2's bound line falls back to depth 14, where index 2 held d2c2,
+        # which the stopped block shows at index 3. d2c1 is lost.
+        result = _select_final_infos(_duplicate_stream(), THREAT_MULTIPV)
+        assert _first_moves(_as_list(result)) == ["e3e4", "d2c2", "d2c2", "c3c1"]
+
+    def test_stopped_block_loses_to_the_last_finished_iteration(self) -> None:
+        result = _select_complete_iteration_infos(_duplicate_stream(), THREAT_MULTIPV)
+        assert _first_moves(result) == _LAST_COMPLETE_MOVES
+        assert {line["depth"] for line in result} == {14}
+
+    def test_stopped_block_without_a_bound_line_still_mixes_depths(self) -> None:
+        # Stopped between two indices: every line exact, but two depths in one block.
+        stream = [line for line in _duplicate_stream() if "upperbound" not in line]
+        stream.insert(5, make_info(15, cp=-5, pv="d2c1", multipv=2))
+        result = _select_complete_iteration_infos(stream, THREAT_MULTIPV)
+        assert _first_moves(result) == _LAST_COMPLETE_MOVES
+
+    def test_a_finished_last_iteration_is_returned_as_is(self) -> None:
+        stream = _duplicate_stream()[:4]
+        assert _select_complete_iteration_infos(stream, THREAT_MULTIPV) == stream
+
+    def test_fewer_root_moves_than_multipv(self) -> None:
+        stream = [
+            make_info(9, cp=10, pv="e2e4", multipv=1),
+            make_info(9, cp=0, pv="d2d4", multipv=2),
+        ]
+        assert _select_complete_iteration_infos(stream, THREAT_MULTIPV) == stream
+
+    def test_no_finished_iteration_falls_back_to_the_per_index_lines(self) -> None:
+        stream = [
+            make_info(1, cp=10, pv="e2e4", multipv=1),
+            make_info(1, cp=0, pv="d2d4", multipv=2, bound="lower"),
+        ]
+        result = _select_complete_iteration_infos(stream, THREAT_MULTIPV)
+        assert _first_moves(result) == ["e2e4", "d2d4"]
+
+    def test_mated_root_keeps_the_score_only_line(self) -> None:
+        mated = make_info(MATE_ROOT_DEPTH, mate=MATE_ZERO)
+        assert _select_complete_iteration_infos([mated], THREAT_MULTIPV) == [mated]
+
+    async def test_analyse_multipv_lines_returns_distinct_root_moves(self) -> None:
+        pool = make_pool(ScriptedAnalysisProtocol(_duplicate_stream()))
+        board = chess.Board("5rk1/1q3ppp/p2pp1n1/1p6/1P1B4/P1RPP1PP/3Q1P2/6K1 w - - 0 1")
+
+        lines = await pool.analyse_multipv_lines(
+            board, nodes=_NODES_BUDGET, multipv=THREAT_MULTIPV, timeout_s=5.0
+        )
+
+        assert lines is not None
+        assert [line.pv[0] for line in lines] == _LAST_COMPLETE_MOVES
 
 
 class TestPoolPath:

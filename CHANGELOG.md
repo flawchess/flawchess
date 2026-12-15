@@ -8,10 +8,20 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ## [Unreleased]
 
+### Added
+
+- Train, beta testers only: Threat Check, a third training mode on its own tab. A stretch of a real game is replayed, and after each opponent move you have 10 seconds to draw the opponent's biggest threat as an arrow or to press No threat. The biggest threat scores 3 points, a smaller one 1, a correct No threat 1, and a wrong answer ends the sequence and shows the solution with the threat's line, your arrow's line and what happened in the game. A session is six sequences and ends with a score in percent. Schedule, streak and leaderboards follow when the mode opens to everyone.
+- Settings, Board section, beta testers only: a Threat arrows switch. On the analysis board it draws what the side that just moved threatens, by the same rules as Threat Check: the biggest threat as a solid red arrow, smaller ones translucent.
+
 ### Changed
 
 - Endgames and Openings: every number built on the engine eval at the start of the middlegame or the endgame now uses the eval of that exact position. For most fully analysed and lichess-analysed games it was read one move late before. Entry evals, conversion, parity and recovery rates, the eval score gaps, "came out of the opening worse or better" and the eval after the opening shift by a few percent either way, and their percentiles against other players move with them (Phase 281).
 - Library, Stats tab: the typical ranges for missed and allowed forks, pins, hanging pieces and mates, and for allowed discovered attacks, are refit on the repaired engine lines and tactic tags. The mate ranges are wider than before (missed mates about ±3.5 instead of ±2.5 per 100 games, allowed mates about ±9.7 instead of ±5.6); the other ranges barely move (Phase 252).
+
+### Fixed
+
+- Blunder Check: starting a session is faster for players with many analysed games.
+- Lichess games whose lichess analysis stops before the end of the game (very long games, and a few short ones) now get engine evals, mistakes, blunders and accuracy for the remaining moves.
 
 ## [v2.35] Best-Move Arrows, Post-Flaw Boards & Second Chances — 2026-12-08
 

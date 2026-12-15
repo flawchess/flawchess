@@ -17,6 +17,10 @@ describe('parseTrainRoute', () => {
     ['/train/archive/', { tab: 'archive', list: 'mastered' }],
     ['/train/archive/parked', { tab: 'archive', list: 'parked' }],
     ['/train/archive/parked/', { tab: 'archive', list: 'parked' }],
+    // Phase 273: the beta-only Threat Check tab (the page redirects non-beta users).
+    ['/train/threat-check', { tab: 'threat-check' }],
+    ['/train/threat-check/', { tab: 'threat-check' }],
+    ['/train/threat-check/extra', null],
     // Retired in Phase 251 (D-11): the old tab path is unknown, so the page redirects to Today.
     ['/train/blunder-check', null],
     ['/train/blunder-check/', null],
@@ -36,7 +40,8 @@ describe('parseTrainRoute', () => {
     expect(parseTrainRoute(TRAIN_TAB_PATHS.today)).toEqual({ tab: 'today' });
     expect(parseTrainRoute(TRAIN_TAB_PATHS.leaderboard)).toEqual({ tab: 'leaderboard' });
     expect(parseTrainRoute(TRAIN_TAB_PATHS.archive)).toEqual({ tab: 'archive', list: 'mastered' });
-    expect(Object.keys(TRAIN_TAB_PATHS)).toEqual(['today', 'leaderboard', 'archive']);
+    expect(parseTrainRoute(TRAIN_TAB_PATHS['threat-check'])).toEqual({ tab: 'threat-check' });
+    expect(Object.keys(TRAIN_TAB_PATHS)).toEqual(['today', 'leaderboard', 'archive', 'threat-check']);
   });
 });
 

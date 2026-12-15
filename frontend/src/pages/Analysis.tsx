@@ -49,6 +49,7 @@ import { AnalysisMoreMenu, type AnalysisPlatformLink } from '@/components/analys
 import { ExplainBar } from '@/components/analysis/ExplainBar';
 import { resolveMoveInfo } from '@/lib/moveInfo';
 import { useAnalysisBoardArrows } from '@/hooks/analysis/useAnalysisBoardArrows';
+import { usePositionThreats } from '@/hooks/analysis/usePositionThreats';
 import { useStockfishEngine } from '@/hooks/useStockfishEngine';
 import type { StockfishEngineState } from '@/hooks/useStockfishEngine';
 import { useStockfishGradingEngine } from '@/hooks/useStockfishGradingEngine';
@@ -1715,6 +1716,14 @@ export default function Analysis() {
     maiaCurveByFen,
   });
 
+  // Red threat arrows (Phase 273 D-68): beta only, behind the Settings > Board switch. The
+  // server runs the Threat Check grader on the position (up to ~2 s), so nothing is asked for
+  // while fast-forward runs through positions.
+  const positionThreats = usePositionThreats(
+    position,
+    userProfile?.beta_enabled === true && boardArrowSettings.threatArrows && !fastForwardRunning,
+  );
+
   // Board-overlay derivation (arrows + square markers, sideline move-list coloring,
   // last-move tier tint) lives in useAnalysisBoardArrows; see its file header.
   const { sidelineNodeColors, sidelineTacticEnd, boardArrows, boardSquareMarkers, lastMoveTierColor } =
@@ -1738,6 +1747,8 @@ export default function Analysis() {
       flawMarkers: gameData?.flaw_markers,
       nextMoveArrowEnabled: boardArrowSettings.nextMoveArrow,
       bestMoveArrowEnabled: boardArrowSettings.bestMoveArrow,
+      threatUcis: positionThreats.threats,
+      smallerThreatUcis: positionThreats.smaller,
       hoveredQualityMoves,
       flawChessEnabled,
       flawChessRankedLines: flawChessEngine.rankedLines,

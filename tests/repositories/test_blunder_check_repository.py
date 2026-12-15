@@ -34,6 +34,7 @@ from app.models.game import Game
 from app.models.game_flaw import GameFlaw
 from app.repositories import blunder_check_repository as repo
 from app.repositories.blunder_check_repository import NewWindow
+from app.repositories.game_flaws_repository import _SEVERITY_INT
 from app.services.blunder_check_rules import FACEPALM_DRILL_LAMBDA, FACEPALM_SCORE_MIN
 from app.services.blunder_check_candidates import judge_game
 from app.services.facepalm_score import facepalm_expr
@@ -543,6 +544,31 @@ async def test_pick_own_require_facepalm_skips_games_without_unserved_qualifying
     finally:
         await delete_blunder_check_sessions(test_engine, [session_id])
         await delete_games(test_engine, seeded)
+
+
+@pytest.mark.asyncio
+async def test_pick_own_require_facepalm_ignores_scored_mistakes(test_engine) -> None:
+    """A scored row of severity "mistake" does not make its game eligible: no blunder loads there."""
+    user_id, game_id = await _user_and_game(test_engine, "bc-pick-mistake")
+    maker = async_sessionmaker(test_engine, expire_on_commit=False)
+    try:
+        async with maker() as session:
+            before = await repo.pick_own_game_ids(
+                session, user_id=user_id, limit=10, exclude_ids=[], require_facepalm=True
+            )
+            await session.execute(
+                update(GameFlaw)
+                .where(GameFlaw.game_id == game_id)
+                .values(severity=_SEVERITY_INT["mistake"])
+            )
+            after = await repo.pick_own_game_ids(
+                session, user_id=user_id, limit=10, exclude_ids=[], require_facepalm=True
+            )
+            await session.rollback()
+        assert before == [game_id]
+        assert after == []
+    finally:
+        await delete_games(test_engine, [game_id])
 
 
 @pytest.mark.asyncio
@@ -1076,6 +1102,8 @@ def test_unserved_exists_shape_keeps_one_games_reference_and_owner_pin() -> None
     )
     sql = str(stmt.compile(dialect=postgresql.dialect()))
     assert "game_flaws.user_id =" in sql
+    # Without the severity the partial index ix_game_flaws_facepalm_inputs cannot serve the probe.
+    assert "game_flaws.severity =" in sql
     # The parity gate reads the OUTER games row's color (correlated, not joined in).
     assert "game_flaws.ply %%" in sql
     assert "games.user_color = " in sql

@@ -56,6 +56,15 @@ import type {
   WindowStartResponse,
 } from '@/types/blunderCheck';
 import type {
+  ThreatAnswerRequest,
+  ThreatAnswerResponse,
+  PositionThreatsResponse,
+  ThreatCheckSessionResponse,
+  ThreatSessionResult,
+  ThreatWindowSolution,
+  ThreatWindowStartResponse,
+} from '@/types/threatCheck';
+import type {
   DevTriggerReminderResponse,
   PushSubscribeRequest,
   PushSubscribeResponse,
@@ -418,6 +427,42 @@ export const blunderCheckApi = {
   finishSession: (sessionId: number) =>
     apiClient
       .post<SessionResultResponse>(`/blunder-check/sessions/${sessionId}/finish`)
+      .then(r => r.data),
+};
+
+// ─── Threat Check API ─────────────────────────────────────────────────────────
+
+/** Beta-only Threat Check drill (Phase 273). The server grades every answer and owns the points. */
+export const threatCheckApi = {
+  getOpenSession: () =>
+    apiClient.get<ThreatCheckSessionResponse | null>('/threat-check/sessions/open').then(r => r.data),
+  /** Resumes the open session, else starts the prepared one or composes one (409 without supply). */
+  startSession: () =>
+    apiClient.post<ThreatCheckSessionResponse>('/threat-check/sessions').then(r => r.data),
+  startWindow: (sessionId: number, position: number) =>
+    apiClient
+      .post<ThreatWindowStartResponse>(`/threat-check/sessions/${sessionId}/windows/${position}/start`)
+      .then(r => r.data),
+  /** Ready: issues the first question. Idempotent. */
+  beginWindow: (sessionId: number, position: number) =>
+    apiClient
+      .post<ThreatWindowStartResponse>(`/threat-check/sessions/${sessionId}/windows/${position}/begin`)
+      .then(r => r.data),
+  answer: (sessionId: number, position: number, data: ThreatAnswerRequest) =>
+    apiClient
+      .post<ThreatAnswerResponse>(`/threat-check/sessions/${sessionId}/windows/${position}/answers`, data)
+      .then(r => r.data),
+  /** The key and lines of the reached questions (409 while the window is open). */
+  getSolution: (sessionId: number, position: number) =>
+    apiClient
+      .get<ThreatWindowSolution>(`/threat-check/sessions/${sessionId}/windows/${position}/solution`)
+      .then(r => r.data),
+  finishSession: (sessionId: number) =>
+    apiClient.post<ThreatSessionResult>(`/threat-check/sessions/${sessionId}/finish`).then(r => r.data),
+  /** D-68: the grader's threats at any analysis-board position (the Threat arrows setting). */
+  getPositionThreats: (fen: string, signal?: AbortSignal) =>
+    apiClient
+      .get<PositionThreatsResponse>('/threat-check/position-threats', { params: { fen }, signal })
       .then(r => r.data),
 };
 

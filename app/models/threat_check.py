@@ -1,0 +1,356 @@
+"""ORM models of the Threat Check drill (Phase 273, SEED-261204-z0n).
+
+Prepared content and serving are separate tables, because a foreign window is prepared once and
+served to many trainers (D-07, D-13):
+
+- `threat_check_windows`: one prepared window (a stretch of one game, seen from the responding
+  side), self-sufficient: start FEN plus the game's moves. `prepared_for_user_id` set = an own
+  window prepared for that trainer (served once, to them only); NULL = a shared pool window, served
+  to any trainer in its rating band whose game it is not.
+- `threat_check_questions`: the answer key, one row per question of a window (verdict, accepted
+  first moves, graded lines). Never sent to the client before the question is answered (AC-9).
+- `threat_check_sessions`: a session header. 'prepared' is the one session prepared ahead for a
+  trainer (D-13), 'open' the one being played, 'completed' history.
+- `threat_check_session_windows`: the windows of a session in order, with the serving's result.
+- `threat_check_answers`: one row per prompted question.
+- `threat_check_anchor_rejections`: anchor candidates whose one search did not confirm (D-33,
+  D-36), so a later preparation never pays for them again.
+
+Deletion semantics (Blunder Check's): a `users` delete cascades the user's sessions and own
+windows; a `games` delete only NULLs `threat_check_windows.game_id`, because the window carries its
+own snapshot and may sit in another trainer's session. Pool draws skip windows whose game is gone.
+"""
+
+from __future__ import annotations
+
+import datetime
+from enum import IntEnum
+from typing import Any
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    SmallInteger,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB, REAL
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models.base import Base
+
+
+class QuestionVerdict(IntEnum):
+    """The grader's verdict on one question (stored as SMALLINT)."""
+
+    NONE = 0
+    UNCLEAR = 1
+    THREAT = 2
+
+
+class AnswerKind(IntEnum):
+    """What the trainer submitted for one question."""
+
+    ARROW = 0
+    NO_THREAT = 1
+    TIMEOUT = 2
+
+
+class AnswerResult(IntEnum):
+    """Server grade of one answer."""
+
+    CAUGHT = 0  # threat position, an accepted arrow
+    CORRECT_NONE = 1  # no-threat position, "No threat"
+    ACCEPTED_UNCLEAR = 2  # unclear position, "No threat" or a near-threat arrow
+    MISSED = 3  # threat position, "No threat"
+    WRONG_ARROW = 4  # threat position, an arrow outside the key
+    FALSE_ALARM = 5  # no-threat or unclear position, an arrow outside the key
+    TIMEOUT = 6
+    SMALLER_THREAT = 7  # threat position, an arrow on a smaller threat than the key's (D-70)
+
+
+# Results that keep the window going.
+CORRECT_RESULTS: frozenset[AnswerResult] = frozenset(
+    {
+        AnswerResult.CAUGHT,
+        AnswerResult.CORRECT_NONE,
+        AnswerResult.ACCEPTED_UNCLEAR,
+        # D-70 (owner): a real threat was seen, so the sequence goes on, for fewer points.
+        AnswerResult.SMALLER_THREAT,
+    }
+)
+
+
+class WindowOutcome(IntEnum):
+    """Final result of a served window: CLEARED, or the wrong answer that ended it."""
+
+    CLEARED = 0
+    MISSED = 1
+    WRONG_ARROW = 2
+    FALSE_ALARM = 3
+    TIMEOUT = 4
+
+
+_VERDICTS = "(0, 1, 2)"
+_ANSWER_KINDS = "(0, 1, 2)"
+_RESULTS = "(0, 1, 2, 3, 4, 5, 6, 7)"
+_OUTCOMES = "(0, 1, 2, 3, 4)"
+
+
+class ThreatCheckWindow(Base):
+    """One prepared window: an own window for one trainer or a shared pool window."""
+
+    __tablename__ = "threat_check_windows"
+    __table_args__ = (
+        CheckConstraint("kind IN ('anchored', 'threat_free')", name="ck_threat_check_windows_kind"),
+        CheckConstraint(
+            "(kind = 'anchored') = (anchor_ply IS NOT NULL)", name="ck_threat_check_windows_anchor"
+        ),
+        CheckConstraint(
+            "question_count BETWEEN 1 AND 6", name="ck_threat_check_windows_question_count"
+        ),
+        CheckConstraint("searches >= 0", name="ck_threat_check_windows_searches"),
+        # An anchor is prepared once per trainer and once for the pool.
+        Index(
+            "uq_threat_check_windows_own_anchor",
+            "prepared_for_user_id",
+            "game_id",
+            "anchor_ply",
+            unique=True,
+            postgresql_where=text("prepared_for_user_id IS NOT NULL AND anchor_ply IS NOT NULL"),
+        ),
+        Index(
+            "uq_threat_check_windows_pool_anchor",
+            "game_id",
+            "anchor_ply",
+            unique=True,
+            postgresql_where=text("prepared_for_user_id IS NULL AND anchor_ply IS NOT NULL"),
+        ),
+        # Pool draws by band.
+        Index(
+            "ix_threat_check_windows_pool_elo",
+            "responder_elo",
+            postgresql_where=text("prepared_for_user_id IS NULL"),
+        ),
+        Index("ix_threat_check_windows_prepared_for", "prepared_for_user_id"),
+        Index("ix_threat_check_windows_game", "game_id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    # TEXT + CHECK (low-volume domain column), no native ENUM.
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    prepared_for_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=True
+    )
+    game_id: Mapped[int | None] = mapped_column(
+        ForeignKey("games.id", ondelete="SET NULL"), nullable=True
+    )
+    responder_is_white: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    # Pinned (lichess-blitz-equivalent) Elo of the responding player at game time; the pool band key.
+    responder_elo: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    # Snapshot: the board before the opponent move that leads to the first question, and the game's
+    # moves from there through the responder's move at the last question (the blunder of an anchored
+    # window). `first_ply` is the game ply of the first move in `move_ucis`.
+    start_fen: Mapped[str] = mapped_column(Text, nullable=False)
+    move_ucis: Mapped[str] = mapped_column(Text, nullable=False)
+    first_ply: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    prior_uci: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    anchor_ply: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    # The game's punishing reply after the blunder (first move of the stored refutation).
+    refutation_uci: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    # Responder's ES after the blunder (stored eval), for the own-game "what it cost" line (D-10).
+    anchor_es_after: Mapped[float | None] = mapped_column(REAL, nullable=True)
+    question_count: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    # Engine searches spent on this window, the failed anchor candidates before it included (AC-13).
+    searches: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class ThreatCheckQuestion(Base):
+    """The answer key of one question (composite PK window_id + idx)."""
+
+    __tablename__ = "threat_check_questions"
+    __table_args__ = (
+        CheckConstraint("idx BETWEEN 1 AND 6", name="ck_threat_check_questions_idx"),
+        CheckConstraint(f"verdict IN {_VERDICTS}", name="ck_threat_check_questions_verdict"),
+    )
+
+    window_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("threat_check_windows.id", ondelete="CASCADE"), primary_key=True
+    )
+    # 1-based order within the window.
+    idx: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    # Game ply of the responder's move at this question (the board before it is the question).
+    ply: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    es_before: Mapped[float] = mapped_column(REAL, nullable=False)
+    verdict: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    # Space-separated accepted first moves: the threat moves, or the near-threat moves of an
+    # unclear question; '' for none (D-29: first moves only).
+    key_ucis: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    # The graded null-move lines for the solution screen (pv, kind, gain, material, mate ply).
+    lines: Mapped[list[Any]] = mapped_column(JSONB, nullable=False)
+
+
+class ThreatCheckSession(Base):
+    """A session header: prepared ahead (D-13), open, or completed."""
+
+    __tablename__ = "threat_check_sessions"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('prepared', 'open', 'completed')", name="ck_threat_check_sessions_status"
+        ),
+        CheckConstraint("window_count >= 1", name="ck_threat_check_sessions_window_count"),
+        Index(
+            "uq_threat_check_sessions_user_open",
+            "user_id",
+            unique=True,
+            postgresql_where=text("status = 'open'"),
+        ),
+        Index(
+            "uq_threat_check_sessions_user_prepared",
+            "user_id",
+            unique=True,
+            postgresql_where=text("status = 'prepared'"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    window_count: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    started_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    completed_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
+class ThreatCheckSessionWindow(Base):
+    """One window of a session, with the serving's result."""
+
+    __tablename__ = "threat_check_session_windows"
+    __table_args__ = (
+        UniqueConstraint(
+            "session_id", "position", name="uq_threat_check_session_windows_session_position"
+        ),
+        # AC-7: no window is served to the same trainer twice.
+        UniqueConstraint(
+            "user_id", "window_id", name="uq_threat_check_session_windows_user_window"
+        ),
+        CheckConstraint(
+            f"outcome IS NULL OR outcome IN {_OUTCOMES}",
+            name="ck_threat_check_session_windows_outcome",
+        ),
+        CheckConstraint(
+            "(outcome IS NULL) = (ended_at IS NULL)", name="ck_threat_check_session_windows_ended"
+        ),
+        Index("ix_threat_check_session_windows_window", "window_id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    session_id: Mapped[int] = mapped_column(
+        ForeignKey("threat_check_sessions.id", ondelete="CASCADE"), nullable=False
+    )
+    # 0-based order within the session.
+    position: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    window_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("threat_check_windows.id", ondelete="CASCADE"), nullable=False
+    )
+    # The window's game is the trainer's own (AC-12: no "your game" copy otherwise).
+    is_own: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    # D-12: every question's points, reached or not (frozen at composition).
+    points_possible: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    points_scored: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
+    outcome: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    started_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    ended_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
+class ThreatCheckAnswer(Base):
+    """One row per prompted question (composite PK session_window_id + question_idx)."""
+
+    __tablename__ = "threat_check_answers"
+    __table_args__ = (
+        CheckConstraint("question_idx BETWEEN 1 AND 6", name="ck_threat_check_answers_idx"),
+        CheckConstraint(
+            f"answer IS NULL OR answer IN {_ANSWER_KINDS}", name="ck_threat_check_answers_answer"
+        ),
+        CheckConstraint(
+            f"result IS NULL OR result IN {_RESULTS}", name="ck_threat_check_answers_result"
+        ),
+        CheckConstraint(
+            "(answered_at IS NULL) = (result IS NULL)", name="ck_threat_check_answers_answered_at"
+        ),
+        CheckConstraint(
+            "(answer = 0) = (arrow_uci IS NOT NULL)", name="ck_threat_check_answers_arrow"
+        ),
+    )
+
+    session_window_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("threat_check_session_windows.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    question_idx: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    prompted_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    answer: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    arrow_uci: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    result: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    points_awarded: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
+    answered_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    client_elapsed_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    server_elapsed_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # D-35, D-48: the restricted search of an arrow outside the graded lines, written when the
+    # answer is graded, or when the solution is first opened if that search failed (one graded
+    # line, same shape as threat_check_questions.lines).
+    arrow_line: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+
+
+class ThreatCheckAnchorRejection(Base):
+    """An anchor candidate whose one search did not confirm (D-33, D-36); never searched again."""
+
+    __tablename__ = "threat_check_anchor_rejections"
+
+    game_id: Mapped[int] = mapped_column(
+        ForeignKey("games.id", ondelete="CASCADE"), primary_key=True
+    )
+    ply: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    rejected_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+__all__ = [
+    "CORRECT_RESULTS",
+    "AnswerKind",
+    "AnswerResult",
+    "QuestionVerdict",
+    "ThreatCheckAnchorRejection",
+    "ThreatCheckAnswer",
+    "ThreatCheckQuestion",
+    "ThreatCheckSession",
+    "ThreatCheckSessionWindow",
+    "ThreatCheckWindow",
+    "WindowOutcome",
+]

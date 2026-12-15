@@ -169,7 +169,7 @@ FULL_DRAIN_BREAKER_MIN_TARGETS: int = 2
 # Under post-move storage, the game-ending move row (ply = max_ply - 1) stores
 # the eval of the terminal game-over position, which is legitimately unevaluable. This
 # offset defines "the game-ending move sits 1 ply before the maximum stored ply", used
-# in the resweep predicate to exclude it from the hole definition (ply < max_ply - 1).
+# in the resweep predicate to exclude it from the hole definition (ply < ply_count - 1).
 _GAME_ENDING_PLY_OFFSET: int = 1
 
 # ─── Opening eval cache population gate (single source of truth) ───
@@ -1514,7 +1514,8 @@ async def _full_drain_tick() -> bool:
         # the post-game position. Every game uses its pv as the refutation line of a
         # last-move flaw. Bug fix (Phase 274, SEED-261205-t3l): lichess-eval games used to
         # skip the terminal (their %evals are never shifted), which left every last-move
-        # flaw with a permanent `[]` line. Their terminal eval is still never written.
+        # flaw with a permanent `[]` line. Their terminal eval is written only when
+        # lichess gave the last move none (eval_apply._lichess_gap_eval).
         targets = _collect_full_ply_targets(game_id, pgn_text, gp_rows, include_terminal=True)
 
         # Lichess-eval games get the SAME full-ply MultiPV-2 pass as any engine
@@ -1522,8 +1523,8 @@ async def _full_drain_tick() -> bool:
         # flaw-adjacent plies. That is what lets _build_best_move_candidates nominate
         # every out-of-book played==best ply. The write path still preserves the
         # stored lichess %evals unchanged (is_lichess_eval_game=True stays the
-        # apply_full_eval argument below) — only best_move/PV are written for every
-        # ply the engine covers.
+        # apply_full_eval argument below) — best_move/PV are written for every ply the
+        # engine covers, an eval only where lichess supplied none.
         #
         # Partition opening-region hashes for dedup. Lichess-eval games
         # NEVER seed or draw from the opening dedup cache (their %evals are the DB's
@@ -1801,6 +1802,64 @@ async def _drop_unanalyzable_games(session: AsyncSession, game_ids: Sequence[int
     return [gid for gid in game_ids if gid not in unanalyzable]
 
 
+def _holed_game_ids_query(limit: int | None) -> sa.Select[tuple[int]]:
+    """Ids of registered users' stamped engine games with at least one genuine eval hole.
+
+    "Genuine" is defined in `resweep_holed_games`: no eval_cp and no eval_mate (a mate-scored ply
+    is not a hole) on a ply below `last ply - _GAME_ENDING_PLY_OFFSET`, which leaves out the
+    terminal row and the game-ending move row.
+
+    Bug fix (2026-12-15): the last ply was `max(ply) GROUP BY game_id` over all of
+    game_positions, joined back to the table. On prod (82M rows) that took 6 minutes and 52 GB of
+    reads a day. `games.ply_count` is the same number (equal for every prod game with positions)
+    and needs one pass, about 10 s. A game whose ply_count is NULL is never swept; the import
+    sets it for every game that has moves.
+
+    The CTE is MATERIALIZED on purpose: holes are rare, but the planner expects more than a
+    million. With the LIMIT on the search itself it counts on stopping early and probes
+    game_positions once per game instead of scanning it once.
+    """
+    from app.models.game_position import GamePosition
+    from app.models.user import User
+
+    games_table = Game.__table__
+    gp_table = GamePosition.__table__
+    users_table = User.__table__
+
+    holed = (
+        sa.select(gp_table.c.game_id)
+        .distinct()
+        .join(
+            games_table,
+            sa.and_(
+                gp_table.c.game_id == games_table.c.id,
+                games_table.c.full_evals_completed_at.isnot(None),
+                games_table.c.lichess_evals_at.is_(None),  # engine games only
+            ),
+        )
+        # Bug fix (2026-12-06): guests were re-armed too. Tier 3 never picks a guest's
+        # needs-engine game and the resweep creates no tier-1 job, so the game stayed
+        # without its stamp (shown as not analysed) until the guest asked for the
+        # analysis again or registered.
+        .join(
+            users_table,
+            sa.and_(
+                users_table.c.id == games_table.c.user_id,
+                users_table.c.is_guest.is_(False),
+            ),
+        )
+        .where(
+            gp_table.c.eval_cp.is_(None),
+            gp_table.c.eval_mate.is_(None),
+            gp_table.c.ply < games_table.c.ply_count - _GAME_ENDING_PLY_OFFSET,
+        )
+        .cte("holed")
+        .prefix_with("MATERIALIZED", dialect="postgresql")
+    )
+    stmt = sa.select(holed.c.game_id)
+    return stmt if limit is None else stmt.limit(limit)
+
+
 async def resweep_holed_games(
     limit: int | None = None,
     dry_run: bool = False,
@@ -1825,9 +1884,10 @@ async def resweep_holed_games(
     cross-database (dev/benchmark/prod) way to run it by hand.
 
     A "hole" is a non-terminal, non-game-ending-move, non-mate ply:
-        eval_cp IS NULL AND eval_mate IS NULL AND ply < MAX(ply) - 1 for that game.
-    The MAX(ply) exclusion skips the terminal game-over ply (which has no DB row of its
-    own in most games but may appear as the last row in some PGNs). The additional
+        eval_cp IS NULL AND eval_mate IS NULL AND ply < games.ply_count - 1.
+    ply_count is the game's last ply (max_ply). Staying below it skips the terminal game-over
+    ply (which has no DB row of its own in most games but may appear as the last row in some
+    PGNs). The additional
     `- 1` further excludes the game-ending move ply (ply = max_ply - 1):
     under post-move storage, that row stores the eval of the game-over terminal
     position, which is legitimately unevaluable (no legal moves; the engine skips it in
@@ -1862,63 +1922,9 @@ async def resweep_holed_games(
         uv run python scripts/resweep_holed_games.py --db prod --dry-run   # count only
         uv run python scripts/resweep_holed_games.py --db prod             # sweep
     """
-    from app.models.game_position import GamePosition
-    from app.models.user import User
-
     maker = session_maker or async_session_maker
     games_table = Game.__table__
-    gp_table = GamePosition.__table__
-    users_table = User.__table__
-
-    # Sub-query: find game_ids of engine games whose full_evals_completed_at IS NOT NULL
-    # AND that have at least one genuine (non-terminal, non-game-ending-move, non-mate) hole.
-    # "Non-terminal" = ply < MAX(ply) for that game (excludes the last game-over ply).
-    # "Non-game-ending-move" = ply < MAX(ply) - _GAME_ENDING_PLY_OFFSET (
-    #     excludes the move that ended the game; under post-move storage its after-eval is
-    #     the unevaluable terminal position — legitimately NULL, not a transient hole).
-    # "Non-mate" = eval_mate IS NULL (mate-scored plies are not holes).
-    max_ply_per_game = (
-        sa.select(GamePosition.game_id, sa.func.max(GamePosition.ply).label("max_ply"))
-        .group_by(GamePosition.game_id)
-        .subquery("max_ply_per_game")
-    )
-
-    holed_game_ids_q = (
-        sa.select(gp_table.c.game_id)
-        .distinct()
-        .join(
-            games_table,
-            sa.and_(
-                gp_table.c.game_id == games_table.c.id,
-                games_table.c.full_evals_completed_at.isnot(None),
-                games_table.c.lichess_evals_at.is_(None),  # engine games only
-            ),
-        )
-        # Bug fix (2026-12-06): guests were re-armed too. Tier 3 never picks a guest's
-        # needs-engine game and the resweep creates no tier-1 job, so the game stayed
-        # without its stamp (shown as not analysed) until the guest asked for the
-        # analysis again or registered.
-        .join(
-            users_table,
-            sa.and_(
-                users_table.c.id == games_table.c.user_id,
-                users_table.c.is_guest.is_(False),
-            ),
-        )
-        .join(
-            max_ply_per_game,
-            gp_table.c.game_id == max_ply_per_game.c.game_id,
-        )
-        .where(
-            gp_table.c.eval_cp.is_(None),
-            gp_table.c.eval_mate.is_(None),
-            # Ply < max_ply - 1 excludes both the terminal ply AND the
-            # game-ending move ply (whose NULL after-eval is legitimately unevaluable).
-            gp_table.c.ply < max_ply_per_game.c.max_ply - _GAME_ENDING_PLY_OFFSET,
-        )
-    )
-    if limit is not None:
-        holed_game_ids_q = holed_game_ids_q.limit(limit)
+    holed_game_ids_q = _holed_game_ids_query(limit)
 
     async with maker() as session:
         # Initialize before the try so the except handler can report game_count

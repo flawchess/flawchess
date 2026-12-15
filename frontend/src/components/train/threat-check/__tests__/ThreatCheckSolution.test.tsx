@@ -1,0 +1,667 @@
+// @vitest-environment jsdom
+/**
+ * ThreatCheckSolution (Phase 273, D-10, D-40 to D-43, AC-12): the missed-threat and false-alarm
+ * variants, the single threat line and arrow, the game link and the own / foreign copy. The board
+ * is mocked.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import type { DrillProgress } from '@/lib/blunderCheckDrill';
+import {
+  THREAT_CHECK_ARROW_CORRECT,
+  THREAT_CHECK_ARROW_KEY,
+  TRAIN_FOCUS_ARROW_DIM_OPACITY,
+  TRAIN_FOCUS_ARROW_LIT_OPACITY,
+} from '@/lib/theme';
+import { pickPuzzleHost } from '@/lib/trainBotCopy';
+import type { ThreatSolutionQuestion, ThreatWindowSolution } from '@/types/threatCheck';
+
+vi.mock('@/hooks/useIsDesktop', () => ({
+  useIsDesktop: () => false,
+  useIsSmUp: () => true,
+  useIsTrainSideLayout: () => true,
+  useIsTrainSideBand: () => false,
+  useIsPortraitSmBand: () => false,
+  useIsTrainShortSide: () => false,
+  useIsTrainBandBar: () => false,
+  useTrainBoardGutter: (defaultPx: number) => defaultPx,
+}));
+
+// The mocked board hands its drop handler to the tests (a move played on the board).
+const boardApi = vi.hoisted(() => ({ drop: (() => false) as (from: string, to: string) => boolean }));
+vi.mock('@/components/board/ChessBoard', () => ({
+  ChessBoard: ({
+    position,
+    arrows,
+    squareMarkers,
+    onPieceDrop,
+  }: {
+    position: string;
+    arrows?: { startSquare: string; endSquare: string; color: string; opacity?: number }[];
+    squareMarkers?: { square: string }[];
+    onPieceDrop: (from: string, to: string) => boolean;
+  }) => {
+    boardApi.drop = onPieceDrop;
+    return (
+      <div
+        data-testid="board-mock"
+        data-position={position}
+        data-arrows={(arrows ?? []).map((a) => `${a.startSquare}${a.endSquare}`).join(',')}
+        data-colors={(arrows ?? []).map((a) => a.color).join('|')}
+        data-opacities={(arrows ?? []).map((a) => a.opacity).join('|')}
+        data-markers={(squareMarkers ?? []).map((m) => m.square).join(',')}
+      />
+    );
+  },
+}));
+
+// The Stockfish row's engine: static and ready (jsdom has no Worker).
+const enginePv = vi.hoisted(() => ({
+  lines: [] as { multipv: number; depth: number; moves: string[]; evalCp: number; evalMate: null }[],
+}));
+vi.mock('@/hooks/useStockfishEngine', () => ({
+  useStockfishEngine: (options: { fen: string | null; enabled: boolean }) => ({
+    evalCp: null,
+    evalMate: null,
+    pvLines: enginePv.lines,
+    depth: 0,
+    isAnalyzing: false,
+    isReady: true,
+    currentFen: options.enabled ? options.fen : null,
+  }),
+}));
+
+const FORWARD = 'board-btn-forward';
+const MOVE_TREE = 'train-move-tree';
+const SF_ROW = 'train-sf-row';
+
+/** Plays a move on the mocked board and reports whether it was accepted. */
+function drop(from: string, to: string): boolean {
+  let accepted = false;
+  act(() => {
+    accepted = boardApi.drop(from, to);
+  });
+  return accepted;
+}
+
+function boardSideToMove(): string | undefined {
+  return screen.getByTestId('board-mock').getAttribute('data-position')?.split(' ')[1];
+}
+const BACK = 'board-btn-back';
+
+/** 1. e4 e5 2. Bc4 Nc6 3. Qh5: black to move, white threatens Qxf7#. */
+const FEN = 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3';
+const PROGRESS: DrillProgress = { position: 0, windowCount: 6, total: 0, landing: null };
+const MATE_LINE = {
+  move: 'h5f7',
+  pv: ['h5f7'],
+  es_after: 0,
+  gain: 0.5,
+  material: null,
+  mate_ply: 1,
+  win_depth: null,
+  kind: 'threat' as const,
+  forced: true,
+  parry: false,
+  delay: false,
+  pays: 0,
+  smaller: false,
+};
+
+function question(over: Partial<ThreatSolutionQuestion> = {}): ThreatSolutionQuestion {
+  return {
+    question_idx: 1,
+    ply: 24,
+    fen: FEN,
+    last_move_uci: 'd1h5',
+    verdict: 'threat',
+    key_ucis: ['h5f7'],
+    lines: [MATE_LINE],
+    answer: 'no_threat',
+    arrow_uci: null,
+    result: 'missed',
+    points_awarded: 0,
+    points_possible: 3,
+    arrow_line: null,
+    ...over,
+  };
+}
+
+function solution(over: Partial<ThreatWindowSolution> = {}): ThreatWindowSolution {
+  return {
+    is_own: false,
+    game_id: null,
+    kind: 'anchored',
+    outcome: 'missed',
+    orientation: 'black',
+    window_points: 0,
+    points_possible: 3,
+    questions: [question()],
+    played_uci: null,
+    played_cost: null,
+    refutation_uci: null,
+    game_flaw: null,
+    ...over,
+  };
+}
+
+async function renderSolution(value: ThreatWindowSolution) {
+  const { ThreatCheckSolution } = await import('@/components/train/threat-check/ThreatCheckSolution');
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <TooltipProvider>
+          <ThreatCheckSolution solution={value} persona={pickPuzzleHost(true)} progress={PROGRESS} onNext={vi.fn()} />
+        </TooltipProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+// jsdom has no scrollIntoView; the move list scrolls its current move into view.
+Element.prototype.scrollIntoView = vi.fn();
+vi.mock('@/lib/sounds', () => ({ playSound: vi.fn(), unlockAudio: vi.fn() }));
+
+afterEach(cleanup);
+
+describe('ThreatCheckSolution', () => {
+  it('shows a missed threat on the question position with one threat arrow', async () => {
+    await renderSolution(solution());
+    expect(screen.getByTestId('threat-check-solution-explanation').textContent).toBe(
+      'The opponent threatened Qxf7#.',
+    );
+    const board = screen.getByTestId('board-mock');
+    // Step 0 is the question as it was asked: the player (black) to move.
+    expect(board.getAttribute('data-position')).toBe(FEN);
+    expect(board.getAttribute('data-arrows')).toBe('h5f7');
+    // The threat is a chip of the shared chips row, its line in the move list.
+    expect(screen.getByTestId('train-chip-best-label').textContent).toBe('Threat');
+    expect(screen.getByTestId('train-chip-best-san').textContent).toBe('Qxf7#');
+    expect(screen.getByTestId(MOVE_TREE).textContent).toContain('Qxf7#');
+    // Stepping through the line plays the threat.
+    fireEvent.click(screen.getByTestId(FORWARD));
+    expect(screen.getByTestId('board-mock').getAttribute('data-arrows')).toBe('');
+    expect(screen.getByTestId('board-mock').getAttribute('data-position')).not.toBe(FEN);
+    fireEvent.click(screen.getByTestId(BACK));
+    expect(screen.getByTestId('board-mock').getAttribute('data-position')).toBe(FEN);
+  });
+
+  it('follows the live engine below the question position and plays a clicked line (D-59)', async () => {
+    enginePv.lines = [{ multipv: 1, depth: 12, moves: ['e8e7', 'f7g8'], evalCp: 150, evalMate: null }];
+    const check = { ...MATE_LINE, move: 'c4f7', pv: ['c4f7'], mate_ply: null, material: 1 };
+    await renderSolution(solution({ questions: [question({ key_ucis: ['c4f7'], lines: [check] })] }));
+    // The question position shows the server's key only: no live ranking beside it.
+    expect(screen.queryByTestId(SF_ROW)).toBeNull();
+    expect(screen.getByTestId(MOVE_TREE).textContent).not.toContain('Ke7');
+    fireEvent.click(screen.getByTestId(FORWARD));
+    // The engine's line for the position on screen: the Stockfish row, and the dimmed preview
+    // that continues the move list.
+    const row = screen.getByTestId(SF_ROW);
+    expect(row.textContent).toContain('Ke7');
+    expect(screen.getByTestId(MOVE_TREE).textContent).toContain('Ke7');
+    // A clicked engine move is played into the tree.
+    fireEvent.click(within(row).getByText('Bxg8'));
+    expect(screen.getByTestId(MOVE_TREE).textContent).toContain('Bxg8');
+    // The moves stay in the tree: back at the question, forward walks them again.
+    fireEvent.click(screen.getByTestId('board-btn-reset'));
+    expect(screen.getByTestId('board-mock').getAttribute('data-position')).toBe(FEN);
+    expect(screen.getByTestId(MOVE_TREE).textContent).toContain('Bxg8');
+    enginePv.lines = [];
+  });
+
+  it('seeds the move list with the server line until the engine reaches the position (D-59)', async () => {
+    const line = { ...MATE_LINE, move: 'c4f7', pv: ['c4f7', 'e8e7', 'f7g8'], mate_ply: null, material: 3 };
+    await renderSolution(solution({ questions: [question({ key_ucis: ['c4f7'], lines: [line] })] }));
+    const list = screen.getByTestId(MOVE_TREE).textContent ?? '';
+    expect(list).toContain('Bxf7+');
+    expect(list).toContain('Ke7');
+    expect(list).toContain('Bxg8');
+    // Forward commits the previewed moves one by one.
+    fireEvent.click(screen.getByTestId(FORWARD));
+    fireEvent.click(screen.getByTestId(FORWARD));
+    expect(boardSideToMove()).toBe('w');
+  });
+
+  it('has no Stockfish row on a finished game', async () => {
+    await renderSolution(solution());
+    fireEvent.click(screen.getByTestId(FORWARD));
+    expect(screen.queryByTestId(SF_ROW)).toBeNull();
+    // The eval bar reads the mate from the rules, without the engine.
+    expect(screen.getByTestId('threat-check-eval-bar').getAttribute('aria-label')).toMatch(/M\d/);
+  });
+
+  it('plays an opponent move on the board as a sideline after the pass (D-59)', async () => {
+    await renderSolution(solution());
+    expect(drop('c4', 'd5')).toBe(true);
+    expect(screen.getByTestId(MOVE_TREE).textContent).toContain('Bd5');
+    // The opponent moved twice in a row (the pass), so the player is to move.
+    expect(boardSideToMove()).toBe('b');
+    // The player answers, and the sideline goes on.
+    expect(drop('g8', 'f6')).toBe(true);
+    expect(screen.getByTestId(MOVE_TREE).textContent).toContain('Nf6');
+    // An illegal move is refused.
+    expect(drop('a8', 'a1')).toBe(false);
+  });
+
+  it("plays the player's own move from the question itself (D-59)", async () => {
+    await renderSolution(solution());
+    // The Threat chip is lit (the tree after the pass), yet the player's piece moves.
+    expect(drop('g8', 'h6')).toBe(true);
+    expect(boardSideToMove()).toBe('w');
+    expect(screen.getByTestId(MOVE_TREE).textContent).toContain('Nh6');
+    // No chip owns that move.
+    expect(screen.getByTestId('train-chip-best').getAttribute('data-active')).toBe('false');
+    // The Threat chip brings back the question with its line.
+    fireEvent.click(screen.getByTestId('train-chip-best'));
+    expect(screen.getByTestId('board-mock').getAttribute('data-position')).toBe(FEN);
+    expect(screen.getByTestId('train-chip-best').getAttribute('data-active')).toBe('true');
+    expect(screen.getByTestId(MOVE_TREE).textContent).toContain('Qxf7#');
+    expect(screen.getByTestId(MOVE_TREE).textContent).not.toContain('Nh6');
+  });
+
+  it('shows a false alarm on the drawn move and its own line (D-35)', async () => {
+    await renderSolution(
+      solution({
+        outcome: 'false_alarm',
+        questions: [
+          question({
+            verdict: 'none',
+            key_ucis: [],
+            lines: [],
+            answer: 'arrow',
+            arrow_uci: 'c4d5',
+            result: 'false_alarm',
+            points_possible: 1,
+            arrow_line: { ...MATE_LINE, move: 'c4d5', pv: ['c4d5'], gain: 0, mate_ply: null, kind: 'quiet' },
+          }),
+        ],
+      }),
+    );
+    expect(screen.getByTestId('threat-check-solution-explanation').textContent).toContain('Bd5 wins nothing');
+    expect(screen.getByTestId('train-chip-your-label').textContent).toBe('Arrow');
+    expect(screen.getByTestId('train-chip-your-san').textContent).toBe('Bd5');
+    expect(screen.getByTestId('board-mock').getAttribute('data-arrows')).toBe('c4d5');
+  });
+
+  it('never says "wins nothing" for a false alarm whose line wins material (D-45)', async () => {
+    const pawn = { ...MATE_LINE, move: 'c4f7', pv: ['c4f7'], gain: -0.02, mate_ply: null, material: 1, kind: 'quiet' as const };
+    await renderSolution(
+      solution({
+        outcome: 'false_alarm',
+        questions: [
+          question({
+            verdict: 'none',
+            key_ucis: [],
+            lines: [pawn],
+            answer: 'arrow',
+            arrow_uci: 'c4f7',
+            result: 'false_alarm',
+            points_possible: 1,
+          }),
+        ],
+      }),
+    );
+    expect(screen.getByTestId('threat-check-solution-explanation').textContent).toBe(
+      'Bxf7+ wins material, but the engine does not rate it a threat.',
+    );
+  });
+
+  it('calls a false alarm on a parry a parry (D-65)', async () => {
+    // The drawn move only takes an attacked piece out of danger: costly for the player, no threat.
+    const parry = { ...MATE_LINE, move: 'c4d5', pv: ['c4d5'], gain: 0.4, mate_ply: null, kind: 'quiet' as const, forced: false, parry: true };
+    await renderSolution(
+      solution({
+        outcome: 'false_alarm',
+        questions: [
+          question({
+            verdict: 'none',
+            key_ucis: [],
+            lines: [parry],
+            answer: 'arrow',
+            arrow_uci: 'c4d5',
+            result: 'false_alarm',
+            points_possible: 1,
+          }),
+        ],
+      }),
+    );
+    expect(screen.getByTestId('threat-check-solution-explanation').textContent).toBe(
+      'Bd5 only saves a piece you could have taken. That is no threat.',
+    );
+  });
+
+  it('calls a false alarm on a borderline position borderline (D-45)', async () => {
+    const near = { ...MATE_LINE, move: 'c4f7', pv: ['c4f7'], gain: 0.05, mate_ply: null, material: 1, kind: 'near' as const };
+    await renderSolution(
+      solution({
+        outcome: 'false_alarm',
+        questions: [
+          question({
+            verdict: 'unclear',
+            key_ucis: ['c4f7'],
+            lines: [near],
+            answer: 'arrow',
+            arrow_uci: 'c4d5',
+            result: 'false_alarm',
+            points_possible: 1,
+            arrow_line: { ...MATE_LINE, move: 'c4d5', pv: ['c4d5'], gain: 0, mate_ply: null, kind: 'quiet' },
+          }),
+        ],
+      }),
+    );
+    expect(screen.getByTestId('threat-check-solution-explanation').textContent).toBe(
+      'Bd5 wins nothing. The position was borderline, without a clear threat.',
+    );
+  });
+
+  it('shows the heaviest threat and counts the accepted moves past three (D-55)', async () => {
+    // The key is stored alphabetically and can hold a dozen forced wins: the mate is shown, the
+    // others follow by material, and only three are named.
+    const pawn = (move: string) => ({ ...MATE_LINE, move, pv: [move], mate_ply: null, material: 1, gain: null, es_after: null });
+    const piece = { ...MATE_LINE, move: 'c4f7', pv: ['c4f7'], mate_ply: null, material: 3 };
+    const lines = [pawn('a2a3'), pawn('a2a4'), pawn('b2b3'), pawn('g2g3'), piece, MATE_LINE];
+    await renderSolution(
+      solution({ questions: [question({ key_ucis: lines.map((line) => line.move).sort(), lines })], refutation_uci: null }),
+    );
+    expect(screen.getByTestId('threat-check-solution-explanation').textContent).toBe(
+      'The opponent threatened Qxf7#. Also a threat: Bxf7+, a3, a4 and 2 more.',
+    );
+    // D-66: the three named moves get an arrow beneath the threat's, the counted two get none.
+    expect(screen.getByTestId('board-mock').getAttribute('data-arrows')).toBe('c4f7,a2a3,a2a4,h5f7');
+  });
+
+  it('draws the other accepted moves as translucent red arrows without a chip (D-66)', async () => {
+    const other = { ...MATE_LINE, move: 'c4f7', pv: ['c4f7'], mate_ply: null, material: 1 };
+    await renderSolution(
+      solution({
+        outcome: 'wrong_arrow',
+        questions: [
+          question({
+            key_ucis: ['c4f7', 'h5f7'],
+            lines: [other, MATE_LINE],
+            answer: 'arrow',
+            arrow_uci: 'c4d5',
+            result: 'wrong_arrow',
+          }),
+        ],
+      }),
+    );
+    const arrowsOnBoard = (): { colors: string[]; opacities: number[] } => {
+      const board = screen.getByTestId('board-mock');
+      return {
+        colors: (board.getAttribute('data-colors') ?? '').split('|'),
+        opacities: (board.getAttribute('data-opacities') ?? '').split('|').map(Number),
+      };
+    };
+    expect(screen.getByTestId('board-mock').getAttribute('data-arrows')).toBe('c4f7,c4d5,h5f7');
+    const { colors, opacities } = arrowsOnBoard();
+    // The threat's red, at the opacity of an unlit arrow: below the lit threat.
+    expect(colors[0]).toBe(THREAT_CHECK_ARROW_KEY);
+    expect(colors[2]).toBe(THREAT_CHECK_ARROW_KEY);
+    expect(opacities).toEqual([
+      TRAIN_FOCUS_ARROW_DIM_OPACITY,
+      TRAIN_FOCUS_ARROW_DIM_OPACITY,
+      TRAIN_FOCUS_ARROW_LIT_OPACITY,
+    ]);
+    // It is no chip, so no chip tap lights it.
+    expect(screen.getByTestId('train-line-chips').children).toHaveLength(2);
+    fireEvent.click(screen.getByTestId('train-chip-your'));
+    expect(arrowsOnBoard().opacities).toEqual([
+      TRAIN_FOCUS_ARROW_DIM_OPACITY,
+      TRAIN_FOCUS_ARROW_LIT_OPACITY,
+      TRAIN_FOCUS_ARROW_DIM_OPACITY,
+    ]);
+    // Below the question position the arrows are the engine's.
+    fireEvent.click(screen.getByTestId(FORWARD));
+    expect(screen.getByTestId('board-mock').getAttribute('data-arrows')).not.toContain('c4f7');
+  });
+
+  it('draws no other-threat arrow where there is no threat', async () => {
+    const near = { ...MATE_LINE, move: 'c4f7', pv: ['c4f7'], mate_ply: null, material: 1, kind: 'near' as const };
+    await renderSolution(
+      solution({
+        outcome: 'false_alarm',
+        questions: [
+          question({
+            verdict: 'unclear',
+            key_ucis: [],
+            lines: [near],
+            answer: 'arrow',
+            arrow_uci: 'c4d5',
+            result: 'false_alarm',
+          }),
+        ],
+      }),
+    );
+    expect(screen.getByTestId('board-mock').getAttribute('data-arrows')).toBe('c4d5');
+  });
+
+  it('grants a wrong arrow its material when a bigger threat is in the key (D-62)', async () => {
+    // Bxf7+ forces a pawn, far below the mate: outside the key, but it does win material.
+    const rider = { ...MATE_LINE, move: 'c4f7', pv: ['c4f7'], mate_ply: null, material: 1, kind: 'near' as const };
+    await renderSolution(
+      solution({
+        outcome: 'wrong_arrow',
+        questions: [question({ lines: [MATE_LINE, rider], answer: 'arrow', arrow_uci: 'c4f7', result: 'wrong_arrow' })],
+      }),
+    );
+    expect(screen.getByTestId('threat-check-solution-explanation').textContent).toBe(
+      'Bxf7+ wins material, but there was a bigger threat: Qxf7#.',
+    );
+  });
+
+  it('calls an arrow on a smaller threat a threat, and names the bigger one (D-70)', async () => {
+    // Bxf7+ takes a pawn that pays on its own square, next to the mate: real, not the answer.
+    const smaller = {
+      ...MATE_LINE,
+      move: 'c4f7',
+      pv: ['c4f7'],
+      mate_ply: null,
+      material: 0,
+      forced: false,
+      kind: 'quiet' as const,
+      pays: 1,
+      smaller: true,
+    };
+    // One point, and the window went on to its end: cleared, but not a clean clear.
+    await renderSolution(
+      solution({
+        outcome: 'cleared',
+        questions: [
+          question({
+            lines: [MATE_LINE, smaller],
+            answer: 'arrow',
+            arrow_uci: 'c4f7',
+            result: 'smaller_threat',
+            points_awarded: 1,
+          }),
+        ],
+      }),
+    );
+    expect(screen.getByTestId('threat-check-solution-explanation').textContent).toBe(
+      'Bxf7+ is a threat, but there was a bigger one: Qxf7#.',
+    );
+    expect(screen.getByTestId('threat-check-solution-headline').textContent).toBe(
+      'Every move answered, but a bigger threat was missed',
+    );
+  });
+
+  it('says a capture without a forced win takes material, not that it wins it (D-70)', async () => {
+    // In the key by what it takes on its own square; the search forces nothing behind it.
+    const capture = { ...MATE_LINE, move: 'c4f7', pv: ['c4f7'], mate_ply: null, material: 0, forced: false, gain: null, es_after: null, pays: 1 };
+    await renderSolution(solution({ questions: [question({ key_ucis: ['c4f7'], lines: [capture] })] }));
+    expect(screen.getByTestId('threat-check-solution-explanation').textContent).toBe(
+      'The opponent threatened Bxf7+, taking material.',
+    );
+  });
+
+  it('tells a wrong arrow on a delay that the win comes later (D-67)', async () => {
+    // Bb3 wins what Bxf7+ wins, a move later: outside the key, and not a smaller win.
+    const capture = { ...MATE_LINE, move: 'c4f7', pv: ['c4f7'], mate_ply: null, material: 1 };
+    const waiting = { ...capture, move: 'c4b3', pv: ['c4b3', 'a7a6', 'b3f7'], kind: 'quiet' as const, delay: true };
+    await renderSolution(
+      solution({
+        outcome: 'wrong_arrow',
+        questions: [
+          question({ key_ucis: ['c4f7'], lines: [capture, waiting], answer: 'arrow', arrow_uci: 'c4b3', result: 'wrong_arrow' }),
+        ],
+      }),
+    );
+    expect(screen.getByTestId('threat-check-solution-explanation').textContent).toBe(
+      'Bb3 wins material, but later. The direct threat was Bxf7+, winning material.',
+    );
+  });
+
+  it('shows one threat line only: other accepted moves get no chip, quiet lines are hidden (D-41)', async () => {
+    const other = { ...MATE_LINE, move: 'c4f7', pv: ['c4f7'], mate_ply: null, material: 1 };
+    const quiet = { ...MATE_LINE, move: 'c4d5', pv: ['c4d5'], mate_ply: null, gain: 0.2, kind: 'near' as const };
+    await renderSolution(
+      solution({ questions: [question({ key_ucis: ['c4f7', 'h5f7'], lines: [other, quiet, MATE_LINE] })], refutation_uci: 'h5f7' }),
+    );
+    // The move the game punished with is the shown threat (D-33), not the first key move.
+    expect(screen.getByTestId('threat-check-solution-explanation').textContent).toBe(
+      'The opponent threatened Qxf7#. Also a threat: Bxf7+.',
+    );
+    // The other accepted move is a translucent arrow (D-66); the quiet line draws nothing.
+    expect(screen.getByTestId('board-mock').getAttribute('data-arrows')).toBe('c4f7,h5f7');
+    expect(screen.getByTestId('train-line-chips').children).toHaveLength(1);
+    expect(document.body.textContent).not.toContain('%');
+  });
+
+  it('draws a wrong arrow in a colour of its own beside the red threat (D-43)', async () => {
+    await renderSolution(
+      solution({
+        outcome: 'wrong_arrow',
+        questions: [question({ answer: 'arrow', arrow_uci: 'c4d5', result: 'wrong_arrow' })],
+      }),
+    );
+    const board = screen.getByTestId('board-mock');
+    expect(board.getAttribute('data-arrows')).toBe('c4d5,h5f7');
+    const [drawnColor, threatColor] = (board.getAttribute('data-colors') ?? '').split('|');
+    expect(threatColor).not.toBe(drawnColor);
+    // D-46: the lit chip's arrow is opaque, the other translucent; a chip tap moves the light.
+    const [drawnOpacity, threatOpacity] = (board.getAttribute('data-opacities') ?? '').split('|').map(Number);
+    expect(threatOpacity).toBeGreaterThan(drawnOpacity ?? 1);
+    fireEvent.click(screen.getByTestId('train-chip-your'));
+    const [litDrawn, dimThreat] = (screen.getByTestId('board-mock').getAttribute('data-opacities') ?? '')
+      .split('|')
+      .map(Number);
+    expect(litDrawn).toBeGreaterThan(dimThreat ?? 1);
+  });
+
+  it('shows a catch as the one green arrow, also when it is not the first key move', async () => {
+    // "One green arrow": the other accepted move is drawn too, but red and translucent (D-66).
+    const other = { ...MATE_LINE, move: 'c4f7', pv: ['c4f7'], mate_ply: null, material: 1 };
+    await renderSolution(
+      solution({
+        outcome: 'cleared',
+        window_points: 3,
+        questions: [
+          question({
+            key_ucis: ['c4f7', 'h5f7'],
+            lines: [other, MATE_LINE],
+            answer: 'arrow',
+            arrow_uci: 'h5f7',
+            result: 'caught',
+            points_awarded: 3,
+          }),
+        ],
+      }),
+    );
+    expect(screen.getByTestId('threat-check-solution-explanation').textContent).toBe(
+      'Threat spotted: Qxf7#. Also a threat: Bxf7+.',
+    );
+    const board = screen.getByTestId('board-mock');
+    expect(board.getAttribute('data-arrows')).toBe('c4f7,h5f7');
+    expect(board.getAttribute('data-colors')).toBe(`${THREAT_CHECK_ARROW_KEY}|${THREAT_CHECK_ARROW_CORRECT}`);
+    // A catch is one chip for the arrow and the threat, as the reveal merges roles.
+    expect(screen.getByTestId('train-chip-your-label').textContent).toBe('Arrow = Threat');
+    expect(screen.queryByTestId('train-chip-best')).toBeNull();
+  });
+
+  it('opens the game at the question on screen (D-40), for a foreign game too', async () => {
+    await renderSolution(
+      solution({
+        game_id: 7,
+        questions: [
+          question({ question_idx: 1, ply: 20, result: 'correct_none', verdict: 'none', key_ucis: [], lines: [] }),
+          question({ question_idx: 2, ply: 24 }),
+        ],
+      }),
+    );
+    // Opens on the last reached question: the position before the blunder.
+    const analyze = screen.getByTestId('btn-train-analyze');
+    const href = analyze.getAttribute('href') ?? '';
+    // A new tab, so the drill keeps its place.
+    expect(analyze.getAttribute('target')).toBe('_blank');
+    expect(href).toContain('game_id=7');
+    expect(href).toContain('ply=23');
+    expect(href).not.toContain('fen=');
+    // UAT round 2: another question selected, Analyze follows it.
+    fireEvent.click(screen.getByTestId('threat-check-solution-move-chip-1'));
+    expect(screen.getByTestId('btn-train-analyze').getAttribute('href')).toContain('ply=19');
+  });
+
+  it('has no Analyze without a game (deleted since)', async () => {
+    await renderSolution(solution());
+    expect(screen.queryByTestId('btn-train-analyze')).toBeNull();
+  });
+
+  it('never says "your game" for another user\'s game (AC-12) and names the side instead (D-42)', async () => {
+    await renderSolution(solution({ is_own: false, played_uci: 'g8f6', refutation_uci: 'h5f7', played_cost: 0.5 }));
+    expect(document.body.textContent?.toLowerCase()).not.toContain('your game');
+    expect(document.body.textContent).not.toContain('You played');
+    expect(screen.getByTestId('train-chip-game-san').textContent).toBe('Nf6');
+    // Nothing is known about the blunder (no flaw block): who played what, and the reply.
+    expect(screen.getByTestId('threat-check-solution-game-move').textContent).toBe(
+      'Black played Nf6 in the game, punished by Qxf7#.',
+    );
+  });
+
+  it('says what the game blunder allowed, as Blunder Check does (D-46), and draws it thin and white', async () => {
+    await renderSolution(
+      solution({
+        is_own: true,
+        game_id: 7,
+        played_uci: 'g8f6',
+        refutation_uci: 'h5f7',
+        game_flaw: {
+          facepalm_score: 0.8,
+          facepalm_type: 'allowed_loss',
+          type_line: 'allowed_mate',
+          allowed_tactic: { motif: 'fork', depth: 0 },
+          missed_tactic: null,
+        },
+      }),
+    );
+    const line = screen.getByTestId('game-move-line').textContent ?? '';
+    expect(line).toContain('Nf6');
+    expect(line.toLowerCase()).toContain('fork');
+    expect(screen.queryByTestId('threat-check-solution-game-move')).toBeNull();
+    // The game move is the last arrow, with the blunder badge on its target square.
+    const board = screen.getByTestId('board-mock');
+    expect(board.getAttribute('data-arrows')).toBe('h5f7,g8f6');
+    expect(board.getAttribute('data-markers')).toBe('f6');
+    // The game line plays from the question position itself, not from the null-move board.
+    fireEvent.click(screen.getByTestId('train-chip-game'));
+    fireEvent.click(screen.getByTestId(FORWARD));
+    expect(boardSideToMove()).toBe('w');
+  });
+
+  it('shows the game line on the anchor question only', async () => {
+    await renderSolution(
+      solution({
+        questions: [question({ question_idx: 1, result: 'caught', answer: 'arrow', arrow_uci: 'h5f7' }), question({ question_idx: 2 })],
+        played_uci: 'g8f6',
+        refutation_uci: 'h5f7',
+      }),
+    );
+    expect(screen.getByTestId('train-chip-game')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('threat-check-solution-move-chip-1'));
+    expect(screen.queryByTestId('train-chip-game')).toBeNull();
+    expect(screen.queryByTestId('threat-check-solution-extras')).toBeNull();
+  });
+});

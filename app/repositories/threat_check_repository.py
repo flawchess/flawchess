@@ -1,0 +1,643 @@
+"""Database access of the Threat Check drill (Phase 273).
+
+Preparation reads anchor candidates and game stretches and writes prepared windows; serving reads
+sessions, windows and keys and writes answers. Every user-facing read is scoped by the
+authenticated user's id (IDOR guard). Usernames, emails and owner ids of foreign games never leave
+this module.
+"""
+
+from __future__ import annotations
+
+import datetime
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any, Literal, cast
+
+from sqlalchemy import (
+    and_,
+    case,
+    exists,
+    func,
+    literal,
+    not_,
+    select,
+    tablesample,
+    text,
+    update,
+)
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.game import Game
+from app.models.game_flaw import GameFlaw
+from app.models.game_position import GamePosition
+from app.models.threat_check import (
+    QuestionVerdict,
+    ThreatCheckAnchorRejection,
+    ThreatCheckAnswer,
+    ThreatCheckQuestion,
+    ThreatCheckSession,
+    ThreatCheckSessionWindow,
+    ThreatCheckWindow,
+)
+from app.models.user import User
+from app.repositories.game_flaws_repository import _SEVERITY_INT  # noqa: PLC2701
+from app.repositories.query_utils import ANALYTICS_INCLUDED_PLATFORMS, player_only_gate
+from app.services.threat_check_rules import (
+    MIN_QUESTION_PLY,
+    NO_THREAT_POINTS,
+    THREAT_POINTS,
+    UNCLEAR_POINTS,
+)
+
+SessionStatus = Literal["prepared", "open", "completed"]
+
+_BLUNDER = _SEVERITY_INT["blunder"]
+_FLAW_SEVERITIES = tuple(_SEVERITY_INT.values())
+
+
+# ---------------------------------------------------------------------------
+# Preparation: candidates and game stretches
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class AnchorRow:
+    game_id: int
+    ply: int
+    material_loss: float
+    refutation_pv: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class GameRow:
+    """What a window needs of one game: the PGN, the responding side and the Elo inputs."""
+
+    game_id: int
+    owner_id: int
+    pgn: str
+    user_color: str
+    platform: str
+    time_control_bucket: str | None
+    time_control_str: str | None
+    owner_rating: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class PositionRow:
+    ply: int
+    eval_cp: int | None
+    eval_mate: int | None
+
+
+def _not_rejected() -> Any:
+    return not_(
+        exists().where(
+            ThreatCheckAnchorRejection.game_id == GameFlaw.game_id,
+            ThreatCheckAnchorRejection.ply == GameFlaw.ply,
+        )
+    )
+
+
+def _anchor_select(*, own_for: int | None) -> Any:
+    """Owner-side blunders with facepalm inputs scored (D-27: material_loss is the ordering input),
+    past the floor, never rejected, not prepared yet (for this trainer, or for the pool)."""
+    refutation = (
+        select(GamePosition.pv)
+        .where(
+            GamePosition.user_id == GameFlaw.user_id,
+            GamePosition.game_id == GameFlaw.game_id,
+            GamePosition.ply == GameFlaw.ply + 1,
+        )
+        .scalar_subquery()
+    )
+    prepared = exists().where(
+        ThreatCheckWindow.game_id == GameFlaw.game_id,
+        ThreatCheckWindow.anchor_ply == GameFlaw.ply,
+        ThreatCheckWindow.prepared_for_user_id == own_for
+        if own_for is not None
+        else ThreatCheckWindow.prepared_for_user_id.is_(None),
+    )
+    return select(GameFlaw.game_id, GameFlaw.ply, GameFlaw.material_loss, refutation).where(
+        GameFlaw.severity == _BLUNDER,
+        GameFlaw.material_loss.isnot(None),
+        GameFlaw.ply >= MIN_QUESTION_PLY,
+        _not_rejected(),
+        not_(prepared),
+    )
+
+
+def _anchor_rows(rows: Sequence[Any]) -> list[AnchorRow]:
+    return [
+        AnchorRow(game_id=r[0], ply=r[1], material_loss=float(r[2]), refutation_pv=r[3])
+        for r in rows
+    ]
+
+
+async def own_anchor_candidates(
+    session: AsyncSession, *, user_id: int, limit: int
+) -> list[AnchorRow]:
+    """A random batch of the trainer's own unprepared blunders in fully evaluated games."""
+    stmt = (
+        _anchor_select(own_for=user_id)
+        .join(Game, Game.id == GameFlaw.game_id)
+        .where(
+            GameFlaw.user_id == user_id,
+            Game.full_evals_completed_at.isnot(None),
+            player_only_gate(GameFlaw.ply, Game.user_color),
+        )
+        .order_by(func.random())
+        .limit(limit)
+    )
+    return _anchor_rows((await session.execute(stmt)).all())
+
+
+def _sampled_foreign_games(
+    *, exclude_user_id: int, raw_low: int, raw_high: int, sample_percent: float
+) -> Any:
+    """Other non-guest users' fully evaluated games, owner's raw rating in range (TABLESAMPLE)."""
+    sampled = tablesample(Game.__table__, func.system(sample_percent), name="g")
+    owner_rating = case(
+        (sampled.c.user_color == "white", sampled.c.white_rating), else_=sampled.c.black_rating
+    )
+    return (
+        select(sampled.c.id, sampled.c.user_id, sampled.c.user_color)
+        .join(User, User.id == sampled.c.user_id)
+        .where(
+            sampled.c.user_id != exclude_user_id,
+            User.is_guest.is_(False),
+            sampled.c.full_evals_completed_at.isnot(None),
+            sampled.c.platform.in_(ANALYTICS_INCLUDED_PLATFORMS),
+            owner_rating.between(raw_low, raw_high),
+        )
+        .subquery("sg")
+    )
+
+
+async def pool_anchor_candidates(
+    session: AsyncSession,
+    *,
+    exclude_user_id: int,
+    raw_low: int,
+    raw_high: int,
+    sample_percent: float,
+    limit: int,
+) -> list[AnchorRow]:
+    """Owner-side blunders of sampled foreign games not yet in the pool."""
+    games = _sampled_foreign_games(
+        exclude_user_id=exclude_user_id,
+        raw_low=raw_low,
+        raw_high=raw_high,
+        sample_percent=sample_percent,
+    )
+    stmt = (
+        _anchor_select(own_for=None)
+        .join(games, and_(games.c.id == GameFlaw.game_id, games.c.user_id == GameFlaw.user_id))
+        .where(player_only_gate(GameFlaw.ply, games.c.user_color))
+        .order_by(func.random())
+        .limit(limit)
+    )
+    return _anchor_rows((await session.execute(stmt)).all())
+
+
+async def load_games(session: AsyncSession, *, game_ids: Sequence[int]) -> list[GameRow]:
+    if not game_ids:
+        return []
+    owner_rating = case((Game.user_color == "white", Game.white_rating), else_=Game.black_rating)
+    stmt = select(
+        Game.id,
+        Game.user_id,
+        Game.pgn,
+        Game.user_color,
+        Game.platform,
+        Game.time_control_bucket,
+        Game.time_control_str,
+        owner_rating,
+    ).where(Game.id.in_(game_ids), Game.initial_fen.is_(None))
+    return [
+        GameRow(
+            game_id=r[0],
+            owner_id=r[1],
+            pgn=r[2],
+            user_color=r[3],
+            platform=r[4],
+            time_control_bucket=r[5],
+            time_control_str=r[6],
+            owner_rating=r[7],
+        )
+        for r in (await session.execute(stmt)).all()
+    ]
+
+
+async def load_positions(
+    session: AsyncSession, *, owner_id: int, game_id: int
+) -> list[PositionRow]:
+    stmt = (
+        select(GamePosition.ply, GamePosition.eval_cp, GamePosition.eval_mate)
+        .where(GamePosition.user_id == owner_id, GamePosition.game_id == game_id)
+        .order_by(GamePosition.ply)
+    )
+    return [
+        PositionRow(ply=r[0], eval_cp=r[1], eval_mate=r[2]) for r in (await session.execute(stmt))
+    ]
+
+
+async def owner_flaw_plies(session: AsyncSession, *, owner_id: int, game_id: int) -> list[int]:
+    """All stored flaw plies (both sides; the caller keeps the responder's)."""
+    stmt = select(GameFlaw.ply).where(
+        GameFlaw.user_id == owner_id,
+        GameFlaw.game_id == game_id,
+        GameFlaw.severity.in_(_FLAW_SEVERITIES),
+    )
+    return [int(p) for p in (await session.execute(stmt)).scalars().all()]
+
+
+# ---------------------------------------------------------------------------
+# Preparation: writes
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class NewQuestion:
+    idx: int
+    ply: int
+    es_before: float
+    verdict: int
+    key_ucis: str
+    lines: list[dict[str, Any]]
+
+
+@dataclass(frozen=True)
+class NewWindow:
+    kind: Literal["anchored", "threat_free"]
+    prepared_for_user_id: int | None
+    game_id: int
+    responder_is_white: bool
+    responder_elo: int | None
+    start_fen: str
+    move_ucis: str
+    first_ply: int
+    prior_uci: str | None
+    anchor_ply: int | None
+    refutation_uci: str | None
+    anchor_es_after: float | None
+    searches: int
+    questions: tuple[NewQuestion, ...]
+
+
+async def insert_window(session: AsyncSession, window: NewWindow) -> int:
+    row = ThreatCheckWindow(
+        kind=window.kind,
+        prepared_for_user_id=window.prepared_for_user_id,
+        game_id=window.game_id,
+        responder_is_white=window.responder_is_white,
+        responder_elo=window.responder_elo,
+        start_fen=window.start_fen,
+        move_ucis=window.move_ucis,
+        first_ply=window.first_ply,
+        prior_uci=window.prior_uci,
+        anchor_ply=window.anchor_ply,
+        refutation_uci=window.refutation_uci,
+        anchor_es_after=window.anchor_es_after,
+        question_count=len(window.questions),
+        searches=window.searches,
+    )
+    session.add(row)
+    await session.flush()
+    session.add_all(
+        ThreatCheckQuestion(
+            window_id=row.id,
+            idx=q.idx,
+            ply=q.ply,
+            es_before=q.es_before,
+            verdict=q.verdict,
+            key_ucis=q.key_ucis,
+            lines=q.lines,
+        )
+        for q in window.questions
+    )
+    await session.flush()
+    return row.id
+
+
+async def reject_anchor(session: AsyncSession, *, game_id: int, ply: int) -> None:
+    stmt = (
+        pg_insert(ThreatCheckAnchorRejection)
+        .values(game_id=game_id, ply=ply)
+        .on_conflict_do_nothing()
+    )
+    await session.execute(stmt)
+
+
+# ---------------------------------------------------------------------------
+# Windows available to a trainer
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class AvailableWindow:
+    window_id: int
+    kind: Literal["anchored", "threat_free"]
+    points_possible: int
+
+
+def _points_possible() -> Any:
+    """D-12, D-16: every question's points, reached or not, summed over the window."""
+    return (
+        select(
+            func.sum(
+                case(
+                    (ThreatCheckQuestion.verdict == int(QuestionVerdict.THREAT), THREAT_POINTS),
+                    (ThreatCheckQuestion.verdict == int(QuestionVerdict.UNCLEAR), UNCLEAR_POINTS),
+                    else_=NO_THREAT_POINTS,
+                )
+            )
+        )
+        .where(ThreatCheckQuestion.window_id == ThreatCheckWindow.id)
+        .scalar_subquery()
+    )
+
+
+def _not_served_to(user_id: int) -> Any:
+    return not_(
+        exists().where(
+            ThreatCheckSessionWindow.user_id == user_id,
+            ThreatCheckSessionWindow.window_id == ThreatCheckWindow.id,
+        )
+    )
+
+
+def _available(rows: Sequence[Any]) -> list[AvailableWindow]:
+    return [
+        AvailableWindow(
+            window_id=int(r[0]),
+            kind=cast(Literal["anchored", "threat_free"], r[1]),
+            points_possible=int(r[2]),
+        )
+        for r in rows
+    ]
+
+
+async def own_prepared_windows(session: AsyncSession, *, user_id: int) -> list[AvailableWindow]:
+    """Own windows prepared for the trainer and not served yet, oldest first."""
+    stmt = (
+        select(ThreatCheckWindow.id, ThreatCheckWindow.kind, _points_possible())
+        .where(
+            ThreatCheckWindow.prepared_for_user_id == user_id,
+            # Review fix (273 close): a window whose game was deleted was still served as the
+            # trainer's own, with no game to open. Pool draws already skip them (`_pool_base`).
+            ThreatCheckWindow.game_id.is_not(None),
+            _not_served_to(user_id),
+        )
+        .order_by(ThreatCheckWindow.id)
+    )
+    return _available((await session.execute(stmt)).all())
+
+
+def _pool_base(user_id: int) -> Any:
+    """Pool windows whose game still exists, is not the trainer's own, and not served to them."""
+    return (
+        select(ThreatCheckWindow.id, ThreatCheckWindow.kind, _points_possible())
+        .join(Game, Game.id == ThreatCheckWindow.game_id)
+        .where(
+            ThreatCheckWindow.prepared_for_user_id.is_(None),
+            Game.user_id != user_id,
+            _not_served_to(user_id),
+        )
+    )
+
+
+async def pool_windows(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    kind: Literal["anchored", "threat_free"],
+    level: float,
+    band: int,
+    limit: int,
+    exclude_window_ids: Sequence[int] = (),
+) -> list[AvailableWindow]:
+    """Pool windows of `kind` for the trainer: inside the band in random order first, then the
+    rest nearest-first (Blunder Check's foreign draw, Phase 251 UAT)."""
+    distance = func.abs(ThreatCheckWindow.responder_elo - literal(level))
+    in_band = ThreatCheckWindow.responder_elo.isnot(None) & (distance <= band)
+    stmt = (
+        _pool_base(user_id)
+        .where(ThreatCheckWindow.kind == kind)
+        .order_by(
+            case((in_band, 0), else_=1),
+            case((in_band, func.random()), else_=func.coalesce(distance, 1e6)),
+        )
+        .limit(limit)
+    )
+    if exclude_window_ids:
+        stmt = stmt.where(ThreatCheckWindow.id.notin_(exclude_window_ids))
+    return _available((await session.execute(stmt)).all())
+
+
+async def count_pool_in_band(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    level: float,
+    band: int,
+    kind: Literal["anchored", "threat_free"],
+) -> int:
+    distance = func.abs(ThreatCheckWindow.responder_elo - literal(level))
+    stmt = select(func.count()).select_from(
+        _pool_base(user_id).where(ThreatCheckWindow.kind == kind, distance <= band).subquery()
+    )
+    return int((await session.execute(stmt)).scalar_one())
+
+
+# ---------------------------------------------------------------------------
+# Sessions
+# ---------------------------------------------------------------------------
+
+
+# classid half (ASCII "THRC", fits signed int4) of the two-int4 pg_advisory_xact_lock form; the
+# objid half is the user id. Same key space as INSIGHTS_GENERATION_LOCK_NAMESPACE
+# (llm_log_repository), a different classid.
+TRAINER_LOCK_NAMESPACE: int = 0x54485243
+
+
+async def lock_trainer(session: AsyncSession, *, user_id: int) -> None:
+    """Serialize one trainer's drill writes until the transaction ends.
+
+    Review fix (273 close): two requests of one trainer at once (a double click on Start or
+    Ready, an answer sent again while the first one's engine search runs) both read the state
+    before either wrote. The loser hit a unique index (a 500), was told "no supply" next to an
+    open session, or was graded in place of the first answer. With the lock the second request
+    waits and then reads what the first one wrote.
+    """
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(:namespace, :user_id)"),
+        {"namespace": TRAINER_LOCK_NAMESPACE, "user_id": user_id},
+    )
+
+
+async def session_with_status(
+    session: AsyncSession, *, user_id: int, status: SessionStatus
+) -> ThreatCheckSession | None:
+    stmt = select(ThreatCheckSession).where(
+        ThreatCheckSession.user_id == user_id, ThreatCheckSession.status == status
+    )
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def has_completed_session(session: AsyncSession, *, user_id: int) -> bool:
+    stmt = select(
+        exists().where(
+            ThreatCheckSession.user_id == user_id, ThreatCheckSession.status == "completed"
+        )
+    )
+    return bool((await session.execute(stmt)).scalar_one())
+
+
+async def insert_session(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    status: SessionStatus,
+    windows: Sequence[tuple[AvailableWindow, bool]],
+    now_utc: datetime.datetime | None,
+) -> ThreatCheckSession:
+    """A session with its windows in order; each window comes with its is_own flag."""
+    header = ThreatCheckSession(
+        user_id=user_id, status=status, window_count=len(windows), started_at=now_utc
+    )
+    session.add(header)
+    await session.flush()
+    session.add_all(
+        ThreatCheckSessionWindow(
+            session_id=header.id,
+            position=position,
+            user_id=user_id,
+            window_id=window.window_id,
+            is_own=is_own,
+            points_possible=window.points_possible,
+        )
+        for position, (window, is_own) in enumerate(windows)
+    )
+    await session.flush()
+    return header
+
+
+async def activate_prepared(
+    session: AsyncSession, *, header: ThreatCheckSession, now_utc: datetime.datetime
+) -> None:
+    header.status = "open"
+    header.started_at = now_utc
+    await session.flush()
+
+
+async def session_windows(
+    session: AsyncSession, *, session_id: int
+) -> list[ThreatCheckSessionWindow]:
+    stmt = (
+        select(ThreatCheckSessionWindow)
+        .where(ThreatCheckSessionWindow.session_id == session_id)
+        .order_by(ThreatCheckSessionWindow.position)
+    )
+    return list((await session.execute(stmt)).scalars().all())
+
+
+async def get_session_for_user(
+    session: AsyncSession, *, user_id: int, session_id: int
+) -> ThreatCheckSession | None:
+    stmt = select(ThreatCheckSession).where(
+        ThreatCheckSession.id == session_id, ThreatCheckSession.user_id == user_id
+    )
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def get_served_window(
+    session: AsyncSession, *, user_id: int, session_id: int, position: int
+) -> tuple[ThreatCheckSessionWindow, ThreatCheckWindow] | None:
+    stmt = (
+        select(ThreatCheckSessionWindow, ThreatCheckWindow)
+        .join(ThreatCheckWindow, ThreatCheckWindow.id == ThreatCheckSessionWindow.window_id)
+        .where(
+            ThreatCheckSessionWindow.user_id == user_id,
+            ThreatCheckSessionWindow.session_id == session_id,
+            ThreatCheckSessionWindow.position == position,
+        )
+    )
+    row = (await session.execute(stmt)).one_or_none()
+    return None if row is None else (row[0], row[1])
+
+
+async def questions_for(session: AsyncSession, *, window_id: int) -> list[ThreatCheckQuestion]:
+    stmt = (
+        select(ThreatCheckQuestion)
+        .where(ThreatCheckQuestion.window_id == window_id)
+        .order_by(ThreatCheckQuestion.idx)
+    )
+    return list((await session.execute(stmt)).scalars().all())
+
+
+async def answers_for(session: AsyncSession, *, session_window_id: int) -> list[ThreatCheckAnswer]:
+    stmt = (
+        select(ThreatCheckAnswer)
+        .where(ThreatCheckAnswer.session_window_id == session_window_id)
+        .order_by(ThreatCheckAnswer.question_idx)
+    )
+    return list((await session.execute(stmt)).scalars().all())
+
+
+async def insert_prompt(
+    session: AsyncSession,
+    *,
+    session_window_id: int,
+    question_idx: int,
+    prompted_at: datetime.datetime,
+) -> ThreatCheckAnswer:
+    row = ThreatCheckAnswer(
+        session_window_id=session_window_id, question_idx=question_idx, prompted_at=prompted_at
+    )
+    session.add(row)
+    await session.flush()
+    return row
+
+
+async def claim_answer(
+    session: AsyncSession, *, session_window_id: int, question_idx: int, values: dict[str, Any]
+) -> bool:
+    """Write the grade only if the question is still open (a double submit loses)."""
+    result = await session.execute(
+        update(ThreatCheckAnswer)
+        .where(
+            ThreatCheckAnswer.session_window_id == session_window_id,
+            ThreatCheckAnswer.question_idx == question_idx,
+            ThreatCheckAnswer.result.is_(None),
+        )
+        .values(**values)
+        # The default session sync updates the loaded row too, so a reload in the same request
+        # (start_window settling an expired prompt) sees the grade.
+    )
+    return bool(getattr(result, "rowcount", 0))
+
+
+async def has_open_prompt_since(
+    session: AsyncSession, *, user_id: int, prompted_after: datetime.datetime
+) -> bool:
+    """Whether the trainer has an unanswered question prompted after `prompted_after`."""
+    stmt = select(
+        exists().where(
+            ThreatCheckAnswer.session_window_id == ThreatCheckSessionWindow.id,
+            ThreatCheckSessionWindow.user_id == user_id,
+            ThreatCheckAnswer.result.is_(None),
+            ThreatCheckAnswer.prompted_at > prompted_after,
+        )
+    )
+    return bool((await session.execute(stmt)).scalar_one())
+
+
+async def complete_session(
+    session: AsyncSession, *, session_id: int, now_utc: datetime.datetime
+) -> None:
+    await session.execute(
+        update(ThreatCheckSession)
+        .where(ThreatCheckSession.id == session_id)
+        .values(status="completed", completed_at=now_utc)
+    )

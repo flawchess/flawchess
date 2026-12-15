@@ -733,6 +733,23 @@ export const BLUNDER_CHECK_TIMER_WARN = TRAIN_RATING_YELLOW;
 export const BLUNDER_CHECK_TIMER_DANGER = ZONE_DANGER;
 export const BLUNDER_CHECK_TIMER_TRACK = 'oklch(0.35 0.01 40)';
 
+// Threat Check (Phase 273) arrows: the drawn answer while it is graded, then by its grade,
+// and the threat key on the solution. On the solution a wrong drawn arrow is neutral grey, so it
+// cannot be mistaken for the red threat arrow beside it (UAT, D-43).
+export const THREAT_CHECK_ARROW_DRAWN_WRONG = MOVE_QUALITY_PENDING;
+export const THREAT_CHECK_ARROW_PENDING = MOVE_QUALITY_PENDING;
+export const THREAT_CHECK_ARROW_CORRECT = MOVE_QUALITY_GOOD;
+export const THREAT_CHECK_ARROW_WRONG = MOVE_QUALITY_BLUNDER;
+// D-70: a real threat, but not the biggest one. Part of the points, so neither green nor red.
+export const THREAT_CHECK_ARROW_PARTIAL = MOVE_QUALITY_INACCURACY;
+export const THREAT_CHECK_ARROW_KEY = MOVE_QUALITY_BLUNDER;
+// Analysis-board threat arrows (Phase 273 D-68, beta setting): the Threat Check key's red, every
+// accepted move alike (the key is not ranked: each is an equally correct arrow in the drill).
+export const ANALYSIS_THREAT_ARROW = THREAT_CHECK_ARROW_KEY;
+// A smaller threat beside a bigger one (D-70: a capture that pays, below the material tier): the
+// same red, translucent. Well under ARROW_OPACITY so it never reads as an accepted answer.
+export const ANALYSIS_SMALLER_THREAT_OPACITY = 0.35;
+
 // Train reveal tour spotlight: the one class every tour target
 // carries while its step is active. The rule, keyframes and the gold --tour-glow-halo
 // var live in index.css; box-shadow only (a halo, no ring), so no layout shift.
