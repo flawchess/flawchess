@@ -34,7 +34,7 @@ with a known remainder), **not repaired** (fixed going forward only).
 | 18 | [Short stored engine lines (1-2 plies)](#18-short-stored-engine-lines) | 2026-11-12 | no | both | single machine + fleet (tier 4) | 252 | [s4v](seeds/closed/SEED-261112-s4v-short-stored-engine-lines.md) | d | **done**: prod 2026-12-02, benchmark 2026-12-08, §5 tactic zones refit 2026-12-09 |
 | 17 | [Platform accuracy in the computed columns](#17-platform-accuracy-and-acpl-in-the-computed-columns) | 2026-10-17 | no | prod | single machine (one UPDATE) | (SEED-202 fix) | [202](seeds/closed/SEED-202-phase-241-suspected-bugs.md) | i (partly), n (since Phase 275) | **done, residue** |
 | 16 | [Lichess evals overwritten by the tier-4 claim](#16-lichess-evals-overwritten-by-the-tier-4-claim) | 2026-10-17 | no | prod | single machine | (SEED-202 fix, #427) | [202](seeds/closed/SEED-202-phase-241-suspected-bugs.md) | m (since Phase 275) | **done, residue** (lichess evals not restored) |
-| 15 | [Short checkmates never classified](#15-short-checkmates-never-classified) | 2026-09-27 | partly | prod | single machine + fleet (tier 4) | quick 260927-ajg | none | f, k | **done, residue** (54 custom-start; 6 lichess checkmates without flaw rows, found 2026-12-15, **open**) |
+| 15 | [Short checkmates never classified](#15-short-checkmates-never-classified) | 2026-09-27 | partly | prod | single machine + fleet (tier 4) | quick 260927-ajg | none | f, k | **done, residue** (54 custom-start; 7 flaws of 6 lichess checkmates without lines; 4 short lichess games without flaw rows, **open**) |
 | 14 | [Tactic tags on losing lines, cook-port bugs](#14-tactic-tags-on-losing-lines-and-cook-port-bugs) | 2026-09-12 | no (depth index k-1) | both | single machine | 221 | [165](seeds/closed/SEED-165-tactic-tagger-real-game-precision.md) | none | **done** |
 | 13 | [Opening eval cache poisoned](#13-opening-eval-cache-poisoned) | 2026-09-09 | suspected | prod | single machine | 220 | [164](seeds/closed/SEED-164-opening-eval-cache-poisoned-legacy-evals.md) | g | **done, residue** |
 | 12 | [Benchmark lichess-arm games stamped after one ply](#12-benchmark-lichess-arm-games-stamped-after-one-analysed-ply) | 2026-08-22 | no | benchmark | none | none | none | none (benchmark) | stamp reset **not executed** |
@@ -603,9 +603,11 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
   db-report). The planned post-deploy re-run is not recorded.
 - **Residue found 2026-12-15** (`reports/db-stats/db-report-prod-2026-12-15.md`, Check A): 6 lichess-eval checkmates of
   7-9 plies (1871151, 2218885, 2218888, 2395971, 2448148, 2590447), analysed 2026-07-24 to 2026-09-25, have count columns
-  but no flaw rows. `--oracle-gap` selects on NULL count columns, which lichess had filled at import. Not repaired;
-  `backfill_flaws.py --stale-flaws` over that window should cover them (not tried). Another 4 short lichess-eval
-  games (2361825, 2701033, 3234427, 3234616; 9-13 plies, no checkmate) also have no flaw rows because their last 2-4
+  but no flaw rows. `--oracle-gap` selects on NULL count columns, which lichess had filled at import. Repaired
+  2026-12-15 14:56 UTC with `backfill_flaws.py --stale-flaws` per user and day: 6 games, 7 flaw rows added, 0 errors,
+  counts and rows agree. Left over, as in #26: the position rows hold no pv, so tier 4 wrote the `[]` sentinel on
+  both lines of all 7 flaws (they need a search), and the 6 games wait for `scripts/backfill_maia_flaws.py`
+  (Maia and facepalm stamps empty). Another 4 short lichess-eval games (2361825, 2701033, 3234427, 3234616; 9-13 plies, no checkmate) also have no flaw rows because their last 2-4
   rows carry no eval; cause not traced.
 
 ### 14. Tactic tags on losing lines and cook-port bugs
