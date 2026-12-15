@@ -38,7 +38,8 @@ import chess
 import pytest
 import pytest_asyncio
 import sqlalchemy as sa
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tests.services.maia_fakes import assert_maia_lane_state
@@ -187,8 +188,9 @@ async def _insert_game_positions(
 
     Each dict in rows: {"ply": int, "full_hash": int, "eval_cp": int|None,
     "eval_mate": int|None, "best_move": str|None (optional), "pv": str|None (optional),
-    "move_san": str|None (optional)}.
+    "move_san": str|None (optional)}. Sets `games.ply_count` to the highest ply, like the import.
     """
+    from app.models.game import Game
     from app.models.game_position import GamePosition
 
     async with session_maker() as session:
@@ -210,6 +212,10 @@ async def _insert_game_positions(
                     pv=r.get("pv"),
                 )
             )
+        # The import stores the last ply on the game; the hole resweep reads it there.
+        await session.execute(
+            update(Game).where(Game.id == game_id).values(ply_count=max(r["ply"] for r in rows))
+        )
         await session.commit()
 
 
@@ -5282,6 +5288,24 @@ class TestResweepHoledGames:
             assert g[2] == 0, f"Swept game: full_eval_attempts must be reset to 0, got {g[2]}"
         finally:
             await _delete_games(full_drain_session_maker, [game_id])
+
+
+def test_holed_game_ids_query_scans_positions_once() -> None:
+    """The daily resweep reads the last ply from games.ply_count and keeps the LIMIT outside.
+
+    max(ply) per game over game_positions took 6 minutes on prod. A LIMIT on the search itself
+    makes the planner probe game_positions game by game.
+    """
+    from app.services.eval_drain import _holed_game_ids_query
+
+    sql = str(_holed_game_ids_query(5).compile(dialect=postgresql.dialect()))
+    search, outer = sql.split("FROM holed")
+    assert "AS MATERIALIZED" in search
+    assert search.count("FROM game_positions") == 1
+    assert "max(" not in search
+    assert "games.ply_count" in search
+    assert "LIMIT" not in search
+    assert "LIMIT" in outer
 
 
 # ─── run_periodic_holed_game_resweep ─────────────────────────────────────────
