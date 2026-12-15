@@ -24,7 +24,7 @@ _MIGRATION_PATH = (
     / "20261211_180000_c2e4a6b8d0f1_phase_282_threat_check_rules_version_reports.py"
 )
 _REVISION = "c2e4a6b8d0f1"
-_PREVIOUS_HEAD = "a4c6e8f0b392"
+_PREVIOUS_HEAD = "b7d3f1a9c5e2"
 
 _HAS_COLUMN = sa.text(
     "SELECT count(*) FROM information_schema.columns "

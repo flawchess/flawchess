@@ -20,7 +20,7 @@ Alembic runs. Literal values only: migrations are version-pinned snapshots and m
 live app constants.
 
 Revision ID: c2e4a6b8d0f1
-Revises: a4c6e8f0b392
+Revises: b7d3f1a9c5e2
 Create Date: 2026-12-11 18:00:00
 """
 
@@ -31,7 +31,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "c2e4a6b8d0f1"
-down_revision: Union[str, None] = "a4c6e8f0b392"
+down_revision: Union[str, None] = "b7d3f1a9c5e2"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
