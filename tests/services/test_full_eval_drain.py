@@ -2262,6 +2262,89 @@ class TestFlawPv:
         finally:
             await _delete_games(full_drain_session_maker, [game_id])
 
+    async def test_lichess_game_gap_gets_engine_evals_and_flaws(
+        self,
+        full_drain_test_user_117: int,
+        full_drain_session_maker: async_sessionmaker[AsyncSession],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """DATA-GAPS #31: lichess gave no eval from ply 4 on. The local drain fills rows 4
+        and 5 with the post-move engine eval, keeps rows 0-3, and the game gets its flaw on
+        the last move. A game ended by mate keeps its last row empty."""
+        from app.models.game_flaw import GameFlaw
+        from app.models.game_position import GamePosition
+
+        now = datetime.now(timezone.utc)
+        mate_sans = ["e4", "e5", "Qh5", "Nc6", "Bc4", "Nf6", "Qxf7#"]
+        for sans, result in ((mate_sans[:6], "1/2-1/2"), (mate_sans, "1-0")):
+            board = chess.Board()
+            fens = [board.fen()]
+            for san in sans:
+                board.push_san(san)
+                fens.append(board.fen())
+            moves = " ".join(f"{i // 2 + 1}. {s}" if i % 2 == 0 else s for i, s in enumerate(sans))
+            game_id = await _insert_game(
+                full_drain_session_maker,
+                full_drain_test_user_117,
+                pgn=f"{moves} {result}",
+                evals_completed_at=now,
+                lichess_evals_at=now,
+            )
+            drain_module = _patch_drain_for_tick_tests(
+                monkeypatch,
+                full_drain_session_maker,
+                game_id,
+                full_drain_test_user_117,
+                is_lichess_eval_game=True,
+            )
+
+            def _eval(board: chess.Board, fens: list[str] = fens) -> tuple[Any, ...]:
+                move = next(iter(board.legal_moves)).uci()
+                ply = fens.index(board.fen())
+                if ply == 6:  # after 3...Nf6??
+                    return (None, 1, "h5f7", "h5f7", None, None, "")
+                return (100 + ply, None, move, move, None, None, "")
+
+            monkeypatch.setattr(
+                drain_module.engine_service, "evaluate_nodes_multipv2", AsyncMock(side_effect=_eval)
+            )
+            lichess = [20, 25, 20, 30]
+            await _insert_game_positions(
+                full_drain_session_maker,
+                full_drain_test_user_117,
+                game_id,
+                [
+                    {
+                        "ply": i,
+                        "full_hash": 0xF31_0000 + i,
+                        "move_san": san,
+                        "eval_cp": lichess[i] if i < len(lichess) else None,
+                    }
+                    for i, san in enumerate([*sans, None])
+                ],  # fmt: skip
+            )
+            try:
+                assert await drain_module._full_drain_tick() is True
+                async with full_drain_session_maker() as verify:
+                    rows = await verify.execute(
+                        select(GamePosition.eval_cp, GamePosition.eval_mate)
+                        .where(GamePosition.game_id == game_id)
+                        .order_by(GamePosition.ply)
+                    )
+                    stored = [tuple(r) for r in rows.all()]
+                    flaw_plies = set(
+                        await verify.scalars(
+                            select(GameFlaw.ply).where(GameFlaw.game_id == game_id)
+                        )
+                    )
+                expected: list[tuple[int | None, int | None]] = [(cp, None) for cp in lichess]
+                expected += [(105, None), (None, 1)]
+                expected += [(None, None)] * (len(sans) - 5)
+                assert stored == expected
+                assert 5 in flaw_plies
+            finally:
+                await _delete_games(full_drain_session_maker, [game_id])
+
     async def test_lichess_game_forced_null_best_move_is_a_hole_not_false_completion(
         self,
         full_drain_test_user_117: int,

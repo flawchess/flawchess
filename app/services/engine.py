@@ -291,6 +291,8 @@ async def evaluate_nodes(board: chess.Board) -> tuple[int | None, int | None]:
 
 async def evaluate_nodes_with_pv(
     board: chess.Board,
+    *,
+    root_moves: Sequence[chess.Move] | None = None,
 ) -> tuple[int | None, int | None, str | None, str | None]:
     """Evaluate position at 1M nodes, returning eval + PV data.
 
@@ -303,11 +305,14 @@ async def evaluate_nodes_with_pv(
         pv_uci_string: space-joined UCI, capped at PV_CAP_PLIES; None when
             PV absent.
 
+    root_moves: pin the line to these moves, see EnginePool.evaluate_nodes_with_pv (the
+    caller checks legality first).
+
     Returns (None, None, None, None) on engine failure, same contract as evaluate().
     """
     if _pool is None:
         return None, None, None, None
-    return await _pool.evaluate_nodes_with_pv(board)
+    return await _pool.evaluate_nodes_with_pv(board, root_moves=root_moves)
 
 
 async def evaluate_nodes_multipv2(

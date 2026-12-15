@@ -1514,7 +1514,8 @@ async def _full_drain_tick() -> bool:
         # the post-game position. Every game uses its pv as the refutation line of a
         # last-move flaw. Bug fix (Phase 274, SEED-261205-t3l): lichess-eval games used to
         # skip the terminal (their %evals are never shifted), which left every last-move
-        # flaw with a permanent `[]` line. Their terminal eval is still never written.
+        # flaw with a permanent `[]` line. Their terminal eval is written only when
+        # lichess gave the last move none (eval_apply._lichess_gap_eval).
         targets = _collect_full_ply_targets(game_id, pgn_text, gp_rows, include_terminal=True)
 
         # Lichess-eval games get the SAME full-ply MultiPV-2 pass as any engine
@@ -1522,8 +1523,8 @@ async def _full_drain_tick() -> bool:
         # flaw-adjacent plies. That is what lets _build_best_move_candidates nominate
         # every out-of-book played==best ply. The write path still preserves the
         # stored lichess %evals unchanged (is_lichess_eval_game=True stays the
-        # apply_full_eval argument below) — only best_move/PV are written for every
-        # ply the engine covers.
+        # apply_full_eval argument below) — best_move/PV are written for every ply the
+        # engine covers, an eval only where lichess supplied none.
         #
         # Partition opening-region hashes for dedup. Lichess-eval games
         # NEVER seed or draw from the opening dedup cache (their %evals are the DB's

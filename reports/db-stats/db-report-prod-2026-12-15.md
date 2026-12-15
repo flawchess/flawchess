@@ -274,13 +274,13 @@ The previous report had 728 chess.com and 523 lichess mismatches. Now chess.com 
 |---|---|---|
 | long games (224–287 plies) | 11 | known incident #31: lichess stops its analysis at ply 200 |
 | short checkmates (7–9 plies) | 6 | **residue of incident #15**, see below |
-| other short games (9–13 plies) | 4 | the last 2–4 rows have no eval, so coverage is below 90%. Cause not traced |
+| other short games (9–13 plies) | 4 | the last 2–4 rows have no eval, so coverage is below 90%. Same defect as #31: lichess gave the last moves no eval |
 
 The six short checkmates (1871151, 2218885, 2218888, 2395971, 2448148, 2590447) were analysed between 2026-07-24 and 2026-09-25, before the coverage fix of 2026-09-27. They pass today's coverage rule. The `--oracle-gap` repair skipped them because it looks for NULL count columns, and lichess had filled those at import. Query 11b has the same blind spot. `backfill_flaws.py --stale-flaws` looks for missing rows.
 
-> **Update (same day):** repaired on prod with `--stale-flaws`: 6 games, 7 flaw rows added, 0 errors. 15 lichess mismatches remain (11 long games, 4 short ones). The 7 new flaws have no engine lines and no Maia score yet (incident #15 in `.planning/DATA-GAPS.md`).
+> **Update (same day):** repaired on prod with `--stale-flaws`: 6 games, 7 flaw rows added, 0 errors. The other 15 (11 long games, 4 short ones) were repaired after a fix in the eval pass (incident #31). **0 lichess mismatches remain.** The 7 new flaws have no engine lines and no Maia score yet (incident #15 in `.planning/DATA-GAPS.md`).
 
-**Verdict: PASS** (null gap 0, aggregates within 0.01%), with the 10 short games as a small new finding.
+**Verdict: PASS** (null gap 0, aggregates within 0.01%). The 21 mismatches were repaired the same day.
 
 ### Check B — Eval coverage ≥ 90% vs oracle presence (Flaws Timeline gate)
 
@@ -329,6 +329,6 @@ Slightly up from 0.625% / 0.232% on 2026-11-20, but inside the recorded prod ran
 - **Last report's fix worked:** `/api/endgames/ranked-stats` p95 went from 82 s to 1.3 s.
 - **Fixed on `main`, deploy pending (user-facing):** the blunder-check session picker missed its covering index because the query lacked `severity = 2`. With it, the query is about twice as fast uncached for Blunder Check users with 2.7k to 15k games. The endpoint's p95 is 4.1 s. A lower autovacuum threshold on `game_flaws` ships with it and should remove most of the remaining heap reads.
 - **Fixed on `main`, deploy pending:** `resweep_holed_games` takes 358 s a day and reads ~52 GB. With `games.ply_count` instead of `max(ply)` the same search took 9.9 s on prod; the two values agree for every game.
-- **Small data gap:** 6 short lichess checkmates had counts but no flaw rows, missed by the September repair. The rows were added the same day; their engine lines and Maia scores are still missing. Another 4 short games have the same symptom with an untraced cause.
+- **Small data gap, repaired the same day:** 21 lichess games had mistake and blunder counts but no flaw rows. 6 were short checkmates missed by the September repair (their engine lines and Maia scores are still missing). In the other 15, lichess had stopped its analysis before the end of the game; the eval pass now fills those rows (on `main`, deploy pending).
 - **Growth:** 46 GB (+18% in 25 days), 1.22 M games, 82 M positions, 1,771 users (818 registered). `game_flaws` (20 GB) has caught up with `game_positions`. Cache hit ratio is 99.53%.
 - **Unexplained:** one 19.5 s blunder-check query at 07:54Z today that read almost nothing, probably a brief server stall.

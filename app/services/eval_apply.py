@@ -192,7 +192,8 @@ class _FullPlyEvalTarget:
         the post-move convention the eval stored at the LAST played move's row is
         the eval of the position AFTER that move (the terminal position), so the
         terminal board is evaluated as the pos_eval[k+1] donor for the last real row
-        (engine games only). Its row is the final game_positions row, which has no
+        (lichess-eval games: only when lichess gave that row no eval, see
+        `_lichess_gap_eval`). Its row is the final game_positions row, which has no
         move: no eval and no best move are ever written there, only the pv when the
         last move is a flaw (`_write_flaw_pvs`, all games). Never dedup'd.
     """
@@ -282,8 +283,8 @@ def _collect_full_ply_targets(
     convention the last played move's stored eval is the eval of that terminal
     position, so it must be evaluated. The terminal target has `is_terminal=True`,
     `ply = <number of plies played>` (the final game_positions row, which has no move),
-    and is never dedup'd. Its eval is written only for engine games (as the last move's
-    post-move eval); its pv is written on the final row by `_write_flaw_pvs` when the last
+    and is never dedup'd. Its eval is written as the last move's post-move eval (for
+    lichess-eval games only when lichess gave that move none); its pv is written on the final row by `_write_flaw_pvs` when the last
     move is a flaw, for every game. The full-ply lanes (lease, atomic submit, local drain)
     pass include_terminal=True for lichess `%eval` games too.
 
@@ -781,6 +782,28 @@ def _is_lichess_best_move_hole(target: _FullPlyEvalTarget, preserve_existing_eva
     return True
 
 
+def _lichess_gap_eval(
+    target: _FullPlyEvalTarget,
+    pos_eval: dict[int, tuple[int | None, int | None]],
+) -> tuple[int | None, int | None]:
+    """Our post-move eval for a lichess-eval row that lichess left without one (pure).
+
+    Returns (None, None) when the row already has an eval: a stored eval is never replaced.
+
+    Bug fix (DATA-GAPS #31, SEED-261210-t2h): a lichess analysis can stop before the game
+    does. It ends after 200 plies, and some short games lack `%eval` on their last moves.
+    The pass searched those positions and dropped the evals, so the rows stayed empty for
+    good. With less than EVAL_COVERAGE_MIN covered, `classify_game_flaws` rejected the game
+    and it had no flaw rows next to lichess's own mistake and blunder counts; above that,
+    the rest of the game was silently never classified.
+
+    A row that stays empty is a hole (counted by the caller), except the row of a
+    game-ending move: there is no position after it to search, as in engine games."""
+    if target.eval_cp is not None or target.eval_mate is not None:
+        return None, None
+    return _post_move_eval(pos_eval, target.ply)
+
+
 def _is_lichess_terminal_hole(
     target: _FullPlyEvalTarget,
     engine_result_map: dict[int, tuple[int | None, int | None, str | None, str | None]],
@@ -788,8 +811,8 @@ def _is_lichess_terminal_hole(
     """True when the terminal target of a lichess-eval game came back without a pv.
 
     Phase 274 (SEED-261205-t3l, CONTEXT D-2): the terminal of a lichess-eval game is
-    searched for its pv only (the refutation line of a last-move flaw); its eval is never
-    written. A missing pv is a hole so the game is retried instead of stamped with a line
+    searched for its pv (the refutation line of a last-move flaw); its eval is used only
+    when lichess gave the last move none (`_lichess_gap_eval`). A missing pv is a hole so the game is retried instead of stamped with a line
     tier 4 can only turn into `[]`. Counted whether or not the last move is a flaw: the
     hole count runs before the classification."""
     return target.is_terminal and not engine_result_map.get(target.ply, (None, None, None, None))[3]
@@ -874,9 +897,10 @@ async def _apply_full_eval_results(
 
     is_lichess_eval_game gate (lichess_evals_at IS NOT NULL):
     - is_lichess_eval_game=True: lichess %evals are already post-move and
-      authoritative — NEVER shifted or overwritten. Only best_move
-      (engine-supplied; lichess lacks it) is written, for every non-terminal ply
-      the full MultiPV-2 pass covers. A ply the engine genuinely failed on
+      authoritative — NEVER shifted or overwritten. best_move (engine-supplied;
+      lichess lacks it) is written for every non-terminal ply the full MultiPV-2
+      pass covers, and a row lichess left WITHOUT an eval gets our post-move eval
+      (`_lichess_gap_eval`). A ply the engine genuinely failed on
       counts as a hole (see the is_lichess_eval_game branch below) instead of
       being silently left NULL forever. So does a terminal target without a pv
       (`_is_lichess_terminal_hole`, Phase 274).
@@ -909,6 +933,11 @@ async def _apply_full_eval_results(
     bm_only_rows: list[tuple[int, str]] = []
     eval_rows: list[tuple[int, int | None, int | None, str | None]] = []
     failed_ply_count = 0
+    # Lichess-eval games: the positions whose search failed. A set, because one failed search
+    # can show twice: no best move at its own row and no eval for an empty row before it.
+    # The second sign is needed: a position with a best move from an earlier round is not a
+    # best-move hole when it fails now, but the row before it may still lack its eval.
+    lichess_failed_positions: set[int] = set()
 
     # Plain engine game on the atomic-submit path: the hole decision comes from
     # `_classify_engine_row` (best move as the resolved signal, Phase 271). The drain
@@ -925,19 +954,20 @@ async def _apply_full_eval_results(
 
     for target in targets:
         if target.is_terminal:
-            # Engine games: its eval already lives in pos_eval as the last real row's
-            # after-eval. Lichess-eval games: searched for its pv only (Phase 274).
+            # Its eval already lives in pos_eval as the last real row's after-eval
+            # (lichess-eval games: used only when lichess gave that row none, Phase 274).
             # Nothing is written on the final row here; the pv goes through
             # _write_flaw_pvs.
             if is_lichess_eval_game and _is_lichess_terminal_hole(target, engine_result_map):
-                failed_ply_count += 1
+                lichess_failed_positions.add(target.ply)
             continue
 
         ply = target.ply
         best_move = best_move_by_ply.get(ply)
 
         if is_lichess_eval_game:
-            # Preserve lichess %evals (post-move, authoritative); write best_move only.
+            # Preserve lichess %evals (post-move, authoritative); write best_move, and
+            # an eval only where lichess supplied none.
             #
             # Hole-counting parity: under the full
             # MultiPV-2 pass every non-terminal ply of a lichess-eval game is
@@ -953,10 +983,15 @@ async def _apply_full_eval_results(
             # The hole decision is gated through `_is_lichess_best_move_hole` so an
             # already-resolved ply that a re-lease worker transiently re-fails under
             # preserve_existing_evals is not miscounted as a fresh hole.
+            gap_cp, gap_mate = _lichess_gap_eval(target, pos_eval)
             if best_move is not None:
                 bm_only_rows.append((ply, best_move))
-            elif _is_lichess_best_move_hole(target, preserve_existing_evals):
-                failed_ply_count += 1
+            if gap_cp is not None or gap_mate is not None:
+                eval_rows.append((ply, gap_cp, gap_mate, best_move))
+            elif target.eval_cp is None and target.eval_mate is None and not target.ends_game:
+                lichess_failed_positions.add(ply + 1)
+            if best_move is None and _is_lichess_best_move_hole(target, preserve_existing_evals):
+                lichess_failed_positions.add(ply)
             continue
 
         # Engine game: store the POST-MOVE eval (eval of the position AFTER this
@@ -990,7 +1025,7 @@ async def _apply_full_eval_results(
     await _batch_update_best_move_rows(session, game_id, bm_only_rows)
     await _batch_update_eval_rows(session, game_id, eval_rows)
 
-    return failed_ply_count
+    return failed_ply_count + len(lichess_failed_positions)
 
 
 async def _mark_full_evals_completed(session: AsyncSession, game_id: int) -> None:

@@ -8845,6 +8845,111 @@ async def test_submit_lichess_game_writes_final_row_pv_for_last_move_flaw(
 
 
 @pytest.mark.asyncio
+async def test_submit_fills_only_the_rows_lichess_left_without_an_eval(
+    monkeypatch: pytest.MonkeyPatch,
+    eval_worker_session_maker: async_sessionmaker[AsyncSession],
+    eval_worker_test_user: int,
+) -> None:
+    """DATA-GAPS #31: lichess stopped after ply 3. Rows 4 and 5 get our POST-MOVE eval (the
+    eval of position 5 and of the terminal), rows 0-3 keep lichess's, and the game is
+    classified: before the fix it had 4 of 6 rows covered and no flaw rows at all.
+
+    Round 1 fails on position 5: row 4 stays empty and the game is held back. Round 2
+    fills it and does not touch row 5, which round 1 filled."""
+    import app.services.eval_apply as eval_apply_module
+    from app.models.game import Game
+    from app.models.game_position import GamePosition
+    from app.routers.eval_remote import _apply_atomic_submit
+
+    monkeypatch.setattr(settings, "EVAL_OPERATOR_TOKEN", _TEST_TOKEN)
+    monkeypatch.setattr(eval_apply_module, "score_move", lambda fen, elo, uci: 0.1)
+    _patch_router_session(monkeypatch, eval_worker_session_maker)
+    game_id = await _insert_last_move_blunder_game(
+        eval_worker_session_maker, eval_worker_test_user, 78500
+    )
+    async with eval_worker_session_maker() as session:
+        await session.execute(
+            sa.update(GamePosition)
+            .where(GamePosition.game_id == game_id, GamePosition.ply >= 4)
+            .values(eval_cp=None, eval_mate=None)
+        )
+        await session.commit()
+
+    def _submit(*, position_5_ok: bool, terminal_mate: int) -> Any:
+        # The eval of position p is 100 + p, far from lichess's, so a wrong shift or an
+        # overwritten lichess row shows.
+        evals: list[dict[str, object]] = [
+            {"ply": p, "eval_cp": 100 + p, "eval_mate": None, "best_move": uci, "pv": uci}
+            for p, uci in enumerate(_LAST_MOVE_BLUNDER_UCIS)
+        ]
+        if not position_5_ok:
+            evals[5] = {"ply": 5, "eval_cp": None, "eval_mate": None, "best_move": None, "pv": None}
+        evals.append(
+            {
+                "ply": 6,
+                "eval_cp": None,
+                "eval_mate": terminal_mate,
+                "best_move": "h5f7",
+                "pv": _TERMINAL_PV,
+            }
+        )
+        return _atomic_request(game_id, evals)
+
+    async def _stored() -> list[tuple[int | None, int | None]]:
+        rows = [
+            await _get_game_position(eval_worker_session_maker, game_id, ply) for ply in range(7)
+        ]
+        return [(r["eval_cp"], r["eval_mate"]) for r in rows if r is not None]
+
+    lichess_part = list(_LAST_MOVE_BLUNDER_LICHESS[:4])
+    try:
+        first = await _apply_atomic_submit(
+            game_id,
+            _submit(position_5_ok=False, terminal_mate=1),
+            worker_id="test-worker",
+            last_ip=None,
+        )
+        assert (first.failed_ply_count, first.stamp_complete) == (1, False)
+        assert await _stored() == [*lichess_part, (None, None), (None, 1), (None, None)]
+
+        # Games analysed before the fix have best moves next to empty rows. A failed search
+        # at position 5 is then no best-move hole, but row 4 still lacks its eval: the game
+        # must not be stamped complete (review finding, 2026-12-15).
+        async with eval_worker_session_maker() as session:
+            await session.execute(
+                sa.update(GamePosition)
+                .where(GamePosition.game_id == game_id, GamePosition.ply == 5)
+                .values(best_move="g8f6")
+            )
+            await session.commit()
+        repeat = await _apply_atomic_submit(
+            game_id,
+            _submit(position_5_ok=False, terminal_mate=1),
+            worker_id="test-worker",
+            last_ip=None,
+        )
+        assert (repeat.failed_ply_count, repeat.stamp_complete) == (1, False)
+
+        second = await _apply_atomic_submit(
+            game_id,
+            _submit(position_5_ok=True, terminal_mate=3),
+            worker_id="test-worker",
+            last_ip=None,
+        )
+        assert (second.failed_ply_count, second.stamp_complete) == (0, True)
+        assert await _stored() == [*lichess_part, (105, None), (None, 1), (None, None)]
+
+        assert 5 in await _flaw_lines(eval_worker_session_maker, game_id)
+        async with eval_worker_session_maker() as session:
+            black_blunders = await session.scalar(
+                select(Game.black_blunders).where(Game.id == game_id)
+            )
+        assert black_blunders == 1, "the count columns come from the classified rows"
+    finally:
+        await _delete_games(eval_worker_session_maker, [game_id])
+
+
+@pytest.mark.asyncio
 async def test_submit_lichess_game_without_terminal_result_is_a_hole(
     monkeypatch: pytest.MonkeyPatch,
     eval_worker_session_maker: async_sessionmaker[AsyncSession],

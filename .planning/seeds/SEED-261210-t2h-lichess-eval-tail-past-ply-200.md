@@ -9,6 +9,10 @@ scope: one small phase. Let the full pass evaluate the plies a lichess-eval game
 
 # SEED-261210-t2h: Engine evals for the tail of long lichess-eval games
 
+> **Done as a direct fix on 2026-12-15, one step left:** the eval pass fills the rows lichess left empty, and the 15
+> games without flaw rows are repaired. Left: the 22 games with a partial gap, after the deploy (DATA-GAPS #31). The
+> open questions are settled: fill only the empty rows, counts come from our flaw rows, no ply constant.
+
 Lichess's server analysis of a game stops after the first 200 plies (one prod game stops at
 300). The PGN of a longer game has no `%eval` after that. Our pipeline treats a game with
 `lichess_evals_at` set as analysed by lichess: the full pass never evaluates it (it only
