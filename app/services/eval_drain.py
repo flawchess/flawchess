@@ -64,6 +64,7 @@ from app.services.eval_apply import (
     _build_best_move_candidates,
     _build_bestmove_lease_positions,
     _build_flaw_blob_lease_positions,
+    flaw_blob_lease_part,
     _build_flaw_multipv2_blobs,
     _build_line_blobs,  # noqa: F401 — backward-compat re-export (tests)
     _classify_with_overlay,
@@ -1375,8 +1376,8 @@ async def _tier4_blob_drain_tick(game_id: int, user_id: int) -> bool:
     Flow:
     1. `_build_flaw_blob_lease_positions`: server-recomputed FENs for the NULL blob lines.
     2. Nothing leasable: stamp the un-fillable lines with `[]` sentinels (fill-NULL-only)
-       and return True. Over `MAX_SUBMIT_EVALS`: sentinel every NULL line, return True.
-       Either way the game leaves the tier-4 backlog (forward progress).
+       and return True, so the game leaves the tier-4 backlog (forward progress). Over
+       `MAX_SUBMIT_EVALS` only the first flaws are searched; the game stays pending.
     3. ONE `asyncio.gather` of MultiPV-2 searches, NO session open (CLAUDE.md hard rule).
     4. No search survived: write nothing, return False (game stays pending, the same
        contract as the full-drain all-fail circuit breaker).
@@ -1392,9 +1393,8 @@ async def _tier4_blob_drain_tick(game_id: int, user_id: int) -> bool:
     if not lease_positions:
         await stamp_flaw_blob_sentinels(game_id, {ply for ply, _line in sentinel_lines})
         return True
-    if len(lease_positions) > MAX_SUBMIT_EVALS:
-        await stamp_flaw_blob_sentinels(game_id, None)
-        return True
+    # A game over MAX_SUBMIT_EVALS positions is done in parts, one per claim.
+    lease_positions = flaw_blob_lease_part(lease_positions)
 
     results = await asyncio.gather(
         *(engine_service.evaluate_nodes_multipv2(chess.Board(p.fen)) for p in lease_positions)

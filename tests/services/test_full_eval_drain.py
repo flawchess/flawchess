@@ -6718,6 +6718,7 @@ _T4_EVALS_BY_PLY: dict[int, tuple[int | None, int | None]] = {
     2: (-310, None),
     3: (None, -4),
     4: (45, None),
+    5: (40, None),
 }
 _T4_KEPT_BLOB: list[dict[str, Any]] = [
     {"b": 42, "bm": None, "s": 7, "sm": None, "su": "d7d5"},
@@ -6758,10 +6759,11 @@ async def _seed_tier4_game(
     pv_by_ply: dict[int, str | None] | None = None,
     lichess: bool = False,
     with_best_move: bool = True,
+    second_flaw_ply: int | None = None,
 ) -> int:
     """Seed an analyzed game that is pending only for the tier-4 blob backfill.
 
-    One flaw at ply 2 whose `null_lines` blob columns stay SQL NULL (never write an explicit
+    One flaw at ply 2 (and one at `second_flaw_ply`) whose `null_lines` blob columns stay SQL NULL (never write an explicit
     None: asyncpg would store JSON null); the other line holds _T4_KEPT_BLOB.
     """
     from app.models.game_best_move import GameBestMove
@@ -6794,22 +6796,23 @@ async def _seed_tier4_game(
                     pv=pv,
                 )
             )
-        flaw = GameFlaw(
-            user_id=user_id,
-            game_id=game_id,
-            ply=_T4_FLAW_PLY,
-            severity=2,
-            phase=0,
-            is_miss=False,
-            is_lucky=False,
-            is_reversed=False,
-            is_squandered=False,
-            fen="rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR",
-        )
-        for line in ("allowed", "missed"):
-            if line not in null_lines:
-                setattr(flaw, f"{line}_pv_lines", _T4_KEPT_BLOB)
-        session.add(flaw)
+        for flaw_ply in filter(None, (_T4_FLAW_PLY, second_flaw_ply)):
+            flaw = GameFlaw(
+                user_id=user_id,
+                game_id=game_id,
+                ply=flaw_ply,
+                severity=2,
+                phase=0,
+                is_miss=False,
+                is_lucky=False,
+                is_reversed=False,
+                is_squandered=False,
+                fen="rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR",
+            )
+            for line in ("allowed", "missed"):
+                if line not in null_lines:
+                    setattr(flaw, f"{line}_pv_lines", _T4_KEPT_BLOB)
+            session.add(flaw)
         if with_best_move:
             session.add(
                 GameBestMove(
@@ -7079,32 +7082,58 @@ class TestTier4BlobDrainTick:
         finally:
             await _delete_games(full_drain_session_maker, [game_id])
 
-    async def test_over_cap_sentinels_only_null_lines(
+    @pytest.mark.parametrize("second_flaw_has_allowed_pv", [True, False])
+    async def test_game_over_the_cap_is_done_in_parts(
         self,
         full_drain_session_maker: async_sessionmaker[AsyncSession],
         full_drain_test_user_252: int,
         monkeypatch: pytest.MonkeyPatch,
+        second_flaw_has_allowed_pv: bool,
     ) -> None:
-        """More leased positions than MAX_SUBMIT_EVALS: NULL lines get [], kept line is intact."""
+        """More positions than MAX_SUBMIT_EVALS: each tick fills the flaws that fit, the rest
+        stay NULL and pending. It used to write `[]` into every line (prod game 2781214).
+
+        The second flaw without an allowed pv is the trap: its sentinel is known in the first
+        tick, and writing it there would put `[]` into its walkable missed line too."""
+        import app.services.eval_apply as eval_apply_module
+
+        pvs: dict[int, str | None] = {**_T4_PV_BY_PLY, 4: "f1c4 g8f6 d2d3 f8c5"}
+        if second_flaw_has_allowed_pv:
+            pvs[5] = "g8f6 d2d3 f8c5 c2c3"
         game_id = await _seed_tier4_game(
-            full_drain_session_maker, full_drain_test_user_252, null_lines=frozenset({"missed"})
+            full_drain_session_maker,
+            full_drain_test_user_252,
+            null_lines=frozenset({"allowed", "missed"}),
+            pv_by_ply=pvs,
+            second_flaw_ply=4,
         )
         drain_module, engine, _maia, full_eval = _patch_tier4_tick(
             monkeypatch, full_drain_session_maker, game_id, full_drain_test_user_252
         )
-        # The missed walk leases 2+ solver nodes, so a cap of 1 trips the over-cap branch.
-        monkeypatch.setattr(drain_module, "MAX_SUBMIT_EVALS", 1)
+        lease, _ = await eval_apply_module._build_flaw_blob_lease_positions(game_id)
+        first_flaw = [p for p in lease if p.token.startswith("2:")]
+        # The cap falls inside the second flaw: the cut must move back to the flaw's start.
+        monkeypatch.setattr(eval_apply_module, "MAX_SUBMIT_EVALS", len(first_flaw) + 1)
         try:
-            before = await _snapshot_tier4_game(full_drain_session_maker, game_id)
+            assert len(lease) > len(first_flaw) + 1, "the seed must not fit one request"
             assert await drain_module._full_drain_tick() is True
 
-            after = await _snapshot_tier4_game(full_drain_session_maker, game_id)
+            part = await _snapshot_tier4_game(full_drain_session_maker, game_id)
+            assert engine.await_count == len(first_flaw)
+            assert part["blobs"][0]["allowed_text"] not in (None, "[]")
+            assert part["blobs"][0]["missed_text"] not in (None, "[]")
+            assert part["blobs"][1]["allowed_is_null"] and part["blobs"][1]["missed_is_null"]
+            assert part["stamp"] is None, "the rest is still pending"
+
+            assert await drain_module._full_drain_tick() is True
+
+            done = await _snapshot_tier4_game(full_drain_session_maker, game_id)
             full_eval.assert_not_awaited()
-            assert engine.await_count == 0
-            assert after["blobs"][0]["missed_text"] == "[]"
-            assert after["blobs"][0]["allowed_text"] == before["blobs"][0]["allowed_text"]
-            assert after["stamp"] is not None
-            assert after["evals"] == before["evals"]
+            assert engine.await_count == len(lease), "no position is searched twice"
+            assert done["blobs"][0] == part["blobs"][0]
+            assert done["blobs"][1]["missed_text"] not in (None, "[]")
+            assert (done["blobs"][1]["allowed_text"] == "[]") is not second_flaw_has_allowed_pv
+            assert done["stamp"] is not None
         finally:
             await _delete_games(full_drain_session_maker, [game_id])
 

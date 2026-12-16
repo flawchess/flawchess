@@ -70,7 +70,8 @@ WARN (look at it soon):
   - `h` imports: the `warn_on` column, just before the verdict, names the field.
     `positions`, `ply_count`, `ply_gaps`, `phase` and `san` mean a game was stored
     incompletely; `clocks`, `clock_gaps`, `tc_bucket`, `rating` and `eco` mean a field the
-    platform sends is no longer parsed. Next: list that platform's games imported in the
+    platform sends is no longer parsed (lichess games against an anonymous player have no
+    rating and are not counted). Next: list that platform's games imported in the
     window with the field missing and read one PGN.
   - `i` fill rates: the column named on the line is going empty, or a row exists that a
     correct write cannot produce. Next: find the pass that writes the column (line blobs:

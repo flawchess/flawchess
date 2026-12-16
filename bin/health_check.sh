@@ -81,8 +81,9 @@ CANARY_CACHE_REPEAT_DISAGREE_WARN_PCT=0.5
 CANARY_CACHE_EMPTY_WARN_PCT=0.5
 # (h) structural import defects (no positions, ply count, ply gaps, phase, SAN) as a
 # count per platform, and missing fields (clocks, clock gaps, bucket, rating, ECO) in
-# percent. Reading 0 everywhere on the day; over 14 days 0.14% of lichess games against
-# a human have no rating (anonymous opponents) and 0.05% of chess.com games no ECO.
+# percent. Reading 0 everywhere on the day; over 14 days 0.05% of chess.com games have no
+# ECO. Lichess games against an anonymous player have no rating and are left out: one
+# trainer's import of 378 such games warned on 2026-12-16.
 # Clocks are judged on games played in the last CANARY_CLOCK_MAX_AGE_DAYS days only.
 CANARY_IMPORT_STRUCTURE_WARN_COUNT=0
 CANARY_IMPORT_FIELD_WARN_PCT=5

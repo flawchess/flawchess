@@ -2074,8 +2074,8 @@ class TestFlawBlobLeaseEndpoint:
     - blob_lease_returns_positions: walkable game → FlawBlobLeaseResponse with tokens
     - blob_lease_token_parses_correctly: tokens parse to (flaw_ply, line, node_k)
     - blob_lease_all_sentinel_game_no_loop: all-sentinel game → 204 (sentinels written, no loop)
-    - blob_lease_over_cap_sentinels_all_null_blob_flaws: >MAX_SUBMIT_EVALS lease positions →
-      204 (not 500), every NULL-blob flaw ply sentineled, existing tactic tags unchanged
+    - blob_lease_over_cap_hands_out_the_first_flaws: >MAX_SUBMIT_EVALS lease positions →
+      whole flaws up to the cap, nothing written
     """
 
     @pytest.mark.asyncio
@@ -2319,34 +2319,22 @@ class TestFlawBlobLeaseEndpoint:
             await _delete_games(eval_worker_session_maker, [game_id])
 
     @pytest.mark.asyncio
-    async def test_blob_lease_over_cap_sentinels_all_null_blob_flaws(
+    async def test_blob_lease_over_cap_hands_out_the_first_flaws(
         self,
         monkeypatch: pytest.MonkeyPatch,
         eval_worker_session_maker: async_sessionmaker[AsyncSession],
         eval_worker_test_user: int,
     ) -> None:
-        """>MAX_SUBMIT_EVALS lease positions → 204 (not 500).
+        """More positions than MAX_SUBMIT_EVALS: the worker gets whole flaws up to the cap and
+        nothing is written. The submit half is in test_game_over_the_cap_is_done_in_parts.
 
-        Fat games used to raise a Pydantic ValidationError when FlawBlobLeaseResponse
-        (positions max_length=MAX_SUBMIT_EVALS) was constructed with an oversized list,
-        surfacing as a 500 and looping forever in the tier-4 lottery. The over-cap branch
-        must sentinel EVERY NULL-blob flaw ply of the game (not just the un-walkable
-        sentinel_lines the mocked builder happens to report) and leave existing tactic
-        tags untouched — sentinel-ing must not run the gated retag.
-
-        Real seeding of >1024 walkable positions is impractical (would require a PGN with
-        hundreds of flaws and long PVs), so _build_flaw_blob_lease_positions is monkeypatched
-        to return an oversized lease_positions list. The NULL-blob flaw plies it sentinels
-        are queried live from real GameFlaw rows, so the write path itself is exercised
-        end-to-end against the real DB.
-        """
+        A real game of that size is impractical to seed, so the position list is faked."""
         import app.routers.eval_remote as eval_remote_module
         from app.models.game_flaw import GameFlaw
         from app.schemas.eval_remote import MAX_SUBMIT_EVALS, FlawBlobLeasePosition
 
         monkeypatch.setattr(settings, "EVAL_OPERATOR_TOKEN", _TEST_TOKEN)
         _patch_router_session(monkeypatch, eval_worker_session_maker)
-
         user_id = eval_worker_test_user
         game_id = await _insert_game(
             eval_worker_session_maker,
@@ -2354,39 +2342,20 @@ class TestFlawBlobLeaseEndpoint:
             pgn=_FLAW_LEASE_PGN,
             full_evals_completed_at=datetime.now(timezone.utc),
         )
-        # Two NULL-blob flaws with pre-existing tactic tags — the over-cap sentinel write
-        # must leave these tags exactly as they were (no gated retag runs).
         await _insert_flaw_for_lease_test(eval_worker_session_maker, user_id, game_id, ply=2)
-        await _insert_flaw_for_lease_test(eval_worker_session_maker, user_id, game_id, ply=4)
-        async with eval_worker_session_maker() as tag_session:
-            await tag_session.execute(
-                sa.update(GameFlaw)
-                .where(GameFlaw.game_id == game_id, GameFlaw.ply == 2)
-                .values(allowed_tactic_motif=5, missed_tactic_motif=None)
-            )
-            await tag_session.execute(
-                sa.update(GameFlaw)
-                .where(GameFlaw.game_id == game_id, GameFlaw.ply == 4)
-                .values(allowed_tactic_motif=None, missed_tactic_motif=9)
-            )
-            await tag_session.commit()
-
         monkeypatch.setattr(
-            eval_remote_module,
-            "_lease_tier4_blob",
-            AsyncMock(return_value=(game_id, user_id)),
+            eval_remote_module, "_lease_tier4_blob", AsyncMock(return_value=(game_id, user_id))
         )
-        # Oversized lease: > MAX_SUBMIT_EVALS walkable positions, no sentinel_lines.
-        oversized_positions = [
-            FlawBlobLeasePosition(token=f"2:missed:{k}", fen="8/8/8/8/8/8/8/8 w - - 0 1")
-            for k in range(MAX_SUBMIT_EVALS + 1)
+        per_flaw = 10
+        positions = [
+            FlawBlobLeasePosition(token=f"{i // per_flaw}:missed:{2 * (i % per_flaw)}", fen="fen")
+            for i in range(MAX_SUBMIT_EVALS + per_flaw)
         ]
         monkeypatch.setattr(
             eval_remote_module,
             "_build_flaw_blob_lease_positions",
-            AsyncMock(return_value=(oversized_positions, set())),
+            AsyncMock(return_value=(positions, {(2, "allowed")})),
         )
-
         try:
             async with _make_client() as client:
                 resp = await client.post(
@@ -2394,46 +2363,20 @@ class TestFlawBlobLeaseEndpoint:
                     params=_CURRENT_WORKER_PARAMS,
                     headers={"X-Operator-Token": _TEST_TOKEN},
                 )
-            assert resp.status_code == 204, (
-                f"Expected 204 for over-cap game, got {resp.status_code}: {resp.text}"
-            )
-
+            assert resp.status_code == 200, resp.text
+            whole_flaws = MAX_SUBMIT_EVALS // per_flaw * per_flaw
+            assert [p["token"] for p in resp.json()["positions"]] == [
+                p.token for p in positions[:whole_flaws]
+            ]
             async with eval_worker_session_maker() as verify:
-                flaw_rows = (
-                    await verify.execute(
-                        sa.select(
-                            GameFlaw.ply,
-                            GameFlaw.allowed_pv_lines,
-                            GameFlaw.missed_pv_lines,
-                            GameFlaw.allowed_tactic_motif,
-                            GameFlaw.missed_tactic_motif,
-                        ).where(GameFlaw.game_id == game_id)
+                pending = await verify.scalar(
+                    sa.select(sa.func.count()).where(
+                        GameFlaw.game_id == game_id,
+                        GameFlaw.allowed_pv_lines.is_(None),
+                        GameFlaw.missed_pv_lines.is_(None),
                     )
-                ).all()
-
-            assert len(flaw_rows) == 2, f"Expected 2 flaw rows, got {len(flaw_rows)}"
-            by_ply = {row.ply: row for row in flaw_rows}
-
-            # Zero NULL-blob flaws remain — both plies sentineled in one pass.
-            for ply, row in by_ply.items():
-                assert row.allowed_pv_lines == [], (
-                    f"ply {ply}: allowed_pv_lines must be sentinel [], got {row.allowed_pv_lines!r}"
                 )
-                assert row.missed_pv_lines == [], (
-                    f"ply {ply}: missed_pv_lines must be sentinel [], got {row.missed_pv_lines!r}"
-                )
-
-            # Tactic tags unchanged — the sentinel write does not run the gated retag.
-            assert by_ply[2].allowed_tactic_motif == 5, (
-                "ply 2 allowed_tactic_motif must be unchanged"
-            )
-            assert by_ply[2].missed_tactic_motif is None, (
-                "ply 2 missed_tactic_motif must be unchanged"
-            )
-            assert by_ply[4].allowed_tactic_motif is None, (
-                "ply 4 allowed_tactic_motif must be unchanged"
-            )
-            assert by_ply[4].missed_tactic_motif == 9, "ply 4 missed_tactic_motif must be unchanged"
+            assert pending == 1
         finally:
             await _delete_games(eval_worker_session_maker, [game_id])
 
@@ -8050,55 +7993,6 @@ class TestFlawBlobSingleNullLine:
             assert after["allowed_text"] == before["allowed_text"]
             for suffix in _KEPT_TAGS:
                 assert after[f"allowed_tactic_{suffix}"] == _KEPT_TAGS[suffix]
-            assert await _fetch_blobs_completed_at(eval_worker_session_maker, game_id) is not None
-        finally:
-            await _delete_games(eval_worker_session_maker, [game_id])
-
-    @pytest.mark.asyncio
-    async def test_over_cap_sentinels_only_null_lines(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-        eval_worker_session_maker: async_sessionmaker[AsyncSession],
-        per_line_test_user: int,
-    ) -> None:
-        """>MAX_SUBMIT_EVALS lease -> 204; every NULL line is sentineled, a kept line is not."""
-        import app.routers.eval_remote as eval_remote_module
-        from app.schemas.eval_remote import MAX_SUBMIT_EVALS, FlawBlobLeasePosition
-
-        second_ply = 4
-        game_id = await _seed_per_line_game(
-            eval_worker_session_maker,
-            per_line_test_user,
-            null_lines=frozenset({"missed"}),
-            second_flaw_ply=second_ply,
-        )
-        self._wire(monkeypatch, eval_worker_session_maker, game_id, per_line_test_user)
-        oversized = [
-            FlawBlobLeasePosition(
-                token=f"{_PER_LINE_FLAW_PLY}:missed:{k}", fen="8/8/8/8/8/8/8/8 w - - 0 1"
-            )
-            for k in range(MAX_SUBMIT_EVALS + 1)
-        ]
-        monkeypatch.setattr(
-            eval_remote_module,
-            "_build_flaw_blob_lease_positions",
-            AsyncMock(return_value=(oversized, set())),
-        )
-        try:
-            before = await _fetch_per_line_flaw(eval_worker_session_maker, game_id)
-            async with _make_client() as client:
-                resp = await self._lease(client)
-            assert resp.status_code == 204, resp.text
-
-            after = await _fetch_per_line_flaw(eval_worker_session_maker, game_id)
-            # Missed-only flaw: its NULL line is sentineled, its kept allowed line is not.
-            assert after["missed_text"] == "[]"
-            assert after["allowed_text"] == before["allowed_text"]
-            for suffix in _KEPT_TAGS:
-                assert after[f"allowed_tactic_{suffix}"] == _KEPT_TAGS[suffix]
-            # Both-NULL flaw: both lines sentineled.
-            other = await _fetch_per_line_flaw(eval_worker_session_maker, game_id, second_ply)
-            assert other["allowed_text"] == "[]" and other["missed_text"] == "[]"
             assert await _fetch_blobs_completed_at(eval_worker_session_maker, game_id) is not None
         finally:
             await _delete_games(eval_worker_session_maker, [game_id])

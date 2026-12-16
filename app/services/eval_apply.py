@@ -55,6 +55,7 @@ from app.repositories.game_flaws_repository import (
 )
 from app.repositories.worker_heartbeat_repository import upsert_worker_heartbeat
 from app.schemas.eval_remote import (
+    MAX_SUBMIT_EVALS,
     AtomicBlobNode,
     BestMoveLeasePosition,
     BestMoveSubmitRequest,
@@ -2412,6 +2413,37 @@ async def _build_flaw_blob_lease_positions(
     return lease_positions, sentinel_lines
 
 
+def flaw_blob_lease_part(
+    positions: list[FlawBlobLeasePosition],
+) -> list[FlawBlobLeasePosition]:
+    """The positions to hand out now: all of them, or the first flaws that fit one request.
+
+    Bug fix (2026-12-16, game 2781214): a game with more than MAX_SUBMIT_EVALS positions had
+    `[]` written into every line, so none of its flaws ever got a line or a tactic tag. It is
+    now leased in parts. The cut falls between flaws, never inside one; the flaws left out
+    stay NULL, so the game stays pending and a later draw leases the next part.
+    """
+    if len(positions) <= MAX_SUBMIT_EVALS:
+        return positions
+    # Positions are in flaw order, so everything before this flaw is complete and fits.
+    first_flaw_left_out = _parse_token(positions[MAX_SUBMIT_EVALS].token)[0]
+    return [p for p in positions if _parse_token(p.token)[0] < first_flaw_left_out]
+
+
+def _flaws_held_for_next_part(
+    lease_positions: Sequence[FlawBlobLeasePosition], evals: Sequence[FlawBlobSubmitEval]
+) -> set[int]:
+    """Flaws of a game leased in parts (`flaw_blob_lease_part`) that this submit leaves out.
+
+    Nothing may be written for them: a sentinel for one line would put `[]` into the
+    other, walkable line as well. Empty for a game that fits one request.
+    """
+    if len(lease_positions) <= MAX_SUBMIT_EVALS:
+        return set()
+    submitted = {_parse_token(e.token)[0] for e in evals}
+    return {_parse_token(p.token)[0] for p in lease_positions} - submitted
+
+
 def _parse_token(token: str) -> tuple[int, str, int]:
     """Parse a "{flaw_ply}:{line}:{node_k}" reassembly token.
 
@@ -2628,12 +2660,11 @@ async def _write_flaw_blob_tag_updates(
         await bulk_update_tactic_tags(session, group)
 
 
-async def stamp_flaw_blob_sentinels(game_id: int, plies: Collection[int] | None) -> None:
+async def stamp_flaw_blob_sentinels(game_id: int, plies: Collection[int]) -> None:
     """Write `[]` sentinels into the NULL blob lines of `plies` and refresh the game stamp.
 
-    Used by the /flaw-blob-lease branches that return 204 without a lease: the all-sentinel
-    branch (`plies` = the flaw plies of the un-fillable lines) and the over-cap branch
-    (`plies=None` = every ply that still has a NULL line). The write is fill-NULL-only
+    Used when a game has nothing to lease (`plies` = the flaw plies of the un-fillable
+    lines). The write is fill-NULL-only
     (D-03: a kept non-NULL line is never clobbered by the sentinel), serialised against
     the submit path by the per-game advisory lock, and always ends in
     _refresh_blobs_completed. An empty `plies` collection writes nothing and only refreshes
@@ -2645,13 +2676,8 @@ async def stamp_flaw_blob_sentinels(game_id: int, plies: Collection[int] | None)
             sa.text("SELECT pg_advisory_xact_lock(:lock_key)"),
             {"lock_key": _game_write_lock_key(game_id)},
         )
-        target_plies: Collection[int]
-        if plies is None:
-            target_plies = (await _null_blob_lines_by_ply(session, game_id)).keys()
-        else:
-            target_plies = plies
         sentinel_blob_map: dict[int, tuple[list[PvNode], list[PvNode]]] = {
-            ply: ([], []) for ply in target_plies
+            ply: ([], []) for ply in plies
         }
         await _batch_fill_null_flaw_pv_lines(session, game_id, sentinel_blob_map)
         await _refresh_blobs_completed(session, game_id)
@@ -2677,7 +2703,8 @@ async def apply_flaw_blob_results(
     1. Read phase: load Game + all GamePosition rows + the per-line NULL set.
     2. Idempotency gate: no NULL line left -> stamp refresh, status nothing_pending.
     3. Re-derive the per-line lease and reject any token outside it (foreign_token): a
-       token for a kept (non-NULL) line was never leased.
+       token for a kept (non-NULL) line was never leased. For a game leased in parts the
+       flaws without a token are left alone (`_flaws_held_for_next_part`).
     4. CPU phase: assemble blob_map, build fen_map, classify per NULL line.
     5. Write phase under the per-game advisory lock: survivor re-read, fill-NULL-only blob
        write, per-column-set tag write, stamp refresh, `in_tx_hook`, commit.
@@ -2726,6 +2753,10 @@ async def apply_flaw_blob_results(
             return FlawBlobApplyOutcome(
                 status="foreign_token", blobs_written=0, foreign_token=e.token
             )
+
+    held = _flaws_held_for_next_part(lease_positions, evals)
+    sentinel_lines = {(ply, line) for ply, line in sentinel_lines if ply not in held}
+    null_lines = {ply: lines for ply, lines in null_lines.items() if ply not in held}
 
     # ── CPU phase: assemble blobs + classify ─────────────────────────────────
     blob_map = _assemble_flaw_blobs_from_submit(game_id, evals, sentinel_lines)
