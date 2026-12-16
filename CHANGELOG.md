@@ -20,6 +20,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ### Fixed
 
+- Library and Train: games with a very large number of mistakes and blunders (about 74 or more) now get their engine lines and tactic tags too. They were skipped before.
 - Blunder Check: starting a session is faster for players with many analysed games.
 - Lichess games whose lichess analysis stops before the end of the game (very long games, and a few short ones) now get engine evals, mistakes, blunders and accuracy for the remaining moves.
 

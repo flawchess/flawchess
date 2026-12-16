@@ -98,6 +98,7 @@ from app.services.eval_apply import (
     _build_best_move_candidates,
     _build_bestmove_lease_positions,
     _build_flaw_blob_lease_positions,
+    flaw_blob_lease_part,
     _collect_full_ply_targets,
     _derive_atomic_sentinel_lines,
     _engine_row_statuses,
@@ -914,26 +915,10 @@ async def flaw_blob_lease(
         blob_claim_lease.release_lease(game_id, worker_id)
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
-    # Over-cap sentinel. Fat games (> MAX_SUBMIT_EVALS walkable flaw-blob
-    # positions, e.g. games with many flaws and long PVs) used to raise a Pydantic
-    # ValidationError when FlawBlobLeaseResponse.positions (max_length=MAX_SUBMIT_EVALS)
-    # was constructed with an oversized list, surfacing as a 500. The tier-4 lottery then
-    # re-picked the same game forever because it never wrote a blob and never cleared the
-    # NULL-line predicate. Fix: sentinel EVERY NULL blob line of the
-    # game (not just the un-walkable sentinel_lines) in one pass, mirroring the all-sentinel
-    # branch above, and return 204 instead of ever building the oversized response. This
-    # does not touch MAX_SUBMIT_EVALS (shared DoS guard) or the submit
-    # path — over-cap games never reach /flaw-blob-submit because no lease is returned.
-    # D-03: plies=None resolves to every ply with a NULL line, and the fill-NULL-only write
-    # leaves a flaw's non-NULL line (and its tags) untouched.
-    elif len(lease_positions) > MAX_SUBMIT_EVALS:
-        await stamp_flaw_blob_sentinels(game_id, None)
-        blob_claim_lease.release_lease(game_id, worker_id)
-        return Response(status_code=status.HTTP_204_NO_CONTENT)
-
     return FlawBlobLeaseResponse(
         game_id=game_id,
-        positions=lease_positions,
+        # A game over MAX_SUBMIT_EVALS positions is handed out in parts, one per draw.
+        positions=flaw_blob_lease_part(lease_positions),
         leased_at=datetime.now(timezone.utc),
     )
 

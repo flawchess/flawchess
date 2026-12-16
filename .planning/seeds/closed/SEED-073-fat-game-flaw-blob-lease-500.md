@@ -9,6 +9,9 @@ scope: Small backend, eval flaw-blob lease path only (~5 lines). When a game's t
 
 # SEED-073: `/flaw-blob-lease` 500s on "fat" games (flaw-PV-node count > MAX_SUBMIT_EVALS) → those games are permanently un-drainable
 
+> **Reversed 2026-12-16** (DATA-GAPS #32): new flaws get their tags from tier 4, so the write-off lost every tag of
+> such a game. It is now leased in parts, the option rejected below.
+
 ## Root cause (verified against deployed code)
 
 `flaw_blob_lease` (`app/routers/eval_remote.py`, ~line 779) builds its response as:

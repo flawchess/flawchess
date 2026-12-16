@@ -18,6 +18,7 @@ with a known remainder), **not repaired** (fixed going forward only).
 
 | # | Incident | Discovered | One-ply? | DBs | Fix ran on | Phase / quick | Seed | Daily canary | State |
 |---|---|---|---|---|---|---|---|---|---|
+| 32 | [Flaw lines of a fat game written off](#32-flaw-lines-of-a-fat-game-written-off) | 2026-12-16 | no | prod (benchmark not checked) | none (1 game) | none (direct fix) | [073](seeds/closed/SEED-073-fat-game-flaw-blob-lease-500.md) | i (`[]` blobs, only when the day is small) | **fixed going forward** on `main` (deploy pending); 1 game **not repaired** |
 | 31 | [Long lichess-eval games without evals past ply 200](#31-long-lichess-eval-games-without-evals-past-ply-200) | 2026-12-10 | no | prod (benchmark 0) | none | none | [t2h](seeds/SEED-261210-t2h-lichess-eval-tail-past-ply-200.md) | k (lichess-eval, only when coverage < 0.90) | **fixed going forward** on `main` (deploy pending); 15 games repaired 2026-12-15, **22 open** (partial gaps) |
 | 30 | [Lichess-eval rows the entry pass filled with a duplicate](#30-lichess-eval-rows-the-entry-pass-filled-with-a-duplicate) | 2026-12-09 | **yes** | both | single machine (Phase 281 move script) | 281 | [e4n](seeds/closed/SEED-261202-e4n-strict-entry-eval-readers.md) | none planned (needs a PGN parse) | **done, residue** (prod 2026-12-10; flaws not reclassified, SEED-261210-r5f) |
 | 29 | [Entry readers one move late (two stored eval conventions)](#29-entry-readers-one-move-late-two-stored-eval-conventions) | 2026-12-02 (measured), 2026-12-09 (registered) | **yes** | both | single machine (Phase 281 move script) | 281 | [e4n](seeds/closed/SEED-261202-e4n-strict-entry-eval-readers.md) | s (old layout back) | **done** (prod 2026-12-10, canary s 0) |
@@ -51,7 +52,7 @@ with a known remainder), **not repaired** (fixed going forward only).
 | 1 | [Smaller import defects](#1-smaller-import-defects) | 2026-03 to 2026-09 | no | prod | migrations / none | various | none | h (partly) | mixed, see entry |
 
 Known wrong data that has **no repair planned yet**: [entry-eval readers one move late](#known-gaps-without-a-repair)
-(SEED-261202-e4n, one-ply), fat games without lines (SEED-073), 1,229 June games with mismatched count columns,
+(SEED-261202-e4n, one-ply), 2,037 old missed lines stored as `[]`, 1,229 June games with mismatched count columns,
 last-move flaws of lichess-eval games without a refutation line (#23, SEED-261205-t3l).
 
 ## The one-ply pattern
@@ -70,6 +71,30 @@ samplers (SEED-145, SEED-153 ledgers; no stored data). Guards in place now:
 Still missing: one accessor for "eval of position Q" that every reader uses (SEED-261202-e4n).
 
 ## Incidents
+
+### 32. Flaw lines of a fat game written off
+
+- **Seed / phase:** [SEED-073](seeds/closed/SEED-073-fat-game-flaw-blob-lease-500.md) (2026-07-01) chose this on purpose.
+- **Discovered:** 2026-12-16, morning health check: canary i (lichess-eval) warned on 78 empty missed lines and 82 empty
+  allowed lines of 7,363. 78 of each are game 2781214; the other 4 allowed lines are last moves into a drawn final
+  position, where `[]` is correct.
+- **Gap:** a game whose flaw lines need more than 1,024 positions (`MAX_SUBMIT_EVALS`, about 74 flaws) got `[]` on every
+  line. `[]` counts as done, so its flaws have no line blobs and no tactic tags for good.
+- **Size:** prod 2026-12-16: 1 game (2781214, 78 flaws, 0 tags), the only one with 20 or more flaws and both lines
+  `[]` on them. Its position rows hold the pvs, so nothing has to be searched again at node 0.
+- **Cause:** not one-ply-off. SEED-073 took the write-off over a lease in parts because such a game kept the tags of
+  its first classification. That stopped being true when new flaws began to get their tags from tier 4
+  (`blobs_pending`), and nobody looked at the decision again. The repair of #31 made the game analysable on 2026-12-15.
+- **Prevention:** a test or note that tied the write-off to its premise (the tags exist already).
+- **DBs:** prod. Benchmark not checked.
+- **Fix:** `eval_apply.flaw_blob_lease_part` (2026-12-16, deploy pending): such a game is leased in parts, whole flaws
+  per request, on both lanes; flaws not in the submit stay NULL and pending.
+- **Repair:** not run. After the deploy (the old code would write `[]` again), in one transaction on prod:
+  `UPDATE game_flaws SET missed_pv_lines = NULL, allowed_pv_lines = NULL WHERE user_id = 1121 AND game_id = 2781214;`
+  `UPDATE games SET blobs_completed_at = NULL WHERE id = 2781214;`
+  Tier 4 then rebuilds the lines and tags in two draws.
+- **Canary:** i saw it only because the day had few lichess-eval flaws (1.06% against a 1% threshold).
+- **State: fixed going forward (deploy pending), 1 game not repaired.**
 
 ### 31. Long lichess-eval games without evals past ply 200
 
@@ -101,7 +126,7 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 - **Repair:** `scripts/repair_lichess_eval_gaps.py --db prod`, 2026-12-15 15:18 UTC, the 15 games without flaw rows (11
   long, 4 short): 486 evals and 265 flaw rows added, counts taken from the classified rows, 0 errors. Afterwards 0
   lichess games had counts that differ from their flaw rows. Tier 4 built the lines within minutes, except for game
-  2781214 (78 flaws, over the 1,024-position cap, `[]` on purpose).
+  2781214 (78 flaws, over the 1,024-position cap, `[]` on every line: #32).
 - **Left open:** 22 non-guest games with flaw rows before the gap and none after it (21 long, 1 short), and 2 guest
   games. Same script without `--game-id`; `--list` names the non-guest ones. Run it after the deploy, so new cases are included.
 - **Canary:** k (lichess-eval line) sees only the no-flaw-rows case, and only for a game completed in the
@@ -825,8 +850,10 @@ mismatch, ply gaps, clocks, time-control bucket, rating, ECO.
   Endgame and middlegame-entry readers take the eval from the entry row, which for full-pass games is the eval
   after the entry move. About 6% of endgame spans are misfiled (7.7% bucket difference against a 1.9% noise floor
   on 1,655 spans). **One-ply.** Unblocked: #20 and #28 are repaired (2026-12-09).
-- **Fat games without lines** ([SEED-073](seeds/closed/SEED-073-fat-game-flaw-blob-lease-500.md)). Games with more
-  than 1,024 flaw-line positions can never get their lines. Dormant.
+- **Old missed lines stored as `[]` although the flaw row holds a pv** (counted 2026-12-16 on prod): 2,037 lines in 1,643
+  games besides #32, 1,865 of them engine games. All were analysed by 2026-12-02 and got their blob stamp by 2026-12-08;
+  canary i reads 0 for engine games since, so nothing is added. Cause not traced; it looks like a leftover of #20 and
+  #28 (a pv written after the `[]`). Only the pv length (2 plies or more) was checked, not that it walks.
 - **Mate tags booked for the side that is being mated, lichess-eval games** (found 2026-12-06 by the Phase 275
   review). In a lichess-eval game the score is lichess's and the line is our engine's. When our line ends in a
   mate by the OTHER side, `detect_generic_mate` still fires and the tag passes the winning floor (mate motifs have
