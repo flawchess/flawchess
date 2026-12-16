@@ -951,8 +951,9 @@ ORDER BY v.ord;
 --               before April 2017 carry no clocks, hence the age limit.
 --   clock_gaps  some moves with a clock and some without
 --   tc_bucket   a time control and no time-control bucket
---   rating      human opponent and a rating missing (anonymous lichess opponents have none,
---               about 0.1% of lichess games)
+--   rating      human opponent and a rating missing. A lichess player without an account has
+--               none: a game whose PGN names each unrated side "Anonymous" is left out. The
+--               PGN decides, not our empty username, which a parser fault would leave too.
 --   eco         moves and no ECO code
 --     These five are shares, judged from CANARY_IMPORT_MIN_GAMES games on. Pasted games
 --     (platform pgn) have no time control, clocks or ratings to lose: their shares are
@@ -967,7 +968,11 @@ WITH g AS MATERIALIZED (
          g.time_control_str IS NOT NULL AND g.time_control_str !~ '/'
            AND g.played_at > now() - interval '${CANARY_CLOCK_MAX_AGE_DAYS} days' AS clocks_due,
          g.time_control_bucket IS NULL AS no_bucket,
-         NOT g.is_computer_game AS human,
+         NOT g.is_computer_game
+           AND NOT (g.platform = 'lichess'
+                    AND (g.white_rating IS NULL OR g.black_rating IS NULL)
+                    AND (g.white_rating IS NOT NULL OR g.pgn LIKE '%[White "Anonymous"]%')
+                    AND (g.black_rating IS NOT NULL OR g.pgn LIKE '%[Black "Anonymous"]%')) AS rating_due,
          g.white_rating IS NULL OR g.black_rating IS NULL AS no_rating,
          g.opening_eco IS NULL AS no_eco
   FROM games g
@@ -1003,8 +1008,8 @@ WITH g AS MATERIALIZED (
          count(*) FILTER (WHERE clocks > 0 AND clocks < non_final_rows) AS clock_gaps,
          count(*) FILTER (WHERE has_tc) AS tc_games,
          count(*) FILTER (WHERE has_tc AND no_bucket) AS no_bucket,
-         count(*) FILTER (WHERE human) AS human_games,
-         count(*) FILTER (WHERE human AND no_rating) AS no_rating,
+         count(*) FILTER (WHERE rating_due) AS rating_games,
+         count(*) FILTER (WHERE rating_due AND no_rating) AS no_rating,
          count(*) FILTER (WHERE n_rows > 0 AND no_eco) AS no_eco
   FROM a GROUP BY platform
 ), w AS (
@@ -1019,7 +1024,7 @@ WITH g AS MATERIALIZED (
            CASE WHEN 100.0 * no_clocks > ${CANARY_IMPORT_FIELD_WARN_PCT} * clock_games THEN 'clocks' END,
            CASE WHEN 100.0 * clock_gaps > ${CANARY_IMPORT_FIELD_WARN_PCT} * clocked_games THEN 'clock_gaps' END,
            CASE WHEN 100.0 * no_bucket > ${CANARY_IMPORT_FIELD_WARN_PCT} * tc_games THEN 'tc_bucket' END,
-           CASE WHEN 100.0 * no_rating > ${CANARY_IMPORT_FIELD_WARN_PCT} * human_games THEN 'rating' END,
+           CASE WHEN 100.0 * no_rating > ${CANARY_IMPORT_FIELD_WARN_PCT} * rating_games THEN 'rating' END,
            CASE WHEN 100.0 * no_eco > ${CANARY_IMPORT_FIELD_WARN_PCT} * with_rows THEN 'eco' END) END AS field_warns
   FROM c
 )
@@ -1033,7 +1038,7 @@ SELECT platform, coalesce(games, 0) AS games, coalesce(no_moves, 0) AS no_moves,
        no_clocks || '/' || clock_games AS clocks,
        clock_gaps || '/' || clocked_games AS clock_gaps,
        no_bucket || '/' || tc_games AS tc_bucket,
-       no_rating || '/' || human_games AS rating,
+       no_rating || '/' || rating_games AS rating,
        no_eco || '/' || with_rows AS eco,
        CASE WHEN games < ${CANARY_IMPORT_MIN_GAMES} THEN structure_warns
             ELSE concat_ws(', ', nullif(structure_warns, ''), nullif(field_warns, '')) END AS warn_on,

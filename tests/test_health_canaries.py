@@ -1079,6 +1079,36 @@ async def test_each_import_field_warns_on_its_own(
     assert _warns(rows) == {("imports", "")}
 
 
+@pytest.mark.parametrize(
+    ("unrated_side", "named_in_pgn", "rating", "verdict"),
+    [
+        ("black", "black", "0/0", "ok"),
+        ("white", "white", "0/0", "ok"),
+        ("black", None, "1/1", "WARN"),  # a player with an account lost the rating
+        ("black", "white", "1/1", "WARN"),  # the anonymous side is the other one
+    ],
+)
+async def test_only_an_anonymous_lichess_player_may_lack_a_rating(
+    db_session: AsyncSession,
+    unrated_side: str,
+    named_in_pgn: str | None,
+    rating: str,
+    verdict: str,
+) -> None:
+    """2026-12-16: 378 casual games of one trainer against anonymous players warned."""
+    s = await _seed_healthy(db_session)
+    header = f'[{named_in_pgn.capitalize()} "Anonymous"]\n' if named_in_pgn else ""
+    await _sql(
+        db_session,
+        f"UPDATE games SET {unrated_side}_rating = NULL, {unrated_side}_username = '',"
+        " pgn = :header || pgn WHERE id = :g",
+        header=header,
+        g=s.lichess_eval,
+    )
+    lichess = {r["platform"]: r for r in (await _run(db_session))["imports"]}["lichess"]
+    assert (lichess["rating"], lichess["verdict"]) == (rating, verdict)
+
+
 async def test_unlimited_correspondence_and_computer_games_are_not_missing_fields(
     db_session: AsyncSession,
 ) -> None:
