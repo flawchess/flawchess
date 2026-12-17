@@ -2,8 +2,8 @@
 
 The phase was implemented autonomously (CONTEXT.md, "Working mode"). This file collects everything the
 owner answers in one human UAT before the merge. Claude's recommendation stands unless the owner says
-otherwise. Merged on the owner's word on 2026-12-17; still open are L-3 (after the
-deploy), the Score % re-check of L-4 (two weeks after the launch) and the streak day of Q-83 (after the deploy).
+otherwise. Merged on the owner's word on 2026-12-17; released the same day (#557), L-3 done. Still open are
+the Score % re-check of L-4 (two weeks after the launch) and the streak day of Q-83.
 
 ## Owner legs
 
@@ -76,7 +76,12 @@ exactly as the step says. My best version, for your edit:
 Things to judge: whether step 3 carries too much (trade and parry in one step); whether the example in
 step 2 should be a fork of two pieces instead of piece and pawn; whether five steps is the right length.
 
-### L-3 Fill the pool on prod (D-17, AC-11)
+### L-3 Fill the pool on prod (D-17, AC-11). Done (2026-12-17)
+
+Run right after the deploy of #557 as two processes (600 to 1600 and 1600 to 2600, `--workers 4` each): 1,200
+windows stored, 60 in each of the 20 cells, 0 failed searches, both exit 0, 51 minutes. The thin cells took
+longest (800 to 900: 51 rounds). Checked on prod afterwards: 1,200 pool windows, all of rules version 5. Logs:
+`temp/threat-check/fill-pool-prod-{low,high}.log`. The instructions, for the refill after a rules bump:
 
 After the deploy and its migrations, from the main checkout at the deployed commit (the script grades
 with the local rules and stamps the windows with the local rules version, Q-45). It needs a local
