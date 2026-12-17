@@ -203,15 +203,21 @@ async def _new_window(test_engine, user_id: int, position: int, spec: _Spec) -> 
 
 @asynccontextmanager
 async def _setup(test_engine, specs: list[_Spec], *, user_id_token: tuple[int, str] | None = None):
-    """A beta user with an open session of one window per spec; cleans up in `finally`."""
+    """A beta user with an open session of one window per spec; cleans up in `finally`.
+
+    A test that seeds another game adds it to the yielded `game_ids`, so it is deleted too: a game
+    left behind is picked by the eval-queue and composer tests of a serial run (CI).
+    """
     user_id, token = user_id_token or await register_user(
         "bc-drill", beta=True, test_engine=test_engine
     )
     windows: list[NewWindow] = []
+    game_ids: list[int] = []
     session_id: int | None = None
     try:
         for position, spec in enumerate(specs):
             windows.append(await _new_window(test_engine, user_id, position, spec))
+            game_ids.append(windows[-1].game_id)
         maker = async_sessionmaker(test_engine, expire_on_commit=False)
         async with maker() as session:
             async with session.begin():
@@ -224,10 +230,10 @@ async def _setup(test_engine, specs: list[_Spec], *, user_id_token: tuple[int, s
                     expires_on=_T0.date() + datetime.timedelta(days=1),
                 )
         assert session_id is not None
-        yield _Setup(user_id, token, session_id, [w.game_id for w in windows])
+        yield _Setup(user_id, token, session_id, game_ids)
     finally:
         await delete_blunder_check_sessions(test_engine, [session_id] if session_id else [])
-        await delete_games(test_engine, [w.game_id for w in windows])
+        await delete_games(test_engine, game_ids)
 
 
 def _force_own_shape(monkeypatch, shape: WindowShape) -> None:

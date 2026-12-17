@@ -299,6 +299,7 @@ async def test_a_session_extended_during_its_last_answer_stays_open(test_engine,
         await _ok(s, 1, "safe")
         await _ok(s, 2, "safe")
         extra = await _new_window(test_engine, s.user_id, 1, _HERRING_3)
+        s.game_ids.append(extra.game_id)
         maker = async_sessionmaker(test_engine, expire_on_commit=False)
         async with maker() as session, session.begin():
             await blunder_check_repository.lock_open_session(session, user_id=s.user_id)
@@ -346,6 +347,7 @@ async def test_size_0_and_back_goes_on_with_the_days_session(
         assert (await _bc_mode(s.token))["state"] == "off"
 
         extra = await _new_window(test_engine, s.user_id, 1, _BLUNDER_AT_THREE)
+        s.game_ids.append(extra.game_id)
 
         async def one_window(*_args: object, **_kwargs: object) -> list[object]:
             return [extra]
