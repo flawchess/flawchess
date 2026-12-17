@@ -51,6 +51,7 @@ const SESSION: BlunderCheckSessionResponse = {
   session_id: 7,
   window_count: 6,
   current_position: 2,
+  completed: false,
   session_points: 5,
   windows: [],
 };
@@ -69,8 +70,12 @@ const SETTINGS: TrainSettingsResponse = {
   blunder_check_level: null,
 };
 
-/** A progress payload whose blunder-check row does (or does not) still need the level step. */
-function progressWith(needsLevel: boolean, firstSessionDone = false): TrainProgressResponse {
+/**
+ * A progress payload whose blunder-check row does (or does not) still need the level step.
+ * `firstSessionDone` defaults to true: a user past the rules stepper, so the host composes on
+ * mount. The rules tests pass false.
+ */
+function progressWith(needsLevel: boolean, firstSessionDone = true): TrainProgressResponse {
   return {
     ...PHASE_251_PROGRESS_FIELDS,
     modes: {
@@ -86,6 +91,8 @@ function progressWith(needsLevel: boolean, firstSessionDone = false): TrainProgr
 
 const HTTP_CONFLICT = 409;
 const HTTP_SERVER_ERROR = 500;
+/** Bruno's rules stepper has five steps (`blunderCheckIntroSteps`). */
+const RULES_STEP_COUNT = 5;
 const LOAD_ERROR_COPY =
   'Failed to load blunder check. Something went wrong. Please try again in a moment.';
 
@@ -202,9 +209,10 @@ vi.mock('@/hooks/useIsDesktop', () => ({
 }));
 
 const playSound = vi.hoisted(() => vi.fn());
+const unlockAudio = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/sounds', async () => {
   const actual = await vi.importActual<typeof import('@/lib/sounds')>('@/lib/sounds');
-  return { ...actual, playSound, unlockAudio: vi.fn() };
+  return { ...actual, playSound, unlockAudio };
 });
 
 // A light board: the FEN and the drawn arrows are what the drill decides. The latest drop
@@ -377,6 +385,94 @@ describe('composing on mount', () => {
     expect(screen.queryByTestId('blunder-check-none-available')).toBeNull();
     fireEvent.click(screen.getByTestId('blunder-check-btn-back'));
     expect(onExit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('rules stepper before a first session (Phase 282 D-26, AC-13)', () => {
+  it('shows Bruno\'s steps instead of composing, and its last button starts the session', async () => {
+    getProgress.mockImplementation(async () => progressWith(false, false));
+    const onImmersiveChange = vi.fn();
+    renderTab(onImmersiveChange);
+
+    await screen.findByTestId('train-rules-blunder-check');
+    expect(composeOrResumeSession).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('blunder-check-composing')).toBeNull();
+    // Immersive from the first paint: the tab bar does not show above the rules.
+    expect(onImmersiveChange).toHaveBeenLastCalledWith(true);
+    // What the mode trains comes first, for users who skipped the card's text (D-36).
+    expect(screen.getByTestId('train-rules-text-blunder-check').textContent).toContain(
+      'checking every move before they play it',
+    );
+    expect(screen.getByTestId('blunder-check-window-counter').textContent).toBe(
+      `1 of ${RULES_STEP_COUNT}`,
+    );
+    const seen: string[] = [];
+    for (let step = 1; step < RULES_STEP_COUNT; step += 1) {
+      fireEvent.click(screen.getByTestId('btn-train-rules-next-blunder-check'));
+      seen.push(screen.getByTestId('train-rules-text-blunder-check').textContent ?? '');
+    }
+    expect(seen[0]).toContain('Sequences of moves are replayed on the board.');
+    // The flow, not the scoring: the point rules stay on the mode card.
+    expect(seen.join(' ')).not.toContain('point');
+    expect(seen.join(' ')).toMatch(/You have \d+ seconds\./);
+    expect(composeOrResumeSession).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('btn-train-rules-done-blunder-check'));
+    await waitFor(() => expect(composeOrResumeSession).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('train-rules-blunder-check')).toBeNull();
+  });
+
+  it('Back on the first step leaves the host without composing', async () => {
+    getProgress.mockImplementation(async () => progressWith(false, false));
+    const onExit = vi.fn();
+    renderTab(vi.fn(), onExit);
+
+    fireEvent.click(await screen.findByTestId('btn-train-rules-back-blunder-check'));
+    expect(onExit).toHaveBeenCalledTimes(1);
+    expect(composeOrResumeSession).not.toHaveBeenCalled();
+  });
+
+  it('is skipped once a session has been finished', async () => {
+    getProgress.mockImplementation(async () => progressWith(false, true));
+    renderTab();
+
+    await waitFor(() => expect(composeOrResumeSession).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('train-rules-blunder-check')).toBeNull();
+  });
+
+  it('is skipped on a resume: a session under way was started past the rules', async () => {
+    getProgress.mockImplementation(async () => {
+      const progress = progressWith(false, false);
+      return {
+        ...progress,
+        modes: {
+          ...progress.modes,
+          blunder_check: { ...progress.modes.blunder_check, state: 'in_progress' },
+        },
+      };
+    });
+    renderTab();
+
+    await waitFor(() => expect(composeOrResumeSession).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('train-rules-blunder-check')).toBeNull();
+  });
+
+  it('comes after the level step for a user who needs both', async () => {
+    getProgress.mockImplementation(async () => progressWith(true, false));
+    renderTab();
+
+    await screen.findByTestId('blunder-check-level-step');
+    expect(screen.queryByTestId('train-rules-blunder-check')).toBeNull();
+    await waitFor(() =>
+      expect(
+        (screen.getByTestId('btn-blunder-check-level-start') as HTMLButtonElement).disabled,
+      ).toBe(false),
+    );
+    fireEvent.click(screen.getByTestId('btn-blunder-check-level-start'));
+
+    await screen.findByTestId('train-rules-blunder-check');
+    expect(updateSettings).toHaveBeenCalledTimes(1);
+    expect(composeOrResumeSession).not.toHaveBeenCalled();
   });
 });
 
@@ -588,6 +684,7 @@ const TWO_WINDOW_SESSION: BlunderCheckSessionResponse = {
   session_id: 7,
   window_count: 2,
   current_position: 0,
+  completed: false,
   session_points: 0,
   windows: [],
 };
@@ -714,6 +811,15 @@ describe('window loop', () => {
     expect(screen.getByText('Good move or blunder?')).not.toBeNull();
     expect(buttonDisabled('blunder-check-btn-safe')).toBe(false);
     expect(buttonDisabled('blunder-check-btn-blunder')).toBe(false);
+  });
+
+  it('unlocks audio in the Ready tap, so the first replayed move is heard', async () => {
+    renderTab();
+    await advance(50);
+    await advance(50);
+    unlockAudio.mockClear();
+    await pressReady();
+    expect(unlockAudio).toHaveBeenCalledTimes(1);
   });
 
   it('plays a move sound for every lead-in ply, the prompted move and the reply, and the question sound for each arrow', async () => {
@@ -858,26 +964,22 @@ describe('window loop', () => {
     expect(document.body.textContent?.toLowerCase()).not.toContain('your move');
   });
 
-  it('the first Ready gate of a first session explains what happens, with the timer', async () => {
+  it('the Ready gate of a first session no longer lists the rules (Phase 282 D-26)', async () => {
+    getProgress.mockImplementation(async () => progressWith(false, false));
     renderTab();
     await advance(50);
-    await advance(50);
-    const rules = screen.getByTestId('blunder-check-ready-rules').textContent ?? '';
-    expect(rules).toContain('Sequences of moves are replayed on the board.');
-    // The flow, not the scoring: the point rules stay in the settings row.
-    expect(rules).not.toContain('point');
-    expect(rules).toMatch(/You have \d+ seconds\./);
-    // The side and turn line stays its own element under the rules.
-    expect(screen.getByTestId('blunder-check-ready-copy')).not.toBeNull();
-  });
-
-  it('the Ready gate shows no rules once a session has been finished', async () => {
-    getProgress.mockImplementation(async () => progressWith(false, true));
-    renderTab();
+    // The stepper comes first; its last step starts the session.
+    for (let step = 1; step < RULES_STEP_COUNT; step += 1) {
+      fireEvent.click(screen.getByTestId('btn-train-rules-next-blunder-check'));
+    }
+    fireEvent.click(screen.getByTestId('btn-train-rules-done-blunder-check'));
     await advance(50);
     await advance(50);
     expect(screen.getByTestId('blunder-check-btn-ready')).not.toBeNull();
     expect(screen.queryByTestId('blunder-check-ready-rules')).toBeNull();
+    // The side and turn line is all the gate says.
+    expect(screen.getByTestId('blunder-check-ready-copy')).not.toBeNull();
+    expect(document.body.textContent).not.toContain('Sequences of moves are replayed');
   });
 
   it('a fresh window waits on its start position until Ready, untimed (L-02)', async () => {
@@ -1643,10 +1745,10 @@ describe('better move and solution (D-12, D-14, D-17)', () => {
 
     renderTab(onImmersiveChange);
 
-    // Restored from the first paint: no compose, no window or solution refetch.
+    // Restored at the mount: no compose, no window or solution refetch. With an empty query cache
+    // the solution waits for the session read.
     expect(screen.queryByTestId('blunder-check-composing')).toBeNull();
     expect(composeOrResumeSession).not.toHaveBeenCalled();
-    expect(screen.getByTestId('blunder-check-solution-heading').textContent).toBe('Blunder caught');
     expect(onImmersiveChange).toHaveBeenLastCalledWith(true);
     await advance(50);
     expect(screen.getByTestId('blunder-check-solution-heading').textContent).toBe('Blunder caught');
@@ -1659,6 +1761,71 @@ describe('better move and solution (D-12, D-14, D-17)', () => {
     fireEvent.click(screen.getByTestId('btn-train-next'));
     await advance(50);
     expect(startWindow).toHaveBeenLastCalledWith(7, 1);
+  });
+
+  it('a reload on the last solution opens it again, and its Next shows the score (SEED-261216-s5b)', async () => {
+    // The window's last move completed the session, so no Start leads back to the solution.
+    composeOrResumeSession.mockImplementation(async () => ({ ...TWO_WINDOW_SESSION, window_count: 1 }));
+    await reachBetterMove();
+    await playBoardMove('d2', 'd4');
+    await advance(FEEDBACK_DISPLAY_MS);
+    await advance(50);
+    expect(screen.getByTestId('blunder-check-solution-heading')).not.toBeNull();
+    cleanup();
+    composeOrResumeSession.mockClear();
+    getOpenSession.mockImplementation(async () => ({
+      ...TWO_WINDOW_SESSION,
+      window_count: 1,
+      current_position: null,
+      completed: true,
+    }));
+    finishSession.mockImplementation(() => new Promise(() => {}));
+    const onExit = vi.fn();
+
+    renderTab(vi.fn(), onExit);
+    await advance(50);
+
+    expect(screen.getByTestId('blunder-check-solution-heading').textContent).toBe('Blunder caught');
+    expect(onExit).not.toHaveBeenCalled();
+    expect(composeOrResumeSession).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('btn-train-next'));
+    await advance(50);
+    expect(finishSession).toHaveBeenCalledWith(7);
+    expect(sessionStorage.getItem('blunder_check_solution_cache')).toBeNull();
+  });
+
+  it('a solution before the last one is cached by Analyze only', async () => {
+    await reachBetterMove();
+    await playBoardMove('d2', 'd4');
+    await advance(FEEDBACK_DISPLAY_MS);
+    await advance(50);
+
+    expect(screen.getByTestId('blunder-check-solution-heading')).not.toBeNull();
+    expect(sessionStorage.getItem('blunder_check_solution_cache')).toBeNull();
+  });
+
+  it('a restored solution waits until the server has named the session of the caller', async () => {
+    composeOrResumeSession.mockImplementation(async () => ({ ...TWO_WINDOW_SESSION, window_count: 1 }));
+    await reachBetterMove();
+    await playBoardMove('d2', 'd4');
+    await advance(FEEDBACK_DISPLAY_MS);
+    await advance(50);
+    cleanup();
+    let answer: (open: BlunderCheckSessionResponse | null) => void = () => {};
+    getOpenSession.mockImplementation(
+      () => new Promise<BlunderCheckSessionResponse | null>((resolve) => { answer = resolve; }),
+    );
+    const onExit = vi.fn();
+
+    renderTab(vi.fn(), onExit);
+    await advance(50);
+    expect(screen.getByTestId('blunder-check-restoring')).not.toBeNull();
+    expect(screen.queryByTestId('blunder-check-solution-heading')).toBeNull();
+
+    answer(null);
+    await advance(50);
+    expect(screen.queryByTestId('blunder-check-solution-heading')).toBeNull();
+    expect(onExit).toHaveBeenCalled();
   });
 
   it('a restored solution of another session drops back to Today (T-251-21)', async () => {
@@ -1986,6 +2153,9 @@ describe('session end screen (D-14)', () => {
     await advance(50);
 
     expect(screen.getByTestId('blunder-check-finish-error')).not.toBeNull();
+    // The way out when every retry fails.
+    fireEvent.click(screen.getByTestId('blunder-check-btn-finish-back'));
+    expect(screen.queryByTestId('blunder-check-finish-error')).toBeNull();
   });
 
   it('Done leaves the host, and the end screen is not immersive', async () => {

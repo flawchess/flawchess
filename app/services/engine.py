@@ -509,18 +509,22 @@ async def _collect_analysis_infos(
     limit: chess.engine.Limit,
     multipv: int | None,
     root_moves: Sequence[chess.Move] | None = None,
+    fresh_hash: bool = False,
 ) -> list[chess.engine.InfoDict]:
     """Run one search and return every raw info line Stockfish streamed, in order.
 
     `root_moves` restricts the root search to those moves (UCI `searchmoves`);
-    None sends exactly what every pre-existing caller sent.
+    None sends exactly what every pre-existing caller sent. `fresh_hash`: a new `game` makes
+    python-chess send `ucinewgame`, which clears the hash.
 
     The `with analysis:` block sends UCI `stop` when the caller's
     `asyncio.wait_for` cancels mid-search (AnalysisResult.__exit__ -> stop()), so a
     timeout leaves the protocol reusable. An engine crash surfaces as
     EngineError/EngineTerminatedError out of the iteration.
     """
-    analysis = await protocol.analysis(board, limit, multipv=multipv, root_moves=root_moves)
+    analysis = await protocol.analysis(
+        board, limit, multipv=multipv, root_moves=root_moves, game=object() if fresh_hash else None
+    )
     infos: list[chess.engine.InfoDict] = []
     with analysis:
         async for info in analysis:
@@ -658,6 +662,7 @@ class EnginePool:
         multipv: int | None = None,
         root_moves: Sequence[chess.Move] | None = None,
         complete_iteration: bool = False,
+        fresh_hash: bool = False,
     ) -> chess.engine.InfoDict | list[chess.engine.InfoDict] | None:
         """Shared worker-acquisition / analyse / failure-restart path.
 
@@ -671,6 +676,10 @@ class EnginePool:
         `complete_iteration` (MultiPV only) returns the lines of the last iteration
         every index finished instead (`_select_complete_iteration_infos`): for a caller
         that compares the lines with each other.
+
+        `fresh_hash` clears the worker's hash first (`ucinewgame`, sent by python-chess when the
+        `game` changes; the next search without it clears it once more). A single-threaded search with
+        a node limit then gives the same result every time, whatever the worker searched before.
 
         Returns the final exact info line(s) of the search (see
         `_select_final_infos`) — a scalar InfoDict when multipv is None, or a
@@ -709,7 +718,9 @@ class EnginePool:
                 # either: the merge never removes a `lowerbound: True` key, so an
                 # earlier bound line taints a later exact one.
                 infos = await asyncio.wait_for(
-                    _collect_analysis_infos(protocol, board, limit, multipv, root_moves),
+                    _collect_analysis_infos(
+                        protocol, board, limit, multipv, root_moves, fresh_hash
+                    ),
                     timeout=timeout,
                 )
             except asyncio.TimeoutError:
@@ -894,6 +905,7 @@ class EnginePool:
         multipv: int,
         timeout_s: float,
         root_moves: Sequence[chess.Move] | None = None,
+        fresh_hash: bool = False,
     ) -> list[PvLine] | None:
         """One MultiPV search at a caller-chosen node budget, as white-POV (cp, mate, pv) lines.
 
@@ -905,7 +917,7 @@ class EnginePool:
 
         The lines are those of the last iteration every index finished, so they are distinct root
         moves at one depth (`_select_complete_iteration_infos`): the grader compares them with
-        each other.
+        each other. `fresh_hash` makes the result repeatable (`_acquire_and_analyse`).
         """
         result = await self._acquire_and_analyse(
             board,
@@ -914,6 +926,7 @@ class EnginePool:
             multipv=multipv,
             root_moves=root_moves,
             complete_iteration=True,
+            fresh_hash=fresh_hash,
         )
         if result is None or not isinstance(result, list):
             return None
@@ -943,10 +956,16 @@ async def analyse_multipv_lines(
     multipv: int,
     timeout_s: float,
     root_moves: Sequence[chess.Move] | None = None,
+    fresh_hash: bool = False,
 ) -> list[PvLine] | None:
     """Module-level wrapper of `EnginePool.analyse_multipv_lines` on the shared pool."""
     if _pool is None:
         return None
     return await _pool.analyse_multipv_lines(
-        board, nodes=nodes, multipv=multipv, timeout_s=timeout_s, root_moves=root_moves
+        board,
+        nodes=nodes,
+        multipv=multipv,
+        timeout_s=timeout_s,
+        root_moves=root_moves,
+        fresh_hash=fresh_hash,
     )

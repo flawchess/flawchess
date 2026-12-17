@@ -263,6 +263,16 @@ export function useTreeMoveGrading({
     key: string | null;
     byNode: Map<NodeId, TrainMoveQuality>;
   }>(() => ({ key: resetKey, byNode: new Map() }));
+  // Bug fix (Phase 282 review): the key only hides another tree's grades. A tree that is switched
+  // off and on again on the SAME position (Threat Check's Reply step left and reopened) restarts its
+  // node ids at 0, so the old grades matched again and an engine move showed a "??" it never had.
+  // Dropped on every key change, as `useRevealPreview` does; declared BEFORE the effect that stores
+  // a grade, which runs in the same commit.
+  useEffect(() => {
+    setQualityState((prev) =>
+      prev.key === resetKey ? prev : { key: resetKey, byNode: new Map() },
+    );
+  }, [resetKey]);
   useEffect(() => {
     if (currentQuality === null || currentNodeId === null) return;
     setQualityState((prev) => {

@@ -3,9 +3,25 @@
  * lines. The rendered variants are in `ThreatCheckSolution.test.tsx`.
  */
 import { describe, expect, it } from 'vitest';
-import { THREAT_CHECK_ARROW_DRAWN_WRONG, THREAT_CHECK_ARROW_PARTIAL } from '@/lib/theme';
-import { questionExplanation, refutationFor, solutionLines } from '@/lib/threatCheckSolution';
-import type { ThreatGradedLine, ThreatSolutionQuestion, ThreatWindowSolution } from '@/types/threatCheck';
+import { THREAT_CHECK_ARROW_DRAWN_WRONG, THREAT_CHECK_ARROW_KEY } from '@/lib/theme';
+import {
+  betterMoveArrows,
+  betterMoveCopy,
+  litUcis,
+  questionExplanation,
+  refutationFor,
+  replyFocus,
+  replyLineModel,
+  smallerThreatUcis,
+  solutionLines,
+} from '@/lib/threatCheckSolution';
+import { SMALLER_THREAT_ARROW_WIDTH, TRAIN_PLAYED_MOVE_ARROW_WIDTH } from '@/lib/trainArrows';
+import type {
+  ThreatBetterMoveSolution,
+  ThreatGradedLine,
+  ThreatSolutionQuestion,
+  ThreatWindowSolution,
+} from '@/types/threatCheck';
 
 /** 1. e4 e5 2. Bc4 Nc6 3. Qh5: black to move, white threatens Qxf7#. */
 const QUESTION_FEN = 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3';
@@ -27,6 +43,7 @@ function line(move: string, over: Partial<ThreatGradedLine> = {}): ThreatGradedL
     delay: false,
     pays: 0,
     smaller: false,
+    refuted: false,
     ...over,
   };
 }
@@ -46,6 +63,8 @@ function question(over: Partial<ThreatSolutionQuestion> = {}): ThreatSolutionQue
     points_awarded: 0,
     points_possible: 3,
     arrow_line: null,
+    best_uci: null,
+    report: null,
     ...over,
   };
 }
@@ -64,8 +83,53 @@ function solution(questions: ThreatSolutionQuestion[], refutationUci: string | n
     played_cost: null,
     refutation_uci: refutationUci,
     game_flaw: null,
+    better_move: null,
+    game_info: null,
   };
 }
+
+describe('a timeout without a threat to show', () => {
+  it('says so, unless the position was borderline', () => {
+    const timeout = { result: 'timeout' as const, key_ucis: [], lines: [] };
+    expect(questionExplanation(question({ ...timeout, verdict: 'none' }), null)).toBe(
+      'Time ran out. There was no threat.',
+    );
+    expect(questionExplanation(question({ ...timeout, verdict: 'unclear' }), null)).toBe(
+      'Time ran out. The position was borderline, without a clear threat.',
+    );
+  });
+});
+
+describe('a drawn move the engine refutes (282 D-45)', () => {
+  // Black passes, Bxf7+ is answered by Ke7 in this made-up line.
+  const refuted = line(BISHOP_UCI, { pv: [BISHOP_UCI, 'e8e7'], kind: 'quiet', forced: false, refuted: true, gain: -0.2 });
+  const drawn = { answer: 'arrow' as const, arrow_uci: BISHOP_UCI };
+
+  it('names the strong answer on a question without a threat', () => {
+    const q = question({ ...drawn, verdict: 'none', key_ucis: [], lines: [refuted], result: 'false_alarm' });
+    expect(questionExplanation(q, null)).toBe('Bxf7+ is no threat: Ke7 is a strong answer.');
+  });
+
+  it('names the strong answer for a parry that loses to one (exf3 Rxe7)', () => {
+    const q = question({
+      ...drawn,
+      verdict: 'none',
+      key_ucis: [],
+      lines: [],
+      result: 'false_alarm',
+      arrow_line: { ...refuted, parry: true },
+    });
+    expect(questionExplanation(q, null)).toBe('Bxf7+ is no threat: Ke7 is a strong answer.');
+  });
+
+  it('names the strong answer and the threat next to one', () => {
+    const lines = [line(MATE_UCI, { mate_ply: 1 }), refuted];
+    const q = question({ ...drawn, key_ucis: [MATE_UCI], lines, result: 'wrong_arrow' });
+    expect(questionExplanation(q, null)).toBe(
+      'Bxf7+ is no threat: Ke7 is a strong answer. The threat was Qxf7#.',
+    );
+  });
+});
 
 describe('the game reply as the shown threat (D-33, D-57)', () => {
   const first = question({ result: 'caught', answer: 'arrow', arrow_uci: null });
@@ -86,7 +150,7 @@ describe('the game reply as the shown threat (D-33, D-57)', () => {
 });
 
 describe('the drawn arrow on the solution', () => {
-  it('has the partial tone for a smaller threat and the wrong tone for a miss (D-70)', () => {
+  it('is red and thin on a smaller threat, neutral on a miss (D-70, 282 D-29)', () => {
     const smaller = question({
       key_ucis: [MATE_UCI],
       lines: [line(MATE_UCI, { mate_ply: 1 }), line(BISHOP_UCI, { smaller: true, pays: 1, forced: false })],
@@ -96,9 +160,161 @@ describe('the drawn arrow on the solution', () => {
       points_awarded: 1,
     });
     const wrong = question({ key_ucis: [MATE_UCI], answer: 'arrow', arrow_uci: BISHOP_UCI, result: 'wrong_arrow' });
-    const drawnColor = (q: ThreatSolutionQuestion): string | undefined =>
-      solutionLines(solution([q], null), q, true)[0]?.chip.arrowColor;
-    expect(drawnColor(smaller)).toBe(THREAT_CHECK_ARROW_PARTIAL);
-    expect(drawnColor(wrong)).toBe(THREAT_CHECK_ARROW_DRAWN_WRONG);
+    const drawn = (q: ThreatSolutionQuestion) => solutionLines(solution([q], null), q, true)[0];
+    expect(drawn(smaller)?.chip.arrowColor).toBe(THREAT_CHECK_ARROW_KEY);
+    expect(drawn(smaller)?.arrowWidth).toBe(SMALLER_THREAT_ARROW_WIDTH);
+    expect(drawn(wrong)?.chip.arrowColor).toBe(THREAT_CHECK_ARROW_DRAWN_WRONG);
+    expect(drawn(wrong)?.arrowWidth).toBe(TRAIN_PLAYED_MOVE_ARROW_WIDTH);
+  });
+
+  it('is red on a catch, not the drill green (D-29)', () => {
+    const caught = question({ answer: 'arrow', arrow_uci: MATE_UCI, result: 'caught', points_awarded: 3 });
+    const [line] = solutionLines(solution([caught], null), caught, false);
+    expect(line?.chip.roles).toEqual(['your', 'threat']);
+    expect(line?.chip.arrowColor).toBe(THREAT_CHECK_ARROW_KEY);
+  });
+});
+
+describe('the smaller threats (D-29)', () => {
+  const PAWN_UCI = 'h5e5';
+  const ROOK_UCI = 'c4d5';
+  const withSmaller = (over: Partial<ThreatSolutionQuestion> = {}): ThreatSolutionQuestion =>
+    question({
+      key_ucis: [MATE_UCI],
+      lines: [
+        line(MATE_UCI, { mate_ply: 1 }),
+        line(PAWN_UCI, { smaller: true, pays: 1, forced: false }),
+        line(ROOK_UCI, { smaller: true, pays: 3, forced: false }),
+        line('h5g4', { kind: 'quiet', forced: false }),
+      ],
+      ...over,
+    });
+
+  it('names them after the threat, the heaviest first, and draws the same list', () => {
+    const q = withSmaller();
+    expect(questionExplanation(q, null)).toBe('The opponent threatened Qxf7#. Smaller threats: Bd5, Qxe5+.');
+    expect(smallerThreatUcis(q)).toEqual([ROOK_UCI, PAWN_UCI]);
+  });
+
+  it('leaves out the drawn one, which has its own sentence', () => {
+    const q = withSmaller({ answer: 'arrow', arrow_uci: PAWN_UCI, result: 'smaller_threat', points_awarded: 1 });
+    expect(smallerThreatUcis(q)).toEqual([ROOK_UCI]);
+    expect(questionExplanation(q, null)).toBe(
+      'Qxe5+ is a threat, but there was a bigger one: Qxf7#. Smaller threat: Bd5.',
+    );
+  });
+
+  it('has none on a question without a threat', () => {
+    expect(smallerThreatUcis(withSmaller({ verdict: 'none', key_ucis: [] }))).toEqual([]);
+  });
+
+  it('lights with the threat chip only', () => {
+    const q = withSmaller({ answer: 'arrow', arrow_uci: 'h5g4', result: 'wrong_arrow' });
+    const lines = solutionLines(solution([q], null), q, false);
+    const smaller = smallerThreatUcis(q);
+    expect(litUcis(lines, 'threat', smaller)).toEqual([MATE_UCI, ...smaller]);
+    expect(litUcis(lines, 'your', smaller)).toEqual(['h5g4']);
+    expect(litUcis(lines, null, smaller)).toBeNull();
+  });
+});
+
+const BEST_UCI = 'g7g6';
+const GAME_UCI = 'g8f6';
+
+function withReply(over: Partial<ThreatBetterMoveSolution> = {}): ThreatWindowSolution {
+  return {
+    ...solution([question({ question_idx: 1 }), question({ question_idx: 2 })], MATE_UCI),
+    better_move: { best_uci: BEST_UCI, played_uci: 'd8e7', tier: 'good', points_awarded: 1, points_possible: 1, ...over },
+  };
+}
+
+describe('the better-move board (282 D-33)', () => {
+  it('draws every threat red and the smaller ones thin, one arrow per square pair', () => {
+    const arrows = betterMoveArrows({
+      fen: QUESTION_FEN,
+      key_uci: BEST_UCI,
+      server_graded_moves: [],
+      threat_ucis: [MATE_UCI, BISHOP_UCI, 'e7e8q', 'e7e8r'],
+      smaller_ucis: ['h5e5'],
+    });
+    expect(arrows.map((a) => `${a.startSquare}${a.endSquare}`)).toEqual(['h5f7', 'c4f7', 'e7e8', 'h5e5']);
+    expect(new Set(arrows.map((a) => a.color))).toEqual(new Set([THREAT_CHECK_ARROW_KEY]));
+    expect(arrows.map((a) => a.width)).toEqual([
+      TRAIN_PLAYED_MOVE_ARROW_WIDTH,
+      TRAIN_PLAYED_MOVE_ARROW_WIDTH,
+      TRAIN_PLAYED_MOVE_ARROW_WIDTH,
+      SMALLER_THREAT_ARROW_WIDTH,
+    ]);
+  });
+});
+
+describe("a question's lines beside the Reply step (282 D-34)", () => {
+  const keys = (value: ThreatWindowSolution, idx: number): string[] => {
+    const q = value.questions[idx];
+    if (q === undefined) return [];
+    return solutionLines(value, q, idx === value.questions.length - 1).map((entry) => entry.chip.key);
+  };
+
+  it('keeps the game line off the last question when Reply has it, and on it without Reply', () => {
+    expect(keys(withReply(), 1)).toEqual(['threat']);
+    expect(keys({ ...withReply(), better_move: null }, 1)).toEqual(['threat', 'game']);
+  });
+
+  it("adds the player's best move, from the question itself, and never shows more than three lines", () => {
+    const q = question({ best_uci: BEST_UCI, answer: 'arrow', arrow_uci: 'h5g4', result: 'wrong_arrow' });
+    const lines = solutionLines(solution([q], null), q, true);
+    expect(lines.map((entry) => [entry.chip.key, entry.side])).toEqual([
+      ['your', 'pass'],
+      ['threat', 'pass'],
+      ['best', 'game'],
+    ]);
+    expect(lines[2]?.chip).toMatchObject({ label: 'Best', san: 'g6', quality: 'best' });
+  });
+
+  it('drops a best move that cannot be played there', () => {
+    const q = question({ best_uci: 'a1a8' });
+    expect(solutionLines(solution([q], null), q, false).map((entry) => entry.chip.key)).toEqual(['threat']);
+  });
+});
+
+describe('the Reply step (282 D-34)', () => {
+  const q = question({ question_idx: 2 });
+
+  it("holds the trainer's move with its grade, the best move and the game's blunder", () => {
+    const model = replyLineModel(withReply({ tier: 'inaccuracy' }), q);
+    expect(model).toMatchObject({
+      fen: QUESTION_FEN,
+      your: { uci: 'd8e7', quality: 'inaccuracy' },
+      bestUci: BEST_UCI,
+      game: { uci: GAME_UCI, quality: 'blunder' },
+    });
+    expect(model !== null && replyFocus(model)).toBe('your');
+  });
+
+  it('shows a replayed blunder as the blunder it is', () => {
+    expect(replyLineModel(withReply({ played_uci: GAME_UCI, tier: 'wrong' }), q)?.your?.quality).toBe('blunder');
+  });
+
+  it("opens on the game's move when none was played", () => {
+    const model = replyLineModel(withReply({ played_uci: null, tier: null }), q);
+    expect(model?.your).toBeNull();
+    expect(model !== null && replyFocus(model)).toBe('game');
+  });
+
+  it('does not exist for a sequence that ended before its last question', () => {
+    const early = solution([question()], null);
+    expect(replyLineModel(early, question())).toBeNull();
+    expect(betterMoveCopy(early, question())).toBeNull();
+  });
+
+  it.each([
+    [{ played_uci: BEST_UCI, tier: 'good' as const }, 'You found the best move, g6', '.'],
+    [{}, 'You played a good move, Qe7', '. Best was g6.'],
+    [{ tier: 'inaccuracy' as const }, 'You played an inaccuracy, Qe7', '. Best was g6.'],
+    [{ tier: 'wrong' as const, points_awarded: 0 }, 'You played a mistake, Qe7', '. Best was g6.'],
+    [{ played_uci: GAME_UCI, tier: 'wrong' as const }, "You played the game's blunder, Nf6", '. Best was g6.'],
+    [{ played_uci: null, tier: null, points_awarded: 0 }, 'You played no move here', '. Best was g6.'],
+  ])('says what was played: %o', (over, before, after) => {
+    expect(betterMoveCopy(withReply(over), q)).toMatchObject({ before, after });
   });
 });

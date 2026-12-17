@@ -8,8 +8,12 @@
  * session opens at the next window, so without this cache the solution is gone once the Train
  * page unmounts.
  *
+ * The last window's solution is written as it opens, not only through Analyze: its window's last
+ * move has completed the session, so after a reload nothing else leads back to it.
+ *
  * sessionStorage on purpose: a per-tab navigation aid, not durable data. The tab validates
- * `state.session.sessionId` against the caller's open session and drops a mismatch. The entry
+ * `state.session.sessionId` against the caller's session of the day (open, or completed by its
+ * last move) and drops a mismatch. The entry
  * is cleared as soon as the drill leaves the solution (Next, reset).
  */
 

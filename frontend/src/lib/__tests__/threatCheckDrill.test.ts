@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  betterMovePrompt,
   isCorrect,
   lastShownUci,
   nullMoveFen,
@@ -15,7 +16,7 @@ import {
   windowReducer,
 } from '@/lib/threatCheckDrill';
 import type { WindowState } from '@/lib/threatCheckDrill';
-import type { ThreatAnswerResponse, ThreatWindowStartResponse } from '@/types/threatCheck';
+import type { ThreatAnswerResponse, ThreatBetterMoveTask, ThreatWindowStartResponse } from '@/types/threatCheck';
 
 /** 1. e4 e5 2. Bc4 Nc6 3. Qh5: black to move, white threatens Qxf7#. */
 const QUESTION_FEN = 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3';
@@ -33,15 +34,16 @@ function startResponse(over: Partial<ThreatWindowStartResponse> = {}): ThreatWin
     shown_ucis: [],
     answered: [],
     prompt: null,
-    question_seconds: 10,
+    question_seconds: 12,
     window_points: 0,
     session_points: 0,
     outcome: null,
+    better_move: null,
     ...over,
   };
 }
 
-const PROMPT = { question_idx: 1, path_ucis: ['d1h5'], timer_remaining_ms: 10_400 };
+const PROMPT = { question_idx: 1, path_ucis: ['d1h5'], timer_remaining_ms: 12_400 };
 
 function graded(over: Partial<ThreatAnswerResponse> = {}): ThreatAnswerResponse {
   return {
@@ -52,7 +54,8 @@ function graded(over: Partial<ThreatAnswerResponse> = {}): ThreatAnswerResponse 
     session_points: 3,
     window_ended: false,
     outcome: null,
-    next_prompt: { question_idx: 2, path_ucis: ['d1h5', 'g8f6', 'h5f7'], timer_remaining_ms: 10_800 },
+    next_prompt: { question_idx: 2, path_ucis: ['d1h5', 'g8f6', 'h5f7'], timer_remaining_ms: 12_800 },
+    better_move: null,
     ...over,
   };
 }
@@ -116,13 +119,18 @@ describe('windowReducer', () => {
     expect(state.phase).toBe('question');
     if (state.phase !== 'question') return;
     expect(windowFen(state.win)).toBe(QUESTION_FEN);
-    // The clock is the server's deadline from the question's start, capped at 10 s.
-    expect(state.clock.durationMs).toBe(10_000);
+    // The clock is the server's deadline from the question's start, capped at 12 s.
+    expect(state.clock.durationMs).toBe(12_000);
 
     state = windowReducer(state, { type: 'SUBMIT', arrow: 'h5f7' });
     expect(state.phase).toBe('grading');
     state = windowReducer(state, { type: 'GRADED', response: graded(), now: 5_000 });
-    // The next moves animate at once, with the grade on screen.
+    // D-39: the graded arrow is held on its own position, then the next moves play.
+    expect(state.phase).toBe('holding');
+    if (state.phase !== 'holding') return;
+    expect(windowFen(state.win)).toBe(QUESTION_FEN);
+    expect(state.flash.arrow).toBe('h5f7');
+    state = windowReducer(state, { type: 'HOLD_DONE' });
     expect(state.phase).toBe('animating');
     if (state.phase !== 'animating') return;
     expect(state.flash?.result).toBe('caught');
@@ -140,6 +148,17 @@ describe('windowReducer', () => {
     expect(state.phase).toBe('closing');
     state = windowReducer(state, { type: 'CLOSING_DONE' });
     expect(state.phase).toBe('ended');
+  });
+
+  it('plays the next moves at once after "No threat": there is no arrow to hold (D-39)', () => {
+    let state: WindowState = windowReducer(
+      { phase: 'loading' },
+      { type: 'LOADED', response: startResponse({ awaiting_ready: false, prompt: PROMPT }), now: 0 },
+    );
+    state = windowReducer(state, { type: 'ANIMATE_TICK', now: 400 });
+    state = windowReducer(state, { type: 'SUBMIT', arrow: null });
+    state = windowReducer(state, { type: 'GRADED', response: graded({ result: 'correct_none' }), now: 5_000 });
+    expect(state.phase).toBe('animating');
   });
 
   it('shows a reloaded later question at once, with the clock the server has left', () => {
@@ -173,6 +192,83 @@ describe('windowReducer', () => {
   });
 });
 
+describe('the better move after the last question (282 D-33)', () => {
+  const TASK: ThreatBetterMoveTask = {
+    fen: QUESTION_FEN,
+    key_uci: 'g7g6',
+    server_graded_moves: [],
+    threat_ucis: ['h5f7'],
+    smaller_ucis: [],
+  };
+  const GRADE = { tier: 'good', points_awarded: 1, window_points: 1, session_points: 4 } as const;
+
+  function closing(over: Partial<ThreatAnswerResponse>): WindowState {
+    const question: WindowState = windowReducer({ phase: 'loading' }, {
+      type: 'LOADED',
+      response: startResponse({
+        awaiting_ready: false,
+        answered: [{ question_idx: 1, result: 'caught', points_awarded: 3, arrow_uci: null }],
+        prompt: { ...PROMPT, question_idx: 2 },
+      }),
+      now: 0,
+    });
+    const grading = windowReducer(question, { type: 'SUBMIT', arrow: 'h5f7' });
+    return windowReducer(grading, {
+      type: 'GRADED',
+      response: graded({ question_idx: 2, window_ended: true, next_prompt: null, ...over }),
+      now: 1_000,
+    });
+  }
+
+  it('comes after the last grade was on screen, then one move, its grade and the end', () => {
+    let state = closing({ result: 'missed', points_awarded: 0, outcome: 'missed', better_move: TASK });
+    expect(state.phase).toBe('closing');
+    state = windowReducer(state, { type: 'CLOSING_DONE' });
+    expect(state).toMatchObject({ phase: 'better_move', step: { task: TASK, result: 'missed', points: 0 } });
+    state = windowReducer(state, { type: 'BETTER_MOVE_SUBMITTED', playedUci: 'g7g6' });
+    expect(state).toMatchObject({ phase: 'better_move_grading', playedUci: 'g7g6' });
+    // A second move while the first is graded changes nothing.
+    expect(windowReducer(state, { type: 'BETTER_MOVE_SUBMITTED', playedUci: 'g8f6' })).toBe(state);
+    state = windowReducer(state, { type: 'BETTER_MOVE_GRADED', response: GRADE });
+    expect(state).toMatchObject({ phase: 'better_move_feedback', response: GRADE });
+    expect(windowReducer(state, { type: 'BETTER_MOVE_DONE' }).phase).toBe('ended');
+  });
+
+  it('is skipped when the server hands out no task (an earlier wrong answer)', () => {
+    const state = closing({ result: 'missed', outcome: 'missed', better_move: null });
+    expect(windowReducer(state, { type: 'CLOSING_DONE' }).phase).toBe('ended');
+  });
+
+  it('opens on a reload during the step, with the last answer it follows', () => {
+    const state = windowReducer({ phase: 'loading' }, {
+      type: 'LOADED',
+      response: startResponse({
+        awaiting_ready: false,
+        outcome: 'cleared',
+        shown_ucis: ['d1h5'],
+        answered: [
+          { question_idx: 1, result: 'correct_none', points_awarded: 1, arrow_uci: null },
+          { question_idx: 2, result: 'caught', points_awarded: 3, arrow_uci: 'h5f7' },
+        ],
+        better_move: TASK,
+      }),
+      now: 0,
+    });
+    expect(state).toMatchObject({ phase: 'better_move', step: { task: TASK, result: 'caught', points: 3 } });
+    if (state.phase !== 'better_move') return;
+    expect(windowFen(state.win)).toBe(QUESTION_FEN);
+  });
+
+  it('names the last answer, and points at the red arrows only where a threat was missed', () => {
+    expect(betterMovePrompt('caught', true)).toBe('Threat spotted!');
+    expect(betterMovePrompt('missed', true)).toBe('You missed the threat in red.');
+    expect(betterMovePrompt('wrong_arrow', true)).toBe('Not the threat. The threat is in red.');
+    expect(betterMovePrompt('smaller_threat', true)).toBe('A threat, but a bigger one is in red.');
+    expect(betterMovePrompt('timeout', true)).toBe("Time's up. The threat is in red.");
+    expect(betterMovePrompt('timeout', false)).toBe("Time's up.");
+  });
+});
+
 describe('a smaller threat (D-70)', () => {
   it('is partial: not full marks, not wrong', () => {
     expect(isCorrect('smaller_threat')).toBe(false);
@@ -192,8 +288,8 @@ describe('a smaller threat (D-70)', () => {
     state = windowReducer(state, { type: 'SUBMIT', arrow: 'c4f7' });
     const response = graded({ result: 'smaller_threat', points_awarded: 1, window_points: 1, session_points: 1 });
     state = windowReducer(state, { type: 'GRADED', response, now: 5_000 });
-    expect(state.phase).toBe('animating');
-    if (state.phase !== 'animating') return;
+    expect(state.phase).toBe('holding');
+    if (state.phase !== 'holding') return;
     expect(state.flash).toMatchObject({ result: 'smaller_threat', points: 1, arrow: 'c4f7' });
   });
 

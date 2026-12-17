@@ -155,9 +155,11 @@ class EngineGrader:
     searches: int = field(default=0)
     failed_searches: int = field(default=0)
 
-    async def _counted(self, board: chess.Board, multipv: int) -> Sequence[PvLine] | None:
+    async def _counted(
+        self, board: chess.Board, multipv: int, *, deep: bool = False
+    ) -> Sequence[PvLine] | None:
         self.searches += 1
-        lines = await self.search(board, multipv)
+        lines = await self.search(board, multipv, deep=deep)
         # An empty answer is no verdict either (D-44): it must not reject an anchor for good.
         if not lines:
             self.failed_searches += 1

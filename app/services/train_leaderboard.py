@@ -48,13 +48,14 @@ from typing import Final, Literal, get_args
 
 from app.models.train_weekly_standing import Medal
 from app.repositories.train_leaderboard_repository import (
-    BlunderCheckAggregate,
-    BlunderCheckTotals,
+    WindowAggregate,
+    WindowTotals,
     SolveTotals,
     WeeklyAggregate,
     fetch_session_contribution,
     fetch_week_aggregates,
     fetch_week_bc_aggregates,
+    fetch_week_tc_aggregates,
 )
 from app.repositories.train_medals_repository import (
     StandingRow,
@@ -70,6 +71,8 @@ ACCURACY_QUALIFY_MIN_PUZZLES: Final = 20
 # D-22: the blunder-check Score % board ranks a player only from this many ended windows in the
 # week (three full sessions of the default six); below it the entry is tentative and unranked.
 BLUNDER_CHECK_SCORE_QUALIFY_MIN_WINDOWS: Final = 18
+# Phase 282 D-05: the same minimum for Threat Check (18 sequences, three default sessions).
+THREAT_CHECK_SCORE_QUALIFY_MIN_WINDOWS: Final = 18
 LEADERBOARD_TOP_N: Final = 5
 LEADERBOARD_NEIGHBOURS: Final = 2
 DAYS_PER_WEEK: Final = 7
@@ -165,6 +168,8 @@ class WeeklyLeaderboard:
     accuracy: Board
     blunder_check_points: Board
     blunder_check_score: Board
+    threat_check_points: Board
+    threat_check_score: Board
 
 
 @dataclass(frozen=True)
@@ -227,9 +232,9 @@ def resolve_viewer_visibility(*, is_guest: bool, leaderboard_hidden: bool) -> Le
 
 
 # One aggregate type per mode; a board's spec only reads the totals of its own mode.
-Aggregate = WeeklyAggregate | BlunderCheckAggregate
-_Totals = SolveTotals | BlunderCheckTotals
-BoardMode = Literal["puzzle", "blunder_check"]
+Aggregate = WeeklyAggregate | WindowAggregate
+_Totals = SolveTotals | WindowTotals
+BoardMode = Literal["puzzle", "blunder_check", "threat_check"]
 # Every board key, in display order (puzzle boards first); derived so a new key cannot be missed.
 BOARD_KINDS: Final[tuple[LeaderboardBoardKind, ...]] = get_args(LeaderboardBoardKind)
 
@@ -266,14 +271,14 @@ def _accuracy_metric(totals: _Totals) -> _Metric | None:
     return None if percent is None else _Metric(percent, totals.non_filler_puzzles)
 
 
-def _bc_points_metric(totals: _Totals) -> _Metric | None:
-    if not isinstance(totals, BlunderCheckTotals):
+def _window_points_metric(totals: _Totals) -> _Metric | None:
+    if not isinstance(totals, WindowTotals):
         return None
     return _Metric(totals.points_scored, totals.windows)
 
 
-def _bc_score_metric(totals: _Totals) -> _Metric | None:
-    if not isinstance(totals, BlunderCheckTotals):
+def _window_score_metric(totals: _Totals) -> _Metric | None:
+    if not isinstance(totals, WindowTotals):
         return None
     percent = score_percent(totals.points_scored, totals.points_possible)
     return None if percent is None else _Metric(percent, totals.windows)
@@ -285,11 +290,24 @@ _BOARD_SPECS: Final[Mapping[LeaderboardBoardKind, _BoardSpec]] = MappingProxyTyp
         "accuracy": _BoardSpec(
             "puzzle", _accuracy_metric, ACCURACY_QUALIFY_MIN_PUZZLES, True, True
         ),
-        "blunder_check_points": _BoardSpec("blunder_check", _bc_points_metric, None, False, False),
+        "blunder_check_points": _BoardSpec(
+            "blunder_check", _window_points_metric, None, False, False
+        ),
         "blunder_check_score": _BoardSpec(
             "blunder_check",
-            _bc_score_metric,
+            _window_score_metric,
             BLUNDER_CHECK_SCORE_QUALIFY_MIN_WINDOWS,
+            True,
+            False,
+        ),
+        # Phase 282 D-05, D-28: the Threat Check boards rank exactly as the blunder-check ones.
+        "threat_check_points": _BoardSpec(
+            "threat_check", _window_points_metric, None, False, False
+        ),
+        "threat_check_score": _BoardSpec(
+            "threat_check",
+            _window_score_metric,
+            THREAT_CHECK_SCORE_QUALIFY_MIN_WINDOWS,
             True,
             False,
         ),
@@ -300,10 +318,17 @@ _BOARD_SPECS: Final[Mapping[LeaderboardBoardKind, _BoardSpec]] = MappingProxyTyp
 def aggregates_for_board(
     kind: LeaderboardBoardKind,
     puzzle_aggregates: Sequence[WeeklyAggregate],
-    bc_aggregates: Sequence[BlunderCheckAggregate],
+    bc_aggregates: Sequence[WindowAggregate],
+    tc_aggregates: Sequence[WindowAggregate],
 ) -> Sequence[Aggregate]:
-    """The aggregates a board ranks: puzzle solves or blunder-check windows by its mode."""
-    return puzzle_aggregates if _BOARD_SPECS[kind].mode == "puzzle" else bc_aggregates
+    """The aggregates a board ranks: puzzle solves, blunder-check windows or Threat Check
+    windows, by its mode."""
+    by_mode: dict[BoardMode, Sequence[Aggregate]] = {
+        "puzzle": puzzle_aggregates,
+        "blunder_check": bc_aggregates,
+        "threat_check": tc_aggregates,
+    }
+    return by_mode[_BOARD_SPECS[kind].mode]
 
 
 def _count_to_qualify(kind: LeaderboardBoardKind, count: int) -> int:
@@ -659,7 +684,8 @@ def build_leaderboard(
     session_contribution: SolveTotals | None = None,
     medal_tallies: Mapping[LeaderboardBoardKind, Mapping[int, MedalTally]] | None = None,
     last_week: Mapping[LeaderboardBoardKind, LastWeek | None] | None = None,
-    bc_aggregates: Sequence[BlunderCheckAggregate] = (),
+    bc_aggregates: Sequence[WindowAggregate] = (),
+    tc_aggregates: Sequence[WindowAggregate] = (),
 ) -> WeeklyLeaderboard:
     tallies = medal_tallies or {}
     last = last_week or {}
@@ -667,7 +693,7 @@ def build_leaderboard(
     def board(kind: LeaderboardBoardKind) -> Board:
         return build_board(
             kind,
-            aggregates_for_board(kind, aggregates, bc_aggregates),
+            aggregates_for_board(kind, aggregates, bc_aggregates, tc_aggregates),
             viewer_id=viewer_id,
             viewer_visibility=viewer_visibility,
             session_contribution=session_contribution,
@@ -686,6 +712,8 @@ def build_leaderboard(
         accuracy=board("accuracy"),
         blunder_check_points=board("blunder_check_points"),
         blunder_check_score=board("blunder_check_score"),
+        threat_check_points=board("threat_check_points"),
+        threat_check_score=board("threat_check_score"),
     )
 
 
@@ -698,7 +726,7 @@ async def get_weekly_leaderboard(
     now_utc: datetime.datetime,
     session_id: int | None = None,
 ) -> WeeklyLeaderboard:
-    """The four weekly boards for the viewer. Sequential awaits, no concurrency on the session.
+    """The weekly boards of every mode for the viewer. Sequential awaits, no concurrency on the session.
 
     With `session_id`, the viewer's own in-window solves of that session are fetched
     after the aggregate and passed on so each puzzle board also reports the viewer's rank
@@ -707,6 +735,9 @@ async def get_weekly_leaderboard(
     week_start, week_end = week_window(now_utc)
     aggregates = await fetch_week_aggregates(session, week_start=week_start, week_end=week_end)
     bc_aggregates = await fetch_week_bc_aggregates(
+        session, week_start=week_start, week_end=week_end
+    )
+    tc_aggregates = await fetch_week_tc_aggregates(
         session, week_start=week_start, week_end=week_end
     )
     contribution: SolveTotals | None = None
@@ -718,13 +749,15 @@ async def get_weekly_leaderboard(
             week_start=week_start,
             week_end=week_end,
         )
-    # One grouped COUNT for the user ids behind every visible row of all four boards
+    # One grouped COUNT for the user ids behind every visible row of all boards
     # (Locked tally). Skipped when no row is visible. The ids stay in this service.
     visible_ids = {
         user_id
         for kind in BOARD_KINDS
         for user_id in visible_keys(
-            kind, aggregates_for_board(kind, aggregates, bc_aggregates), viewer_id=viewer_id
+            kind,
+            aggregates_for_board(kind, aggregates, bc_aggregates, tc_aggregates),
+            viewer_id=viewer_id,
         )
     }
     tally_rows = (
@@ -754,4 +787,5 @@ async def get_weekly_leaderboard(
             for kind in BOARD_KINDS
         },
         bc_aggregates=bc_aggregates,
+        tc_aggregates=tc_aggregates,
     )

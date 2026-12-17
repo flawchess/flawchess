@@ -5,11 +5,11 @@ with a phase's `SUMMARY.md` (see `CLAUDE.md` "Project Management"). The GSD-era 
 with its accumulated decisions, quick-task log and metrics up to the v2.32 close, is archived
 as `milestones/STATE-through-v2.32.md`.
 
-Workflow: vanilla Claude Code on trial since 2026-11-26 (SEED-261122-v4c). Next phase number: 283.
+Workflow: vanilla Claude Code since 2026-11-26 (SEED-261122-v4c). Next phase number: 283.
 
 ## Current Position
 
-Phase 281 (one stored eval convention, SEED-261202-e4n) merged to `main` and released 2026-12-10 (PR #551): every entry-eval reader takes the eval of the entry position, the entry pass writes post-move, benchmarks and the nine entry-eval CDF metrics regenerated. Prod, benchmark and dev rows moved, canary s 0, prod CDF seeded and percentiles recomputed (`phases/281-strict-entry-eval/UAT.md`). Phase 273 (Threat Check, playable MVP on a beta-only Train tab, SEED-261204-z0n) merged to `main` 2026-12-11, not released yet: the drill at `/train/threat-check` and the Threat arrows switch in Settings > Board, both for beta users only, six `threat_check_*` tables (migrations `1d97bdf0d10d` and `a4c6e8f0b392`, one Alembic head). Phase 282, Threat Check as a Train mode (schedule, streak, leaderboards, settings, rules stepper, report button, rule round 5, public launch), was promoted 2026-12-11 on branch `phase/282-threat-check-train-mode`: `phases/282-threat-check-train-mode/CONTEXT.md` holds D-01 to D-28 and AC-1 to AC-17, no code yet. Next phase number: 283.
+Phase 281 (one stored eval convention, SEED-261202-e4n) merged to `main` and released 2026-12-10 (PR #551): every entry-eval reader takes the eval of the entry position, the entry pass writes post-move, benchmarks and the nine entry-eval CDF metrics regenerated. Prod, benchmark and dev rows moved, canary s 0, prod CDF seeded and percentiles recomputed (`phases/281-strict-entry-eval/UAT.md`). Phase 273 (Threat Check, playable MVP on a beta-only Train tab, SEED-261204-z0n) merged to `main` 2026-12-11 and released for beta users with #555: the drill at `/train/threat-check` and the Threat arrows switch in Settings > Board, both for beta users only, six `threat_check_*` tables (migrations `1d97bdf0d10d` and `a4c6e8f0b392`, one Alembic head). Phase 282, Threat Check as a Train mode for everyone (schedule, streak with one finished mode a day, leaderboards and medals, rules stepper, better-move step, report button, rule rounds 5 and 6, rules version 5), merged to `main` 2026-12-17, not released: migrations `c2e4a6b8d0f1`, `e4a6c8d0f2b3` and `f6b8d0e2a4c7`, one Alembic head. It also fixes the streak gaps outside Threat Check (SEED-261216-s5b) and makes the analysis board's threat arrows admins only. Evidence per criterion in its `SUMMARY.md`. Next phase number: 283.
 
 Status: v2.33, v2.34 and v2.35 closed 2026-12-09 (retroactive, tags on the forward-ports of releases #535, #543 and #550)
 
@@ -19,11 +19,11 @@ Status: v2.33, v2.34 and v2.35 closed 2026-12-09 (retroactive, tags on the forwa
 
 Per-phase detail is in `MILESTONES.md`, `milestones/v2.3{3,4,5}-ROADMAP.md` and each phase's `SUMMARY.md`. Not released: 17 commits on `main` after the v2.35 tag; the only user-facing one is Phase 252's refit tactic registry (`app/services/tactic_delta_zones.py`, the `[Unreleased]` changelog bullet), which ships with the next release.
 
-Last activity: 2026-12-11 - Phase 273 merged (Threat Check MVP, beta only), Phase 282 promoted
+Last activity: 2026-12-17 - Phase 282 closed and merged to `main`
 
 Open threads carried forward (not blockers):
 
-- Phase 273 follow-ups (`phases/273-threat-check-mvp/SUMMARY.md`, `UAT.md`): AC-14, the owner's real-phone leg on arrow input, before the public launch. For Phase 282: the arrow's own-line search runs inside the request transaction with the trainer lock held (move it out before the launch); a reload after a window ended skips that window's solution; threat-arrow request errors reach Sentry; sessions prepared before a game's deletion keep its window. Not on prod until the next release.
+- Phase 282 (`phases/282-threat-check-train-mode/UAT.md`): nothing is open before the release (L-5, arrow input on a real phone, confirmed by the owner 2026-12-17, also 273's AC-14). After the deploy: L-3, fill the prod pool with `scripts/threat_check/fill_pool.py` (exact commands in L-3), and Q-83, one streak day for user 975 (read the streak again first, the owner confirms the write). Two weeks after the launch: re-check Score % against real trainers (L-4). Not seeded: dead rows A2 (Q-64). Rule round 7 candidates are in SEED-261204-z0n.
 
 - Phase 281 follow-ups: SEED-261210-r5f (reclassify flaws in the prod lichess games the D-16 move rewrote, list in `temp/entry-eval-move/d16-lichess-games-prod.txt`), SEED-261210-k2j (prod JIT), SEED-261210-w8n (drop the endgame index INCLUDE). Small residue, not seeded: 119 percentile rows of 52 users the recompute did not refresh (pre-existing Stage B upsert-only).
 
@@ -51,8 +51,6 @@ Open threads carried forward (not blockers):
 - Phase 267 follow-ups: device check on the Fold8 inner screen in landscape (`docs/mobile-foldable-layout.md`); `feedback.source` stays `floating_button` for all user-opened feedback (nav, drawer, analysis More menu), a new value needs a `ck_feedback_source` migration.
 
 - Phase 265 (offsite DB backups, SEED-261128-hlo): AC-10 passed (12 nightly backups by 2026-12-09). Repeat `bin/restore_drill.sh` monthly (the health check warns after 35 days). rclone on the server is from rclone.org and needs manual updates.
-
-- Workflow trial (SEED-261122-v4c, closed): after two or three vanilla phases (264 onward), judge the trial on wall-clock time per phase, rework found by the review, and escaped defects per phase against the GSD baseline (phases 244–251, about 1.1 defect fixes per phase) in `seeds/closed/SEED-261122-v4c-...md`. Compare like with like (a new interactive flow against 249, a data or scoring phase against 247, 248 and 250). Then drop "on trial" from `CLAUDE.md`, or reinstall GSD with the command in the seed.
 
 - Phase 263 accepted as is: WR-03 score bubble on an exhausted day, out-of-band picks at level about 1000 and 2300+ (263-UAT.md). Band draw at LIMIT 200 runs at 492 ms of a 500 ms budget on prod.
 

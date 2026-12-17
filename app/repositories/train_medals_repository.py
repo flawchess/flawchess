@@ -174,7 +174,8 @@ async def fetch_last_week_rows(
 async def fetch_unclaimed(session: AsyncSession, *, user_id: int, limit: int) -> list[UnclaimedRow]:
     """The caller's medals with `celebrated_at` NULL, newest week first, boards in display order.
 
-    Within a week: puzzle Points, puzzle Accuracy, blunder-check Points, blunder-check Score %.
+    Within a week: puzzle Points, puzzle Accuracy, blunder-check Points, blunder-check Score %,
+    Threat Check Points, Threat Check Score % (the order of `LeaderboardBoardKind`).
 
     Scoping by the caller's user id is the IDOR guard: the endpoint takes no
     user parameter, so nobody can read another user's medals. `leaderboard_hidden` is
@@ -190,12 +191,11 @@ async def fetch_unclaimed(session: AsyncSession, *, user_id: int, limit: int) ->
         other.id != TrainWeeklyStanding.id,
     )
     # Alphabetical order would put 'accuracy' first and 'blunder_check_*' before 'points'; the
-    # boards follow the page order, puzzle boards before blunder-check boards.
+    # boards follow the page order (the order of `LeaderboardBoardKind`): puzzle boards, then
+    # blunder check, then Threat Check.
     board_order = case(
-        (TrainWeeklyStanding.board == "points", 0),
-        (TrainWeeklyStanding.board == "accuracy", 1),
-        (TrainWeeklyStanding.board == "blunder_check_points", 2),
-        else_=3,
+        *((TrainWeeklyStanding.board == key, rank) for rank, key in enumerate(_BOARD_BY_TEXT)),
+        else_=len(_BOARD_BY_TEXT),
     )
     stmt = (
         select(

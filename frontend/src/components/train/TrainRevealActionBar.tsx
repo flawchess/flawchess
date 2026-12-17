@@ -46,16 +46,6 @@ interface RevealNavProps extends RevealControlsProps {
   /** The reveal tour's Analyze step spotlights the Analyze
    * button alone, not the whole bar, in the page flow and the fixed phone bar. */
   spotlightAnalyze?: boolean;
-  /**
-   * Analyze opens in a new tab. Threat Check's solution is not cached for the browser's Back
-   * (273 D-40), so leaving the tab would lose the drill's place.
-   */
-  analyzeNewTab?: boolean;
-}
-
-/** The link attributes of an Analyze that opens a new tab, else none. */
-function analyzeTabProps(newTab: boolean): { target?: string; rel?: string } {
-  return newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {};
 }
 
 export interface TrainRevealActionBarProps extends RevealNavProps {
@@ -63,7 +53,7 @@ export interface TrainRevealActionBarProps extends RevealNavProps {
 }
 
 
-type AnalyzeLinkProps = Pick<RevealNavProps, 'analyzeTo' | 'onAnalyzeClick' | 'spotlightAnalyze' | 'analyzeNewTab'>;
+type AnalyzeLinkProps = Pick<RevealNavProps, 'analyzeTo' | 'onAnalyzeClick' | 'spotlightAnalyze'>;
 
 /** The Analyze tile's share of the row: wider than a control tile so its label fits beside
  *  the icon (about 125px of the ~365px desktop column). */
@@ -74,7 +64,6 @@ function TileAnalyze({
   analyzeTo,
   onAnalyzeClick,
   spotlightAnalyze = false,
-  analyzeNewTab = false,
 }: AnalyzeLinkProps): ReactElement | null {
   if (analyzeTo === null) return null;
   return (
@@ -88,7 +77,6 @@ function TileAnalyze({
         data-testid="btn-train-analyze"
         aria-label="Analyze this position"
         onClick={onAnalyzeClick}
-        {...analyzeTabProps(analyzeNewTab)}
       >
         <Search className="size-5" strokeWidth={2.5} aria-hidden="true" />
         <span className="text-sm">Analyze</span>
@@ -156,7 +144,6 @@ export function TrainRevealActionBar(props: TrainRevealActionBarProps): ReactEle
     onAnalyzeClick,
     onNext,
     spotlightAnalyze = false,
-    analyzeNewTab = false,
     className,
   } = props;
   // Phone bottom bar: Analyze reads as one more board-control column, the same
@@ -173,7 +160,6 @@ export function TrainRevealActionBar(props: TrainRevealActionBarProps): ReactEle
         data-testid="btn-train-analyze"
         aria-label="Analyze this position"
         onClick={onAnalyzeClick}
-        {...analyzeTabProps(analyzeNewTab)}
       >
         <Search className="h-5 w-5" />
         <span className="text-sm">Analyze</span>

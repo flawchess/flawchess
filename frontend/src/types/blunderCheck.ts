@@ -34,10 +34,12 @@ export interface WindowProgress {
 export interface BlunderCheckSessionResponse {
   session_id: number;
   window_count: number;
-  /** Lowest position whose outcome is still open; null when every window has ended. */
+  /** Lowest position still to play (its better move included); null when there is none or the session is completed. */
   current_position: number | null;
   session_points: number;
   windows: WindowProgress[];
+  /** The last answer or better move completes the session, so its last solution is still on screen then. */
+  completed: boolean;
 }
 
 /** The one judged move the user must rate right now; its UCI is the arrow on the board. */

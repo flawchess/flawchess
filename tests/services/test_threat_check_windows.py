@@ -197,7 +197,9 @@ async def test_in_check_position_plays_through(monkeypatch: pytest.MonkeyPatch) 
 def _counting_search(lines_for_null: Sequence[PvLine]):  # noqa: ANN202 - test stub
     calls: list[int] = []
 
-    async def search(board: chess.Board, multipv: int) -> Sequence[PvLine] | None:
+    async def search(
+        board: chess.Board, multipv: int, *, deep: bool = False
+    ) -> Sequence[PvLine] | None:
         calls.append(multipv)
         if multipv == 1:
             return [PvLine(cp=0, mate=None, pv=("a2a3",))]

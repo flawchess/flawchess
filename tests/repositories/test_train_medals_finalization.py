@@ -53,12 +53,19 @@ from app.repositories.train_medals_repository import (
     claim_week,
     fetch_finalized_weeks,
     fetch_last_week_rows,
+    fetch_medal_tallies,
+    fetch_unclaimed,
     insert_standings,
 )
 from app.services import train_medals
-from app.services.train_leaderboard import DELETED_USER_DISPLAY_NAME
+from app.services.train_leaderboard import (
+    DELETED_USER_DISPLAY_NAME,
+    MedalTally,
+    fold_medal_tallies,
+)
 from app.services.train_medals import finalize_due_weeks
 from tests.conftest import ensure_test_user
+from tests.threat_check_seed import seed_served_windows
 
 UTC = datetime.UTC
 
@@ -383,6 +390,10 @@ async def test_concurrent_finalizers_write_one_marker_and_no_duplicates(
 # - k=13 test_finalize_writes_four_boards (the "now" week)
 # - k=14 test_finalize_bc_score_skips_tentative (the finalized week)
 # - k=15 test_finalize_bc_score_skips_tentative (the "now" week)
+# - k=16 test_finalize_writes_the_threat_check_boards (the finalized week)
+# - k=17 test_finalize_writes_the_threat_check_boards (the "now" week)
+# - k=18 test_medal_tally_is_per_board (the finalized week)
+# - k=19 test_medal_tally_is_per_board (the "now" week)
 
 _BC_START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 _BC_WINDOWS_TO_QUALIFY = 18  # BLUNDER_CHECK_SCORE_QUALIFY_MIN_WINDOWS, pinned in the service tests
@@ -503,3 +514,81 @@ async def test_finalize_bc_score_skips_tentative(
     # B scores 100 percent but over 17 windows: unranked, no row. A is alone on Score %.
     assert grouped["blunder_check_score"] == [(_USER_A, 1, gold)]
     assert grouped["blunder_check_points"] == [(_USER_B, 1, gold), (_USER_A, 2, silver)]
+
+
+# ---------------------------------------------------------------------------
+# Phase 282 (D-05, D-28, AC-8): the Threat Check boards are finalized too
+# ---------------------------------------------------------------------------
+
+_TC_WINDOWS_TO_QUALIFY = 18  # THREAT_CHECK_SCORE_QUALIFY_MIN_WINDOWS, pinned in the service tests
+
+
+@pytest.mark.asyncio
+async def test_finalize_writes_the_threat_check_boards(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A closed week with ended Threat Check windows freezes Points and Score % under the new
+    keys: a guest and an opted-out user get no row, and 15 windows are short of Score %."""
+    monkeypatch.setattr(train_medals, "MEDALS_START_WEEK", _week(16))
+    for user_id in (_USER_A, _USER_B, _USER_C, _USER_D, _USER_E):
+        await ensure_test_user(db_session, user_id)
+    await db_session.execute(update(User).where(User.id == _USER_D).values(is_guest=True))
+    await db_session.execute(update(User).where(User.id == _USER_E).values(leaderboard_hidden=True))
+    at = _mid_week(16)
+    full = _TC_WINDOWS_TO_QUALIFY
+    # A: 18 windows, 36 of 54 points (66 %). B: 18 windows, 18 of 18 (100 %).
+    # C: 15 windows with the most points per window, tentative on Score %.
+    await seed_served_windows(db_session, _USER_A, ended_at=at, count=full, scored=2, possible=3)
+    await seed_served_windows(db_session, _USER_B, ended_at=at, count=full, scored=1, possible=1)
+    await seed_served_windows(db_session, _USER_C, ended_at=at, count=15, scored=3, possible=3)
+    await seed_served_windows(db_session, _USER_D, ended_at=at, count=full, scored=3, possible=3)
+    await seed_served_windows(db_session, _USER_E, ended_at=at, count=full, scored=3, possible=3)
+    # A blunder-check week of A in the same week stays on its own boards.
+    await _seed_bc_windows(db_session, _USER_A, 16, 1, scored=3, possible=3)
+
+    assert await finalize_due_weeks(db_session, now_utc=_mid_week(17)) == 1
+
+    grouped = await _standings_by_board(db_session, _week(16))
+    gold, silver, bronze = int(Medal.GOLD), int(Medal.SILVER), int(Medal.BRONZE)
+    assert grouped["threat_check_points"] == [
+        (_USER_C, 1, gold),
+        (_USER_A, 2, silver),
+        (_USER_B, 3, bronze),
+    ]
+    assert grouped["threat_check_score"] == [(_USER_B, 1, gold), (_USER_A, 2, silver)]
+    assert grouped["blunder_check_points"] == [(_USER_A, 1, gold)]
+    assert set(grouped) == {"threat_check_points", "threat_check_score", "blunder_check_points"}
+
+
+@pytest.mark.asyncio
+async def test_medal_tally_is_per_board(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """D-28: a Threat Check gold counts on the Threat Check board's tally and nowhere else, and
+    the medal dialog lists it after the puzzle and blunder-check medals of the week."""
+    monkeypatch.setattr(train_medals, "MEDALS_START_WEEK", _week(18))
+    await ensure_test_user(db_session, _USER_A)
+    at = _mid_week(18)
+    await _seed_solves(db_session, _USER_A, 18, 20)
+    await _seed_bc_windows(db_session, _USER_A, 18, 1, scored=3, possible=3)
+    await seed_served_windows(
+        db_session, _USER_A, ended_at=at, count=_TC_WINDOWS_TO_QUALIFY, scored=1, possible=1
+    )
+    assert await finalize_due_weeks(db_session, now_utc=_mid_week(19)) == 1
+
+    tallies = fold_medal_tallies(await fetch_medal_tallies(db_session, user_ids=[_USER_A]))
+    one_gold = MedalTally(gold=1, silver=0, bronze=0)
+    assert tallies["threat_check_points"] == {_USER_A: one_gold}
+    assert tallies["threat_check_score"] == {_USER_A: one_gold}
+    assert tallies["blunder_check_points"] == {_USER_A: one_gold}
+    # One window is short of the blunder-check Score % minimum: no medal, no tally entry.
+    assert tallies["blunder_check_score"] == {}
+
+    unclaimed = await fetch_unclaimed(db_session, user_id=_USER_A, limit=20)
+    assert [row.board for row in unclaimed] == [
+        "points",
+        "accuracy",
+        "blunder_check_points",
+        "threat_check_points",
+        "threat_check_score",
+    ]

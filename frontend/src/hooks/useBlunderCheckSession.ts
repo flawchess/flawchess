@@ -65,6 +65,8 @@ export function useBlunderCheckSession() {
     [queryClient],
   );
 
+  // The day's open session, or its completed one: the last move completes the session while its
+  // solution is still on screen.
   const openSession = useQuery<BlunderCheckSessionResponse | null>({
     queryKey: OPEN_SESSION_QUERY_KEY,
     queryFn: blunderCheckApi.getOpenSession,
@@ -100,6 +102,11 @@ export function useBlunderCheckSession() {
   // never cached or refetched in the background (it is only valid once its window ended).
   const solution = useMutation<WindowSolution, Error, WindowRef>({
     mutationFn: ({ sessionId, position }) => blunderCheckApi.getSolution(sessionId, position),
+    // Its window has just ended: what is left changed, and the last one completes the day
+    // (SEED-261216-s5b), also when the user never presses Next.
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: TRAIN_PROGRESS_QUERY_KEY });
+    },
   });
 
   const finish = useMutation<SessionResultResponse, Error, number>({

@@ -194,6 +194,7 @@ const BLUNDER_SESSION_RESPONSE: BlunderCheckSessionResponse = {
   session_id: 7,
   window_count: 6,
   current_position: 0,
+  completed: false,
   session_points: 0,
   windows: [],
 };
@@ -494,7 +495,7 @@ describe('Train layout: tabs and D-06 session rules', () => {
 
 describe('Train layout: no Blunder check tab (D-11, D-18)', () => {
   it.each([false, true])(
-    'beta=%s: no Blunder check tab, /train/blunder-check lands on /train (Threats only for beta)',
+    'beta=%s: no drill tab, /train/blunder-check lands on /train, three tabs for everyone',
     async (beta) => {
       profileState.beta = beta;
       renderTrainPage(['/train/blunder-check']);
@@ -504,25 +505,18 @@ describe('Train layout: no Blunder check tab (D-11, D-18)', () => {
       expect(screen.queryByTestId('tab-train-blunder-check')).toBeNull();
       expect(screen.queryByTestId('train-blunder-check-panel')).toBeNull();
       const tabs = within(screen.getByTestId('train-tabs')).getAllByRole('tab');
-      // Phase 273 (AC-10): the Threat Check tab is beta-only.
+      // Phase 282 (D-27): the beta-only Threats tab is gone; the drills run from their cards.
       expect(tabs.map((tab) => tab.getAttribute('data-testid'))).toEqual([
         'tab-train-today',
         'tab-train-leaderboard',
         'tab-train-archive',
-        ...(beta ? ['tab-train-threat-check'] : []),
       ]);
+      expect(screen.queryByTestId('tab-train-threat-check')).toBeNull();
     },
   );
 });
 
-describe('Train layout: Threat Check is beta-only (Phase 273, AC-10)', () => {
-  it('sends a user without the beta flag from /train/threat-check to /train', async () => {
-    profileState.beta = false;
-    renderTrainPage(['/train/threat-check']);
-    await waitFor(() => expect(currentPath()).toBe('/train'));
-    expect(screen.queryByTestId('train-threat-check-panel')).toBeNull();
-  });
-});
+// The Threat Check drill route (Phase 282 D-27) has its own file: Train.threatCheck.test.tsx.
 
 describe('Train layout: D-15 wrapper width', () => {
   it('keeps the same max-w-7xl wrapper class on Today, Leaderboard and Archive', async () => {

@@ -217,6 +217,21 @@ class TestSelectCompleteIteration:
         assert lines is not None
         assert [line.pv[0] for line in lines] == _LAST_COMPLETE_MOVES
 
+    async def test_a_fresh_hash_starts_a_new_game_for_every_search(self) -> None:
+        # Phase 282 D-48: what a worker searched before moved the veto's scores by up to 0.04.
+        protocol = ScriptedAnalysisProtocol(_duplicate_stream())
+        pool = make_pool(protocol)
+        board = chess.Board("5rk1/1q3ppp/p2pp1n1/1p6/1P1B4/P1RPP1PP/3Q1P2/6K1 w - - 0 1")
+
+        for fresh in (True, True, False):
+            await pool.analyse_multipv_lines(
+                board, nodes=_NODES_BUDGET, multipv=1, timeout_s=5.0, fresh_hash=fresh
+            )
+
+        first, second, plain = protocol.games
+        assert first is not None and second is not None and first is not second
+        assert plain is None
+
 
 class TestPoolPath:
     async def test_evaluate_nodes_with_pv_uses_last_exact_line(self) -> None:

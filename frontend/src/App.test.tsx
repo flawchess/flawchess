@@ -77,7 +77,7 @@ vi.mock('@/hooks/useAuth', () => ({
 // path in App.tsx; the legacy waiting_count / badge_visible fields are kept
 // optional to prove the badge no longer reads them.
 let trainProgressData:
-  | { pending_count?: number; waiting_count?: number; badge_visible?: boolean }
+  | { pending_count?: number; day_complete?: boolean; waiting_count?: number; badge_visible?: boolean }
   | undefined;
 const useTrainProgressSpy = vi.fn();
 
@@ -729,6 +729,30 @@ describe('Train waiting badge', () => {
 
     renderMobileBottomBar();
     expect(screen.getByTestId('train-notification-badge-mobile').textContent).toBe('12');
+  });
+
+  it('badge is red while the day is open and grey once one mode completes it (282 D-30)', () => {
+    profileState = UNLOCKED_PROFILE;
+    tier1State = true;
+    for (const [dayComplete, state, tone] of [
+      [false, 'due', 'bg-red-500'],
+      [true, 'done', 'bg-zinc-500'],
+    ] as const) {
+      trainProgressData = { pending_count: 12, day_complete: dayComplete };
+      const header = renderNavHeader();
+      const desktop = screen.getByTestId('train-notification-badge');
+      expect(desktop.textContent).toBe('12');
+      expect(desktop.dataset.state).toBe(state);
+      expect(desktop.className).toContain(tone);
+      header.unmount();
+
+      const bar = renderMobileBottomBar();
+      const mobile = screen.getByTestId('train-notification-badge-mobile');
+      expect(mobile.textContent).toBe('12');
+      expect(mobile.dataset.state).toBe(state);
+      expect(mobile.className).toContain(tone);
+      bar.unmount();
+    }
   });
 
   it('pending_count: 0 -> badge absent on both surfaces', () => {

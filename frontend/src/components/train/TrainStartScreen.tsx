@@ -10,9 +10,10 @@
  *
  * Every state renders the same four blocks (`LandingGrid`): the streak card
  * (`TrainStreakCard`), the schedule card, one card per mode (`TrainModeSettings`: launcher
- * row, the coach's bubble and a collapsed settings footer) and the "coming soon" teasers.
- * Desktop is three rows of two: streak beside schedule, the two mode cards, the two teasers.
- * Phones stack streak, modes, schedule, teasers, so Start stays above the schedule. All of
+ * row, the coach's bubble and a collapsed settings footer) and the "coming soon" teaser.
+ * Desktop is rows of two: streak beside schedule, Puzzles beside Blunder Check, Threat Check
+ * beside the teaser (Phase 282 D-27), with a launch notice on a row of its own above the cards.
+ * Phones stack streak, modes, schedule, teaser, so Start stays above the schedule. All of
  * them edit ONE settings draft (`useTrainSettingsDraft`) owned here, which a mode card's
  * "Turn on" writes to as well. The session state drives the puzzles card's launcher row
  * (Start, Resume or done with today's Points). The weekly leaderboard lives on its own tab,
@@ -43,7 +44,11 @@ import { ImportAskActions } from '@/components/train/ImportAskActions';
 import { SignupAskActions } from '@/components/train/SignupAskActions';
 import { TrainBotBubble } from '@/components/train/TrainBotBubble';
 import { TrainReminderResurfaceBanner } from '@/components/train/TrainReminderResurfaceBanner';
-import { DEFAULT_MODE_SIZE, TrainModeSettings } from '@/components/train/TrainModeSettings';
+import {
+  DEFAULT_MODE_SIZE,
+  DEFAULT_THREAT_CHECK_SIZE,
+  TrainModeSettings,
+} from '@/components/train/TrainModeSettings';
 import type { TrainLauncherMode } from '@/components/train/TrainModeLauncherRow';
 import type { PuzzlesLanding } from '@/components/train/puzzlesLanding';
 import { TrainScheduleSettings } from '@/components/train/TrainScheduleSettings';
@@ -113,6 +118,8 @@ export interface TrainStartScreenProps {
    * as a prop so this component stays hook-free for its provider-less tests.
    */
   showRouteDot: boolean;
+  /** Whether the Threat Check step's feature-route dot sits on that mode's Start (282 D-27). */
+  showThreatCheckRouteDot?: boolean;
 }
 
 /**
@@ -131,16 +138,17 @@ export interface TrainStartScreenProps {
 const LANDING_CONTAINER_CLASS =
   'mx-auto flex w-full max-w-2xl flex-col items-start gap-4 pb-6 text-left md:pb-8 lg:max-w-4xl';
 
-/** One column on phones, in DOM order: streak card, mode cards, schedule card, teasers (Start
- * stays above the schedule). From lg three rows of two (owner, 2026-12-06): the streak card
- * beside the schedule card, then the two mode cards, then the two teasers. The mode and
- * teaser cells span both columns and lay their two cards out themselves. The first row
- * stretches (the grid default), so the streak card and the schedule card end level. */
+/** One column on phones, in DOM order: streak card, launch notices, mode cards, schedule card,
+ * teaser (Start stays above the schedule). From lg rows of two (owner, 2026-12-06; three mode
+ * cards since Phase 282 D-27): the streak card beside the schedule card, a launch notice on a
+ * full row, Puzzles beside Blunder Check, Threat Check beside the teaser. Only the first row is
+ * placed by hand; the notices, the mode cards and the teaser are grid items in DOM order
+ * (`TrainModeSettings` renders with `display: contents`) and fill the rows below, skipping the
+ * schedule cell, which sits in the first row. The first row stretches (the grid default), so
+ * the streak card and the schedule card end level. */
 const LANDING_GRID_CLASS = 'grid w-full grid-cols-1 gap-4 lg:grid-cols-2';
 const LANDING_STREAK_CELL_CLASS = 'flex min-w-0 lg:col-start-1 lg:row-start-1';
 const LANDING_SCHEDULE_CELL_CLASS = 'flex min-w-0 lg:col-start-2 lg:row-start-1';
-const LANDING_MODES_CELL_CLASS = 'min-w-0 lg:col-span-2 lg:row-start-2';
-const LANDING_TEASERS_CELL_CLASS = 'min-w-0 lg:col-span-2 lg:row-start-3';
 
 /** The landing's four blocks. The cells are always rendered (the streak cell stays empty while
  * the panel is hidden), so the schedule card keeps its tree position and its pending debounced
@@ -157,11 +165,9 @@ function LandingGrid({
   return (
     <div className={LANDING_GRID_CLASS} data-testid="train-landing-grid">
       <div className={LANDING_STREAK_CELL_CLASS}>{todayCard}</div>
-      <div className={LANDING_MODES_CELL_CLASS}>{modes}</div>
+      {modes}
       <div className={LANDING_SCHEDULE_CELL_CLASS}>{schedule}</div>
-      <div className={LANDING_TEASERS_CELL_CLASS}>
-        <TrainTeaserCards />
-      </div>
+      <TrainTeaserCards />
     </div>
   );
 }
@@ -408,6 +414,7 @@ export function TrainStartScreen({
   feedbackAskDays,
   isVisible,
   showRouteDot,
+  showThreatCheckRouteDot = false,
 }: TrainStartScreenProps): ReactElement {
   const state = resolveLandingState(session, today, isLoading, isError, sessionScore);
   const progress = useTrainProgress();
@@ -431,6 +438,11 @@ export function TrainStartScreen({
     if (mode === 'puzzles') {
       trackFeature('action', { target: 'train-mode-turn-on-puzzles' });
       settingsDraft.update({ puzzlesPerSession: DEFAULT_MODE_SIZE });
+      return;
+    }
+    if (mode === 'threat_check') {
+      trackFeature('action', { target: 'train-mode-turn-on-threat-check' });
+      settingsDraft.update({ threatCheckPerSession: DEFAULT_THREAT_CHECK_SIZE });
       return;
     }
     trackFeature('action', { target: 'train-mode-turn-on-blunder-check' });
@@ -463,12 +475,12 @@ export function TrainStartScreen({
     );
   }
 
-  // The streak card and the mode cards render in every landing state, so both modes stay
+  // The streak card and the mode cards render in every landing state, so every mode stays
   // reachable. A re-read after a schedule save may replace the session, so the puzzles Start
   // is disabled while loading, while Start is composing, and when the composition came back
   // empty.
   const todayCard = isVisible && <TrainStreakCard />;
-  // The "coming soon" teasers get the grid's last row (`LandingGrid`, SEED-261204-eji).
+  // The "coming soon" teaser is the grid's last item (`LandingGrid`, SEED-261204-eji).
   const modeCards = (
     <TrainModeSettings
       settingsDraft={settingsDraft}
@@ -477,6 +489,7 @@ export function TrainStartScreen({
       puzzlesStarting={isStarting}
       puzzlesStartError={isStartError && !isStarting}
       showRouteDot={showRouteDot}
+      showThreatCheckRouteDot={showThreatCheckRouteDot}
       onTurnOn={handleTurnOn}
     />
   );

@@ -51,6 +51,10 @@ declare module '@tanstack/react-query' {
       /** 409 `detail` values the caller recovers from by itself (never reported to Sentry). */
       expectedConflictDetails?: readonly string[];
     };
+    queryMeta: {
+      /** HTTP statuses the caller treats as a normal outcome (never reported to Sentry). */
+      expectedErrorStatuses?: readonly number[];
+    };
   }
 }
 
@@ -73,9 +77,20 @@ export function isExpectedConflict(
   return detail !== undefined && expectedDetails.includes(detail);
 }
 
+/** Whether a query failure carries an HTTP status its caller declared as expected. */
+export function isExpectedStatus(
+  error: unknown,
+  expectedStatuses: readonly number[] | undefined,
+): boolean {
+  if (expectedStatuses === undefined || !axios.isAxiosError(error)) return false;
+  const status = error.response?.status;
+  return status !== undefined && expectedStatuses.includes(status);
+}
+
 export const queryClient = new QueryClient({
   queryCache: new QueryCache({
     onError: (error, query) => {
+      if (isExpectedStatus(error, query.meta?.expectedErrorStatuses)) return;
       Sentry.captureException(error, {
         tags: { source: 'tanstack-query' },
         extra: { queryKey: query.queryKey, ...axiosErrorExtra(error) },

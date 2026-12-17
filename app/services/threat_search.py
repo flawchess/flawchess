@@ -10,15 +10,19 @@ with a stub (AC-4) and operator scripts pass their own `EnginePool`.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Sequence
 from dataclasses import dataclass
-from typing import Final
+from typing import Final, Protocol
 
 import chess
 
 from app.services import engine
 from app.services.engine import PvLine
-from app.services.threat_check_rules import THREAT_SEARCH_MULTIPV, THREAT_SEARCH_NODES
+from app.services.threat_check_rules import (
+    THREAT_SEARCH_MULTIPV,
+    THREAT_SEARCH_NODES,
+    THREAT_VETO_NODES,
+)
 from app.services.threat_grader import (
     EngineLine,
     GradedLine,
@@ -29,29 +33,57 @@ from app.services.threat_grader import (
     player_es,
     question_eligible,
 )
-from app.services.threat_material import forced_wins
+from app.services.threat_material import MaterialSearch, forced_wins
 
 # Wall-clock allowance per search. 400k nodes take about 0.8 s on the dev box at one thread; this is a
 # guard against a hung or starved worker (SCHED_IDLE on prod), not a budget.
 THREAT_SEARCH_TIMEOUT_S: Final[float] = 10.0
 
-# (board, multipv) -> lines in MultiPV order, or None on engine failure.
-SearchFn = Callable[[chess.Board, int], Awaitable[Sequence[PvLine] | None]]
+# Phase 282 D-45: the veto's searches of one question run at most this many at a time, so one request
+# never fills the shared engine pool (6 workers on prod).
+VETO_SEARCH_CONCURRENCY: Final[int] = 2
 
 
-async def shared_pool_search(board: chess.Board, multipv: int) -> Sequence[PvLine] | None:
+class SearchFn(Protocol):
+    """One engine search: the lines in MultiPV order, or None on engine failure. `deep` is the veto's
+    budget (Phase 282 D-48): more nodes, and a cleared hash, so a position gets the same score in the
+    drill, on the analysis board and in the recordings. With what the worker searched before left in
+    the hash, the scores near the bar moved by up to 0.04 and the key with them."""
+
+    def __call__(
+        self, board: chess.Board, multipv: int, *, deep: bool = False
+    ) -> Awaitable[Sequence[PvLine] | None]: ...
+
+
+def _nodes(deep: bool) -> int:
+    return THREAT_VETO_NODES if deep else THREAT_SEARCH_NODES
+
+
+async def shared_pool_search(
+    board: chess.Board, multipv: int, *, deep: bool = False
+) -> Sequence[PvLine] | None:
     """The default search: the app's shared engine pool at the grader's budget."""
     return await engine.analyse_multipv_lines(
-        board, nodes=THREAT_SEARCH_NODES, multipv=multipv, timeout_s=THREAT_SEARCH_TIMEOUT_S
+        board,
+        nodes=_nodes(deep),
+        multipv=multipv,
+        timeout_s=THREAT_SEARCH_TIMEOUT_S,
+        fresh_hash=deep,
     )
 
 
 def pool_search(pool: engine.EnginePool) -> SearchFn:
     """A search on a caller-owned pool (operator scripts), same budget as the app."""
 
-    async def _search(board: chess.Board, multipv: int) -> Sequence[PvLine] | None:
+    async def _search(
+        board: chess.Board, multipv: int, *, deep: bool = False
+    ) -> Sequence[PvLine] | None:
         return await pool.analyse_multipv_lines(
-            board, nodes=THREAT_SEARCH_NODES, multipv=multipv, timeout_s=THREAT_SEARCH_TIMEOUT_S
+            board,
+            nodes=_nodes(deep),
+            multipv=multipv,
+            timeout_s=THREAT_SEARCH_TIMEOUT_S,
+            fresh_hash=deep,
         )
 
     return _search
@@ -61,9 +93,11 @@ def to_engine_lines(lines: Sequence[PvLine]) -> tuple[EngineLine, ...]:
     return tuple(EngineLine(pv=line.pv, cp=line.cp, mate=line.mate) for line in lines)
 
 
-async def search_player_es(board: chess.Board, search: SearchFn) -> float | None:
+async def search_player_es(
+    board: chess.Board, search: SearchFn, *, deep: bool = False
+) -> float | None:
     """The player's ES in `board` (player to move) from one single-PV search; None on failure."""
-    lines = await search(board, 1)
+    lines = await search(board, 1, deep=deep)
     if not lines:
         return None
     return player_es(lines[0].cp, lines[0].mate, board.turn)
@@ -75,6 +109,86 @@ async def search_null_lines(board: chess.Board, search: SearchFn) -> tuple[Engin
     if lines is None:
         return None
     return to_engine_lines(lines)
+
+
+async def search_move(
+    null_board: chess.Board, move_uci: str, search: SearchFn
+) -> EngineLine | None:
+    """The engine's line of one opponent move (Phase 282 D-45): one search of the position after it
+    at the veto's budget, with the move put in front. A move that ends the game without mate (stalemate, bare kings) is a
+    draw and needs no search: the engine returns no line there. None on failure."""
+    after = null_board.copy(stack=False)
+    after.push(chess.Move.from_uci(move_uci))
+    if after.is_game_over() and not after.is_checkmate():
+        return EngineLine(pv=(move_uci,), cp=0, mate=None)
+    lines = await search(after, 1, deep=True)
+    if not lines:
+        return None
+    line = lines[0]
+    return EngineLine(pv=(move_uci, *line.pv), cp=line.cp, mate=line.mate)
+
+
+async def grade_with_veto(
+    board: chess.Board,
+    es_before: float,
+    lines: Sequence[EngineLine],
+    material: MaterialSearch,
+    search: SearchFn,
+    *,
+    need_complete: bool = False,
+    max_searches: int | None = None,
+) -> ThreatVerdict | None:
+    """`classify_threat` with the engine's veto (Phase 282 D-45): every key move and smaller
+    threat that only the material side found is searched on its own, and the question is graded
+    again with the scores. The first such move also asks for the player's ES at the same depth, so
+    that the cost compares two equal searches (D-48).
+    About one question in eleven needs it; a move that leaves can let another one into the key,
+    so it repeats until no new move is unscored. A move is searched once at most, so it ends.
+    `need_complete` skips the searches for a verdict the caller drops anyway. `max_searches` bounds
+    what a live request may spend: moves past it stay in the key unchecked. None when a search
+    failed: an unchecked key must not be stored or cached."""
+    null_board = null_move_board(board)
+    scores: list[EngineLine] = []
+    deep_es: float | None = None
+    slots = asyncio.Semaphore(VETO_SEARCH_CONCURRENCY)
+
+    async def _score(move: str) -> EngineLine | None:
+        async with slots:
+            return await search_move(null_board, move, search)
+
+    async def _base() -> float | None:
+        if deep_es is not None:
+            return deep_es
+        async with slots:
+            # Review fix (D-48): without the move stack, as `search_move` does. The drill's board carries
+            # the game and Stockfish scores repetitions from it, so the drill and the analysis board
+            # could get different scores for one position.
+            return await search_player_es(board.copy(stack=False), search, deep=True)
+
+    while True:
+        # In a thread: confirming a search-only win is a material search of its own (D-72).
+        verdict = await asyncio.to_thread(
+            classify_threat,
+            board,
+            es_before,
+            lines,
+            material=material,
+            scores=tuple(scores),
+            scores_es_before=deep_es,
+        )
+        searched = {line.pv[0] for line in scores}
+        missing = [move for move in verdict.unscored if move not in searched]
+        if max_searches is not None:
+            missing = missing[: max_searches - len(scores)]
+        if not missing or (need_complete and not verdict.complete):
+            return verdict
+        deep_es, found = await asyncio.gather(
+            _base(), asyncio.gather(*(_score(move) for move in missing))
+        )
+        kept = [line for line in found if line is not None]
+        if deep_es is None or len(kept) < len(found):
+            return None
+        scores += kept
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,11 +218,9 @@ async def grade_question(
         return None
     # The material test is pure Python and takes about a second: off the event loop.
     material = await asyncio.to_thread(forced_wins, null_move_board(board))
-    # So is the grading itself: confirming a search-only win is a material search of its own
-    # (D-72).
-    verdict = await asyncio.to_thread(classify_threat, board, es_before, lines, material=material)
+    verdict = await grade_with_veto(board, es_before, lines, material, search, need_complete=True)
     # The node cap ended the material search: the key could miss a threat, so no question.
-    if not verdict.complete:
+    if verdict is None or not verdict.complete:
         return None
     return GradedQuestion(es_before=es_before, verdict=verdict)
 

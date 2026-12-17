@@ -26,6 +26,8 @@ k table (k 0-9 are used first, k 10-29 by the later tests, k 30-39 are reserved)
 - k=13 test_hidden_viewer_sees_private_row
 - k=14 test_guest_viewer_sees_ghost_row
 - k=30 test_profile_opt_out_hides_user_from_other_viewers
+- k=31 test_tc_boards_rank_ended_windows_of_this_week
+- k=32 test_tc_boards_guest_viewer_sees_a_private_row
 """
 
 from __future__ import annotations
@@ -33,7 +35,7 @@ from __future__ import annotations
 import datetime
 import uuid
 from collections.abc import Callable, Iterator, Sequence
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 import pytest
@@ -51,6 +53,7 @@ from app.models.blunder_check import (
 from app.models.drill_session import DrillSession
 from app.models.drill_solve import DrillMoveQuality, DrillSolve, DrillSource
 from app.models.user import User
+from tests.threat_check_seed import seed_served_windows
 
 ENDPOINT = "/api/train/leaderboard"
 
@@ -277,6 +280,8 @@ async def test_response_key_set_has_no_user_ids(
             "accuracy",
             "blunder_check_points",
             "blunder_check_score",
+            "threat_check_points",
+            "threat_check_score",
         }
         for board_name in ("points", "accuracy", "blunder_check_points", "blunder_check_score"):
             board = body[board_name]
@@ -800,5 +805,137 @@ async def test_bc_boards_guest_viewer_private_row_and_hidden_user_invisible(
         for board in ("blunder_check_points", "blunder_check_score"):
             assert g_name not in {r["name"] for r in other_body[board]["rows"]}
         assert other_body["blunder_check_points"]["viewer"]["rank"] == 2
+    finally:
+        await _delete_users(test_engine, user_ids)
+
+
+# --- Threat Check boards (Phase 282, D-05 / D-28, AC-8) -----------------------
+
+
+async def _seed_tc_windows(
+    test_engine: Any,
+    user_id: int,
+    ended_at: datetime.datetime,
+    *,
+    count: int,
+    scored: int,
+    possible: int,
+    shown: int = 0,
+    status: Literal["completed", "expired"] = "completed",
+) -> None:
+    """Commit one Threat Check session with `count` ended windows and `shown` unended ones."""
+    session_maker = async_sessionmaker(test_engine, expire_on_commit=False)
+    async with session_maker() as session, session.begin():
+        await seed_served_windows(
+            session,
+            user_id,
+            ended_at=ended_at,
+            count=count,
+            scored=scored,
+            possible=possible,
+            shown=shown,
+            status=status,
+        )
+
+
+@pytest.mark.asyncio
+async def test_tc_boards_rank_ended_windows_of_this_week(
+    test_engine: Any, pin_now: Callable[[datetime.datetime], None]
+) -> None:
+    """Tracer (k=31): both Threat Check boards from ended windows, end to end.
+
+    A window left on screen, a guest and an opted-out user stay off the viewer's boards; an
+    ended window of an expired session counts; nothing spills onto the other modes' boards.
+    """
+    pin_now(_wednesday_noon(31))
+    ended_at = _week_monday(31) + datetime.timedelta(days=1)
+    tag = uuid.uuid4().hex[:8]
+    a_name = f"tc_alpha_{tag}"
+    b_name = f"tc_bravo_{tag}"
+    user_ids: list[int] = []
+    try:
+        a_id, _ = await _register_and_login(f"tc-a-{tag}@example.com")
+        b_id, _ = await _register_and_login(f"tc-b-{tag}@example.com")
+        v_id, v_token = await _register_and_login(f"tc-v-{tag}@example.com")
+        g_id, _ = await _register_and_login(f"tc-g-{tag}@example.com")
+        h_id, _ = await _register_and_login(f"tc-h-{tag}@example.com")
+        user_ids = [a_id, b_id, v_id, g_id, h_id]
+        await _set_user_fields(test_engine, a_id, lichess_username=a_name)
+        await _set_user_fields(test_engine, b_id, chess_com_username=b_name)
+        await _set_user_fields(test_engine, g_id, is_guest=True, lichess_username="tc_guest")
+        await _set_user_fields(
+            test_engine, h_id, leaderboard_hidden=True, lichess_username="tc_hidden"
+        )
+
+        # a: 18 ended windows (2 of 3 each) = 36 points, 66 percent, plus one left on screen.
+        await _seed_tc_windows(test_engine, a_id, ended_at, count=18, scored=2, possible=3, shown=1)
+        # b: 3 ended windows of an expired session = 9 points, 100 percent, tentative.
+        await _seed_tc_windows(
+            test_engine, b_id, ended_at, count=3, scored=3, possible=3, status="expired"
+        )
+        await _seed_tc_windows(test_engine, v_id, ended_at, count=1, scored=1, possible=3)
+        await _seed_tc_windows(test_engine, g_id, ended_at, count=18, scored=3, possible=3)
+        await _seed_tc_windows(test_engine, h_id, ended_at, count=18, scored=3, possible=3)
+
+        resp = await _get_leaderboard(v_token)
+
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        assert _rows(body["threat_check_points"]) == [
+            (1, a_name, 36, 18, False),
+            (2, b_name, 9, 3, False),
+            (3, "Anonymous", 1, 1, True),
+        ]
+        assert _rows(body["threat_check_score"]) == [
+            (1, a_name, 66, 18, False),
+            (None, b_name, 100, 3, False),
+            (None, "Anonymous", 33, 1, True),
+        ]
+        assert [r["tentative"] for r in body["threat_check_score"]["rows"]] == [False, True, True]
+        score_viewer = body["threat_check_score"]["viewer"]
+        assert (score_viewer["rank"], score_viewer["tentative"]) == (None, True)
+        assert score_viewer["puzzles_to_qualify"] == 17
+        points_viewer = body["threat_check_points"]["viewer"]
+        assert (points_viewer["rank"], points_viewer["puzzles_to_qualify"]) == (3, 0)
+        assert points_viewer["rank_without_session"] is None
+        # Nobody solved a puzzle or played blunder check this week.
+        for board in ("points", "accuracy", "blunder_check_points", "blunder_check_score"):
+            assert body[board]["rows"] == []
+    finally:
+        await _delete_users(test_engine, user_ids)
+
+
+@pytest.mark.asyncio
+async def test_tc_boards_guest_viewer_sees_a_private_row(
+    test_engine: Any, pin_now: Callable[[datetime.datetime], None]
+) -> None:
+    """Guest viewer (k=32): a guest sees where they would rank; nobody else sees them."""
+    pin_now(_wednesday_noon(32))
+    ended_at = _week_monday(32) + datetime.timedelta(days=1)
+    tag = uuid.uuid4().hex[:8]
+    g_name = f"tc_ghost_g_{tag}"
+    user_ids: list[int] = []
+    try:
+        a_id, _ = await _register_and_login(f"tc-ghost-a-{tag}@example.com")
+        g_id, g_token = await _register_and_login(f"tc-ghost-g-{tag}@example.com")
+        v_id, v_token = await _register_and_login(f"tc-ghost-v-{tag}@example.com")
+        user_ids = [a_id, g_id, v_id]
+        await _set_user_fields(test_engine, a_id, lichess_username=f"tc_ghost_a_{tag}")
+        await _set_user_fields(test_engine, g_id, is_guest=True, lichess_username=g_name)
+        await _seed_tc_windows(test_engine, a_id, ended_at, count=2, scored=2, possible=3)
+        await _seed_tc_windows(test_engine, g_id, ended_at, count=5, scored=3, possible=3)
+        await _seed_tc_windows(test_engine, v_id, ended_at, count=1, scored=1, possible=3)
+
+        guest_body = (await _get_leaderboard(g_token)).json()
+        other_body = (await _get_leaderboard(v_token)).json()
+
+        own_rows = [r for r in guest_body["threat_check_points"]["rows"] if r["name"] == g_name]
+        assert len(own_rows) == 1
+        assert (own_rows[0]["is_viewer"], own_rows[0]["visibility"]) == (True, "guest")
+        assert guest_body["threat_check_points"]["viewer"]["visibility"] == "guest"
+        assert guest_body["threat_check_points"]["viewer"]["rank"] == 1
+        for board in ("threat_check_points", "threat_check_score"):
+            assert g_name not in {r["name"] for r in other_body[board]["rows"]}
+        assert other_body["threat_check_points"]["viewer"]["rank"] == 2
     finally:
         await _delete_users(test_engine, user_ids)

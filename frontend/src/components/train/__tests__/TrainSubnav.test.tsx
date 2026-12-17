@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * TrainSubnav (Phase 273, AC-10): the Threat Check tab shows for beta users only.
+ * TrainSubnav: three tabs. Threat Check has no tab (Phase 282 D-27 removed the beta-only one).
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
@@ -9,23 +9,18 @@ import { TrainSubnav } from '@/components/train/TrainSubnav';
 
 afterEach(cleanup);
 
-function renderSubnav(showThreatCheck: boolean) {
-  return render(
-    <MemoryRouter>
-      <TrainSubnav active="today" showTodayRouteDot={false} showThreatCheck={showThreatCheck} />
-    </MemoryRouter>,
-  );
-}
-
 describe('TrainSubnav', () => {
-  it('hides the Threat Check tab without the beta flag', () => {
-    renderSubnav(false);
-    expect(screen.getByTestId('tab-train-today')).toBeTruthy();
+  it('shows Today, Leaderboard and Archive, and no Threat Check tab', () => {
+    render(
+      <MemoryRouter>
+        <TrainSubnav active="today" showTodayRouteDot={false} />
+      </MemoryRouter>,
+    );
+    const tabs = Array.from(screen.getByTestId('train-tabs').querySelectorAll('[data-testid^="tab-train-"]')).map(
+      (tab) => tab.getAttribute('data-testid'),
+    );
+    expect(tabs).toEqual(['tab-train-today', 'tab-train-leaderboard', 'tab-train-archive']);
     expect(screen.queryByTestId('tab-train-threat-check')).toBeNull();
-  });
-
-  it('shows the Threat Check tab to beta users', () => {
-    renderSubnav(true);
-    expect(screen.getByTestId('tab-train-threat-check').textContent).toContain('Threats');
+    expect(screen.getByTestId('train-tabs').textContent).not.toContain('Threats');
   });
 });

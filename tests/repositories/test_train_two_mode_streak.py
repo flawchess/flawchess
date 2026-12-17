@@ -1,22 +1,19 @@
-"""Repository/service tests for the both-modes streak rule (Phase 251, D-02, D-18).
+"""Repository/service tests for the streak with puzzles and blunder check (Phase 251), under the
+any-mode rule of Phase 282 D-30 (one finished session of any mode completes the day; until D-30
+both modes were required, 251 D-02, with a per-user launch day, D-18).
 
 These drive the repository and service functions directly with explicit `now_utc` values (the
 dev clock pattern), so day boundaries are deterministic. Rows are committed through
 `test_engine` because `finish_session` and `apply_day_completion` run in their own transactions.
 
 Coverage:
-- test_day_completion_bc_finish_ticks_when_puzzles_done : puzzles done, then the blunder-check
-  finish credits the day once; a repeated finish is a no-op
-
-The launch-day matrix (CONTEXT Specifics, the D-18 rehearsal substitute, no prod rehearsal
-exists):
+- test_day_completion_puzzles_credit_bc_finish_adds_nothing : the puzzle finish credits the day,
+  the blunder-check finish after it credits nothing more
 - test_double_credit_raise_bc_after_puzzles_done : a second completion event for a credited day
   mints no extra freeze (streak_credited_on)
-- test_settled_before_launch_day_stays_judged    : days before blunder_check_streak_from keep the
-  puzzle-only rule and still count in current_week_completed
-- test_streak_holder_launch_day_needs_both       : a holder who does puzzles only on launch day
-  loses a freeze when the window closes
-- test_off_day_credit_only_needs_both_modes      : an off-day freeze credit also needs both modes
+- test_launch_day_does_not_change_the_rule       : puzzle-only days before and after
+  blunder_check_streak_from both count
+- test_off_day_credit_only_from_one_mode         : an off-day freeze credit comes from one mode
 - test_pool_eligible_bc_no_puzzle_material       : a blunder-check-only user gets the eligibility
   watermark stamped, so scheduled days are judged instead of resolving neutral
 
@@ -43,6 +40,10 @@ from app.repositories import train_repository
 from app.services import blunder_check_service
 from app.services.train_scheduler import ALL_WEEKDAYS_MASK
 from tests.blunder_check_seed import delete_blunder_check_sessions, register_user
+
+# Phase 282: these tests are about the puzzle and blunder-check rules, so Threat Check (on by
+# default at size 3) is switched off for the settings rows they create.
+pytestmark = pytest.mark.usefixtures("threat_check_off")
 
 _NOW = datetime.datetime(2026, 11, 10, 12, 0, tzinfo=datetime.timezone.utc)
 _DAY = datetime.date(2026, 11, 10)
@@ -170,29 +171,28 @@ async def _finish(test_engine, user_id: int, session_id: int) -> None:
 
 
 @pytest.mark.asyncio
-async def test_day_completion_bc_finish_ticks_when_puzzles_done(test_engine) -> None:
-    """Puzzles done, then the blunder-check finish credits the day once; a repeat is a no-op."""
+async def test_day_completion_puzzles_credit_bc_finish_adds_nothing(test_engine) -> None:
+    """Puzzles done credits the day (282 D-30); the blunder-check finish after it and a repeat
+    of it credit nothing more."""
     user_id, _ = await register_user("two-mode-finish", beta=True, test_engine=test_engine)
     await _seed_holder(test_engine, user_id)
     drill_ids = [await _seed_completed_puzzle_session(test_engine, user_id, _DAY)]
     bc_ids = [await _seed_open_finished_bc_session(test_engine, user_id, _DAY)]
     try:
-        # The puzzle completion event runs first: blunder check is still pending, so no credit.
+        # The puzzle completion event runs first and credits: blunder check is not required.
         maker = _maker(test_engine)
         async with maker() as session, session.begin():
             credited = await train_repository.apply_day_completion(
                 session, user_id=user_id, day=_DAY, now_utc=_NOW
             )
-        assert credited is False
-        assert (await _read_row(test_engine, user_id)).streak_count == _STARTING_STREAK
-
-        await _finish(test_engine, user_id, bc_ids[0])
+        assert credited is True
         row = await _read_row(test_engine, user_id)
         assert row.streak_count == _STARTING_STREAK + 1
         assert row.shield_level == _STARTING_SHIELD + 1
         assert row.streak_credited_on == _DAY
 
-        # A second finish call (complete_session now reports False) credits nothing more.
+        # The blunder-check finish and a repeat of it credit nothing more.
+        await _finish(test_engine, user_id, bc_ids[0])
         await _finish(test_engine, user_id, bc_ids[0])
         again = await _read_row(test_engine, user_id)
         assert again.streak_count == _STARTING_STREAK + 1
@@ -251,58 +251,41 @@ async def test_double_credit_raise_bc_after_puzzles_done(test_engine) -> None:
 
 
 @pytest.mark.asyncio
-async def test_settled_before_launch_day_stays_judged(test_engine) -> None:
-    """D-18: a puzzle-only day before the launch day stays fulfilled and keeps counting in the
-    week caption; a puzzle-only day on or after it does not (blunder check is required)."""
+async def test_launch_day_does_not_change_the_rule(test_engine) -> None:
+    """282 D-30: a puzzle-only day before the launch day and one on it both count; the launch
+    day (`blunder_check_streak_from`) no longer enters the rule. Under the every-mode rule the
+    launch day needed blunder check too."""
     user_id, _ = await register_user("two-mode-prelaunch", beta=True, test_engine=test_engine)
     await _seed_holder(test_engine, user_id, streak_from=_DAY)
     await _seed_completed_puzzle_session(test_engine, user_id, _YESTERDAY)
-    await _seed_completed_puzzle_session(test_engine, user_id, _DAY)
     try:
+        assert await _credit_puzzles_only_day(test_engine, user_id, _DAY) is True
         maker = _maker(test_engine)
         async with maker() as session, session.begin():
             progress = await train_repository.get_progress(session, user_id=user_id, now_utc=_NOW)
-        # 2026-11-09 (Mon) counts under the old rule; 2026-11-10 (Tue, launch day) does not.
-        assert progress.current_week_completed == 1
-        assert progress.session_streak_count == _STARTING_STREAK
-        assert progress.shield_level == _STARTING_SHIELD
-    finally:
-        await _purge(test_engine, user_id, [])
-
-
-@pytest.mark.asyncio
-async def test_streak_holder_launch_day_needs_both(test_engine) -> None:
-    """A holder with blunder_check_streak_from = today who finishes puzzles only: no credit that
-    day, and once the window closes the lazy walk judges it missed (shield -1)."""
-    user_id, _ = await register_user("two-mode-launch", beta=True, test_engine=test_engine)
-    await _seed_holder(test_engine, user_id, streak_from=_DAY)
-    try:
-        assert await _credit_puzzles_only_day(test_engine, user_id, _DAY) is False
-        assert (await _read_row(test_engine, user_id)).streak_count == _STARTING_STREAK
-
+        assert progress.current_week_completed == 2
+        assert progress.day_complete is True
         next_day = _NOW + datetime.timedelta(days=1)
-        maker = _maker(test_engine)
         async with maker() as session, session.begin():
-            progress = await train_repository.get_progress(
+            tomorrow = await train_repository.get_progress(
                 session, user_id=user_id, now_utc=next_day
             )
-        assert progress.shield_level == _STARTING_SHIELD - 1
-        assert progress.session_streak_count == _STARTING_STREAK
+        assert tomorrow.shield_level >= _STARTING_SHIELD
+        assert tomorrow.session_streak_count > _STARTING_STREAK
     finally:
         await _purge(test_engine, user_id, [])
 
 
 @pytest.mark.asyncio
-async def test_off_day_credit_only_needs_both_modes(test_engine) -> None:
-    """On an unscheduled day, puzzles alone credit nothing while blunder check is at 6; the
-    blunder-check finish then credits exactly one freeze and leaves the streak count alone."""
+async def test_off_day_credit_only_from_one_mode(test_engine) -> None:
+    """On an unscheduled day, puzzles alone credit exactly one freeze while blunder check is at
+    6 and leave the streak count alone; the blunder-check finish after it adds nothing."""
     tuesday_off_mask = ALL_WEEKDAYS_MASK & ~(1 << _DAY.weekday())
     user_id, _ = await register_user("two-mode-offday", beta=True, test_engine=test_engine)
     await _seed_holder(test_engine, user_id, weekday_mask=tuesday_off_mask)
     bc_ids: list[int] = []
     try:
-        assert await _credit_puzzles_only_day(test_engine, user_id, _DAY) is False
-        assert (await _read_row(test_engine, user_id)).shield_level == _STARTING_SHIELD
+        assert await _credit_puzzles_only_day(test_engine, user_id, _DAY) is True
 
         bc_ids.append(await _seed_open_finished_bc_session(test_engine, user_id, _DAY))
         await _finish(test_engine, user_id, bc_ids[0])

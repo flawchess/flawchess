@@ -7,6 +7,9 @@
  * Labels only, never Elo numbers (D-17). The host saves the picked level and composes after the
  * save succeeded; this component only collects the choice. Tracks nothing itself (the host sends
  * the option-change event from its confirm handler).
+ *
+ * Threat Check shows the same step before its first start when no level is stored yet (Phase
+ * 282 D-21): one level for both modes, with that mode's two lines of copy (`mode`).
  */
 
 import { useState } from 'react';
@@ -27,7 +30,33 @@ const LEVEL_OPTIONS: readonly LevelOption[] = [
   { level: 'advanced', label: 'Advanced' },
 ];
 
+interface LevelStepCopy {
+  /** What the level sets, under the heading. */
+  effect: string;
+  /** What the drill is, under the level buttons. */
+  drill: readonly string[];
+}
+
+const LEVEL_STEP_COPY: Record<'blunder_check' | 'threat_check', LevelStepCopy> = {
+  blunder_check: {
+    effect: 'It sets how hard the blunders are. You can change it later in the Blunder Check settings.',
+    drill: [
+      'You replay short stretches of real games and call each move before it is played: good or blunder?',
+      'Some sequences have no blunder at all.',
+    ],
+  },
+  threat_check: {
+    effect: 'It sets how strong the players in your sequences are. You can change it later in the Blunder Check settings.',
+    drill: [
+      'You replay short stretches of real games and, after each opponent move, show what they threaten.',
+      'Sometimes they threaten nothing.',
+    ],
+  },
+};
+
 export interface BlunderCheckLevelStepProps {
+  /** The drill that asks; chooses the copy. Defaults to Blunder Check. */
+  mode?: 'blunder_check' | 'threat_check';
   /** The preselected level (Intermediate). */
   initialLevel: BlunderCheckLevel;
   /** The level save (or the settings fetch it needs) is in flight: Start is disabled. */
@@ -40,6 +69,7 @@ export interface BlunderCheckLevelStepProps {
 }
 
 export function BlunderCheckLevelStep({
+  mode = 'blunder_check',
   initialLevel,
   saving,
   error,
@@ -47,6 +77,7 @@ export function BlunderCheckLevelStep({
   onBack,
 }: BlunderCheckLevelStepProps): ReactElement {
   const [level, setLevel] = useState<BlunderCheckLevel>(initialLevel);
+  const copy = LEVEL_STEP_COPY[mode];
   return (
     <div
       className="mx-auto flex w-full max-w-md flex-col gap-4"
@@ -56,8 +87,8 @@ export function BlunderCheckLevelStep({
         <h2 className="text-lg font-semibold" data-testid="blunder-check-level-heading">
           Pick your level
         </h2>
-        <p className="text-sm text-muted-foreground">
-          It sets how hard the blunders are. You can change it later in the Blunder Check settings.
+        <p className="text-sm text-muted-foreground" data-testid="blunder-check-level-effect">
+          {copy.effect}
         </p>
       </div>
       <div className="grid grid-cols-3 gap-2" role="group" aria-label="Level">
@@ -74,11 +105,9 @@ export function BlunderCheckLevelStep({
         ))}
       </div>
       <div className="flex flex-col gap-1 text-sm text-muted-foreground">
-        <p>
-          You replay short stretches of real games and call each move before it is played: good or
-          blunder?
-        </p>
-        <p>Some sequences have no blunder at all.</p>
+        {copy.drill.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
       </div>
       {error && (
         <p className="text-sm text-muted-foreground" data-testid="blunder-check-level-error">

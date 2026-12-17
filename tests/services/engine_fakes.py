@@ -77,6 +77,8 @@ class ScriptedAnalysisProtocol:
         # Every call's `root_moves` kwarg (None when the caller did not pass it); kept
         # apart from `calls` because existing tests assert that tuple's shape.
         self.root_moves_calls: list[Sequence[chess.Move] | None] = []
+        # Every call's `game` kwarg: a new object makes python-chess clear the hash.
+        self.games: list[object] = []
         self.boards: list[chess.Board] = []
         self.stop_calls = 0
 
@@ -97,6 +99,7 @@ class ScriptedAnalysisProtocol:
         self.root_moves_calls.append(
             list(typing.cast(Sequence[chess.Move], root_moves)) if root_moves is not None else None
         )
+        self.games.append(kwargs.get("game"))
         self.boards.append(board)
         result = chess.engine.AnalysisResult(stop=self._on_stop)
         if self.mode == "hang":

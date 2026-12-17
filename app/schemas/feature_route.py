@@ -29,6 +29,8 @@ FeatureRouteStepId = Literal[
     "openings-stats",
     "endgames",
     "library-stats",
+    # Phase 282 D-27: the Threat Check mode on the Train landing.
+    "threat-check",
 ]
 
 FeatureRouteAction = Literal["current", "done", "skip"]

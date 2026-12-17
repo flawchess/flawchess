@@ -52,6 +52,8 @@ import {
   BLUNDER_CHECK_MODE,
   PHASE_251_PROGRESS_FIELDS,
   PUZZLES_MODE,
+  THREAT_CHECK_MODE,
+  THREAT_CHECK_MODE_OFF,
 } from '@/components/train/__tests__/trainProgressFixtures';
 import {
   BLUNDER_CHECK_PER_SESSION_MAX,
@@ -60,14 +62,23 @@ import {
   PUZZLES_PER_SESSION_MAX,
   PUZZLES_PER_SESSION_MIN,
   PUZZLES_PER_SESSION_STEP,
+  THREAT_CHECK_PER_SESSION_MAX,
+  THREAT_CHECK_PER_SESSION_MIN,
+  THREAT_CHECK_PER_SESSION_STEP,
 } from '@/components/train/TrainModeSettings';
-import { TRAIN_BLUNDER_CHECK_PER_SESSION_VALUES, TRAIN_PUZZLES_PER_SESSION_VALUES } from '@/lib/analytics';
+import {
+  TRAIN_BLUNDER_CHECK_PER_SESSION_VALUES,
+  TRAIN_PUZZLES_PER_SESSION_VALUES,
+  TRAIN_THREAT_CHECK_PER_SESSION_VALUES,
+} from '@/lib/analytics';
+import { TRAIN_NEW_MODE_CARD_CLASS } from '@/lib/theme';
 import type {
   TrainBlunderCheckModeProgress,
   TrainModeProgress,
   TrainProgressResponse,
   TrainSettingsResponse,
   TrainSettingsUpdate,
+  TrainThreatCheckModeProgress,
 } from '@/types/train';
 
 const BASE_SETTINGS: TrainSettingsResponse = {
@@ -79,11 +90,15 @@ const BASE_SETTINGS: TrainSettingsResponse = {
   reminder_intent_at: '2026-08-02T12:00:00Z',
   blunder_check_per_session: 6,
   blunder_check_level: null,
+  // Threat Check is off in the base settings, so the two-mode tests keep their meaning; the
+  // Phase 282 tests switch it on.
+  threat_check_per_session: 0,
 };
 
 function progressData(
   puzzles: Partial<TrainModeProgress> = {},
   blunderCheck: Partial<TrainBlunderCheckModeProgress> = {},
+  threatCheck: TrainThreatCheckModeProgress = THREAT_CHECK_MODE_OFF,
 ): TrainProgressResponse {
   return {
     session_streak_count: 0,
@@ -101,6 +116,7 @@ function progressData(
     modes: {
       puzzles: { ...PUZZLES_MODE, ...puzzles },
       blunder_check: { ...BLUNDER_CHECK_MODE, ...blunderCheck },
+      threat_check: threatCheck,
     },
   };
 }
@@ -129,6 +145,8 @@ const TURN_ON_SIZE = 6;
 
 const startPuzzles = vi.fn();
 const startBlunderCheck = vi.fn();
+const startThreatCheck = vi.fn();
+const openRules = vi.fn();
 
 function renderHarness(props: LauncherProps = {}): void {
   const client = new QueryClient({
@@ -138,7 +156,7 @@ function renderHarness(props: LauncherProps = {}): void {
     return (
       <QueryClientProvider client={client}>
         <MemoryRouter>
-          <TrainTodayActionsContext.Provider value={{ startPuzzles, startBlunderCheck }}>
+          <TrainTodayActionsContext.Provider value={{ startPuzzles, startBlunderCheck, startThreatCheck, openRules }}>
             {children}
           </TrainTodayActionsContext.Provider>
         </MemoryRouter>
@@ -154,7 +172,9 @@ async function advanceDebounce(): Promise<void> {
   });
 }
 
-async function openRow(slug: 'puzzles' | 'blunder-check'): Promise<void> {
+type Slug = 'puzzles' | 'blunder-check' | 'threat-check';
+
+async function openRow(slug: Slug): Promise<void> {
   await waitFor(() => {
     expect(screen.getByTestId('filter-weekday-mo').hasAttribute('disabled')).toBe(false);
   });
@@ -181,6 +201,8 @@ afterEach(() => {
   cleanup();
   startPuzzles.mockReset();
   startBlunderCheck.mockReset();
+  startThreatCheck.mockReset();
+  openRules.mockReset();
   vi.mocked(trainApi.getSettings).mockReset();
   vi.mocked(trainApi.updateSettings).mockReset();
   vi.mocked(useInstallPrompt).mockReset();
@@ -250,9 +272,14 @@ function mockSettings(overrides: Partial<TrainSettingsResponse>): void {
   vi.mocked(trainApi.getSettings).mockResolvedValue({ ...BASE_SETTINGS, ...overrides });
 }
 
-function sizeThumb(slug: 'puzzles' | 'blunder-check'): HTMLElement {
-  const name = slug === 'puzzles' ? 'Puzzles per session' : 'Blunder check sequences per session';
-  return screen.getByRole('slider', { name });
+const THUMB_NAME: Record<Slug, string> = {
+  puzzles: 'Puzzles per session',
+  'blunder-check': 'Blunder check sequences per session',
+  'threat-check': 'Threat Check sequences per session',
+};
+
+function sizeThumb(slug: Slug): HTMLElement {
+  return screen.getByRole('slider', { name: THUMB_NAME[slug] });
 }
 
 /**
@@ -611,7 +638,7 @@ describe('mode cards: launcher row and pitch (D-08, D-09)', () => {
       'I stole the blunders from your games and turned them into puzzles. Win them back: find the move you missed.',
     );
     expect(screen.getByTestId('train-mode-pitch-blunder-check').textContent).toBe(
-      'We replay a stretch of a real game. Before each move is played, you call it: good or blunder?',
+      'I dug up stretches of real games, yours too if you imported some. Before each move is played, you call it: good or blunder?',
     );
     // Riko coaches the puzzles, Bruno Blunder Check. The compact bubble shows the face and
     // names the coach for screen readers only.
@@ -625,12 +652,15 @@ describe('mode cards: launcher row and pitch (D-08, D-09)', () => {
     }
   });
 
-  it('lays the two mode cards side by side from lg, top-aligned so an opened card grows alone', () => {
+  it('renders no box of its own, so the cards are items of the landing grid, top-aligned (282 D-27)', () => {
     renderHarness();
-    const row = screen.getByTestId('train-mode-cards');
-    expect(row.className).toContain('grid-cols-1');
-    expect(row.className).toContain('lg:grid-cols-2');
-    expect(row.className).toContain('items-start');
+    // `display: contents`: the landing grid places the notices, the three cards and the teaser.
+    expect(screen.getByTestId('train-mode-settings').className).toBe('contents');
+    expect(screen.getByTestId('train-mode-cards').className).toBe('contents');
+    // Top-aligned, so opening one card's settings grows that card only.
+    for (const slug of ['puzzles', 'blunder-check', 'threat-check']) {
+      expect(screen.getByTestId(`train-mode-settings-${slug}`).className).toContain('lg:self-start');
+    }
   });
 
   it('shows the mode name in place of the launcher row while the progress has not loaded', () => {
@@ -730,5 +760,226 @@ describe('mode cards: launcher row and pitch (D-08, D-09)', () => {
 
     expect(screen.getByTestId('btn-train-start').hasAttribute('disabled')).toBe(true);
     expect(screen.getByTestId('btn-train-blunder-check-start').hasAttribute('disabled')).toBe(false);
+  });
+});
+
+describe('Threat Check, the third mode card (Phase 282 D-06, D-26, D-27)', () => {
+  let track: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    track = vi.fn();
+    window.umami = { track, identify: vi.fn() };
+    window.history.pushState({}, '', '/train');
+    progressMock = { data: progressData({}, {}, THREAT_CHECK_MODE), isPending: false, isError: false };
+    mockSettings({ threat_check_per_session: 3 });
+  });
+
+  afterEach(() => {
+    delete window.umami;
+    window.history.pushState({}, '', '/');
+  });
+
+  it('is the third card, live, with Spike\'s pitch and its own launcher row', () => {
+    renderHarness();
+
+    const card = screen.getByTestId('train-mode-settings-threat-check');
+    const blunderCheck = screen.getByTestId('train-mode-settings-blunder-check');
+    expect(blunderCheck.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(card).getByTestId('train-bot-bubble').getAttribute('aria-label')).toBe('Spike the Hedgehog');
+    expect(screen.getByTestId('train-mode-pitch-threat-check').textContent).toBe(
+      'I collected threats that were missed in real games, yours too if you imported some. Can you spot them now?',
+    );
+    expect(within(card).getByTestId('train-launcher-row-threat-check')).not.toBeNull();
+    expect(screen.getByTestId('train-launcher-badge-threat-check').textContent).toBe('3');
+  });
+
+  it('Start calls startThreatCheck only', () => {
+    renderHarness();
+
+    fireEvent.click(screen.getByTestId('btn-train-threat-check-start'));
+    expect(startThreatCheck).toHaveBeenCalledTimes(1);
+    expect(startPuzzles).not.toHaveBeenCalled();
+    expect(startBlunderCheck).not.toHaveBeenCalled();
+  });
+
+  it('in progress shows Resume, done shows the points recap', () => {
+    progressMock = {
+      data: progressData({}, {}, { ...THREAT_CHECK_MODE, state: 'in_progress', remaining: 2 }),
+      isPending: false,
+      isError: false,
+    };
+    renderHarness();
+    expect(screen.getByTestId('btn-train-threat-check-start').textContent).toBe('Resume');
+    expect(screen.getByTestId('train-launcher-badge-threat-check').textContent).toBe('2');
+    cleanup();
+
+    progressMock = {
+      data: progressData({}, {}, { ...THREAT_CHECK_MODE, state: 'done', remaining: 0, pending: 0, points_today: 11 }),
+      isPending: false,
+      isError: false,
+    };
+    renderHarness();
+    expect(screen.getByTestId('train-launcher-done-threat-check').textContent).toBe('Done today, 11 points');
+    expect(screen.queryByTestId('btn-train-threat-check-start')).toBeNull();
+  });
+
+  it('puts the feature-route dot on its Start only when asked', () => {
+    renderHarness();
+    expect(screen.queryByTestId('train-threat-check-start-notification-dot')).toBeNull();
+    cleanup();
+
+    renderHarness({ showThreatCheckRouteDot: true });
+    expect(screen.getByTestId('train-threat-check-start-notification-dot')).not.toBeNull();
+    // The puzzles dot is its own flag.
+    expect(screen.queryByTestId('train-start-notification-dot')).toBeNull();
+  });
+
+  it('the slider runs 0 to 18 in steps of 3 and saves threat_check_per_session', async () => {
+    vi.mocked(trainApi.updateSettings).mockResolvedValue({ ...BASE_SETTINGS, threat_check_per_session: 6 });
+    renderHarness();
+    await openRow('threat-check');
+
+    const thumb = sizeThumb('threat-check');
+    expect(thumb.getAttribute('aria-valuemin')).toBe('0');
+    expect(thumb.getAttribute('aria-valuemax')).toBe('18');
+    expect(thumb.getAttribute('aria-valuenow')).toBe('3');
+    fireEvent.keyDown(thumb, { key: 'ArrowRight' });
+    expect(screen.getByTestId('train-threat-check-per-session-value').textContent).toBe('6');
+    await advanceDebounce();
+
+    expect(trainApi.updateSettings).toHaveBeenCalledTimes(1);
+    const body = vi.mocked(trainApi.updateSettings).mock.calls[0]?.[0] as TrainSettingsUpdate;
+    expect(body.threat_check_per_session).toBe(6);
+    // The other sizes ride along unchanged.
+    expect(body.puzzles_per_session).toBe(12);
+    expect(body.blunder_check_per_session).toBe(6);
+  });
+
+  it('a slider burst tracks its own target, and the tracked values match the grid', async () => {
+    renderHarness();
+    await openRow('threat-check');
+
+    fireEvent.keyDown(sizeThumb('threat-check'), { key: 'Home' });
+    cleanup();
+    expect(track.mock.calls).toEqual([
+      ['option-change', { page: 'train', target: 'train-threat-check-per-session', value: '0' }],
+    ]);
+
+    const grid: string[] = [];
+    for (
+      let n = THREAT_CHECK_PER_SESSION_MIN;
+      n <= THREAT_CHECK_PER_SESSION_MAX;
+      n += THREAT_CHECK_PER_SESSION_STEP
+    ) {
+      grid.push(String(n));
+    }
+    expect(THREAT_CHECK_PER_SESSION_MAX).toBe(18);
+    expect([...TRAIN_THREAT_CHECK_PER_SESSION_VALUES]).toEqual(grid);
+  });
+
+  it('with three modes, a slider stops at 3 only when both other modes are off (D-05)', async () => {
+    // Blunder Check off, Threat Check on: the puzzles are not the last active mode.
+    mockSettings({ blunder_check_per_session: 0, threat_check_per_session: 3 });
+    renderHarness();
+    await openRow('puzzles');
+    expect(sizeThumb('puzzles').getAttribute('aria-valuemin')).toBe('0');
+    expect(screen.queryByTestId('train-mode-break-hint-puzzles')).toBeNull();
+    cleanup();
+
+    // Threat Check is the only mode left on.
+    mockSettings({ puzzles_per_session: 0, blunder_check_per_session: 0, threat_check_per_session: 3 });
+    renderHarness();
+    await openRow('threat-check');
+    expect(sizeThumb('threat-check').getAttribute('aria-valuemin')).toBe('3');
+    expect(screen.getByTestId('train-mode-break-hint-threat-check')).not.toBeNull();
+    fireEvent.keyDown(sizeThumb('threat-check'), { key: 'Home' });
+    await advanceDebounce();
+    expect(sizeThumb('threat-check').getAttribute('aria-valuenow')).toBe('3');
+    expect(trainApi.updateSettings).not.toHaveBeenCalled();
+  });
+
+  it('has no level picker: the level belongs to the Blunder Check card', async () => {
+    progressMock = {
+      data: progressData({}, { has_rated_games: false }, THREAT_CHECK_MODE),
+      isPending: false,
+      isError: false,
+    };
+    renderHarness();
+    await openRow('threat-check');
+
+    const card = screen.getByTestId('train-mode-settings-threat-check');
+    expect(within(card).queryByTestId('train-mode-level-picker')).toBeNull();
+    // The picker exists for this user, on the Blunder Check card.
+    fireEvent.click(screen.getByTestId('btn-train-mode-settings-blunder-check'));
+    expect(
+      within(screen.getByTestId('train-mode-settings-blunder-check')).getByTestId('train-mode-level-picker'),
+    ).not.toBeNull();
+  });
+
+  it('lists the scoring rules under the slider', async () => {
+    renderHarness();
+    await openRow('threat-check');
+
+    const how = screen.getByTestId('train-mode-how-threat-check').textContent ?? '';
+    expect(how).toContain('Many blunders are not bad plans');
+    expect(how).toMatch(/\d+ seconds/);
+    expect(how).toContain('point');
+  });
+});
+
+describe('the "New" pill and glow on the Threat Check card (Phase 282 D-38)', () => {
+  const showNotice = (threat_check_notice: boolean): void => {
+    progressMock = {
+      data: { ...progressData({}, {}, THREAT_CHECK_MODE), threat_check_notice },
+      isPending: false,
+      isError: false,
+    };
+  };
+
+  it('both show on the Threat Check card only, while its launch notice is up', () => {
+    showNotice(true);
+    renderHarness();
+    const card = screen.getByTestId('train-mode-settings-threat-check');
+    expect(within(card).getByTestId('train-launcher-new-threat-check').textContent).toBe('New');
+    expect(card.className).toContain(TRAIN_NEW_MODE_CARD_CLASS);
+    for (const slug of ['puzzles', 'blunder-check']) {
+      expect(screen.queryByTestId(`train-launcher-new-${slug}`)).toBeNull();
+      expect(screen.getByTestId(`train-mode-settings-${slug}`).className).not.toContain(TRAIN_NEW_MODE_CARD_CLASS);
+    }
+  });
+
+  it('both are gone without the notice (dismissed, played, resized, expired or a new account)', () => {
+    showNotice(false);
+    renderHarness();
+    expect(screen.queryByTestId('train-launcher-new-threat-check')).toBeNull();
+    expect(screen.getByTestId('train-mode-settings-threat-check').className).not.toContain(TRAIN_NEW_MODE_CARD_CLASS);
+  });
+});
+
+describe('the Rules entry (Phase 282 D-26, D-35, AC-13)', () => {
+  beforeEach(() => {
+    progressMock = { data: progressData({}, {}, THREAT_CHECK_MODE), isPending: false, isError: false };
+    mockSettings({ threat_check_per_session: 3 });
+  });
+
+  it.each([
+    ['blunder-check', 'blunder_check'],
+    ['threat-check', 'threat_check'],
+  ] as const)('%s: opens the mode\'s rules page and starts nothing', async (slug, mode) => {
+    renderHarness();
+    await openRow(slug);
+
+    fireEvent.click(screen.getByTestId(`btn-train-mode-rules-${slug}`));
+    expect(openRules.mock.calls).toEqual([[mode]]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(startBlunderCheck).not.toHaveBeenCalled();
+    expect(startThreatCheck).not.toHaveBeenCalled();
+  });
+
+  it('the puzzles card has no Rules entry', async () => {
+    renderHarness();
+    await openRow('puzzles');
+
+    expect(screen.queryByTestId('btn-train-mode-rules-puzzles')).toBeNull();
   });
 });

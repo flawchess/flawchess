@@ -159,6 +159,10 @@ from tests.train_foreign_seed import (
     add_stranger,
 )
 
+# Phase 282: these tests are about the puzzle and blunder-check rules, so Threat Check (on by
+# default at size 3) is switched off for the settings rows they create.
+pytestmark = pytest.mark.usefixtures("threat_check_off")
+
 ENDPOINT = "/api/train/sessions"
 # The stranger's rating in the foreign solve test: the solve path never reads it, any value works.
 _FOREIGN_SOLVE_RATING = 2700
@@ -779,6 +783,8 @@ async def _seed_pool_eligible_since_router(
                 streak_settled_through=None,
                 pool_eligible_since=since,
                 blunder_check_per_session=blunder_check_per_session,
+                # Phase 282: Threat Check off (the table's default of 3 would make it a required mode).
+                threat_check_per_session=0,
             )
             stmt = stmt.on_conflict_do_update(
                 index_elements=["user_id"],
@@ -815,6 +821,7 @@ async def _set_blunder_check_size_router(test_engine, user_id: int, size: int) -
                 streak_settled_through=None,
                 pool_eligible_since=None,
                 blunder_check_per_session=size,
+                threat_check_per_session=0,
             )
             stmt = stmt.on_conflict_do_update(
                 index_elements=["user_id"], set_={"blunder_check_per_session": size}
@@ -2966,6 +2973,7 @@ async def test_get_settings_creates_defaults_on_first_touch(test_engine) -> None
         "puzzles_per_session": 6,
         "blunder_check_per_session": 6,
         "blunder_check_level": None,
+        "threat_check_per_session": 0,
         "reminder_enabled": False,
         "reminder_hour": 18,
         "reminder_intent_at": None,
@@ -3060,6 +3068,7 @@ async def test_put_settings_persists_and_round_trips(test_engine) -> None:
         "puzzles_per_session": 8,
         "blunder_check_per_session": 6,
         "blunder_check_level": None,
+        "threat_check_per_session": 0,
         "reminder_enabled": True,
         "reminder_hour": 7,
         "reminder_intent_at": None,
@@ -3613,6 +3622,7 @@ async def test_progress_returns_200_with_every_field(test_engine) -> None:
         "day_complete",
         "pending_count",
         "blunder_check_notice",
+        "threat_check_notice",
     }
     assert body["pool_state"] in ("no_material", "exhausted", "available")
     # A brand-new account: empty shield, nothing settled, no counts yet, and
@@ -3689,6 +3699,7 @@ async def test_guest_progress_200(test_engine) -> None:
         "day_complete",
         "pending_count",
         "blunder_check_notice",
+        "threat_check_notice",
     }
 
 

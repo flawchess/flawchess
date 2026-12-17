@@ -35,6 +35,7 @@ const SESSION: BlunderCheckSessionResponse = {
   session_id: SESSION_ID,
   window_count: WINDOW_COUNT,
   current_position: 0,
+  completed: false,
   session_points: 4,
   windows: [],
 };

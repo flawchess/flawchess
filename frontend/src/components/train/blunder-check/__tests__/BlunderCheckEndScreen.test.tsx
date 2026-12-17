@@ -28,6 +28,7 @@ import { TrainTodayActionsContext } from '@/components/train/trainTodayActions';
 import {
   PHASE_251_PROGRESS_FIELDS,
   PUZZLES_MODE,
+  THREAT_CHECK_MODE,
 } from '@/components/train/__tests__/trainProgressFixtures';
 import type { SessionResultResponse } from '@/types/blunderCheck';
 import type { TrainModeState, TrainProgressResponse } from '@/types/train';
@@ -165,5 +166,64 @@ describe('BlunderCheckEndScreen continue with Puzzles (D-12)', () => {
     renderWithActions(onDone);
     fireEvent.click(screen.getByTestId('btn-train-done'));
     expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  describe('with Threat Check, the third mode (Phase 282 D-27)', () => {
+    const startThreatCheck = vi.fn();
+
+    function progressWithStates(puzzles: TrainModeState, threatCheck: TrainModeState): { data: TrainProgressResponse } {
+      return {
+        data: {
+          ...PHASE_251_PROGRESS_FIELDS,
+          modes: {
+            ...PHASE_251_PROGRESS_FIELDS.modes,
+            puzzles: { ...PUZZLES_MODE, state: puzzles },
+            threat_check: { ...THREAT_CHECK_MODE, state: threatCheck },
+          },
+        } as TrainProgressResponse,
+      };
+    }
+
+    function renderWithThreeActions(): void {
+      render(
+        <TrainTodayActionsContext.Provider value={{ startPuzzles, startBlunderCheck, startThreatCheck, openRules: vi.fn() }}>
+          <MemoryRouter initialEntries={['/train']}>
+            <BlunderCheckEndScreen result={RESULT} onDone={() => undefined} />
+          </MemoryRouter>
+        </TrainTodayActionsContext.Provider>,
+      );
+    }
+
+    afterEach(() => {
+      startThreatCheck.mockReset();
+    });
+
+    it('the puzzles come first while both other modes are owed', () => {
+      progressMock.mockReturnValue(progressWithStates('pending', 'pending'));
+      renderWithThreeActions();
+
+      expect(screen.getByTestId('btn-train-continue-puzzles')).not.toBeNull();
+      expect(screen.queryByTestId('btn-train-continue-threat-check')).toBeNull();
+    });
+
+    it.each<TrainModeState>(['done', 'off'])('hands off to Threat Check once the puzzles are %s', (puzzles) => {
+      progressMock.mockReturnValue(progressWithStates(puzzles, 'pending'));
+      renderWithThreeActions();
+
+      const button = screen.getByTestId('btn-train-continue-threat-check');
+      expect(button.textContent).toBe('Continue with Threat Check');
+      fireEvent.click(button);
+      expect(startThreatCheck).toHaveBeenCalledTimes(1);
+      expect(startPuzzles).not.toHaveBeenCalled();
+      expect(startBlunderCheck).not.toHaveBeenCalled();
+    });
+
+    it('offers nothing when the puzzles and Threat Check are done or off', () => {
+      progressMock.mockReturnValue(progressWithStates('off', 'done'));
+      renderWithThreeActions();
+
+      expect(screen.queryByTestId('btn-train-continue-puzzles')).toBeNull();
+      expect(screen.queryByTestId('btn-train-continue-threat-check')).toBeNull();
+    });
   });
 });

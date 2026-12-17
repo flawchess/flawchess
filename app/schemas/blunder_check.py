@@ -47,8 +47,8 @@ class WindowProgress(BaseModel):
 class BlunderCheckSessionResponse(BaseModel):
     """Session header plus the per-window progress strip.
 
-    `current_position` is the lowest position whose outcome is NULL, None when every
-    window has ended.
+    `current_position` is the lowest position still to play (a window waiting for its better
+    move included), None when there is none or the session is completed.
     """
 
     session_id: int
@@ -56,6 +56,7 @@ class BlunderCheckSessionResponse(BaseModel):
     current_position: int | None
     session_points: int
     windows: list[WindowProgress]
+    completed: bool
 
 
 class Prompt(BaseModel):

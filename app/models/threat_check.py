@@ -15,6 +15,12 @@ served to many trainers (D-07, D-13):
 - `threat_check_answers`: one row per prompted question.
 - `threat_check_anchor_rejections`: anchor candidates whose one search did not confirm (D-33,
   D-36), so a later preparation never pays for them again.
+- `threat_check_reports` (Phase 282 D-13): a trainer's disagreement with one served question's key,
+  one row per user and question, with the rules version of the key it was made against.
+
+Rules version (Phase 282 D-03, D-11): every window stores the `THREAT_RULES_VERSION` its key was
+graded under. Unserved windows of an older version are never served (filtered at read, deleted
+lazily); served history keeps its key and points.
 
 Deletion semantics (Blunder Check's): a `users` delete cascades the user's sessions and own
 windows; a `games` delete only NULLs `threat_check_windows.game_id`, because the window carries its
@@ -31,6 +37,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -104,6 +111,10 @@ _ANSWER_KINDS = "(0, 1, 2)"
 _RESULTS = "(0, 1, 2, 3, 4, 5, 6, 7)"
 _OUTCOMES = "(0, 1, 2, 3, 4)"
 
+# Phase 282 D-13: the one-tap reasons of a report. TEXT + CHECK (low-volume domain column).
+REPORT_REASONS: tuple[str, ...] = ("not_a_threat", "threat_missed", "answer_should_count")
+REPORT_COMMENT_MAX_LENGTH: int = 500
+
 
 class ThreatCheckWindow(Base):
     """One prepared window: an own window for one trainer or a shared pool window."""
@@ -166,11 +177,20 @@ class ThreatCheckWindow(Base):
     anchor_ply: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     # The game's punishing reply after the blunder (first move of the stored refutation).
     refutation_uci: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    # Phase 282 D-33: Stockfish's best move at the last question, the key of the better-move step.
+    # A snapshot, so a deleted or re-analysed game cannot change or remove the task. The app stores
+    # one on every window and never the blunder itself (`prep._anchor_candidates`); NULL only on a
+    # window served before the column existed, which then has no step.
+    best_move_uci: Mapped[str | None] = mapped_column(String(5), nullable=True)
     # Responder's ES after the blunder (stored eval), for the own-game "what it cost" line (D-10).
     anchor_es_after: Mapped[float | None] = mapped_column(REAL, nullable=True)
     question_count: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     # Engine searches spent on this window, the failed anchor candidates before it included (AC-13).
     searches: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
+    # Phase 282 D-11: the THREAT_RULES_VERSION the key was graded under. The server default 1 is
+    # the D-73 rules every window prepared before this column held; the app always writes the
+    # current version, so a write that forgot it would read as stale and never be served.
+    rules_version: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="1")
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -202,14 +222,24 @@ class ThreatCheckQuestion(Base):
 
 
 class ThreatCheckSession(Base):
-    """A session header: prepared ahead (D-13), open, or completed."""
+    """A session header: prepared ahead (D-13), open, completed, or expired (its day passed or the
+    mode was switched off, Phase 282 D-15)."""
 
     __tablename__ = "threat_check_sessions"
     __table_args__ = (
+        # Phase 282 D-15: 'expired' joins the set, like blunder_check_sessions (a session past its
+        # day, or closed by a size change to 0).
         CheckConstraint(
-            "status IN ('prepared', 'open', 'completed')", name="ck_threat_check_sessions_status"
+            "status IN ('prepared', 'open', 'completed', 'expired')",
+            name="ck_threat_check_sessions_status",
         ),
         CheckConstraint("window_count >= 1", name="ck_threat_check_sessions_window_count"),
+        # D-15: a prepared session has no day; every other status has a day and an expiry.
+        CheckConstraint(
+            "(session_date IS NULL) = (expires_on IS NULL) "
+            "AND (status = 'prepared') = (session_date IS NULL)",
+            name="ck_threat_check_sessions_day",
+        ),
         Index(
             "uq_threat_check_sessions_user_open",
             "user_id",
@@ -222,11 +252,18 @@ class ThreatCheckSession(Base):
             unique=True,
             postgresql_where=text("status = 'prepared'"),
         ),
+        # Phase 282: the per-day lookups (completed session on a local day, streak days).
+        Index("ix_threat_check_sessions_user_date", "user_id", "session_date"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False)
+    # Phase 282 D-15: the trainer's local day the session was opened on and the first local day it
+    # is no longer current (`train_scheduler.session_window`), the window model of
+    # blunder_check_sessions. Both NULL while the session is only prepared.
+    session_date: Mapped[datetime.date | None] = mapped_column(Date, nullable=True)
+    expires_on: Mapped[datetime.date | None] = mapped_column(Date, nullable=True)
     window_count: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
@@ -258,7 +295,24 @@ class ThreatCheckSessionWindow(Base):
         CheckConstraint(
             "(outcome IS NULL) = (ended_at IS NULL)", name="ck_threat_check_session_windows_ended"
         ),
+        CheckConstraint(
+            "better_move_tier IS NULL OR better_move_tier IN (0, 1, 2)",
+            name="ck_threat_check_session_windows_better_move_tier",
+        ),
+        # D-33: the better move's three columns go together, on an ended window only.
+        CheckConstraint(
+            "(better_move_uci IS NULL) = (better_move_tier IS NULL) "
+            "AND (better_move_at IS NULL) = (better_move_tier IS NULL) "
+            "AND (better_move_tier IS NULL OR outcome IS NOT NULL)",
+            name="ck_threat_check_session_windows_better_move",
+        ),
         Index("ix_threat_check_session_windows_window", "window_id"),
+        # Phase 282: feeds the weekly board aggregate (mirrors ix_blunder_check_windows_ended_at).
+        Index(
+            "ix_threat_check_session_windows_ended_at",
+            "ended_at",
+            postgresql_where=text("ended_at IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -273,7 +327,8 @@ class ThreatCheckSessionWindow(Base):
     )
     # The window's game is the trainer's own (AC-12: no "your game" copy otherwise).
     is_own: Mapped[bool] = mapped_column(Boolean, nullable=False)
-    # D-12: every question's points, reached or not (frozen at composition).
+    # D-12: every question's points, reached or not, plus the better move's (D-33); frozen at
+    # composition.
     points_possible: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     points_scored: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
     outcome: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
@@ -281,6 +336,13 @@ class ThreatCheckSessionWindow(Base):
         DateTime(timezone=True), nullable=True
     )
     ended_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Phase 282 D-33: the move the trainer played after the last question, its tier
+    # (DrillMoveQuality: WRONG=0, INACCURACY=1, GOOD=2) and when.
+    better_move_uci: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    better_move_tier: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    better_move_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
 
@@ -341,14 +403,62 @@ class ThreatCheckAnchorRejection(Base):
     )
 
 
+class ThreatCheckReport(Base):
+    """A trainer's disagreement with the key of one served question (Phase 282 D-08, D-13).
+
+    One row per user and question: a second report replaces the first. The row is the record (no
+    Umami or Sentry event). `comment` is the user's own text, so the row goes with the account.
+    """
+
+    __tablename__ = "threat_check_reports"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "session_window_id",
+            "question_idx",
+            name="uq_threat_check_reports_user_question",
+        ),
+        CheckConstraint("question_idx BETWEEN 1 AND 6", name="ck_threat_check_reports_idx"),
+        CheckConstraint(
+            "reason IN (" + ", ".join(f"'{reason}'" for reason in REPORT_REASONS) + ")",
+            name="ck_threat_check_reports_reason",
+        ),
+        CheckConstraint(
+            f"comment IS NULL OR char_length(comment) <= {REPORT_COMMENT_MAX_LENGTH}",
+            name="ck_threat_check_reports_comment",
+        ),
+        Index("ix_threat_check_reports_session_window", "session_window_id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    session_window_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("threat_check_session_windows.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    question_idx: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The rules version of the key the trainer saw (the window's), not the version at report time:
+    # an open session is played out on the key it was served with (D-12).
+    rules_version: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
 __all__ = [
     "CORRECT_RESULTS",
+    "REPORT_COMMENT_MAX_LENGTH",
+    "REPORT_REASONS",
     "AnswerKind",
     "AnswerResult",
     "QuestionVerdict",
     "ThreatCheckAnchorRejection",
     "ThreatCheckAnswer",
     "ThreatCheckQuestion",
+    "ThreatCheckReport",
     "ThreatCheckSession",
     "ThreatCheckSessionWindow",
     "ThreatCheckWindow",

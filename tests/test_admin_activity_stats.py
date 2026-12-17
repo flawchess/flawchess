@@ -19,7 +19,7 @@ from contextlib import asynccontextmanager
 
 import httpx
 import pytest
-from sqlalchemy import text
+from sqlalchemy import delete, text
 from sqlalchemy import update as sa_update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -34,12 +34,28 @@ from app.models.blunder_check import (
 )
 from app.models.drill_session import DrillSession
 from app.models.drill_solve import DrillMoveQuality, DrillSolve, DrillSource
+from app.models.threat_check import (
+    AnswerKind,
+    AnswerResult,
+    QuestionVerdict,
+    ThreatCheckAnswer,
+    ThreatCheckQuestion,
+    ThreatCheckReport,
+    ThreatCheckSession,
+    ThreatCheckSessionWindow,
+    ThreatCheckWindow,
+)
+from app.models.threat_check import WindowOutcome as ThreatWindowOutcome
 from app.models.user import User
 from app.routers import admin_activity
 from app.services import activity_queries as queries
 from app.services.activity_stats import StatsCache, build_readonly_engine
+from app.services import activity_threat_reports
+from app.services.activity_threat_reports import fetch_threat_check_reports
 from app.services.guest_service import create_guest_user
+from app.services.threat_check_rules import THREAT_RULES_VERSION
 from tests.blunder_check_seed import delete_blunder_check_sessions
+from tests.threat_check_seed import delete_threat_check_rows
 
 _DEFAULT_PASSWORD = "pw12345678"
 
@@ -132,6 +148,10 @@ def fake_payload(range_key: queries.SelectedRange = "all") -> queries.Payload:
         blunder_check_sessions=[],
         blunder_check_windows=[],
         blunder_check_difficulty=[],
+        threat_check_sessions=[],
+        threat_check_windows=[],
+        threat_check_difficulty=[],
+        threat_check_reports=[],
         imports=[],
         persona=[],
         bot_players=0,
@@ -1846,6 +1866,409 @@ async def test_fetch_blunder_check_difficulty_splits_by_type_and_ownership(test_
 
 
 # ---------------------------------------------------------------------------
+# Threat Check metrics
+# ---------------------------------------------------------------------------
+
+
+class _TcSlot(typing.NamedTuple):
+    """One served window: its outcome, points and answers as (verdict, result or None)."""
+
+    outcome: ThreatWindowOutcome | None
+    scored: int
+    possible: int
+    ended_at: datetime.datetime | None
+    is_own: bool = True
+    answers: tuple[tuple[QuestionVerdict, AnswerResult | None], ...] = ()
+
+
+_TC_ANSWER_KIND: dict[AnswerResult, AnswerKind] = {
+    AnswerResult.CAUGHT: AnswerKind.ARROW,
+    AnswerResult.SMALLER_THREAT: AnswerKind.ARROW,
+    AnswerResult.WRONG_ARROW: AnswerKind.ARROW,
+    AnswerResult.FALSE_ALARM: AnswerKind.ARROW,
+    AnswerResult.CORRECT_NONE: AnswerKind.NO_THREAT,
+    AnswerResult.ACCEPTED_UNCLEAR: AnswerKind.NO_THREAT,
+    AnswerResult.MISSED: AnswerKind.NO_THREAT,
+    AnswerResult.TIMEOUT: AnswerKind.TIMEOUT,
+}
+
+
+async def _seed_tc_session(
+    test_engine,
+    user_id: int,
+    *,
+    status: str,
+    expires_on: datetime.date | None,
+    window_count: int = 2,
+    slots: typing.Sequence[_TcSlot] = (),
+) -> None:
+    """Seed one Threat Check session on _OUTCOME_DAY (no day when 'prepared') with its windows,
+    questions and answers. The windows are prepared for the user, so
+    `delete_threat_check_rows` removes everything."""
+    prompted = datetime.datetime.combine(
+        _OUTCOME_DAY, datetime.time(11, 0), tzinfo=datetime.timezone.utc
+    )
+    maker = async_sessionmaker(test_engine, expire_on_commit=False)
+    async with maker() as session, session.begin():
+        header = ThreatCheckSession(
+            user_id=user_id,
+            status=status,
+            window_count=window_count,
+            session_date=None if status == "prepared" else _OUTCOME_DAY,
+            expires_on=expires_on,
+        )
+        session.add(header)
+        await session.flush()
+        for position, slot in enumerate(slots):
+            window = ThreatCheckWindow(
+                kind="threat_free",
+                prepared_for_user_id=user_id,
+                responder_is_white=True,
+                start_fen="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+                move_ucis="e2e4",
+                first_ply=0,
+                question_count=max(1, len(slot.answers)),
+            )
+            session.add(window)
+            await session.flush()
+            served = ThreatCheckSessionWindow(
+                session_id=header.id,
+                position=position,
+                user_id=user_id,
+                window_id=window.id,
+                is_own=slot.is_own,
+                points_possible=slot.possible,
+                points_scored=slot.scored,
+                outcome=None if slot.outcome is None else int(slot.outcome),
+                started_at=prompted,
+                ended_at=slot.ended_at,
+            )
+            session.add(served)
+            await session.flush()
+            for idx, (verdict, result) in enumerate(slot.answers, start=1):
+                kind = None if result is None else _TC_ANSWER_KIND[result]
+                session.add(
+                    ThreatCheckQuestion(
+                        window_id=window.id,
+                        idx=idx,
+                        ply=16 + 2 * idx,
+                        es_before=0.5,
+                        verdict=int(verdict),
+                        lines=[],
+                    )
+                )
+                session.add(
+                    ThreatCheckAnswer(
+                        session_window_id=served.id,
+                        question_idx=idx,
+                        prompted_at=prompted,
+                        answer=None if kind is None else int(kind),
+                        arrow_uci="e7e5" if kind is AnswerKind.ARROW else None,
+                        result=None if result is None else int(result),
+                        answered_at=None if result is None else slot.ended_at,
+                    )
+                )
+
+
+@pytest.mark.asyncio
+async def test_fetch_threat_check_sessions_derives_outcomes(test_engine):
+    """The Blunder Check derivation, and a session that is only prepared is not counted.
+
+    Reference date 2031-03-12, dated rows on 2031-03-10, window_count 2 each.
+    """
+
+    async def read() -> list[list[typing.Any]]:
+        async with test_engine.connect() as conn:
+            return await queries.fetch_threat_check_sessions(
+                conn, _OUTCOME_DAY, _OUTCOME_WINDOW_END, today=_OUTCOME_TODAY
+            )
+
+    baseline = _session_row_for_day(await read(), _OUTCOME_DAY)
+    specs = [
+        ("completed", _FUTURE_EXPIRY),
+        ("expired", _PAST_EXPIRY),
+        ("open", _PAST_EXPIRY),
+        ("open", _OUTCOME_TODAY),
+        ("open", _FUTURE_EXPIRY),
+        ("prepared", None),
+    ]
+    users = await _fresh_users(test_engine, len(specs), "tcout")
+    try:
+        for user_id, (status, expires_on) in zip(users, specs, strict=True):
+            await _seed_tc_session(test_engine, user_id, status=status, expires_on=expires_on)
+        rows = await read()
+    finally:
+        await delete_threat_check_rows(test_engine, user_ids=users, game_ids=[])
+
+    assert all(row[0] is not None for row in rows)
+    assert _session_delta(_session_row_for_day(rows, _OUTCOME_DAY), baseline) == {
+        "sessions": 5,
+        "users": 5,
+        "completed": 1,
+        "abandoned": 3,
+        "open": 1,
+        "served": 10,
+    }
+
+
+def _tc_window_row(rows: list[list[typing.Any]], day: datetime.date) -> list[int]:
+    return next(([int(v) for v in row[1:]] for row in rows if row[0] == day.isoformat()), [0] * 9)
+
+
+@pytest.mark.asyncio
+async def test_fetch_threat_check_windows_score_and_outcome_mix(test_engine):
+    """Judged windows bucket by ended_at day: [windows, users, scored, possible, cleared, missed,
+    wrong_arrow, false_alarm, timeout]. A shown window without an outcome and one that ended
+    before the range are left out; one that ended on the last day of the range is in."""
+    start = datetime.date(2031, 3, 5)
+    before_day = datetime.date(2031, 3, 4)
+    last_day = _OUTCOME_WINDOW_END
+    noon = datetime.time(12, 0)
+    on_day, before, last = (
+        datetime.datetime.combine(d, noon, tzinfo=datetime.timezone.utc)
+        for d in (_OUTCOME_DAY, before_day, last_day)
+    )
+
+    async def read() -> list[list[typing.Any]]:
+        async with test_engine.connect() as conn:
+            return await queries.fetch_threat_check_windows(conn, start, last_day)
+
+    baseline = await read()
+    users = await _fresh_users(test_engine, 1, "tcwin")
+    outcome = ThreatWindowOutcome
+    slots = [
+        _TcSlot(outcome.CLEARED, 7, 8, on_day),
+        _TcSlot(outcome.CLEARED, 8, 8, on_day),
+        _TcSlot(outcome.MISSED, 1, 6, on_day),
+        _TcSlot(outcome.MISSED, 2, 6, on_day),
+        _TcSlot(outcome.MISSED, 0, 6, on_day),
+        _TcSlot(outcome.WRONG_ARROW, 1, 6, on_day),
+        _TcSlot(outcome.FALSE_ALARM, 0, 6, on_day),
+        _TcSlot(outcome.TIMEOUT, 0, 6, on_day),
+        _TcSlot(None, 0, 6, None),
+        _TcSlot(outcome.CLEARED, 8, 8, before),
+        _TcSlot(outcome.CLEARED, 8, 8, last),
+    ]
+    try:
+        await _seed_tc_session(
+            test_engine,
+            users[0],
+            status="completed",
+            expires_on=_FUTURE_EXPIRY,
+            window_count=len(slots),
+            slots=slots,
+        )
+        after = await read()
+    finally:
+        await delete_threat_check_rows(test_engine, user_ids=users, game_ids=[])
+
+    def delta(day: datetime.date) -> list[int]:
+        pair = zip(_tc_window_row(after, day), _tc_window_row(baseline, day), strict=True)
+        return [a - b for a, b in pair]
+
+    assert delta(_OUTCOME_DAY) == [8, 1, 19, 52, 2, 3, 1, 1, 1]
+    assert delta(last_day) == [1, 1, 8, 8, 1, 0, 0, 0, 0]
+    assert all(row[0] != before_day.isoformat() for row in after)
+
+
+@pytest.mark.asyncio
+async def test_fetch_threat_check_difficulty_splits_by_verdict_and_ownership(test_engine):
+    """Answered questions by (verdict, own): [questions, correct, smaller_threat, missed,
+    wrong_arrow, false_alarm, timeout]. A question shown but not answered, and answers from before
+    the range, are left out."""
+    start = datetime.date(2031, 3, 5)
+    noon = datetime.time(12, 0)
+    utc = datetime.timezone.utc
+    on_day = datetime.datetime.combine(_OUTCOME_DAY, noon, tzinfo=utc)
+    before = datetime.datetime.combine(datetime.date(2031, 3, 4), noon, tzinfo=utc)
+    threat, unclear, none = QuestionVerdict.THREAT, QuestionVerdict.UNCLEAR, QuestionVerdict.NONE
+    outcome, result = ThreatWindowOutcome, AnswerResult
+    keys = [(int(v), own) for v in (threat, unclear, none) for own in (1, 0)]
+
+    async def read() -> dict[tuple[int, int], list[int]]:
+        async with test_engine.connect() as conn:
+            rows = await queries.fetch_threat_check_difficulty(conn, start, _OUTCOME_WINDOW_END)
+        found = {(int(r[0]), int(r[1])): [int(v) for v in r[2:]] for r in rows}
+        return {key: found.get(key, [0] * 7) for key in keys}
+
+    baseline = await read()
+    users = await _fresh_users(test_engine, 1, "tcdiff")
+    slots = [
+        _TcSlot(
+            outcome.MISSED,
+            4,
+            9,
+            on_day,
+            answers=(
+                (threat, result.CAUGHT),
+                (none, result.CORRECT_NONE),
+                (threat, result.SMALLER_THREAT),
+                (unclear, result.ACCEPTED_UNCLEAR),
+                (threat, result.MISSED),
+            ),
+        ),
+        _TcSlot(
+            outcome.WRONG_ARROW,
+            1,
+            6,
+            on_day,
+            is_own=False,
+            answers=((none, result.CORRECT_NONE), (threat, result.WRONG_ARROW)),
+        ),
+        _TcSlot(outcome.FALSE_ALARM, 0, 6, on_day, False, ((none, result.FALSE_ALARM),)),
+        _TcSlot(outcome.FALSE_ALARM, 0, 6, on_day, False, ((unclear, result.FALSE_ALARM),)),
+        _TcSlot(outcome.TIMEOUT, 0, 6, on_day, False, ((threat, result.TIMEOUT),)),
+        _TcSlot(None, 0, 6, None, False, ((threat, None),)),
+        _TcSlot(outcome.CLEARED, 4, 4, before, False, ((threat, result.CAUGHT),)),
+    ]
+    try:
+        await _seed_tc_session(
+            test_engine,
+            users[0],
+            status="completed",
+            expires_on=_FUTURE_EXPIRY,
+            window_count=len(slots),
+            slots=slots,
+        )
+        after = await read()
+    finally:
+        await delete_threat_check_rows(test_engine, user_ids=users, game_ids=[])
+
+    delta = {k: [a - b for a, b in zip(after[k], baseline[k], strict=True)] for k in keys}
+    assert delta == {
+        (int(threat), 1): [3, 1, 1, 1, 0, 0, 0],
+        (int(threat), 0): [2, 0, 0, 0, 1, 0, 1],
+        (int(unclear), 1): [1, 1, 0, 0, 0, 0, 0],
+        (int(unclear), 0): [1, 0, 0, 0, 0, 1, 0],
+        (int(none), 1): [1, 1, 0, 0, 0, 0, 0],
+        (int(none), 0): [2, 1, 0, 0, 0, 1, 0],
+    }
+
+
+@pytest.mark.asyncio
+async def test_fetch_threat_check_reports_carries_position_key_and_answer(test_engine, monkeypatch):
+    """A report comes with the position at its own question (not the window's start), the key and
+    the answer in SAN, newest first; one made before the range is left out. The window's game is
+    gone (game_id NULL), so the position comes from the snapshot.
+
+    1. e4 d5 2. exd5 Nf6: question 2 is White's third move (ply 4), Black just played Nf6.
+    """
+    on_day = datetime.datetime.combine(_OUTCOME_DAY, datetime.time(12), tzinfo=datetime.UTC)
+    users = await _fresh_users(test_engine, 3, "tcrep")
+    maker = async_sessionmaker(test_engine, expire_on_commit=False)
+
+    async def seed(user_id: int, created: datetime.datetime, reason: str, rules: int) -> int:
+        async with maker() as session, session.begin():
+            header = ThreatCheckSession(
+                user_id=user_id,
+                status="completed",
+                window_count=1,
+                session_date=_OUTCOME_DAY,
+                expires_on=_FUTURE_EXPIRY,
+            )
+            window = ThreatCheckWindow(
+                kind="threat_free",
+                prepared_for_user_id=user_id,
+                responder_is_white=True,
+                start_fen="rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+                move_ucis="d7d5 e4d5 g8f6 b1c3",
+                first_ply=1,
+                question_count=2,
+            )
+            session.add_all([header, window])
+            await session.flush()
+            for idx, (ply, verdict, key) in enumerate(
+                [(2, QuestionVerdict.NONE, ""), (4, QuestionVerdict.THREAT, "f6d5 d8d5")], start=1
+            ):
+                session.add(
+                    ThreatCheckQuestion(
+                        window_id=window.id,
+                        idx=idx,
+                        ply=ply,
+                        es_before=0.5,
+                        verdict=int(verdict),
+                        key_ucis=key,
+                        lines=[],
+                    )
+                )
+            served = ThreatCheckSessionWindow(
+                session_id=header.id,
+                position=0,
+                user_id=user_id,
+                window_id=window.id,
+                is_own=True,
+                points_possible=4,
+                outcome=int(ThreatWindowOutcome.WRONG_ARROW),
+                started_at=on_day,
+                ended_at=on_day,
+            )
+            session.add(served)
+            await session.flush()
+            session.add(
+                ThreatCheckAnswer(
+                    session_window_id=served.id,
+                    question_idx=2,
+                    prompted_at=on_day,
+                    answer=int(AnswerKind.ARROW),
+                    arrow_uci="f6e4",
+                    result=int(AnswerResult.WRONG_ARROW),
+                    answered_at=on_day,
+                )
+            )
+            report = ThreatCheckReport(
+                user_id=user_id,
+                session_window_id=served.id,
+                question_idx=2,
+                reason=reason,
+                comment="<b>why</b>",
+                rules_version=rules,
+                created_at=created,
+            )
+            session.add(report)
+            await session.flush()
+            return report.id
+
+    later = on_day + datetime.timedelta(hours=1)
+    before = on_day - datetime.timedelta(days=30)
+    try:
+        older = await seed(users[0], on_day, "not_a_threat", THREAT_RULES_VERSION - 1)
+        newer = await seed(users[1], later, "answer_should_count", THREAT_RULES_VERSION)
+        outside = await seed(users[2], before, "threat_missed", THREAT_RULES_VERSION)
+        async with test_engine.connect() as conn:
+            rows = await fetch_threat_check_reports(conn, _OUTCOME_DAY, _OUTCOME_WINDOW_END)
+            monkeypatch.setattr(activity_threat_reports, "MAX_REPORTS", 1)
+            capped = await fetch_threat_check_reports(conn, _OUTCOME_DAY, _OUTCOME_WINDOW_END)
+    finally:
+        await delete_threat_check_rows(test_engine, user_ids=users, game_ids=[])
+
+    # The cap keeps the newest.
+    assert [row["id"] for row in capped] == [newer]
+    mine = [row for row in rows if row["id"] in (older, newer, outside)]
+    assert [(row["id"], row["reason"], row["rules_current"]) for row in mine] == [
+        (newer, "answer_should_count", True),
+        (older, "not_a_threat", False),
+    ]
+    board = "rnbqkb1r/ppp1pppp/5n2/3P4/8/8/PPPP1PPP/RNBQKBNR"
+    assert mine[1] == {
+        "id": older,
+        "day": _OUTCOME_DAY.isoformat(),
+        "reason": "not_a_threat",
+        "comment": "<b>why</b>",
+        "rules_version": THREAT_RULES_VERSION - 1,
+        "rules_current": False,
+        "game_id": None,
+        "ply": 4,
+        "player": "white",
+        "fen": f"{board} w KQkq - 1 3",
+        "pass_fen": f"{board} b KQkq - 2 3",
+        "verdict": "threat",
+        "key": ["Nxd5", "Qxd5"],
+        "arrow": "Ne4",
+        "result": "wrong_arrow",
+    }
+
+
+# ---------------------------------------------------------------------------
 # Growth accounting, cohort retention, Train completions by tenure
 # ---------------------------------------------------------------------------
 
@@ -1991,12 +2414,13 @@ def _tenure_row(rows: list[list[typing.Any]], day: datetime.date) -> list[int]:
 
 @pytest.mark.asyncio
 async def test_fetch_train_tenure_buckets_completed_sessions_by_account_age(test_engine):
-    """Completed sessions of both modes on 2031-03-10, bucketed by account age.
+    """Completed sessions of all three modes on 2031-03-10, bucketed by account age.
 
     new user (created 6 days before)     : 1 completed puzzle session   -> new
     settling user (7 days before)        : 1 completed Blunder Check    -> settling
     settling user 2 (29 days before)     : 1 completed puzzle session   -> settling
     established user (30 days before)    : 1 puzzle + 1 Blunder Check   -> established x2
+    new user again                       : 1 completed Threat Check     -> new
     another established user             : 1 expired puzzle session     -> not counted
     """
     day = _OUTCOME_DAY
@@ -2024,9 +2448,24 @@ async def test_fetch_train_tenure_buckets_completed_sessions_by_account_age(test
         )
         for user_id in (settling, established)
     ]
+    maker = async_sessionmaker(test_engine, expire_on_commit=False)
+    async with maker() as session, session.begin():
+        session.add(
+            ThreatCheckSession(
+                user_id=new,
+                status="completed",
+                window_count=1,
+                session_date=day,
+                expires_on=_FUTURE_EXPIRY,
+            )
+        )
     try:
         after = await read()
     finally:
         await delete_blunder_check_sessions(test_engine, bc_ids)
+        async with maker() as session, session.begin():
+            await session.execute(
+                delete(ThreatCheckSession).where(ThreatCheckSession.user_id == new)
+            )
 
-    assert [a - b for a, b in zip(after, baseline, strict=True)] == [1, 2, 2]
+    assert [a - b for a, b in zip(after, baseline, strict=True)] == [2, 2, 2]

@@ -9,7 +9,13 @@
  * solve loop, the score screen and the blunder-check drill), Leaderboard and
  * Archive. An unknown `/train/*` path redirects to `/train`. Blunder check has
  * no tab and no beta gate (Phase 251 D-11, D-18): the Today card's Start button
- * mounts the drill host under Today and its exit returns to the card. The session, the grading Worker and the loop flags
+ * mounts the drill host under Today and its exit returns to the card. Threat Check
+ * (Phase 282 D-27) has no tab either, but its drill keeps a route of its own
+ * (`THREAT_CHECK_DRILL_PATH`), so a reload stays in the drill: the card's Start
+ * navigates there with the page's `threatStartRequested` flag set, and the exit
+ * returns to Today. Without the flag (a reload, a deep link) the host only
+ * resumes an open session. A mode's rules (D-35) are a page of the same kind
+ * (`TRAIN_RULES_PATHS`), opened from the mode card. The session, the grading Worker and the loop flags
  * live in `useTrainLoop` (see its docstring for the session and loop rules
  * and the Today latch that keeps a Leaderboard-only visit from creating a
  * session or loading the engine).
@@ -21,17 +27,20 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Navigate, useLocation } from 'react-router';
+import { Navigate, useLocation, useNavigate } from 'react-router';
 import type { ReactElement } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTrainLoop } from '@/hooks/useTrainLoop';
 import type { UseTrainLoopResult } from '@/hooks/useTrainLoop';
 import { useRouteDot } from '@/hooks/useFeatureRoute';
+import { useTrainRulesPage } from '@/hooks/useTrainRulesPage';
 import { useRecordFeatureRoute } from '@/hooks/useRecordFeatureRoute';
 import { TRAIN_PROGRESS_QUERY_KEY } from '@/hooks/useTrainProgress';
+import { usePrepareThreatCheck } from '@/hooks/useThreatCheckSession';
 import { hasImportedGames, useUserProfile } from '@/hooks/useUserProfile';
 import { TrainStartScreen } from '@/components/train/TrainStartScreen';
 import { TrainSolveScreen } from '@/components/train/TrainSolveScreen';
+import { TrainRulesStepper } from '@/components/train/TrainRulesStepper';
 import { TrainScoreScreen } from '@/components/train/TrainScoreScreen';
 import { TrainDevClock } from '@/components/train/TrainDevClock';
 import { TrainLeaderboardCard } from '@/components/train/TrainLeaderboardCard';
@@ -42,6 +51,7 @@ import { BlunderCheckTab } from '@/components/train/blunder-check/BlunderCheckTa
 import { ThreatCheckTab } from '@/components/train/threat-check/ThreatCheckTab';
 import { TrainTodayActionsContext } from '@/components/train/trainTodayActions';
 import type { TrainTodayActions } from '@/components/train/trainTodayActions';
+import type { TrainModeKey } from '@/types/train';
 import {
   clearBlunderCheckSolutionCache,
   readBlunderCheckSolutionCache,
@@ -49,7 +59,8 @@ import {
 import { DEV_CLOCK_ENABLED } from '@/lib/devClock';
 import { feedbackAskDays } from '@/lib/feedbackAsk';
 import { unlockAudio } from '@/lib/sounds';
-import { parseTrainRoute, TRAIN_TAB_PATHS } from '@/lib/trainRoute';
+import { parseTrainRoute, THREAT_CHECK_DRILL_PATH, TRAIN_TAB_PATHS } from '@/lib/trainRoute';
+import { MODE_RULES } from '@/lib/trainRules';
 import { TRAIN_POINTS_PER_PUZZLE } from '@/lib/trainScore';
 import { cn } from '@/lib/utils';
 
@@ -80,6 +91,9 @@ function trainPageClass(showLoop: boolean, restoredActive: boolean): string {
     isSession && TRAIN_SIDE_PAGE_BOTTOM_CLASS,
   );
 }
+
+/** The last button of the rules opened from a mode card; a first start says "Start". */
+const RULES_DONE_LABEL = 'Got it';
 
 /** The wrapper's classes on the tab views: the same max-w-7xl on every tab. */
 const TRAIN_TAB_PAGE_CLASS = 'mx-auto w-full max-w-7xl px-4 py-2 md:px-6 md:py-6';
@@ -168,35 +182,138 @@ export default function TrainPage(): ReactElement {
   // Set by BlunderCheckTab while a drill is on screen, so the page goes immersive like
   // the solve loop.
   const [blunderImmersive, setBlunderImmersive] = useState(false);
-  // Threat Check (Phase 273) is a beta-only tab (D-15, AC-10). `beta_enabled` comes from the
-  // profile, never useAuth().user (always null, carries no beta flag).
-  const isBeta = profile?.beta_enabled === true;
+  // Threat Check (Phase 282 D-21, D-27) runs on its own route, for everyone. The flag says the
+  // drill was opened by a Start tap in this page visit; it is in memory on purpose, so a reload
+  // or a deep link never starts a session, it only resumes one.
   const isThreatCheck = route?.tab === 'threat-check';
+  const [threatStartRequested, setThreatStartRequested] = useState(false);
+  // Bug fix (Phase 282 review): the flag outlived the drill when the route was left without the
+  // host's exit (a nav link, the browser's Back), so coming back with Back or Forward started a
+  // session without a tap. It is dropped when the route is left. Tracked from the last render,
+  // not as "off the route": the Start tap sets the flag one render before its navigation lands.
+  const [wasThreatCheck, setWasThreatCheck] = useState(isThreatCheck);
+  if (wasThreatCheck !== isThreatCheck) {
+    setWasThreatCheck(isThreatCheck);
+    if (!isThreatCheck) setThreatStartRequested(false);
+  }
   const [threatImmersive, setThreatImmersive] = useState(false);
+  // The mode a Threat Check score screen handed off to (D-27). Its start has to wait until
+  // Today is on screen: the solve loop and the blunder-check host render only there.
+  const pendingHandOff = useRef<Exclude<TrainModeKey, 'threat_check'> | null>(null);
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const exitBlunderCheck = useCallback((): void => {
     setBlunderCheckActive(false);
     // The Today card reads the drill's new state (remaining, points, done) on return.
     void queryClient.invalidateQueries({ queryKey: TRAIN_PROGRESS_QUERY_KEY });
   }, [queryClient]);
+  const exitThreatCheck = useCallback((): void => {
+    setThreatStartRequested(false);
+    // The Today card reads the drill's new state (remaining, points, done) on return.
+    void queryClient.invalidateQueries({ queryKey: TRAIN_PROGRESS_QUERY_KEY });
+    // Replace: the drill's entry leaves the history, as a blunder-check drill leaves none.
+    void navigate(TRAIN_TAB_PATHS.today, { replace: true });
+  }, [queryClient, navigate]);
   // No /train/* handler rejects guests, so canTrain only waits for the
   // profile to resolve.
   const canTrain = profile != null;
   const loop = useTrainLoop({ isToday, canTrain });
+  // Phase 282 D-18: the landing asks for a first Threat Check session to be prepared, so the
+  // first Start does not wait. Sent when Today comes on screen and after a settings save (the
+  // mode may just have been switched on); the server decides whether anything is to do.
+  const prepareThreatCheck = usePrepareThreatCheck();
+  useEffect(() => {
+    if (isToday && canTrain) prepareThreatCheck();
+  }, [isToday, canTrain, prepareThreatCheck]);
   const { trainSession, showLoop, showScoreScreen, restoredActive } = loop;
   const recordRouteStep = useRecordFeatureRoute();
   const showStartRouteDot = useRouteDot('control:train-start');
+  const showThreatCheckRouteDot = useRouteDot('control:train-threat-check-start');
   const showTodayRouteDot = useRouteDot('subtab:train-today');
+  const rulesMode = route?.tab === 'rules' ? route.mode : null;
+  const { openRules, closeRules } = useTrainRulesPage(isToday);
   const pageImmersive =
-    loop.immersive || (blunderCheckActive && blunderImmersive) || (isThreatCheck && threatImmersive);
+    loop.immersive ||
+    (blunderCheckActive && blunderImmersive) ||
+    (isThreatCheck && threatImmersive) ||
+    rulesMode !== null;
+
+  // D-21: the Train step completes on Start or Resume (fresh and resume
+  // share this one handler), never on opening Train. useTrainLoop stays
+  // route-agnostic. No Umami event: drill_sessions.entered_at already records the
+  // press server-side (stamped by the compose the press runs).
+  function handleEnterLoop(): void {
+    if (!isToday) {
+      handOffToToday('puzzles');
+      return;
+    }
+    // Reverse hand-off: a drill host never stays mounted under the solve loop.
+    setBlunderCheckActive(false);
+    loop.enterLoop({
+      // Phase 269 review: the press now composes, which can fail or come back empty, so the
+      // route step is recorded only once the loop is really entered.
+      onEntered: () => recordRouteStep({ action: 'done', step: 'train' }),
+      shouldEnter: () => !blunderCheckActiveRef.current,
+    });
+  }
+
+  function handleStartBlunderCheck(): void {
+    if (!isToday) {
+      handOffToToday('blunder_check');
+      return;
+    }
+    // The puzzles Start is composing; its launcher row disables this button, this is the backstop.
+    if (trainSession.isStarting) return;
+    // No feature-route step and no Umami event: the session row records the press server-side.
+    // Phase 251 UAT dropped the blunder-check route dot (the pending-puzzles badge already
+    // points at Train).
+    // The lead-in's move sounds play from timers, not from a tap: unlock audio in this one.
+    unlockAudio();
+    // A Start tap composes or resumes, it never restores: a solution cached before the page
+    // mounted on another tab (so the host never validated it) must not swallow the tap.
+    clearBlunderCheckSolutionCache();
+    // Callable from the puzzle score screen (the D-12 hand-off): leave it first. From the
+    // landing there is nothing to leave, so skip the session re-read it would fire.
+    if (showLoop || showScoreScreen || restoredActive) loop.returnToLanding();
+    setBlunderCheckActive(true);
+  }
+
+  /** A Threat Check score screen's "Continue with ..." (D-27): back to Today first, where the
+   * effect below starts the mode. */
+  function handOffToToday(mode: Exclude<TrainModeKey, 'threat_check'>): void {
+    // Inside the tap: the start itself runs from an effect, where audio could not be unlocked.
+    unlockAudio();
+    pendingHandOff.current = mode;
+    exitThreatCheck();
+  }
+
+  // Starts the mode a Threat Check score screen handed off to, once Today is on screen.
+  // react-router's navigate is a transition, so the tap itself still renders the drill route.
+  useEffect(() => {
+    if (!isToday || pendingHandOff.current === null) return;
+    const mode = pendingHandOff.current;
+    pendingHandOff.current = null;
+    if (mode === 'puzzles') handleEnterLoop();
+    else handleStartBlunderCheck();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when Today comes on screen; the two handlers are fresh closures every render.
+  }, [isToday]);
+
+  function handleStartThreatCheck(): void {
+    // The puzzles Start is composing; its launcher row disables this button, this is the backstop.
+    if (trainSession.isStarting) return;
+    // No Umami event: the session row records the press server-side. The feature-route step is
+    // recorded by the host once a session is really started (the start can answer "no supply").
+    // The move sounds play from timers, not from a tap: unlock audio in this one.
+    unlockAudio();
+    setBlunderCheckActive(false);
+    setThreatStartRequested(true);
+    // Replace: Back from the drill leaves Train, as it does from a blunder-check drill, and the
+    // Today entry is not left behind twice once the exit returns to it.
+    void navigate(THREAT_CHECK_DRILL_PATH, { replace: true });
+  }
 
   // All hooks are above: an unknown /train/* path lands on Today.
   if (route === null) {
-    return <Navigate to={TRAIN_TAB_PATHS.today} replace />;
-  }
-
-  // Defense in depth: the server's beta gate is the real control.
-  if (isThreatCheck && profile != null && !isBeta) {
     return <Navigate to={TRAIN_TAB_PATHS.today} replace />;
   }
 
@@ -216,41 +333,11 @@ export default function TrainPage(): ReactElement {
     );
   }
 
-  // D-21: the Train step completes on Start or Resume (fresh and resume
-  // share this one handler), never on opening Train. useTrainLoop stays
-  // route-agnostic. No Umami event: drill_sessions.entered_at already records the
-  // press server-side (stamped by the compose the press runs).
-  function handleEnterLoop(): void {
-    // Reverse hand-off: a drill host never stays mounted under the solve loop.
-    setBlunderCheckActive(false);
-    loop.enterLoop({
-      // Phase 269 review: the press now composes, which can fail or come back empty, so the
-      // route step is recorded only once the loop is really entered.
-      onEntered: () => recordRouteStep({ action: 'done', step: 'train' }),
-      shouldEnter: () => !blunderCheckActiveRef.current,
-    });
-  }
-
-  function handleStartBlunderCheck(): void {
-    // The puzzles Start is composing; its launcher row disables this button, this is the backstop.
-    if (trainSession.isStarting) return;
-    // No feature-route step and no Umami event: the session row records the press server-side.
-    // Phase 251 UAT dropped the blunder-check route dot (the pending-puzzles badge already
-    // points at Train).
-    // The lead-in's move sounds play from timers, not from a tap: unlock audio in this one.
-    unlockAudio();
-    // A Start tap composes or resumes, it never restores: a solution cached before the page
-    // mounted on another tab (so the host never validated it) must not swallow the tap.
-    clearBlunderCheckSolutionCache();
-    // Callable from the puzzle score screen (the D-12 hand-off): leave it first. From the
-    // landing there is nothing to leave, so skip the session re-read it would fire.
-    if (showLoop || showScoreScreen || restoredActive) loop.returnToLanding();
-    setBlunderCheckActive(true);
-  }
-
   const todayActions: TrainTodayActions = {
     startPuzzles: handleEnterLoop,
     startBlunderCheck: handleStartBlunderCheck,
+    startThreatCheck: handleStartThreatCheck,
+    openRules,
   };
 
   const landingActive = !(showLoop || showScoreScreen || restoredActive || blunderCheckActive);
@@ -264,16 +351,20 @@ export default function TrainPage(): ReactElement {
     <div
       className={
         pageImmersive
-          ? trainPageClass(showLoop || blunderImmersive || threatImmersive, restoredActive)
+          ? trainPageClass(
+              showLoop || blunderImmersive || threatImmersive || rulesMode !== null,
+              restoredActive,
+            )
           : TRAIN_TAB_PAGE_CLASS
       }
       data-testid="train-page"
     >
       {!pageImmersive && (
         <TrainSubnav
-          active={route.tab}
+          // The Threat Check drill belongs to Today: its score screen shows under that tab. (The
+          // rules pages are always immersive, so they never get here.)
+          active={route.tab === 'threat-check' || route.tab === 'rules' ? 'today' : route.tab}
           showTodayRouteDot={showTodayRouteDot}
-          showThreatCheck={isBeta}
         />
       )}
       {/* The layout owns the medal dialog so it opens on any tab (a Leaderboard
@@ -313,13 +404,17 @@ export default function TrainPage(): ReactElement {
             isStarting={trainSession.isStarting}
             isStartError={trainSession.isStartError}
             sessionScore={trainSession.sessionScore}
-            onSettingsSaved={loop.requestSessionReread}
+            onSettingsSaved={() => {
+              loop.requestSessionReread();
+              prepareThreatCheck();
+            }}
             onRetry={loop.requestSessionReread}
             isGuest={isGuest}
             hasGames={hasGames}
             feedbackAskDays={feedbackAskDays(profile)}
             isVisible={isToday}
             showRouteDot={showStartRouteDot}
+            showThreatCheckRouteDot={showThreatCheckRouteDot}
           />
         </div>
       )}
@@ -334,9 +429,22 @@ export default function TrainPage(): ReactElement {
           <TrainArchiveTab list={route.list} />
         </div>
       )}
+      {rulesMode !== null && (
+        <TrainRulesStepper
+          rules={MODE_RULES[rulesMode]}
+          doneLabel={RULES_DONE_LABEL}
+          onDone={closeRules}
+          onBack={closeRules}
+        />
+      )}
       {isThreatCheck && (
         <div className={cn(!threatImmersive && 'mt-4')} data-testid="train-threat-check-panel">
-          <ThreatCheckTab onImmersiveChange={setThreatImmersive} />
+          <ThreatCheckTab
+            onImmersiveChange={setThreatImmersive}
+            onExit={exitThreatCheck}
+            startRequested={threatStartRequested}
+            onStarted={() => recordRouteStep({ action: 'done', step: 'threat-check' })}
+          />
         </div>
       )}
       {isToday && blunderCheckActive && (

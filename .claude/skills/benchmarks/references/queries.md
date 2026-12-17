@@ -1,6 +1,6 @@
 # Benchmarks — per-subchapter reference SQL
 
-QA reference for what `scripts/gen_benchmarks.py` computes (`scripts/benchmarks/chapter*.py`). Do not execute these by hand to produce a report; the generator is the source of numbers. Building blocks (Standard CTE, `user_elo_at_game` / `elo_bucket`, equal-footing filter) live in SKILL.md "Shared SQL building blocks".
+QA reference for what `scripts/gen_benchmarks.py` computes (`scripts/benchmarks/chapter*.py`). Do not execute these by hand to produce a report; the generator is the source of numbers. Building blocks (Standard CTE, `user_elo_at_game` / `elo_bucket`, equal-footing filter) live in `chapter1-stratified-sample.md`.
 
 ## 1. Full-game analysis share
 

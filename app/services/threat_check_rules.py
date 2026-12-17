@@ -14,11 +14,31 @@ from __future__ import annotations
 from typing import Final
 
 from app.services.blunder_check_rules import (
+    BETTER_MOVE_TIER_POINTS,
     BLUNDER_CHECK_SESSION_WINDOWS,
     BLUNDER_ES_HIGH,
     BLUNDER_ES_LOW,
     FOREIGN_RATING_BAND,
 )
+
+# ---------------------------------------------------------------------------
+# Rules version (Phase 282 D-03, D-11)
+# ---------------------------------------------------------------------------
+
+# The version of the rules a stored key was graded under (`threat_check_windows.rules_version`).
+# Bump it BY HAND with every change that can alter a key or a verdict: a number in the grader-rules,
+# engine-budget or eligibility sections below, a `GraderRules` default, or grader code. Unserved
+# windows of an older version are then never served again and are prepared anew (D-12); served
+# history keeps its key and its points. `tests/services/test_threat_rules_version.py` pins a
+# fingerprint of the registry per version and fails when the registry changes without a bump.
+# 1 = the D-73 rules (Phase 273 close).
+# 2 = rule round 5 (Phase 282 D-10): the material search's fixed move order (G1), the deeper
+#     confirmation's node cap makes a verdict incomplete (G2), a forced mate is above every tier (G3).
+# 3 = rule round 6 (Phase 282 D-45, D-46): the engine vetoes a key move that leaves the opponent worse
+#     off, and a win the engine rates higher is no delay of a smaller one.
+# 4 = the veto covers the smaller threats too (Phase 282 D-47).
+# 5 = one veto bar of 0.06 and a deeper search behind it (Phase 282 D-48).
+THREAT_RULES_VERSION: Final[int] = 5
 
 # ---------------------------------------------------------------------------
 # Grader rules (D-55, which replaces D-02, D-03, D-26, D-28, D-32 and D-45). Everything is judged on
@@ -61,6 +81,14 @@ THREAT_STANDOUT_ES_MARGIN: Final[float] = 0.15
 # The material test has one more condition without a number (D-67): a forced win that another one
 # makes redundant (it wins as much, or takes the same pieces, sooner) is a delay and leaves the
 # key. See `threat_grader._delays`.
+# Engine veto (Phase 282 D-45, D-47, D-48): a key move or smaller threat that only the material side
+# found is scored by the engine, and it is no threat when it costs the player less than this, so when
+# the opponent is worse off for playing it although the player passed. One bar for every move, set by
+# the owner's labels on the round 6 sheet, read with repeated deep searches: gxh4 (-0.08) and Qxe5+
+# (-0.07) are none, dxe5 and Nxb2 (-0.04 to -0.05) stay. Not zero: in a decided position every cost is
+# near zero (a bar of zero took b7, the owner's answer, out of a won pawn ending at a cost of -0.002,
+# `anchor-404989-117`).
+THREAT_VETO_COST: Final[float] = -0.06
 # Anchor prefilter (D-33, engine-free candidate order in `threat_check_windows.py`): the stored
 # refutation replayed after a pass must still win this much in the facepalm quiet walk. Its
 # desperado exclusion is off: on the null-move board the mover is the threatening side, so the
@@ -73,6 +101,12 @@ THREAT_WALK_DESPERADO_EXCLUSION: Final[bool] = False
 # ---------------------------------------------------------------------------
 
 THREAT_SEARCH_NODES: Final[int] = 400_000
+# The veto's own searches (Phase 282 D-48). At 400k nodes re-recording the scores moved four keys near
+# the bar. The cost is a difference of two evals, so the question's own position is searched as deep
+# as the move: on 44 moves near the bar the mean error against 4M nodes fell from 0.020 to 0.011, and
+# only to 0.018 with the move alone. These searches also start from a cleared hash
+# (`threat_search.SearchFn`), so they repeat exactly.
+THREAT_VETO_NODES: Final[int] = 1_500_000
 THREAT_SEARCH_MULTIPV: Final[int] = 4
 
 # ---------------------------------------------------------------------------
@@ -89,16 +123,24 @@ QUESTION_ES_HIGH: Final[float] = BLUNDER_ES_HIGH
 # Timer and points (D-11, D-12, D-16)
 # ---------------------------------------------------------------------------
 
-QUESTION_SECONDS: Final[int] = 10
+# 282 D-41: 10 -> 12 s, the same as Blunder Check's MOVE_TIMER_SECONDS.
+QUESTION_SECONDS: Final[int] = 12
 THREAT_POINTS: Final[int] = 3
 # D-70: an arrow on a smaller threat next to a bigger one (the drill asks for the biggest): a real
 # threat was seen, the main one missed. The window goes on.
 SMALLER_THREAT_POINTS: Final[int] = 1
 NO_THREAT_POINTS: Final[int] = 1
 UNCLEAR_POINTS: Final[int] = 1
+# D-33: the move played after a sequence's last question. Blunder Check's grading and points: one for
+# a good or decent move, none otherwise.
+BETTER_MOVE_POINTS: Final[int] = BETTER_MOVE_TIER_POINTS["good"]
 # D-09: the client animates each game move toward a question at this pace; the question's clock
 # starts once the moves have played (the server adds the same allowance to the prompt time).
 MOVE_ANIMATION_MS: Final[int] = 400
+# 282 D-39: a graded arrow stays on the board this long before the moves toward the next question
+# play (Blunder Check's feedback time). The server adds it to the prompt time after an arrow only:
+# "No threat" leaves nothing on the board to look at.
+ARROW_HOLD_MS: Final[int] = 900
 # A client answer is accepted up to this long after the deadline (network and animation latency);
 # past it the server settles the question as a timeout.
 ANSWER_GRACE_MS: Final[int] = 2_000
@@ -141,6 +183,34 @@ PREP_BATCH_GAMES: Final[int] = 40
 # sample holds enough candidates (Blunder Check's foreign pick starts at 2%). The wider step serves
 # thin bands; it runs in the background preparation, never in a request.
 POOL_SAMPLE_PERCENTS: Final[tuple[float, ...]] = (2.0, 20.0)
+# Phase 282 D-17: the grid `scripts/threat_check/fill_pool.py` fills, from the supply measurement
+# (`reports/threat-check/supply-2026-12-12.md`). Cells of pinned Elo over the ladder a window's
+# `responder_elo` is clamped to (the Maia ladder, 600 to 2600); the last cell includes its upper
+# bound. A trainer's band (level +/- POOL_RATING_BAND) is three cells wide, so it holds about
+# three cell targets: 180 windows, ten sessions of the slider maximum (18) for a trainer who
+# plays pool windows only. Near the ladder's ends the ladder cuts the band, down to one and a
+# half cells (about 90 windows, five such sessions) at 600 or 2600; the in-app refill covers it.
+POOL_FILL_MIN_ELO: Final[int] = 600
+POOL_FILL_MAX_ELO: Final[int] = 2600
+POOL_FILL_CELL_WIDTH: Final[int] = 100
+POOL_FILL_CELL_TARGET: Final[int] = 60
+# The slider maximum the supply was measured against (`train_scheduler` owns the setting).
+THREAT_CHECK_SIZE_MAX: Final[int] = 18
+
+
+def pool_fill_cells() -> list[tuple[int, int]]:
+    """The (low, high) pinned-Elo cells of the fill grid, low inclusive and high exclusive
+    except in the last cell, which takes the ladder's top value too."""
+    return [
+        (low, low + POOL_FILL_CELL_WIDTH)
+        for low in range(POOL_FILL_MIN_ELO, POOL_FILL_MAX_ELO, POOL_FILL_CELL_WIDTH)
+    ]
+
+
+# Phase 282 D-18: a landing load prepares a first session at most once per this many seconds per
+# trainer. A preparation that leaves no session (nothing to build from) would otherwise run again
+# on every visit.
+LANDING_PREP_COOLDOWN_S: Final[int] = 600
 # Raw-rating prefilter margin beyond the band (platform scales differ; the band is checked on the
 # pinned Elo). Blunder Check's FOREIGN_RAW_PREFILTER_MARGIN.
 POOL_RAW_PREFILTER_MARGIN: Final[int] = 500

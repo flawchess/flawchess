@@ -126,17 +126,28 @@ const PROGRESS: TrainProgressResponse = {
   next_due_date: null,
   badge_visible: false,
   ...PHASE_251_PROGRESS_FIELDS,
+  // A user past Bruno's rules (Phase 282 D-26), so Start composes at once. The rules stepper
+  // itself is covered in BlunderCheckTab.test.tsx.
+  modes: {
+    ...PHASE_251_PROGRESS_FIELDS.modes,
+    blunder_check: { ...PHASE_251_PROGRESS_FIELDS.modes.blunder_check, first_session_done: true },
+  },
 };
 
 const BLUNDER_SESSION: BlunderCheckSessionResponse = {
   session_id: 7,
   window_count: 6,
   current_position: 0,
+  completed: false,
   session_points: 0,
   windows: [],
 };
 /** Every window already ended: the host goes straight to finishing and the end screen. */
-const FINISHED_SESSION: BlunderCheckSessionResponse = { ...BLUNDER_SESSION, current_position: null };
+const FINISHED_SESSION: BlunderCheckSessionResponse = {
+  ...BLUNDER_SESSION,
+  current_position: null,
+  completed: true,
+};
 const RESULT: SessionResultResponse = {
   session_id: 7,
   session_points: 20,

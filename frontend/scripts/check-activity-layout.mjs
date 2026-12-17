@@ -476,6 +476,30 @@ function buildCases(fc) {
     },
     {
       chart: "stackRows",
+      name: "stackRows tc difficulty",
+      invoke: (host) =>
+        fc.stackRows(host, {
+          rows: [
+            {
+              label: "No threat · foreign",
+              value: "100% correct",
+              sub: "123,456 questions · small sample",
+              dim: true,
+              segments: [
+                { value: 1234, color: "#1F7A3D" },
+                { value: 1234, color: "#0F8A7A" },
+                { value: 1234, color: "#8A7A6B" },
+                { value: 1234, color: "#A8790E" },
+                { value: 1234, color: "#B44A8E" },
+                { value: 1234, color: "#A8321F" },
+              ],
+            },
+            { label: "Unclear · foreign", value: "—", sub: "No questions answered yet.", segments: [] },
+          ],
+        }),
+    },
+    {
+      chart: "stackRows",
       name: "stackRows puzzle difficulty",
       invoke: (host) =>
         fc.stackRows(host, {

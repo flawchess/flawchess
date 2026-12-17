@@ -54,6 +54,11 @@ from app.models.game_flaw import GameFlaw
 from app.models.game_position import GamePosition
 from app.models.import_job import ImportJob
 from app.models.position_bookmark import PositionBookmark
+from app.models.threat_check import (
+    ThreatCheckSession,
+    ThreatCheckSessionWindow,
+    ThreatCheckWindow,
+)
 from app.models.train_settings import TrainSettings
 from app.models.user import User
 from app.models.user_benchmark_percentile import UserBenchmarkPercentile
@@ -63,6 +68,7 @@ from app.repositories.user_benchmark_percentiles_repository import upsert_percen
 from app.repositories.user_rating_anchors_repository import upsert_anchor
 from app.services.guest_cleanup_service import _purge_guest, get_eligible_guest_ids
 from app.services.guest_service import create_guest_user
+from tests.threat_check_seed import seed_served_windows
 
 # ---------------------------------------------------------------------------
 # Session-binding fixtures
@@ -583,6 +589,46 @@ class TestPurgeGuestDrillCascade:
 
         assert await _count(BlunderCheckSession, BlunderCheckSession.user_id == guest_id) == 0
         assert await _count(BlunderCheckWindow, BlunderCheckWindow.user_id == guest_id) == 0
+
+    @pytest.mark.asyncio
+    async def test_purge_guest_deletes_threat_check_sessions(
+        self, real_session_maker: async_sessionmaker[AsyncSession]
+    ) -> None:
+        """Phase 282 D-21: guests play Threat Check, so their sessions go with the purge.
+
+        The purge keeps the users row, so the users CASCADE never reaches them: the session
+        header is deleted explicitly, and so is a window prepared for the guest (never built in
+        practice, the seed helper makes them).
+        """
+        async with real_session_maker() as seed_session:
+            guest_id, _ = await _seed_eligible_guest_with_game(seed_session)
+            await seed_served_windows(
+                seed_session,
+                guest_id,
+                ended_at=datetime(2026, 7, 25, 12, 0, tzinfo=timezone.utc),
+                count=2,
+                scored=1,
+                possible=2,
+            )
+            await seed_session.commit()
+
+        async def _count(model, *predicates) -> int:
+            async with real_session_maker() as s:
+                result = await s.execute(select(func.count()).select_from(model).where(*predicates))
+                return result.scalar_one()
+
+        header = ThreatCheckSession.user_id == guest_id
+        served = ThreatCheckSessionWindow.user_id == guest_id
+        prepared = ThreatCheckWindow.prepared_for_user_id == guest_id
+        assert await _count(ThreatCheckSession, header) == 1
+        assert await _count(ThreatCheckSessionWindow, served) == 2
+        assert await _count(ThreatCheckWindow, prepared) == 2
+
+        await _purge_guest(guest_id)
+
+        assert await _count(ThreatCheckSession, header) == 0
+        assert await _count(ThreatCheckSessionWindow, served) == 0
+        assert await _count(ThreatCheckWindow, prepared) == 0
 
     @pytest.mark.asyncio
     async def test_purge_guest_without_drill_rows_is_noop(

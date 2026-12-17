@@ -27,9 +27,11 @@ export const QUESTION_ES_LOW = 0.3237883625149461;
 // D-18, D-56: no question above this player ES
 export const QUESTION_ES_HIGH = 0.7511255009383484;
 // D-11: seconds per question
-export const QUESTION_SECONDS = 10;
+export const QUESTION_SECONDS = 12;
 // D-09: animation per game move before a question's clock starts
 export const MOVE_ANIMATION_MS = 400;
+// 282 D-39: a graded arrow's hold before the next moves play
+export const ARROW_HOLD_MS = 900;
 // D-12: correct threat arrow
 export const THREAT_POINTS = 3;
 // D-70: an arrow on a smaller threat next to a bigger one
@@ -38,3 +40,5 @@ export const SMALLER_THREAT_POINTS = 1;
 export const NO_THREAT_POINTS = 1;
 // D-16: accepted answer on an unclear position
 export const UNCLEAR_POINTS = 1;
+// 282 D-33: a good or decent move after the last question
+export const BETTER_MOVE_POINTS = 1;

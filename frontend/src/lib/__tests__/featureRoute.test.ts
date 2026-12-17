@@ -23,6 +23,7 @@ const EXPECTED_STEP_IDS: FeatureRouteStepId[] = [
   'openings-stats',
   'endgames',
   'library-stats',
+  'threat-check',
 ];
 
 const TEST_DATE = '2026-11-15';
@@ -128,9 +129,36 @@ describe('placement (D-03)', () => {
   });
 
   it('library-stats: subtab inside Library', () => {
-    const s = stateWith(EXPECTED_STEP_IDS.filter((id) => id !== 'library-stats'));
+    const s = stateWith(EXPECTED_STEP_IDS.filter((id) => id !== 'library-stats' && id !== 'threat-check'));
     expect(placement(s, ctx('/library/games', true))).toBe('subtab:library-stats');
     expect(placement(s, ctx('/bots', true))).toBe('nav:/library');
+  });
+
+  it('threat-check (Phase 282 D-27): nav elsewhere, Today subtab on another Train tab, its own Start on Today', () => {
+    // The last step: an account that finished the route before the launch gets the dot at once.
+    const s = stateWith(EXPECTED_STEP_IDS.filter((id) => id !== 'threat-check'));
+    expect(placement(s, ctx('/library/games', true))).toBe('nav:/train');
+    expect(placement(s, ctx('/train/leaderboard', true))).toBe('subtab:train-today');
+    expect(placement(s, ctx('/train', true))).toBe('control:train-threat-check-start');
+    // Not the puzzles Start's slot: that one belongs to the train step.
+    expect(placement(s, ctx('/train', true))).not.toBe('control:train-start');
+  });
+
+  it('threat-check: opening Train or the drill route does not complete it, only its Start does', () => {
+    const s = stateWith(EXPECTED_STEP_IDS.filter((id) => id !== 'threat-check'));
+    for (const path of ['/train', '/train/leaderboard', '/train/threat-check']) {
+      expect(planRouteWrites(s, ctx(path, true)).filter((r) => r.action === 'done')).toEqual([]);
+    }
+    const done = applyRouteWrite(s, { action: 'done', step: 'threat-check' }, { today: TODAY, activeDays: 1 });
+    expect(placement(done, ctx('/train', true))).toBeNull();
+  });
+
+  it('threat-check needs no games, but waits behind the steps before it', () => {
+    // A games-less account: the route is paused on the locked Openings step.
+    expect(placement(stateWith(['import', 'train', 'bots']), ctx('/train', false))).toBeNull();
+    // Once the steps before it are resolved the dot shows without any games.
+    const s = stateWith(EXPECTED_STEP_IDS.filter((id) => id !== 'threat-check'));
+    expect(placement(s, ctx('/train', false))).toBe('control:train-threat-check-start');
   });
 });
 

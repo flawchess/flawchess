@@ -31,6 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import async_session_maker
 from app.models.blunder_check import BlunderCheckSession
+from app.models.threat_check import ThreatCheckSession, ThreatCheckWindow
 from app.models.drill_session import DrillSession
 from app.models.import_job import ImportJob
 from app.models.train_settings import TrainSettings
@@ -134,6 +135,16 @@ async def _purge_guest(guest_id: int) -> int:
         # window child rows) go through the ON DELETE CASCADE chain from the session.
         await session.execute(
             delete(BlunderCheckSession).where(BlunderCheckSession.user_id == guest_id)
+        )
+        # Phase 282 D-21: guests reach Threat Check too. Its sessions go the same way (the
+        # session windows, answers and reports follow by ON DELETE CASCADE). Guests get pool
+        # windows only, so the second statement normally deletes nothing; it is there so a
+        # window prepared for a guest can never outlive the purge.
+        await session.execute(
+            delete(ThreatCheckSession).where(ThreatCheckSession.user_id == guest_id)
+        )
+        await session.execute(
+            delete(ThreatCheckWindow).where(ThreatCheckWindow.prepared_for_user_id == guest_id)
         )
         await session.execute(delete(TrainSettings).where(TrainSettings.user_id == guest_id))
         # Deleting import_jobs alone does NOT

@@ -114,6 +114,19 @@ CROSS_MODE_COOLDOWN_DAYS: int = 7
 # Days the "blunder check is now a Train mode" notice stays visible after launch (D-21).
 BLUNDER_CHECK_NOTICE_DAYS: int = 14
 
+# Phase 282: Threat Check as the third Train mode. Default sequences per session (D-02: 6 for
+# everyone, existing users included), the upper bound and the slider's step (D-06, D-20: the
+# table checks the range, the request schema the step).
+DEFAULT_THREAT_CHECK_PER_SESSION: int = 6
+THREAT_CHECK_PER_SESSION_MAX: int = 18
+THREAT_CHECK_PER_SESSION_STEP: int = 3
+
+# The refusal of a settings change that would switch every mode off (251 D-05, 282 D-02).
+ALL_MODES_OFF_MESSAGE: str = "At least one Train mode must stay on"
+
+# Days the "Threat Check is now a Train mode" notice stays visible after launch (D-19).
+THREAT_CHECK_NOTICE_DAYS: int = 14
+
 # The blunder-check difficulty levels (D-17); None on the row means "not chosen yet".
 BlunderCheckLevel = Literal["beginner", "intermediate", "advanced"]
 BLUNDER_CHECK_LEVELS: tuple[BlunderCheckLevel, ...] = ("beginner", "intermediate", "advanced")
@@ -460,6 +473,14 @@ def is_scheduled_day(day: datetime.date, weekday_mask: int) -> bool:
     return weekday_mask == 0 or bool(weekday_mask & (1 << day.weekday()))
 
 
+def last_scheduled_day(today: datetime.date, weekday_mask: int) -> datetime.date:
+    """The newest scheduled day on or before `today` (`today` itself when it is scheduled)."""
+    day = today
+    while not is_scheduled_day(day, weekday_mask):
+        day -= datetime.timedelta(days=1)
+    return day
+
+
 def scheduled_days_per_week(weekday_mask: int) -> int | None:
     """The count of scheduled days per week — a plain popcount, no gating.
 
@@ -536,7 +557,9 @@ def _judge_one_day(
             already frozen — the boundary must not move for either).
         outcome:
             - `"neutral"`: the day is before the user ever had trainable
-              material. Advances `settled_through` only.
+              material, or a day off or a day that could still be made up,
+              settled by a schedule change
+              (`settle_before_schedule_change`). Advances `settled_through` only.
             - `"fulfilled"`: a completed session on this scheduled day.
               Advances `streak_count` (+1), `shield_level` (+1, capped at
               `SHIELD_CAP`), and `settled_through`.
@@ -582,21 +605,65 @@ def _judge_one_day(
     )
 
 
-def day_is_complete(*, puzzles_done: bool, bc_done: bool, puzzles_size: int, bc_size: int) -> bool:
-    """The both-modes rule (D-02): is a local day complete for the streak?
+def day_is_complete(*, puzzles_done: bool, bc_done: bool, tc_done: bool) -> bool:
+    """The any-mode rule (Phase 282 D-30): is a local day complete for the streak?
 
-    A mode is satisfied when its per-session size is 0 (the user switched it
-    off, so it is not part of their day) or when it has a completed session
-    dated that day. At least one mode must actually be done, so a day with
-    nothing completed is never complete even when both modes are off.
+    A day counts once any one mode has a completed session dated that day. Until D-30 every
+    mode with a size above 0 was required (251 D-02, 282 D-19); with three modes at 6 that made
+    an 18-item day, and on prod 19% of the two-mode days with any finished session had only one
+    mode done and did not count. The size no longer matters: a mode at 0 is switched off, so it
+    has no new sessions, and a leftover session finished after the switch-off still counts.
 
-    Pure: callers resolve the four inputs (`train_repository.complete_days_for`
-    feeds `tick_days`, `apply_day_completion` feeds the eager path), so the
-    lazy walk and the eager credit apply the same rule.
+    Pure: callers resolve the three inputs (`train_repository.complete_days_for` feeds
+    `tick_days`, `train_repository.day_complete_on` feeds the eager credit and the reminder), so
+    the lazy walk and the eager credit apply the same rule.
     """
-    puzzles_ok = puzzles_size == 0 or puzzles_done
-    bc_ok = bc_size == 0 or bc_done
-    return puzzles_ok and bc_ok and (puzzles_done or bc_done)
+    return puzzles_done or bc_done or tc_done
+
+
+def settle_before_schedule_change(
+    snapshot: TickSnapshot,
+    completed_session_dates: Sequence[datetime.date],
+    *,
+    weekday_mask: int,
+    through: datetime.date,
+    pool_eligible_since: datetime.date | None,
+) -> TickSnapshot:
+    """Settle every unsettled day up to `through` under the schedule that is about to be replaced.
+
+    Bug fix (SEED-261216-s5b): `tick_days` walks scheduled days only, so the days off since the last
+    settled day stayed unsettled, and a widened schedule judged them later as if they had been
+    scheduled all along. Ticking Saturday again on a Sunday read that Saturday as missed (a freeze
+    spent, the streak lost with none left); a Saturday trained as a day off had earned its freeze
+    already and was credited a second time. Days off resolve neutral here, which moves the
+    boundary past them, so no later schedule reaches them.
+
+    No day is ever judged missed here. `tick_days` has charged every missed day whose window is over,
+    so a scheduled day without training that is left can still be made up (Friday, seen on Sunday
+    with a Mon/Wed/Fri schedule). There is one boundary, so it cannot stay open behind a settled day
+    off, and it resolves neutral: a settings change must never cost a streak (owner, 2026-12-17).
+    That a schedule edit can therefore erase such a day is accepted.
+
+    Args:
+        snapshot: The state after the ordinary `tick_days` walk.
+        completed_session_dates: Every complete local day of the user. Order-insensitive.
+        weekday_mask: The OLD scheduled-day bitmask.
+        through: The last day to settle (inclusive).
+        pool_eligible_since: The eligibility watermark; None means no day was ever judged and none
+            has to be protected.
+    """
+    if pool_eligible_since is None:
+        return snapshot
+    completed_set = set(completed_session_dates)
+    day = pool_eligible_since
+    if snapshot.settled_through is not None:
+        day = max(day, snapshot.settled_through + datetime.timedelta(days=1))
+    settled = snapshot
+    while day <= through:
+        fulfilled = is_scheduled_day(day, weekday_mask) and day in completed_set
+        settled = _judge_one_day(settled, day=day, outcome="fulfilled" if fulfilled else "neutral")
+        day += datetime.timedelta(days=1)
+    return settled
 
 
 def tick_days(
@@ -693,7 +760,12 @@ __all__ = [
     "BLUNDER_CHECK_PER_SESSION_MAX",
     "CORRECT_RETRY_DAYS",
     "CROSS_MODE_COOLDOWN_DAYS",
+    "ALL_MODES_OFF_MESSAGE",
     "DEFAULT_BLUNDER_CHECK_PER_SESSION",
+    "DEFAULT_THREAT_CHECK_PER_SESSION",
+    "THREAT_CHECK_NOTICE_DAYS",
+    "THREAT_CHECK_PER_SESSION_MAX",
+    "THREAT_CHECK_PER_SESSION_STEP",
     "DEFAULT_PUZZLES_PER_SESSION",
     "DEFAULT_REMINDER_ENABLED",
     "DEFAULT_REMINDER_HOUR",
@@ -722,6 +794,7 @@ __all__ = [
     "scheduled_days_per_week",
     "seconds_until_end_of_local_day",
     "session_window",
+    "settle_before_schedule_change",
     "tick_days",
     "week_start",
 ]

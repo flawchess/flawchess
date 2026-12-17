@@ -7,6 +7,7 @@ helpers run in their own transactions.
 Coverage, the D-06 resize of an open blunder-check session (`-k resize`):
 - test_resize_to_zero_expires_open_session         : n = 0 expires the session, keeps ended windows
 - test_resize_at_or_below_done_completes           : n <= windows ended completes it now
+- test_resize_credits_the_day_of_the_session_it_completes: a late resize credits the session's day
 - test_resize_keeps_started_unended_window         : a shown-but-unended window survives completion
 - test_resize_shorten_keeps_open                   : ended < n < window_count shortens it
 - test_resize_extend_composes_more                 : n > window_count appends freshly composed windows
@@ -17,18 +18,24 @@ Coverage, puzzles switched off (`-k puzzles_off`):
 - test_puzzles_off_compose_writes_nothing          : size 0 composes nothing and discards nothing
 - test_puzzles_off_waiting_count_zero              : the waiting count is 0 at size 0
 - test_puzzles_off_closes_open_session             : an open puzzle session is expired, solves stay
-- test_puzzles_off_bc_done_ticks                   : blunder check alone completes the day once
+- test_puzzles_off_after_bc_done_credits_nothing   : switching a mode off credits no day (D-30)
+
+Coverage, a save at the same moment as a finish (`-k deadlock`): Blunder Check and puzzles here,
+Threat Check in `tests/routers/test_train_threat_check_mode.py`.
 
 Every seeded game and session is deleted in `finally` (eval lottery isolation).
 """
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import datetime
+from collections.abc import Callable, Coroutine
+from typing import Any
 
 import pytest
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.blunder_check import (
@@ -63,12 +70,19 @@ from tests.blunder_check_seed import (
     with_user_blunder,
 )
 
+# Phase 282: these tests are about the puzzle and blunder-check rules, so Threat Check (on by
+# default at size 3) is switched off for the settings rows they create.
+pytestmark = pytest.mark.usefixtures("threat_check_off")
+
 _NOW = datetime.datetime(2026, 11, 10, 12, 0, tzinfo=datetime.timezone.utc)
 _NEXT_DAY_NOW = datetime.datetime(2026, 11, 11, 12, 0, tzinfo=datetime.timezone.utc)
 _DAY = datetime.date(2026, 11, 10)
 _YESTERDAY = datetime.date(2026, 11, 9)
 _START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+_TUESDAYS_MASK = 1 << 1  # _DAY is a Tuesday
 _STARTING_STREAK = 3
+_LOCK_WAIT_S = 5
+_LOCK_POLL_S = 0.02
 _STARTING_SHIELD = 2
 _BC_SIZE = 6
 _PUZZLES_SIZE = 6
@@ -220,13 +234,14 @@ async def _apply(
     bc_size: int | None,
     puzzles: int = _PUZZLES_SIZE,
     now: datetime.datetime = _NOW,
+    weekday_mask: int = ALL_WEEKDAYS_MASK,
 ) -> None:
     async with _maker(test_engine)() as session, session.begin():
         await apply_settings_update(
             session,
             user_id=user_id,
             timezone="UTC",
-            weekday_mask=ALL_WEEKDAYS_MASK,
+            weekday_mask=weekday_mask,
             puzzles_per_session=puzzles,
             blunder_check_per_session=bc_size,
             blunder_check_level=None,
@@ -270,7 +285,9 @@ async def _settings(test_engine, user_id: int) -> TrainSettings:
 
 @pytest.mark.asyncio
 async def test_resize_to_zero_expires_open_session(test_engine) -> None:
-    """n = 0 expires the open session, drops never-started windows, keeps ended ones and ticks."""
+    """n = 0 expires the open session, drops never-started windows and keeps ended ones. An
+    expired session completes nothing, so the PUT credits no day (282 D-30: the day's puzzle
+    session credits it when it finishes; the raw seed here skips that finish)."""
     user_id, _ = await register_user("resize-zero", beta=False, test_engine=test_engine)
     await _seed_holder(test_engine, user_id)
     drill_ids = [await _seed_completed_puzzle_session(test_engine, user_id, _DAY)]
@@ -283,8 +300,7 @@ async def test_resize_to_zero_expires_open_session(test_engine) -> None:
         assert [w.position for w in windows] == [0, 1]
         assert sum(w.points_scored for w in windows) == 2 * _WINDOW_POINTS
         row = await _settings(test_engine, user_id)
-        assert row.streak_count == _STARTING_STREAK + 1
-        assert row.streak_credited_on == _DAY
+        assert row.streak_count == _STARTING_STREAK
     finally:
         await delete_blunder_check_sessions(test_engine, [session_id])
         await _delete_drill_sessions(test_engine, drill_ids)
@@ -292,10 +308,11 @@ async def test_resize_to_zero_expires_open_session(test_engine) -> None:
 
 @pytest.mark.asyncio
 async def test_resize_at_or_below_done_completes(test_engine) -> None:
-    """2 of 6 windows ended and n = 2: the session completes now and the day credits once."""
+    """2 of 6 windows ended and n = 2: the session completes now and, as the day's first finished
+    session (282 D-30), credits the day once."""
     user_id, _ = await register_user("resize-done", beta=False, test_engine=test_engine)
     await _seed_holder(test_engine, user_id)
-    drill_ids = [await _seed_completed_puzzle_session(test_engine, user_id, _DAY)]
+    drill_ids: list[int] = []
     session_id = await _seed_open_bc_session(test_engine, user_id, total=6, ended=2)
     try:
         await _apply(test_engine, user_id, bc_size=2)
@@ -318,6 +335,37 @@ async def test_resize_at_or_below_done_completes(test_engine) -> None:
     finally:
         await delete_blunder_check_sessions(test_engine, [session_id])
         await _delete_drill_sessions(test_engine, drill_ids)
+
+
+@pytest.mark.asyncio
+async def test_resize_credits_the_day_of_the_session_it_completes(test_engine) -> None:
+    """Bug fix (282 D-35 review): a session of Tuesday, still open on Wednesday (only Tuesdays are
+    scheduled), is completed by a smaller size. Tuesday is credited, not Wednesday."""
+    user_id, _ = await register_user("resize-late", beta=False, test_engine=test_engine)
+    await _seed_holder(test_engine, user_id)
+    session_id = await _seed_open_bc_session(test_engine, user_id, total=6, ended=2)
+    async with _maker(test_engine)() as session, session.begin():
+        await session.execute(
+            update(TrainSettings)
+            .where(TrainSettings.user_id == user_id)
+            .values(weekday_mask=_TUESDAYS_MASK)
+        )
+        await session.execute(
+            update(BlunderCheckSession)
+            .where(BlunderCheckSession.id == session_id)
+            .values(expires_on=_DAY + datetime.timedelta(days=7))
+        )
+    try:
+        await _apply(
+            test_engine, user_id, bc_size=2, now=_NEXT_DAY_NOW, weekday_mask=_TUESDAYS_MASK
+        )
+
+        assert (await _header(test_engine, session_id)).status == "completed"
+        row = await _settings(test_engine, user_id)
+        assert row.streak_count == _STARTING_STREAK + 1
+        assert row.streak_credited_on == _DAY
+    finally:
+        await delete_blunder_check_sessions(test_engine, [session_id])
 
 
 @pytest.mark.asyncio
@@ -614,8 +662,10 @@ async def test_puzzles_off_closes_open_session(test_engine) -> None:
 
 
 @pytest.mark.asyncio
-async def test_puzzles_off_bc_done_ticks(test_engine) -> None:
-    """Blunder check done today, then puzzles set to 0: the day completes and the streak ticks once."""
+async def test_puzzles_off_after_bc_done_credits_nothing(test_engine) -> None:
+    """Blunder check done today, then puzzles set to 0. Under the any-mode rule (282 D-30) the
+    Blunder Check finish is what credits the day (the raw seed here skips it); switching a mode
+    off completes no session, so the PUT credits nothing, now or on a repeat."""
     user_id, _ = await register_user("puzzles-off-tick", beta=False, test_engine=test_engine)
     await _seed_holder(test_engine, user_id)
     bc_id = await seed_completed_blunder_check_session(
@@ -625,12 +675,108 @@ async def test_puzzles_off_bc_done_ticks(test_engine) -> None:
         assert (await _settings(test_engine, user_id)).streak_count == _STARTING_STREAK
 
         await _apply(test_engine, user_id, bc_size=_BC_SIZE, puzzles=0)
-
-        row = await _settings(test_engine, user_id)
-        assert row.streak_count == _STARTING_STREAK + 1
-        assert row.streak_credited_on == _DAY
-        # A repeat PUT never credits again.
+        assert (await _settings(test_engine, user_id)).streak_count == _STARTING_STREAK
         await _apply(test_engine, user_id, bc_size=_BC_SIZE, puzzles=0)
-        assert (await _settings(test_engine, user_id)).streak_count == _STARTING_STREAK + 1
+        assert (await _settings(test_engine, user_id)).streak_count == _STARTING_STREAK
     finally:
         await delete_blunder_check_sessions(test_engine, [bc_id])
+
+
+# ---------------------------------------------------------------------------
+# A save at the same moment as a finish (Phase 282, D-35 review)
+# ---------------------------------------------------------------------------
+
+
+async def _wait_for_blocked_statement(test_engine) -> None:
+    """Until some statement in this test database waits for a lock."""
+    async with asyncio.timeout(_LOCK_WAIT_S):
+        while True:
+            async with _maker(test_engine)() as session:
+                waiting = await session.execute(
+                    text(
+                        "SELECT count(*) FROM pg_stat_activity"
+                        " WHERE datname = current_database() AND wait_event_type = 'Lock'"
+                    )
+                )
+                if waiting.scalar_one() > 0:
+                    return
+            await asyncio.sleep(_LOCK_POLL_S)
+
+
+def _save_before_the_credit(
+    monkeypatch: pytest.MonkeyPatch, test_engine, save: Callable[[], Coroutine[Any, Any, None]]
+) -> list[asyncio.Task[None]]:
+    """Start `save` inside a finish, after it closed its session and before it credits the day."""
+    saves: list[asyncio.Task[None]] = []
+    credit = train_repository.apply_day_completion
+
+    async def credit_during_save(*args: Any, **kwargs: Any) -> bool:
+        if not saves:
+            saves.append(asyncio.create_task(save()))
+            await _wait_for_blocked_statement(test_engine)
+        return await credit(*args, **kwargs)
+
+    monkeypatch.setattr(train_repository, "apply_day_completion", credit_during_save)
+    return saves
+
+
+@pytest.mark.asyncio
+async def test_a_save_during_a_blunder_check_finish_does_not_deadlock(
+    test_engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Bug fix: the save locked the settings row and then the open session, a finish the session
+    and then the settings row. At once, PostgreSQL ended one of the two with a deadlock error."""
+    user_id, _ = await register_user("deadlock-bc", beta=False, test_engine=test_engine)
+    await _seed_holder(test_engine, user_id)
+    session_id = await _seed_open_bc_session(test_engine, user_id, total=2, ended=2)
+    saves = _save_before_the_credit(
+        monkeypatch, test_engine, lambda: _apply(test_engine, user_id, bc_size=1)
+    )
+    try:
+        async with _maker(test_engine)() as session, session.begin():
+            await blunder_check_service.finish_session(
+                session, user_id=user_id, session_id=session_id, now_utc=_NOW
+            )
+        await saves[0]
+
+        assert (await _header(test_engine, session_id)).window_count == 2
+        row = await _settings(test_engine, user_id)
+        assert row.blunder_check_per_session == 1
+        assert row.streak_count == _STARTING_STREAK + 1
+    finally:
+        await asyncio.gather(*saves, return_exceptions=True)
+        await delete_blunder_check_sessions(test_engine, [session_id])
+
+
+@pytest.mark.asyncio
+async def test_puzzles_off_during_the_last_solve_does_not_deadlock(
+    test_engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The puzzle twin: the last solve locks its session and then the settings row."""
+    user_id, _ = await register_user("deadlock-puzzles", beta=False, test_engine=test_engine)
+    await _seed_holder(test_engine, user_id)
+    session_id = await _seed_open_puzzle_session(test_engine, user_id, puzzle_count=2, solved=1)
+    saves = _save_before_the_credit(
+        monkeypatch, test_engine, lambda: _apply(test_engine, user_id, bc_size=_BC_SIZE, puzzles=0)
+    )
+    try:
+        async with _maker(test_engine)() as session, session.begin():
+            await train_repository.record_solve(
+                session,
+                user_id=user_id,
+                session_id=session_id,
+                position=1,
+                guess="critical",
+                played_move="e2e4",
+                move_quality="good",
+                now_utc=_NOW,
+            )
+        await saves[0]
+
+        assert await _drill_session_rows(test_engine, user_id) == [(session_id, "completed")]
+        row = await _settings(test_engine, user_id)
+        assert row.puzzles_per_session == 0
+        assert row.streak_count == _STARTING_STREAK + 1
+    finally:
+        await asyncio.gather(*saves, return_exceptions=True)
+        await _delete_drill_sessions(test_engine, [session_id])

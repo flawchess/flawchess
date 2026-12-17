@@ -199,6 +199,33 @@ describe('useTrainRevealTree seeding', () => {
     expect(result.current.preview).toBeNull();
   });
 
+  // Review fixes (Phase 282): Threat Check's Reply step switches its tree off and on again on the same
+  // position, which restarts the node ids.
+  it('forgets the grades of its moves when it is switched off and on again on the same position', () => {
+    const opts: UseTrainRevealTreeOptions = { startFen: START_FEN, active: true, chips: [YOUR] };
+    const { result, rerender } = renderTree(opts);
+    act(() => void result.current.playMove('g2', 'g4'));
+    const graded = [...result.current.moveListMarkers.keys()];
+    expect(graded).toHaveLength(1);
+    rerender({ ...opts, active: false });
+    rerender({ ...opts, active: true });
+    // An engine move entered with "forward" gets the id the graded move had, and no grade.
+    act(() => result.current.goForward());
+    act(() => result.current.goForward());
+    expect(result.current.nodes.size).toBeGreaterThan(1);
+    expect(result.current.moveListMarkers.size).toBe(0);
+  });
+
+  it('is back on its default chip when it is switched off and on again on the same position', () => {
+    const opts: UseTrainRevealTreeOptions = { startFen: START_FEN, active: true, chips: [YOUR, BEST] };
+    const { result, rerender } = renderTree(opts);
+    act(() => result.current.selectChip('best'));
+    expect(result.current.activeChip).toBe('best');
+    rerender({ ...opts, active: false });
+    rerender({ ...opts, active: true });
+    expect(result.current.activeChip).toBe('your');
+  });
+
   it('a new array identity carrying the same moves does not rebuild the tree', () => {
     const { result, rerender } = renderTree();
     const nodesBefore = result.current.nodes;

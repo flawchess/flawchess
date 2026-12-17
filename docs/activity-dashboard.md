@@ -2,7 +2,7 @@
 
 The superuser-only activity dashboard at **https://flawchess.com/activity**:
 rolling DAU/WAU/MAU, weekly user flow, retention, the signup → import funnel, guest conversion,
-bot games, Train sessions (two modes, Personalized Puzzles and Blunder Check) and
+bot games, Train sessions (Personalized Puzzles and Blunder Check; Threat Check in the account-age chart) and
 imports. An internal analytics page, not a product
 feature.
 
@@ -89,7 +89,7 @@ assertion group at a time; the default is `all`.
   days" of the card above it. A point needs 20 users with that whole week
   behind them (`MIN_COHORT_USERS` in `render.js`).
 - **Completed sessions by account age** uses `TENURE_NEW_DAYS` and
-  `TENURE_ESTABLISHED_DAYS` in `activity_queries.py`; both Train modes count.
+  `TENURE_ESTABLISHED_DAYS` in `activity_queries.py`; all three Train modes count (the outcome charts cover Personalized Puzzles and Blunder Check).
 - A guest promoted to a registered account keeps its original row and
   `created_at` (`app/services/guest_service.py`), so it counts as registered in
   the funnel. Both promotion paths (Google and email/password) stamp
@@ -106,9 +106,9 @@ assertion group at a time; the default is `all`.
 
 ### Train session outcomes
 
-Both Train modes (`drill_sessions` for Personalized Puzzles,
-`blunder_check_sessions` for Blunder Check) show the same three outcomes,
-derived at query time in `app/services/activity_queries.py`:
+All three Train modes (`drill_sessions` for Personalized Puzzles,
+`blunder_check_sessions` for Blunder Check, `threat_check_sessions` for Threat
+Check) show the same three outcomes, derived at query time in `app/services/activity_queries.py`:
 
 - **Completed:** stored `status = 'completed'`.
 - **Open:** stored `status = 'open'` and `expires_on` after the reference date.
@@ -137,6 +137,8 @@ needed because `entered_at` exists only since 2026-09-27 and 384 completed rows
 have it NULL. A pre-2026-09-27 expired row that was entered but has no solve
 cannot be told apart from a page view and is excluded. Blunder Check sessions
 all count as started: they are created only by an explicit `POST /sessions`.
+Threat Check sessions are prepared ahead in the background; a `prepared` row has
+no `session_date` until Start is pressed, so the date bounds leave it out.
 
 ### Personalized Puzzles difficulty by source
 
@@ -184,9 +186,42 @@ below uses the code names where it points at columns.
   aggregated over the range, not per day: split four ways, daily cells are too
   small to compare.
 
+### Threat Check metrics
+
+The same four cards as Blunder Check, over `threat_check_sessions`,
+`threat_check_session_windows` and `threat_check_answers`.
+
+- **Sessions by outcome** (`fetch_threat_check_sessions`): shares its SQL with
+  the Blunder Check query.
+- **Sequences judged and score %** (`fetch_threat_check_windows`): windows with
+  `outcome IS NOT NULL` by `ended_at` day, the definition of the weekly
+  leaderboard's `fetch_week_tc_aggregates`. `points_possible` covers every
+  question of the window, reached or not, plus the better move.
+- **Outcome mix:** Cleared, Missed, Wrong arrow, False alarm and Timeout map to
+  the Threat Check `WindowOutcome` values 0 to 4: the wrong answer that ended the
+  window, or none.
+- **Difficulty by question type and ownership** (`fetch_threat_check_difficulty`):
+  answered questions by `answered_at`, grouped by the key's `QuestionVerdict`
+  (threat, none, unclear) and `is_own`. It counts questions, not windows, because
+  every window ends at a real blunder (Phase 273 D-58) and so has no type.
+  Correct pools Caught, Correct none and Accepted unclear; a smaller threat
+  (1 of 3 points, the window goes on) is its own segment. A wrong answer ends the
+  window, so later questions are reached only by solvers who passed the earlier
+  ones. Rows under `TC_DIFF_MIN_QUESTIONS` (20, `render.js`) are drawn faded.
+- **Disagree? reports** (`fetch_threat_check_reports`,
+  `app/services/activity_threat_reports.py`): the 10 newest
+  (`MAX_REPORTS`) `threat_check_reports` rows of the selected range, with the key the solver saw, their answer and two links
+  to the analysis board: the game at the question (the bare FEN once the game is
+  deleted), and the board after a pass, which is what the grader judges. No user
+  id is returned. The card is rendered by React (`ThreatCheckReportList.tsx`), not
+  `render.js`, because the comments are user text and `render.js` writes
+  `innerHTML`. To regrade the reports under the current rules, use
+  `scripts/threat_check/triage_reports.py`.
+
 ### Train first-session funnel (SEED-166, D-19)
 
-Puzzle-only: it reads `drill_sessions`, Blunder Check sessions are not included.
+Puzzle-only: it reads `drill_sessions`; Blunder Check and Threat Check sessions
+are not included.
 
 The "First-session drop-off and return rate" card in the Train sessions section
 (`fetch_train_funnel` in `app/services/activity_queries.py`, `train_funnel` on

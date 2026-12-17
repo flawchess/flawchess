@@ -238,6 +238,8 @@ as one phase (next number after 273's close; 282 on 2026-12-11). Precedent: Phas
   for the streak on a scheduled day. Threat Check defaults to **3** sequences for everyone, existing
   users included (not 6: a third mode at 6 lengthens the daily session, and the key is still being
   corrected). A launch notice names the setting. "Never all modes at 0" extends to three modes.
+  **Revised 2026-12-14 (owner, Phase 282 D-30):** the default became 6, and the streak now needs only
+  one finished mode a day; the nav badge's count turns grey once the day counts.
 - **P2-3 Rules version on stored keys.** `rules_version` on prepared windows, bumped by hand with every
   rule change in `app/services/threat_check_rules.py`. At deploy, unserved windows of an older version
   (pool and prepared sessions) are dropped and prepared again. Served history and its points are never
@@ -288,6 +290,23 @@ behind `rules_version` (P2-3), each measured against the labels first.
 - **Before the launch:** run an arrow's own-line search outside the request transaction (the trainer
   lock and a DB connection are held for the search today); keep a window's solution across a reload;
   keep threat-arrow request errors out of Sentry; recheck prepared sessions when a game is deleted.
+
+### Carried over from Phase 282 (2026-12-12)
+
+Phase 282 built the "Phase 2" section above and settled G1 to G3 as rule round 5 (rules version 2, now 5).
+Its "Before the launch" items above are done. Open after it:
+
+- **Rule round 6** was built inside Phase 282 (D-45, D-47 and D-48 the engine's veto, D-46 a bigger win is no
+  delay; rules version 5). **Round 7 candidate:**
+  - A trade in the middle of a line: dxc4 Nxe4 Bxe4 Qxc4 in `seed-88` is mostly a trade in front of Nxg5's pawn
+    (owner, round 5 sheet), but its line also takes the knight on e4, so `_trades_first` does not see it.
+  - Trainers' reports (`threat_check_reports`, triaged by `scripts/threat_check/triage_reports.py`)
+    are the input for this round from the launch on.
+- **Score % board:** re-check the gaming numbers against real play two weeks after the launch
+  (`reports/threat-check/score-gaming-2026-12-15.md`, UAT L-4).
+- **The drill's host:** a random bot hosts the drill, the solution and the end screen, as in Blunder
+  Check; Spike only explains the rules. Whether the mode's coach should host its own drill is open
+  for both modes (UAT Q-54).
 
 ## Open Questions
 

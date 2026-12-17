@@ -43,6 +43,10 @@ from tests.blunder_check_seed import (
     register_user,
 )
 
+# Phase 282: these tests are about the puzzle and blunder-check rules, so Threat Check (on by
+# default at size 3) is switched off for the settings rows they create.
+pytestmark = pytest.mark.usefixtures("threat_check_off")
+
 _PROGRESS = "/api/train/progress"
 _SETTINGS = "/api/train/settings"
 _DISMISS = "/api/train/blunder-check-notice/dismiss"
@@ -78,6 +82,8 @@ async def _seed_settings(
         "puzzles_per_session": puzzles_size,
         "blunder_check_per_session": bc_size,
         "blunder_check_notice_from": notice_from,
+        # Phase 282: Threat Check off (the table's default of 3 would make it a required mode).
+        "threat_check_per_session": 0,
     }
     async with _maker(test_engine)() as session, session.begin():
         await session.execute(

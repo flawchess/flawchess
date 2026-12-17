@@ -8,6 +8,8 @@
  * shape pages/activity/render.js destructures positionally.
  */
 
+import type { ThreatReportReason } from '@/types/threatCheck';
+
 /**
  * The four presets the global time-range filter offers. Mirrors
  * `app.services.activity_queries.RangeKey`. These are the only preset keys:
@@ -22,6 +24,41 @@ export type ActivityRangeKey = 'all' | 'd90' | 'd30' | 'd7';
  * preset key. Mirrors `app.services.activity_queries.SelectedRange`.
  */
 export type ActivitySelectedRange = ActivityRangeKey | 'custom';
+
+/** One Threat Check report, `ThreatReportRow` in app/services/activity_threat_reports.py. */
+export interface ThreatCheckReportRow {
+  id: number;
+  /** YYYY-MM-DD. */
+  day: string;
+  reason: ThreatReportReason;
+  comment: string | null;
+  /** Rules version of the key the solver saw, and whether it is still the current one. */
+  rules_version: number;
+  rules_current: boolean;
+  /** null once the game is deleted. */
+  game_id: number | null;
+  /** Game ply of the solver's move at the question; the position is the board before it. */
+  ply: number;
+  player: 'white' | 'black';
+  fen: string;
+  /** The board after the solver passes, the opponent to move. */
+  pass_fen: string;
+  verdict: 'none' | 'unclear' | 'threat';
+  /** Accepted moves in SAN, empty for a "none" verdict. */
+  key: string[];
+  /** The drawn arrow in SAN, null for "No threat" and a timeout. */
+  arrow: string | null;
+  result:
+    | 'caught'
+    | 'correct_none'
+    | 'accepted_unclear'
+    | 'missed'
+    | 'wrong_arrow'
+    | 'false_alarm'
+    | 'timeout'
+    | 'smaller_threat'
+    | null;
+}
 
 export interface ActivityStatsPayload {
   generated_at: string;
@@ -90,6 +127,24 @@ export interface ActivityStatsPayload {
    * windows are absent.
    */
   blunder_check_difficulty: number[][];
+  /**
+   * Threat Check sessions per day, `fetch_threat_check_sessions`: the columns of
+   * `blunder_check_sessions`.
+   */
+  threat_check_sessions: (string | number | null)[][];
+  /**
+   * Threat Check judged windows per day, `fetch_threat_check_windows`: [day, windows, users,
+   * points_scored, points_possible, cleared, missed, wrong_arrow, false_alarm, timeout].
+   */
+  threat_check_windows: (string | number | null)[][];
+  /**
+   * Threat Check answered questions by verdict and ownership, `fetch_threat_check_difficulty`:
+   * [verdict (0 none, 1 unclear, 2 threat), own 0/1, questions, correct, smaller_threat, missed,
+   * wrong_arrow, false_alarm, timeout]. Pairs with no answers are absent.
+   */
+  threat_check_difficulty: number[][];
+  /** The 10 newest Threat Check "Disagree?" reports; a server older than this key omits it. */
+  threat_check_reports?: ThreatCheckReportRow[];
   imports: (string | number | null)[][];
   persona: (string | number | null)[][];
   bot_players: number;

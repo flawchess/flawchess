@@ -126,7 +126,7 @@ describe('buildChipGroups', () => {
     expect(chips.map((c) => c.uci)).toEqual(['d2d4', 'e2e4', 'g1f3']);
     expect(chips[2]?.quality).toBe('blunder');
     expect(chips[2]?.pending).toBeNull();
-    expect(CANONICAL_ROLE_ORDER).toEqual(['your', 'best', 'game']);
+    expect(CANONICAL_ROLE_ORDER).toEqual(['your', 'threat', 'best', 'game']);
   });
 
   it('chips carry their line but no pre-load UCI list (a chip owns only its first move)', () => {

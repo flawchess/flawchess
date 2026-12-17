@@ -26,7 +26,11 @@ from app.models.blunder_check import (
     WindowOutcome,
 )
 from app.models.drill_solve import DrillMoveQuality
-from app.repositories import blunder_check_repository, train_repository
+from app.repositories import (
+    blunder_check_repository,
+    threat_check_repository,
+    train_repository,
+)
 from app.repositories.blunder_check_repository import GameInfoRow, SessionProgress
 from app.repositories.library_repository import VisibleTacticSlots
 from app.repositories.query_utils import mover_is_white_at_ply
@@ -248,10 +252,12 @@ async def _compose_for_user(
 
 async def resize_for_settings(
     session: AsyncSession, *, user_id: int, new_size: int, now_utc: datetime.datetime
-) -> bool:
-    """Apply a new blunder-check size to today's open session (D-04, D-06); True when it completed.
+) -> datetime.date | None:
+    """Apply a new blunder-check size to today's open session (D-04, D-06).
 
-    Runs after the new size is persisted and before the day completion check. The repository
+    Returns the session's day when the resize completed it, for the caller to credit, else None.
+
+    Runs after the new size is persisted. The repository
     applies the shrink, complete and expire rules; for a larger size this composes
     `new_size - window_count` extra windows (same fallback level and cooldown as a fresh session)
     and appends them after the existing ones. Extension never re-serves a blunder already shown:
@@ -259,11 +265,17 @@ async def resize_for_settings(
     """
     settings = await train_repository.get_or_create_settings(session, user_id=user_id)
     today = local_today(settings.timezone, now_utc)
-    outcome = await blunder_check_repository.resize_open_session(
+    if new_size > 0:
+        # The mode was switched off today and is switched on again: the day goes on with its
+        # session. In the save, not at the next Start, so the card counts it right at once.
+        await blunder_check_repository.reopen_switched_off_session(
+            session, user_id=user_id, today=today
+        )
+    outcome, session_date = await blunder_check_repository.resize_open_session(
         session, user_id=user_id, today=today, new_size=new_size, now_utc=now_utc
     )
     if outcome == "needs_extension":
-        await _extend_open_session(
+        return await _extend_open_session(
             session,
             user_id=user_id,
             settings=settings,
@@ -271,7 +283,7 @@ async def resize_for_settings(
             now_utc=now_utc,
             new_size=new_size,
         )
-    return outcome == "completed"
+    return session_date if outcome == "completed" else None
 
 
 async def _extend_open_session(
@@ -282,13 +294,17 @@ async def _extend_open_session(
     today: datetime.date,
     now_utc: datetime.datetime,
     new_size: int,
-) -> None:
-    """Compose and append the windows an open session lacks to reach `new_size`."""
+) -> datetime.date | None:
+    """Compose and append the windows an open session lacks to reach `new_size`.
+
+    Returns the session's day when nothing could be appended to a session that was played out
+    (a reopened one, thin supply): it is completed then, for the caller to credit. Else None.
+    """
     progress = await blunder_check_repository.open_session_progress(
         session, user_id=user_id, today=today
     )
     if progress is None:
-        return
+        return None
     windows = await _compose_for_user(
         session,
         user_id=user_id,
@@ -301,6 +317,149 @@ async def _extend_open_session(
     await blunder_check_repository.append_windows(
         session, user_id=user_id, session_id=progress.session_id, windows=windows
     )
+    return await _complete_if_over(
+        session, user_id=user_id, session_id=progress.session_id, now_utc=now_utc
+    )
+
+
+async def _complete(
+    session: AsyncSession, *, user_id: int, session_id: int, now_utc: datetime.datetime
+) -> datetime.date | None:
+    """Complete an open session; its day for the call that closed it, else None.
+
+    Only the call that moved the session from open to completed gets the day to credit, so a
+    repeated finish never re-triggers the credit. The day is read scoped by (session id, user id)
+    (T-251-32): a foreign id resolves to nothing and credits nothing.
+    """
+    if not await blunder_check_repository.complete_session(
+        session, session_id=session_id, now_utc=now_utc
+    ):
+        return None
+    return await blunder_check_repository.get_session_date(
+        session, user_id=user_id, session_id=session_id
+    )
+
+
+async def _complete_if_over(
+    session: AsyncSession, *, user_id: int, session_id: int, now_utc: datetime.datetime
+) -> datetime.date | None:
+    """Complete the session when its last window is over, the better move included; its day when
+    this call completed it, for the caller to credit, else None.
+
+    The session is locked before its windows are read: a settings save that appends windows at
+    the same moment holds that lock, and without it the session was completed over them.
+    """
+    await blunder_check_repository.lock_open_session(session, user_id=user_id)
+    progress = await blunder_check_repository.session_progress(
+        session, user_id=user_id, session_id=session_id, window_count=0
+    )
+    if not progress.is_played_out:
+        return None
+    return await _complete(session, user_id=user_id, session_id=session_id, now_utc=now_utc)
+
+
+async def _complete_and_credit_if_over(
+    session: AsyncSession, *, user_id: int, session_id: int, now_utc: datetime.datetime
+) -> None:
+    """Complete the session with the answer or better move that ends its last window, and credit
+    its day to the streak.
+
+    Bug fix (SEED-261216-s5b, as Threat Check's D-40 in Phase 282): only the Next on the last
+    solution completed the session. A user who played everything and closed the app there lost
+    the day: the next Start expired the session, the streak read a missed day and spent a freeze
+    (one finished mode is the whole day since 282 D-30).
+    """
+    day = await _complete_if_over(session, user_id=user_id, session_id=session_id, now_utc=now_utc)
+    if day is not None:
+        await train_repository.apply_day_completion(
+            session, user_id=user_id, day=day, now_utc=now_utc
+        )
+
+
+async def _settle_last_window(
+    session: AsyncSession, *, user_id: int, session_id: int, now_utc: datetime.datetime
+) -> None:
+    """Grade the open prompt of a session's only unended window as the timeout it is, as a reload
+    of that window would have done."""
+    progress = await blunder_check_repository.session_progress(
+        session, user_id=user_id, session_id=session_id, window_count=0
+    )
+    unended = [row.position for row in progress.windows if row.outcome is None]
+    if len(unended) != 1:
+        return
+    found = await blunder_check_repository.get_window_for_user(
+        session, user_id=user_id, session_id=session_id, position=unended[0], for_update=True
+    )
+    if found is None or found[1].outcome is not None:
+        return
+    window = found[1]
+    rows = await blunder_check_repository.answers_for_window(session, window_id=window.id)
+    open_row = _open_row(rows)
+    if open_row is None:
+        return
+    server_elapsed_ms = elapsed_ms(open_row.prompted_at, now_utc)
+    timeout = _grade_row(window, open_row, answer="timeout", server_elapsed_ms=server_elapsed_ms)
+    # A timeout in the middle of the sequence does not end it: the session was not played out and
+    # expires as it is, and a tab still open on it can play on.
+    if timeout.window_ends:
+        await _settle_stale_prompt(session, window=window, rows=rows, now_utc=now_utc)
+
+
+async def _close_stale_sessions(
+    session: AsyncSession, *, user_id: int, today: datetime.date, now_utc: datetime.datetime
+) -> None:
+    """Close the open sessions whose day has passed: completed when they were played out (their
+    last question ran out while the user was away, or they date from before the last move
+    completed a session), else expired."""
+    for session_id in await blunder_check_repository.stale_open_session_ids(
+        session, user_id=user_id, today=today
+    ):
+        await _settle_last_window(session, user_id=user_id, session_id=session_id, now_utc=now_utc)
+        await _complete_and_credit_if_over(
+            session, user_id=user_id, session_id=session_id, now_utc=now_utc
+        )
+    await blunder_check_repository.expire_stale_sessions(session, user_id=user_id, today=today)
+
+
+async def _resume_switched_off(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    today: datetime.date,
+    size: int,
+    now_utc: datetime.datetime,
+) -> SessionProgress | None:
+    """The day's switched-off session, opened again at a Start; None when there is none.
+
+    The save that switches the mode on reopens it. It can miss it when it also moves the timezone
+    to another day and a later save moves it back (282, the same rule for Threat Check).
+    """
+    if not await blunder_check_repository.reopen_switched_off_session(
+        session, user_id=user_id, today=today
+    ):
+        return None
+    completed_day = await resize_for_settings(
+        session, user_id=user_id, new_size=size, now_utc=now_utc
+    )
+    if completed_day is not None:
+        await train_repository.apply_day_completion(
+            session, user_id=user_id, day=completed_day, now_utc=now_utc
+        )
+    return await _session_of_the_day(session, user_id=user_id, today=today)
+
+
+async def _session_of_the_day(
+    session: AsyncSession, *, user_id: int, today: datetime.date
+) -> SessionProgress | None:
+    """The open session inside its window, else the newest completed one, else None."""
+    progress = await blunder_check_repository.open_session_progress(
+        session, user_id=user_id, today=today
+    )
+    if progress is not None:
+        return progress
+    return await blunder_check_repository.completed_session_in_window(
+        session, user_id=user_id, today=today
+    )
 
 
 async def compose_or_resume(
@@ -312,24 +471,30 @@ async def compose_or_resume(
     the user has switched blunder check off (`blunder_check_per_session` is 0, D-04). A lost
     race against a concurrent start (the one-open-session index fired) resumes the winner's
     session.
+
+    Bug fix (SEED-261216-s5b review): the trainer lock comes before the settings are read. A save
+    takes it first too, so a Start no longer reopens a session under a size that is being changed,
+    and the two no longer deadlock over the switched-off session and the settings row.
     """
+    await threat_check_repository.lock_trainer(session, user_id=user_id)
     settings = await train_repository.get_or_create_settings(session, user_id=user_id)
     if settings.blunder_check_per_session == 0:
         return None
     today = local_today(settings.timezone, now_utc)
-    await blunder_check_repository.expire_stale_sessions(session, user_id=user_id, today=today)
-    existing = await blunder_check_repository.open_session_progress(
-        session, user_id=user_id, today=today
-    )
-    if existing is not None:
-        return existing
+    await _close_stale_sessions(session, user_id=user_id, today=today, now_utc=now_utc)
     # Bug fix: a finished session inside its window is returned, not recomposed, so a second
     # Start on a done day shows the recap instead of building a new session.
-    done = await blunder_check_repository.completed_session_in_window(
-        session, user_id=user_id, today=today
-    )
-    if done is not None:
-        return done
+    existing = await _session_of_the_day(session, user_id=user_id, today=today)
+    if existing is None:
+        existing = await _resume_switched_off(
+            session,
+            user_id=user_id,
+            today=today,
+            size=settings.blunder_check_per_session,
+            now_utc=now_utc,
+        )
+    if existing is not None:
+        return existing
     windows = await _compose_for_user(
         session,
         user_id=user_id,
@@ -357,16 +522,16 @@ async def compose_or_resume(
 async def get_open_session(
     session: AsyncSession, *, user_id: int, now_utc: datetime.datetime
 ) -> SessionProgress | None:
-    """The user's current open session, or None. Read-only: never creates a settings row.
+    """The user's open session, else the day's completed one (its last solution may still be on
+    screen: the last move completes the session), else None. Read-only: never creates a settings
+    row.
 
     The day comes from the stored settings (the defaults when the user has none yet), so a
     session past its window reads as absent without any write.
     """
     settings = await train_repository.get_settings(session, user_id=user_id)
     timezone = DEFAULT_TIMEZONE if settings is None else settings.timezone
-    return await blunder_check_repository.open_session_progress(
-        session, user_id=user_id, today=local_today(timezone, now_utc)
-    )
+    return await _session_of_the_day(session, user_id=user_id, today=local_today(timezone, now_utc))
 
 
 # ---------------------------------------------------------------------------
@@ -603,6 +768,10 @@ async def start_window(
     rows = await blunder_check_repository.answers_for_window(session, window_id=window.id)
     grade = await _settle_stale_prompt(session, window=window, rows=rows, now_utc=now_utc)
     if grade is not None:
+        if grade.window_ends:
+            await _complete_and_credit_if_over(
+                session, user_id=user_id, session_id=session_id, now_utc=now_utc
+            )
         return await _resume_after_settle(
             session, window, session_id=session_id, grade=grade, now_utc=now_utc
         )
@@ -879,6 +1048,10 @@ async def answer_prompt(
         server_elapsed_ms=server_elapsed_ms,
         now_utc=now_utc,
     )
+    if grade.window_ends:
+        await _complete_and_credit_if_over(
+            session, user_id=user_id, session_id=session_id, now_utc=now_utc
+        )
     return await _build_outcome(
         session,
         window=window,
@@ -897,34 +1070,36 @@ async def answer_prompt(
 async def finish_session(
     session: AsyncSession, *, user_id: int, session_id: int, now_utc: datetime.datetime
 ) -> SessionResult:
-    """Complete the session and return points, points possible and Score % (D-14).
+    """Return points, points possible and Score % (D-14) of a session whose windows have ended.
+
+    Its last answer or better move has completed it (`_complete_and_credit_if_over`), so this
+    reads the result. A session still open here (its last better move was never played, or it was
+    played out before that rule) is completed and credited.
 
     Points possible is the sum of the per-window values frozen at composition, so a blunder
-    never reached after a false alarm still counts. A completed session returns its result
-    again (idempotent).
+    never reached after a false alarm still counts. A completed session can hold a window that was
+    shown and never ended (a resize, D-06): the score counts the windows that were played.
     """
+    # Bug fix (SEED-261216-s5b): the finish read the windows without a lock, so it could close a
+    # session over the windows a settings save appended at the same moment.
+    await blunder_check_repository.lock_open_session(session, user_id=user_id)
     windows = await blunder_check_repository.windows_for_session(
         session, user_id=user_id, session_id=session_id
     )
     if not windows:
         raise BlunderCheckNotFoundError
     if any(window.outcome is None for window in windows):
-        raise BlunderCheckConflictError("windows_open")
-    moved = await blunder_check_repository.complete_session(
-        session, session_id=session_id, now_utc=now_utc
-    )
-    if moved:
-        # Only the call that moved the session from open to completed credits the day, so a
-        # repeated finish never re-triggers it. The day is read scoped by (session id, user id)
-        # (T-251-32): a foreign id resolves to nothing and credits nothing. No extra refusal for
-        # a session past its expires_on, mirroring record_solve.
-        session_date = await blunder_check_repository.get_session_date(
+        if not await blunder_check_repository.is_completed(
             session, user_id=user_id, session_id=session_id
+        ):
+            raise BlunderCheckConflictError("windows_open")
+        windows = [window for window in windows if window.outcome is not None]
+    # No extra refusal for a session past its expires_on, mirroring record_solve.
+    day = await _complete(session, user_id=user_id, session_id=session_id, now_utc=now_utc)
+    if day is not None:
+        await train_repository.apply_day_completion(
+            session, user_id=user_id, day=day, now_utc=now_utc
         )
-        if session_date is not None:
-            await train_repository.apply_day_completion(
-                session, user_id=user_id, day=session_date, now_utc=now_utc
-            )
     points = sum(window.points_scored for window in windows)
     possible = sum(window.points_possible for window in windows)
     return SessionResult(
@@ -961,15 +1136,19 @@ class BetterMoveResult:
 
 
 def _check_better_move_claimable(header: BlunderCheckSession, window: BlunderCheckWindow) -> None:
-    """409 unless the session is open, the window ended on its blunder and its better move is free."""
-    if header.status != "open":
-        raise BlunderCheckConflictError("session_closed")
+    """409 unless the window ended on its blunder, its better move is free and the session is open.
+
+    The session comes last: the last move completes it, so a repeated submit finds it closed, and
+    what the window says is the better answer.
+    """
     if window.outcome is None or WindowOutcome(window.outcome) not in BETTER_MOVE_OUTCOMES:
         # Quick 261123-lb8: caught and missed windows both offer the better move; a cleared herring,
         # a false alarm and a window that has not ended offer none.
         raise BlunderCheckConflictError("no_better_move")
     if window.better_move_tier is not None:
         raise BlunderCheckConflictError("better_move_done")
+    if header.status != "open":
+        raise BlunderCheckConflictError("session_closed")
 
 
 async def _resolve_window_tier(
@@ -1035,6 +1214,9 @@ async def submit_better_move(
     )
     if not claimed:
         raise BlunderCheckConflictError("better_move_done")
+    await _complete_and_credit_if_over(
+        session, user_id=user_id, session_id=session_id, now_utc=now_utc
+    )
     return BetterMoveResult(
         tier=tier,
         points_awarded=points,

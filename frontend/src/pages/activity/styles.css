@@ -184,6 +184,18 @@
 .activity-dash .caveats li::before{content:"—"; position:absolute; left:0; color:var(--brand)}
 @media (prefers-reduced-motion:reduce){.activity-dash *{transition:none !important; animation:none !important}}
 
+/* ---- Threat Check reports (rendered by ThreatCheckReportList.tsx) ---- */
+.activity-dash .reports{list-style:none; margin:0; padding:0}
+.activity-dash .reports li{padding:12px 0; border-top:1px solid var(--rule-soft)}
+.activity-dash .report-head{display:flex; justify-content:space-between; gap:12px; font-size:.9375rem}
+.activity-dash .report-head .mono{color:var(--ink-3); white-space:nowrap}
+.activity-dash .report-comment{margin:6px 0 0; white-space:pre-line; overflow-wrap:anywhere}
+.activity-dash .report-facts{margin:6px 0 0; color:var(--ink-3); font-size:.9375rem}
+.activity-dash .report-facts b{color:var(--ink-2)}
+.activity-dash .report-links{display:flex; flex-wrap:wrap; gap:4px 20px; margin-top:4px}
+.activity-dash .report-links a{padding:6px 0; color:var(--brand); font-size:.9375rem; font-weight:600; text-decoration:underline; text-underline-offset:3px}
+.activity-dash .report-links a:focus-visible{outline:2px solid var(--brand); outline-offset:2px}
+
 /* ---- live status pill + error banner (rendered by ActivityPage.tsx) ---- */
 .activity-dash .live{display:flex; align-items:center; gap:8px; justify-content:flex-end; margin-top:10px; font-size:.9375rem; color:var(--ink-3)}
 .activity-dash .live .dot{width:9px; height:9px; border-radius:50%; background:var(--ink-3); flex:none}

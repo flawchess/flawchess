@@ -24,6 +24,10 @@ from tests.repositories.test_train_repository import (
     _set_blunder_check_size,
 )
 
+# Phase 282: these tests are about the puzzle and blunder-check rules, so Threat Check (on by
+# default at size 3) is switched off for the settings rows they create.
+pytestmark = pytest.mark.usefixtures("threat_check_off")
+
 _USER_ID = 93110
 _NOW = datetime.datetime(2026, 1, 15, 12, 0, tzinfo=datetime.timezone.utc)
 _TODAY = datetime.date(2026, 1, 15)

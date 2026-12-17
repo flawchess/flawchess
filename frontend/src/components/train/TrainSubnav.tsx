@@ -1,6 +1,7 @@
 /**
- * TrainSubnav — the URL-routed tab bar of the /train layout (Today, Leaderboard, Archive, and Threat
- * Check for beta users; blunder check has no tab, it runs from the Today card).
+ * TrainSubnav — the URL-routed tab bar of the /train layout (Today, Leaderboard, Archive). The
+ * drills have no tab: Blunder Check and Threat Check run from their Today cards (Phase 282
+ * D-27 removed the beta-only Threats tab).
  *
  * Nav-only: `Tabs` wraps just the `TabsList`, and the page renders its panels
  * as plain divs rather than `TabsContent`. Two reasons. One responsive list
@@ -17,15 +18,13 @@
 import { useEffect, useRef } from 'react';
 import type { ReactElement } from 'react';
 import { useNavigate } from 'react-router';
-import { Archive, CalendarCheck, Crosshair, Trophy } from 'lucide-react';
+import { Archive, CalendarCheck, Trophy } from 'lucide-react';
 import { RouteDot } from '@/components/feature-route/RouteDot';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TRAIN_TAB_PATHS } from '@/lib/trainRoute';
 import type { TrainTab } from '@/lib/trainRoute';
 
 const TAB_ICON_CLASS = 'mr-1.5 h-4 w-4';
-/** Four tabs do not fit a 375px phone with their icons (Phase 273 UAT: "Threats" was cut off). */
-const TAB_ICON_CLASS_COMPACT = `${TAB_ICON_CLASS} max-sm:hidden`;
 
 function isTrainTab(value: string): value is TrainTab {
   return Object.hasOwn(TRAIN_TAB_PATHS, value);
@@ -34,17 +33,13 @@ function isTrainTab(value: string): value is TrainTab {
 export function TrainSubnav({
   active,
   showTodayRouteDot,
-  showThreatCheck,
 }: {
   active: TrainTab;
-  /** Beta users only (Phase 273, D-15, AC-10): the tab is hidden for everyone else. */
-  showThreatCheck: boolean;
   /** D-03: the Train step's route dot while the user is on another Train tab,
    * decided by the page so this component stays hook-free. */
   showTodayRouteDot: boolean;
 }): ReactElement {
   const navigate = useNavigate();
-  const iconClass = showThreatCheck ? TAB_ICON_CLASS_COMPACT : TAB_ICON_CLASS;
 
   // Radix fires `onValueChange` on mousedown and again on the trigger's focus,
   // before the router has re-rendered `active`. Without this guard the same
@@ -66,24 +61,18 @@ export function TrainSubnav({
     <Tabs value={active} onValueChange={handleValueChange}>
       <TabsList variant="brand" className="w-full max-lg:!h-10 max-lg:!p-0" data-testid="train-tabs">
         <TabsTrigger value="today" className="flex-1" data-testid="tab-train-today">
-          <CalendarCheck className={iconClass} />
+          <CalendarCheck className={TAB_ICON_CLASS} />
           Today
           {showTodayRouteDot && <RouteDot testid="train-today-notification-dot" variant="corner" />}
         </TabsTrigger>
         <TabsTrigger value="leaderboard" className="flex-1" data-testid="tab-train-leaderboard">
-          <Trophy className={iconClass} />
+          <Trophy className={TAB_ICON_CLASS} />
           Leaderboard
         </TabsTrigger>
         <TabsTrigger value="archive" className="flex-1" data-testid="tab-train-archive">
-          <Archive className={iconClass} />
+          <Archive className={TAB_ICON_CLASS} />
           Archive
         </TabsTrigger>
-        {showThreatCheck && (
-          <TabsTrigger value="threat-check" className="flex-1" data-testid="tab-train-threat-check">
-            <Crosshair className={iconClass} />
-            Threats
-          </TabsTrigger>
-        )}
       </TabsList>
     </Tabs>
   );

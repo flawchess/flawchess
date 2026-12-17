@@ -19,6 +19,7 @@ vi.mock('@/api/client', async () => {
       getOpenSession: vi.fn().mockResolvedValue(null),
       composeOrResumeSession: vi.fn().mockResolvedValue({ session_id: 1 }),
       finishSession: vi.fn().mockResolvedValue({ session_id: 1 }),
+      getSolution: vi.fn().mockResolvedValue({ kind: 'herring' }),
     },
   };
 });
@@ -64,6 +65,16 @@ describe('useBlunderCheckSession progress refresh', () => {
 
     await act(async () => {
       await hook.result.current.finish.mutateAsync(1);
+    });
+
+    await waitFor(() => expect(invalidatedProgress(invalidate)).toBe(true));
+  });
+
+  it('a loaded solution invalidates it too: the last one completes the day before Next', async () => {
+    const { hook, invalidate } = setup();
+
+    await act(async () => {
+      await hook.result.current.solution.mutateAsync({ sessionId: 1, position: 0 });
     });
 
     await waitFor(() => expect(invalidatedProgress(invalidate)).toBe(true));

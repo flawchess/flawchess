@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.blunder_check import BlunderCheckWindow
 from app.models.drill_solve import DrillSolve, DrillSource
+from app.models.threat_check import ThreatCheckSessionWindow
 from app.models.user import User
 from app.services.train_score import GUESS_POINTS, MOVE_QUALITY_TIER, MOVE_TIER_POINTS
 
@@ -44,8 +45,9 @@ class WeeklyAggregate:
 
 
 @dataclass(frozen=True)
-class BlunderCheckTotals:
-    """Summed points and ended-window count of one user's blunder-check week."""
+class WindowTotals:
+    """Summed points and ended-window count of one user's week in a windowed mode (Blunder Check
+    or, since Phase 282, Threat Check)."""
 
     points_scored: int
     points_possible: int
@@ -53,11 +55,11 @@ class BlunderCheckTotals:
 
 
 @dataclass(frozen=True)
-class BlunderCheckAggregate:
-    """One user's weekly blunder-check totals plus the fields the visibility policy needs."""
+class WindowAggregate:
+    """One user's weekly totals of a windowed mode plus the fields the visibility policy needs."""
 
     user_id: int
-    totals: BlunderCheckTotals
+    totals: WindowTotals
     lichess_username: str | None
     chess_com_username: str | None
     is_guest: bool
@@ -132,7 +134,7 @@ async def fetch_week_aggregates(
 
 async def fetch_week_bc_aggregates(
     session: AsyncSession, *, week_start: datetime, week_end: datetime
-) -> list[BlunderCheckAggregate]:
+) -> list[WindowAggregate]:
     """Per-user blunder-check totals for windows ended in [week_start, week_end).
 
     Counts every ended window (`outcome IS NOT NULL`) by `ended_at`, whatever the owning
@@ -162,9 +164,57 @@ async def fetch_week_bc_aggregates(
     )
     result = await session.execute(stmt)
     return [
-        BlunderCheckAggregate(
+        WindowAggregate(
             user_id=int(row[0]),
-            totals=BlunderCheckTotals(
+            totals=WindowTotals(
+                points_scored=int(row[1]),
+                points_possible=int(row[2]),
+                windows=int(row[3]),
+            ),
+            lichess_username=row[4],
+            chess_com_username=row[5],
+            is_guest=bool(row[6]),
+            leaderboard_hidden=bool(row[7]),
+        )
+        for row in result.all()
+    ]
+
+
+async def fetch_week_tc_aggregates(
+    session: AsyncSession, *, week_start: datetime, week_end: datetime
+) -> list[WindowAggregate]:
+    """Per-user Threat Check totals for windows ended in [week_start, week_end) (Phase 282 D-28).
+
+    The twin of `fetch_week_bc_aggregates` over `threat_check_session_windows`: every ended slot
+    (`outcome IS NOT NULL`) counts by `ended_at`, whatever its session's status, and a slot that
+    was shown but never ended does not. The partial index
+    ix_threat_check_session_windows_ended_at serves the range.
+    """
+    served = ThreatCheckSessionWindow
+    stmt = (
+        select(
+            served.user_id,
+            func.coalesce(func.sum(served.points_scored), 0),
+            func.coalesce(func.sum(served.points_possible), 0),
+            func.count(),
+            User.lichess_username,
+            User.chess_com_username,
+            User.is_guest,
+            User.leaderboard_hidden,
+        )
+        .join(User, User.id == served.user_id)
+        .where(
+            served.outcome.is_not(None),
+            served.ended_at >= week_start,
+            served.ended_at < week_end,
+        )
+        .group_by(served.user_id, User.id)
+    )
+    result = await session.execute(stmt)
+    return [
+        WindowAggregate(
+            user_id=int(row[0]),
+            totals=WindowTotals(
                 points_scored=int(row[1]),
                 points_possible=int(row[2]),
                 windows=int(row[3]),
@@ -214,11 +264,12 @@ async def fetch_session_contribution(
 
 
 __all__ = [
-    "BlunderCheckAggregate",
-    "BlunderCheckTotals",
     "SolveTotals",
     "WeeklyAggregate",
+    "WindowAggregate",
+    "WindowTotals",
     "fetch_session_contribution",
     "fetch_week_aggregates",
     "fetch_week_bc_aggregates",
+    "fetch_week_tc_aggregates",
 ]

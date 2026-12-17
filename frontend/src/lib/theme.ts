@@ -271,6 +271,13 @@ export const ACTIVE_FILTER_RING_CLASS = 'ring-2 ring-offset-1';
 // in the app's permanent dark theme and was barely readable.
 export const ANALYSIS_PENDING_TINT_CLASS = 'border border-amber-500/30 bg-amber-500/10';
 
+// The Train nav badge (pending items across the modes) and the mode cards' count badges. Red while
+// the day's streak goal is open;
+// grey once it is met (Phase 282 D-30: one finished mode completes the day), so the count of the
+// other modes' items stays visible without reading as overdue.
+export const TRAIN_NAV_BADGE_DUE_CLASS = 'bg-red-500 text-white';
+export const TRAIN_NAV_BADGE_DONE_CLASS = 'bg-zinc-500 text-white';
+
 // "Coming soon" teaser cards on the Train landing (`TrainTeaserCards`): a dashed, muted outline
 // that sets them apart from the playable mode cards. Also used on their "Coming soon" chip.
 export const TRAIN_TEASER_BORDER_CLASS = 'border border-dashed border-muted-foreground/40';
@@ -283,6 +290,14 @@ export const ANALYSIS_PENDING_ICON_CLASS = 'text-amber-400';
 // One-time "what changed" notice on the Train Today card (the blunder-check launch notice,
 // Phase 251 D-21): a quiet brand-brown tint, deliberately not the amber warning tone.
 export const LAUNCH_NOTICE_TINT_CLASS = 'border border-brand-brown/40 bg-brand-brown/10';
+
+// A newly launched mode card on the Train landing (Phase 282 D-38): a gold border with a soft, static
+// halo, and the "New" pill beside the mode name. Gold (FLAWCHESS_ENGINE_ACCENT, the tour spotlight's
+// color), because red is the count badge and bronze is the "Flaw fixed" glow. Nothing animates: the
+// Start button's route dot already moves. Dark text on the fill, as on the gold engine badge.
+export const TRAIN_NEW_MODE_CARD_CLASS =
+  'border border-[oklch(0.78_0.14_80/0.7)] shadow-[0_0_16px_oklch(0.78_0.14_80/0.3)]';
+export const TRAIN_NEW_MODE_PILL_CLASS = 'bg-[oklch(0.78_0.14_80)] text-black';
 
 // Glass-effect overlay: white highlight fading to transparent
 // Applied as backgroundImage on WDL bar segments for a polished look
@@ -734,21 +749,20 @@ export const BLUNDER_CHECK_TIMER_DANGER = ZONE_DANGER;
 export const BLUNDER_CHECK_TIMER_TRACK = 'oklch(0.35 0.01 40)';
 
 // Threat Check (Phase 273) arrows: the drawn answer while it is graded, then by its grade,
-// and the threat key on the solution. On the solution a wrong drawn arrow is neutral grey, so it
-// cannot be mistaken for the red threat arrow beside it (UAT, D-43).
+// and the threat key on the solution. On the solution an arrow's colour says what the move is,
+// not how it was graded (Phase 282 D-29): every threat red (a smaller one thin), a drawn arrow
+// that is no threat neutral grey, so it cannot be mistaken for the red threat beside it (D-43).
 export const THREAT_CHECK_ARROW_DRAWN_WRONG = MOVE_QUALITY_PENDING;
 export const THREAT_CHECK_ARROW_PENDING = MOVE_QUALITY_PENDING;
 export const THREAT_CHECK_ARROW_CORRECT = MOVE_QUALITY_GOOD;
 export const THREAT_CHECK_ARROW_WRONG = MOVE_QUALITY_BLUNDER;
 // D-70: a real threat, but not the biggest one. Part of the points, so neither green nor red.
+// The drill's grade flash only: the solution draws a smaller threat thin and red (D-29).
 export const THREAT_CHECK_ARROW_PARTIAL = MOVE_QUALITY_INACCURACY;
 export const THREAT_CHECK_ARROW_KEY = MOVE_QUALITY_BLUNDER;
 // Analysis-board threat arrows (Phase 273 D-68, beta setting): the Threat Check key's red, every
 // accepted move alike (the key is not ranked: each is an equally correct arrow in the drill).
 export const ANALYSIS_THREAT_ARROW = THREAT_CHECK_ARROW_KEY;
-// A smaller threat beside a bigger one (D-70: a capture that pays, below the material tier): the
-// same red, translucent. Well under ARROW_OPACITY so it never reads as an accepted answer.
-export const ANALYSIS_SMALLER_THREAT_OPACITY = 0.35;
 
 // Train reveal tour spotlight: the one class every tour target
 // carries while its step is active. The rule, keyframes and the gold --tour-glow-halo

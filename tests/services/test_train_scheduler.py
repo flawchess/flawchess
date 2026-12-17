@@ -726,39 +726,19 @@ class TestTickDaysStreakResetNotice:
 
 
 @pytest.mark.parametrize(
-    ("puzzles_done", "bc_done", "puzzles_size", "bc_size", "expected"),
+    ("puzzles_done", "bc_done", "tc_done"),
     [
-        # Both modes on: both must be done.
-        (True, True, 6, 6, True),
-        (True, False, 6, 6, False),
-        (False, True, 6, 6, False),
-        # Blunder check off (size 0): it is not part of the day, puzzles alone complete it.
-        (True, False, 6, 0, True),
-        (False, False, 6, 0, False),
-        # Puzzles off (size 0): blunder check alone completes the day.
-        (False, True, 0, 6, True),
-        (True, False, 0, 6, False),
-        # Nothing done is never complete, even when a mode is off.
-        (False, False, 6, 6, False),
-        (False, False, 0, 6, False),
-        # A done mode at size 0 alone completes the day (a leftover session after the user
-        # switched both modes off), and a done mode at 0 never blocks the other.
-        (True, False, 0, 0, True),
-        (False, True, 0, 0, True),
-        (True, True, 0, 6, True),
-        (False, True, 6, 0, False),
+        (puzzles, bc, tc)
+        for puzzles in (False, True)
+        for bc in (False, True)
+        for tc in (False, True)
     ],
 )
-def test_day_is_complete_truth_table(
-    puzzles_done: bool, bc_done: bool, puzzles_size: int, bc_size: int, expected: bool
+def test_day_is_complete_when_any_mode_is_done(
+    puzzles_done: bool, bc_done: bool, tc_done: bool
 ) -> None:
-    """D-02: every mode with a size above 0 must be done; a mode at 0 is not part of the day."""
-    assert (
-        day_is_complete(
-            puzzles_done=puzzles_done,
-            bc_done=bc_done,
-            puzzles_size=puzzles_size,
-            bc_size=bc_size,
-        )
-        is expected
-    )
+    """Phase 282 D-30: one finished session of any mode completes the day; nothing done never
+    does. Under the old every-mode rule (251 D-02, 282 D-19) e.g. (True, False, False) with
+    all three modes on was not complete."""
+    expected = puzzles_done or bc_done or tc_done
+    assert day_is_complete(puzzles_done=puzzles_done, bc_done=bc_done, tc_done=tc_done) is expected

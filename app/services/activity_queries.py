@@ -16,6 +16,9 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.models.blunder_check import FIRST_ATTEMPT, WindowCase, WindowOutcome
 from app.models.drill_solve import DrillMoveQuality
+from app.models.threat_check import AnswerResult
+from app.models.threat_check import WindowOutcome as ThreatWindowOutcome
+from app.services.activity_threat_reports import ThreatReportRow
 
 # Bot ratings with fewer games than this are dropped from the score-by-rating
 # chart -- below it a single session swings the number by tens of points.
@@ -130,6 +133,10 @@ class Payload(TypedDict):
     blunder_check_sessions: list[list[Any]]
     blunder_check_windows: list[list[Any]]
     blunder_check_difficulty: list[list[Any]]
+    threat_check_sessions: list[list[Any]]
+    threat_check_windows: list[list[Any]]
+    threat_check_difficulty: list[list[Any]]
+    threat_check_reports: list[ThreatReportRow]
     imports: list[list[Any]]
     persona: list[list[Any]]
     bot_players: int
@@ -509,8 +516,9 @@ async def fetch_bot_players(
     return int(rows[0][0])
 
 
-# Session outcome derivation for both Train modes (drill_sessions and
-# blunder_check_sessions), written once so the two queries cannot drift.
+# Session outcome derivation for all three Train modes (drill_sessions,
+# blunder_check_sessions, threat_check_sessions), written once so the queries
+# cannot drift.
 #
 # A session is Completed (status 'completed'), Open (still inside its window),
 # or Abandoned (its window has passed without completion). The stored status
@@ -599,6 +607,39 @@ async def fetch_blunder_check_sessions(
     Check sessions are created only by an explicit POST /sessions, not on page
     mount. Outcomes follow the derivation documented above `_SESSION_OPEN_NOW`.
     """
+    return await _fetch_check_sessions(
+        conn, "blunder_check_sessions", window_start, window_end, today=today
+    )
+
+
+async def fetch_threat_check_sessions(
+    conn: AsyncConnection,
+    window_start: datetime.date,
+    window_end: datetime.date,
+    *,
+    today: datetime.date,
+) -> list[list[Any]]:
+    """Threat Check sessions per day by derived outcome, rows as in
+    `fetch_blunder_check_sessions`.
+
+    A session prepared ahead of time ('prepared') is not a session yet: nobody
+    pressed Start. It has no `session_date` (CHECK constraint), so the date
+    bounds drop it. Every dated row was started.
+    """
+    return await _fetch_check_sessions(
+        conn, "threat_check_sessions", window_start, window_end, today=today
+    )
+
+
+async def _fetch_check_sessions(
+    conn: AsyncConnection,
+    table: Literal["blunder_check_sessions", "threat_check_sessions"],
+    window_start: datetime.date,
+    window_end: datetime.date,
+    *,
+    today: datetime.date,
+) -> list[list[Any]]:
+    """The shared body of the two sequence modes' sessions-per-day queries."""
     return _table(
         await _rows(
             conn,
@@ -609,7 +650,7 @@ async def fetch_blunder_check_sessions(
                    count(*) FILTER (WHERE {_SESSION_ABANDONED}) AS abandoned,
                    count(*) FILTER (WHERE {_SESSION_OPEN_NOW}) AS open,
                    sum(window_count) AS windows_composed
-            FROM blunder_check_sessions
+            FROM {table}
             WHERE session_date >= CAST(:cutoff AS date) AND session_date < CAST(:last AS date)
             GROUP BY 1 ORDER BY 1
             """,
@@ -625,7 +666,7 @@ async def fetch_train_tenure(
 ) -> list[list[Any]]:
     """Completed Train sessions per day by account age: [day, new, settling, established].
 
-    Both modes together (Personalized Puzzles and Blunder Check). Tenure is the
+    All three modes together (Personalized Puzzles, Blunder Check, Threat Check). Tenure is the
     session's day minus the account's creation day: `new` below
     TENURE_NEW_DAYS, `established` from TENURE_ESTABLISHED_DAYS on, `settling`
     in between. It separates a flat completions line carried by long-time users
@@ -643,6 +684,10 @@ async def fetch_train_tenure(
                   AND session_date >= CAST(:cutoff AS date) AND session_date < CAST(:last AS date)
                 UNION ALL
                 SELECT user_id, session_date FROM blunder_check_sessions
+                WHERE status = 'completed'
+                  AND session_date >= CAST(:cutoff AS date) AND session_date < CAST(:last AS date)
+                UNION ALL
+                SELECT user_id, session_date FROM threat_check_sessions
                 WHERE status = 'completed'
                   AND session_date >= CAST(:cutoff AS date) AND session_date < CAST(:last AS date)
             ),
@@ -749,6 +794,100 @@ async def fetch_blunder_check_difficulty(
             caught=int(WindowOutcome.CAUGHT),
             missed=int(WindowOutcome.MISSED),
             false_alarm=int(WindowOutcome.FALSE_ALARM),
+        )
+    )
+
+
+async def fetch_threat_check_windows(
+    conn: AsyncConnection, window_start: datetime.date, window_end: datetime.date
+) -> list[list[Any]]:
+    """Threat Check windows judged per day, with points and outcome mix.
+
+    Rows: [day, windows, users, points_scored, points_possible, cleared,
+    missed, wrong_arrow, false_alarm, timeout]. The twin of
+    `fetch_blunder_check_windows`: judged means `outcome IS NOT NULL`, bucketed
+    by the day it ended, the same definition as `fetch_week_tc_aggregates`
+    (app/repositories/train_leaderboard_repository.py). The outcome is the
+    wrong answer that ended the window, or cleared.
+    """
+    return _table(
+        await _rows(
+            conn,
+            """
+            SELECT CAST(w.ended_at AS date) AS day, count(*) AS windows,
+                   count(DISTINCT w.user_id) AS users,
+                   sum(w.points_scored) AS points_scored,
+                   sum(w.points_possible) AS points_possible,
+                   count(*) FILTER (WHERE w.outcome = :cleared) AS cleared,
+                   count(*) FILTER (WHERE w.outcome = :missed) AS missed,
+                   count(*) FILTER (WHERE w.outcome = :wrong_arrow) AS wrong_arrow,
+                   count(*) FILTER (WHERE w.outcome = :false_alarm) AS false_alarm,
+                   count(*) FILTER (WHERE w.outcome = :timeout) AS timeout
+            FROM threat_check_session_windows w
+            WHERE w.outcome IS NOT NULL
+              AND w.ended_at >= CAST(:start AS date) AND w.ended_at < CAST(:last AS date)
+            GROUP BY 1 ORDER BY 1
+            """,
+            start=window_start,
+            last=_end_exclusive(window_end),
+            cleared=int(ThreatWindowOutcome.CLEARED),
+            missed=int(ThreatWindowOutcome.MISSED),
+            wrong_arrow=int(ThreatWindowOutcome.WRONG_ARROW),
+            false_alarm=int(ThreatWindowOutcome.FALSE_ALARM),
+            timeout=int(ThreatWindowOutcome.TIMEOUT),
+        )
+    )
+
+
+async def fetch_threat_check_difficulty(
+    conn: AsyncConnection, window_start: datetime.date, window_end: datetime.date
+) -> list[list[Any]]:
+    """Threat Check answered questions by verdict and game ownership.
+
+    Rows: [verdict, own, questions, correct, smaller_threat, missed,
+    wrong_arrow, false_alarm, timeout], one per (verdict, own) pair that has
+    answers; verdict is a `QuestionVerdict` value, own is 0/1.
+
+    Split by question, not by window as in `fetch_blunder_check_difficulty`:
+    every window ends at a real blunder (Phase 273 D-58), so there is no window
+    type to compare, while its three to five questions mix threats and quiet
+    positions. `correct` pools the full-credit results: a caught threat, a
+    right "No threat", an accepted answer to an unclear question. A question
+    that was never reached, or shown and not answered, has no result and does
+    not count.
+    """
+    return _table(
+        await _rows(
+            conn,
+            """
+            SELECT q.verdict, CAST(w.is_own AS int) AS own,
+                   count(*) AS questions,
+                   count(*) FILTER (
+                       WHERE a.result IN (:caught, :correct_none, :accepted_unclear)
+                   ) AS correct,
+                   count(*) FILTER (WHERE a.result = :smaller_threat) AS smaller_threat,
+                   count(*) FILTER (WHERE a.result = :missed) AS missed,
+                   count(*) FILTER (WHERE a.result = :wrong_arrow) AS wrong_arrow,
+                   count(*) FILTER (WHERE a.result = :false_alarm) AS false_alarm,
+                   count(*) FILTER (WHERE a.result = :timeout) AS timeout
+            FROM threat_check_answers a
+            JOIN threat_check_session_windows w ON w.id = a.session_window_id
+            JOIN threat_check_questions q
+              ON q.window_id = w.window_id AND q.idx = a.question_idx
+            WHERE a.result IS NOT NULL
+              AND a.answered_at >= CAST(:start AS date) AND a.answered_at < CAST(:last AS date)
+            GROUP BY 1, 2 ORDER BY 1 DESC, 2 DESC
+            """,
+            start=window_start,
+            last=_end_exclusive(window_end),
+            caught=int(AnswerResult.CAUGHT),
+            correct_none=int(AnswerResult.CORRECT_NONE),
+            accepted_unclear=int(AnswerResult.ACCEPTED_UNCLEAR),
+            smaller_threat=int(AnswerResult.SMALLER_THREAT),
+            missed=int(AnswerResult.MISSED),
+            wrong_arrow=int(AnswerResult.WRONG_ARROW),
+            false_alarm=int(AnswerResult.FALSE_ALARM),
+            timeout=int(AnswerResult.TIMEOUT),
         )
     )
 
