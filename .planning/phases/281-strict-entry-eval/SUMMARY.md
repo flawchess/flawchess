@@ -1,10 +1,7 @@
-# Phase 281 SUMMARY (draft, in progress)
+# Phase 281 SUMMARY
 
-Status 2026-12-10 (checkpoint): code done and committed on `phase/281-strict-entry-eval`
-(8ce6fa040 writer/checks/readers/tests, 1eca92be1 move script + canary s, 9ee06eeb4 shard
-perf). D-04 refined into D-16 (owner: "you decide"). Move script run on dev. Next: benchmark
-dry run (running), owner's go for the benchmark write, AC-12 regeneration, AC-13 table for the
-owner spot-check. Open threads at the end of this file.
+Merged to `main` and released 2026-12-10 (#551). Every AC is done; the prod legs (AC-15) ran the same day,
+results in `UAT.md`. The run logs below were written during the phase and keep their wording.
 
 ## Acceptance criteria, evidence so far
 

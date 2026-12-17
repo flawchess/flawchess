@@ -1,5 +1,28 @@
 # Milestones: FlawChess
 
+## v2.36 Threat Check & Exact Entry Evals (Shipped: 2026-12-17)
+
+**Phases completed:** 3 phases (273, 281, 282), 68 commits on `main` from the `v2.35` tag to the forward-port of release #559 (409 non-planning files, +175,208 / −106,572, of which 99,826 lines each way are the regenerated `app/data/cohort_cdf.tsv`; the range also carries the Phase 252 and 271 closes with the refit tactic registry (#551), the faster Blunder Check picker and engine evals where a lichess analysis stops early (#555, DATA-GAPS #31), engine lines for games with about 74 or more flaws (#556, DATA-GAPS #32), the link to the video that inspired Threat Check (#558), and the Disagree? reports and user feedback on the Activity dashboard (#559))
+
+**Delivered:** A third Train mode and one convention for stored evals. Threat Check replays a stretch of a real game and asks after each opponent move what the opponent threatens; the answer is an arrow or "No threat", graded on the server from a key prepared ahead. It ran as a beta from #555 (273) and opened to everyone, guests included, with #557: its own session size, Points and Score % leaderboards with medals, rules explained by Spike, a better-move step and a Disagree? button (282). The same release changes the streak to one finished mode a day and closes the streak gaps of Blunder Check and the schedule. Every row's eval now means the eval after that row's move, and the endgame and middlegame entry readers take the eval of the entry position instead of one move later; rows moved on prod, benchmark and dev, benchmarks and percentiles regenerated (281).
+
+**Closeout:** Lightweight close on the day of the last release. **Deployed throughout**: #551 (281 and 252's registry), #555 (273, beta), #557 (282), with #556, #558 and #559 carrying the rest. The `v2.36` tag sits on the forward-port of release #559 (799e00625) and is byte-identical to `origin/production`. One later commit on `main` (faster test suites, `3dc2321e6`) is not in the tag and has no user-facing change.
+
+**Key accomplishments:**
+
+- **Phase 273 — Threat Check, playable MVP (SEED-261204-z0n).** The threat grader (forced material first, the engine's expected score second), windows cut from real games that end on a threat the player missed, one session prepared ahead per trainer, the arrow drill on a beta-only tab. Nine owner UAT rounds and four decision rounds shaped the rules. AC-1 to AC-15 pass.
+- **Phase 281 — One stored eval convention (SEED-261202-e4n).** The entry pass writes post-move like every other writer and all entry-eval readers go through one accessor; `scripts/move_entry_eval_rows.py` moved 33,156 games on prod and 1,820,888 on the benchmark; canary s watches for the old layout (0 on prod). DATA-GAPS #29 done, #30 done with residue.
+- **Phase 282 — Threat Check as a Train mode (SEED-261204-z0n part 2, SEED-261215-p10, SEED-261216-s5b).** Rules version on every key, rule rounds 5 and 6, searches outside the transaction, three migrations, a prod pool of 1,200 windows, and the streak rule "any one mode completes the day". Threat arrows on the analysis board are admins only. AC-1 to AC-22 pass.
+
+**Known gaps, recorded rather than smoothed over:**
+
+- **Closed early on purpose**: Threat Check had been open to everyone for about five hours at the close (14 sessions and 111 answers on prod, beta included); first-days fixes land in the next milestone.
+- **282 open**: the Score % re-check against real trainers on 2026-12-31 (UAT L-4). Deferred: rule round 7 (a trade in the middle of a line) with the Disagree? reports as input, threat arrows for everyone, the TypeScript port of the grader, own ideas as level 2.
+- **281 deferred**: SEED-261210-r5f (reclassify flaws of the rewritten lichess games), SEED-261210-k2j (prod JIT), SEED-261210-w8n (endgame index INCLUDE); 119 percentile rows of 52 users the recompute did not refresh.
+- **DATA-GAPS open**: 22 partial-gap games of #31, residue of #15, plus the older items in `DATA-GAPS.md`.
+
+---
+
 ## v2.35 Best-Move Arrows, Post-Flaw Boards & Second Chances (Shipped: 2026-12-08)
 
 **Phases completed:** 5 phases (276–280), 5 plans, 34 commits on `main` from the `v2.34` tag to the forward-port of release #550 (211 non-planning files, +9,102 / −2,865; the range also carries the Train landing in rows of two with coaches on the mode cards (#544), the re-derive of stale June-2026 flaw rows (`backfill_flaws.py --stale-flaws`, DATA-GAPS #26), the repair of the #20 residue the D-11 marker missed (DATA-GAPS #28), tactic chips and the facepalm badge on Archive cards, and the 1% tolerance for the older-sample mate-tag canary lines (DATA-GAPS #27))

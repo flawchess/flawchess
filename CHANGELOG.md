@@ -8,6 +8,10 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ## [Unreleased]
 
+## [v2.36] Threat Check & Exact Entry Evals — 2026-12-17
+
+Phases 273, 281 and 282, deployed to production throughout (releases #551–#559), with Phase 252's refit tactic ranges. Threat Check is the third training mode, one finished mode a day now keeps the streak, and every number built on the eval at the start of the middlegame or the endgame reads the exact position.
+
 ### Added
 
 - Train: Threat Check, a third training mode beside Personalized Puzzles and Blunder Check, for everyone including guests. A stretch of a real game is replayed, and after each opponent move you have 12 seconds to draw the opponent's biggest threat as an arrow or to press No threat. The biggest threat scores 3 points, a smaller one 1, a correct No threat 1, and a wrong answer ends the sequence. After its last question you play a good move yourself, without a clock, for 1 more point. The solution shows each threat's line, your arrow's line, under Reply your move beside the best one and what happened in the game, and which game it was. Spike the Hedgehog explains the rules with example boards before your first session, and they open again from the mode card.
@@ -2026,7 +2030,8 @@ bookmarks, game cards, and rating / stats pages.
 - Rating history, global stats, openings W/D/L charts.
 - Multi-user auth with data isolation.
 
-[Unreleased]: https://github.com/flawchess/flawchess/compare/v2.35...HEAD
+[Unreleased]: https://github.com/flawchess/flawchess/compare/v2.36...HEAD
+[v2.36]: https://github.com/flawchess/flawchess/compare/v2.35...v2.36
 [v2.35]: https://github.com/flawchess/flawchess/compare/v2.34...v2.35
 [v2.34]: https://github.com/flawchess/flawchess/compare/v2.33...v2.34
 [v2.33]: https://github.com/flawchess/flawchess/compare/v2.32...v2.33
