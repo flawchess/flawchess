@@ -613,7 +613,7 @@ export function questionExplanation(question: ThreatSolutionQuestion, refutation
     case 'correct_none':
       return 'Right: no opponent move wins material here.';
     case 'accepted_unclear':
-      return 'A borderline position: any answer counts.';
+      return 'A borderline position: "No threat" and the strongest opponent moves all count.';
     case 'missed':
       return `The opponent threatened ${threat}.${also}`;
     case 'wrong_arrow':
