@@ -483,7 +483,7 @@ describe('How it works (Phase 251 UAT)', () => {
     expect(how.textContent).not.toMatch(/\bpot\b/);
     // The motivation line sits above the rules and links GM Noël Studer's video, tracked as outbound.
     const video = screen.getByTestId('train-mode-blunder-check-video-link');
-    expect(video.getAttribute('href')).toBe('https://www.youtube.com/watch?v=K9vKzNJAp3U&t=1s');
+    expect(video.getAttribute('href')).toBe('https://www.youtube.com/watch?v=K9vKzNJAp3U');
     expect(video.getAttribute('data-umami-event')).toBe('outbound-blunder-check-video');
     expect(video.getAttribute('target')).toBe('_blank');
     // The slider comes first in the opened row, How it works after it.
@@ -921,9 +921,19 @@ describe('Threat Check, the third mode card (Phase 282 D-06, D-26, D-27)', () =>
     await openRow('threat-check');
 
     const how = screen.getByTestId('train-mode-how-threat-check').textContent ?? '';
-    expect(how).toContain('Many blunders are not bad plans');
+    expect(how).toContain('Many blunders happen because of missed threats');
     expect(how).toMatch(/\d+ seconds/);
     expect(how).toContain('point');
+  });
+
+  it('links the video that inspired the mode, tracked as outbound', async () => {
+    renderHarness();
+    await openRow('threat-check');
+
+    const video = screen.getByTestId('train-mode-threat-check-video-link');
+    expect(video.getAttribute('href')).toBe('https://www.youtube.com/watch?v=mYXvzukRaMY');
+    expect(video.getAttribute('data-umami-event')).toBe('outbound-threat-check-video');
+    expect(video.getAttribute('target')).toBe('_blank');
   });
 });
 

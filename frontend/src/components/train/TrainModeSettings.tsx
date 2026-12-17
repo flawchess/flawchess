@@ -104,7 +104,10 @@ const PUZZLE_FAIL_RETRY_DAYS = 4;
 const BREAK_HINT = 'To take a break, untick days in the schedule.';
 
 /** GM Noël Studer, "How to avoid blunders consistently", linked from the Blunder Check card. */
-const BLUNDER_CHECK_VIDEO_URL = 'https://www.youtube.com/watch?v=K9vKzNJAp3U&t=1s';
+const BLUNDER_CHECK_VIDEO_URL = 'https://www.youtube.com/watch?v=K9vKzNJAp3U';
+/** Alessia Santeramo, "My Grandmaster Husband Teaches Me How To Think In Chess": GM Noël Studer
+ * trains Alessia to spot threats. It inspired Threat Check and is linked from its card. */
+const THREAT_CHECK_VIDEO_URL = 'https://www.youtube.com/watch?v=mYXvzukRaMY';
 /** One heading over a mode's rationale paragraph and its rules. */
 const RATIONALE_TITLE = 'Why and how it works';
 const SETTINGS_TOGGLE_LABEL = 'Settings';
@@ -199,9 +202,25 @@ const THREAT_CHECK_CONFIG: ModeConfig = {
   coachId: 'wall-1000',
   pitch:
     'I collected threats that were missed in real games, yours too if you imported some. Can you spot them now?',
-  motivation:
-    'Many blunders are not bad plans, but missed threats: you play your own idea and neglect your opponent\'s plan. This drill makes "What does that move threaten?" a habit, so in your games you ask it before every move. ' +
-    'Once you have imported games, about half the sequences come from them and end on a threat you missed there, so the drill works on your own blind spots.',
+  motivation: (
+    <>
+      Many blunders happen because of missed threats: you play your own idea and neglect your
+      opponent's plan. This drill trains you to ask "What is the threat?" after every opponent
+      move, until it is automatic. It is inspired by GM Noël Studer training Alessia to spot
+      threats (watch{' '}
+      <a
+        href={THREAT_CHECK_VIDEO_URL}
+        data-umami-event="outbound-threat-check-video"
+        className="text-primary underline-offset-4 hover:underline"
+        target="_blank"
+        rel="noopener noreferrer"
+        data-testid="train-mode-threat-check-video-link"
+      >
+        My Grandmaster Husband Teaches Me How To Think In Chess
+      </a>
+      ). Once you have imported games, about half the sequences end on a threat you missed in them.
+    </>
+  ),
   howItWorks: THREAT_CHECK_RULES,
   rulesMode: 'threat_check',
   sizeKey: 'threatCheckPerSession',

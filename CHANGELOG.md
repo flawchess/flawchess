@@ -20,6 +20,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ### Changed
 
+- Train, Threat Check: the mode card links the video that inspired it, in which GM Noël Studer trains Alessia to spot threats before making a move.
 - Train, Blunder Check: the rules before a first session are a short step-by-step with Bruno, and they open again from the mode card.
 - Endgames and Openings: every number built on the engine eval at the start of the middlegame or the endgame now uses the eval of that exact position. For most fully analysed and lichess-analysed games it was read one move late before. Entry evals, conversion, parity and recovery rates, the eval score gaps, "came out of the opening worse or better" and the eval after the opening shift by a few percent either way, and their percentiles against other players move with them (Phase 281).
 - Library, Stats tab: the typical ranges for missed and allowed forks, pins, hanging pieces and mates, and for allowed discovered attacks, are refit on the repaired engine lines and tactic tags. The mate ranges are wider than before (missed mates about ±3.5 instead of ±2.5 per 100 games, allowed mates about ±9.7 instead of ±5.6); the other ranges barely move (Phase 252).
