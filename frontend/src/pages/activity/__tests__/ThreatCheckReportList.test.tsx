@@ -14,6 +14,8 @@ function report(overrides: Partial<ThreatCheckReportRow> = {}): ThreatCheckRepor
   return {
     id: 1,
     day: '2026-12-17',
+    user_id: 77,
+    username: 'solver_li',
     reason: 'not_a_threat',
     comment: null,
     rules_version: 5,
@@ -75,6 +77,12 @@ describe('ThreatCheckReportList', () => {
     expect(text).toContain('Key: No threat');
     expect(text).toContain('Answer: exf3 (false alarm)');
     expect(text).toContain('Rules v2 (older)');
+  });
+
+  it('names who made the report', () => {
+    show([report()]);
+    const text = screen.getByTestId('activity-tc-report-1').textContent;
+    expect(text).toContain('By solver_li · User ID 77');
   });
 
   it('says so when there are none', () => {

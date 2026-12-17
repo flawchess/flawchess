@@ -65,8 +65,10 @@ assertion group at a time; the default is `all`.
   itself cannot be gated server-side; the hard gate is on
   `GET /api/admin/activity/stats` (`current_superuser`, which also 403s
   impersonation tokens). The page shell carries no data.
-- **No account identifiers leave the database.** `user_id` is renumbered densely
-  per request; the page only needs row identity for distinct-user counts.
+- **Account identifiers only where a person wrote something.** The charts get no
+  account identifiers: `fetch_activity` renumbers `user_id` densely per request.
+  The Threat Check reports and the user feedback carry the real user ID and
+  username, so an admin can follow up. No email address is returned.
 - **No poll.** The page fetches once on mount and again only when someone clicks
   Refresh — `staleTime: Infinity`, `refetchOnWindowFocus: false`,
   `refetchInterval: false`, all pinned explicitly rather than inherited from the
@@ -209,14 +211,30 @@ The same four cards as Blunder Check, over `threat_check_sessions`,
   window, so later questions are reached only by solvers who passed the earlier
   ones. Rows under `TC_DIFF_MIN_QUESTIONS` (20, `render.js`) are drawn faded.
 - **Disagree? reports** (`fetch_threat_check_reports`,
-  `app/services/activity_threat_reports.py`): the 10 newest
-  (`MAX_REPORTS`) `threat_check_reports` rows of the selected range, with the key the solver saw, their answer and two links
+  `app/services/activity_threat_reports.py`): all `threat_check_reports` rows of
+  the selected range, newest first, with the user ID and username of the
+  reporter, the key the solver saw, their answer and two links
   to the analysis board: the game at the question (the bare FEN once the game is
-  deleted), and the board after a pass, which is what the grader judges. No user
-  id is returned. The card is rendered by React (`ThreatCheckReportList.tsx`), not
+  deleted), and the board after a pass, which is what the grader judges. The
+  card is rendered by React (`ThreatCheckReportList.tsx`), not
   `render.js`, because the comments are user text and `render.js` writes
   `innerHTML`. To regrade the reports under the current rules, use
   `scripts/threat_check/triage_reports.py`.
+
+### User feedback
+
+`fetch_feedback` (`app/services/activity_feedback.py`) returns all `feedback` rows
+of the selected range, newest first: text, rating, entry point, user ID, username
+and the page it was left on. `page_url` comes from the client, so `FeedbackList.tsx`
+links it only when it resolves to this site and shows it as plain text otherwise.
+React renders this card too, for the same `innerHTML` reason as the reports.
+
+Both lists show the 3 newest entries and put the rest behind "More"
+(`ReportList.tsx`).
+
+In a preset range this list and the Disagree? reports have no end date: rows made
+under the dev clock carry its shifted date and would otherwise be missing. A
+custom range keeps its end date.
 
 ### Train first-session funnel (SEED-166, D-19)
 

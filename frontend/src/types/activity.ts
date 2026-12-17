@@ -8,6 +8,7 @@
  * shape pages/activity/render.js destructures positionally.
  */
 
+import type { FeedbackSource } from '@/types/feedback';
 import type { ThreatReportReason } from '@/types/threatCheck';
 
 /**
@@ -25,8 +26,28 @@ export type ActivityRangeKey = 'all' | 'd90' | 'd30' | 'd7';
  */
 export type ActivitySelectedRange = ActivityRangeKey | 'custom';
 
+/** Who left a feedback or a report. */
+export interface ActivityAuthor {
+  user_id: number;
+  /** Lichess username, else chess.com, else "Anonymous". */
+  username: string;
+}
+
+/** One feedback submission, `FeedbackRow` in app/services/activity_feedback.py. */
+export interface FeedbackRow extends ActivityAuthor {
+  id: number;
+  /** YYYY-MM-DD. */
+  day: string;
+  text: string;
+  /** 1-5 stars, null when none was given. */
+  rating: number | null;
+  /** Path and query as the client sent them, so not trusted as a link target. */
+  page_url: string;
+  source: FeedbackSource;
+}
+
 /** One Threat Check report, `ThreatReportRow` in app/services/activity_threat_reports.py. */
-export interface ThreatCheckReportRow {
+export interface ThreatCheckReportRow extends ActivityAuthor {
   id: number;
   /** YYYY-MM-DD. */
   day: string;
@@ -143,8 +164,10 @@ export interface ActivityStatsPayload {
    * wrong_arrow, false_alarm, timeout]. Pairs with no answers are absent.
    */
   threat_check_difficulty: number[][];
-  /** The 10 newest Threat Check "Disagree?" reports; a server older than this key omits it. */
+  /** The Threat Check "Disagree?" reports, newest first; a server older than this key omits it. */
   threat_check_reports?: ThreatCheckReportRow[];
+  /** The user feedback, newest first; a server older than this key omits it. */
+  feedback?: FeedbackRow[];
   imports: (string | number | null)[][];
   persona: (string | number | null)[][];
   bot_players: number;

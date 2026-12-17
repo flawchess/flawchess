@@ -34,6 +34,7 @@ from app.models.blunder_check import (
 )
 from app.models.drill_session import DrillSession
 from app.models.drill_solve import DrillMoveQuality, DrillSolve, DrillSource
+from app.models.feedback import Feedback
 from app.models.threat_check import (
     AnswerKind,
     AnswerResult,
@@ -49,8 +50,8 @@ from app.models.threat_check import WindowOutcome as ThreatWindowOutcome
 from app.models.user import User
 from app.routers import admin_activity
 from app.services import activity_queries as queries
-from app.services.activity_stats import StatsCache, build_readonly_engine
-from app.services import activity_threat_reports
+from app.services.activity_stats import StatsCache, build_payload, build_readonly_engine
+from app.services.activity_feedback import fetch_feedback
 from app.services.activity_threat_reports import fetch_threat_check_reports
 from app.services.guest_service import create_guest_user
 from app.services.threat_check_rules import THREAT_RULES_VERSION
@@ -152,6 +153,7 @@ def fake_payload(range_key: queries.SelectedRange = "all") -> queries.Payload:
         threat_check_windows=[],
         threat_check_difficulty=[],
         threat_check_reports=[],
+        feedback=[],
         imports=[],
         persona=[],
         bot_players=0,
@@ -2146,8 +2148,8 @@ async def test_fetch_threat_check_difficulty_splits_by_verdict_and_ownership(tes
 
 
 @pytest.mark.asyncio
-async def test_fetch_threat_check_reports_carries_position_key_and_answer(test_engine, monkeypatch):
-    """A report comes with the position at its own question (not the window's start), the key and
+async def test_fetch_threat_check_reports_carries_position_key_and_answer(test_engine):
+    """A report comes with its author, the position at its own question (not the window's start), the key and
     the answer in SAN, newest first; one made before the range is left out. The window's game is
     gone (game_id NULL), so the position comes from the snapshot.
 
@@ -2230,19 +2232,16 @@ async def test_fetch_threat_check_reports_carries_position_key_and_answer(test_e
 
     later = on_day + datetime.timedelta(hours=1)
     before = on_day - datetime.timedelta(days=30)
+    await _stamp_user(test_engine, users[0], chess_com_username="reporter_cc")
     try:
         older = await seed(users[0], on_day, "not_a_threat", THREAT_RULES_VERSION - 1)
         newer = await seed(users[1], later, "answer_should_count", THREAT_RULES_VERSION)
         outside = await seed(users[2], before, "threat_missed", THREAT_RULES_VERSION)
         async with test_engine.connect() as conn:
             rows = await fetch_threat_check_reports(conn, _OUTCOME_DAY, _OUTCOME_WINDOW_END)
-            monkeypatch.setattr(activity_threat_reports, "MAX_REPORTS", 1)
-            capped = await fetch_threat_check_reports(conn, _OUTCOME_DAY, _OUTCOME_WINDOW_END)
     finally:
         await delete_threat_check_rows(test_engine, user_ids=users, game_ids=[])
 
-    # The cap keeps the newest.
-    assert [row["id"] for row in capped] == [newer]
     mine = [row for row in rows if row["id"] in (older, newer, outside)]
     assert [(row["id"], row["reason"], row["rules_current"]) for row in mine] == [
         (newer, "answer_should_count", True),
@@ -2252,6 +2251,8 @@ async def test_fetch_threat_check_reports_carries_position_key_and_answer(test_e
     assert mine[1] == {
         "id": older,
         "day": _OUTCOME_DAY.isoformat(),
+        "user_id": users[0],
+        "username": "reporter_cc",
         "reason": "not_a_threat",
         "comment": "<b>why</b>",
         "rules_version": THREAT_RULES_VERSION - 1,
@@ -2266,6 +2267,209 @@ async def test_fetch_threat_check_reports_carries_position_key_and_answer(test_e
         "arrow": "Ne4",
         "result": "wrong_arrow",
     }
+
+
+@pytest.mark.asyncio
+async def test_fetch_threat_check_reports_is_not_capped(test_engine):
+    """Every report of the range is listed: the card used to stop at the 10 newest."""
+    count = 12
+    at = datetime.datetime.combine(_OUTCOME_DAY, datetime.time(12), tzinfo=datetime.UTC)
+    users = await _fresh_users(test_engine, count, "tccap")
+    maker = async_sessionmaker(test_engine, expire_on_commit=False)
+    try:
+        async with maker() as session, session.begin():
+            window = ThreatCheckWindow(
+                kind="threat_free",
+                prepared_for_user_id=users[0],
+                responder_is_white=False,
+                start_fen="rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+                move_ucis="d7d5",
+                first_ply=1,
+                question_count=1,
+            )
+            session.add(window)
+            await session.flush()
+            session.add(
+                ThreatCheckQuestion(
+                    window_id=window.id,
+                    idx=1,
+                    ply=1,
+                    es_before=0.5,
+                    verdict=int(QuestionVerdict.NONE),
+                    key_ucis="",
+                    lines=[],
+                )
+            )
+            reports: list[ThreatCheckReport] = []
+            for user_id in users:
+                header = ThreatCheckSession(
+                    user_id=user_id,
+                    status="completed",
+                    window_count=1,
+                    session_date=_OUTCOME_DAY,
+                    expires_on=_FUTURE_EXPIRY,
+                )
+                session.add(header)
+                await session.flush()
+                served = ThreatCheckSessionWindow(
+                    session_id=header.id,
+                    position=0,
+                    user_id=user_id,
+                    window_id=window.id,
+                    is_own=user_id == users[0],
+                    points_possible=1,
+                )
+                session.add(served)
+                await session.flush()
+                reports.append(
+                    ThreatCheckReport(
+                        user_id=user_id,
+                        session_window_id=served.id,
+                        question_idx=1,
+                        reason="threat_missed",
+                        rules_version=THREAT_RULES_VERSION,
+                        created_at=at,
+                    )
+                )
+            session.add_all(reports)
+        async with test_engine.connect() as conn:
+            rows = await fetch_threat_check_reports(conn, _OUTCOME_DAY, _OUTCOME_WINDOW_END)
+    finally:
+        await delete_threat_check_rows(test_engine, user_ids=users, game_ids=[])
+
+    mine = {row["user_id"]: row["username"] for row in rows if row["user_id"] in users}
+    # No platform username is linked, so each reads as on the leaderboards.
+    assert mine == dict.fromkeys(users, "Anonymous")
+
+
+@pytest.mark.asyncio
+async def test_fetch_feedback_lists_range_with_author_and_page(test_engine):
+    """Feedback of the range comes newest first with its author and page; both edge days count and
+    the days around them don't."""
+    named, anonymous = await _fresh_users(test_engine, 2, "fb")
+    await _stamp_user(test_engine, named, lichess_username="writer_li", chess_com_username="w_cc")
+    one_day = datetime.timedelta(days=1)
+
+    def entry(user_id: int, day: datetime.date, text_: str, **extra: typing.Any) -> Feedback:
+        at = datetime.datetime.combine(day, datetime.time(12), tzinfo=datetime.UTC)
+        return Feedback(user_id=user_id, text=text_, created_at=at, **extra)
+
+    first = entry(named, _OUTCOME_DAY, "<b>hi</b>", page_url="/analysis?game_id=1", rating=4)
+    last = entry(anonymous, _OUTCOME_WINDOW_END, "ok", page_url="/bots", source="milestone_ask")
+    before = entry(named, _OUTCOME_DAY - one_day, "early", page_url="/bots")
+    after = entry(named, _OUTCOME_WINDOW_END + one_day, "late", page_url="/bots")
+    maker = async_sessionmaker(test_engine, expire_on_commit=False)
+    try:
+        async with maker() as session, session.begin():
+            session.add_all([first, last, before, after])
+        async with test_engine.connect() as conn:
+            rows = await fetch_feedback(conn, _OUTCOME_DAY, _OUTCOME_WINDOW_END)
+    finally:
+        async with maker() as session, session.begin():
+            await session.execute(delete(Feedback).where(Feedback.user_id.in_([named, anonymous])))
+
+    assert [row for row in rows if row["user_id"] in (named, anonymous)] == [
+        {
+            "id": last.id,
+            "day": _OUTCOME_WINDOW_END.isoformat(),
+            "user_id": anonymous,
+            "username": "Anonymous",
+            "text": "ok",
+            "rating": None,
+            "page_url": "/bots",
+            "source": "milestone_ask",
+        },
+        {
+            "id": first.id,
+            "day": _OUTCOME_DAY.isoformat(),
+            "user_id": named,
+            "username": "writer_li",
+            "text": "<b>hi</b>",
+            "rating": 4,
+            "page_url": "/analysis?game_id=1",
+            "source": "floating_button",
+        },
+    ]
+
+
+@pytest.mark.asyncio
+async def test_preset_range_lists_rows_dated_ahead_by_the_dev_clock(test_engine):
+    """Rows made under the dev clock are dated after the last tracked day: a preset range lists
+    them, an explicit end date still cuts them off."""
+    at = datetime.datetime.combine(_OUTCOME_DAY, datetime.time(12), tzinfo=datetime.UTC)
+    now = datetime.datetime.now(datetime.UTC)
+    assert now < at
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        user_id, token = await register_and_login(client, unique_email("ahead"))
+        await touch_user_activity(client, token)
+    maker = async_sessionmaker(test_engine, expire_on_commit=False)
+    report_id = 0
+    try:
+        async with maker() as session, session.begin():
+            session.add(Feedback(user_id=user_id, text="hi", page_url="/bots", created_at=at))
+            header = ThreatCheckSession(
+                user_id=user_id,
+                status="completed",
+                window_count=1,
+                session_date=_OUTCOME_DAY,
+                expires_on=_FUTURE_EXPIRY,
+            )
+            window = ThreatCheckWindow(
+                kind="threat_free",
+                prepared_for_user_id=user_id,
+                responder_is_white=False,
+                start_fen="rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+                move_ucis="d7d5",
+                first_ply=1,
+                question_count=1,
+            )
+            session.add_all([header, window])
+            await session.flush()
+            served = ThreatCheckSessionWindow(
+                session_id=header.id,
+                position=0,
+                user_id=user_id,
+                window_id=window.id,
+                is_own=True,
+                points_possible=1,
+            )
+            question = ThreatCheckQuestion(
+                window_id=window.id,
+                idx=1,
+                ply=1,
+                es_before=0.5,
+                verdict=int(QuestionVerdict.NONE),
+                key_ucis="",
+                lines=[],
+            )
+            session.add_all([served, question])
+            await session.flush()
+            report = ThreatCheckReport(
+                user_id=user_id,
+                session_window_id=served.id,
+                question_idx=1,
+                reason="threat_missed",
+                rules_version=THREAT_RULES_VERSION,
+                created_at=at,
+            )
+            session.add(report)
+            await session.flush()
+            report_id = report.id
+        preset = await build_payload(test_engine, queries.WindowRequest(range_key="d7"), now)
+        custom = await build_payload(
+            test_engine, queries.WindowRequest(start=now.date(), end=now.date()), now
+        )
+    finally:
+        await delete_threat_check_rows(test_engine, user_ids=[user_id], game_ids=[])
+        async with maker() as session, session.begin():
+            await session.execute(delete(Feedback).where(Feedback.user_id == user_id))
+
+    assert report_id in [row["id"] for row in preset["threat_check_reports"]]
+    assert user_id in [row["user_id"] for row in preset["feedback"]]
+    assert report_id not in [row["id"] for row in custom["threat_check_reports"]]
+    assert user_id not in [row["user_id"] for row in custom["feedback"]]
 
 
 # ---------------------------------------------------------------------------
