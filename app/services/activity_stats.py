@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from typing import Final
 
 from app.services import activity_queries as queries
+from app.services.activity_threat_reports import fetch_threat_check_reports
 
 # The date users.promoted_at started recording (see the migration in
 # alembic/versions/). Production only begins stamping rows at the first deploy
@@ -120,6 +121,7 @@ async def build_payload(
             threat_check_difficulty=await queries.fetch_threat_check_difficulty(
                 conn, window.window_start, end
             ),
+            threat_check_reports=await fetch_threat_check_reports(conn, window.window_start, end),
             imports=await queries.fetch_imports(conn, window.window_start, end),
             persona=await queries.fetch_persona(conn, window.window_start, end),
             bot_players=await queries.fetch_bot_players(conn, window.window_start, end),

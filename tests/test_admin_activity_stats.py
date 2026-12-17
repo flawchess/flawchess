@@ -40,6 +40,7 @@ from app.models.threat_check import (
     QuestionVerdict,
     ThreatCheckAnswer,
     ThreatCheckQuestion,
+    ThreatCheckReport,
     ThreatCheckSession,
     ThreatCheckSessionWindow,
     ThreatCheckWindow,
@@ -49,7 +50,10 @@ from app.models.user import User
 from app.routers import admin_activity
 from app.services import activity_queries as queries
 from app.services.activity_stats import StatsCache, build_readonly_engine
+from app.services import activity_threat_reports
+from app.services.activity_threat_reports import fetch_threat_check_reports
 from app.services.guest_service import create_guest_user
+from app.services.threat_check_rules import THREAT_RULES_VERSION
 from tests.blunder_check_seed import delete_blunder_check_sessions
 from tests.threat_check_seed import delete_threat_check_rows
 
@@ -147,6 +151,7 @@ def fake_payload(range_key: queries.SelectedRange = "all") -> queries.Payload:
         threat_check_sessions=[],
         threat_check_windows=[],
         threat_check_difficulty=[],
+        threat_check_reports=[],
         imports=[],
         persona=[],
         bot_players=0,
@@ -2137,6 +2142,129 @@ async def test_fetch_threat_check_difficulty_splits_by_verdict_and_ownership(tes
         (int(unclear), 0): [1, 0, 0, 0, 0, 1, 0],
         (int(none), 1): [1, 1, 0, 0, 0, 0, 0],
         (int(none), 0): [2, 1, 0, 0, 0, 1, 0],
+    }
+
+
+@pytest.mark.asyncio
+async def test_fetch_threat_check_reports_carries_position_key_and_answer(test_engine, monkeypatch):
+    """A report comes with the position at its own question (not the window's start), the key and
+    the answer in SAN, newest first; one made before the range is left out. The window's game is
+    gone (game_id NULL), so the position comes from the snapshot.
+
+    1. e4 d5 2. exd5 Nf6: question 2 is White's third move (ply 4), Black just played Nf6.
+    """
+    on_day = datetime.datetime.combine(_OUTCOME_DAY, datetime.time(12), tzinfo=datetime.UTC)
+    users = await _fresh_users(test_engine, 3, "tcrep")
+    maker = async_sessionmaker(test_engine, expire_on_commit=False)
+
+    async def seed(user_id: int, created: datetime.datetime, reason: str, rules: int) -> int:
+        async with maker() as session, session.begin():
+            header = ThreatCheckSession(
+                user_id=user_id,
+                status="completed",
+                window_count=1,
+                session_date=_OUTCOME_DAY,
+                expires_on=_FUTURE_EXPIRY,
+            )
+            window = ThreatCheckWindow(
+                kind="threat_free",
+                prepared_for_user_id=user_id,
+                responder_is_white=True,
+                start_fen="rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+                move_ucis="d7d5 e4d5 g8f6 b1c3",
+                first_ply=1,
+                question_count=2,
+            )
+            session.add_all([header, window])
+            await session.flush()
+            for idx, (ply, verdict, key) in enumerate(
+                [(2, QuestionVerdict.NONE, ""), (4, QuestionVerdict.THREAT, "f6d5 d8d5")], start=1
+            ):
+                session.add(
+                    ThreatCheckQuestion(
+                        window_id=window.id,
+                        idx=idx,
+                        ply=ply,
+                        es_before=0.5,
+                        verdict=int(verdict),
+                        key_ucis=key,
+                        lines=[],
+                    )
+                )
+            served = ThreatCheckSessionWindow(
+                session_id=header.id,
+                position=0,
+                user_id=user_id,
+                window_id=window.id,
+                is_own=True,
+                points_possible=4,
+                outcome=int(ThreatWindowOutcome.WRONG_ARROW),
+                started_at=on_day,
+                ended_at=on_day,
+            )
+            session.add(served)
+            await session.flush()
+            session.add(
+                ThreatCheckAnswer(
+                    session_window_id=served.id,
+                    question_idx=2,
+                    prompted_at=on_day,
+                    answer=int(AnswerKind.ARROW),
+                    arrow_uci="f6e4",
+                    result=int(AnswerResult.WRONG_ARROW),
+                    answered_at=on_day,
+                )
+            )
+            report = ThreatCheckReport(
+                user_id=user_id,
+                session_window_id=served.id,
+                question_idx=2,
+                reason=reason,
+                comment="<b>why</b>",
+                rules_version=rules,
+                created_at=created,
+            )
+            session.add(report)
+            await session.flush()
+            return report.id
+
+    later = on_day + datetime.timedelta(hours=1)
+    before = on_day - datetime.timedelta(days=30)
+    try:
+        older = await seed(users[0], on_day, "not_a_threat", THREAT_RULES_VERSION - 1)
+        newer = await seed(users[1], later, "answer_should_count", THREAT_RULES_VERSION)
+        outside = await seed(users[2], before, "threat_missed", THREAT_RULES_VERSION)
+        async with test_engine.connect() as conn:
+            rows = await fetch_threat_check_reports(conn, _OUTCOME_DAY, _OUTCOME_WINDOW_END)
+            monkeypatch.setattr(activity_threat_reports, "MAX_REPORTS", 1)
+            capped = await fetch_threat_check_reports(conn, _OUTCOME_DAY, _OUTCOME_WINDOW_END)
+    finally:
+        await delete_threat_check_rows(test_engine, user_ids=users, game_ids=[])
+
+    # The cap keeps the newest.
+    assert [row["id"] for row in capped] == [newer]
+    mine = [row for row in rows if row["id"] in (older, newer, outside)]
+    assert [(row["id"], row["reason"], row["rules_current"]) for row in mine] == [
+        (newer, "answer_should_count", True),
+        (older, "not_a_threat", False),
+    ]
+    board = "rnbqkb1r/ppp1pppp/5n2/3P4/8/8/PPPP1PPP/RNBQKBNR"
+    assert mine[1] == {
+        "id": older,
+        "day": _OUTCOME_DAY.isoformat(),
+        "reason": "not_a_threat",
+        "comment": "<b>why</b>",
+        "rules_version": THREAT_RULES_VERSION - 1,
+        "rules_current": False,
+        "game_id": None,
+        "ply": 4,
+        "player": "white",
+        "fen": f"{board} w KQkq - 1 3",
+        "pass_fen": f"{board} b KQkq - 2 3",
+        "verdict": "threat",
+        "key": ["Nxd5", "Qxd5"],
+        "arrow": "Ne4",
+        "result": "wrong_arrow",
     }
 
 

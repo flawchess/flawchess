@@ -18,18 +18,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { THREAT_REPORT_REASONS } from '@/lib/threatReportReasons';
 import { cn } from '@/lib/utils';
 import type { ThreatQuestionReport, ThreatReportReason } from '@/types/threatCheck';
 
 /** `threat_check_reports.comment` holds at most this many characters. */
 const REPORT_COMMENT_MAX_LENGTH = 500;
-
-const REASONS: readonly { value: ThreatReportReason; label: string }[] = [
-  { value: 'not_a_threat', label: 'Not a real threat' },
-  // Names the solution: "A threat was missed" is the headline for a threat the trainer missed.
-  { value: 'threat_missed', label: 'The solution missed a threat' },
-  { value: 'answer_should_count', label: 'My answer should count' },
-];
 
 export interface ThreatCheckReportProps {
   /** The question's number as the solution shows it (M1, M2, ...). */
@@ -103,7 +97,7 @@ export function ThreatCheckReport({ questionIdx, report, onSubmit }: ThreatCheck
             </DialogDescription>
           </DialogHeader>
           <div role="group" aria-label="Reason" className="flex flex-col gap-2">
-            {REASONS.map((entry) => (
+            {THREAT_REPORT_REASONS.map((entry) => (
               <button
                 key={entry.value}
                 type="button"

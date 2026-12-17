@@ -18,6 +18,7 @@ from app.models.blunder_check import FIRST_ATTEMPT, WindowCase, WindowOutcome
 from app.models.drill_solve import DrillMoveQuality
 from app.models.threat_check import AnswerResult
 from app.models.threat_check import WindowOutcome as ThreatWindowOutcome
+from app.services.activity_threat_reports import ThreatReportRow
 
 # Bot ratings with fewer games than this are dropped from the score-by-rating
 # chart -- below it a single session swings the number by tens of points.
@@ -135,6 +136,7 @@ class Payload(TypedDict):
     threat_check_sessions: list[list[Any]]
     threat_check_windows: list[list[Any]]
     threat_check_difficulty: list[list[Any]]
+    threat_check_reports: list[ThreatReportRow]
     imports: list[list[Any]]
     persona: list[list[Any]]
     bot_players: int

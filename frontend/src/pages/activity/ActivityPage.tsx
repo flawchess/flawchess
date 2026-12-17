@@ -5,6 +5,8 @@ import { apiClient } from '@/api/client';
 import { LoadError } from '@/components/ui/load-error';
 import type { ActivityRangeKey, ActivityStatsPayload } from '@/types/activity';
 
+import { ThreatCheckReportList } from './ThreatCheckReportList';
+
 /** An explicit, Apply-committed start/end window. `null`
  * means the page is in preset mode, driven by `range` instead. */
 interface AppliedWindow {
@@ -735,6 +737,18 @@ export default function ActivityPage() {
                 <summary data-testid="activity-details-tc-difficulty">Show the numbers</summary>
                 <div className="tblwrap" id="t-tc-difficulty"></div>
               </details>
+            </div>
+            <div className="card" data-testid="activity-card-tc-reports">
+              <h3>Threat Check: Disagree? reports</h3>
+              <p className="note">
+                The 10 newest reports in the selected range. The first link opens the position
+                the solver saw, the opponent having just moved: with Threat arrows switched on in
+                Settings, the board also draws the threats by the current rules. The second link is
+                the same board with the opponent to move again, which is what the rules judge, so
+                the engine shows the threat itself. Older rules = the key may have changed since.
+              </p>
+              {/* `?? []`: a server started before this key existed keeps serving without it. */}
+              {data && <ThreatCheckReportList reports={data.threat_check_reports ?? []} />}
             </div>
           </div>
         </section>

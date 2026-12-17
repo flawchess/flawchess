@@ -208,6 +208,15 @@ The same four cards as Blunder Check, over `threat_check_sessions`,
   (1 of 3 points, the window goes on) is its own segment. A wrong answer ends the
   window, so later questions are reached only by solvers who passed the earlier
   ones. Rows under `TC_DIFF_MIN_QUESTIONS` (20, `render.js`) are drawn faded.
+- **Disagree? reports** (`fetch_threat_check_reports`,
+  `app/services/activity_threat_reports.py`): the 10 newest
+  (`MAX_REPORTS`) `threat_check_reports` rows of the selected range, with the key the solver saw, their answer and two links
+  to the analysis board: the game at the question (the bare FEN once the game is
+  deleted), and the board after a pass, which is what the grader judges. No user
+  id is returned. The card is rendered by React (`ThreatCheckReportList.tsx`), not
+  `render.js`, because the comments are user text and `render.js` writes
+  `innerHTML`. To regrade the reports under the current rules, use
+  `scripts/threat_check/triage_reports.py`.
 
 ### Train first-session funnel (SEED-166, D-19)
 
