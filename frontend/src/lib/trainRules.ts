@@ -82,7 +82,7 @@ export interface ModeRules {
 
 const THREAT_CHECK_STEPS: readonly RulesStep[] = [
   {
-    text: 'Many blunders are missed threats, so this drill makes one question a habit: "What does that move threaten?"',
+    text: 'Many blunders are missed threats, so this drill trains you to ask one question after every opponent move: "What is the threat?"',
     // The next step's position, before its answer is drawn.
     board: {
       fen: 'rnbq1rk1/pppp1ppp/4pn2/8/1bPP4/P1N5/1PQ1PPPP/R1B1KBNR b KQ - 0 5',
