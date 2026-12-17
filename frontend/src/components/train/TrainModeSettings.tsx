@@ -206,8 +206,8 @@ const THREAT_CHECK_CONFIG: ModeConfig = {
     <>
       Many blunders happen because of missed threats: you play your own idea and neglect your
       opponent's plan. This drill trains you to ask "What is the threat?" after every opponent
-      move, until it is automatic (inspired by GM Noël Studer training Alessia to spot threats,
-      watch{' '}
+      move, until it is automatic. It is inspired by GM Noël Studer training Alessia to spot
+      threats (watch{' '}
       <a
         href={THREAT_CHECK_VIDEO_URL}
         data-umami-event="outbound-threat-check-video"
