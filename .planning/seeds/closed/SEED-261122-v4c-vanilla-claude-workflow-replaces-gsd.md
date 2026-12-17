@@ -210,6 +210,14 @@ scoring rule change `925119733`, copy fixes, and the four same-day label fixes a
 Compare trial phases of similar kind (a new interactive flow against 249, a data or scoring
 phase against 247, 248 and 250).
 
+## Trial ended (2026-12-17)
+
+The owner ended the trial after 18 vanilla phases (264 to 281) and kept the
+workflow. The comparison with the baseline above (escaped defects per phase, wall-clock time) was
+not run, so this is a judgement, not a measured result. The `CLAUDE.md` section was cut the same
+day to what gets recorded and what must be true at a merge; the how-to-work rules went, following
+"Freehand: The Bitter Lesson Comes to Agent Harnesses" (arXiv 2612.02442).
+
 ## When to Surface
 
 After Phase 261 is merged to main and before the next phase is planned. Surface earlier if GSD

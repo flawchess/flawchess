@@ -7,6 +7,7 @@ Scripts, database access, and the dev clock. The root `CLAUDE.md` keeps only the
 `bin/` holds shell helpers, `scripts/` holds Python maintenance/backfill/benchmark tools. Most are self-describing — read the docstring or run with `--help`. The ones with non-obvious behavior:
 
 - **`bin/deploy.sh`** — the only sanctioned deploy path (green CI → `deploy.yml` → `production`). Never deploy by direct SSH.
+- **`bin/pre_merge_gate.sh`** — the mandatory gate before a squash-merge to `main`: format, lint, types, nesting depth, full backend suite, frontend lint, build, tests and knip. Installs missing dependencies in a fresh worktree, stops at the first failure, and says whether it modified files.
 - **`bin/ci_green_for_tree.sh <sha>`** — exits 0 and prints the run's SHA when a successful `ci.yml` run exists for a commit with the same tree as `<sha>`; the deploy gate (used by `bin/deploy.sh` and `deploy.yml`).
 - **`bin/reset_db.sh`** — destroys and recreates the dev DB. **DO NOT RUN WITHOUT EXPLICIT PERMISSION FROM THE USER.**
 - **`bin/prod_db_tunnel.sh`** — SSH tunnel forwarding prod PostgreSQL to `localhost:15432` (needed for the prod-db MCP and `--db prod` scripts). Stop with `bin/prod_db_tunnel.sh stop`. For long `--db prod` runs use `bin/prod_db_tunnel.sh watch` in its own terminal: a foreground loop that reconnects after a drop (the home IP rotates several times a day). `stop` relies on `lsof`, which Git Bash lacks.

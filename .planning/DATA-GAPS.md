@@ -11,6 +11,10 @@ Phase 272: d to j; Phase 275: k, l, m, which also read a daily slice of all olde
 daily morning health check on prod only. The benchmark DB has no daily canary
 (Phase 272 D-03).
 
+**Adding an entry:** take the next number and put it on top of the overview table and of the Incidents section.
+Fields: seed / phase links, discovered (date and how), gap, size, cause (say whether it is one-ply-off),
+prevention, DBs, fix, repair, canary, state. Update the State when a repair run starts, finishes or leaves residue.
+
 ## Overview
 
 State: **open** (repair not finished), **running** (a repair run is live), **done**, **done, residue** (repaired

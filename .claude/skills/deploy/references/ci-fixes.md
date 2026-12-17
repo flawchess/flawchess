@@ -73,7 +73,7 @@ git commit -m "style: apply ruff format"
 git push origin main
 ```
 
-This is the single most common preventable CI failure on this project — see the root CLAUDE.md "Pre-merge gate". The pre-push hook should catch it; if it didn't, the hook isn't installed (`bin/install_pre_push_hook.sh`).
+This is the single most common preventable CI failure on this project — see `bin/pre_merge_gate.sh`. The pre-push hook should catch it; if it didn't, the hook isn't installed (`bin/install_pre_push_hook.sh`).
 
 ## CI: ruff lint errors
 

@@ -17,7 +17,7 @@ The phase is the one named in the request, or else the current `phase/NNN-slug` 
 
 3. **Independent review.** Invoke `/code-review` on the phase diff against `main`.
    - Ordinary phase: the default level.
-   - Migrations, eval or scoring logic, anything that writes prod data: `high`, or a fresh reviewer agent given the phase's named claims to attack.
+   - Migrations, eval or scoring logic, anything that writes prod data: `high`, or a fresh reviewer agent given the phase's named claims to attack. Ask for `file:line` evidence per finding, don't tell the reviewer what earlier rounds found, and review the fixes again: repairs bring their own defects.
    - Never `max` or `ultra` unless the user asked for it.
 
    Fix the real findings and commit. A bug fix gets a test that is proven by reverting the fix and watching the test fail.
@@ -32,7 +32,7 @@ The phase is the one named in the request, or else the current `phase/NNN-slug` 
 
 7. **`CHANGELOG.md`**: add the user-facing bullets under `## [Unreleased]`.
 
-8. **Pre-merge gate.** Run the full gate from the root `CLAUDE.md`, every command, after the last code change. If a step modifies files, commit with a `style(...)` or `chore(...)` prefix. A subset run is not acceptable here.
+8. **Pre-merge gate.** Run `bin/pre_merge_gate.sh` after the last code change. If it reports modified files, commit them with a `style(...)` or `chore(...)` prefix. A subset run is not acceptable here.
 
 9. **Squash-merge.**
    ```bash

@@ -61,26 +61,18 @@ gh run watch <run-id> --exit-status   # `gh pr checks --watch` exits 0 even on f
 
 ### Pre-merge gate (MANDATORY before squash-merging to `main`)
 
-Run all of these and resolve every output before integrating work into `main`. This is the safety net that replaces pre-merge CI.
-
 ```bash
-uv run ruff format app/ tests/ scripts/ analysis/  # apply formatting (not just --check)
-uv run ruff check . --fix                          # apply autofixable lint
-uv run ty check app/ tests/ scripts/
-uv run --project analysis --with ty ty check analysis/
-uv run python scripts/check_function_size.py app/ --fail-over-depth 4  # nesting-depth gate (app/)
-uv run pytest -n auto -x                           # full backend suite, stop on first failure
-( cd frontend && npm run lint && npm run build && npm test -- --run && npm run knip )
+bin/pre_merge_gate.sh   # format, lint, types, nesting depth, full backend and frontend suites
 ```
 
-If any step modifies files, commit with a `style(...)`/`chore(...)` prefix. A CI formatter diff is always avoidable locally since the formatter is deterministic.
+It replaces pre-merge CI, stops at the first failure, and works from any worktree. If it reports that it modified files, commit them with a `style(...)`/`chore(...)` prefix.
 
 ## Scripts & tooling
 
 Full inventory in `docs/dev-tooling.md`. The rules that matter without looking:
 
 - **`bin/deploy.sh` is the only sanctioned deploy path.** Never deploy by direct SSH.
-- **`bin/reset_db.sh` destroys the dev DB — DO NOT RUN WITHOUT EXPLICIT PERMISSION FROM THE USER.**
+- **`bin/reset_db.sh` destroys the dev DB — DO NOT RUN WITHOUT EXPLICIT PERMISSION FROM THE USER.** Never make a plan or a test depend on a reset; work against the existing DB.
 - **`scripts/gen_*.py`** regenerate committed `frontend/src/generated/*` files. CI fails on drift, so re-run after editing a source registry.
 - Three query-only PostgreSQL MCP servers exist: `flawchess-db` (dev), `flawchess-prod-db` (needs `bin/prod_db_tunnel.sh`), `flawchess-benchmark-db` (needs `bin/benchmark_db.sh start`).
 - Time-dependent endpoints must take `now_utc` from the `dev_now_utc` dependency (`app/core/dev_clock.py`), never `datetime.now()` inline.
@@ -126,29 +118,29 @@ Background async tasks (not blocking the API). chess.com fetches monthly archive
 
 ## Project Management
 
-Vanilla Claude Code with a written record in `.planning/` (SEED-261122-v4c, on trial since 2026-11-26). Open GSD was uninstalled on 2026-11-26; its artifacts up to Phase 263 stay in `.planning/` as history.
+Vanilla Claude Code with a written record in `.planning/`. Artifacts up to Phase 263 come from Open GSD (uninstalled) and stay as history. The rules below fix what gets recorded and what must be true at a merge. How to plan, research, split and order the work is up to you.
+
 **Record** (what was done and why):
 
-- **Seeds** live in `.planning/seeds/` with the existing frontmatter. `/explore` shapes an idea and ends with a discuss step that settles its open decisions (numbered, each with a recommendation); refine a seed in place, never start a second document for the same idea. `/grill-me` is an opt-in stress test the owner starts; never run or suggest it unprompted.
-- **Promotion**: a promoted seed gets `.planning/phases/NNN-slug/` (numbering continues from 264), an entry in `ROADMAP.md`, a "Promoted" line in the seed, and a `phase/NNN-slug` branch.
-- **`CONTEXT.md` before code**: locked decisions with their reasons, what is deferred, and numbered **acceptance criteria**: observable outcomes, each mapped to a test or a named manual check. Write it to disk before any `/clear`.
-- **One plan per phase, executed inline** in the main session. Save the plan in the phase folder only when the phase spans sessions. Subagents only for independent parallel work. `RESEARCH.md` only for real unknowns (a new library, an algorithm choice). No PATTERNS, VALIDATION or per-plan PLAN files.
-- **`SUMMARY.md` at the end**: what shipped, each acceptance criterion with its evidence (a test name, a command and its output, a query result, a screenshot; "implemented" is not evidence), deviations from CONTEXT with the reason, what was learned, what is deferred. A separate `UAT.md` only for owner or device legs that stay open after merge.
-- **`STATE.md`** is kept by hand: current position and open threads carried forward, updated together with `SUMMARY.md`.
-- **Long phases checkpoint to disk**: decisions and progress go into the phase folder before a `/clear` or a session end.
-- **Milestones** are not planned up front. A milestone is a label over a range of releases, written into `MILESTONES.md` after the fact.
+- **Seeds** (`.planning/seeds/`) hold ideas. Refine a seed in place, never start a second document for the same idea. `/explore` shapes one; `/grill-me` runs only when the owner starts it.
+- **Promotion**, on the owner's word: `.planning/phases/NNN-slug/`, an entry in `ROADMAP.md`, a "Promoted" line in the seed, and a `phase/NNN-slug` branch.
+- **`CONTEXT.md` before code**: locked decisions with their reasons, what is deferred, and numbered **acceptance criteria** (observable outcomes, each mapped to a test or a named manual check).
+- **`SUMMARY.md` at the end**: what shipped, the evidence for each criterion ("implemented" is not evidence), deviations from CONTEXT with the reason, what was learned, what is deferred. Owner or device legs that stay open go into `UAT.md`.
+- **`STATE.md`**: current position and open threads, updated together with `SUMMARY.md`.
+- **Context is lost** at `/clear` and at compaction. Decisions and progress that must survive go into the phase folder first.
+- **Milestones** are labels over a range of releases, written into `MILESTONES.md` after the fact.
 - **Small work** (a fix, a tweak, a tooling change) is a direct commit on `main` or a short branch. The commit message and the changelog bullet are the record.
-- **Data gaps** are registered in `.planning/DATA-GAPS.md`. When a bug or oversight is found that left stored data missing or wrong (prod or benchmark), add an entry right away, with the next number, on top of the overview table and of the Incidents section: discovery date, gap, size, cause (say whether it is one-ply-off), how it could have been prevented, DBs, seed/phase links, canary. Update its State when a repair run starts, finishes or leaves residue. Feature backfills of new columns are not incidents.
+- **Data gaps**: a bug or oversight that left stored data missing or wrong (prod or benchmark) gets an entry in `.planning/DATA-GAPS.md` right away, in the format described there, and its State is kept current. Feature backfills of new columns are not incidents.
 
-**Quality**:
+**A phase merges only with** (`/close-phase` runs these in order):
 
-- **Run the real thing**: exercise user-facing changes in the running app (browser UAT run by Claude), not only through unit tests. Hardware legs and the deploy call stay with the owner.
-- **Prove bug fixes by reverting**: revert the fix, watch the new test fail, restore.
-- **One independent review before the squash-merge**: `/code-review` for ordinary phases; higher effort, or a fresh reviewer given named claims to attack, for migrations, eval and scoring logic, and anything that writes prod data.
-- **Owner spot-check for judgement outputs**: labels, tags, scores and copy get a human sample before merge.
-- **A phase does not merge without** its `SUMMARY.md` (criteria with evidence), the independent review, a `CHANGELOG.md` bullet, and the pre-merge gate.
+- user-facing changes exercised in the running app, by you; hardware legs and the deploy call stay with the owner
+- an independent review by a fresh context, deeper for migrations, eval and scoring logic, and anything that writes prod data
+- for every bug fix, a test that fails without the fix
+- an owner spot-check of judgement outputs (labels, tags, scores, copy)
+- `SUMMARY.md`, a `CHANGELOG.md` bullet, and a green pre-merge gate
 
-**Scope**: do not add unplanned features, refactors, or improvements outside the current phase. If something seems needed but isn't planned, flag it or capture a seed.
+**Scope**: do not add unplanned features, refactors, or improvements. If something seems needed but isn't planned, flag it or capture a seed.
 
 ## User Context
 
@@ -172,15 +164,10 @@ Apply to both stacks. Frontend-only rules: `frontend/CLAUDE.md`.
 - **Type safety** — leverage TypeScript's type system and Python type hints fully. Avoid `any`; give explicit types for function signatures, props, and return values. Prefer discriminated unions over loose string types. **Never use bare `str` for a fixed set of values** — use `Literal["a", "b", "c"]` in Pydantic schemas, function signatures, and return types, in both schemas and service/repository parameters.
 - **ty compliance** — all backend code must pass `uv run ty check app/ tests/ scripts/` with zero errors; ty runs in CI between ruff and pytest and blocks the build.
   - Add explicit return type annotations on all functions.
-  - Use `Sequence[str]` (not `list[str]`) for parameters accepting `list[Literal[...]]` values — list is invariant, Sequence is covariant.
   - Pydantic models at system boundaries (external API input/output), TypedDicts for internal structured data (filter params, accumulators). See `app/schemas/normalization.py` and `app/services/stats_service.py`.
   - Suppress with `# ty: ignore[rule-name]` (not `# type: ignore`) only where unfixable (SQLAlchemy forward refs, FastAPI-Users generics). Always include the rule name and a brief reason.
 - **Comment bug fixes** — add a comment at the fix site explaining what broke and why, so future readers don't have to dig through git history.
-- **Keep functions small and shallow.** Hard rule: nesting depth <= 4 inside any function body (aim for 3), gated by `scripts/check_function_size.py` (backend `app/`) and eslint `max-depth` (frontend). Fix a new breach; never baseline it.
-  - Soft guidance, not gated, reviewed by humans and `/simplify`: about 100 logic lines per function (excluding a returned JSX tree, large literal config/lookup tables, docstrings) and cognitive complexity <= 15. Report-only tools: `uv run complexipy app/ --max-complexity-allowed 15 --failed` and `npm run lint:cognitive` (from `frontend/`).
-  - Real seams when splitting: pipeline stages (`_fetch`/`_classify`/`_rank`); a `useXyzData` hook for React data shaping; separate desktop/mobile renderers; thin routers with logic in services; early `continue`/`return` instead of nested loops.
-  - Don't split just to satisfy a metric: if the split needs a context object threading state between helpers that always run together, the original was cohesive — leave it or split along a different seam.
-- **Refactor bloated code on sight** — when editing a function clearly past this guidance, refactor it as part of the task. Outside a phase, flag it instead of refactoring unscoped; for small direct-commit work, leave a follow-up note rather than an unscoped refactor.
+- **Nesting depth <= 4** inside any function body, gated by `scripts/check_function_size.py` (backend `app/`) and eslint `max-depth` (frontend). Fix a new breach; never baseline it. Function length and cognitive complexity are not gated: don't split cohesive code to satisfy a metric.
 
 ## Error Handling & Sentry (backend)
 
