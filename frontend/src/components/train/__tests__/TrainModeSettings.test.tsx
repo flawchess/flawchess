@@ -319,6 +319,7 @@ describe('size slider saves on release (WR-03, D-06)', () => {
     vi.mocked(trainApi.updateSettings).mockResolvedValue({ ...BASE_SETTINGS, blunder_check_per_session: 18 });
     renderHarness();
     await openRow('blunder-check');
+    track.mockClear(); // The card's own panel-open event.
     const slider = stubPointerLayout('blunder-check');
 
     // Slider range is 0..18; clientX 500 of 1000 is 9, 1000 is 18.
@@ -540,6 +541,7 @@ describe('level picker (D-17)', () => {
     vi.mocked(trainApi.updateSettings).mockResolvedValue({ ...BASE_SETTINGS, blunder_check_level: 'beginner' });
     renderHarness();
     await openRow('blunder-check');
+    track.mockClear(); // The card's own panel-open event.
 
     fireEvent.click(screen.getByTestId('btn-train-level-beginner'));
     fireEvent.click(screen.getByTestId('btn-train-level-beginner'));
@@ -573,6 +575,7 @@ describe('Umami tracking of the size sliders', () => {
     vi.mocked(trainApi.updateSettings).mockResolvedValue({ ...BASE_SETTINGS, puzzles_per_session: 18 });
     renderHarness();
     await openRow('puzzles');
+    track.mockClear(); // The card's own panel-open event.
 
     fireEvent.keyDown(sizeThumb('puzzles'), { key: 'ArrowRight' });
     fireEvent.keyDown(sizeThumb('puzzles'), { key: 'ArrowRight' });
@@ -588,6 +591,7 @@ describe('Umami tracking of the size sliders', () => {
   it('a blunder-check slider burst tracks its own target, and 0 is a registered value', async () => {
     renderHarness();
     await openRow('blunder-check');
+    track.mockClear(); // The card's own panel-open event.
 
     fireEvent.keyDown(sizeThumb('blunder-check'), { key: 'Home' });
     cleanup();
@@ -596,12 +600,44 @@ describe('Umami tracking of the size sliders', () => {
     ]);
   });
 
-  it('mount, opening a row and settings load send no events', async () => {
+  it('mount and settings load send no events', async () => {
     renderHarness();
-    await openRow('puzzles');
+    await waitFor(() => {
+      expect(screen.getByTestId('filter-weekday-mo').hasAttribute('disabled')).toBe(false);
+    });
     await advanceDebounce();
     expect(track.mock.calls).toEqual([]);
   });
+});
+
+describe('Umami tracking of the card settings toggle', () => {
+  let track: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    track = vi.fn();
+    window.umami = { track, identify: vi.fn() };
+    window.history.pushState({}, '', '/train');
+  });
+
+  afterEach(() => {
+    delete window.umami;
+    window.history.pushState({}, '', '/');
+  });
+
+  it.each(['puzzles', 'blunder-check', 'threat-check'] as const)(
+    'opening the %s card sends one panel-open with its own target, closing it sends none',
+    async (slug) => {
+      renderHarness();
+      await openRow(slug);
+      const opened = [['panel-open', { page: 'train', target: `train-mode-settings-${slug}` }]];
+      expect(track.mock.calls).toEqual(opened);
+
+      const toggle = screen.getByTestId(`btn-train-mode-settings-${slug}`);
+      fireEvent.click(toggle);
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      expect(track.mock.calls).toEqual(opened);
+    },
+  );
 });
 
 describe('mode cards: launcher row and pitch (D-08, D-09)', () => {
@@ -858,6 +894,7 @@ describe('Threat Check, the third mode card (Phase 282 D-06, D-26, D-27)', () =>
   it('a slider burst tracks its own target, and the tracked values match the grid', async () => {
     renderHarness();
     await openRow('threat-check');
+    track.mockClear(); // The card's own panel-open event.
 
     fireEvent.keyDown(sizeThumb('threat-check'), { key: 'Home' });
     cleanup();

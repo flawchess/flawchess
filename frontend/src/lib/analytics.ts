@@ -419,6 +419,10 @@ export const PANEL_TARGETS = [
   'train-verdict-strip',
   'blunder-check-verdict-strip',
   'threat-check-verdict-strip',
+  // The Settings part of a Train mode card: slider, rationale, rules button and video link.
+  'train-mode-settings-puzzles',
+  'train-mode-settings-blunder-check',
+  'train-mode-settings-threat-check',
   'opening-insights-more',
   'opening-insights-played-before',
   'opening-stats-more',
