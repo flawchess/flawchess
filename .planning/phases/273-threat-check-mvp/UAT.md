@@ -1,6 +1,6 @@
 # Phase 273: legs that stay open after the merge
 
-## U-1 Arrow input on a real phone (AC-14, owner)
+## U-1 Arrow input on a real phone (AC-14, owner). Done (2026-12-17, with Phase 282's L-5)
 
 On a real phone, as a beta user, play one Threat Check session at `/train/threat-check` and judge whether
 drawing an arrow within the 10 seconds is comfortable, by drag and by tap-tap (tap the opponent's piece,

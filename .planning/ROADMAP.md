@@ -162,7 +162,7 @@ later routine game against a bot (SEED-261204-eji) can port it. Beta-only tab; s
 leaderboards are a second phase. Decisions and acceptance criteria in `phases/273-threat-check-mvp/CONTEXT.md`.
 
 **Depends on**: nothing.
-**Status**: Complete, merged to `main` 2026-12-11, released for beta users with #555. AC-1 to AC-13 and AC-15 pass, AC-14 (arrow input on a real phone) is the owner's open leg in `phases/273-threat-check-mvp/UAT.md`. Evidence in `phases/273-threat-check-mvp/SUMMARY.md`. The second phase (Train-mode integration and launch) is 282, decisions in the seed.
+**Status**: Complete, merged to `main` 2026-12-11, released for beta users with #555. AC-1 to AC-15 pass (AC-14, arrow input on a real phone, confirmed by the owner 2026-12-17). Evidence in `phases/273-threat-check-mvp/SUMMARY.md`. The second phase (Train-mode integration and launch) is 282, decisions in the seed.
 
 ### Phase 282: Threat Check as a Train mode (SEED-261204-z0n, part 2)
 
@@ -174,7 +174,7 @@ triage script. Stored keys carry a rules version, and the grader findings G1 to 
 settled as rule round 5, the owner's labels on it as rule round 6. Decisions and acceptance criteria in `phases/282-threat-check-train-mode/CONTEXT.md`.
 
 **Depends on**: Phase 273 (merged).
-**Status**: Complete, merged to `main` 2026-12-17, not released. Grew by owner decisions after the first close (2026-12-12): one finished mode completes the day (D-30), the better-move step and its Reply (D-33, D-34, SEED-261215-p10), the streak gaps of SEED-261216-s5b (D-42 to D-44), rule round 6 (D-45 to D-48), threat arrows for admins only (D-50). AC-1 to AC-16 and AC-18 to AC-22 pass; AC-17 (arrow input on a real phone, L-5) is the owner's open leg before the release, the prod pool fill (L-3) follows the deploy, both in `phases/282-threat-check-train-mode/UAT.md`. Evidence in `phases/282-threat-check-train-mode/SUMMARY.md`.
+**Status**: Complete, merged to `main` 2026-12-17, not released. Grew by owner decisions after the first close (2026-12-12): one finished mode completes the day (D-30), the better-move step and its Reply (D-33, D-34, SEED-261215-p10), the streak gaps of SEED-261216-s5b (D-42 to D-44), rule round 6 (D-45 to D-48), threat arrows for admins only (D-50). AC-1 to AC-22 pass (AC-17, arrow input on a real phone, confirmed by the owner 2026-12-17); the prod pool fill (L-3) follows the deploy, see `phases/282-threat-check-train-mode/UAT.md`. Evidence in `phases/282-threat-check-train-mode/SUMMARY.md`.
 
 ### Phase 281: One stored eval convention (post-move everywhere), entry-eval readers on the entry position (SEED-261202-e4n)
 

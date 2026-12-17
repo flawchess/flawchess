@@ -54,7 +54,7 @@ Size: 103 files, about 32,000 lines added, of which about 18,000 are reports and
 | AC-11 | The drill in the browser | pass | Browser UAT by Claude on 12-04 (desktop and six phone and fold sizes, screenshots `01` to `18`) and again at the close, see below |
 | AC-12 | Foreign-game copy | pass | `ThreatCheckSolution.test.tsx`: 'never says "your game" for another user\'s game (AC-12)'; seen live on a foreign window at the close ("The opponent threatened Nf7+") |
 | AC-13 | Preparation cost, measured | pass (recorded; above the seed's estimate) | 12-04, dev user 28: 12 windows for 54 searches including 10 rejected candidates, 44 s engine CPU, 55 s wall on one engine; 4.5 searches per accepted window. At the close, under the D-73 rules: session 23 ready 18 s after the finish (22 searches, 6 windows), session 24 after 25 s (27 searches, 6 windows) |
-| AC-14 | Arrow input on a real phone | open (owner leg) | `UAT.md` |
+| AC-14 | Arrow input on a real phone | pass (owner, 2026-12-17) | `UAT.md`, tested with Phase 282 (L-5) |
 | AC-15 | Threat arrows (D-68) | pass | `tests/services/test_threat_overlay.py` (10), the `position_threats` tests in `tests/routers/test_threat_check.py` (4 with the close's), "threat arrows" in `useAnalysisBoardArrows.test.ts`, `usePositionThreats.test.tsx` (3), the "(D-68)" cases in `SettingsPanel.test.tsx`; browser run on 12-08 (`temp/threat-check-uat/d68-all-solid-nxd4-exd4.jpg`) |
 
 Suite at the close: 307 threat-related backend tests, 5 frontend test files with 41 tests in the
@@ -175,7 +175,7 @@ Put before the owner on 2026-12-11, after the gate and before the merge:
 1. The copy written at the close: the prompt "Draw the biggest threat." (was "Draw your opponent's
    threat.", D-70) and the start card's sentence with the points.
 2. The grader findings G1 to G3: defer to Phase 282 (recommended) or fix before the merge.
-3. AC-14 stays open in `UAT.md`.
+3. AC-14 stayed open in `UAT.md` at the close; done 2026-12-17.
 
 Answer (owner, 2026-12-11): "copy is fine, defer G1-G3 and merge".
 
@@ -228,4 +228,4 @@ own requests, not by the import or analysis pipeline, so no fill rate is due und
   seen in Blunder Check, a worker-fleet job type for preparation, ordering windows by difficulty.
 - Not measured: whether a filter on stored flaw data lifts the anchor hit rate beyond the null-replay
   ordering (65% confirmed among passers).
-- AC-14, the real-phone leg: `UAT.md`.
+- AC-14, the real-phone leg: done 2026-12-17 (`UAT.md`).

@@ -2,7 +2,7 @@
 
 Merged to `main` on 2026-12-17 on the owner's word (squash of `phase/282-threat-check-train-mode`). Closed up to the
 owner spot-check on 2026-12-12, reopened on 2026-12-15 for the better-move step (D-32 to D-34) and until the merge for
-the owner's findings. Open: L-5 (AC-17) before the release, L-3 after the deploy.
+the owner's findings. Open: L-3 after the deploy.
 Decisions D-01 to D-50 and AC-1 to AC-22 in `CONTEXT.md`; the decisions taken inside the phase and the
 owner legs in `UAT.md` (Q-1 to Q-86, L-1 to L-6); the step log in `PLAN.md`.
 
@@ -73,7 +73,7 @@ owner legs in `UAT.md` (Q-1 to Q-86, L-1 to L-6); the step log in `PLAN.md`.
 | AC-14 The page | pass | Browser UAT in headless Chrome (driver `temp/threat-check-uat/282/cdp.mjs`, scenarios `s01` to `s36`, screenshots `01` to `63`, `evidence.log`): three mode cards, Threat Check's row pending / in progress / done / off, slider minimum as the last mode on, launch notice for an existing user and not for a new one or a guest, nav badge, hand-offs, no Threats tab, the leaderboard's third mode; every screen at 375x553, 375x647, 475x663, 704x845, 933x617, 1280x800 with no horizontal overflow. `docs/mobile-foldable-layout.md` has the Phase 282 entry. D-30 badge colours: `App.test.tsx` "badge is red while the day is open and grey once one mode completes it" (fails with the wiring reverted), `TrainModeLauncherRow.test.tsx` (3 modes); browser on dev user 28 at dev clock +2 d: before, nav badge 29 red (`temp/282-uat-d30/01-desktop-day-open-red.jpg`); after one completed puzzle session, nav 23 grey, Blunder Check 12 and Threat Check 11 grey, flame 1 with one freeze (`02-desktop-day-complete-grey.jpg`); bottom-bar badge at 375x647 grey, `data-state=done`. User 28's row restored from a snapshot afterwards |
 | AC-15 Carried-over fixes | pass | Reload on a finished window shows the identical solution (browser, 105 chars before and after); `ThreatCheckTab.test.tsx` (D-23 resume and marker tests); `usePositionThreats.test.tsx` and `queryClient.test.ts` (409, 422, 503 not reported, no refetch on focus); `tests/routers/test_threat_check_gone_game.py` (4) |
 | AC-16 A whole day | pass (before D-30; the D-30 rule is AC-6/AC-14) | Browser, user 14 with the dev clock: after one of three modes streak 1, after two still 1, after the third 2 ("2 of 7 this week"); rows "Done today, 13 / 12 / 21 points"; the Threat Check points on the board; the next session prepared after each finish (dev DB after the close: user 14 sessions 27, 28, 29 `completed`, 33 `prepared`); the report of the UAT in `threat_check_reports` (id 1, triaged in AC-3) |
-| AC-17 Arrow input on a real phone | open, owner leg L-5 | Touch arrows checked in headless Chrome at 375x647 (key arrow, wrong arrow, false alarm); the real device is the owner's |
+| AC-17 Arrow input on a real phone | pass (owner, 2026-12-17: L-5) | The owner tested arrow input: "it's fine". Before that, touch arrows checked in headless Chrome at 375x647 (key arrow, wrong arrow, false alarm) |
 | AC-18 No beta session | pass | `tests/test_phase_282_train_mode_migration.py::test_round_trip_over_existing_rows`, which fails without the delete |
 | AC-19 Better move | pass | `tests/routers/test_threat_check_better_move.py` (all five answers, no step after an earlier wrong answer, grades and points, second and concurrent submits, illegal move and other trainers, reload, last sequence, resize, mode off and on, day passed, deleted game, preparation filter); `tests/test_phase_282_better_move_migration.py`; `threatCheckDrill.test.ts` and `ThreatCheckDrill.test.tsx` "the better-move step". Mutations: 12 of 13 server safeguards fail a test when removed (the 13th, the trainer lock on the submit, is doubled by the guarded UPDATE, which has its own test). Browser: see "Browser UAT of step 9" |
 | AC-20 Reply | pass | `test_only_earlier_threat_questions_carry_their_best_move`, `test_a_sequence_that_ended_early_shows_the_best_move_of_its_last_reached_question` (deleted game and missing best move included); `threatCheckSolution.test.ts` "the Reply step"; `ThreatCheckSolution.test.tsx` "the Reply step" (13). 16 frontend and 3 server reverts each fail a test. Browser: see below |
@@ -399,4 +399,4 @@ confirmed). Every new column is written by the Train request paths or by the ope
 ## Owner legs (`UAT.md`)
 
 L-1 and L-6, the rule sheets, are done; L-2 (done) Spike's rules steps and example boards; L-3 fill the pool on prod after
-the deploy (exact commands, exit codes); L-4 the Score % verdict; L-5 arrow input on a real phone.
+the deploy (exact commands, exit codes); L-4 the Score % verdict; L-5 (done) arrow input on a real phone.

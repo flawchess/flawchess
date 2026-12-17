@@ -2,7 +2,7 @@
 
 The phase was implemented autonomously (CONTEXT.md, "Working mode"). This file collects everything the
 owner answers in one human UAT before the merge. Claude's recommendation stands unless the owner says
-otherwise. Merged on the owner's word on 2026-12-17; still open are L-5 (before the release), L-3 (after the
+otherwise. Merged on the owner's word on 2026-12-17; still open are L-3 (after the
 deploy), the Score % re-check of L-4 (two weeks after the launch) and the streak day of Q-83 (after the deploy).
 
 ## Owner legs
@@ -175,7 +175,7 @@ prod and dev holds only test play, so "25% is the bottom of the board" is an exp
 weeks after the launch settles it (the weekly aggregates of `threat_check_session_windows`); if the
 median trainer sits near 25%, raise the qualifying minimum or hide the board.
 
-### L-5 Arrow input on a real phone (AC-17, 273 AC-14)
+### L-5 Arrow input on a real phone (AC-17, 273 AC-14). Done: "it's fine" (owner, 2026-12-17)
 
 Before the release that launches the mode, on your phone against the dev or the deployed app: play one
 Threat Check session and confirm that (1) a drag from a piece to a square draws the arrow and submits
