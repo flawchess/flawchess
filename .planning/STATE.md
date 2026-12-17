@@ -23,7 +23,7 @@ Last activity: 2026-12-17 - Phase 282 closed and merged to `main`
 
 Open threads carried forward (not blockers):
 
-- Phase 282 (`phases/282-threat-check-train-mode/UAT.md`): released 2026-12-17 (#557), prod pool filled the same day (L-3, 1,200 windows; run it again after every rules bump). Open: Q-83, one streak day for user 975 (read the streak again first, the owner confirms the write). Two weeks after the launch: re-check Score % against real trainers (L-4). Not seeded: dead rows A2 (Q-64). Rule round 7 candidates are in SEED-261204-z0n.
+- Phase 282 (`phases/282-threat-check-train-mode/UAT.md`): released 2026-12-17 (#557), prod pool filled the same day (L-3, 1,200 windows; run it again after every rules bump). Q-83 (one streak day for user 975) closed without a write, owner's call. Open: two weeks after the launch: re-check Score % against real trainers (L-4). Not seeded: dead rows A2 (Q-64). Rule round 7 candidates are in SEED-261204-z0n.
 
 - Phase 281 follow-ups: SEED-261210-r5f (reclassify flaws in the prod lichess games the D-16 move rewrote, list in `temp/entry-eval-move/d16-lichess-games-prod.txt`), SEED-261210-k2j (prod JIT), SEED-261210-w8n (drop the endgame index INCLUDE). Small residue, not seeded: 119 percentile rows of 52 users the recompute did not refresh (pre-existing Stage B upsert-only).
 

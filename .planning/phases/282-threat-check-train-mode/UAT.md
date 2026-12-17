@@ -2,8 +2,8 @@
 
 The phase was implemented autonomously (CONTEXT.md, "Working mode"). This file collects everything the
 owner answers in one human UAT before the merge. Claude's recommendation stands unless the owner says
-otherwise. Merged on the owner's word on 2026-12-17; released the same day (#557), L-3 done. Still open are
-the Score % re-check of L-4 (two weeks after the launch) and the streak day of Q-83.
+otherwise. Merged on the owner's word on 2026-12-17; released the same day (#557), L-3 done. Still open is
+the Score % re-check of L-4 (two weeks after the launch).
 
 ## Owner legs
 
@@ -730,7 +730,7 @@ older problems on this branch. Each was reproduced by a test that failed before 
   this fix; before it the re-tick counted the day as missed). Closing it needs "a change holds from
   tomorrow", so a stored date and a migration. **Accepted** under the owner's priorities of 2026-12-17 (no
   lost streaks first, cheating second).
-- **Q-83 Two prod sessions were played to their end and never counted.** User 975, 2026-11-28 (18 sequences):
+- **Q-83 Two prod sessions were played to their end and never counted. Closed (owner, 2026-12-17): left as they are, no write.** User 975, 2026-11-28 (18 sequences):
   the streak is 74 with all 7 freezes, it would be 75. User 1776, 2026-12-11: they have not trained since, so
   the streak is 0 either way. Nothing written to prod. Planned under the same priorities: raise 975 by one
   day after the deploy (read the streak again first, the owner confirms the write), leave 1776. Days misjudged by a schedule change cannot be found, old schedules are not
