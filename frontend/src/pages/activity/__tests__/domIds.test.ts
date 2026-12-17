@@ -26,6 +26,19 @@ const BLUNDER_CHECK_HOSTS = [
   'c-bc-outcomes',
 ];
 
+const THREAT_CHECK_HOSTS = [
+  'c-tc-sessions',
+  't-tc-sessions',
+  'tc-sessions-legend',
+  'c-tc-windows',
+  'c-tc-score',
+  'tc-outcome-legend',
+  'c-tc-outcomes',
+  'c-tc-difficulty',
+  't-tc-difficulty',
+  'tc-difficulty-legend',
+];
+
 describe('activity page DOM ids', () => {
   const renderIds = collect(renderSource, RENDER_ID_PATTERN);
   const pageIds = collect(pageSource, PAGE_ID_PATTERN);
@@ -37,6 +50,12 @@ describe('activity page DOM ids', () => {
 
   it('render.js addresses every Blunder Check host', () => {
     for (const id of BLUNDER_CHECK_HOSTS) {
+      expect(renderIds.has(id), id).toBe(true);
+    }
+  });
+
+  it('render.js addresses every Threat Check host', () => {
+    for (const id of THREAT_CHECK_HOSTS) {
       expect(renderIds.has(id), id).toBe(true);
     }
   });

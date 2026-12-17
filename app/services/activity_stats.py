@@ -111,6 +111,15 @@ async def build_payload(
             blunder_check_difficulty=await queries.fetch_blunder_check_difficulty(
                 conn, window.window_start, end
             ),
+            threat_check_sessions=await queries.fetch_threat_check_sessions(
+                conn, window.window_start, end, today=today
+            ),
+            threat_check_windows=await queries.fetch_threat_check_windows(
+                conn, window.window_start, end
+            ),
+            threat_check_difficulty=await queries.fetch_threat_check_difficulty(
+                conn, window.window_start, end
+            ),
             imports=await queries.fetch_imports(conn, window.window_start, end),
             persona=await queries.fetch_persona(conn, window.window_start, end),
             bot_players=await queries.fetch_bot_players(conn, window.window_start, end),

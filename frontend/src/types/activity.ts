@@ -90,6 +90,22 @@ export interface ActivityStatsPayload {
    * windows are absent.
    */
   blunder_check_difficulty: number[][];
+  /**
+   * Threat Check sessions per day, `fetch_threat_check_sessions`: the columns of
+   * `blunder_check_sessions`.
+   */
+  threat_check_sessions: (string | number | null)[][];
+  /**
+   * Threat Check judged windows per day, `fetch_threat_check_windows`: [day, windows, users,
+   * points_scored, points_possible, cleared, missed, wrong_arrow, false_alarm, timeout].
+   */
+  threat_check_windows: (string | number | null)[][];
+  /**
+   * Threat Check answered questions by verdict and ownership, `fetch_threat_check_difficulty`:
+   * [verdict (0 none, 1 unclear, 2 threat), own 0/1, questions, correct, smaller_threat, missed,
+   * wrong_arrow, false_alarm, timeout]. Pairs with no answers are absent.
+   */
+  threat_check_difficulty: number[][];
   imports: (string | number | null)[][];
   persona: (string | number | null)[][];
   bot_players: number;

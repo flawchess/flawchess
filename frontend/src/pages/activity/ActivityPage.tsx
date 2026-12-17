@@ -520,8 +520,8 @@ export default function ActivityPage() {
           <div className="sec-head">
             <h2>Train sessions</h2>
             <p>
-              Train has three modes, Personalized Puzzles, Blunder Check and Threat Check, each with its
-              own sessions. Threat Check counts in the account-age chart only so far. A session is Completed, Open (still inside its window) or Abandoned
+              Train has three modes, Personalized Puzzles, Blunder Check and Threat Check, each with
+              its own sessions. A session is Completed, Open (still inside its window) or Abandoned
               (started, not finished, window passed). Puzzle sessions nobody started are not
               counted, because opening the Train page composes one.
             </p>
@@ -560,7 +560,7 @@ export default function ActivityPage() {
             <div className="card">
               <h3>Personalized Puzzles: first-session drop-off and return rate</h3>
               <p className="note">
-                Counts puzzle sessions only; Blunder Check sessions are not included. Cohort: users
+                Counts puzzle sessions only, not Blunder Check or Threat Check. Cohort: users
                 whose FIRST Train session started inside the selected window. Opening the Train
                 page creates a session, so the zero-solved share only counts users who pressed
                 Start or Resume. A user whose first session lands near the end of the window has
@@ -672,6 +672,68 @@ export default function ActivityPage() {
               <details className="data">
                 <summary data-testid="activity-details-bc-difficulty">Show the numbers</summary>
                 <div className="tblwrap" id="t-bc-difficulty"></div>
+              </details>
+            </div>
+          </div>
+
+          <div className="mode-block" data-testid="activity-train-threat-check">
+            <h3 className="mode-head">Threat Check</h3>
+            <div className="card">
+              <h3>Threat Check: sessions per day by outcome</h3>
+              <p className="note">
+                Every session somebody started. Sessions prepared in the background and not yet
+                started are not counted.
+              </p>
+              <div className="legend" id="tc-sessions-legend"></div>
+              <div className="chart" id="c-tc-sessions"></div>
+              <details className="data">
+                <summary data-testid="activity-details-tc-sessions">Show the numbers</summary>
+                <div className="tblwrap" id="t-tc-sessions"></div>
+              </details>
+            </div>
+            <div className="grid2">
+              <div className="card">
+                <h3>Threat Check: sequences judged per day</h3>
+                <p className="note">
+                  Sequences that ended that day, the same count the weekly leaderboard uses.
+                </p>
+                <div className="chart" id="c-tc-windows"></div>
+              </div>
+              <div className="card">
+                <h3>Threat Check: score % over time</h3>
+                <p className="note">
+                  Points scored over points possible, per day. Questions after a wrong answer count
+                  as possible points.
+                </p>
+                <div className="chart" id="c-tc-score"></div>
+              </div>
+            </div>
+            <div className="card">
+              <h3>Threat Check: outcome mix per day</h3>
+              <p className="note">
+                Cleared = every question of the sequence passed. The others are the wrong answer that
+                ended it. Missed = No threat pressed on a threat. Wrong arrow = an arrow that is not
+                a threat, on a position that has one. False alarm = an arrow on a position without a
+                clear threat. Timeout = no answer in time.
+              </p>
+              <div className="legend" id="tc-outcome-legend"></div>
+              <div className="chart" id="c-tc-outcomes"></div>
+            </div>
+            <div className="card">
+              <h3>Threat Check: difficulty by question type and game ownership</h3>
+              <p className="note">
+                Single questions answered in the selected range, as shares of each row. Split by
+                question because every sequence ends at a blunder, so there are no sequence types to
+                compare. Threat = the position holds a threat, and Correct means the biggest one was
+                drawn; a smaller one is its own segment. Unclear = close to a threat, so No threat
+                and the right arrow both count as Correct. Own = from the solver&apos;s own game,
+                foreign = from someone else&apos;s. Rows under 20 questions are faded.
+              </p>
+              <div className="legend" id="tc-difficulty-legend"></div>
+              <div className="chart" id="c-tc-difficulty"></div>
+              <details className="data">
+                <summary data-testid="activity-details-tc-difficulty">Show the numbers</summary>
+                <div className="tblwrap" id="t-tc-difficulty"></div>
               </details>
             </div>
           </div>

@@ -28,7 +28,7 @@ const pctText=(n,d)=>d?Math.round(100*n/d)+"%":DASH;
    ActivityPage.tsx owns the fetching and calls update(). */
 let D=null, DAYS=[], NDAYS=0, ACT=[], SIGNUPS=[], BOT=[], TRAIN=[], TRAINFUN={}, SOLVES=[],
     IMPORTS=[], PERSONA=[], ELO=[], FUNNEL=[], CONV=null, PURGED=null,
-    BCSESS=[], BCWIN=[], BCDIFF=[], PZDIFF=[], GROWTH=[], COHORT=[], TENURE=[];
+    BCSESS=[], BCWIN=[], BCDIFF=[], TCSESS=[], TCWIN=[], TCDIFF=[], PZDIFF=[], GROWTH=[], COHORT=[], TENURE=[];
 
 function apply(payload){
   D=payload;
@@ -47,6 +47,8 @@ function apply(payload){
   // `||[]`: a long-running server process keeps serving the payload shape it
   // was started with, so these keys can be missing until it restarts.
   GROWTH=payload.growth||[]; COHORT=payload.cohort_retention||[]; TENURE=payload.train_tenure||[];
+  TCSESS=payload.threat_check_sessions||[]; TCWIN=payload.threat_check_windows||[];
+  TCDIFF=payload.threat_check_difficulty||[];
 }
 const keepGuestFlag=g=>AUD==="all"?true:AUD==="reg"?g===0:g===1;
 const keep=a=>keepGuestFlag(a.g);
@@ -411,7 +413,7 @@ function renderBotCard(){
   }
 }
 
-/* Shared by both Train modes. `rows` are positional:
+/* Shared by all three Train modes. `rows` are positional:
    [day, sessions, users, completed, abandoned, open, served]. */
 function renderSessionOutcomeCard(rows,{chart,table:tbl,legend:lg,servedLabel,empty}){
   const c=C();
@@ -440,6 +442,12 @@ function renderBlunderCheckSessionsCard(){
   renderSessionOutcomeCard(BCSESS,{chart:"#c-bc-sessions",table:"#t-bc-sessions",
     legend:"#bc-sessions-legend",servedLabel:"Sequences composed",
     empty:"No Blunder Check sessions in the selected range."});
+}
+
+function renderThreatCheckSessionsCard(){
+  renderSessionOutcomeCard(TCSESS,{chart:"#c-tc-sessions",table:"#t-tc-sessions",
+    legend:"#tc-sessions-legend",servedLabel:"Sequences composed",
+    empty:"No Threat Check sessions in the selected range."});
 }
 
 // First-session 0-solve share and second-session return
@@ -540,30 +548,51 @@ function renderPuzzleDifficultyCard(){
     rows.map(r=>r.cells));
 }
 
-function renderBlunderCheckWindowCards(){
+/* Shared by Blunder Check and Threat Check: sequences judged, score % and the
+   outcome mix per day. `rows` are positional: [day, windows, users, scored,
+   possible, ...one count per outcome]; `mix` names the outcome columns in that
+   order, `stack` is their order in the chart and the legend. */
+function renderCheckWindowCards(rows,{windows,score,outcomes,legend:lg,empty:noData,mix,stack}){
   const c=C();
-  const hosts=["#c-bc-windows","#c-bc-score","#c-bc-outcomes"];
-  const noData="No Blunder Check sequences judged in the selected range.";
   const empty=()=>{
-    hosts.forEach(h=>emptyNote(h,noData));
-    $("#bc-outcome-legend").innerHTML="";
+    [windows,score,outcomes].forEach(h=>emptyNote(h,noData));
+    $(lg).innerHTML="";
   };
-  if(!BCWIN.length){ empty(); return; }
-  const bw=expand(BCWIN,8), labels=bw.labels;
-  const [nWin,nUsers,scored,possible,cleared,caught,missed,falseAlarm]=bw.cols;
+  if(!rows.length){ empty(); return; }
+  const {labels,cols}=expand(rows,4+mix.length);
   if(!labels.length){ empty(); return; }
+  const [nWin,nUsers,scored,possible,...counts]=cols;
 
-  barChart($("#c-bc-windows"),{labels,h:220,every:5,
+  barChart($(windows),{labels,h:220,every:5,
     series:[{name:"Sequences judged",values:nWin,color:c.s2}],
     extra:i=>[{k:"Users",v:nUsers[i]}]});
-  lineChart($("#c-bc-score"),{labels,h:220,every:5,pctAxis:true,yMax:1,
+  lineChart($(score),{labels,h:220,every:5,pctAxis:true,yMax:1,
     fmt:v=>Math.round(v*100)+"%",
     series:[{name:"Score %",values:dailyRate(scored,possible),color:c.s3}]});
-  legend("#bc-outcome-legend",[{name:"Caught",color:c.win},{name:"Cleared",color:c.s2},
-    {name:"False alarm",color:c.s4},{name:"Missed",color:c.loss}]);
-  barChart($("#c-bc-outcomes"),{labels,h:240,every:5,series:[
-    {name:"Caught",values:caught,color:c.win},{name:"Cleared",values:cleared,color:c.s2},
-    {name:"False alarm",values:falseAlarm,color:c.s4},{name:"Missed",values:missed,color:c.loss}]});
+  const series=stack.map(name=>{
+    const at=mix.findIndex(m=>m.name===name);
+    return {name,color:c[mix[at].color],values:counts[at]};
+  });
+  legend(lg,series);
+  barChart($(outcomes),{labels,h:240,every:5,series});
+}
+
+function renderBlunderCheckWindowCards(){
+  renderCheckWindowCards(BCWIN,{windows:"#c-bc-windows",score:"#c-bc-score",
+    outcomes:"#c-bc-outcomes",legend:"#bc-outcome-legend",
+    empty:"No Blunder Check sequences judged in the selected range.",
+    mix:[{name:"Cleared",color:"s2"},{name:"Caught",color:"win"},{name:"Missed",color:"loss"},
+      {name:"False alarm",color:"s4"}],
+    stack:["Caught","Cleared","False alarm","Missed"]});
+}
+
+function renderThreatCheckWindowCards(){
+  renderCheckWindowCards(TCWIN,{windows:"#c-tc-windows",score:"#c-tc-score",
+    outcomes:"#c-tc-outcomes",legend:"#tc-outcome-legend",
+    empty:"No Threat Check sequences judged in the selected range.",
+    mix:[{name:"Cleared",color:"win"},{name:"Missed",color:"loss"},{name:"Wrong arrow",color:"s5"},
+      {name:"False alarm",color:"s4"},{name:"Timeout",color:"draw"}],
+    stack:["Cleared","Timeout","False alarm","Wrong arrow","Missed"]});
 }
 
 // Below this many judged windows a row's shares are too noisy to compare, so
@@ -607,6 +636,45 @@ function renderBlunderCheckDifficultyCard(){
     rows.map(r=>r.cells));
 }
 
+// Below this many answered questions a row's shares are too noisy to compare,
+// so the row is drawn faded and says so.
+const TC_DIFF_MIN_QUESTIONS=20;
+// Question verdict (QuestionVerdict: 2 threat, 0 none, 1 unclear) by game
+// ownership, in display order. Correct is always the first segment.
+const TC_DIFF_ROWS=[
+  {verdict:2,own:1,label:"Threat · own"},{verdict:2,own:0,label:"Threat · foreign"},
+  {verdict:0,own:1,label:"No threat · own"},{verdict:0,own:0,label:"No threat · foreign"},
+  {verdict:1,own:1,label:"Unclear · own"},{verdict:1,own:0,label:"Unclear · foreign"}];
+
+function tcDifficultyRow(def,c){
+  const r=TCDIFF.find(x=>x[0]===def.verdict&&x[1]===def.own);
+  const [n,correct,smaller,missed,wrongArrow,falseAlarm,timeout]=r?r.slice(2):[0,0,0,0,0,0,0];
+  const small=n>0&&n<TC_DIFF_MIN_QUESTIONS;
+  return {label:def.label,dim:small,
+    value:n?`${pctText(correct,n)} correct`:DASH,
+    sub:n?`${num(n)} questions${small?" · small sample":""}`:"No questions answered yet.",
+    segments:[{value:correct,color:c.win},{value:smaller,color:c.s2},{value:timeout,color:c.draw},
+      {value:falseAlarm,color:c.s4},{value:wrongArrow,color:c.s5},{value:missed,color:c.loss}],
+    cells:[def.label,n,correct,smaller,missed,wrongArrow,falseAlarm,timeout,n?pctText(correct,n):DASH]};
+}
+
+function renderThreatCheckDifficultyCard(){
+  const c=C();
+  if(!TCDIFF.length){
+    const noData="No Threat Check questions answered in the selected range.";
+    emptyNote("#c-tc-difficulty",noData); emptyNote("#t-tc-difficulty",noData);
+    $("#tc-difficulty-legend").innerHTML="";
+    return;
+  }
+  const rows=TC_DIFF_ROWS.map(d=>tcDifficultyRow(d,c));
+  legend("#tc-difficulty-legend",[{name:"Correct",color:c.win},{name:"Smaller threat",color:c.s2},
+    {name:"Timeout",color:c.draw},{name:"False alarm",color:c.s4},{name:"Wrong arrow",color:c.s5},
+    {name:"Missed",color:c.loss}]);
+  stackRows($("#c-tc-difficulty"),{rows});
+  table("#t-tc-difficulty",["Questions","Answered","Correct","Smaller threat","Missed","Wrong arrow",
+    "False alarm","Timeout","Success"],rows.map(r=>r.cells));
+}
+
 function renderImportsCard(){
   if(!IMPORTS.length){
     emptyNote("#c-imports","No imports in the selected range.");
@@ -641,6 +709,9 @@ function render(){
   renderBlunderCheckSessionsCard();
   renderBlunderCheckWindowCards();
   renderBlunderCheckDifficultyCard();
+  renderThreatCheckSessionsCard();
+  renderThreatCheckWindowCards();
+  renderThreatCheckDifficultyCard();
   renderImportsCard();
 }
 
