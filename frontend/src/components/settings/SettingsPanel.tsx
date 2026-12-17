@@ -212,16 +212,17 @@ export function SettingsPanel() {
   const { fcLines, fcArrows, sfLines, sfArrows } = useEngineDisplaySettings();
   const jumpOwnMovesOnly = useJumpOwnMovesOnly();
   const boardArrows = useBoardArrowSettings();
-  // The threat arrows are a beta debugging view for now (Phase 273 D-68): hidden, not disabled,
+  // The threat arrows are a debugging view for admins (Phase 282 D-50): hidden, not disabled,
   // for everyone else, and the server refuses them too.
-  const isBeta = useUserProfile().data?.beta_enabled === true;
+  const isAdmin = useUserProfile().data?.is_superuser === true;
 
   const isAtDefaults =
     !muted &&
     !jumpOwnMovesOnly &&
     boardArrows.nextMoveArrow === DEFAULT_BOARD_ARROWS.nextMoveArrow &&
     boardArrows.bestMoveArrow === DEFAULT_BOARD_ARROWS.bestMoveArrow &&
-    boardArrows.threatArrows === DEFAULT_BOARD_ARROWS.threatArrows &&
+    // A beta tester may have switched them on before D-50: a hidden switch must not light up Reset.
+    (!isAdmin || boardArrows.threatArrows === DEFAULT_BOARD_ARROWS.threatArrows) &&
     fcLines === DEFAULT_LINES &&
     sfLines === DEFAULT_LINES &&
     fcArrows === DEFAULT_FC_ARROWS &&
@@ -274,7 +275,7 @@ export function SettingsPanel() {
             description="A green arrow on the analysis board for the move that should have been played, shown on an inaccuracy, mistake or blunder."
             color={TAC_MISSED}
           />
-          {isBeta && (
+          {isAdmin && (
             <BoardArrowRow
               id="threatArrows"
               testId="settings-threat-arrows-switch"

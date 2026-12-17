@@ -669,7 +669,8 @@ async def test_order_answer_before_start_and_after_end_are_rejected(test_engine,
         restart = await _start(s.token, s.session_id, 0)
     assert early.status_code == 409 and early.json()["detail"] == "not_started"
     assert late.status_code == 409 and late.json()["detail"] == "window_ended"
-    assert restart.status_code == 409 and restart.json()["detail"] == "window_ended"
+    # The last answer completed the one-window session (SEED-261216-s5b).
+    assert restart.status_code == 409 and restart.json()["detail"] == "session_closed"
 
 
 @pytest.mark.asyncio
@@ -790,7 +791,11 @@ async def test_finish_then_start_returns_done_session_until_next_day(
         next_day = await _call(s.token, _BASE)
         fresh_id = next_day.json()["session_id"] if next_day.status_code == 200 else None
         try:
-            assert open_after.status_code == 200 and open_after.json() is None
+            # The day's completed session: its last solution can still be on screen.
+            assert open_after.status_code == 200, open_after.text
+            assert open_after.json()["session_id"] == s.session_id
+            assert open_after.json()["completed"] is True
+            assert open_after.json()["current_position"] is None
             assert same_day.status_code == 200, same_day.text
             assert same_day.json()["session_id"] == s.session_id
             assert sessions_after_same_day == 1

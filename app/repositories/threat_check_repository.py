@@ -16,10 +16,12 @@ from typing import Any, Literal, cast
 from sqlalchemy import (
     and_,
     case,
+    delete,
     exists,
     func,
     literal,
     not_,
+    or_,
     select,
     tablesample,
     text,
@@ -28,6 +30,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.drill_solve import DrillMoveQuality
 from app.models.game import Game
 from app.models.game_flaw import GameFlaw
 from app.models.game_position import GamePosition
@@ -36,6 +39,7 @@ from app.models.threat_check import (
     ThreatCheckAnchorRejection,
     ThreatCheckAnswer,
     ThreatCheckQuestion,
+    ThreatCheckReport,
     ThreatCheckSession,
     ThreatCheckSessionWindow,
     ThreatCheckWindow,
@@ -44,13 +48,16 @@ from app.models.user import User
 from app.repositories.game_flaws_repository import _SEVERITY_INT  # noqa: PLC2701
 from app.repositories.query_utils import ANALYTICS_INCLUDED_PLATFORMS, player_only_gate
 from app.services.threat_check_rules import (
+    BETTER_MOVE_POINTS,
     MIN_QUESTION_PLY,
     NO_THREAT_POINTS,
     THREAT_POINTS,
+    THREAT_RULES_VERSION,
     UNCLEAR_POINTS,
 )
 
-SessionStatus = Literal["prepared", "open", "completed"]
+ReportReason = Literal["not_a_threat", "threat_missed", "answer_should_count"]
+SessionStatus = Literal["prepared", "open", "completed", "expired"]
 
 _BLUNDER = _SEVERITY_INT["blunder"]
 _FLAW_SEVERITIES = tuple(_SEVERITY_INT.values())
@@ -67,6 +74,8 @@ class AnchorRow:
     ply: int
     material_loss: float
     refutation_pv: str | None
+    # Stockfish's best move at the blunder's ply, None when it is not stored (D-33).
+    best_move: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,13 +110,23 @@ def _not_rejected() -> Any:
 
 def _anchor_select(*, own_for: int | None) -> Any:
     """Owner-side blunders with facepalm inputs scored (D-27: material_loss is the ordering input),
-    past the floor, never rejected, not prepared yet (for this trainer, or for the pool)."""
+    past the floor, with a stored best move (D-33), never rejected, not prepared yet (for this
+    trainer, or for the pool)."""
     refutation = (
         select(GamePosition.pv)
         .where(
             GamePosition.user_id == GameFlaw.user_id,
             GamePosition.game_id == GameFlaw.game_id,
             GamePosition.ply == GameFlaw.ply + 1,
+        )
+        .scalar_subquery()
+    )
+    best_move = (
+        select(GamePosition.best_move)
+        .where(
+            GamePosition.user_id == GameFlaw.user_id,
+            GamePosition.game_id == GameFlaw.game_id,
+            GamePosition.ply == GameFlaw.ply,
         )
         .scalar_subquery()
     )
@@ -118,7 +137,9 @@ def _anchor_select(*, own_for: int | None) -> Any:
         if own_for is not None
         else ThreatCheckWindow.prepared_for_user_id.is_(None),
     )
-    return select(GameFlaw.game_id, GameFlaw.ply, GameFlaw.material_loss, refutation).where(
+    return select(
+        GameFlaw.game_id, GameFlaw.ply, GameFlaw.material_loss, refutation, best_move
+    ).where(
         GameFlaw.severity == _BLUNDER,
         GameFlaw.material_loss.isnot(None),
         GameFlaw.ply >= MIN_QUESTION_PLY,
@@ -129,7 +150,13 @@ def _anchor_select(*, own_for: int | None) -> Any:
 
 def _anchor_rows(rows: Sequence[Any]) -> list[AnchorRow]:
     return [
-        AnchorRow(game_id=r[0], ply=r[1], material_loss=float(r[2]), refutation_pv=r[3])
+        AnchorRow(
+            game_id=r[0],
+            ply=r[1],
+            material_loss=float(r[2]),
+            refutation_pv=r[3],
+            best_move=r[4],
+        )
         for r in rows
     ]
 
@@ -153,31 +180,34 @@ async def own_anchor_candidates(
 
 
 def _sampled_foreign_games(
-    *, exclude_user_id: int, raw_low: int, raw_high: int, sample_percent: float
+    *, exclude_user_id: int | None, raw_low: int, raw_high: int, sample_percent: float
 ) -> Any:
-    """Other non-guest users' fully evaluated games, owner's raw rating in range (TABLESAMPLE)."""
+    """Non-guest users' fully evaluated games, owner's raw rating in range (TABLESAMPLE), without
+    the games of `exclude_user_id` (the trainer a refill runs for; None for the operator fill,
+    which builds for everyone)."""
     sampled = tablesample(Game.__table__, func.system(sample_percent), name="g")
     owner_rating = case(
         (sampled.c.user_color == "white", sampled.c.white_rating), else_=sampled.c.black_rating
     )
-    return (
+    stmt = (
         select(sampled.c.id, sampled.c.user_id, sampled.c.user_color)
         .join(User, User.id == sampled.c.user_id)
         .where(
-            sampled.c.user_id != exclude_user_id,
             User.is_guest.is_(False),
             sampled.c.full_evals_completed_at.isnot(None),
             sampled.c.platform.in_(ANALYTICS_INCLUDED_PLATFORMS),
             owner_rating.between(raw_low, raw_high),
         )
-        .subquery("sg")
     )
+    if exclude_user_id is not None:
+        stmt = stmt.where(sampled.c.user_id != exclude_user_id)
+    return stmt.subquery("sg")
 
 
 async def pool_anchor_candidates(
     session: AsyncSession,
     *,
-    exclude_user_id: int,
+    exclude_user_id: int | None,
     raw_low: int,
     raw_high: int,
     sample_percent: float,
@@ -198,6 +228,38 @@ async def pool_anchor_candidates(
         .limit(limit)
     )
     return _anchor_rows((await session.execute(stmt)).all())
+
+
+@dataclass(frozen=True, slots=True)
+class GameEloInputs:
+    """What the pinned Elo of a game's owner is computed from."""
+
+    game_id: int
+    platform: str
+    time_control_bucket: str | None
+    time_control_str: str | None
+    owner_rating: int | None
+
+
+async def game_elo_inputs(session: AsyncSession, *, game_ids: Sequence[int]) -> list[GameEloInputs]:
+    """The Elo inputs of the games, without their PGN (Phase 282 D-17: the operator fill sorts
+    sampled candidates into rating cells before it loads a game)."""
+    if not game_ids:
+        return []
+    owner_rating = case((Game.user_color == "white", Game.white_rating), else_=Game.black_rating)
+    stmt = select(
+        Game.id, Game.platform, Game.time_control_bucket, Game.time_control_str, owner_rating
+    ).where(Game.id.in_(game_ids))
+    return [
+        GameEloInputs(
+            game_id=r[0],
+            platform=r[1],
+            time_control_bucket=r[2],
+            time_control_str=r[3],
+            owner_rating=r[4],
+        )
+        for r in (await session.execute(stmt)).all()
+    ]
 
 
 async def load_games(session: AsyncSession, *, game_ids: Sequence[int]) -> list[GameRow]:
@@ -280,6 +342,7 @@ class NewWindow:
     prior_uci: str | None
     anchor_ply: int | None
     refutation_uci: str | None
+    best_move_uci: str
     anchor_es_after: float | None
     searches: int
     questions: tuple[NewQuestion, ...]
@@ -298,9 +361,12 @@ async def insert_window(session: AsyncSession, window: NewWindow) -> int:
         prior_uci=window.prior_uci,
         anchor_ply=window.anchor_ply,
         refutation_uci=window.refutation_uci,
+        best_move_uci=window.best_move_uci,
         anchor_es_after=window.anchor_es_after,
         question_count=len(window.questions),
         searches=window.searches,
+        # Phase 282 D-11: the key is graded by the rules of this process.
+        rules_version=THREAT_RULES_VERSION,
     )
     session.add(row)
     await session.flush()
@@ -342,7 +408,8 @@ class AvailableWindow:
 
 
 def _points_possible() -> Any:
-    """D-12, D-16: every question's points, reached or not, summed over the window."""
+    """D-12, D-16: every question's points, reached or not, summed over the window, plus the
+    better move's (D-33), which every sequence offers whether or not its last question is reached."""
     return (
         select(
             func.sum(
@@ -352,6 +419,7 @@ def _points_possible() -> Any:
                     else_=NO_THREAT_POINTS,
                 )
             )
+            + BETTER_MOVE_POINTS
         )
         .where(ThreatCheckQuestion.window_id == ThreatCheckWindow.id)
         .scalar_subquery()
@@ -364,6 +432,19 @@ def _not_served_to(user_id: int) -> Any:
             ThreatCheckSessionWindow.user_id == user_id,
             ThreatCheckSessionWindow.window_id == ThreatCheckWindow.id,
         )
+    )
+
+
+def _servable() -> Any:
+    """Phase 282 D-12: only keys graded under the current rules are served. A window of an older
+    version stays in the table while a session references it (history, an open session played to
+    its end) and is deleted once nothing does (`delete_stale_unserved_windows`).
+
+    D-33: and only windows with a best move, since every sequence's possible points count the
+    better-move step."""
+    return and_(
+        ThreatCheckWindow.rules_version == THREAT_RULES_VERSION,
+        ThreatCheckWindow.best_move_uci.is_not(None),
     )
 
 
@@ -384,6 +465,7 @@ async def own_prepared_windows(session: AsyncSession, *, user_id: int) -> list[A
         select(ThreatCheckWindow.id, ThreatCheckWindow.kind, _points_possible())
         .where(
             ThreatCheckWindow.prepared_for_user_id == user_id,
+            _servable(),
             # Review fix (273 close): a window whose game was deleted was still served as the
             # trainer's own, with no game to open. Pool draws already skip them (`_pool_base`).
             ThreatCheckWindow.game_id.is_not(None),
@@ -395,12 +477,14 @@ async def own_prepared_windows(session: AsyncSession, *, user_id: int) -> list[A
 
 
 def _pool_base(user_id: int) -> Any:
-    """Pool windows whose game still exists, is not the trainer's own, and not served to them."""
+    """Pool windows of the current rules whose game still exists, is not the trainer's own, and
+    not served to them."""
     return (
         select(ThreatCheckWindow.id, ThreatCheckWindow.kind, _points_possible())
         .join(Game, Game.id == ThreatCheckWindow.game_id)
         .where(
             ThreatCheckWindow.prepared_for_user_id.is_(None),
+            _servable(),
             Game.user_id != user_id,
             _not_served_to(user_id),
         )
@@ -415,7 +499,6 @@ async def pool_windows(
     level: float,
     band: int,
     limit: int,
-    exclude_window_ids: Sequence[int] = (),
 ) -> list[AvailableWindow]:
     """Pool windows of `kind` for the trainer: inside the band in random order first, then the
     rest nearest-first (Blunder Check's foreign draw, Phase 251 UAT)."""
@@ -430,9 +513,29 @@ async def pool_windows(
         )
         .limit(limit)
     )
-    if exclude_window_ids:
-        stmt = stmt.where(ThreatCheckWindow.id.notin_(exclude_window_ids))
     return _available((await session.execute(stmt)).all())
+
+
+async def count_pool_in_cell(
+    session: AsyncSession, *, low: int, high: int, include_high: bool
+) -> int:
+    """Pool windows of the current rules whose game still exists, with a pinned Elo in the cell
+    (Phase 282 D-17). The stock of the operator fill: counted for everyone, not for one trainer."""
+    elo = ThreatCheckWindow.responder_elo
+    upper = elo <= high if include_high else elo < high
+    stmt = (
+        select(func.count())
+        .select_from(ThreatCheckWindow)
+        .join(Game, Game.id == ThreatCheckWindow.game_id)
+        .where(
+            ThreatCheckWindow.prepared_for_user_id.is_(None),
+            ThreatCheckWindow.kind == "anchored",
+            _servable(),
+            elo >= low,
+            upper,
+        )
+    )
+    return int((await session.execute(stmt)).scalar_one())
 
 
 async def count_pool_in_band(
@@ -476,6 +579,12 @@ async def lock_trainer(session: AsyncSession, *, user_id: int) -> None:
     )
 
 
+async def is_guest(session: AsyncSession, *, user_id: int) -> bool:
+    """Whether the trainer is a guest account (their sessions hold foreign windows only)."""
+    stmt = select(User.is_guest).where(User.id == user_id)
+    return bool((await session.execute(stmt)).scalar_one_or_none())
+
+
 async def session_with_status(
     session: AsyncSession, *, user_id: int, status: SessionStatus
 ) -> ThreatCheckSession | None:
@@ -483,6 +592,33 @@ async def session_with_status(
         ThreatCheckSession.user_id == user_id, ThreatCheckSession.status == status
     )
     return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def has_session_to_start(
+    session: AsyncSession, *, user_id: int, today: datetime.date
+) -> bool:
+    """True when a Start has a session waiting (Phase 282 D-18): an open one whose day has not
+    passed, or a prepared one whose windows are all of the current rules. One prepared under
+    older rules counts as none, a Start would drop it (`drop_stale_prepared_session`).
+
+    Bug fix (Phase 282 review): an open session of a day that has passed counted too. A trainer
+    who left a session unfinished then got no preparation on the next landing, and the Start,
+    which closes that session, composed on the spot without own-game windows."""
+    stale = exists().where(
+        ThreatCheckSessionWindow.session_id == ThreatCheckSession.id,
+        ThreatCheckWindow.id == ThreatCheckSessionWindow.window_id,
+        ThreatCheckWindow.rules_version != THREAT_RULES_VERSION,
+    )
+    stmt = select(
+        exists().where(
+            ThreatCheckSession.user_id == user_id,
+            or_(
+                and_(ThreatCheckSession.status == "open", ThreatCheckSession.expires_on > today),
+                and_(ThreatCheckSession.status == "prepared", not_(stale)),
+            ),
+        )
+    )
+    return bool((await session.execute(stmt)).scalar_one())
 
 
 async def has_completed_session(session: AsyncSession, *, user_id: int) -> bool:
@@ -501,10 +637,18 @@ async def insert_session(
     status: SessionStatus,
     windows: Sequence[tuple[AvailableWindow, bool]],
     now_utc: datetime.datetime | None,
+    session_date: datetime.date | None = None,
+    expires_on: datetime.date | None = None,
 ) -> ThreatCheckSession:
-    """A session with its windows in order; each window comes with its is_own flag."""
+    """A session with its windows in order; each window comes with its is_own flag. An open
+    session carries its local day and its expiry (Phase 282 D-15), a prepared one neither."""
     header = ThreatCheckSession(
-        user_id=user_id, status=status, window_count=len(windows), started_at=now_utc
+        user_id=user_id,
+        status=status,
+        window_count=len(windows),
+        started_at=now_utc,
+        session_date=session_date,
+        expires_on=expires_on,
     )
     session.add(header)
     await session.flush()
@@ -524,10 +668,110 @@ async def insert_session(
 
 
 async def activate_prepared(
-    session: AsyncSession, *, header: ThreatCheckSession, now_utc: datetime.datetime
+    session: AsyncSession,
+    *,
+    header: ThreatCheckSession,
+    now_utc: datetime.datetime,
+    session_date: datetime.date,
+    expires_on: datetime.date,
 ) -> None:
+    """Open a prepared session: it gets its local day and its expiry here (Phase 282 D-15)."""
     header.status = "open"
     header.started_at = now_utc
+    header.session_date = session_date
+    header.expires_on = expires_on
+    await session.flush()
+
+
+async def append_slots(
+    session: AsyncSession,
+    *,
+    header: ThreatCheckSession,
+    windows: Sequence[tuple[AvailableWindow, bool]],
+) -> None:
+    """Add windows after the session's last slot and raise `window_count` to match (a top-up to
+    the stored size, or the extension of an open session, Phase 282 D-16)."""
+    if not windows:
+        return
+    session.add_all(
+        ThreatCheckSessionWindow(
+            session_id=header.id,
+            position=header.window_count + offset,
+            user_id=header.user_id,
+            window_id=window.window_id,
+            is_own=is_own,
+            points_possible=window.points_possible,
+        )
+        for offset, (window, is_own) in enumerate(windows)
+    )
+    header.window_count += len(windows)
+    await session.flush()
+
+
+@dataclass(frozen=True)
+class GoneSlot:
+    """A session slot whose window lost its game."""
+
+    session_window_id: int
+    is_own: bool
+    kind: Literal["anchored", "threat_free"]
+
+
+async def gone_game_slots(session: AsyncSession, *, session_id: int) -> list[GoneSlot]:
+    """The session's slots whose window's game was deleted (`game_id` set NULL), in order."""
+    stmt = (
+        select(ThreatCheckSessionWindow.id, ThreatCheckSessionWindow.is_own, ThreatCheckWindow.kind)
+        .join(ThreatCheckWindow, ThreatCheckWindow.id == ThreatCheckSessionWindow.window_id)
+        .where(
+            ThreatCheckSessionWindow.session_id == session_id,
+            ThreatCheckWindow.game_id.is_(None),
+        )
+        .order_by(ThreatCheckSessionWindow.position)
+    )
+    return [
+        GoneSlot(session_window_id=row[0], is_own=row[1], kind=row[2])
+        for row in (await session.execute(stmt)).all()
+    ]
+
+
+async def replace_slot_window(
+    session: AsyncSession, *, session_window_id: int, window: AvailableWindow, is_own: bool
+) -> None:
+    """Put another window into a slot that was never started."""
+    row = await session.get(ThreatCheckSessionWindow, session_window_id)
+    if row is None:
+        return
+    row.window_id = window.window_id
+    row.is_own = is_own
+    row.points_possible = window.points_possible
+    await session.flush()
+
+
+async def remove_slots(
+    session: AsyncSession, *, header: ThreatCheckSession, session_window_ids: Sequence[int]
+) -> None:
+    """Take slots out of a session that was never started and close the gaps in the order."""
+    if not session_window_ids:
+        return
+    removed = set(session_window_ids)
+    rows = await session_windows(session, session_id=header.id)
+    for row in rows:
+        if row.id in removed:
+            await session.delete(row)
+    # The deletes go first: a moved-up slot would meet the (session, position) key otherwise.
+    await session.flush()
+    rest = [row for row in rows if row.id not in removed]
+    for position, row in enumerate(rest):
+        if row.position != position:
+            # One at a time, lowest first, for the same key.
+            row.position = position
+            await session.flush()
+    header.window_count = len(rest)
+    await session.flush()
+
+
+async def delete_session(session: AsyncSession, *, header: ThreatCheckSession) -> None:
+    await session.delete(header)
     await session.flush()
 
 
@@ -585,6 +829,66 @@ async def answers_for(session: AsyncSession, *, session_window_id: int) -> list[
     return list((await session.execute(stmt)).scalars().all())
 
 
+async def pending_better_moves(session: AsyncSession, *, session_id: int) -> frozenset[int]:
+    """The session's served windows (ids) whose better-move step is still to be played (D-33).
+
+    The step is due once the LAST question has a result, whatever it is, and until a move is
+    stored. The window's outcome does not say so: "missed" can also come from an earlier question,
+    after which there is no step. This is the one place that rule is written. It does not look at
+    the session's status: the callers offer the step in an open session only.
+    """
+    last_answered = exists().where(
+        ThreatCheckAnswer.session_window_id == ThreatCheckSessionWindow.id,
+        ThreatCheckAnswer.question_idx == ThreatCheckWindow.question_count,
+        ThreatCheckAnswer.result.is_not(None),
+    )
+    stmt = (
+        select(ThreatCheckSessionWindow.id)
+        .join(ThreatCheckWindow, ThreatCheckWindow.id == ThreatCheckSessionWindow.window_id)
+        .where(
+            ThreatCheckSessionWindow.session_id == session_id,
+            ThreatCheckSessionWindow.outcome.is_not(None),
+            ThreatCheckSessionWindow.better_move_tier.is_(None),
+            ThreatCheckWindow.best_move_uci.is_not(None),
+            last_answered,
+        )
+    )
+    return frozenset((await session.execute(stmt)).scalars().all())
+
+
+async def claim_better_move(
+    session: AsyncSession,
+    *,
+    served: ThreatCheckSessionWindow,
+    played_uci: str,
+    tier: DrillMoveQuality,
+    points: int,
+    now_utc: datetime.datetime,
+) -> bool:
+    """Store the one better move of an ended window and add its points; True when this call did.
+    The guard makes a double submit award nothing even without the trainer lock the caller
+    holds. The points are added in SQL, never from a client value."""
+    result = await session.execute(
+        update(ThreatCheckSessionWindow)
+        .where(
+            ThreatCheckSessionWindow.id == served.id,
+            ThreatCheckSessionWindow.outcome.is_not(None),
+            ThreatCheckSessionWindow.better_move_tier.is_(None),
+        )
+        .values(
+            better_move_uci=played_uci,
+            better_move_tier=int(tier),
+            better_move_at=now_utc,
+            points_scored=ThreatCheckSessionWindow.points_scored + points,
+        )
+        .execution_options(synchronize_session=False)
+    )
+    if not getattr(result, "rowcount", 0):
+        return False
+    await session.refresh(served)
+    return True
+
+
 async def insert_prompt(
     session: AsyncSession,
     *,
@@ -635,9 +939,285 @@ async def has_open_prompt_since(
 
 async def complete_session(
     session: AsyncSession, *, session_id: int, now_utc: datetime.datetime
-) -> None:
-    await session.execute(
+) -> bool:
+    """Complete an open session; True when this call moved it.
+
+    Bug fix (Phase 282 review): without the status guard a finish that overtook a settings
+    change turned a session just closed by size 0 back to 'completed' and credited the day with
+    the mode off. Only an open session is completed, as in Blunder Check."""
+    result = await session.execute(
         update(ThreatCheckSession)
-        .where(ThreatCheckSession.id == session_id)
+        .where(ThreatCheckSession.id == session_id, ThreatCheckSession.status == "open")
         .values(status="completed", completed_at=now_utc)
     )
+    return bool(getattr(result, "rowcount", 0))
+
+
+# ---------------------------------------------------------------------------
+# Session day, expiry and resize (Phase 282 D-15, D-16)
+# ---------------------------------------------------------------------------
+
+
+async def open_session_in_window(
+    session: AsyncSession, *, user_id: int, today: datetime.date
+) -> ThreatCheckSession | None:
+    """The trainer's open session whose day has not passed, or None.
+
+    An open row whose window has elapsed (`expires_on <= today`) is not current: reads ignore it
+    and never write (the start path closes it, see `expire_stale_sessions`).
+    """
+    stmt = select(ThreatCheckSession).where(
+        ThreatCheckSession.user_id == user_id,
+        ThreatCheckSession.status == "open",
+        ThreatCheckSession.expires_on > today,
+    )
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def completed_session_in_window(
+    session: AsyncSession, *, user_id: int, today: datetime.date
+) -> ThreatCheckSession | None:
+    """The trainer's newest completed session still inside its window, or None: the day is done
+    and a second Start shows its score instead of opening another session (as Blunder Check)."""
+    stmt = (
+        select(ThreatCheckSession)
+        .where(
+            ThreatCheckSession.user_id == user_id,
+            ThreatCheckSession.status == "completed",
+            ThreatCheckSession.expires_on > today,
+        )
+        .order_by(ThreatCheckSession.id.desc())
+        .limit(1)
+    )
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def stale_open_sessions(
+    session: AsyncSession, *, user_id: int, today: datetime.date
+) -> list[ThreatCheckSession]:
+    """The trainer's open sessions whose day has passed: what `expire_stale_sessions` closes."""
+    stmt = select(ThreatCheckSession).where(
+        ThreatCheckSession.user_id == user_id,
+        ThreatCheckSession.status == "open",
+        ThreatCheckSession.expires_on <= today,
+    )
+    return list((await session.execute(stmt)).scalars().all())
+
+
+async def switched_off_session_in_window(
+    session: AsyncSession, *, user_id: int, today: datetime.date
+) -> ThreatCheckSession | None:
+    """The trainer's newest session that was closed by switching the mode off and whose day has
+    not passed, or None. A session closed by its day has `expires_on <= today`, so an 'expired'
+    row still inside its window can only come from size 0 (`resize_open_session`)."""
+    stmt = (
+        select(ThreatCheckSession)
+        .where(
+            ThreatCheckSession.user_id == user_id,
+            ThreatCheckSession.status == "expired",
+            ThreatCheckSession.expires_on > today,
+        )
+        .order_by(ThreatCheckSession.id.desc())
+        .limit(1)
+    )
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def _delete_unstarted_slots(session: AsyncSession, *, session_ids: Sequence[int]) -> None:
+    """Delete the slots of these sessions that were never started. Their windows are then served
+    to nobody, so they are back in the trainer's stock or in the pool (`_not_served_to`)."""
+    await session.execute(
+        delete(ThreatCheckSessionWindow)
+        .where(
+            ThreatCheckSessionWindow.session_id.in_(session_ids),
+            ThreatCheckSessionWindow.started_at.is_(None),
+        )
+        .execution_options(synchronize_session=False)
+    )
+
+
+async def expire_stale_sessions(
+    session: AsyncSession, *, user_id: int, today: datetime.date
+) -> None:
+    """Close the trainer's open sessions whose day has passed (`expires_on <= today`, D-15).
+
+    They become 'expired' and lose the slots that were never started: a window the trainer was
+    never shown is served again later. Started windows stay stored, so a shown window is never
+    served twice (AC-7). The caller holds the trainer lock and has settled the questions that
+    were on the clock (`threat_check_service._settle_shown_windows`).
+    """
+    expired_ids = (
+        (
+            await session.execute(
+                update(ThreatCheckSession)
+                .where(
+                    ThreatCheckSession.user_id == user_id,
+                    ThreatCheckSession.status == "open",
+                    ThreatCheckSession.expires_on <= today,
+                )
+                .values(status="expired")
+                .returning(ThreatCheckSession.id)
+                .execution_options(synchronize_session=False)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if expired_ids:
+        await _delete_unstarted_slots(session, session_ids=list(expired_ids))
+
+
+ResizeOutcome = Literal["none", "expired", "completed", "shortened", "needs_extension"]
+
+
+async def resize_open_session(
+    session: AsyncSession,
+    *,
+    header: ThreatCheckSession,
+    new_size: int,
+    now_utc: datetime.datetime,
+) -> ResizeOutcome:
+    """Apply the resize rules of 251 D-06 to the trainer's open session (Phase 282 D-16).
+
+    With `ended` = slots that have an outcome and no better move left to play (D-33: such a
+    window is still the one being played, as in `_progress`):
+
+    - `new_size == 0`: the session becomes 'expired' (the mode is not part of today) and its
+      never-started slots are deleted; points on ended windows stay. -> "expired".
+    - `0 < new_size <= ended`: never-started slots are deleted, `window_count` becomes the number
+      of slots left (a shown but unended window stays) and the session is completed now.
+      -> "completed" (the caller credits the day).
+    - `ended < new_size < window_count`: the slots from position `new_size` on (all never
+      started, windows run in order) are deleted. -> "shortened".
+    - `new_size > window_count`: nothing is written; the service composes the extra windows and
+      appends them. -> "needs_extension".
+    - `new_size == window_count`: nothing to do. -> "none".
+
+    Only an open session is passed in, so a completed one never reopens. No outcome or points
+    value of an existing slot is written here; when the resize closes the session the service
+    settles a question that was on the clock as a timeout. The caller holds the trainer lock.
+    """
+    rows = await session_windows(session, session_id=header.id)
+    unstarted = [row.id for row in rows if row.started_at is None]
+    pending = await pending_better_moves(session, session_id=header.id)
+    ended = sum(1 for row in rows if row.outcome is not None and row.id not in pending)
+    if new_size == 0:
+        header.status = "expired"
+        await session.flush()
+        await _delete_unstarted_slots(session, session_ids=[header.id])
+        return "expired"
+    if new_size <= ended:
+        await remove_slots(session, header=header, session_window_ids=unstarted)
+        header.status = "completed"
+        header.completed_at = now_utc
+        await session.flush()
+        return "completed"
+    if new_size < header.window_count:
+        surplus = [row.id for row in rows if row.position >= new_size and row.started_at is None]
+        await remove_slots(session, header=header, session_window_ids=surplus)
+        return "shortened"
+    if new_size > header.window_count:
+        return "needs_extension"
+    return "none"
+
+
+# ---------------------------------------------------------------------------
+# Rules version (Phase 282 D-12): stale keys leave lazily
+# ---------------------------------------------------------------------------
+
+
+async def drop_stale_prepared_session(session: AsyncSession, *, user_id: int) -> bool:
+    """Delete the trainer's prepared session when one of its windows was graded under older rules
+    (D-12). Its windows go back to the stock (the stale ones are filtered at read and deleted by
+    the next preparation). True when a session was dropped. The caller holds the trainer lock."""
+    stale = exists().where(
+        ThreatCheckSessionWindow.session_id == ThreatCheckSession.id,
+        ThreatCheckWindow.id == ThreatCheckSessionWindow.window_id,
+        ThreatCheckWindow.rules_version != THREAT_RULES_VERSION,
+    )
+    result = await session.execute(
+        delete(ThreatCheckSession).where(
+            ThreatCheckSession.user_id == user_id,
+            ThreatCheckSession.status == "prepared",
+            stale,
+        )
+    )
+    return bool(getattr(result, "rowcount", 0))
+
+
+async def delete_stale_unserved_windows(session: AsyncSession) -> int:
+    """Delete the windows of older rules that no session references (D-12), own and pool alike, so
+    their anchors can be prepared again under the current rules. A window that sits in any session
+    stays: served history is never regraded, an open session is played out on its key, and a
+    prepared session of another trainer is dropped by that trainer's own next visit."""
+    referenced = exists().where(ThreatCheckSessionWindow.window_id == ThreatCheckWindow.id)
+    result = await session.execute(
+        delete(ThreatCheckWindow).where(
+            ThreatCheckWindow.rules_version != THREAT_RULES_VERSION, not_(referenced)
+        )
+    )
+    return int(getattr(result, "rowcount", 0))
+
+
+# ---------------------------------------------------------------------------
+# Reports (Phase 282 D-08, D-13)
+# ---------------------------------------------------------------------------
+
+
+async def upsert_report(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    session_window_id: int,
+    question_idx: int,
+    reason: ReportReason,
+    comment: str | None,
+    rules_version: int,
+    now_utc: datetime.datetime,
+) -> None:
+    """One report per user and question: a second one replaces the first (D-13)."""
+    stmt = pg_insert(ThreatCheckReport).values(
+        user_id=user_id,
+        session_window_id=session_window_id,
+        question_idx=question_idx,
+        reason=reason,
+        comment=comment,
+        rules_version=rules_version,
+        created_at=now_utc,
+    )
+    stmt = stmt.on_conflict_do_update(
+        constraint="uq_threat_check_reports_user_question",
+        set_={
+            "reason": stmt.excluded.reason,
+            "comment": stmt.excluded.comment,
+            "rules_version": stmt.excluded.rules_version,
+            "created_at": stmt.excluded.created_at,
+        },
+    )
+    await session.execute(stmt)
+
+
+async def best_moves_at(
+    session: AsyncSession, *, game_id: int | None, plies: Sequence[int]
+) -> dict[int, str]:
+    """Ply -> the stored best move of the side to move there, for the solution's earlier questions
+    (Phase 282 D-34). Plies without one are left out; empty for a deleted game."""
+    if game_id is None or not plies:
+        return {}
+    stmt = select(GamePosition.ply, GamePosition.best_move).where(
+        GamePosition.game_id == game_id,
+        GamePosition.ply.in_(plies),
+        GamePosition.best_move.is_not(None),
+    )
+    return {ply: best_move for ply, best_move in (await session.execute(stmt)).all()}
+
+
+async def reports_for(
+    session: AsyncSession, *, user_id: int, session_window_id: int
+) -> dict[int, ThreatCheckReport]:
+    """The trainer's own reports on one served window, by question index."""
+    stmt = select(ThreatCheckReport).where(
+        ThreatCheckReport.user_id == user_id,
+        ThreatCheckReport.session_window_id == session_window_id,
+    )
+    return {row.question_idx: row for row in (await session.execute(stmt)).scalars().all()}

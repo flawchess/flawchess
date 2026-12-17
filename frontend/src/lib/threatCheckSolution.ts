@@ -4,49 +4,67 @@
  * (AC-12) are unit-testable.
  *
  * A question shows at most three lines (D-41, UAT): the drawn move when it was wrong, the threat,
- * and what the game itself continued with on the anchor (D-42). The grader's quiet and
- * near-threat lines are grading evidence and are never shown.
+ * and on an earlier question the player's best move (Phase 282 D-34). The grader's quiet and
+ * near-threat lines are grading evidence and are never shown; its smaller threats (D-70) are
+ * named and drawn thin beside the threat (Phase 282 D-29).
+ *
+ * The better move after the last question is a step of its own, Reply (D-34): the trainer's move,
+ * the best one and the game's, with Blunder Check's chips. Only a window without that step keeps the
+ * game's continuation on its last question (D-42).
  */
 
 import type { BoardArrow, SquareMarker } from '@/components/board/ChessBoard';
+import { betterMovePhrase, betterMoveQuality } from '@/lib/blunderCheckSolution';
+import type { SolutionLineModel, SolutionMove } from '@/lib/blunderCheckSolution';
 import { isFacepalmBlunder } from '@/lib/facepalm';
 import { NO_GAME_MOVE_HEAD, gameBlunderParts } from '@/lib/gameBlunderSentence';
 import type { GameBlunderPart, GameMoveHead } from '@/lib/gameBlunderSentence';
-import {
-  NEXT_MOVE_ARROW,
-  THREAT_CHECK_ARROW_CORRECT,
-  THREAT_CHECK_ARROW_DRAWN_WRONG,
-  THREAT_CHECK_ARROW_KEY,
-  THREAT_CHECK_ARROW_PARTIAL,
-} from '@/lib/theme';
+import { NEXT_MOVE_ARROW, THREAT_CHECK_ARROW_DRAWN_WRONG, THREAT_CHECK_ARROW_KEY } from '@/lib/theme';
 import { isCorrect, lineSans, nullMoveFen, sameSquares } from '@/lib/threatCheckDrill';
-import { TRAIN_GAME_MOVE_ARROW_WIDTH, TRAIN_PLAYED_MOVE_ARROW_WIDTH } from '@/lib/trainArrows';
+import {
+  SMALLER_THREAT_ARROW_WIDTH,
+  TRAIN_BEST_MOVE_ARROW_WIDTH,
+  TRAIN_GAME_MOVE_ARROW_WIDTH,
+  TRAIN_PLAYED_MOVE_ARROW_WIDTH,
+  chipArrowColor,
+  trainQualityMarker,
+} from '@/lib/trainArrows';
 import type { TrainRevealOverlay } from '@/lib/trainArrows';
+import type { ThreatSolutionSide } from '@/lib/threatCheckSolutionMarker';
 import type { ChipGroup, RoleKey } from '@/lib/trainRevealLines';
-import type { ThreatGradedLine, ThreatSolutionQuestion, ThreatWindowSolution } from '@/types/threatCheck';
+import type {
+  ThreatBetterMoveTask,
+  ThreatGradedLine,
+  ThreatSolutionQuestion,
+  ThreatWindowSolution,
+} from '@/types/threatCheck';
 
 /**
  * One line of a question's solution, as a chip of the shared chips row (`TrainLineChips`) plus
- * the moves it steps through. The chip roles are the reveal's: `your` is the drawn arrow, `best`
- * the threat, `game` what the game continued with. A catch is one chip holding both `your` and
- * `best`, as the reveal merges roles that share a first move.
+ * the moves it steps through. `your` is the drawn arrow, `threat` the threat, `best` the player's
+ * best move and `game` what the game continued with. A catch is one chip holding both `your` and
+ * `threat`, as the reveal merges roles that share a first move.
  */
 export interface SolutionLine {
   chip: ChipGroup;
+  /** Whose move it is: the opponent's after the player's pass, or the player's in the question. */
+  side: ThreatSolutionSide;
   /** The position the line starts in: the opponent to move again, or the question itself. */
   startFen: string;
   ucis: string[];
+  /** The board arrow's width: thin for a smaller threat (D-29), as the game move's own otherwise. */
+  arrowWidth: number;
 }
 
 const SQUARES_LEN = 4;
 // Other accepted moves named in the explanation and drawn as translucent arrows (D-66); the rest
-// are counted (a key can hold a dozen).
+// are counted (a key can hold a dozen). The smaller threats (D-29) take the same cap.
 const ALSO_THREATS_SHOWN = 3;
 // Ranks a mate above any material swing.
 const MATE_WEIGHT = 1000;
 
 /** Chip labels by role; a catch joins the first two with " = " like the reveal's merged chips. */
-const ROLE_LABEL: Record<RoleKey, string> = { your: 'Arrow', best: 'Threat', game: 'Game' };
+const ROLE_LABEL: Record<RoleKey, string> = { your: 'Arrow', threat: 'Threat', best: 'Best', game: 'Game' };
 
 /**
  * The game's punishing reply, for the question it punished: the anchor, the last question a
@@ -108,6 +126,7 @@ function nullMoveLine(
   uci: string,
   roles: RoleKey[],
   arrowColor: string,
+  arrowWidth: number = TRAIN_PLAYED_MOVE_ARROW_WIDTH,
 ): SolutionLine | null {
   const startFen = nullMoveFen(question.fen);
   const ucis = gradedLineFor(question, uci)?.pv ?? [uci];
@@ -115,7 +134,7 @@ function nullMoveLine(
   if (san === undefined) return null;
   return {
     chip: {
-      key: roles[0] ?? 'best',
+      key: roles[0] ?? 'threat',
       roles,
       uci,
       san,
@@ -127,8 +146,37 @@ function nullMoveLine(
       quality: null,
       arrowColor,
     },
+    side: 'pass',
     startFen,
     ucis,
+    arrowWidth,
+  };
+}
+
+/**
+ * D-34: the player's best move on an earlier question that held a threat. Its first move only: the
+ * live engine continues the line once the trainer looks at it.
+ */
+function bestLine(question: ThreatSolutionQuestion): SolutionLine | null {
+  if (question.best_uci === null) return null;
+  const san = lineSans(question.fen, [question.best_uci])[0];
+  if (san === undefined) return null;
+  return {
+    chip: {
+      key: 'best',
+      roles: ['best'],
+      uci: question.best_uci,
+      san,
+      label: ROLE_LABEL.best,
+      line: { moves: [question.best_uci], evalCp: null, evalMate: null },
+      pending: null,
+      quality: 'best',
+      arrowColor: chipArrowColor(['best'], 'best'),
+    },
+    side: 'game',
+    startFen: question.fen,
+    ucis: [question.best_uci],
+    arrowWidth: TRAIN_BEST_MOVE_ARROW_WIDTH,
   };
 }
 
@@ -151,15 +199,19 @@ function gameLine(solution: ThreatWindowSolution, question: ThreatSolutionQuesti
       quality: 'blunder',
       facepalm: isFacepalmBlunder(solution.game_flaw?.facepalm_score),
     },
+    side: 'game',
     startFen: question.fen,
     ucis,
+    arrowWidth: TRAIN_GAME_MOVE_ARROW_WIDTH,
   };
 }
 
 /**
  * The lines of one question in the reveal's chip order: a wrong arrow's own line (D-35), the
- * threat, and the game's continuation on the last reached question (the server sends it only
- * once the anchor is reached). The grader's quiet and near-threat lines are never shown (D-41).
+ * threat, and the player's best move on an earlier question (the server sends it only there,
+ * D-34). The game's continuation stands on the last reached question of a window without the Reply
+ * step (the server sends it only once the anchor is reached). The grader's quiet and near-threat
+ * lines are never shown (D-41).
  */
 export function solutionLines(
   solution: ThreatWindowSolution,
@@ -171,25 +223,26 @@ export function solutionLines(
   const drawn = question.arrow_uci;
   const caught = threat !== null && sameSquares(threat, drawn);
   if (drawn !== null && !isCorrect(question.result)) {
-    // D-70: an arrow on a smaller threat keeps its third tone here too, between right and wrong.
-    const drawnColor =
-      question.result === 'smaller_threat' ? THREAT_CHECK_ARROW_PARTIAL : THREAT_CHECK_ARROW_DRAWN_WRONG;
-    lines.push(nullMoveLine(question, drawn, ['your'], drawnColor));
-  }
-  if (threat !== null) {
+    // D-29: the colour says what the move is, not its grade (the score chip and the move chip's
+    // mark carry that): an arrow on a smaller threat is a thin red one, any other wrong arrow grey.
     lines.push(
-      caught
-        ? nullMoveLine(question, threat, ['your', 'best'], THREAT_CHECK_ARROW_CORRECT)
-        : nullMoveLine(question, threat, ['best'], THREAT_CHECK_ARROW_KEY),
+      question.result === 'smaller_threat'
+        ? nullMoveLine(question, drawn, ['your'], THREAT_CHECK_ARROW_KEY, SMALLER_THREAT_ARROW_WIDTH)
+        : nullMoveLine(question, drawn, ['your'], THREAT_CHECK_ARROW_DRAWN_WRONG),
     );
   }
-  if (isLast) lines.push(gameLine(solution, question));
+  if (threat !== null) {
+    // A catch is red like any threat (D-29), no longer the drill's green.
+    lines.push(nullMoveLine(question, threat, caught ? ['your', 'threat'] : ['threat'], THREAT_CHECK_ARROW_KEY));
+  }
+  lines.push(bestLine(question));
+  if (isLast && solution.better_move === null) lines.push(gameLine(solution, question));
   return lines.filter((line): line is SolutionLine => line !== null);
 }
 
 /** The line a question's solution opens on: the threat, else the first one. */
 export function defaultLineKey(lines: readonly SolutionLine[]): RoleKey | null {
-  const threat = lines.find((line) => line.chip.roles.includes('best'));
+  const threat = lines.find((line) => line.chip.roles.includes('threat'));
   return (threat ?? lines[0])?.chip.key ?? null;
 }
 
@@ -199,23 +252,19 @@ function arrowOf(line: SolutionLine): BoardArrow | null {
   const squares = { startSquare: uci.slice(0, 2), endSquare: uci.slice(2, SQUARES_LEN) };
   if (key === 'game') {
     // The reveal's thin white game arrow, drawn over the wider ones.
-    return { ...squares, color: NEXT_MOVE_ARROW, width: TRAIN_GAME_MOVE_ARROW_WIDTH, onTop: true, layerKey: key };
+    return { ...squares, color: NEXT_MOVE_ARROW, width: line.arrowWidth, onTop: true, layerKey: key };
   }
-  return {
-    ...squares,
-    color: arrowColor ?? THREAT_CHECK_ARROW_KEY,
-    width: TRAIN_PLAYED_MOVE_ARROW_WIDTH,
-    layerKey: key,
-  };
+  return { ...squares, color: arrowColor ?? THREAT_CHECK_ARROW_KEY, width: line.arrowWidth, layerKey: key };
 }
 
 /**
- * The other accepted moves as arrows in the threat's red (D-66). They are no chips, so the
- * caller's chip focus never lights them: they stay translucent beside the shown threat, as a red
- * herring's certified alternatives do on the puzzle reveal. One arrow per from-to pair (a key can
- * hold a square pair twice, once per promotion piece).
+ * Threats without a chip as arrows in the threat's red: the other accepted moves (D-66) and the
+ * smaller threats (D-29, thin). The caller's chip focus never lights the accepted ones: they stay
+ * translucent beside the shown threat, as a red herring's certified alternatives do on the puzzle
+ * reveal. One arrow per from-to pair (a key can hold a square pair twice, once per promotion
+ * piece).
  */
-function alsoThreatArrows(ucis: readonly string[]): BoardArrow[] {
+function threatArrows(ucis: readonly string[], width: number, layerPrefix: string): BoardArrow[] {
   const drawn = new Set<string>();
   const arrows: BoardArrow[] = [];
   for (const uci of ucis) {
@@ -226,31 +275,52 @@ function alsoThreatArrows(ucis: readonly string[]): BoardArrow[] {
       startSquare: pair.slice(0, 2),
       endSquare: pair.slice(2),
       color: THREAT_CHECK_ARROW_KEY,
-      width: TRAIN_PLAYED_MOVE_ARROW_WIDTH,
-      layerKey: `also-${arrows.length}`,
+      width,
+      layerKey: `${layerPrefix}-${arrows.length}`,
     });
   }
   return arrows;
 }
 
 /**
- * The question board's overlay before any line move: one arrow per chip in the chip's colour
- * (D-43: the threat red, the drawn arrow green when right and neutral when wrong, the game move
- * the thin white arrow), the blunder badge on the game move, and beneath them one arrow per
- * other accepted move (`alsoUcis`, D-66). The caller dims everything but the lit chip with the
- * reveal's `buildChipFocusOverlay`.
+ * The threats on the better-move board (Phase 282 D-33), as the solution draws them: every
+ * accepted move red and every smaller threat thin. All of them, uncapped: the task is "you know
+ * the threats, now respond", and no text beside the board names them.
  */
-export function solutionOverlay(lines: readonly SolutionLine[], alsoUcis: readonly string[] = []): TrainRevealOverlay {
-  // The other accepted moves first, so they paint beneath the chips' arrows.
-  const arrows: BoardArrow[] = alsoThreatArrows(alsoUcis);
+export function betterMoveArrows(task: ThreatBetterMoveTask): BoardArrow[] {
+  return [
+    ...threatArrows(task.threat_ucis, TRAIN_PLAYED_MOVE_ARROW_WIDTH, 'threat'),
+    ...threatArrows(task.smaller_ucis, SMALLER_THREAT_ARROW_WIDTH, 'smaller'),
+  ];
+}
+
+/**
+ * The question board's overlay before any line move: one arrow per chip in the chip's colour
+ * (D-29: every threat red, a smaller one thin, a drawn arrow that is no threat neutral, the game
+ * move the thin white arrow, the player's best move blue as everywhere), the quality badge on the
+ * game move and the best move, and beneath them one arrow per
+ * other accepted move (`alsoUcis`, D-66) and one thin one per smaller threat (`smallerUcis`). The
+ * caller dims everything but the lit chip with the reveal's `buildChipFocusOverlay`; the smaller
+ * threats light with the threat chip (`litUcis`).
+ */
+export function solutionOverlay(
+  lines: readonly SolutionLine[],
+  alsoUcis: readonly string[] = [],
+  smallerUcis: readonly string[] = [],
+): TrainRevealOverlay {
+  // The other threats first, so they paint beneath the chips' arrows.
+  const arrows: BoardArrow[] = [
+    ...threatArrows(alsoUcis, TRAIN_PLAYED_MOVE_ARROW_WIDTH, 'also'),
+    ...threatArrows(smallerUcis, SMALLER_THREAT_ARROW_WIDTH, 'smaller'),
+  ];
   const markers: SquareMarker[] = [];
   const markerOwners: Record<string, string> = {};
   for (const line of lines) {
     const arrow = arrowOf(line);
     if (arrow === null) continue;
     arrows.push(arrow);
-    if (line.chip.quality !== 'blunder') continue;
-    markers.push({ square: arrow.endSquare, severity: 'blunder', facepalm: line.chip.facepalm === true });
+    if (line.chip.quality === null) continue;
+    markers.push(trainQualityMarker(arrow.endSquare, line.chip.quality, line.chip.facepalm === true));
     markerOwners[arrow.endSquare] = line.chip.uci;
   }
   return { arrows, markers, alsoFineMoves: [], markerOwners };
@@ -262,6 +332,70 @@ export interface GameMoveCopy {
   head: GameMoveHead;
   /** Said when nothing is known about the blunder (no parts): who played what, and the reply. */
   fallback: string;
+}
+
+/**
+ * The Reply step's moves (D-34), for Blunder Check's chips, searches and board: the trainer's move
+ * (absent when none was played), the best one and the game's blunder. Null without the step. The
+ * trainer's move takes the badge of the move it equals, so a replayed blunder is not shown as a
+ * mere mistake next to the game's own "??".
+ */
+export function replyLineModel(
+  solution: ThreatWindowSolution,
+  question: ThreatSolutionQuestion,
+): SolutionLineModel | null {
+  const result = solution.better_move;
+  if (result === null) return null;
+  const game: SolutionMove | null =
+    solution.played_uci === null
+      ? null
+      : {
+          uci: solution.played_uci,
+          quality: 'blunder',
+          facepalm: isFacepalmBlunder(solution.game_flaw?.facepalm_score),
+        };
+  let your: SolutionMove | null = null;
+  if (result.played_uci !== null) {
+    if (result.played_uci === result.best_uci) your = { uci: result.best_uci, quality: 'best' };
+    else if (result.played_uci === game?.uci) your = game;
+    else your = { uci: result.played_uci, quality: betterMoveQuality(result.tier ?? 'wrong') };
+  }
+  return { fen: question.fen, bestUci: result.best_uci, your, game, alsoGood: [] };
+}
+
+/** The chip Reply opens on: the trainer's own move, else the game's, as Blunder Check does. */
+export function replyFocus(model: SolutionLineModel): RoleKey {
+  if (model.your !== null) return 'your';
+  return model.game === null ? 'best' : 'game';
+}
+
+/** The better-move step's result, split around its score chip. */
+export interface BetterMoveCopy {
+  before: string;
+  points: number;
+  /** What follows the chip: the best move, when the trainer played another one. */
+  after: string;
+}
+
+/**
+ * What the avatar says about the better move (Phase 282 D-33), on the Reply step. Null when the
+ * sequence ended before its last question.
+ */
+export function betterMoveCopy(solution: ThreatWindowSolution, question: ThreatSolutionQuestion): BetterMoveCopy | null {
+  const result = solution.better_move;
+  if (result === null) return null;
+  const [best] = lineSans(question.fen, [result.best_uci]);
+  const bestText = best === undefined ? '' : ` Best was ${best}.`;
+  const [played] = result.played_uci === null ? [] : lineSans(question.fen, [result.played_uci]);
+  const points = result.points_awarded;
+  if (played === undefined) return { before: 'You played no move here', points, after: `.${bestText}` };
+  if (result.played_uci === result.best_uci) {
+    return { before: `You ${betterMovePhrase('best')}, ${played}`, points, after: '.' };
+  }
+  // The server grades the game's own blunder wrong without a search: say what it is.
+  const phrase =
+    result.played_uci === solution.played_uci ? "played the game's blunder" : betterMovePhrase(result.tier ?? 'wrong');
+  return { before: `You ${phrase}, ${played}`, points, after: `.${bestText}` };
 }
 
 function sideName(fen: string): string {
@@ -358,12 +492,86 @@ export function alsoThreatUcis(question: ThreatSolutionQuestion, refutationUci: 
 }
 
 /**
+ * The smaller threats (D-70) of a threat question, the heaviest first: the paying captures below
+ * the key's material tier. The drawn arrow is left out when it is one, since it has its own chip
+ * and sentence. One entry per square pair.
+ */
+function smallerThreats(question: ThreatSolutionQuestion): AlsoThreat[] {
+  if (question.verdict !== 'threat') return [];
+  const smaller = question.lines
+    .filter((line) => line.smaller && !sameSquares(line.move, question.arrow_uci))
+    .sort((a, b) => threatWeight(b) - threatWeight(a));
+  const seen = new Set<string>();
+  const out: AlsoThreat[] = [];
+  for (const line of smaller) {
+    const pair = line.move.slice(0, SQUARES_LEN);
+    const san = sanOf(question, line.move);
+    if (seen.has(pair) || san === null) continue;
+    seen.add(pair);
+    out.push({ uci: line.move, san });
+  }
+  return out;
+}
+
+/** " Smaller threat: Bxd4." for the smaller threats beside the shown one (D-29), else "". */
+function smallerThreatsCopy(question: ThreatSolutionQuestion): string {
+  const smaller = smallerThreats(question);
+  if (smaller.length === 0) return '';
+  const head = smaller.length === 1 ? 'Smaller threat' : 'Smaller threats';
+  const listed = smaller
+    .slice(0, ALSO_THREATS_SHOWN)
+    .map((other) => other.san)
+    .join(', ');
+  const more = smaller.length - ALSO_THREATS_SHOWN;
+  return more > 0 ? ` ${head}: ${listed} and ${more} more.` : ` ${head}: ${listed}.`;
+}
+
+/**
+ * The smaller threats the explanation names (D-29), for the board's thin red arrows. The same
+ * list and cap as the copy, as `alsoThreatUcis`.
+ */
+export function smallerThreatUcis(question: ThreatSolutionQuestion): string[] {
+  return smallerThreats(question)
+    .slice(0, ALSO_THREATS_SHOWN)
+    .map((other) => other.uci);
+}
+
+/**
+ * The moves the board draws lit for the lit chip: its own, and with the threat chip the smaller
+ * threats too, so they keep the threat's opacity (D-29) while the accepted alternatives stay
+ * translucent (D-66). Null without a lit chip.
+ */
+export function litUcis(
+  lines: readonly SolutionLine[],
+  activeChip: RoleKey | null,
+  smallerUcis: readonly string[],
+): string[] | null {
+  const lit = lines.find((line) => line.chip.key === activeChip)?.chip;
+  if (lit === undefined) return null;
+  return lit.roles.includes('threat') ? [lit.uci, ...smallerUcis] : [lit.uci];
+}
+
+/**
+ * 282 D-45: a drawn move that looks like a threat (it takes something, or seems to force a win) and
+ * that the engine refutes. The copy names the answer; "wins nothing" alone left the trainer without
+ * the reason. Null for any other move.
+ */
+function refutedCopy(question: ThreatSolutionQuestion, arrow: string): string | null {
+  const line = gradedLineFor(question, question.arrow_uci);
+  if (line?.refuted !== true) return null;
+  const answer = lineSans(nullMoveFen(question.fen), line.pv)[1];
+  return answer === undefined ? null : `${arrow} is no threat: ${answer} is a strong answer.`;
+}
+
+/**
  * A false alarm's copy follows the drawn move's own line. UAT: "wins nothing: no opponent move
  * wins material here" was shown for a move whose line won a pawn, and on borderline positions
  * whose near-threat moves do win material. D-65: a parry (the attacked piece steps aside, is
  * defended or sells itself) is named as one, since it is the arrow a pending capture invites.
  */
 function falseAlarmExplanation(question: ThreatSolutionQuestion, arrow: string): string {
+  const refuted = refutedCopy(question, arrow);
+  if (refuted !== null) return refuted;
   const line = gradedLineFor(question, question.arrow_uci);
   if (line?.parry === true) return `${arrow} only saves a piece you could have taken. That is no threat.`;
   const wins = line !== undefined && (line.mate_ply !== null || (line.material ?? 0) > 0);
@@ -384,6 +592,8 @@ function falseAlarmExplanation(question: ThreatSolutionQuestion, arrow: string):
  */
 function wrongArrowExplanation(question: ThreatSolutionQuestion, arrow: string, threat: string, also: string): string {
   const line = gradedLineFor(question, question.arrow_uci);
+  const refuted = refutedCopy(question, arrow);
+  if (refuted !== null) return `${refuted} The threat was ${threat}.${also}`;
   const wins = line !== undefined && line.forced && (line.material ?? 0) > 0;
   if (wins && line.delay) return `${arrow} wins material, but later. The direct threat was ${threat}.${also}`;
   return wins
@@ -396,7 +606,7 @@ export function questionExplanation(question: ThreatSolutionQuestion, refutation
   const arrow = sanOf(question, question.arrow_uci) ?? 'That move';
   const shown = primaryThreatUci(question, refutationUci);
   const threat = `${sanOf(question, shown) ?? ''}${threatGain(question, shown)}`;
-  const also = alsoThreats(question, shown);
+  const also = `${alsoThreats(question, shown)}${smallerThreatsCopy(question)}`;
   switch (question.result) {
     case 'caught':
       return `Threat spotted: ${threat}.${also}`;
@@ -413,6 +623,8 @@ export function questionExplanation(question: ThreatSolutionQuestion, refutation
     case 'false_alarm':
       return falseAlarmExplanation(question, arrow);
     case 'timeout':
+      // Bug fix (Phase 282 review): a borderline question read "There was no threat" too.
+      if (question.verdict === 'unclear') return 'Time ran out. The position was borderline, without a clear threat.';
       return shown === null ? 'Time ran out. There was no threat.' : `Time ran out. The threat was ${threat}.${also}`;
     case 'smaller_threat':
       return `${arrow} is a threat, but there was a bigger one: ${threat}.${also}`;

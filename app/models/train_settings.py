@@ -44,6 +44,7 @@ from app.services.train_scheduler import (
     REMINDER_HOUR_MIN,
     REVEAL_TOUR_STAGE_MAX,
     SHIELD_CAP,
+    THREAT_CHECK_PER_SESSION_MAX,
 )
 
 
@@ -63,8 +64,15 @@ class TrainSettings(Base):
             f"blunder_check_per_session BETWEEN 0 AND {BLUNDER_CHECK_PER_SESSION_MAX}",
             name="ck_train_settings_blunder_check",
         ),
+        # Phase 282 D-20: the range only; the steps of 3 are enforced in the request schema.
         CheckConstraint(
-            "puzzles_per_session > 0 OR blunder_check_per_session > 0",
+            f"threat_check_per_session BETWEEN 0 AND {THREAT_CHECK_PER_SESSION_MAX}",
+            name="ck_train_settings_threat_check",
+        ),
+        # Phase 282 D-02: never all three modes at 0.
+        CheckConstraint(
+            "puzzles_per_session > 0 OR blunder_check_per_session > 0 "
+            "OR threat_check_per_session > 0",
             name="ck_train_settings_some_mode_on",
         ),
         CheckConstraint(
@@ -185,9 +193,22 @@ class TrainSettings(Base):
     blunder_check_notice_from: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
-    # D-18: the user's local launch day. Days before it are judged with blunder check not
-    # required, so pre-launch days stay as judged. NULL (rows created later) = rule always applies.
+    # D-18: the user's local launch day, read by the every-mode streak rule (days before it were
+    # judged with blunder check not required). Unread since the any-mode rule (Phase 282 D-30).
     blunder_check_streak_from: Mapped[datetime.date | None] = mapped_column(Date, nullable=True)
+    # Phase 282: Threat Check as the third Train mode. The server default is the constant
+    # DEFAULT_THREAT_CHECK_PER_SESSION (D-02), so every pre-existing row reads 6.
+    threat_check_per_session: Mapped[int] = mapped_column(
+        SmallInteger, nullable=False, server_default="6"
+    )
+    # D-19: when the "Threat Check is now a Train mode" notice started for this user. Stamped by
+    # the migration for existing non-guest rows; NULL for guests and rows created later.
+    threat_check_notice_from: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # D-19: the user's local launch day, stamped by the migration. Unread since the any-mode
+    # streak rule (D-30) made it irrelevant: one finished session of any mode completes a day.
+    threat_check_streak_from: Mapped[datetime.date | None] = mapped_column(Date, nullable=True)
     # Idempotency key of the eager day credit: the last local day the streak was credited for.
     streak_credited_on: Mapped[datetime.date | None] = mapped_column(Date, nullable=True)
 

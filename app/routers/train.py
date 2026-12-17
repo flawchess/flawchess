@@ -52,6 +52,7 @@ from app.schemas.train import (
     TrainArchiveItem,
     TrainArchiveResponse,
     TrainBlunderCheckModeProgress,
+    TrainThreatCheckModeProgress,
     TrainLeaderboardResponse,
     TrainModeProgress,
     TrainModesProgress,
@@ -409,10 +410,12 @@ async def get_train_progress(
         modes=TrainModesProgress(
             puzzles=TrainModeProgress(**asdict(progress.modes.puzzles)),
             blunder_check=TrainBlunderCheckModeProgress(**asdict(progress.modes.blunder_check)),
+            threat_check=TrainThreatCheckModeProgress(**asdict(progress.modes.threat_check)),
         ),
         day_complete=progress.day_complete,
         pending_count=progress.pending_count,
         blunder_check_notice=progress.blunder_check_notice,
+        threat_check_notice=progress.threat_check_notice,
     )
 
 
@@ -606,6 +609,7 @@ async def _settings_response(
         puzzles_per_session=settings_row.puzzles_per_session,
         blunder_check_per_session=settings_row.blunder_check_per_session,
         blunder_check_level=settings_row.blunder_check_level,
+        threat_check_per_session=settings_row.threat_check_per_session,
         reminder_enabled=settings_row.reminder_enabled,
         reminder_hour=settings_row.reminder_hour,
         reminder_intent_at=settings_row.reminder_intent_at,
@@ -652,10 +656,10 @@ async def update_train_settings(
     who reschedules after inactive days has those days judged by the schedule
     that was in force.
 
-    The handler delegates to `train_settings_service.apply_settings_update`: both session sizes
-    (puzzles 0-50, blunder check 0-30) are editable at any time and the change acts on today's
-    open sessions and today's streak in the same request (Phase 251 D-04, D-06). A body that
-    would leave both sizes at 0 answers 422 (D-05).
+    The handler delegates to `train_settings_service.apply_settings_update`: the session sizes
+    (puzzles 0-50, blunder check 0-30, Threat Check 0-18 in steps of 3) are editable at any time
+    and the change acts on today's open sessions and today's streak in the same request (Phase
+    251 D-04, D-06, Phase 282 D-16). A body that would leave every size at 0 answers 422 (D-05).
 
     This endpoint also round-trips `reminder_enabled`/`reminder_hour`.
 
@@ -673,13 +677,14 @@ async def update_train_settings(
             puzzles_per_session=body.puzzles_per_session,
             blunder_check_per_session=body.blunder_check_per_session,
             blunder_check_level=body.blunder_check_level,
+            threat_check_per_session=body.threat_check_per_session,
             reminder_enabled=body.reminder_enabled,
             reminder_hour=body.reminder_hour,
             reminder_intent_at=body.reminder_intent_at,
             now_utc=now_utc,
         )
     except TrainSettingsInvalidError as exc:
-        # Both modes off (D-05) once the optional fields are resolved against the stored row:
+        # Every mode off (D-05) once the optional fields are resolved against the stored row:
         # expected user input, so no Sentry capture. Nothing was written (the check runs first).
         await session.rollback()
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -739,6 +744,26 @@ async def dismiss_blunder_check_notice(
     """
     try:
         await train_repository.dismiss_blunder_check_notice(session, user_id=user.id)
+        await session.commit()
+    except Exception:
+        await session.rollback()
+        sentry_sdk.set_context("train", {"user_id": str(user.id)})
+        sentry_sdk.capture_exception()
+        raise
+
+
+@router.post("/threat-check-notice/dismiss", status_code=204)
+async def dismiss_threat_check_notice(
+    session: Annotated[AsyncSession, Depends(get_async_session)],
+    user: Annotated[User, Depends(current_active_user)],
+) -> None:
+    """Dismiss the one-time "Threat Check is now a Train mode" launch notice (Phase 282 D-19).
+
+    No body, idempotent: it clears only the caller's own stamp (user id from
+    `current_active_user`, never client-supplied) and answers 204 whether or not a stamp was set.
+    """
+    try:
+        await train_repository.dismiss_threat_check_notice(session, user_id=user.id)
         await session.commit()
     except Exception:
         await session.rollback()

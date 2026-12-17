@@ -1,6 +1,6 @@
 /**
  * TrainLeaderboardCard — the one "This week" card on the Train Leaderboard tab
- * under a Puzzles | Blunder check mode switch (D-14, underline tabs above the card)
+ * under a Puzzles | Blunder check | Threat Check mode switch (D-14, underline tabs above the card)
  * with that mode's two boards (Points | Accuracy, or Points | Score %) as a segmented
  * control in the card header. Both choices are remembered in
  * localStorage only (D-24). Shows the top 5 plus the viewer's own row (highlighted) and its
@@ -26,7 +26,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
-import { Puzzle, Settings as SettingsIcon, ShieldCheck } from 'lucide-react';
+import { Crosshair, Puzzle, Settings as SettingsIcon, ShieldCheck } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { InfoPopover } from '@/components/ui/info-popover';
@@ -47,11 +47,9 @@ import {
   GUEST_CLAIM_SPOT_COPY,
   GUEST_ROW_LABEL,
   HIDDEN_FROM_OTHERS_LABEL,
-  LEADERBOARD_INFO_ACCURACY_COPY,
-  LEADERBOARD_INFO_BLUNDER_CHECK_POINTS_COPY,
-  LEADERBOARD_INFO_BLUNDER_CHECK_SCORE_COPY,
+  LEADERBOARD_INFO_COPY,
   LEADERBOARD_INFO_MEDALS_COPY,
-  LEADERBOARD_INFO_POINTS_COPY,
+  LEADERBOARD_MODES,
   MODE_LABEL,
   ROLLOVER_MAX_RETRIES,
   ROLLOVER_RETRY_MS,
@@ -80,12 +78,15 @@ const LEADERBOARD_TAB_TARGET: Record<LeaderboardBoardKind, LeaderboardTabId> = {
   accuracy: 'leaderboard-accuracy',
   blunder_check_points: 'leaderboard-blunder-check-points',
   blunder_check_score: 'leaderboard-blunder-check-score',
+  threat_check_points: 'leaderboard-threat-check-points',
+  threat_check_score: 'leaderboard-threat-check-score',
 };
 
 /** Umami `tab-switch` target per mode. */
 const LEADERBOARD_MODE_TARGET: Record<LeaderboardMode, LeaderboardTabId> = {
   puzzles: 'leaderboard-mode-puzzles',
   blunder_check: 'leaderboard-mode-blunder-check',
+  threat_check: 'leaderboard-mode-threat-check',
 };
 
 /** Slug used in the testid of each board tab; the mode switch items carry their full testid. */
@@ -94,18 +95,24 @@ const BOARD_TESTID_SLUG: Record<LeaderboardBoardKind, string> = {
   accuracy: 'accuracy',
   blunder_check_points: 'blunder-check-points',
   blunder_check_score: 'blunder-check-score',
+  threat_check_points: 'threat-check-points',
+  threat_check_score: 'threat-check-score',
 };
 const MODE_TESTID: Record<LeaderboardMode, string> = {
   puzzles: 'train-leaderboard-mode-puzzles',
   blunder_check: 'train-leaderboard-mode-blunder-check',
+  threat_check: 'train-leaderboard-mode-threat-check',
 };
 
-/** Row count icon: a puzzle piece for puzzles, the Blunder check tab's shield for sequences. */
+/** Row count icon: a puzzle piece for puzzles, the shield for Blunder check sequences, the
+ * crosshair for Threat Check sequences. */
 const BOARD_COUNT_ICON: Record<LeaderboardBoardKind, LucideIcon> = {
   points: Puzzle,
   accuracy: Puzzle,
   blunder_check_points: ShieldCheck,
   blunder_check_score: ShieldCheck,
+  threat_check_points: Crosshair,
+  threat_check_score: Crosshair,
 };
 
 export interface TrainLeaderboardCardProps {
@@ -231,7 +238,8 @@ interface LeaderboardModeSwitchProps {
   onChange: (next: string) => void;
 }
 
-/** Puzzles | Blunder check as underline tabs: which game's boards the card shows (D-14). */
+/** Puzzles | Blunder Check | Threat Check as underline tabs: which game's boards the card shows
+ * (251 D-14, 282 D-05). */
 function LeaderboardModeSwitch({ mode, onChange }: LeaderboardModeSwitchProps): ReactElement {
   return (
     <ToggleGroup
@@ -243,7 +251,7 @@ function LeaderboardModeSwitch({ mode, onChange }: LeaderboardModeSwitchProps): 
       aria-label="Leaderboard mode"
       data-testid="train-leaderboard-mode"
     >
-      {(Object.keys(MODE_LABEL) as LeaderboardMode[]).map((value) => (
+      {LEADERBOARD_MODES.map((value) => (
         <ToggleGroupItem
           key={value}
           value={value}
@@ -446,17 +454,9 @@ export function TrainLeaderboardCardView({
               This week
               <InfoPopover ariaLabel="About the weekly leaderboards" testId="train-leaderboard-info" side="bottom">
                 <div className="space-y-1">
-                  {mode === 'puzzles' ? (
-                    <>
-                      <p>{LEADERBOARD_INFO_POINTS_COPY}</p>
-                      <p>{LEADERBOARD_INFO_ACCURACY_COPY}</p>
-                    </>
-                  ) : (
-                    <>
-                      <p>{LEADERBOARD_INFO_BLUNDER_CHECK_POINTS_COPY}</p>
-                      <p>{LEADERBOARD_INFO_BLUNDER_CHECK_SCORE_COPY}</p>
-                    </>
-                  )}
+                  {LEADERBOARD_INFO_COPY[mode].map((line) => (
+                    <p key={line}>{line}</p>
+                  ))}
                   <p>{LEADERBOARD_INFO_MEDALS_COPY}</p>
                   {/* Guests never appear on the boards, so the opt-out hint is for signed-in users only. */}
                   {!isGuest && (

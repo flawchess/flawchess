@@ -42,6 +42,7 @@ from app.services.blunder_check_rules import (
     miss_case,
     user_move_judgements,
 )
+from app.services.blunder_check_grading import MOVE_TIMER_SECONDS
 from app.services.flaws_service import _run_all_moves_pass
 from scripts.blunder_check import metrics, spot_check
 
@@ -263,3 +264,9 @@ def test_frontend_rules_copy_matches_the_point_constants() -> None:
     assert _frontend_copy_points("BLUNDER_CHECK_SAFE_POINTS") == SAFE_POINTS
     assert _frontend_copy_points("BLUNDER_CHECK_CATCH_POINTS") == BLUNDER_POINTS
     assert _frontend_copy_points("BLUNDER_CHECK_BETTER_MOVE_POINTS") == BETTER_MOVE_POINTS
+
+
+def test_frontend_rules_copy_matches_the_move_timer() -> None:
+    """Phase 282 D-26: Bruno's rules stepper names the seconds per move before a session exists,
+    so the number is a frontend constant, pinned here to the grader's."""
+    assert _frontend_copy_points("BLUNDER_CHECK_MOVE_TIMER_SECONDS") == MOVE_TIMER_SECONDS

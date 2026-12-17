@@ -60,6 +60,8 @@ function makeResponse(overrides: Partial<TrainLeaderboardResponse> = {}): TrainL
     accuracy: EMPTY_BOARD,
     blunder_check_points: EMPTY_BOARD,
     blunder_check_score: EMPTY_BOARD,
+    threat_check_points: EMPTY_BOARD,
+    threat_check_score: EMPTY_BOARD,
     ...overrides,
   };
 }
@@ -1065,5 +1067,114 @@ describe('TrainLeaderboardCard Blunder check mode', () => {
     expect((await screen.findByTestId('train-leaderboard-enter-hint')).textContent).toBe(
       "Play a Blunder check sequence to enter this week's board.",
     );
+  });
+});
+
+const TC_RESPONSE = makeResponse({
+  blunder_check_points: {
+    rows: [makeRow({ rank: 1, name: 'bea', value: 96, puzzles: 32 })],
+    viewer: null,
+    last_week: null,
+  },
+  threat_check_points: {
+    rows: [
+      makeRow({ rank: 1, name: 'tia', value: 36, puzzles: 18 }),
+      makeRow({ rank: 2, name: 'tom', value: 9, puzzles: 1 }),
+    ],
+    viewer: VIEWER,
+    last_week: null,
+  },
+  threat_check_score: {
+    rows: [
+      makeRow({ rank: 1, name: 'tia', value: 66, puzzles: 18 }),
+      makeRow({ rank: null, name: 'tom', value: 100, puzzles: 3, tentative: true }),
+    ],
+    viewer: { ...VIEWER, rank: null, tentative: true, puzzles_to_qualify: 15 },
+    last_week: null,
+  },
+});
+
+describe('TrainLeaderboardCard three-way mode switch (Phase 282, AC-8)', () => {
+  it('offers Puzzles, Blunder Check and Threat Check, in that order, with Puzzles on', async () => {
+    respondWith(TC_RESPONSE);
+    renderCard();
+    await screen.findByTestId('train-leaderboard-card');
+    const items = within(screen.getByTestId('train-leaderboard-mode')).getAllByRole('radio');
+    expect(items.map((item) => item.textContent)).toEqual(['Puzzles', 'Blunder Check', 'Threat Check']);
+    expect(items.map((item) => item.getAttribute('data-state'))).toEqual(['on', 'off', 'off']);
+  });
+
+  it('Threat Check shows its own Points board with sequence counts, not the other modes rows', async () => {
+    respondWith(TC_RESPONSE);
+    renderCard();
+    await screen.findByTestId('train-leaderboard-card');
+    fireEvent.click(screen.getByTestId('train-leaderboard-mode-threat-check'));
+    const rows = screen.getByTestId('train-leaderboard-rows');
+    expect(within(rows).getByText('tia')).not.toBeNull();
+    expect(within(rows).getByText('36 pts')).not.toBeNull();
+    expect(within(rows).queryByText('bea')).toBeNull();
+    expect(screen.getByTestId('train-leaderboard-row-0-puzzles').getAttribute('aria-label')).toBe('18 sequences');
+    expect(screen.getByTestId('train-leaderboard-row-1-puzzles').getAttribute('aria-label')).toBe('1 sequence');
+    expect(screen.getByTestId('train-leaderboard-tab-threat-check-points').textContent).toBe('Points');
+    expect(screen.getByTestId('train-leaderboard-tab-threat-check-score').textContent).toBe('Score %');
+  });
+
+  it('the Score % tab shows % values and the 18-sequence divider before tentative rows', async () => {
+    respondWith(TC_RESPONSE);
+    renderCard();
+    await screen.findByTestId('train-leaderboard-card');
+    fireEvent.click(screen.getByTestId('train-leaderboard-mode-threat-check'));
+    fireEvent.click(screen.getByTestId('train-leaderboard-tab-threat-check-score'));
+    expect(within(screen.getByTestId('train-leaderboard-rows')).getByText('66%')).not.toBeNull();
+    const dividers = screen.getAllByTestId('train-leaderboard-qualify-divider');
+    expect(dividers).toHaveLength(1);
+    expect(dividers[0]?.textContent).toBe('Not yet qualified (18+ sequences)');
+    expect(dividers[0]?.nextElementSibling).toBe(screen.getByTestId('train-leaderboard-row-1'));
+  });
+
+  it('walking the three modes keeps the board slot and switches the rows', async () => {
+    respondWith(TC_RESPONSE);
+    renderCard();
+    await screen.findByTestId('train-leaderboard-card');
+    fireEvent.click(screen.getByTestId('train-leaderboard-tab-accuracy'));
+    fireEvent.click(screen.getByTestId('train-leaderboard-mode-threat-check'));
+    expect(screen.getByTestId('train-leaderboard-tab-threat-check-score').getAttribute('data-state')).toBe('on');
+    fireEvent.click(screen.getByTestId('train-leaderboard-mode-blunder-check'));
+    expect(screen.getByTestId('train-leaderboard-tab-blunder-check-score').getAttribute('data-state')).toBe('on');
+    fireEvent.click(screen.getByTestId('train-leaderboard-mode-puzzles'));
+    expect(screen.getByTestId('train-leaderboard-tab-accuracy').getAttribute('data-state')).toBe('on');
+  });
+
+  it('remembers Threat Check across a remount and reports the switches', async () => {
+    respondWith(TC_RESPONSE);
+    renderCard();
+    await screen.findByTestId('train-leaderboard-card');
+    fireEvent.click(screen.getByTestId('train-leaderboard-mode-threat-check'));
+    expect(trackFeature).toHaveBeenLastCalledWith('tab-switch', { target: 'leaderboard-mode-threat-check' });
+    fireEvent.click(screen.getByTestId('train-leaderboard-tab-threat-check-score'));
+    expect(trackFeature).toHaveBeenLastCalledWith('tab-switch', { target: 'leaderboard-threat-check-score' });
+    expect(localStorage.getItem('flawchess_train_leaderboard_mode')).toBe('threat_check');
+    cleanup();
+
+    renderCard();
+    await screen.findByTestId('train-leaderboard-rows');
+    expect(screen.getByTestId('train-leaderboard-mode-threat-check').getAttribute('data-state')).toBe('on');
+    expect(screen.getByText('tia')).not.toBeNull();
+  });
+
+  it('explains the Threat Check boards in the info popover and invites a viewer who is not on them', async () => {
+    respondWith(makeResponse());
+    localStorage.setItem('flawchess_train_leaderboard_mode', 'threat_check');
+    renderCard();
+    expect((await screen.findByTestId('train-leaderboard-enter-hint')).textContent).toBe(
+      "Play a Threat Check sequence to enter this week's board.",
+    );
+    expect(screen.getByTestId('train-leaderboard-empty').textContent).toBe(
+      'No one has played Threat Check yet this week. Be the first.',
+    );
+    fireEvent.click(screen.getByTestId('train-leaderboard-info'));
+    expect((await screen.findByText(/how many Threat Check sequences/)).textContent).toContain('Points');
+    expect(screen.queryByText(/how many puzzles you solve/)).toBeNull();
+    expect(screen.queryByText(/Blunder check sequences/)).toBeNull();
   });
 });

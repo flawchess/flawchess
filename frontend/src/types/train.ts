@@ -425,6 +425,8 @@ export interface TrainSettingsResponse {
   blunder_check_per_session: number;
   /** The self-declared level, or null until asked (only needed for a user with no rated games). */
   blunder_check_level: BlunderCheckLevel | null;
+  /** Threat Check sequences per session, 0 to 18 in steps of 3; 0 turns the mode off (Phase 282). */
+  threat_check_per_session: number;
 }
 
 /** The self-declared blunder-check level (D-17). Mirrors the backend `BlunderCheckLevel`. */
@@ -448,6 +450,8 @@ export interface TrainSettingsUpdate {
   /** Optional: omitted keeps the stored value (the one exception to the full-replace body). */
   blunder_check_per_session?: number;
   blunder_check_level?: BlunderCheckLevel | null;
+  /** Optional like the blunder-check size: omitted keeps the stored value (Phase 282). */
+  threat_check_per_session?: number;
 }
 
 /**
@@ -481,11 +485,20 @@ export interface TrainBlunderCheckModeProgress extends TrainModeProgress {
   needs_level: boolean;
 }
 
-/** Both Train modes' rows. */
+/** The Threat Check row (Phase 282): the common fields plus today's points. */
+export interface TrainThreatCheckModeProgress extends TrainModeProgress {
+  points_today: number;
+}
+
+/** The three Train modes' rows. */
 export interface TrainModesProgress {
   puzzles: TrainModeProgress;
   blunder_check: TrainBlunderCheckModeProgress;
+  threat_check: TrainThreatCheckModeProgress;
 }
+
+/** The Train modes, in page order (the order of the cards and of the score screens' hand-off). */
+export type TrainModeKey = keyof TrainModesProgress;
 
 /**
  * Response for GET /train/progress.
@@ -517,12 +530,15 @@ export interface TrainModesProgress {
 export interface TrainProgressResponse {
   /** Per-mode rows the Today card renders (Phase 251). */
   modes: TrainModesProgress;
-  /** True once every required mode is done today (the both-modes day rule, D-02). */
+  /** True once one finished mode has completed the day (282 D-30). On an unscheduled day: the last
+   * scheduled one. */
   day_complete: boolean;
-  /** Sum of both modes' badge counts (D-13). */
+  /** Sum of the three modes' badge counts (251 D-13, 282 D-20). */
   pending_count: number;
   /** True while the one-time blunder-check launch notice shows (D-21). */
   blunder_check_notice: boolean;
+  /** True while the one-time Threat Check launch notice shows (Phase 282 D-19). */
+  threat_check_notice: boolean;
   session_streak_count: number;
   shield_level: number;
   current_week_completed: number;
@@ -546,7 +562,9 @@ export type LeaderboardBoardKind =
   | 'points'
   | 'accuracy'
   | 'blunder_check_points'
-  | 'blunder_check_score';
+  | 'blunder_check_score'
+  | 'threat_check_points'
+  | 'threat_check_score';
 
 /**
  * Row visibility. `'public'` for every row except the viewer's own private
@@ -649,6 +667,10 @@ export interface TrainLeaderboardResponse {
    * its rows is the sequence count; `rank_without_session` is always null here.
    */
   blunder_check_score: LeaderboardBoard;
+  /** Threat Check points (Phase 282); `puzzles` on its rows is the sequence (window) count. */
+  threat_check_points: LeaderboardBoard;
+  /** Threat Check Score %: tentative (rank null) below 18 sequences, as blunder check. */
+  threat_check_score: LeaderboardBoard;
 }
 
 // ─── Medal claim ─────────────────────────────────────────────────

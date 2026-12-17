@@ -39,10 +39,13 @@ from app.schemas.normalization import TimeControlBucket
 from app.services.facepalm_score import FacepalmType
 from app.services.tactic_detector import TacticMotif
 from app.services.train_scheduler import (
+    ALL_MODES_OFF_MESSAGE,
     BLUNDER_CHECK_PER_SESSION_MAX,
     PUZZLES_PER_SESSION_MAX,
     REMINDER_HOUR_MAX,
     REMINDER_HOUR_MIN,
+    THREAT_CHECK_PER_SESSION_MAX,
+    THREAT_CHECK_PER_SESSION_STEP,
     BlunderCheckLevel,
 )
 
@@ -59,7 +62,8 @@ TimeControlBucketWire = Literal["bullet", "blitz", "rapid", "classical"]
 class GameInfo(BaseModel):
     """Neutral facts about a stranger's game (D-09): no usernames, emails or user ids.
 
-    Shared by blunder check's foreign footer and the Train reveal of a foreign blunder.
+    Shared by the foreign footers of blunder check and Threat Check and the Train reveal of a
+    foreign blunder.
     """
 
     time_control_str: str | None
@@ -819,6 +823,8 @@ class TrainSettingsResponse(BaseModel):
     # games composes at (None until chosen).
     blunder_check_per_session: int
     blunder_check_level: BlunderCheckLevel | None
+    # Phase 282: the third mode's size (0 = off), 0 to 18 in steps of 3.
+    threat_check_per_session: int
     reminder_enabled: bool
     reminder_hour: int
     reminder_intent_at: datetime | None
@@ -849,6 +855,10 @@ class TrainSettingsUpdate(BaseModel):
     one. Pre-release PWA bundles PUT without them and must keep saving instead of 422ing
     (RESEARCH Pitfall 6); a defaulted value here would silently overwrite the stored size
     with the default. Either session size may be 0 (mode off), but never both (D-05).
+
+    `threat_check_per_session` (Phase 282) follows the same exception: optional, an absent value
+    keeps the stored size, so a bundle from before the launch keeps saving. It is 0 to 18 in
+    steps of 3 (D-06; the table checks only the range, D-20). Never all three sizes at 0 (D-02).
     """
 
     timezone: str
@@ -858,20 +868,31 @@ class TrainSettingsUpdate(BaseModel):
         default=None, ge=0, le=BLUNDER_CHECK_PER_SESSION_MAX
     )
     blunder_check_level: BlunderCheckLevel | None = None
+    threat_check_per_session: int | None = Field(
+        default=None,
+        ge=0,
+        le=THREAT_CHECK_PER_SESSION_MAX,
+        multiple_of=THREAT_CHECK_PER_SESSION_STEP,
+    )
     reminder_enabled: bool
     reminder_hour: int = Field(ge=REMINDER_HOUR_MIN, le=REMINDER_HOUR_MAX)
     reminder_intent_at: datetime | None
 
     @model_validator(mode="after")
-    def _reject_both_modes_off(self) -> TrainSettingsUpdate:
-        """422 when the body switches both modes off (D-05); the DB CHECK is only the backstop.
+    def _reject_all_modes_off(self) -> TrainSettingsUpdate:
+        """422 when the body switches every mode off (D-05, Phase 282 D-02); the DB CHECK is only
+        the backstop.
 
-        Only an explicit 0 in both fields is caught here. A body that omits
-        `blunder_check_per_session` keeps the stored size, so the service re-checks the
-        RESOLVED pair against the stored row.
+        Only an explicit 0 in all three fields is caught here. A body that omits a mode's size
+        keeps the stored one, so the service re-checks the RESOLVED sizes against the stored row.
         """
-        if self.puzzles_per_session == 0 and self.blunder_check_per_session == 0:
-            raise ValueError("At least one of puzzles and blunder check must stay on")
+        sizes = (
+            self.puzzles_per_session,
+            self.blunder_check_per_session,
+            self.threat_check_per_session,
+        )
+        if all(size == 0 for size in sizes):
+            raise ValueError(ALL_MODES_OFF_MESSAGE)
         return self
 
     @field_validator("timezone")
@@ -924,20 +945,30 @@ class TrainBlunderCheckModeProgress(TrainModeProgress):
     needs_level: bool
 
 
+class TrainThreatCheckModeProgress(TrainModeProgress):
+    """The Threat Check row (Phase 282): the common fields plus the points earned today."""
+
+    points_today: int
+
+
 class TrainModesProgress(BaseModel):
-    """Both Train modes' rows."""
+    """The three Train modes' rows."""
 
     puzzles: TrainModeProgress
     blunder_check: TrainBlunderCheckModeProgress
+    threat_check: TrainThreatCheckModeProgress
 
 
 class TrainProgressResponse(BaseModel):
     """Response for GET /train/progress.
 
-    `modes` is the per-mode read model the Today card renders; `day_complete` is the both-modes
-    day rule (D-02); `pending_count` is the sum of both modes' badge counts (D-13);
+    `modes` is the per-mode read model the Today card renders; `day_complete` is the any-mode
+    day rule (282 D-30: one finished session of any mode); `pending_count` is the sum of the
+    modes' badge counts (D-13), shown grey by the client once `day_complete` is true;
     `blunder_check_notice` is true while the one-time launch notice shows (D-21). The older
-    fields keep their meaning for installed clients.
+    fields keep their meaning for installed clients. Phase 282: `modes.threat_check` is the third
+    row, `pending_count` covers three modes, and `threat_check_notice` is its
+    launch notice (D-19).
 
     A per-scheduled-day tick plus a 0-7 depletable shield:
     `session_streak_count` (completed scheduled-day SESSIONS, not settled
@@ -997,6 +1028,7 @@ class TrainProgressResponse(BaseModel):
     day_complete: bool
     pending_count: int
     blunder_check_notice: bool
+    threat_check_notice: bool
 
 
 ArchiveList = Literal["mastered", "parked"]
@@ -1063,9 +1095,17 @@ class TrainArchiveResponse(BaseModel):
     total: int
 
 
-# Two puzzle boards plus two blunder-check boards (Phase 251, D-14). The stored values of
-# `train_weekly_standings.board`: one-way names, never renamed (installed PWAs cache them).
-LeaderboardBoardKind = Literal["points", "accuracy", "blunder_check_points", "blunder_check_score"]
+# Two puzzle boards, two blunder-check boards (Phase 251, D-14) and two Threat Check boards
+# (Phase 282, D-05). The stored values of `train_weekly_standings.board`: one-way names, never
+# renamed (installed PWAs cache them). The order is the page order.
+LeaderboardBoardKind = Literal[
+    "points",
+    "accuracy",
+    "blunder_check_points",
+    "blunder_check_score",
+    "threat_check_points",
+    "threat_check_score",
+]
 LeaderboardVisibility = Literal["public", "hidden", "guest"]
 MedalKind = Literal["gold", "silver", "bronze"]
 
@@ -1171,6 +1211,8 @@ class TrainLeaderboardResponse(BaseModel):
     accuracy: LeaderboardBoard
     blunder_check_points: LeaderboardBoard
     blunder_check_score: LeaderboardBoard
+    threat_check_points: LeaderboardBoard
+    threat_check_score: LeaderboardBoard
 
 
 # About a year of both boards. Caps the unclaimed read and the claim body, so a dialog's

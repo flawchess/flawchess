@@ -49,6 +49,10 @@ from tests.blunder_check_seed import (
     with_user_blunder,
 )
 
+# Phase 282: these tests are about the puzzle and blunder-check rules, so Threat Check (on by
+# default at size 3) is switched off for the settings rows they create.
+pytestmark = pytest.mark.usefixtures("threat_check_off")
+
 _SESSIONS = "/api/train/sessions"
 _PROGRESS = "/api/train/progress"
 _BC_SESSIONS = "/api/blunder-check/sessions"
@@ -89,6 +93,8 @@ async def _seed_streak_holder(test_engine, user_id: int, *, bc_size: int) -> Non
             streak_settled_through=yesterday,
             pool_eligible_since=yesterday,
             blunder_check_per_session=bc_size,
+            # Phase 282: Threat Check off (the table's default of 3 would make it a required mode).
+            threat_check_per_session=0,
         )
         await session.execute(
             stmt.on_conflict_do_update(
@@ -99,6 +105,7 @@ async def _seed_streak_holder(test_engine, user_id: int, *, bc_size: int) -> Non
                     "streak_settled_through": yesterday,
                     "pool_eligible_since": yesterday,
                     "blunder_check_per_session": bc_size,
+                    "threat_check_per_session": 0,
                 },
             )
         )
@@ -148,16 +155,18 @@ async def _delete_drill_sessions(test_engine, session_ids: list[int]) -> None:
 
 
 @pytest.mark.asyncio
-async def test_day_completion_puzzles_only_waits_for_blunder_check(test_engine) -> None:
-    """Tracer: completing today's puzzles with blunder check pending leaves the streak alone."""
+async def test_day_completion_puzzles_only_ticks_with_blunder_check_on(test_engine) -> None:
+    """282 D-30: completing today's puzzles with blunder check on and not started ticks the
+    streak by one (under the every-mode rule it waited for blunder check)."""
     user_id, token = await register_user("two-mode-wait", beta=False, test_engine=test_engine)
     await _seed_streak_holder(test_engine, user_id, bc_size=DEFAULT_BLUNDER_CHECK_PER_SESSION)
     session_ids: list[int] = []
     try:
         session_ids.append(await _compose_and_solve_puzzles(token, test_engine))
         progress = await _progress(token)
-        assert progress["session_streak_count"] == _STARTING_STREAK
-        assert progress["shield_level"] == _STARTING_SHIELD
+        assert progress["session_streak_count"] == _STARTING_STREAK + 1
+        assert progress["shield_level"] == _STARTING_SHIELD + 1
+        assert progress["day_complete"] is True
     finally:
         await _delete_drill_sessions(test_engine, session_ids)
 

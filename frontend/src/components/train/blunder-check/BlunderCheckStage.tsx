@@ -4,7 +4,8 @@
  * The personalized-puzzle solve screen's layout (TrainSolveScreen), so both Train drills
  * look the same: the progress row on top of the board, the board with the eval-bar slot
  * beside it, an optional action bar under the board (tablets only; desktop puts it at the
- * foot of the side column), then the bot bubble. In the stacked layout the
+ * foot of the side column), then the bot bubble. The modes' rules stepper
+ * (`TrainRulesStepper`, Phase 282 D-35) uses it too, so the rules look like the drill they explain. In the stacked layout the
  * progress row and board pin to the top while the rest scrolls underneath; in the side
  * layout (1024px and up, or 768px and up in landscape; see lib/trainSideLayout.ts) a
  * side column right of the board is ALWAYS there: it holds the bot bubble during the drill
@@ -28,7 +29,7 @@ import {
   useTrainBoardGutter,
 } from '@/hooks/useIsDesktop';
 import { BLUNDER_CHECK_BOARD_MAX_WIDTH_PX } from '@/lib/blunderCheckDrill';
-import type { DrillProgress } from '@/lib/blunderCheckDrill';
+import type { DrillProgress, StageProgress } from '@/lib/blunderCheckDrill';
 import {
   SHORT_SIDE_FOOTER_RESET_CLASS,
   SIDE_SCROLL_FRAME_CLASS,
@@ -46,6 +47,14 @@ const BOARD_BOTTOM_GUTTER_PX = 40;
 /** The eval-bar slot (20px `w-5`) plus its 8px `gap-2`, taken out of the board row. */
 const EVAL_BAR_CHROME_PX = 28;
 const PERCENT = 100;
+/** `stackedFit`: floor of the stacked board; below it the page scrolls. Lower than
+ * BOARD_MIN_WIDTH_PX, because there the text is what has to be read. */
+const STACKED_FIT_BOARD_MIN_PX = 160;
+/** `stackedFit`: space under the stage, for the 71px bottom bar. `main` pads 64px for the bar and
+ * the page 24px more; STACKED_FIT_CLASS takes 16px of that back, so the page ends with the
+ * screen. The safe-area inset is the stage's own padding, so it is measured. */
+const STACKED_FIT_GUTTER_PX = 72;
+const STACKED_FIT_CLASS = '-mb-4 pb-safe';
 /** The side layout's game-info slot under the board: one `text-sm` line (20px). */
 const GAME_INFO_SLOT_CLASS = 'min-h-5 w-full';
 /**
@@ -78,9 +87,12 @@ const SHORT_SIDE_STACK_CLASS = 'absolute inset-0 flex flex-col gap-3 overflow-y-
  * header is hidden during the drill, so the settings cog takes the corner above the
  * eval-bar slot. From sm up, the landscape side-layout band included, the desktop nav
  * header's cog is the settings entry, so this one stays hidden.
+ *
+ * The rules stepper has no session: its row is the counter and the bar alone.
  */
-function BlunderCheckProgress({ progress }: { progress: DrillProgress }): ReactElement {
+function BlunderCheckProgress({ progress }: { progress: StageProgress }): ReactElement {
   const { position, windowCount } = progress;
+  const isSession = 'total' in progress;
   const fraction = windowCount > 0 ? Math.min(1, Math.max(0, position / windowCount)) : 0;
   return (
     <div className="flex w-full items-center gap-2" data-testid="blunder-check-header">
@@ -97,14 +109,18 @@ function BlunderCheckProgress({ progress }: { progress: DrillProgress }): ReactE
             style={{ width: `${fraction * PERCENT}%` }}
           />
         </div>
-        <TrainSessionScore score={progress.total} landing={progress.landing} pace="blunder-check" />
+        {isSession && (
+          <TrainSessionScore score={progress.total} landing={progress.landing} pace="blunder-check" />
+        )}
       </div>
-      <div className="flex w-5 shrink-0 justify-center lg:hidden">
-        <SettingsSheetButton
-          testId="btn-blunder-check-settings"
-          className="-my-1.5 h-8 w-8 shrink-0 text-muted-foreground"
-        />
-      </div>
+      {isSession && (
+        <div className="flex w-5 shrink-0 justify-center lg:hidden">
+          <SettingsSheetButton
+            testId="btn-blunder-check-settings"
+            className="-my-1.5 h-8 w-8 shrink-0 text-muted-foreground"
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -129,7 +145,13 @@ export function BlunderCheckStageMessage({
 }
 
 interface BlunderCheckStageProps {
-  progress: DrillProgress;
+  progress: StageProgress;
+  /**
+   * Stacked layout: shrink the board until everything under it fits on the screen too. For a
+   * screen whose text has to be read before its button is pressed (the rules stepper). The
+   * drills keep the full-width board and scroll under it.
+   */
+  stackedFit?: boolean;
   /** The board and its overlays, given the width the board may take and, on a desktop with a
    *  mouse, the corner resize grip's handle for `ChessBoard`'s `resize` prop (Phase 268). */
   renderBoard: (boardMaxWidthPx: number, resize: BoardResizeHandle | undefined) => ReactNode;
@@ -158,6 +180,7 @@ interface BlunderCheckStageProps {
 
 export function BlunderCheckStage({
   progress,
+  stackedFit = false,
   renderBoard,
   evalBar,
   actionBar,
@@ -167,6 +190,7 @@ export function BlunderCheckStage({
   boardRef,
   testId,
 }: BlunderCheckStageProps): ReactElement {
+  const stageRef = useRef<HTMLDivElement>(null);
   const columnRef = useRef<HTMLDivElement>(null);
   const ownBoardRef = useRef<HTMLDivElement>(null);
   const boardRowRef = boardRef ?? ownBoardRef;
@@ -200,6 +224,18 @@ export function BlunderCheckStage({
     enabled: isDesktop && isSideLayout,
   });
 
+  // Measured on the whole stage, and applied to the board row alone: the text under the board
+  // keeps the stage's width, so its height does not depend on the result.
+  const isStackedFit = stackedFit && !isSideLayout;
+  const stackedBoardPx = useFitBoardToViewport({
+    columnRef: stageRef,
+    boardRef: boardRowRef,
+    maxPx: BLUNDER_CHECK_BOARD_MAX_WIDTH_PX - EVAL_BAR_CHROME_PX,
+    minPx: STACKED_FIT_BOARD_MIN_PX,
+    gutterPx: STACKED_FIT_GUTTER_PX,
+    enabled: isStackedFit,
+  });
+
   // Bug fix (Phase 249 UAT): the side column used to exist on the solution screen only, so
   // the board sat centred during the drill and jumped left when the solution opened. On
   // the side layout the column is now always there (the bubble moves into it). Nothing sits
@@ -219,10 +255,11 @@ export function BlunderCheckStage({
 
   return (
     <div
+      ref={stageRef}
       // Published as a custom property so the phone stack caps itself with a class that
       // `trainside:max-w-none` can still override (same device as TrainSolveScreen).
       style={{ '--train-col-max': `${columnMaxWidthPx}px` } as CSSProperties}
-      className={`mx-auto flex w-full max-w-[var(--train-col-max)] flex-col items-center gap-4 trainside:mx-0 trainside:max-w-none trainside:flex-row trainside:items-start trainside:justify-center ${TRAIN_SIDE_ROW_GAP_CLASS}`}
+      className={`mx-auto flex w-full max-w-[var(--train-col-max)] flex-col items-center gap-4 trainside:mx-0 trainside:max-w-none trainside:flex-row trainside:items-start trainside:justify-center ${TRAIN_SIDE_ROW_GAP_CLASS} ${isStackedFit ? STACKED_FIT_CLASS : ''}`}
       data-testid={testId}
     >
       <div
@@ -244,6 +281,7 @@ export function BlunderCheckStage({
           <div
             ref={boardRowRef}
             className={`flex w-full flex-row items-stretch gap-2 ${STACKED_BOARD_ROW_CAP_CLASS}`}
+            style={isStackedFit ? { maxWidth: stackedBoardPx + EVAL_BAR_CHROME_PX } : undefined}
           >
             <div className="relative min-w-0 flex-1">
               {renderBoard(columnMaxWidthPx - EVAL_BAR_CHROME_PX, boardResize)}

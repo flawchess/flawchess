@@ -9,7 +9,7 @@
 import { AxiosError, AxiosHeaders } from 'axios';
 import { describe, expect, it } from 'vitest';
 
-import { axiosErrorExtra, isExpectedConflict } from '../queryClient';
+import { axiosErrorExtra, isExpectedConflict, isExpectedStatus } from '../queryClient';
 
 const MAX_CAPTURED_DETAIL_LENGTH = 500;
 
@@ -72,5 +72,19 @@ describe('isExpectedConflict', () => {
     expect(isExpectedConflict(makeAxiosError(500, { detail: 'window_ended' }), EXPECTED)).toBe(false);
     expect(isExpectedConflict(makeAxiosError(409, { detail: 'window_ended' }), undefined)).toBe(false);
     expect(isExpectedConflict(new Error('boom'), EXPECTED)).toBe(false);
+  });
+});
+
+describe('isExpectedStatus', () => {
+  const EXPECTED = [409, 422, 503] as const;
+
+  it('matches a declared status', () => {
+    expect(isExpectedStatus(makeAxiosError(503, { detail: 'Engine unavailable' }), EXPECTED)).toBe(true);
+  });
+
+  it('does not match another status, a non-axios error, or a query that declared none', () => {
+    expect(isExpectedStatus(makeAxiosError(500, {}), EXPECTED)).toBe(false);
+    expect(isExpectedStatus(new Error('boom'), EXPECTED)).toBe(false);
+    expect(isExpectedStatus(makeAxiosError(503, {}), undefined)).toBe(false);
   });
 });

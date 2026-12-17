@@ -37,6 +37,10 @@ from tests.blunder_check_seed import (
     seed_judged_game,
 )
 
+# Phase 282: these tests are about the puzzle and blunder-check rules, so Threat Check (on by
+# default at size 3) is switched off for the settings rows they create.
+pytestmark = pytest.mark.usefixtures("threat_check_off")
+
 _NOW = datetime.datetime(2026, 11, 10, 12, 0, tzinfo=datetime.timezone.utc)
 _DAY = datetime.date(2026, 11, 10)
 _OLD_DAY = datetime.date(2026, 10, 1)
@@ -270,7 +274,7 @@ async def test_notice_visible_window(test_engine) -> None:
 
 @pytest.mark.asyncio
 async def test_day_complete_flag(test_engine) -> None:
-    """day_complete flips to true only when both required modes are done today."""
+    """day_complete flips to true with the first finished mode today (282 D-30) and stays true."""
     user_id, _ = await register_user("modes-repo-daycomplete", beta=False, test_engine=test_engine)
     await _set_settings(test_engine, user_id)
     drill_ids: list[int] = []
@@ -282,7 +286,7 @@ async def test_day_complete_flag(test_engine) -> None:
                 test_engine, user_id, day=_DAY, status="completed", solved=_PUZZLE_SIZE
             )
         )
-        assert (await _modes(test_engine, user_id)).day_complete is False
+        assert (await _modes(test_engine, user_id)).day_complete is True
         bc_ids.append(
             await seed_completed_blunder_check_session(
                 test_engine, user_id=user_id, session_date=_DAY, points=1

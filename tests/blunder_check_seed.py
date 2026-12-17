@@ -114,9 +114,9 @@ def with_opponent_gift(evals: list[int], ply: int, gift_cp: int) -> list[int]:
 
 
 async def register_user(
-    email_prefix: str, *, beta: bool, test_engine, guest: bool = False
+    email_prefix: str, *, beta: bool, test_engine, guest: bool = False, admin: bool = False
 ) -> tuple[int, str]:
-    """Register + log in a user over HTTP; flip beta_enabled / is_guest by direct UPDATE."""
+    """Register + log in a user over HTTP; flip beta_enabled / is_guest / is_superuser by direct UPDATE."""
     email = f"{email_prefix}-{uuid.uuid4().hex[:10]}@example.com"
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
@@ -136,6 +136,8 @@ async def register_user(
         values["beta_enabled"] = True
     if guest:
         values["is_guest"] = True
+    if admin:
+        values["is_superuser"] = True
     if values:
         maker = async_sessionmaker(test_engine, expire_on_commit=False)
         async with maker() as session:

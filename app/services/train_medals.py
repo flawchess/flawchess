@@ -1,7 +1,7 @@
 """Lazy weekly leaderboard finalization.
 
 At or after a week's Sunday deadline plus `MEDALS_FINALIZE_GRACE`, the first request to
-reach `finalize_due_weeks` freezes that week's four public boards (two puzzle, two blunder-check) into
+reach `finalize_due_weeks` freezes that week's public boards (two per mode) into
 `train_weekly_standings` with explicit medals. No cron, scheduler hook or background
 task: finalization is lazy, idempotent and global. The marker row
 (`train_weekly_finalizations`, inserted first) is the lock and the memory: a concurrent
@@ -38,6 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.repositories.train_leaderboard_repository import (
     fetch_week_aggregates,
     fetch_week_bc_aggregates,
+    fetch_week_tc_aggregates,
 )
 from app.repositories.train_medals_repository import (
     NewStanding,
@@ -102,6 +103,9 @@ async def finalize_due_weeks(session: AsyncSession, *, now_utc: datetime.datetim
         bc_aggregates = await fetch_week_bc_aggregates(
             session, week_start=week_start, week_end=week_end
         )
+        tc_aggregates = await fetch_week_tc_aggregates(
+            session, week_start=week_start, week_end=week_end
+        )
         rows = [
             NewStanding(
                 board=kind,
@@ -114,7 +118,7 @@ async def finalize_due_weeks(session: AsyncSession, *, now_utc: datetime.datetim
             )
             for kind in _BOARDS
             for standing in final_standings(
-                kind, aggregates_for_board(kind, aggregates, bc_aggregates)
+                kind, aggregates_for_board(kind, aggregates, bc_aggregates, tc_aggregates)
             )
         ]
         await insert_standings(session, week_start=week, rows=rows)

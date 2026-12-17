@@ -89,6 +89,10 @@ from tests.train_foreign_seed import (
     add_stranger,
 )
 
+# Phase 282: these tests are about the puzzle and blunder-check rules, so Threat Check (on by
+# default at size 3) is switched off for the settings rows they create.
+pytestmark = pytest.mark.usefixtures("threat_check_off")
+
 # Phase 251: the pre-existing tick tests below pin the puzzle-only completion rule, which the
 # D-02 both-modes rule reduces to when blunder check is off (size 0 = not part of the day).
 _PUZZLES_ONLY_BC_SIZE = 0

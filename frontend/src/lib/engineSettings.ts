@@ -25,7 +25,7 @@
  * panel setting, so unlike the engine switches it IS covered by Reset.
  *
  * The board-arrow switches (the white next-move arrow, default OFF; the green
- * best-move arrow, default ON; the red threat arrows, beta only, default OFF) are panel
+ * best-move arrow, default ON; the red threat arrows, admins only, default OFF) are panel
  * settings too and covered by Reset.
  */
 
@@ -38,7 +38,7 @@ export type LineCount = 1 | 2 | 3 | 4 | 5;
 export type ArrowCount = 0 | 1 | 2 | 3;
 export type CountSettingId = 'fcLines' | 'fcArrows' | 'sfLines' | 'sfArrows';
 /** The analysis board's arrow switches: the move played next, the best move that should
- *  have been played instead of a flawed one, and (beta, Phase 273 D-68) the threats of the
+ *  have been played instead of a flawed one, and (admins, Phase 273 D-68) the threats of the
  *  side that just moved. */
 export type BoardArrowId = 'nextMoveArrow' | 'bestMoveArrow' | 'threatArrows';
 export type SettingId = CountSettingId | BoardArrowId | 'sound' | 'jumpOwnMoves';

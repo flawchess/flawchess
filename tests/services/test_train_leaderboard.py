@@ -18,8 +18,8 @@ import pytest
 
 from app.models.train_weekly_standing import Medal
 from app.repositories.train_leaderboard_repository import (
-    BlunderCheckAggregate,
-    BlunderCheckTotals,
+    WindowAggregate,
+    WindowTotals,
     SolveTotals,
     WeeklyAggregate,
 )
@@ -29,6 +29,7 @@ from app.services.train_leaderboard import (
     ACCURACY_QUALIFY_MIN_PUZZLES,
     ANONYMOUS_DISPLAY_NAME,
     BLUNDER_CHECK_SCORE_QUALIFY_MIN_WINDOWS,
+    THREAT_CHECK_SCORE_QUALIFY_MIN_WINDOWS,
     BOARD_KINDS,
     DELETED_USER_DISPLAY_NAME,
     LEADERBOARD_TOP_N,
@@ -1079,12 +1080,15 @@ def test_tally_fold_builds_per_board_maps_with_zero_filled_missing_types() -> No
     }
     # User 1 holds Points medals only, so it has no Accuracy entry at all.
     assert folded["accuracy"] == {2: MedalTally(gold=3, silver=0, bronze=0)}
-    # Every board key is present, the two blunder-check boards included (Phase 251).
+    # Every board key is present, the blunder-check boards (Phase 251) and the Threat Check
+    # boards (Phase 282) included.
     assert fold_medal_tallies([]) == {
         "points": {},
         "accuracy": {},
         "blunder_check_points": {},
         "blunder_check_score": {},
+        "threat_check_points": {},
+        "threat_check_score": {},
     }
 
 
@@ -1142,11 +1146,11 @@ def _bc(
     name: str | None = None,
     is_guest: bool = False,
     hidden: bool = False,
-) -> BlunderCheckAggregate:
+) -> WindowAggregate:
     """A weekly blunder-check aggregate; points possible default to twice the points scored."""
-    return BlunderCheckAggregate(
+    return WindowAggregate(
         user_id=user_id,
-        totals=BlunderCheckTotals(
+        totals=WindowTotals(
             points_scored=scored,
             points_possible=possible if possible is not None else max(2 * scored, 1),
             windows=windows,
@@ -1158,13 +1162,13 @@ def _bc(
     )
 
 
-def _bc_points(aggs: list[BlunderCheckAggregate], viewer_id: int) -> Board:
+def _bc_points(aggs: list[WindowAggregate], viewer_id: int) -> Board:
     return build_board(
         "blunder_check_points", aggs, viewer_id=viewer_id, viewer_visibility="public"
     )
 
 
-def _bc_score(aggs: list[BlunderCheckAggregate], viewer_id: int) -> Board:
+def _bc_score(aggs: list[WindowAggregate], viewer_id: int) -> Board:
     return build_board("blunder_check_score", aggs, viewer_id=viewer_id, viewer_visibility="public")
 
 
@@ -1176,14 +1180,16 @@ def test_bc_board_qualify_constant_is_eighteen_windows() -> None:
 def test_bc_board_every_board_kind_has_a_spec() -> None:
     """A new LeaderboardBoardKind without a spec would raise KeyError at request time."""
     assert set(BOARD_KINDS) == set(get_args(LeaderboardBoardKind))
-    assert set(BOARD_KINDS) == {
+    assert BOARD_KINDS == (
         "points",
         "accuracy",
         "blunder_check_points",
         "blunder_check_score",
-    }
+        "threat_check_points",
+        "threat_check_score",
+    )
     for kind in BOARD_KINDS:
-        assert aggregates_for_board(kind, [], []) == []
+        assert aggregates_for_board(kind, [], [], []) == []
 
 
 def test_bc_board_points_ranks_by_points_scored_and_is_never_tentative() -> None:
@@ -1393,3 +1399,88 @@ def test_bc_board_tally_fold_keeps_blunder_check_medals_off_the_puzzle_boards() 
     assert folded["points"] == {1: MedalTally(gold=0, silver=1, bronze=0)}
     assert folded["accuracy"] == {}
     assert folded["blunder_check_score"] == {}
+
+
+# ---------------------------------------------------------------------------
+# Phase 282 (D-05, D-28, AC-8): the two Threat Check boards
+# ---------------------------------------------------------------------------
+
+_TC_TWIN: dict[LeaderboardBoardKind, LeaderboardBoardKind] = {
+    "threat_check_points": "blunder_check_points",
+    "threat_check_score": "blunder_check_score",
+}
+
+
+def test_tc_board_qualify_constant_is_eighteen_windows() -> None:
+    """D-05 pin: 18 sequences, six sessions at the default size of 3."""
+    assert THREAT_CHECK_SCORE_QUALIFY_MIN_WINDOWS == 18
+
+
+@pytest.mark.parametrize("kind", list(_TC_TWIN))
+def test_tc_board_ranks_exactly_as_its_blunder_check_twin(kind: LeaderboardBoardKind) -> None:
+    """D-28 "as Blunder Check": ties by count then name, guests and opted-out users hidden,
+    the tentative band below 18 windows. One week of mixed entries, both boards built from it."""
+    aggs = [
+        _bc(1, scored=20, possible=40, windows=20, name="zed"),
+        _bc(2, scored=20, possible=40, windows=25, name="amy"),
+        _bc(3, scored=20, possible=40, windows=20, name="bob"),
+        _bc(4, scored=30, possible=30, windows=17, name="new"),
+        _bc(5, scored=99, possible=99, windows=30, name="ghost", is_guest=True),
+        _bc(6, scored=98, possible=98, windows=30, name="optout", hidden=True),
+    ]
+    for viewer_id in (1, 4, 5, 6):
+        ours = build_board(kind, aggs, viewer_id=viewer_id, viewer_visibility="public")
+        twin = build_board(_TC_TWIN[kind], aggs, viewer_id=viewer_id, viewer_visibility="public")
+        assert ours == twin
+    names = [
+        row.name for row in build_board(kind, aggs, viewer_id=1, viewer_visibility="public").rows
+    ]
+    assert "ghost" not in names and "optout" not in names
+
+
+def test_tc_board_points_ranks_by_points_and_is_never_tentative() -> None:
+    aggs = [_bc(1, scored=4, windows=3), _bc(2, scored=9, windows=3), _bc(3, scored=9, windows=6)]
+
+    board = build_board("threat_check_points", aggs, viewer_id=1, viewer_visibility="public")
+
+    assert [(r.rank, r.name, r.value, r.puzzles, r.tentative) for r in board.rows] == [
+        (1, "user03", 9, 6, False),
+        (1, "user02", 9, 3, False),
+        (3, "user01", 4, 3, False),
+    ]
+
+
+def test_tc_board_score_is_tentative_below_eighteen_windows() -> None:
+    qualified = _bc(1, scored=50, possible=100, windows=THREAT_CHECK_SCORE_QUALIFY_MIN_WINDOWS)
+    tentative = _bc(2, scored=10, possible=10, windows=THREAT_CHECK_SCORE_QUALIFY_MIN_WINDOWS - 3)
+
+    board = build_board(
+        "threat_check_score", [tentative, qualified], viewer_id=2, viewer_visibility="public"
+    )
+
+    assert [(r.rank, r.name, r.value, r.tentative) for r in board.rows] == [
+        (1, "user01", 50, False),
+        (None, "user02", 100, True),
+    ]
+    assert board.viewer is not None and board.viewer.puzzles_to_qualify == 3
+
+
+def test_each_windowed_mode_reads_its_own_aggregates() -> None:
+    """A blunder-check week never shows on a Threat Check board, and the other way round."""
+    week_start = datetime.datetime(2026, 12, 7, tzinfo=datetime.UTC)
+    week_end = week_start + datetime.timedelta(days=7)
+    board = build_leaderboard(
+        [],
+        viewer_id=9,
+        viewer_visibility="public",
+        week_start=week_start,
+        week_end=week_end,
+        now_utc=week_start,
+        bc_aggregates=[_bc(1, scored=7, name="blunders")],
+        tc_aggregates=[_bc(2, scored=5, name="threats")],
+    )
+
+    assert [r.name for r in board.blunder_check_points.rows] == ["blunders"]
+    assert [r.name for r in board.threat_check_points.rows] == ["threats"]
+    assert [(r.name, r.value) for r in board.threat_check_score.rows] == [("threats", 50)]
+    assert board.points.rows == ()

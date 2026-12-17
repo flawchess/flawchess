@@ -40,6 +40,11 @@ const BETTER_MOVE_QUALITY: Record<BetterMoveTier, TrainMoveQuality> = {
   wrong: 'mistake',
 };
 
+/** The badge a better move of this tier is shown with. */
+export function betterMoveQuality(tier: BetterMoveTier): TrainMoveQuality {
+  return BETTER_MOVE_QUALITY[tier];
+}
+
 /** The most "also good" arrows the solution board draws next to the best move. */
 export const BLUNDER_CHECK_ALT_MOVE_ARROWS = 3;
 
@@ -59,7 +64,7 @@ function alsoGoodMoves(solution: BlunderSolution): TrainFineMove[] {
 }
 
 /** A move the solution shows, with the quality it is shown with. */
-interface SolutionMove {
+export interface SolutionMove {
   uci: string;
   quality: TrainMoveQuality;
   /** The game's blunder is a facepalm blunder: "???" on the board and the Game chip. */
@@ -76,13 +81,19 @@ function betterMoveOverlay(solution: BlunderSolution): SolutionMove | null {
   return { uci: solution.better_move_uci, quality };
 }
 
-/** What the screen shows of a solution, whatever its kind. */
-interface SolutionLineModel {
+/**
+ * What the screen shows of a solution, whatever its kind: the moves its chips, its engine
+ * searches and its board are built from. Threat Check's Reply step (Phase 282 D-34) shows the same
+ * lines from a model of its own.
+ */
+export interface SolutionLineModel {
+  /** The position all the moves are played from. */
+  fen: string;
   bestUci: string | null;
   /** The better move the user found, absent unless a blunder was caught. */
   your: SolutionMove | null;
-  /** The move that was played in the game. */
-  game: SolutionMove;
+  /** The move that was played in the game; null when it is not known. */
+  game: SolutionMove | null;
   alsoGood: TrainFineMove[];
 }
 
@@ -90,6 +101,7 @@ function lineModel(solution: LinesSolution): SolutionLineModel {
   if (solution.kind === 'false_alarm') {
     // The flagged move was good (the server's own grade), so it carries the good-move badge.
     return {
+      fen: solution.fen,
       bestUci: solution.key_uci,
       your: null,
       game: { uci: solution.flagged_uci, quality: 'good' },
@@ -97,6 +109,7 @@ function lineModel(solution: LinesSolution): SolutionLineModel {
     };
   }
   return {
+    fen: solution.fen,
     bestUci: solution.key_uci,
     your: betterMoveOverlay(solution),
     game: {
@@ -116,7 +129,11 @@ function lineModel(solution: LinesSolution): SolutionLineModel {
  * chip (`buildChipFocusOverlay`).
  */
 export function buildSolutionOverlay(solution: LinesSolution): TrainRevealOverlay {
-  const model = lineModel(solution);
+  return lineModelOverlay(lineModel(solution));
+}
+
+/** `buildSolutionOverlay` for any line model. */
+export function lineModelOverlay(model: SolutionLineModel): TrainRevealOverlay {
   return buildTrainRevealOverlay(
     // The herring arrow budget is the widest; `alsoGoodMoves` applies the solution's own cap.
     'herring',
@@ -130,7 +147,8 @@ export function buildSolutionOverlay(solution: LinesSolution): TrainRevealOverla
 
 /** The first move of each role the solution shows (a role is absent when it has no move). */
 function roleMoves(model: SolutionLineModel): Partial<Record<RoleKey, string>> {
-  const moves: Partial<Record<RoleKey, string>> = { game: model.game.uci };
+  const moves: Partial<Record<RoleKey, string>> = {};
+  if (model.game !== null) moves.game = model.game.uci;
   if (model.bestUci !== null) moves.best = model.bestUci;
   if (model.your !== null) moves.your = model.your.uci;
   return moves;
@@ -141,7 +159,12 @@ function roleMoves(model: SolutionLineModel): Partial<Record<RoleKey, string>> {
  * better move, then the played move. They run one after another on the shared engine.
  */
 export function solutionLineUcis(solution: LinesSolution): string[] {
-  const moves = roleMoves(lineModel(solution));
+  return lineModelUcis(lineModel(solution));
+}
+
+/** `solutionLineUcis` for any line model. */
+export function lineModelUcis(model: SolutionLineModel): string[] {
+  const moves = roleMoves(model);
   const ordered = [moves.best, moves.your, moves.game];
   return ordered.filter(
     (uci, index): uci is string => uci !== undefined && ordered.indexOf(uci) === index,
@@ -152,10 +175,10 @@ export function solutionLineUcis(solution: LinesSolution): string[] {
 function chipQuality(
   roles: readonly RoleKey[],
   model: SolutionLineModel,
-): Pick<SolutionMove, 'quality' | 'facepalm'> {
+): Pick<ChipGroup, 'quality' | 'facepalm'> {
   if (roles.includes('best')) return { quality: 'best' };
-  if (roles.includes('your') && model.your !== null) return { quality: model.your.quality };
-  return { quality: model.game.quality, facepalm: model.game.facepalm };
+  const move = roles.includes('your') ? model.your : model.game;
+  return { quality: move?.quality ?? null, facepalm: move?.facepalm };
 }
 
 /** The chips row of a solution, in the canonical Your, Best, Game order. */
@@ -163,7 +186,14 @@ export function buildSolutionChips(
   solution: LinesSolution,
   lines: Readonly<Record<string, GameMoveLineState>>,
 ): ChipGroup[] {
-  const model = lineModel(solution);
+  return lineModelChips(lineModel(solution), lines);
+}
+
+/** `buildSolutionChips` for any line model. */
+export function lineModelChips(
+  model: SolutionLineModel,
+  lines: Readonly<Record<string, GameMoveLineState>>,
+): ChipGroup[] {
   const moves = roleMoves(model);
   const consumed = new Set<RoleKey>();
   const chips: ChipGroup[] = [];
@@ -177,7 +207,7 @@ export function buildSolutionChips(
       key: roles[0] ?? role,
       roles,
       uci,
-      san: sanFromUci(solution.fen, uci),
+      san: sanFromUci(model.fen, uci),
       label: roles.map((merged) => ROLE_SHORT_LABELS[merged]).join(' = '),
       line: state?.status === 'ready' ? state.line : null,
       pending: state?.status === 'ready' ? null : state?.status === 'error' ? 'failed' : 'loading',
@@ -233,6 +263,11 @@ const BETTER_MOVE_PHRASE: Record<TrainMoveQuality, string> = {
   mistake: 'played a mistake',
   blunder: 'played a blunder',
 };
+
+/** "played a good move": the user's better move by its tier, for Threat Check's solution too. */
+export function betterMovePhrase(tier: BetterMoveTier | 'best'): string {
+  return BETTER_MOVE_PHRASE[tier === 'best' ? 'best' : betterMoveQuality(tier)];
+}
 
 /** The points the "Good" calls before the window's last move kept, as a closing sentence. */
 function earlierCallsParts(points: number): SolutionCopyPart[] {

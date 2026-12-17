@@ -6,7 +6,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { PHASE_251_PROGRESS_FIELDS } from '@/components/train/__tests__/trainProgressFixtures';
+import {
+  PHASE_251_PROGRESS_FIELDS,
+  THREAT_CHECK_MODE,
+} from '@/components/train/__tests__/trainProgressFixtures';
 import { TrainTodayActionsContext } from '@/components/train/trainTodayActions';
 import { MemoryRouter } from 'react-router';
 import { GUEST_SIGNUP_ASK_SCORE, IMPORT_ASK_LANDING } from '@/lib/trainBotCopy';
@@ -92,6 +95,7 @@ let mockTrainSettingsData:
   puzzles_per_session: number;
   blunder_check_per_session: number;
   blunder_check_level: 'beginner' | 'intermediate' | 'advanced' | null;
+  threat_check_per_session: number;
   intro_seen_at: string | null;
   reveal_tour_stage: 0 | 1 | 2 | 3;
   sr_explained_at: string | null;
@@ -102,6 +106,7 @@ let mockTrainSettingsData:
   puzzles_per_session: 6,
   blunder_check_per_session: 6,
   blunder_check_level: null,
+  threat_check_per_session: 0,
   intro_seen_at: null,
   reveal_tour_stage: 0,
   sr_explained_at: null,
@@ -118,14 +123,22 @@ const SESSION_COMPLETED = {
 
 const saveMock = vi.fn(
   (
-    body: { weekdayMask: number; puzzlesPerSession: number; blunderCheckPerSession: number },
+    body: {
+      weekdayMask: number;
+      puzzlesPerSession: number;
+      blunderCheckPerSession: number;
+      threatCheckPerSession: number;
+    },
     opts?: { onSuccess?: () => void },
   ) => {
+    // Every saved size is written back, as the server echoes it: a field left out would never
+    // match the draft, and the draft would save again without end.
     mockTrainSettingsData = {
       ...mockTrainSettingsData,
       weekday_mask: body.weekdayMask,
       puzzles_per_session: body.puzzlesPerSession,
       blunder_check_per_session: body.blunderCheckPerSession,
+      threat_check_per_session: body.threatCheckPerSession,
     };
     opts?.onSuccess?.();
   },
@@ -214,6 +227,7 @@ afterEach(() => {
   cleanup();
   startPuzzles.mockReset();
   startBlunderCheck.mockReset();
+  startThreatCheck.mockReset();
   trainProgressMock = { data: DEFAULT_TRAIN_PROGRESS, isPending: false, isError: false };
   saveMock.mockClear();
   mockTrainSettingsData = {
@@ -222,6 +236,8 @@ afterEach(() => {
     puzzles_per_session: 6,
     blunder_check_per_session: 6,
     blunder_check_level: null,
+    // Off by default, like the shared progress fixture; the Phase 282 tests switch it on.
+    threat_check_per_session: 0,
     intro_seen_at: null,
     reveal_tour_stage: 0,
     sr_explained_at: null,
@@ -272,12 +288,13 @@ const EMPTY_SESSION: TrainSessionResponse = {
 
 const startPuzzles = vi.fn();
 const startBlunderCheck = vi.fn();
+const startThreatCheck = vi.fn();
 
 /** Router plus the Today actions the launcher rows' Start / Resume buttons call. */
 function TestWrapper({ children }: { children: ReactNode }) {
   return (
     <MemoryRouter>
-      <TrainTodayActionsContext.Provider value={{ startPuzzles, startBlunderCheck }}>
+      <TrainTodayActionsContext.Provider value={{ startPuzzles, startBlunderCheck, startThreatCheck, openRules: vi.fn() }}>
         {children}
       </TrainTodayActionsContext.Provider>
     </MemoryRouter>
@@ -1258,39 +1275,74 @@ describe('TrainStartScreen: mode settings rows, Turn on and the two-column layou
     expect(body?.weekdayMask).toBe(127 ^ (1 << 4));
   });
 
-  it('lays the landing out as a grid: streak, modes, schedule, teasers on phones; from lg three rows of two', () => {
+  it('lays the landing out as a grid: streak, modes, schedule, teaser on phones; from lg rows of two (282 D-27)', () => {
     renderScreen();
     const grid = screen.getByTestId('train-landing-grid');
     expect(grid.className).toContain('grid-cols-1');
     expect(grid.className).toContain('lg:grid-cols-2');
     // The first row stretches, so the streak card and the schedule card end level.
     expect(grid.className).not.toContain('items-start');
-    const cellOf = (testId: string): HTMLElement => {
-      const cell = screen.getByTestId(testId).closest('[data-testid="train-landing-grid"] > div');
-      if (!(cell instanceof HTMLElement)) throw new Error(`no grid cell for ${testId}`);
-      return cell;
-    };
-    const streakCell = cellOf('train-streak-card');
-    const modesCell = cellOf('train-mode-settings-puzzles');
-    const scheduleCell = cellOf('train-schedule-settings');
-    const teasersCell = cellOf('train-teaser-threat-check');
-    // Phone order is DOM order: Start stays above the schedule, the teasers come last.
-    expect([...grid.children]).toEqual([streakCell, modesCell, scheduleCell, teasersCell]);
-    expect(cellOf('train-mode-settings-blunder-check')).toBe(modesCell);
-    expect(cellOf('train-teaser-routine')).toBe(teasersCell);
-    // Row 1: streak left, schedule right.
+    const streakCell = screen.getByTestId('train-streak-card').parentElement;
+    const scheduleCell = screen.getByTestId('train-schedule-settings').parentElement;
+    if (streakCell === null || scheduleCell === null) throw new Error('no grid cell');
+    // Row 1 is placed by hand: streak left, schedule right.
     expect(streakCell.className).toContain('lg:col-start-1');
     expect(streakCell.className).toContain('lg:row-start-1');
     expect(scheduleCell.className).toContain('lg:col-start-2');
     expect(scheduleCell.className).toContain('lg:row-start-1');
-    // Rows 2 and 3 span both columns and lay their two cards out side by side.
-    expect(modesCell.className).toContain('lg:col-span-2');
-    expect(modesCell.className).toContain('lg:row-start-2');
-    expect(teasersCell.className).toContain('lg:col-span-2');
-    expect(teasersCell.className).toContain('lg:row-start-3');
-    expect(screen.getByTestId('train-mode-cards').className).toContain('lg:grid-cols-2');
-    expect(screen.getByTestId('train-teaser-cards').className).toContain('lg:grid-cols-2');
+    // The mode wrappers render no box (`contents`), so the three cards and the teaser are grid
+    // items themselves and fill the rows below two by two: Puzzles beside Blunder Check, Threat
+    // Check beside the teaser.
+    const modes = screen.getByTestId('train-mode-settings');
+    const cards = screen.getByTestId('train-mode-cards');
+    expect(modes.className).toBe('contents');
+    expect(cards.className).toBe('contents');
+    expect([...cards.children].map((card) => card.getAttribute('data-testid'))).toEqual([
+      'train-mode-settings-puzzles',
+      'train-mode-settings-blunder-check',
+      'train-mode-settings-threat-check',
+    ]);
+    const teaser = screen.getByTestId('train-teaser-routine');
+    // Phone order is DOM order: Start stays above the schedule, the teaser comes last.
+    expect([...grid.children]).toEqual([streakCell, modes, scheduleCell, teaser]);
+    // No hand-placed row for the cards or the teaser: auto-placement skips the schedule cell.
+    for (const item of [...cards.children, teaser]) {
+      expect(item.className).not.toContain('row-start');
+      expect(item.className).not.toContain('col-span');
+    }
+    expect(screen.queryByTestId('train-teaser-threat-check')).toBeNull();
     // The host bubble stays above the grid, full width.
     expect(grid.contains(screen.getByTestId('train-landing-host'))).toBe(false);
+  });
+
+  it('Turn on in an off Threat Check row sets that mode to its default 6 and sends the action event', async () => {
+    // Threat Check is off in the default fixture.
+    renderScreen();
+
+    fireEvent.click(screen.getByTestId('btn-train-launcher-turn-on-threat-check'));
+    expect(track.mock.calls).toEqual([
+      ['action', { page: 'train', target: 'train-mode-turn-on-threat-check' }],
+    ]);
+    await waitPastDebounce();
+
+    expect(saveMock).toHaveBeenCalledTimes(1);
+    const body = saveMock.mock.calls[0]?.[0];
+    expect(body?.threatCheckPerSession).toBe(6);
+    expect(body?.puzzlesPerSession).toBe(6);
+    expect(body?.blunderCheckPerSession).toBe(6);
+  });
+
+  it('passes the Threat Check route dot to that mode\'s Start only', () => {
+    const modes = DEFAULT_TRAIN_PROGRESS.modes;
+    trainProgressMock = {
+      data: { ...DEFAULT_TRAIN_PROGRESS, modes: { ...modes, threat_check: THREAT_CHECK_MODE } },
+      isPending: false,
+      isError: false,
+    };
+    renderScreen({ showThreatCheckRouteDot: true });
+
+    const start = screen.getByTestId('btn-train-threat-check-start');
+    expect(within(start).getByTestId('train-threat-check-start-notification-dot')).not.toBeNull();
+    expect(screen.queryByTestId('train-start-notification-dot')).toBeNull();
   });
 });

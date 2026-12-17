@@ -38,7 +38,6 @@ import {
   FLAWCHESS_PRIMARY_ALPHA,
   STOCKFISH_SECONDARY_LINE,
   ANALYSIS_THREAT_ARROW,
-  ANALYSIS_SMALLER_THREAT_OPACITY,
 } from '@/lib/theme';
 import {
   ENGINE_ARROW_GRADE_MIN_DEPTH,
@@ -48,6 +47,7 @@ import {
   secondaryArrowAlpha,
 } from '@/lib/engineArrowGrades';
 import { DEFAULT_FC_ARROWS, DEFAULT_SF_ARROWS } from '@/lib/engineSettings';
+import { SMALLER_THREAT_ARROW_WIDTH } from '@/lib/trainArrows';
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -916,7 +916,7 @@ describe('useAnalysisBoardArrows — threat arrows', () => {
     expect(arrows.every((a) => a.opacity === undefined)).toBe(true);
   });
 
-  it('draws a smaller threat translucent, beneath the key (D-70)', () => {
+  it('draws a smaller threat thin and as opaque as the key, beneath it (D-70, 282 D-29)', () => {
     const { result } = renderHook(() =>
       useAnalysisBoardArrows(baseOptions({ threatUcis: ['e5f4'], smallerThreatUcis: ['e5d4', 'd8d4'] })),
     );
@@ -928,11 +928,8 @@ describe('useAnalysisBoardArrows — threat arrows', () => {
       'e5f4:threat',
     ]);
     expect(arrows.every((a) => a.color === ANALYSIS_THREAT_ARROW)).toBe(true);
-    expect(arrows.map((a) => a.opacity)).toEqual([
-      ANALYSIS_SMALLER_THREAT_OPACITY,
-      ANALYSIS_SMALLER_THREAT_OPACITY,
-      undefined,
-    ]);
+    expect(arrows.every((a) => a.opacity === undefined)).toBe(true);
+    expect(arrows.map((a) => a.width)).toEqual([SMALLER_THREAT_ARROW_WIDTH, SMALLER_THREAT_ARROW_WIDTH, 0.5]);
   });
 
   it('keeps the engine arrows beside them and yields to the hover preview', () => {

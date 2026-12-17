@@ -53,6 +53,7 @@ EXPECTED_STEP_IDS = (
     "openings-stats",
     "endgames",
     "library-stats",
+    "threat-check",
 )
 
 
@@ -75,7 +76,7 @@ def _done(step: FeatureRouteStepId) -> FeatureRouteActionRequest:
 
 
 def test_step_ids_are_pinned_in_d06_order() -> None:
-    """D-09: the backend Literal lists the nine route steps in order."""
+    """D-09: the backend Literal lists the route steps in order (ten since Phase 282)."""
     assert get_args(FeatureRouteStepId) == EXPECTED_STEP_IDS
 
 
@@ -261,6 +262,24 @@ async def test_post_done_is_stored_returned_and_idempotent(pin_now: PinNow) -> N
             repeat = await _post_route(client, headers, "done", "import")
             assert repeat.status_code == 200
             assert repeat.json()["steps"]["import"] == record
+        finally:
+            await _delete_user(user_id)
+
+
+@pytest.mark.asyncio
+async def test_the_threat_check_step_is_accepted_and_stored(pin_now: PinNow) -> None:
+    """Phase 282 D-27: the Threat Check Start records its own step, next to the Train step."""
+    pin_now(NOW)
+    record = {"status": "done", "date": TODAY.isoformat(), "with_dot": False}
+    async with _client() as client:
+        user_id, headers = await _register(client)
+        try:
+            assert (await _post_route(client, headers, "done", "train")).status_code == 200
+            done = await _post_route(client, headers, "done", "threat-check")
+            assert done.status_code == 200
+            assert done.json()["steps"] == {"train": record, "threat-check": record}
+            stored = (await _prompt_state(user_id))[FEATURE_ROUTE_KEY]["steps"]
+            assert stored["threat-check"] == record
         finally:
             await _delete_user(user_id)
 

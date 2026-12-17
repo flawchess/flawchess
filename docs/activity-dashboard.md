@@ -2,7 +2,7 @@
 
 The superuser-only activity dashboard at **https://flawchess.com/activity**:
 rolling DAU/WAU/MAU, weekly user flow, retention, the signup → import funnel, guest conversion,
-bot games, Train sessions (two modes, Personalized Puzzles and Blunder Check) and
+bot games, Train sessions (Personalized Puzzles and Blunder Check; Threat Check in the account-age chart) and
 imports. An internal analytics page, not a product
 feature.
 
@@ -89,7 +89,7 @@ assertion group at a time; the default is `all`.
   days" of the card above it. A point needs 20 users with that whole week
   behind them (`MIN_COHORT_USERS` in `render.js`).
 - **Completed sessions by account age** uses `TENURE_NEW_DAYS` and
-  `TENURE_ESTABLISHED_DAYS` in `activity_queries.py`; both Train modes count.
+  `TENURE_ESTABLISHED_DAYS` in `activity_queries.py`; all three Train modes count (the outcome charts cover Personalized Puzzles and Blunder Check).
 - A guest promoted to a registered account keeps its original row and
   `created_at` (`app/services/guest_service.py`), so it counts as registered in
   the funnel. Both promotion paths (Google and email/password) stamp

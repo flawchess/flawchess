@@ -520,15 +520,22 @@ export const COIN_SOUND_MS = 500;
  */
 export const CLEARED_SOUND_DELAY_MS = POINTS_FLIGHT_LAND_MS + COIN_SOUND_MS;
 
-/** What the progress row above the board shows. */
-export interface DrillProgress {
+/** Where a run of steps stands, "n of m". */
+interface StepProgress {
   position: number;
   windowCount: number;
+}
+
+/** What the progress row above the board shows. */
+export interface DrillProgress extends StepProgress {
   /** The session's points, the server's number (it already counts a gain still in the air). */
   total: number;
   /** The gain flying into the total right now, or null. */
   landing: TrainPointsFlashState | null;
 }
+
+/** The stage's progress: a running session, or the steps of the rules (no points). */
+export type StageProgress = DrillProgress | StepProgress;
 
 /** The id suffix of a better move's landing (answered moves use their move index). */
 const BETTER_MOVE_LANDING_ID = 'better';

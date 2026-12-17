@@ -1,5 +1,6 @@
 /**
- * BlunderCheckGameFooter: the game line under a solution (Phase 249, D-09).
+ * BlunderCheckGameFooter: the game line under a solution (Phase 249, D-09), also Threat Check's
+ * (Phase 282 D-37, with its own `testIdPrefix`).
  *
  * Own windows show the library card's line in the personalized-puzzle format, "Game: <TC> · vs
  * <opponent> (<elo>) · <date>". A foreign window is a stranger's game, so it shows only what the
@@ -27,14 +28,14 @@ function timeControlLabel(bucket: string | null, timeControl: string | null): st
   return parts.length === 0 ? null : parts.join(' ');
 }
 
-const DEFAULT_GAME_FOOTER_TEST_ID = 'blunder-check-game-footer';
+const DEFAULT_TEST_ID_PREFIX = 'blunder-check';
 
 function GameLine({
   parts,
-  testId = DEFAULT_GAME_FOOTER_TEST_ID,
+  testId,
 }: {
   parts: readonly (string | null)[];
-  testId?: string;
+  testId: string;
 }): ReactElement | null {
   const present = parts.filter((part): part is string => part !== null);
   if (present.length === 0) return null;
@@ -51,7 +52,7 @@ export function ForeignGameFooter({
   testId,
 }: {
   gameInfo: GameInfo | null;
-  testId?: string;
+  testId: string;
 }): ReactElement | null {
   if (gameInfo === null) return null;
   return (
@@ -67,10 +68,16 @@ export function ForeignGameFooter({
 }
 
 /** The user's own game: the library card line with the opponent and their rating. */
-function OwnGameFooter({ gameId }: { gameId: number }): ReactElement | null {
+function OwnGameFooter({
+  gameId,
+  testIdPrefix,
+}: {
+  gameId: number;
+  testIdPrefix: string;
+}): ReactElement | null {
   const gameQuery = useLibraryGame(gameId);
   if (gameQuery.isError) {
-    return <LoadError resource="the game" data-testid="blunder-check-game-error" />;
+    return <LoadError resource="the game" data-testid={`${testIdPrefix}-game-error`} />;
   }
   const game = gameQuery.data;
   if (game === undefined) return null;
@@ -80,6 +87,7 @@ function OwnGameFooter({ gameId }: { gameId: number }): ReactElement | null {
   const opponentRating = userIsWhite ? game.black_rating : game.white_rating;
   return (
     <GameLine
+      testId={`${testIdPrefix}-game-footer`}
       parts={[
         timeControlLabel(game.time_control_bucket, game.time_control_str),
         `vs ${opponentName}${opponentRating === null ? '' : ` (${opponentRating})`}`,
@@ -93,12 +101,14 @@ export function BlunderCheckGameFooter({
   gameId,
   isOwn,
   gameInfo,
+  testIdPrefix = DEFAULT_TEST_ID_PREFIX,
 }: {
   gameId: number | null;
   isOwn: boolean;
   gameInfo: GameInfo | null;
+  testIdPrefix?: string;
 }): ReactElement | null {
-  if (!isOwn) return <ForeignGameFooter gameInfo={gameInfo} />;
+  if (!isOwn) return <ForeignGameFooter gameInfo={gameInfo} testId={`${testIdPrefix}-game-footer`} />;
   if (gameId === null) return null;
-  return <OwnGameFooter gameId={gameId} />;
+  return <OwnGameFooter gameId={gameId} testIdPrefix={testIdPrefix} />;
 }

@@ -60,6 +60,7 @@ import type {
   ThreatAnswerResponse,
   PositionThreatsResponse,
   ThreatCheckSessionResponse,
+  ThreatReportRequest,
   ThreatSessionResult,
   ThreatWindowSolution,
   ThreatWindowStartResponse,
@@ -357,6 +358,9 @@ export const trainApi = {
   /** Dismisses the blunder-check launch notice on the streak card (204, idempotent, caller-scoped). */
   dismissBlunderCheckNotice: () =>
     apiClient.post<void>('/train/blunder-check-notice/dismiss').then(() => undefined),
+  /** Dismisses the Threat Check launch notice (204, idempotent, caller-scoped; Phase 282). */
+  dismissThreatCheckNotice: () =>
+    apiClient.post<void>('/train/threat-check-notice/dismiss').then(() => undefined),
   /** Weekly Points + Accuracy boards. `sessionId` (score screen only)
    * asks the server to fill `rank_without_session`; omitted for the landing card. */
   getLeaderboard: (sessionId?: number) =>
@@ -432,8 +436,12 @@ export const blunderCheckApi = {
 
 // ─── Threat Check API ─────────────────────────────────────────────────────────
 
-/** Beta-only Threat Check drill (Phase 273). The server grades every answer and owns the points. */
+/** Threat Check drill (Phase 273; for everyone since Phase 282). The server grades every answer
+ * and owns the points. */
 export const threatCheckApi = {
+  /** The Train landing asks for a first session to be prepared, so the first Start does not wait
+   * (Phase 282 D-18). Answers 204; the server decides whether anything is to do. */
+  prepareSession: () => apiClient.post<void>('/threat-check/sessions/prepare').then(() => undefined),
   getOpenSession: () =>
     apiClient.get<ThreatCheckSessionResponse | null>('/threat-check/sessions/open').then(r => r.data),
   /** Resumes the open session, else starts the prepared one or composes one (409 without supply). */
@@ -452,6 +460,11 @@ export const threatCheckApi = {
     apiClient
       .post<ThreatAnswerResponse>(`/threat-check/sessions/${sessionId}/windows/${position}/answers`, data)
       .then(r => r.data),
+  /** The one move after the last question (Phase 282 D-33); 409 when it was already played. */
+  submitBetterMove: (sessionId: number, position: number, data: BetterMoveRequest) =>
+    apiClient
+      .post<BetterMoveResponse>(`/threat-check/sessions/${sessionId}/windows/${position}/better-move`, data)
+      .then(r => r.data),
   /** The key and lines of the reached questions (409 while the window is open). */
   getSolution: (sessionId: number, position: number) =>
     apiClient
@@ -459,6 +472,11 @@ export const threatCheckApi = {
       .then(r => r.data),
   finishSession: (sessionId: number) =>
     apiClient.post<ThreatSessionResult>(`/threat-check/sessions/${sessionId}/finish`).then(r => r.data),
+  /** Phase 282 D-13: report a disagreement with one question's key (replaces an earlier one). */
+  report: (sessionId: number, position: number, data: ThreatReportRequest) =>
+    apiClient
+      .post<ThreatReportRequest>(`/threat-check/sessions/${sessionId}/windows/${position}/reports`, data)
+      .then(r => r.data),
   /** D-68: the grader's threats at any analysis-board position (the Threat arrows setting). */
   getPositionThreats: (fen: string, signal?: AbortSignal) =>
     apiClient

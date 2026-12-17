@@ -37,6 +37,8 @@ export const BOARD_LABEL: Record<LeaderboardBoardKind, string> = {
   accuracy: 'Puzzles Accuracy',
   blunder_check_points: 'Blunder check Points',
   blunder_check_score: 'Blunder check Score %',
+  threat_check_points: 'Threat Check Points',
+  threat_check_score: 'Threat Check Score %',
 };
 
 /** Non-zero medal counts in gold, silver, bronze order; empty when the user has no medals. */

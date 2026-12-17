@@ -14,12 +14,16 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '@/components/ui/accordion';
+import { QUESTION_SECONDS } from '@/generated/threatCheck';
 import { cn } from '@/lib/utils';
 import { trackEvent } from '@/lib/analytics';
 import { hasImportedGames } from '@/hooks/useUserProfile';
 import { peekReturnTo } from '@/lib/returnTo';
 import { Search, Bot, Puzzle, TrophyIcon, Timer, Compass, Loader2, UserPlus, DoorOpen, ChessKnight } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+
+// A feature bullet: plain text, or a bold lead term ("Blunder Check:") followed by text.
+type FeatureBullet = string | { term: string; text: string };
 
 // Feature sections — the first entry is rendered in the hero (desktop right column +
 // mobile standalone section); the rest alternate image left/right below.
@@ -30,7 +34,7 @@ const FEATURES: {
   slug: string;
   icon: LucideIcon;
   heading: string;
-  desc: string | string[];
+  desc: string | FeatureBullet[];
   screenshot: { src: string; alt: string };
   imagePosition: 'left' | 'right';
 }[] = [
@@ -39,9 +43,18 @@ const FEATURES: {
     icon: Puzzle,
     heading: 'Personalized Training',
     desc: [
-        'Personalized Puzzles: every puzzle comes from one of your own blunders, and a missed one comes back on a spaced-repetition schedule until it sticks.',
-        'Not every position hides a tactic: quiet positions are mixed in, and you decide whether there\'s one good move or several before you play.',
-        'Blunder Check: replay a move sequence from a real game and call each move good or blunder before it\'s played, to build the habit that catches facepalm blunders.',
+        {
+          term: 'Personalized Puzzles',
+          text: 'You keep making the same mistakes. Solve puzzles built from your own blunders until they stick, with quiet positions mixed in so you can\'t assume there\'s a tactic.',
+        },
+        {
+          term: 'Blunder Check',
+          text: 'Don\'t skip the safety check before a move. Replay sequences from real games, yours included, and call each move good or blunder before it\'s played.',
+        },
+        {
+          term: 'Threat Check',
+          text: `Always ask what your opponent is up to. After each of their moves, you have ${QUESTION_SECONDS} seconds to spot the biggest threat.`,
+        },
     ],
     screenshot: { src: '/screenshots/personalized-puzzle.png', alt: 'Personalized puzzle solved: the best move arrow on the board, the coach verdict with points earned, the original game blunder, and the engine line' },
     imagePosition: 'right',
@@ -147,7 +160,7 @@ const FAQ_ITEMS: {
     value: 'improve',
     question: 'How can I improve my chess with FlawChess?',
     answer:
-      'In three ways. First, analysis finds the flaws: Stockfish runs over your whole chess.com and lichess history and tags mistakes with missed and allowed tactics. Second, training helps you fix them: your own blunders come back as puzzles on a spaced-repetition schedule, mixed with quiet positions where several moves are fine, until the patterns stick, and Blunder Check replays move sequences from real games and has you call each move good or blunder before it is played, building the habit that prevents easy-to-see blunders. Third, you can practise against human-like bots powered by the FlawChess Engine: 24 named opponents with different ELO ratings and playing style. Every game you finish becomes an analyzable game in your library like any other.',
+      'In three ways. First, analysis finds the flaws: Stockfish runs over your whole chess.com and lichess history and tags mistakes with missed and allowed tactics. Second, training helps you fix them: your own blunders come back as puzzles on a spaced-repetition schedule, mixed with quiet positions where several moves are fine, until the patterns stick. Blunder Check replays move sequences from real games and has you call each move good or blunder before it is played, building the habit that prevents easy-to-see blunders, and Threat Check has you spot your opponent\'s biggest threat after each of their moves. Third, you can practise against human-like bots powered by the FlawChess Engine: 24 named opponents with different ELO ratings and playing style. Every game you finish becomes an analyzable game in your library like any other.',
   },
   {
     value: 'data',
@@ -262,7 +275,8 @@ const FAQ_JSON_LD = JSON.stringify({
 // schema.org WebApplication: tells crawlers what FlawChess is (a free web app) rather
 // than leaving them to infer it from the copy. `description` mirrors the meta
 // description in index.html; keep the two in sync. `featureList` is derived from
-// FEATURES so it follows the page order. Not eligible for Google's software rich
+// FEATURES so it follows the page order: each heading, then its bullets' lead terms
+// (the training modes). Not eligible for Google's software rich
 // result (that needs a rating or review), but still read as entity data.
 const WEB_APP_JSON_LD = JSON.stringify({
   '@context': 'https://schema.org',
@@ -270,13 +284,16 @@ const WEB_APP_JSON_LD = JSON.stringify({
   name: 'FlawChess',
   url: 'https://flawchess.com/',
   description:
-    'Find and fix your chess flaws. Analyze your chess.com and lichess games for free, train on puzzles built from your own blunders, and play human-like bots.',
+    'Find and fix your chess flaws. Analyze your chess.com and lichess games for free, train on your own blunders, learn to spot threats, and play human-like bots.',
   applicationCategory: 'GameApplication',
   operatingSystem: 'Any',
   browserRequirements: 'Requires JavaScript and a modern browser.',
   isAccessibleForFree: true,
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-  featureList: FEATURES.map(({ heading }) => heading),
+  featureList: FEATURES.flatMap(({ heading, desc }) => [
+    heading,
+    ...(Array.isArray(desc) ? desc : []).flatMap((item) => (typeof item === 'string' ? [] : [item.term])),
+  ]),
   license: 'https://www.gnu.org/licenses/agpl-3.0.html',
   sameAs: ['https://github.com/flawchess/flawchess'],
 }).replace(/</g, '\\u003c');
@@ -290,6 +307,11 @@ const heroFeature = FEATURES[0]!;
 const featureSections = FEATURES.slice(1);
 const HeroIcon = heroFeature.icon;
 const heroDescItems = Array.isArray(heroFeature.desc) ? heroFeature.desc : [heroFeature.desc];
+
+function renderBullet(item: FeatureBullet): React.ReactNode {
+  if (typeof item === 'string') return item;
+  return <><strong className="font-semibold text-foreground">{item.term}:</strong> {item.text}</>;
+}
 
 export function HomePageContent() {
   const { loginAsGuest, isLoading } = useAuth();
@@ -340,7 +362,7 @@ export function HomePageContent() {
               <div className="absolute left-1/2 top-1/2 h-10 w-72 -translate-x-1/2 -translate-y-1/2 bg-[radial-gradient(ellipse_at_center,rgba(205,127,50,0.35),transparent_70%)] blur-md" />
             </div>
             <p className="mt-4 text-base leading-relaxed text-muted-foreground">
-              Find and fix your chess flaws. Analyze your chess.com and lichess games for free, train on puzzles built from your own blunders, and play human-like bots.
+              Find and fix your chess flaws. Analyze your chess.com and lichess games for free, train on puzzles built from your own blunders, learn to spot threats, and play human-like bots.
             </p>
             <div className="mt-8 flex flex-row items-center justify-center gap-3">
               <Button
@@ -404,7 +426,7 @@ export function HomePageContent() {
               className="rounded-lg border border-[rgba(205,127,50,0.85)] shadow-[0_0_24px_rgba(205,127,50,0.35)] w-full mb-4"
             />
             <ul className="list-disc pl-5 space-y-1 text-base leading-relaxed text-muted-foreground">
-              {heroDescItems.map((item, i) => <li key={i}>{item}</li>)}
+              {heroDescItems.map((item, i) => <li key={i}>{renderBullet(item)}</li>)}
             </ul>
           </div>
         </div>
@@ -429,7 +451,7 @@ export function HomePageContent() {
             className="rounded-lg border border-[rgba(205,127,50,0.85)] shadow-[0_0_24px_rgba(205,127,50,0.35)] w-full"
           />
           <ul className="list-disc pl-5 space-y-1 text-base leading-relaxed text-muted-foreground">
-            {heroDescItems.map((item, i) => <li key={i}>{item}</li>)}
+            {heroDescItems.map((item, i) => <li key={i}>{renderBullet(item)}</li>)}
           </ul>
         </div>
       </section>
@@ -456,7 +478,7 @@ export function HomePageContent() {
           );
           const bulletsBlock = Array.isArray(desc) ? (
             <ul className="list-disc pl-5 space-y-1 text-base leading-relaxed text-muted-foreground">
-              {desc.map((item, i) => <li key={i}>{item}</li>)}
+              {desc.map((item, i) => <li key={i}>{renderBullet(item)}</li>)}
             </ul>
           ) : (
             <p className="text-base leading-relaxed text-muted-foreground">{desc}</p>

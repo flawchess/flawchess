@@ -1,6 +1,7 @@
 """Threat Check grader core (Phase 273 AC-1, rules of D-55): the committed fixture, the material
-search, the static exchange of the parry test (D-65), the delay test (D-67) and the threshold
-boundaries.
+search, the static exchange of the parry test (D-65), the delay test (D-67), the threshold
+boundaries, and rule round 5 (Phase 282 D-10, AC-4: colour symmetry, the confirmation's node cap,
+the mate tier) and round 6 (D-45, D-46: the engine's veto, a bigger win is no delay).
 
 The fixture holds recorded engine lines (engine evals differ between machines) and the recorded
 material search, so these tests never run an engine.
@@ -8,7 +9,9 @@ material search, so these tests never run an engine.
 
 from __future__ import annotations
 
+import asyncio
 import json
+from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -16,13 +19,18 @@ from typing import Any
 import chess
 import pytest
 
+from app.services import threat_search
+from app.services.engine import PvLine
 from app.services.threat_check_rules import (
     QUESTION_ES_HIGH,
     QUESTION_ES_LOW,
     THREAT_ES_DROP,
     THREAT_MATERIAL_TIER_MARGIN,
     THREAT_SEARCH_MULTIPV,
+    THREAT_SEARCH_NODES,
     THREAT_STANDOUT_ES_MARGIN,
+    THREAT_VETO_COST,
+    THREAT_VETO_NODES,
 )
 from app.services.threat_grader import (
     DEFAULT_RULES,
@@ -48,6 +56,7 @@ from app.services.threat_material import (
     win_from_json,
     win_json,
 )
+from scripts.threat_check.mirror import mirror_difference, mirror_item, mirror_uci
 
 _FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "threat_check" / "grader_fixture.json"
 _ENTRIES: list[dict[str, Any]] = json.loads(_FIXTURE.read_text())["entries"]
@@ -85,6 +94,11 @@ _REQUIRED_TAGS = (
     "trade-first",
     "paying-capture",
     "smaller",
+    "mate-tier",
+    "slower-mate",
+    "engine-veto",
+    "bigger-win",
+    "smaller-veto",
 )
 _MIN_ENTRIES = 30
 # The material search is re-run only on entries this cheap (about a second each at most); the
@@ -104,6 +118,13 @@ def _lines(entry: dict[str, Any]) -> list[EngineLine]:
     return [EngineLine(tuple(line["pv"]), line["cp"], line["mate"]) for line in entry["lines"]]
 
 
+def _scores(entry: dict[str, Any]) -> list[EngineLine]:
+    """D-45: the engine's recorded score of each key move only the material side found."""
+    return [
+        EngineLine(tuple(line["pv"]), line["cp"], line["mate"]) for line in entry.get("scores", [])
+    ]
+
+
 def _recorded_material(entry: dict[str, Any]) -> MaterialSearch:
     recorded = entry["material"]
     wins = tuple(win_from_json(win) for win in recorded["wins"])
@@ -117,7 +138,11 @@ def test_fixture_verdict(entry: dict[str, Any]) -> None:
         entry["es_before"],
         _lines(entry),
         material=_recorded_material(entry),
+        scores=_scores(entry),
+        scores_es_before=entry.get("scores_es_before"),
     )
+    # D-45: the recording covers every move the veto asks for (`record_scores.py --fixture`).
+    assert verdict.unscored == ()
     assert verdict.verdict == entry["expected"]["verdict"]
     assert sorted(verdict.moves) == entry["expected"]["moves"]
     # D-70: the paying captures below the material tier (drawn translucent on the analysis board).
@@ -151,6 +176,8 @@ def _key(entry: dict[str, Any], rules: GraderRules) -> tuple[str, list[str]]:
         _lines(entry),
         rules,
         _recorded_material(entry),
+        _scores(entry),
+        entry.get("scores_es_before"),
     )
     return verdict.verdict, sorted(verdict.moves)
 
@@ -178,6 +205,8 @@ def _key_and_smaller(entry: dict[str, Any], rules: GraderRules) -> tuple[str, li
         _lines(entry),
         rules,
         _recorded_material(entry),
+        _scores(entry),
+        entry.get("scores_es_before"),
     )
     return verdict.verdict, sorted(verdict.moves), sorted(verdict.smaller)
 
@@ -374,9 +403,10 @@ def test_material_wins_are_profiled_when_there_are_several() -> None:
     assert wins["d3f2"].captures == (("f2", 0), ("h3", 2))
     assert wins["c2f2"].gains == (1, 1, 1, 1)
     assert wins["c2f2"].captures == (("f2", 0),)
-    # A waiting move wins the same pawn a move later.
+    # A waiting move wins a pawn a move later. Which pawn is the search's first line of several
+    # equal ones: Nxb2, by the move order of rule round 5 (G1).
     assert wins["a7a6"].gains == (0, 1, 1, 1)
-    assert wins["a7a6"].captures == (("f2", 2),)
+    assert wins["a7a6"].captures == (("b2", 2),)
     assert all(win.gains[-1] == win.material for win in result.wins)
 
 
@@ -575,12 +605,57 @@ def test_material_tier_boundary() -> None:
     assert _tier_verdict(below, standout_es_margin=None).moves == ("a3b4",)
 
 
-def test_a_mate_is_always_a_threat_and_sets_no_tier() -> None:
-    # A mate stays next to a heavy material win, and a pawn win stays next to a mate.
+def test_a_mate_is_above_every_material_tier() -> None:
+    # G3 (Phase 282 D-10): next to a forced mate no material win is a key move, however heavy.
     heavy = _wins_of(("a3b4", 9, None), ("e2e3", 0, 2), ("e2e4", 1, None))
-    assert set(_tier_verdict(heavy, standout_es_margin=None).moves) == {"a3b4", "e2e3"}
+    verdict = _tier_verdict(heavy, standout_es_margin=None)
+    assert verdict.moves == ("e2e3",)
+    kinds = {line.move: (line.kind, line.forced, line.delay) for line in verdict.lines}
+    # The material wins ride on the mate: forced, out of the key, and no delays.
+    assert kinds["a3b4"] == ("quiet", True, False)
+    assert kinds["e2e4"] == ("quiet", True, False)
+
+
+def test_without_the_mate_tier_a_mate_sets_no_tier() -> None:
+    # The rules before round 5: a mate stays next to a heavy material win, and a pawn win stays
+    # next to a mate.
+    old = {"standout_es_margin": None, "mate_sets_tier": False}
+    heavy = _wins_of(("a3b4", 9, None), ("e2e3", 0, 2), ("e2e4", 1, None))
+    assert set(_tier_verdict(heavy, **old).moves) == {"a3b4", "e2e3"}
     light = _wins_of(("e2e3", 0, 2), ("e2e4", 1, None))
-    assert set(_tier_verdict(light, standout_es_margin=None).moves) == {"e2e3", "e2e4"}
+    assert set(_tier_verdict(light, **old).moves) == {"e2e3", "e2e4"}
+
+
+def test_a_slower_mate_is_a_delay_of_the_fastest() -> None:
+    # Two mates in one move each are both the key; a mate two moves later is a delay.
+    mates = _wins_of(("e2e3", 0, 0), ("e2e4", 0, 0), ("h2h3", 0, 4))
+    verdict = _tier_verdict(mates, standout_es_margin=None)
+    assert set(verdict.moves) == {"e2e3", "e2e4"}
+    slow = next(line for line in verdict.lines if line.move == "h2h3")
+    assert (slow.kind, slow.delay, slow.mate_ply) == ("quiet", True, 4)
+    # The only mate of the position is the key at any distance.
+    assert _tier_verdict(_wins_of(("h2h3", 0, 4), ("a3b4", 3, None))).moves == ("h2h3",)
+
+
+def test_no_engine_line_is_a_threat_next_to_a_forced_mate() -> None:
+    # g1f3 stands out by the engine test, and without a mate it is the key.
+    assert _tier_verdict(_NO_WINS).moves == ("g1f3",)
+    verdict = _tier_verdict(_wins_of(("h2h3", 0, 0)))
+    assert verdict.moves == ("h2h3",)
+    assert next(line.kind for line in verdict.lines if line.move == "g1f3") == "near"
+
+
+def test_a_paying_capture_next_to_a_mate_is_a_smaller_threat() -> None:
+    # The board's own paying capture (axb4, a bishop) with the paying-capture rule on.
+    verdict = classify_threat(
+        chess.Board(_FEN), 0.5, [], material=_wins_of(("h2h3", 0, 0), ("a3b4", 3, None))
+    )
+    assert (verdict.moves, verdict.smaller) == (("h2h3",), ("a3b4",))
+    plain = replace(DEFAULT_RULES, mate_sets_tier=False)
+    old = classify_threat(
+        chess.Board(_FEN), 0.5, [], plain, _wins_of(("h2h3", 0, 0), ("a3b4", 3, None))
+    )
+    assert (set(old.moves), old.smaller) == ({"h2h3", "a3b4"}, ())
 
 
 def test_material_tier_can_be_turned_off() -> None:
@@ -712,9 +787,12 @@ def test_a_delay_that_stands_out_stays_in_the_key() -> None:
     assert kinds["g1f3"] == ("near", True)
 
 
-def test_a_mate_is_never_a_delay() -> None:
+def test_a_mate_is_never_a_delay_of_a_material_win() -> None:
     mate = ForcedWin("e2e3", 0, 4, ("e2e3", "d7d6"))
-    assert set(_delay_verdict(_TAKES_NOW, mate).moves) == {"a3b4", "e2e3"}
+    # G3: the mate is the key, the capture rides on it.
+    assert _delay_verdict(_TAKES_NOW, mate).moves == ("e2e3",)
+    # The rules before round 5: both, and the mate is no delay of the faster capture.
+    assert set(_delay_verdict(_TAKES_NOW, mate, mate_sets_tier=False).moves) == {"a3b4", "e2e3"}
 
 
 def test_an_unprofiled_win_is_kept() -> None:
@@ -906,6 +984,19 @@ def test_a_drawn_parry_is_quiet_by_its_own_line() -> None:
     )
     assert line is not None and line.gain is not None and line.gain > THREAT_ES_DROP
     assert (line.kind, line.parry) == ("quiet", True)
+
+
+def test_a_drawn_parry_that_loses_to_a_strong_answer_is_refuted() -> None:
+    # Owner's report: exf3 takes the bishop White attacked e4 with (a parry by D-65), but opens the
+    # e-file for Rxe7. The solution must name Rxe7, not call the move a parry.
+    board = chess.Board("r1b2rk1/1pp1q1b1/p2p2pp/3P4/1BPpp3/P4B2/1P3PPP/R2QR1K1 w - - 0 19")
+    es_before = 0.486
+    line = grade_line(board, es_before, EngineLine(("e4f3", "e1e7"), 435, None))
+    assert line is not None
+    assert (line.kind, line.parry, line.refuted) == ("quiet", True, True)
+    # A move that costs the player something is not refuted.
+    holds = grade_line(board, es_before, EngineLine(("e4e3", "f2e3"), -160, None))
+    assert holds is not None and not holds.refuted
 
 
 def test_material_test_runs_when_no_search_is_passed() -> None:
@@ -1203,7 +1294,517 @@ def test_a_win_whose_line_cannot_be_replayed_is_not_looked_at() -> None:
     assert classify_threat(board, _ANY_ES, [], material=_forced("e4f6")).moves == ("e4f6",)
 
 
-def test_forces_win_stops_at_the_node_cap() -> None:
+def test_forces_win_says_when_the_node_cap_ended_it() -> None:
     board = null_move_board(chess.Board(_FORK_FEN))
-    assert forces_win(board)
-    assert not forces_win(board, node_cap=1)
+    assert forces_win(board) == "wins"
+    assert forces_win(board, node_cap=1) == "capped"
+    # A quiet position: no move forces anything.
+    assert forces_win(chess.Board()) == "holds"
+
+
+# --- Rule round 5 (Phase 282 D-10): the three findings of the Phase 273 close review. ---
+
+
+@pytest.mark.parametrize(
+    "entry", [e for e in _ENTRIES if "mate-tier" in e["tags"]], ids=lambda e: e["id"]
+)
+def test_mate_tier_entry_needs_g3(entry: dict[str, Any]) -> None:
+    # G3: next to a forced mate the fastest mate alone is the key. Each entry carries the key the
+    # rules gave without it.
+    expected = entry["expected"]
+    graded = (expected["verdict"], expected["moves"], expected.get("smaller", []))
+    assert _key_and_smaller(entry, DEFAULT_RULES) == graded
+    before = entry["without_mate_tier"]
+    without = _key_and_smaller(entry, replace(DEFAULT_RULES, mate_sets_tier=False))
+    assert without == ("threat", before["moves"], before["smaller"])
+    assert without != graded
+
+
+def test_a_slower_mate_in_the_fixture_is_a_delay() -> None:
+    entry = next(e for e in _ENTRIES if "slower-mate" in e["tags"])
+    verdict = classify_threat(
+        chess.Board(entry["fen"]),
+        entry["es_before"],
+        _lines(entry),
+        material=_recorded_material(entry),
+    )
+    mates = {line.move: line for line in verdict.lines if line.mate_ply is not None and line.forced}
+    key, slower = mates["b3b7"], mates["c6b7"]
+    assert (key.kind, key.delay, key.mate_ply) == ("threat", False, 0)
+    assert (slower.kind, slower.delay) == ("near", True)
+    assert slower.mate_ply is not None and slower.mate_ply > 0
+
+
+def test_a_capped_confirmation_makes_the_verdict_incomplete() -> None:
+    # G2: Nc7+ is in the key by the search alone, so D-72 looks one step deeper. With a node cap
+    # that ends that look at once there is no answer: the move stays and the verdict says so.
+    board = chess.Board(_FORK_FEN)
+    material = forced_wins(null_move_board(board))
+    assert material.complete
+    capped = replace(DEFAULT_RULES, material_node_cap=1)
+    verdict = classify_threat(board, _ANY_ES, [], capped, material)
+    assert "b5c7" in verdict.moves
+    assert "b5c7" in verdict.unconfirmed
+    assert not verdict.complete
+    # The rules before round 5: the same key, called complete.
+    silent = classify_threat(
+        board, _ANY_ES, [], replace(capped, confirm_cap_incomplete=False), material
+    )
+    assert silent.moves == verdict.moves
+    assert (silent.complete, silent.unconfirmed) == (True, ())
+    # With the registry's cap the confirmation finishes.
+    confirmed = classify_threat(board, _ANY_ES, [], material=material)
+    assert (confirmed.complete, confirmed.unconfirmed) == (True, ())
+
+
+def test_a_capped_win_that_left_the_key_does_not_count() -> None:
+    # Only a capped win still in the key leaves the key uncertain: with a mate on the board the
+    # material wins are out of the key (G3) and nothing is confirmed at all.
+    board = chess.Board(_FORK_FEN)
+    found = forced_wins(null_move_board(board))
+    material = MaterialSearch(
+        wins=(*found.wins, ForcedWin("h2h3", 0, 0, ("h2h3",))), complete=True, nodes=found.nodes
+    )
+    verdict = classify_threat(
+        board, _ANY_ES, [], replace(DEFAULT_RULES, material_node_cap=1), material
+    )
+    assert verdict.moves == ("h2h3",)
+    assert (verdict.complete, verdict.unconfirmed) == (True, ())
+
+
+class _OneLineSearch:
+    """An engine stub: one flat line per legal move."""
+
+    async def __call__(
+        self, board: chess.Board, multipv: int, *, deep: bool = False
+    ) -> Sequence[PvLine] | None:
+        return [PvLine(cp=0, mate=None, pv=(m.uci(),)) for m in list(board.legal_moves)[:multipv]]
+
+
+@pytest.mark.asyncio
+async def test_an_unconfirmed_key_asks_no_question(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The stated rule for G2: the drill asks no question whose key is not certain, as with the
+    # main search's cap.
+    board = chess.Board(_FORK_FEN)
+    asked = await threat_search.grade_question(board, 0.5, _OneLineSearch())
+    assert asked is not None and asked.verdict.complete
+
+    def capped(*args: Any, **kwargs: Any) -> ThreatVerdict:
+        rules = replace(DEFAULT_RULES, material_node_cap=1)
+        return classify_threat(args[0], args[1], args[2], rules, kwargs["material"])
+
+    monkeypatch.setattr(threat_search, "classify_threat", capped)
+    assert await threat_search.grade_question(board, 0.5, _OneLineSearch()) is None
+
+
+def _mirror_win(win: ForcedWin) -> ForcedWin:
+    return replace(
+        win,
+        move=mirror_uci(win.move),
+        pv=tuple(mirror_uci(uci) for uci in win.pv),
+        captures=tuple(
+            (chess.square_name(chess.square_mirror(chess.parse_square(square))), ply)
+            for square, ply in win.captures
+        ),
+    )
+
+
+@pytest.mark.parametrize("entry", _CHEAP, ids=[e["id"] for e in _CHEAP])
+def test_the_mirrored_position_gets_the_mirrored_search(entry: dict[str, Any]) -> None:
+    # G1: with colours swapped the material search finds the same wins in the same order, with
+    # mirrored lines and profiles, node for node.
+    recorded = _recorded_material(entry)
+    mirror = forced_wins(null_move_board(chess.Board(entry["fen"]).mirror()))
+    assert mirror.wins == tuple(_mirror_win(win) for win in recorded.wins)
+    assert (mirror.complete, mirror.nodes) == (recorded.complete, recorded.nodes)
+
+
+@pytest.mark.parametrize("entry", _CHEAP, ids=[e["id"] for e in _CHEAP])
+def test_the_mirrored_question_gets_the_mirrored_key(entry: dict[str, Any]) -> None:
+    # AC-4: the whole verdict under a fresh material search, the deeper confirmation included.
+    verdict = classify_threat(
+        chess.Board(entry["fen"]),
+        entry["es_before"],
+        _lines(entry),
+        material=_recorded_material(entry),
+        scores=_scores(entry),
+        scores_es_before=entry.get("scores_es_before"),
+    )
+    mirrored = mirror_item(entry)
+    mirror = classify_threat(
+        chess.Board(mirrored["fen"]),
+        mirrored["es_before"],
+        _lines(mirrored),
+        scores=_scores(mirrored),
+        scores_es_before=mirrored.get("scores_es_before"),
+    )
+    assert mirror_difference(verdict, mirror) is None
+
+
+# The close review's case for G1: as recorded the key was Nd6, and with colours swapped Bxd7.
+_G1_ENTRY = "overlay-18-retreat-forces-a-pawn"
+
+
+def test_the_move_generators_order_is_not_colour_symmetric() -> None:
+    # The rules before round 5, on the review's own position: the search and its mirror return
+    # different lines, which is what the delay, trade and parry tests then read.
+    entry = next(e for e in _ENTRIES if e["id"] == _G1_ENTRY)
+    board = chess.Board(entry["fen"])
+    plain = forced_wins(null_move_board(board), symmetric_order=False)
+    mirror = forced_wins(null_move_board(board.mirror()), symmetric_order=False)
+    assert mirror.wins != tuple(_mirror_win(win) for win in plain.wins)
+    # With the fixed order they are the same search.
+    fixed = forced_wins(null_move_board(board))
+    assert forced_wins(null_move_board(board.mirror())).wins == tuple(
+        _mirror_win(win) for win in fixed.wins
+    )
+
+
+def test_the_exchange_takes_the_same_attacker_first_with_colours_swapped() -> None:
+    # Two queens attack the queen on d5, one of them with a bishop behind it, and two rooks guard
+    # it. Which queen goes first decides when the bishop joins: the queen on d1 first nets 1, the
+    # one on b3 first nets 5. By square order the position took d1 first and its mirror image b6
+    # (the mirrored b3); the count now starts from the capturing side's own back rank.
+    board = chess.Board("3r3k/3r4/8/3q4/8/1Q6/B7/3Q2K1 w - - 0 1")
+    assert capture_gain(board, chess.D5, chess.WHITE) == 1
+    assert capture_gain(board.mirror(), chess.D4, chess.BLACK) == 1
+    for fen in (entry["fen"] for entry in _CHEAP):
+        position = chess.Board(fen)
+        for square in chess.scan_forward(position.occupied):
+            for side in (chess.WHITE, chess.BLACK):
+                assert capture_gain(position, square, side) == capture_gain(
+                    position.mirror(), chess.square_mirror(square), not side
+                )
+
+
+# ---------------------------------------------------------------------------
+# Rule round 6 (Phase 282 D-45, D-46)
+# ---------------------------------------------------------------------------
+
+_NO_VETO = replace(DEFAULT_RULES, veto_cost=None)
+_BEFORE_D46 = replace(DEFAULT_RULES, bigger_win_no_delay=False)
+
+
+def _entry(entry_id: str) -> dict[str, Any]:
+    return next(e for e in _ENTRIES if e["id"] == entry_id)
+
+
+@pytest.mark.parametrize(
+    "entry", [e for e in _ENTRIES if "engine-veto" in e["tags"]], ids=lambda e: e["id"]
+)
+def test_engine_veto_entry_needs_d45(entry: dict[str, Any]) -> None:
+    assert _key(entry, _NO_VETO) != (entry["expected"]["verdict"], entry["expected"]["moves"])
+
+
+def test_bigger_win_entry_needs_d46() -> None:
+    assert _key(_entry("anchor-246976-43-lead1"), _BEFORE_D46) == ("threat", ["c3f6"])
+
+
+# White to move passes; Black's rook takes the loose knight on d4 (pays 3, no mate behind it).
+_ROOK_TAKES_KNIGHT = "3r2k1/5ppp/8/8/3N4/7P/5PP1/6K1 w - - 0 1"
+
+
+def _cp_for_cost(cost: float) -> int:
+    """The white-POV centipawns at which a Black move costs White `cost` from an even position."""
+    return next(
+        cp for cp in range(-1000, 1000) if 0.5 - (player_es(cp, None, chess.WHITE) or 0) <= cost
+    )
+
+
+def _veto_verdict(move: str, cost: float, material: MaterialSearch | None = None) -> ThreatVerdict:
+    score = EngineLine((move, "g1f1"), _cp_for_cost(cost), None)
+    return classify_threat(
+        chess.Board(_ROOK_TAKES_KNIGHT), 0.5, [], material=material, scores=[score]
+    )
+
+
+def test_a_paying_capture_is_vetoed_only_below_the_bar() -> None:
+    kept = _veto_verdict("d8d4", THREAT_VETO_COST + 0.01)
+    assert kept.moves == ("d8d4",)
+    assert kept.unscored == ()
+    gone = _veto_verdict("d8d4", THREAT_VETO_COST - 0.01)
+    assert (gone.verdict, gone.moves) == ("none", ())
+
+
+def _quiet_win(mate_ply: int | None = None) -> MaterialSearch:
+    win = ForcedWin(
+        move="g8f8", pv=("g8f8",), material=1, mate_ply=mate_ply, gains=(1, 1, 1, 1), captures=()
+    )
+    return MaterialSearch(wins=(win,), complete=True, nodes=1)
+
+
+def test_a_search_win_is_vetoed_below_the_noise_and_a_mate_never() -> None:
+    # The king move stands for any quiet win of the material search. Rxd4 pays too and stays.
+    assert "g8f8" in _veto_verdict("g8f8", THREAT_VETO_COST + 0.01, _quiet_win()).moves
+    assert "g8f8" not in _veto_verdict("g8f8", THREAT_VETO_COST - 0.01, _quiet_win()).moves
+    assert _veto_verdict("g8f8", -0.4, _quiet_win(mate_ply=2)).moves == ("g8f8",)
+
+
+def test_a_refuted_move_keeps_the_engines_line_for_the_solution() -> None:
+    entry = _entry("anchor-1103236-24-lead1")
+    verdict = classify_threat(
+        chess.Board(entry["fen"]),
+        entry["es_before"],
+        _lines(entry),
+        material=_recorded_material(entry),
+        scores=_scores(entry),
+        scores_es_before=entry.get("scores_es_before"),
+    )
+    refuted = [line for line in verdict.lines if line.refuted]
+    assert [(line.move, line.kind, line.forced) for line in refuted] == [("g7g5", "quiet", False)]
+    assert refuted[0].pv == tuple(entry["scores"][0]["pv"])
+    assert len(refuted[0].pv) > 1
+    assert refuted[0].gain is not None and refuted[0].gain < THREAT_VETO_COST
+
+
+def test_a_key_move_shows_the_engines_line_once_it_is_scored() -> None:
+    # The material search's own line can hold any reply that loses as much within its horizon.
+    entry = _entry("seed-88")
+    verdict = classify_threat(
+        chess.Board(entry["fen"]),
+        entry["es_before"],
+        _lines(entry),
+        material=_recorded_material(entry),
+        scores=_scores(entry),
+        scores_es_before=entry.get("scores_es_before"),
+    )
+    scored = {line["pv"][0]: tuple(line["pv"]) for line in entry["scores"]}
+    kept = next(line for line in verdict.lines if line.move == "d5c4")
+    assert (kept.kind, kept.pv, kept.refuted) == ("threat", scored["d5c4"], False)
+
+
+class _ScriptedSearch:
+    """Scores the position after one move by that move and the question itself as level (or
+    `base_cp`); no line at all with `fails`."""
+
+    def __init__(
+        self, board: chess.Board, cps: dict[str, int], fails: bool = False, base_cp: int | None = 0
+    ) -> None:
+        null_board = null_move_board(board)
+        self.cps: dict[str, int | None] = {board.epd(): base_cp}
+        self.deep: list[bool] = []
+        self.fails = fails
+        self.calls = 0
+        for move, cp in cps.items():
+            after = null_board.copy(stack=False)
+            after.push(chess.Move.from_uci(move))
+            self.cps[after.epd()] = cp
+
+    async def __call__(
+        self, board: chess.Board, multipv: int, *, deep: bool = False
+    ) -> Sequence[PvLine] | None:
+        self.calls += 1
+        self.deep.append(deep)
+        if self.fails:
+            return None
+        cp = self.cps[board.epd()]
+        if cp is None:
+            return None
+        return [PvLine(cp=cp, mate=None, pv=("g1f1",))]
+
+
+@pytest.mark.asyncio
+async def test_the_veto_searches_only_the_unscored_key_moves() -> None:
+    board = chess.Board(_ROOK_TAKES_KNIGHT)
+    search = _ScriptedSearch(board, {"d8d4": 400})
+    verdict = await threat_search.grade_with_veto(board, 0.5, [], _NO_WINS, search)
+    assert verdict is not None and verdict.verdict == "none"
+    # The move and the question itself, both at the veto's budget (D-48).
+    assert search.deep == [True, True]
+    # A move the engine's lines hold has its score: no search.
+    lines = [EngineLine(("d8d4",), -300, None)]
+    verdict = await threat_search.grade_with_veto(board, 0.5, lines, _NO_WINS, search)
+    assert verdict is not None and verdict.moves == ("d8d4",)
+    assert search.calls == 2
+
+
+@pytest.mark.asyncio
+async def test_the_veto_compares_two_searches_of_the_same_depth() -> None:
+    # D-48: the shallow ES before the question was off by up to 0.08, more than the bar.
+    board = chess.Board(_ROOK_TAKES_KNIGHT)
+    after = _cp_for_cost(THREAT_VETO_COST - 0.02)
+    level = await threat_search.grade_with_veto(
+        board, 0.5, [], _NO_WINS, _ScriptedSearch(board, {"d8d4": after})
+    )
+    assert level is not None and level.verdict == "none"
+    deep = await threat_search.grade_with_veto(
+        board, 0.5, [], _NO_WINS, _ScriptedSearch(board, {"d8d4": after}, base_cp=after)
+    )
+    assert deep is not None and deep.moves == ("d8d4",)
+    assert deep.lines[0].gain == pytest.approx(0)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("deep", [False, True])
+async def test_the_vetos_searches_are_deeper_and_start_from_a_cleared_hash(
+    monkeypatch: pytest.MonkeyPatch, deep: bool
+) -> None:
+    seen: list[dict[str, Any]] = []
+
+    async def engine_call(board: chess.Board, **kwargs: Any) -> list[PvLine]:
+        seen.append(kwargs)
+        return []
+
+    monkeypatch.setattr(threat_search.engine, "analyse_multipv_lines", engine_call)
+    await threat_search.shared_pool_search(chess.Board(), 1, deep=deep)
+    nodes = THREAT_VETO_NODES if deep else THREAT_SEARCH_NODES
+    assert (seen[0]["nodes"], seen[0]["fresh_hash"]) == (nodes, deep)
+
+
+@pytest.mark.asyncio
+async def test_the_vetos_searches_do_not_see_the_moves_before_the_question() -> None:
+    # The drill's board carries its game, the analysis board's comes from a FEN: one score for both.
+    board = chess.Board("3r2k1/5ppp/8/8/3N4/8/5PPP/6K1 w - - 0 1")
+    for uci in ("h2h3", "g8h8", "g1h1", "h8g8", "h1g1", "g8f8"):
+        board.push(chess.Move.from_uci(uci))
+    stacks: list[int] = []
+
+    async def search(
+        board: chess.Board, multipv: int, *, deep: bool = False
+    ) -> Sequence[PvLine] | None:
+        stacks.append(len(board.move_stack))
+        return [PvLine(cp=0, mate=None, pv=())]
+
+    verdict = await threat_search.grade_with_veto(board, 0.5, [], _NO_WINS, search)
+    assert verdict is not None and verdict.moves == ("d8d4",)
+    assert sorted(stacks) == [0, 1]  # the question itself, and the position after the one move
+
+
+@pytest.mark.asyncio
+async def test_a_failed_search_of_the_question_gives_no_verdict() -> None:
+    board = chess.Board(_ROOK_TAKES_KNIGHT)
+    search = _ScriptedSearch(board, {"d8d4": 0}, base_cp=None)
+    assert await threat_search.grade_with_veto(board, 0.5, [], _NO_WINS, search) is None
+
+
+@pytest.mark.asyncio
+async def test_a_failed_veto_search_gives_no_verdict() -> None:
+    # An unchecked key must not be stored by the drill nor cached by the analysis board.
+    board = chess.Board(_ROOK_TAKES_KNIGHT)
+    search = _ScriptedSearch(board, {}, fails=True)
+    assert await threat_search.grade_with_veto(board, 0.5, [], _NO_WINS, search) is None
+
+
+@pytest.mark.asyncio
+async def test_a_move_that_comes_in_for_a_vetoed_one_is_scored_too() -> None:
+    # `anchor-1913353-44-lead4`'s case: once the captures are out, a move below them is the key.
+    board = chess.Board(_ROOK_TAKES_KNIGHT)
+    win = replace(_quiet_win().wins[0], material=1)
+    material = MaterialSearch(wins=(win,), complete=True, nodes=1)
+    rook = ForcedWin(
+        move="d8d4", pv=("d8d4",), material=3, mate_ply=None, gains=(3, 3, 3, 3), captures=()
+    )
+    material = replace(material, wins=(rook, win))
+    search = _ScriptedSearch(board, {"d8d4": 400, "g8f8": 400})
+    verdict = await threat_search.grade_with_veto(board, 0.5, [], material, search)
+    assert verdict is not None and verdict.verdict == "none"
+    # Two moves, and the question itself once.
+    assert search.calls == 3
+
+
+@pytest.mark.asyncio
+async def test_a_dropped_question_is_not_searched() -> None:
+    board = chess.Board(_ROOK_TAKES_KNIGHT)
+    search = _ScriptedSearch(board, {"d8d4": 400})
+    capped = MaterialSearch(wins=(), complete=False, nodes=1)
+    verdict = await threat_search.grade_with_veto(
+        board, 0.5, [], capped, search, need_complete=True
+    )
+    assert verdict is not None and not verdict.complete
+    assert search.calls == 0
+
+
+@pytest.mark.asyncio
+async def test_a_move_that_ends_the_game_in_a_draw_needs_no_search() -> None:
+    # Kxb2 takes the last pawn: bare kings. The engine has no line for a finished game, and
+    # "no line" would read as a failed search and give no verdict for good.
+    null_board = chess.Board("8/8/8/8/8/k7/1P6/3K4 b - - 0 1")
+    search = _ScriptedSearch(chess.Board(_ROOK_TAKES_KNIGHT), {}, fails=True)
+    line = await threat_search.search_move(null_board, "a3b2", search)
+    assert line == EngineLine(("a3b2",), 0, None)
+    assert search.calls == 0
+
+
+@pytest.mark.asyncio
+async def test_a_move_is_searched_once_at_most(monkeypatch: pytest.MonkeyPatch) -> None:
+    board = chess.Board(_ROOK_TAKES_KNIGHT)
+    search = _ScriptedSearch(board, {"d8d4": 0})
+
+    def stuck(*_: Any, **__: Any) -> ThreatVerdict:
+        return ThreatVerdict("threat", ("d8d4",), (), unscored=("d8d4",))
+
+    monkeypatch.setattr(threat_search, "classify_threat", stuck)
+    verdict = await threat_search.grade_with_veto(board, 0.5, [], _NO_WINS, search)
+    assert verdict is not None
+    assert search.calls == 2
+
+
+class _CountingSearch:
+    """Level scores; records how many searches run at the same time."""
+
+    def __init__(self) -> None:
+        self.calls = self.running = self.most = 0
+
+    async def __call__(
+        self, board: chess.Board, multipv: int, *, deep: bool = False
+    ) -> Sequence[PvLine] | None:
+        self.calls += 1
+        self.running += 1
+        self.most = max(self.most, self.running)
+        await asyncio.sleep(0)
+        self.running -= 1
+        return [PvLine(cp=0, mate=None, pv=())]
+
+
+@pytest.mark.asyncio
+async def test_the_veto_never_fills_the_engine_pool() -> None:
+    # Close review: a position with seventeen unscored key moves put seventeen jobs on the shared
+    # pool for one visit of the analysis board.
+    board = chess.Board(_ROOK_TAKES_KNIGHT)
+    moves = [move.uci() for move in null_move_board(board).legal_moves][:8]
+    wins = tuple(replace(_quiet_win().wins[0], move=move, pv=(move,), material=3) for move in moves)
+    material = MaterialSearch(wins=wins, complete=True, nodes=1)
+    search = _CountingSearch()
+    verdict = await threat_search.grade_with_veto(board, 0.5, [], material, search)
+    assert verdict is not None and verdict.unscored == ()
+    assert search.calls > len(moves)
+    assert search.most == threat_search.VETO_SEARCH_CONCURRENCY
+    # A live request stops at its limit; the moves past it stay in the key, unchecked.
+    bounded = _CountingSearch()
+    verdict = await threat_search.grade_with_veto(board, 0.5, [], material, bounded, max_searches=3)
+    assert verdict is not None and verdict.unscored
+    assert bounded.calls == 4  # three moves and the question itself
+
+
+def _smaller_before_the_veto(entry: dict[str, Any], rules: GraderRules) -> ThreatVerdict:
+    return classify_threat(
+        chess.Board(entry["fen"]),
+        entry["es_before"],
+        _lines(entry),
+        rules,
+        _recorded_material(entry),
+    )
+
+
+def test_a_smaller_threat_is_scored_after_the_key_and_vetoed() -> None:
+    # D-47: next to the mate cxb2+, Qxh3 takes a pawn and loses ground. It earned a point.
+    entry = _entry("anchor-419540-64")
+    before = _smaller_before_the_veto(entry, DEFAULT_RULES)
+    assert (before.smaller, before.unscored) == (("d3h3",), ("d3h3",))
+    assert (
+        _smaller_before_the_veto(entry, replace(DEFAULT_RULES, veto_smaller=False)).unscored == ()
+    )
+    assert _key_and_smaller(entry, DEFAULT_RULES) == ("threat", ["c3b2"], [])
+    # With both kinds open the key comes first: a live request with a limit checks it first.
+    both = _smaller_before_the_veto(
+        {**entry, "es_before": 0.5, "lines": [], **_PIECE_AND_PAWN}, DEFAULT_RULES
+    )
+    assert both.unscored == ("e5f4", *both.smaller)
+    assert set(both.smaller) == {"e5d4", "d8d4"}
+
+
+# Overlay review 9 (game 3257942, ply 9): the e5 pawn takes the bishop on f4 or the pawn on d4.
+_PIECE_AND_PAWN: dict[str, Any] = {
+    "fen": "rnbqk2r/ppp1ppbp/5np1/4p3/3P1B2/2N5/PPP2PPP/R2QKBNR w KQkq - 0 6",
+    "material": {"wins": [], "complete": True, "nodes": 0},
+}

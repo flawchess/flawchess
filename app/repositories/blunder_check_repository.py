@@ -88,15 +88,45 @@ class WindowProgressRow:
 
 @dataclass(frozen=True)
 class SessionProgress:
-    """An open session header plus its windows ordered by position."""
+    """An open or completed session header plus its windows ordered by position."""
 
     session_id: int
     window_count: int
     windows: list[WindowProgressRow]
+    completed: bool = False
+
+    @property
+    def pending_better_move_position(self) -> int | None:
+        """The latest started window, when it is a caught or missed blunder waiting for its better move.
+
+        Bug fix (Phase 249 review): a reload during the better-move step skipped to the next window,
+        because the ended window already had an outcome, and its better-move points could never be
+        earned. Such a window stays the session's current one until the better move is played. An
+        earlier window's unplayed better move does not count: the session has moved past it.
+        """
+        started = [row for row in self.windows if row.started_at is not None]
+        if not started:
+            return None
+        latest = max(started, key=lambda row: row.position)
+        return latest.position if latest.better_move_pending else None
+
+    @property
+    def is_played_out(self) -> bool:
+        """Every window has ended and no better move is left to play."""
+        return (
+            bool(self.windows)
+            and all(row.outcome is not None for row in self.windows)
+            and self.pending_better_move_position is None
+        )
 
 
-async def _progress_for_header(
-    session: AsyncSession, *, user_id: int, session_id: int, window_count: int
+async def session_progress(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    session_id: int,
+    window_count: int,
+    completed: bool = False,
 ) -> SessionProgress:
     """The session's windows as progress rows, ordered by position."""
     rows = (
@@ -129,7 +159,9 @@ async def _progress_for_header(
         )
         for row in rows
     ]
-    return SessionProgress(session_id=session_id, window_count=window_count, windows=windows)
+    return SessionProgress(
+        session_id=session_id, window_count=window_count, windows=windows, completed=completed
+    )
 
 
 async def open_session_progress(
@@ -151,7 +183,7 @@ async def open_session_progress(
     ).one_or_none()
     if header is None:
         return None
-    return await _progress_for_header(
+    return await session_progress(
         session, user_id=user_id, session_id=header.id, window_count=header.window_count
     )
 
@@ -183,9 +215,25 @@ async def completed_session_in_window(
     ).one_or_none()
     if header is None:
         return None
-    return await _progress_for_header(
-        session, user_id=user_id, session_id=header.id, window_count=header.window_count
+    return await session_progress(
+        session,
+        user_id=user_id,
+        session_id=header.id,
+        window_count=header.window_count,
+        completed=True,
     )
+
+
+async def stale_open_session_ids(
+    session: AsyncSession, *, user_id: int, today: datetime.date
+) -> list[int]:
+    """The user's open sessions whose window has elapsed (`expires_on <= today`)."""
+    stmt = select(BlunderCheckSession.id).where(
+        BlunderCheckSession.user_id == user_id,
+        BlunderCheckSession.status == "open",
+        BlunderCheckSession.expires_on <= today,
+    )
+    return list((await session.execute(stmt)).scalars().all())
 
 
 async def expire_stale_sessions(
@@ -1330,6 +1378,14 @@ async def windows_for_session(
     return list((await session.execute(stmt)).scalars().all())
 
 
+async def is_completed(session: AsyncSession, *, user_id: int, session_id: int) -> bool:
+    """Whether the caller's session is completed (False for unknown or foreign ids)."""
+    stmt = select(BlunderCheckSession.status).where(
+        BlunderCheckSession.id == session_id, BlunderCheckSession.user_id == user_id
+    )
+    return (await session.execute(stmt)).scalar_one_or_none() == "completed"
+
+
 async def complete_session(
     session: AsyncSession, *, session_id: int, now_utc: datetime.datetime
 ) -> bool:
@@ -1355,6 +1411,77 @@ async def complete_session(
 # ---------------------------------------------------------------------------
 
 ResizeOutcome = Literal["none", "expired", "completed", "shortened", "needs_extension"]
+
+
+async def lock_open_session(session: AsyncSession, *, user_id: int) -> None:
+    """Lock the user's open session, if any, until the transaction ends.
+
+    For a transaction that goes on to write `train_settings` and the session: a finish locks the
+    session first and the settings row second (its day credit), so everyone must.
+    """
+    await session.execute(
+        select(BlunderCheckSession.id)
+        .where(BlunderCheckSession.user_id == user_id, BlunderCheckSession.status == "open")
+        .with_for_update()
+    )
+
+
+async def reopen_switched_off_session(
+    session: AsyncSession, *, user_id: int, today: datetime.date
+) -> bool:
+    """Open the day's session again that was closed by switching the mode off; False when there is
+    none, or when the day already has an open or a completed session.
+
+    Bug fix (SEED-261216-s5b, the twin of Threat Check's `_reopen_switched_off`): size 0 and back
+    to N composed a second session on the same day, as often as the user liked, so the Points
+    board had no daily limit and a hard window could be thrown away for a fresh session. The day
+    keeps its one session with the windows already shown; the caller fits it to the new size like
+    any open session (D-06). A session nobody saw anything of is deleted.
+
+    A session closed by its day has `expires_on <= today`, so an 'expired' row still inside its
+    window can only come from size 0 (`resize_open_session`).
+    """
+    taken = aliased(BlunderCheckSession)
+    header_id = (
+        await session.execute(
+            select(BlunderCheckSession.id)
+            .where(
+                BlunderCheckSession.user_id == user_id,
+                BlunderCheckSession.status == "expired",
+                BlunderCheckSession.expires_on > today,
+                not_(
+                    exists().where(
+                        taken.user_id == user_id,
+                        or_(
+                            # Any open one, whatever its day: one open session per user (index).
+                            taken.status == "open",
+                            and_(taken.status == "completed", taken.expires_on > today),
+                        ),
+                    )
+                ),
+            )
+            .order_by(BlunderCheckSession.id.desc())
+            .limit(1)
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if header_id is None:
+        return False
+    remaining = await _count_windows(session, user_id=user_id, session_id=header_id)
+    owned = (BlunderCheckSession.id == header_id, BlunderCheckSession.user_id == user_id)
+    if remaining == 0:
+        await session.execute(
+            delete(BlunderCheckSession).where(*owned).execution_options(synchronize_session=False)
+        )
+        return False
+    # Size 0 deleted the never-started windows without touching the count.
+    await session.execute(
+        update(BlunderCheckSession)
+        .where(*owned)
+        .values(status="open", window_count=remaining)
+        .execution_options(synchronize_session=False)
+    )
+    return True
 
 
 async def _delete_unstarted_windows(
@@ -1401,7 +1528,7 @@ async def resize_open_session(
     today: datetime.date,
     new_size: int,
     now_utc: datetime.datetime,
-) -> ResizeOutcome:
+) -> tuple[ResizeOutcome, datetime.date | None]:
     """Apply the D-06 resize rules to the user's open, unexpired session for a new size.
 
     The session is locked (SELECT ... FOR UPDATE, scoped by `user_id`, never a client-supplied
@@ -1420,10 +1547,16 @@ async def resize_open_session(
 
     A completed session is never found here (only `status = 'open'` rows are), so it never
     reopens. No outcome or points value is ever written to an existing window.
+
+    Returns the outcome and the session's day (None without an open session).
     """
     header = (
         await session.execute(
-            select(BlunderCheckSession.id, BlunderCheckSession.window_count)
+            select(
+                BlunderCheckSession.id,
+                BlunderCheckSession.window_count,
+                BlunderCheckSession.session_date,
+            )
             .where(
                 BlunderCheckSession.user_id == user_id,
                 BlunderCheckSession.status == "open",
@@ -1433,7 +1566,7 @@ async def resize_open_session(
         )
     ).one_or_none()
     if header is None:
-        return "none"
+        return "none", None
     session_id, window_count = header.id, header.window_count
     if new_size == 0:
         await session.execute(
@@ -1443,7 +1576,7 @@ async def resize_open_session(
             .execution_options(synchronize_session=False)
         )
         await _delete_unstarted_windows(session, user_id=user_id, session_id=session_id)
-        return "expired"
+        return "expired", header.session_date
     ended = await _count_windows(session, user_id=user_id, session_id=session_id, ended_only=True)
     if new_size <= ended:
         await _delete_unstarted_windows(session, user_id=user_id, session_id=session_id)
@@ -1455,7 +1588,7 @@ async def resize_open_session(
             .execution_options(synchronize_session=False)
         )
         await complete_session(session, session_id=session_id, now_utc=now_utc)
-        return "completed"
+        return "completed", header.session_date
     if new_size < window_count:
         await _delete_unstarted_windows(
             session, user_id=user_id, session_id=session_id, from_position=new_size
@@ -1466,10 +1599,10 @@ async def resize_open_session(
             .values(window_count=new_size)
             .execution_options(synchronize_session=False)
         )
-        return "shortened"
+        return "shortened", header.session_date
     if new_size > window_count:
-        return "needs_extension"
-    return "none"
+        return "needs_extension", header.session_date
+    return "none", header.session_date
 
 
 async def append_windows(
@@ -1543,6 +1676,16 @@ class GameInfoRow:
     time_control_bucket: str | None
     played_at: datetime.datetime | None
     mover_rating: int | None
+
+
+def utc_date_only(played_at: datetime.datetime | None) -> datetime.datetime | None:
+    """The UTC date at midnight, for a stranger's game (Phase 263 D-21): an exact start time next to
+    the rating and time control narrows a public lichess dump to about one game, so to its owner."""
+    if played_at is None:
+        return None
+    return played_at.astimezone(datetime.timezone.utc).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
 
 
 async def game_info_for(session: AsyncSession, *, game_id: int) -> GameInfoRow | None:

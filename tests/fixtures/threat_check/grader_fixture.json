@@ -1,15 +1,16 @@
 {
- "description": "Threat Check grader fixture (Phase 273 AC-1, rules of D-55, D-62, D-63, D-65, D-67, D-69, D-70, D-72 and D-73): recorded null-move MultiPV lines and the recorded material search (`material`) with expected verdicts (`moves` is the key; `smaller`, where given, the paying captures below the material tier, D-70). Graded by app/services/threat_grader.py; `material` is what app/services/threat_material.py returns for the position. The TypeScript port (SEED-261204-eji) must reproduce every verdict and every material search, the delay profile of each win included (`gains`, `captures`).",
+ "description": "Threat Check grader fixture (Phase 273 AC-1, rules of D-55, D-62, D-63, D-65, D-67, D-69, D-70, D-72, D-73 and rule rounds 5 and 6 of Phase 282): recorded null-move MultiPV lines and the recorded material search (`material`) with expected verdicts (`moves` is the key; `smaller`, where given, the paying captures below the material tier, D-70). Graded by app/services/threat_grader.py; `material` is what app/services/threat_material.py returns for the position. The TypeScript port (SEED-261204-eji) must reproduce every verdict and every material search, the delay profile of each win included (`gains`, `captures`). Rule round 5: the material search tries moves in a fixed order (`threat_material._Search._order_key`), which a port must reproduce to get the same lines; a `mate-tier` entry also carries the key without the mate tier (`without_mate_tier`).",
  "recorded_with": {
   "engine": "Stockfish 18",
   "nodes": 400000,
   "multipv": 4,
   "recorded": "2026-12-04",
   "script": "scripts/threat_check/record_lines.py",
-  "material": "app/services/threat_material.forced_wins at the registry constants (deterministic, no engine), 2026-12-05",
+  "material": "app/services/threat_material.forced_wins at the registry constants (deterministic, no engine); recorded again on 2026-12-11 in the move order of rule round 5 (scripts/threat_check/record_material.py --fixture)",
   "overlay_review": "the five `overlay-review` entries: one live run each on 2026-12-10 (temp script, same searches as the overlay)",
   "overlay_review_2": "the three `paying-capture` entries of overlay review 9 to 11: one live run each on 2026-12-11 (temp script, same searches as the overlay)",
-  "overlay_review_4": "the four `overlay-review-4` entries of overlay review 16 to 19: one live run each on 2026-12-11 (temp script, same searches as the overlay); the three `round-4-sheet` entries are recorded questions the owner labelled on the round 4 spot-check sheets"
+  "overlay_review_4": "the four `overlay-review-4` entries of overlay review 16 to 19: one live run each on 2026-12-11 (temp script, same searches as the overlay); the three `round-4-sheet` entries are recorded questions the owner labelled on the round 4 spot-check sheets",
+  "scores": "the engine's score of each key move only the material side found (D-45), one search of the position after the move at the same nodes, 2026-12-17 (scripts/threat_check/record_scores.py --fixture)"
  },
  "entries": [
   {
@@ -106,7 +107,7 @@
      }
     ],
     "complete": true,
-    "nodes": 55180
+    "nodes": 25899
    }
   },
   {
@@ -210,8 +211,8 @@
       "pv": [
        "f3d1",
        "e1d1",
-       "g8e7",
-       "c4d5"
+       "d8h4",
+       "d1e1"
       ],
       "gains": [
        6,
@@ -233,8 +234,8 @@
       "pv": [
        "f3g2",
        "h1g1",
-       "d8g5",
-       "c4d5"
+       "g2h3",
+       "g1h1"
       ],
       "gains": [
        1,
@@ -251,7 +252,7 @@
      }
     ],
     "complete": true,
-    "nodes": 11282
+    "nodes": 11001
    }
   },
   {
@@ -354,15 +355,16 @@
       "pv": [
        "g5f4",
        "e3f4",
-       "h8g8",
-       "f3e5"
+       "f6e4",
+       "d2e4",
+       "d5e4"
       ],
       "gains": [],
       "captures": []
      }
     ],
     "complete": true,
-    "nodes": 10797
+    "nodes": 20535
    }
   },
   {
@@ -463,15 +465,15 @@
       "pv": [
        "a3b4",
        "b8c6",
-       "c3b5",
-       "c6b4"
+       "c1g5",
+       "c6d4"
       ],
       "gains": [],
       "captures": []
      }
     ],
     "complete": true,
-    "nodes": 8894
+    "nodes": 8863
    }
   },
   {
@@ -564,7 +566,7 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 6752
+    "nodes": 5943
    }
   },
   {
@@ -655,16 +657,18 @@
       "mate_ply": null,
       "pv": [
        "d5d4",
-       "f3h5",
+       "f3h3",
+       "c8h3",
+       "g2h3",
        "d4c3",
-       "h5e5"
+       "b2c3"
       ],
       "gains": [],
       "captures": []
      }
     ],
     "complete": true,
-    "nodes": 26400
+    "nodes": 23805
    }
   },
   {
@@ -765,7 +769,7 @@
       "pv": [
        "d2b2",
        "g8h8",
-       "d4e3",
+       "c5c6",
        "h8g8"
       ],
       "gains": [],
@@ -773,7 +777,7 @@
      }
     ],
     "complete": true,
-    "nodes": 14917
+    "nodes": 18144
    }
   },
   {
@@ -874,7 +878,7 @@
       "mate_ply": null,
       "pv": [
        "d7c5",
-       "f3e2",
+       "g1h1",
        "g7c3",
        "b2c3"
       ],
@@ -883,7 +887,7 @@
      }
     ],
     "complete": true,
-    "nodes": 14148
+    "nodes": 11476
    }
   },
   {
@@ -984,15 +988,15 @@
       "pv": [
        "b4a3",
        "b2a3",
-       "h8g8",
-       "e3g5"
+       "e5e4",
+       "a1c1"
       ],
       "gains": [],
       "captures": []
      }
     ],
     "complete": true,
-    "nodes": 18261
+    "nodes": 21346
    }
   },
   {
@@ -1137,7 +1141,7 @@
      }
     ],
     "complete": true,
-    "nodes": 37541
+    "nodes": 39642
    }
   },
   {
@@ -1238,9 +1242,9 @@
       "mate_ply": null,
       "pv": [
        "f6g5",
-       "f3d2",
-       "h8g8",
-       "c3a4"
+       "g1h1",
+       "g5g4",
+       "f3g1"
       ],
       "gains": [
        9,
@@ -1256,29 +1260,6 @@
       ]
      },
      {
-      "move": "d6a3",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "d6a3",
-       "g5d2",
-       "a3d6",
-       "f3h4"
-      ],
-      "gains": [
-       1,
-       1,
-       1,
-       1
-      ],
-      "captures": [
-       [
-        "a3",
-        0
-       ]
-      ]
-     },
-     {
       "move": "d6h2",
       "material": 7,
       "mate_ply": null,
@@ -1286,9 +1267,8 @@
        "d6h2",
        "g1h2",
        "f6g5",
-       "f3e5",
-       "d7e5",
-       "d4e5"
+       "f1h1",
+       "g5g4"
       ],
       "gains": [
        7,
@@ -1306,10 +1286,33 @@
         2
        ]
       ]
+     },
+     {
+      "move": "d6a3",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "d6a3",
+       "g5c1",
+       "a3b4",
+       "g1h1"
+      ],
+      "gains": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "a3",
+        0
+       ]
+      ]
      }
     ],
     "complete": true,
-    "nodes": 33341
+    "nodes": 35921
    }
   },
   {
@@ -1382,27 +1385,23 @@
    "expected": {
     "verdict": "threat",
     "moves": [
-     "e5b2",
-     "e5e3",
-     "e8e6",
-     "h5f4",
-     "h7h8"
+     "e5b2"
     ],
     "smaller": [
+     "e5e3",
      "f8f3"
     ]
    },
    "tags": [
     "threat",
     "mate",
-    "multi-answer",
+    "mate-tier",
     "after-capture",
     "outside-engine-lines",
     "paying-capture",
-    "smaller",
-    "capture-unconfirmed"
+    "smaller"
    ],
-   "note": "Qxb2 mate, plus moves forcing material. D-70: Qxe3 takes a bishop that pays on its own square (queen and rook against the queen) and is in the key by that count, though the search finds White an answer inside its horizon. The search does not confirm it, so it sets no tier for the forced wins: Re6 (a forced pawn, outside the engine's lines) stays in the key. Rxf3 takes a pawn: a smaller threat.",
+   "note": "Qxb2 mate. Rule round 5 (Phase 282 D-10, G3): a forced mate is above every tier, so the mate alone is the key. Nf4 and Kh8 force material and ride on the mate (near lines); Qxe3 takes a bishop that pays on its own square and Rxf3 a pawn: smaller threats (D-70). Before the rule the key held Qxe3, Nf4 and Kh8 next to the mate (`without_mate_tier`).",
    "material": {
     "wins": [
      {
@@ -1416,15 +1415,37 @@
       "captures": []
      },
      {
+      "move": "h5f4",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "h5f4",
+       "d2b4",
+       "e5e3",
+       "b4b7"
+      ],
+      "gains": [
+       0,
+       2,
+       3,
+       2
+      ],
+      "captures": [
+       [
+        "d3",
+        2
+       ]
+      ]
+     },
+     {
       "move": "e8e6",
       "material": 1,
       "mate_ply": null,
       "pv": [
        "e8e6",
-       "d2c3",
-       "e5c3",
-       "b2c3",
-       "g7c3"
+       "d2c1",
+       "f8f3",
+       "d1e1"
       ],
       "gains": [
        0,
@@ -1434,12 +1455,8 @@
       ],
       "captures": [
        [
-        "d2",
+        "f3",
         2
-       ],
-       [
-        "b2",
-        4
        ]
       ]
      },
@@ -1449,8 +1466,10 @@
       "mate_ply": null,
       "pv": [
        "h7h8",
-       "d2b4",
+       "d2c1",
        "e5e3",
+       "c1e3",
+       "e8e3",
        "d3g6"
       ],
       "gains": [
@@ -1463,6 +1482,10 @@
        [
         "e3",
         2
+       ],
+       [
+        "d2",
+        4
        ]
       ]
      },
@@ -1501,34 +1524,63 @@
         8
        ]
       ]
-     },
-     {
-      "move": "h5f4",
-      "material": 2,
-      "mate_ply": null,
-      "pv": [
-       "h5f4",
-       "d2b4",
-       "e5e3",
-       "b4b7"
-      ],
-      "gains": [
-       0,
-       2,
-       3,
-       2
-      ],
-      "captures": [
-       [
-        "d3",
-        2
-       ]
-      ]
      }
     ],
     "complete": true,
-    "nodes": 91558
-   }
+    "nodes": 114859
+   },
+   "without_mate_tier": {
+    "moves": [
+     "e5b2",
+     "e5e3",
+     "h5f4",
+     "h7h8"
+    ],
+    "smaller": [
+     "f8f3"
+    ]
+   },
+   "scores_es_before": 0.5431567852197504,
+   "scores": [
+    {
+     "pv": [
+      "f8f3",
+      "d3g6",
+      "h7h8",
+      "e3d4",
+      "e5d4",
+      "d2d4",
+      "g7d4",
+      "g6h5",
+      "d4g1",
+      "h5f3",
+      "g1b6",
+      "c2c3",
+      "e8e3"
+     ],
+     "cp": 5,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e5e3",
+      "d3g6",
+      "h7h8",
+      "g6h5",
+      "e3d2",
+      "d1d2",
+      "e8e5",
+      "h5g4",
+      "e5b5",
+      "c2c4",
+      "b5e5",
+      "a2a3",
+      "a6a5"
+     ],
+     "cp": -10,
+     "mate": null
+    }
+   ]
   },
   {
    "id": "seed-124",
@@ -1595,11 +1647,11 @@
    "expected": {
     "verdict": "threat",
     "moves": [
-     "b3b7",
-     "c6b7",
-     "c6d7"
+     "b3b7"
     ],
     "smaller": [
+     "c6b7",
+     "c6d7",
      "e2d4",
      "f2d4"
     ]
@@ -1607,11 +1659,13 @@
    "tags": [
     "threat",
     "mate",
-    "multi-answer",
+    "mate-tier",
+    "slower-mate",
     "after-capture",
-    "rider"
+    "rider",
+    "smaller"
    ],
-   "note": "Qxb7 mate; Bxb7+ mates and Bxd7+ wins material; Ba4 (outside the engine's lines) forces a pawn, far below Bxd7+, and is no answer (D-62).",
+   "note": "Qxb7 mate. Rule round 5 (Phase 282 D-10, G3): the fastest mate alone is the key. Bxb7+ mates two moves later: a delay (D-67), and as a capture that pays a smaller threat. Bxd7+ takes the queen: a smaller threat next to a mate. Ba4 (outside the engine's lines) forces a pawn and is no answer (D-62). Before the rule Bxb7+ and Bxd7+ were key moves (`without_mate_tier`).",
    "material": {
     "wins": [
      {
@@ -1692,8 +1746,60 @@
      }
     ],
     "complete": true,
-    "nodes": 30984
-   }
+    "nodes": 30202
+   },
+   "without_mate_tier": {
+    "moves": [
+     "b3b7",
+     "c6b7",
+     "c6d7"
+    ],
+    "smaller": [
+     "e2d4",
+     "f2d4"
+    ]
+   },
+   "scores_es_before": 0.7504365514263222,
+   "scores": [
+    {
+     "pv": [
+      "f2d4",
+      "e7c6",
+      "d4f2",
+      "d7d3",
+      "b3d3",
+      "d8d3",
+      "e5f6",
+      "g7f6",
+      "a1d1",
+      "d3a3",
+      "e2d4",
+      "f5g4",
+      "d1d2"
+     ],
+     "cp": -283,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e2d4",
+      "e7c6",
+      "a1b1",
+      "c6a5",
+      "b3c3",
+      "f6e5",
+      "d4f5",
+      "e6f5",
+      "e1g1",
+      "a5c6",
+      "c3b2",
+      "b7b6",
+      "c4c5"
+     ],
+     "cp": -25,
+     "mate": null
+    }
+   ]
   },
   {
    "id": "seed-73",
@@ -1807,7 +1913,7 @@
      }
     ],
     "complete": true,
-    "nodes": 50841
+    "nodes": 53955
    }
   },
   {
@@ -1908,10 +2014,9 @@
       "mate_ply": null,
       "pv": [
        "e5d7",
-       "d8g5",
-       "g4g5",
-       "h6g5",
-       "d7c5"
+       "g7g6",
+       "d7c5",
+       "g8f8"
       ],
       "gains": [
        0,
@@ -1921,12 +2026,8 @@
       ],
       "captures": [
        [
-        "d8",
-        2
-       ],
-       [
         "c5",
-        4
+        2
        ]
       ]
      },
@@ -1936,9 +2037,9 @@
       "mate_ply": null,
       "pv": [
        "e5c6",
-       "d8g5",
-       "g4g5",
-       "h6g5",
+       "d5f6",
+       "b2f6",
+       "d8f6",
        "c6a5"
       ],
       "gains": [
@@ -1949,18 +2050,14 @@
       ],
       "captures": [
        [
-        "d8",
+        "d5",
         2
-       ],
-       [
-        "a5",
-        4
        ]
       ]
      }
     ],
     "complete": true,
-    "nodes": 75892
+    "nodes": 51954
    }
   },
   {
@@ -2060,17 +2157,16 @@
       "mate_ply": null,
       "pv": [
        "d4b2",
-       "e3d4",
+       "b1d2",
        "b2c2",
-       "d4f6",
-       "g7f6"
+       "g1h1"
       ],
       "gains": [],
       "captures": []
      }
     ],
     "complete": true,
-    "nodes": 13762
+    "nodes": 12440
    }
   },
   {
@@ -2176,9 +2272,11 @@
       "mate_ply": null,
       "pv": [
        "e4d4",
-       "d1b3",
-       "a8b8",
-       "h4g5"
+       "d1c1",
+       "d4d2",
+       "g2h1",
+       "d2h2",
+       "h1g1"
       ],
       "gains": [
        3,
@@ -2201,7 +2299,7 @@
        "d7d4",
        "d1d4",
        "e4d4",
-       "h4e7"
+       "a1h1"
       ],
       "gains": [
        1,
@@ -2250,7 +2348,7 @@
      }
     ],
     "complete": true,
-    "nodes": 86048
+    "nodes": 46399
    }
   },
   {
@@ -2341,7 +2439,7 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 5128
+    "nodes": 4871
    }
   },
   {
@@ -2435,29 +2533,59 @@
    "material": {
     "wins": [
      {
-      "move": "e7b4",
+      "move": "f2f3",
       "material": 1,
       "mate_ply": null,
       "pv": [
+       "f2f3",
+       "h1g1",
        "e7b4",
-       "c2c3",
-       "d5c3",
-       "d1d8",
-       "a8d8"
+       "d1d3",
+       "f3d3",
+       "c2d3",
+       "b4e1"
       ],
       "gains": [
        0,
-       1,
+       0,
+       0,
+       1
+      ],
+      "captures": [
+       [
+        "d1",
+        4
+       ],
+       [
+        "e1",
+        6
+       ]
+      ]
+     },
+     {
+      "move": "d5e3",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "d5e3",
+       "d1d8",
+       "e7d8",
+       "b2c3",
+       "e3c2"
+      ],
+      "gains": [
+       0,
+       0,
        1,
        1
       ],
       "captures": [
        [
-        "e1",
+        "d1",
         2
        ],
        [
-        "d1",
+        "c2",
         4
        ]
       ]
@@ -2497,60 +2625,32 @@
       ]
      },
      {
-      "move": "d5e3",
+      "move": "e7b4",
       "material": 1,
       "mate_ply": null,
       "pv": [
-       "d5e3",
+       "e7b4",
+       "c2c3",
+       "d5c3",
        "d1d8",
-       "e7d8",
-       "b2c3",
-       "e3c2"
+       "a8d8"
       ],
       "gains": [
        0,
-       0,
+       1,
        1,
        1
       ],
       "captures": [
        [
-        "d1",
+        "c2",
         2
-       ],
-       [
-        "c2",
-        4
-       ]
-      ]
-     },
-     {
-      "move": "f2f3",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "f2f3",
-       "h1h2",
-       "e7b4",
-       "c2c3",
-       "d5c3"
-      ],
-      "gains": [
-       0,
-       0,
-       0,
-       1
-      ],
-      "captures": [
-       [
-        "c2",
-        4
        ]
       ]
      }
     ],
     "complete": true,
-    "nodes": 94772
+    "nodes": 64265
    }
   },
   {
@@ -2633,7 +2733,7 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 19189
+    "nodes": 21918
    }
   },
   {
@@ -2787,7 +2887,7 @@
      }
     ],
     "complete": true,
-    "nodes": 48175
+    "nodes": 43355
    }
   },
   {
@@ -2898,7 +2998,7 @@
      }
     ],
     "complete": true,
-    "nodes": 23489
+    "nodes": 22968
    }
   },
   {
@@ -2993,7 +3093,7 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 36655
+    "nodes": 18016
    }
   },
   {
@@ -3091,7 +3191,7 @@
        "c3c7",
        "g8h8",
        "d5f7",
-       "h8h7"
+       "f8d8"
       ],
       "gains": [
        0,
@@ -3114,7 +3214,7 @@
        "c3c4",
        "g8h8",
        "d5f7",
-       "h8h7"
+       "f8d8"
       ],
       "gains": [
        0,
@@ -3131,8 +3231,30 @@
      }
     ],
     "complete": true,
-    "nodes": 43123
-   }
+    "nodes": 38136
+   },
+   "scores_es_before": 0.8595531287770796,
+   "scores": [
+    {
+     "pv": [
+      "c3c7",
+      "f6d8",
+      "c7d6",
+      "d4e2",
+      "g1h1",
+      "e2c3",
+      "b1f1",
+      "c3d5",
+      "d6d5",
+      "d8b6",
+      "h2h4",
+      "f8d8",
+      "d5a2"
+     ],
+     "cp": 549,
+     "mate": null
+    }
+   ]
   },
   {
    "id": "seed-654",
@@ -3224,7 +3346,7 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 38177
+    "nodes": 34512
    }
   },
   {
@@ -3317,7 +3439,7 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 12774
+    "nodes": 12882
    }
   },
   {
@@ -3415,7 +3537,7 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 18005
+    "nodes": 13380
    }
   },
   {
@@ -3507,7 +3629,7 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 15554
+    "nodes": 18292
    }
   },
   {
@@ -3594,7 +3716,7 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 7750
+    "nodes": 5383
    }
   },
   {
@@ -3688,14 +3810,14 @@
        "e2e1",
        "e7e3",
        "c1e3",
-       "g8h8"
+       "c3a2"
       ],
       "gains": [],
       "captures": []
      }
     ],
     "complete": true,
-    "nodes": 11667
+    "nodes": 9671
    }
   },
   {
@@ -3787,7 +3909,7 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 6264
+    "nodes": 6189
    }
   },
   {
@@ -3927,7 +4049,7 @@
      }
     ],
     "complete": true,
-    "nodes": 1064
+    "nodes": 912
    }
   },
   {
@@ -4019,7 +4141,7 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 16884
+    "nodes": 15658
    }
   },
   {
@@ -4110,7 +4232,7 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 4413
+    "nodes": 4365
    }
   },
   {
@@ -4203,7 +4325,7 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 11345
+    "nodes": 11250
    }
   },
   {
@@ -4299,16 +4421,17 @@
       "mate_ply": null,
       "pv": [
        "e6a2",
-       "d4d6",
-       "h8g8",
-       "d6e7"
+       "h1g1",
+       "a2a1",
+       "c1d2",
+       "a1b2"
       ],
       "gains": [],
       "captures": []
      }
     ],
     "complete": true,
-    "nodes": 18012
+    "nodes": 23509
    }
   },
   {
@@ -4404,7 +4527,7 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 63168
+    "nodes": 77391
    }
   },
   {
@@ -4500,7 +4623,7 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 1756
+    "nodes": 2048
    }
   },
   {
@@ -4609,8 +4732,30 @@
      }
     ],
     "complete": true,
-    "nodes": 12162
-   }
+    "nodes": 11628
+   },
+   "scores_es_before": 0.26647680798493956,
+   "scores": [
+    {
+     "pv": [
+      "a3e7",
+      "d8e7",
+      "c4d5",
+      "a8b8",
+      "d5f3",
+      "b8b2",
+      "a6a7",
+      "e7d6",
+      "g1e2",
+      "d7c6",
+      "f3c6",
+      "d6c6",
+      "e1g1"
+     ],
+     "cp": 421,
+     "mate": null
+    }
+   ]
   },
   {
    "id": "anchor-1915286-21-lead1",
@@ -4707,7 +4852,7 @@
      }
     ],
     "complete": true,
-    "nodes": 61219
+    "nodes": 47020
    }
   },
   {
@@ -4806,7 +4951,7 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 3211
+    "nodes": 2934
    }
   },
   {
@@ -4903,7 +5048,7 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 22344
+    "nodes": 20006
    }
   },
   {
@@ -4999,7 +5144,7 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 6252
+    "nodes": 5633
    }
   },
   {
@@ -5097,7 +5242,7 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 6942
+    "nodes": 6571
    }
   },
   {
@@ -5193,7 +5338,7 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 30737
+    "nodes": 30206
    }
   },
   {
@@ -5272,7 +5417,7 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 20323
+    "nodes": 19756
    }
   },
   {
@@ -5366,7 +5511,7 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 10501
+    "nodes": 10685
    }
   },
   {
@@ -5462,7 +5607,7 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 13132
+    "nodes": 13227
    }
   },
   {
@@ -5558,7 +5703,7 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 19091
+    "nodes": 16933
    }
   },
   {
@@ -5663,15 +5808,37 @@
        "c6d5",
        "d3e4",
        "d5e4",
-       "b5c4"
+       "h1g1"
       ],
       "gains": [],
       "captures": []
      }
     ],
     "complete": true,
-    "nodes": 17855
-   }
+    "nodes": 14879
+   },
+   "scores_es_before": 0.7151480474362403,
+   "scores": [
+    {
+     "pv": [
+      "c6b5",
+      "d3e4",
+      "d7d6",
+      "e4f5",
+      "e8f7",
+      "e1g1",
+      "h7h5",
+      "e2b5",
+      "c8f5",
+      "b5b7",
+      "f7g6",
+      "b7b4",
+      "d4d3"
+     ],
+     "cp": 295,
+     "mate": null
+    }
+   ]
   },
   {
    "id": "anchor-959855-52",
@@ -5770,8 +5937,8 @@
        "a4b3",
        "a2b3",
        "f3d2",
-       "d6e7",
-       "d2e4"
+       "h1g1",
+       "d2b3"
       ],
       "gains": [
        2,
@@ -5785,7 +5952,7 @@
         0
        ],
        [
-        "e4",
+        "a2",
         4
        ]
       ]
@@ -5797,11 +5964,12 @@
       "pv": [
        "c3b4",
        "d6b4",
-       "a8e8",
-       "b4d6",
-       "a4b3",
+       "f3d4",
+       "h1g1",
+       "d4b3",
        "a2b3",
-       "e8e4"
+       "a4b3",
+       "d1e1"
       ],
       "gains": [
        0,
@@ -5819,150 +5987,109 @@
         4
        ],
        [
-        "e4",
+        "a2",
         6
        ]
       ]
      },
      {
-      "move": "h8g8",
-      "material": 2,
+      "move": "f3e1",
+      "material": 1,
       "mate_ply": null,
       "pv": [
-       "h8g8",
-       "d1e2",
+       "f3e1",
+       "h1e1",
+       "c3e1",
+       "d1e1",
        "a4b3",
        "a2b3"
       ],
       "gains": [
        0,
-       2,
-       2,
-       2
+       1,
+       1,
+       1
       ],
       "captures": [
        [
-        "b3",
+        "h1",
         2
-       ]
-      ]
-     },
-     {
-      "move": "a8g8",
-      "material": 2,
-      "mate_ply": null,
-      "pv": [
-       "a8g8",
-       "d6c5",
-       "a4b3",
-       "a2b3",
-       "g8e8"
-      ],
-      "gains": [
-       0,
-       2,
-       2,
-       2
-      ],
-      "captures": [
-       [
-        "b3",
-        2
-       ]
-      ]
-     },
-     {
-      "move": "a8e8",
-      "material": 2,
-      "mate_ply": null,
-      "pv": [
-       "a8e8",
-       "d1e2",
-       "a4b3",
-       "a2b3"
-      ],
-      "gains": [
-       0,
-       2,
-       2,
-       2
-      ],
-      "captures": [
-       [
-        "b3",
-        2
-       ]
-      ]
-     },
-     {
-      "move": "a8d8",
-      "material": 2,
-      "mate_ply": null,
-      "pv": [
-       "a8d8",
-       "d6c7",
-       "a4b3",
-       "a2b3",
-       "d8g8"
-      ],
-      "gains": [
-       0,
-       2,
-       2,
-       2
-      ],
-      "captures": [
-       [
-        "b3",
-        2
-       ]
-      ]
-     },
-     {
-      "move": "a8c8",
-      "material": 3,
-      "mate_ply": null,
-      "pv": [
-       "a8c8",
-       "d6e7",
-       "c8e8",
-       "e7d6",
-       "a4b3",
-       "a2b3",
-       "e8e4"
-      ],
-      "gains": [
-       0,
-       2,
-       2,
-       3
-      ],
-      "captures": [
+       ],
        [
         "b3",
         4
-       ],
-       [
-        "e4",
-        6
        ]
       ]
      },
      {
-      "move": "f3g5",
-      "material": 3,
+      "move": "c3e1",
+      "material": 1,
       "mate_ply": null,
       "pv": [
-       "f3g5",
-       "d6e7",
+       "c3e1",
+       "h1e1",
+       "f3e1",
+       "d1e1",
+       "a4b3",
+       "a2b3"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "h1",
+        2
+       ],
+       [
+        "b3",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "c3a1",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "c3a1",
+       "h1f1",
        "a4b3",
        "a2b3",
-       "g5e4"
+       "a1b2"
       ],
       "gains": [
        0,
        2,
        2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "f3d2",
+      "material": 3,
+      "mate_ply": null,
+      "pv": [
+       "f3d2",
+       "h1g1",
+       "d2b3",
+       "a2b3",
+       "a4b3",
+       "d1c1"
+      ],
+      "gains": [
+       0,
+       3,
+       3,
        3
       ],
       "captures": [
@@ -5971,21 +6098,21 @@
         2
        ],
        [
-        "e4",
+        "a2",
         4
        ]
       ]
      },
      {
-      "move": "f3e5",
+      "move": "c3d2",
       "material": 2,
       "mate_ply": null,
       "pv": [
-       "f3e5",
-       "d6e5",
+       "c3d2",
+       "h1f1",
        "a4b3",
        "a2b3",
-       "c3e5"
+       "d2c3"
       ],
       "gains": [
        0,
@@ -5997,10 +6124,30 @@
        [
         "b3",
         2
-       ],
+       ]
+      ]
+     },
+     {
+      "move": "c3b2",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "c3b2",
+       "h1f1",
+       "a4b3",
+       "a2b3",
+       "b2a1"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
        [
-        "d6",
-        4
+        "b3",
+        2
        ]
       ]
      },
@@ -6010,10 +6157,10 @@
       "mate_ply": null,
       "pv": [
        "f3h4",
-       "d6e7",
+       "h1g1",
        "a4b3",
        "a2b3",
-       "h4g6"
+       "c3a1"
       ],
       "gains": [
        0,
@@ -6052,20 +6199,75 @@
       ]
      },
      {
-      "move": "f3d2",
-      "material": 3,
+      "move": "c3d4",
+      "material": 2,
       "mate_ply": null,
       "pv": [
-       "f3d2",
-       "d6e7",
+       "c3d4",
+       "h1f1",
        "a4b3",
        "a2b3",
-       "d2e4"
+       "d4a1"
       ],
       "gains": [
        0,
-       3,
-       3,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "h7h5",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "h7h5",
+       "g4h5",
+       "f3d2",
+       "h1g1",
+       "d2b3",
+       "a2b3",
+       "a4b3",
+       "d1c1"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        4
+       ],
+       [
+        "a2",
+        6
+       ]
+      ]
+     },
+     {
+      "move": "f3g5",
+      "material": 3,
+      "mate_ply": null,
+      "pv": [
+       "f3g5",
+       "h1g1",
+       "a4b3",
+       "a2b3",
+       "g5e4"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
        3
       ],
       "captures": [
@@ -6080,44 +6282,14 @@
       ]
      },
      {
-      "move": "f3e1",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "f3e1",
-       "h1e1",
-       "a4b3",
-       "a2b3",
-       "c3e1",
-       "d1e1"
-      ],
-      "gains": [
-       0,
-       1,
-       1,
-       1
-      ],
-      "captures": [
-       [
-        "b3",
-        2
-       ],
-       [
-        "h1",
-        4
-       ]
-      ]
-     },
-     {
-      "move": "c3f6",
+      "move": "g7g5",
       "material": 2,
       "mate_ply": null,
       "pv": [
-       "c3f6",
-       "d6c7",
+       "g7g5",
+       "d1c1",
        "a4b3",
-       "a2b3",
-       "h8g8"
+       "a2b3"
       ],
       "gains": [
        0,
@@ -6129,6 +6301,34 @@
        [
         "b3",
         2
+       ]
+      ]
+     },
+     {
+      "move": "f3e5",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "f3e5",
+       "d6e5",
+       "a4b3",
+       "a2b3",
+       "c3e5"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ],
+       [
+        "d6",
+        4
        ]
       ]
      },
@@ -6161,284 +6361,12 @@
       ]
      },
      {
-      "move": "c3d4",
-      "material": 2,
-      "mate_ply": null,
-      "pv": [
-       "c3d4",
-       "d6c5",
-       "a4b3",
-       "a2b3",
-       "d4c5",
-       "b4c5"
-      ],
-      "gains": [
-       0,
-       2,
-       2,
-       2
-      ],
-      "captures": [
-       [
-        "b3",
-        2
-       ]
-      ]
-     },
-     {
-      "move": "c3d2",
-      "material": 2,
-      "mate_ply": null,
-      "pv": [
-       "c3d2",
-       "d6c5",
-       "a4b3",
-       "a2b3",
-       "h8g8"
-      ],
-      "gains": [
-       0,
-       2,
-       2,
-       2
-      ],
-      "captures": [
-       [
-        "b3",
-        2
-       ]
-      ]
-     },
-     {
-      "move": "c3b2",
-      "material": 2,
-      "mate_ply": null,
-      "pv": [
-       "c3b2",
-       "d6c7",
-       "a4b3",
-       "a2b3",
-       "h8g8"
-      ],
-      "gains": [
-       0,
-       2,
-       2,
-       2
-      ],
-      "captures": [
-       [
-        "b3",
-        2
-       ]
-      ]
-     },
-     {
-      "move": "c3e1",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "c3e1",
-       "h1e1",
-       "a4b3",
-       "a2b3",
-       "f3e1",
-       "d1e1"
-      ],
-      "gains": [
-       0,
-       1,
-       1,
-       1
-      ],
-      "captures": [
-       [
-        "b3",
-        2
-       ],
-       [
-        "h1",
-        4
-       ]
-      ]
-     },
-     {
-      "move": "c3a1",
-      "material": 2,
-      "mate_ply": null,
-      "pv": [
-       "c3a1",
-       "d6e7",
-       "a4b3",
-       "a2b3",
-       "h8g8"
-      ],
-      "gains": [
-       0,
-       2,
-       2,
-       2
-      ],
-      "captures": [
-       [
-        "b3",
-        2
-       ]
-      ]
-     },
-     {
-      "move": "h7h6",
-      "material": 2,
-      "mate_ply": null,
-      "pv": [
-       "h7h6",
-       "d1e2",
-       "a4b3",
-       "a2b3"
-      ],
-      "gains": [
-       0,
-       2,
-       2,
-       2
-      ],
-      "captures": [
-       [
-        "b3",
-        2
-       ]
-      ]
-     },
-     {
-      "move": "g7g6",
-      "material": 2,
-      "mate_ply": null,
-      "pv": [
-       "g7g6",
-       "d1e2",
-       "a4b3",
-       "a2b3"
-      ],
-      "gains": [
-       0,
-       2,
-       2,
-       2
-      ],
-      "captures": [
-       [
-        "b3",
-        2
-       ]
-      ]
-     },
-     {
-      "move": "b7b6",
-      "material": 2,
-      "mate_ply": null,
-      "pv": [
-       "b7b6",
-       "d1e2",
-       "a4b3",
-       "a2b3"
-      ],
-      "gains": [
-       0,
-       2,
-       2,
-       2
-      ],
-      "captures": [
-       [
-        "b3",
-        2
-       ]
-      ]
-     },
-     {
-      "move": "a7a6",
-      "material": 2,
-      "mate_ply": null,
-      "pv": [
-       "a7a6",
-       "d1e2",
-       "a4b3",
-       "a2b3"
-      ],
-      "gains": [
-       0,
-       2,
-       2,
-       2
-      ],
-      "captures": [
-       [
-        "b3",
-        2
-       ]
-      ]
-     },
-     {
-      "move": "h7h5",
-      "material": 2,
-      "mate_ply": null,
-      "pv": [
-       "h7h5",
-       "g4h5",
-       "f3d2",
-       "d6e7",
-       "a4b3",
-       "a2b3",
-       "d2e4"
-      ],
-      "gains": [
-       0,
-       1,
-       1,
-       2
-      ],
-      "captures": [
-       [
-        "b3",
-        4
-       ],
-       [
-        "e4",
-        6
-       ]
-      ]
-     },
-     {
-      "move": "g7g5",
-      "material": 2,
-      "mate_ply": null,
-      "pv": [
-       "g7g5",
-       "d6c5",
-       "a4b3",
-       "a2b3",
-       "h8g8"
-      ],
-      "gains": [
-       0,
-       2,
-       2,
-       2
-      ],
-      "captures": [
-       [
-        "b3",
-        2
-       ]
-      ]
-     },
-     {
       "move": "b7b5",
       "material": 2,
       "mate_ply": null,
       "pv": [
        "b7b5",
-       "d1e2",
+       "d1c1",
        "a4b3",
        "a2b3"
       ],
@@ -6482,10 +6410,251 @@
         4
        ]
       ]
+     },
+     {
+      "move": "h7h6",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "h7h6",
+       "d1c1",
+       "a4b3",
+       "a2b3"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "g7g6",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "g7g6",
+       "d1c1",
+       "a4b3",
+       "a2b3"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "c3f6",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "c3f6",
+       "h1f1",
+       "a4b3",
+       "a2b3",
+       "f6a1"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "b7b6",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "b7b6",
+       "d1c1",
+       "a4b3",
+       "a2b3"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "a7a6",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "a7a6",
+       "d1c1",
+       "a4b3",
+       "a2b3"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "h8g8",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "h8g8",
+       "d1c1",
+       "a4b3",
+       "a2b3"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "a8g8",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "a8g8",
+       "d1c1",
+       "a4b3",
+       "a2b3"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "a8e8",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "a8e8",
+       "d1e2",
+       "a4b3",
+       "a2b3"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "a8d8",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "a8d8",
+       "d1c2",
+       "a4b3",
+       "a2b3",
+       "d8d6",
+       "c2c3"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "a8c8",
+      "material": 3,
+      "mate_ply": null,
+      "pv": [
+       "a8c8",
+       "h1f1",
+       "f3d2",
+       "f1h1",
+       "d2b3",
+       "a2b3",
+       "a4b3",
+       "d1e2"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       3
+      ],
+      "captures": [
+       [
+        "b3",
+        4
+       ],
+       [
+        "a2",
+        6
+       ]
+      ]
      }
     ],
     "complete": true,
-    "nodes": 70133
+    "nodes": 52489
    }
   },
   {
@@ -6589,10 +6758,9 @@
       "mate_ply": null,
       "pv": [
        "d3f2",
-       "h4g6",
-       "f2h3",
        "g1f1",
-       "g8h7"
+       "f2h3",
+       "f1e1"
       ],
       "gains": [
        1,
@@ -6617,10 +6785,9 @@
       "mate_ply": null,
       "pv": [
        "d3b2",
-       "h4g6",
-       "g8h7",
-       "g6f8",
-       "h7h8"
+       "g1f1",
+       "c2d2",
+       "f1g1"
       ],
       "gains": [
        1,
@@ -6666,7 +6833,7 @@
        "c2b2",
        "b1b2",
        "d3b2",
-       "h4g6"
+       "g1h1"
       ],
       "gains": [
        1,
@@ -6682,92 +6849,14 @@
       ]
      },
      {
-      "move": "g8h8",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "g8h8",
-       "h4g6",
-       "h8g8",
-       "g6e7",
-       "g8h7",
-       "e7f5",
-       "d3f2"
-      ],
-      "gains": [
-       0,
-       0,
-       1,
-       1
-      ],
-      "captures": [
-       [
-        "f2",
-        4
-       ]
-      ]
-     },
-     {
-      "move": "g8f8",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "g8f8",
-       "h4g6",
-       "f8g8",
-       "g6e7",
-       "g8h7",
-       "e7f5",
-       "d3f2"
-      ],
-      "gains": [
-       0,
-       0,
-       1,
-       1
-      ],
-      "captures": [
-       [
-        "f2",
-        4
-       ]
-      ]
-     },
-     {
-      "move": "d3f4",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "d3f4",
-       "g1h2",
-       "c2f2",
-       "h2g3",
-       "f4d3"
-      ],
-      "gains": [
-       0,
-       1,
-       1,
-       1
-      ],
-      "captures": [
-       [
-        "f2",
-        2
-       ]
-      ]
-     },
-     {
       "move": "c2e2",
       "material": 1,
       "mate_ply": null,
       "pv": [
        "c2e2",
-       "h4g6",
-       "d3f2",
-       "g6e7",
-       "e2e7",
-       "g1f2"
+       "b1f1",
+       "d3b2",
+       "g1h1"
       ],
       "gains": [
        0,
@@ -6777,7 +6866,7 @@
       ],
       "captures": [
        [
-        "f2",
+        "b2",
         2
        ]
       ]
@@ -6788,10 +6877,9 @@
       "mate_ply": null,
       "pv": [
        "c2d2",
-       "h4g6",
-       "d3f2",
-       "g6e7",
-       "g8h8"
+       "b1f1",
+       "d3b2",
+       "g1h1"
       ],
       "gains": [
        0,
@@ -6801,21 +6889,20 @@
       ],
       "captures": [
        [
-        "f2",
+        "b2",
         2
        ]
       ]
      },
      {
-      "move": "a7a6",
+      "move": "d3f4",
       "material": 1,
       "mate_ply": null,
       "pv": [
-       "a7a6",
-       "h4g6",
-       "d3f2",
-       "g6e7",
-       "g8h8"
+       "d3f4",
+       "g1f1",
+       "f4h3",
+       "f2f3"
       ],
       "gains": [
        0,
@@ -6825,7 +6912,7 @@
       ],
       "captures": [
        [
-        "f2",
+        "h3",
         2
        ]
       ]
@@ -6836,10 +6923,9 @@
       "mate_ply": null,
       "pv": [
        "a7a5",
-       "h4g6",
-       "d3f2",
-       "g6e7",
-       "g8h8"
+       "b1f1",
+       "d3b2",
+       "g1h1"
       ],
       "gains": [
        0,
@@ -6849,15 +6935,125 @@
       ],
       "captures": [
        [
-        "f2",
+        "b2",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "a7a6",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "a7a6",
+       "b1f1",
+       "d3b2",
+       "g1h1"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "b2",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "g8h8",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "g8h8",
+       "b1f1",
+       "d3b2",
+       "g1h1"
+      ],
+      "gains": [
+       0,
+       0,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "b2",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "g8f8",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "g8f8",
+       "b1f1",
+       "d3b2",
+       "g1h1"
+      ],
+      "gains": [
+       0,
+       0,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "b2",
         2
        ]
       ]
      }
     ],
     "complete": true,
-    "nodes": 15586
-   }
+    "nodes": 20970
+   },
+   "scores_es_before": 0.6881849068891515,
+   "scores": [
+    {
+     "pv": [
+      "d3b2",
+      "g1g2",
+      "b2d3",
+      "b1b8",
+      "g8f7",
+      "b8b7",
+      "f7f6",
+      "b7a7",
+      "d3f2",
+      "a7a6",
+      "f6f7",
+      "g2g3",
+      "f2e4"
+     ],
+     "cp": 276,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c2f2",
+      "b1d1",
+      "d3b2",
+      "d1a1",
+      "f2f7",
+      "h4f5",
+      "f7b7",
+      "g1g2",
+      "b2d3",
+      "g2g3",
+      "d3c5",
+      "a1e1",
+      "b7b3"
+     ],
+     "cp": 199,
+     "mate": null
+    }
+   ]
   },
   {
    "id": "anchor-1596259-30",
@@ -6962,8 +7158,8 @@
        "a6f1",
        "e1f1",
        "c5d4",
-       "g3g4",
-       "d4e5"
+       "f1e1",
+       "d4b2"
       ],
       "gains": [
        2,
@@ -6977,104 +7173,7 @@
         0
        ],
        [
-        "e5",
-        4
-       ]
-      ]
-     },
-     {
-      "move": "g8h8",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "g8h8",
-       "f1f6",
-       "c5d6",
-       "f6f7",
-       "e7f7",
-       "e5d6"
-      ],
-      "gains": [
-       0,
-       0,
-       0,
-       1
-      ],
-      "captures": [
-       [
-        "f1",
-        4
-       ]
-      ]
-     },
-     {
-      "move": "g8f8",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "g8f8",
-       "f1f6",
-       "c5d6",
-       "f6f3",
-       "d6e5"
-      ],
-      "gains": [
-       0,
-       0,
-       0,
-       1
-      ],
-      "captures": [
-       [
-        "e5",
-        4
-       ]
-      ]
-     },
-     {
-      "move": "a8e8",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "a8e8",
-       "f1f5",
-       "c5d6",
-       "f5h5",
-       "d6e5"
-      ],
-      "gains": [
-       0,
-       0,
-       0,
-       1
-      ],
-      "captures": [
-       [
-        "e5",
-        4
-       ]
-      ]
-     },
-     {
-      "move": "c5d6",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "c5d6",
-       "f1f5",
-       "a8e8",
-       "f5h5",
-       "d6e5"
-      ],
-      "gains": [
-       0,
-       0,
-       0,
-       1
-      ],
-      "captures": [
-       [
-        "e5",
+        "b2",
         4
        ]
       ]
@@ -7088,7 +7187,7 @@
        "b3a4",
        "a6f1",
        "e1f1",
-       "d4e5"
+       "d4b2"
       ],
       "gains": [
        0,
@@ -7102,7 +7201,7 @@
         2
        ],
        [
-        "e5",
+        "b2",
         4
        ]
       ]
@@ -7131,11 +7230,133 @@
         2
        ]
       ]
+     },
+     {
+      "move": "c5d6",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "c5d6",
+       "f1h1",
+       "d6e5",
+       "g3e3"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "captures": [
+       [
+        "e5",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "g8h8",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "g8h8",
+       "f1h1",
+       "c5d4",
+       "e1d1",
+       "d4b2"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "captures": [
+       [
+        "b2",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "g8f8",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "g8f8",
+       "f1h1",
+       "c5d4",
+       "e1d1",
+       "d4b2"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "captures": [
+       [
+        "b2",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "a8e8",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "a8e8",
+       "f1h1",
+       "e7e5",
+       "g3e5",
+       "e8e5",
+       "e1d1"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "captures": [
+       [
+        "e5",
+        2
+       ],
+       [
+        "g3",
+        4
+       ]
+      ]
      }
     ],
     "complete": true,
-    "nodes": 122324
-   }
+    "nodes": 148852
+   },
+   "scores_es_before": 0.6952513126315362,
+   "scores": [
+    {
+     "pv": [
+      "a6f1",
+      "e1f1",
+      "a7a5",
+      "b1c3",
+      "c5d4",
+      "a1e1",
+      "a8e8",
+      "c3a4",
+      "d4e5",
+      "g3f2",
+      "e7d8",
+      "g2g3",
+      "h7h5"
+     ],
+     "cp": 208,
+     "mate": null
+    }
+   ]
   },
   {
    "id": "anchor-93275-16",
@@ -7267,7 +7488,7 @@
        "b6b5",
        "e5c6",
        "b7c6",
-       "e3g5"
+       "h1g1"
       ],
       "gains": [
        3,
@@ -7284,7 +7505,7 @@
      }
     ],
     "complete": true,
-    "nodes": 15202
+    "nodes": 17540
    }
   },
   {
@@ -7424,7 +7645,7 @@
      }
     ],
     "complete": true,
-    "nodes": 69112
+    "nodes": 76541
    }
   },
   {
@@ -7528,7 +7749,9 @@
        "h4d4",
        "d2b3",
        "d4e5",
-       "e1d2",
+       "f3e3",
+       "e5e3",
+       "f2e3",
        "c7b6"
       ],
       "gains": [
@@ -7541,6 +7764,29 @@
        [
         "b6",
         0
+       ]
+      ]
+     },
+     {
+      "move": "g2g4",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "g2g4",
+       "b6c5",
+       "b4c5",
+       "h8g8"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       2
+      ],
+      "captures": [
+       [
+        "b6",
+        2
        ]
       ]
      },
@@ -7575,6 +7821,57 @@
        [
         "c7",
         6
+       ]
+      ]
+     },
+     {
+      "move": "d2e4",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "d2e4",
+       "d7d5",
+       "e5d6",
+       "f7f5"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "f7",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "d2c4",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "d2c4",
+       "d7d5",
+       "c5b6",
+       "d5c4",
+       "b6c7"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "captures": [
+       [
+        "b6",
+        2
+       ],
+       [
+        "c7",
+        4
        ]
       ]
      },
@@ -7671,6 +7968,29 @@
       ]
      },
      {
+      "move": "d2b3",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "d2b3",
+       "b6c5",
+       "b4c5",
+       "h8g8"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "b6",
+        2
+       ]
+      ]
+     },
+     {
       "move": "f3e2",
       "material": 1,
       "mate_ply": null,
@@ -7696,80 +8016,6 @@
       ]
      },
      {
-      "move": "d2e4",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "d2e4",
-       "d7d5",
-       "e5d6",
-       "f7f5"
-      ],
-      "gains": [
-       0,
-       1,
-       1,
-       1
-      ],
-      "captures": [
-       [
-        "f7",
-        2
-       ]
-      ]
-     },
-     {
-      "move": "d2c4",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "d2c4",
-       "d7d5",
-       "c5b6",
-       "d5c4",
-       "b6c7"
-      ],
-      "gains": [
-       0,
-       0,
-       0,
-       1
-      ],
-      "captures": [
-       [
-        "b6",
-        2
-       ],
-       [
-        "c7",
-        4
-       ]
-      ]
-     },
-     {
-      "move": "d2b3",
-      "material": 2,
-      "mate_ply": null,
-      "pv": [
-       "d2b3",
-       "b6c5",
-       "b4c5",
-       "h8g8"
-      ],
-      "gains": [
-       0,
-       2,
-       2,
-       2
-      ],
-      "captures": [
-       [
-        "b6",
-        2
-       ]
-      ]
-     },
-     {
       "move": "f1e2",
       "material": 1,
       "mate_ply": null,
@@ -7780,31 +8026,6 @@
        "d4e5",
        "c5b6",
        "c7b6"
-      ],
-      "gains": [
-       0,
-       0,
-       0,
-       1
-      ],
-      "captures": [
-       [
-        "b6",
-        4
-       ]
-      ]
-     },
-     {
-      "move": "e1d1",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "e1d1",
-       "h4d4",
-       "a1a2",
-       "b6c5",
-       "b4c5",
-       "d4e5"
       ],
       "gains": [
        0,
@@ -7866,6 +8087,31 @@
       ]
      },
      {
+      "move": "e1d1",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "e1d1",
+       "h4d4",
+       "a1a2",
+       "b6c5",
+       "b4c5",
+       "d4e5"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "captures": [
+       [
+        "b6",
+        4
+       ]
+      ]
+     },
+     {
       "move": "a1b1",
       "material": 2,
       "mate_ply": null,
@@ -7887,34 +8133,33 @@
         2
        ]
       ]
-     },
-     {
-      "move": "g2g4",
-      "material": 2,
-      "mate_ply": null,
-      "pv": [
-       "g2g4",
-       "b6c5",
-       "b4c5",
-       "h8g8"
-      ],
-      "gains": [
-       0,
-       0,
-       0,
-       2
-      ],
-      "captures": [
-       [
-        "b6",
-        2
-       ]
-      ]
      }
     ],
     "complete": true,
-    "nodes": 120503
-   }
+    "nodes": 127906
+   },
+   "scores_es_before": 0.32864420511660863,
+   "scores": [
+    {
+     "pv": [
+      "c5b6",
+      "h4d4",
+      "a1b1",
+      "d4e5",
+      "f1e2",
+      "a7b6",
+      "c1b2",
+      "e5d5",
+      "b1c1",
+      "d5f3",
+      "e2f3",
+      "f7f6",
+      "c1c7"
+     ],
+     "cp": 310,
+     "mate": null
+    }
+   ]
   },
   {
    "id": "anchor-806537-28",
@@ -8018,10 +8263,9 @@
       "mate_ply": null,
       "pv": [
        "d4e6",
-       "c3d5",
-       "h8g8",
-       "d5e7",
-       "d8e7"
+       "g1h1",
+       "e7h4",
+       "h1g1"
       ],
       "gains": [
        3,
@@ -8042,7 +8286,7 @@
       "mate_ply": null,
       "pv": [
        "d4c2",
-       "e6f7",
+       "g1h1",
        "c2e1",
        "a1e1"
       ],
@@ -8065,7 +8309,7 @@
      }
     ],
     "complete": true,
-    "nodes": 16700
+    "nodes": 24893
    }
   },
   {
@@ -8177,8 +8421,68 @@
      }
     ],
     "complete": true,
-    "nodes": 34701
-   }
+    "nodes": 32639
+   },
+   "scores_es_before": 0.2916505347851929,
+   "scores": [
+    {
+     "pv": [
+      "b6a7",
+      "f6c3",
+      "e2d3",
+      "a8d8",
+      "d7e7",
+      "c3c8",
+      "a7b6",
+      "d8d7",
+      "e7b4",
+      "f8e8",
+      "a1d1",
+      "a6b7",
+      "f2f3"
+     ],
+     "cp": 359,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c3b5",
+      "a7b6",
+      "d7d4",
+      "f6d4",
+      "b5d4",
+      "a6e2",
+      "d4e2",
+      "h6f5",
+      "f1b1",
+      "f8c8",
+      "a1a2",
+      "a8a6",
+      "b1b4"
+     ],
+     "cp": 255,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e2b5",
+      "a6b5",
+      "c3b5",
+      "a7b6",
+      "b5d4",
+      "f8d8",
+      "d7c6",
+      "h6g4",
+      "h2h3",
+      "d8c8",
+      "c6b7",
+      "g4e5",
+      "f1b1"
+     ],
+     "cp": 261,
+     "mate": null
+    }
+   ]
   },
   {
    "id": "overlay-4-check-before-capture",
@@ -8334,7 +8638,7 @@
      }
     ],
     "complete": true,
-    "nodes": 15384
+    "nodes": 16952
    }
   },
   {
@@ -8436,7 +8740,7 @@
       "mate_ply": null,
       "pv": [
        "f6c3",
-       "d7d5",
+       "f1d1",
        "c3c2",
        "e2b5"
       ],
@@ -8484,7 +8788,7 @@
      }
     ],
     "complete": true,
-    "nodes": 29319
+    "nodes": 29846
    }
   },
   {
@@ -8580,7 +8884,7 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 9571
+    "nodes": 13996
    }
   },
   {
@@ -8726,7 +9030,7 @@
      }
     ],
     "complete": true,
-    "nodes": 37373
+    "nodes": 35695
    }
   },
   {
@@ -8833,9 +9137,9 @@
       "mate_ply": null,
       "pv": [
        "e5f4",
-       "c3b5",
-       "h8g8",
-       "b5c3"
+       "a1c1",
+       "f6g4",
+       "g1e2"
       ],
       "gains": [
        3,
@@ -8856,9 +9160,9 @@
       "mate_ply": null,
       "pv": [
        "e5d4",
-       "c3b5",
-       "f6d5",
-       "f4g5"
+       "c3b1",
+       "f6g4",
+       "d1c1"
       ],
       "gains": [
        1,
@@ -8881,7 +9185,7 @@
        "d8d4",
        "d1d4",
        "e5d4",
-       "c3b5"
+       "c3d1"
       ],
       "gains": [
        1,
@@ -8922,7 +9226,7 @@
      }
     ],
     "complete": true,
-    "nodes": 32736
+    "nodes": 30028
    }
   },
   {
@@ -9027,7 +9331,7 @@
        "g7e5",
        "f4e5",
        "g4e5",
-       "c3d5"
+       "d1c1"
       ],
       "gains": [
        1,
@@ -9048,9 +9352,10 @@
       "mate_ply": null,
       "pv": [
        "c7c6",
-       "f4g5",
-       "g7e5",
-       "g1f3"
+       "d1c1",
+       "g4e5",
+       "f4e5",
+       "g7e5"
       ],
       "gains": [
        0,
@@ -9062,13 +9367,58 @@
        [
         "e5",
         2
+       ],
+       [
+        "f4",
+        4
        ]
       ]
      }
     ],
     "complete": true,
-    "nodes": 24103
-   }
+    "nodes": 76639
+   },
+   "scores_es_before": 0.8026393121243155,
+   "scores": [
+    {
+     "pv": [
+      "g7e5",
+      "f4e5",
+      "g4e5",
+      "c3d5",
+      "e8d8",
+      "d5b6",
+      "c8d7",
+      "b6a8",
+      "c7c5",
+      "f1e2",
+      "f7f6",
+      "g1f3",
+      "d8c8"
+     ],
+     "cp": 315,
+     "mate": null
+    },
+    {
+     "pv": [
+      "g4e5",
+      "c3d5",
+      "e8d8",
+      "d5b6",
+      "c8d7",
+      "b6a8",
+      "c7c5",
+      "d1d5",
+      "e5c6",
+      "g1f3",
+      "g7b2",
+      "a8c7",
+      "b7b6"
+     ],
+     "cp": 298,
+     "mate": null
+    }
+   ]
   },
   {
    "id": "overlay-11-capture-answered-by-a-bigger-one",
@@ -9166,8 +9516,30 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 8784
-   }
+    "nodes": 6877
+   },
+   "scores_es_before": 0.8134874545019302,
+   "scores": [
+    {
+     "pv": [
+      "f5c2",
+      "d1d2",
+      "c2b1",
+      "c7a8",
+      "g6g5",
+      "f4g5",
+      "f8c8",
+      "a8c7",
+      "b1a2",
+      "f2f3",
+      "g4e5",
+      "c7b5",
+      "b8c6"
+     ],
+     "cp": 331,
+     "mate": null
+    }
+   ]
   },
   {
    "id": "overlay-12-capture-that-unguards-a-piece",
@@ -9256,7 +9628,7 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 3103
+    "nodes": 3383
    }
   },
   {
@@ -9367,7 +9739,7 @@
      }
     ],
     "complete": true,
-    "nodes": 19194
+    "nodes": 19378
    }
   },
   {
@@ -9458,7 +9830,7 @@
    "material": {
     "wins": [],
     "complete": true,
-    "nodes": 9748
+    "nodes": 9850
    }
   },
   {
@@ -9615,7 +9987,7 @@
      }
     ],
     "complete": true,
-    "nodes": 18859
+    "nodes": 19168
    }
   },
   {
@@ -9746,11 +10118,11 @@
       "mate_ply": null,
       "pv": [
        "e4d6",
-       "d8b8",
-       "d6b7",
-       "b8b7",
+       "b7c8",
+       "d6c8",
+       "a8c8",
        "b5d7",
-       "b7d7",
+       "d8d7",
        "d4e5"
       ],
       "gains": [
@@ -9776,7 +10148,7 @@
      }
     ],
     "complete": true,
-    "nodes": 22470
+    "nodes": 24878
    }
   },
   {
@@ -9882,7 +10254,7 @@
        "e2h5",
        "e5b2",
        "c1b1",
-       "f8f7"
+       "h7h6"
       ],
       "gains": [
        1,
@@ -9906,8 +10278,8 @@
        "c1b1",
        "b2a3",
        "c2c4",
-       "g6h5",
-       "c4d5"
+       "d5c4",
+       "h5g6"
       ],
       "gains": [
        2,
@@ -9921,7 +10293,7 @@
         0
        ],
        [
-        "h5",
+        "a3",
         2
        ]
       ]
@@ -9958,7 +10330,7 @@
        "a8d8",
        "h5g6",
        "h7g6",
-       "e2d2",
+       "e2e1",
        "e5b2",
        "c1b1"
       ],
@@ -9987,9 +10359,9 @@
        "a8c8",
        "h5g6",
        "h7g6",
-       "b5d7",
+       "e2e1",
        "e5b2",
-       "c1d2"
+       "c1b1"
       ],
       "gains": [
        0,
@@ -10010,8 +10382,30 @@
      }
     ],
     "complete": true,
-    "nodes": 106093
-   }
+    "nodes": 73404
+   },
+   "scores_es_before": 0.27446827486685393,
+   "scores": [
+    {
+     "pv": [
+      "f6f2",
+      "h5g6",
+      "f2e2",
+      "g6h7",
+      "g8h8",
+      "b5e2",
+      "f8f2",
+      "d1e1",
+      "f2g2",
+      "h1g1",
+      "g2g1",
+      "e1g1",
+      "h8h7"
+     ],
+     "cp": -320,
+     "mate": null
+    }
+   ]
   },
   {
    "id": "anchor-2230789-37-lead2",
@@ -10178,8 +10572,7 @@
      }
     ],
     "complete": true,
-    "nodes": 38627,
-    "secs": 1.174
+    "nodes": 34562
    }
   },
   {
@@ -10287,7 +10680,7 @@
        "c6c3",
        "e1e2",
        "f6e4",
-       "f3h4"
+       "h1g1"
       ],
       "gains": [
        2,
@@ -10316,10 +10709,11 @@
       "mate_ply": null,
       "pv": [
        "f6e4",
-       "f3d2",
+       "a1c1",
        "e4c3",
        "b2c3",
-       "b4c3"
+       "b4c3",
+       "e1e2"
       ],
       "gains": [
        1,
@@ -10348,11 +10742,12 @@
       "mate_ply": null,
       "pv": [
        "c6e4",
-       "e1d2",
+       "f1e2",
        "b4c3",
-       "d2c3",
-       "h8g8",
-       "f3g5"
+       "b2c3",
+       "e4g4",
+       "f3e5",
+       "g4g2"
       ],
       "gains": [
        1,
@@ -10368,404 +10763,12 @@
       ]
      },
      {
-      "move": "h8g8",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "h8g8",
-       "f3d2",
-       "b4c3",
-       "b2c3",
-       "f6e4"
-      ],
-      "gains": [
-       0,
-       1,
-       1,
-       1
-      ],
-      "captures": [
-       [
-        "c3",
-        2
-       ],
-       [
-        "e4",
-        4
-       ]
-      ]
-     },
-     {
-      "move": "h8f8",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "h8f8",
-       "f3d2",
-       "b4c3",
-       "b2c3",
-       "f6e4"
-      ],
-      "gains": [
-       0,
-       1,
-       1,
-       1
-      ],
-      "captures": [
-       [
-        "c3",
-        2
-       ],
-       [
-        "e4",
-        4
-       ]
-      ]
-     },
-     {
-      "move": "e8f8",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "e8f8",
-       "f3d2",
-       "b4c3",
-       "b2c3",
-       "f6e4"
-      ],
-      "gains": [
-       0,
-       1,
-       1,
-       1
-      ],
-      "captures": [
-       [
-        "c3",
-        2
-       ],
-       [
-        "e4",
-        4
-       ]
-      ]
-     },
-     {
-      "move": "e8d8",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "e8d8",
-       "f3g5",
-       "b4c3",
-       "b2c3",
-       "f6e4"
-      ],
-      "gains": [
-       0,
-       1,
-       1,
-       1
-      ],
-      "captures": [
-       [
-        "c3",
-        2
-       ],
-       [
-        "e4",
-        4
-       ]
-      ]
-     },
-     {
-      "move": "e8e7",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "e8e7",
-       "f3d2",
-       "b4c3",
-       "b2c3",
-       "f6e4"
-      ],
-      "gains": [
-       0,
-       1,
-       1,
-       1
-      ],
-      "captures": [
-       [
-        "c3",
-        2
-       ],
-       [
-        "e4",
-        4
-       ]
-      ]
-     },
-     {
-      "move": "a8b8",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "a8b8",
-       "f3d2",
-       "b4c3",
-       "b2c3",
-       "f6e4"
-      ],
-      "gains": [
-       0,
-       1,
-       1,
-       1
-      ],
-      "captures": [
-       [
-        "c3",
-        2
-       ],
-       [
-        "e4",
-        4
-       ]
-      ]
-     },
-     {
-      "move": "c6c5",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "c6c5",
-       "f3d2",
-       "b4c3",
-       "b2c3",
-       "c5c3"
-      ],
-      "gains": [
-       0,
-       1,
-       1,
-       1
-      ],
-      "captures": [
-       [
-        "c3",
-        2
-       ],
-       [
-        "b2",
-        4
-       ]
-      ]
-     },
-     {
-      "move": "b4a5",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "b4a5",
-       "f3d2",
-       "a5c3",
-       "b2c3",
-       "f6e4"
-      ],
-      "gains": [
-       0,
-       1,
-       1,
-       1
-      ],
-      "captures": [
-       [
-        "c3",
-        2
-       ],
-       [
-        "e4",
-        4
-       ]
-      ]
-     },
-     {
-      "move": "e8g8",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "e8g8",
-       "f3d2",
-       "b4c3",
-       "b2c3",
-       "f6e4"
-      ],
-      "gains": [
-       0,
-       1,
-       1,
-       1
-      ],
-      "captures": [
-       [
-        "c3",
-        2
-       ],
-       [
-        "e4",
-        4
-       ]
-      ]
-     },
-     {
-      "move": "h7h6",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "h7h6",
-       "f3d2",
-       "b4c3",
-       "b2c3",
-       "f6e4"
-      ],
-      "gains": [
-       0,
-       1,
-       1,
-       1
-      ],
-      "captures": [
-       [
-        "c3",
-        2
-       ],
-       [
-        "e4",
-        4
-       ]
-      ]
-     },
-     {
-      "move": "g7g6",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "g7g6",
-       "f3d2",
-       "b4c3",
-       "b2c3",
-       "f6e4"
-      ],
-      "gains": [
-       0,
-       1,
-       1,
-       1
-      ],
-      "captures": [
-       [
-        "c3",
-        2
-       ],
-       [
-        "e4",
-        4
-       ]
-      ]
-     },
-     {
-      "move": "d7d6",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "d7d6",
-       "f3d2",
-       "b4c3",
-       "b2c3",
-       "f6e4"
-      ],
-      "gains": [
-       0,
-       1,
-       1,
-       1
-      ],
-      "captures": [
-       [
-        "c3",
-        2
-       ],
-       [
-        "e4",
-        4
-       ]
-      ]
-     },
-     {
-      "move": "b7b6",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "b7b6",
-       "f3d2",
-       "b4c3",
-       "b2c3",
-       "f6e4"
-      ],
-      "gains": [
-       0,
-       1,
-       1,
-       1
-      ],
-      "captures": [
-       [
-        "c3",
-        2
-       ],
-       [
-        "e4",
-        4
-       ]
-      ]
-     },
-     {
-      "move": "a7a6",
-      "material": 1,
-      "mate_ply": null,
-      "pv": [
-       "a7a6",
-       "f3d2",
-       "b4c3",
-       "b2c3",
-       "f6e4"
-      ],
-      "gains": [
-       0,
-       1,
-       1,
-       1
-      ],
-      "captures": [
-       [
-        "c3",
-        2
-       ],
-       [
-        "e4",
-        4
-       ]
-      ]
-     },
-     {
       "move": "h7h5",
       "material": 1,
       "mate_ply": null,
       "pv": [
        "h7h5",
-       "f3g5",
+       "f1e2",
        "b4c3",
        "b2c3",
        "f6e4"
@@ -10858,13 +10861,69 @@
       ]
      },
      {
+      "move": "c6c5",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "c6c5",
+       "e1e2",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
       "move": "b7b5",
       "material": 1,
       "mate_ply": null,
       "pv": [
        "b7b5",
-       "f3g5",
+       "e1e2",
        "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "b4a5",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "b4a5",
+       "e1e2",
+       "a5c3",
        "b2c3",
        "f6e4"
       ],
@@ -10891,7 +10950,343 @@
       "mate_ply": null,
       "pv": [
        "a7a5",
-       "f3d2",
+       "e1e2",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "h7h6",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "h7h6",
+       "e1e2",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "g7g6",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "g7g6",
+       "e1e2",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "d7d6",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "d7d6",
+       "e1e2",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "b7b6",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "b7b6",
+       "d1d2",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "a7a6",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "a7a6",
+       "e1e2",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "e8e7",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "e8e7",
+       "e1e2",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "h8g8",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "h8g8",
+       "e1e2",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "e8g8",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "e8g8",
+       "e1e2",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "h8f8",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "h8f8",
+       "e1e2",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "e8f8",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "e8f8",
+       "e1e2",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "e8d8",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "e8d8",
+       "e1e2",
+       "b4c3",
+       "b2c3",
+       "f6e4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c3",
+        2
+       ],
+       [
+        "e4",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "a8b8",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "a8b8",
+       "e1e2",
        "b4c3",
        "b2c3",
        "f6e4"
@@ -10915,8 +11310,7 @@
      }
     ],
     "complete": true,
-    "nodes": 226669,
-    "secs": 8.078
+    "nodes": 221036
    }
   },
   {
@@ -11032,9 +11426,930 @@
      }
     ],
     "complete": true,
-    "nodes": 11407,
-    "secs": 0.432
+    "nodes": 10958
+   },
+   "scores_es_before": 0.5,
+   "scores": [
+    {
+     "pv": [
+      "c4e3",
+      "c5f8",
+      "d8f8",
+      "a3f8",
+      "g8f8",
+      "a1b1",
+      "c2g2",
+      "g1h1",
+      "g2a2",
+      "b1b8",
+      "f8e7",
+      "h1g1",
+      "a2g2"
+     ],
+     "cp": -411,
+     "mate": null
+    }
+   ]
+  },
+  {
+   "id": "seed-88",
+   "fen": "r2q1rk1/1bp1bppp/1p2p3/p1np2P1/2P1n3/1PN1PN2/PBQPBP1P/R3K1R1 w Q - 1 12",
+   "es_before": 0.5303398401818216,
+   "lines": [
+    {
+     "pv": [
+      "e4g5",
+      "f3g5",
+      "e7g5",
+      "c4d5",
+      "e6d5",
+      "d2d4",
+      "c5e6",
+      "e1c1",
+      "g5f6",
+      "h2h4",
+      "f6h4",
+      "f2f4"
+     ],
+     "cp": -107,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e4c3",
+      "c2c3",
+      "f7f6",
+      "c4d5",
+      "b7d5",
+      "a1c1",
+      "d5f3",
+      "e2f3",
+      "c5d3",
+      "e1e2",
+      "d3c1",
+      "g1c1"
+     ],
+     "cp": -96,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f7f6",
+      "c4d5",
+      "e4c3",
+      "b2c3",
+      "b7d5",
+      "d2d3",
+      "f6g5",
+      "e3e4",
+      "d5b7",
+      "a1d1",
+      "e7f6",
+      "c3f6"
+     ],
+     "cp": -92,
+     "mate": null
+    },
+    {
+     "pv": [
+      "a5a4",
+      "c3a4",
+      "c5a4",
+      "b3a4",
+      "e4c5",
+      "c4d5",
+      "b7d5",
+      "b2d4",
+      "a8a5",
+      "h2h4",
+      "d8a8",
+      "f3e5"
+     ],
+     "cp": -69,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "d5c4",
+     "e4g5"
+    ]
+   },
+   "tags": [
+    "round-5-sheet",
+    "threat",
+    "multi-answer",
+    "engine-veto"
+   ],
+   "note": "D-45 (round 5 sheet, owner: Bxg5 is a big blunder, Nxe4): the capture pays a pawn on its own square and loses a piece elsewhere. The engine's score of the single move takes it out; Nxg5 stays.",
+   "material": {
+    "wins": [
+     {
+      "move": "d5c4",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "d5c4",
+       "c3e4",
+       "c5e4",
+       "b3c4",
+       "e4g5"
+      ],
+      "gains": [
+       1,
+       0,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c4",
+        0
+       ]
+      ]
+     },
+     {
+      "move": "e4g5",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "e4g5",
+       "f3g5",
+       "e7g5",
+       "c4d5",
+       "e6d5"
+      ],
+      "gains": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "g5",
+        0
+       ]
+      ]
+     },
+     {
+      "move": "e7g5",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "e7g5",
+       "c3e4",
+       "c5e4",
+       "f3g5",
+       "e4g5"
+      ],
+      "gains": [
+       1,
+       0,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "g5",
+        0
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 43595
+   },
+   "scores_es_before": 0.5248335896523929,
+   "scores": [
+    {
+     "pv": [
+      "d5c4",
+      "c3e4",
+      "b7e4",
+      "c2c4",
+      "f7f6",
+      "g5f6",
+      "e7f6",
+      "d2d4",
+      "e4d5",
+      "c4c2",
+      "d8e7",
+      "d4c5",
+      "f6b2"
+     ],
+     "cp": -33,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e7g5",
+      "c3e4",
+      "d5e4",
+      "f3g5",
+      "f7f6",
+      "g5h3",
+      "e6e5",
+      "g1g3",
+      "g7g6",
+      "b2a3",
+      "d8e7",
+      "c2c3",
+      "f8d8"
+     ],
+     "cp": 250,
+     "mate": null
+    }
+   ]
+  },
+  {
+   "id": "anchor-1103236-24-lead1",
+   "fen": "r1bq1rk1/ppn2ppp/4p3/2pP4/2P1pN2/2P5/P4PPP/R2QKB1R w KQ - 1 12",
+   "es_before": 0.32459507444197383,
+   "lines": [
+    {
+     "pv": [
+      "e6e5",
+      "f4e2",
+      "c7e8",
+      "e2c1",
+      "e4e3",
+      "d1e2",
+      "e3f2",
+      "e2f2",
+      "b7b6",
+      "f1e2",
+      "f7f5"
+     ],
+     "cp": -310,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d8d6",
+      "d1d2",
+      "e6e5",
+      "f4e2",
+      "f7f5",
+      "f2f3",
+      "e4f3",
+      "g2f3",
+      "f5f4",
+      "e2g1",
+      "c8f5",
+      "f1d3"
+     ],
+     "cp": -255,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b7b6",
+      "d5e6",
+      "d8f6",
+      "d1d2",
+      "c8e6",
+      "f1e2",
+      "a8d8",
+      "d2c1",
+      "c7e8",
+      "e1g1",
+      "e8d6",
+      "f4d5"
+     ],
+     "cp": -241,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d8f6",
+      "d1d2",
+      "f8d8",
+      "a1d1",
+      "c7e8",
+      "f1e2",
+      "e6e5",
+      "f4h5",
+      "f6g6",
+      "e1g1",
+      "e8d6",
+      "f2f4"
+     ],
+     "cp": -233,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "none",
+    "moves": []
+   },
+   "tags": [
+    "round-5-sheet",
+    "none",
+    "engine-veto"
+   ],
+   "note": "D-45 (round 5 sheet, owner: drop g5, simply a blunder): g5 is a win of the material search alone, and the player is better off after it than before the pass.",
+   "material": {
+    "wins": [
+     {
+      "move": "g7g5",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "g7g5",
+       "f4e2",
+       "e6d5",
+       "c4d5",
+       "c7d5"
+      ],
+      "gains": [],
+      "captures": []
+     }
+    ],
+    "complete": true,
+    "nodes": 11631
+   },
+   "scores_es_before": 0.32459507444197383,
+   "scores": [
+    {
+     "pv": [
+      "g7g5",
+      "f4h5",
+      "e6d5",
+      "c4d5",
+      "c7e8",
+      "f1e2",
+      "f7f5",
+      "d5d6",
+      "c8e6",
+      "d1d2",
+      "e8d6",
+      "h2h4",
+      "d6f7"
+     ],
+     "cp": -106,
+     "mate": null
+    }
+   ]
+  },
+  {
+   "id": "anchor-246976-43-lead1",
+   "fen": "2b2r2/1pqn1pkp/3p1np1/1Pp5/6P1/r1B5/P1R1PPBP/Q4RK1 b - - 0 21",
+   "es_before": 0.6786254827184693,
+   "lines": [
+    {
+     "pv": [
+      "g4g5",
+      "h7h6",
+      "c3f6",
+      "g7h7",
+      "f6g7",
+      "f8g8",
+      "c2c3",
+      "a3a4",
+      "g7h6",
+      "a4h4",
+      "f2f4",
+      "c5c4"
+     ],
+     "cp": 137,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b5b6",
+      "c7b6",
+      "g4g5",
+      "g7g8",
+      "g5f6",
+      "a3a6",
+      "a1c1",
+      "d6d5",
+      "c1h6",
+      "d7f6",
+      "g2d5",
+      "b6d8"
+     ],
+     "cp": 43,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c3b2",
+      "a3a4",
+      "g4g5",
+      "h7h6",
+      "b2f6",
+      "d7f6",
+      "a1f6",
+      "g7h7",
+      "g5h6",
+      "h7h6",
+      "f1d1",
+      "c7d8"
+     ],
+     "cp": 29,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c3f6",
+      "d7f6",
+      "g4g5",
+      "c7e7",
+      "f1d1",
+      "a3a4",
+      "h2h3",
+      "h7h6",
+      "g5f6",
+      "e7f6",
+      "a1f6",
+      "g7f6"
+     ],
+     "cp": -20,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "c3f6",
+     "g4g5"
+    ]
+   },
+   "tags": [
+    "round-5-sheet",
+    "threat",
+    "multi-answer",
+    "bigger-win"
+   ],
+   "note": "D-46 (round 5 sheet, owner: threat g5): g5 wins the pinned knight (3, the engine's first line) and is no delay of Bxf6+ (2), which takes on f6 sooner.",
+   "material": {
+    "wins": [
+     {
+      "move": "c3f6",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "c3f6",
+       "d7f6",
+       "g4g5",
+       "c7d8",
+       "g5f6",
+       "d8f6"
+      ],
+      "gains": [
+       0,
+       0,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "f6",
+        0
+       ],
+       [
+        "d7",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "b5b6",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "b5b6",
+       "c7b6",
+       "g4g5",
+       "b6d8",
+       "g5f6",
+       "d7f6"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "captures": [
+       [
+        "f6",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "g4g5",
+      "material": 3,
+      "mate_ply": null,
+      "pv": [
+       "g4g5",
+       "f8h8",
+       "g5f6",
+       "g7g8",
+       "g2d5"
+      ],
+      "gains": [
+       0,
+       2,
+       2,
+       3
+      ],
+      "captures": [
+       [
+        "f6",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "c3b2",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "c3b2",
+       "a3a8",
+       "g4g5",
+       "c7d8",
+       "g5f6",
+       "d7f6"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       2
+      ],
+      "captures": [
+       [
+        "f6",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "a1b2",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "a1b2",
+       "a3c3",
+       "c2c3",
+       "f8h8"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       2
+      ],
+      "captures": [
+       [
+        "a3",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "f1d1",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "f1d1",
+       "h7h6",
+       "c2d2",
+       "f8h8",
+       "c3f6",
+       "d7f6",
+       "d2d6"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "captures": [
+       [
+        "f6",
+        4
+       ],
+       [
+        "d6",
+        6
+       ]
+      ]
+     },
+     {
+      "move": "a1c1",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "a1c1",
+       "a3c3",
+       "c2c3",
+       "f6g4"
+      ],
+      "gains": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "captures": [
+       [
+        "a3",
+        2
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 130336
    }
+  },
+  {
+   "id": "anchor-419540-64",
+   "fen": "4r3/5k2/2r2n2/4R1P1/p2P1Q2/2pq3P/PP6/K1R5 w - - 0 33",
+   "es_before": 0.5082839219143761,
+   "lines": [
+    {
+     "pv": [
+      "c3b2",
+      "a1b2",
+      "e8b8",
+      "e5b5",
+      "d3b5",
+      "b2a1",
+      "b5b2"
+     ],
+     "cp": null,
+     "mate": -4
+    },
+    {
+     "pv": [
+      "d3d2",
+      "f4d2",
+      "c3d2",
+      "c1b1",
+      "c6c1",
+      "a2a3",
+      "e8e5",
+      "d4e5",
+      "d2d1q",
+      "b1c1",
+      "d1c1",
+      "a1a2"
+     ],
+     "cp": -710,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e8e5",
+      "g5g6",
+      "f7g7",
+      "b2c3",
+      "e5e7",
+      "h3h4",
+      "d3e3",
+      "f4g5",
+      "a4a3",
+      "g5e3",
+      "e7e3",
+      "c3c4"
+     ],
+     "cp": -541,
+     "mate": null
+    },
+    {
+     "pv": [
+      "a4a3",
+      "b2c3",
+      "c6b6",
+      "g5g6",
+      "f7g7",
+      "e5c5",
+      "e8e7",
+      "c5c7",
+      "b6b7",
+      "c7e7",
+      "b7e7",
+      "f4h2"
+     ],
+     "cp": -180,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "c3b2"
+    ]
+   },
+   "tags": [
+    "round-5-sheet",
+    "threat",
+    "mate",
+    "smaller-veto"
+   ],
+   "note": "D-47 (owner, 2026-12-17: veto the smaller threats too): next to a mate in 4, Qxh3 takes a pawn and leaves Black worse off than before the pass. A smaller threat under D-70, none under the veto.",
+   "material": {
+    "wins": [
+     {
+      "move": "c3b2",
+      "material": 0,
+      "mate_ply": 8,
+      "pv": [
+       "c3b2",
+       "a1b2",
+       "e8b8",
+       "e5b5",
+       "b8b5",
+       "b2a1",
+       "d3d4",
+       "f4d4",
+       "c6c1"
+      ],
+      "gains": [],
+      "captures": []
+     }
+    ],
+    "complete": true,
+    "nodes": 25156
+   },
+   "scores_es_before": 0.5046024700028845,
+   "scores": [
+    {
+     "pv": [
+      "d3h3",
+      "b2c3",
+      "e8e5",
+      "d4e5",
+      "h3g4",
+      "c1f1",
+      "g4f4",
+      "f1f4",
+      "c6c3",
+      "e5f6",
+      "a4a3",
+      "a1b1",
+      "c3g3"
+     ],
+     "cp": 267,
+     "mate": null
+    }
+   ]
+  },
+  {
+   "id": "seed-203",
+   "fen": "rnbq1rk1/pppp1pb1/6np/6p1/2BPPp1P/2N2N2/PPP3P1/R1BQ1RK1 w - - 1 9",
+   "es_before": 0.5248335896523929,
+   "lines": [
+    {
+     "pv": [
+      "b8c6",
+      "h4g5",
+      "h6g5",
+      "c3d5",
+      "b7b5",
+      "c4b5",
+      "a8b8",
+      "b5c4",
+      "c6a5",
+      "c4d3",
+      "c7c6",
+      "d5c3"
+     ],
+     "cp": -139,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d7d5",
+      "c4d5",
+      "c7c6",
+      "d5b3",
+      "c8g4",
+      "g2g3",
+      "c6c5",
+      "d4c5",
+      "b8d7",
+      "h4g5",
+      "h6g5",
+      "d1d6"
+     ],
+     "cp": -105,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d7d6",
+      "g2g3",
+      "g5g4",
+      "h4h5",
+      "g6e7",
+      "f3h4",
+      "f4f3",
+      "c1e3",
+      "g8h8",
+      "d1d2",
+      "e7g8",
+      "a1e1"
+     ],
+     "cp": -100,
+     "mate": null
+    },
+    {
+     "pv": [
+      "b7b5",
+      "c4b5",
+      "d7d6",
+      "g2g3",
+      "g5g4",
+      "h4h5",
+      "g4f3",
+      "h5g6",
+      "f4g3"
+     ],
+     "cp": -86,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "unclear",
+    "moves": [
+     "b8c6"
+    ]
+   },
+   "tags": [
+    "round-6-sheet",
+    "engine-veto"
+   ],
+   "note": "Round 6 sheet, entry 2 (owner: drop gxh4): taking the pawn gives White more than the pass cost them. It stayed under the capture bar of 0.10 and is out at 0.06 (D-48).",
+   "material": {
+    "wins": [
+     {
+      "move": "g5h4",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "g5h4",
+       "g1h1",
+       "h6h5",
+       "h1g1"
+      ],
+      "gains": [],
+      "captures": []
+     }
+    ],
+    "complete": true,
+    "nodes": 23928
+   },
+   "scores_es_before": 0.5156437324214209,
+   "scores": [
+    {
+     "pv": [
+      "g5h4",
+      "c3e2",
+      "c7c6",
+      "e2f4",
+      "d7d5",
+      "c4b3",
+      "a7a5",
+      "f4h5",
+      "d5e4",
+      "h5g7",
+      "e4f3",
+      "c1h6",
+      "a5a4"
+     ],
+     "cp": 119,
+     "mate": null
+    },
+    {
+     "pv": [
+      "g6h4",
+      "f3h4",
+      "b8c6",
+      "h4f5",
+      "d7d5",
+      "c3d5",
+      "c8f5",
+      "e4f5",
+      "b7b5",
+      "f5f6",
+      "b5c4",
+      "f6g7",
+      "g8g7"
+     ],
+     "cp": 194,
+     "mate": null
+    }
+   ]
   }
  ]
 }

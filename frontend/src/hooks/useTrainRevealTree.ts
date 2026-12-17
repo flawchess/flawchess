@@ -296,11 +296,17 @@ export function useTrainRevealTree({
     key: focusKey,
     focus: defaultFocus,
   });
-  const rootFocus = focusState.key === focusKey ? focusState.focus : defaultFocus;
+  const rootFocus = focusKey !== null && focusState.key === focusKey ? focusState.focus : defaultFocus;
   const setRootFocus = useCallback(
     (focus: RoleKey | null): void => setFocusState({ key: focusKey, focus }),
     [focusKey],
   );
+  // Bug fix (Phase 282 review): a tree switched off and on again on the SAME position matched its old
+  // key and came back with the chip that was lit before, or none. An outdated focus is forgotten
+  // for good; the next key change in the same commit (a restore) wins over this.
+  useEffect(() => {
+    setFocusState((prev) => (prev.key === null || prev.key === focusKey ? prev : { key: null, focus: null }));
+  }, [focusKey]);
 
   // Remember which child was visited last under each parent (null = the root), so
   // › re-enters the branch the user came from. Declared BEFORE the reset effect:
@@ -315,8 +321,13 @@ export function useTrainRevealTree({
   // A fresh tree per puzzle, and an empty one while inactive (nothing may linger
   // from a previous reveal). Declared BEFORE the seeding effect: both run in one
   // commit and React applies their setStates in order.
+  // Bug fix (Phase 282 D-31): the emptied tree also forgets that it was restored. StrictMode
+  // runs the mount effects twice, and the second reset wiped the restored moves while the ref
+  // said they were in place, so Back from Analyze opened on the bare position in development.
+  const restoredFenRef = useRef<string | null>(null);
   useEffect(() => {
     lastChildRef.current.clear();
+    restoredFenRef.current = null;
     loadMainLine([], startFen);
   }, [loadMainLine, startFen, active]);
 
@@ -332,7 +343,6 @@ export function useTrainRevealTree({
   // arrives later lands on the restored nodes instead of duplicating them. Applied
   // once per puzzle position; the capped, chess.js-guarded replay never throws on
   // a tampered snapshot. Declared AFTER the seeding effect.
-  const restoredFenRef = useRef<string | null>(null);
   const [restoreTarget, setRestoreTarget] = useState<string[] | null>(null);
   // The paths of the preview-committed nodes, resolved to ids (and re-marked
   // never-graded) once the grafted nodes exist, in the effect after useRevealPreview.

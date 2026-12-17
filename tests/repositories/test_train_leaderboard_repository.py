@@ -23,6 +23,9 @@ k table:
 - k=9  owned by the deadline test (the new week)
 - k=10 test_flags_and_usernames_come_through_on_the_aggregate
 - k=11 test_foreign_and_legacy_filler_solves_count_on_points_but_not_on_accuracy
+- k=12 owned by the Threat Check aggregate test (its week_start minus 1 microsecond window)
+- k=13 test_threat_check_aggregate_counts_ended_windows_of_the_week
+- k=14 owned by the Threat Check aggregate test (its week_end window)
 """
 
 from __future__ import annotations
@@ -30,6 +33,7 @@ from __future__ import annotations
 import datetime
 
 import pytest
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.drill_session import DrillSession
@@ -38,10 +42,14 @@ from app.models.user import User
 from app.repositories.train_leaderboard_repository import (
     SolveTotals,
     WeeklyAggregate,
+    WindowTotals,
     fetch_session_contribution,
     fetch_week_aggregates,
+    fetch_week_bc_aggregates,
+    fetch_week_tc_aggregates,
 )
 from tests.conftest import ensure_test_user
+from tests.threat_check_seed import seed_served_windows
 
 UTC = datetime.UTC
 
@@ -332,3 +340,53 @@ async def test_flags_and_usernames_come_through_on_the_aggregate(
     )
     assert (plain.is_guest, plain.leaderboard_hidden) == (False, False)
     assert plain.lichess_username is None and plain.chess_com_username is None
+
+
+@pytest.mark.asyncio
+async def test_threat_check_aggregate_counts_ended_windows_of_the_week(
+    db_session: AsyncSession,
+) -> None:
+    """Phase 282 D-28 (k=13, owning k=12 and k=14): a window counts for the week it ended in,
+    whatever became of its session; a window that was shown and never ended counts nowhere."""
+    for user_id in (_USER_A, _USER_B, _USER_C):
+        await ensure_test_user(db_session, user_id)
+    await db_session.execute(
+        update(User).where(User.id == _USER_B).values(is_guest=True, lichess_username="guest-b")
+    )
+    await db_session.execute(update(User).where(User.id == _USER_C).values(leaderboard_hidden=True))
+    start, end = _week(13)
+    inside = start + datetime.timedelta(days=2)
+    # A: two finished sessions in the week (3 windows of 2/3, 3 windows of 1/3), one more window
+    # in a session that expired with a second window left on screen.
+    await seed_served_windows(db_session, _USER_A, ended_at=inside, count=3, scored=2, possible=3)
+    await seed_served_windows(db_session, _USER_A, ended_at=start, count=3, scored=1, possible=3)
+    await seed_served_windows(
+        db_session,
+        _USER_A,
+        ended_at=inside,
+        count=1,
+        scored=3,
+        possible=3,
+        shown=1,
+        status="expired",
+    )
+    # A's windows just outside the half-open week.
+    before = start - datetime.timedelta(microseconds=1)
+    await seed_served_windows(db_session, _USER_A, ended_at=before, count=1, scored=3, possible=3)
+    await seed_served_windows(db_session, _USER_A, ended_at=end, count=1, scored=3, possible=3)
+    await seed_served_windows(db_session, _USER_B, ended_at=inside, count=2, scored=0, possible=1)
+    await seed_served_windows(db_session, _USER_C, ended_at=inside, count=1, scored=1, possible=1)
+
+    rows = await fetch_week_tc_aggregates(db_session, week_start=start, week_end=end)
+
+    by_user = {row.user_id: row for row in rows}
+    assert set(by_user) == {_USER_A, _USER_B, _USER_C}
+    assert by_user[_USER_A].totals == WindowTotals(points_scored=12, points_possible=21, windows=7)
+    assert by_user[_USER_B].totals == WindowTotals(points_scored=0, points_possible=2, windows=2)
+    # The visibility flags travel with the row; the service hides guests and opted-out users.
+    assert (by_user[_USER_B].is_guest, by_user[_USER_B].lichess_username) == (True, "guest-b")
+    assert by_user[_USER_C].leaderboard_hidden is True
+    assert (by_user[_USER_A].is_guest, by_user[_USER_A].leaderboard_hidden) == (False, False)
+    # Blunder Check reads its own table: the same week holds no blunder-check row of these users.
+    bc_rows = await fetch_week_bc_aggregates(db_session, week_start=start, week_end=end)
+    assert not {row.user_id for row in bc_rows} & {_USER_A, _USER_B, _USER_C}

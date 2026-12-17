@@ -12,15 +12,18 @@
  * the API.
  */
 
+import type { RulesMode } from '@/lib/trainRules';
 import type { ArchiveList } from '@/types/train';
 
-export type TrainTab = 'today' | 'leaderboard' | 'archive' | 'threat-check';
+/** The tabs of the Train subnav. */
+export type TrainTab = 'today' | 'leaderboard' | 'archive';
 
 export type TrainRoute =
   | { tab: 'today' }
   | { tab: 'leaderboard' }
   | { tab: 'archive'; list: ArchiveList }
-  | { tab: 'threat-check' };
+  | { tab: 'threat-check' }
+  | { tab: 'rules'; mode: RulesMode };
 
 /** Canonical path of each tab. Bookmarks, reminders and Umami pageview history
  * all key on these, so they are settled and must not change. */
@@ -28,8 +31,21 @@ export const TRAIN_TAB_PATHS: Record<TrainTab, string> = {
   today: '/train',
   leaderboard: '/train/leaderboard',
   archive: '/train/archive',
-  /** Beta only (Phase 273, D-15); the page sends everyone else to Today. */
-  'threat-check': '/train/threat-check',
+};
+
+/**
+ * The Threat Check drill's route (Phase 282 D-27). It is no tab: the Today card's Start opens
+ * it, and its exit returns to Today. Kept as its own path so a reload stays in the drill.
+ */
+export const THREAT_CHECK_DRILL_PATH = '/train/threat-check';
+
+/**
+ * A mode's rules, opened from its card (Phase 282 D-35). No tab either: a full page like the
+ * drill, so the browser's Back closes it.
+ */
+export const TRAIN_RULES_PATHS: Record<RulesMode, string> = {
+  blunder_check: '/train/rules/blunder-check',
+  threat_check: '/train/rules/threat-check',
 };
 
 /** Path of the Parked list; Mastered is the Archive tab's own path. */
@@ -43,7 +59,9 @@ export function parseTrainRoute(pathname: string): TrainRoute | null {
   if (path === TRAIN_TAB_PATHS.leaderboard) return { tab: 'leaderboard' };
   if (path === TRAIN_TAB_PATHS.archive) return { tab: 'archive', list: 'mastered' };
   if (path === ARCHIVE_PARKED_PATH) return { tab: 'archive', list: 'parked' };
-  if (path === TRAIN_TAB_PATHS['threat-check']) return { tab: 'threat-check' };
+  if (path === THREAT_CHECK_DRILL_PATH) return { tab: 'threat-check' };
+  if (path === TRAIN_RULES_PATHS.blunder_check) return { tab: 'rules', mode: 'blunder_check' };
+  if (path === TRAIN_RULES_PATHS.threat_check) return { tab: 'rules', mode: 'threat_check' };
   return null;
 }
 

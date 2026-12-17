@@ -49,7 +49,14 @@ from tests.blunder_check_seed import (
 
 _URL = "/api/blunder-check/sessions/open"
 _START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
-_SESSION_KEYS = {"session_id", "window_count", "current_position", "session_points", "windows"}
+_SESSION_KEYS = {
+    "session_id",
+    "window_count",
+    "current_position",
+    "session_points",
+    "windows",
+    "completed",
+}
 _WINDOW_KEYS = {"position", "state", "outcome", "points_scored"}
 _TS = datetime.datetime(2026, 11, 10, 12, 0, tzinfo=datetime.timezone.utc)
 

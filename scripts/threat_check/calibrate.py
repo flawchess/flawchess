@@ -11,6 +11,7 @@ Usage (the 2026-12-05 report, from the committed recordings):
     uv run python scripts/threat_check/calibrate.py \\
         --positions $D/seed_lines.json.gz --anchors $D/anchor_lines.json.gz \\
         --leadins $D/leadin_lines.json.gz --material $D/material_wins.json.gz \\
+        --scores $D/move_scores.json.gz \\
         --fixture tests/fixtures/threat_check/grader_fixture.json \\
         --header $D/calibration-header-2026-12-05.md \\
         --out reports/threat-check/calibration-2026-12-05.md
@@ -58,7 +59,7 @@ from app.services.threat_grader import (  # noqa: E402
     classify_threat,
     null_move_board,
 )
-from app.services.threat_material import MaterialSearch, win_from_json  # noqa: E402
+from app.services.threat_material import ForcedOutcome, MaterialSearch, win_from_json  # noqa: E402
 
 Item = dict[str, Any]
 
@@ -66,10 +67,20 @@ Item = dict[str, Any]
 # once at the registry depth and from one pawn, so a variant may only raise `min_material`.
 MATERIAL_ONLY = replace(DEFAULT_RULES, standout_es_margin=None)
 ENGINE_ONLY = replace(DEFAULT_RULES, min_material=None)
-# Each "before" has the later rules off as well: D-73 came after D-72, D-72 after D-70, D-70 after
-# D-69.
-BEFORE_D73 = replace(
+# Each "before" has the later rules off as well: rule round 6 came after round 5 (Phase 282 D-10), that after D-73,
+# D-73 after D-72, D-72 after D-70, D-70 after D-69.
+# Rule round 6 (Phase 282 D-45, D-46): the engine's veto, and a bigger win is no delay.
+BEFORE_ROUND_6 = replace(
     DEFAULT_RULES,
+    veto_cost=None,
+    veto_smaller=False,
+    bigger_win_no_delay=False,
+)
+BEFORE_ROUND_5 = replace(
+    BEFORE_ROUND_6, symmetric_order=False, confirm_cap_incomplete=False, mate_sets_tier=False
+)
+BEFORE_D73 = replace(
+    BEFORE_ROUND_5,
     parry_a_move_later=False,
     trade_reads_line=False,
     parry_any_capture=False,
@@ -77,15 +88,15 @@ BEFORE_D73 = replace(
 )
 BEFORE_D72 = replace(BEFORE_D73, trade_first_delay=False, confirm_search_wins=False)
 VARIANTS: dict[str, GraderRules] = {
-    "D-55, D-62, D-65, D-67, D-69, D-70, D-72, D-73 (registry): material test or engine test": (
-        DEFAULT_RULES
-    ),
+    "D-55 to D-73 and rule rounds 5 and 6 (registry): material test or engine test": DEFAULT_RULES,
     "material test only": MATERIAL_ONLY,
     "engine test only": ENGINE_ONLY,
     "material test from 2 points": replace(DEFAULT_RULES, min_material=2),
     "no material tier (D-55 before D-62)": replace(DEFAULT_RULES, material_tier_margin=None),
     "no parry test (before D-65)": replace(DEFAULT_RULES, parry_test=False),
     "no delay test (before D-67)": replace(DEFAULT_RULES, delay_test=False),
+    "before rule round 6 (Phase 282: engine veto, a bigger win is no delay)": BEFORE_ROUND_6,
+    "before rule round 5 (Phase 282: move order, confirmation cap, mate tier)": BEFORE_ROUND_5,
     "before D-73 (overlay review round 4)": BEFORE_D73,
     "before D-72 (no trade-first delay, no deeper confirmation)": BEFORE_D72,
     "before D-70 (no paying captures)": replace(BEFORE_D72, paying_captures=False),
@@ -116,8 +127,33 @@ _LICHESS = "https://lichess.org/analysis/standard/"
 # ---------------------------------------------------------------------------
 
 
+def _to_lines(recorded_lines: Iterable[dict[str, Any]]) -> list[EngineLine]:
+    return [EngineLine(tuple(line["pv"]), line["cp"], line["mate"]) for line in recorded_lines]
+
+
 def engine_lines(item: Item) -> list[EngineLine]:
-    return [EngineLine(tuple(line["pv"]), line["cp"], line["mate"]) for line in item["lines"]]
+    return _to_lines(item["lines"])
+
+
+def in_engine_lines(item: Item, line: GradedLine) -> bool:
+    """Whether the null-move MultiPV search held the move. Its `gain` no longer tells: a move the
+    veto scored on its own has one too (Phase 282 D-45)."""
+    return any(recorded_line["pv"][:1] == [line.move] for recorded_line in item["lines"])
+
+
+# What the engine's veto reads, by item id (`record_scores.py`, Phase 282 D-45, D-48), set by `main`:
+# the scores of single moves (`scores`) and the player's ES searched as deep (`scores_es_before`).
+# An item without an entry needs none under the registry.
+_SCORES: dict[str, dict[str, Any]] = {}
+
+
+def with_scores(item: Item) -> Item:
+    """The item with its recorded scores. A fixture entry carries its own."""
+    return item if "scores" in item else {**item, **_SCORES.get(item["id"], {})}
+
+
+def move_scores(item: Item) -> list[EngineLine]:
+    return _to_lines(item.get("scores", []))
 
 
 _GRADE_CACHE: dict[tuple[str, GraderRules], ThreatVerdict] = {}
@@ -127,7 +163,7 @@ _MATERIAL: dict[str, dict[str, Any]] = {}
 
 # D-72 confirms a search-only win with a material search of its own (up to a second per win).
 # Every variant asks for the same ones, so the grader's search is kept by position for the run.
-_WON_BACK: dict[tuple[str, int, int, int], bool] = {}
+_WON_BACK: dict[tuple[str, int, int, int, bool], ForcedOutcome] = {}
 _search_forces_win = threat_grader.forces_win
 
 
@@ -137,11 +173,16 @@ def _kept_forces_win(
     depth: int = THREAT_LINE_DEPTH,
     min_material: int = THREAT_MIN_MATERIAL,
     node_cap: int = MATERIAL_SEARCH_NODE_CAP,
-) -> bool:
-    key = (board.epd(), depth, min_material, node_cap)
+    symmetric_order: bool = True,
+) -> ForcedOutcome:
+    key = (board.epd(), depth, min_material, node_cap, symmetric_order)
     if key not in _WON_BACK:
         _WON_BACK[key] = _search_forces_win(
-            board, depth=depth, min_material=min_material, node_cap=node_cap
+            board,
+            depth=depth,
+            min_material=min_material,
+            node_cap=node_cap,
+            symmetric_order=symmetric_order,
         )
     return _WON_BACK[key]
 
@@ -149,11 +190,18 @@ def _kept_forces_win(
 # ty reads each function as a type of its own; the wrapper has the signature of the original.
 threat_grader.forces_win = _kept_forces_win  # ty: ignore[invalid-assignment]
 
+# Rule round 5 (Phase 282 D-10): the material search of the rules before it tried equal moves in
+# the move generator's order, so its recording is a file of its own, made on demand
+# (`record_material.py --generation-order`) and set by `measure_rules.py --material-before`.
+_MATERIAL_BEFORE: dict[str, dict[str, Any]] = {}
+
 
 def material_search(item: Item, rules: GraderRules) -> MaterialSearch:
     """The recorded material search, narrowed to the variant's material bar. A fixture entry
     carries its own recording (`material`)."""
     entry = item.get("material") or _MATERIAL[item["id"]]
+    if not rules.symmetric_order and item["id"] in _MATERIAL_BEFORE:
+        entry = _MATERIAL_BEFORE[item["id"]]
     floor = rules.min_material
     wins = tuple(
         win_from_json(w)
@@ -163,13 +211,38 @@ def material_search(item: Item, rules: GraderRules) -> MaterialSearch:
     return MaterialSearch(wins=wins, complete=entry["complete"], nodes=entry["nodes"])
 
 
+def _grade_with_recorded_scores(item: Item, rules: GraderRules) -> ThreatVerdict:
+    """`threat_search.grade_with_veto` on the recording: only the scores the variant asks for are
+    used. A move it asks for that has none stays unchecked (`ThreatVerdict.unscored`)."""
+    item = with_scores(item)
+    board = chess.Board(item["fen"])
+    material = material_search(item, rules)
+    recorded_scores = {line.pv[0]: line for line in move_scores(item)}
+    used: dict[str, EngineLine] = {}
+    while True:
+        verdict = classify_threat(
+            board,
+            item["es_before"],
+            engine_lines(item),
+            rules,
+            material,
+            tuple(used.values()),
+            item.get("scores_es_before"),
+        )
+        found = {
+            move: recorded_scores[move]
+            for move in verdict.unscored
+            if move in recorded_scores and move not in used
+        }
+        if not found:
+            return verdict
+        used |= found
+
+
 def grade(item: Item, rules: GraderRules = DEFAULT_RULES) -> ThreatVerdict:
     key = (item["id"], rules)
     if key not in _GRADE_CACHE:
-        board = chess.Board(item["fen"])
-        _GRADE_CACHE[key] = classify_threat(
-            board, item["es_before"], engine_lines(item), rules, material_search(item, rules)
-        )
+        _GRADE_CACHE[key] = _grade_with_recorded_scores(item, rules)
     return _GRADE_CACHE[key]
 
 
@@ -310,7 +383,9 @@ def section_threats(positions: list[Item]) -> list[str]:
         kinds[threat_kind(board, best)] += 1
         paths[threat_path(verdict, item)] += 1
         multi += len(verdict.moves) > 1
-        outside += any(line.kind == "threat" and line.gain is None for line in verdict.lines)
+        outside += any(
+            line.kind == "threat" and not in_engine_lines(item, line) for line in verdict.lines
+        )
     out = [
         "## 2. What the threats are (registry rules)",
         "",
@@ -615,7 +690,7 @@ def _material_threat(item: Item, *, capture: bool) -> bool:
 
 def _outside_engine_lines(item: Item) -> bool:
     lines = _threat_lines(item)
-    return bool(lines) and all(line.gain is None for line in lines)
+    return bool(lines) and not any(in_engine_lines(item, line) for line in lines)
 
 
 def _engine_threat(item: Item) -> bool:
@@ -686,6 +761,10 @@ def load(path: Path | None) -> list[Item]:
     return json.loads(raw)
 
 
+def load_scores(path: Path) -> dict[str, dict[str, Any]]:
+    return json.loads(gzip.decompress(path.read_bytes()))
+
+
 def load_material(path: Path) -> dict[str, dict[str, Any]]:
     raw = gzip.decompress(path.read_bytes()) if path.suffix == ".gz" else path.read_bytes()
     return json.loads(raw)
@@ -698,12 +777,16 @@ def main() -> None:
     parser.add_argument("--leadins", type=Path)
     parser.add_argument("--material", type=Path, required=True, help="record_material.py output")
     parser.add_argument(
+        "--scores", type=Path, required=True, help="record_scores.py output (the engine's veto)"
+    )
+    parser.add_argument(
         "--fixture", type=Path, help="grader fixture; its crafted entries join the sample"
     )
     parser.add_argument("--header", type=Path, help="hand-written intro and decisions to prepend")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     _MATERIAL.update(load_material(args.material))
+    _SCORES.update(load_scores(args.scores))
     seeds = load(args.positions)
     positions = asked(seeds)
     anchors = load(args.anchors)

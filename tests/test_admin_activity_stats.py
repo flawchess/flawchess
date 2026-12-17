@@ -19,7 +19,7 @@ from contextlib import asynccontextmanager
 
 import httpx
 import pytest
-from sqlalchemy import text
+from sqlalchemy import delete, text
 from sqlalchemy import update as sa_update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -34,6 +34,7 @@ from app.models.blunder_check import (
 )
 from app.models.drill_session import DrillSession
 from app.models.drill_solve import DrillMoveQuality, DrillSolve, DrillSource
+from app.models.threat_check import ThreatCheckSession
 from app.models.user import User
 from app.routers import admin_activity
 from app.services import activity_queries as queries
@@ -1991,12 +1992,13 @@ def _tenure_row(rows: list[list[typing.Any]], day: datetime.date) -> list[int]:
 
 @pytest.mark.asyncio
 async def test_fetch_train_tenure_buckets_completed_sessions_by_account_age(test_engine):
-    """Completed sessions of both modes on 2031-03-10, bucketed by account age.
+    """Completed sessions of all three modes on 2031-03-10, bucketed by account age.
 
     new user (created 6 days before)     : 1 completed puzzle session   -> new
     settling user (7 days before)        : 1 completed Blunder Check    -> settling
     settling user 2 (29 days before)     : 1 completed puzzle session   -> settling
     established user (30 days before)    : 1 puzzle + 1 Blunder Check   -> established x2
+    new user again                       : 1 completed Threat Check     -> new
     another established user             : 1 expired puzzle session     -> not counted
     """
     day = _OUTCOME_DAY
@@ -2024,9 +2026,24 @@ async def test_fetch_train_tenure_buckets_completed_sessions_by_account_age(test
         )
         for user_id in (settling, established)
     ]
+    maker = async_sessionmaker(test_engine, expire_on_commit=False)
+    async with maker() as session, session.begin():
+        session.add(
+            ThreatCheckSession(
+                user_id=new,
+                status="completed",
+                window_count=1,
+                session_date=day,
+                expires_on=_FUTURE_EXPIRY,
+            )
+        )
     try:
         after = await read()
     finally:
         await delete_blunder_check_sessions(test_engine, bc_ids)
+        async with maker() as session, session.begin():
+            await session.execute(
+                delete(ThreatCheckSession).where(ThreatCheckSession.user_id == new)
+            )
 
-    assert [a - b for a, b in zip(after, baseline, strict=True)] == [1, 2, 2]
+    assert [a - b for a, b in zip(after, baseline, strict=True)] == [2, 2, 2]

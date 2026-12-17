@@ -12,6 +12,15 @@
 
 import { useEffect, useSyncExternalStore } from 'react';
 
+/** One step of a Train mode's rules, as the bottom bar shows it (Phase 282 D-35). */
+export interface RulesBarStep {
+  /** testid segment of the mode. */
+  slug: 'blunder-check' | 'threat-check';
+  /** True on the last step, whose button starts the session or closes the rules. */
+  isLast: boolean;
+  nextLabel: string;
+}
+
 export interface MobileBoardControls {
   onBack: () => void;
   onForward: () => void;
@@ -54,8 +63,12 @@ export interface MobileBoardControls {
    * spotlight glow. Not in `NOOP_PAYLOAD`: absent means no spotlight.
    */
   spotlightAnalyze?: boolean;
-  /** Train reveal bar only: Analyze opens in a new tab (Threat Check). Absent: the same tab. */
-  analyzeNewTab?: boolean;
+  /**
+   * A Train mode's rules stepper: presence selects `TrainRulesActionBar` (Back and Next only;
+   * `onBack` and `onForward` step). Like `onNext`, deliberately NOT given a NOOP default, and
+   * memoized by the publisher, since the publish effect depends on its identity.
+   */
+  rulesStep?: RulesBarStep;
 }
 
 const NOOP_PAYLOAD: MobileBoardControls = Object.freeze({
@@ -119,7 +132,7 @@ export function usePublishMobileBoardControls(controls: PublishedBoardControls |
     onAnalyzeClick,
     // The tour's Analyze-step glow; absent means no spotlight.
     spotlightAnalyze,
-    analyzeNewTab,
+    rulesStep,
   } = controls ?? {};
   const hasControls = controls != null;
 
@@ -139,7 +152,7 @@ export function usePublishMobileBoardControls(controls: PublishedBoardControls |
       analyzeTo,
       onAnalyzeClick,
       spotlightAnalyze,
-      analyzeNewTab,
+      rulesStep,
     });
     return () => setPayload(null);
   }, [
@@ -157,6 +170,6 @@ export function usePublishMobileBoardControls(controls: PublishedBoardControls |
     analyzeTo,
     onAnalyzeClick,
     spotlightAnalyze,
-    analyzeNewTab,
+    rulesStep,
   ]);
 }

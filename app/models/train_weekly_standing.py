@@ -73,9 +73,11 @@ class TrainWeeklyStanding(Base):
 
     __tablename__ = "train_weekly_standings"
     __table_args__ = (
-        # Phase 251: two blunder-check boards join the two puzzle boards (D-14).
+        # Phase 251: two blunder-check boards join the two puzzle boards (D-14). Phase 282: two
+        # Threat Check boards (D-20).
         CheckConstraint(
-            "board IN ('points', 'accuracy', 'blunder_check_points', 'blunder_check_score')",
+            "board IN ('points', 'accuracy', 'blunder_check_points', 'blunder_check_score', "
+            "'threat_check_points', 'threat_check_score')",
             name="ck_train_weekly_standings_board",
         ),
         CheckConstraint(

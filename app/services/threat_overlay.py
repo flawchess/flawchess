@@ -1,10 +1,10 @@
 """threat_overlay.py - the Threat Check grader on any analysis-board position (Phase 273 D-68).
 
-The analysis board's "Threat arrows" setting (SEED-261208-r4k, beta only) draws what the side that just
+The analysis board's "Threat arrows" setting (SEED-261208-r4k, admins only since Phase 282 D-50) draws what the side that just
 moved threatens if the side to move passes, by the drill's own rules (D-55 and its amendments). Unlike
 `threat_search.grade_question` it grades every position, not only the drill's undecided band (D-68: a
-hanging piece in a won position is shown), it keeps the threats a capped material search found (a
-partial key is better than none for a display), and in check it draws the captures that pay by a static
+hanging piece in a won position is shown), where the material search hits its node cap it goes by the
+deepest shallower search that finishes (Phase 282 D-49; the drill asks no question there), and in check it draws the captures that pay by a static
 count (D-69: no pass exists there, so the grader cannot run). Only the "threat" verdict draws: unclear lines, riders
 (D-62) and delays (D-67) stay off the board. The key is not ranked: every move in it is an equally correct
 arrow in the drill, and a tie-break by line order only reflected Stockfish's MultiPV order (owner UAT).
@@ -12,7 +12,8 @@ Next to the key the board gets the smaller threats (D-70): paying captures below
 but not the answer to "what is the biggest threat", drawn translucent.
 
 Each new position costs two engine searches and the material search, run concurrently (about 0.4 to
-1.7 s on the dev box), so results are cached per position in an in-process LRU (cleared by a deploy, so
+1.7 s on the dev box), plus one more search (up to about 0.8 s) when a threat of the material side has
+no engine score yet (Phase 282 D-45, about one position in ten), so results are cached per position in an in-process LRU (cleared by a deploy, so
 a rule change shows at once after it). Stage 2 of the seed moves all of this into the browser.
 """
 
@@ -26,12 +27,22 @@ from typing import Final
 import chess
 
 from app.services import threat_search
-from app.services.threat_grader import capture_threats, classify_threat, null_move_board
-from app.services.threat_material import forced_wins
-from app.services.threat_search import SearchFn, search_null_lines, search_player_es
+from app.services.threat_grader import capture_threats, null_move_board
+from app.services.threat_material import forced_wins_or_shallower
+from app.services.threat_search import (
+    SearchFn,
+    grade_with_veto,
+    search_null_lines,
+    search_player_es,
+)
 
 # Positions kept in the LRU. A result is a handful of UCI strings, so this is well under 1 MB.
 THREAT_OVERLAY_CACHE_SIZE: Final[int] = 4096
+# Phase 282 D-45: moves the veto may search for one position, on top of one search of the position
+# itself (D-48). Nearly every position needs at most three; one recorded position with a decided
+# eval asked for nineteen (close review). The key is checked first; what is past the limit is drawn
+# unchecked.
+THREAT_OVERLAY_VETO_SEARCHES: Final[int] = 4
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,12 +78,15 @@ async def _grade(board: chess.Board, search: SearchFn) -> PositionThreats | None
     es_before, lines, material = await asyncio.gather(
         search_player_es(board, search),
         search_null_lines(board, search),
-        asyncio.to_thread(forced_wins, null_move_board(board)),
+        asyncio.to_thread(forced_wins_or_shallower, null_move_board(board)),
     )
     if es_before is None or lines is None:
         return None
-    # In a thread: confirming a search-only win is a material search of its own (D-72).
-    verdict = await asyncio.to_thread(classify_threat, board, es_before, lines, material=material)
+    verdict = await grade_with_veto(
+        board, es_before, lines, material, search, max_searches=THREAT_OVERLAY_VETO_SEARCHES
+    )
+    if verdict is None:
+        return None
     # Only the "threat" verdict draws: unclear lines are not threats.
     if verdict.verdict != "threat":
         return _NOTHING

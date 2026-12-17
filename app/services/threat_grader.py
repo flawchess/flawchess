@@ -21,9 +21,17 @@ the opponent to move:
    prise, every waiting move "forces" the rook a move later; only the capture is the threat.
    A capture that pays on its own square is a threat without a search (D-70, `_paying_captures`):
    the static exchange with the capturing piece going first, not netted against what the player
-   could take in return and not asked of the engine. The drill asks for the biggest threat, so the
+   could take in return, and asked of the engine only for a veto (below). The drill asks for the biggest threat, so the
    tier is set by forced wins and paying captures together; a paying capture below it is a
    ``smaller`` threat (real, drawn translucent on the analysis board, not an accepted arrow).
+   A forced mate is above every tier (Phase 282 D-10, G3): next to one, only the fastest mates
+   are the key (`_mate_tier`). A slower mate is a delay, a material win rides on the mate, and a
+   paying capture is a smaller threat.
+   The engine has a veto (Phase 282 D-45, `_vetoed`): the search counts material over a few plies
+   and the static exchange looks at one square, so both can take a blunder for a threat. A key move or smaller
+   threat outside the engine's lines is scored by a search of its own (`ThreatVerdict.unscored` names
+   them, the caller searches and grades again with ``scores``), and one that leaves the opponent
+   worse off than before the pass is refuted.
 3. Engine test, on the lines of one MultiPV search: a move is a threat when it costs the player at
    least THREAT_ES_DROP expected score and at least THREAT_STANDOUT_ES_MARGIN more than the last
    (fourth-best) line does. ``gain`` is that cost: the player's ES before the question minus their
@@ -54,8 +62,8 @@ search's line as its PV and no engine score.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from typing import Literal
 
 import chess
@@ -71,8 +79,10 @@ from app.services.threat_check_rules import (
     THREAT_MIN_MATERIAL,
     THREAT_SEARCH_MULTIPV,
     THREAT_STANDOUT_ES_MARGIN,
+    THREAT_VETO_COST,
 )
 from app.services.threat_material import (
+    ForcedOutcome,
     ForcedWin,
     MaterialSearch,
     capture_gain,
@@ -80,6 +90,8 @@ from app.services.threat_material import (
     forced_wins,
     forces_win,
     line_captures,
+    move_tie_key,
+    square_flip,
 )
 
 # `engine_delay` looks at the opponent's second and third move of an engine line (pv[2], pv[4]).
@@ -166,6 +178,31 @@ class GraderRules:
     # Round 4 sheet, `anchor-2230789-37-lead2`: a delay of a delay is a delay (a check in front of a
     # trade that is itself in front of another win's capture).
     delay_of_a_delay: bool = True
+    # Phase 282 D-10, rule round 5: the three findings of the Phase 273 close review. Each False
+    # is a calibration variant: the rules before round 5 (`scripts/threat_check/measure_rules.py`).
+    # G1: the material search tries moves in a total, colour-symmetric order
+    # (`threat_material._Search._order_key`), so the line the delay, trade and parry tests read
+    # does not hang on the move generator, and a position and its mirror image get mirrored keys.
+    # Read by the searches run here (the deeper confirmation, and the material search when the
+    # caller passes none); a caller that passes `material` chose its order there.
+    symmetric_order: bool = True
+    # G2: a win in the key whose deeper confirmation (D-72) hit the node cap makes the verdict
+    # incomplete (`ThreatVerdict.unconfirmed`), so the drill asks no question there, as with the
+    # main search's cap. Before, the cap read as "not won back" and the move stayed silently.
+    confirm_cap_incomplete: bool = True
+    # G3: a forced mate is above every material tier (`_mate_tier`). Before, next to a mate in 1
+    # every slower move that forced material was a full key move (D-70 left it open).
+    mate_sets_tier: bool = True
+    # Phase 282 D-45 and D-46, rule round 6 (the owner's comments on the round 5 sheet). None and
+    # False are calibration variants: the rules before round 6.
+    # D-45: a win of the material search, or a paying capture, that costs the player less than this
+    # by the engine is refuted: no threat, and it sets no tier.
+    veto_cost: float | None = THREAT_VETO_COST
+    # D-47: the smaller threats (D-70) are scored and vetoed like the key.
+    veto_smaller: bool = True
+    # D-46: a win that takes more than the win it delays, and that the engine rates above it, is no
+    # delay of it.
+    bigger_win_no_delay: bool = True
 
 
 DEFAULT_RULES = GraderRules()
@@ -214,6 +251,10 @@ class GradedLine:
     # D-70: a paying capture below the material tier. A real threat, but the position holds a
     # bigger one, so it is not an accepted arrow.
     smaller: bool = False
+    # Phase 282 D-45: the material side called the move a threat and the engine refuted it, or the
+    # trainer drew it and its own line is below the veto's bar (`grade_line`). The line is the
+    # engine's, so its second move is the refutation.
+    refuted: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -229,6 +270,13 @@ class ThreatVerdict:
     complete: bool = True
     # D-70: the paying captures below the material tier, as UCI. Never empty without a key.
     smaller: tuple[str, ...] = ()
+    # G2 (Phase 282 D-10): key moves whose deeper confirmation (D-72) hit the node cap, as UCI.
+    # Not empty means `complete` is False.
+    unconfirmed: tuple[str, ...] = ()
+    # Phase 282 D-45, D-47: key moves and smaller threats by the material side alone that no engine
+    # line scores yet, as UCI. The caller searches them and grades again with `scores`; until then
+    # they count.
+    unscored: tuple[str, ...] = ()
 
 
 def player_es(cp: int | None, mate: int | None, player: chess.Color) -> float | None:
@@ -352,7 +400,11 @@ def paying_captures(
     question.turn = not null_board.turn
     before = max(capture_targets(question).values(), default=0)
     paying: dict[str, int] = {}
-    for move in null_board.generate_legal_captures():
+    # G1: in the material search's own order, so the key lists its moves the same way with
+    # colours swapped.
+    flip = square_flip(null_board.turn)
+    captures = sorted(null_board.generate_legal_captures(), key=lambda m: move_tie_key(m, flip))
+    for move in captures:
         gain = capture_move_gain(null_board, move)
         if gain >= min_material and minus_unguarded:
             gain -= _newly_en_prise(null_board, move, before)
@@ -491,6 +543,8 @@ def _engine_kind(
 ) -> LineKind:
     # `keyed`: the material side put the move in the key (a forced win of the top tier that is no
     # delay, or a paying capture in the tier, D-70).
+    # `later_win`: the line cannot be a threat by the engine test (next to a forced mate, G3; or
+    # the `engine_delay` variant).
     if keyed:
         return "threat"
     if parry or gain < rules.threat_es_drop:
@@ -583,10 +637,39 @@ def _standout_floor(
 def _tier_floor(wins: dict[str, ForcedWin], paying: dict[str, int], rules: GraderRules) -> int:
     """The least material that is in the tier (D-62): the tier margin below the heaviest material
     threat of the position, forced wins and paying captures together (D-70: the drill asks for the
-    biggest threat). A mate sets no tier."""
+    biggest threat). A mate sets no tier here: G3 handles it before the tier is asked for
+    (`_mate_tier`)."""
     margin = rules.material_tier_margin
     sizes = [win.material for win in wins.values() if win.mate_ply is None] + list(paying.values())
     return max(sizes) - margin if margin is not None and sizes else 0
+
+
+def _mate_tier(
+    wins: dict[str, ForcedWin], rules: GraderRules
+) -> tuple[frozenset[str], frozenset[str]] | None:
+    """G3 (Phase 282 D-10, `mate_sets_tier`): (the fastest forced mates, the slower ones) when
+    the position holds a forced mate, else None.
+
+    A mate is the biggest threat there is, and the drill asks for the biggest threat (D-70). Next
+    to a forced mate the key is the fastest mate, or mates when several are as fast. Everything
+    else is below it: a slower mate is a delay (D-67: only the imminent threat counts), a material
+    win rides on the mate (D-62), a paying capture is a smaller threat (D-70), and no engine line
+    is a threat (a line that costs as much as a mate is a mate past the search's horizon, so a
+    slower one).
+
+    Phase 273 close review: next to Qh7#, seven knight moves that each forced material were full
+    key moves, and the analysis board drew 21 solid arrows on a crafted position. 10 of 913
+    recorded threat questions."""
+    if not rules.mate_sets_tier:
+        return None
+    mates = {move: win.mate_ply for move, win in wins.items() if win.mate_ply is not None}
+    if not mates:
+        return None
+    fastest = min(mates.values())
+    return (
+        frozenset(move for move, ply in mates.items() if ply == fastest),
+        frozenset(move for move, ply in mates.items() if ply > fastest),
+    )
 
 
 def _top_tier(wins: dict[str, ForcedWin], floor: int) -> frozenset[str]:
@@ -704,13 +787,32 @@ def _makes_redundant(
 
 
 def _exempt_from(
-    win: ForcedWin, other: ForcedWin, standing_out: dict[str, float], cost: dict[str, float]
+    win: ForcedWin,
+    other: ForcedWin,
+    standing_out: dict[str, float],
+    cost: dict[str, float],
+    rules: GraderRules,
 ) -> bool:
     """D-69 (`delay_exempt_needs_cost`): `win` stands out, and the engine does not rate
     `other` above it. A delayed version of a big win always stands out, because it is the same win
     (overlay review 5 and 8: Rfd8 behind Qxc3, b4 behind Nc7+). A win outside the engine's lines
-    costs less than every line."""
-    return win.move in standing_out and standing_out[win.move] >= cost.get(other.move, -1.0)
+    costs less than every line.
+
+    Phase 282 D-46 (`bigger_win_no_delay`): neither does a win need the stand-out margin when it
+    takes more than `other` and costs the plain bar and more than `other` does. Round 5 sheet,
+    `anchor-246976-43-lead1`: g5 won a pinned knight (3, 0.30) and read as a delay of Bxf6+ (2,
+    0.16), which takes on f6 sooner; it missed the margin by 0.008. The same win played later
+    takes no more, so it stays a delay."""
+    other_cost = cost.get(other.move, -1.0)
+    if win.move in standing_out and standing_out[win.move] >= other_cost:
+        return True
+    win_cost = cost.get(win.move, -1.0)
+    return (
+        rules.bigger_win_no_delay
+        and win.material > other.material
+        and win_cost >= rules.threat_es_drop
+        and win_cost > other_cost
+    )
 
 
 def _delays(
@@ -752,7 +854,7 @@ def _delays(
             for other in profiled
             if other is not win
             and _makes_redundant(null_board, other, win, rules)
-            and not (by_cost and _exempt_from(win, other, standing_out, cost))
+            and not (by_cost and _exempt_from(win, other, standing_out, cost, rules))
         )
         for win in profiled
         if by_cost or win.move not in standing_out
@@ -810,7 +912,11 @@ def grade_line(
     """Read one engine line on its own (the restricted search of a drawn arrow, D-35): what it
     costs, never a threat. A forced win is always in the key, and a move outside the engine's top
     lines cannot stand out from them. A parry is quiet at any cost (D-65). `board` is the question
-    position, the player to move. None when the line has no move or no score."""
+    position, the player to move. None when the line has no move or no score.
+
+    Bug fix (Phase 282, owner's report): the veto's bar (D-48) is read here too. `refuted` was only
+    set on moves the material side had called a threat, so a drawn exf3 that took a bishop and lost
+    the queen to Rxe7 was explained as a parry ("only saves a piece you could have taken")."""
     null_board = null_move_board(board)
     costs = _costs(null_board, es_before, [line])
     if not costs:
@@ -827,6 +933,7 @@ def grade_line(
         win_depth=None,
         kind="near" if gain >= rules.threat_es_drop and not parry else "quiet",
         parry=parry,
+        refuted=rules.veto_cost is not None and gain < rules.veto_cost,
     )
 
 
@@ -862,6 +969,7 @@ def _material_search(null_board: chess.Board, rules: GraderRules) -> MaterialSea
         depth=rules.line_depth,
         min_material=rules.min_material,
         node_cap=rules.material_node_cap,
+        symmetric_order=rules.symmetric_order,
     )
 
 
@@ -869,22 +977,23 @@ def _targets(board: chess.Board, rules: GraderRules) -> dict[chess.Square, int]:
     return capture_targets(board) if rules.parry_test else {}
 
 
-def _grade_lines(
+def _material_key(
     null_board: chess.Board,
-    es_before: float,
-    lines: Sequence[EngineLine],
+    costs: Sequence[tuple[EngineLine, float, float]],
     wins: dict[str, ForcedWin],
-    targets: dict[chess.Square, int],
+    parry_wins: frozenset[str],
+    paying: dict[str, int],
     rules: GraderRules,
-) -> list[GradedLine]:
-    costs = _costs(null_board, es_before, _distinct_first_moves(lines))
-    cost = {line.pv[0]: gain for line, _, gain in costs}
-    parry_wins = frozenset(
-        win.move for win in wins.values() if _is_parry_win(null_board, win, targets, rules)
-    )
+) -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
+    """What the material side says: (the forced wins of the top tier, the delays among the wins,
+    the moves it puts in the key)."""
     # A parry win sets no tier: the wins next to it are judged among themselves.
     tier_wins = {m: w for m, w in wins.items() if m not in parry_wins}
-    paying = _paying(null_board, rules)
+    mate_tier = _mate_tier(tier_wins, rules)
+    if mate_tier is not None:
+        # G3: the fastest mates are the key; nothing else is compared.
+        fastest, slower = mate_tier
+        return fastest, slower, fastest
     # Two floors (D-70). The captures are measured against the heaviest threat of any kind. The
     # forced wins only against what the search confirms: a capture it does not call a forced win
     # may be refuted by a tactic, and such a capture once pushed a sound pawn win out of the key
@@ -897,12 +1006,31 @@ def _grade_lines(
     )
     top_tier = _top_tier(tier_wins, _tier_floor(tier_wins, confirmed, rules))
     legal_moves = null_board.legal_moves.count()
-    floor = _standout_floor(costs, top_tier, rules, legal_moves)
     standing_out = _standing_out(costs, rules, legal_moves)
+    cost = {line.pv[0]: gain for line, _, gain in costs}
     delays = _delays(null_board, wins, top_tier, standing_out, cost, rules)
     # D-70: a paying capture in the tier is in the key by what it takes on its own square,
     # whatever the search made of it (netted to nothing, a rider, a delay or a parry).
-    key_moves = (top_tier - delays) | {m for m, gain in paying.items() if gain >= tier_floor}
+    in_tier = frozenset(move for move, gain in paying.items() if gain >= tier_floor)
+    return top_tier, delays, (top_tier - delays) | in_tier
+
+
+def _grade_lines(
+    null_board: chess.Board,
+    es_before: float,
+    lines: Sequence[EngineLine],
+    wins: dict[str, ForcedWin],
+    targets: dict[chess.Square, int],
+    paying: dict[str, int],
+    rules: GraderRules,
+) -> list[GradedLine]:
+    costs = _costs(null_board, es_before, _distinct_first_moves(lines))
+    parry_wins = frozenset(
+        win.move for win in wins.values() if _is_parry_win(null_board, win, targets, rules)
+    )
+    mated = _mate_tier(wins, rules) is not None
+    top_tier, delays, key_moves = _material_key(null_board, costs, wins, parry_wins, paying, rules)
+    floor = _standout_floor(costs, top_tier, rules, null_board.legal_moves.count())
     parry_cost = _parry_cost(null_board, costs, wins, targets, rules)
     graded: list[GradedLine] = []
     for line, es_after, gain in costs:
@@ -924,7 +1052,7 @@ def _grade_lines(
             line.pv[0] in key_moves,
             parry,
             rules,
-            later_win=_plays_a_win_later(line, wins, rules),
+            later_win=mated or _plays_a_win_later(line, wins, rules),
         )
         graded.append(
             GradedLine(
@@ -987,12 +1115,12 @@ def _grade_lines(
     return graded
 
 
-def _won_back(null_board: chess.Board, win: ForcedWin, rules: GraderRules) -> bool:
-    """D-72 (`confirm_search_wins`): from the end of `win`'s line, the
-    defender to move, the defender forces back at least what `win` won (or mates), by the same
-    material search. False when the line ends with the attacker to move, when the search hits
-    its node cap (an unfinished refutation takes no threat off the board), and when the line cannot
-    be replayed on the board (a win handed in from outside the search).
+def _won_back(null_board: chess.Board, win: ForcedWin, rules: GraderRules) -> ForcedOutcome:
+    """D-72 (`confirm_search_wins`): "wins" when, from the end of `win`'s line, the defender to
+    move, the defender forces back at least what `win` won (or mates), by the same material
+    search. "holds" when not, when the line ends with the attacker to move, and when the line
+    cannot be replayed on the board (a win handed in from outside the search). "capped" when the
+    search hit its node cap: no answer (G2, Phase 282 D-10; `_refuted_wins` says what follows).
 
     Overlay review 13: Nxf6+ gxf6 Bb7 Rb8 Bxa6 won a pawn on the last ply the search looks at,
     and Rb6 trapped the bishop on the next. The mirror of the search's known blind spot: there a
@@ -1001,12 +1129,16 @@ def _won_back(null_board: chess.Board, win: ForcedWin, rules: GraderRules) -> bo
     for uci in win.pv:
         move = chess.Move.from_uci(uci)
         if move not in end.legal_moves:
-            return False
+            return "holds"
         end.push(move)
     if end.turn == null_board.turn:
-        return False
+        return "holds"
     return forces_win(
-        end, depth=rules.line_depth, min_material=win.material, node_cap=rules.material_node_cap
+        end,
+        depth=rules.line_depth,
+        min_material=win.material,
+        node_cap=rules.material_node_cap,
+        symmetric_order=rules.symmetric_order,
     )
 
 
@@ -1020,9 +1152,11 @@ def _refuted_wins(
     lines: Sequence[EngineLine],
     wins: dict[str, ForcedWin],
     targets: dict[chess.Square, int],
+    paying: dict[str, int],
     rules: GraderRules,
-) -> frozenset[str]:
-    """`confirm_search_wins`: the forced wins the defender wins back past the horizon. Only a win
+) -> tuple[frozenset[str], frozenset[str]]:
+    """`confirm_search_wins`: (the forced wins the defender wins back past the horizon, the wins
+    whose confirmation hit the node cap). Only a win
     that is in the key by the search alone is looked at (a paying capture is a threat by what it
     takes, D-70; a mate is not material), and a win that leaves can let another one into the key
     (a rider, a delay), so the key is graded again until every such win in it is confirmed.
@@ -1031,12 +1165,19 @@ def _refuted_wins(
     What is tested is the search's own line, and its last move can be a greedy capture the opponent
     would not play. At `seed-1109` the search ends Bxe4's line with a knight taking a pawn into a
     pin, which f3 wins back, while Bxe4 is the engine's first line by a wide margin: the pawn
-    D-70's guard rule kept in the key would have left it again."""
+    D-70's guard rule kept in the key would have left it again.
+
+    G2 (Phase 282 D-10): a confirmation the node cap ended has no answer. The win stays in the key
+    (an unfinished refutation takes no threat off the board) and is handed back as capped, so the
+    verdict can say that its key is not certain. Close review: 1 of 40 confirmations in 1,740
+    recorded questions (`seed-88`, dxc4), silently, and whether the cap is hit hangs on move
+    order."""
     refuted: set[str] = set()
     confirmed: set[str] = set()
+    capped: set[str] = set()
     while True:
         left = {move: win for move, win in wins.items() if move not in refuted}
-        graded = _grade_lines(null_board, es_before, lines, left, targets, rules)
+        graded = _grade_lines(null_board, es_before, lines, left, targets, paying, rules)
         unchecked = [
             line.move
             for line in graded
@@ -1048,9 +1189,85 @@ def _refuted_wins(
             and not (rules.confirm_spares_engine_lines and _costs_the_plain_bar(line, rules))
         ]
         if not unchecked:
-            return frozenset(refuted)
+            return frozenset(refuted), frozenset(capped)
         for move in unchecked:
-            (refuted if _won_back(null_board, wins[move], rules) else confirmed).add(move)
+            outcome = _won_back(null_board, wins[move], rules)
+            (refuted if outcome == "wins" else confirmed).add(move)
+            if outcome == "capped":
+                capped.add(move)
+
+
+def _vetoed(
+    cost: Mapping[str, float],
+    wins: dict[str, ForcedWin],
+    paying: dict[str, int],
+    rules: GraderRules,
+) -> frozenset[str]:
+    """Phase 282 D-45: the moves of the material side that the engine refutes, by what they cost the
+    player. A forced mate is never one.
+
+    Round 5 sheet: Qxd4 took a pawn and lost to Be3 (`seed-505`), Bxg5 took one and lost a piece to
+    Nxe4 (`seed-88`), g5 chased a knight and won nothing (`anchor-1103236-24-lead1`). The cost is
+    measured against the player's ES before the pass, their best move included, so a capture the
+    player answers with something they had anyway does not go below zero for that (D-70 keeps it). A
+    move below the bar gives the player something new, after a free move."""
+    if rules.veto_cost is None:
+        return frozenset()
+    refuted: set[str] = set()
+    for move in wins.keys() | paying.keys():
+        win = wins.get(move)
+        if move not in cost or (win is not None and win.mate_ply is not None):
+            continue
+        if cost[move] < rules.veto_cost:
+            refuted.add(move)
+    return frozenset(refuted)
+
+
+def _with_scores(
+    graded: Sequence[GradedLine],
+    scored: Sequence[tuple[EngineLine, float, float]],
+    refuted: frozenset[str],
+) -> tuple[GradedLine, ...]:
+    """The graded lines with the engine's own searches of single moves (D-45) filled in: the engine's
+    line and cost on a move the material side found (its own line can hold any reply that loses as
+    much within its horizon), and a quiet line for each refuted move, so the solution shows what
+    refutes it."""
+    by_move = {line.pv[0]: (line, es_after, gain) for line, es_after, gain in scored}
+    out: list[GradedLine] = []
+    for line in graded:
+        score = by_move.get(line.move) if line.gain is None else None
+        if score is not None:
+            line = replace(line, pv=score[0].pv, es_after=score[1], gain=score[2])
+        out.append(replace(line, refuted=True) if line.move in refuted else line)
+    seen = {line.move for line in graded}
+    out += [
+        GradedLine(
+            move=move,
+            pv=line.pv,
+            es_after=es_after,
+            gain=gain,
+            material=0,
+            mate_ply=None,
+            win_depth=None,
+            kind="quiet",
+            refuted=True,
+        )
+        for move, (line, es_after, gain) in by_move.items()
+        if move in refuted and move not in seen
+    ]
+    return tuple(out)
+
+
+def _unscored(graded: Sequence[GradedLine], rules: GraderRules) -> tuple[str, ...]:
+    """The moves a veto could still take out: no mate, and no engine score. The key first, then the
+    smaller threats (Phase 282 D-47: a blunder earns no point and no thin arrow either), so a caller
+    with a limit spends it on the accepted arrows."""
+    if rules.veto_cost is None:
+        return ()
+    unscored = [line for line in graded if line.gain is None and line.mate_ply is None]
+    key = [line.move for line in unscored if line.kind == "threat"]
+    smaller = [line.move for line in unscored if line.smaller and rules.veto_smaller]
+    return tuple(key + smaller)
 
 
 def classify_threat(
@@ -1059,11 +1276,16 @@ def classify_threat(
     lines: Sequence[EngineLine],
     rules: GraderRules = DEFAULT_RULES,
     material: MaterialSearch | None = None,
+    scores: Sequence[EngineLine] = (),
+    scores_es_before: float | None = None,
 ) -> ThreatVerdict:
     """Grade one question (D-55). `board` is P with the player to move; never mutated. `material`
     is the material search of the null-move position; it is run here when not passed. A caller on
     the event loop runs this call in a thread: confirming a search-only win (D-72) is a material
-    search of its own, up to about a second per win.
+    search of its own, up to about a second per win. `scores` are the engine's lines of single
+    moves outside `lines` (D-45): they can veto a move, and they never take part in the stand-out
+    comparison. `scores_es_before` is the player's ES searched as deep as they were (D-48); their
+    cost is measured from it, and from `es_before` without it.
 
     Raises ValueError when the player is in check (the null move is illegal, D-18).
     """
@@ -1074,14 +1296,42 @@ def classify_threat(
         material = _material_search(null_board, rules)
     wins = {win.move: win for win in material.wins}
     targets = _targets(board, rules)
+    paying = _paying(null_board, rules)
+    scored = _costs(null_board, es_before if scores_es_before is None else scores_es_before, scores)
+    cost = {line.pv[0]: gain for line, _, gain in scored}
+    cost |= {
+        line.pv[0]: gain
+        for line, _, gain in _costs(null_board, es_before, _distinct_first_moves(lines))
+    }
+    vetoed = _vetoed(cost, wins, paying, rules)
+    wins = {move: win for move, win in wins.items() if move not in vetoed}
+    paying = {move: gain for move, gain in paying.items() if move not in vetoed}
+    capped: frozenset[str] = frozenset()
     if rules.confirm_search_wins:
-        refuted = _refuted_wins(null_board, es_before, lines, wins, targets, rules)
+        refuted, capped = _refuted_wins(null_board, es_before, lines, wins, targets, paying, rules)
         wins = {move: win for move, win in wins.items() if move not in refuted}
-    graded = tuple(_grade_lines(null_board, es_before, lines, wins, targets, rules))
+    graded = _with_scores(
+        _grade_lines(null_board, es_before, lines, wins, targets, paying, rules), scored, vetoed
+    )
     threats = _first_moves(graded, "threat")
     if threats:
         smaller = tuple(dict.fromkeys(line.move for line in graded if line.smaller))
-        return ThreatVerdict("threat", threats, graded, material.complete, smaller)
+        # G2: only a capped win that is still in the key leaves the key uncertain.
+        unconfirmed = (
+            tuple(move for move in threats if move in capped)
+            if rules.confirm_cap_incomplete
+            else ()
+        )
+        complete = material.complete and not unconfirmed
+        return ThreatVerdict(
+            "threat",
+            threats,
+            graded,
+            complete,
+            smaller,
+            unconfirmed,
+            unscored=_unscored(graded, rules),
+        )
     near = _first_moves(graded, "near")
     if near:
         return ThreatVerdict("unclear", near, graded, material.complete)

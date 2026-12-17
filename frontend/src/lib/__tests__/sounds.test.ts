@@ -264,7 +264,10 @@ describe('sounds', () => {
           this.decodeAudioData = vi.fn((bytes: ArrayBuffer) =>
             Promise.resolve({ decodedFrom: bytes.byteLength }),
           );
-          this.createBuffer = vi.fn(() => ({ silent: true }));
+          this.createBuffer = vi.fn((_channels: number, frames: number) => {
+            const samples = new Float32Array(frames);
+            return { getChannelData: () => samples };
+          });
           this.createBufferSource = vi.fn(() => {
             const source: MockSource = { buffer: null, connect: vi.fn(), start: vi.fn() };
             sources.push(source);
@@ -330,7 +333,7 @@ describe('sounds', () => {
       expect(instances).toHaveLength(0);
     });
 
-    it('unlockAudio resumes a suspended context and starts a silent source inside the gesture', async () => {
+    it('unlockAudio resumes a suspended context and starts an inaudible source inside the gesture', async () => {
       contextState = 'suspended';
       const { unlockAudio } = await loadWithWebAudio();
 
@@ -340,6 +343,22 @@ describe('sounds', () => {
       expect(sources).toHaveLength(1);
       expect(sources[0]?.start).toHaveBeenCalledTimes(1);
       expect(instances).toHaveLength(0);
+    });
+
+    it('unlockAudio wakes a sleeping output: faint noise, not digital silence', async () => {
+      // Phase 282 UAT: a suspended Bluetooth link swallowed the first move after a drill's Ready.
+      contextState = 'running';
+      const { unlockAudio } = await loadWithWebAudio();
+
+      unlockAudio();
+
+      const kick = sources[0]?.buffer as { getChannelData: (channel: number) => Float32Array };
+      const samples = kick.getChannelData(0);
+      const MOVE_AFTER_READY_SAMPLES = 0.4 * 48000;
+      expect(samples.length).toBeGreaterThan(MOVE_AFTER_READY_SAMPLES);
+      const peak = samples.reduce((max, sample) => Math.max(max, Math.abs(sample)), 0);
+      expect(peak).toBeGreaterThan(0);
+      expect(peak).toBeLessThan(0.001);
     });
 
     it('a play on a suspended context asks it to resume and still starts the source', async () => {

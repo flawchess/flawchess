@@ -207,6 +207,10 @@ export const TRAIN_BEST_MOVE_ARROW_WIDTH = 0.5;
  * quality arrows, same treatment as the analysis board's translucent white
  * next-move arrow. */
 export const TRAIN_GAME_MOVE_ARROW_WIDTH = 0.18;
+/** A smaller threat (D-70) beside the biggest one, on the Threat Check solution, its rules
+ * example and the analysis board (Phase 282 D-29): the threat's red at its full opacity, but
+ * thin, so size reads from the width and opacity keeps meaning "lit" on the solution. */
+export const SMALLER_THREAT_ARROW_WIDTH = 0.18;
 
 /** Arrow fill per move quality. 'best' uses the app-wide engine-pointer blue,
  * never a green. */
@@ -522,8 +526,8 @@ function squaresFromUci(uci: string | null): { startSquare: string; endSquare: s
  * so the reveal tree (`useTreeMoveGrading`) badges a freely played move with
  * exactly the glyph the reveal board would use for the same quality.
  */
-export function trainQualityMarker(square: string, quality: TrainMoveQuality): SquareMarker {
-  return markerForQuality(square, quality);
+export function trainQualityMarker(square: string, quality: TrainMoveQuality, facepalm = false): SquareMarker {
+  return markerForQuality(square, quality, facepalm);
 }
 
 /** The SquareMarker corner badge for a quality — the same glyph set the

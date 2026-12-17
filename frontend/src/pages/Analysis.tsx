@@ -1716,12 +1716,12 @@ export default function Analysis() {
     maiaCurveByFen,
   });
 
-  // Red threat arrows (Phase 273 D-68): beta only, behind the Settings > Board switch. The
+  // Red threat arrows (Phase 273 D-68): admins only (282 D-50), behind the Settings > Board switch. The
   // server runs the Threat Check grader on the position (up to ~2 s), so nothing is asked for
   // while fast-forward runs through positions.
   const positionThreats = usePositionThreats(
     position,
-    userProfile?.beta_enabled === true && boardArrowSettings.threatArrows && !fastForwardRunning,
+    userProfile?.is_superuser === true && boardArrowSettings.threatArrows && !fastForwardRunning,
   );
 
   // Board-overlay derivation (arrows + square markers, sideline move-list coloring,

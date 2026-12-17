@@ -10,11 +10,16 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ### Added
 
-- Train, beta testers only: Threat Check, a third training mode on its own tab. A stretch of a real game is replayed, and after each opponent move you have 10 seconds to draw the opponent's biggest threat as an arrow or to press No threat. The biggest threat scores 3 points, a smaller one 1, a correct No threat 1, and a wrong answer ends the sequence and shows the solution with the threat's line, your arrow's line and what happened in the game. A session is six sequences and ends with a score in percent. Schedule, streak and leaderboards follow when the mode opens to everyone.
-- Settings, Board section, beta testers only: a Threat arrows switch. On the analysis board it draws what the side that just moved threatens, by the same rules as Threat Check: the biggest threat as a solid red arrow, smaller ones translucent.
+- Train: Threat Check, a third training mode beside Personalized Puzzles and Blunder Check, for everyone including guests. A stretch of a real game is replayed, and after each opponent move you have 12 seconds to draw the opponent's biggest threat as an arrow or to press No threat. The biggest threat scores 3 points, a smaller one 1, a correct No threat 1, and a wrong answer ends the sequence. After its last question you play a good move yourself, without a clock, for 1 more point. The solution shows each threat's line, your arrow's line, under Reply your move beside the best one and what happened in the game, and which game it was. Spike the Hedgehog explains the rules with example boards before your first session, and they open again from the mode card.
+- Train: Threat Check has its own card on the Today page with a size of 0 to 18 sequences per session (6 to start with, 0 switches it off), and each score screen offers the next mode that is still open. About half its sequences come from your own games, the rest from games at your level. Without imported games all of them do.
+- Train: the streak now needs just one finished mode a day instead of every mode you have switched on. Once a mode is done, the Train badge and the other modes' counts turn grey: their training is still there, but the day already counts.
+- Train, Leaderboard: Threat Check as a third mode with a Points board and a Score % board (from 18 sequences in the week), and weekly medals for both.
+- Train, Threat Check: a Disagree? button on the solution reports a question whose answer you think is wrong, with one of three reasons and an optional comment. The reports feed the next round of rule fixes.
+- Settings, Board section, admins only: a Threat arrows switch. On the analysis board it draws what the side that just moved threatens, by the same rules as Threat Check: the biggest threat as a thick red arrow, smaller ones thin.
 
 ### Changed
 
+- Train, Blunder Check: the rules before a first session are a short step-by-step with Bruno, and they open again from the mode card.
 - Endgames and Openings: every number built on the engine eval at the start of the middlegame or the endgame now uses the eval of that exact position. For most fully analysed and lichess-analysed games it was read one move late before. Entry evals, conversion, parity and recovery rates, the eval score gaps, "came out of the opening worse or better" and the eval after the opening shift by a few percent either way, and their percentiles against other players move with them (Phase 281).
 - Library, Stats tab: the typical ranges for missed and allowed forks, pins, hanging pieces and mates, and for allowed discovered attacks, are refit on the repaired engine lines and tactic tags. The mate ranges are wider than before (missed mates about ±3.5 instead of ±2.5 per 100 games, allowed mates about ±9.7 instead of ±5.6); the other ranges barely move (Phase 252).
 
@@ -23,6 +28,13 @@ in `YYYY-MM-DD` (Europe/Zurich).
 - Library and Train: games with a very large number of mistakes and blunders (about 74 or more) now get their engine lines and tactic tags too. They were skipped before.
 - Blunder Check: starting a session is faster for players with many analysed games.
 - Lichess games whose lichess analysis stops before the end of the game (very long games, and a few short ones) now get engine evals, mistakes, blunders and accuracy for the remaining moves.
+- Train: finishing the day's last session after midnight (the session stays open until the next Start) gave the streak a second freeze for the same day. The day is now credited once.
+- Blunder Check: the first move after Ready is now heard after a page reload, and on headphones that fall asleep while you wait.
+- Blunder Check: closing the app on the solution of the last sequence no longer costs the day. The last move now finishes the session and counts for the streak, and a reload there opens the solution again.
+- Train: adding a weekday to the schedule no longer turns past days off into missed days, which could end a streak, and no longer credits a past training day twice. Changing the schedule also never costs a freeze or your streak for a missed day you could still make up.
+- Blunder Check: setting the session size to 0 and back on the same day continues the day's session instead of starting a second one.
+- Train: choosing a smaller session size that finishes a session started on an earlier day now credits that day to the streak. Saving the Train settings at the moment a session finishes no longer fails.
+- Threat Check: a capture or an attack that looks like a win but loses to a strong answer no longer counts as a threat. If you draw one, the solution names the answer.
 
 ## [v2.35] Best-Move Arrows, Post-Flaw Boards & Second Chances — 2026-12-08
 

@@ -740,7 +740,7 @@ export const BLUNDER_CHECK_RATIONALES: readonly string[] = [
   'A blunder check takes seconds at the board and saves the whole game, which is why it is worth drilling.',
   'Strong players are not blunder-free because they calculate more, but because they check every move before playing it.',
   'Knowing a good move from a blunder matters more than finding the best move, since avoiding the bad one is usually enough.',
-  'Asking what your opponent does next catches most blunders, and this drill makes you ask it on every move.',
+  'Asking what your opponent does next catches many blunders, and this drill makes you ask it on every move.',
   'Trusting a good move is a skill too: this drill also trains you not to see ghosts.',
   'Spotting a blunder is easier with time to think, and the reps are what make it fast enough for a real game.',
 ];
@@ -751,21 +751,29 @@ export const BLUNDER_CHECK_RATIONALES: readonly string[] = [
 const BLUNDER_CHECK_SAFE_POINTS = 1;
 const BLUNDER_CHECK_CATCH_POINTS = 2;
 const BLUNDER_CHECK_BETTER_MOVE_POINTS = 1;
+/** Seconds per judged move, mirroring MOVE_TIMER_SECONDS in app/services/blunder_check_grading.py
+ * (pinned by the same backend test). The rules stepper names it before a session exists; the
+ * drill's own countdown still comes from the server. */
+export const BLUNDER_CHECK_MOVE_TIMER_SECONDS = 12;
 
 /** The blunder-check scoring rules, shown under "Why and how it works" in the mode's settings row. */
 export const BLUNDER_CHECK_RULES: readonly string[] = [
+  'Once you have imported games, about half the sequences come from them. The rest come from players at your level.',
   'Some sequences have no blunder at all, so you can never tell when one is coming.',
   `Every correct Good call earns ${BLUNDER_CHECK_SAFE_POINTS} point.`,
   `Catch the blunder for ${BLUNDER_CHECK_CATCH_POINTS} points. Caught or missed, you then get to find a better move for ${BLUNDER_CHECK_BETTER_MOVE_POINTS} more.`,
   'A false alarm ends the sequence, and running out of time scores nothing.',
 ];
 
-/** What happens in a blunder-check sequence, listed on the Ready gate of a user's very first
- * sequence: the drill is timed, so a first-time user must not find out how it runs while the
- * clock is ticking. It describes the flow, not the scoring (that is `BLUNDER_CHECK_RULES`). */
+/** What happens in a blunder-check sequence, one step each in Bruno's rules stepper before a
+ * user's very first sequence (Phase 282 D-26; they sat on the Ready gate before): the drill is
+ * timed, so a first-time user must not find out how it runs while the clock is ticking. It
+ * opens with what the mode trains (D-36), then describes the flow, not the scoring (that is
+ * `BLUNDER_CHECK_RULES`). */
 export function blunderCheckIntroSteps(moveTimerSeconds: number): readonly string[] {
   return [
-    'Sequences of moves are replayed on the board. Some may come from your own games.',
+    'Strong players avoid blunders by checking every move before they play it, and this drill makes that a habit.',
+    'Sequences of moves are replayed on the board. Once you have imported games, about half come from them, often with a blunder you made. The rest come from players at your level.',
     `Before each of your side's moves is played, an arrow shows it. Call it: Good or Blunder? You have ${moveTimerSeconds} seconds.`,
     'After a blunder, caught or missed, you get to find a better move. Then the solution shows what was going on.',
     'Not every sequence has a blunder, so stay alert on every move.',
@@ -811,6 +819,34 @@ export function blunderCheckScoreBubbleCopy(
   const rationale = BLUNDER_CHECK_RATIONALES[index];
   const opener = sessionOpener(band);
   // One line on purpose: the rationale runs on from the opener, with no line break.
+  return { lines: [rationale === undefined ? opener : `${opener} ${rationale}`] };
+}
+
+/** One-sentence rationales for the Threat Check drill, drawn at random after the band opener
+ * on its end screen (Phase 282), as the blunder-check ones are. */
+export const THREAT_CHECK_RATIONALES: readonly string[] = [
+  'Every move your opponent plays changes what is attacked, and asking what it is for is the cheapest way to stop losing pieces.',
+  'Many blunders are a threat that was never seen, so the question "what do they want?" is worth asking after every move.',
+  'The goal is a habit: one quick look at what the last move attacks, before you think about your own plan.',
+  'Seeing a threat takes seconds at the board. Missing it usually costs the game, which is why it is worth drilling.',
+  'Strong players do not spot more of their own ideas first. They check what the opponent just threatened, then they think.',
+  'A threat you see is half answered already, and this drill trains you to look for it on every move.',
+  'Knowing when nothing is threatened matters too: it is what lets you play your own plan with a clear head.',
+];
+
+/** The Threat Check end screen's bubble: the band opener and a random training rationale, as
+ * one line (the blunder-check end screen's shape). `rng` is injectable per the `pickBot`
+ * convention. */
+export function threatCheckScoreBubbleCopy(
+  band: TrainRatingBand,
+  rng: () => number = Math.random,
+): ScoreBubbleCopy {
+  const index = Math.min(
+    Math.floor(rng() * THREAT_CHECK_RATIONALES.length),
+    THREAT_CHECK_RATIONALES.length - 1,
+  );
+  const rationale = THREAT_CHECK_RATIONALES[index];
+  const opener = sessionOpener(band);
   return { lines: [rationale === undefined ? opener : `${opener} ${rationale}`] };
 }
 

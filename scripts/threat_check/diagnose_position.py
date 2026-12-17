@@ -34,11 +34,11 @@ from app.core.database import async_session_maker  # noqa: E402
 from app.services.engine import EnginePool  # noqa: E402
 from app.services.threat_grader import (  # noqa: E402
     capture_targets,
-    classify_threat,
     null_move_board,
 )
-from app.services.threat_material import forced_wins  # noqa: E402
+from app.services.threat_material import forced_wins_or_shallower  # noqa: E402
 from app.services.threat_search import (  # noqa: E402
+    grade_with_veto,
     pool_search,
     search_null_lines,
     search_player_es,
@@ -110,15 +110,22 @@ async def grade_once(board: chess.Board, pool: EnginePool, run: int) -> None:
     if es_before is None or lines is None:
         print(f"run {run}: engine failed")
         return
-    material = forced_wins(null_board)
-    verdict = classify_threat(board, es_before, lines, material=material)
+    material = forced_wins_or_shallower(null_board)
+    verdict = await grade_with_veto(board, es_before, lines, material, search)
+    if verdict is None:
+        print(f"run {run}: engine failed")
+        return
     shown = [_san(null_board, m) for m in verdict.moves] if verdict.verdict == "threat" else []
     smaller = [_san(null_board, m) for m in verdict.smaller]
     print(
         f"\nrun {run}: es_before={_fmt(es_before)} verdict={verdict.verdict} "
         f"key={[_san(null_board, m) for m in verdict.moves]} drawn={shown or 'nothing'} "
         f"translucent={smaller or 'nothing'}"
-        + ("" if material.complete else " (material search hit its node cap)")
+        + (
+            ""
+            if material.complete
+            else " (material search hit its node cap: graded on a shallower one, as the board does)"
+        )
     )
     for line in verdict.lines:
         flags = [
@@ -128,6 +135,7 @@ async def grade_once(board: chess.Board, pool: EnginePool, run: int) -> None:
                 ("parry", line.parry),
                 ("delay", line.delay),
                 ("smaller", line.smaller),
+                ("refuted", line.refuted),
             )
             if on
         ]

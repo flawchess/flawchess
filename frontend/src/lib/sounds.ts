@@ -304,14 +304,29 @@ function playBuffer(context: AudioContext, buffer: AudioBuffer): void {
   source.start();
 }
 
+/** How long the unlock keeps the output device awake: from a drill's Ready tap past the first
+ * move's sound (a request, then 400 ms). */
+const WAKE_SECONDS = 1;
+/** Peak of the wake noise, about -66 dBFS: not audible, but not digital silence either. */
+const WAKE_PEAK = 0.0005;
+
 /** Belt-and-braces iOS unlock: older WebKit only treated a context as
  * user-started once a source had actually been STARTED inside the gesture,
- * `resume()` alone not counting. One sample of silence costs nothing. */
+ * `resume()` alone not counting.
+ *
+ * Bug fix (Phase 282 UAT): the kick was one sample of silence, and the first move after a wait was
+ * not heard on a Bluetooth headset. Chrome closes its output after about 30 s of silence and the
+ * link is suspended; the 90 ms move clip was over before it was back. Exact zeros do not reopen the
+ * output, so the kick is a second of faint noise. */
 function kickAudioContext(context: AudioContext): void {
   try {
-    playBuffer(context, context.createBuffer(1, 1, context.sampleRate));
+    const frames = Math.ceil(WAKE_SECONDS * context.sampleRate);
+    const buffer = context.createBuffer(1, frames, context.sampleRate);
+    const samples = buffer.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = (Math.random() * 2 - 1) * WAKE_PEAK;
+    playBuffer(context, buffer);
   } catch {
-    // A context that cannot even allocate a one-sample buffer is unusable;
+    // A context that cannot even allocate a short buffer is unusable;
     // nothing to do.
   }
 }
@@ -339,12 +354,12 @@ export function playSound(event: SoundEvent): void {
  * triggered by a user gesture, until the page has received at least one.
  * Call this once from the first user gesture (e.g. the user's own first move,
  * or a "Start game" tap) to unlock playback for the rest of the session:
- * resumes the Web Audio context with a silent one-sample kick, or, on the
+ * resumes the Web Audio context and wakes the output device with an inaudible kick, or, on the
  * element fallback, plays then immediately pauses each preloaded clip.
  */
 export function unlockAudio(): void {
   // Web Audio: resume the (load-time) context inside the gesture and start a
-  // silent source through it. NO media element is touched on this path: see
+  // inaudible source through it. NO media element is touched on this path: see
   // the module comment (one page uses exactly one playback mechanism).
   const context = audioContext;
   if (context !== null) {

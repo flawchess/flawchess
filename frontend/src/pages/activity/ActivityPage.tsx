@@ -520,8 +520,8 @@ export default function ActivityPage() {
           <div className="sec-head">
             <h2>Train sessions</h2>
             <p>
-              Train has two modes, Personalized Puzzles and Blunder Check, each with its own
-              sessions. A session is Completed, Open (still inside its window) or Abandoned
+              Train has three modes, Personalized Puzzles, Blunder Check and Threat Check, each with its
+              own sessions. Threat Check counts in the account-age chart only so far. A session is Completed, Open (still inside its window) or Abandoned
               (started, not finished, window passed). Puzzle sessions nobody started are not
               counted, because opening the Train page composes one.
             </p>
@@ -530,7 +530,7 @@ export default function ActivityPage() {
           <div className="card" data-testid="activity-card-train-tenure">
             <h3>Completed sessions per day by account age</h3>
             <p className="note">
-              Completed sessions of both modes, split by how old the account was on the day of the
+              Completed sessions of all three modes, split by how old the account was on the day of the
               session. A steady line carried by 30+ day accounts is a loyal core; one fed by
               accounts under 7 days old depends on new signups.
             </p>

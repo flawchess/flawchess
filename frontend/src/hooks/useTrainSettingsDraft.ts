@@ -21,8 +21,8 @@
  * - `onSaved` is called after a save actually persists (see `TrainStartScreen`'s
  *   `onSettingsSaved`); it is held in a ref so a parent re-render with a new callback
  *   identity can never re-fire an in-flight save.
- * - The UI can never produce a draft with both session sizes at 0 (D-05); `update` drops
- *   such a patch, and the server and the DB CHECK back it up.
+ * - The UI can never produce a draft with every session size at 0 (251 D-05, three modes since
+ *   Phase 282); `update` drops such a patch, and the server and the DB CHECK back it up.
  *
  * The reminder toggle's "write the draft only after a successful subscribe" exception
  * lives in `TrainScheduleSettings`; it still goes through `update`.
@@ -44,6 +44,8 @@ export interface EditableTrainSettings {
   blunderCheckPerSession: number;
   /** The self-declared level, or null until chosen. */
   blunderCheckLevel: BlunderCheckLevel | null;
+  /** 0 turns the mode off. */
+  threatCheckPerSession: number;
   /** Edited by ReminderControls; toggle-ON is written only after a successful subscribe. */
   reminderEnabled: boolean;
   reminderHour: number;
@@ -71,9 +73,11 @@ export interface TrainSettingsDraftApi {
   isError: boolean;
 }
 
-/** Both sessions off is rejected server-side (422), so the UI never builds that draft. */
-function bothModesOff(next: EditableTrainSettings): boolean {
-  return next.puzzlesPerSession === 0 && next.blunderCheckPerSession === 0;
+/** Every mode off is rejected server-side (422), so the UI never builds that draft. */
+function allModesOff(next: EditableTrainSettings): boolean {
+  return (
+    next.puzzlesPerSession === 0 && next.blunderCheckPerSession === 0 && next.threatCheckPerSession === 0
+  );
 }
 
 function matchesServer(draft: EditableTrainSettings, data: TrainSettingsResponse): boolean {
@@ -82,6 +86,7 @@ function matchesServer(draft: EditableTrainSettings, data: TrainSettingsResponse
     draft.puzzlesPerSession === data.puzzles_per_session &&
     draft.blunderCheckPerSession === data.blunder_check_per_session &&
     draft.blunderCheckLevel === (data.blunder_check_level ?? null) &&
+    draft.threatCheckPerSession === data.threat_check_per_session &&
     draft.reminderEnabled === data.reminder_enabled &&
     draft.reminderHour === data.reminder_hour
   );
@@ -93,6 +98,7 @@ function fromServer(data: TrainSettingsResponse): EditableTrainSettings {
     puzzlesPerSession: data.puzzles_per_session,
     blunderCheckPerSession: data.blunder_check_per_session,
     blunderCheckLevel: data.blunder_check_level ?? null,
+    threatCheckPerSession: data.threat_check_per_session,
     reminderEnabled: data.reminder_enabled,
     reminderHour: data.reminder_hour,
   };
@@ -123,16 +129,18 @@ function rebaseDraft(
     puzzlesPerSession: rebaseField('puzzlesPerSession', draft, base, server),
     blunderCheckPerSession: rebaseField('blunderCheckPerSession', draft, base, server),
     blunderCheckLevel: rebaseField('blunderCheckLevel', draft, base, server),
+    threatCheckPerSession: rebaseField('threatCheckPerSession', draft, base, server),
     reminderEnabled: rebaseField('reminderEnabled', draft, base, server),
     reminderHour: rebaseField('reminderHour', draft, base, server),
   };
-  // Two modes switched off from two pages would add up to both off, which the server rejects.
-  if (bothModesOff(next)) return server;
+  // Modes switched off from two pages would add up to all off, which the server rejects.
+  if (allModesOff(next)) return server;
   const unchanged =
     next.weekdayMask === draft.weekdayMask &&
     next.puzzlesPerSession === draft.puzzlesPerSession &&
     next.blunderCheckPerSession === draft.blunderCheckPerSession &&
     next.blunderCheckLevel === draft.blunderCheckLevel &&
+    next.threatCheckPerSession === draft.threatCheckPerSession &&
     next.reminderEnabled === draft.reminderEnabled &&
     next.reminderHour === draft.reminderHour;
   return unchanged ? draft : next;
@@ -184,6 +192,7 @@ export function useTrainSettingsDraft({ onSaved }: { onSaved?: () => void } = {}
         puzzlesPerSession: debouncedDraft.puzzlesPerSession,
         blunderCheckPerSession: debouncedDraft.blunderCheckPerSession,
         blunderCheckLevel: debouncedDraft.blunderCheckLevel ?? undefined,
+        threatCheckPerSession: debouncedDraft.threatCheckPerSession,
         reminderEnabled: debouncedDraft.reminderEnabled,
         reminderHour: debouncedDraft.reminderHour,
         // Echo the current server value: this debounced save never writes a new intent;
@@ -214,7 +223,7 @@ export function useTrainSettingsDraft({ onSaved }: { onSaved?: () => void } = {}
     setDraft((prev) => {
       if (prev === null) return prev;
       const next = { ...prev, ...(typeof patch === 'function' ? patch(prev) : patch) };
-      return bothModesOff(next) ? prev : next;
+      return allModesOff(next) ? prev : next;
     });
   }, []);
 

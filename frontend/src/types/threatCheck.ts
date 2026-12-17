@@ -1,11 +1,14 @@
 /**
- * Wire types of the beta-only Threat Check API (Phase 273, app/schemas/threat_check.py).
+ * Wire types of the Threat Check API (Phase 273; a Train mode for everyone since Phase 282,
+ * app/schemas/threat_check.py).
  *
  * Nothing sent before an answer carries a verdict or an accepted move (AC-9): a prompt holds the
  * moves toward the question, a grade holds its own result. The key arrives only with the
- * solution of an ended window.
+ * solution of an ended window, and for the last question, once it is answered, with the
+ * better-move task (Phase 282 D-33). The game's own move comes with the solution only.
  */
 
+import type { BetterMoveTask, BetterMoveTier, GameInfo } from '@/types/blunderCheck';
 import type { GameMoveFlaw } from '@/types/train';
 
 export type ThreatVerdict = 'threat' | 'unclear' | 'none';
@@ -38,13 +41,17 @@ export interface ThreatCheckSessionResponse {
   current_position: number | null;
   session_points: number;
   windows: ThreatWindowProgress[];
+  /** True when Start answered with today's finished session (one session per session day,
+   * Phase 282 D-15): the client shows its score instead of a drill. */
+  completed: boolean;
 }
 
 export interface ThreatPrompt {
   question_idx: number;
   /** Every move from the window's start position to the question (the opponent's move last). */
   path_ucis: string[];
-  /** Until the server's deadline; includes the animation allowance of the moves still to play. */
+  /** Until the server's deadline; includes the animation allowance of the moves still to play and, after
+   * an arrow, its hold. */
   timer_remaining_ms: number;
 }
 
@@ -53,6 +60,16 @@ export interface ThreatAnsweredQuestion {
   result: ThreatResult;
   points_awarded: number;
   arrow_uci: string | null;
+}
+
+/**
+ * Phase 282 D-33: the good move to find after the last question, Blunder Check's task plus the
+ * position's threats, which stand on the board while the trainer looks for it.
+ */
+export interface ThreatBetterMoveTask extends BetterMoveTask {
+  threat_ucis: string[];
+  /** D-70: the smaller threats beside the biggest ones, drawn thin. */
+  smaller_ucis: string[];
 }
 
 export interface ThreatWindowStartResponse {
@@ -69,6 +86,8 @@ export interface ThreatWindowStartResponse {
   window_points: number;
   session_points: number;
   outcome: ThreatOutcome | null;
+  /** Set while the window waits for its better move (a reload during the step). */
+  better_move: ThreatBetterMoveTask | null;
 }
 
 export interface ThreatAnswerRequest {
@@ -87,6 +106,8 @@ export interface ThreatAnswerResponse {
   window_ended: boolean;
   outcome: ThreatOutcome | null;
   next_prompt: ThreatPrompt | null;
+  /** Set by the last question's grade, whatever the answer there was. */
+  better_move: ThreatBetterMoveTask | null;
 }
 
 export interface ThreatSessionResult {
@@ -117,6 +138,21 @@ export interface ThreatGradedLine {
   pays: number;
   /** D-70: a paying capture below the material tier: a real threat, but not the biggest, so no accepted arrow. */
   smaller: boolean;
+  /** 282 D-45: it looked like a win and the engine refuted it; the second move of `pv` is the refutation. */
+  refuted: boolean;
+}
+
+/** Phase 282 D-13: the one-tap reasons of a report (mirrors `REPORT_REASONS` on the server). */
+export type ThreatReportReason = 'not_a_threat' | 'threat_missed' | 'answer_should_count';
+
+/** The trainer's disagreement with one question's key. */
+export interface ThreatQuestionReport {
+  reason: ThreatReportReason;
+  comment: string | null;
+}
+
+export interface ThreatReportRequest extends ThreatQuestionReport {
+  question_idx: number;
 }
 
 export interface ThreatSolutionQuestion {
@@ -136,6 +172,20 @@ export interface ThreatSolutionQuestion {
   points_possible: number;
   /** D-35: the drawn move's own line when it is not among `lines`. */
   arrow_line: ThreatGradedLine | null;
+  /** Phase 282 D-34: the player's best move here, on an earlier question that held a threat; null
+   * on the last one (the better-move result names it) and for a deleted game. */
+  best_uci: string | null;
+  /** Phase 282 D-13: the trainer's own report on this question, if one was sent. */
+  report: ThreatQuestionReport | null;
+}
+
+/** The better-move step's result. No move and no tier: the session closed before one was played. */
+export interface ThreatBetterMoveSolution {
+  best_uci: string;
+  played_uci: string | null;
+  tier: BetterMoveTier | null;
+  points_awarded: number;
+  points_possible: number;
 }
 
 export interface ThreatWindowSolution {
@@ -159,6 +209,10 @@ export interface ThreatWindowSolution {
    * line; null before the anchor and when the game or its flaw row is gone.
    */
   game_flaw: GameMoveFlaw | null;
+  /** Null when the sequence ended before its last question, where the step is. */
+  better_move: ThreatBetterMoveSolution | null;
+  /** D-37: a stranger's game in neutral facts; null on an own window and for a deleted game. */
+  game_info: GameInfo | null;
 }
 
 /** D-68: the analysis board's threat arrows. The threats of the side that just moved at `fen`

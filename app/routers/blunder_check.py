@@ -12,7 +12,7 @@ Time-dependent handlers take "now" from the `dev_now_utc` dependency (`NowUtc`),
 from __future__ import annotations
 
 import datetime
-from collections.abc import Awaitable, Sequence
+from collections.abc import Awaitable
 from typing import Annotated, Final, TypeVar, cast
 
 import sentry_sdk
@@ -91,22 +91,6 @@ def _window_state(row: blunder_check_repository.WindowProgressRow) -> WindowStat
     return "active" if row.started_at is not None else "pending"
 
 
-def _pending_better_move_position(
-    windows: Sequence[blunder_check_repository.WindowProgressRow],
-) -> int | None:
-    """The latest started window, when it is a caught or missed blunder waiting for its better move.
-
-    Bug fix (Phase 249 review): a reload during the better-move step skipped to the next window,
-    because the ended window already had an outcome, and its better-move points could never be
-    earned. Such a window stays the session's current one until the better move is played.
-    """
-    started = [row for row in windows if row.started_at is not None]
-    if not started:
-        return None
-    latest = max(started, key=lambda row: row.position)
-    return latest.position if latest.better_move_pending else None
-
-
 def _session_response(progress: SessionProgress) -> BlunderCheckSessionResponse:
     windows = [
         WindowProgress(
@@ -118,15 +102,19 @@ def _session_response(progress: SessionProgress) -> BlunderCheckSessionResponse:
         for row in progress.windows
     ]
     open_positions = [row.position for row in progress.windows if row.outcome is None]
-    resume_position = _pending_better_move_position(progress.windows)
-    if resume_position is not None:
-        open_positions.append(resume_position)
+    if progress.pending_better_move_position is not None:
+        open_positions.append(progress.pending_better_move_position)
+    if progress.completed:
+        # A resize can complete a session over a window that was shown and never ended: it is not
+        # played any more, so nothing is current.
+        open_positions = []
     return BlunderCheckSessionResponse(
         session_id=progress.session_id,
         window_count=progress.window_count,
         current_position=min(open_positions) if open_positions else None,
         session_points=sum(row.points_scored for row in progress.windows),
         windows=windows,
+        completed=progress.completed,
     )
 
 
@@ -137,22 +125,24 @@ async def start_session(
     now_utc: NowUtc,
 ) -> BlunderCheckSessionResponse:
     """Start a blunder-check session, or resume the open one (idempotent)."""
+    # Read before the try: after a rollback the expired `user` cannot be loaded any more, and that
+    # error hid the real one from Sentry.
+    user_id = user.id
     try:
         progress = await blunder_check_service.compose_or_resume(
-            session, user_id=user.id, now_utc=now_utc
+            session, user_id=user_id, now_utc=now_utc
         )
-        if progress is None:
-            raise HTTPException(status_code=409, detail="No blunder-check sequences available")
+        # Before the "no supply" answer: the start may have completed a session of a past day and
+        # credited it, which a rollback would undo.
         await session.commit()
-    except HTTPException:
-        # Expected "no supply" outcome: not a bug, so not captured.
-        await session.rollback()
-        raise
     except Exception:
         await session.rollback()
-        sentry_sdk.set_context("blunder_check", {"user_id": str(user.id)})
+        sentry_sdk.set_context("blunder_check", {"user_id": str(user_id)})
         sentry_sdk.capture_exception()
         raise
+    if progress is None:
+        # Expected "no supply" outcome: not a bug, so not captured.
+        raise HTTPException(status_code=409, detail="No blunder-check sequences available")
     return _session_response(progress)
 
 
@@ -162,14 +152,17 @@ async def get_open_session(
     user: Annotated[User, Depends(current_active_user)],
     now_utc: NowUtc,
 ) -> BlunderCheckSessionResponse | None:
-    """The caller's open blunder-check session with window progress, or null."""
+    """The caller's open session, else the day's completed one, with window progress, or null."""
+    # Read before the try: after a rollback the expired `user` cannot be loaded any more, and that
+    # error hid the real one from Sentry.
+    user_id = user.id
     try:
         progress = await blunder_check_service.get_open_session(
-            session, user_id=user.id, now_utc=now_utc
+            session, user_id=user_id, now_utc=now_utc
         )
     except Exception:
         await session.rollback()
-        sentry_sdk.set_context("blunder_check", {"user_id": str(user.id)})
+        sentry_sdk.set_context("blunder_check", {"user_id": str(user_id)})
         sentry_sdk.capture_exception()
         raise
     return None if progress is None else _session_response(progress)

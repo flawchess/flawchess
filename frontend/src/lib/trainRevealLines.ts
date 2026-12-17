@@ -21,15 +21,18 @@ import type { GradeResult, TrainEngineLine } from '@/hooks/useTrainGradingEngine
 import type { InstantGradeState } from '@/hooks/trainGradingSupport';
 import type { TrainMoveQuality } from '@/lib/trainArrows';
 
-/** Role keys for the three reveal lines, in their canonical
- * display AND key-precedence order (your > best > game). */
-export type RoleKey = 'your' | 'best' | 'game';
+/** Role keys of the chips, in their canonical display AND key-precedence order
+ * (your > threat > best > game). The reveal's three lines are your, best and game;
+ * 'threat' is an opponent's move after a pass, on Threat Check's solution only, where
+ * it can stand beside the player's own best move (Phase 282 D-34). */
+export type RoleKey = 'your' | 'threat' | 'best' | 'game';
 
-export const CANONICAL_ROLE_ORDER: readonly RoleKey[] = ['your', 'best', 'game'];
+export const CANONICAL_ROLE_ORDER: readonly RoleKey[] = ['your', 'threat', 'best', 'game'];
 
 /** Short chip labels; a merged chip joins them with " = " ("Move = Best"). */
 export const ROLE_SHORT_LABELS: Record<RoleKey, string> = {
   your: 'Move',
+  threat: 'Threat',
   best: 'Best',
   game: 'Game',
 };

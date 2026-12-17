@@ -16,7 +16,11 @@ import type {
 
 export type RouteNav = '/library' | '/train' | '/bots' | '/openings' | '/endgames';
 export type RouteSubtabSlot = 'library-import' | 'library-stats' | 'openings-stats' | 'train-today';
-export type RouteControlSlot = 'openings-played-as' | 'openings-filters' | 'train-start';
+export type RouteControlSlot =
+  | 'openings-played-as'
+  | 'openings-filters'
+  | 'train-start'
+  | 'train-threat-check-start';
 export type RouteDotSlot = `nav:${RouteNav}` | `subtab:${RouteSubtabSlot}` | `control:${RouteControlSlot}`;
 
 export interface RouteStepDef {
@@ -145,6 +149,17 @@ export const FEATURE_ROUTE: readonly RouteStepDef[] = [
     completion: 'visit',
     visitMatch: (p) => p.startsWith('/library/stats'),
     requiresGames: true,
+  },
+  // Phase 282 D-27: Threat Check, the Train mode launched for everyone. Done when its Start is
+  // pressed. Last, because the registry is append-only and its order is the route: an account
+  // that finished the route gets the dot here, a new one after the steps before it.
+  {
+    id: 'threat-check',
+    nav: '/train',
+    subtab: { slot: 'train-today', isOn: (p) => parseTrainRoute(p)?.tab === 'today' },
+    control: 'train-threat-check-start',
+    completion: 'used',
+    requiresGames: false,
   },
 ];
 

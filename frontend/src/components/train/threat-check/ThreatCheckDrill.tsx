@@ -5,8 +5,9 @@
  * start, the begin on Ready, the per-move animation ticks, the question clock and the answers.
  * The Ready gate shows the position before the opponent's move, untimed. After Ready the move
  * animates and the clock starts; the server's deadline already allows MOVE_ANIMATION_MS per move.
- * A drawn arrow or "No threat" submits at once; the server grades it and, if correct, the game's
- * reply and the next opponent move play toward the next question. Any wrong answer ends the
+ * A drawn arrow or "No threat" submits at once; the server grades it and, if correct, the arrow
+ * stays for ARROW_HOLD_MS in its grade's colour (also in the server's deadline, Phase 282 D-39), then
+ * the game's reply and the next opponent move play toward the next question. Any wrong answer ends the
  * window, and `onEnded` hands over to the solution (D-17: a clean window too).
  *
  * The host bot does the talking, as in Blunder Check (UAT round 2): its bubble on the Ready gate
@@ -21,18 +22,25 @@ import type { Dispatch, ReactElement } from 'react';
 import type { BoardArrow } from '@/components/board/ChessBoard';
 import { BlunderCheckStage, BlunderCheckStageMessage } from '@/components/train/blunder-check/BlunderCheckStage';
 import { BlunderCheckTimerRing } from '@/components/train/blunder-check/BlunderCheckTimerRing';
+import { ThreatCheckBetterMove } from '@/components/train/threat-check/ThreatCheckBetterMove';
 import { ThreatArrowBoard } from '@/components/train/threat-check/ThreatArrowBoard';
 import { TrainBotBubble } from '@/components/train/TrainBotBubble';
 import { TRAIN_BUTTON_CLASS } from '@/components/train/buttonStyles';
 import { Button } from '@/components/ui/button';
-import { MOVE_ANIMATION_MS, QUESTION_SECONDS } from '@/generated/threatCheck';
+import { ARROW_HOLD_MS, MOVE_ANIMATION_MS, QUESTION_SECONDS } from '@/generated/threatCheck';
 import { useMoveTimer } from '@/hooks/useMoveTimer';
+import {
+  SESSION_CLOSED_DETAIL,
+  isThreatCheckConflict,
+  isThreatCheckNotFound,
+} from '@/hooks/useThreatCheckSession';
 import type { ThreatCheckSession } from '@/hooks/useThreatCheckSession';
+import type { TrainGradingEngine } from '@/hooks/useTrainGradingEngine';
 import type { DrillProgress } from '@/lib/blunderCheckDrill';
-import { moveSoundFor, timerZone } from '@/lib/blunderCheckDrill';
+import { FEEDBACK_DISPLAY_MS, moveSoundFor, timerZone } from '@/lib/blunderCheckDrill';
 import type { Persona } from '@/lib/personas/personaRegistry';
 import { uciToSquares } from '@/lib/sanToSquares';
-import { playSound } from '@/lib/sounds';
+import { playSound, unlockAudio } from '@/lib/sounds';
 import type { SoundEvent } from '@/lib/sounds';
 import {
   THREAT_CHECK_ARROW_CORRECT,
@@ -64,66 +72,118 @@ export interface ThreatCheckDrillProps {
   sessionId: number;
   position: number;
   session: ThreatCheckSession;
+  /** The session's browser engine: grades a better move the server cannot (D-33). */
+  engine: TrainGradingEngine;
   /** The bot hosting this window: it asks here and gives the solution. */
   persona: Persona;
   /** The session's progress row (position, count, points). */
   progress: DrillProgress;
   /** Server's session points after each grade. */
   onPoints: (sessionPoints: number) => void;
-  /** The window has ended (after the last grade's hold). */
+  /** The window is over on the server; its last grade is still on screen. */
+  onOver: () => void;
+  /** The window has ended (after the hold of the last grade, or of its better move's). */
   onEnded: () => void;
+  /** The session was closed under the drill (a smaller size saved elsewhere, or its day ended,
+   * Phase 282 D-16): the host shows its score. */
+  onSessionClosed: () => void;
+  /** The window is no longer part of the session (a smaller size saved elsewhere took it out):
+   * the host reads the session again. */
+  onSessionChanged: () => void;
+}
+
+type WindowRequestProps = Pick<
+  ThreatCheckDrillProps,
+  'sessionId' | 'position' | 'session' | 'onSessionClosed' | 'onSessionChanged' | 'onPoints'
+>;
+
+/** The host's callbacks, read through a ref: the host passes fresh closures every render, and
+ * they must not re-run a window request. */
+function useLatest<T>(value: T): { readonly current: T } {
+  const ref = useRef(value);
+  useEffect(() => {
+    ref.current = value;
+  }, [value]);
+  return ref;
 }
 
 /** Loads the window: on mount, and again after a resync. */
 function useWindowLoader(
   state: WindowState,
   dispatch: DrillDispatch,
-  props: Pick<ThreatCheckDrillProps, 'sessionId' | 'position' | 'session'>,
+  props: WindowRequestProps,
 ): void {
   const loading = state.phase === 'loading';
   const { mutateAsync } = props.session.startWindow;
   const { sessionId, position } = props;
+  const host = useLatest(props);
   useEffect(() => {
     if (!loading) return;
     let cancelled = false;
     mutateAsync({ sessionId, position }).then(
       (response) => {
-        if (!cancelled) dispatch({ type: 'LOADED', response, now: performance.now() });
+        if (cancelled) return;
+        // Bug fix (Phase 282 review): a re-read after a refused answer (the clock ran out on the
+        // server, the drill is open on a second device) left the header's points as they were
+        // before it, until the next grade.
+        host.current.onPoints(response.session_points);
+        dispatch({ type: 'LOADED', response, now: performance.now() });
       },
-      () => {
-        if (!cancelled) dispatch({ type: 'FAILED', message: 'Failed to load the sequence' });
+      (error: unknown) => {
+        if (cancelled) return;
+        if (isThreatCheckConflict(error, SESSION_CLOSED_DETAIL)) host.current.onSessionClosed();
+        // Bug fix (Phase 282 review): a window a smaller size took out of the session answered
+        // 404 here, and "Try again" asked for the same window for ever.
+        else if (isThreatCheckNotFound(error)) host.current.onSessionChanged();
+        else dispatch({ type: 'FAILED', message: 'Failed to load the sequence' });
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [loading, sessionId, position, mutateAsync, dispatch]);
+  }, [loading, sessionId, position, mutateAsync, dispatch, host]);
 }
 
 /** Ready pressed: the server issues the first question. Begin is idempotent server-side. */
 function useWindowBeginner(
   state: WindowState,
   dispatch: DrillDispatch,
-  props: Pick<ThreatCheckDrillProps, 'sessionId' | 'position' | 'session'>,
+  props: WindowRequestProps,
 ): void {
   const beginning = state.phase === 'beginning';
   const { mutateAsync } = props.session.beginWindow;
   const { sessionId, position } = props;
+  const host = useLatest(props);
   useEffect(() => {
     if (!beginning) return;
     let cancelled = false;
     mutateAsync({ sessionId, position }).then(
       (response) => {
-        if (!cancelled) dispatch({ type: 'LOADED', response, now: performance.now() });
+        if (cancelled) return;
+        host.current.onPoints(response.session_points);
+        dispatch({ type: 'LOADED', response, now: performance.now() });
       },
-      () => {
-        if (!cancelled) dispatch({ type: 'FAILED', message: 'Failed to start the sequence' });
+      (error: unknown) => {
+        if (cancelled) return;
+        if (isThreatCheckConflict(error, SESSION_CLOSED_DETAIL)) host.current.onSessionClosed();
+        else if (isThreatCheckNotFound(error)) host.current.onSessionChanged();
+        else dispatch({ type: 'FAILED', message: 'Failed to start the sequence' });
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [beginning, sessionId, position, mutateAsync, dispatch]);
+  }, [beginning, sessionId, position, mutateAsync, dispatch, host]);
+}
+
+/** A graded arrow stays on the board before the moves toward the next question (D-39). */
+function useArrowHold(state: WindowState, dispatch: DrillDispatch): void {
+  const holding = state.phase === 'holding';
+  useEffect(() => {
+    if (!holding) return;
+    const timer = setTimeout(() => dispatch({ type: 'HOLD_DONE' }), ARROW_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [holding, dispatch]);
 }
 
 /** One animation tick per move toward the question, with its move sound. */
@@ -145,22 +205,36 @@ function useAnimationTicks(state: WindowState, dispatch: DrillDispatch): void {
   }, [animating, shownCount, nextFen, nextUci, dispatch]);
 }
 
-/** The last grade's hold before the solution opens, then `onEnded`. */
-function useClosing(state: WindowState, dispatch: DrillDispatch, onEnded: () => void): void {
+/**
+ * The last grade's hold before the better move (or, without one, the solution), the better move's
+ * own hold before the solution, then `onEnded`.
+ */
+function useClosing(
+  state: WindowState,
+  dispatch: DrillDispatch,
+  { onOver, onEnded }: Pick<ThreatCheckDrillProps, 'onOver' | 'onEnded'>,
+): void {
   const closing = state.phase === 'closing';
   const ended = state.phase === 'ended';
+  const over = (state.phase === 'closing' && state.task === null) || state.phase === 'better_move_feedback' || ended;
   useEffect(() => {
     if (!closing) return;
     const timer = setTimeout(() => dispatch({ type: 'CLOSING_DONE' }), THREAT_CLOSING_MS);
     return () => clearTimeout(timer);
   }, [closing, dispatch]);
-  const onEndedRef = useRef(onEnded);
+  const moveGraded = state.phase === 'better_move_feedback';
   useEffect(() => {
-    onEndedRef.current = onEnded;
-  });
+    if (!moveGraded) return;
+    const timer = setTimeout(() => dispatch({ type: 'BETTER_MOVE_DONE' }), FEEDBACK_DISPLAY_MS);
+    return () => clearTimeout(timer);
+  }, [moveGraded, dispatch]);
+  const host = useLatest({ onOver, onEnded });
   useEffect(() => {
-    if (ended) onEndedRef.current();
-  }, [ended]);
+    if (over) host.current.onOver();
+  }, [over, host]);
+  useEffect(() => {
+    if (ended) host.current.onEnded();
+  }, [ended, host]);
 }
 
 // A grade by its tone (D-70: a smaller threat is partial, neither right nor wrong).
@@ -183,17 +257,22 @@ function arrowOf(uci: string | null, color: string): BoardArrow[] {
 
 function boardArrows(state: WindowState): BoardArrow[] {
   if (state.phase === 'grading') return arrowOf(state.arrow, THREAT_CHECK_ARROW_PENDING);
-  if (state.phase === 'closing') {
+  if (state.phase === 'holding' || state.phase === 'closing') {
     return arrowOf(state.flash.arrow, TONE_COLOR[resultTone(state.flash.result)]);
   }
   return [];
 }
 
 function flashOf(state: WindowState): GradeFlash | null {
-  if (state.phase === 'animating' || state.phase === 'question' || state.phase === 'closing') {
-    return state.flash;
+  switch (state.phase) {
+    case 'holding':
+    case 'animating':
+    case 'question':
+    case 'closing':
+      return state.flash;
+    default:
+      return null;
   }
-  return null;
 }
 
 function GradeLine({ flash }: { flash: GradeFlash | null }): ReactElement | null {
@@ -212,14 +291,26 @@ function GradeLine({ flash }: { flash: GradeFlash | null }): ReactElement | null
 
 function promptCopy(state: InWindowState): string {
   if (state.phase === 'ready' || state.phase === 'beginning') return threatCheckReadyCopy(state.win.orientation);
-  if (state.phase === 'animating') return 'Watch the move…';
+  if (state.phase === 'holding' || state.phase === 'animating') return 'Watch the move…';
   // One line beside the ring on a phone: a longer prompt wrapped to four lines at 375px and
   // pushed the answer button under the bottom bar. The button names the other answer.
   // D-70: the drill asks for the biggest threat (a smaller one scores less), so the prompt says so.
   return 'Draw the biggest threat.';
 }
 
-type InWindowState = Exclude<WindowState, { phase: 'loading' | 'ended' | 'error' }>;
+/** The window's questions on screen: everything between the load and the better move. */
+type InWindowState = Exclude<
+  WindowState,
+  {
+    phase:
+      | 'loading'
+      | 'ended'
+      | 'error'
+      | 'better_move'
+      | 'better_move_grading'
+      | 'better_move_feedback';
+  }
+>;
 
 interface DrillBubbleProps {
   state: InWindowState;
@@ -294,9 +385,9 @@ function DrillBubble({ state, persona, remainingMs, onReady, onNoThreat }: Drill
           <span className="shrink-0 text-muted-foreground" data-testid="threat-check-move-counter">
             {/* "Move", not "Question" (UAT round 2): the user-facing units are the sequence and its
                 moves. No "of N": the length would hint that the last one is the threat. */}
-            {/* After the last answer nothing follows: the counter stays on the move just graded
-                (the window's length is not on the wire, AC-9). */}
-            Move {state.phase === 'closing' ? win.answered : win.answered + 1}
+            {/* The counter stays on the move just graded while its arrow is held, and after the last
+                answer, where nothing follows (the window's length is not on the wire, AC-9). */}
+            Move {state.phase === 'holding' || state.phase === 'closing' ? win.answered : win.answered + 1}
           </span>
           <GradeLine flash={flashOf(state)} />
         </div>
@@ -306,12 +397,13 @@ function DrillBubble({ state, persona, remainingMs, onReady, onNoThreat }: Drill
 }
 
 export function ThreatCheckDrill(props: ThreatCheckDrillProps): ReactElement {
-  const { sessionId, position, session, persona, progress, onPoints, onEnded } = props;
+  const { sessionId, position, session, engine, persona, progress, onPoints } = props;
   const [state, dispatch] = useReducer(windowReducer, { phase: 'loading' });
   useWindowLoader(state, dispatch, props);
   useWindowBeginner(state, dispatch, props);
+  useArrowHold(state, dispatch);
   useAnimationTicks(state, dispatch);
-  useClosing(state, dispatch, onEnded);
+  useClosing(state, dispatch, props);
 
   const { mutateAsync: answerAsync } = session.answer;
   // Bug fix (273 close review): `submit` reads the phase from its closure, so the deadline tick
@@ -393,6 +485,24 @@ export function ThreatCheckDrill(props: ThreatCheckDrillProps): ReactElement {
     );
   }
 
+  if (
+    state.phase === 'better_move' ||
+    state.phase === 'better_move_grading' ||
+    state.phase === 'better_move_feedback'
+  ) {
+    return (
+      <ThreatCheckBetterMove
+        state={state}
+        progress={progress}
+        persona={persona}
+        engine={engine}
+        dispatch={dispatch}
+        post={(body) => session.betterMove.mutateAsync({ sessionId, position, body })}
+        onPoints={onPoints}
+      />
+    );
+  }
+
   const win = state.win;
   return (
     <BlunderCheckStage
@@ -415,7 +525,12 @@ export function ThreatCheckDrill(props: ThreatCheckDrillProps): ReactElement {
         state={state}
         persona={persona}
         remainingMs={remainingMs}
-        onReady={() => dispatch({ type: 'READY' })}
+        onReady={() => {
+          // Bug fix (Phase 282 UAT): the first move was silent. After a reload nothing had
+          // unlocked audio yet, and after a wait at this gate the output device was asleep.
+          unlockAudio();
+          dispatch({ type: 'READY' });
+        }}
         onNoThreat={() => submit('no_threat', null)}
       />
     </BlunderCheckStage>

@@ -2,9 +2,10 @@
  * TrainModeLauncherRow: the top row of a mode card on the Train landing (D-08 / D-09). The mode
  * cards (`TrainModeSettings`) put the pitch and the settings toggle under it.
  *
- * The rows are the streak checklist: name, a red badge with the count left, a status line only
- * when there is something to say beyond the badge, and the action, vertically centered on the
- * button. Phase 251 UAT dropped the "N left" line: the red badge already carries the count.
+ * The rows are the streak checklist: name, a badge with the count left (red while the day's streak
+ * goal is open, grey once one mode completed it, Phase 282 D-30, like the nav badge), a status
+ * line only when there is something to say beyond the badge, and the action, vertically centered
+ * on the button. Phase 251 UAT dropped the "N left" line: the red badge already carries the count.
  * Four states:
  *  - pending: badge with the count (hidden at 0), Start; "Nothing waiting" when nothing is left
  *  - in progress: badge with the remaining count, Resume
@@ -15,30 +16,32 @@
  * tap and the card never receives the session loop through a prop chain. The puzzles Start
  * keeps `btn-train-start` / `btn-train-resume` and the feature-route dot; the Blunder Check
  * Start keeps `btn-train-blunder-check-start` and has no route dot (Phase 251 UAT: the
- * pending-puzzles badge already points at Train). The mode's pitch sits under the row, on the
- * mode card, not in the row itself.
+ * pending-puzzles badge already points at Train). The Threat Check Start
+ * (`btn-train-threat-check-start`, Phase 282) carries the route dot of its own step. The mode's
+ * pitch sits under the row, on the mode card, not in the row itself.
  */
 import type { ReactElement } from 'react';
 import { Check, Loader2 } from 'lucide-react';
 import { RouteDot } from '@/components/feature-route/RouteDot';
 import { Button } from '@/components/ui/button';
 import { TRAIN_BUTTON_CLASS } from '@/components/train/buttonStyles';
-import { useTrainTodayActions } from '@/components/train/trainTodayActions';
-import { ROUTE_DOT_COLOR_CLASS } from '@/lib/theme';
+import { startActionOf, useTrainTodayActions } from '@/components/train/trainTodayActions';
+import { TRAIN_NAV_BADGE_DONE_CLASS, TRAIN_NAV_BADGE_DUE_CLASS, TRAIN_NEW_MODE_PILL_CLASS } from '@/lib/theme';
 import { cn } from '@/lib/utils';
-import type { TrainModeProgress } from '@/types/train';
+import type { TrainModeKey, TrainModeProgress } from '@/types/train';
 
-export type TrainLauncherMode = 'puzzles' | 'blunder_check';
+export type TrainLauncherMode = TrainModeKey;
 
 interface ModeCopy {
   /** testid segment (kebab-case). */
-  slug: 'puzzles' | 'blunder-check';
+  slug: 'puzzles' | 'blunder-check' | 'threat-check';
   name: string;
 }
 
 const MODE_COPY: Record<TrainLauncherMode, ModeCopy> = {
   puzzles: { slug: 'puzzles', name: 'Personalized Puzzles' },
   blunder_check: { slug: 'blunder-check', name: 'Blunder Check' },
+  threat_check: { slug: 'threat-check', name: 'Threat Check' },
 };
 
 export interface TrainModeLauncherRowProps {
@@ -52,12 +55,18 @@ export interface TrainModeLauncherRowProps {
   starting?: boolean;
   /** Start / Resume failed: the status line says so, so the player knows to tap again. */
   startError?: boolean;
-  /** Puts the feature-route dot on the puzzles Start / Resume button. */
+  /** Puts the feature-route dot on the Start / Resume button (the puzzles and the Threat Check
+   * rows; each has its own route step). */
   showRouteDot?: boolean;
   /** Renders a Turn on button in the off state when passed. */
   onTurnOn?: (mode: TrainLauncherMode) => void;
+  /** Today's streak goal is met (any one mode done, D-30): the count badge turns grey. */
+  dayComplete?: boolean;
+  /** Shows the gold "New" pill beside the name (a mode whose launch notice is still up, D-38). */
+  isNew?: boolean;
 }
 
+const NEW_LABEL = 'New';
 /** Shown under the mode name when Start / Resume failed to compose the session. */
 const START_ERROR_COPY = "Couldn't start. Please try again.";
 
@@ -79,6 +88,7 @@ function showsBadge(progress: TrainModeProgress): boolean {
 
 function startTestId(mode: TrainLauncherMode, progress: TrainModeProgress): string {
   if (mode === 'blunder_check') return 'btn-train-blunder-check-start';
+  if (mode === 'threat_check') return 'btn-train-threat-check-start';
   return progress.state === 'in_progress' ? 'btn-train-resume' : 'btn-train-start';
 }
 
@@ -91,8 +101,10 @@ export function TrainModeLauncherRow({
   startError = false,
   showRouteDot = false,
   onTurnOn,
+  dayComplete = false,
+  isNew = false,
 }: TrainModeLauncherRowProps): ReactElement {
-  const { startPuzzles, startBlunderCheck } = useTrainTodayActions();
+  const actions = useTrainTodayActions();
   const copy = MODE_COPY[mode];
   const { state } = progress;
   const isOff = state === 'off';
@@ -125,13 +137,16 @@ export function TrainModeLauncherRow({
         variant="default"
         className={cn(TRAIN_BUTTON_CLASS, 'relative min-w-24')}
         disabled={disabled}
-        onClick={mode === 'puzzles' ? startPuzzles : startBlunderCheck}
+        onClick={startActionOf(actions, mode)}
         data-testid={startTestId(mode, progress)}
       >
         {starting && <Loader2 className="size-4 animate-spin" aria-hidden="true" data-testid="train-start-spinner" />}
         {state === 'in_progress' ? 'Resume' : 'Start'}
-        {mode === 'puzzles' && showRouteDot && (
-          <RouteDot testid="train-start-notification-dot" variant="corner" />
+        {showRouteDot && (
+          <RouteDot
+            testid={mode === 'puzzles' ? 'train-start-notification-dot' : `train-${copy.slug}-start-notification-dot`}
+            variant="corner"
+          />
         )}
       </Button>
     );
@@ -147,13 +162,25 @@ export function TrainModeLauncherRow({
       <div className="flex min-w-0 flex-col justify-center">
         <span className="flex items-center gap-2 text-sm font-semibold">
           {copy.name}
+          {isNew && (
+            <span
+              className={cn(
+                'flex h-5 shrink-0 items-center rounded-full px-2 text-sm leading-none font-semibold',
+                TRAIN_NEW_MODE_PILL_CLASS,
+              )}
+              data-testid={`train-launcher-new-${copy.slug}`}
+            >
+              {NEW_LABEL}
+            </span>
+          )}
           {showsBadge(progress) && (
             <span
               className={cn(
-                'flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-sm leading-none font-semibold text-white',
-                ROUTE_DOT_COLOR_CLASS,
+                'flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-sm leading-none font-semibold',
+                dayComplete ? TRAIN_NAV_BADGE_DONE_CLASS : TRAIN_NAV_BADGE_DUE_CLASS,
               )}
               data-testid={`train-launcher-badge-${copy.slug}`}
+              data-state={dayComplete ? 'done' : 'due'}
             >
               {progress.remaining}
             </span>

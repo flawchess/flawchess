@@ -1,9 +1,10 @@
-"""Threat Check router (Phase 273, beta only).
+"""Threat Check router (Phase 273; a Train mode for everyone since Phase 282).
 
-Beta-gated (D-15, AC-10): every route depends on `current_beta_user`, so the API itself refuses
-users without the beta flag with 403, not only the hidden frontend tab (Phase 249's gate). Every
-handler scopes by the authenticated user's id, never a client-supplied one: another user's session
-id answers 404. Time-dependent handlers take "now" from the `dev_now_utc` dependency.
+The session routes are open to every authenticated user, registered or guest (282 D-21, as the
+Blunder Check routes since 251 D-18). `GET /threat-check/position-threats`, the analysis board's
+threat arrows, is for admins only (`current_superuser`, 282 D-50). Every handler scopes
+by the authenticated user's id, never a client-supplied one: another user's session id answers
+404. Time-dependent handlers take "now" from the `dev_now_utc` dependency.
 """
 
 from __future__ import annotations
@@ -20,25 +21,31 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_async_session
 from app.core.dev_clock import dev_now_utc
 from app.models.user import User
+from app.schemas.blunder_check import BetterMoveRequest, BetterMoveResponse
 from app.schemas.threat_check import (
     AnsweredQuestion,
     AnswerRequest,
     AnswerResponse,
+    BetterMoveSolution,
     GradedLineWire,
     PositionThreatsResponse,
     Prompt,
+    QuestionReport,
+    ReportRequest,
+    ReportResponse,
     SessionResultResponse,
     SolutionQuestion,
+    ThreatBetterMoveTask,
     ThreatCheckSessionResponse,
     WindowProgress,
     WindowSolutionResponse,
     WindowStartResponse,
 )
-from app.schemas.train import GameMoveFlaw
+from app.schemas.train import GameInfo, GameMoveFlaw, ServerGradedMove
 from app.services import threat_check_service as service
 from app.services import threat_overlay
 from app.services.threat_check_rules import QUESTION_SECONDS
-from app.users import current_active_user
+from app.users import current_active_user, current_superuser
 
 router = APIRouter(prefix="/threat-check", tags=["threat-check"])
 
@@ -62,14 +69,10 @@ _FEN_MAX_LENGTH: Final = 100
 _T = TypeVar("_T")
 
 
-async def current_beta_user(user: Annotated[User, Depends(current_active_user)]) -> User:
-    """Authenticated user with beta access, else 403 (AC-10: the API refuses too)."""
-    if not user.beta_enabled:
-        raise HTTPException(status_code=403, detail="Beta feature")
-    return user
-
-
-BetaUser = Annotated[User, Depends(current_beta_user)]
+# The analysis board's threat arrows (282 D-50): superusers, else 403.
+AdminUser = Annotated[User, Depends(current_superuser)]
+# The drill's routes: any authenticated user, guests included (282 D-21).
+Trainer = Annotated[User, Depends(current_active_user)]
 
 
 async def _guarded(
@@ -125,6 +128,7 @@ def _session_response(progress: service.SessionProgress) -> ThreatCheckSessionRe
         current_position=progress.current_position,
         session_points=progress.session_points,
         windows=_progress_items(progress.windows),
+        completed=progress.completed,
     )
 
 
@@ -135,6 +139,20 @@ def _prompt(prompt: service.PromptData | None) -> Prompt | None:
         question_idx=prompt.question_idx,
         path_ucis=prompt.path_ucis,
         timer_remaining_ms=prompt.timer_remaining_ms,
+    )
+
+
+def _better_move(task: service.BetterMoveData | None) -> ThreatBetterMoveTask | None:
+    if task is None:
+        return None
+    return ThreatBetterMoveTask(
+        fen=task.fen,
+        key_uci=task.key_uci,
+        server_graded_moves=[
+            ServerGradedMove(uci=move.uci, tier=move.tier) for move in task.server_graded_moves
+        ],
+        threat_ucis=task.threat_ucis,
+        smaller_ucis=task.smaller_ucis,
     )
 
 
@@ -161,13 +179,14 @@ def _start_response(data: service.WindowStartData) -> WindowStartResponse:
         window_points=data.window_points,
         session_points=data.session_points,
         outcome=data.outcome,
+        better_move=_better_move(data.better_move),
     )
 
 
 @router.post("/sessions", response_model=ThreatCheckSessionResponse)
 async def start_session(
     session: Annotated[AsyncSession, Depends(get_async_session)],
-    user: BetaUser,
+    user: Trainer,
     now_utc: NowUtc,
 ) -> ThreatCheckSessionResponse:
     """Resume the open session, start the prepared one, or compose one from the pool."""
@@ -180,13 +199,33 @@ async def start_session(
     return _session_response(progress)
 
 
+@router.post("/sessions/prepare", status_code=204)
+async def prepare_session(
+    session: Annotated[AsyncSession, Depends(get_async_session)],
+    user: Trainer,
+    now_utc: NowUtc,
+) -> None:
+    """The Train landing asks for a first session to be prepared (Phase 282 D-18), so the first
+    Start does not wait for one. Schedules a background run when the mode is on and neither an
+    open nor a prepared session is waiting; otherwise it does nothing. Sent by the Train page
+    only, never by the nav badge's progress read (review fix: see `prepare_on_landing`)."""
+    await _guarded(
+        session,
+        service.prepare_on_landing(session, user_id=user.id, now_utc=now_utc),
+        user_id=user.id,
+    )
+
+
 @router.get("/sessions/open", response_model=ThreatCheckSessionResponse | None)
 async def get_open_session(
     session: Annotated[AsyncSession, Depends(get_async_session)],
-    user: BetaUser,
+    user: Trainer,
+    now_utc: NowUtc,
 ) -> ThreatCheckSessionResponse | None:
     progress = await _guarded(
-        session, service.get_open_session(session, user_id=user.id), user_id=user.id
+        session,
+        service.get_open_session(session, user_id=user.id, now_utc=now_utc),
+        user_id=user.id,
     )
     return None if progress is None else _session_response(progress)
 
@@ -196,7 +235,7 @@ async def start_window(
     session_id: SessionIdPath,
     position: PositionPath,
     session: Annotated[AsyncSession, Depends(get_async_session)],
-    user: BetaUser,
+    user: Trainer,
     now_utc: NowUtc,
 ) -> WindowStartResponse:
     """Open or reload a window: the Ready gate or the open question (never its key)."""
@@ -217,7 +256,7 @@ async def begin_window(
     session_id: SessionIdPath,
     position: PositionPath,
     session: Annotated[AsyncSession, Depends(get_async_session)],
-    user: BetaUser,
+    user: Trainer,
     now_utc: NowUtc,
 ) -> WindowStartResponse:
     """Ready on the gate: issue the first question (idempotent)."""
@@ -239,7 +278,7 @@ async def answer_question(
     position: PositionPath,
     body: AnswerRequest,
     session: Annotated[AsyncSession, Depends(get_async_session)],
-    user: BetaUser,
+    user: Trainer,
     now_utc: NowUtc,
 ) -> AnswerResponse:
     """Grade the open question on the server; a wrong answer ends the window."""
@@ -269,6 +308,43 @@ async def answer_question(
         window_ended=data.window_ended,
         outcome=data.outcome,
         next_prompt=_prompt(data.next_prompt),
+        better_move=_better_move(data.better_move),
+    )
+
+
+@router.post(
+    "/sessions/{session_id}/windows/{position}/better-move", response_model=BetterMoveResponse
+)
+async def submit_better_move(
+    session_id: SessionIdPath,
+    position: PositionPath,
+    body: BetterMoveRequest,
+    session: Annotated[AsyncSession, Depends(get_async_session)],
+    user: Trainer,
+    now_utc: NowUtc,
+) -> BetterMoveResponse:
+    """Grade and score the move played after the last question (Phase 282 D-33); 409 when there is
+    none to play or it was already played."""
+    data = await _guarded(
+        session,
+        service.submit_better_move(
+            session,
+            user_id=user.id,
+            session_id=session_id,
+            position=position,
+            played_uci=body.played_uci,
+            client_tier=body.client_tier,
+            now_utc=now_utc,
+        ),
+        user_id=user.id,
+        session_id=session_id,
+        position=position,
+    )
+    return BetterMoveResponse(
+        tier=data.tier,
+        points_awarded=data.points_awarded,
+        window_points=data.window_points,
+        session_points=data.session_points,
     )
 
 
@@ -276,7 +352,7 @@ async def answer_question(
 async def finish_session(
     session_id: SessionIdPath,
     session: Annotated[AsyncSession, Depends(get_async_session)],
-    user: BetaUser,
+    user: Trainer,
     now_utc: NowUtc,
 ) -> SessionResultResponse:
     """Score the session (D-12) and prepare the next one in the background (D-13)."""
@@ -302,12 +378,15 @@ async def window_solution(
     session_id: SessionIdPath,
     position: PositionPath,
     session: Annotated[AsyncSession, Depends(get_async_session)],
-    user: BetaUser,
+    user: Trainer,
+    now_utc: NowUtc,
 ) -> WindowSolutionResponse:
     """The key and lines of the reached questions; 409 while the window is open (AC-9)."""
     data = await _guarded(
         session,
-        service.window_solution(session, user_id=user.id, session_id=session_id, position=position),
+        service.window_solution(
+            session, user_id=user.id, session_id=session_id, position=position, now_utc=now_utc
+        ),
         user_id=user.id,
         session_id=session_id,
         position=position,
@@ -337,6 +416,10 @@ async def window_solution(
                 arrow_line=None
                 if q.arrow_line is None
                 else GradedLineWire.model_validate(q.arrow_line),
+                best_uci=q.best_uci,
+                report=None
+                if q.report is None
+                else QuestionReport(reason=q.report.reason, comment=q.report.comment),
             )
             for q in data.questions
         ],
@@ -346,17 +429,53 @@ async def window_solution(
         game_flaw=None
         if data.game_flaw is None
         else GameMoveFlaw.model_validate(data.game_flaw, from_attributes=True),
+        better_move=None
+        if data.better_move is None
+        else BetterMoveSolution.model_validate(data.better_move, from_attributes=True),
+        game_info=None
+        if data.game_info is None
+        else GameInfo.model_validate(data.game_info, from_attributes=True),
     )
+
+
+@router.post("/sessions/{session_id}/windows/{position}/reports", response_model=ReportResponse)
+async def report_question(
+    session_id: SessionIdPath,
+    position: PositionPath,
+    body: ReportRequest,
+    session: Annotated[AsyncSession, Depends(get_async_session)],
+    user: Trainer,
+    now_utc: NowUtc,
+) -> ReportResponse:
+    """Phase 282 D-13: report a disagreement with one question's key; 409 while the window is
+    open. The row is the record: no analytics or Sentry event is sent."""
+    data = await _guarded(
+        session,
+        service.report_question(
+            session,
+            user_id=user.id,
+            session_id=session_id,
+            position=position,
+            question_idx=body.question_idx,
+            reason=body.reason,
+            comment=body.comment,
+            now_utc=now_utc,
+        ),
+        user_id=user.id,
+        session_id=session_id,
+        position=position,
+    )
+    return ReportResponse(question_idx=body.question_idx, reason=data.reason, comment=data.comment)
 
 
 @router.get("/position-threats", response_model=PositionThreatsResponse)
 async def position_threats(
     fen: Annotated[str, Query(min_length=1, max_length=_FEN_MAX_LENGTH)],
-    user: BetaUser,
+    user: AdminUser,
     session: Annotated[AsyncSession, Depends(get_async_session)],
     now_utc: NowUtc,
 ) -> PositionThreatsResponse:
-    """D-68: the analysis board's threat arrows, by the drill's grader on any position (beta only)."""
+    """D-68: the analysis board's threat arrows, by the drill's grader on any position (admins only, 282 D-50)."""
     # Review fix (273 close, AC-9): this is the drill's own grader, so while one of the trainer's
     # questions is on the clock it would hand out that question's key (D-68: "not in the Train
     # drills"). Refused for those seconds.
@@ -368,6 +487,9 @@ async def position_threats(
         raise HTTPException(status_code=422, detail=_INVALID_FEN_DETAIL) from None
     if not board.is_valid():
         raise HTTPException(status_code=422, detail=_INVALID_FEN_DETAIL)
+    # Review fix (Phase 282 D-48): the read is done, so the connection goes back to the pool. It
+    # was held through the engine searches, seconds per visited position.
+    await session.commit()
     threats = await threat_overlay.position_threats(board)
     if threats is None:
         # The engine pool failed or timed out; the pool reports its own failures. The board draws

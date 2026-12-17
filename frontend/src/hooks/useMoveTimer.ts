@@ -3,7 +3,7 @@
  *
  * Deadline-based: the deadline is captured when the countdown starts and every tick
  * re-derives the remaining time from the clock, so a throttled background tab cannot make
- * the countdown drift. `durationMs` is the SERVER's timer_remaining_ms (about 10 s for a
+ * the countdown drift. `durationMs` is the SERVER's timer_remaining_ms (about 12 s for a
  * fresh prompt, the real remaining time for a resumed one), so a reload never buys time.
  * Grading, forfeits and timeouts stay server-side; this hook only drives the display and
  * asks the caller to submit a timeout once.

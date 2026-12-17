@@ -711,8 +711,9 @@ class TestGuestPromotion:
                 assert puzzle_count > 0
 
                 # Phase 251: this test's intent is "promotion keeps a non-zero streak", not the
-                # two-mode rule, so blunder check is switched off for the guest (size 0 = not
-                # part of the day) and the puzzle-only session completes the day.
+                # day rule, so blunder check and (Phase 282) Threat Check are switched off for
+                # the guest (size 0 = not part of the day) and the puzzle-only session completes
+                # the day.
                 bc_session_maker = async_sessionmaker(test_engine, expire_on_commit=False)
                 async with bc_session_maker() as bc_session, bc_session.begin():
                     guest_user_id = (
@@ -723,7 +724,7 @@ class TestGuestPromotion:
                     await bc_session.execute(
                         update(TrainSettings)
                         .where(TrainSettings.user_id == guest_user_id)
-                        .values(blunder_check_per_session=0)
+                        .values(blunder_check_per_session=0, threat_check_per_session=0)
                     )
 
                 last_solve_body: dict[str, object] = {}

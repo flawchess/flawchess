@@ -6,15 +6,19 @@
  * server's: nothing here knows the key (AC-9).
  *
  * Window flow (D-09): Ready gate (the position before the opponent's move, untimed) -> the moves
- * toward the question animate -> the question with its clock -> the graded answer's feedback ->
- * the next question's moves, or the window's end and its solution.
+ * toward the question animate -> the question with its clock -> the graded answer's feedback (a
+ * drawn arrow is held on the board for it, Phase 282 D-39) ->
+ * the next question's moves, or the window's end: after the last question one good move on the
+ * board (Phase 282 D-33), then the solution. A wrong answer before it goes straight there.
  */
 
 import { Chess } from 'chess.js';
 import { applyUcis } from '@/lib/blunderCheckDrill';
 import { QUESTION_SECONDS } from '@/generated/threatCheck';
+import type { BetterMoveResponse } from '@/types/blunderCheck';
 import type {
   ThreatAnswerResponse,
+  ThreatBetterMoveTask,
   ThreatOutcome,
   ThreatPrompt,
   ThreatResult,
@@ -108,6 +112,32 @@ export function resultCopy(result: ThreatResult): string {
   return RESULT_COPY[result];
 }
 
+/**
+ * What the host says about the last answer before asking for a good move (Phase 282 D-33). After a
+ * miss it points at the arrows: they are the answer the trainer did not give. `hasThreat` is false
+ * only on a position without a key, where nothing is drawn.
+ */
+export function betterMovePrompt(result: ThreatResult, hasThreat: boolean): string {
+  const inRed = hasThreat ? ' The threat is in red.' : '';
+  switch (result) {
+    case 'caught':
+      return 'Threat spotted!';
+    case 'correct_none':
+    case 'accepted_unclear':
+      return `${RESULT_COPY[result]}.`;
+    case 'smaller_threat':
+      return 'A threat, but a bigger one is in red.';
+    case 'missed':
+      return 'You missed the threat in red.';
+    case 'wrong_arrow':
+      return `Not the threat.${inRed}`;
+    case 'false_alarm':
+      return 'False alarm.';
+    case 'timeout':
+      return `Time's up.${inRed}`;
+  }
+}
+
 const OUTCOME_HEADLINE: Record<ThreatOutcome, string> = {
   cleared: 'Every move answered correctly',
   missed: 'A threat was missed',
@@ -176,6 +206,13 @@ export interface GradeFlash {
   id: string;
 }
 
+/** The better-move step (Phase 282 D-33): its task and the grade of the question before it. */
+export interface BetterMoveStepView {
+  task: ThreatBetterMoveTask;
+  result: ThreatResult;
+  points: number;
+}
+
 export type WindowState =
   | { phase: 'loading' }
   | { phase: 'ready'; win: WindowView }
@@ -189,7 +226,11 @@ export type WindowState =
       clock: QuestionClock;
     }
   | { phase: 'grading'; win: WindowView; prompt: PromptView; arrow: string | null; clock: QuestionClock }
-  | { phase: 'closing'; win: WindowView; flash: GradeFlash; outcome: ThreatOutcome }
+  | { phase: 'holding'; win: WindowView; prompt: PromptView; flash: GradeFlash }
+  | { phase: 'closing'; win: WindowView; flash: GradeFlash; task: ThreatBetterMoveTask | null }
+  | { phase: 'better_move'; win: WindowView; step: BetterMoveStepView }
+  | { phase: 'better_move_grading'; win: WindowView; step: BetterMoveStepView; playedUci: string }
+  | { phase: 'better_move_feedback'; win: WindowView; step: BetterMoveStepView; response: BetterMoveResponse }
   | { phase: 'ended'; win: WindowView }
   | { phase: 'error'; message: string };
 
@@ -200,7 +241,11 @@ export type WindowEvent =
   | { type: 'SUBMIT'; arrow: string | null }
   | { type: 'RESYNC' }
   | { type: 'GRADED'; response: ThreatAnswerResponse; now: number }
+  | { type: 'HOLD_DONE' }
   | { type: 'CLOSING_DONE' }
+  | { type: 'BETTER_MOVE_SUBMITTED'; playedUci: string }
+  | { type: 'BETTER_MOVE_GRADED'; response: BetterMoveResponse }
+  | { type: 'BETTER_MOVE_DONE' }
   | { type: 'FAILED'; message: string };
 
 function promptView(prompt: ThreatPrompt, now: number): PromptView {
@@ -225,9 +270,17 @@ function windowView(response: ThreatWindowStartResponse): WindowView {
   };
 }
 
+/** A window whose questions are over: its better move is still to be played, or it has ended. */
+function afterLastAnswer(response: ThreatWindowStartResponse, win: WindowView): WindowState {
+  const last = response.answered.at(-1);
+  if (response.better_move === null || last === undefined) return { phase: 'ended', win };
+  const step = { task: response.better_move, result: last.result, points: last.points_awarded };
+  return { phase: 'better_move', win, step };
+}
+
 function loaded(response: ThreatWindowStartResponse, now: number): WindowState {
   const win = windowView(response);
-  if (response.outcome !== null) return { phase: 'ended', win };
+  if (response.outcome !== null) return afterLastAnswer(response, win);
   if (response.prompt === null) return { phase: 'ready', win };
   const prompt = promptView(response.prompt, now);
   // The begin response plays the moves toward the first question (D-09). A reload of a later
@@ -265,11 +318,19 @@ function graded(
   };
   const win = { ...state.win, answered: state.win.answered + 1, windowPoints: response.window_points };
   if (response.window_ended || response.next_prompt === null) {
-    return { phase: 'closing', win, flash, outcome: response.outcome ?? 'cleared' };
+    return { phase: 'closing', win, flash, task: response.better_move };
   }
-  // The next moves animate at once, with the grade on screen: the server's clock allows
-  // MOVE_ANIMATION_MS per move from the grade, so no extra hold may come before them.
-  return { phase: 'animating', win, prompt: promptView(response.next_prompt, now), flash };
+  // The server's clock allows ARROW_HOLD_MS after an arrow and MOVE_ANIMATION_MS per move, counted
+  // from the grade. Any other wait here would come out of the next question's time.
+  const prompt = promptView(response.next_prompt, now);
+  return { phase: flash.arrow === null ? 'animating' : 'holding', win, prompt, flash };
+}
+
+/** The last grade was on screen long enough: the better move, or the solution without one. */
+function closed(state: Extract<WindowState, { phase: 'closing' }>): WindowState {
+  const { win, flash, task } = state;
+  if (task === null) return { phase: 'ended', win };
+  return { phase: 'better_move', win, step: { task, result: flash.result, points: flash.points } };
 }
 
 export function windowReducer(state: WindowState, event: WindowEvent): WindowState {
@@ -290,8 +351,20 @@ export function windowReducer(state: WindowState, event: WindowEvent): WindowSta
       return { phase: 'loading' };
     case 'GRADED':
       return state.phase === 'grading' ? graded(state, event.response, event.now) : state;
+    case 'HOLD_DONE':
+      return state.phase === 'holding' ? { ...state, phase: 'animating' } : state;
     case 'CLOSING_DONE':
-      return state.phase === 'closing' ? { phase: 'ended', win: state.win } : state;
+      return state.phase === 'closing' ? closed(state) : state;
+    case 'BETTER_MOVE_SUBMITTED':
+      return state.phase === 'better_move'
+        ? { phase: 'better_move_grading', win: state.win, step: state.step, playedUci: event.playedUci }
+        : state;
+    case 'BETTER_MOVE_GRADED':
+      return state.phase === 'better_move_grading'
+        ? { phase: 'better_move_feedback', win: state.win, step: state.step, response: event.response }
+        : state;
+    case 'BETTER_MOVE_DONE':
+      return state.phase === 'better_move_feedback' ? { phase: 'ended', win: state.win } : state;
   }
 }
 

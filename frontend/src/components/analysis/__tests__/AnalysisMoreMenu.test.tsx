@@ -5,7 +5,7 @@ import { RouterProvider, createBrowserRouter } from 'react-router';
 
 vi.mock('@/components/settings/LeaderboardPrivacyCard', () => ({ LeaderboardPrivacyCard: () => null }));
 vi.mock('@/components/settings/BotGamesCard', () => ({ BotGamesCard: () => null }));
-// SettingsPanel reads the beta flag for the threat-arrows row (Phase 273 D-68); no QueryClient here.
+// SettingsPanel reads the admin flag for the threat-arrows row (Phase 282 D-50); no QueryClient here.
 vi.mock('@/hooks/useUserProfile', () => ({ useUserProfile: () => ({ data: undefined }) }));
 // FeedbackModal's useFeedback mutation needs a QueryClient; the menu tests only open the modal.
 vi.mock('@/hooks/useFeedback', () => ({

@@ -26,7 +26,12 @@ import {
   STOCKFISH_SECONDARY_LINE,
 } from '@/lib/theme';
 import { stockfishSecondaryArrowColor } from '@/lib/engineArrowGrades';
-import { ENGINE_TOGGLE_STORAGE_KEYS, SETTINGS_STORAGE_KEYS, setEngineToggle } from '@/lib/engineSettings';
+import {
+  BOARD_ARROW_STORAGE_KEYS,
+  ENGINE_TOGGLE_STORAGE_KEYS,
+  SETTINGS_STORAGE_KEYS,
+  setEngineToggle,
+} from '@/lib/engineSettings';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { GameFlawCard, EvalPoint, TacticLinesResponse } from '@/types/library';
@@ -300,10 +305,23 @@ function fcLine(rootMove: string): {
   };
 }
 
-// Mock useUserProfile: no real network in this shell-level test.
+// Mock useUserProfile: no real network in this shell-level test. The threat-arrows test sets the flags.
+const profileState: { data: { beta_enabled: boolean; is_superuser: boolean } | undefined } = { data: undefined };
 vi.mock('@/hooks/useUserProfile', () => ({
-  useUserProfile: () => ({ data: undefined, isError: false }),
+  useUserProfile: () => ({ data: profileState.data, isError: false }),
 }));
+
+// Every `enabled` the page passed to the threat-arrows query, in call order.
+const threatArrowsEnabledCalls: boolean[] = [];
+vi.mock('@/hooks/analysis/usePositionThreats', () => {
+  const none = { threats: [], smaller: [] };
+  return {
+    usePositionThreats: (_fen: string, enabled: boolean) => {
+      threatArrowsEnabledCalls.push(enabled);
+      return none;
+    },
+  };
+});
 
 // Mock useTacticLines and useLibraryGame: free-play shell tests have no tactic/game
 // params, so both default to empty stubs — no real network needed. The
@@ -427,6 +445,9 @@ afterEach(() => {
   maiaCalls.length = 0;
   flawChessCalls.length = 0;
   stockfishMultiPvCalls.length = 0;
+  threatArrowsEnabledCalls.length = 0;
+  profileState.data = undefined;
+  for (const key of Object.values(BOARD_ARROW_STORAGE_KEYS)) localStorage.removeItem(key);
   for (const key of Object.values(SETTINGS_STORAGE_KEYS)) localStorage.removeItem(key);
   // Engine switches persist: many tests click one off and the
   // next test must start with all engines on.
@@ -581,6 +602,21 @@ describe('Analysis page shell', () => {
 });
 
 // Engine on/off switches report through trackFeature.
+describe('Analysis page: threat arrows are for admins only (282 D-50)', () => {
+  it('asks the server for an admin, not for a beta tester whose old switch is still on', () => {
+    localStorage.setItem(BOARD_ARROW_STORAGE_KEYS.threatArrows, '1');
+    profileState.data = { beta_enabled: true, is_superuser: false };
+    renderAnalysis();
+    expect(threatArrowsEnabledCalls.length).toBeGreaterThan(0);
+    expect(threatArrowsEnabledCalls).not.toContain(true);
+    cleanup();
+
+    profileState.data = { beta_enabled: false, is_superuser: true };
+    renderAnalysis();
+    expect(threatArrowsEnabledCalls).toContain(true);
+  });
+});
+
 describe('Analysis page: engine toggle tracking', () => {
   let track: ReturnType<typeof vi.fn>;
 

@@ -32,9 +32,9 @@ vi.mock('@/components/settings/LeaderboardPrivacyCard', () => ({
 vi.mock('@/components/settings/BotGamesCard', () => ({
   BotGamesCard: () => <section data-testid="settings-section-bot-games" />,
 }));
-// The beta flag gates the threat-arrows row (Phase 273 D-68); bare render, no QueryClientProvider.
+// The admin flag gates the threat-arrows row (Phase 282 D-50); bare render, no QueryClientProvider.
 const { profileMock } = vi.hoisted(() => ({
-  profileMock: { data: undefined as { beta_enabled: boolean } | undefined },
+  profileMock: { data: undefined as { beta_enabled: boolean; is_superuser: boolean } | undefined },
 }));
 vi.mock('@/hooks/useUserProfile', () => ({ useUserProfile: () => profileMock }));
 
@@ -229,14 +229,17 @@ describe('Board arrow switches', () => {
     expect(reset.disabled).toBe(true);
   });
 
-  it('hides the threat arrows from non-beta users (D-68)', () => {
-    profileMock.data = { beta_enabled: false };
+  it('hides the threat arrows from everyone but admins, beta testers included (282 D-50)', () => {
+    profileMock.data = { beta_enabled: true, is_superuser: false };
+    // Switched on while they were a beta feature: the hidden switch does not light up Reset.
+    localStorage.setItem(BOARD_ARROW_STORAGE_KEYS.threatArrows, '1');
     render(<SettingsPanel />);
     expect(screen.queryByTestId('settings-threat-arrows-switch')).toBeNull();
+    expect((screen.getByTestId('btn-settings-reset') as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('shows beta users the threat arrows, off by default, persisted, evented and reset (D-68)', () => {
-    profileMock.data = { beta_enabled: true };
+  it('shows admins the threat arrows, off by default, persisted, evented and reset (D-68)', () => {
+    profileMock.data = { beta_enabled: false, is_superuser: true };
     render(<SettingsPanel />);
     const board = within(screen.getByTestId('settings-section-board'));
     const threat = board.getByTestId('settings-threat-arrows-switch');

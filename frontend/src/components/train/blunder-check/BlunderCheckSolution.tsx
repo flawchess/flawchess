@@ -18,7 +18,7 @@
  * No Umami event is added for blunder check (D-19).
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { ReactElement, ReactNode, RefObject } from 'react';
 import { EvalBar } from '@/components/analysis/EvalBar';
 import { ChessBoard } from '@/components/board/ChessBoard';
@@ -40,7 +40,8 @@ import { blunderCheckPointsColors } from '@/components/train/trainPointsColors';
 import { TrainVerdictCard, TrainVerdictStrip } from '@/components/train/TrainVerdictStrip';
 import { useBoardNavigationInput } from '@/hooks/useBoardNavigationInput';
 import { useIsTrainBandBar, useIsTrainShortSide, useIsTrainSideLayout } from '@/hooks/useIsDesktop';
-import type { TrainEngineLine, TrainGradingEngine } from '@/hooks/useTrainGradingEngine';
+import { useSolutionLines } from '@/hooks/useSolutionLines';
+import type { TrainGradingEngine } from '@/hooks/useTrainGradingEngine';
 import { useTrainRevealTree } from '@/hooks/useTrainRevealTree';
 import type { TrainRevealTree } from '@/hooks/useTrainRevealTree';
 import { buildTrainPuzzleAnalysisUrl } from '@/lib/analysisUrl';
@@ -66,14 +67,10 @@ import { resolveOffRootOverlay } from '@/lib/trainRevealBoardOverlay';
 import { DEFAULT_ROOT_FOCUS } from '@/lib/trainRevealLines';
 import type {
   ChipGroup,
-  GameMoveLineState,
   RevealTreeSnapshot,
   RoleKey,
 } from '@/lib/trainRevealLines';
 import type { HerringSolution, LinesSolution, WindowSolution } from '@/types/blunderCheck';
-
-type StartGameMoveSearch = (fen: string, uci: string) => Promise<TrainEngineLine>;
-type LineStates = Readonly<Record<string, GameMoveLineState>>;
 
 /** Search depth handed to the eval bar for a finished game, so a mate fills the bar (TrainSolveScreen's device). */
 const TERMINAL_EVAL_DEPTH = 99;
@@ -95,50 +92,6 @@ interface SolutionViewProps {
   onAnalyze: (revealTree?: RevealTreeSnapshot) => void;
   /** The move tree of a solution restored after Analyze -> Back, else null. */
   restoredTree: RevealTreeSnapshot | null;
-}
-
-/**
- * Searches each line one after another (the engine is one shared Worker: a second search
- * would stop the first), reporting every result as it lands. A failed search marks only its
- * own chip, and the next one still runs.
- */
-async function searchLinesInOrder(
-  fen: string,
-  ucis: readonly string[],
-  search: StartGameMoveSearch,
-  onLine: (uci: string, state: GameMoveLineState) => void,
-  isCancelled: () => boolean,
-): Promise<void> {
-  for (const uci of ucis) {
-    if (isCancelled()) return;
-    let state: GameMoveLineState;
-    try {
-      state = { status: 'ready', line: await search(fen, uci) };
-    } catch {
-      state = { status: 'error' };
-    }
-    if (isCancelled()) return;
-    onLine(uci, state);
-  }
-}
-
-/** The line state per searched first move; a move with no entry yet is still waiting or searching. */
-function useSolutionLines(fen: string, ucis: readonly string[], search: StartGameMoveSearch): LineStates {
-  const [lines, setLines] = useState<LineStates>({});
-  useEffect(() => {
-    let cancelled = false;
-    void searchLinesInOrder(
-      fen,
-      ucis,
-      search,
-      (uci, state) => setLines((previous) => ({ ...previous, [uci]: state })),
-      () => cancelled,
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [fen, ucis, search]);
-  return lines;
 }
 
 /**
@@ -459,13 +412,9 @@ function LinesSolutionView({
 }: SolutionViewProps & { solution: LinesSolution }): ReactElement {
   const { startGameMoveSearch } = engine;
   const ucis = useMemo(() => solutionLineUcis(solution), [solution]);
-  const lines = useSolutionLines(solution.fen, ucis, startGameMoveSearch);
-  const chips = useMemo(() => buildSolutionChips(solution, lines), [solution, lines]);
   // The reveal engine stays off until the line searches are done, so it never competes with them.
-  const linesSettled = ucis.every((uci) => {
-    const status = lines[uci]?.status;
-    return status === 'ready' || status === 'error';
-  });
+  const { lines, settled: linesSettled } = useSolutionLines(solution.fen, ucis, startGameMoveSearch);
+  const chips = useMemo(() => buildSolutionChips(solution, lines), [solution, lines]);
   const boardRef = useRef<HTMLDivElement>(null);
   const tree = useTrainRevealTree({
     startFen: solution.fen,

@@ -8,6 +8,12 @@ import {
   ACCURACY_NOT_ENTERED_LINE,
   BLUNDER_CHECK_NOT_YET_QUALIFIED_DIVIDER_COPY,
   BLUNDER_CHECK_SCORE_QUALIFY_MIN_WINDOWS,
+  BOARD_TAB_LABEL,
+  EMPTY_BOARD_COPY,
+  LEADERBOARD_INFO_COPY,
+  LEADERBOARD_MODES,
+  MODE_LABEL,
+  THREAT_CHECK_SCORE_QUALIFY_MIN_WINDOWS,
   boardCountLabel,
   boardKindFor,
   boardValueLabel,
@@ -160,6 +166,8 @@ function response(points: Partial<LeaderboardBoard>, accuracy: Partial<Leaderboa
     accuracy: { ...EMPTY_BOARD, ...accuracy },
     blunder_check_points: EMPTY_BOARD,
     blunder_check_score: EMPTY_BOARD,
+    threat_check_points: EMPTY_BOARD,
+    threat_check_score: EMPTY_BOARD,
   };
 }
 
@@ -400,17 +408,65 @@ describe('Blunder check board helpers (Phase 251)', () => {
   });
 });
 
+describe('Threat Check board helpers (Phase 282)', () => {
+  it('the mode switch lists the three modes in page order', () => {
+    expect(LEADERBOARD_MODES).toEqual(['puzzles', 'blunder_check', 'threat_check']);
+    expect(MODE_LABEL.threat_check).toBe('Threat Check');
+  });
+
+  it('boardKindFor maps the Threat Check slots to its two boards', () => {
+    expect(boardKindFor('threat_check', 'points')).toBe('threat_check_points');
+    expect(boardKindFor('threat_check', 'accuracy')).toBe('threat_check_score');
+    expect(BOARD_TAB_LABEL.threat_check_points).toBe('Points');
+    expect(BOARD_TAB_LABEL.threat_check_score).toBe('Score %');
+  });
+
+  it('labels read pts and %, and count sequences', () => {
+    expect(boardValueLabel('threat_check_points', 12)).toBe('12 pts');
+    expect(boardValueLabel('threat_check_score', 66)).toBe('66%');
+    expect(boardCountLabel('threat_check_points', 3)).toBe('3 sequences');
+    expect(boardCountLabel('threat_check_score', 1)).toBe('1 sequence');
+  });
+
+  it('mirrors the backend 18-window Score % threshold (THREAT_CHECK_SCORE_QUALIFY_MIN_WINDOWS)', () => {
+    // Parity with app/services/train_leaderboard.py, pinned there by
+    // test_tc_board_qualify_constant_is_eighteen_windows: change both or neither.
+    expect(THREAT_CHECK_SCORE_QUALIFY_MIN_WINDOWS).toBe(18);
+    expect(qualifyDividerCopy('threat_check_score')).toBe('Not yet qualified (18+ sequences)');
+  });
+
+  it('viewerHint: the Threat Check boards invite to Threat Check, and not once the viewer is on the board', () => {
+    const empty = response({}, {});
+    expect(viewerHint('threat_check_points', empty)?.text).toBe(
+      "Play a Threat Check sequence to enter this week's board.",
+    );
+    expect(viewerHint('threat_check_score', empty)?.id).toBe('enter-hint');
+    const onBoard = { ...empty, threat_check_points: { ...EMPTY_BOARD, viewer: VIEWER } };
+    expect(viewerHint('threat_check_points', onBoard)).toBeNull();
+    // Being on another mode's board changes nothing here.
+    const elsewhere = { ...empty, blunder_check_points: { ...EMPTY_BOARD, viewer: VIEWER } };
+    expect(viewerHint('threat_check_points', elsewhere)?.id).toBe('enter-hint');
+  });
+
+  it('every mode has its two info lines, and Score % reads the same in both sequence modes', () => {
+    for (const mode of LEADERBOARD_MODES) expect(LEADERBOARD_INFO_COPY[mode]).toHaveLength(2);
+    expect(LEADERBOARD_INFO_COPY.threat_check[0]).toContain('Threat Check');
+    expect(LEADERBOARD_INFO_COPY.threat_check[1]).toBe(LEADERBOARD_INFO_COPY.blunder_check[1]);
+    expect(EMPTY_BOARD_COPY.threat_check_points).toContain('Threat Check');
+  });
+});
+
 describe('parseLeaderboardMode / readLeaderboardMode / writeLeaderboardMode', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
   });
 
-  it.each(['puzzles', 'blunder_check'] as const)('passes %s through', (mode) => {
+  it.each(['puzzles', 'blunder_check', 'threat_check'] as const)('passes %s through', (mode) => {
     expect(parseLeaderboardMode(mode)).toBe(mode);
   });
 
-  it.each([null, '', 'Puzzles', 'blunder-check', 'points', ' puzzles'])('falls back to puzzles for %j', (value) => {
+  it.each([null, '', 'Puzzles', 'blunder-check', 'threat-check', 'points', ' puzzles'])('falls back to puzzles for %j', (value) => {
     expect(parseLeaderboardMode(value)).toBe('puzzles');
     expect(DEFAULT_LEADERBOARD_MODE).toBe('puzzles');
   });

@@ -27,7 +27,7 @@ windows by difficulty, a "Train this" link from the Library.
   "No Threat Check windows available yet" and schedules a pool refill. Preparing 12 windows cost 44 s of
   engine CPU on dev (54 searches); at the close a 6-window session was ready 18 to 25 s after a finish.
 - **Pool matching**: a pool window fits a trainer when its `responder_elo` is within `FOREIGN_RATING_BAND`
-  (150) of the trainer's level (`trainer_level`). Nothing is on prod yet: the pool is empty there.
+  (150) of the trainer's level (`trainer_level`). The beta is on prod since #555, but nobody has played it: the pool is empty there.
 - **Blunder Check's integration, the pattern to follow**:
   - `train_settings.blunder_check_per_session` (0 to 30, default 6), `blunder_check_level`,
     `blunder_check_notice_from`, `blunder_check_streak_from`; CHECK `ck_train_settings_some_mode_on`
@@ -59,14 +59,26 @@ windows by difficulty, a "Train this" link from the Library.
 
 D-01 to D-09 are the owner's, settled in the discuss of 2026-12-11 and carried from the seed's "Phase 2"
 section (P2-1 to P2-9), where the reasoning is. D-10 is the owner's deferral at the 273 close. D-11
-onward are implementation decisions (Claude, overridable).
+onward are implementation decisions by Claude; the owner agreed to all of them as written on 2026-12-11
+("agreed on all").
+
+### Working mode (owner, 2026-12-11)
+
+The phase is implemented autonomously, in a new session. Nothing is asked along the way: every decision
+that comes up is taken by Claude with its reason and collected, numbered, in `UAT.md` under "Decisions
+and questions for the owner", and the owner answers them in one human UAT at the end. That covers the
+owner's legs too: the rule-round sheet of D-10 is prepared with Claude's own labels as a proposal, the
+rules go live in the registry on that proposal, and the owner confirms or corrects the sheet at the UAT;
+the same for Spike's steps and example boards (AC-13) and the Score % verdict (AC-12). The phase is not
+merged before that UAT: the close stops at the owner spot-check with everything else done. No deploy, no
+prod writes (`fill_pool.py` on prod and the real-phone leg stay owner legs), no `bin/reset_db.sh`.
 
 ### Owner decisions
 
 - **D-01 One phase, tools first** (P2-1). Inside the phase the rules version and the report button are
   built first, so both are in use during the UAT.
 - **D-02 Streak and default size** (P2-2). Phase 251's rule holds: every mode with a size above 0 is
-  required on a scheduled day. Threat Check defaults to **3** sequences for everyone, existing users
+  required on a scheduled day (**superseded by D-30** on 2026-12-14: one finished mode is enough). Threat Check defaults to **6** sequences (owner raised it from 3 on 2026-12-14) for everyone, existing users
   included. A launch notice names the setting. "Never all modes at 0" extends to three modes.
   Costly to reverse: it changes what every streak holder must do from launch day.
 - **D-03 Rules version on stored keys** (P2-3). `rules_version` on prepared windows, bumped by hand with
@@ -95,7 +107,7 @@ onward are implementation decisions (Claude, overridable).
   drops what a later rule already fixed and writes the rest in the
   `reports/threat-check/rule-candidates-*.md` format.
 - **D-09 Unchanged** (P2-9). The Threats beta tab goes and the teaser card becomes the live mode card.
-  Threat arrows on the analysis board (273 D-68) stay beta. No cooldown against Blunder Check. The
+  Threat arrows on the analysis board (273 D-68) stay beta (admins only since D-50). No cooldown against Blunder Check. The
   real-phone leg (273 AC-14) is done before the launch.
 - **D-10 Grader findings G1 to G3 are settled here** (owner at the 273 close: "defer G1-G3"), as rule
   round 5 behind the rules version, each measured against the labels before it is switched on:
@@ -151,7 +163,8 @@ Sessions, size and streak:
   the mode is on and the trainer has neither a prepared nor an open session (idempotent under the
   trainer lock). If a Start still finds nothing, the start card keeps the "being prepared" line and
   starts by itself when the session is ready.
-- **D-19 Streak rule for three modes.** `day_is_complete` takes a third pair (`tc_done`, `tc_size`); a
+- **D-19 Streak rule for three modes** (its rule part **superseded by D-30**; the notice part holds).
+  `day_is_complete` takes a third pair (`tc_done`, `tc_size`); a
   mode at 0 is not part of the day and at least one mode must be done. `threat_check_streak_from` is the
   user's local launch day, stamped by the migration for existing rows: earlier days are judged without
   Threat Check. `threat_check_notice_from` drives the launch notice (existing non-guest rows only, gone
@@ -160,7 +173,7 @@ Sessions, size and streak:
   three pending counts. Threat Check is always required when it is on: its supply is the prepared
   session, the own leftovers and the pool, and a mode without supply is a defect to fix, not a day to
   excuse.
-- **D-20 Schema.** `threat_check_per_session` SMALLINT NOT NULL DEFAULT 3, CHECK 0 to 18; steps of 3 are
+- **D-20 Schema.** `threat_check_per_session` SMALLINT NOT NULL DEFAULT 6, CHECK 0 to 18; steps of 3 are
   enforced in the request schema, not in the table. `ck_train_settings_some_mode_on` becomes a
   three-way OR. Board keys `threat_check_points` and `threat_check_score` join the board CHECK and
   `LeaderboardBoardKind`. One migration for settings and boards, one for `rules_version` and the report
@@ -195,6 +208,166 @@ The drill and the page:
 - **D-28 Leaderboard details as Blunder Check**: a window counts for the week once it has ended; ties by
   count then name; the lifetime medal tally is per mode; the weekly medal dialog shows all of a user's
   medals; the end screen links to the Threat Check boards.
+- **D-29 On the solution an arrow's colour says what the move is, not its grade** (owner, 2026-12-14).
+  Every threat is red, a caught one too (it was green). A smaller threat (273 D-70) is red and thin,
+  as opaque as the threat: on the solution translucency already means "an equally big threat that is
+  not the lit chip" (273 D-66), so size goes by width and opacity keeps meaning "lit". The smaller
+  threats are named ("Smaller threat: Bxd4.", capped like "Also a threat") and drawn even when the
+  arrow missed them; they light with the threat chip. A drawn arrow that is no threat stays grey
+  (273 D-43). The grade lives in the score chip (now partial yellow for a smaller threat's +1), the
+  move chip's mark and the chip label; the drill's grade flash keeps green/yellow/red. The analysis
+  board and the rules example draw smaller threats the same thin red (they were translucent / yellow).
+
+### Late decision (owner, 2026-12-14, after the close up to the spot-check)
+
+Settled in an `/explore` session on this branch. The owner chose to fold it into this phase so that no
+user ever sees "all three modes required".
+
+- **D-30 One finished mode completes the day** (reverses 251 D-02 and this phase's D-02/D-19 rule).
+  With three modes at 6, a default day was 18 items; on prod, between 2026-11-20 and 2026-12-14,
+  100 of 527 two-mode user-days (19%, 46 users) had only one mode done and did not count (by
+  current sizes, so approximate). Only about 5 users had ever set a mode to 0. The most active users
+  raise their sizes instead (several at 30 puzzles, 18 Blunder Check).
+  - Rule: a scheduled day counts once any one mode has a completed session that day, whatever its
+    size. `day_is_complete(puzzles_done, bc_done, tc_done)` is a plain OR; the sizes and the
+    `*_streak_from` launch days leave the rule (the columns stay, unread; dropping them is out of
+    scope). "Never all modes at 0" holds. Settled days stay frozen: no streak lost under the old
+    rule is restored (owner accepted). Unsettled days are judged by the new rule, which only helps.
+  - The eager credit (`apply_day_completion`) credits a day only on its FIRST completed session, and
+    the settings PUT calls it only when a resize completed a session (found by the D-30 review:
+    `streak_credited_on` holds one date, so later sessions of an already credited day, and any PUT
+    after the key had moved, minted extra freezes).
+  - Nav badge (owner's idea): the count of the remaining items stays and turns **grey** once the day
+    is complete, red while it is open; it disappears only when every mode is done. The mode cards'
+    count badges follow the same colours (Claude, overridable: a red chip under a grey nav badge
+    would contradict it). Colours are `TRAIN_NAV_BADGE_DUE_CLASS` / `TRAIN_NAV_BADGE_DONE_CLASS`.
+  - Defaults settled by Claude (overridable): the reminder push stops once any mode is done (it asks
+    the same `day_complete_on`); the flame lights on the day's first finished session; the score
+    screens keep offering the next open mode ("Continue with ...", neutral copy); the streak
+    explainer reads "A day counts when you finish a session in any of your modes"; the launch notice
+    announces the rule ("Your streak now needs just one finished mode a day").
+- **D-31 Analyze opens in the same tab** (owner, 2026-12-15; replaces the new-tab part of 273 D-40).
+  Threat Check was the only Train mode with a new tab, chosen when leaving the solution lost the
+  drill's place; D-23 ended that. The browser's Back opens the solution on the question, line and
+  board position Analyze was clicked on, sidelines included (`ThreatSolutionView` in the
+  sessionStorage marker, with Blunder Check's `RevealTreeSnapshot`). Picking another question drops
+  the restored moves. The `analyzeNewTab` option is removed: Threat Check was its only user.
+- **D-32 The beta's sessions do not carry over** (owner, 2026-12-15). 273 reached prod with release #555
+  (not intended; beta users only). Migration B deletes every existing Threat Check session, with its
+  served windows and answers, so nothing of the beta reaches the boards. Its prepared windows are rules
+  version 1 and never served. This replaces the review's "no change" on A7, whose premise was that 273
+  was never released.
+- **D-33 The better-move step is part of this phase** (owner, 2026-12-15; reverses D4 of
+  SEED-261215-p10, which had made it a phase of its own). After the last question of a sequence,
+  whatever the answer there, the trainer plays a move on the board for 1 point. The seed holds the
+  rest: D1 to D3, its defaults and "Review Against the Code" (six points) are this decision's details.
+  - Schema: a new migration C on top of the branch's head, because dev has already run B.
+  - No `points_possible` rescale for prod: D-32 leaves no session there.
+- **D-34 On the solution the better move is its own step, "Reply"** (owner, 2026-12-15, while D-33 was
+  being built). It follows the questions in the top row (`✓ M1  ✓ M2  ✗ M3  ~ Reply`). In one row the last
+  question would have shown up to five line chips. Details, reasons and defaults: the seed's "The Solution
+  Screen".
+  - Reply shows Move, Best and Game, as Blunder Check's solution does, with the better move's result, its
+    point and the "Game move:" line. The last question keeps Arrow and Threat only.
+  - An earlier question that held a threat gets a Best chip next to Arrow and Threat, because a sequence
+    that ended early has no Reply. The server sends that move per question, read live from
+    `game_positions.best_move`, null without the game. No migration, no engine work.
+  - The solution opens on Reply when the sequence has it, else on the last question reached.
+  - No report button and no threat arrows on Reply. Back from Analyze restores it.
+- **D-35 The rules use the drills' layout, and a page instead of a dialog** (owner, 2026-12-16; changes
+  D-26's "from the card"). The stepper had example boards of a few fixed sizes (128 to 400px), small
+  enough for the card's dialog. Now it renders on the drills' stage (`BlunderCheckStage`), so the board
+  has the size and place it has in the first sequence.
+  - The card's "Rules, step by step" opens `/train/rules/blunder-check` or `/train/rules/threat-check`, a
+    normal history entry: Got it, Back on step 1 and the browser's Back all return to the card, with its
+    Settings footer open and the page where it was. A dialog's title, padding and scroll cost the board
+    the height it needs on phones.
+  - Back and Next sit where the solutions have their actions: the bottom bar below `lg`, the side column
+    on desktop and on a phone held sideways.
+  - One difference to the drills: in the stacked layout the board shrinks until the step's text fits on
+    the screen, because the text has to be read before Next. Every step reserves the height of the
+    longest one, so nothing moves between steps.
+- **D-36 The rules open with what the mode trains** (owner, 2026-12-16; D-26's "four existing steps" for
+  Blunder Check become five). Not everyone reads "Why and how it works" before the first start, so step 1
+  of both steppers says the purpose in one sentence. It is a step of its own: in the
+  text of the old first step it would have made the longest step longer, and with it the board of every
+  step smaller on a phone.
+  Bruno's old first step (now step 2) also says what the own-game sequences hold: "often with a blunder you
+  made". Not "about half come from blunders in your own games": the mix is a third own blunders, a third
+  foreign blunders, a third without a blunder (250 D-12).
+- **D-37 The solution shows the game line, as Blunder Check's does** (owner, 2026-12-16). An own game:
+  time control, opponent with rating, date, from the library card. A stranger's game: time control, the
+  player's rating and the date, from the new `game_info` of the solution response. No name, and the date
+  without the time (263 D-21). The same component in the same places: under the board on desktop, in the
+  side column in landscape below 1024px, under the move list when stacked. Nothing for a deleted game.
+- **D-38 A "New" pill and a gold glow on the Threat Check card** (owner, 2026-12-16). A gold pill beside
+  the mode name and a static gold border with a soft halo, no animation (the Start button's route dot
+  already moves). Both show exactly while `threat_check_notice` is true, so a dismissal ends them too;
+  new accounts and guests never see them. No backend change.
+- **D-39 A graded arrow is held, and the first move after Ready is heard** (owner, 2026-12-16). The arrow
+  used to vanish with its grade, because the next moves played at once. It now stays for 0.9 s in its
+  grade's colour (`ARROW_HOLD_MS`, Blunder Check's feedback time) on its own position. The server adds the
+  hold to the next question's deadline, so it costs no thinking time. "No threat" draws nothing and plays
+  on at once. The first move made its sound too late to be heard: the Ready tap did not unlock audio after
+  a reload, and after a wait at the gate the output device was asleep (seen with a suspended Bluetooth
+  link). Ready now unlocks audio, and the unlock plays a second of inaudible noise that wakes the device.
+  Blunder Check's Ready had the same gap and got the same fix.
+- **D-40 The last move of a session completes it** (final review, 2026-12-16; amends D-19 and D-23). The
+  session used to be completed, and its day credited, by the Next on its last solution. Closing the app
+  there lost the day and a freeze. Now the last answer, better move or timeout does both, and the score
+  screen only reads the result. Two consequences: the last solution is reopened by its marker alone (a
+  reload or Back from Analyze in the same tab; a closed tab finds the card done), and a larger size
+  saved while the last solution is on screen no longer extends that session.
+- **D-41 12 seconds per question** (owner, 2026-12-16; amends 273 D-11). The timer goes from 10 to 12 s, the
+  same as Blunder Check's. `QUESTION_SECONDS` drives the server deadline, the ring and the copy (rules,
+  stepper, home page). The ring's green, amber and red are thirds of it, so 4 s each; the low-time sound
+  starts with the red. The timer does not touch stored keys, so `THREAT_RULES_VERSION` stays at 2.
+
+The streak gaps of SEED-261216-s5b joined the phase on the owner's word (2026-12-16). All three are on prod
+in code this phase had not changed:
+
+- **D-42 The last move of a Blunder Check session completes it**, the twin of D-40: the last answer, better
+  move or timeout completes the session and credits its day, and the last solution is reopened by its
+  marker. A session whose last better move was never played is not over and still expires. The open-session
+  read returns the day's completed session as well, with `completed: true`.
+- **D-43 A new schedule never judges a day of the old one.** A settings save that changes the weekdays
+  settles every day up to yesterday (in the new timezone) under the old weekdays first, up to today when
+  today was complete before the save. Chosen over a "schedule valid from" column: no migration, and a settled day is final anyway.
+  A missed day that can still be made up (its window is open, sparse schedules only) settles as neutral: it
+  costs no freeze and no streak day. Owner, 2026-12-17: "first priority is to not frustrate users by losing
+  their streaks", avoiding cheating comes second. The first version judged it missed at that save (Q-82).
+  Accepted consequences: a weekday change erases such a miss, and unticking a day before midnight skips it
+  for free (Q-84).
+- **D-44 Size 0 and back continues the day's Blunder Check session**, as Q-59 does for Threat Check.
+
+Rule round 6, from the owner's labels on the round 5 sheet (2026-12-17: "build both fixes"). Rules version 3, then 4 with D-47 and 5 with D-48:
+
+- **D-45 The engine vetoes a blunder** (amends 273 D-55 and D-70; replaces Q-13's plan to test every equal
+  defence). Moves that only the material search or the static exchange found went into the key without the
+  engine ever being asked: Bxg5 (Nxe4), Qxd4 (Be3) and g5 on the owner's sheet. Such a key move is now scored
+  by one engine search of the position after it, and is no threat when the opponent is worse off for playing
+  it although the player passed. Two bars: 0.05 expected score for a win of the material search, 0.10 for a
+  capture that pays on its own square (D-70 keeps a capture the player has a stronger answer to). "Any loss"
+  was proposed to the owner and measured first; repeated searches of one move differ by up to about 0.03, and
+  that bar took b7, a key the owner had named, out of a won pawn ending at -0.002. A forced mate is never
+  vetoed. A vetoed move keeps the engine's line, and the
+  solution names the answer: "g5 is no threat: Nh5 is a strong answer."
+- **D-46 A bigger win is no delay** (amends 273 D-67 and D-69). A win that takes more than the win it delays,
+  costs the plain bar and more than the other does, stays in the key: g5 (a pinned knight, 3) next to Bxf6+ (2).
+- **D-47 The veto covers the smaller threats too** (owner, 2026-12-17, Q-85; amends 273 D-70): a blunder earns no
+  point and no thin arrow. The key is checked first, so the analysis board's limit (Q-86) is spent on it.
+- **D-48 One bar of 0.06, read with deeper and repeatable searches** (owner, 2026-12-17, from the labels on the round 6
+  sheet; replaces D-45's two bars). gxh4 in `seed-203` stayed under the capture bar of 0.10 although it gives White
+  0.08; with repeated deep searches the owner's labels split at 0.06. The veto's searches use 1.5M nodes instead of
+  400k, for the move and for the question's own position, since the cost is the difference of the two. They start
+  from a cleared hash: what a worker had searched before moved the scores near the bar by up to 0.04, so two
+  recordings disagreed on four keys. Now two recordings are identical.
+- **D-49 A capped material search falls back to a shallower one, on the analysis board only** (owner, 2026-12-17;
+  amends 273 D-68). The board drew what the capped search had found so far: in game 1460100 after 13. Nc3 the waiting
+  moves h4, g4 and b4, not Bb2, which wins the trapped queen. It now uses the deepest shallower search that finishes
+  for every move. The drill still asks no question on a capped search, so no key changes and the rules version stays 5.
+- **D-50 The threat arrows are for admins only** (owner, 2026-12-17; amends D-09 and 273 D-68). The switch in Settings,
+  the board and `GET /threat-check/position-threats` ask for a superuser instead of the beta flag.
 
 ## Order of work
 
@@ -210,6 +383,8 @@ The drill and the page:
 7. Supply: the prod measurement, `fill_pool.py`, the landing-load preparation, the Score % measurement
    (D-17, D-18, AC-11, AC-12).
 8. Browser UAT, the owner's phone leg and spot-checks, review, close.
+9. After that close: the better-move step (D-33) and its solution step (D-34), with its own tests, browser UAT, independent review
+   and a new run of the full pre-merge gate. Then the owner's UAT.
 
 The phase spans sessions: progress and decisions go into `PLAN.md` in this folder before a `/clear`.
 
@@ -235,15 +410,16 @@ Each is an observable outcome with its test or named manual check.
   slower forced win is a full key move (10 of 913 recorded threat questions today). Tests: a mirror test
   over the fixture, fixture entries for each rule. Manual check: the measurement against the labels and
   the owner's labelled sheet, recorded in `SUMMARY.md`.
-- **AC-5 Size and resize.** The size is 0 to 18 in steps of 3, default 3 for existing and new rows; all
+- **AC-5 Size and resize.** The size is 0 to 18 in steps of 3, default 6 for existing and new rows; all
   three sizes at 0 are refused by the API and by the table. A session opens with the stored size
   (trimmed or topped up). Each resize case of 251 D-06 behaves as written. Tests: settings API tests,
   service tests per case, a migration test (existing rows read 3, CHECKs reject bad rows, up and down).
-- **AC-6 Streak.** A scheduled day counts when every mode above 0 is done: three modes on and one
-  missing is not complete; Threat Check at 0 is not required; a day before the user's launch day is
-  judged as before; a streak holder on launch day keeps the streak by finishing all three. The lazy walk
-  and the eager credit agree. The reminder fires while any required mode is pending. Tests: pure tests
-  on `day_is_complete`, repository tests on both paths, a reminder test.
+- **AC-6 Streak** (rewritten for D-30). A scheduled day counts once any one mode has a finished session:
+  each mode alone completes it, nothing done never does, a later finish the same day credits nothing
+  more, a leftover session of a mode at 0 still counts, and the launch day no longer changes the rule.
+  The lazy walk and the eager credit agree. The reminder does not fire once any mode is done. Tests:
+  pure tests on `day_is_complete`, repository tests on both paths, a reminder test; the new tests
+  fail with the old rule restored.
 - **AC-7 Session day and expiry.** An open session belongs to a local day and expires with it; its
   unstarted windows are served again later, its started ones are not. Tests: service tests with the dev
   clock.
@@ -271,14 +447,14 @@ Each is an observable outcome with its test or named manual check.
   valuable capture" over the recorded questions under the final rules is in `SUMMARY.md`, with the
   owner's verdict that the board is worth publishing. Manual check: script output.
 - **AC-13 Rules stepper.** A user who never finished a Threat Check session sees Spike's stepper before
-  the first sequence, once; a user who never finished a Blunder Check session sees Bruno's with the four
-  existing texts; both open again from the card; the drill's host bubble no longer carries the intro.
+  the first sequence, once; a user who never finished a Blunder Check session sees Bruno's with the purpose
+  (D-36) and the four existing texts; both open again from the card; the drill's host bubble no longer carries the intro.
   Tests: component tests. Manual check: the owner reads Spike's steps and example boards (copy and
   positions are judgement outputs).
 - **AC-14 The page.** In the running app: three mode cards with their coaches, Threat Check's row in
   each state of 251 D-09 (pending, in progress, done, off), the slider with its minimum when it is the
   last mode on, the launch notice for an existing user and not for a new one, the nav badge as the sum
-  of three, the hand-off between modes on the score screens, no Threats tab, the leaderboard's third
+  of three (red while the day is open, grey once one mode is done, D-30, also the cards' count badges), the hand-off between modes on the score screens, no Threats tab, the leaderboard's third
   mode. Manual check: browser UAT by Claude on desktop and at the usable phone and fold sizes of
   `frontend/CLAUDE.md`, screenshots in `temp/threat-check-uat/`, `docs/mobile-foldable-layout.md`
   updated.
@@ -286,11 +462,43 @@ Each is an observable outcome with its test or named manual check.
   expected threat-arrow error creates no Sentry event and no refetch on focus; a window whose game was
   deleted is not served from a prepared session. Tests: component and hook tests, a service test.
 - **AC-16 A whole day, end to end.** With the dev clock: a user with all three modes on plays puzzles,
-  Blunder Check and Threat Check, the streak ticks after the third, the boards show the Threat Check
+  Blunder Check and Threat Check, the streak ticks after the first (D-30; it was the third before), the boards show the Threat Check
   points, the next session is prepared, and a report made on the way is in the table. Manual check:
   browser UAT by Claude.
 - **AC-17 Arrow input on a real phone** (273 AC-14). Owner leg, done before the release that launches
   the mode; recorded in `UAT.md`.
+- **AC-18 No beta session after the launch.** Migration B over sessions in every old status, one with an
+  ended window and an answer, leaves no session, served window or answer. Test:
+  `tests/test_phase_282_train_mode_migration.py`, failing without the delete.
+- **AC-19 Better move** (D-33). The step appears once, after the last question, for every answer there
+  (caught, smaller threat, wrong arrow, missed, timed out), and never after an earlier wrong answer.
+  Every key threat stands on the board in red, smaller ones thin, and the game's move is not shown
+  before the solution. A good or decent move scores 1, the game's blunder and any other move 0; a second
+  submit, another user's window and an illegal move are refused. Every sequence's possible points
+  include the point. A reload during the step offers it again, also in the session's last sequence. The
+  task survives a deleted game. No window is prepared whose stored best move is the blunder or is
+  missing. The solution shows the result. Tests: API, service, migration and component tests. Manual
+  check: browser UAT by Claude on desktop and at the phone and fold sizes.
+- **AC-20 The Reply step on the solution** (D-34). A sequence whose last question was answered shows Reply
+  after its questions and opens on it, with Move, Best and Game (merged when they are the same move), the
+  result and the game-move line, and without the report button; the last question shows neither Best nor
+  Game. A sequence that ended early has no Reply and opens on its last reached question. An earlier
+  question that held a threat shows Best, one without a threat or a borderline one does not. No step
+  shows more than three line chips. A better move that was never played leaves Reply without a mark.
+  Back from Analyze restores Reply with its moves. Tests: API tests for the per-question best move, also
+  with a deleted game, and component tests. Manual check: browser UAT by Claude on desktop and at the
+  phone and fold sizes.
+- **AC-21 The game line** (D-37). An own sequence names the opponent, their rating and the date; a foreign
+  one shows neutral facts only (date without the time) and never loads the library card; a deleted game
+  shows no line. The line appears exactly once in every layout. Tests: API and component tests. Manual
+  check: browser UAT by Claude at the phone, fold and desktop sizes.
+- **AC-22 No streak day lost or doubled outside Threat Check** (D-42 to D-44). A Blunder Check session is
+  completed and its day credited once by its last move, also by a timeout found on a reload or by the next
+  Start; a reload on the last solution opens it again and its Next shows the score. Ticking a weekday never
+  turns a past day off into a miss and never credits it twice, and no weekday change costs a freeze or the
+  streak for a day that can still be made up. Size 0 and back goes on with the same
+  session. Tests: API, hook and component tests, each failing when its fix is reverted. Manual check:
+  browser UAT by Claude.
 
 ## Deferred
 
