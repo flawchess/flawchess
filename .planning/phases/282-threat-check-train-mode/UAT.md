@@ -180,6 +180,31 @@ prod and dev holds only test play, so "25% is the bottom of the board" is an exp
 weeks after the launch settles it (the weekly aggregates of `threat_check_session_windows`); if the
 median trainer sits near 25%, raise the qualifying minimum or hide the board.
 
+**The re-check, due 2026-12-31.** Looked at on 2026-12-17, hours after the release: 4 ended sequences on prod, all the
+owner's, so nothing to judge yet. The query (read-only, tested on prod; without the owner and admins; weeks as on the
+board, Monday to Sunday UTC; `qualifies` is the board's minimum of 18 sequences):
+
+```sql
+WITH w AS (
+  SELECT s.user_id, date_trunc('week', s.ended_at AT TIME ZONE 'UTC')::date AS week, count(*) AS n,
+         sum(s.points_scored)::numeric AS scored, sum(s.points_possible) AS possible
+  FROM threat_check_session_windows s JOIN users u ON u.id = s.user_id
+  WHERE s.outcome IS NOT NULL AND s.user_id <> 28 AND NOT u.is_superuser
+  GROUP BY 1, 2),
+r AS (SELECT *, n >= 18 AS qualifies, 100 * scored / nullif(possible, 0) AS pct FROM w)
+SELECT week::text, qualifies, count(*) AS trainers, sum(n) AS sequences,
+       round(percentile_cont(0.1) WITHIN GROUP (ORDER BY pct)::numeric, 1) AS p10,
+       round(percentile_cont(0.25) WITHIN GROUP (ORDER BY pct)::numeric, 1) AS p25,
+       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY pct)::numeric, 1) AS median,
+       round(percentile_cont(0.75) WITHIN GROUP (ORDER BY pct)::numeric, 1) AS p75,
+       round(100 * sum(scored) / nullif(sum(possible), 0), 1) AS pooled
+FROM r GROUP BY 1, 2 ORDER BY 1, 2;
+```
+
+Compare the median of the qualifying rows with the best no-skill strategy (always the most valuable capture, 21.1% to
+22.6%). Well above it: keep the board. Near 25%: raise the minimum or hide the board. Only a handful of qualifying
+trainers: say so and look again later, no verdict.
+
 ### L-5 Arrow input on a real phone (AC-17, 273 AC-14). Done: "it's fine" (owner, 2026-12-17)
 
 Before the release that launches the mode, on your phone against the dev or the deployed app: play one
