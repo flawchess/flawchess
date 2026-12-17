@@ -104,7 +104,7 @@ const PUZZLE_FAIL_RETRY_DAYS = 4;
 const BREAK_HINT = 'To take a break, untick days in the schedule.';
 
 /** GM Noël Studer, "How to avoid blunders consistently", linked from the Blunder Check card. */
-const BLUNDER_CHECK_VIDEO_URL = 'https://www.youtube.com/watch?v=K9vKzNJAp3U&t=1s';
+const BLUNDER_CHECK_VIDEO_URL = 'https://www.youtube.com/watch?v=K9vKzNJAp3U';
 /** Alessia Santeramo, "My Grandmaster Husband Teaches Me How To Think In Chess": GM Noël Studer
  * trains Alessia to spot threats. It inspired Threat Check and is linked from its card. */
 const THREAT_CHECK_VIDEO_URL = 'https://www.youtube.com/watch?v=mYXvzukRaMY';
