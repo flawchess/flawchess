@@ -38,7 +38,7 @@ from unittest.mock import AsyncMock
 import pytest
 import pytest_asyncio
 import sqlalchemy as sa
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.services.forcing_line_gate import PvNode
@@ -51,6 +51,9 @@ from app.services.forcing_line_gate import PvNode
 
 # ─── Module-level test constants (CLAUDE.md: no magic numbers) ───────────────
 LIFO_FIXTURE_GAME_COUNT: int = 15
+# Upper bound on one drain iteration, and how often a test looks whether it is done.
+_DRAIN_ITERATION_TIMEOUT_S: float = 2.0
+_DRAIN_POLL_INTERVAL_S: float = 0.02
 _TEST_USER_ID: int = 99100  # unique per test module to avoid FK conflicts
 _TEST_USER_ID_2: int = 99101  # second user for isolation tests
 _SIMPLE_PGN: str = "1. e4 e5 2. Nf3 Nc6 3. Bc4 *"
@@ -432,11 +435,19 @@ class TestEngineNoneMarksComplete:
             # The drain picks the games, finds 0 eval targets (no GamePosition rows),
             # skips _apply_entry_eval_results, calls _mark_evals_completed, commits.
             drain_task = asyncio.create_task(drain_module.run_eval_drain())
-            # Allow the drain to complete one full iteration (no eval targets → quick path)
-            try:
-                await asyncio.wait_for(asyncio.shield(drain_task), timeout=2.0)
-            except asyncio.TimeoutError:
-                pass  # drain goes back to idle sleep after processing
+            # Allow the drain to complete one full iteration (no eval targets → quick path),
+            # then stop waiting: it goes back to idle sleep after processing.
+            deadline = asyncio.get_running_loop().time() + _DRAIN_ITERATION_TIMEOUT_S
+            while asyncio.get_running_loop().time() < deadline and not drain_task.done():
+                async with drain_test_session_maker() as poll_session:
+                    pending = await poll_session.scalar(
+                        select(func.count())
+                        .select_from(Game)
+                        .where(Game.id.in_(game_ids), Game.evals_completed_at.is_(None))
+                    )
+                if pending == 0:
+                    break
+                await asyncio.sleep(_DRAIN_POLL_INTERVAL_S)
             drain_task.cancel()
             try:
                 await drain_task

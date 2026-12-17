@@ -54,7 +54,7 @@ class TestEvaluateNodesPoolUnset:
     which is independent of binary presence.
 
     NOTE: We patch the module-level _pool to None instead of calling stop_engine(),
-    so we don't destroy the session-scoped engine_started state for other test classes
+    so we don't destroy the shared engine_started state for other test classes
     running in the same xdist worker session.
     """
 
@@ -64,7 +64,7 @@ class TestEvaluateNodesPoolUnset:
         Mirrors test_evaluate_returns_none_tuple_if_engine_not_started.
         Must NOT be marked skip_if_no_stockfish — tests the not-started branch.
         Patches _pool to None instead of calling stop_engine() to avoid
-        disrupting the session-scoped engine_started fixture in xdist runs.
+        disrupting the shared engine_started fixture in xdist runs.
         """
         import app.services.engine as engine_module
 
@@ -229,14 +229,14 @@ class TestEvaluateNodesWithMock:
 
 
 @skip_if_no_stockfish
+@pytest.mark.usefixtures("engine_started")
 class TestEvaluateNodesRealEngine:
     """Optional integration test requiring real Stockfish binary.
 
     Skipped cleanly when Stockfish is absent. Uses the module-level evaluate_nodes()
-    which routes through the pool started by start_engine(). Each test ensures the
-    engine is running before use — start_engine() is idempotent, so calling it after
-    a stop_engine() (e.g., from TestEngineNotStarted in another test file) restarts
-    the pool safely without requiring the session-scoped engine_started fixture.
+    which routes through the pool the engine_started fixture starts. The fixture also
+    stops it: these tests used to call start_engine() themselves and left the pool
+    running for every later test in the process.
     """
 
     async def test_white_winning_returns_positive_eval(self) -> None:
@@ -244,9 +244,6 @@ class TestEvaluateNodesRealEngine:
 
         At 1M nodes the engine reliably finds the KQ vs K advantage.
         """
-        from app.services.engine import start_engine
-
-        await start_engine()
         cp, mate = await evaluate_nodes(chess.Board(KQ_VS_K_WHITE_WINS))
         # Either positive cp OR positive forced-mate — both are correct.
         assert (cp is not None and cp >= 100) or (mate is not None and mate > 0), (
@@ -255,9 +252,6 @@ class TestEvaluateNodesRealEngine:
 
     async def test_evaluate_nodes_returns_bounded_values(self) -> None:
         """evaluate_nodes() results are within the same clamped range as evaluate()."""
-        from app.services.engine import start_engine
-
-        await start_engine()
         cp, mate = await evaluate_nodes(chess.Board(KQ_VS_K_WHITE_WINS))
         if cp is not None:
             assert -EVAL_CP_MAX_ABS <= cp <= EVAL_CP_MAX_ABS

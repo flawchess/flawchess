@@ -154,7 +154,9 @@ jobs:
       - name: Run pytest
         env:
           DATABASE_URL_TEST: postgresql+asyncpg://postgres:postgres@localhost:5432/flawchess_test
-        run: uv run pytest
+        # One worker per vCPU of the runner; each worker clones its own database
+        # (tests/conftest.py). Serial takes about 2.5x as long.
+        run: uv run pytest -n 4
 
       - name: Tagger precision gate
         run: uv run pytest tests/scripts/tagger -v
