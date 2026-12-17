@@ -5,6 +5,7 @@ import { apiClient } from '@/api/client';
 import { LoadError } from '@/components/ui/load-error';
 import type { ActivityRangeKey, ActivityStatsPayload } from '@/types/activity';
 
+import { FeedbackList } from './FeedbackList';
 import { ThreatCheckReportList } from './ThreatCheckReportList';
 
 /** An explicit, Apply-committed start/end window. `null`
@@ -741,7 +742,7 @@ export default function ActivityPage() {
             <div className="card" data-testid="activity-card-tc-reports">
               <h3>Threat Check: Disagree? reports</h3>
               <p className="note">
-                The 10 newest reports in the selected range. The first link opens the position
+                All reports in the selected range, newest first. The first link opens the position
                 the solver saw, the opponent having just moved: with Threat arrows switched on in
                 Settings, the board also draws the threats by the current rules. The second link is
                 the same board with the opponent to move again, which is what the rules judge, so
@@ -772,6 +773,22 @@ export default function ActivityPage() {
               <p className="note">Distinct users who ran at least one import job.</p>
               <div className="chart" id="c-impusers"></div>
             </div>
+          </div>
+        </section>
+
+        <section>
+          <div className="sec-head">
+            <h2>User feedback</h2>
+            <p>What users wrote, and the page they were on when they wrote it.</p>
+          </div>
+          <div className="card" data-testid="activity-card-feedback">
+            <h3>Feedback</h3>
+            <p className="note">
+              All feedback in the selected range, newest first. The link opens the page with your
+              own account, so pages built from a user's games show yours.
+            </p>
+            {/* `?? []`: a server started before this key existed keeps serving without it. */}
+            {data && <FeedbackList feedback={data.feedback ?? []} />}
           </div>
         </section>
 

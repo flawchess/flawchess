@@ -1,10 +1,10 @@
 """The Threat Check "Disagree?" reports for the activity dashboard.
 
 One row per report (`threat_check_reports`, Phase 282 D-13) with what an admin needs to judge it:
-the reason and comment, the key the trainer saw, what they answered, and the position, as game and
-ply and as FENs (the game of a window can be deleted, the window keeps its snapshot). Moves are in
-SAN. No user id is returned, like `scripts/threat_check/triage_reports.py`, which regrades the same
-reports under the current rules. Read-only.
+who made it, the reason and comment, the key the trainer saw, what they answered, and the position,
+as game and ply and as FENs (the game of a window can be deleted, the window keeps its snapshot).
+Moves are in SAN. `scripts/threat_check/triage_reports.py` regrades the same reports under the
+current rules. Read-only.
 """
 
 from __future__ import annotations
@@ -26,11 +26,10 @@ from app.models.threat_check import (
     ThreatCheckSessionWindow,
     ThreatCheckWindow,
 )
+from app.models.user import User
 from app.services.threat_check_rules import THREAT_RULES_VERSION
 from app.services.threat_grader import null_move_board
-
-# The card lists only the newest reports (owner's call); the triage script reads all of them.
-MAX_REPORTS: Final[int] = 10
+from app.services.train_leaderboard import display_name
 
 ReportReason = Literal["not_a_threat", "threat_missed", "answer_should_count"]
 VerdictName = Literal["none", "unclear", "threat"]
@@ -67,6 +66,9 @@ class ThreatReportRow(TypedDict):
 
     id: int
     day: str
+    user_id: int
+    # Lichess username, else chess.com, else "Anonymous", as on the Train leaderboards.
+    username: str
     reason: ReportReason
     comment: str | None
     # The rules version of the key the trainer saw, and whether it is still the current one.
@@ -106,15 +108,17 @@ def _san(null_board: chess.Board, uci: str) -> str:
 
 
 async def fetch_threat_check_reports(
-    conn: AsyncConnection, window_start: datetime.date, window_end: datetime.date
+    conn: AsyncConnection, window_start: datetime.date, window_end: datetime.date | None
 ) -> list[ThreatReportRow]:
-    """The newest MAX_REPORTS reports made on the days `window_start` to `window_end`, newest
-    first."""
+    """All reports made on the days `window_start` to `window_end` (None: no end), newest first."""
     day = sa_cast(ThreatCheckReport.created_at, Date)
     stmt = (
         select(
             ThreatCheckReport.id,
             day.label("day"),
+            ThreatCheckReport.user_id,
+            User.lichess_username,
+            User.chess_com_username,
             ThreatCheckReport.reason,
             ThreatCheckReport.comment,
             ThreatCheckReport.rules_version,
@@ -129,6 +133,7 @@ async def fetch_threat_check_reports(
             ThreatCheckAnswer.arrow_uci,
             ThreatCheckAnswer.result,
         )
+        .join(User, User.id == ThreatCheckReport.user_id)
         .join(
             ThreatCheckSessionWindow,
             ThreatCheckSessionWindow.id == ThreatCheckReport.session_window_id,
@@ -144,10 +149,11 @@ async def fetch_threat_check_reports(
             (ThreatCheckAnswer.session_window_id == ThreatCheckReport.session_window_id)
             & (ThreatCheckAnswer.question_idx == ThreatCheckReport.question_idx),
         )
-        .where(day >= window_start, day <= window_end)
+        .where(day >= window_start)
         .order_by(ThreatCheckReport.created_at.desc(), ThreatCheckReport.id.desc())
-        .limit(MAX_REPORTS)
     )
+    if window_end is not None:
+        stmt = stmt.where(day <= window_end)
     rows: list[ThreatReportRow] = []
     for r in (await conn.execute(stmt)).all():
         board = chess.Board(r.start_fen)
@@ -158,6 +164,8 @@ async def fetch_threat_check_reports(
             ThreatReportRow(
                 id=r.id,
                 day=r.day.isoformat(),
+                user_id=r.user_id,
+                username=display_name(r.lichess_username, r.chess_com_username),
                 reason=cast(ReportReason, r.reason),
                 comment=r.comment,
                 rules_version=r.rules_version,

@@ -12,6 +12,9 @@ import { buildAnalysisFenUrl, buildTrainPuzzleAnalysisUrl } from '@/lib/analysis
 import { THREAT_REPORT_REASONS } from '@/lib/threatReportReasons';
 import type { ThreatCheckReportRow } from '@/types/activity';
 
+import { ReportAuthor } from './ReportAuthor';
+import { ReportList } from './ReportList';
+
 const RESULT_LABEL: Record<NonNullable<ThreatCheckReportRow['result']>, string> = {
   caught: 'caught',
   correct_none: 'correct',
@@ -50,6 +53,7 @@ function ReportItem({ report }: { report: ThreatCheckReportRow }): ReactElement 
         <b>{reason ?? report.reason}</b>
         <span className="mono">{report.day}</span>
       </div>
+      <ReportAuthor author={report} />
       {report.comment && <p className="report-comment">{report.comment}</p>}
       <p className="report-facts">
         Solver: {report.player} · Key: <b>{keyText(report)}</b> · Answer: <b>{answerText(report)}</b>{' '}
@@ -75,10 +79,10 @@ function ReportItem({ report }: { report: ThreatCheckReportRow }): ReactElement 
 export function ThreatCheckReportList({ reports }: { reports: ThreatCheckReportRow[] }): ReactElement {
   if (reports.length === 0) return <p className="note">No reports in the selected range.</p>;
   return (
-    <ul className="reports">
-      {reports.map((report) => (
-        <ReportItem key={report.id} report={report} />
-      ))}
-    </ul>
+    <ReportList
+      entries={reports}
+      renderEntry={(report) => <ReportItem key={report.id} report={report} />}
+      moreTestId="activity-tc-reports-more"
+    />
   );
 }

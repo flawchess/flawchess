@@ -55,6 +55,7 @@ import { Card } from '@/components/ui/card';
 import { Slider } from '@/components/ui/slider';
 import { ToggleChipButton } from '@/components/ui/toggle-chip-button';
 import { useDebouncedTrackFeature } from '@/hooks/useDebouncedTrackFeature';
+import { useTrackedOpen } from '@/hooks/useTrackedOpen';
 import { useTrainProgress } from '@/hooks/useTrainProgress';
 import { PERSONA_REGISTRY } from '@/lib/personas/personaRegistry';
 import type { PersonaId } from '@/lib/personas/personaRegistry';
@@ -430,7 +431,9 @@ function ModeRow({
   launcher,
   isNew = false,
 }: ModeRowProps): ReactElement {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useTrackedOpen(() =>
+    trackFeature('panel-open', { target: `train-mode-settings-${config.slug}` }),
+  );
   const summary = summaryText(size);
   return (
     // Same desktop minimum as the streak card; the spare height goes above the settings footer.
@@ -455,7 +458,7 @@ function ModeRow({
         className="mt-auto flex w-full items-center gap-2 px-4 py-3 text-left text-sm text-muted-foreground transition-colors hover:text-foreground"
         aria-expanded={open}
         data-testid={`btn-train-mode-settings-${config.slug}`}
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={() => setOpen(!open)}
       >
         <span className="flex-1">{summary}</span>
         {SETTINGS_TOGGLE_LABEL}

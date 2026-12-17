@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from typing import Final
 
 from app.services import activity_queries as queries
+from app.services.activity_feedback import fetch_feedback
 from app.services.activity_threat_reports import fetch_threat_check_reports
 
 # The date users.promoted_at started recording (see the migration in
@@ -72,6 +73,10 @@ async def build_payload(
     async with engine.connect() as conn:
         window = await queries.fetch_window(conn, request, now_utc)
         end = window.window_end
+        # The two lists of user texts have no end date in a preset range. Reports made under the
+        # dev clock are stored with its shifted date, so an end at the last tracked day hid them.
+        # In production no row is dated past today, so nothing changes there.
+        list_end = request.end
         # Reference date for the Open vs Abandoned session derivation. The same
         # `now_utc.date()` the router's `_build_window_request` and
         # `resolve_window` use, so the dev-clock override carries through.
@@ -121,7 +126,10 @@ async def build_payload(
             threat_check_difficulty=await queries.fetch_threat_check_difficulty(
                 conn, window.window_start, end
             ),
-            threat_check_reports=await fetch_threat_check_reports(conn, window.window_start, end),
+            threat_check_reports=await fetch_threat_check_reports(
+                conn, window.window_start, list_end
+            ),
+            feedback=await fetch_feedback(conn, window.window_start, list_end),
             imports=await queries.fetch_imports(conn, window.window_start, end),
             persona=await queries.fetch_persona(conn, window.window_start, end),
             bot_players=await queries.fetch_bot_players(conn, window.window_start, end),

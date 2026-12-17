@@ -16,7 +16,8 @@ in `YYYY-MM-DD` (Europe/Zurich).
 - Train, Leaderboard: Threat Check as a third mode with a Points board and a Score % board (from 18 sequences in the week), and weekly medals for both.
 - Train, Threat Check: a Disagree? button on the solution reports a question whose answer you think is wrong, with one of three reasons and an optional comment. The reports feed the next round of rule fixes.
 - Settings, Board section, admins only: a Threat arrows switch. On the analysis board it draws what the side that just moved threatens, by the same rules as Threat Check: the biggest threat as a thick red arrow, smaller ones thin.
-- Activity dashboard: Threat Check gets its own cards, like Blunder Check: sessions per day by outcome, sequences judged per day, score % over time and the outcome mix per day. A fifth card compares threats, quiet positions and unclear ones, in own and foreign games, as answer shares over the selected range. A list below shows the 10 newest Disagree? reports with links that open each position on the analysis board.
+- Activity dashboard: Threat Check gets its own cards, like Blunder Check: sessions per day by outcome, sequences judged per day, score % over time and the outcome mix per day. A fifth card compares threats, quiet positions and unclear ones, in own and foreign games, as answer shares over the selected range. A list below shows all Disagree? reports of the selected range, with the user ID and username of the reporter and links that open each position on the analysis board.
+- Activity dashboard: a User feedback section lists all feedback of the selected range with its rating, the user ID and username, and a link to the page it was left on.
 
 ### Changed
 
