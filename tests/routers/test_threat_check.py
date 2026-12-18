@@ -810,7 +810,7 @@ async def test_position_threats_is_admin_only(ctx: Ctx) -> None:
 async def test_position_threats_draws_the_hanging_piece(
     ctx: Ctx, monkeypatch: pytest.MonkeyPatch, overlay_cache: None
 ) -> None:
-    monkeypatch.setattr(threat_search, "shared_pool_search", _flat_search)
+    monkeypatch.setattr(threat_search, "interactive_search", _flat_search)
     _, token = await ctx.user("tc-ov", beta=False, admin=True)
     async with api_client(token) as client:
         response = await client.get(_THREATS, params={"fen": _HANGING_KNIGHT})
@@ -854,7 +854,7 @@ async def test_position_threats_gives_its_connection_back_before_the_engine_runs
 async def test_position_threats_refuses_a_bad_fen_and_reports_engine_failure(
     ctx: Ctx, monkeypatch: pytest.MonkeyPatch, overlay_cache: None
 ) -> None:
-    monkeypatch.setattr(threat_search, "shared_pool_search", _no_search)
+    monkeypatch.setattr(threat_search, "interactive_search", _no_search)
     _, token = await ctx.user("tc-ov-bad", admin=True)
     async with api_client(token) as client:
         junk = await client.get(_THREATS, params={"fen": "not a fen"})
@@ -1047,7 +1047,7 @@ async def test_position_threats_is_refused_while_a_question_is_on_the_clock(
     ctx: Ctx, clock: Clock, monkeypatch: pytest.MonkeyPatch, overlay_cache: None
 ) -> None:
     """AC-9: the overlay runs the drill's grader, so it answered the open question's key."""
-    monkeypatch.setattr(threat_search, "shared_pool_search", _flat_search)
+    monkeypatch.setattr(threat_search, "interactive_search", _flat_search)
     user_id, token = await ctx.user("tc-oracle", admin=True)
     session_id = await open_session(ctx, user_id, [([20, 22], [Q_NONE, Q_NONE])])
     async with api_client(token) as client:

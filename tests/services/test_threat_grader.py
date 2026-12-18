@@ -1410,31 +1410,31 @@ def _mirror_win(win: ForcedWin) -> ForcedWin:
 
 
 @pytest.mark.parametrize("entry", _CHEAP, ids=[e["id"] for e in _CHEAP])
-def test_the_mirrored_position_gets_the_mirrored_search(entry: dict[str, Any]) -> None:
+def test_the_mirrored_position_gets_the_mirrored_search_and_key(entry: dict[str, Any]) -> None:
+    # One test for G1 and AC-4, because both need the same fresh search of the mirrored position
+    # and that search is nearly all of the cost.
     # G1: with colours swapped the material search finds the same wins in the same order, with
     # mirrored lines and profiles, node for node.
     recorded = _recorded_material(entry)
-    mirror = forced_wins(null_move_board(chess.Board(entry["fen"]).mirror()))
-    assert mirror.wins == tuple(_mirror_win(win) for win in recorded.wins)
-    assert (mirror.complete, mirror.nodes) == (recorded.complete, recorded.nodes)
-
-
-@pytest.mark.parametrize("entry", _CHEAP, ids=[e["id"] for e in _CHEAP])
-def test_the_mirrored_question_gets_the_mirrored_key(entry: dict[str, Any]) -> None:
-    # AC-4: the whole verdict under a fresh material search, the deeper confirmation included.
+    mirrored = mirror_item(entry)
+    mirrored_board = chess.Board(mirrored["fen"])
+    material = forced_wins(null_move_board(mirrored_board))
+    assert material.wins == tuple(_mirror_win(win) for win in recorded.wins)
+    assert (material.complete, material.nodes) == (recorded.complete, recorded.nodes)
+    # AC-4: the whole verdict on that search, the deeper confirmation included.
     verdict = classify_threat(
         chess.Board(entry["fen"]),
         entry["es_before"],
         _lines(entry),
-        material=_recorded_material(entry),
+        material=recorded,
         scores=_scores(entry),
         scores_es_before=entry.get("scores_es_before"),
     )
-    mirrored = mirror_item(entry)
     mirror = classify_threat(
-        chess.Board(mirrored["fen"]),
+        mirrored_board,
         mirrored["es_before"],
         _lines(mirrored),
+        material=material,
         scores=_scores(mirrored),
         scores_es_before=mirrored.get("scores_es_before"),
     )

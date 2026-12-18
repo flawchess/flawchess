@@ -422,7 +422,7 @@ Still to do, in this order:
 - D-32: migration B deletes the existing sessions instead of backfilling their day. Its tests pass, and
   fail without the delete. Dev is past B, so the dev sessions stay.
 - D-33: the better-move step moves into this phase. Not started. Next: step 9 of the order of work, from
-  `.planning/seeds/SEED-261215-p10-threat-check-better-move.md` and AC-19.
+  `.planning/seeds/closed/SEED-261215-p10-threat-check-better-move.md` and AC-19.
 
 ### Session 11 (2026-12-15): step 9, the better-move step (D-33) and the Reply step (D-34)
 

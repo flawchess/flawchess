@@ -12,22 +12,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.opening import Opening
-from scripts.seed_openings import pgn_to_fen_ply_hashes, seed_openings
-
-
-@pytest.fixture(scope="session", autouse=True)
-def seed_openings_for_tests(test_engine):
-    """Seed the openings table in the test DB once per session.
-
-    The migration (run by test_engine fixture) creates the schema; this fixture
-    populates the data. Running seed_openings is idempotent so it is safe to
-    call even if the table already has rows.
-    """
-    import asyncio
-
-    # Run the seed against the test DB (settings.DATABASE_URL already patched to
-    # DATABASE_URL_TEST by the conftest test_engine fixture).
-    asyncio.run(seed_openings())
+from scripts.seed_openings import pgn_to_fen_ply_hashes
 
 
 class TestPgnToFenPlyHashes:
@@ -86,8 +71,8 @@ class TestPgnToFenPlyHashes:
 class TestSeedOpeningsIntegration:
     """Integration tests verifying seed data exists in openings table.
 
-    These tests rely on the seed script having been run during test setup
-    (the migration + seed populate the openings table). They verify the
+    These tests rely on the seed script having been run when the template DB was
+    built (tests/conftest.py::_migrate_and_seed_template). They verify the
     data is correct, not the seed script execution itself.
     """
 

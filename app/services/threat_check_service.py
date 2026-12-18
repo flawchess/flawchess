@@ -936,6 +936,8 @@ class _Answer:
     client_elapsed_ms: int | None
     answered_at: datetime.datetime
     arrow_line: dict[str, Any] | None = None
+    # Wall time of that search, set whenever one ran, also when it found nothing.
+    search_ms: int | None = None
 
 
 async def _write_grade(
@@ -961,6 +963,8 @@ async def _write_grade(
     if answer.arrow_line is not None:
         # Left out when there is none: asyncpg writes None to JSONB as null::jsonb, not SQL NULL.
         values["arrow_line"] = answer.arrow_line
+    if answer.search_ms is not None:
+        values["arrow_search_ms"] = answer.search_ms
     claimed = await repo.claim_answer(
         session,
         session_window_id=row.session_window_id,
@@ -1064,7 +1068,8 @@ async def _grade_claimed(
     arrow_line = await _own_line_or_none(window, question, claim.arrow_uci)
     # Review fix (273 close): the next question's clock started at the request's arrival, so the
     # search above came out of the player's time for it. It starts once the grade is known.
-    issued_at = now_utc + datetime.timedelta(seconds=time.monotonic() - search_started)
+    search_s = time.monotonic() - search_started
+    issued_at = now_utc + datetime.timedelta(seconds=search_s)
     await repo.lock_trainer(session, user_id=user_id)
     # The rows in the session are from before the search; another request may have written since.
     session.expire_all()
@@ -1074,7 +1079,12 @@ async def _grade_claimed(
         return loaded, _prompt_of(loaded, issued_at)
     grade = _first_grade(question, claim.kind, claim.arrow_uci, False, arrow_line)
     next_prompt = await _write_grade(
-        session, loaded, row, replace(claim, arrow_line=arrow_line), grade, issued_at
+        session,
+        loaded,
+        row,
+        replace(claim, arrow_line=arrow_line, search_ms=int(search_s * MS_PER_SECOND)),
+        grade,
+        issued_at,
     )
     loaded = await _load(session, user_id=user_id, session_id=session_id, position=position)
     return loaded, next_prompt

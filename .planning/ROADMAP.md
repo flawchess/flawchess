@@ -71,6 +71,7 @@
 - ✅ **v2.33 Analysis Redesign & Desktop Board Fit** — Phases 264, 265, 266, 267, 268, 269, 270 (shipped 2026-12-02; deployed to production throughout, releases #516–#535) — Seven standalone phases and the releases around them. The analysis page gets one two-column layout with tabs from 768px (267), desktop boards fit the screen with a corner resize grip (268), the move-info strip gets its own band with Best and Punish on a row (270), and sideline blunders get a facepalm score (266). The avatar says what the game blunder was after a puzzle or a blunder-check sequence (264), Train composes the puzzles session on Start instead of on page load (269), and the prod database is backed up nightly to Backblaze B2 under Object Lock (265). — see [milestones/v2.33-ROADMAP.md](milestones/v2.33-ROADMAP.md)
 - ✅ **v2.34 Analysis Data Integrity & Health Canaries** — Phases 252, 271, 272, 274, 275 (shipped 2026-12-06; deployed to production throughout, releases #536–#543) — The analysis lease stops skipping positions and losing flaw lines (271), last-move flaws of lichess-eval games get their refutation line (274), and the stored short engine lines and lease-skip backlog are repaired on prod and the benchmark lane (252, 271). The daily health check gains pipeline canaries for the games of the day (272) and consistency checks that also read a daily slice of old games (275). Phases 252 and 271 closed on 2026-12-09, after the tag; 252's refit tactic registry is on `main` and not yet deployed. — see [milestones/v2.34-ROADMAP.md](milestones/v2.34-ROADMAP.md)
 - ✅ **v2.35 Best-Move Arrows, Post-Flaw Boards & Second Chances** — Phases 276, 277, 278, 279, 280 (shipped 2026-12-08; deployed to production throughout, releases #544–#550) — A green arrow for the move that should have been played and one green/blue palette for Best and Punish (276), the Flaw card and the Train Archive card show the position after the flaw with one depth number everywhere (277, 279), bot games follow two Settings toggles instead of the Opponent filter (278), and a missed Blunder Check blunder comes back for a second and third chance (280). — see [milestones/v2.35-ROADMAP.md](milestones/v2.35-ROADMAP.md)
+- ✅ **v2.36 Threat Check & Exact Entry Evals** — Phases 273, 281, 282 (shipped 2026-12-17; deployed to production throughout, releases #551–#559) — Threat Check, the third Train mode: the player draws the opponent's biggest threat after each opponent move of a real game, graded on the server from a key prepared ahead, first as a beta (273), then for everyone with its own session size, leaderboards, medals and a better-move step, and with one finished mode a day keeping the streak (282). Every stored eval follows one convention and the entry-eval readers read the entry position itself (281). The range also deploys Phase 252's refit tactic ranges and gives games with very many flaws, and lichess games whose analysis stops early, their missing evals and lines. — see [milestones/v2.36-ROADMAP.md](milestones/v2.36-ROADMAP.md)
 
 ## Progress
 
@@ -145,48 +146,13 @@
 | 264-270. v2.33 phases | 7/7 | Complete | 2026-12-02 |
 | 252, 271, 272, 274, 275. v2.34 phases | 14/14 | Complete (252 and 271 closed 2026-12-09) | 2026-12-09 |
 | 276-280. v2.35 phases | 5/5 | Complete | 2026-12-08 |
+| 273, 281, 282. v2.36 phases | 3/3 | Complete | 2026-12-17 |
 
 ## Active Phases
 
-No open milestone. Standalone phases continue absolute numbering from v2.35's Phase 280 (next: 283). Phase 273 (Threat Check MVP, beta only) merged 2026-12-11, released for beta users with #555. Phase 282 (Threat Check as a Train mode) merged 2026-12-17, not released. Phase 281 (one stored eval convention) merged and released 2026-12-10. Each joins whichever milestone is labelled after it ships.
+No open milestone and no open phase. Standalone phases continue absolute numbering from v2.36's Phase 282 (next: 283).
 
 Phase detail for every shipped milestone lives in `milestones/vX.Y-ROADMAP.md` and the per-milestone summaries in [MILESTONES.md](MILESTONES.md). Phase directories stay in `phases/` from v2.33 on (up to v2.32 they were archived under `milestones/vX.Y-phases/`).
-
-### Phase 273: Threat Check, playable MVP on a beta-only Train tab (SEED-261204-z0n)
-
-**Goal**: A third Train mode that trains asking "what does my opponent want?". Stretches of real games are
-replayed; after every opponent move the player draws the opponent's threat as an arrow or presses "No threat",
-on a 10-second timer. Windows end on a threat the player ignored in the game. Answers are graded on the server
-from a key prepared one session ahead per active trainer. The grader's classification core is built so the
-later routine game against a bot (SEED-261204-eji) can port it. Beta-only tab; schedule, streak and
-leaderboards are a second phase. Decisions and acceptance criteria in `phases/273-threat-check-mvp/CONTEXT.md`.
-
-**Depends on**: nothing.
-**Status**: Complete, merged to `main` 2026-12-11, released for beta users with #555. AC-1 to AC-15 pass (AC-14, arrow input on a real phone, confirmed by the owner 2026-12-17). Evidence in `phases/273-threat-check-mvp/SUMMARY.md`. The second phase (Train-mode integration and launch) is 282, decisions in the seed.
-
-### Phase 282: Threat Check as a Train mode (SEED-261204-z0n, part 2)
-
-**Goal**: The beta-only Threat Check drill becomes the third Train mode for everyone, guests included: its own
-session size (default 6, 0 to 18) on the shared schedule, Points and
-Score % leaderboards with medals, a live mode card with Spike as coach, the rules explained by the mode's coach on
-the first start (Spike for Threat Check, Bruno for Blunder Check), and a report button on the solution with a
-triage script. Stored keys carry a rules version, and the grader findings G1 to G3 of the Phase 273 review are
-settled as rule round 5, the owner's labels on it as rule round 6. Decisions and acceptance criteria in `phases/282-threat-check-train-mode/CONTEXT.md`.
-
-**Depends on**: Phase 273 (merged).
-**Status**: Complete, merged to `main` 2026-12-17, not released. Grew by owner decisions after the first close (2026-12-12): one finished mode completes the day (D-30), the better-move step and its Reply (D-33, D-34, SEED-261215-p10), the streak gaps of SEED-261216-s5b (D-42 to D-44), rule round 6 (D-45 to D-48), threat arrows for admins only (D-50). AC-1 to AC-22 pass (AC-17, arrow input on a real phone, confirmed by the owner 2026-12-17); the prod pool fill (L-3) follows the deploy, see `phases/282-threat-check-train-mode/UAT.md`. Evidence in `phases/282-threat-check-train-mode/SUMMARY.md`.
-
-### Phase 281: One stored eval convention (post-move everywhere), entry-eval readers on the entry position (SEED-261202-e4n)
-
-**Goal**: `eval_cp`/`eval_mate` on every row mean the eval after that row's move, in every game. The import-time
-entry pass stops writing the eval of position P onto row P and writes it onto row P-1 like every other writer; the
-existing entry rows move on prod, benchmark and dev. The endgame and middlegame entry readers then read the eval of
-the entry position (row P-1) instead of the position one move later, so conversion/parity/recovery, Endgame Skill
-and the opening avg-eval pillar stop judging the user after the first move of the phase. Benchmarks regenerated and
-zone constants refreshed. Decisions and acceptance criteria in `phases/281-strict-entry-eval/CONTEXT.md`.
-
-**Depends on**: Phase 271 (lease hole test, live). Writes prod data (post-deploy move script).
-**Status**: Done, merged to `main` and released 2026-12-10 (PR #551, `phases/281-strict-entry-eval/SUMMARY.md`). Prod legs done the same day (`UAT.md`): move script twice, canary s 0, CDF seed, percentile backfill.
 
 ## Backlog
 
