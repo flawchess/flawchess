@@ -10,7 +10,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ### Fixed
 
-- Train, Threat Check: the board no longer freezes for several seconds after some arrows. An arrow the prepared answers do not cover needs a short engine search, and that search waited behind the game analysis running in the background. It now goes first.
+- Train, Threat Check: the board no longer freezes for several seconds after some arrows. An arrow the prepared answers do not cover needs a short engine search, and that search waited behind the game analysis running in the background. It now goes first, and how long each such search takes is recorded.
 
 ## [v2.36] Threat Check & Exact Entry Evals — 2026-12-17
 

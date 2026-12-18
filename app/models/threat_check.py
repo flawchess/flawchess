@@ -387,6 +387,10 @@ class ThreatCheckAnswer(Base):
     # answer is graded, or when the solution is first opened if that search failed (one graded
     # line, same shape as threat_check_questions.lines).
     arrow_line: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    # Wall time of that search, the wait for a pool worker included, in the request that wrote the
+    # grade: how long the drill stood still. NULL when the answer needed no search. Not written by
+    # the solution's later search.
+    arrow_search_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class ThreatCheckAnchorRejection(Base):
