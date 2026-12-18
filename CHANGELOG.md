@@ -8,6 +8,10 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ## [Unreleased]
 
+### Fixed
+
+- Train, Threat Check: the board no longer freezes for several seconds after some arrows. An arrow the prepared answers do not cover needs a short engine search, and that search waited behind the game analysis running in the background. It now goes first.
+
 ## [v2.36] Threat Check & Exact Entry Evals — 2026-12-17
 
 Phases 273, 281 and 282, deployed to production throughout (releases #551–#559), with Phase 252's refit tactic ranges. Threat Check is the third training mode, one finished mode a day now keeps the streak, and every number built on the eval at the start of the middlegame or the endgame reads the exact position.
