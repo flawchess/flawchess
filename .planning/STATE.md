@@ -39,7 +39,7 @@ Open threads carried forward (not blockers):
 
 - DATA-GAPS open items (`DATA-GAPS.md`): #26 residue (22 flaws without lines in 9 games, Maia re-score of 1,249 games), not repaired #2, #6, #12, #22 (1 line), #27.
 
-- Phase 272 follow-up (`phases/272-pipeline-canaries/UAT.md`, AC-12): about 2026-12-18, reset the provisional thresholds and floors of canaries d to j in `bin/health_check.sh` from two weeks of `temp/health/<date>.snapshot.txt` (the morning run keeps its raw output there since this phase), check the `Time:` lines against the 10 s budget, and decide the lichess-eval window. Phase 271 reset a, b and c on 2026-12-09 (same constants block). A phase that adds a pipeline-written column adds its canary line (close-phase step 5).
+- Phase 272 AC-12 done 2026-12-19: canary thresholds reset from two weeks of readings, lichess-eval window 72 h (`phases/272-pipeline-canaries/UAT.md`). A phase that adds a pipeline-written column adds its canary line (close-phase step 5).
 
 
 - Phase 269 follow-up (`phases/269-compose-puzzles-on-start/UAT.md`): a few days after the release, read the `train.compose` Sentry span; p95 > 2 s opens a seed for faster composition. The `entered_at` check passed on release day (only pre-deploy rows lack it); re-run it alongside the span read. Known trade-offs: the badge can overcount when foreign blunders run short (D-03), and the "no own puzzles today" sentence now shows only after Start.

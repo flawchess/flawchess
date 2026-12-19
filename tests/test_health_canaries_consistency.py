@@ -1132,13 +1132,13 @@ async def test_old_game_in_the_slice_is_read_as_an_older_game(db_session: AsyncS
 async def test_share_of_older_games_is_judged_against_its_threshold(
     db_session: AsyncSession,
 ) -> None:
-    """One inconsistent game among sixty is 1.67%: quiet at the threshold of 2%, a WARN
-    once a second one makes it 3.33%."""
-    assert _script_constants()["CANARY_SAMPLE_FLAW_EVAL_GAMES_WARN_PCT"] == "2"
+    """One inconsistent game among 120 is 0.83%: quiet at the threshold of 1%, a WARN
+    once a second one makes it 1.67%."""
+    assert _script_constants()["CANARY_SAMPLE_FLAW_EVAL_GAMES_WARN_PCT"] == "1"
     await _users(db_session)
     stamp = await _future(db_session)
     ids: list[int] = []
-    for nth in range(1, 61):
+    for nth in range(1, 121):
         game_id, _ = await _consistent_game(
             db_session,
             stamp,
@@ -1149,10 +1149,10 @@ async def test_share_of_older_games_is_judged_against_its_threshold(
         ids.append(game_id)
     await _sql(db_session, "DELETE FROM game_flaws WHERE game_id = :g AND ply = 4", g=ids[0])
     rows = await _run(db_session, _SAMPLE, only=_ONLY)
-    assert _counts(rows, "older engine", K_GAMES) == (1, 60, "ok")
+    assert _counts(rows, "older engine", K_GAMES) == (1, 120, "ok")
     await _sql(db_session, "DELETE FROM game_flaws WHERE game_id = :g AND ply = 4", g=ids[1])
     rows = await _run(db_session, _SAMPLE, only=_ONLY)
-    assert _counts(rows, "older engine", K_GAMES) == (2, 60, "WARN")
+    assert _counts(rows, "older engine", K_GAMES) == (2, 120, "WARN")
 
 
 async def test_game_of_the_day_that_is_also_in_the_slice_is_counted_once(

@@ -49,11 +49,13 @@ CANARY_MIN_ENTRY_GAMES=500
 CANARY_OLD_ENTRY_LAYOUT_WARN_COUNT=0
 # Canaries d to j (Phase 272, SEED-261204-w3p). The SQL of all canaries lives in
 # bin/health_canaries.sql, which explains each check; every CANARY_* constant here is
-# passed to it. All values below are PROVISIONAL, set from the single reading of
-# 2026-12-04 given in the comments: reset them from about two weeks of daily output
-# (Phase 272 AC-12), then drop this sentence.
-# Lichess-eval games get their own window. 24 h for now: a 7-day read took 15.9 s cold.
-CANARY_LICHESS_WINDOW_HOURS=24
+# passed to it. Thresholds reset 2026-12-19 from the 14 daily readings of 2026-12-05 to
+# 2026-12-18 (Phase 272 AC-12). "Range" in the comments is the lowest and highest judged
+# day, engine and lichess-eval games together, without the days a real defect warned.
+# Lichess-eval games get their own window, 72 h: in 24 h their flaw lines stayed under
+# the floor on 7 of 13 days, and a quiet stretch was never judged. The price is that a
+# defect keeps warning for three mornings after its fix.
+CANARY_LICHESS_WINDOW_HOURS=72
 # Floors: a share whose denominator is below its floor is printed without a verdict.
 CANARY_MIN_FLAW_ROWS=1000
 CANARY_MIN_GAMES=100
@@ -62,23 +64,25 @@ CANARY_MIN_RESULT_GAMES=100
 CANARY_CACHE_MIN_ROWS=500
 CANARY_IMPORT_MIN_GAMES=50
 # (d) a stored line of this many plies or fewer is short; share among lines that can be
-# longer, in percent. Reading 0.15% (27% before the Phase 252 fix).
+# longer, in percent. Range 0.06 to 0.77% (27% before the Phase 252 fix).
 CANARY_SHORT_LINE_MAX_PLIES=2
 CANARY_SHORT_LINE_WARN_PCT=1
-# The same share among lines that start on the game's last three rows. Reading 0.56%.
+# The same share among lines that start on the game's last three rows. Range 0.18 to 1.01%.
 CANARY_SHORT_END_LINE_WARN_PCT=3
-# (e) rows before the final position without an eval, in percent. Reading 0 of 163,142.
+# (e) rows before the final position without an eval, in percent. Range 0 on every day but
+# 2026-12-06 (0.05%, a real WARN).
 CANARY_MISSING_EVAL_WARN_PCT=0
 # (f) games whose count columns differ from their flaw rows, and games with moves whose
-# count columns are NULL, in percent. Reading 0 of 3,214 for both.
+# count columns are NULL, in percent. 0 on every day but 2026-12-06 (one and two games).
 CANARY_COUNT_MISMATCH_WARN_PCT=0
 CANARY_NULL_COUNT_WARN_PCT=0
 # (g) opening-cache rows with a disagreement, with two or more, and with an empty eval,
-# best move or line, in percent of the rows touched. Reading 0.24%, 0.004% and 0. The
-# write path can insert a row without a line and heal it later, so not zero tolerance.
-CANARY_CACHE_DISAGREE_WARN_PCT=2
-CANARY_CACHE_REPEAT_DISAGREE_WARN_PCT=0.5
-CANARY_CACHE_EMPTY_WARN_PCT=0.5
+# best move or line, in percent of the rows touched. Range 0 to 0.37%, 0 to 0.02% and 0 on every
+# day. The write path can insert a row without a line and heal it later, so not zero
+# tolerance; the floor is 500 rows, where one row is 0.2%.
+CANARY_CACHE_DISAGREE_WARN_PCT=1
+CANARY_CACHE_REPEAT_DISAGREE_WARN_PCT=0.25
+CANARY_CACHE_EMPTY_WARN_PCT=0.25
 # (h) structural import defects (no positions, ply count, ply gaps, phase, SAN) as a
 # count per platform, and missing fields (clocks, clock gaps, bucket, rating, ECO) in
 # percent. Reading 0 everywhere on the day; over 14 days 0.05% of chess.com games have no
@@ -91,39 +95,48 @@ CANARY_CLOCK_MAX_AGE_DAYS=365
 # (i) fill rates, in percent of the rows where a value is due.
 # Rows a correct write cannot produce (eval on the final row, cp and mate together): 0.
 CANARY_IMPOSSIBLE_ROW_WARN_PCT=0
-# Games with moves without accuracy or ACPL: 0.47%.
-CANARY_NULL_ACCURACY_WARN_PCT=5
-# Games completed in the window that still wait for a Maia or facepalm pass: 0 of 3,234
+# Games with moves without accuracy or ACPL: 0 to 0.71%.
+CANARY_NULL_ACCURACY_WARN_PCT=3
+# Games completed in the window that still wait for a Maia or facepalm pass: 0 to 0.02%
 # (only games completed in the last minute or two wait). The games waiting for the blob
 # pass are shown, not judged: that pass draws games by lottery, so an import burst leaves
 # hours of backlog while it runs at full speed (2026-12-09: 1,441 of 4,908 waiting, with
 # about 300 games stamped an hour). Canary r judges whether that pass has stopped.
-CANARY_PENDING_PASS_WARN_PCT=10
-# Flaws without a stored line on the flaw row or the row after: 1 of 23,107.
+CANARY_PENDING_PASS_WARN_PCT=5
+# Flaws without a stored line on the flaw row or the row after: 0 to 0.20% (0.53% on
+# 2026-12-05 was DATA-GAPS #23).
 CANARY_MISSING_LINE_WARN_PCT=0.5
-# Line blobs NULL after the blob pass: 0. Line blobs `[]`: 0.06%.
-CANARY_NULL_BLOB_WARN_PCT=0.5
-CANARY_EMPTY_BLOB_WARN_PCT=1
-# Walkable lines WITH a tactic tag (a minimum): missed 7.9%, allowed 20.1%.
-CANARY_MISSED_TAGGED_MIN_PCT=3
-CANARY_ALLOWED_TAGGED_MIN_PCT=10
-# tempo NULL although the move has a clock: 1.46%.
-CANARY_NULL_TEMPO_WARN_PCT=5
-# Maia columns NULL with both sides rated: 0. Material columns NULL on a blunder: 0.15%.
+# Line blobs NULL after the blob pass: 0 on every day. Line blobs `[]`: 0 to 0.13% (a last
+# move into a drawn position is `[]` by right); 1.1% on 2026-12-16 was DATA-GAPS #32, one
+# fat game that the old 1% threshold only just caught.
+CANARY_NULL_BLOB_WARN_PCT=0.25
+CANARY_EMPTY_BLOB_WARN_PCT=0.5
+# Walkable lines WITH a tactic tag (a minimum). Engine games: missed 6.6 to 8.7%, allowed
+# 18.0 to 21.0%. Lichess-eval games run lower and move more from day to day: missed 4.3 to
+# 8.2%, allowed 13.2 to 19.2%, so they have their own minimums.
+CANARY_MISSED_TAGGED_MIN_PCT=4
+CANARY_ALLOWED_TAGGED_MIN_PCT=13
+CANARY_LICHESS_MISSED_TAGGED_MIN_PCT=2
+CANARY_LICHESS_ALLOWED_TAGGED_MIN_PCT=9
+# tempo NULL although the move has a clock: 0 to 0.47% (1.46% on 2026-12-04).
+CANARY_NULL_TEMPO_WARN_PCT=3
+# Maia columns NULL with both sides rated: 0 to 0.41%. Material columns NULL on a blunder:
+# 0.07 to 0.65%.
 CANARY_NULL_MAIA_WARN_PCT=1
 CANARY_NULL_MATERIAL_WARN_PCT=2
-# (j.1) mean eval after Black's moves minus after White's, in cp (a minimum). Reading +50.
+# (j.1) mean eval after Black's moves minus after White's, in cp (a minimum). Range +32 to +56.
 CANARY_EVAL_GAP_MIN_CP=15
-# (j.2) flaws by White among all flaws, in percent (a band). Reading 49.4%.
+# (j.2) flaws by White among all flaws, in percent (a band). Range 48.5 to 51.1%;
+# the band is three standard deviations at the floor of 1,000 flaws.
 CANARY_WHITE_FLAW_SHARE_MIN_PCT=45
 CANARY_WHITE_FLAW_SHARE_MAX_PCT=55
 # (j.3) the eval before the last move agrees with the result, in percent (minimums).
-# Reading 92% of resignations, 100% of checkmates.
-CANARY_RESIGN_EVAL_AGREE_MIN_PCT=80
+# Range 95.0 to 99.1% of resignations, 100% of checkmates on every day.
+CANARY_RESIGN_EVAL_AGREE_MIN_PCT=87
 CANARY_MATE_EVAL_AGREE_MIN_PCT=99
 # Canaries k, l and m (Phase 275): values that must agree with each other, on the games of
-# the day and on a daily slice of all analysed games. Readings of 2026-12-06 in the comments;
-# PROVISIONAL like the values above.
+# the day and on a daily slice of all analysed games. Checked against the 12 readings of
+# 2026-12-07 to 2026-12-18 in the same reset.
 # One in this many analysed games is in the day's "older" sample (id modulo, the slice
 # moves on by one a day). 1.13M analysed games on 2026-12-06: about 2,300 a day, and every
 # game comes round in 500 days. An old game is read cold, 4.6 ms and about 136 kB of pages
@@ -149,8 +162,9 @@ CANARY_PGN_EVAL_MATE_CLAMP=200
 CANARY_FLAW_EVAL_MISMATCH_WARN_PCT=0
 # The same on the older sample, as a share of its games: old games hold known leftovers
 # (7 of 2,045 sampled engine games, 0.34%, all analysed in June 2026; 4 of 2,013 on the
-# first day at one in 500).
-CANARY_SAMPLE_FLAW_EVAL_GAMES_WARN_PCT=2
+# first day at one in 500). 0 on every day since their repair (DATA-GAPS #26); the
+# lichess-eval slice is about 200 games, so one game there is 0.5%.
+CANARY_SAMPLE_FLAW_EVAL_GAMES_WARN_PCT=1
 # (l) mate tags without the mate score or the depth it gives, in percent. Reading 0 of
 # 1,436 allowed and 0 of 573 missed tags, and 0 of about 2,000 in the older sample. Judged
 # for engine games only: in a lichess-eval game the score is lichess's and the line is
@@ -174,9 +188,10 @@ CANARY_MATE_TAGGED_MIN_PCT=60
 # 301,595 evals and 0 of 4,085 games over seven days, both sides clamped.
 CANARY_PGN_EVAL_MISMATCH_WARN_PCT=0
 # Lichess-eval lines of the position-row block (Phase 275). Missing evals have their own
-# value: a lichess analysis can stop before the game ends. Reading 32 of 283,876 rows in
-# seven days (0.011%, two games), judged from CANARY_MIN_EVAL_ROWS rows on.
-CANARY_LICHESS_MISSING_EVAL_WARN_PCT=0.2
+# value. Since release #555 our evals fill the rows lichess left empty: 0 on every day
+# since. 0.07% on 2026-12-10 was DATA-GAPS #31 and passed the old 0.2%. Judged from
+# CANARY_MIN_EVAL_ROWS rows on, where one row is 0.005%.
+CANARY_LICHESS_MISSING_EVAL_WARN_PCT=0.03
 # (n) game rows whose columns cannot go together, in percent of all games. Reading 0 of
 # 1,171,919 on every line.
 CANARY_IMPOSSIBLE_GAME_WARN_PCT=0
