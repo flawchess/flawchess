@@ -21,9 +21,11 @@ Open threads carried forward (not blockers):
 
 - Phase 282 (`phases/282-threat-check-train-mode/UAT.md`): released 2026-12-17 (#557), prod pool filled the same day (L-3, 1,200 windows; run it again after every rules bump). Q-83 (one streak day for user 975) closed without a write, owner's call. Open: on 2026-12-31: re-check Score % against real trainers (query and decision rule in L-4). Not seeded: dead rows A2 (Q-64). Rule round 7: the candidate is in the closed seed (`seeds/closed/SEED-261204-z0n-...md`, "Carried over from Phase 282"), plus the trainers' reports (7 by 2026-12-19); do it before the TypeScript port of SEED-261204-eji. Also open: whether the mode's coach hosts its own drill (Q-54).
 
-- DATA-GAPS #31 operator run: `scripts/repair_lichess_eval_gaps.py --db prod` for the about 22 games with a partial eval gap (SEED-261210-t2h closed 2026-12-19, code deployed with #555).
+- DATA-GAPS #31: the 22 games with a partial eval gap are repaired (2026-12-19). 13 more listed games lack only the eval of the last move, not looked into.
 
-- Phase 281 follow-ups: SEED-261210-r5f (reclassify flaws in the prod lichess games the D-16 move rewrote, list in `temp/entry-eval-move/d16-lichess-games-prod.txt`), SEED-261210-k2j (prod JIT), SEED-261210-w8n (drop the endgame index INCLUDE). Small residue, not seeded: 119 percentile rows of 52 users the recompute did not refresh (pre-existing Stage B upsert-only).
+- `jit=off` on prod (SEED-261210-k2j, closed 2026-12-19) goes live with the next deploy; compare the percentile statements in `pg_stat_statements` afterwards.
+
+- Phase 281 follow-ups: SEED-261210-r5f (reclassify flaws in the prod lichess games the D-16 move rewrote, list in `temp/entry-eval-move/d16-lichess-games-prod.txt`), SEED-261210-w8n (drop the endgame index INCLUDE). Small residue, not seeded: 119 percentile rows of 52 users the recompute did not refresh (pre-existing Stage B upsert-only).
 
 - Phase 274 follow-up (`phases/274-lichess-eval-terminal-line/UAT.md`): prod done (repair 2026-12-05, 0 NULL last-move lines by 2026-12-09, canary i 0; DATA-GAPS #23 done, #24 done on prod). Benchmark relink and tier-4 rebuild done 2026-12-09 (856 armed-lane lines, DATA-GAPS #24 done; the 32,627 NULL last-move lines are in unarmed games the lane never walks by design). Open: the forward-fix query (U-2) and the owner spot-check (U-4). Review finding 2 (lichess-eval flaws classified on lichess evals, lines derived on Stockfish evals) is deferred, pre-existing.
 

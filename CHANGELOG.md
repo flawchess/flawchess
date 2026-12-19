@@ -8,6 +8,10 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ## [Unreleased]
 
+### Changed
+
+- Endgames: the stats load faster for players with many analysed games. The database no longer compiles these queries before running them, which took longer than the queries themselves.
+
 ### Fixed
 
 - Train, Threat Check: the board no longer freezes for several seconds after some arrows. An arrow the prepared answers do not cover needs a short engine search, and that search waited behind the game analysis running in the background. It now goes first, and how long each such search takes is recorded.

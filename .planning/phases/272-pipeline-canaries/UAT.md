@@ -17,6 +17,8 @@ the constants block of `bin/health_check.sh`. What was decided:
   19.2% allowed, engine games at 6.6 to 8.7% and 18.0 to 21.0%.
 - **Floors** (step 3): no line swung more on its smaller judged days, so none was raised.
 - **Runtime** (step 4): 49 s median, 98 s at most, against the 300 s budget.
+- **Run against prod with the new values** (2026-12-19): no WARN, 65 s, 1,249 lichess-eval games in
+  the 72 h window.
 
 The instructions as they stood:
 

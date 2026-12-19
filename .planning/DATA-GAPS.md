@@ -23,7 +23,7 @@ with a known remainder), **not repaired** (fixed going forward only).
 | # | Incident | Discovered | One-ply? | DBs | Fix ran on | Phase / quick | Seed | Daily canary | State |
 |---|---|---|---|---|---|---|---|---|---|
 | 32 | [Flaw lines of a fat game written off](#32-flaw-lines-of-a-fat-game-written-off) | 2026-12-16 | no | prod (benchmark not checked) | none (1 game) | none (direct fix) | [073](seeds/closed/SEED-073-fat-game-flaw-blob-lease-500.md) | i (`[]` blobs, only when the day is small) | **fixed and repaired** 2026-12-16 (#556) |
-| 31 | [Long lichess-eval games without evals past ply 200](#31-long-lichess-eval-games-without-evals-past-ply-200) | 2026-12-10 | no | prod (benchmark 0) | none | none | [t2h](seeds/closed/SEED-261210-t2h-lichess-eval-tail-past-ply-200.md) | k (lichess-eval, only when coverage < 0.90) | **fixed going forward** (#555); 15 games repaired 2026-12-15, **22 open** (partial gaps) |
+| 31 | [Long lichess-eval games without evals past ply 200](#31-long-lichess-eval-games-without-evals-past-ply-200) | 2026-12-10 | no | prod (benchmark 0) | none | none | [t2h](seeds/closed/SEED-261210-t2h-lichess-eval-tail-past-ply-200.md) | k (lichess-eval, only when coverage < 0.90) | **fixed going forward** (#555); repaired 2026-12-15 (15 games) and 2026-12-19 (22), residue of last-move rows |
 | 30 | [Lichess-eval rows the entry pass filled with a duplicate](#30-lichess-eval-rows-the-entry-pass-filled-with-a-duplicate) | 2026-12-09 | **yes** | both | single machine (Phase 281 move script) | 281 | [e4n](seeds/closed/SEED-261202-e4n-strict-entry-eval-readers.md) | none planned (needs a PGN parse) | **done, residue** (prod 2026-12-10; flaws not reclassified, SEED-261210-r5f) |
 | 29 | [Entry readers one move late (two stored eval conventions)](#29-entry-readers-one-move-late-two-stored-eval-conventions) | 2026-12-02 (measured), 2026-12-09 (registered) | **yes** | both | single machine (Phase 281 move script) | 281 | [e4n](seeds/closed/SEED-261202-e4n-strict-entry-eval-readers.md) | s (old layout back) | **done** (prod 2026-12-10, canary s 0) |
 | 28 | [Lease skips the #20 repair could not see](#28-lease-skips-the-20-repair-could-not-see) | 2026-12-08 | **yes** | both | single machine (ai-slim) | 271 | none | none (needs an engine to see) | **done**: prod 2026-12-08, benchmark 2026-12-09; retag 2026-12-09 |
@@ -134,14 +134,19 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
   long, 4 short): 486 evals and 265 flaw rows added, counts taken from the classified rows, 0 errors. Afterwards 0
   lichess games had counts that differ from their flaw rows. Tier 4 built the lines within minutes, except for game
   2781214 (78 flaws, over the 1,024-position cap, `[]` on every line until its repair: #32).
-- **Left open:** 22 non-guest games with flaw rows before the gap and none after it (21 long, 1 short), and 2 guest
+- **Second repair:** 2026-12-19, the 22 non-guest games with a partial gap: all written, 0 errors, 16 flaw rows added,
+  counts equal the flaw rows in all 22. The one row still empty is a draw by bare kings (3427777). The lines of the new
+  flaws are left to tier 4.
+- **Left open:** the guest games, and 13 games the script also lists whose only empty row is the last move (short
+  resignations and draws; a drawn final position is empty by right). Not looked into.
+- **Before the second repair:** 22 non-guest games with flaw rows before the gap and none after it (21 long, 1 short), and 2 guest
   games. Same script without `--game-id`; `--list` names the non-guest ones. Run it after the deploy, so new cases are included.
   Re-checked 2026-12-19 (games over 201 plies only): 21 non-guest and 1 guest game still have the gap, all stamped
   before the deploy, so the fix holds and the script can run.
 - **Canary:** k (lichess-eval line) sees only the no-flaw-rows case, and only for a game completed in the
   window or drawn by the one-in-500 older sample. The 20 games with a partial tail are invisible (a row without
   an eval implies no flaw).
-- **State: fixed going forward, partly repaired,** see Left open.
+- **State: fixed and repaired,** residue see Left open.
 
 ### 30. Lichess-eval rows the entry pass filled with a duplicate
 

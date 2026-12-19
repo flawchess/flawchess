@@ -1,6 +1,7 @@
 ---
 id: SEED-261210-k2j
-status: dormant
+status: closed
+closed: 2026-12-19
 planted: 2026-12-10
 planted_during: Phase 281 AC-10 (query cost on the heaviest prod user)
 trigger_when: any time; a short measurement task, owner decides on the setting
@@ -26,3 +27,17 @@ per-user stats queries (`canonical_slice_sql`): the most frequent heavy one (6,1
 spends 175 ms per call, 30%, on JIT; the next three 17 to 39%. Not shown by this: how much slower
 those queries execute without JIT (the AC-10 runs above measured faster, for one query). The setting goes into the db
 `command:` of `docker-compose.yml` and needs a Postgres restart if deployed that way.
+
+## Closed 2026-12-19: `jit=off`
+
+In `docker-compose.yml`, live with the next deploy (it recreates the db container). Measured on prod, jit on
+and off interleaved, median of 5 rounds after a warm-up, seven queries for three users
+(`temp/jit/jit_compare.py`, `jit-prod-2026-12-19.txt`, gitignored):
+
+- Heavy user: the endgame entry and bucket queries 291 to 77 ms and 337 to 108 ms, the four percentile
+  queries 48 to 94% faster (635 to 35 ms at best).
+- The two smaller users: 29 to 36% faster on the two endgame queries of one, no real change elsewhere.
+
+Off instead of higher thresholds: the plan costs are overestimates (a 35 ms query at 596k), so no threshold
+separates the queries that would gain from compiling. Not measured: the Blunder Check picker and other long reads.
+After the deploy, compare `mean_exec_time` of the percentile statements in `pg_stat_statements`.
