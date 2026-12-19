@@ -3,7 +3,7 @@ id: SEED-261204-eji
 status: dormant
 planted: 2026-12-04
 planted_during: explore session on Threat Check (SEED-261204-z0n)
-trigger_when: after Threat Check ships (its threat grader is reused here), or when planning the next Bots or Train feature work
+trigger_when: Met 2026-12-17, Threat Check is released (#557). Needs its own /explore before promotion
 scope: large, needs its own /explore first. Reuses the bots, the in-browser engine and Threat Check's grader; new are a routine layer over a live bot game and live scoring.
 depends_on: SEED-261204-z0n (threat grader)
 ---
@@ -50,6 +50,16 @@ scored on the process as well as on the result.
   at the natural rate (about 21% threats, most of them simple captures).
 - **Shared UI:** the arrow-input board with "No threat", the scoring rules and the solution view
   are built in Threat Check without ties to its window or session state.
+
+## Taken Over From Threat Check (2026-12-19, SEED-261204-z0n closed)
+
+- **The TypeScript port of the grader core** (D13 there). Port after rule round 7, or every later rule
+  change is made twice. Round 5 gave ties between equal lines a rule (G1); the port needs the same one,
+  its move order differs.
+- **Level 2, own ideas** (D10 there): Noel's step 2, the same test as a threat without the null move. Open:
+  input and scoring for two answers per question. Step 2 of the routine needs the same answers, so it is
+  settled here first; a Level 2 in the Threat Check drill can follow.
+- **Threat arrows for everyone** (SEED-261208-r4k, stage 2) become possible with the same port.
 
 ## Public Teaser (2026-12-06)
 

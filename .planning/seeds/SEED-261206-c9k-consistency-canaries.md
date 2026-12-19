@@ -11,6 +11,8 @@ scope: SQL in bin/health_canaries.sql, constants in bin/health_check.sh, reading
 
 # SEED-261206-c9k: canaries for values that contradict each other, and for old games
 
+**Status 2026-12-19:** both cuts of Phase 275 are live. Open: items 6 to 10 under "Not built yet".
+
 First cut promoted 2026-12-06 to Phase 275 (`.planning/phases/275-consistency-canaries/`). The
 decisions and acceptance criteria of what was built are in that phase's CONTEXT.md. This seed
 keeps the audit and the checks that were measured and not built.

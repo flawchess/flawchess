@@ -18,3 +18,11 @@ These are OLTP-sized queries on one user's rows; JIT compile time rarely pays of
 Measure the heaviest endpoints with `SET jit = off` in a session (script:
 `temp/281-strict-entry-eval/ac10_explain.py`, gitignored, copied to the main checkout's `temp/` at the Phase 281 close),
 then decide between `jit = off` and higher thresholds.
+
+## Evidence (prod, 2026-12-19, `pg_stat_statements` since 2026-07-28)
+
+JIT settings are at the Postgres defaults. JIT is about 1% of all execution time, but it sits in the
+per-user stats queries (`canonical_slice_sql`): the most frequent heavy one (6,166 calls, 585 ms mean)
+spends 175 ms per call, 30%, on JIT; the next three 17 to 39%. Not shown by this: how much slower
+those queries execute without JIT (the AC-10 runs above measured faster, for one query). The setting goes into the db
+`command:` of `docker-compose.yml` and needs a Postgres restart if deployed that way.

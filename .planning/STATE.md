@@ -19,7 +19,9 @@ Last activity: 2026-12-17 - v2.36 closed
 
 Open threads carried forward (not blockers):
 
-- Phase 282 (`phases/282-threat-check-train-mode/UAT.md`): released 2026-12-17 (#557), prod pool filled the same day (L-3, 1,200 windows; run it again after every rules bump). Q-83 (one streak day for user 975) closed without a write, owner's call. Open: on 2026-12-31: re-check Score % against real trainers (query and decision rule in L-4). Not seeded: dead rows A2 (Q-64). Rule round 7 candidates are in SEED-261204-z0n.
+- Phase 282 (`phases/282-threat-check-train-mode/UAT.md`): released 2026-12-17 (#557), prod pool filled the same day (L-3, 1,200 windows; run it again after every rules bump). Q-83 (one streak day for user 975) closed without a write, owner's call. Open: on 2026-12-31: re-check Score % against real trainers (query and decision rule in L-4). Not seeded: dead rows A2 (Q-64). Rule round 7: the candidate is in the closed seed (`seeds/closed/SEED-261204-z0n-...md`, "Carried over from Phase 282"), plus the trainers' reports (7 by 2026-12-19); do it before the TypeScript port of SEED-261204-eji. Also open: whether the mode's coach hosts its own drill (Q-54).
+
+- DATA-GAPS #31 operator run: `scripts/repair_lichess_eval_gaps.py --db prod` for the about 22 games with a partial eval gap (SEED-261210-t2h closed 2026-12-19, code deployed with #555).
 
 - Phase 281 follow-ups: SEED-261210-r5f (reclassify flaws in the prod lichess games the D-16 move rewrote, list in `temp/entry-eval-move/d16-lichess-games-prod.txt`), SEED-261210-k2j (prod JIT), SEED-261210-w8n (drop the endgame index INCLUDE). Small residue, not seeded: 119 percentile rows of 52 users the recompute did not refresh (pre-existing Stage B upsert-only).
 
@@ -75,4 +77,4 @@ Open threads carried forward (not blockers):
 
 See: .planning/PROJECT.md (updated 2026-11-22 after Phase 259)
 Core value: Position-precise WDL across openings + endgames + time pressure on top of users' actual chess.com / lichess games, with personalized LLM commentary and an auto-generated opening-strengths/weaknesses report.
-Current focus: **v2.36 Threat Check & Exact Entry Evals closed 2026-12-17.** No open milestone and no open phase. Next up: the first days of Threat Check (Disagree? reports, rule round 7 candidates in SEED-261204-z0n) and the dated reads in the open threads above.
+Current focus: **v2.36 Threat Check & Exact Entry Evals closed 2026-12-17.** No open milestone and no open phase. Next up: the first days of Threat Check (Disagree? reports, rule round 7) and the dated reads in the open threads above.
