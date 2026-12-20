@@ -18,7 +18,7 @@ import hashlib
 import json
 
 from app.services import threat_check_rules as rules
-from app.services.threat_check_rules import THREAT_RULES_VERSION
+from app.services.threat_check_rules import THREAT_REGRADE_FROM_VERSION, THREAT_RULES_VERSION
 from app.services.threat_grader import DEFAULT_RULES
 
 # Constants that cannot change a stored key or verdict: the version itself, the timer and points
@@ -28,6 +28,8 @@ from app.services.threat_grader import DEFAULT_RULES
 _NOT_KEY_RELEVANT = frozenset(
     {
         "THREAT_RULES_VERSION",
+        # SEED-261220-e4v: which stored windows are regraded, not how a key is graded.
+        "THREAT_REGRADE_FROM_VERSION",
         "QUESTION_SECONDS",
         "THREAT_POINTS",
         "SMALLER_THREAT_POINTS",
@@ -124,3 +126,9 @@ def test_exclusions_name_real_constants() -> None:
     assert _NOT_KEY_RELEVANT <= registry_names
     assert _FOREIGN_NAMES <= registry_names
     assert _registry(), "nothing is fingerprinted"
+
+
+def test_the_regrade_floor_is_not_above_the_rules_version() -> None:
+    # SEED-261220-e4v: the app deletes unserved windows below the floor. A floor above the
+    # current version would make that every unserved window of the current rules.
+    assert 1 <= THREAT_REGRADE_FROM_VERSION <= THREAT_RULES_VERSION

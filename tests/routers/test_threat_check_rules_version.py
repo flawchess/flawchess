@@ -3,7 +3,8 @@
 A window stores the rules version its key was graded under. Reads serve only the current version,
 a prepared session holding an older window is dropped and prepared again, an open session is
 played out on its key, and served points never change. A "stale" window is made here by writing an
-older version onto a seeded row, so no rule has to change for the test.
+older version onto a seeded row, so no rule has to change for the test. The version written is
+below the regrade floor, the case in which the app still deletes an unserved window.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from app.services import threat_check_prep as prep
 from app.services.threat_check_rules import (
     BETTER_MOVE_POINTS,
     THREAT_POINTS,
+    THREAT_REGRADE_FROM_VERSION,
     THREAT_RULES_VERSION,
 )
 from app.services.threat_check_windows import SlotPlan
@@ -58,7 +60,10 @@ from tests.threat_check_seed import (
 
 pytestmark = pytest.mark.usefixtures("scheduled")
 
-_STALE_VERSION = THREAT_RULES_VERSION - 1
+# Below the regrade floor: such a window is deleted once no session holds it. One at or above
+# the floor waits for the operator's regrade instead (SEED-261220-e4v,
+# `tests/routers/test_threat_check_regrade.py`).
+_STALE_VERSION = THREAT_REGRADE_FROM_VERSION - 1
 # A band no other test seeds a pool window in, so leaked rows cannot join these draws.
 _QUIET_LEVEL = 3100
 

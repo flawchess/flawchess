@@ -74,10 +74,11 @@ from app.services.threat_check_windows import (
     order_anchor_candidates,
 )
 from app.services.threat_grader import GradedLine, player_es
+from app.services.threat_search import evidence_json
 
 logger = logging.getLogger(__name__)
 
-_VERDICT_INT: Mapping[str, QuestionVerdict] = {
+VERDICT_INT: Mapping[str, QuestionVerdict] = {
     "none": QuestionVerdict.NONE,
     "unclear": QuestionVerdict.UNCLEAR,
     "threat": QuestionVerdict.THREAT,
@@ -303,9 +304,12 @@ def _new_window(
                 idx=idx,
                 ply=q.ply,
                 es_before=q.graded.es_before,
-                verdict=int(_VERDICT_INT[q.graded.verdict.verdict]),
+                verdict=int(VERDICT_INT[q.graded.verdict.verdict]),
                 key_ucis=" ".join(sorted(q.graded.verdict.moves)),
                 lines=[line_json(line) for line in q.graded.verdict.lines],
+                # SEED-261220-e4v: the engine answers behind the key, for a later regrade. None
+                # from a grader that kept none, so the row reads as "no evidence".
+                evidence=evidence_json(q.graded.evidence) if q.graded.evidence else None,
             )
             for idx, q in enumerate(built.questions, start=1)
         ),
@@ -669,8 +673,9 @@ async def _prepare_next_session(user_id: int) -> PrepStats | None:
     stats = PrepStats()
     async with database.async_session_maker() as session, session.begin():
         # Phase 282 D-12: keys of older rules leave here. A prepared session that holds one
-        # is dropped (so this run prepares it again), and the windows of older rules that no
-        # session references are deleted, which frees their anchors for the builds below.
+        # is dropped (so this run prepares it again). The unreferenced windows of rules below
+        # the regrade floor are deleted, which frees their anchors for the builds below; the
+        # others wait, unserved, for the operator's regrade (SEED-261220-e4v).
         await repo.lock_trainer(session, user_id=user_id)
         await repo.drop_stale_prepared_session(session, user_id=user_id)
         await repo.delete_stale_unserved_windows(session)

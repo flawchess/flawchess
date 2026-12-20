@@ -19,8 +19,11 @@ served to many trainers (D-07, D-13):
   one row per user and question, with the rules version of the key it was made against.
 
 Rules version (Phase 282 D-03, D-11): every window stores the `THREAT_RULES_VERSION` its key was
-graded under. Unserved windows of an older version are never served (filtered at read, deleted
-lazily); served history keeps its key and points.
+graded under. Unserved windows of an older version are never served (filtered at read); served
+history keeps its key and points. Since SEED-261220-e4v an unserved window of an older version is
+graded again from the engine answers stored with its questions (`threat_check_regrade`,
+`scripts/threat_check/regrade_windows.py`) instead of being deleted; the app deletes only those
+below `THREAT_REGRADE_FROM_VERSION`.
 
 Deletion semantics (Blunder Check's): a `users` delete cascades the user's sessions and own
 windows; a `games` delete only NULLs `threat_check_windows.game_id`, because the window carries its
@@ -221,6 +224,14 @@ class ThreatCheckQuestion(Base):
     key_ucis: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     # The graded null-move lines for the solution screen (pv, kind, gain, material, mate ply).
     lines: Mapped[list[Any]] = mapped_column(JSONB, nullable=False)
+    # SEED-261220-e4v: the engine answers the grading consumed (`threat_search.evidence_json`), so
+    # a rule round grades the question again without the engine. NULL on a row stored before the
+    # column existed. Deferred: only the regrade reads it, the serving queries never load it.
+    # none_as_null: without it a Python None is written as JSON null, which `IS NULL` does not
+    # match, and "no evidence" is selected by `IS NULL`.
+    evidence: Mapped[list[Any] | None] = mapped_column(
+        JSONB(none_as_null=True), nullable=True, deferred=True, default=None
+    )
 
 
 class ThreatCheckSession(Base):

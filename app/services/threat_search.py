@@ -5,14 +5,20 @@ null-move position at the grader's own node budget, and, only when no stored eva
 of the position itself for the player's ES. It also runs the material search
 (`app/services/threat_material.py`, D-55) in a thread, since that one is CPU-bound Python. The search function is injected so tests count searches
 with a stub (AC-4) and operator scripts pass their own `EnginePool`.
+
+Evidence (SEED-261220-e4v): `grade_question` returns the searches it consumed as `SearchRecord`s.
+They are stored with the question, and `EvidenceSearch` answers from them, so a rule round grades
+a stored window again without the engine (`app/services/threat_check_regrade.py`).
 """
 
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Sequence
-from dataclasses import dataclass
-from typing import Final, Protocol
+from collections.abc import Awaitable, Callable, Iterable, Sequence
+from concurrent.futures import Executor
+from dataclasses import dataclass, field
+from functools import partial
+from typing import Any, Final, Protocol
 
 import chess
 
@@ -104,6 +110,118 @@ def pool_search(pool: engine.EnginePool) -> SearchFn:
     return _search
 
 
+# ---------------------------------------------------------------------------
+# Evidence: the searches a grading consumed (SEED-261220-e4v)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class SearchRecord:
+    """One answered search. `nodes` stands for the `deep` flag: a rule round that changes a budget
+    then finds no stored answer and searches again."""
+
+    fen: str
+    multipv: int
+    nodes: int
+    lines: tuple[PvLine, ...]
+
+
+_SearchKey = tuple[str, int, int]
+
+
+def _search_key(board: chess.Board, multipv: int, deep: bool) -> _SearchKey:
+    return (board.fen(), multipv, _nodes(deep))
+
+
+@dataclass
+class _Recorder:
+    """A search that keeps every answer it passes on. An empty answer is a failed search (D-44)
+    and is not kept."""
+
+    search: SearchFn
+    records: dict[_SearchKey, SearchRecord] = field(default_factory=dict)
+
+    async def __call__(
+        self, board: chess.Board, multipv: int, *, deep: bool = False
+    ) -> Sequence[PvLine] | None:
+        lines = await self.search(board, multipv, deep=deep)
+        if lines:
+            fen, _, nodes = key = _search_key(board, multipv, deep)
+            self.records[key] = SearchRecord(fen, multipv, nodes, tuple(lines))
+        return lines
+
+
+@dataclass
+class EvidenceSearch:
+    """A search that answers from stored records and asks `fallback` only for what they lack.
+    Without a fallback a missing answer is a failed search: the dry run of a regrade.
+
+    `hits`, `misses` and `failed` count this instance's calls. `failed` > 0 means a grading that
+    came back empty says nothing about the position."""
+
+    records: Sequence[SearchRecord]
+    fallback: SearchFn | None = None
+    hits: int = 0
+    misses: int = 0
+    failed: int = 0
+    _by_key: dict[_SearchKey, SearchRecord] = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        self._by_key = {(r.fen, r.multipv, r.nodes): r for r in self.records}
+
+    async def __call__(
+        self, board: chess.Board, multipv: int, *, deep: bool = False
+    ) -> Sequence[PvLine] | None:
+        record = self._by_key.get(_search_key(board, multipv, deep))
+        if record is not None:
+            self.hits += 1
+            return record.lines
+        self.misses += 1
+        lines = None if self.fallback is None else await self.fallback(board, multipv, deep=deep)
+        if not lines:
+            self.failed += 1
+        return lines
+
+
+def evidence_json(records: Iterable[SearchRecord]) -> list[dict[str, Any]]:
+    """The stored shape (`threat_check_questions.evidence`)."""
+    return [
+        {
+            "fen": r.fen,
+            "multipv": r.multipv,
+            "nodes": r.nodes,
+            "lines": [{"cp": line.cp, "mate": line.mate, "pv": list(line.pv)} for line in r.lines],
+        }
+        for r in records
+    ]
+
+
+def evidence_from_json(raw: Sequence[dict[str, Any]] | None) -> tuple[SearchRecord, ...]:
+    """The records of a stored question; none for a question stored before the column existed."""
+    return tuple(
+        SearchRecord(
+            fen=str(r["fen"]),
+            multipv=int(r["multipv"]),
+            nodes=int(r["nodes"]),
+            lines=tuple(
+                PvLine(cp=line["cp"], mate=line["mate"], pv=tuple(line["pv"]))
+                for line in r["lines"]
+            ),
+        )
+        for r in raw or ()
+    )
+
+
+async def _off_loop[T](executor: Executor | None, work: Callable[[], T]) -> T:
+    """The grader's CPU-bound Python off the event loop: in a thread, as the app runs it, or on a
+    caller-owned executor. The material search holds the GIL for about a quarter of a second per
+    question, so a regrade of the whole pool passes a process pool (SEED-261220-e4v): threads
+    would leave it on one core. `work` must then be picklable (a `partial` of a module function)."""
+    if executor is None:
+        return await asyncio.to_thread(work)
+    return await asyncio.get_running_loop().run_in_executor(executor, work)
+
+
 def to_engine_lines(lines: Sequence[PvLine]) -> tuple[EngineLine, ...]:
     return tuple(EngineLine(pv=line.pv, cp=line.cp, mate=line.mate) for line in lines)
 
@@ -152,6 +270,7 @@ async def grade_with_veto(
     *,
     need_complete: bool = False,
     max_searches: int | None = None,
+    executor: Executor | None = None,
 ) -> ThreatVerdict | None:
     """`classify_threat` with the engine's veto (Phase 282 D-45): every key move and smaller
     threat that only the material side found is searched on its own, and the question is graded
@@ -181,15 +300,18 @@ async def grade_with_veto(
             return await search_player_es(board.copy(stack=False), search, deep=True)
 
     while True:
-        # In a thread: confirming a search-only win is a material search of its own (D-72).
-        verdict = await asyncio.to_thread(
-            classify_threat,
-            board,
-            es_before,
-            lines,
-            material=material,
-            scores=tuple(scores),
-            scores_es_before=deep_es,
+        # Off the loop: confirming a search-only win is a material search of its own (D-72).
+        verdict = await _off_loop(
+            executor,
+            partial(
+                classify_threat,
+                board,
+                es_before,
+                lines,
+                material=material,
+                scores=tuple(scores),
+                scores_es_before=deep_es,
+            ),
         )
         searched = {line.pv[0] for line in scores}
         missing = [move for move in verdict.unscored if move not in searched]
@@ -208,36 +330,46 @@ async def grade_with_veto(
 
 @dataclass(frozen=True, slots=True)
 class GradedQuestion:
-    """A graded question: the player's ES before it (stored or searched) and the verdict."""
+    """A graded question: the player's ES before it (stored or searched), the verdict, and the
+    searches the grading consumed (empty from a stub grader)."""
 
     es_before: float
     verdict: ThreatVerdict
+    evidence: tuple[SearchRecord, ...] = ()
 
 
 async def grade_question(
     board: chess.Board,
     es_before: float | None,
     search: SearchFn = shared_pool_search,
+    *,
+    executor: Executor | None = None,
 ) -> GradedQuestion | None:
     """Grade the question at `board` (player to move). None when no question is asked (D-18, or
     the material search hit its node cap) or the engine failed. A stored `es_before` saves the
-    position search (D-22)."""
+    position search (D-22). The answer carries every search it consumed (SEED-261220-e4v).
+    `executor`: where the CPU-bound Python runs (`_off_loop`); the app passes none."""
     if board.is_check():
         return None
+    recorded = _Recorder(search)
     if es_before is None:
-        es_before = await search_player_es(board, search)
+        es_before = await search_player_es(board, recorded)
     if not question_eligible(board, es_before) or es_before is None:
         return None
-    lines = await search_null_lines(board, search)
+    lines = await search_null_lines(board, recorded)
     if lines is None:
         return None
     # The material test is pure Python and takes about a second: off the event loop.
-    material = await asyncio.to_thread(forced_wins, null_move_board(board))
-    verdict = await grade_with_veto(board, es_before, lines, material, search, need_complete=True)
+    material = await _off_loop(executor, partial(forced_wins, null_move_board(board)))
+    verdict = await grade_with_veto(
+        board, es_before, lines, material, recorded, need_complete=True, executor=executor
+    )
     # The node cap ended the material search: the key could miss a threat, so no question.
     if verdict is None or not verdict.complete:
         return None
-    return GradedQuestion(es_before=es_before, verdict=verdict)
+    return GradedQuestion(
+        es_before=es_before, verdict=verdict, evidence=tuple(recorded.records.values())
+    )
 
 
 async def search_arrow_line(
