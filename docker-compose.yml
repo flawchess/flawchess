@@ -55,6 +55,13 @@ services:
       - "shared_preload_libraries=pg_stat_statements"
       - "-c"
       - "pg_stat_statements.track=all"
+      - "-c"
+      # JIT off (SEED-261210-k2j, 2026-12-19). Our queries read one user's rows, and the
+      # planner overestimates their cost, so a query of 30 to 100 ms crossed
+      # jit_above_cost and spent 200 to 600 ms compiling. Measured on prod, on and off
+      # interleaved: the endgame and percentile queries of a heavy user ran 48 to 94%
+      # faster without JIT, those of two smaller users the same.
+      - "jit=off"
     # Docker defaults /dev/shm to 64 MB. Postgres parallel query (posix DSM)
     # allocates 16 MB DSM segments per worker into /dev/shm; a parallel
     # hash-aggregate over ~40k game_positions × games (query_opening_transitions)

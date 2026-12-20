@@ -1,6 +1,7 @@
 ---
 id: SEED-261210-t2h
-status: dormant
+status: closed
+closed: 2026-12-19
 planted: 2026-12-10
 planted_during: morning health check 2026-12-10 (canary k WARN on lichess-eval games), DATA-GAPS #31
 trigger_when: next time the eval pipeline is touched, or when canary k warns on another long lichess game
@@ -9,9 +10,10 @@ scope: one small phase. Let the full pass evaluate the plies a lichess-eval game
 
 # SEED-261210-t2h: Engine evals for the tail of long lichess-eval games
 
-> **Done as a direct fix on 2026-12-15, one step left:** the eval pass fills the rows lichess left empty, and the 15
-> games without flaw rows are repaired. Left: the 22 games with a partial gap, after the deploy (DATA-GAPS #31). The
-> open questions are settled: fill only the empty rows, counts come from our flaw rows, no ply constant.
+> **Closed 2026-12-19, done as a direct fix** (deployed 2026-12-15, #555): the eval pass fills the rows lichess left
+> empty, and the 15 games without flaw rows are repaired. The open questions are settled: fill only the empty rows,
+> counts come from our flaw rows, no ply constant. The repair of the games with a partial gap is an operator run, tracked
+> in DATA-GAPS #31.
 
 Lichess's server analysis of a game stops after the first 200 plies (one prod game stops at
 300). The PGN of a longer game has no `%eval` after that. Our pipeline treats a game with

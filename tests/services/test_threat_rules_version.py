@@ -35,7 +35,7 @@ _NOT_KEY_RELEVANT = frozenset(
         "UNCLEAR_POINTS",
         "BETTER_MOVE_POINTS",
         "MOVE_ANIMATION_MS",
-        "ARROW_HOLD_MS",
+        "FEEDBACK_HOLD_MS",
         "ANSWER_GRACE_MS",
         "THREAT_CHECK_SESSION_WINDOWS",
         "WINDOW_MIN_QUESTIONS",

@@ -5,10 +5,14 @@
  * start, the begin on Ready, the per-move animation ticks, the question clock and the answers.
  * The Ready gate shows the position before the opponent's move, untimed. After Ready the move
  * animates and the clock starts; the server's deadline already allows MOVE_ANIMATION_MS per move.
- * A drawn arrow or "No threat" submits at once; the server grades it and, if correct, the arrow
- * stays for ARROW_HOLD_MS in its grade's colour (also in the server's deadline, Phase 282 D-39), then
- * the game's reply and the next opponent move play toward the next question. Any wrong answer ends the
- * window, and `onEnded` hands over to the solution (D-17: a clean window too).
+ * A drawn arrow or "No threat" submits at once; the server grades it, and the answer's feedback
+ * stays for FEEDBACK_HOLD_MS (also in the server's deadline, Phase 283 D-19): the grade line, a
+ * drawn arrow in its grade's colour, and the points badge over the board, as in Blunder Check. A
+ * gain is a green "+N" that flies into the session score, where one coin drops per point; a wrong
+ * answer is a gray "+0" that pops in place, with the wrong-answer sound. Then the game's reply and
+ * the next opponent move play toward the next question. The window is played through (Phase
+ * 283): a wrong answer gets no hint at the right one. After the last question's better move
+ * `onEnded` hands over to the solution (D-17).
  *
  * The host bot does the talking, as in Blunder Check (UAT round 2): its bubble on the Ready gate
  * says which side the player has, and during a question it carries the prompt and the answer
@@ -25,9 +29,10 @@ import { BlunderCheckTimerRing } from '@/components/train/blunder-check/BlunderC
 import { ThreatCheckBetterMove } from '@/components/train/threat-check/ThreatCheckBetterMove';
 import { ThreatArrowBoard } from '@/components/train/threat-check/ThreatArrowBoard';
 import { TrainBotBubble } from '@/components/train/TrainBotBubble';
+import { TrainPointsFlash } from '@/components/train/TrainPointsFlash';
 import { TRAIN_BUTTON_CLASS } from '@/components/train/buttonStyles';
 import { Button } from '@/components/ui/button';
-import { ARROW_HOLD_MS, MOVE_ANIMATION_MS, QUESTION_SECONDS } from '@/generated/threatCheck';
+import { FEEDBACK_HOLD_MS, MOVE_ANIMATION_MS, QUESTION_SECONDS } from '@/generated/threatCheck';
 import { useMoveTimer } from '@/hooks/useMoveTimer';
 import {
   SESSION_CLOSED_DETAIL,
@@ -49,7 +54,7 @@ import {
   THREAT_CHECK_ARROW_WRONG,
 } from '@/lib/theme';
 import { TRAIN_PLAYED_MOVE_ARROW_WIDTH } from '@/lib/trainArrows';
-import { threatCheckReadyCopy } from '@/lib/trainBotCopy';
+import { THREAT_CHECK_RESUME_COPY, threatCheckReadyCopy } from '@/lib/trainBotCopy';
 import {
   THREAT_CLOSING_MS,
   lastShownUci,
@@ -59,7 +64,7 @@ import {
   windowReducer,
 } from '@/lib/threatCheckDrill';
 import type { GradeFlash, ResultTone, WindowEvent, WindowState } from '@/lib/threatCheckDrill';
-import type { ThreatAnswerKind } from '@/types/threatCheck';
+import type { ThreatAnswerKind, ThreatResult } from '@/types/threatCheck';
 
 const MS_PER_SECOND = 1_000;
 const QUESTION_MS = QUESTION_SECONDS * MS_PER_SECOND;
@@ -176,12 +181,12 @@ function useWindowBeginner(
   }, [beginning, sessionId, position, mutateAsync, dispatch, host]);
 }
 
-/** A graded arrow stays on the board before the moves toward the next question (D-39). */
-function useArrowHold(state: WindowState, dispatch: DrillDispatch): void {
+/** An answer's feedback stays up before the moves toward the next question (Phase 283 D-19). */
+function useFeedbackHold(state: WindowState, dispatch: DrillDispatch): void {
   const holding = state.phase === 'holding';
   useEffect(() => {
     if (!holding) return;
-    const timer = setTimeout(() => dispatch({ type: 'HOLD_DONE' }), ARROW_HOLD_MS);
+    const timer = setTimeout(() => dispatch({ type: 'HOLD_DONE' }), FEEDBACK_HOLD_MS);
     return () => clearTimeout(timer);
   }, [holding, dispatch]);
 }
@@ -243,11 +248,32 @@ const TONE_COLOR: Record<ResultTone, string> = {
   partial: THREAT_CHECK_ARROW_PARTIAL,
   wrong: THREAT_CHECK_ARROW_WRONG,
 };
-const TONE_SOUND: Record<ResultTone, SoundEvent> = {
-  correct: 'score-full',
-  partial: 'score-partial',
-  wrong: 'game-loss',
+/**
+ * The grade as a sound, Blunder Check's rule (Phase 283 D-19): a spotted threat gets the
+ * full-score sound, a smaller one the partial sound, every answer that earned nothing the
+ * 0-points sound. A correct "No threat" (or an accepted answer) is silent here: its sound is the
+ * coin, played as its point lands in the session score (TrainSessionScore), like every gain's.
+ */
+const RESULT_SOUND: Record<ThreatResult, SoundEvent | null> = {
+  caught: 'score-full',
+  smaller_threat: 'score-partial',
+  correct_none: null,
+  accepted_unclear: null,
+  missed: 'game-loss',
+  wrong_arrow: 'game-loss',
+  false_alarm: 'game-loss',
+  timeout: 'game-loss',
 };
+
+/**
+ * The header's total adds a gain up as its badge lands, as in Blunder Check. The grade stays in
+ * the state while the next question is asked, and so does its landing: dropping it earlier would
+ * only show the full total a moment sooner.
+ */
+function withLanding(progress: DrillProgress, flash: GradeFlash | null): DrillProgress {
+  if (flash === null || flash.points === 0) return progress;
+  return { ...progress, landing: { points: flash.points, id: `${progress.position}:${flash.id}` } };
+}
 
 function arrowOf(uci: string | null, color: string): BoardArrow[] {
   const squares = uciToSquares(uci);
@@ -290,7 +316,10 @@ function GradeLine({ flash }: { flash: GradeFlash | null }): ReactElement | null
 }
 
 function promptCopy(state: InWindowState): string {
-  if (state.phase === 'ready' || state.phase === 'beginning') return threatCheckReadyCopy(state.win.orientation);
+  if (state.phase === 'ready' || state.phase === 'beginning') {
+    // Phase 283: a gate between two questions has answers behind it.
+    return state.win.answered > 0 ? THREAT_CHECK_RESUME_COPY : threatCheckReadyCopy(state.win.orientation);
+  }
   if (state.phase === 'holding' || state.phase === 'animating') return 'Watch the move…';
   // One line beside the ring on a phone: a longer prompt wrapped to four lines at 375px and
   // pushed the answer button under the bottom bar. The button names the other answer.
@@ -401,7 +430,7 @@ export function ThreatCheckDrill(props: ThreatCheckDrillProps): ReactElement {
   const [state, dispatch] = useReducer(windowReducer, { phase: 'loading' });
   useWindowLoader(state, dispatch, props);
   useWindowBeginner(state, dispatch, props);
-  useArrowHold(state, dispatch);
+  useFeedbackHold(state, dispatch);
   useAnimationTicks(state, dispatch);
   useClosing(state, dispatch, props);
 
@@ -425,7 +454,8 @@ export function ThreatCheckDrill(props: ThreatCheckDrillProps): ReactElement {
       }).then(
         (response) => {
           onPoints(response.session_points);
-          playSound(TONE_SOUND[resultTone(response.result)]);
+          const sound = RESULT_SOUND[response.result];
+          if (sound !== null) playSound(sound);
           dispatch({ type: 'GRADED', response, now: performance.now() });
         },
         // A 409 (answered elsewhere, or the clock ran out server-side) or a network error:
@@ -504,21 +534,28 @@ export function ThreatCheckDrill(props: ThreatCheckDrillProps): ReactElement {
   }
 
   const win = state.win;
+  const flash = flashOf(state);
   return (
     <BlunderCheckStage
-      progress={progress}
+      progress={withLanding(progress, flash)}
       testId="threat-check-drill"
       renderBoard={(maxWidth, resize) => (
-        <ThreatArrowBoard
-          fen={windowFen(win)}
-          orientation={win.orientation}
-          lastMoveUci={lastShownUci(win)}
-          arrows={boardArrows(state)}
-          inputEnabled={state.phase === 'question'}
-          onArrow={(uci) => submit('arrow', uci)}
-          maxWidth={maxWidth}
-          resize={resize}
-        />
+        <>
+          <ThreatArrowBoard
+            fen={windowFen(win)}
+            orientation={win.orientation}
+            lastMoveUci={lastShownUci(win)}
+            arrows={boardArrows(state)}
+            inputEnabled={state.phase === 'question'}
+            onArrow={(uci) => submit('arrow', uci)}
+            maxWidth={maxWidth}
+            resize={resize}
+          />
+          {/* Keyed per answer: every grade plays its own badge, which ends invisible. */}
+          {flash !== null && (
+            <TrainPointsFlash key={`${position}:${flash.id}`} points={flash.points} pace="blunder-check" />
+          )}
+        </>
       )}
     >
       <DrillBubble

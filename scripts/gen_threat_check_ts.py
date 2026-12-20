@@ -35,7 +35,7 @@ _CONSTANTS: tuple[tuple[str, str], ...] = (
     ("QUESTION_ES_HIGH", "D-18, D-56: no question above this player ES"),
     ("QUESTION_SECONDS", "D-11: seconds per question"),
     ("MOVE_ANIMATION_MS", "D-09: animation per game move before a question's clock starts"),
-    ("ARROW_HOLD_MS", "282 D-39: a graded arrow's hold before the next moves play"),
+    ("FEEDBACK_HOLD_MS", "283 D-19: an answer's feedback hold before the next moves play"),
     ("THREAT_POINTS", "D-12: correct threat arrow"),
     ("SMALLER_THREAT_POINTS", "D-70: an arrow on a smaller threat next to a bigger one"),
     ("NO_THREAT_POINTS", "D-12: correct 'No threat'"),

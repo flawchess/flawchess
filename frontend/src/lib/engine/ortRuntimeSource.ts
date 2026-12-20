@@ -42,7 +42,8 @@
  *
  * A failed fetch (network error, non-ok response, absent body) must never be
  * able to break engine spawn: `ensureOrtRuntime()` NEVER rejects — every
- * failure mode resolves `{ backend, buffer: null }`, reported once to Sentry.
+ * failure mode resolves `{ backend, buffer: null }`, reported once to Sentry
+ * unless it is just a dropped connection (`transientNetworkError.ts`).
  * A `null` buffer makes the caller spawn the worker with `wasmBinary` simply
  * left unset, so onnxruntime-web resolves the binary from `wasmPaths` exactly
  * as it does without a buffer.
@@ -51,6 +52,7 @@
 import * as Sentry from '@sentry/react';
 import { markEngineAssetPending, reportEngineAssetProgress } from './engineAssetProgress';
 import { getEngineAsset, versionedEngineAssetUrl } from './engineAssetCache';
+import { isTransientNetworkError } from './transientNetworkError';
 
 // ─── Named constants (CLAUDE.md no-magic-numbers) ──────────────────────────
 
@@ -193,6 +195,20 @@ function runtimeAssetFor(backend: OrtBackend): { url: string; fallbackBytes: num
     : { url: ORT_RUNTIME_WASM_ONLY_PATH, fallbackBytes: ORT_RUNTIME_WASM_ONLY_BYTES_FALLBACK };
 }
 
+/**
+ * Reports a failed runtime fetch, except for a dropped connection.
+ * FLAWCHESS-BZ: a download cut off midway (network loss, or the page being
+ * reloaded after a stale-build check) is unactionable and already degrades to
+ * a null buffer. `stockfishWorkerSource.ts` filtered it (FLAWCHESS-CQ), but
+ * this module kept reporting it.
+ */
+function reportRuntimeFetchError(err: unknown, backend: OrtBackend): void {
+  if (isTransientNetworkError(err)) return;
+  Sentry.captureException(err instanceof Error ? err : new Error(String(err)), {
+    tags: { source: 'ort-runtime-source', backend },
+  });
+}
+
 // ─── Public surface ─────────────────────────────────────────────────────────
 
 /**
@@ -223,9 +239,7 @@ export function ensureOrtRuntime(): Promise<OrtRuntimeResult> {
       );
       return { backend, buffer };
     } catch (err) {
-      Sentry.captureException(err instanceof Error ? err : new Error(String(err)), {
-        tags: { source: 'ort-runtime-source', backend },
-      });
+      reportRuntimeFetchError(err, backend);
       return { backend, buffer: null };
     }
   });
@@ -277,9 +291,7 @@ export function fetchWasmOnlyOrtRuntime(): Promise<ArrayBuffer | null> {
     (loaded, total) => reportEngineAssetProgress(ORT_RUNTIME_ASSET_ID, loaded, total),
     ORT_RUNTIME_WASM_ONLY_BYTES_FALLBACK,
   ).catch((err: unknown) => {
-    Sentry.captureException(err instanceof Error ? err : new Error(String(err)), {
-      tags: { source: 'ort-runtime-source', backend: 'wasm' },
-    });
+    reportRuntimeFetchError(err, 'wasm');
     return null;
   });
 }

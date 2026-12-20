@@ -805,6 +805,12 @@ export function threatCheckReadyCopy(side: 'white' | 'black'): string {
   return `You play ${side}. Your opponent moves next.`;
 }
 
+/**
+ * The Ready gate between two questions (Phase 283): the last question ran out while the trainer
+ * was away, so the next one waits for them. As short as the line above, for the same reason.
+ */
+export const THREAT_CHECK_RESUME_COPY = 'The sequence goes on with the next move.';
+
 /** The blunder-check end screen's bubble: the band opener and a random training
  * rationale, as one line. Blunder check has no schedule or reminders yet (Phase 251), so there is
  * no "See you ..." or reminder ask. `rng` is injectable per the `pickBot` convention. */

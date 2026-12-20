@@ -150,7 +150,7 @@ describe('windowReducer', () => {
     expect(state.phase).toBe('ended');
   });
 
-  it('plays the next moves at once after "No threat": there is no arrow to hold (D-39)', () => {
+  it('holds the feedback after "No threat" too, before the next moves play (Phase 283 D-19)', () => {
     let state: WindowState = windowReducer(
       { phase: 'loading' },
       { type: 'LOADED', response: startResponse({ awaiting_ready: false, prompt: PROMPT }), now: 0 },
@@ -158,7 +158,101 @@ describe('windowReducer', () => {
     state = windowReducer(state, { type: 'ANIMATE_TICK', now: 400 });
     state = windowReducer(state, { type: 'SUBMIT', arrow: null });
     state = windowReducer(state, { type: 'GRADED', response: graded({ result: 'correct_none' }), now: 5_000 });
-    expect(state.phase).toBe('animating');
+    // Until Phase 283 only a drawn arrow was held, and this answer played on at once.
+    expect(state.phase).toBe('holding');
+    if (state.phase !== 'holding') return;
+    expect(state.flash.arrow).toBeNull();
+    expect(windowFen(state.win)).toBe(QUESTION_FEN);
+    expect(windowReducer(state, { type: 'HOLD_DONE' }).phase).toBe('animating');
+  });
+
+  describe('a window played through (Phase 283)', () => {
+    const NEXT = { question_idx: 2, path_ucis: ['d1h5', 'g8f6', 'h5f7'], timer_remaining_ms: 12_800 };
+
+    function onQuestion(): WindowState {
+      const state = windowReducer(
+        { phase: 'loading' },
+        { type: 'LOADED', response: startResponse({ awaiting_ready: false, prompt: PROMPT }), now: 0 },
+      );
+      return windowReducer(state, { type: 'ANIMATE_TICK', now: 400 });
+    }
+
+    it('holds a wrong arrow with its grade and no points, then plays on to the next question', () => {
+      let state = windowReducer(onQuestion(), { type: 'SUBMIT', arrow: 'c4f7' });
+      const wrong = graded({ result: 'wrong_arrow', points_awarded: 0, window_points: 0, session_points: 0 });
+      state = windowReducer(state, { type: 'GRADED', response: wrong, now: 5_000 });
+      expect(state.phase).toBe('holding');
+      if (state.phase !== 'holding') return;
+      expect(state.flash).toEqual({ result: 'wrong_arrow', points: 0, arrow: 'c4f7', id: '1' });
+      expect(resultTone(state.flash.result)).toBe('wrong');
+      expect(state.win.answered).toBe(1);
+      state = windowReducer(state, { type: 'HOLD_DONE' });
+      state = windowReducer(state, { type: 'ANIMATE_TICK', now: 6_300 });
+      state = windowReducer(state, { type: 'ANIMATE_TICK', now: 6_700 });
+      expect(state.phase).toBe('question');
+      if (state.phase !== 'question') return;
+      expect(state.prompt.idx).toBe(2);
+      // The grade stays on screen while the next question is asked.
+      expect(state.flash?.result).toBe('wrong_arrow');
+    });
+
+    it.each(['missed', 'false_alarm', 'timeout'] as const)('goes on after "%s" too', (result) => {
+      const arrow = result === 'false_alarm' ? 'c4f7' : null;
+      let state = windowReducer(onQuestion(), { type: 'SUBMIT', arrow });
+      state = windowReducer(state, {
+        type: 'GRADED',
+        response: graded({ result, points_awarded: 0, window_points: 0, next_prompt: NEXT }),
+        now: 5_000,
+      });
+      // The feedback is held whatever the answer was (D-19).
+      expect(state.phase).toBe('holding');
+      if (state.phase !== 'holding') return;
+      expect(state.flash).toMatchObject({ result, points: 0 });
+      expect(state.prompt.idx).toBe(2);
+    });
+
+    it('waits at a Ready gate between two questions and plays on from the board it shows', () => {
+      // The first question ran out while the trainer was away: the reload settles it, and the
+      // next one waits for Ready so that no clock starts on the return.
+      const answered = [{ question_idx: 1, result: 'timeout' as const, points_awarded: 0, arrow_uci: null }];
+      let state: WindowState = windowReducer(
+        { phase: 'loading' },
+        { type: 'LOADED', response: startResponse({ shown_ucis: ['d1h5'], answered }), now: 0 },
+      );
+      expect(state.phase).toBe('ready');
+      if (state.phase !== 'ready') return;
+      expect(windowFen(state.win)).toBe(QUESTION_FEN);
+      expect(state.win.answered).toBe(1);
+      state = windowReducer(state, { type: 'READY' });
+      state = windowReducer(state, {
+        type: 'LOADED',
+        response: startResponse({ awaiting_ready: false, shown_ucis: [], answered, prompt: NEXT }),
+        now: 1_000,
+      });
+      // Only the two moves after the last question play, not the sequence from its start.
+      expect(state.phase).toBe('animating');
+      if (state.phase !== 'animating') return;
+      expect(state.win.shown).toEqual(['d1h5']);
+      state = windowReducer(state, { type: 'ANIMATE_TICK', now: 1_400 });
+      expect(state.phase).toBe('animating');
+      state = windowReducer(state, { type: 'ANIMATE_TICK', now: 1_800 });
+      expect(state.phase).toBe('question');
+      if (state.phase !== 'question') return;
+      expect(state.win.shown).toEqual(NEXT.path_ucis);
+      expect(state.clock.durationMs).toBe(12_000);
+    });
+
+    it('counts the right answers in the headline of a window with several wrong ones', () => {
+      // One wrong answer keeps its own headline, as before.
+      expect(outcomeHeadline('missed', ['missed', 'caught', 'correct_none'])).toBe('A threat was missed');
+      expect(outcomeHeadline('false_alarm', ['false_alarm', 'caught', 'missed', 'correct_none'])).toBe(
+        '2 of 4 moves answered correctly',
+      );
+      // A smaller threat is not a wrong answer.
+      expect(outcomeHeadline('timeout', ['timeout', 'smaller_threat', 'wrong_arrow'])).toBe(
+        '1 of 3 moves answered correctly',
+      );
+    });
   });
 
   it('shows a reloaded later question at once, with the clock the server has left', () => {
@@ -234,7 +328,7 @@ describe('the better move after the last question (282 D-33)', () => {
     expect(windowReducer(state, { type: 'BETTER_MOVE_DONE' }).phase).toBe('ended');
   });
 
-  it('is skipped when the server hands out no task (an earlier wrong answer)', () => {
+  it('is skipped when the server hands out no task', () => {
     const state = closing({ result: 'missed', outcome: 'missed', better_move: null });
     expect(windowReducer(state, { type: 'CLOSING_DONE' }).phase).toBe('ended');
   });

@@ -150,7 +150,9 @@
 
 ## Active Phases
 
-No open milestone and no open phase. Standalone phases continue absolute numbering from v2.36's Phase 282 (next: 283).
+No open milestone. Standalone phases continue absolute numbering from v2.36's Phase 282 (next: 284).
+
+- ✅ **Phase 283: Threat Check sequences are played through** (merged to `main` 2026-12-20) — every question of a sequence is asked whatever the answers before it, so a wrong answer no longer ends the sequence; every answer gets a points badge and a 1.2 s feedback hold. Target: an average Score % between 60 and 75% (44.5% in the first three days), read from the first full week (UAT L-1). No migration, no rules version bump. See [phases/283-threat-check-play-through/SUMMARY.md](phases/283-threat-check-play-through/SUMMARY.md)
 
 Phase detail for every shipped milestone lives in `milestones/vX.Y-ROADMAP.md` and the per-milestone summaries in [MILESTONES.md](MILESTONES.md). Phase directories stay in `phases/` from v2.33 on (up to v2.32 they were archived under `milestones/vX.Y-phases/`).
 

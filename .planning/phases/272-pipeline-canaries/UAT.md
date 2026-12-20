@@ -1,6 +1,26 @@
 # Phase 272: legs that stay open after the merge
 
-## AC-12: reset the provisional thresholds (due about 2026-12-18)
+## AC-12: reset the provisional thresholds. Done 2026-12-19
+
+Reset from the 14 snapshots of 2026-12-05 to 2026-12-18; the observed range of each line is in
+the constants block of `bin/health_check.sh`. What was decided:
+
+- **Tighter** where the readings stayed far below the threshold: opening cache, accuracy, waiting
+  passes, blobs, tempo, the resignation check, the older flaw sample, missing lichess evals. Two
+  real defects had slipped past or only just hit the old values (DATA-GAPS #31 at 0.07% against
+  0.2%, #32 at 1.1% against 1%).
+- **Unchanged:** the zero-tolerance lines (both 2026-12-06 hits were real), the short lines, the
+  White flaw share (its band fits the floor of 1,000 flaws), the Maia and material lines.
+- **Lichess-eval window 24 h to 72 h** (step 5): the flaw lines were under the floor on 7 of 13
+  days. A defect now keeps warning for three mornings after its fix.
+- **Own tag minimums for lichess-eval games** (step 6): they run at 4.3 to 8.2% missed and 13.2 to
+  19.2% allowed, engine games at 6.6 to 8.7% and 18.0 to 21.0%.
+- **Floors** (step 3): no line swung more on its smaller judged days, so none was raised.
+- **Runtime** (step 4): 49 s median, 98 s at most, against the 300 s budget.
+- **Run against prod with the new values** (2026-12-19): no WARN, 65 s, 1,249 lichess-eval games in
+  the 72 h window.
+
+The instructions as they stood:
 
 The thresholds and floors of canaries d to j are set from one reading (2026-12-04). After
 about two weeks of daily health-check output:

@@ -9,7 +9,10 @@
  * toward the question animate -> the question with its clock -> the graded answer's feedback (a
  * drawn arrow is held on the board for it, Phase 282 D-39) ->
  * the next question's moves, or the window's end: after the last question one good move on the
- * board (Phase 282 D-33), then the solution. A wrong answer before it goes straight there.
+ * board (Phase 282 D-33), then the solution. The window is played through (Phase 283): a wrong
+ * answer shows its grade and the next question follows, without the answer (that waits for the
+ * solution). A question that ran out while the trainer was away leaves the window at a Ready gate
+ * between two questions, so no clock starts on their return.
  */
 
 import { Chess } from 'chess.js';
@@ -150,10 +153,16 @@ const OUTCOME_HEADLINE: Record<ThreatOutcome, string> = {
 // "answered correctly".
 const CLEARED_WITH_SMALLER_HEADLINE = 'Every move answered, but a bigger threat was missed';
 
-/** `results`: the window's answers, to tell a clean clear from one with a smaller threat. */
+/**
+ * `results`: the window's answers, to tell a clean clear from one with a smaller threat. Phase 283:
+ * a window is played through, so it can hold several wrong answers. The outcome names the first
+ * one only, and the headline then counts the right answers instead.
+ */
 export function outcomeHeadline(outcome: ThreatOutcome, results: readonly ThreatResult[] = []): string {
   if (outcome === 'cleared' && results.includes('smaller_threat')) return CLEARED_WITH_SMALLER_HEADLINE;
-  return OUTCOME_HEADLINE[outcome];
+  const wrong = results.filter((result) => resultTone(result) === 'wrong').length;
+  if (outcome === 'cleared' || wrong <= 1) return OUTCOME_HEADLINE[outcome];
+  return `${results.length - wrong} of ${results.length} moves answered correctly`;
 }
 
 /** Full marks. A smaller threat (D-70) is not: see `resultTone`. */
@@ -197,7 +206,10 @@ export interface QuestionClock {
   durationMs: number;
 }
 
-/** The last graded answer, shown while the next question's moves play (or before the solution). */
+/**
+ * The last graded answer: held on the question's own board with its points badge, then shown
+ * while the next question's moves play (or before the solution).
+ */
 export interface GradeFlash {
   result: ThreatResult;
   points: number;
@@ -278,13 +290,19 @@ function afterLastAnswer(response: ThreatWindowStartResponse, win: WindowView): 
   return { phase: 'better_move', win, step };
 }
 
-function loaded(response: ThreatWindowStartResponse, now: number): WindowState {
+/**
+ * `gateShown`: the moves on the board at the Ready gate this response answers (a begin), else
+ * null (a start or a reload).
+ */
+function loaded(response: ThreatWindowStartResponse, now: number, gateShown: string[] | null): WindowState {
   const win = windowView(response);
   if (response.outcome !== null) return afterLastAnswer(response, win);
   if (response.prompt === null) return { phase: 'ready', win };
   const prompt = promptView(response.prompt, now);
-  // The begin response plays the moves toward the first question (D-09). A reload of a later
-  // open question shows it at once: the server's clock kept running.
+  // The begin response plays the moves toward its question (D-09): from the start position at the
+  // first gate, from the last answered question at a gate between two questions (Phase 283).
+  if (gateShown !== null) return { phase: 'animating', win: { ...win, shown: gateShown }, prompt, flash: null };
+  // A reload of a later open question shows it at once: the server's clock kept running.
   if (response.answered.length === 0) {
     return { phase: 'animating', win: { ...win, shown: [] }, prompt, flash: null };
   }
@@ -320,10 +338,11 @@ function graded(
   if (response.window_ended || response.next_prompt === null) {
     return { phase: 'closing', win, flash, task: response.better_move };
   }
-  // The server's clock allows ARROW_HOLD_MS after an arrow and MOVE_ANIMATION_MS per move, counted
-  // from the grade. Any other wait here would come out of the next question's time.
+  // The server's clock allows FEEDBACK_HOLD_MS after every answer (Phase 283 D-19: the grade, the
+  // points badge and a drawn arrow stay up, whatever the answer was) and MOVE_ANIMATION_MS per
+  // move, counted from the grade. Any other wait here would come out of the next question's time.
   const prompt = promptView(response.next_prompt, now);
-  return { phase: flash.arrow === null ? 'animating' : 'holding', win, prompt, flash };
+  return { phase: 'holding', win, prompt, flash };
 }
 
 /** The last grade was on screen long enough: the better move, or the solution without one. */
@@ -336,7 +355,7 @@ function closed(state: Extract<WindowState, { phase: 'closing' }>): WindowState 
 export function windowReducer(state: WindowState, event: WindowEvent): WindowState {
   switch (event.type) {
     case 'LOADED':
-      return loaded(event.response, event.now);
+      return loaded(event.response, event.now, state.phase === 'beginning' ? state.win.shown : null);
     case 'FAILED':
       return { phase: 'error', message: event.message };
     case 'READY':

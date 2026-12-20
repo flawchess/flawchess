@@ -137,10 +137,12 @@ BETTER_MOVE_POINTS: Final[int] = BETTER_MOVE_TIER_POINTS["good"]
 # D-09: the client animates each game move toward a question at this pace; the question's clock
 # starts once the moves have played (the server adds the same allowance to the prompt time).
 MOVE_ANIMATION_MS: Final[int] = 400
-# 282 D-39: a graded arrow stays on the board this long before the moves toward the next question
-# play (Blunder Check's feedback time). The server adds it to the prompt time after an arrow only:
-# "No threat" leaves nothing on the board to look at.
-ARROW_HOLD_MS: Final[int] = 900
+# 283 D-19: every graded answer keeps its feedback on the board this long before the moves toward
+# the next question play: the grade line, the points badge and a drawn arrow in its grade's colour.
+# The server adds it to the prompt time after every answer. Until Phase 283 only a drawn arrow was
+# held (282 D-39, 900 ms) and "No threat" played on at once, which was too fast to follow once a
+# wrong answer no longer ended the sequence.
+FEEDBACK_HOLD_MS: Final[int] = 1_200
 # A client answer is accepted up to this long after the deadline (network and animation latency);
 # past it the server settles the question as a timeout.
 ANSWER_GRACE_MS: Final[int] = 2_000

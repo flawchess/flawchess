@@ -810,7 +810,8 @@ async def fetch_threat_check_windows(
     `fetch_blunder_check_windows`: judged means `outcome IS NOT NULL`, bucketed
     by the day it ended, the same definition as `fetch_week_tc_aggregates`
     (app/repositories/train_leaderboard_repository.py). The outcome is the
-    wrong answer that ended the window, or cleared.
+    first wrong answer of the window, or cleared (until Phase 283 that answer
+    also ended the window).
     """
     return _table(
         await _rows(

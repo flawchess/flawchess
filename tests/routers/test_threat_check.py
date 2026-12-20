@@ -29,12 +29,13 @@ from app.models.threat_check import (
 )
 from app.models.user import User
 from app.repositories import threat_check_repository as repo
+from app.repositories.train_leaderboard_repository import fetch_week_tc_aggregates
 from app.routers import threat_check as threat_check_router
 from app.services import threat_check_prep as prep
 from app.services.tactic_detector import TacticMotifInt
 from app.services.threat_check_rules import (
     ANSWER_GRACE_MS,
-    ARROW_HOLD_MS,
+    FEEDBACK_HOLD_MS,
     BETTER_MOVE_POINTS,
     NO_THREAT_POINTS,
     SMALLER_THREAT_POINTS,
@@ -61,6 +62,7 @@ from tests.threat_check_seed import (
     set_refutation_pv,
 )
 from tests.threat_check_api import (
+    T0,
     BASE,
     KEY_FIELDS,
     Q_NONE,
@@ -203,18 +205,36 @@ async def test_solution_carries_neutral_game_info_for_a_foreign_window_only(
 
 
 @pytest.mark.asyncio
-async def test_window_ended_early_analyzes_its_last_question(ctx: Ctx, clock: Clock) -> None:
-    user_id, token = await ctx.user("tc-early-end")
-    session_id = await open_session(ctx, user_id, [([20, 22], [Q_THREAT, Q_THREAT])])
+async def test_the_solution_of_a_sequence_with_mistakes_lists_every_question(
+    ctx: Ctx, clock: Clock
+) -> None:
+    """Phase 283 AC-5, AC-9: a wrong answer shows no key (the solution stays closed while the
+    sequence is played), and the solution then holds every question with the trainer's answer."""
+    user_id, token = await ctx.user("tc-mistakes-solution")
+    session_id = await open_session(ctx, user_id, [([20, 22, 24], [Q_THREAT, Q_NONE, Q_THREAT])])
     async with api_client(token) as client:
         await begin(client, session_id)
         clock.advance(2)
-        await answer(client, session_id, 1, "no_threat")
+        missed = (await answer(client, session_id, 1, "no_threat")).json()
+        assert missed["result"] == "missed" and not (keys(missed) & KEY_FIELDS)
+        closed = await client.get(f"{BASE}/{session_id}/windows/0/solution")
+        assert closed.status_code == 409
+        clock.advance(anim(2) + 2)
+        alarm = (await answer(client, session_id, 2, "arrow", null_moves(22)[0])).json()
+        assert alarm["result"] == "false_alarm" and not (keys(alarm) & KEY_FIELDS)
+        clock.advance(anim(2) + 2)
+        last = (await answer(client, session_id, 3, "arrow", null_moves(24)[0])).json()
+        assert last["result"] == "caught" and last["window_ended"] is True
+        # The first wrong answer names the sequence (D-05).
+        assert last["outcome"] == "missed"
+        await waste_better_move(client, session_id)
         solution = (await client.get(f"{BASE}/{session_id}/windows/0/solution")).json()
-        assert [q["ply"] for q in solution["questions"]] == [20]
-        # The anchor was not reached: nothing of the game's own continuation is shown.
-        assert solution["played_uci"] is None and solution["refutation_uci"] is None
-        assert solution["game_flaw"] is None
+    assert [q["ply"] for q in solution["questions"]] == [20, 22, 24]
+    assert [q["result"] for q in solution["questions"]] == ["missed", "false_alarm", "caught"]
+    assert [q["answer"] for q in solution["questions"]] == ["no_threat", "arrow", "arrow"]
+    assert solution["outcome"] == "missed"
+    assert solution["window_points"] == THREAT_POINTS
+    assert solution["points_possible"] == 2 * THREAT_POINTS + NO_THREAT_POINTS + BETTER_MOVE_POINTS
 
 
 @pytest.mark.asyncio
@@ -408,7 +428,7 @@ async def test_keyed_arrow_and_no_threat_spend_no_search(
         (Q_NONE, "timeout", None, "timeout"),
     ],
 )
-async def test_wrong_answers_end_the_window_and_unreached_points_stay_possible(
+async def test_a_wrong_answer_leaves_the_window_open_and_later_points_count(
     ctx: Ctx,
     clock: Clock,
     question: SeedQuestion,
@@ -416,6 +436,8 @@ async def test_wrong_answers_end_the_window_and_unreached_points_stay_possible(
     arrow_index: int | None,
     expected: str,
 ) -> None:
+    """Phase 283 AC-1 to AC-3: every kind of wrong answer scores nothing and the next question is
+    asked; the window ends with its last answer, named after its first wrong one."""
     user_id, token = await ctx.user("tc-wrong")
     session_id = await open_session(ctx, user_id, [([20, 22], [question, Q_THREAT])])
     async with api_client(token) as client:
@@ -424,13 +446,87 @@ async def test_wrong_answers_end_the_window_and_unreached_points_stay_possible(
         body = (await answer(client, session_id, 1, kind, arrow)).json()
         assert body["result"] == expected
         assert body["points_awarded"] == 0
-        assert body["window_ended"] is True and body["outcome"] == expected
-        assert body["next_prompt"] is None
+        assert body["window_ended"] is False and body["outcome"] is None
+        assert body["next_prompt"]["question_idx"] == 2
+        assert body["better_move"] is None
+        clock.advance(anim(2) + 2)
+        last = (await answer(client, session_id, 2, "arrow", null_moves(22)[0])).json()
+        assert last["result"] == "caught" and last["points_awarded"] == THREAT_POINTS
+        assert last["window_ended"] is True and last["outcome"] == expected
+        assert last["window_points"] == THREAT_POINTS
+        await waste_better_move(client, session_id)
         finished = (await client.post(f"{BASE}/{session_id}/finish")).json()
         first_points = THREAT_POINTS if question.verdict == "threat" else 1
-        # D-33: the better move of a sequence that ended early stays possible too.
-        assert finished["points_possible"] == first_points + THREAT_POINTS + BETTER_MOVE_POINTS
-        assert finished["score_pct"] == 0
+        possible = first_points + THREAT_POINTS + BETTER_MOVE_POINTS
+        assert finished["points_possible"] == possible
+        assert finished["session_points"] == THREAT_POINTS
+        assert finished["score_pct"] == THREAT_POINTS * 100 // possible
+
+
+@pytest.mark.asyncio
+async def test_the_weekly_board_counts_the_points_scored_after_a_mistake(
+    ctx: Ctx, clock: Clock
+) -> None:
+    """Phase 283 AC-11: the board sums the judged windows' points, and a window played through
+    after a wrong first answer brings the points of its later questions."""
+    user_id, token = await ctx.user("tc-board-after-mistake")
+    session_id = await open_session(ctx, user_id, [([20, 22, 24], [Q_THREAT, Q_NONE, Q_THREAT])])
+    async with api_client(token) as client:
+        await begin(client, session_id)
+        clock.advance(anim(1) + 1)
+        assert (await answer(client, session_id, 1, "no_threat")).json()["result"] == "missed"
+        clock.advance(anim(2) + 1)
+        await answer(client, session_id, 2, "no_threat")
+        clock.advance(anim(3) + 1)
+        await answer(client, session_id, 3, "arrow", null_moves(24)[0])
+        await waste_better_move(client, session_id)
+    week_start = T0 - datetime.timedelta(days=T0.weekday(), hours=T0.hour)
+    maker = async_sessionmaker(ctx.test_engine, expire_on_commit=False)
+    async with maker() as session:
+        rows = await fetch_week_tc_aggregates(
+            session, week_start=week_start, week_end=week_start + datetime.timedelta(days=7)
+        )
+    (mine,) = [row for row in rows if row.user_id == user_id]
+    possible = 2 * THREAT_POINTS + NO_THREAT_POINTS + BETTER_MOVE_POINTS
+    assert (mine.totals.points_scored, mine.totals.points_possible, mine.totals.windows) == (
+        NO_THREAT_POINTS + THREAT_POINTS,
+        possible,
+        1,
+    )
+
+
+async def test_two_mistakes_keep_the_first_as_the_outcome_and_a_clean_run_is_cleared(
+    ctx: Ctx, clock: Clock
+) -> None:
+    """Phase 283 AC-2 (D-05): the outcome is the kind of the first wrong answer, whatever follows,
+    and "cleared" only when every answer passed."""
+    user_id, token = await ctx.user("tc-outcome")
+    specs = [
+        ([20, 22, 24], [Q_NONE, Q_THREAT, Q_THREAT]),
+        ([30, 32], [Q_NONE, Q_THREAT]),
+    ]
+    session_id = await open_session(ctx, user_id, specs)
+    async with api_client(token) as client:
+        await begin(client, session_id)
+        clock.advance(2)
+        first = (await answer(client, session_id, 1, "arrow", null_moves(20)[0])).json()
+        clock.advance(anim(2) + 2)
+        second = (await answer(client, session_id, 2, "no_threat")).json()
+        clock.advance(anim(2) + 2)
+        third = (await answer(client, session_id, 3, "timeout")).json()
+        assert [first["result"], second["result"], third["result"]] == [
+            "false_alarm",
+            "missed",
+            "timeout",
+        ]
+        assert third["window_ended"] is True and third["outcome"] == "false_alarm"
+        await waste_better_move(client, session_id)
+        await begin(client, session_id, 1)
+        clock.advance(2)
+        await answer(client, session_id, 1, "no_threat", position=1)
+        clock.advance(anim(2) + 2)
+        clean = (await answer(client, session_id, 2, "arrow", null_moves(32)[0], position=1)).json()
+    assert clean["window_ended"] is True and clean["outcome"] == "cleared"
 
 
 async def test_the_session_score_is_floored_like_the_board(ctx: Ctx, clock: Clock) -> None:
@@ -472,8 +568,41 @@ async def test_reload_settles_an_expired_question(ctx: Ctx, clock: Clock) -> Non
         await begin(client, session_id)
         clock.advance(60)
         start = (await client.post(f"{BASE}/{session_id}/windows/0/start")).json()
-        assert start["outcome"] == "timeout" and start["prompt"] is None
+        # Phase 283 D-07: the question that ran out is a timeout, and the next one waits for
+        # Ready, since the trainer was away.
+        assert start["outcome"] is None and start["prompt"] is None
+        assert start["awaiting_ready"] is True
         assert [a["result"] for a in start["answered"]] == ["timeout"]
+        # A second reload does not start a clock either.
+        again = (await client.post(f"{BASE}/{session_id}/windows/0/start")).json()
+        assert again["prompt"] is None and again["awaiting_ready"] is True
+        ready = (await client.post(f"{BASE}/{session_id}/windows/0/begin")).json()
+        assert ready["prompt"]["question_idx"] == 2 and ready["awaiting_ready"] is False
+        assert ready["prompt"]["timer_remaining_ms"] == int((QUESTION_SECONDS + anim(2)) * 1000)
+        # The last question running out ends the sequence, as any last answer does.
+        clock.advance(60)
+        over = (await client.post(f"{BASE}/{session_id}/windows/0/start")).json()
+        assert over["outcome"] == "timeout" and over["awaiting_ready"] is False
+        assert [a["result"] for a in over["answered"]] == ["timeout", "timeout"]
+
+
+@pytest.mark.asyncio
+async def test_a_reload_after_a_wrong_answer_resumes_at_the_next_question(
+    ctx: Ctx, clock: Clock
+) -> None:
+    """Phase 283 AC-7: the next question is on the clock, and a reload shows it."""
+    user_id, token = await ctx.user("tc-reload-wrong")
+    session_id = await open_session(ctx, user_id, [([20, 22], [Q_THREAT, Q_NONE])])
+    async with api_client(token) as client:
+        await begin(client, session_id)
+        clock.advance(2)
+        assert (await answer(client, session_id, 1, "no_threat")).json()["result"] == "missed"
+        clock.advance(anim(2) + 3)
+        start = (await client.post(f"{BASE}/{session_id}/windows/0/start")).json()
+    assert start["outcome"] is None and start["prompt"]["question_idx"] == 2
+    assert start["awaiting_ready"] is False
+    assert [a["result"] for a in start["answered"]] == ["missed"]
+    assert start["window_points"] == 0
 
 
 @pytest.mark.asyncio
@@ -885,7 +1014,14 @@ async def test_question_left_open_for_weeks_settles_as_a_timeout(ctx: Ctx, clock
         clock.advance(_INT4_MAX_DAYS * _DAY_S)
         reload = await client.post(f"{BASE}/{session_id}/windows/0/start")
         assert reload.status_code == 200, reload.text
+        assert [a["result"] for a in reload.json()["answered"]] == ["timeout"]
+        # Phase 283: the sequence goes on; its last question runs out the same way.
+        await client.post(f"{BASE}/{session_id}/windows/0/begin")
+        clock.advance(_INT4_MAX_DAYS * _DAY_S)
+        reload = await client.post(f"{BASE}/{session_id}/windows/0/start")
+        assert reload.status_code == 200, reload.text
         assert reload.json()["outcome"] == "timeout"
+        await waste_better_move(client, session_id)
         assert (await client.post(f"{BASE}/{session_id}/finish")).status_code == 200
 
 
@@ -992,29 +1128,37 @@ async def test_next_question_clock_starts_after_the_arrow_search(
         assert body["result"] == "accepted_unclear"
         # The test clock stands still, so a reload reads the prompt's date directly.
         reload = (await client.post(f"{BASE}/{session_id}/windows/0/start")).json()
-    full_ms = int((QUESTION_SECONDS + anim(2)) * 1000) + ARROW_HOLD_MS
+    full_ms = int((QUESTION_SECONDS + anim(2)) * 1000) + FEEDBACK_HOLD_MS
     searched_ms = int(_SEARCH_DELAY_S * 1000)
     assert reload["prompt"]["timer_remaining_ms"] >= full_ms + searched_ms - 50
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("verdict", "kind", "hold_ms"),
-    [(Q_THREAT, "arrow", ARROW_HOLD_MS), (Q_NONE, "no_threat", 0)],
+    ("verdict", "kind"),
+    [
+        (Q_THREAT, "arrow"),
+        (Q_NONE, "no_threat"),
+        # Phase 283 AC-6: the next question follows a wrong answer too.
+        (Q_NONE, "arrow"),
+        (Q_THREAT, "no_threat"),
+        (Q_NONE, "timeout"),
+    ],
 )
-async def test_only_a_drawn_arrow_is_given_its_hold_before_the_next_clock(
-    ctx: Ctx, clock: Clock, verdict: SeedQuestion, kind: str, hold_ms: int
+async def test_every_answer_is_given_its_feedback_hold_before_the_next_clock(
+    ctx: Ctx, clock: Clock, verdict: SeedQuestion, kind: str
 ) -> None:
-    """Phase 282 D-39: the client holds a graded arrow before it plays on; that time is the
-    server's, not the player's."""
-    user_id, token = await ctx.user(f"tc-hold-{kind}")
+    """Phase 283 D-19: the client holds every answer's feedback (grade, points badge, a drawn
+    arrow) before it plays on, and that time is the server's, not the player's. Until then only
+    a drawn arrow was held (282 D-39) and "No threat" or a timeout played on at once."""
+    user_id, token = await ctx.user(f"tc-hold-{kind}-{verdict.verdict}")
     session_id = await open_session(ctx, user_id, [([20, 22], [verdict, Q_NONE])])
     async with api_client(token) as client:
         await begin(client, session_id)
         arrow = null_moves(20)[0] if kind == "arrow" else None
         body = (await answer(client, session_id, 1, kind, arrow)).json()
     full_ms = int((QUESTION_SECONDS + anim(2)) * 1000)
-    assert body["next_prompt"]["timer_remaining_ms"] == full_ms + hold_ms
+    assert body["next_prompt"]["timer_remaining_ms"] == full_ms + FEEDBACK_HOLD_MS
 
 
 @pytest.mark.asyncio
@@ -1033,8 +1177,15 @@ async def test_possible_points_and_length_stay_hidden_until_a_window_ends(
         assert [w["points_possible"] for w in before["windows"]] == [None, None]
         begun = await begin(client, session_id)
         assert "question_count" not in keys(begun)
-        ended = (await answer(client, session_id, 1, "arrow", null_moves(20)[-1])).json()
+        wrong = (await answer(client, session_id, 1, "arrow", null_moves(20)[-1])).json()
+        assert wrong["result"] == "false_alarm" and not wrong["window_ended"]
+        # Phase 283: the window goes on after a wrong answer, so its points stay hidden.
+        during = (await client.get(f"{BASE}/open")).json()
+        assert [w["points_possible"] for w in during["windows"]] == [None, None]
+        clock.advance(anim(2) + 2)
+        ended = (await answer(client, session_id, 2, "no_threat")).json()
         assert ended["window_ended"]
+        await waste_better_move(client, session_id)
         after = (await client.get(f"{BASE}/open")).json()
     assert [w["points_possible"] for w in after["windows"]] == [
         NO_THREAT_POINTS + THREAT_POINTS + BETTER_MOVE_POINTS,

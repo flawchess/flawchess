@@ -51,6 +51,7 @@ import {
 } from './engineAssetProgress';
 import { getEngineAsset, versionedEngineAssetUrl } from './engineAssetCache';
 import { trackStockfishWorker, type StockfishWorkerRole } from './liveEngineWorkers';
+import { isTransientNetworkError } from './transientNetworkError';
 
 // ─── Named constants (CLAUDE.md no-magic-numbers) ──────────────────────────
 
@@ -100,20 +101,6 @@ async function fetchAndPublishSharedWasm(): Promise<string> {
   const url = URL.createObjectURL(blob);
   publishedObjectUrl = url;
   return url;
-}
-
-/**
- * Browser wordings for a fetch/stream TypeError caused by the network
- * (WebKit, Chromium, Firefox). Matched by message, not by `TypeError` alone,
- * so a genuine TypeError bug (e.g. a missing `URL.createObjectURL`) is still
- * reported. HTTP-status and truncation failures throw a plain `Error` and are
- * always reported.
- */
-const TRANSIENT_NETWORK_ERROR_PATTERN =
-  /^(load failed|network error|failed to fetch|networkerror when attempting to fetch resource\.?|error in input stream|the network connection was lost\.?)$/i;
-
-function isTransientNetworkError(err: unknown): boolean {
-  return err instanceof TypeError && TRANSIENT_NETWORK_ERROR_PATTERN.test(err.message);
 }
 
 /**
