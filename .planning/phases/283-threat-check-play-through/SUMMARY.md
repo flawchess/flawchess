@@ -1,7 +1,8 @@
 # Phase 283 Summary: Threat Check sequences are played through
 
 Built and closed on 2026-12-20 on the branch `phase/283-threat-check-play-through`, three days after
-Threat Check went live. Decisions D-01 to D-19 and AC-1 to AC-20 in `CONTEXT.md`; the legs that stay
+Threat Check went live. Squash commit `2a968dbba`, released the same day with #562 (prod on
+`dd37d869`), a Sunday, so the week L-1 reads starts under the new rule (D-16). Decisions D-01 to D-19 and AC-1 to AC-20 in `CONTEXT.md`; the legs that stay
 open in `UAT.md` (L-1 to L-3).
 
 ## What shipped

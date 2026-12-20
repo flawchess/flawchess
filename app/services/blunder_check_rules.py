@@ -145,17 +145,22 @@ ES_BAND_HIGH: float = 0.90
 # The band of an allowed blunder is asymmetric (owner decision 2026-11-24, after user feedback): a
 # blunder is a 0.15 ES drop, so from -3 it lands near -6 and the better move was losing too, which
 # is not worth finding. Of the 405 allowed blunders served in prod until then, 36 (9%) started
-# below -2 and ended at -5.95 on average. Throwing away a won position stays in, so the upper side
-# keeps +3.
-# A miss keeps the symmetric band on its pre-gift position: after the gift the better move is not
-# losing (the 174 misses served until then stood at -1.3 or better right before the miss), so the
-# "better move loses too" argument does not apply to it.
-BLUNDER_MAX_PRE_EVAL_CP: int = 300
+# below -2 and ended at -5.95 on average. Throwing away a won position stays in.
+# The upper side went from +3 to +4.5 on 2026-12-20 (owner decision, with Threat Check's question
+# band): a blunder is a 0.15 ES drop, so from +4.5 it lands near +2 or lower, and the win is given
+# away, which is worth finding. Above +4.5 a blunder mostly leaves a won game won.
+# A miss keeps the symmetric +/- 3 band on its pre-gift position: after the gift the better move is
+# not losing (the 174 misses served until then stood at -1.3 or better right before the miss), so
+# the "better move loses too" argument does not apply to it. Its upper side stays at +3 too: a
+# missed gift in a game that was already won leaves it won, so the raise above gives it nothing.
+BLUNDER_MAX_PRE_EVAL_CP: int = 450
 BLUNDER_MIN_PRE_EVAL_CP: int = -200
+MISS_MAX_PRE_GIFT_EVAL_CP: int = 300
 # User point of view, like every ES in this module ("white" here only means "no sign flip").
 BLUNDER_ES_LOW: float = eval_cp_to_expected_score(BLUNDER_MIN_PRE_EVAL_CP, "white")
 BLUNDER_ES_HIGH: float = eval_cp_to_expected_score(BLUNDER_MAX_PRE_EVAL_CP, "white")
-MISS_PRE_GIFT_ES_LOW: float = eval_cp_to_expected_score(-BLUNDER_MAX_PRE_EVAL_CP, "white")
+MISS_PRE_GIFT_ES_LOW: float = eval_cp_to_expected_score(-MISS_MAX_PRE_GIFT_EVAL_CP, "white")
+MISS_PRE_GIFT_ES_HIGH: float = eval_cp_to_expected_score(MISS_MAX_PRE_GIFT_EVAL_CP, "white")
 # Early-ply floor for a served blunder (Phase 249 UAT): the same floors personalized puzzles use
 # for their sampled positions, so an opening-theory slip is never the blunder to find. An
 # opening-phase position needs the stricter floor (move 10+).
@@ -317,9 +322,9 @@ def blunder_position_undecided(
 ) -> bool:
     """Whether the game was undecided (no mate) before the blunder: an allowed blunder needs a
     user-side eval between BLUNDER_MIN_PRE_EVAL_CP and BLUNDER_MAX_PRE_EVAL_CP right before it, a
-    miss an eval within +/- BLUNDER_MAX_PRE_EVAL_CP before the opponent's gift (es_ref)."""
+    miss an eval within +/- MISS_MAX_PRE_GIFT_EVAL_CP before the opponent's gift (es_ref)."""
     if is_miss:
-        return in_band(es_ref, MISS_PRE_GIFT_ES_LOW, BLUNDER_ES_HIGH)
+        return in_band(es_ref, MISS_PRE_GIFT_ES_LOW, MISS_PRE_GIFT_ES_HIGH)
     return in_band(es_before, BLUNDER_ES_LOW, BLUNDER_ES_HIGH)
 
 

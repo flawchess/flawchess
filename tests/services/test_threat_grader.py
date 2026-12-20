@@ -21,6 +21,7 @@ import pytest
 
 from app.services import threat_search
 from app.services.engine import PvLine
+from app.services.eval_utils import eval_cp_to_expected_score
 from app.services.threat_check_rules import (
     QUESTION_ES_HIGH,
     QUESTION_ES_LOW,
@@ -1055,7 +1056,7 @@ def test_in_check_is_refused_and_ineligible() -> None:
 
 
 def test_eligibility_band() -> None:
-    # D-56: Blunder Check's undecided-position rule, an eval between -2 and +3 from the player.
+    # D-56: an eval between -2 and +4.5 from the player (the upper bound was +3 until 2026-12-20).
     board = chess.Board(_FEN)
     assert question_eligible(board, 0.5)
     assert question_eligible(board, QUESTION_ES_LOW)
@@ -1064,7 +1065,11 @@ def test_eligibility_band() -> None:
     assert not question_eligible(board, QUESTION_ES_HIGH + _EPS)
     assert not question_eligible(board, None)
     assert 0.30 < QUESTION_ES_LOW < 0.35
-    assert 0.70 < QUESTION_ES_HIGH < 0.80
+    assert 0.80 < QUESTION_ES_HIGH < 0.86
+    # A piece up is still asked, a decided game is not.
+    assert question_eligible(board, eval_cp_to_expected_score(400, "white"))
+    assert not question_eligible(board, eval_cp_to_expected_score(500, "white"))
+    assert not question_eligible(board, eval_cp_to_expected_score(-250, "white"))
 
 
 def test_null_move_board_leaves_the_input_untouched() -> None:

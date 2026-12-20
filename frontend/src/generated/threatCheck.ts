@@ -25,7 +25,7 @@ export const THREAT_SEARCH_MULTIPV = 4;
 // D-18, D-56: no question below this player ES
 export const QUESTION_ES_LOW = 0.3237883625149461;
 // D-18, D-56: no question above this player ES
-export const QUESTION_ES_HIGH = 0.7511255009383484;
+export const QUESTION_ES_HIGH = 0.839826268607404;
 // D-11: seconds per question
 export const QUESTION_SECONDS = 12;
 // D-09: animation per game move before a question's clock starts

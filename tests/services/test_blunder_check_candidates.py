@@ -31,6 +31,7 @@ from app.services.blunder_check_rules import (
     BLUNDER_CHECK_SESSION_WINDOWS,
     BLUNDER_MAX_PRE_EVAL_CP,
     BLUNDER_MIN_PRE_EVAL_CP,
+    MISS_MAX_PRE_GIFT_EVAL_CP,
     BLUNDER_MIN_OPENING_PLY,
     BLUNDER_MIN_PLY,
     FACEPALM_SCORE_MIN,
@@ -243,8 +244,9 @@ class TestFacepalmPredicate:
 
 
 class TestUndecidedPosition:
-    """Phase 249 UAT: only blunders from an undecided game (user-side eval -200..+300, no
-    mate); a miss is judged on the position before the opponent's gift, within +/- 300."""
+    """Phase 249 UAT: only blunders from an undecided game (user-side eval -200..+450, no
+    mate; +300 until 2026-12-20); a miss is judged on the position before the opponent's gift,
+    within +/- 300."""
 
     @staticmethod
     def _allowed_from(pre_cp: int) -> list[int]:
@@ -259,9 +261,20 @@ class TestUndecidedPosition:
         for pre_cp in (BLUNDER_MAX_PRE_EVAL_CP + 1, BLUNDER_MIN_PRE_EVAL_CP - 1):
             assert _blunders(_judge(self._allowed_from(pre_cp), [_Flaw(ply=6)])) == ()
 
-    def test_blunder_inside_the_wider_es_band_but_outside_plus_three_is_excluded(self) -> None:
+    def test_blunder_inside_the_wider_es_band_but_above_the_cap_is_excluded(self) -> None:
         # +500 is inside the D-05 ES band (0.86 < 0.90) but the game is already decided.
         assert _blunders(_judge(self._allowed_from(500), [_Flaw(ply=6)])) == ()
+
+    def test_blunder_that_throws_away_a_won_position_is_a_candidate(self) -> None:
+        # Rule change 2026-12-20: the cap was +300, so a win given away from +400 was never served.
+        assert len(_blunders(_judge(self._allowed_from(400), [_Flaw(ply=6)]))) == 1
+
+    def test_miss_in_an_already_won_game_is_excluded(self) -> None:
+        # The raise is for allowed blunders only: white at +400 before the gift is still won
+        # after missing it, so the miss band keeps +/- 300.
+        assert MISS_MAX_PRE_GIFT_EVAL_CP < 400 <= BLUNDER_MAX_PRE_EVAL_CP
+        evals = [400] * 7 + [900, 400]
+        assert _blunders(_judge(evals, [_Flaw(ply=8, is_miss=True)])) == ()
 
     def test_band_is_tighter_on_the_losing_side(self) -> None:
         # Already losing by more than 2: the better move loses too, so it is not worth finding.
@@ -272,7 +285,7 @@ class TestUndecidedPosition:
         # White at -250 before black's gift to +300: the better move is not losing, so it stays.
         evals = [-250] * 7 + [300, -250]
         assert len(_blunders(_judge(evals, [_Flaw(ply=8, is_miss=True)]))) == 1
-        lost = [-BLUNDER_MAX_PRE_EVAL_CP - 1] * 7 + [300, -BLUNDER_MAX_PRE_EVAL_CP - 1]
+        lost = [-MISS_MAX_PRE_GIFT_EVAL_CP - 1] * 7 + [300, -MISS_MAX_PRE_GIFT_EVAL_CP - 1]
         assert _blunders(_judge(lost, [_Flaw(ply=8, is_miss=True)])) == ()
 
     def test_blunder_from_a_mate_score_is_excluded(self) -> None:
