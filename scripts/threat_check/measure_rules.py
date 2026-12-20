@@ -64,6 +64,7 @@ from scripts.threat_check.calibrate import (  # noqa: E402
     BEFORE_D73,
     BEFORE_ROUND_5,
     BEFORE_ROUND_6,
+    BEFORE_ROUND_7,
     Item,
     grade,
     is_asked,
@@ -90,7 +91,8 @@ BEFORE_D69 = replace(
     parry_forced=False,
 )
 VARIANTS: dict[str, GraderRules] = {
-    "registry (round 6)": DEFAULT_RULES,
+    "registry (round 7)": DEFAULT_RULES,
+    "before round 7": BEFORE_ROUND_7,
     "before round 6": BEFORE_ROUND_6,
     "without: the engine's veto (D-45)": replace(DEFAULT_RULES, veto_cost=None),
     "without: the veto on smaller threats (D-47)": replace(DEFAULT_RULES, veto_smaller=False),

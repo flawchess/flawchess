@@ -321,7 +321,23 @@ class _Search:
         )
 
 
-def capture_gain(board: chess.Board, square: chess.Square, side: chess.Color) -> int:
+def _free_to_capture(
+    board: chess.Board, color: chess.Color, attackers: chess.Bitboard, square: chess.Square
+) -> chess.Bitboard:
+    """The `attackers` of `color` that a pin does not keep from capturing on `square`: a piece
+    pinned to its own king may only move along the pin line. Read off `board` as it stands."""
+    target = chess.BB_SQUARES[square]
+    free = attackers
+    for attacker in chess.scan_forward(attackers):
+        # `pin_mask` is the whole board for a piece that is not pinned.
+        if not board.pin_mask(color, attacker) & target:
+            free &= ~chess.BB_SQUARES[attacker]
+    return free
+
+
+def capture_gain(
+    board: chess.Board, square: chess.Square, side: chess.Color, *, pins: bool = False
+) -> int:
     """What `side` nets by capturing the enemy piece on `square`: a static exchange on that one
     square, the cheapest attacker first, each side stopping when going on would cost it. 0 when
     the capture does not pay or `square` holds no enemy piece.
@@ -333,6 +349,12 @@ def capture_gain(board: chess.Board, square: chess.Square, side: chess.Color) ->
     A count of attackers and defenders, not a search: whose turn it is, pins, checks and
     promotions are ignored. That is what the parry test of the grader needs (D-65): "is this
     piece still there to be taken", whatever else the opponent's move did.
+
+    `pins` (rule round 7, `GraderRules.exchange_pins`): a piece pinned to its own king takes part
+    only when the capture keeps it on the pin line. For the count that prices a capture as a
+    threat (`capture_move_gain`), where "can this piece take back at all" is the question. The
+    pins are those of `board` as it stands: one that the exchange itself opens or closes is not
+    seen.
     """
     victim = board.piece_type_at(square)
     if victim is None or board.color_at(square) == side:
@@ -346,6 +368,8 @@ def capture_gain(board: chess.Board, square: chess.Square, side: chess.Color) ->
     while True:
         # Removing a capturer from `occupied` opens the line for the piece behind it.
         attackers = board.attackers_mask(turn, square, occupied) & occupied
+        if pins:
+            attackers = _free_to_capture(board, turn, attackers, square)
         if not attackers:
             break
         attacker = min(
@@ -362,7 +386,7 @@ def capture_gain(board: chess.Board, square: chess.Square, side: chess.Color) ->
     return net
 
 
-def capture_move_gain(board: chess.Board, move: chess.Move) -> int:
+def capture_move_gain(board: chess.Board, move: chess.Move, *, pins: bool = True) -> int:
     """What the side to move nets on the square by `move`, a capture made with this piece: the piece
     it takes, minus what the other side nets by taking back there (`capture_gain` for the rest of
     the exchange). 0 when it does not pay, for a move that takes nothing, and for en passant and a
@@ -372,6 +396,12 @@ def capture_move_gain(board: chess.Board, move: chess.Move) -> int:
     D-70: the size of a paying capture. `capture_gain` starts with the cheapest attacker; this one
     asks about one move, so a knight and a bishop that can both take the same pawn each get their
     own answer, and a queen that takes a defended pawn gets none.
+
+    Bug fix (rule round 7, the owner's Disagree report on prod window 1217): the exchange after
+    the capture counted pieces that are pinned to their king. Bxe5 dxe5 was priced at a pawn
+    because the knight on d7 "took back" on e5, although a bishop pinned it to the king: a plain
+    trade was shown as the threat. `pins` leaves such a piece out, on both sides, so a capture of
+    a piece that only a pinned piece guards pays too. False is the count as it was.
     """
     victim = board.piece_type_at(move.to_square)
     # The king: on the board after a pass the passing side can stand in check (the overlay asks
@@ -380,7 +410,8 @@ def capture_move_gain(board: chess.Board, move: chess.Move) -> int:
         return 0
     after = board.copy(stack=False)
     after.push(move)
-    return max(0, _PIECE_VALUE[victim] - capture_gain(after, move.to_square, after.turn))
+    taken_back = capture_gain(after, move.to_square, after.turn, pins=pins)
+    return max(0, _PIECE_VALUE[victim] - taken_back)
 
 
 def line_captures(root: chess.Board, pv: Sequence[str]) -> tuple[tuple[str, int], ...]:

@@ -81,6 +81,8 @@ _PINNED: dict[int, str] = {
     5: "0d15108930e276c7",
     # Questions up to an eval of +4.5 (QUESTION_MAX_EVAL_CP, 2026-12-20).
     6: "69dcfd8981647f45",
+    # Rule round 7 (2026-12-20): pins in the capture count (`exchange_pins`).
+    7: "477b63a2774f7eae",
 }
 
 

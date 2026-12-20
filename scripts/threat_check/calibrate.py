@@ -67,11 +67,13 @@ Item = dict[str, Any]
 # once at the registry depth and from one pawn, so a variant may only raise `min_material`.
 MATERIAL_ONLY = replace(DEFAULT_RULES, standout_es_margin=None)
 ENGINE_ONLY = replace(DEFAULT_RULES, min_material=None)
-# Each "before" has the later rules off as well: rule round 6 came after round 5 (Phase 282 D-10), that after D-73,
-# D-73 after D-72, D-72 after D-70, D-70 after D-69.
+# Each "before" has the later rules off as well: rule round 7 came after round 6, round 6 after
+# round 5 (Phase 282 D-10), that after D-73, D-73 after D-72, D-72 after D-70, D-70 after D-69.
+# Rule round 7 (2026-12-20): pins in the capture count.
+BEFORE_ROUND_7 = replace(DEFAULT_RULES, exchange_pins=False)
 # Rule round 6 (Phase 282 D-45, D-46): the engine's veto, and a bigger win is no delay.
 BEFORE_ROUND_6 = replace(
-    DEFAULT_RULES,
+    BEFORE_ROUND_7,
     veto_cost=None,
     veto_smaller=False,
     bigger_win_no_delay=False,
@@ -88,13 +90,14 @@ BEFORE_D73 = replace(
 )
 BEFORE_D72 = replace(BEFORE_D73, trade_first_delay=False, confirm_search_wins=False)
 VARIANTS: dict[str, GraderRules] = {
-    "D-55 to D-73 and rule rounds 5 and 6 (registry): material test or engine test": DEFAULT_RULES,
+    "D-55 to D-73 and rule rounds 5 to 7 (registry): material test or engine test": DEFAULT_RULES,
     "material test only": MATERIAL_ONLY,
     "engine test only": ENGINE_ONLY,
     "material test from 2 points": replace(DEFAULT_RULES, min_material=2),
     "no material tier (D-55 before D-62)": replace(DEFAULT_RULES, material_tier_margin=None),
     "no parry test (before D-65)": replace(DEFAULT_RULES, parry_test=False),
     "no delay test (before D-67)": replace(DEFAULT_RULES, delay_test=False),
+    "before rule round 7 (pins in the capture count)": BEFORE_ROUND_7,
     "before rule round 6 (Phase 282: engine veto, a bigger win is no delay)": BEFORE_ROUND_6,
     "before rule round 5 (Phase 282: move order, confirmation cap, mate tier)": BEFORE_ROUND_5,
     "before D-73 (overlay review round 4)": BEFORE_D73,

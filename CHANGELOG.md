@@ -18,6 +18,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 ### Fixed
 
 - Train, Threat Check: a session now gets its share of sequences from your own games. The preparation looked at one batch of your blunders and gave the open slots to other players' games when that batch was not enough, so long sessions were mostly foreign (about a quarter own at 18 sequences, where half is intended). It now keeps drawing until the slots are filled. Raising the session size also builds own sequences for the added slots in the background; a session started right after the change is filled as before.
+- Train, Threat Check: a trade is no longer shown as a threat because a pinned piece was counted as taking back. The count that prices a capture let a piece pinned to its own king recapture, so bishop takes knight, pawn takes bishop was said to win a pawn that only the pinned knight could have taken (found through a Disagree report). The same count now also sees a capture of a piece that only a pinned piece guards: such a capture is a threat. About 1 in 300 answer keys changes. Sequences prepared under the old rules are replaced.
 - Train, Threat Check: the board no longer freezes for several seconds after some arrows. An arrow the prepared answers do not cover needs a short engine search, and that search waited behind the game analysis running in the background. It now goes first, and how long each such search takes is recorded.
 
 ## [v2.36] Threat Check & Exact Entry Evals — 2026-12-17

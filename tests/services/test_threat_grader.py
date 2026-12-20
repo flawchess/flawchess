@@ -150,6 +150,8 @@ def test_fixture_verdict(entry: dict[str, Any]) -> None:
     assert sorted(verdict.smaller) == entry["expected"].get("smaller", [])
 
 
+# Rule round 7: the rules as they were before it (the capture count blind to pins).
+_BEFORE_ROUND_7 = replace(DEFAULT_RULES, exchange_pins=False)
 # D-70: the rules as they were before it (no paying captures).
 _BEFORE_D70 = replace(DEFAULT_RULES, paying_captures=False)
 # D-69: the rules as they were before it. Every `overlay-review` entry is a position the owner
@@ -276,16 +278,22 @@ def test_round_4_entry_needs_its_rule(
 
 
 def test_a_capture_with_no_legal_recapture_is_no_trade() -> None:
-    # Round 4 sheet (owner: keep Qxe4+). The static count prices Qxe4+ at nothing, since the
+    # Round 4 sheet (owner: keep Qxe4+). The static count priced Qxe4+ at nothing, since the
     # knight on c3 "guards" e4, but that knight is pinned to the king. No legal recapture, so the
     # trade clause does not read Bxc3+ off its line and Qxe4+ stays in the key.
+    # Rule round 7: the count leaves the pinned knight out itself, so Qxe4+ pays a pawn and is
+    # no trade by the count already. The legal-recapture test stays as the net below it (a
+    # recapture that is illegal for another reason), and it is what keeps the move without the
+    # round 7 rule.
     entry = next(e for e in _ENTRIES if e["id"] == "anchor-971216-16")
     null_board = null_move_board(chess.Board(entry["fen"]))
     queen_takes = chess.Move.from_uci("c6e4")
-    assert capture_move_gain(null_board, queen_takes) == 0
+    assert capture_move_gain(null_board, queen_takes) == 1
+    assert capture_move_gain(null_board, queen_takes, pins=False) == 0
     null_board.push(queen_takes)
     assert not any(m.to_square == chess.E4 for m in null_board.generate_legal_captures())
     assert "c6e4" in _key(entry, DEFAULT_RULES)[1]
+    assert "c6e4" in _key(entry, _BEFORE_ROUND_7)[1]
 
 
 def test_a_paying_capture_is_no_parry_by_the_wider_reading() -> None:
@@ -1114,6 +1122,57 @@ def test_capture_move_gain_leaves_out_what_the_count_cannot_price() -> None:
     # "Taking" the king of a side that passed while in check is no capture.
     in_check = chess.Board("4k3/8/8/8/8/8/4r3/4K3 b - - 0 1")
     assert capture_move_gain(in_check, chess.Move.from_uci("e2e1")) == 0
+
+
+# --- Rule round 7: pins in the capture count. The owner's Disagree report on prod window 1217,
+# question 2: "Isn't Bxe5 just a trade? The knight is pinned to the king and can't take the pawn
+# on e5". White to move; after a pass Black's Bxe5 dxe5 leaves the knight on d7 pinned by the
+# bishop on b5, so nothing takes the pawn on e5. ---
+_PINNED_RETAKER_FEN = "r1bqk2r/1p1n2p1/p2bp2p/1B1pNp2/Q2P4/2N1P3/PP3PPP/R4RK1 w kq - 4 13"
+# The pawn on d5 is guarded by a knight that the rook on e1 pins to the king.
+_PINNED_GUARD_FEN = "4k3/4n3/8/3p4/8/1B6/8/4R1K1 w - - 0 1"
+
+
+def test_a_pinned_piece_takes_no_part_in_the_capture_count() -> None:
+    null_board = null_move_board(chess.Board(_PINNED_RETAKER_FEN))
+    bxe5 = chess.Move.from_uci("d6e5")
+    # Bishop for knight; the pinned knight does not win the pawn back.
+    assert capture_move_gain(null_board, bxe5) == 0
+    assert capture_move_gain(null_board, bxe5, pins=False) == 1
+    # The other direction: a guard that is pinned guards nothing.
+    guarded = chess.Board(_PINNED_GUARD_FEN)
+    assert capture_move_gain(guarded, chess.Move.from_uci("b3d5")) == 1
+    assert capture_move_gain(guarded, chess.Move.from_uci("b3d5"), pins=False) == 0
+    # The parry test's count stays blind to pins unless asked (D-65).
+    assert capture_gain(guarded, chess.D5, chess.WHITE) == 0
+    assert capture_gain(guarded, chess.D5, chess.WHITE, pins=True) == 1
+
+
+def test_a_pinned_piece_still_captures_along_the_pin_line() -> None:
+    # The rook on e7 is pinned by the rook on e1 and may take it.
+    board = chess.Board("4k3/4r3/8/8/8/8/7K/4R3 b - - 0 1")
+    assert capture_gain(board, chess.E1, chess.BLACK, pins=True) == 5
+    # A bishop pinned on the same file cannot take a knight beside the line.
+    board = chess.Board("4k3/4b3/3N4/8/8/8/7K/4R3 b - - 0 1")
+    assert capture_gain(board, chess.D6, chess.BLACK, pins=True) == 0
+    assert capture_gain(board, chess.D6, chess.BLACK) == 3
+
+
+def test_a_trade_that_only_a_pinned_piece_turns_into_a_win_is_no_threat() -> None:
+    board = chess.Board(_PINNED_RETAKER_FEN)
+    assert classify_threat(board, 0.58, [], material=_NO_WINS).verdict == "none"
+    # The rules before round 7: Bxe5 was the key, a capture said to pay a pawn.
+    before = classify_threat(board, 0.58, [], _BEFORE_ROUND_7, _NO_WINS)
+    assert (before.verdict, before.moves) == ("threat", ("d6e5",))
+
+
+def test_a_capture_of_a_piece_only_a_pinned_piece_guards_is_a_threat() -> None:
+    # The question position: Black to move, and after a pass White takes on d5.
+    question = chess.Board(_PINNED_GUARD_FEN)
+    question.turn = chess.BLACK
+    verdict = classify_threat(question, 0.5, [], material=_NO_WINS)
+    assert (verdict.verdict, verdict.moves) == ("threat", ("b3d5",))
+    assert classify_threat(question, 0.5, [], _BEFORE_ROUND_7, _NO_WINS).verdict == "none"
 
 
 def test_a_paying_capture_is_a_threat_without_a_forced_win_or_an_engine_line() -> None:

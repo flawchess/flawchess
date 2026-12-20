@@ -13,6 +13,10 @@ scope: Grader verdicts and anchor selection of Threat Check (`threat_grader.py`,
 through, `.planning/phases/283-threat-check-play-through/`). Read this seed again with the Score %
 of the first week after that release (Phase 283 AC-16).
 
+See also SEED-261220-d5g: the first twelve Disagree reports read position by position. It answers
+part of "What the 14 right arrows saw" below (some of these keys are wrong, others right and only
+hard) and holds two narrower rule candidates than option 1.
+
 ## Why This Matters
 
 One kind of threat question is failed by nearly everyone, at every rating, and it is the single
