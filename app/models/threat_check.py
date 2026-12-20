@@ -97,7 +97,9 @@ CORRECT_RESULTS: frozenset[AnswerResult] = frozenset(
 
 
 class WindowOutcome(IntEnum):
-    """Final result of a served window: CLEARED, or the wrong answer that ended it."""
+    """Final result of a served window: CLEARED when every answer passed, else the kind of its
+    first wrong answer (Phase 283 D-05: a window is played through). On windows served before
+    Phase 283 the wrong answer also ended the window."""
 
     CLEARED = 0
     MISSED = 1
@@ -387,6 +389,10 @@ class ThreatCheckAnswer(Base):
     # answer is graded, or when the solution is first opened if that search failed (one graded
     # line, same shape as threat_check_questions.lines).
     arrow_line: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    # Wall time of that search, the wait for a pool worker included, in the request that wrote the
+    # grade: how long the drill stood still. NULL when the answer needed no search. Not written by
+    # the solution's later search.
+    arrow_search_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class ThreatCheckAnchorRejection(Base):

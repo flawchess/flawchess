@@ -128,7 +128,7 @@ const THREAT_CHECK_STEPS: readonly RulesStep[] = [
     },
   },
   {
-    text: `You have ${QUESTION_SECONDS} seconds for each question. The biggest threat earns ${THREAT_POINTS} points, a smaller one ${SMALLER_THREAT_POINTS}, and a correct No threat ${NO_THREAT_POINTS}. A wrong answer ends the sequence. If you reach its last question, find a good move there for ${BETTER_MOVE_POINTS} more point.`,
+    text: `You have ${QUESTION_SECONDS} seconds for each question. The biggest threat earns ${THREAT_POINTS} points, a smaller one ${SMALLER_THREAT_POINTS}, and a correct No threat ${NO_THREAT_POINTS}. A wrong answer scores nothing and the sequence goes on. After its last question, find a good move for ${BETTER_MOVE_POINTS} more point.`,
     // The first two steps' position again, now with the arrow graded.
     board: {
       fen: 'rnbq1rk1/pppp1ppp/4pn2/8/1bPP4/P1N5/1PQ1PPPP/R1B1KBNR b KQ - 0 5',
@@ -218,6 +218,6 @@ export const THREAT_CHECK_RULES: readonly string[] = [
   `After each opponent move you have ${QUESTION_SECONDS} seconds: draw their biggest threat as an arrow, or press No threat.`,
   `The biggest threat earns ${THREAT_POINTS} points, a smaller one ${SMALLER_THREAT_POINTS}, a correct No threat ${NO_THREAT_POINTS}.`,
   `After the last question you play a good move yourself, without a clock, for ${BETTER_MOVE_POINTS} more point.`,
-  'A wrong answer or running out of time ends the sequence and shows the solution.',
+  'A wrong answer or running out of time scores nothing, and the sequence goes on. The solution follows at its end.',
   'Once you have imported games, about half the sequences come from them and end on a threat you missed. The rest come from players at your level.',
 ];

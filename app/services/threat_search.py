@@ -72,6 +72,21 @@ async def shared_pool_search(
     )
 
 
+async def interactive_search(
+    board: chess.Board, multipv: int, *, deep: bool = False
+) -> Sequence[PvLine] | None:
+    """`shared_pool_search` for a request somebody waits for: it goes ahead of the eval drain's queued
+    searches. Session preparation runs in the background and stays with the plain one."""
+    return await engine.analyse_multipv_lines(
+        board,
+        nodes=_nodes(deep),
+        multipv=multipv,
+        timeout_s=THREAT_SEARCH_TIMEOUT_S,
+        fresh_hash=deep,
+        interactive=True,
+    )
+
+
 def pool_search(pool: engine.EnginePool) -> SearchFn:
     """A search on a caller-owned pool (operator scripts), same budget as the app."""
 
@@ -245,6 +260,8 @@ async def search_arrow_line(
         multipv=1,
         timeout_s=THREAT_SEARCH_TIMEOUT_S,
         root_moves=[move],
+        # The drill stands still until the answer is graded.
+        interactive=True,
     )
     if not lines:
         return None

@@ -51,6 +51,7 @@ from app.services.normalization import is_correspondence_time_control
 from app.services.threat_check_rules import (
     LANDING_PREP_COOLDOWN_S,
     MAX_ANCHOR_ATTEMPTS_PER_WINDOW,
+    MAX_OWN_PREP_BATCHES,
     POOL_MIN_STOCK,
     POOL_RATING_BAND,
     POOL_RAW_PREFILTER_MARGIN,
@@ -65,6 +66,7 @@ from app.services.threat_check_windows import (
     Grader,
     SlotPlan,
     WindowKind,
+    NO_STORED_WINDOW,
     build_anchored_window,
     draw_question_count,
     draw_slot_plan,
@@ -94,6 +96,8 @@ _preparing: set[int] = set()
 _pool_lock = asyncio.Lock()
 # One trainer's session is prepared at a time (see `prepare_next_session`).
 _prepare_lock = asyncio.Lock()
+# Trainers with a top-up of their prepared session scheduled and not started (`schedule_top_up`).
+_top_up_pending: set[int] = set()
 # Strong references to the background tasks (asyncio keeps only weak ones).
 _background: set[asyncio.Task[Any]] = set()
 # Phase 282 D-18: when a landing load last scheduled a preparation per trainer (monotonic
@@ -186,9 +190,7 @@ class _LoadedGame:
     positions: Mapping[int, PositionRow]
 
 
-def _stretch(
-    game: GameRow, positions: Sequence[PositionRow], flaw_plies: Sequence[int]
-) -> _LoadedGame | None:
+def _stretch(game: GameRow, positions: Sequence[PositionRow]) -> _LoadedGame | None:
     """The game seen from its owner (the responding side), ES from stored post-move evals."""
     parsed = mainline(game.pgn)
     if parsed is None:
@@ -206,15 +208,11 @@ def _stretch(
         es = player_es(prev.eval_cp, prev.eval_mate, color)
         if es is not None:
             es_before[ply] = es
-    responder_flaws = frozenset(
-        p for p in flaw_plies if (p % _PLIES_PER_TURN == 0) == responder_is_white
-    )
     stretch = GameStretch(
         game_id=game.game_id,
         moves=tuple(m.uci() for m in moves),
         responder_is_white=responder_is_white,
         es_before=es_before,
-        flaw_plies=responder_flaws,
         initial_fen=board.fen(),
     )
     return _LoadedGame(game=game, stretch=stretch, positions=by_ply)
@@ -232,17 +230,14 @@ def _maker(session_maker: SessionMaker | None) -> SessionMaker:
 async def _load_games(
     game_ids: Sequence[int], *, session_maker: SessionMaker | None = None
 ) -> dict[int, _LoadedGame]:
-    """Read the games, positions and flaw plies in one short session."""
+    """Read the games and their positions in one short session."""
     loaded: dict[int, _LoadedGame] = {}
     async with _maker(session_maker)() as session:
         for game in await repo.load_games(session, game_ids=list(dict.fromkeys(game_ids))):
             positions = await repo.load_positions(
                 session, owner_id=game.owner_id, game_id=game.game_id
             )
-            flaws = await repo.owner_flaw_plies(
-                session, owner_id=game.owner_id, game_id=game.game_id
-            )
-            item = _stretch(game, positions, flaws)
+            item = _stretch(game, positions)
             if item is not None:
                 loaded[game.game_id] = item
     return loaded
@@ -323,6 +318,12 @@ class Built:
 
     windows: list[NewWindow] = field(default_factory=list)
     rejections: list[tuple[int, int]] = field(default_factory=list)
+    # Candidates that cost a search, over every `build_anchored` call that filled this build.
+    attempts: int = 0
+
+
+def _anchored(out: Built) -> int:
+    return sum(1 for w in out.windows if w.kind == "anchored")
 
 
 def _usable_best_move(board: chess.Board, best_move: str | None, blunder_uci: str) -> str | None:
@@ -364,6 +365,15 @@ def _anchor_candidates(
     return out
 
 
+def _free_after(spans: Sequence[tuple[int, int]], ply: int) -> int | None:
+    """The last ply of the nearest stored window below an anchor at `ply` (`after_ply` of
+    `build_anchored_window`), or None when the anchor lies inside a stored window. The candidate
+    queries leave such anchors out; one can still arrive when a window was stored since."""
+    if any(first < ply <= last for first, last in spans):
+        return None
+    return max((last for _, last in spans if last < ply), default=NO_STORED_WINDOW)
+
+
 async def build_anchored(
     rows: Sequence[AnchorRow],
     *,
@@ -375,37 +385,47 @@ async def build_anchored(
     session_maker: SessionMaker | None = None,
 ) -> None:
     """Up to `count` anchored windows, one per game, in the D-33 order; failed candidates are
-    recorded as rejections (D-36) so they are never searched again."""
+    recorded as rejections (D-36) so they are never searched again.
+
+    `count` and the search budget (`out.attempts`) are those of `out` as a whole: a caller that
+    passes the same `out` again with more candidates goes on where the last call stopped, still
+    with one window per game.
+
+    A window never shares a position with one already stored for the same audience (`spans`):
+    its questions start above the stored window below its anchor."""
     if count <= 0 or not rows:
         return
     games = await _load_games([r.game_id for r in rows], session_maker=session_maker)
+    async with _maker(session_maker)() as session:
+        spans = await repo.window_spans(session, game_ids=list(games), own_for=prepared_for)
     best_moves = {(row.game_id, row.ply): row.best_move for row in rows}
-    used_games: set[int] = set()
-    attempts = 0
+    used_games = {w.game_id for w in out.windows}
     spent = 0
     for candidate in order_anchor_candidates(_anchor_candidates(rows, games), rng):
-        done = sum(1 for w in out.windows if w.kind == "anchored") >= count
-        if done or attempts >= count * MAX_ANCHOR_ATTEMPTS_PER_WINDOW:
+        if _anchored(out) >= count or out.attempts >= count * MAX_ANCHOR_ATTEMPTS_PER_WINDOW:
             break
         if candidate.game_id in used_games:
+            continue
+        after_ply = _free_after(spans.get(candidate.game_id, ()), candidate.ply)
+        if after_ply is None:
             continue
         loaded = games[candidate.game_id]
         before = grader.searches
         failed_before = grader.failed_searches
         built = await build_anchored_window(
-            loaded.stretch, candidate, draw_question_count(rng), grader
+            loaded.stretch, candidate, draw_question_count(rng), grader, after_ply
         )
         spent += grader.searches - before
         if built is None:
             if grader.searches > before:
-                attempts += 1
+                out.attempts += 1
             # A candidate is rejected for good (D-36) only on a verdict. A search that returned
             # nothing says nothing about the anchor: without this guard a run without a working
             # engine recorded every candidate it touched as rejected.
             if grader.searches > before and grader.failed_searches == failed_before:
                 out.rejections.append((candidate.game_id, candidate.ply))
             continue
-        attempts += 1
+        out.attempts += 1
         used_games.add(candidate.game_id)
         best_move = best_moves[(candidate.game_id, candidate.ply)]
         assert best_move is not None  # `_anchor_candidates` keeps only anchors with a usable one
@@ -518,11 +538,50 @@ async def _build_and_write(
         rng=rng,
         out=built,
     )
+    await _write_and_count(built, grader, stats)
+
+
+async def _write_and_count(built: Built, grader: Grader, stats: PrepStats) -> None:
     await _write(built)
     stats.searches += grader.searches
     stats.windows += len(built.windows)
     stats.rejected += len(built.rejections)
     stats.by_kind.update(w.kind for w in built.windows)
+
+
+async def _build_own_windows(*, user_id: int, count: int, stats: PrepStats) -> None:
+    """Up to `count` windows from the trainer's own games, from up to MAX_OWN_PREP_BATCHES random
+    batches of their blunders.
+
+    Bug fix (2026-12-20): a preparation drew one batch and never a second. Most candidates fail
+    the engine-free checks or the anchor search (about 13 of 100 build, 6 of 100 before the rule
+    changes of the same day), so a long session got far fewer own windows than its plan drew and
+    the pool filled the rest: on prod 24% of the windows of an 18-window session were own, against
+    the 50% of OWN_ORIGIN_SHARE (`reports/threat-check/supply-rules-2026-12-20.md`). Now further
+    batches are drawn while windows are missing and the search budget lasts.
+
+    A candidate is drawn once per run (`exclude`): one that failed an engine-free check would
+    fail it again, and for a trainer with few blunders a second random batch would be the first
+    one over again. Nothing is stored about those candidates, so a later rule change reaches them.
+    """
+    grader = new_grader()
+    rng = new_rng()
+    built = Built()
+    drawn: list[tuple[int, int]] = []
+    for _ in range(MAX_OWN_PREP_BATCHES):
+        if _anchored(built) >= count or built.attempts >= count * MAX_ANCHOR_ATTEMPTS_PER_WINDOW:
+            break
+        async with database.async_session_maker() as session:
+            rows = await repo.own_anchor_candidates(
+                session, user_id=user_id, limit=_CANDIDATES_PER_BATCH, exclude=drawn
+            )
+        if not rows:
+            break
+        drawn.extend((row.game_id, row.ply) for row in rows)
+        await build_anchored(
+            rows, count=count, prepared_for=user_id, grader=grader, rng=rng, out=built
+        )
+    await _write_and_count(built, grader, stats)
 
 
 # ---------------------------------------------------------------------------
@@ -589,8 +648,9 @@ async def _own_short(
 
 async def prepare_next_session(user_id: int) -> PrepStats | None:
     """Prepare the trainer's next session: a pool top-up, own windows for the drawn own slots and
-    for the slots the pool cannot fill, then a 'prepared' session. None when one is already
-    prepared or a run is in progress."""
+    for the slots the pool cannot fill, then a 'prepared' session. A prepared session shorter than
+    the trainer's size is brought up to it the same way. None when a full one is already prepared
+    or a run is in progress."""
     if user_id in _preparing:
         return None
     _preparing.add(user_id)
@@ -614,46 +674,38 @@ async def _prepare_next_session(user_id: int) -> PrepStats | None:
         await repo.lock_trainer(session, user_id=user_id)
         await repo.drop_stale_prepared_session(session, user_id=user_id)
         await repo.delete_stale_unserved_windows(session)
-        if await repo.session_with_status(session, user_id=user_id, status="prepared"):
-            return None
         # Phase 282 D-16: the next session is built at the trainer's current size. Nothing
         # is prepared while the mode is switched off.
         settings = await train_repository.get_or_create_settings(session, user_id=user_id)
-        if settings.threat_check_per_session == 0:
+        size = settings.threat_check_per_session
+        prepared = await repo.session_with_status(session, user_id=user_id, status="prepared")
+        have = 0 if prepared is None else prepared.window_count
+        if have >= size:
             return None
+        # A prepared session shorter than the size (2026-12-20: the size was raised since, or the
+        # supply was short) gets the slots it lacks, own windows included. Until then it took them
+        # when it opened (`threat_check_service._fit_prepared`), from own leftovers and the pool:
+        # a trainer who raised the size from 6 to 18 before a start got 12 foreign windows.
+        top_up_id = None if prepared is None else prepared.id
         level = await trainer_level(session, user_id=user_id)
         guest = await repo.is_guest(session, user_id=user_id)
         plan = await plan_for_trainer(
-            session,
-            user_id=user_id,
-            plan=draw_slot_plan(new_rng(), settings.threat_check_per_session),
+            session, user_id=user_id, plan=draw_slot_plan(new_rng(), size - have)
         )
     # The pool first: what it cannot supply is built from the trainer's own games (D-64).
     foreign_need = Counter(slot.kind for slot in plan)
     await refill_pool(user_id=user_id, level=level, need=foreign_need, stats=stats)
     async with database.async_session_maker() as session:
         short = await _own_short(session, user_id=user_id, plan=plan, level=level)
-        if guest:
-            # Phase 282 D-21: a guest's games (a guest can import) never become windows, so
-            # a pool that runs short leaves the guest's session short instead.
-            short = dict.fromkeys(short, 0)
-        rows = (
-            await repo.own_anchor_candidates(session, user_id=user_id, limit=_CANDIDATES_PER_BATCH)
-            if short["anchored"]
-            else []
-        )
-    await _build_and_write(rows, short=short, prepared_for=user_id, stats=stats)
+    # Phase 282 D-21: a guest's games (a guest can import) never become windows, so a pool that
+    # runs short leaves the guest's session short instead.
+    if not guest:
+        await _build_own_windows(user_id=user_id, count=short["anchored"], stats=stats)
     async with database.async_session_maker() as session, session.begin():
         # The same lock as a Start (`repo.lock_trainer`): a Start composing a session from
         # the very windows built above would serve them twice.
         await repo.lock_trainer(session, user_id=user_id)
-        if await repo.session_with_status(session, user_id=user_id, status="prepared"):
-            return None
-        windows = await compose_windows(session, user_id=user_id, plan=plan, level=level)
-        if windows:
-            await repo.insert_session(
-                session, user_id=user_id, status="prepared", windows=windows, now_utc=None
-            )
+        await _store_prepared(session, user_id=user_id, plan=plan, level=level, top_up_id=top_up_id)
     stats.wall_s = time.monotonic() - started
     logger.info(
         "threat check prepared: %d windows, %d searches, %d rejected, %.1f s",
@@ -665,11 +717,57 @@ async def _prepare_next_session(user_id: int) -> PrepStats | None:
     return stats
 
 
-async def _run_guarded(user_id: int, kind: Literal["prepare", "refill"], level: float) -> None:
+async def _store_prepared(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    plan: Sequence[SlotPlan],
+    level: float,
+    top_up_id: int | None,
+) -> None:
+    """Compose the plan into a new 'prepared' session, or append it to the prepared session this
+    run set out to top up. Nothing is stored when the state changed during the run: the windows
+    built stay in the trainer's stock for the next session. The caller holds the trainer lock."""
+    prepared = await repo.session_with_status(session, user_id=user_id, status="prepared")
+    if top_up_id is None:
+        if prepared is not None:
+            return
+        windows = await compose_windows(session, user_id=user_id, plan=plan, level=level)
+        if windows:
+            await repo.insert_session(
+                session, user_id=user_id, status="prepared", windows=windows, now_utc=None
+            )
+        return
+    # A Start opened the session meanwhile (and filled it up itself), or it was dropped.
+    if prepared is None or prepared.id != top_up_id:
+        return
+    windows = await compose_windows(session, user_id=user_id, plan=plan, level=level)
+    await repo.append_slots(session, header=prepared, windows=windows)
+
+
+_TaskKind = Literal["prepare", "top_up", "refill"]
+
+
+async def top_up_prepared_session(user_id: int) -> PrepStats | None:
+    """Bring the trainer's prepared session up to their size (`_prepare_next_session`). Unlike
+    `prepare_next_session` it waits for a run in progress instead of giving way to it: that run
+    read the size before it was raised."""
+    try:
+        async with _prepare_lock:
+            # From here on a further raise of the size schedules a run of its own.
+            _top_up_pending.discard(user_id)
+            return await _prepare_next_session(user_id)
+    finally:
+        _top_up_pending.discard(user_id)
+
+
+async def _run_guarded(user_id: int, kind: _TaskKind, level: float) -> None:
     with sentry_sdk.isolation_scope():
         try:
             if kind == "prepare":
                 await prepare_next_session(user_id)
+            elif kind == "top_up":
+                await top_up_prepared_session(user_id)
             else:
                 await refill_pool(user_id=user_id, level=level, need={}, stats=PrepStats())
         except Exception:
@@ -678,7 +776,7 @@ async def _run_guarded(user_id: int, kind: Literal["prepare", "refill"], level: 
             sentry_sdk.capture_exception()
 
 
-def _spawn(user_id: int, kind: Literal["prepare", "refill"], level: float = 0.0) -> None:
+def _spawn(user_id: int, kind: _TaskKind, level: float = 0.0) -> None:
     task = asyncio.create_task(_run_guarded(user_id, kind, level), name=f"threat-check-{kind}")
     _background.add(task)
     task.add_done_callback(_background.discard)
@@ -706,6 +804,20 @@ def schedule_landing_preparation(user_id: int) -> bool:
     _landing_scheduled_at[user_id] = now
     _spawn(user_id, "prepare")
     return True
+
+
+def is_preparing(user_id: int) -> bool:
+    """Whether a preparation of the trainer's next session is scheduled or running."""
+    return user_id in _preparing
+
+
+def schedule_top_up(user_id: int) -> None:
+    """The size was raised above the trainer's prepared session: build what it lacks in the
+    background. One run per trainer waits at a time; it reads the size when it starts."""
+    if user_id in _top_up_pending:
+        return
+    _top_up_pending.add(user_id)
+    _spawn(user_id, "top_up")
 
 
 def schedule_pool_refill(user_id: int, level: float) -> None:

@@ -1,6 +1,6 @@
 ---
 id: SEED-261215-p10
-status: promoted
+status: closed
 planted: 2026-12-15
 planted_during: explore session during Phase 282 (Threat Check as a Train mode), while it waited for the owner spot-check
 trigger_when: promoted 2026-12-15 into Phase 282 (D-33)

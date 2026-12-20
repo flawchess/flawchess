@@ -13,11 +13,12 @@ Two readings, both without an engine and with the app's own `grade_answer`:
 1. The recorded questions (`reports/threat-check/data`, graded under the registry): every asked
    question on its own, as the share answered right and the share of its points earned.
 2. Stored windows of a database (`--db dev` after `fill_pool.py`): each window played as the
-   drill plays it. The first wrong answer ends the window, and the points on offer count every
-   question of the window, reached or not, so this is the figure the board would show.
+   drill plays it. Every question is asked whatever the answers before it (Phase 283: a window
+   is played through; until then the first wrong answer ended it), so this is the figure the
+   board would show.
    After the last question, whatever the answer there, the app asks for a good move for one more
    point (D-33). Neither strategy has a rule for it, so each gets both bounds: the point never
-   earned and always earned where the last question was reached.
+   earned and always earned.
 
 An arrow outside a question's stored lines gets a search of its own in the app (D-48), and a
 "near" line is then accepted on a question without a threat. With `--engine` the script runs
@@ -195,7 +196,7 @@ async def resolve_arrow_lines(questions: Sequence[Question], strategy: Strategy)
 
 
 def points_for(question: Question, answer: Answer, *, reading: Reading) -> tuple[int, bool]:
-    """(points, the window goes on) for the answer, by the app's grader."""
+    """(points, the answer passed) for the answer, by the app's grader."""
     line_kind = _line_kind(question, answer, reading)
     grade = grade_answer(
         verdict=question.verdict,
@@ -215,7 +216,7 @@ class Tally:
     right: int = 0
     scored: int = 0
     possible: int = 0
-    # D-33: windows whose last question was reached, so a good move could still be played.
+    # D-33: windows played, each with a good move to play after its last question.
     better_moves: int = 0
 
     def row(self, label: str) -> str:
@@ -249,20 +250,18 @@ def play_questions(questions: Sequence[Question], strategy: Strategy, *, reading
 def play_windows(
     windows: Sequence[Sequence[Question]], strategy: Strategy, *, reading: Reading
 ) -> Tally:
-    """Each window as the drill plays it: the first wrong answer ends it, and its points on
-    offer count every question, reached or not, and the better move after the last one (D-33),
-    which is played whatever the answer there was."""
+    """Each window as the drill plays it (Phase 283): every question is asked, whatever the
+    answers before it, and its points on offer count every question and the better move after
+    the last one (D-33)."""
     tally = Tally()
     for window in windows:
         tally.possible += sum(question_points(q.verdict) for q in window) + BETTER_MOVE_POINTS
-        for position, question in enumerate(window, start=1):
+        tally.better_moves += 1
+        for question in window:
             points, right = points_for(question, strategy(question), reading=reading)
             tally.questions += 1
             tally.right += right
             tally.scored += points
-            tally.better_moves += position == len(window)
-            if not right:
-                break
     return tally
 
 
@@ -275,19 +274,17 @@ def score_for_accuracy(
     windows: Sequence[Sequence[Question]], accuracy: float, *, better_move: bool
 ) -> float:
     """The expected Score % of a trainer who is right on each question with probability
-    `accuracy`: question i of a window is reached and answered right with accuracy ** (i + 1).
-    `better_move`: the point after the last question (D-33) is earned whenever that question is
-    reached, else never."""
+    `accuracy`. Every question is asked (Phase 283), so each earns its points with that
+    probability. `better_move`: the point after the last question (D-33) is always earned, else
+    never."""
     scored = possible = 0.0
     for window in windows:
-        reach = 1.0
         possible += BETTER_MOVE_POINTS
         if better_move:
-            scored += BETTER_MOVE_POINTS * accuracy ** (len(window) - 1)
+            scored += BETTER_MOVE_POINTS
         for question in window:
-            reach *= accuracy
             points = question_points(question.verdict)
-            scored += reach * points
+            scored += accuracy * points
             possible += points
     return PERCENT * scored / possible if possible else 0.0
 
@@ -451,10 +448,11 @@ def render(
             f"## Stored windows, played as the drill plays them ({len(windows):,} windows, "
             f"{len(flat):,} questions: {_mix(flat)})",
             "",
-            "The first wrong answer ends a window; its points on offer count every question and "
-            "the better move after the last one (D-33). This is the Score % the board would show. "
-            "The strategies have no rule for the better move, so both bounds are given: the point "
-            "never earned, and always earned where the last question was reached.",
+            "Every question of a window is asked, whatever the answers before it (Phase 283); "
+            "its points on offer count every question and the better move after the last one "
+            "(D-33). This is the Score % the board would show. The strategies have no rule for "
+            "the better move, so both bounds are given: the point never earned, and always "
+            "earned.",
             "",
             _WINDOW_HEADER,
         ]

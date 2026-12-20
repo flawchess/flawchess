@@ -364,6 +364,7 @@ def test_load_features_rejects_foreign_and_pre_259_tables(tmp_path: Path) -> Non
 
 
 def test_help_lists_the_documented_flags() -> None:
+    help_texts: dict[str, str] = {}
     for script, flags in (
         (
             "scripts/blunder_check/fit_facepalm.py",
@@ -381,16 +382,10 @@ def test_help_lists_the_documented_flags() -> None:
         assert done.returncode == 0, done.stderr
         for flag in flags:
             assert flag in done.stdout
+        help_texts[script] = done.stdout
     # The staged-selection flags are gone.
-    done = subprocess.run(
-        [sys.executable, "-I", str(REPO_ROOT / "scripts/blunder_check/fit_facepalm.py"), "--help"],
-        capture_output=True,
-        text=True,
-        cwd=REPO_ROOT,
-        check=False,
-    )
     for flag in ("--loss-floor", "--material-form", "--spread-form", "--material-input"):
-        assert flag not in done.stdout
+        assert flag not in help_texts["scripts/blunder_check/fit_facepalm.py"]
 
 
 # ---------------------------------------------------------------------------

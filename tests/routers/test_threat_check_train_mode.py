@@ -29,21 +29,24 @@ from app.repositories import threat_check_repository as repo
 from app.services import threat_check_prep as prep
 from app.services import threat_check_service
 from app.services.train_scheduler import DEFAULT_THREAT_CHECK_PER_SESSION
-from app.services.threat_check_rules import QUESTION_SECONDS
+from app.services.threat_check_rules import FEEDBACK_HOLD_MS, QUESTION_SECONDS
 from app.services.threat_grader import GradedLine
 from app.services.threat_check_windows import SlotPlan
 from tests.threat_check_api import (
     BASE,
     Q_NONE,
+    Q_THREAT,
     T0,
     Clock,
     Ctx,
     Scheduled,
+    StubGrader,
     anim,
     answer,
     api_client,
     begin,
     count,
+    no_refill,
     open_session,
     play_window,
     session_header,
@@ -52,7 +55,7 @@ from tests.threat_check_api import (
     stock_windows,
     waste_better_move,
 )
-from tests.threat_check_seed import SeedQuestion, null_moves
+from tests.threat_check_seed import SEED_UCIS, SeedQuestion, null_moves, set_refutation_pv
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("own_plan")]
 
@@ -222,6 +225,94 @@ async def test_a_shorter_prepared_session_is_topped_up_as_it_opens(
     assert {window_id for _, window_id in slots} == set(window_ids)
 
 
+async def test_raising_the_size_schedules_a_top_up_of_the_prepared_session(
+    ctx: Ctx, clock: Clock, scheduled: Scheduled
+) -> None:
+    # 2026-12-20: the added slots of a prepared session were filled when it opened, from own
+    # leftovers and the pool. Now a run builds own windows for them as soon as the size is raised.
+    user_id, token = await ctx.user("tc-raise")
+    await set_train_settings(ctx.test_engine, user_id, threat_check_per_session=3)
+    async with api_client(token) as client:
+        # Nothing prepared: nothing to top up.
+        assert (await _put_size(client, 6)).status_code == 200
+        assert scheduled.top_ups == []
+        await _prepared(ctx, user_id, await stock_windows(ctx, user_id, 6))
+        # At or below the prepared length there is nothing to add.
+        assert (await _put_size(client, 3)).status_code == 200
+        assert (await _put_size(client, 6)).status_code == 200
+        assert scheduled.top_ups == []
+        assert (await _put_size(client, 9)).status_code == 200
+    assert scheduled.top_ups == [user_id]
+
+
+async def test_raising_the_size_during_a_preparation_schedules_a_top_up(
+    ctx: Ctx, clock: Clock, scheduled: Scheduled, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Review fix: no session is stored yet while the first preparation runs, and that run read
+    # the old size, so the raise was lost and the start filled the added slots from the pool.
+    user_id, token = await ctx.user("tc-raise-early")
+    await set_train_settings(ctx.test_engine, user_id, threat_check_per_session=6)
+    monkeypatch.setattr(prep, "_preparing", {user_id})
+    async with api_client(token) as client:
+        assert (await _put_size(client, 18)).status_code == 200
+        assert scheduled.top_ups == [user_id]
+        # Switching the mode off needs no session.
+        assert (await _put_size(client, 0)).status_code == 200
+    assert scheduled.top_ups == [user_id]
+
+
+async def test_a_top_up_adds_own_windows_to_the_prepared_session(
+    ctx: Ctx, clock: Clock, scheduled: Scheduled, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user_id, token = await ctx.user("tc-top-up")
+    await set_train_settings(ctx.test_engine, user_id, threat_check_per_session=4)
+    session_id = await _prepared(ctx, user_id, await stock_windows(ctx, user_id, 2))
+    anchor = 30
+    refutation = SEED_UCIS[anchor + 1]
+    for _ in range(3):
+        game_id = await ctx.game(user_id, blunder_ply=anchor)
+        await set_refutation_pv(ctx.test_engine, game_id=game_id, ply=anchor + 1, pv=refutation)
+    monkeypatch.setattr(prep, "new_grader", lambda: StubGrader({anchor: refutation}))
+    monkeypatch.setattr(prep, "refill_pool", no_refill)
+    stats = await prep.top_up_prepared_session(user_id)
+    # The two missing windows are built from the trainer's games and appended to the same session.
+    assert stats is not None and stats.windows == 2
+    assert await _session_ids(ctx, user_id) == [session_id]
+    header = await session_header(ctx, session_id)
+    assert header.status == "prepared" and header.window_count == 4
+    rows = await _slot_rows(ctx, session_id)
+    assert [row.position for row in rows] == [0, 1, 2, 3]
+    assert all(row.is_own for row in rows)
+    # Full now: a second run has nothing to do, and the start opens it as it is.
+    assert await prep.top_up_prepared_session(user_id) is None
+    async with api_client(token) as client:
+        body = (await client.post(BASE)).json()
+    assert body["session_id"] == session_id and body["window_count"] == 4
+
+
+async def test_a_top_up_stores_nothing_when_its_session_was_opened_meanwhile(
+    ctx: Ctx, clock: Clock, scheduled: Scheduled
+) -> None:
+    # A start can open the prepared session while the top-up builds. The run must not leave a
+    # short prepared session of its own behind: its windows stay in the stock.
+    user_id, _ = await ctx.user("tc-top-up-late")
+    window_ids = await stock_windows(ctx, user_id, 2)
+    session_id = await open_session(ctx, user_id, _specs(1))
+    maker = async_sessionmaker(ctx.test_engine, expire_on_commit=False)
+    async with maker() as session, session.begin():
+        await prep._store_prepared(
+            session,
+            user_id=user_id,
+            plan=[SlotPlan("own", "anchored")] * 2,
+            level=1500,
+            top_up_id=session_id,
+        )
+    assert await _session_ids(ctx, user_id) == [session_id]
+    async with maker() as session:
+        stock = await repo.own_prepared_windows(session, user_id=user_id)
+    assert {w.window_id for w in stock} == set(window_ids)
+
+
 # ---------------------------------------------------------------------------
 # D-15: one session per session day, expiry (AC-7)
 # ---------------------------------------------------------------------------
@@ -320,6 +411,81 @@ async def test_a_question_left_on_the_clock_is_a_timeout_when_its_day_closes(
     assert solution.status_code == 200, solution.text
 
 
+async def test_a_closing_session_ends_a_sequence_at_the_question_on_its_clock(
+    ctx: Ctx, clock: Clock, scheduled: Scheduled
+) -> None:
+    """Phase 283 AC-8 (D-08): a sequence is played through, so only a closing session can end it
+    before its last question. The question on the clock is a timeout, the points before it stay,
+    the questions after it are never asked, and the outcome is the first wrong answer's."""
+    user_id, token = await ctx.user("tc-close-mid")
+    await set_train_settings(ctx.test_engine, user_id, threat_check_per_session=3)
+    specs = [([20, 22, 24, 26], [Q_NONE, Q_THREAT, Q_NONE, Q_NONE]), *_specs(2)]
+    session_id = await open_session(ctx, user_id, specs)
+    await stock_windows(ctx, user_id, 3, first_ply=40)
+    async with api_client(token) as client:
+        await begin(client, session_id)
+        clock.advance(anim(1) + 1)
+        assert (await answer(client, session_id, 1, "no_threat")).json()["points_awarded"] == 1
+        clock.advance(anim(2) + 1)
+        missed = (await answer(client, session_id, 2, "no_threat")).json()
+        assert missed["result"] == "missed" and missed["next_prompt"]["question_idx"] == 3
+        asked_at = clock.now
+        clock.advance(_ONE_DAY_S)
+        started = (await client.post(BASE)).json()
+        solution = await client.get(f"{BASE}/{session_id}/windows/0/solution")
+    assert started["session_id"] != session_id
+    (left, *_) = await _slot_rows(ctx, session_id)
+    assert left.outcome == int(WindowOutcome.MISSED) and left.points_scored == 1
+    # The question's clock started after the feedback hold and the two moves toward it.
+    waited = datetime.timedelta(seconds=anim(2) + QUESTION_SECONDS, milliseconds=FEEDBACK_HOLD_MS)
+    assert left.ended_at == asked_at + waited
+    assert solution.status_code == 200, solution.text
+    results = [q["result"] for q in solution.json()["questions"]]
+    assert results == ["correct_none", "missed", "timeout"]
+    # The step comes after the last question only, and that one was never asked.
+    assert solution.json()["better_move"] is None
+
+
+async def test_a_sequence_waiting_between_two_questions_ends_with_its_day_after_a_wrong_answer(
+    ctx: Ctx, clock: Clock, scheduled: Scheduled
+) -> None:
+    """Phase 283: a question that ran out leaves the sequence at a Ready gate (D-07). Never
+    pressing Ready again must not keep a sequence with a mistake off the boards: the closing
+    session ends it at its last answer."""
+    user_id, token = await ctx.user("tc-close-gate")
+    await set_train_settings(ctx.test_engine, user_id, threat_check_per_session=3)
+    specs = [([30, 32], [Q_NONE, Q_NONE]), *_specs(2)]
+    session_id = await open_session(ctx, user_id, specs)
+    await stock_windows(ctx, user_id, 3, first_ply=40)
+    async with api_client(token) as client:
+        await begin(client, session_id)
+        clock.advance(60)
+        reload = (await client.post(f"{BASE}/{session_id}/windows/0/start")).json()
+        assert reload["outcome"] is None and reload["awaiting_ready"] is True
+        clock.advance(_ONE_DAY_S)
+        assert (await client.post(BASE)).status_code == 200
+    (left, *_) = await _slot_rows(ctx, session_id)
+    assert left.outcome == int(WindowOutcome.TIMEOUT) and left.points_scored == 0
+    assert left.ended_at == T0 + datetime.timedelta(seconds=anim(1) + QUESTION_SECONDS)
+
+
+async def test_a_sequence_waiting_at_its_first_gate_stays_open_when_its_day_closes(
+    ctx: Ctx, clock: Clock, scheduled: Scheduled
+) -> None:
+    """Nothing of it was asked, so it has no outcome and counts nowhere (as before Phase 283)."""
+    user_id, token = await ctx.user("tc-close-first-gate")
+    await set_train_settings(ctx.test_engine, user_id, threat_check_per_session=3)
+    session_id = await open_session(ctx, user_id, _specs(3))
+    await stock_windows(ctx, user_id, 3, first_ply=40)
+    async with api_client(token) as client:
+        opened = await client.post(f"{BASE}/{session_id}/windows/0/start")
+        assert opened.json()["awaiting_ready"] is True
+        clock.advance(_ONE_DAY_S)
+        assert (await client.post(BASE)).status_code == 200
+    (left, *_) = await _slot_rows(ctx, session_id)
+    assert left.outcome is None and left.ended_at is None
+
+
 async def test_a_timeout_found_by_a_reload_is_dated_when_the_clock_ran_out(
     ctx: Ctx, clock: Clock, scheduled: Scheduled
 ) -> None:
@@ -377,7 +543,8 @@ async def test_the_mode_off_during_an_arrows_search_and_on_again_goes_on_with_th
     ctx: Ctx, clock: Clock, scheduled: Scheduled, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The grade issues no question into the closed session. Opened again, the window had an answer
-    and no question, and every request of it was refused for the rest of the day."""
+    and no question, and every request of it was refused for the rest of the day. It waits at a
+    Ready gate for its next question (Phase 283 D-07: no clock starts on a reload)."""
     user_id, token = await ctx.user("tc-owed")
     await set_train_settings(ctx.test_engine, user_id, threat_check_per_session=3)
     specs = [([30, 32, 34], [Q_NONE, Q_NONE, Q_NONE]), *_specs(2)]
@@ -395,11 +562,45 @@ async def test_the_mode_off_during_an_arrows_search_and_on_again_goes_on_with_th
         assert arrow.json()["next_prompt"] is None
         assert (await _put_size(client, 3)).status_code == 200
         resumed = (await client.post(f"{BASE}/{session_id}/windows/0/start")).json()
-        assert resumed["prompt"]["question_idx"] == 2
+        assert resumed["prompt"] is None and resumed["awaiting_ready"] is True
+        ready = (await client.post(f"{BASE}/{session_id}/windows/0/begin")).json()
+        assert ready["prompt"]["question_idx"] == 2
         clock.advance(anim(2) + 1)
         second = await answer(client, session_id, 2, "no_threat")
     assert second.status_code == 200, second.text
     assert second.json()["next_prompt"]["question_idx"] == 3
+
+
+async def test_a_wrong_answer_graded_into_a_session_closed_during_its_search_ends_the_window(
+    ctx: Ctx, clock: Clock, scheduled: Scheduled, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Bug fix (Phase 283 review): the size was set to 0 while an arrow before the last question
+    was searched. The resize skips the claimed question, and the grade then issued no next
+    question and set no outcome, so a window with a wrong answer stayed unjudged for good: off
+    the boards, and its solution refused. Until Phase 283 the wrong answer itself ended it."""
+    user_id, token = await ctx.user("tc-closed-during-search")
+    await set_train_settings(ctx.test_engine, user_id, threat_check_per_session=3)
+    specs = [([30, 32, 34], [Q_THREAT, Q_NONE, Q_NONE]), *_specs(2)]
+    session_id = await open_session(ctx, user_id, specs)
+    async with api_client(token) as client:
+
+        async def search(board: chess.Board, es_before: float, arrow_uci: str) -> GradedLine:
+            assert (await _put_size(client, 0)).status_code == 200
+            return _near_line(arrow_uci, es_before)
+
+        monkeypatch.setattr(threat_check_service, "search_arrow_line", search)
+        await begin(client, session_id)
+        clock.advance(anim(1) + 1)
+        assert (await answer(client, session_id, 1, "no_threat")).json()["result"] == "missed"
+        clock.advance(anim(2) + 1)
+        # Accepted on its own line, so only the missed threat before it is wrong.
+        arrow = (await answer(client, session_id, 2, "arrow", null_moves(32)[-1])).json()
+        solution = await client.get(f"{BASE}/{session_id}/windows/0/solution")
+    assert arrow["result"] == "accepted_unclear" and arrow["next_prompt"] is None
+    assert arrow["window_ended"] is True and arrow["outcome"] == "missed"
+    assert solution.status_code == 200, solution.text
+    (left, *_) = await _slot_rows(ctx, session_id)
+    assert left.outcome == int(WindowOutcome.MISSED) and left.ended_at == clock.now
 
 
 async def test_a_session_whose_last_question_ran_out_overnight_is_completed(

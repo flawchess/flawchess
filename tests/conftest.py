@@ -1,8 +1,10 @@
 import asyncio
+import hashlib
 import os
 import re
 import urllib.parse
 import uuid
+from pathlib import Path
 
 # Disable Sentry before any app imports — must precede app.core.config which
 # reads SENTRY_DSN from env/.env.  Without this, test-triggered exceptions
@@ -24,17 +26,40 @@ os.environ["PYDANTIC_AI_MODEL_INSIGHTS"] = "test"
 
 import asyncpg
 import chess
+import fastapi_users.password
 import pytest
 import pytest_asyncio
 from alembic import command as alembic_command
 from alembic.config import Config as AlembicConfig
 from alembic.script import ScriptDirectory
 from collections.abc import AsyncGenerator
+from pwdlib.hashers.argon2 import Argon2Hasher
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import settings
 from app.models.user import User
+
+# Cheapest parameters argon2 accepts (memory in KiB, at least 8 per lane). The production
+# defaults (64 MiB, 3 passes, 4 threads) cost ~50 ms per hash and per verify; nearly every router
+# test registers and logs in a user, so hashing alone was about half of their run time, and more
+# under xdist, where the workers compete for memory bandwidth. Same algorithm and code path, only
+# the work factor changes. Patched at conftest import, before any module that builds a
+# PasswordHelper at import time (app/services/guest_service.py) is loaded.
+_TEST_ARGON2_TIME_COST = 1
+_TEST_ARGON2_MEMORY_KIB = 8
+_TEST_ARGON2_PARALLELISM = 1
+
+
+def _cheap_argon2_hasher() -> Argon2Hasher:
+    return Argon2Hasher(
+        time_cost=_TEST_ARGON2_TIME_COST,
+        memory_cost=_TEST_ARGON2_MEMORY_KIB,
+        parallelism=_TEST_ARGON2_PARALLELISM,
+    )
+
+
+fastapi_users.password.Argon2Hasher = _cheap_argon2_hasher  # ty: ignore[invalid-assignment]  # test patch
 
 # Expose the seeded_user fixture without requiring test modules to
 # import it by name (import + parameter-name pytest fixture use triggers
@@ -52,8 +77,10 @@ pytest_plugins = ["tests.seed_fixtures"]
 #     the session-start whole-schema ACCESS EXCLUSIVE lock (from the old
 #     per-session table wipe) that blocked concurrent agent runs.
 #
-# (b) The template is auto-refreshed when the live Alembic head differs from
-#     the template's stored alembic_version row — no manual rebuild step.
+# (b) The template holds the migrated schema plus the seeded openings table, and
+#     is auto-refreshed when its fingerprint (Alembic head + the openings seed's
+#     sources, stored as the database comment) differs from the working tree's —
+#     no manual rebuild step.
 #     The refresh is serialized across concurrent runs by
 #     pg_advisory_lock(_TEMPLATE_ADVISORY_LOCK_KEY): only the first run that
 #     acquires the advisory lock performs the drop+remigrate; the others block
@@ -75,8 +102,8 @@ pytest_plugins = ["tests.seed_fixtures"]
 #     live gw0..gwN databases because names were only per-worker (SEED-201).
 #
 # (e) No manual template rebuild is ever needed.  After a migration the
-#     template auto-refreshes on the next pytest run, paying migration time
-#     (~1.7 s for 66 migrations) once and serving all subsequent clones.
+#     template auto-refreshes on the next pytest run, paying migration and
+#     seeding time once and serving all subsequent clones.
 #
 # Advisory lock key — reserved for flawchess test template refresh.
 # This is a fixed, app-chosen 64-bit integer; any unique value is valid as a
@@ -87,6 +114,15 @@ _TEMPLATE_ADVISORY_LOCK_KEY: int = 7_777_777_777
 # Name of the shared migrated template database.  All per-run clones are
 # created from this template via CREATE DATABASE <run_db> TEMPLATE <template>.
 _TEMPLATE_DB_NAME: str = "flawchess_test_template"
+
+# Everything the seeded openings rows depend on. Part of the template fingerprint, so editing
+# the TSV, the seed script or the hash function rebuilds the template.
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+_OPENINGS_SEED_SOURCES: tuple[Path, ...] = (
+    _REPO_ROOT / "app" / "data" / "openings.tsv",
+    _REPO_ROOT / "scripts" / "seed_openings.py",
+    _REPO_ROOT / "app" / "services" / "zobrist.py",
+)
 
 # Valid PostgreSQL identifier for a database name (lower-case, digits,
 # underscore; must start with a letter or underscore; <=63 bytes).  DB names
@@ -159,8 +195,11 @@ def _maint_dsn(test_db_url: str) -> str:
     return f"postgresql://{p.username}:{p.password}@{p.hostname}:{p.port}/postgres"
 
 
-def _run_alembic_upgrade(template_url: str, original_url: str) -> None:
-    """Migrate the template DB to Alembic head (sync; run via asyncio.to_thread).
+def _migrate_and_seed_template(template_url: str, original_url: str) -> None:
+    """Migrate the template DB to Alembic head and seed openings (sync; run via asyncio.to_thread).
+
+    Seeding the template rather than every clone: the seed replays 3641 PGNs and
+    upserts row by row, 2-10 s that each xdist worker used to pay separately.
 
     Runs in a worker thread so Alembic's env.py — which calls asyncio.run()
     internally — gets a clean event loop.  Calling it directly from the running
@@ -171,14 +210,17 @@ def _run_alembic_upgrade(template_url: str, original_url: str) -> None:
     critical section.
 
     MANDATORY: patch settings.DATABASE_URL because alembic/env.py overwrites
-    AlembicConfig's sqlalchemy.url from settings.DATABASE_URL at load time.
-    Restored in finally.
+    AlembicConfig's sqlalchemy.url from settings.DATABASE_URL at load time, and
+    seed_openings() connects to it. Restored in finally.
     """
+    from scripts.seed_openings import seed_openings
+
     settings.DATABASE_URL = template_url
     try:
         cfg = AlembicConfig("alembic.ini")
         cfg.set_main_option("sqlalchemy.url", template_url)
         alembic_command.upgrade(cfg, "head")
+        asyncio.run(seed_openings())
     finally:
         settings.DATABASE_URL = original_url
 
@@ -194,14 +236,27 @@ def _alembic_head() -> str:
     return head
 
 
+def _template_fingerprint() -> str:
+    """Identify the template's contents: Alembic head plus a digest of the openings seed sources.
+
+    Hex digits and the revision id only, so it is safe to interpolate into COMMENT ON DATABASE
+    (which takes no bind parameters).
+    """
+    digest = hashlib.sha256()
+    for path in _OPENINGS_SEED_SOURCES:
+        digest.update(path.read_bytes())
+    return f"{_alembic_head()}-{digest.hexdigest()}"
+
+
 async def _ensure_template_fresh(maint_dsn: str) -> None:
     """Bootstrap flawchess_test_template under an advisory lock.
 
-    Compares the live Alembic head against the template's alembic_version.
-    On drift (or if the template is missing), terminates lingering connections,
-    drops the old template, creates a fresh empty one from template1, and
-    migrates it to Alembic head — all inside the advisory-locked critical
-    section.
+    Compares the working tree's fingerprint against the one stored as the template's
+    database comment. On drift (or if the template is missing), terminates lingering
+    connections, drops the old template, creates a fresh empty one from template1,
+    migrates it to Alembic head and seeds openings — all inside the advisory-locked
+    critical section. The comment is written last, so a refresh killed halfway
+    leaves no fingerprint and is redone.
 
     The advisory lock serializes concurrent refreshes cluster-wide: only the
     first run performs the drop+recreate+migrate; the others block on the lock,
@@ -219,7 +274,7 @@ async def _ensure_template_fresh(maint_dsn: str) -> None:
     asyncpg connections are autocommit by default — no BEGIN is injected, so
     CREATE DATABASE / DROP DATABASE work natively.
     """
-    head = _alembic_head()
+    fingerprint = _template_fingerprint()
     original_url = settings.DATABASE_URL
     p = urllib.parse.urlparse(maint_dsn)
     template_url = (
@@ -231,28 +286,12 @@ async def _ensure_template_fresh(maint_dsn: str) -> None:
         try:
             # Re-check AFTER acquiring the lock — a concurrent run may have
             # already refreshed the template while we were waiting.
-            tmpl_exists = await admin.fetchval(
-                "SELECT 1 FROM pg_database WHERE datname = $1", _TEMPLATE_DB_NAME
+            stored = await admin.fetchval(
+                "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = $1",
+                _TEMPLATE_DB_NAME,
             )
-            tmpl_version: str | None = None
-            if tmpl_exists:
-                tmpl_conn = await asyncpg.connect(
-                    host=p.hostname,
-                    port=p.port,
-                    user=p.username,
-                    password=p.password,
-                    database=_TEMPLATE_DB_NAME,
-                )
-                try:
-                    tmpl_version = await tmpl_conn.fetchval(
-                        "SELECT version_num FROM alembic_version LIMIT 1"
-                    )
-                except asyncpg.exceptions.UndefinedTableError:
-                    tmpl_version = None
-                finally:
-                    await tmpl_conn.close()
 
-            if not tmpl_exists or tmpl_version != head:
+            if stored != fingerprint:
                 # Terminate lingering connections to the template before DROP
                 # (ObjectInUseError otherwise).
                 await admin.execute(
@@ -262,10 +301,11 @@ async def _ensure_template_fresh(maint_dsn: str) -> None:
                 )
                 await admin.execute(f"DROP DATABASE IF EXISTS {_TEMPLATE_DB_NAME}")
                 await admin.execute(f"CREATE DATABASE {_TEMPLATE_DB_NAME} TEMPLATE template1")
-                # Migrate INSIDE the lock.  asyncio.to_thread gives
+                # Migrate and seed INSIDE the lock.  asyncio.to_thread gives
                 # Alembic's env.py asyncio.run() a fresh loop while the
                 # lock-holding `admin` connection stays open in this loop.
-                await asyncio.to_thread(_run_alembic_upgrade, template_url, original_url)
+                await asyncio.to_thread(_migrate_and_seed_template, template_url, original_url)
+                await admin.execute(f"COMMENT ON DATABASE {_TEMPLATE_DB_NAME} IS '{fingerprint}'")
         finally:
             await admin.execute(f"SELECT pg_advisory_unlock({_TEMPLATE_ADVISORY_LOCK_KEY})")
     finally:
@@ -315,6 +355,9 @@ async def _create_run_db(maint_dsn: str, run_db_name: str) -> asyncpg.Connection
         try:
             await _sweep_orphan_run_dbs(admin)
             await admin.execute(f"CREATE DATABASE {run_db_name} TEMPLATE {_TEMPLATE_DB_NAME}")
+            # A run DB never has to survive a crash, so commits need not wait for the disk.
+            # Per database: the dev DB in the same cluster keeps its durability.
+            await admin.execute(f"ALTER DATABASE {run_db_name} SET synchronous_commit = off")
             p = urllib.parse.urlparse(maint_dsn)
             return await asyncpg.connect(
                 host=p.hostname,
@@ -529,28 +572,6 @@ def override_get_async_session(test_engine):
     auth_router_module.async_session_maker = original_auth_router_session_maker
 
 
-@pytest.fixture(scope="session", autouse=True)
-def seed_openings_for_tests(test_engine: object) -> None:  # noqa: ARG001
-    """Seed the openings table once per session (per xdist worker).
-
-    Under xdist, each worker gets its own per-run DB (flawchess_test_gw0,
-    gw1, etc.).  Any test that queries openings_dedup (e.g.
-    TestQueryTopOpeningsSqlWDL) requires this seed to have run on the SAME
-    worker.  Placing this fixture in conftest.py ensures every worker seeds
-    its own DB, regardless of which test modules it collects.
-
-    The fixture in tests/test_seed_openings.py is identical and remains as the
-    canonical autouse hook for serial runs; this conftest copy guarantees xdist
-    workers that do NOT collect test_seed_openings.py also get seeded.
-
-    seed_openings() uses INSERT ... ON CONFLICT DO UPDATE, so calling it
-    multiple times is safe.
-    """
-    from scripts.seed_openings import seed_openings
-
-    asyncio.run(seed_openings())
-
-
 @pytest.fixture(autouse=True)
 def reset_in_process_rate_limiters() -> None:
     """Clear the in-process sliding-window limiters before every test.
@@ -558,7 +579,7 @@ def reset_in_process_rate_limiters() -> None:
     `guest_create_limiter` (per-IP), `feedback_limiter` (per-user), and
     `reset_password_limiter` (per-email) are all module-level
     singletons that persist for the whole process. Under serial execution
-    (CI) every test shares one process and one ASGI test-client IP, so
+    every test shares one process and one ASGI test-client IP, so
     guest-create / feedback / reset-password calls accumulate across unrelated
     tests until the limit trips and an endpoint returns 429 instead of its
     success body (e.g. KeyError: 'access_token'). Under xdist each worker is a
@@ -800,12 +821,15 @@ async def fresh_test_user(test_engine) -> AsyncGenerator[User, None]:
         await session.commit()
 
 
-@pytest_asyncio.fixture(scope="session")
+@pytest_asyncio.fixture(scope="module")
 async def engine_started():
-    """Start Stockfish once per pytest session.
+    """Start Stockfish once per requesting test module.
 
-    Session-scoped so the UCI process is shared across all engine wrapper tests
-    instead of restarting per test. Skips silently if the resolved Stockfish
+    Module-scoped so the UCI process is shared across the engine wrapper tests
+    instead of restarting per test. Not session-scoped, and the only place tests
+    start the module-level pool: a pool left running serves every later test in
+    the process, and tests that expect no engine then silently run real searches
+    (two in tests/test_eval_worker_endpoints.py took 4 s instead of 0.1 s each). Skips silently if the resolved Stockfish
     binary is missing (the individual tests handle the skipif marker). Keys on
     the same path the engine resolves so it works with a dev install at
     ~/.local/stockfish/sf, not only a binary literally named `stockfish` on PATH.

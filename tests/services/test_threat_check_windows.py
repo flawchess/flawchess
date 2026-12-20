@@ -15,6 +15,7 @@ import pytest
 
 from app.services.engine import PvLine
 from app.services.threat_check_rules import (
+    MAX_PLAYED_THROUGH_MOVES,
     MIN_QUESTION_PLY,
     OWN_ORIGIN_SHARE,
     WINDOW_MAX_QUESTIONS,
@@ -60,22 +61,23 @@ _MOVES = _quiet_game()
 
 def _stretch(
     *,
-    flaw_plies: frozenset[int] = frozenset(),
     es: Mapping[int, float] | None = None,
     moves: tuple[str, ...] = _MOVES,
 ) -> GameStretch:
     """White responds; every white ply carries a stored in-band ES unless `es` says otherwise."""
     stored = {ply: _ES for ply in range(0, len(moves), 2)} if es is None else es
-    return GameStretch(
-        game_id=1, moves=moves, responder_is_white=True, es_before=stored, flaw_plies=flaw_plies
-    )
+    return GameStretch(game_id=1, moves=moves, responder_is_white=True, es_before=stored)
 
 
 class StubGrader:
     """Verdict per ply (default none); counts one search per graded position."""
 
-    def __init__(self, verdicts: Mapping[int, Verdict] | None = None) -> None:
+    def __init__(
+        self, verdicts: Mapping[int, Verdict] | None = None, ungraded: frozenset[int] = frozenset()
+    ) -> None:
         self.verdicts = dict(verdicts or {})
+        # Plies the grader asks no question at (the node cap, an ES outside the band).
+        self.ungraded = ungraded
         self.searches = 0
         self.failed_searches = 0
         self.graded_plies: list[int] = []
@@ -84,6 +86,8 @@ class StubGrader:
         self.searches += 1
         ply = len(board.move_stack)
         self.graded_plies.append(ply)
+        if ply in self.ungraded:
+            return None
         verdict = self.verdicts.get(ply, "none")
         moves = (_KEY,) if verdict != "none" else ()
         return GradedQuestion(
@@ -127,20 +131,12 @@ async def test_anchored_window_ends_at_the_anchor(count: int) -> None:
 
 
 @pytest.mark.asyncio
-async def test_lead_stops_at_an_earlier_flaw_of_the_responder() -> None:
-    grader = StubGrader({_ANCHOR: "threat"})
-    stretch = _stretch(flaw_plies=frozenset({_ANCHOR - 6}))
-    window = await build_anchored_window(stretch, _candidate(_ANCHOR), 5, grader)
-    assert window is not None
-    assert [q.ply for q in window.questions] == [_ANCHOR - 4, _ANCHOR - 2, _ANCHOR]
-
-
-@pytest.mark.asyncio
 async def test_stretch_below_the_minimum_drops_the_anchor_without_a_search() -> None:
-    # D-39 (UAT): a window is never served shorter than WINDOW_MIN_QUESTIONS.
-    grader = StubGrader({_ANCHOR: "threat"})
-    stretch = _stretch(flaw_plies=frozenset({_ANCHOR - 4}))
-    assert await build_anchored_window(stretch, _candidate(_ANCHOR), 5, grader) is None
+    # D-39 (UAT): a window is never served shorter than WINDOW_MIN_QUESTIONS. One askable position
+    # between the floor and the anchor is one question short.
+    anchor = MIN_QUESTION_PLY + 2
+    grader = StubGrader({anchor: "threat"})
+    assert await build_anchored_window(_stretch(), _candidate(anchor), 5, grader) is None
     assert grader.searches == 0
 
 
@@ -168,6 +164,55 @@ async def test_out_of_band_position_plays_through_without_a_search() -> None:
 
 
 @pytest.mark.asyncio
+async def test_lead_stops_at_a_long_run_of_played_through_moves() -> None:
+    # A run of MAX_PLAYED_THROUGH_MOVES is played through; one more ends the lead walk there, so
+    # the window never replays a long decided stretch between two questions.
+    grader = StubGrader({_ANCHOR: "threat"})
+    es = {ply: _ES for ply in range(0, _GAME_PLIES, 2)}
+    run = [_ANCHOR - 4 - 2 * n for n in range(MAX_PLAYED_THROUGH_MOVES + 1)]
+    for ply in run[:-1]:
+        es[ply] = 0.95
+    window = await build_anchored_window(_stretch(es=es), _candidate(_ANCHOR), 3, grader)
+    assert window is not None
+    assert [q.ply for q in window.questions] == [run[-1], _ANCHOR - 2, _ANCHOR]
+    es[run[-1]] = 0.95
+    grader = StubGrader({_ANCHOR: "threat"})
+    assert await build_anchored_window(_stretch(es=es), _candidate(_ANCHOR), 3, grader) is None
+    assert grader.searches == 0
+
+
+@pytest.mark.asyncio
+async def test_lead_ends_above_a_stored_window_of_the_game() -> None:
+    # Review fix: two windows of one game could ask the same positions. A window stored for the
+    # same audience ends at `after_ply`; the questions of a new one start above it.
+    grader = StubGrader({_ANCHOR: "threat"})
+    window = await build_anchored_window(_stretch(), _candidate(_ANCHOR), 5, grader, _ANCHOR - 6)
+    assert window is not None
+    assert [q.ply for q in window.questions] == [_ANCHOR - 4, _ANCHOR - 2, _ANCHOR]
+    # Too little room above the stored window: dropped before any search.
+    grader = StubGrader({_ANCHOR: "threat"})
+    assert (
+        await build_anchored_window(_stretch(), _candidate(_ANCHOR), 5, grader, _ANCHOR - 4) is None
+    )
+    assert grader.searches == 0
+
+
+@pytest.mark.asyncio
+async def test_ungraded_lead_plies_count_as_played_through() -> None:
+    # Review fix: a lead ply without a question was dropped and the walk went on, so the run of
+    # moves played through had no limit once the grader was involved.
+    run = [_ANCHOR - 4 - 2 * n for n in range(MAX_PLAYED_THROUGH_MOVES + 1)]
+    grader = StubGrader({_ANCHOR: "threat"}, ungraded=frozenset(run[:-1]))
+    window = await build_anchored_window(_stretch(), _candidate(_ANCHOR), 3, grader)
+    assert window is not None
+    assert [q.ply for q in window.questions] == [run[-1], _ANCHOR - 2, _ANCHOR]
+    # One more ungraded ply: the walk stops there and searches nothing behind it.
+    grader = StubGrader({_ANCHOR: "threat"}, ungraded=frozenset(run))
+    assert await build_anchored_window(_stretch(), _candidate(_ANCHOR), 3, grader) is None
+    assert min(grader.graded_plies) == run[-1]
+
+
+@pytest.mark.asyncio
 async def test_in_check_position_plays_through(monkeypatch: pytest.MonkeyPatch) -> None:
     # The floor is lowered so a short game reaches the check.
     monkeypatch.setattr("app.services.threat_check_windows.MIN_QUESTION_PLY", 0)
@@ -182,7 +227,6 @@ async def test_in_check_position_plays_through(monkeypatch: pytest.MonkeyPatch) 
         moves=(*moves, "e8f7", "b1c3", "d7d6", "a2a3"),
         responder_is_white=False,
         es_before={5: _ES, 7: _ES},
-        flaw_plies=frozenset(),
     )
     # Known before any search (D-18): no question at ply 5, one at ply 7.
     assert windows._skip_without_search(stretch, stretch.board_before(5), 5)

@@ -122,7 +122,7 @@ async def position_threats(
         _cache.move_to_end(key)
         return cached
     # Looked up at call time so tests can swap the module's search.
-    threats = await _grade(board, search or threat_search.shared_pool_search)
+    threats = await _grade(board, search or threat_search.interactive_search)
     if threats is None:
         return None
     _cache[key] = threats

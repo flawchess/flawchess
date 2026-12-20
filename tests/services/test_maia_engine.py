@@ -160,20 +160,27 @@ async def test_full_policy_feeds_flaw_stats() -> None:
 # pawn on the seventh rank can promote (including capture-promotions).
 _CASTLING_FEN = "r3k2r/pppq1ppp/2n1bn2/3pp3/3PP3/2N1BN2/PPPQ1PPP/R3K2R w KQkq - 0 1"
 _PROMOTION_FEN = "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1"
+# Moves whose score_move is compared: both castlings and a capture; promotions by push and capture.
+# Not every legal move: score_move looks its answer up in full_policy, so each one costs a whole
+# model run (~0.1 s) to repeat the same check.
+_SCORED_MOVES = {
+    _CASTLING_FEN: ("e1g1", "e1c1", "e4d5"),
+    _PROMOTION_FEN: ("a7a8q", "a7a8n", "a7b8q"),
+}
 _SUM_TOL = 1e-6
 _THREADS_ONE = 1
 
 
 async def test_full_policy_matches_legal_moves_and_sums_to_one() -> None:
     """Real ORT: keys == legal UCIs, values sum to 1, score_move == full_policy[uci]
-    for every legal move, and two calls return equal dicts (D-04)."""
+    for the sampled moves, and two calls return equal dicts (D-04)."""
     pytest.importorskip("onnxruntime")
     if not _MODEL_PATH.exists():
         pytest.skip("vendored Maia model not present")
     maia_engine._session = None
     try:
         await maia_engine.start_maia()
-        for fen in (_CASTLING_FEN, _PROMOTION_FEN):
+        for fen, scored_moves in _SCORED_MOVES.items():
             elo = 1500.0
             probs = maia_engine.full_policy(fen, elo)
             assert probs is not None
@@ -181,7 +188,7 @@ async def test_full_policy_matches_legal_moves_and_sums_to_one() -> None:
             assert set(probs) == legal
             assert abs(sum(probs.values()) - 1.0) <= _SUM_TOL
             assert maia_engine.full_policy(fen, elo) == probs
-            for uci in legal:
+            for uci in scored_moves:
                 assert maia_engine.score_move(fen, elo, uci) == probs[uci]
     finally:
         await maia_engine.stop_maia()

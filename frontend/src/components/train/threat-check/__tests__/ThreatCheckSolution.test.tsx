@@ -779,12 +779,36 @@ describe('ThreatCheckSolution', () => {
   it('opens on the last question when the restored one is not in the solution (282 D-31)', async () => {
     const tree = { rootFocus: null, currentPath: [], sidelinePaths: [] };
     await renderSolution(
-      solution({ game_id: 7, questions: [question({ question_idx: 1, ply: 20 }), question({ question_idx: 2, ply: 24 })] }),
+      solution({
+        game_id: 7,
+        questions: [
+          question({ question_idx: 1, ply: 20, result: 'caught', answer: 'arrow', arrow_uci: 'h5f7' }),
+          question({ question_idx: 2, ply: 24 }),
+        ],
+      }),
       undefined,
       { restoredView: { step: 'question', questionIdx: 9, side: 'game', trees: { pass: tree, game: tree } } },
     );
     expect(screen.getByTestId('btn-train-analyze').getAttribute('href')).toContain('ply=23');
     expect(screen.getByTestId('train-chip-threat-label').textContent).toBe('Threat');
+  });
+
+  it('opens on the last question also when an earlier one was answered wrong (Phase 283 D-18)', async () => {
+    // A sequence is played through, so a mistake no longer is its last question. The solution
+    // still opens on the last position; the chips mark the mistakes to step back to.
+    await renderSolution(
+      solution({
+        game_id: 7,
+        questions: [
+          question({ question_idx: 1, ply: 16, result: 'caught', answer: 'arrow', arrow_uci: 'h5f7' }),
+          question({ question_idx: 2, ply: 20 }),
+          question({ question_idx: 3, ply: 24 }),
+        ],
+      }),
+    );
+    expect(screen.getByTestId('threat-check-solution-move-chip-3').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('btn-train-analyze').getAttribute('href')).toContain('ply=23');
+    expect(screen.getByTestId('threat-check-solution-move-chip-2').textContent).toBe('✗ M2');
   });
 
   it('has no Analyze without a game (deleted since)', async () => {
@@ -854,7 +878,11 @@ describe('the Reply step', () => {
   const CHIP_KEYS = ['your', 'threat', 'best', 'game'];
   const chipKeys = (): string[] => CHIP_KEYS.filter((key) => screen.queryByTestId(`train-chip-${key}`) !== null);
 
-  /** Two questions, a caught threat and a missed one, and the move played after them. */
+  /**
+   * Two questions and the move played after them. The first answer scored a smaller threat with an
+   * arrow of its own, the last one missed: no wrong answer before the last question, so the solution
+   * opens on Reply.
+   */
   function withReply(
     better: Partial<ThreatBetterMoveSolution> = {},
     over: Partial<ThreatWindowSolution> = {},
@@ -864,7 +892,7 @@ describe('the Reply step', () => {
       played_uci: 'g8f6',
       refutation_uci: 'h5f7',
       questions: [
-        question({ question_idx: 1, ply: 20, best_uci: 'g7g6', answer: 'arrow', arrow_uci: 'c4d5', result: 'wrong_arrow' }),
+        question({ question_idx: 1, ply: 20, best_uci: 'g7g6', answer: 'arrow', arrow_uci: 'c4d5', result: 'smaller_threat' }),
         question({ question_idx: 2, ply: 24 }),
       ],
       better_move: {
@@ -946,6 +974,20 @@ describe('the Reply step', () => {
     fireEvent.click(screen.getByTestId(FORWARD));
     expect(boardSideToMove()).toBe('w');
     expect(screen.getByTestId(MOVE_TREE).textContent).toContain('g6');
+  });
+
+  it('opens the solution also after a wrong answer before the last question (Phase 283 D-18)', async () => {
+    const questions = [
+      question({ question_idx: 1, ply: 20, best_uci: 'g7g6', answer: 'arrow', arrow_uci: 'c4d5', result: 'wrong_arrow' }),
+      question({ question_idx: 2, ply: 24, result: 'caught', answer: 'arrow', arrow_uci: 'h5f7' }),
+    ];
+    await renderReply(withReply({}, { questions }));
+    expect(screen.getByTestId(REPLY_CHIP).getAttribute('aria-pressed')).toBe('true');
+    // The mistake is marked on its chip, one tap away.
+    const mistake = screen.getByTestId('threat-check-solution-move-chip-1');
+    expect(mistake.textContent).toBe('✗ M1');
+    fireEvent.click(mistake);
+    expect(chipKeys()).toEqual(['your', 'threat', 'best']);
   });
 
   it('is absent from a sequence that ended early, which opens on its last reached question', async () => {

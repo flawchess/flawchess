@@ -8,6 +8,22 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ## [Unreleased]
 
+### Changed
+
+- Train, Threat Check: a sequence is now played to its end. A wrong answer or a question that runs out of time scores nothing and the next question follows, where it used to end the sequence and forfeit every point after it. You still hear and see at once that an answer was wrong (for example "Missed threat (+0)" in red), and the threat itself is shown in the solution at the end, where every wrong answer is marked. Every answer now gets a points badge over the board, a green "+1" or "+3" that drops into your score with a coin per point or a gray "+0", and its feedback stays a moment longer before the next move plays. Every sequence now ends with the move you play yourself. Expect higher Score % and more points per sequence than before the change.
+- Train, Threat Check: more sequences can come from your own games. A position now counts as undecided up to an eval of +4.5 (it was +3), so a threat overlooked in a clearly better position is trained too, and a sequence may run past an earlier mistake of the player instead of being dropped. On one test account this doubled the share of own blunders that can become a sequence (about 13 in 100, up from 6). Sequences prepared under the old rules are replaced.
+- Train, Blunder Check: a blunder that gives away a clearly better position is now served up to an eval of +4.5 before the blunder (it was +3). Missed chances keep their range.
+- Endgames: the stats load faster for players with many analysed games. The database no longer compiles these queries before running them, which took longer than the queries themselves.
+
+### Fixed
+
+- Train, Threat Check: a session now gets its share of sequences from your own games. The preparation looked at one batch of your blunders and gave the open slots to other players' games when that batch was not enough, so long sessions were mostly foreign (about a quarter own at 18 sequences, where half is intended). It now keeps drawing until the slots are filled. Raising the session size also builds own sequences for the added slots in the background; a session started right after the change is filled as before.
+- Train, Threat Check: the board no longer freezes for several seconds after some arrows. An arrow the prepared answers do not cover needs a short engine search, and that search waited behind the game analysis running in the background. It now goes first, and how long each such search takes is recorded.
+
+## [v2.36] Threat Check & Exact Entry Evals — 2026-12-17
+
+Phases 273, 281 and 282, deployed to production throughout (releases #551–#559), with Phase 252's refit tactic ranges. Threat Check is the third training mode, one finished mode a day now keeps the streak, and every number built on the eval at the start of the middlegame or the endgame reads the exact position.
+
 ### Added
 
 - Train: Threat Check, a third training mode beside Personalized Puzzles and Blunder Check, for everyone including guests. A stretch of a real game is replayed, and after each opponent move you have 12 seconds to draw the opponent's biggest threat as an arrow or to press No threat. The biggest threat scores 3 points, a smaller one 1, a correct No threat 1, and a wrong answer ends the sequence. After its last question you play a good move yourself, without a clock, for 1 more point. The solution shows each threat's line, your arrow's line, under Reply your move beside the best one and what happened in the game, and which game it was. Spike the Hedgehog explains the rules with example boards before your first session, and they open again from the mode card.
@@ -2026,7 +2042,8 @@ bookmarks, game cards, and rating / stats pages.
 - Rating history, global stats, openings W/D/L charts.
 - Multi-user auth with data isolation.
 
-[Unreleased]: https://github.com/flawchess/flawchess/compare/v2.35...HEAD
+[Unreleased]: https://github.com/flawchess/flawchess/compare/v2.36...HEAD
+[v2.36]: https://github.com/flawchess/flawchess/compare/v2.35...v2.36
 [v2.35]: https://github.com/flawchess/flawchess/compare/v2.34...v2.35
 [v2.34]: https://github.com/flawchess/flawchess/compare/v2.33...v2.34
 [v2.33]: https://github.com/flawchess/flawchess/compare/v2.32...v2.33

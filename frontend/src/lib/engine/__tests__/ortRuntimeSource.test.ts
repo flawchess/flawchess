@@ -436,6 +436,29 @@ describe('ensureOrtRuntime — failure degradation', () => {
     );
   });
 
+  it.each(['Load failed', 'network error', 'Failed to fetch', 'Error in input stream'])(
+    'a transient network TypeError (%s) resolves a null buffer WITHOUT reporting to Sentry (FLAWCHESS-BZ)',
+    async (message) => {
+      stubGpuWithFeature(false);
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError(message)));
+
+      const result = await ensureOrtRuntime();
+
+      expect(result.buffer).toBeNull();
+      expect(Sentry.captureException).not.toHaveBeenCalled();
+    },
+  );
+
+  it('a non-network TypeError is still reported to Sentry', async () => {
+    stubGpuWithFeature(false);
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('x is not a function')));
+
+    const result = await ensureOrtRuntime();
+
+    expect(result.buffer).toBeNull();
+    expect(Sentry.captureException).toHaveBeenCalledTimes(1);
+  });
+
   it('a non-ok response (404) resolves a null buffer the same way', async () => {
     stubGpuWithFeature(false);
     const { reader } = createControlledReader([]);
@@ -563,6 +586,14 @@ describe('fetchWasmOnlyOrtRuntime — the webgpu->wasm respawn path', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network down')));
 
     await expect(fetchWasmOnlyOrtRuntime()).resolves.toBeNull();
+    expect(Sentry.captureException).toHaveBeenCalledTimes(1);
+  });
+
+  it('a transient network failure during the respawn fetch is not reported to Sentry (FLAWCHESS-BZ)', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Error in input stream')));
+
+    await expect(fetchWasmOnlyOrtRuntime()).resolves.toBeNull();
+    expect(Sentry.captureException).not.toHaveBeenCalled();
   });
 
   it('does not join ensureOrtRuntime()s memoised BACKEND decision — served from a populated cache, it issues ZERO network requests and returns a distinct instance per call', async () => {

@@ -25,6 +25,7 @@ from sqlalchemy import (
     select,
     tablesample,
     text,
+    tuple_,
     update,
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -60,7 +61,6 @@ ReportReason = Literal["not_a_threat", "threat_missed", "answer_should_count"]
 SessionStatus = Literal["prepared", "open", "completed", "expired"]
 
 _BLUNDER = _SEVERITY_INT["blunder"]
-_FLAW_SEVERITIES = tuple(_SEVERITY_INT.values())
 
 
 # ---------------------------------------------------------------------------
@@ -108,10 +108,30 @@ def _not_rejected() -> Any:
     )
 
 
+def _for_audience(own_for: int | None) -> Any:
+    """Windows prepared for this trainer, or the pool's (None)."""
+    if own_for is None:
+        return ThreatCheckWindow.prepared_for_user_id.is_(None)
+    return ThreatCheckWindow.prepared_for_user_id == own_for
+
+
+def _window_last_ply() -> Any:
+    """The ply of a stored window's last move: its anchor, or the last question of a row of the
+    retired threat-free kind (which has no anchor)."""
+    moves = func.array_length(func.string_to_array(ThreatCheckWindow.move_ucis, " "), 1)
+    return ThreatCheckWindow.first_ply + moves - 1
+
+
 def _anchor_select(*, own_for: int | None) -> Any:
     """Owner-side blunders with facepalm inputs scored (D-27: material_loss is the ordering input),
-    past the floor, with a stored best move (D-33), never rejected, not prepared yet (for this
-    trainer, or for the pool)."""
+    past the floor, with a stored best move (D-33), never rejected, and not inside a window stored
+    for the same audience (this trainer, or the pool).
+
+    Review fix (2026-12-20): only the anchor of a stored window was excluded. Since the lead
+    questions run past earlier blunders, a blunder inside a stored window is one of its questions,
+    and a window of its own would ask the same positions again (`window_spans` has the other
+    half). Windows of older rules count too: a trainer who played one has seen those positions.
+    """
     refutation = (
         select(GamePosition.pv)
         .where(
@@ -130,12 +150,11 @@ def _anchor_select(*, own_for: int | None) -> Any:
         )
         .scalar_subquery()
     )
-    prepared = exists().where(
+    covered = exists().where(
         ThreatCheckWindow.game_id == GameFlaw.game_id,
-        ThreatCheckWindow.anchor_ply == GameFlaw.ply,
-        ThreatCheckWindow.prepared_for_user_id == own_for
-        if own_for is not None
-        else ThreatCheckWindow.prepared_for_user_id.is_(None),
+        ThreatCheckWindow.first_ply < GameFlaw.ply,
+        _window_last_ply() >= GameFlaw.ply,
+        _for_audience(own_for),
     )
     return select(
         GameFlaw.game_id, GameFlaw.ply, GameFlaw.material_loss, refutation, best_move
@@ -144,8 +163,22 @@ def _anchor_select(*, own_for: int | None) -> Any:
         GameFlaw.material_loss.isnot(None),
         GameFlaw.ply >= MIN_QUESTION_PLY,
         _not_rejected(),
-        not_(prepared),
+        not_(covered),
     )
+
+
+async def window_spans(
+    session: AsyncSession, *, game_ids: Sequence[int], own_for: int | None
+) -> dict[int, list[tuple[int, int]]]:
+    """Per game, the (first ply, last ply) of every window stored for the audience: the plies a
+    new window of that game must stay clear of."""
+    stmt = select(ThreatCheckWindow.game_id, ThreatCheckWindow.first_ply, _window_last_ply()).where(
+        ThreatCheckWindow.game_id.in_(list(game_ids)), _for_audience(own_for)
+    )
+    spans: dict[int, list[tuple[int, int]]] = {}
+    for game_id, first_ply, last_ply in (await session.execute(stmt)).all():
+        spans.setdefault(game_id, []).append((first_ply, last_ply))
+    return spans
 
 
 def _anchor_rows(rows: Sequence[Any]) -> list[AnchorRow]:
@@ -162,9 +195,14 @@ def _anchor_rows(rows: Sequence[Any]) -> list[AnchorRow]:
 
 
 async def own_anchor_candidates(
-    session: AsyncSession, *, user_id: int, limit: int
+    session: AsyncSession,
+    *,
+    user_id: int,
+    limit: int,
+    exclude: Sequence[tuple[int, int]] = (),
 ) -> list[AnchorRow]:
-    """A random batch of the trainer's own unprepared blunders in fully evaluated games."""
+    """A random batch of the trainer's own unprepared blunders in fully evaluated games, without
+    the (game, ply) pairs in `exclude`: what earlier batches of the same preparation drew."""
     stmt = (
         _anchor_select(own_for=user_id)
         .join(Game, Game.id == GameFlaw.game_id)
@@ -173,9 +211,10 @@ async def own_anchor_candidates(
             Game.full_evals_completed_at.isnot(None),
             player_only_gate(GameFlaw.ply, Game.user_color),
         )
-        .order_by(func.random())
-        .limit(limit)
     )
+    if exclude:
+        stmt = stmt.where(tuple_(GameFlaw.game_id, GameFlaw.ply).not_in(list(exclude)))
+    stmt = stmt.order_by(func.random()).limit(limit)
     return _anchor_rows((await session.execute(stmt)).all())
 
 
@@ -302,16 +341,6 @@ async def load_positions(
     return [
         PositionRow(ply=r[0], eval_cp=r[1], eval_mate=r[2]) for r in (await session.execute(stmt))
     ]
-
-
-async def owner_flaw_plies(session: AsyncSession, *, owner_id: int, game_id: int) -> list[int]:
-    """All stored flaw plies (both sides; the caller keeps the responder's)."""
-    stmt = select(GameFlaw.ply).where(
-        GameFlaw.user_id == owner_id,
-        GameFlaw.game_id == game_id,
-        GameFlaw.severity.in_(_FLAW_SEVERITIES),
-    )
-    return [int(p) for p in (await session.execute(stmt)).scalars().all()]
 
 
 # ---------------------------------------------------------------------------

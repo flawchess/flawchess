@@ -1,7 +1,7 @@
-/// <reference types="vitest/config" />
 import { createHash, randomBytes } from 'crypto'
 import fs from 'fs'
 import path from 'path'
+import { configDefaults } from 'vitest/config'
 import { defineConfig, type Plugin, type ViteDevServer, type PreviewServer } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -116,12 +116,50 @@ function crossOriginIsolationPlugin(): Plugin {
 const TEST_TIMEOUT_MS = 20_000
 const HOOK_TIMEOUT_MS = 30_000
 
+// Vitest pools. By default every test file gets a fresh jsdom and re-imports all
+// its modules, which cost more than the tests themselves. The VM pool gives each
+// file its own VM context (so still isolated) but shares compiled modules within
+// a worker: the full run went from 72s to 21s on 16 threads.
+//
+// In a VM context the globals are jsdom's real ones, so `window.location` cannot
+// be redefined ("Cannot redefine property: location"). Test files that replace it,
+// or another such global, go in this list and run on the default pool.
+const DEFAULT_POOL_TEST_FILES = [
+  'src/api/__tests__/client.unauthorized.test.ts',
+  'src/components/library/__tests__/NoEngineAnalysisFlawsState.test.tsx',
+  'src/components/train/__tests__/SignupAskActions.test.tsx',
+  'src/hooks/__tests__/useAuth.test.tsx',
+  'src/hooks/__tests__/useEvalCoverage.test.tsx',
+  'src/lib/__tests__/analytics.test.ts',
+  'src/lib/__tests__/autoReload.test.ts',
+  'src/lib/__tests__/buildVersionCheck.test.ts',
+  'src/lib/__tests__/staleBuildDiagnostics.test.ts',
+  'src/lib/__tests__/stalePreloadReload.test.ts',
+  'src/lib/__tests__/swUpdate.test.ts',
+  'src/lib/__tests__/updateReload.test.ts',
+  'src/__tests__/instrument.beforeSend.test.ts',
+]
+
 // https://vite.dev/config/
 export default defineConfig({
   test: {
     testTimeout: TEST_TIMEOUT_MS,
     hookTimeout: HOOK_TIMEOUT_MS,
     setupFiles: ['src/vitest.setup.ts'],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'vm',
+          pool: 'vmForks',
+          exclude: [...configDefaults.exclude, ...DEFAULT_POOL_TEST_FILES],
+        },
+      },
+      {
+        extends: true,
+        test: { name: 'default-pool', pool: 'forks', include: DEFAULT_POOL_TEST_FILES },
+      },
+    ],
   },
   envDir: path.resolve(import.meta.dirname, '..'), // Load .env from project root
   define: {

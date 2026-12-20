@@ -1283,6 +1283,36 @@ async def test_a_column_that_goes_empty_warns_on_its_line_and_no_other(
     assert _warns(rows) == {(block, _check_name(rows, block, check_prefix))}
 
 
+async def test_tag_shares_of_lichess_eval_games_have_their_own_minimums(
+    db_session: AsyncSession,
+) -> None:
+    """Lichess-eval games carry fewer tags than engine games (Phase 272 AC-12): their lines
+    read their own two minimums, and the engine lines keep theirs."""
+    s = await _seed_healthy(db_session)
+    untag = (
+        "UPDATE game_flaws SET missed_tactic_motif = NULL, allowed_tactic_motif = NULL"
+        " WHERE game_id = ANY(:ids)"
+    )
+    checks = ("i walkable missed lines WITH", "i walkable allowed lines WITH")
+
+    async def verdicts(games: str, overrides: dict[str, str] | None = None) -> list[str]:
+        rows = await _run(db_session, overrides, only=frozenset({"flaws"}))
+        return [_line(rows, "flaws", games, check)["verdict"] for check in checks]
+
+    await _sql(db_session, untag, ids=[s.lichess_eval])
+    assert await verdicts("lichess-eval") == ["WARN", "WARN"]
+    assert await verdicts("engine") == ["ok", "ok"]
+    no_minimum = {
+        "CANARY_LICHESS_MISSED_TAGGED_MIN_PCT": "0",
+        "CANARY_LICHESS_ALLOWED_TAGGED_MIN_PCT": "0",
+    }
+    assert await verdicts("lichess-eval", no_minimum) == ["ok", "ok"]
+    await _sql(
+        db_session, untag.replace("game_id = ANY(:ids)", "user_id = ANY(:ids)"), ids=_USER_IDS
+    )
+    assert await verdicts("engine", no_minimum) == ["WARN", "WARN"]
+
+
 _STAMPS_OFF = (
     "UPDATE games SET blobs_completed_at = NULL, maia_flaws_completed_at = NULL,"
     " facepalm_spread_completed_at = NULL, facepalm_pre_completed_at = NULL,"

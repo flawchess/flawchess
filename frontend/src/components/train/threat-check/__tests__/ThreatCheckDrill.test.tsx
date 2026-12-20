@@ -10,13 +10,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { TrainGradingEngine } from '@/hooks/useTrainGradingEngine';
-import { FEEDBACK_DISPLAY_MS } from '@/lib/blunderCheckDrill';
+import { FEEDBACK_DISPLAY_MS, POINTS_FLIGHT_LAND_MS } from '@/lib/blunderCheckDrill';
+import { COIN_INTERVAL_MS } from '@/components/train/pointsFlight';
 import { SESSION_CLOSED_DETAIL } from '@/hooks/useThreatCheckSession';
-import { ARROW_HOLD_MS, MOVE_ANIMATION_MS, QUESTION_SECONDS } from '@/generated/threatCheck';
-import { THREAT_CHECK_ARROW_CORRECT, THREAT_CHECK_ARROW_KEY } from '@/lib/theme';
+import { FEEDBACK_HOLD_MS, MOVE_ANIMATION_MS, QUESTION_SECONDS } from '@/generated/threatCheck';
+import { THREAT_CHECK_ARROW_CORRECT, THREAT_CHECK_ARROW_KEY, THREAT_CHECK_ARROW_WRONG } from '@/lib/theme';
 import { THREAT_CLOSING_MS } from '@/lib/threatCheckDrill';
 import { SMALLER_THREAT_ARROW_WIDTH, TRAIN_PLAYED_MOVE_ARROW_WIDTH } from '@/lib/trainArrows';
-import { pickPuzzleHost } from '@/lib/trainBotCopy';
+import { THREAT_CHECK_RESUME_COPY, pickPuzzleHost } from '@/lib/trainBotCopy';
 import type { BetterMoveResponse } from '@/types/blunderCheck';
 import type { ThreatAnswerResponse, ThreatBetterMoveTask, ThreatWindowStartResponse } from '@/types/threatCheck';
 
@@ -233,7 +234,7 @@ describe('ThreatCheckDrill', () => {
           next_prompt: {
             question_idx: 2,
             path_ucis: NEXT_PATH,
-            timer_remaining_ms: QUESTION_MS + ARROW_HOLD_MS + 2 * MOVE_ANIMATION_MS,
+            timer_remaining_ms: QUESTION_MS + FEEDBACK_HOLD_MS + 2 * MOVE_ANIMATION_MS,
           },
         })),
       },
@@ -273,7 +274,7 @@ describe('ThreatCheckDrill', () => {
     act(() => void boardApi.drop('e4', 'e5'));
     await wait(1);
     // The graded arrow stands on its own position until the hold is over.
-    await wait(ARROW_HOLD_MS - 10);
+    await wait(FEEDBACK_HOLD_MS - 10);
     expect(boardAttr('data-position')).toBe(questionFen);
     expect(JSON.parse(boardAttr('data-arrows'))).toEqual([
       ['e4e5', THREAT_CHECK_ARROW_CORRECT, TRAIN_PLAYED_MOVE_ARROW_WIDTH],
@@ -285,6 +286,182 @@ describe('ThreatCheckDrill', () => {
     expect(boardAttr('data-position')).not.toBe(questionFen);
     await wait(MOVE_ANIMATION_MS);
     expect(screen.getByTestId('threat-check-btn-no-threat').hasAttribute('disabled')).toBe(false);
+  });
+
+  describe('a sequence played through (Phase 283)', () => {
+    const NEXT_PATH = ['e2e4', 'e7e5', 'd1h5'];
+    /** Slack around the badge's landing: its timer starts with the render after the grade. */
+    const LANDING_MARGIN_MS = 30;
+    const FIRST_PROMPT = { question_idx: 1, path_ucis: ['e2e4'], timer_remaining_ms: TIMER_REMAINING_MS };
+    const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    const boardAttr = (name: string) => screen.getByTestId('board-mock').getAttribute(name) ?? '';
+
+    function renderWith(session: unknown, onEnded = vi.fn()): void {
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter>
+            <TooltipProvider>
+              <ThreatCheckDrill
+                sessionId={1}
+                position={0}
+                session={session as Parameters<typeof ThreatCheckDrill>[0]['session']}
+                engine={idleEngine}
+                persona={pickPuzzleHost(true)}
+                progress={{ position: 0, windowCount: 3, total: 0, landing: null }}
+                onPoints={() => undefined}
+                onOver={() => undefined}
+                onEnded={onEnded}
+                onSessionClosed={() => undefined}
+                onSessionChanged={() => undefined}
+              />
+            </TooltipProvider>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    }
+
+    /** The first question on its clock, graded as `wrong`; the server sends the second one. */
+    function sessionAnswering(wrong: Partial<ThreatAnswerResponse>): { answer: { mutateAsync: ReturnType<typeof vi.fn> } } {
+      return {
+        startWindow: { mutateAsync: vi.fn(async () => windowResponse({ awaiting_ready: false, prompt: FIRST_PROMPT })) },
+        beginWindow: { mutateAsync: vi.fn() },
+        answer: {
+          mutateAsync: vi.fn(async () => ({
+            ...TIMEOUT_GRADE,
+            window_ended: false,
+            outcome: null,
+            next_prompt: {
+              question_idx: 2,
+              path_ucis: NEXT_PATH,
+              timer_remaining_ms: QUESTION_MS + FEEDBACK_HOLD_MS + 2 * MOVE_ANIMATION_MS,
+            },
+            ...wrong,
+          })),
+        },
+      } as unknown as { answer: { mutateAsync: ReturnType<typeof vi.fn> } };
+    }
+
+    it('holds a wrong arrow in red with "+0" and the wrong-answer sound, shows no answer, and asks on', async () => {
+      vi.useFakeTimers();
+      const onEnded = vi.fn();
+      renderWith(sessionAnswering({ result: 'wrong_arrow' }), onEnded);
+      await wait(1);
+      await wait(MOVE_ANIMATION_MS);
+      sounds.playSound.mockClear();
+      const questionFen = boardAttr('data-position');
+      act(() => void boardApi.drop('e4', 'e5'));
+      await wait(1);
+      expect(sounds.playSound.mock.calls).toEqual([['game-loss']]);
+      const grade = screen.getByTestId('threat-check-grade');
+      expect(grade.textContent).toBe('Not the threat (+0)');
+      expect(grade.getAttribute('data-result')).toBe('wrong_arrow');
+      expect(grade.style.color).not.toBe('');
+      // The gray "+0" badge pops over the board (D-19); nothing flies and no coin drops.
+      expect(screen.getByTestId('train-points-flash').getAttribute('data-flash-points')).toBe('0');
+      // The drawn arrow only, in the wrong colour: nothing of the answer is on the board.
+      await wait(FEEDBACK_HOLD_MS - 10);
+      expect(boardAttr('data-position')).toBe(questionFen);
+      expect(JSON.parse(boardAttr('data-arrows'))).toEqual([
+        ['e4e5', THREAT_CHECK_ARROW_WRONG, TRAIN_PLAYED_MOVE_ARROW_WIDTH],
+      ]);
+      expect(boardAttr('data-markers')).toBe('0');
+      await wait(10);
+      expect(boardAttr('data-arrows')).toBe('[]');
+      // One wait per move: each move's timer starts with the render of the one before.
+      await wait(MOVE_ANIMATION_MS);
+      await wait(MOVE_ANIMATION_MS);
+      // The next question is on its clock, with the last grade still beside it.
+      expect(screen.getByTestId('threat-check-btn-no-threat').hasAttribute('disabled')).toBe(false);
+      expect(screen.getByTestId('threat-check-move-counter').textContent).toBe('Move 2');
+      expect(screen.getByTestId('threat-check-grade').textContent).toBe('Not the threat (+0)');
+      expect(boardAttr('data-arrows')).toBe('[]');
+      expect(onEnded).not.toHaveBeenCalled();
+    });
+
+    it('says "Missed threat (+0)" after No threat on a threat, with the sound and the badge, and holds it', async () => {
+      vi.useFakeTimers();
+      renderWith(sessionAnswering({ result: 'missed' }));
+      await wait(1);
+      await wait(MOVE_ANIMATION_MS);
+      sounds.playSound.mockClear();
+      fireEvent.click(screen.getByTestId('threat-check-btn-no-threat'));
+      await wait(1);
+      expect(sounds.playSound.mock.calls).toEqual([['game-loss']]);
+      expect(screen.getByTestId('threat-check-grade').textContent).toBe('Missed threat (+0)');
+      expect(screen.getByTestId('train-points-flash').textContent).toBe('+0');
+      expect(boardAttr('data-arrows')).toBe('[]');
+      // The feedback stays on the question's own board for the hold (until Phase 283 "No threat"
+      // played on at once, which was too fast to follow).
+      const questionFen = boardAttr('data-position');
+      await wait(FEEDBACK_HOLD_MS - 10);
+      expect(boardAttr('data-position')).toBe(questionFen);
+      expect(screen.getByTestId('threat-check-move-counter').textContent).toBe('Move 1');
+      await wait(10);
+      // One wait per move: each move's timer starts with the render of the one before.
+      await wait(MOVE_ANIMATION_MS);
+      await wait(MOVE_ANIMATION_MS);
+      expect(screen.getByTestId('threat-check-move-counter').textContent).toBe('Move 2');
+      expect(screen.getByTestId('threat-check-btn-no-threat').hasAttribute('disabled')).toBe(false);
+    });
+
+    it('gives a correct "No threat" a green +1 badge and its coin as the point lands, and no other sound', async () => {
+      vi.useFakeTimers();
+      renderWith(sessionAnswering({ result: 'correct_none', points_awarded: 1, window_points: 1, session_points: 1 }));
+      await wait(1);
+      await wait(MOVE_ANIMATION_MS);
+      sounds.playSound.mockClear();
+      fireEvent.click(screen.getByTestId('threat-check-btn-no-threat'));
+      await wait(1);
+      expect(screen.getByTestId('threat-check-grade').textContent).toBe('Correct, no threat (+1)');
+      const badge = screen.getByTestId('train-points-flash');
+      expect(badge.textContent).toBe('+1');
+      expect(badge.style.backgroundColor).not.toBe('');
+      // Silent at the grade: the coin is the sound of a point, as in Blunder Check.
+      expect(sounds.playSound).not.toHaveBeenCalled();
+      await wait(POINTS_FLIGHT_LAND_MS - LANDING_MARGIN_MS);
+      expect(sounds.playSound).not.toHaveBeenCalled();
+      await wait(2 * LANDING_MARGIN_MS);
+      expect(sounds.playSound.mock.calls).toEqual([['coin']]);
+      // The landing is over before the hold is: the feedback outlasts its badge.
+      expect(POINTS_FLIGHT_LAND_MS).toBeLessThan(FEEDBACK_HOLD_MS);
+    });
+
+    it('gives a spotted threat its sound at once and three coins as the badge lands', async () => {
+      vi.useFakeTimers();
+      renderWith(sessionAnswering({ result: 'caught', points_awarded: 3, window_points: 3, session_points: 3 }));
+      await wait(1);
+      await wait(MOVE_ANIMATION_MS);
+      sounds.playSound.mockClear();
+      act(() => void boardApi.drop('e4', 'e5'));
+      await wait(1);
+      expect(sounds.playSound.mock.calls).toEqual([['score-full']]);
+      expect(screen.getByTestId('train-points-flash').textContent).toBe('+3');
+      await wait(POINTS_FLIGHT_LAND_MS + 2 * COIN_INTERVAL_MS + LANDING_MARGIN_MS);
+      expect(sounds.playSound.mock.calls).toEqual([['score-full'], ['coin'], ['coin'], ['coin']]);
+    });
+
+    it('waits for Ready between two questions after one ran out away from the drill', async () => {
+      const answered = [{ question_idx: 1, result: 'timeout' as const, points_awarded: 0, arrow_uci: null }];
+      const beginWindow = vi.fn(async () =>
+        windowResponse({
+          awaiting_ready: false,
+          answered,
+          prompt: { question_idx: 2, path_ucis: NEXT_PATH, timer_remaining_ms: QUESTION_MS + 2 * MOVE_ANIMATION_MS },
+        }),
+      );
+      renderWith({
+        startWindow: { mutateAsync: vi.fn(async () => windowResponse({ shown_ucis: ['e2e4'], answered })) },
+        beginWindow: { mutateAsync: beginWindow },
+        answer: { mutateAsync: vi.fn() },
+      });
+      const ready = await screen.findByTestId('threat-check-btn-ready');
+      expect(screen.getByTestId('threat-check-prompt').textContent).toBe(THREAT_CHECK_RESUME_COPY);
+      const gateFen = boardAttr('data-position');
+      expect(gateFen).not.toBe(START_FEN);
+      fireEvent.click(ready);
+      await waitFor(() => expect(beginWindow).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(screen.getByTestId('threat-check-move-counter').textContent).toBe('Move 2'));
+    });
   });
 
   describe('a session closed under the drill (Phase 282 D-16)', () => {

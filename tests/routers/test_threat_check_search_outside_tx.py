@@ -138,6 +138,34 @@ async def test_the_search_holds_no_connection_and_no_trainer_lock(
     assert row.arrow_line is not None and row.arrow_line["kind"] == "quiet"
 
 
+_SLOW_SEARCH_S = 0.2
+
+
+@pytest.mark.asyncio
+async def test_the_time_of_the_search_is_stored_with_the_grade(
+    ctx: Ctx, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The board froze for seconds behind this search (2026-12-18) and no row said for how long.
+    A search that finds nothing counts too: a timeout is the longest wait of all."""
+
+    async def slow_and_empty(board: chess.Board, es_before: float, arrow_uci: str) -> None:
+        await asyncio.sleep(_SLOW_SEARCH_S)
+
+    monkeypatch.setattr(threat_check_service, "search_arrow_line", slow_and_empty)
+    user_id, token = await ctx.user("tc-search-ms")
+    session_id = await open_session(ctx, user_id, [([20, 22], [Q_NONE, Q_NONE])])
+    async with api_client(token) as client:
+        await begin(client, session_id)
+        await answer(client, session_id, 1, "no_threat")
+        graded = await answer(client, session_id, 2, "arrow", null_moves(22)[-1])
+    assert graded.status_code == 200 and graded.json()["result"] == "false_alarm"
+    assert (await _answer_row(ctx, session_id, 1)).arrow_search_ms is None
+    searched = await _answer_row(ctx, session_id, 2)
+    assert searched.arrow_line is None
+    assert searched.arrow_search_ms is not None
+    assert searched.arrow_search_ms >= int(_SLOW_SEARCH_S * 1000)
+
+
 @pytest.mark.asyncio
 async def test_the_solutions_fallback_search_holds_no_connection(
     ctx: Ctx, clock: Clock, monkeypatch: pytest.MonkeyPatch
@@ -264,11 +292,16 @@ async def test_a_search_that_raises_grades_the_answer_from_the_stored_key(
         clock.advance(4)
         graded = await answer(client, session_id, 1, "arrow", arrow)
         reload = await client.post(f"{BASE}/{session_id}/windows/0/start")
+        # Phase 283: the sequence is played to its end before its solution opens.
+        clock.advance(4)
+        assert (await answer(client, session_id, 2, "no_threat")).status_code == 200
+        await waste_better_move(client, session_id)
         # The solution searches again for the missing line; it opens without it.
         solution = await client.get(f"{BASE}/{session_id}/windows/0/solution")
     assert graded.status_code == 200, graded.text
     # An arrow on a question without a threat, with no line of its own: a false alarm.
-    assert graded.json()["result"] == "false_alarm" and graded.json()["window_ended"] is True
+    assert graded.json()["result"] == "false_alarm" and graded.json()["window_ended"] is False
+    assert graded.json()["next_prompt"]["question_idx"] == 2
     assert solution.status_code == 200, solution.text
     assert solution.json()["questions"][0]["arrow_line"] is None
     assert [type(exc) for exc in captured] == [RuntimeError, RuntimeError]

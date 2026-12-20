@@ -8,8 +8,8 @@
  * button hands off to it (D-27). There is no "Play another session": a day holds one session
  * (D-15).
  *
- * Every number is the finish endpoint's: Score % = points / possible points, unreached questions
- * included. "Done" returns to the Today card. The link sends one nav-click through trackFeature
+ * Every number is the finish endpoint's: Score % = points / possible points, the questions a
+ * closing session never asked included (Phase 283: a sequence is otherwise played through). "Done" returns to the Today card. The link sends one nav-click through trackFeature
  * (an internal router navigation, so an event call and no Umami data attribute); Done sends no
  * event.
  */
@@ -33,7 +33,7 @@ import type { ThreatOutcome, ThreatSessionResult, ThreatWindowProgress } from '@
 /** Score % is a whole number 0 to 100; the rating band takes a 0 to 1 ratio. */
 const PERCENT_PER_RATIO = 100;
 
-/** How each way a sequence can end reads in the summary. */
+/** How a sequence reads in the summary: without a mistake, or by its first wrong answer. */
 const OUTCOME_LABELS: Record<ThreatOutcome, string> = {
   cleared: 'No mistake',
   missed: 'Missed threat',
@@ -42,7 +42,7 @@ const OUTCOME_LABELS: Record<ThreatOutcome, string> = {
   timeout: 'Out of time',
 };
 
-/** The summary's two lines: the sequences played to the end, then the ways the others ended. */
+/** The summary's two lines: the sequences without a mistake, then the others by their first one. */
 const OUTCOME_SUMMARY_ROWS: ReadonlyArray<{ id: string; outcomes: readonly ThreatOutcome[] }> = [
   { id: 'cleared', outcomes: ['cleared'] },
   { id: 'ended', outcomes: ['missed', 'wrong_arrow', 'false_alarm', 'timeout'] },

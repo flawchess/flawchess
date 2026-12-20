@@ -1,6 +1,8 @@
 ---
 id: SEED-261204-z0n
-status: promoted
+status: closed
+closed: 2026-12-19
+promoted_to: Phase 273 (MVP), Phase 282 (Train mode)
 planted: 2026-12-04
 planted_during: explore session on new training modes (no active phase; Phase 267 analysis two-column on its branch)
 trigger_when: when planning the next Train feature work, or once Blunder Check has about 4 weeks of retention data (from about 2026-12-17)
@@ -20,6 +22,11 @@ numbered anew there (D-01 to D-25). Phase 2 (schedule, streak, leaderboards, lau
 Promoted 2026-12-11 to Phase 282 (`.planning/phases/282-threat-check-train-mode/`): the "Phase 2" section below
 (P2-1 to P2-9 are D-01 to D-09 there) and the findings carried over from the Phase 273 close review. Level 2
 stays here.
+
+Closed 2026-12-19: shipped with Phase 273 (#555) and Phase 282 (#557). What is left moved out of this seed:
+Level 2 (own ideas, D10) and the TypeScript port of the grader to SEED-261204-eji; rule round 7 (first candidate
+and the trainers' reports, "Carried over from Phase 282" below), the Score % re-check of 2026-12-31 and the host
+question (UAT Q-54) to the Phase 282 thread in `STATE.md`.
 
 ## Why This Matters
 

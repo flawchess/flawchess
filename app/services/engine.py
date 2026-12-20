@@ -50,6 +50,7 @@ import logging
 import os
 import shutil
 import sys
+from collections import deque
 from collections.abc import Sequence
 from typing import Any, NamedTuple
 
@@ -545,12 +546,60 @@ async def get_stockfish_version() -> str:
     return version
 
 
+class _WorkerSlots:
+    """The pool's idle workers, handed out in order of arrival, live requests first.
+
+    Bug fix (2026-12-18, Threat Check froze for seconds): this was a plain FIFO `asyncio.Queue`. The
+    eval drain queues every position of a game at once (1M nodes each), so the one short search a
+    player was waiting for stood behind all of them, and the search timeout does not cover that wait:
+    0.2 s became 7.6 s behind a 60-ply game. An `interactive` caller now gets the next worker that
+    frees up. A running search is never interrupted.
+    """
+
+    def __init__(self) -> None:
+        self._idle: deque[int] = deque()
+        self._interactive: deque[asyncio.Future[int]] = deque()
+        self._background: deque[asyncio.Future[int]] = deque()
+
+    def qsize(self) -> int:
+        return len(self._idle)
+
+    async def get(self, *, interactive: bool = False) -> int:
+        """The next idle worker; waits for one if all are busy."""
+        # Workers are handed straight to a waiter, so an idle one means that nobody waits.
+        if self._idle:
+            return self._idle.popleft()
+        waiter: asyncio.Future[int] = asyncio.get_running_loop().create_future()
+        (self._interactive if interactive else self._background).append(waiter)
+        try:
+            return await waiter
+        except asyncio.CancelledError:
+            # Cancelled between the hand-over and this task's wake-up: the worker would be lost.
+            # A waiter cancelled earlier is skipped by `put_nowait`.
+            if waiter.done() and not waiter.cancelled():
+                self.put_nowait(waiter.result())
+            raise
+
+    def put_nowait(self, idx: int) -> None:
+        """Release a worker: to the first live waiter, else the first background one."""
+        for waiters in (self._interactive, self._background):
+            while waiters:
+                waiter = waiters.popleft()
+                if not waiter.done():
+                    waiter.set_result(idx)
+                    return
+        self._idle.append(idx)
+
+    def clear(self) -> None:
+        self._idle.clear()
+
+
 class EnginePool:
     """Parallel Stockfish workers for batch evaluation jobs.
 
     Owns N independent UCI subprocesses, each with its own protocol. evaluate()
-    grabs an idle worker from an asyncio.Queue, runs one search against its
-    process, and releases it back to the queue. With N callers awaiting
+    grabs an idle worker (`_WorkerSlots`), runs one search against its
+    process, and releases it. With N callers awaiting
     evaluate() concurrently (e.g. via asyncio.gather), up to N positions
     analyse in parallel.
 
@@ -577,7 +626,7 @@ class EnginePool:
         self._size = size
         self._transports: list[asyncio.SubprocessTransport | None] = []
         self._protocols: list[chess.engine.UciProtocol | None] = []
-        self._available: asyncio.Queue[int] = asyncio.Queue()
+        self._available = _WorkerSlots()
         self._started = False
 
     @property
@@ -612,8 +661,7 @@ class EnginePool:
                 pass
         self._transports.clear()
         self._protocols.clear()
-        while not self._available.empty():
-            self._available.get_nowait()
+        self._available.clear()
         self._started = False
 
     async def _restart_worker(self, idx: int) -> bool:
@@ -663,6 +711,7 @@ class EnginePool:
         root_moves: Sequence[chess.Move] | None = None,
         complete_iteration: bool = False,
         fresh_hash: bool = False,
+        interactive: bool = False,
     ) -> chess.engine.InfoDict | list[chess.engine.InfoDict] | None:
         """Shared worker-acquisition / analyse / failure-restart path.
 
@@ -680,6 +729,9 @@ class EnginePool:
         `fresh_hash` clears the worker's hash first (`ucinewgame`, sent by python-chess when the
         `game` changes; the next search without it clears it once more). A single-threaded search with
         a node limit then gives the same result every time, whatever the worker searched before.
+
+        `interactive` (a player waits for the answer) takes the next free worker before the
+        background searches already queued (`_WorkerSlots`).
 
         Returns the final exact info line(s) of the search (see
         `_select_final_infos`) — a scalar InfoDict when multipv is None, or a
@@ -700,7 +752,7 @@ class EnginePool:
         # guard is defence in depth for every other caller (PV walks, scripts, bots).
         if not board.is_valid():
             return None
-        idx = await self._available.get()
+        idx = await self._available.get(interactive=interactive)
         try:
             protocol = self._protocols[idx]
             if protocol is None:
@@ -906,6 +958,7 @@ class EnginePool:
         timeout_s: float,
         root_moves: Sequence[chess.Move] | None = None,
         fresh_hash: bool = False,
+        interactive: bool = False,
     ) -> list[PvLine] | None:
         """One MultiPV search at a caller-chosen node budget, as white-POV (cp, mate, pv) lines.
 
@@ -917,7 +970,8 @@ class EnginePool:
 
         The lines are those of the last iteration every index finished, so they are distinct root
         moves at one depth (`_select_complete_iteration_infos`): the grader compares them with
-        each other. `fresh_hash` makes the result repeatable (`_acquire_and_analyse`).
+        each other. `fresh_hash` makes the result repeatable, and `interactive` goes ahead of queued
+        background searches (`_acquire_and_analyse`).
         """
         result = await self._acquire_and_analyse(
             board,
@@ -927,6 +981,7 @@ class EnginePool:
             root_moves=root_moves,
             complete_iteration=True,
             fresh_hash=fresh_hash,
+            interactive=interactive,
         )
         if result is None or not isinstance(result, list):
             return None
@@ -957,6 +1012,7 @@ async def analyse_multipv_lines(
     timeout_s: float,
     root_moves: Sequence[chess.Move] | None = None,
     fresh_hash: bool = False,
+    interactive: bool = False,
 ) -> list[PvLine] | None:
     """Module-level wrapper of `EnginePool.analyse_multipv_lines` on the shared pool."""
     if _pool is None:
@@ -968,4 +1024,5 @@ async def analyse_multipv_lines(
         timeout_s=timeout_s,
         root_moves=root_moves,
         fresh_hash=fresh_hash,
+        interactive=interactive,
     )

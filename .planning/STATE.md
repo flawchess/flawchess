@@ -5,27 +5,27 @@ with a phase's `SUMMARY.md` (see `CLAUDE.md` "Project Management"). The GSD-era 
 with its accumulated decisions, quick-task log and metrics up to the v2.32 close, is archived
 as `milestones/STATE-through-v2.32.md`.
 
-Workflow: vanilla Claude Code since 2026-11-26 (SEED-261122-v4c). Next phase number: 283.
+Workflow: vanilla Claude Code since 2026-11-26 (SEED-261122-v4c). Next phase number: 284.
 
 ## Current Position
 
-Phase 281 (one stored eval convention, SEED-261202-e4n) merged to `main` and released 2026-12-10 (PR #551): every entry-eval reader takes the eval of the entry position, the entry pass writes post-move, benchmarks and the nine entry-eval CDF metrics regenerated. Prod, benchmark and dev rows moved, canary s 0, prod CDF seeded and percentiles recomputed (`phases/281-strict-entry-eval/UAT.md`). Phase 273 (Threat Check, playable MVP on a beta-only Train tab, SEED-261204-z0n) merged to `main` 2026-12-11 and released for beta users with #555: the drill at `/train/threat-check` and the Threat arrows switch in Settings > Board, both for beta users only, six `threat_check_*` tables (migrations `1d97bdf0d10d` and `a4c6e8f0b392`, one Alembic head). Phase 282, Threat Check as a Train mode for everyone (schedule, streak with one finished mode a day, leaderboards and medals, rules stepper, better-move step, report button, rule rounds 5 and 6, rules version 5), merged to `main` 2026-12-17 and released the same day (#557): migrations `c2e4a6b8d0f1`, `e4a6c8d0f2b3` and `f6b8d0e2a4c7`, one Alembic head. It also fixes the streak gaps outside Threat Check (SEED-261216-s5b) and makes the analysis board's threat arrows admins only. Evidence per criterion in its `SUMMARY.md`. Next phase number: 283.
+No phase open. Last: Phase 283 (Threat Check sequences are played through, merged to `main` and released 2026-12-20 with #562; a wrong answer no longer ends a sequence, every answer gets a points badge and a 1.2 s feedback hold). Open threads from it, all in `phases/283-threat-check-play-through/UAT.md`: L-1 the average Score % of the week of 2026-12-21, to read on or after 2026-12-28 against the 60 to 75% target (below 60: open SEED-261220-s7t, the subtle-threat regrade); L-2 the Score % board under play-through ("always capture" now scores 50.5 to 60.8% on the dev pool, was 21 to 23%), to read against the real spread of L-1; L-3 the feedback pace on the owner's phone. Next phase number: 284. The last three phases are v2.36: Phase 281 (one stored eval convention, SEED-261202-e4n, released 2026-12-10 with #551), Phase 273 (Threat Check MVP, SEED-261204-z0n, beta release 2026-12-15 with #555) and Phase 282 (Threat Check as a Train mode for everyone, released 2026-12-17 with #557). `main` holds one Alembic head, `f6b8d0e2a4c7`.
 
-Status: v2.33, v2.34 and v2.35 closed 2026-12-09 (retroactive, tags on the forward-ports of releases #535, #543 and #550)
+Status: v2.36 Threat Check & Exact Entry Evals closed 2026-12-17 (phases 273, 281, 282, releases #551 to #559; tag on the forward-port of #559, `799e00625`, identical to `origin/production`)
 
-- **v2.33 Analysis Redesign & Desktop Board Fit**: Phases 264 to 270, releases #516 to #535.
-- **v2.34 Analysis Data Integrity & Health Canaries**: Phases 252, 271, 272, 274, 275, releases #536 to #543. Phases 252 and 271 closed 2026-12-09, after the tag.
-- **v2.35 Best-Move Arrows, Post-Flaw Boards & Second Chances**: Phases 276 to 280, releases #544 to #550.
+Per-phase detail is in `MILESTONES.md`, `milestones/v2.36-ROADMAP.md` and each phase's `SUMMARY.md`. Not released: only the faster test suites (`3dc2321e6`), no user-facing change.
 
-Per-phase detail is in `MILESTONES.md`, `milestones/v2.3{3,4,5}-ROADMAP.md` and each phase's `SUMMARY.md`. Not released: 17 commits on `main` after the v2.35 tag; the only user-facing one is Phase 252's refit tactic registry (`app/services/tactic_delta_zones.py`, the `[Unreleased]` changelog bullet), which ships with the next release.
-
-Last activity: 2026-12-17 - Phase 282 closed and merged to `main`
+Last activity: 2026-12-17 - v2.36 closed
 
 Open threads carried forward (not blockers):
 
-- Phase 282 (`phases/282-threat-check-train-mode/UAT.md`): released 2026-12-17 (#557), prod pool filled the same day (L-3, 1,200 windows; run it again after every rules bump). Q-83 (one streak day for user 975) closed without a write, owner's call. Open: on 2026-12-31: re-check Score % against real trainers (query and decision rule in L-4). Not seeded: dead rows A2 (Q-64). Rule round 7 candidates are in SEED-261204-z0n.
+- Phase 282 (`phases/282-threat-check-train-mode/UAT.md`): released 2026-12-17 (#557), prod pool filled the same day (L-3, 1,200 windows; run it again after every rules bump). Q-83 (one streak day for user 975) closed without a write, owner's call. Open: on 2026-12-31: re-check Score % against real trainers (query and decision rule in L-4). Not seeded: dead rows A2 (Q-64). Rule round 7: the candidate is in the closed seed (`seeds/closed/SEED-261204-z0n-...md`, "Carried over from Phase 282"), plus the trainers' reports (7 by 2026-12-19); do it before the TypeScript port of SEED-261204-eji. Also open: whether the mode's coach hosts its own drill (Q-54).
 
-- Phase 281 follow-ups: SEED-261210-r5f (reclassify flaws in the prod lichess games the D-16 move rewrote, list in `temp/entry-eval-move/d16-lichess-games-prod.txt`), SEED-261210-k2j (prod JIT), SEED-261210-w8n (drop the endgame index INCLUDE). Small residue, not seeded: 119 percentile rows of 52 users the recompute did not refresh (pre-existing Stage B upsert-only).
+- DATA-GAPS #31: the 22 games with a partial eval gap are repaired (2026-12-19). 13 more listed games lack only the eval of the last move, not looked into.
+
+- `jit=off` on prod (SEED-261210-k2j, closed 2026-12-19) goes live with the next deploy; compare the percentile statements in `pg_stat_statements` afterwards.
+
+- Phase 281 follow-ups: SEED-261210-r5f (reclassify flaws in the prod lichess games the D-16 move rewrote, list in `temp/entry-eval-move/d16-lichess-games-prod.txt`), SEED-261210-w8n (drop the endgame index INCLUDE). Small residue, not seeded: 119 percentile rows of 52 users the recompute did not refresh (pre-existing Stage B upsert-only).
 
 - Phase 274 follow-up (`phases/274-lichess-eval-terminal-line/UAT.md`): prod done (repair 2026-12-05, 0 NULL last-move lines by 2026-12-09, canary i 0; DATA-GAPS #23 done, #24 done on prod). Benchmark relink and tier-4 rebuild done 2026-12-09 (856 armed-lane lines, DATA-GAPS #24 done; the 32,627 NULL last-move lines are in unarmed games the lane never walks by design). Open: the forward-fix query (U-2) and the owner spot-check (U-4). Review finding 2 (lichess-eval flaws classified on lichess evals, lines derived on Stockfish evals) is deferred, pre-existing.
 
@@ -35,13 +35,13 @@ Open threads carried forward (not blockers):
 
 - Phase 277 follow-ups: the labelled reply arrow is `best_move` while the Punish line starts with the stored line's first move, which differ on about 0.3% of flaw rows (all three surfaces); `fetch_tactic_lines` has no allowed line for a castling or en-passant flaw (`replay_flaw_move` could serve it).
 
-- Phase 252 follow-ups: the refit tactic registry ships with the next release; a flaw-zone refresh once the benchmark bullet tranche is complete (bullet bands would widen, low_clock x middlegame viable again, then regenerate the §5 diff gate).
+- Phase 252 follow-up (the refit tactic registry shipped with #551): a flaw-zone refresh once the benchmark bullet tranche is complete (bullet bands would widen, low_clock x middlegame viable again, then regenerate the §5 diff gate).
 
 - Phase 271 follow-ups: the retag race (a line tier 4 rebuilds while its retag page is in flight can keep old tags; a handful of rows, not measured); SEED-261204-d7q (a stale Analyze job applied over a completed game); SEED-261202-e4n done as Phase 281.
 
 - DATA-GAPS open items (`DATA-GAPS.md`): #26 residue (22 flaws without lines in 9 games, Maia re-score of 1,249 games), not repaired #2, #6, #12, #22 (1 line), #27.
 
-- Phase 272 follow-up (`phases/272-pipeline-canaries/UAT.md`, AC-12): about 2026-12-18, reset the provisional thresholds and floors of canaries d to j in `bin/health_check.sh` from two weeks of `temp/health/<date>.snapshot.txt` (the morning run keeps its raw output there since this phase), check the `Time:` lines against the 10 s budget, and decide the lichess-eval window. Phase 271 reset a, b and c on 2026-12-09 (same constants block). A phase that adds a pipeline-written column adds its canary line (close-phase step 5).
+- Phase 272 AC-12 done 2026-12-19: canary thresholds reset from two weeks of readings, lichess-eval window 72 h (`phases/272-pipeline-canaries/UAT.md`). A phase that adds a pipeline-written column adds its canary line (close-phase step 5).
 
 
 - Phase 269 follow-up (`phases/269-compose-puzzles-on-start/UAT.md`): a few days after the release, read the `train.compose` Sentry span; p95 > 2 s opens a seed for faster composition. The `entered_at` check passed on release day (only pre-deploy rows lack it); re-run it alongside the span read. Known trade-offs: the badge can overcount when foreign blunders run short (D-03), and the "no own puzzles today" sentence now shows only after Start.
@@ -79,4 +79,4 @@ Open threads carried forward (not blockers):
 
 See: .planning/PROJECT.md (updated 2026-11-22 after Phase 259)
 Core value: Position-precise WDL across openings + endgames + time pressure on top of users' actual chess.com / lichess games, with personalized LLM commentary and an auto-generated opening-strengths/weaknesses report.
-Current focus: **v2.33, v2.34 and v2.35 closed 2026-12-09**; phases 252 and 264–280 except 273 regrouped into v2.33 Analysis Redesign & Desktop Board Fit (264–270, releases #516–#535), v2.34 Analysis Data Integrity & Health Canaries (252, 271, 272, 274, 275, #536–#543) and v2.35 Best-Move Arrows, Post-Flaw Boards & Second Chances (276–280, #544–#550), each tagged with a GitHub release on a production forward-port. No open milestone. Phase 273 (Threat Check MVP, beta only) merged 2026-12-11, unreleased. Phase 282 (Threat Check as a Train mode) is open on its branch.
+Current focus: **v2.36 Threat Check & Exact Entry Evals closed 2026-12-17.** No open milestone and no open phase. Next up: the first days of Threat Check (Disagree? reports, rule round 7) and the dated reads in the open threads above.

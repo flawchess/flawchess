@@ -5,6 +5,7 @@ only the material test (D-55 step 2) decides; no Stockfish runs."""
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
+from functools import partial
 
 import chess
 import pytest
@@ -37,6 +38,9 @@ PAWNS_NEXT_TO_A_BIGGER_REPLY = "rn3rk1/ppN1ppbp/6p1/4Pb2/5Bn1/8/PPP2PPP/3RKBNR w
 # Phase 282 D-49 (game 1460100, ply 24): Black's queen on a1 is trapped, and Bb2 or Bd2 opens the first
 # rank on it. The material search hits its node cap before it reaches either move.
 TRAPPED_QUEEN = "r1b2rk1/pppp2pp/4p1n1/2b5/2P5/1PN1P2P/P1Q1BPP1/q1B2RK1 b - - 1 13"
+# Enough for depth 2 on TRAPPED_QUEEN (4,020 nodes) and far too little for the full depth: the same
+# outcome as the production cap, without searching 300,000 nodes to get there.
+TRAPPED_QUEEN_NODE_CAP = 8_000
 NOTHING = PositionThreats()
 
 
@@ -150,12 +154,19 @@ async def test_a_capture_the_player_answers_with_a_bigger_one_is_drawn() -> None
 
 
 @pytest.mark.asyncio
-async def test_a_capped_material_search_goes_by_a_shallower_one() -> None:
+async def test_a_capped_material_search_goes_by_a_shallower_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Phase 282 D-49: the board drew h4, g4 and b4, the waiting moves the capped search had reached,
     and not the bishop moves that attack the trapped queen."""
     board = chess.Board(TRAPPED_QUEEN)
     # The premise: with a search that finishes, this would test nothing.
-    assert not forced_wins(null_move_board(board)).complete
+    assert not forced_wins(null_move_board(board), node_cap=TRAPPED_QUEEN_NODE_CAP).complete
+    monkeypatch.setattr(
+        threat_overlay,
+        "forced_wins_or_shallower",
+        partial(forced_wins_or_shallower, node_cap=TRAPPED_QUEEN_NODE_CAP),
+    )
     threats = await threat_overlay.position_threats(board, _FlatSearch())
     assert threats is not None
     assert set(threats.threats) == {"c1b2", "c1d2"}
@@ -168,9 +179,9 @@ def test_the_shallower_search_is_used_only_when_the_cap_ends_the_full_one() -> N
     trapped = null_move_board(chess.Board(TRAPPED_QUEEN))
     # Depth 2 finishes within this cap, depth 3 does not. The wins are the shallower search's own, and
     # the result says that a deeper one can be missing.
-    shallower = forced_wins(trapped, depth=2, node_cap=8_000)
+    shallower = forced_wins(trapped, depth=2, node_cap=TRAPPED_QUEEN_NODE_CAP)
     assert shallower.complete and shallower.wins
-    found = forced_wins_or_shallower(trapped, node_cap=8_000)
+    found = forced_wins_or_shallower(trapped, node_cap=TRAPPED_QUEEN_NODE_CAP)
     assert (found.wins, found.complete) == (shallower.wins, False)
 
 
