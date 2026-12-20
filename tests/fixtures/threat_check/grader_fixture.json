@@ -1,5 +1,5 @@
 {
- "description": "Threat Check grader fixture (Phase 273 AC-1, rules of D-55, D-62, D-63, D-65, D-67, D-69, D-70, D-72, D-73 and rule rounds 5 and 6 of Phase 282): recorded null-move MultiPV lines and the recorded material search (`material`) with expected verdicts (`moves` is the key; `smaller`, where given, the paying captures below the material tier, D-70). Graded by app/services/threat_grader.py; `material` is what app/services/threat_material.py returns for the position. The TypeScript port (SEED-261204-eji) must reproduce every verdict and every material search, the delay profile of each win included (`gains`, `captures`). Rule round 5: the material search tries moves in a fixed order (`threat_material._Search._order_key`), which a port must reproduce to get the same lines; a `mate-tier` entry also carries the key without the mate tier (`without_mate_tier`).",
+ "description": "Threat Check grader fixture (Phase 273 AC-1, rules of D-55, D-62, D-63, D-65, D-67, D-69, D-70, D-72, D-73 and rule rounds 5 and 6 of Phase 282 and rule round 7, pins in the capture count): recorded null-move MultiPV lines and the recorded material search (`material`) with expected verdicts (`moves` is the key; `smaller`, where given, the paying captures below the material tier, D-70). Graded by app/services/threat_grader.py; `material` is what app/services/threat_material.py returns for the position. The TypeScript port (SEED-261204-eji) must reproduce every verdict and every material search, the delay profile of each win included (`gains`, `captures`). Rule round 5: the material search tries moves in a fixed order (`threat_material._Search._order_key`), which a port must reproduce to get the same lines; a `mate-tier` entry also carries the key without the mate tier (`without_mate_tier`).",
  "recorded_with": {
   "engine": "Stockfish 18",
   "nodes": 400000,
@@ -3333,16 +3333,17 @@
     }
    ],
    "expected": {
-    "verdict": "unclear",
+    "verdict": "threat",
     "moves": [
-     "e8g8"
+     "e6d5"
     ]
    },
    "tags": [
-    "unclear",
-    "costly-no-standout"
+    "threat",
+    "paying-capture",
+    "pinned-guard"
    ],
-   "note": "Queen trade Qe5+ Qe7 Qxe7+ Kxe7: nothing is forced. O-O costs the threat bar without standing out; exd5 costs as much but only takes the pawn the player was about to take (a parry, D-65).",
+   "note": "Rule round 7 (pins in the capture count): exd5 pays a pawn on d5, because the knight on c3 is pinned to the king by the bishop on b4 and cannot take back there (exd5 exd5 Nxd5 Bxd5 Qxd5). Before round 7 the count let the knight take back, exd5 was only a parry of the player's dxe6 (D-65) and the question was unclear on O-O, which costs the threat bar without standing out. The engine answers exd5 with the queen trade Qe5+ Qe7 Qxe7+ Kxe7 exd5 and holds the pawn: a capture that pays on its square is a threat by the count alone (D-70), to be seen and judged.",
    "material": {
     "wins": [],
     "complete": true,

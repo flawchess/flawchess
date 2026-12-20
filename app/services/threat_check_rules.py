@@ -41,7 +41,9 @@ from app.services.eval_utils import eval_cp_to_expected_score
 # 6 = questions up to an eval of +4.5 (QUESTION_MAX_EVAL_CP, 2026-12-20). The same release lets a
 #     window run past an earlier flaw of the responder (`threat_check_windows._lead_plies`); that
 #     changes which windows exist, not a key.
-THREAT_RULES_VERSION: Final[int] = 6
+# 7 = rule round 7 (2026-12-20): the count that prices a capture leaves out pieces pinned to their
+#     king (`GraderRules.exchange_pins`), from a Disagree report.
+THREAT_RULES_VERSION: Final[int] = 7
 
 # ---------------------------------------------------------------------------
 # Grader rules (D-55, which replaces D-02, D-03, D-26, D-28, D-32 and D-45). Everything is judged on

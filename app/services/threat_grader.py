@@ -21,7 +21,8 @@ the opponent to move:
    prise, every waiting move "forces" the rook a move later; only the capture is the threat.
    A capture that pays on its own square is a threat without a search (D-70, `_paying_captures`):
    the static exchange with the capturing piece going first, not netted against what the player
-   could take in return, and asked of the engine only for a veto (below). The drill asks for the biggest threat, so the
+   could take in return, and asked of the engine only for a veto (below). A piece pinned to its
+   king takes no part in that exchange (rule round 7). The drill asks for the biggest threat, so the
    tier is set by forced wins and paying captures together; a paying capture below it is a
    ``smaller`` threat (real, drawn translucent on the analysis board, not an accepted arrow).
    A forced mate is above every tier (Phase 282 D-10, G3): next to one, only the fastest mates
@@ -203,6 +204,12 @@ class GraderRules:
     # D-46: a win that takes more than the win it delays, and that the engine rates above it, is no
     # delay of it.
     bigger_win_no_delay: bool = True
+    # Rule round 7 (2026-12-20), from the owner's Disagree report on prod window 1217. False is a
+    # calibration variant: the rules before round 7.
+    # The count that prices a capture (`capture_move_gain`, `_capture_floor`) leaves out a piece
+    # pinned to its own king, unless the capture keeps it on the pin line. The parry test's own
+    # count (`capture_targets`) stays blind to pins on purpose (D-65).
+    exchange_pins: bool = True
 
 
 DEFAULT_RULES = GraderRules()
@@ -383,6 +390,7 @@ def paying_captures(
     min_material: int = THREAT_MIN_MATERIAL,
     *,
     minus_unguarded: bool = True,
+    pins: bool = True,
 ) -> dict[str, int]:
     """D-70: the opponent's captures that pay on their own square, as UCI with what each nets:
     what it takes there (`capture_move_gain`) minus what it leaves newly en prise
@@ -405,7 +413,7 @@ def paying_captures(
     flip = square_flip(null_board.turn)
     captures = sorted(null_board.generate_legal_captures(), key=lambda m: move_tie_key(m, flip))
     for move in captures:
-        gain = capture_move_gain(null_board, move)
+        gain = capture_move_gain(null_board, move, pins=pins)
         if gain >= min_material and minus_unguarded:
             gain -= _newly_en_prise(null_board, move, before)
         if gain >= min_material:
@@ -418,7 +426,10 @@ def _paying(null_board: chess.Board, rules: GraderRules) -> dict[str, int]:
     if not rules.paying_captures or rules.min_material is None:
         return {}
     return paying_captures(
-        null_board, rules.min_material, minus_unguarded=rules.capture_minus_unguarded
+        null_board,
+        rules.min_material,
+        minus_unguarded=rules.capture_minus_unguarded,
+        pins=rules.exchange_pins,
     )
 
 
@@ -440,6 +451,7 @@ def _is_parry(
     move: str,
     targets: dict[chess.Square, int],
     any_capture: bool = False,
+    pins: bool = True,
 ) -> bool:
     """D-65: the opponent's move only takes away a capture the player had. `targets` are the
     player's profitable captures in the question position; the move is a parry when the best of
@@ -471,7 +483,7 @@ def _is_parry(
     player = not null_board.turn
     if max(capture_gain(after, square, player) for square in targets) < max(targets.values()):
         return True
-    if not any_capture or capture_move_gain(null_board, parry) > 0:
+    if not any_capture or capture_move_gain(null_board, parry, pins=pins) > 0:
         return False
     return any(capture_gain(after, square, player) < gain for square, gain in targets.items())
 
@@ -489,7 +501,9 @@ def _parry_cost(
             gain
             for line, _, gain in costs
             if line.pv[0] not in wins
-            and _is_parry(null_board, line.pv[0], targets, rules.parry_any_capture)
+            and _is_parry(
+                null_board, line.pv[0], targets, rules.parry_any_capture, rules.exchange_pins
+            )
         ),
         default=None,
     )
@@ -529,7 +543,7 @@ def _parries_a_move_later(
     player = not null_board.turn
     if max(capture_gain(board, square, player) for square in targets) < max(targets.values()):
         return False
-    return _is_parry(board, line.pv[2], targets, rules.parry_any_capture)
+    return _is_parry(board, line.pv[2], targets, rules.parry_any_capture, rules.exchange_pins)
 
 
 def _engine_kind(
@@ -574,7 +588,8 @@ def _capture_floor(
     capture = chess.Move.from_uci(move)
     if not null_board.is_capture(capture) or null_board.is_en_passant(capture):
         return None
-    if capture_gain(null_board, capture.to_square, null_board.turn) <= 0:
+    paid = capture_gain(null_board, capture.to_square, null_board.turn, pins=rules.exchange_pins)
+    if paid <= 0:
         return None
     return max((gain for line, _, gain in costs if line.pv[0] in top_tier), default=0.0)
 
@@ -603,7 +618,7 @@ def _is_parry_win(
     # A capture is judged as a capture: taking a loose piece is the threat itself.
     if null_board.is_capture(chess.Move.from_uci(win.move)):
         return False
-    if not _is_parry(null_board, win.move, targets, rules.parry_any_capture):
+    if not _is_parry(null_board, win.move, targets, rules.parry_any_capture, rules.exchange_pins):
         return False
     taken = win.captures or line_captures(null_board, win.pv)
     if not taken:
@@ -719,10 +734,10 @@ def _takes_the_same_sooner(other: ForcedWin, win: ForcedWin) -> bool:
     return any(theirs[square] < ply for square, ply in ours.items())
 
 
-def _is_trade(null_board: chess.Board, move: chess.Move) -> bool:
+def _is_trade(null_board: chess.Board, move: chess.Move, pins: bool = True) -> bool:
     """`move` is a capture that pays nothing on its square and that the defender can legally take
     back there. The legal move is asked for because the static count knows no pins."""
-    if capture_move_gain(null_board, move) != 0:
+    if capture_move_gain(null_board, move, pins=pins) != 0:
         return False
     after = null_board.copy(stack=False)
     after.push(move)
@@ -756,7 +771,7 @@ def _trades_first(
         return False
     first = chess.square_name(move.to_square)
     rest = {square: ply for square, ply in win.captures if square != first}
-    if not rest and rules.trade_reads_line and _is_trade(null_board, move):
+    if not rest and rules.trade_reads_line and _is_trade(null_board, move, rules.exchange_pins):
         rest = {sq: ply for sq, ply in line_captures(null_board, win.pv) if sq != first}
     if not rest or other.material < win.material:
         return False
@@ -922,7 +937,13 @@ def grade_line(
     if not costs:
         return None
     _, es_after, gain = costs[0]
-    parry = _is_parry(null_board, line.pv[0], _targets(board, rules), rules.parry_any_capture)
+    parry = _is_parry(
+        null_board,
+        line.pv[0],
+        _targets(board, rules),
+        rules.parry_any_capture,
+        rules.exchange_pins,
+    )
     return GradedLine(
         move=line.pv[0],
         pv=line.pv,
@@ -1039,7 +1060,13 @@ def _grade_lines(
         parry = line.pv[0] in parry_wins or (
             win is None
             and (
-                _is_parry(null_board, line.pv[0], targets, rules.parry_any_capture)
+                _is_parry(
+                    null_board,
+                    line.pv[0],
+                    targets,
+                    rules.parry_any_capture,
+                    rules.exchange_pins,
+                )
                 or _parries_a_move_later(null_board, line, gain, parry_cost, targets, rules)
             )
         )
