@@ -150,6 +150,20 @@ the same machine with 8 engines.
   search does not reproduce about one stored window in five. Stored evidence takes that noise
   out of a rule round: what changes is what the rules changed.
 
+## Prod backfill (2026-12-20, after release #565)
+
+`regrade_windows.py --db prod --execute --backfill --workers 8`, log in
+`temp/threat-check/regrade-backfill-prod-2026-12-20.log` (gitignored): 1,207 windows of rules
+version 7 without evidence, 5,925 searches, 746 s, exit 0.
+
+- 985 confirmed: the fresh search arrives at the stored key, evidence stored. The next rule
+  round grades these without the engine.
+- 222 kept as they are (18%): 195 where the fresh search gives another key (217 questions), 27
+  where it no longer confirms the anchor or a question. Their keys stand; they have no evidence
+  and are searched again by the next round's regrade.
+- Checked afterwards with two dry runs: a backfill finds exactly those 222, and the pool fill
+  finds no cell short.
+
 ## Independent review (2026-12-20, fresh context) and what came of it
 
 Fixed:
