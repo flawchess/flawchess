@@ -151,23 +151,31 @@ async def test_the_step_follows_every_answer_to_the_last_question(
     assert _BLUNDER not in str(body)
 
 
-async def test_no_step_after_an_earlier_wrong_answer(ctx: Ctx, clock: Clock) -> None:
-    """The window's outcome is "missed" here too, but the last question was never reached."""
+async def test_the_step_comes_after_the_last_question_of_a_sequence_with_a_mistake(
+    ctx: Ctx, clock: Clock
+) -> None:
+    """Phase 283 AC-4: an earlier wrong answer no longer ends the sequence, so the step is not due
+    after it, and is due after the last question whatever the answers were."""
     user_id, token = await ctx.user("tc-bm-early")
     session_id = await open_session(ctx, user_id, [([_FIRST, _LAST], [Q_THREAT, Q_THREAT])])
     async with api_client(token) as client:
         await begin(client, session_id)
         body = (await answer(client, session_id, 1, "no_threat")).json()
-        assert body["outcome"] == "missed" and body["better_move"] is None
+        assert body["result"] == "missed" and body["better_move"] is None
         refused = await better_move(client, session_id, _BEST)
         assert refused.status_code == 409
-        # Straight to the solution, which says nothing about the step.
+        clock.advance(anim(2) + 1)
+        last = (await answer(client, session_id, 2, "no_threat")).json()
+        assert last["outcome"] == "missed" and last["better_move"] is not None
+        played = await better_move(client, session_id, _BEST, tier="good")
+        assert played.status_code == 200, played.text
+        assert played.json()["points_awarded"] == BETTER_MOVE_POINTS
         solution = await _solution(client, session_id)
-        assert solution.status_code == 200 and solution.json()["better_move"] is None
+        assert solution.status_code == 200 and solution.json()["better_move"] is not None
         finished = (await client.post(f"{BASE}/{session_id}/finish")).json()
-    # The point stays on offer in a sequence that ended early.
     assert finished["points_possible"] == 2 * THREAT_POINTS + BETTER_MOVE_POINTS
-    assert (await _served(ctx, session_id)).better_move_tier is None
+    assert finished["session_points"] == BETTER_MOVE_POINTS
+    assert (await _served(ctx, session_id)).better_move_tier is not None
 
 
 async def test_the_step_is_refused_while_a_question_is_open(ctx: Ctx, clock: Clock) -> None:
@@ -653,23 +661,28 @@ async def test_only_earlier_threat_questions_carry_their_best_move(ctx: Ctx, clo
         }
 
 
-async def test_a_sequence_that_ended_early_shows_the_best_move_of_its_last_reached_question(
+async def test_an_earlier_threat_question_shows_its_best_move_also_after_a_wrong_answer(
     ctx: Ctx, clock: Clock
 ) -> None:
-    """It has no better-move step, so this is the only place that says what to play. Without the
-    game's row, or without a stored move, there is none."""
+    """Every earlier threat question says what to play, answered right or wrong (Phase 283: the
+    sequence is played through). Without the game's row, or without a stored move, there is none;
+    the last question's best move is the better-move result's."""
     user_id, token = await ctx.user("tc-bm-best-early")
     session_id = await open_session(ctx, user_id, [(_PLIES, [Q_THREAT] * 4)])
     game_id = (await _served_window(ctx, session_id)).game_id
     assert game_id is not None
     await _set_best_move(ctx, game_id, 16, best_move_at(16))
     await _set_best_move(ctx, game_id, 18, None)
+    await _set_best_move(ctx, game_id, 20, best_move_at(20))
     async with api_client(token) as client:
-        await _play(client, session_id, clock, [("arrow", null_moves(16)[0]), "no_threat"])
+        answers = [("arrow", null_moves(16)[0]), "no_threat", "no_threat", "no_threat"]
+        await _play(client, session_id, clock, answers)
+        await waste_better_move(client, session_id)
         solution = (await _solution(client, session_id)).json()
-        assert solution["better_move"] is None
-        assert await _best_moves(client, session_id) == {1: best_move_at(16), 2: None}
+        assert solution["better_move"] is not None
+        best = {1: best_move_at(16), 2: None, 3: best_move_at(20), 4: None}
+        assert await _best_moves(client, session_id) == best
         await _set_best_move(ctx, game_id, 18, best_move_at(18))
-        assert await _best_moves(client, session_id) == {1: best_move_at(16), 2: best_move_at(18)}
+        assert await _best_moves(client, session_id) == {**best, 2: best_move_at(18)}
         await delete_games(ctx.test_engine, [game_id])
-        assert await _best_moves(client, session_id) == {1: None, 2: None}
+        assert await _best_moves(client, session_id) == {1: None, 2: None, 3: None, 4: None}

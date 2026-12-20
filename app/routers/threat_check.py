@@ -281,7 +281,7 @@ async def answer_question(
     user: Trainer,
     now_utc: NowUtc,
 ) -> AnswerResponse:
-    """Grade the open question on the server; a wrong answer ends the window."""
+    """Grade the open question on the server; the window goes on to its last question (Phase 283)."""
     data = await _guarded(
         session,
         service.answer_question(

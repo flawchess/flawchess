@@ -292,11 +292,16 @@ async def test_a_search_that_raises_grades_the_answer_from_the_stored_key(
         clock.advance(4)
         graded = await answer(client, session_id, 1, "arrow", arrow)
         reload = await client.post(f"{BASE}/{session_id}/windows/0/start")
+        # Phase 283: the sequence is played to its end before its solution opens.
+        clock.advance(4)
+        assert (await answer(client, session_id, 2, "no_threat")).status_code == 200
+        await waste_better_move(client, session_id)
         # The solution searches again for the missing line; it opens without it.
         solution = await client.get(f"{BASE}/{session_id}/windows/0/solution")
     assert graded.status_code == 200, graded.text
     # An arrow on a question without a threat, with no line of its own: a false alarm.
-    assert graded.json()["result"] == "false_alarm" and graded.json()["window_ended"] is True
+    assert graded.json()["result"] == "false_alarm" and graded.json()["window_ended"] is False
+    assert graded.json()["next_prompt"]["question_idx"] == 2
     assert solution.status_code == 200, solution.text
     assert solution.json()["questions"][0]["arrow_line"] is None
     assert [type(exc) for exc in captured] == [RuntimeError, RuntimeError]

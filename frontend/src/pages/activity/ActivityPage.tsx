@@ -705,8 +705,9 @@ export default function ActivityPage() {
               <div className="card">
                 <h3>Threat Check: score % over time</h3>
                 <p className="note">
-                  Points scored over points possible, per day. Questions after a wrong answer count
-                  as possible points.
+                  Points scored over points possible, per day. Before sequences were played through
+                  (late December 2026) a wrong answer ended the sequence, and the questions after it
+                  counted as possible points.
                 </p>
                 <div className="chart" id="c-tc-score"></div>
               </div>
@@ -714,8 +715,8 @@ export default function ActivityPage() {
             <div className="card">
               <h3>Threat Check: outcome mix per day</h3>
               <p className="note">
-                Cleared = every question of the sequence passed. The others are the wrong answer that
-                ended it. Missed = No threat pressed on a threat. Wrong arrow = an arrow that is not
+                Cleared = every question of the sequence passed. The others are the first wrong
+                answer of the sequence (before late December 2026 it also ended the sequence). Missed = No threat pressed on a threat. Wrong arrow = an arrow that is not
                 a threat, on a position that has one. False alarm = an arrow on a position without a
                 clear threat. Timeout = no answer in time.
               </p>

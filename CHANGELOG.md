@@ -10,6 +10,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ### Changed
 
+- Train, Threat Check: a sequence is now played to its end. A wrong answer or a question that runs out of time scores nothing and the next question follows, where it used to end the sequence and forfeit every point after it. You still hear and see at once that an answer was wrong (for example "Missed threat (+0)" in red), and the threat itself is shown in the solution at the end, where every wrong answer is marked. Every answer now gets a points badge over the board, a green "+1" or "+3" that drops into your score with a coin per point or a gray "+0", and its feedback stays a moment longer before the next move plays. Every sequence now ends with the move you play yourself. Expect higher Score % and more points per sequence than before the change.
 - Endgames: the stats load faster for players with many analysed games. The database no longer compiles these queries before running them, which took longer than the queries themselves.
 
 ### Fixed

@@ -100,32 +100,33 @@ class TestPlay:
         assert (greedy.right, greedy.scored) == (2, THREAT_POINTS + SMALLER_THREAT_POINTS)
         assert greedy.possible == possible
 
-    def test_the_first_wrong_answer_ends_a_window_but_its_points_stay_on_offer(self) -> None:
+    def test_a_window_is_played_through_after_a_wrong_answer(self) -> None:
         window = [
             _question(QuestionVerdict.NONE, lines=()),
             _question(QuestionVerdict.THREAT, key=("e5d4",)),
             _question(QuestionVerdict.NONE, fen=_QUIET_FEN),
         ]
         possible = 2 * NO_THREAT_POINTS + THREAT_POINTS + BETTER_MOVE_POINTS
-        # No threat: right once, then the threat is missed and the last question is never asked.
+        # Phase 283. No threat: right, the threat is missed, and the last question is still asked.
         silent = score_gaming.play_windows(
             [window], score_gaming.always_no_threat, reading="strict"
         )
-        assert (silent.questions, silent.right, silent.scored) == (2, 1, NO_THREAT_POINTS)
+        assert (silent.questions, silent.right, silent.scored) == (3, 2, 2 * NO_THREAT_POINTS)
         assert silent.possible == possible
-        # The capture: a false alarm on the first question ends the window with nothing.
+        # The capture: a false alarm on the first question, then the threat is caught. The last
+        # position has no capture, so the strategy presses No threat there.
         greedy = score_gaming.play_windows(
             [window], score_gaming.always_top_capture, reading="strict"
         )
         assert (greedy.questions, greedy.right, greedy.scored, greedy.possible) == (
-            1,
-            0,
-            0,
+            3,
+            2,
+            THREAT_POINTS + NO_THREAT_POINTS,
             possible,
         )
-        assert silent.better_moves == greedy.better_moves == 0
+        assert silent.better_moves == greedy.better_moves == 1
 
-    def test_the_better_move_is_on_offer_once_the_last_question_is_reached(self) -> None:
+    def test_the_better_move_is_on_offer_in_every_window(self) -> None:
         # D-33: whatever the answer to the last question was, a miss included.
         window = [
             _question(QuestionVerdict.NONE, lines=()),
@@ -177,10 +178,10 @@ class TestPlay:
             _question(QuestionVerdict.THREAT, key=("e5d4",)),
         ]
         possible = NO_THREAT_POINTS + THREAT_POINTS + BETTER_MOVE_POINTS
-        # The second question is only reached after a right answer to the first, and the better
-        # move follows it whether it was answered right or not.
-        never = 0.5 * NO_THREAT_POINTS + 0.25 * THREAT_POINTS
-        always = never + 0.5 * BETTER_MOVE_POINTS
+        # Phase 283: every question is asked, and the better move follows the last one whatever
+        # the answers were.
+        never = 0.5 * NO_THREAT_POINTS + 0.5 * THREAT_POINTS
+        always = never + BETTER_MOVE_POINTS
         score = score_gaming.score_for_accuracy
         assert score([window], 0.5, better_move=False) == pytest.approx(100 * never / possible)
         assert score([window], 0.5, better_move=True) == pytest.approx(100 * always / possible)

@@ -369,7 +369,16 @@ async def test_report_refusals(ctx: Ctx, clock: Clock) -> None:
     async with api_client(owner_token) as client:
         await begin(client, session_id)
         clock.advance(anim(1) + 1)
-        await answer(client, session_id, 1, "no_threat")  # missed on question 1: the window ends
+        await answer(client, session_id, 1, "no_threat")  # missed on question 1
+        # Phase 283: the sequence goes on after a wrong answer, and nothing of it can be reported
+        # while it is played: no key was shown yet.
+        open_window = await _report(
+            client, session_id, {"question_idx": 1, "reason": "not_a_threat"}
+        )
+        assert open_window.status_code == 409
+        clock.advance(anim(2) + 1)
+        await answer(client, session_id, 2, "no_threat")
+        await waste_better_move(client, session_id)
         unknown = await _report(client, session_id, {"question_idx": 1, "reason": "too_hard"})
         assert unknown.status_code == 422
         long_comment = await _report(
@@ -378,8 +387,8 @@ async def test_report_refusals(ctx: Ctx, clock: Clock) -> None:
             {"question_idx": 1, "reason": "not_a_threat", "comment": "x" * 501},
         )
         assert long_comment.status_code == 422
-        # Question 2 was never reached: there is no shown key to disagree with.
-        unreached = await _report(client, session_id, {"question_idx": 2, "reason": "not_a_threat"})
+        # A question that does not exist: there is no shown key to disagree with.
+        unreached = await _report(client, session_id, {"question_idx": 3, "reason": "not_a_threat"})
         assert unreached.status_code == 404
         no_window = await _report(
             client, session_id, {"question_idx": 1, "reason": "not_a_threat"}, position=5

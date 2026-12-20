@@ -97,7 +97,9 @@ CORRECT_RESULTS: frozenset[AnswerResult] = frozenset(
 
 
 class WindowOutcome(IntEnum):
-    """Final result of a served window: CLEARED, or the wrong answer that ended it."""
+    """Final result of a served window: CLEARED when every answer passed, else the kind of its
+    first wrong answer (Phase 283 D-05: a window is played through). On windows served before
+    Phase 283 the wrong answer also ended the window."""
 
     CLEARED = 0
     MISSED = 1

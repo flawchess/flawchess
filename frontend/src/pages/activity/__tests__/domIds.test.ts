@@ -59,4 +59,12 @@ describe('activity page DOM ids', () => {
       expect(renderIds.has(id), id).toBe(true);
     }
   });
+
+  it('the Threat Check notes read the outcome as the first wrong answer (Phase 283 AC-13)', () => {
+    // A sequence is played through since Phase 283: the outcome no longer says where it ended.
+    const text = pageSource.replace(/\s+/g, ' ');
+    expect(text).toContain('The others are the first wrong answer of the sequence');
+    expect(text).not.toContain('the wrong answer that ended it');
+    expect(text).not.toContain('Questions after a wrong answer count as possible points');
+  });
 });

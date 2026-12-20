@@ -56,7 +56,12 @@ function restoredPosition(solution: ThreatWindowSolution, view: ThreatSolutionVi
   return position >= 0 ? position : null;
 }
 
-/** Reply when the sequence has it (D-34), else the question that ended the window. */
+/**
+ * Reply when the sequence has it (D-34), else its last question (a sequence a closing session
+ * ended, or one that ended on a wrong answer before Phase 283). Owner decision 2026-12-20 (Phase
+ * 283 D-18): a sequence played through opens on its last position too, mistakes or not. The
+ * chips mark each wrong answer, and the trainer steps back to them on their own.
+ */
 function openingPosition(solution: ThreatWindowSolution): number {
   const { length } = solution.questions;
   return solution.better_move === null ? Math.max(0, length - 1) : length;

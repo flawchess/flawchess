@@ -5,9 +5,14 @@ prompt carries only the moves that lead to the question; a grade reveals only it
 solution endpoint refuses while the window is open. Every lookup is scoped by the authenticated
 user's id.
 
+A window is played through (Phase 283 D-01): every question is asked whatever the answers before
+it, and the window ends with the answer to its last question. Its outcome is CLEARED when every
+answer passed, else the kind of the first wrong one (D-05). Two things end it earlier: a session
+that closes over it (`_settle_shown_windows`), and nothing else.
+
 Clock (D-11): a prompt's `prompted_at` is when its clock starts, the issue time plus the animation
-allowance of the game moves the client plays toward it, and the hold of an arrow drawn just before
-(Phase 282 D-39). An answer later than the deadline plus
+allowance of the game moves the client plays toward it, and the feedback hold of the answer just
+before (Phase 283 D-19; until then of a drawn arrow only, 282 D-39). An answer later than the deadline plus
 ANSWER_GRACE_MS is a timeout whatever was sent; a reload settles an expired prompt the same way.
 
 A session belongs to a local day (Phase 282 D-15), as a Blunder Check session does: it gets its
@@ -80,7 +85,7 @@ from app.services.threat_check_grading import (
 from app.services.threat_check_rules import (
     ANSWER_GRACE_MS,
     BETTER_MOVE_POINTS,
-    ARROW_HOLD_MS,
+    FEEDBACK_HOLD_MS,
     MOVE_ANIMATION_MS,
     QUESTION_SECONDS,
 )
@@ -312,7 +317,9 @@ async def _extend(
 async def _settle_shown_windows(
     session: AsyncSession, header: ThreatCheckSession, *, user_id: int, now_utc: datetime.datetime
 ) -> None:
-    """End every window of a closing session whose question was on the clock as a timeout.
+    """End every window of a closing session that was being played: a question on the clock is
+    settled as a timeout, and the window ends there (Phase 283 D-08). Its later questions stay
+    unanswered and their points count as possible.
 
     Bug fix (Phase 282 review, two reviewers): a timeout was written only when the client came
     back to the window. A trainer who left a doubtful question, let the day run out or closed
@@ -320,17 +327,28 @@ async def _settle_shown_windows(
     near 100% by walking away. The window now ends as the server would have ended it on the next
     read, at the moment its clock ran out (or now, when the session is closed during the clock).
 
-    A window at its Ready gate has no question on the clock and stays without an outcome, and so
-    does a claimed answer whose search never finished (it was answered in time)."""
+    Phase 283: a window that waits at a Ready gate between two questions (`start_window` put it
+    there after a question ran out) ends too when one of its answers was wrong, at its last
+    answer. Left open, a played-through window with a mistake could be kept off the boards by
+    never pressing Ready again.
+
+    A window at its first Ready gate has no question on the clock and stays without an outcome,
+    and so does a claimed answer whose search never finished (it was answered in time)."""
     for slot in await repo.session_windows(session, session_id=header.id):
         if slot.started_at is None or slot.outcome is not None:
             continue
         loaded = await _load(session, user_id=user_id, session_id=header.id, position=slot.position)
         open_row = _open_row(loaded)
-        if open_row is None or _is_claimed(open_row):
+        if open_row is None:
+            _end_between_questions(loaded)
+            continue
+        if _is_claimed(open_row):
             continue
         ended_at = min(now_utc, _deadline(open_row))
-        await _apply_answer(session, loaded, open_row, AnswerKind.TIMEOUT, None, None, ended_at)
+        await _apply_answer(
+            session, loaded, open_row, AnswerKind.TIMEOUT, None, None, ended_at, then="end"
+        )
+    await session.flush()
 
 
 async def _complete_and_credit(
@@ -726,7 +744,8 @@ async def _window_start(
         orientation="white" if loaded.window.responder_is_white else "black",
         prior_uci=loaded.window.prior_uci,
         is_own=loaded.served.is_own,
-        awaiting_ready=not loaded.answers and loaded.served.outcome is None,
+        # The first gate, or one between two questions (Phase 283 D-07).
+        awaiting_ready=open_row is None and loaded.served.outcome is None,
         shown_ucis=shown,
         answered=answered,
         prompt=prompt,
@@ -746,7 +765,8 @@ async def start_window(
     now_utc: datetime.datetime,
 ) -> WindowStartData:
     """Open (or reload) a window: the Ready gate, or the open prompt with its remaining time. An
-    expired prompt is settled as a timeout first."""
+    expired prompt is settled as a timeout first, and the window then waits at a Ready gate for its
+    next question (Phase 283 D-07): the trainer was away, so no clock starts on their return."""
     await repo.lock_trainer(session, user_id=user_id)
     loaded = await _load(session, user_id=user_id, session_id=session_id, position=position)
     await _check_startable(session, loaded)
@@ -768,9 +788,9 @@ async def start_window(
         # Bug fix (Phase 282 review): dated when the clock ran out, as `_settle_shown_windows`
         # does. Dated now, a question left on Sunday and reloaded later counted in the new week.
         ended_at = min(now_utc, _deadline(open_row))
-        await _apply_answer(session, loaded, open_row, AnswerKind.TIMEOUT, None, None, ended_at)
-        loaded = await _load(session, user_id=user_id, session_id=session_id, position=position)
-    elif await _issue_owed_question(session, loaded, now_utc):
+        await _apply_answer(
+            session, loaded, open_row, AnswerKind.TIMEOUT, None, None, ended_at, then="gate"
+        )
         loaded = await _load(session, user_id=user_id, session_id=session_id, position=position)
     await session.flush()
     await _complete_if_over(session, loaded.header, user_id=user_id, now_utc=now_utc)
@@ -780,11 +800,14 @@ async def start_window(
 async def _issue_owed_question(
     session: AsyncSession, loaded: _Loaded, now_utc: datetime.datetime
 ) -> bool:
-    """Issue the question that a right answer owes the trainer; True when one was issued.
+    """Issue the question that the last answer owes the trainer; True when one was issued. Called
+    by Ready on a gate between two questions (`begin_window`).
 
-    `_write_grade` issues none while the session is closed: the mode was switched off during the
-    arrow's search. Switched on again the same day, the window had an answer, no question and no
-    outcome, and nothing could be played until the day was over (Phase 282 review)."""
+    Two ways lead to such a gate. `start_window` settles a question that ran out while the trainer
+    was away and issues none (Phase 283 D-07). And `_write_grade` issues none while the session is
+    closed: the mode was switched off during the arrow's search. Switched on again the same day,
+    the window had an answer, no question and no outcome, and nothing could be played until the
+    day was over (Phase 282 review)."""
     playing = loaded.header.status == "open" and loaded.served.outcome is None
     if not playing or not loaded.answers or _open_row(loaded) is not None:
         return False
@@ -831,8 +854,8 @@ async def begin_window(
     position: int,
     now_utc: datetime.datetime,
 ) -> WindowStartData:
-    """Ready on the gate: issue the first question; its clock starts after the opponent's move
-    has animated (D-09). Idempotent."""
+    """Ready on a gate: issue the first question, or the one owed between two questions (Phase 283
+    D-07); its clock starts after the moves toward it have animated (D-09). Idempotent."""
     await repo.lock_trainer(session, user_id=user_id)
     loaded = await _load(session, user_id=user_id, session_id=session_id, position=position)
     await _check_startable(session, loaded)
@@ -846,6 +869,8 @@ async def begin_window(
             question_idx=first.idx,
             prompted_at=_prompt_time(now_utc, len(_path_to(loaded.window, first))),
         )
+        loaded = await _load(session, user_id=user_id, session_id=session_id, position=position)
+    elif await _issue_owed_question(session, loaded, now_utc):
         loaded = await _load(session, user_id=user_id, session_id=session_id, position=position)
     return await _window_start(session, loaded, now_utc)
 
@@ -940,6 +965,39 @@ class _Answer:
     search_ms: int | None = None
 
 
+# What follows the grade of a question that is not the window's last (Phase 283):
+# "continue" issues the next question (an answer in play), "gate" leaves it owed until Ready
+# (`start_window` settling a question that ran out), "end" ends the window there (a closing session).
+_AfterGrade = Literal["continue", "gate", "end"]
+
+
+def _final_outcome(results: Sequence[tuple[int, AnswerResult]]) -> WindowOutcome:
+    """Phase 283 D-05: CLEARED when every answer passed, else the kind of the first wrong one.
+    `results`: (question idx, result) of the window's graded answers, in any order."""
+    wrong = [result for _, result in sorted(results) if result not in CORRECT_RESULTS]
+    return OUTCOME_FOR_RESULT[wrong[0]] if wrong else WindowOutcome.CLEARED
+
+
+def _graded_results(loaded: _Loaded) -> list[tuple[int, AnswerResult]]:
+    return [
+        (row.question_idx, AnswerResult(row.result))
+        for row in loaded.answers
+        if row.result is not None
+    ]
+
+
+def _end_between_questions(loaded: _Loaded) -> None:
+    """End a window that waits at a gate between two questions of a closing session, when one of
+    its answers was wrong (`_settle_shown_windows`). It ends at its last answer."""
+    results = _graded_results(loaded)
+    if all(result in CORRECT_RESULTS for _, result in results):
+        return
+    loaded.served.outcome = int(_final_outcome(results))
+    loaded.served.ended_at = max(
+        row.answered_at for row in loaded.answers if row.answered_at is not None
+    )
+
+
 async def _write_grade(
     session: AsyncSession,
     loaded: _Loaded,
@@ -947,9 +1005,12 @@ async def _write_grade(
     answer: _Answer,
     grade: Grade,
     issued_at: datetime.datetime,
+    *,
+    then: _AfterGrade = "continue",
 ) -> PromptData | None:
-    """Write the grade of the open question, end the window when wrong or done, else issue the
-    next prompt, whose clock starts at `issued_at`."""
+    """Write the grade of the open question. After the last question the window ends, whatever
+    the grade (Phase 283 D-01); before it `then` decides, and "continue" issues the next prompt,
+    whose clock starts at `issued_at`."""
     question = _question(loaded, row.question_idx)
     values: dict[str, Any] = {
         "answer": int(answer.kind),
@@ -976,19 +1037,27 @@ async def _write_grade(
     served = loaded.served
     served.points_scored += grade.points
     next_prompt = None
-    if grade.result not in CORRECT_RESULTS:
-        served.outcome = int(OUTCOME_FOR_RESULT[grade.result])
+    earlier = [(idx, result) for idx, result in _graded_results(loaded) if idx != question.idx]
+    results = [*earlier, (question.idx, grade.result)]
+    session_closed = then == "continue" and loaded.header.status != "open"
+    # Bug fix (Phase 283 review): a size change can close the session while the arrow is searched
+    # (D-22), and the resize skips the claimed question. No next question goes out then (below),
+    # and since a wrong answer no longer ends the window, one with a mistake stayed unjudged for
+    # good: off the boards, its solution refused. It ends here, as a window waiting between two
+    # questions of a closing session does (`_end_between_questions`). Without a mistake it stays
+    # open, as before: `_issue_owed_question` goes on with it if the session is opened again.
+    ends_closed = session_closed and any(result not in CORRECT_RESULTS for _, result in results)
+    if question.idx == len(loaded.questions) or then == "end" or ends_closed:
+        served.outcome = int(_final_outcome(results))
         served.ended_at = answer.answered_at
-    elif question.idx == len(loaded.questions):
-        served.outcome = int(WindowOutcome.CLEARED)
-        served.ended_at = answer.answered_at
-    elif loaded.header.status == "open":
-        # Bug fix (Phase 282 review): a size change can close the session while the arrow is
-        # searched (D-22). No next question goes out then: its answer would be refused. If the
-        # session is opened again, `_issue_owed_question` makes up for it.
-        # D-39: the client keeps the graded arrow on the board before it plays the next moves.
-        hold_ms = ARROW_HOLD_MS if answer.kind == AnswerKind.ARROW else 0
-        next_prompt = await _issue_next(session, loaded, question, issued_at, hold_ms=hold_ms)
+    elif then == "continue" and not session_closed:
+        # Bug fix (Phase 282 review): no next question goes into a session closed during the
+        # search; its answer would be refused.
+        # Phase 283 D-19: the client holds every answer's feedback (grade, points badge, a drawn
+        # arrow) before it plays the next moves. Until then only a drawn arrow was held (D-39).
+        next_prompt = await _issue_next(
+            session, loaded, question, issued_at, hold_ms=FEEDBACK_HOLD_MS
+        )
     await session.flush()
     return next_prompt
 
@@ -1001,13 +1070,16 @@ async def _apply_answer(
     arrow_uci: str | None,
     client_elapsed_ms: int | None,
     now_utc: datetime.datetime,
+    *,
+    then: _AfterGrade = "continue",
 ) -> tuple[Grade, PromptData | None]:
     """Grade the open question from the stored key and write it, in the caller's transaction. For
-    an answer that needs no search: "No threat", a timeout, an arrow among the graded lines."""
+    an answer that needs no search: "No threat", a timeout, an arrow among the graded lines.
+    `now_utc` is when the answer counts as given (a settled timeout: when its clock ran out)."""
     question = _question(loaded, row.question_idx)
     grade = _first_grade(question, kind, arrow_uci, _expired(row, now_utc))
     answer = _Answer(kind, arrow_uci, client_elapsed_ms, now_utc)
-    return grade, await _write_grade(session, loaded, row, answer, grade, now_utc)
+    return grade, await _write_grade(session, loaded, row, answer, grade, now_utc, then=then)
 
 
 def _needs_search(question: ThreatCheckQuestion, grade: Grade, arrow_uci: str | None) -> bool:
@@ -1124,7 +1196,8 @@ async def answer_question(
     client_elapsed_ms: int | None,
     now_utc: datetime.datetime,
 ) -> AnswerOutcomeData:
-    """Grade the open question on the server (D-12, D-16); a wrong answer ends the window (D-09).
+    """Grade the open question on the server (D-12, D-16). The window goes on after a wrong answer
+    and ends with its last question (Phase 283 D-01).
 
     An arrow outside the graded lines is claimed, searched with no connection held and graded in
     a second transaction (D-22, `_grade_claimed`); every other answer is graded here in one."""

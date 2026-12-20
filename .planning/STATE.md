@@ -5,11 +5,11 @@ with a phase's `SUMMARY.md` (see `CLAUDE.md` "Project Management"). The GSD-era 
 with its accumulated decisions, quick-task log and metrics up to the v2.32 close, is archived
 as `milestones/STATE-through-v2.32.md`.
 
-Workflow: vanilla Claude Code since 2026-11-26 (SEED-261122-v4c). Next phase number: 283.
+Workflow: vanilla Claude Code since 2026-11-26 (SEED-261122-v4c). Next phase number: 284.
 
 ## Current Position
 
-No open phase. Next phase number: 283. The last three phases are v2.36: Phase 281 (one stored eval convention, SEED-261202-e4n, released 2026-12-10 with #551), Phase 273 (Threat Check MVP, SEED-261204-z0n, beta release 2026-12-15 with #555) and Phase 282 (Threat Check as a Train mode for everyone, released 2026-12-17 with #557). `main` holds one Alembic head, `f6b8d0e2a4c7`.
+No phase open. Last: Phase 283 (Threat Check sequences are played through, merged to `main` 2026-12-20; a wrong answer no longer ends a sequence, every answer gets a points badge and a 1.2 s feedback hold). Open threads from it, all in `phases/283-threat-check-play-through/UAT.md`: L-1 the average Score % of the week of 2026-12-21, to read on or after 2026-12-28 against the 60 to 75% target (below 60: open SEED-261220-s7t, the subtle-threat regrade); L-2 the Score % board under play-through ("always capture" now scores 50.5 to 60.8% on the dev pool, was 21 to 23%), to read against the real spread of L-1; L-3 the feedback pace on the owner's phone. Next phase number: 284. The last three phases are v2.36: Phase 281 (one stored eval convention, SEED-261202-e4n, released 2026-12-10 with #551), Phase 273 (Threat Check MVP, SEED-261204-z0n, beta release 2026-12-15 with #555) and Phase 282 (Threat Check as a Train mode for everyone, released 2026-12-17 with #557). `main` holds one Alembic head, `f6b8d0e2a4c7`.
 
 Status: v2.36 Threat Check & Exact Entry Evals closed 2026-12-17 (phases 273, 281, 282, releases #551 to #559; tag on the forward-port of #559, `799e00625`, identical to `origin/production`)
 
