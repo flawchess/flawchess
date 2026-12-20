@@ -187,8 +187,9 @@ Known and accepted:
 - **Between the deploy and the regrade** the pool reads empty, so a trainer's visit makes the app
   refill their band on prod's CPU, as after every bump until now. The regrade takes minutes, the
   rebuild took more than an hour. Nothing forces the operator to run it: the step is in
-  `docs/dev-tooling.md` and in the comment on `THREAT_RULES_VERSION`, not yet in the `/deploy`
-  skill (owner's call).
+  `docs/dev-tooling.md`, in the comment on `THREAT_RULES_VERSION`, and since 2026-12-20 a step of
+  the `/deploy` skill for a release that changes the version (owner's call; deliberately not in
+  `bin/deploy.sh`, which ships code and needs neither an engine nor the tunnel).
 - **The scripts check git, not the running server.** A regrade or a fill started before
   `bin/deploy.sh` has finished writes windows the old app deletes. Same exposure as the fill had.
 - A window a session holds whose key differs stays stale and is graded again at every run. With
