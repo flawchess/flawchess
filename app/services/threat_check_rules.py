@@ -28,9 +28,12 @@ from app.services.eval_utils import eval_cp_to_expected_score
 # The version of the rules a stored key was graded under (`threat_check_windows.rules_version`).
 # Bump it BY HAND with every change that can alter a key or a verdict: a number in the grader-rules,
 # engine-budget or eligibility sections below, a `GraderRules` default, or grader code. Unserved
-# windows of an older version are then never served again and are prepared anew (D-12); served
-# history keeps its key and its points. `tests/services/test_threat_rules_version.py` pins a
-# fingerprint of the registry per version and fails when the registry changes without a bump.
+# windows of an older version are then never served again (D-12); served history keeps its key and
+# its points. `tests/services/test_threat_rules_version.py` pins a fingerprint of the registry per
+# version and fails when the registry changes without a bump.
+# After the deploy of a bump (SEED-261220-e4v): run `scripts/threat_check/regrade_windows.py`,
+# which grades the unserved windows again from their stored engine answers, and only then
+# `fill_pool.py` for what the regrade dropped. See THREAT_REGRADE_FROM_VERSION below.
 # 1 = the D-73 rules (Phase 273 close).
 # 2 = rule round 5 (Phase 282 D-10): the material search's fixed move order (G1), the deeper
 #     confirmation's node cap makes a verdict incomplete (G2), a forced mate is above every tier (G3).
@@ -44,6 +47,14 @@ from app.services.eval_utils import eval_cp_to_expected_score
 # 7 = rule round 7 (2026-12-20): the count that prices a capture leaves out pieces pinned to their
 #     king (`GraderRules.exchange_pins`), from a Disagree report.
 THREAT_RULES_VERSION: Final[int] = 7
+
+# SEED-261220-e4v: the oldest rules version whose unserved windows are kept for a regrade. The app
+# deletes unserved windows below it (the rebuild of before). Raise it to the new version in a round
+# that changes which positions a window asks (the lead walk, the played-through limit): a regrade
+# keeps a window's questions, so it cannot give such a round its new windows. A round that only
+# changes keys, the question band or a search budget leaves it alone: the regrade drops a window
+# with a question that is no longer asked, and searches again where a budget changed.
+THREAT_REGRADE_FROM_VERSION: Final[int] = 7
 
 # ---------------------------------------------------------------------------
 # Grader rules (D-55, which replaces D-02, D-03, D-26, D-28, D-32 and D-45). Everything is judged on

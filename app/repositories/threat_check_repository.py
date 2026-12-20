@@ -9,7 +9,7 @@ this module.
 from __future__ import annotations
 
 import datetime
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, cast
 
@@ -53,6 +53,7 @@ from app.services.threat_check_rules import (
     MIN_QUESTION_PLY,
     NO_THREAT_POINTS,
     THREAT_POINTS,
+    THREAT_REGRADE_FROM_VERSION,
     THREAT_RULES_VERSION,
     UNCLEAR_POINTS,
 )
@@ -356,6 +357,9 @@ class NewQuestion:
     verdict: int
     key_ucis: str
     lines: list[dict[str, Any]]
+    # SEED-261220-e4v: the searches behind the key (`threat_search.evidence_json`); None from a
+    # grader that keeps none (a test's stub).
+    evidence: list[dict[str, Any]] | None = None
 
 
 @dataclass(frozen=True)
@@ -408,6 +412,7 @@ async def insert_window(session: AsyncSession, window: NewWindow) -> int:
             verdict=q.verdict,
             key_ucis=q.key_ucis,
             lines=q.lines,
+            evidence=q.evidence,
         )
         for q in window.questions
     )
@@ -467,7 +472,8 @@ def _not_served_to(user_id: int) -> Any:
 def _servable() -> Any:
     """Phase 282 D-12: only keys graded under the current rules are served. A window of an older
     version stays in the table while a session references it (history, an open session played to
-    its end) and is deleted once nothing does (`delete_stale_unserved_windows`).
+    its end). One that nothing references waits for a regrade (`regrade_window_ids`), or is
+    deleted when its version is below the regrade floor (`delete_stale_unserved_windows`).
 
     D-33: and only windows with a best move, since every sequence's possible points count the
     better-move step."""
@@ -1157,8 +1163,8 @@ async def resize_open_session(
 
 async def drop_stale_prepared_session(session: AsyncSession, *, user_id: int) -> bool:
     """Delete the trainer's prepared session when one of its windows was graded under older rules
-    (D-12). Its windows go back to the stock (the stale ones are filtered at read and deleted by
-    the next preparation). True when a session was dropped. The caller holds the trainer lock."""
+    (D-12). Its windows go back to the stock (the stale ones are filtered at read; they wait for
+    a regrade, or are deleted by the next preparation when below the regrade floor). True when a session was dropped. The caller holds the trainer lock."""
     stale = exists().where(
         ThreatCheckSessionWindow.session_id == ThreatCheckSession.id,
         ThreatCheckWindow.id == ThreatCheckSessionWindow.window_id,
@@ -1174,18 +1180,230 @@ async def drop_stale_prepared_session(session: AsyncSession, *, user_id: int) ->
     return bool(getattr(result, "rowcount", 0))
 
 
+def _referenced() -> Any:
+    return exists().where(ThreatCheckSessionWindow.window_id == ThreatCheckWindow.id)
+
+
+def _regradable() -> Any:
+    """Windows of older rules that a regrade can bring to the current ones (SEED-261220-e4v)."""
+    return and_(
+        ThreatCheckWindow.rules_version >= THREAT_REGRADE_FROM_VERSION,
+        ThreatCheckWindow.rules_version < THREAT_RULES_VERSION,
+    )
+
+
 async def delete_stale_unserved_windows(session: AsyncSession) -> int:
-    """Delete the windows of older rules that no session references (D-12), own and pool alike, so
-    their anchors can be prepared again under the current rules. A window that sits in any session
-    stays: served history is never regraded, an open session is played out on its key, and a
-    prepared session of another trainer is dropped by that trainer's own next visit."""
-    referenced = exists().where(ThreatCheckSessionWindow.window_id == ThreatCheckWindow.id)
+    """Delete the windows no session references whose rules are below the regrade floor (D-12),
+    own and pool alike, so their anchors can be prepared again under the current rules. A window
+    that sits in any session stays: served history is never regraded, an open session is played
+    out on its key, and a prepared session of another trainer is dropped by that trainer's own
+    next visit.
+
+    SEED-261220-e4v: until then every unserved window of another version was deleted, and each
+    rule round cost a rebuild of the whole pool. A window at or above
+    `THREAT_REGRADE_FROM_VERSION` now stays, unserved, until the operator's regrade grades it
+    again from its stored engine answers. One of a NEWER version than this process (written by a
+    checkout ahead of the app) is still deleted: this app can neither serve nor regrade it."""
+    # Never above the current version, whatever the registry says: a floor raised past it by
+    # mistake would delete the whole unserved stock of the current rules at every preparation.
+    floor = min(THREAT_REGRADE_FROM_VERSION, THREAT_RULES_VERSION)
     result = await session.execute(
         delete(ThreatCheckWindow).where(
-            ThreatCheckWindow.rules_version != THREAT_RULES_VERSION, not_(referenced)
+            or_(
+                ThreatCheckWindow.rules_version < floor,
+                ThreatCheckWindow.rules_version > THREAT_RULES_VERSION,
+            ),
+            not_(_referenced()),
         )
     )
     return int(getattr(result, "rowcount", 0))
+
+
+# ---------------------------------------------------------------------------
+# Regrade (SEED-261220-e4v)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class StoredQuestion:
+    idx: int
+    ply: int
+    es_before: float
+    verdict: int
+    key_ucis: str
+    lines: list[dict[str, Any]]
+    evidence: list[dict[str, Any]] | None
+
+
+@dataclass(frozen=True, slots=True)
+class StoredWindow:
+    """A stored window as the regrade reads it. `referenced`: some session holds it, so its key
+    and lines are history and stay as they are."""
+
+    window_id: int
+    game_id: int | None
+    start_fen: str
+    move_ucis: str
+    first_ply: int
+    anchor_ply: int | None
+    refutation_uci: str | None
+    rules_version: int
+    referenced: bool
+    questions: tuple[StoredQuestion, ...]
+
+
+def _lacks_evidence() -> Any:
+    return and_(
+        ThreatCheckWindow.rules_version == THREAT_RULES_VERSION,
+        exists().where(
+            ThreatCheckQuestion.window_id == ThreatCheckWindow.id,
+            ThreatCheckQuestion.evidence.is_(None),
+        ),
+    )
+
+
+def _served_own() -> Any:
+    """An own window its trainer has started: it is served once, to them only, so it is history
+    and no regrade can make it servable again. (One held by a session that is only prepared is
+    not served yet and is worth confirming.)"""
+    started = exists().where(
+        ThreatCheckSessionWindow.window_id == ThreatCheckWindow.id,
+        ThreatCheckSession.id == ThreatCheckSessionWindow.session_id,
+        ThreatCheckSession.status != "prepared",
+    )
+    return and_(ThreatCheckWindow.prepared_for_user_id.is_not(None), started)
+
+
+async def regrade_window_ids(session: AsyncSession, *, backfill: bool = False) -> list[int]:
+    """The windows a regrade run looks at, oldest first: those of older rules at or above the
+    regrade floor, referenced or not, without the own windows already served (`_served_own`:
+    they would be searched again at every run for nothing). With `backfill` also the windows of
+    the current rules with a question that has no stored evidence."""
+    wanted = or_(_regradable(), _lacks_evidence()) if backfill else _regradable()
+    stmt = (
+        select(ThreatCheckWindow.id)
+        .where(wanted, not_(_served_own()))
+        .order_by(ThreatCheckWindow.id)
+    )
+    return [int(r) for r in (await session.execute(stmt)).scalars().all()]
+
+
+async def count_regradable_pool(session: AsyncSession) -> int:
+    """Pool windows of older rules that no session references and a regrade would bring back:
+    while there are any, a pool fill would build a second pool beside them (their anchors are
+    taken). Own windows hold no pool anchor and do not count."""
+    stmt = (
+        select(func.count())
+        .select_from(ThreatCheckWindow)
+        .where(
+            _regradable(),
+            not_(_referenced()),
+            ThreatCheckWindow.prepared_for_user_id.is_(None),
+        )
+    )
+    return int((await session.execute(stmt)).scalar_one())
+
+
+async def load_stored_window(
+    session: AsyncSession, *, window_id: int, lock: bool = False
+) -> StoredWindow | None:
+    """One window with its questions and their evidence; None when it is gone. `lock` takes the
+    row lock a regrade writes under, so the app cannot delete or reference the window between
+    this read and the write."""
+    stmt = select(ThreatCheckWindow).where(ThreatCheckWindow.id == window_id)
+    if lock:
+        stmt = stmt.with_for_update()
+    window = (await session.execute(stmt)).scalar_one_or_none()
+    if window is None:
+        return None
+    # A statement of its own, after the lock (review of SEED-261220-e4v): read together with the
+    # row, an EXISTS that waited for the lock would still answer from the snapshot of before the
+    # wait, and miss the session row whose insert it waited for.
+    referenced = (
+        await session.execute(
+            select(exists().where(ThreatCheckSessionWindow.window_id == window_id))
+        )
+    ).scalar_one()
+    questions = (
+        await session.execute(
+            select(
+                ThreatCheckQuestion.idx,
+                ThreatCheckQuestion.ply,
+                ThreatCheckQuestion.es_before,
+                ThreatCheckQuestion.verdict,
+                ThreatCheckQuestion.key_ucis,
+                ThreatCheckQuestion.lines,
+                ThreatCheckQuestion.evidence,
+            )
+            .where(ThreatCheckQuestion.window_id == window_id)
+            .order_by(ThreatCheckQuestion.idx)
+        )
+    ).all()
+    return StoredWindow(
+        window_id=window.id,
+        game_id=window.game_id,
+        start_fen=window.start_fen,
+        move_ucis=window.move_ucis,
+        first_ply=window.first_ply,
+        anchor_ply=window.anchor_ply,
+        refutation_uci=window.refutation_uci,
+        rules_version=window.rules_version,
+        referenced=bool(referenced),
+        questions=tuple(
+            StoredQuestion(
+                idx=q.idx,
+                ply=q.ply,
+                es_before=float(q.es_before),
+                verdict=q.verdict,
+                key_ucis=q.key_ucis,
+                lines=q.lines,
+                evidence=q.evidence,
+            )
+            for q in questions
+        ),
+    )
+
+
+async def _stamp_current(session: AsyncSession, *, window_id: int) -> None:
+    await session.execute(
+        update(ThreatCheckWindow)
+        .where(ThreatCheckWindow.id == window_id)
+        .values(rules_version=THREAT_RULES_VERSION)
+    )
+
+
+async def store_regrade(
+    session: AsyncSession, *, window_id: int, questions: Sequence[NewQuestion]
+) -> None:
+    """Write a regrade over a window no session references: every question's verdict, key, lines
+    and evidence, and the current rules version. The caller holds the window's row lock."""
+    for q in questions:
+        await session.execute(
+            update(ThreatCheckQuestion)
+            .where(ThreatCheckQuestion.window_id == window_id, ThreatCheckQuestion.idx == q.idx)
+            .values(verdict=q.verdict, key_ucis=q.key_ucis, lines=q.lines, evidence=q.evidence)
+        )
+    await _stamp_current(session, window_id=window_id)
+
+
+async def confirm_window(
+    session: AsyncSession, *, window_id: int, evidence: Mapping[int, list[dict[str, Any]]]
+) -> None:
+    """A regrade arrived at the stored key: the window gets the current rules version and the
+    evidence of that grading (by question index). Verdict, key and lines stay untouched, so a
+    session that holds the window keeps its history and its points."""
+    for idx, records in evidence.items():
+        await session.execute(
+            update(ThreatCheckQuestion)
+            .where(ThreatCheckQuestion.window_id == window_id, ThreatCheckQuestion.idx == idx)
+            .values(evidence=records)
+        )
+    await _stamp_current(session, window_id=window_id)
+
+
+async def delete_window(session: AsyncSession, *, window_id: int) -> None:
+    """Delete a window no session references (its questions go with it)."""
+    await session.execute(delete(ThreatCheckWindow).where(ThreatCheckWindow.id == window_id))
 
 
 # ---------------------------------------------------------------------------

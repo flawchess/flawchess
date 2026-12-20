@@ -29,12 +29,16 @@ no engine, no writes. It prints each cell's stock, what is missing and how many 
 sample found for it.
 
 The keys are graded by the rules of THIS checkout and stamped with its `THREAT_RULES_VERSION`.
-The app serves only windows of its own version and deletes the others, so a run from a checkout
-with other rules is wasted at best. Two guards (Phase 282 review):
+The app serves only windows of its own version, and deletes those of a newer one or below its
+regrade floor, so a run from a checkout with other rules is wasted at best. Three guards (Phase 282 review, SEED-261220-e4v):
   - `--db prod --execute` refuses to start when `app/` has uncommitted changes or differs from
     `origin/production` (run `git fetch origin production` first; `--skip-deployed-check`
     overrides it and says so in the banner).
   - Any run refuses a database that holds windows of a HIGHER rules version than this checkout.
+  - `--execute` refuses while unserved pool windows of older rules wait for a regrade: after a
+    rule round run `regrade_windows.py` first. Those windows still hold their anchors, so a fill
+    would build a second pool beside them. A dry run only says so; `--skip-regrade-check`
+    overrides it (for a window the regrade cannot decide).
 
 Exit codes: 0 every cell full, 2 a cell is still short (supply exhausted: run it again later),
 3 the engine answered no search of a batch (nothing was rejected; fix the engine), 4 refused to
@@ -664,6 +668,26 @@ def deployed_code_problem(git: GitFn = _git) -> str | None:
     return None
 
 
+async def waiting_for_regrade(session_maker: SessionMaker) -> int:
+    """Unserved pool windows of older rules that `regrade_windows.py` would bring back."""
+    async with session_maker() as session:
+        return await repo.count_regradable_pool(session)
+
+
+def regrade_notice(waiting: int, *, execute: bool, skip: bool) -> tuple[str | None, bool]:
+    """What to say about `waiting` pool windows of older rules, and whether the run must not
+    start. An executing run is refused unless the check is skipped; a dry run only reports."""
+    if not waiting:
+        return None, False
+    refused = execute and not skip
+    return (
+        f"{waiting} unserved pool windows of older rules wait for a regrade: run "
+        "scripts/threat_check/regrade_windows.py first (they still hold their anchors)."
+        + (" Nothing was written." if refused else ""),
+        refused,
+    )
+
+
 async def newer_rules_in_db(session_maker: SessionMaker) -> int | None:
     """The highest rules version stored, when it is above this checkout's: an app with newer
     rules wrote to this database, and it would delete what this run stores."""
@@ -765,6 +789,15 @@ async def _run(args: argparse.Namespace, log: _Log) -> int:
                 f"{THREAT_RULES_VERSION}: it is older than the app. Nothing was written."
             )
             return EXIT_REFUSED
+        notice, refused = regrade_notice(
+            await waiting_for_regrade(session_maker),
+            execute=execute,
+            skip=args.skip_regrade_check,
+        )
+        if notice is not None:
+            log(notice)
+        if refused:
+            return EXIT_REFUSED
         if execute:
             pool = EnginePool(size=args.workers)
             await pool.start()
@@ -814,6 +847,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--skip-deployed-check",
         action="store_true",
         help=f"write to prod although app/ is not {DEPLOYED_REF}'s (the keys may be wrong)",
+    )
+    parser.add_argument(
+        "--skip-regrade-check",
+        action="store_true",
+        help="fill although pool windows of older rules wait for regrade_windows.py",
     )
     return parser.parse_args(argv)
 
