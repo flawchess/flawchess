@@ -40,11 +40,13 @@ _NOT_KEY_RELEVANT = frozenset(
         "THREAT_CHECK_SESSION_WINDOWS",
         "WINDOW_MIN_QUESTIONS",
         "WINDOW_MAX_QUESTIONS",
+        "MAX_PLAYED_THROUGH_MOVES",
         "OWN_ORIGIN_SHARE",
         "POOL_RATING_BAND",
         "POOL_MIN_STOCK",
         "MAX_ANCHOR_ATTEMPTS_PER_WINDOW",
         "PREP_BATCH_GAMES",
+        "MAX_OWN_PREP_BATCHES",
         "POOL_SAMPLE_PERCENTS",
         "POOL_RAW_PREFILTER_MARGIN",
         # Phase 282 D-17, D-18: the operator fill's grid and the landing-load cooldown.
@@ -61,7 +63,6 @@ _FOREIGN_NAMES = frozenset(
     {
         "BETTER_MOVE_TIER_POINTS",
         "BLUNDER_CHECK_SESSION_WINDOWS",
-        "BLUNDER_ES_HIGH",
         "BLUNDER_ES_LOW",
         "FOREIGN_RATING_BAND",
     }
@@ -78,6 +79,8 @@ _PINNED: dict[int, str] = {
     4: "65fd595c3e8b3ca5",
     # One veto bar and the deeper searches behind it (Phase 282 D-48).
     5: "0d15108930e276c7",
+    # Questions up to an eval of +4.5 (QUESTION_MAX_EVAL_CP, 2026-12-20).
+    6: "69dcfd8981647f45",
 }
 
 

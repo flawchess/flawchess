@@ -16,10 +16,10 @@ from typing import Final
 from app.services.blunder_check_rules import (
     BETTER_MOVE_TIER_POINTS,
     BLUNDER_CHECK_SESSION_WINDOWS,
-    BLUNDER_ES_HIGH,
     BLUNDER_ES_LOW,
     FOREIGN_RATING_BAND,
 )
+from app.services.eval_utils import eval_cp_to_expected_score
 
 # ---------------------------------------------------------------------------
 # Rules version (Phase 282 D-03, D-11)
@@ -38,7 +38,10 @@ from app.services.blunder_check_rules import (
 #     off, and a win the engine rates higher is no delay of a smaller one.
 # 4 = the veto covers the smaller threats too (Phase 282 D-47).
 # 5 = one veto bar of 0.06 and a deeper search behind it (Phase 282 D-48).
-THREAT_RULES_VERSION: Final[int] = 5
+# 6 = questions up to an eval of +4.5 (QUESTION_MAX_EVAL_CP, 2026-12-20). The same release lets a
+#     window run past an earlier flaw of the responder (`threat_check_windows._lead_plies`); that
+#     changes which windows exist, not a key.
+THREAT_RULES_VERSION: Final[int] = 6
 
 # ---------------------------------------------------------------------------
 # Grader rules (D-55, which replaces D-02, D-03, D-26, D-28, D-32 and D-45). Everything is judged on
@@ -110,14 +113,25 @@ THREAT_VETO_NODES: Final[int] = 1_500_000
 THREAT_SEARCH_MULTIPV: Final[int] = 4
 
 # ---------------------------------------------------------------------------
-# Question eligibility (D-18, tightened by D-56): Blunder Check's undecided-position rule on the
-# player's ES before the question, an engine eval between -2 and +3 from their side (about 0.32 to
-# 0.75). Outside it expected score is flat, so the engine test is blind, and a threat in a decided
-# game teaches little.
+# Question eligibility (D-18, tightened by D-56): the player's ES before the question, an engine
+# eval between -2 and +4.5 from their side (about 0.32 to 0.84). Outside it expected score is flat,
+# so the engine test is blind, and a threat in a decided game teaches little.
+# The lower bound is Blunder Check's undecided-position rule. The upper bound was Blunder Check's
+# +3 until 2026-12-20 (owner: an overlooked threat can still give away or reverse an advantage).
+# Blunder Check's own cap went to +4.5 the same day; the two are separate numbers on purpose,
+# since this one is set by what the grader can see.
+# Measured on 2,500 own blunders of one account (`reports/threat-check/supply-rules-2026-12-20.md`):
+# the +3 cap dropped 28 of 100 anchor candidates before any search. Anchors between +3 and +4.5
+# build like those below +3 (23% of the searched ones against 21%, same verdict mix). Between +4.5
+# and +6 the "unclear" verdicts triple (27% against 9%), which is the flat-ES blindness, for less
+# than one more window per 100 blunders, so the cap stops at +4.5. A cap on the eval after the
+# blunder instead adds nothing below +6: a blunder is a 0.15 ES drop, so from +6 it lands under +3.
 # ---------------------------------------------------------------------------
 
+QUESTION_MAX_EVAL_CP: Final[int] = 450
 QUESTION_ES_LOW: Final[float] = BLUNDER_ES_LOW
-QUESTION_ES_HIGH: Final[float] = BLUNDER_ES_HIGH
+# Player point of view, like every ES here ("white" only means "no sign flip").
+QUESTION_ES_HIGH: Final[float] = eval_cp_to_expected_score(QUESTION_MAX_EVAL_CP, "white")
 
 # ---------------------------------------------------------------------------
 # Timer and points (D-11, D-12, D-16)
@@ -154,11 +168,16 @@ ANSWER_GRACE_MS: Final[int] = 2_000
 # D-23: Blunder Check's session size, not configurable in this phase.
 THREAT_CHECK_SESSION_WINDOWS: Final[int] = BLUNDER_CHECK_SESSION_WINDOWS
 # D-39: questions in a window, the anchor included: Blunder Check's lengths, one range for every
-# window. An anchored window may run shorter
-# than its drawn count (the clean stretch before the anchor: no earlier flaw of the responding
-# player, the ply floor) but never below the minimum; such an anchor is dropped.
+# window. An anchored window may run shorter than its drawn count (the askable positions between
+# the ply floor and the anchor) but never below the minimum; such an anchor is dropped.
 WINDOW_MIN_QUESTIONS: Final[int] = 3
 WINDOW_MAX_QUESTIONS: Final[int] = 5
+# Moves of the responder in a row that a window may play through without a question (in check or
+# outside the eval band, D-18). The lead questions stop at a longer run. Added 2026-12-20 with the
+# end of the flaw stop: that stop also ended the walk before a long decided stretch, and without
+# it 8 of 100 candidates replayed three or more such moves between two questions (4 of 100 six or
+# more; 2 of 100 and 1 of 100 under the old rules). Two keeps what 98% of the old windows had.
+MAX_PLAYED_THROUGH_MOVES: Final[int] = 2
 # D-58 (drops D-21): no threat-free windows. Every window ends at a real blunder; under D-55 nearly
 # half of all questions hold a threat anyway, and a stretch of three to five questions without one
 # is rare (13% of five-question stretches hold three in a row), slow to find and dull to play.
@@ -181,6 +200,11 @@ POOL_MIN_STOCK: Final[int] = 2 * THREAT_CHECK_SESSION_WINDOWS
 MAX_ANCHOR_ATTEMPTS_PER_WINDOW: Final[int] = 8
 # Candidate games loaded per preparation batch (own games, or a pool refill's foreign games).
 PREP_BATCH_GAMES: Final[int] = 40
+# Batches of own candidates one preparation may draw while own windows are missing. The search
+# budget stays MAX_ANCHOR_ATTEMPTS_PER_WINDOW per missing window over all batches: more batches
+# only supply more candidates. One batch was the rule until 2026-12-20 (see
+# `threat_check_prep._build_own_windows`).
+MAX_OWN_PREP_BATCHES: Final[int] = 4
 # TABLESAMPLE SYSTEM percentages of the games table for a pool refill, tried in order until the
 # sample holds enough candidates (Blunder Check's foreign pick starts at 2%). The wider step serves
 # thin bands; it runs in the background preparation, never in a request.

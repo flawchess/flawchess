@@ -35,6 +35,7 @@ from app.services import threat_check_prep as prep
 from app.services.tactic_detector import TacticMotifInt
 from app.services.threat_check_rules import (
     ANSWER_GRACE_MS,
+    MAX_OWN_PREP_BATCHES,
     FEEDBACK_HOLD_MS,
     BETTER_MOVE_POINTS,
     NO_THREAT_POINTS,
@@ -43,6 +44,7 @@ from app.services.threat_check_rules import (
     THREAT_CHECK_SESSION_WINDOWS,
     THREAT_POINTS,
     UNCLEAR_POINTS,
+    WINDOW_MIN_QUESTIONS,
 )
 from app.services.threat_check_windows import SlotPlan
 from app.services.train_leaderboard import score_percent
@@ -80,11 +82,15 @@ from tests.threat_check_api import (
     keys,
     no_refill,
     open_session,
+    set_train_settings,
     pool_windows,
     waste_better_move,
 )
 
 pytestmark = pytest.mark.usefixtures("scheduled")
+
+# `game_flaws.severity` of a mistake (a blunder is 2).
+_MISTAKE_SEVERITY = 1
 
 
 # 273 AC-10 (beta only) ended with Phase 282 D-21: the session routes are open to everyone, see
@@ -635,6 +641,9 @@ async def test_finish_prepares_exactly_one_further_session(
     ctx: Ctx, clock: Clock, scheduled: Scheduled, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     user_id, token = await ctx.user("tc-ahead")
+    # The size the patched plan below draws: a prepared session shorter than the trainer's size
+    # is topped up by the next run.
+    await set_train_settings(ctx.test_engine, user_id, threat_check_per_session=2)
     anchor = 30
     refutation = SEED_UCIS[anchor + 1]
     for _ in range(3):
@@ -830,6 +839,173 @@ async def test_preparation_builds_own_windows_for_slots_the_pool_cannot_fill(
     async with api_client(token) as client:
         started = (await client.post(BASE)).json()
     assert started["window_count"] == 2
+
+
+async def _own_blunder_games(ctx: Ctx, user_id: int, games: int, anchor: int) -> None:
+    refutation = SEED_UCIS[anchor + 1]
+    for _ in range(games):
+        game_id = await ctx.game(user_id, blunder_ply=anchor)
+        await set_refutation_pv(ctx.test_engine, game_id=game_id, ply=anchor + 1, pv=refutation)
+
+
+@pytest.mark.asyncio
+async def test_preparation_draws_further_batches_until_the_own_slots_are_filled(
+    ctx: Ctx, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Bug fix 2026-12-20: one batch of candidates was all a preparation drew, so a batch that
+    # could not fill the own slots left them to the pool. A batch of one candidate stands for a
+    # batch that builds too little.
+    user_id, _ = await ctx.user("tc-batches")
+    anchor = 30
+    await _own_blunder_games(ctx, user_id, 3, anchor)
+    monkeypatch.setattr(prep, "_CANDIDATES_PER_BATCH", 1)
+    monkeypatch.setattr(prep, "new_grader", lambda: StubGrader({anchor: SEED_UCIS[anchor + 1]}))
+    monkeypatch.setattr(prep, "draw_slot_plan", lambda rng, size: [SlotPlan("own", "anchored")] * 2)
+    monkeypatch.setattr(prep, "refill_pool", no_refill)
+    stats = await prep.prepare_next_session(user_id)
+    assert stats is not None and stats.windows == 2
+    own = (ThreatCheckSessionWindow.user_id == user_id, ThreatCheckSessionWindow.is_own)
+    assert await count(ctx.test_engine, ThreatCheckSessionWindow, *own) == 2
+
+
+@pytest.mark.asyncio
+async def test_batches_draw_no_candidate_twice_and_stop_at_their_limit(
+    ctx: Ctx, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # No anchor confirms. Two candidates: each is searched once, then the draw is empty. More
+    # candidates than batches: the run stops at MAX_OWN_PREP_BATCHES.
+    monkeypatch.setattr(prep, "_CANDIDATES_PER_BATCH", 1)
+    monkeypatch.setattr(prep, "draw_slot_plan", lambda rng, size: [SlotPlan("own", "anchored")])
+    monkeypatch.setattr(prep, "refill_pool", no_refill)
+    for prefix, games, searches in (
+        ("tc-batch-few", 2, 2),
+        ("tc-batch-many", MAX_OWN_PREP_BATCHES + 2, MAX_OWN_PREP_BATCHES),
+    ):
+        user_id, _ = await ctx.user(prefix)
+        await _own_blunder_games(ctx, user_id, games, 30)
+        grader = StubGrader({})
+        monkeypatch.setattr(prep, "new_grader", lambda grader=grader: grader)
+        await prep.prepare_next_session(user_id)
+        assert grader.searches == searches
+
+
+@pytest.mark.asyncio
+async def test_an_earlier_own_flaw_does_not_stop_the_window(
+    ctx: Ctx, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Rule change 2026-12-20: the lead questions used to stop at an earlier flaw of the responder,
+    # so a mistake one move before the blunder left one lead question and dropped the anchor.
+    user_id, _ = await ctx.user("tc-earlier-flaw")
+    anchor = 30
+    refutation = SEED_UCIS[anchor + 1]
+    game_id = await ctx.game(user_id, blunder_ply=anchor)
+    await set_refutation_pv(ctx.test_engine, game_id=game_id, ply=anchor + 1, pv=refutation)
+    maker = async_sessionmaker(ctx.test_engine, expire_on_commit=False)
+    async with maker() as session, session.begin():
+        blunder = (
+            await session.execute(
+                select(GameFlaw).where(GameFlaw.game_id == game_id, GameFlaw.ply == anchor)
+            )
+        ).scalar_one()
+        session.add(
+            GameFlaw(
+                user_id=user_id,
+                game_id=game_id,
+                ply=anchor - 4,
+                severity=_MISTAKE_SEVERITY,
+                phase=blunder.phase,
+                is_miss=False,
+                is_lucky=False,
+                is_reversed=False,
+                is_squandered=False,
+                fen=blunder.fen,
+            )
+        )
+    monkeypatch.setattr(prep, "new_grader", lambda: StubGrader({anchor: refutation}))
+    monkeypatch.setattr(prep, "draw_slot_plan", lambda rng, size: [SlotPlan("own", "anchored")])
+    monkeypatch.setattr(prep, "refill_pool", no_refill)
+    stats = await prep.prepare_next_session(user_id)
+    assert stats is not None and stats.windows == 1
+    async with maker() as session:
+        window = (
+            await session.execute(
+                select(ThreatCheckWindow).where(ThreatCheckWindow.game_id == game_id)
+            )
+        ).scalar_one()
+    # The window runs past the mistake: its first question lies before it.
+    assert window.anchor_ply == anchor
+    assert window.question_count >= WINDOW_MIN_QUESTIONS
+    assert window.first_ply < anchor - 4
+
+
+@pytest.mark.asyncio
+async def test_windows_of_one_game_share_no_position(
+    ctx: Ctx, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Review fix 2026-12-20: without the flaw stop, a window could walk back over the window of
+    # an earlier blunder, and a blunder inside a stored window could end a window of its own.
+    user_id, _ = await ctx.user("tc-no-overlap")
+    anchor = 30
+    refutation = SEED_UCIS[anchor + 1]
+    game_id = await ctx.game(user_id, blunder_ply=anchor)
+    await set_refutation_pv(ctx.test_engine, game_id=game_id, ply=anchor + 1, pv=refutation)
+    stored_last = anchor - 6
+    await insert_windows(
+        ctx.test_engine,
+        [
+            new_window(
+                game_id=game_id,
+                question_plies=[stored_last - 4, stored_last - 2, stored_last],
+                questions=[Q_NONE] * 3,
+                prepared_for=user_id,
+            )
+        ],
+    )
+    maker = async_sessionmaker(ctx.test_engine, expire_on_commit=False)
+    async with maker() as session, session.begin():
+        blunder = (
+            await session.execute(
+                select(GameFlaw).where(GameFlaw.game_id == game_id, GameFlaw.ply == anchor)
+            )
+        ).scalar_one()
+        # A second blunder, on a question of the stored window.
+        session.add(
+            GameFlaw(
+                user_id=user_id,
+                game_id=game_id,
+                ply=stored_last - 2,
+                severity=blunder.severity,
+                material_loss=blunder.material_loss,
+                material_missed=blunder.material_missed,
+                phase=blunder.phase,
+                is_miss=False,
+                is_lucky=False,
+                is_reversed=False,
+                is_squandered=False,
+                fen=blunder.fen,
+            )
+        )
+    async with maker() as session:
+        drawn = await repo.own_anchor_candidates(session, user_id=user_id, limit=10)
+    assert [(row.game_id, row.ply) for row in drawn] == [(game_id, anchor)]
+    monkeypatch.setattr(prep, "new_grader", lambda: StubGrader({anchor: refutation}))
+    monkeypatch.setattr(prep, "draw_question_count", lambda rng: 6)
+    # Two slots: the stored window fills one from the stock, the other one is built.
+    monkeypatch.setattr(prep, "draw_slot_plan", lambda rng, size: [SlotPlan("own", "anchored")] * 2)
+    monkeypatch.setattr(prep, "refill_pool", no_refill)
+    stats = await prep.prepare_next_session(user_id)
+    assert stats is not None and stats.windows == 1
+    async with maker() as session:
+        window = (
+            await session.execute(
+                select(ThreatCheckWindow).where(
+                    ThreatCheckWindow.game_id == game_id, ThreatCheckWindow.anchor_ply == anchor
+                )
+            )
+        ).scalar_one()
+    # Six questions were asked for; there is room for two before the anchor.
+    assert window.first_ply == stored_last + 1
+    assert window.question_count == 3
 
 
 @pytest.mark.asyncio

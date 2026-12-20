@@ -53,6 +53,7 @@ class Clock:
 @dataclass
 class Scheduled:
     preparations: list[int] = field(default_factory=list)
+    top_ups: list[int] = field(default_factory=list)
     refills: list[int] = field(default_factory=list)
 
 

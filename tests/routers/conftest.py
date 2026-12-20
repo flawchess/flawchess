@@ -32,6 +32,7 @@ def scheduled(monkeypatch: pytest.MonkeyPatch) -> Scheduled:
     """No background task runs in these tests; the calls are recorded instead."""
     rec = Scheduled()
     monkeypatch.setattr(prep, "schedule_preparation", rec.preparations.append)
+    monkeypatch.setattr(prep, "schedule_top_up", rec.top_ups.append)
     monkeypatch.setattr(prep, "schedule_pool_refill", lambda uid, level: rec.refills.append(uid))
     return rec
 
