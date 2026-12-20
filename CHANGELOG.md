@@ -11,10 +11,13 @@ in `YYYY-MM-DD` (Europe/Zurich).
 ### Changed
 
 - Train, Threat Check: a sequence is now played to its end. A wrong answer or a question that runs out of time scores nothing and the next question follows, where it used to end the sequence and forfeit every point after it. You still hear and see at once that an answer was wrong (for example "Missed threat (+0)" in red), and the threat itself is shown in the solution at the end, where every wrong answer is marked. Every answer now gets a points badge over the board, a green "+1" or "+3" that drops into your score with a coin per point or a gray "+0", and its feedback stays a moment longer before the next move plays. Every sequence now ends with the move you play yourself. Expect higher Score % and more points per sequence than before the change.
+- Train, Threat Check: more sequences can come from your own games. A position now counts as undecided up to an eval of +4.5 (it was +3), so a threat overlooked in a clearly better position is trained too, and a sequence may run past an earlier mistake of the player instead of being dropped. On one test account this doubled the share of own blunders that can become a sequence (about 13 in 100, up from 6). Sequences prepared under the old rules are replaced.
+- Train, Blunder Check: a blunder that gives away a clearly better position is now served up to an eval of +4.5 before the blunder (it was +3). Missed chances keep their range.
 - Endgames: the stats load faster for players with many analysed games. The database no longer compiles these queries before running them, which took longer than the queries themselves.
 
 ### Fixed
 
+- Train, Threat Check: a session now gets its share of sequences from your own games. The preparation looked at one batch of your blunders and gave the open slots to other players' games when that batch was not enough, so long sessions were mostly foreign (about a quarter own at 18 sequences, where half is intended). It now keeps drawing until the slots are filled. Raising the session size also builds own sequences for the added slots in the background; a session started right after the change is filled as before.
 - Train, Threat Check: the board no longer freezes for several seconds after some arrows. An arrow the prepared answers do not cover needs a short engine search, and that search waited behind the game analysis running in the background. It now goes first, and how long each such search takes is recorded.
 
 ## [v2.36] Threat Check & Exact Entry Evals — 2026-12-17

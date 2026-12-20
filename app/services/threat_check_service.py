@@ -524,9 +524,19 @@ async def resize_for_settings(
     """Apply a new Threat Check size to the open session (Phase 282 D-16, the rules of 251
     D-06); the session's day when that completed it, for the caller to credit, else None. Runs
     after the new size is stored. A larger size appends windows from the own stock and the pool;
-    switching the mode on again goes on with the day's session. A prepared session is left alone,
-    it takes the size when it opens (`_fit_prepared`)."""
+    switching the mode on again goes on with the day's session. A prepared session takes the
+    size when it opens (`_fit_prepared`); one shorter than the new size is topped up in the
+    background first, so that the added slots can hold own windows too (2026-12-20). A start
+    that comes before that run has finished fills the session as before."""
     await repo.lock_trainer(session, user_id=user_id)
+    prepared = await repo.session_with_status(session, user_id=user_id, status="prepared")
+    # Review fix: a preparation in progress has stored no session yet and read the size before
+    # this save (a new trainer raises it while the landing's first preparation runs), so it
+    # needs the top-up as much as a stored session that is too short.
+    too_short = prep.is_preparing(user_id) if prepared is None else prepared.window_count < new_size
+    if new_size > 0 and too_short:
+        # The run waits for this transaction: it takes the trainer lock before it reads the size.
+        prep.schedule_top_up(user_id)
     settings = await train_repository.get_or_create_settings(session, user_id=user_id)
     today = local_today(settings.timezone, now_utc)
     header = await repo.open_session_in_window(session, user_id=user_id, today=today)

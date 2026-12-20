@@ -40,11 +40,13 @@ from tests.threat_check_api import (
     Clock,
     Ctx,
     Scheduled,
+    StubGrader,
     anim,
     answer,
     api_client,
     begin,
     count,
+    no_refill,
     open_session,
     play_window,
     session_header,
@@ -53,7 +55,7 @@ from tests.threat_check_api import (
     stock_windows,
     waste_better_move,
 )
-from tests.threat_check_seed import SeedQuestion, null_moves
+from tests.threat_check_seed import SEED_UCIS, SeedQuestion, null_moves, set_refutation_pv
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("own_plan")]
 
@@ -221,6 +223,94 @@ async def test_a_shorter_prepared_session_is_topped_up_as_it_opens(
     slots = await session_slots(ctx, session_id)
     assert [position for position, _ in slots] == [0, 1, 2, 3, 4]
     assert {window_id for _, window_id in slots} == set(window_ids)
+
+
+async def test_raising_the_size_schedules_a_top_up_of_the_prepared_session(
+    ctx: Ctx, clock: Clock, scheduled: Scheduled
+) -> None:
+    # 2026-12-20: the added slots of a prepared session were filled when it opened, from own
+    # leftovers and the pool. Now a run builds own windows for them as soon as the size is raised.
+    user_id, token = await ctx.user("tc-raise")
+    await set_train_settings(ctx.test_engine, user_id, threat_check_per_session=3)
+    async with api_client(token) as client:
+        # Nothing prepared: nothing to top up.
+        assert (await _put_size(client, 6)).status_code == 200
+        assert scheduled.top_ups == []
+        await _prepared(ctx, user_id, await stock_windows(ctx, user_id, 6))
+        # At or below the prepared length there is nothing to add.
+        assert (await _put_size(client, 3)).status_code == 200
+        assert (await _put_size(client, 6)).status_code == 200
+        assert scheduled.top_ups == []
+        assert (await _put_size(client, 9)).status_code == 200
+    assert scheduled.top_ups == [user_id]
+
+
+async def test_raising_the_size_during_a_preparation_schedules_a_top_up(
+    ctx: Ctx, clock: Clock, scheduled: Scheduled, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Review fix: no session is stored yet while the first preparation runs, and that run read
+    # the old size, so the raise was lost and the start filled the added slots from the pool.
+    user_id, token = await ctx.user("tc-raise-early")
+    await set_train_settings(ctx.test_engine, user_id, threat_check_per_session=6)
+    monkeypatch.setattr(prep, "_preparing", {user_id})
+    async with api_client(token) as client:
+        assert (await _put_size(client, 18)).status_code == 200
+        assert scheduled.top_ups == [user_id]
+        # Switching the mode off needs no session.
+        assert (await _put_size(client, 0)).status_code == 200
+    assert scheduled.top_ups == [user_id]
+
+
+async def test_a_top_up_adds_own_windows_to_the_prepared_session(
+    ctx: Ctx, clock: Clock, scheduled: Scheduled, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user_id, token = await ctx.user("tc-top-up")
+    await set_train_settings(ctx.test_engine, user_id, threat_check_per_session=4)
+    session_id = await _prepared(ctx, user_id, await stock_windows(ctx, user_id, 2))
+    anchor = 30
+    refutation = SEED_UCIS[anchor + 1]
+    for _ in range(3):
+        game_id = await ctx.game(user_id, blunder_ply=anchor)
+        await set_refutation_pv(ctx.test_engine, game_id=game_id, ply=anchor + 1, pv=refutation)
+    monkeypatch.setattr(prep, "new_grader", lambda: StubGrader({anchor: refutation}))
+    monkeypatch.setattr(prep, "refill_pool", no_refill)
+    stats = await prep.top_up_prepared_session(user_id)
+    # The two missing windows are built from the trainer's games and appended to the same session.
+    assert stats is not None and stats.windows == 2
+    assert await _session_ids(ctx, user_id) == [session_id]
+    header = await session_header(ctx, session_id)
+    assert header.status == "prepared" and header.window_count == 4
+    rows = await _slot_rows(ctx, session_id)
+    assert [row.position for row in rows] == [0, 1, 2, 3]
+    assert all(row.is_own for row in rows)
+    # Full now: a second run has nothing to do, and the start opens it as it is.
+    assert await prep.top_up_prepared_session(user_id) is None
+    async with api_client(token) as client:
+        body = (await client.post(BASE)).json()
+    assert body["session_id"] == session_id and body["window_count"] == 4
+
+
+async def test_a_top_up_stores_nothing_when_its_session_was_opened_meanwhile(
+    ctx: Ctx, clock: Clock, scheduled: Scheduled
+) -> None:
+    # A start can open the prepared session while the top-up builds. The run must not leave a
+    # short prepared session of its own behind: its windows stay in the stock.
+    user_id, _ = await ctx.user("tc-top-up-late")
+    window_ids = await stock_windows(ctx, user_id, 2)
+    session_id = await open_session(ctx, user_id, _specs(1))
+    maker = async_sessionmaker(ctx.test_engine, expire_on_commit=False)
+    async with maker() as session, session.begin():
+        await prep._store_prepared(
+            session,
+            user_id=user_id,
+            plan=[SlotPlan("own", "anchored")] * 2,
+            level=1500,
+            top_up_id=session_id,
+        )
+    assert await _session_ids(ctx, user_id) == [session_id]
+    async with maker() as session:
+        stock = await repo.own_prepared_windows(session, user_id=user_id)
+    assert {w.window_id for w in stock} == set(window_ids)
 
 
 # ---------------------------------------------------------------------------
