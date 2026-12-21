@@ -360,6 +360,8 @@ export function TrainReveal({
     facepalmType: flaw?.facepalm_type ?? null,
     facepalmTypeLine: flaw?.type_line ?? null,
     byOther: verdict.source === 'foreign_blunder',
+    // Only an SR item is the user's own blunder; a legacy sharp filler is a lichess game.
+    ownGame: verdict.source === 'sr_item',
   };
   // Review fix (D-23): the score part speaks about a blunder, so it follows the glyph. When the
   // Game chip grades the move other than a blunder, the badge is the plain "?" glyph and the line

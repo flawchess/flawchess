@@ -1,11 +1,12 @@
 /**
- * GameMoveLine — the avatar's one line about the game blunder ("Ne7 ???: allowed fork in 2,
- * loses material."), and `VerdictExtras`, the divider block it sits in (Phase 264 D-08, D-16).
+ * GameMoveLine — the avatar's one line about the game blunder ("In your game: Ne7 ??? allowed
+ * fork in 2, loses material."), and `VerdictExtras`, the divider block it sits in (Phase 264 D-08, D-16).
  *
  * Shared by the personalized puzzle's verdict (`TrainVerdictDetails`) and the blunder-check
  * solution, so the divider, the subject and the tag colours cannot drift between the two. The
- * line starts with the move and its quality icon, the same glyph as the Game chip and the board
- * badge (owner, 2026-11-26; "Game move:" is only the fallback without a SAN). A scored blunder's
+ * line starts with a label saying whose game it was (owner, 2026-12-21), then the move and its
+ * quality icon, the same glyph as the Game chip and the board badge (owner, 2026-11-26; "Game
+ * move:" is only the fallback without a SAN). A scored blunder's
  * badge opens the facepalm popover, as in the move list and the analysis move strip (D-23). The
  * parts come from `gameBlunderParts`; the tags keep the analysis move strip's two colours.
  */
@@ -16,7 +17,7 @@ import { MoveQualityIcon } from '@/components/icons/MoveQualityIcon';
 import { FacepalmBlunderIcon } from '@/components/icons/SeverityGlyphIcon';
 import { TACTIC_COLOR } from '@/lib/explainBar';
 import { isFacepalmBlunder } from '@/lib/facepalm';
-import { GAME_MOVE_FALLBACK_SUBJECT, NO_GAME_MOVE_HEAD, gameBlunderSeparator } from '@/lib/gameBlunderSentence';
+import { GAME_MOVE_FALLBACK_SUBJECT, GAME_MOVE_LABEL, NO_GAME_MOVE_HEAD, gameBlunderSeparator } from '@/lib/gameBlunderSentence';
 import type { GameBlunderPart, GameMoveHead } from '@/lib/gameBlunderSentence';
 
 /** The additional-info block below the verdict: a horizontal divider, then its lines. */
@@ -81,21 +82,27 @@ function SubjectBadge({ head, inert }: { head: GameMoveHead; inert: boolean }): 
 }
 
 /**
- * The move, its quality icon and the colon, set like the analysis move strip's headline. The icon's box has a fixed size also while the quality is
- * unknown (the puzzle's game move is graded a moment after the reveal lands), so the line never
- * re-wraps when the glyph appears. `inert` drops the test ids (the reserved placeholder).
+ * The label ("In your game:" or "In the game:"), then the move and its quality icon, set like the
+ * analysis move strip's headline. No colon after the icon: the label already has one. The icon's
+ * box has a fixed size also while the quality is unknown (the puzzle's game move is graded a
+ * moment after the reveal lands), so the line never re-wraps when the glyph appears. `inert`
+ * drops the test ids (the reserved placeholder).
  */
 function GameMoveSubject({ head, inert = false }: { head: GameMoveHead; inert?: boolean }): ReactElement {
   if (head.san === null) return <>{GAME_MOVE_FALLBACK_SUBJECT}:</>;
   return (
-    // nowrap: the move, its icon and the colon always stay together.
-    <span className="whitespace-nowrap">
-      <span className="font-mono font-bold text-foreground" data-testid={inert ? undefined : 'game-move-san'}>
-        {head.san}
+    <>
+      <span data-testid={inert ? undefined : 'game-move-label'}>
+        {head.ownGame ? GAME_MOVE_LABEL.own : GAME_MOVE_LABEL.other}
+      </span>{' '}
+      {/* nowrap: the move and its icon always stay together. */}
+      <span className="whitespace-nowrap">
+        <span className="font-mono font-bold text-foreground" data-testid={inert ? undefined : 'game-move-san'}>
+          {head.san}
+        </span>
+        <SubjectBadge head={head} inert={inert} />
       </span>
-      <SubjectBadge head={head} inert={inert} />
-      :
-    </span>
+    </>
   );
 }
 
@@ -127,7 +134,7 @@ export function GameMoveLine({
 }
 
 /** A stand-in SAN of typical width for the reserved slot; never shown. */
-const PLACEHOLDER_HEAD: GameMoveHead = { ...NO_GAME_MOVE_HEAD, san: 'Nf3' };
+const PLACEHOLDER_HEAD: GameMoveHead = { ...NO_GAME_MOVE_HEAD, san: 'Nf3', ownGame: true }; // the longer label
 
 /**
  * The line's reserved slot while the reveal is still loading, built like the real line (the bold

@@ -446,9 +446,10 @@ describe('solutionCopy feedback (Phase 261 D-03 to D-09)', () => {
       facepalmType: 'allowed_loss',
       facepalmTypeLine: 'allowed_material',
       byOther: false,
+      ownGame: true,
     });
     const foreign = solutionCopy(solution({ is_own: false, feedback: feedbackOf({ score: 0.7, facepalm_type: 'missed_win' }) }));
-    expect(foreign.gameMoveHead).toMatchObject({ facepalmScore: 0.7, facepalmType: 'missed_win', byOther: true });
+    expect(foreign.gameMoveHead).toMatchObject({ facepalmScore: 0.7, facepalmType: 'missed_win', byOther: true, ownGame: false });
     // A solution cached before facepalm_type existed: the score alone, so a plain glyph.
     const cached = solutionCopy(solution({ feedback: { score: 0.7, type_line: null, hard_to_catch: false } }));
     expect(cached.gameMoveHead).toMatchObject({ facepalmScore: 0.7, facepalmType: null });

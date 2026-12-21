@@ -517,8 +517,7 @@ describe('avatar feedback paragraph (Phase 261 D-03)', () => {
     expect(within(line).getByTestId('game-move-quality').getAttribute('data-quality')).toBe('blunder');
     expect(within(line).getByTestId('game-move-quality').getAttribute('data-facepalm')).toBeNull();
     // D-25: the score closes the line; hard to catch, so without the band word.
-    expect(line.textContent?.endsWith(': allowed fork in 2, loses material. Facepalm score 43%.')).toBe(true);
-    expect(line.textContent).not.toContain('your');
+    expect(line.textContent).toBe('In your game: Nf3?? allowed fork in 2, loses material. Facepalm score 43%.');
     // 264 D-23: with score and type the glyph opens the facepalm popover.
     const trigger = within(line).getByTestId('train-game-move-facepalm-popover');
     fireEvent.click(trigger);
@@ -550,7 +549,7 @@ describe('avatar feedback paragraph (Phase 261 D-03)', () => {
     expect(within(line).getByTestId('game-move-san').textContent).toBe('Nf3');
     // Score 0.8: a facepalm blunder, so the line carries "???" like the Game chip.
     expect(within(line).getByTestId('game-move-quality').getAttribute('data-facepalm')).toBe('true');
-    expect(line.textContent?.endsWith(': missed checkmate. Easy to spot (facepalm score 80%).')).toBe(true);
+    expect(line.textContent?.endsWith(' missed checkmate. Easy to spot (facepalm score 80%).')).toBe(true);
     // Not hard to catch: no feedback paragraph.
     expect(screen.queryByTestId('blunder-check-solution-feedback')).toBeNull();
   });
@@ -605,7 +604,7 @@ describe('avatar feedback paragraph (Phase 261 D-03)', () => {
     );
     expect(screen.queryByTestId('blunder-check-solution-feedback')).toBeNull();
     const line = within(screen.getByTestId('blunder-check-solution-extras')).getByTestId('game-move-line');
-    expect(line.textContent?.endsWith(': fairly easy to spot (facepalm score 60%).')).toBe(true);
+    expect(line.textContent?.endsWith(' fairly easy to spot (facepalm score 60%).')).toBe(true);
     expect(within(line).getByTestId('train-game-move-facepalm-popover')).toBeTruthy();
   });
 

@@ -78,19 +78,28 @@ function extrasTestIds(): (string | null)[] {
 afterEach(cleanup);
 
 describe('TrainVerdictDetails', () => {
+  it('the label says "In your game" only for the user\'s own game', () => {
+    renderDetails({ gameMove: GAME_MOVE, gameMoveHead: head({ san: 'Qc7', quality: 'blunder', ownGame: true }) });
+    expect(screen.getByTestId('game-move-label').textContent).toBe('In your game:');
+    cleanup();
+    renderDetails({ gameMove: GAME_MOVE, gameMoveHead: head({ san: 'Qc7', quality: 'blunder', byOther: true }) });
+    expect(screen.getByTestId('game-move-label').textContent).toBe('In the game:');
+  });
+
   it('with a sentence the look-closer line is not shown, and the line leads the divider block', () => {
     renderDetails({ gameMove: GAME_MOVE, alsoFineSanList: 'Nf3, Qe2' });
     expect(screen.queryByTestId('train-bot-look-closer')).toBeNull();
     expect(screen.getByTestId('train-bot-verdict-line').textContent).not.toContain(LOOK_CLOSER);
     // The line starts with the move and its quality icon, then the parts.
     const line = screen.getByTestId('game-move-line');
-    expect(line.firstElementChild?.contains(screen.getByTestId('game-move-san'))).toBe(true);
+    expect(line.firstElementChild?.textContent).toBe('In the game:');
+    expect(line.contains(screen.getByTestId('game-move-san'))).toBe(true);
     expect(screen.getByTestId('game-move-san').textContent).toBe('Qc7');
     expect(screen.getByTestId('game-move-quality').getAttribute('data-quality')).toBe('blunder');
     expect(screen.getByTestId('game-move-quality').getAttribute('data-facepalm')).toBeNull();
     // D-25: the score sentence closes the line.
-    expect(line.textContent?.endsWith(': missed pin in 3, allowed fork in 2, loses material. Easy to spot (facepalm score 85%).')).toBe(true);
-    expect(line.textContent?.startsWith('Qc7')).toBe(true);
+    expect(line.textContent?.endsWith(' missed pin in 3, allowed fork in 2, loses material. Easy to spot (facepalm score 85%).')).toBe(true);
+    expect(line.textContent?.startsWith('In the game: Qc7')).toBe(true);
     expect(line.textContent).not.toContain('Game move');
     expect(extrasTestIds()).toEqual(['game-move-line', 'train-bot-return-tail']);
     // D-24: "Also fine" closes the verdict paragraph, above the divider, before any look-closer line.
@@ -147,7 +156,7 @@ describe('TrainVerdictDetails', () => {
     const scoreOnly = gameBlunderParts({ allowedTactic: null, missedTactic: null, typeLine: null, facepalmScore: 0.237 });
     renderDetails({ gameMove: scoreOnly, gameMoveHead: head({ san: 'Ne7', quality: 'blunder', facepalmScore: 0.237, facepalmType: 'missed_win' }) });
     // The badge's glyph reads "??" (23% is below the cut), then the score as the line's only part.
-    expect(screen.getByTestId('game-move-line').textContent).toBe('Ne7??: hard to spot (facepalm score 23%).');
+    expect(screen.getByTestId('game-move-line').textContent).toBe('In the game: Ne7?? hard to spot (facepalm score 23%).');
     expect(screen.getByTestId('game-move-line').querySelector<HTMLElement>('[data-part="score"]')?.style.color).toBe('');
     expect(screen.getByTestId('train-game-move-facepalm-popover')).toBeTruthy();
     expect(screen.queryByTestId('train-bot-look-closer')).toBeNull();
