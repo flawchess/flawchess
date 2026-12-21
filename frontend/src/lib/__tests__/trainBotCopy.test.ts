@@ -126,7 +126,7 @@ describe('LANDING_INTRO_GREETING', () => {
   // is the only landing greeting, shown until the intro stepper is completed.
   it("is Tank's boot-camp line, naming the user's own games and handing off to Hilda", () => {
     expect(LANDING_INTRO_GREETING).toBe(
-      "Welcome to boot camp, recruit! You'll learn from the mistakes in your own games and train your instinct for when a position hides a tactic. Hilda will show you the ropes.",
+      "Welcome to boot camp, recruit! You'll learn from the mistakes in your own games and train your instinct for when a position hides a tactic. Start with personalized puzzles, Hilda will show you the ropes.",
     );
   });
 });
@@ -174,13 +174,12 @@ describe('introCopy / introSteps (two bubbles)', () => {
     const own = introCopy(0, 'white', false);
     expect(own.personaId).toBe(HILDA_ID);
     expect(own.copy).toBe(
-      'Hi there! You will improve by solving puzzles created from your own games. ' +
-        'We start with a few easy ones.',
+      'Hi there! You will improve by solving puzzles created from your own games.',
     );
     const noOwn = introCopy(0, 'white', true);
     expect(noOwn.personaId).toBe(HILDA_ID);
     expect(noOwn.copy).toBe(
-      'Hi there! We start with easy puzzles from games of players at your level. Once some ' +
+      'Hi there! We start with puzzles from games of players at your level. Once some ' +
         'of your games are imported and analyzed, puzzles will come from your own games.',
     );
     expect(introSteps('black', true)[0]?.copy).toBe(noOwn.copy);
@@ -225,11 +224,11 @@ describe('introCopy / introSteps (two bubbles)', () => {
     }
   });
 
-  // Phase 284: the first sessions hold only easy puzzles, and the welcome is the
-  // one place that says so.
-  it('both welcome variants say the first puzzles are easy', () => {
+  // Owner, 2026-12-21: the first-session puzzles are ones most players at the level solve
+  // (Phase 284), which does not make them easy for this user, so the welcome never says so.
+  it('neither welcome variant calls the first puzzles easy', () => {
     for (const noOwnPuzzles of NO_OWN_FLAGS) {
-      expect(introCopy(0, 'white', noOwnPuzzles).copy).toMatch(/We start with (a few )?easy/);
+      expect(introCopy(0, 'white', noOwnPuzzles).copy).not.toMatch(/easy/i);
     }
   });
 
@@ -240,8 +239,8 @@ describe('introCopy / introSteps (two bubbles)', () => {
 
   // No internal scrolling in bubbles, every stepper step must
   // fit the calibrated phone budget (see STEPPER_COPY_MAX_CHARS).
-  // The no-own welcome (the owner's D-12 wording plus the Phase 284 "easy" clause)
-  // is 163 chars, over the 145-char guard. Seven 24px lines is the calibrated phone maximum (~24 chars a line, see
+  // The no-own welcome (the owner's D-12 wording)
+  // is 158 chars, over the 145-char guard. Seven 24px lines is the calibrated phone maximum (~24 chars a line, see
   // STEPPER_COPY_MAX_CHARS), so it is held to that bound instead; it still needs
   // the 375x667 device measurement the budget's doc comment asks for.
   const NO_OWN_WELCOME_MAX_CHARS = 7 * 24;
@@ -545,9 +544,11 @@ describe('reveal tour parts', () => {
     const game = tourStepCopy('analyze', { ...BASE_CTX, analyzeOpens: 'game' });
     const position = tourStepCopy('analyze', { ...BASE_CTX, analyzeOpens: 'position' });
     expect(game.copy).toBe(
-      'The Analyze button opens the whole game one move before the mistake, so you can see how you got there.',
+      'The Analyze button opens the whole game one move before the mistake. Leave analysis in its menu brings you back here.',
     );
-    expect(position.copy).toBe('The Analyze button opens this position on the analysis board.');
+    expect(position.copy).toBe(
+      'The Analyze button opens this position on the analysis board. Leave analysis in its menu brings you back here.',
+    );
     expect(game.spotlightTarget).toBe('analyze');
     expect(position.spotlightTarget).toBe('analyze');
   });

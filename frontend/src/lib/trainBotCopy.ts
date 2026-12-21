@@ -54,7 +54,8 @@ export const TANK_ID: PersonaId = 'grinder-1600';
  */
 export const LANDING_INTRO_GREETING =
   "Welcome to boot camp, recruit! You'll learn from the mistakes in your own games and " +
-  'train your instinct for when a position hides a tactic. Hilda will show you the ropes.';
+  'train your instinct for when a position hides a tactic. Start with personalized puzzles, ' +
+  'Hilda will show you the ropes.';
 
 /**
  * All 24 `PERSONA_REGISTRY` entries partitioned by `temperament`.
@@ -208,14 +209,15 @@ export interface IntroStepCopy {
  * puzzles says so up front: its puzzles come from similarly rated players
  * until the user's own games are imported and analyzed.
  *
- * Both variants say that the first puzzles are easy ones (Phase 284): while the
+ * Neither variant calls the first puzzles easy (owner, 2026-12-21). While the
  * reveal tour runs the server draws only puzzles whose best move most players
- * at that level find, and the intro runs exactly in that first session.
+ * at that level find (Phase 284), but that does not make every one easy for
+ * this user.
  */
 const INTRO_WELCOME_COPY =
-  'Hi there! You will improve by solving puzzles created from your own games. We start with a few easy ones.';
+  'Hi there! You will improve by solving puzzles created from your own games.';
 const INTRO_NO_OWN_PUZZLES_WELCOME_COPY =
-  'Hi there! We start with easy puzzles from games of players at your level. Once some of your games ' +
+  'Hi there! We start with puzzles from games of players at your level. Once some of your games ' +
   'are imported and analyzed, puzzles will come from your own games.';
 
 /**
@@ -590,9 +592,12 @@ export const TOUR_ICON_TOKEN: Record<TourIcon, string> = {
 const TOUR_RESULT_DESKTOP = 'Your result is in the highlighted box. Proceed with Next when ready.';
 const TOUR_RESULT_PHONE =
   'Your result is in the highlighted box. Tap it for details. Proceed with Next when ready.';
+// "Leave analysis" (the analysis page's More menu) is named instead of a back button: an
+// installed iPhone app has no back button, and the analysis page's own Back steps moves.
+const TOUR_ANALYZE_RETURN = 'Leave analysis in its menu brings you back here.';
 const TOUR_ANALYZE_GAME =
-  'The Analyze button opens the whole game one move before the mistake, so you can see how you got there.';
-const TOUR_ANALYZE_POSITION = 'The Analyze button opens this position on the analysis board.';
+  `The Analyze button opens the whole game one move before the mistake. ${TOUR_ANALYZE_RETURN}`;
+const TOUR_ANALYZE_POSITION = `The Analyze button opens this position on the analysis board. ${TOUR_ANALYZE_RETURN}`;
 const TOUR_CHIPS =
   "Each chip is a line: your Move, the engine's Best, and the Game move if known. " +
   'Same moves share a chip. Tap or click a chip to show its line.';

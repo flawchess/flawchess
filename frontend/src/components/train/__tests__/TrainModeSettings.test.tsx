@@ -71,7 +71,7 @@ import {
   TRAIN_PUZZLES_PER_SESSION_VALUES,
   TRAIN_THREAT_CHECK_PER_SESSION_VALUES,
 } from '@/lib/analytics';
-import { TRAIN_NEW_MODE_CARD_CLASS } from '@/lib/theme';
+import { TOUR_SPOTLIGHT_CLASS, TRAIN_NEW_MODE_CARD_CLASS } from '@/lib/theme';
 import type {
   TrainBlunderCheckModeProgress,
   TrainModeProgress,
@@ -704,7 +704,7 @@ describe('mode cards: launcher row and pitch (D-08, D-09)', () => {
     renderHarness({ hasGames: false });
 
     expect(screen.getByTestId('train-mode-pitch-puzzles').textContent).toBe(
-      "I stole blunders from players at your level and turned them into puzzles. Import your games and I'll steal yours next.",
+      "I turned blunders by players at your level into puzzles. Import your games and I'll turn yours into puzzles too.",
     );
     fireEvent.click(screen.getByTestId('btn-train-mode-settings-puzzles'));
     const how = screen.getByTestId('train-mode-how-puzzles').textContent ?? '';
@@ -712,21 +712,30 @@ describe('mode cards: launcher row and pitch (D-08, D-09)', () => {
     expect(how).not.toContain('in your imported games');
   });
 
+  it('highlightPuzzles pulses the puzzles card only, and nothing pulses without it', () => {
+    renderHarness({ highlightPuzzles: true });
+    expect(screen.getByTestId('train-mode-settings-puzzles').className).toContain(TOUR_SPOTLIGHT_CLASS);
+    expect(screen.getByTestId('train-mode-settings-blunder-check').className).not.toContain(TOUR_SPOTLIGHT_CLASS);
+    cleanup();
+    renderHarness();
+    expect(screen.getByTestId('train-mode-settings-puzzles').className).not.toContain(TOUR_SPOTLIGHT_CLASS);
+  });
+
   it('the pitch shows while the card is collapsed, spoken by the mode\'s coach', () => {
     renderHarness();
 
     expect(screen.queryByTestId('filter-puzzles-per-session')).toBeNull();
     expect(screen.getByTestId('train-mode-pitch-puzzles').textContent).toBe(
-      'I stole the blunders from your games and turned them into puzzles. Win them back: find the move you missed.',
+      'I turned the blunders from your games into puzzles. Take your time and find the move you missed.',
     );
     expect(screen.getByTestId('train-mode-pitch-blunder-check').textContent).toBe(
       'I dug up stretches of real games, yours too if you imported some. Before each move is played, you call it: good or blunder?',
     );
-    // Riko coaches the puzzles, Bruno Blunder Check. The compact bubble shows the face and
+    // Hilda coaches the puzzles, Bruno Blunder Check. The compact bubble shows the face and
     // names the coach for screen readers only.
     const coachOf = (slug: string): HTMLElement =>
       within(screen.getByTestId(`train-mode-settings-${slug}`)).getByTestId('train-bot-bubble');
-    expect(coachOf('puzzles').getAttribute('aria-label')).toBe('Riko the Raccoon');
+    expect(coachOf('puzzles').getAttribute('aria-label')).toBe('Hilda the Hippo');
     expect(coachOf('blunder-check').getAttribute('aria-label')).toBe('Bruno the Badger');
     for (const slug of ['puzzles', 'blunder-check']) {
       expect(within(coachOf(slug)).getByTestId('train-bot-avatar')).not.toBeNull();

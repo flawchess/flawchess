@@ -3622,7 +3622,7 @@ describe('TrainSolveScreen — progress, last move, grading state, engine failur
       await renderScreen(makePuzzle(), makeSession({ own_puzzle_count: 0 }));
       await waitFor(() => expect(screen.getByTestId('btn-train-bot-step-next')).not.toBeNull());
       expect(screen.getByTestId('train-bot-copy').textContent).toBe(
-        'Hi there! We start with easy puzzles from games of players at your level. Once some of your games ' +
+        'Hi there! We start with puzzles from games of players at your level. Once some of your games ' +
           'are imported and analyzed, puzzles will come from your own games.',
       );
       for (let click = 0; click < INTRO_STEP_COUNT - 1; click += 1) {
@@ -4260,8 +4260,9 @@ describe('TrainSolveScreen — progress, last move, grading state, engine failur
       return false;
     };
     const ANALYZE_GAME_COPY =
-      'The Analyze button opens the whole game one move before the mistake, so you can see how you got there.';
-    const ANALYZE_POSITION_COPY = 'The Analyze button opens this position on the analysis board.';
+      'The Analyze button opens the whole game one move before the mistake. Leave analysis in its menu brings you back here.';
+    const ANALYZE_POSITION_COPY =
+      'The Analyze button opens this position on the analysis board. Leave analysis in its menu brings you back here.';
     const CHIPS_COPY =
       "Each chip is a line: your Move, the engine's Best, and the Game move if known. Same moves share a chip. Tap or click a chip to show its line.";
 

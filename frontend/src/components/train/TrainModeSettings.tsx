@@ -16,7 +16,8 @@
  * (`BlunderCheckNotice`, `ThreatCheckNotice`) sit above the cards. Until the progress has
  * loaded a card shows the mode name in place of the launcher row.
  *
- * The coach (owner, 2026-12-06) is a fixed persona per mode: Riko the Raccoon for the puzzles,
+ * The coach (owner, 2026-12-06) is a fixed persona per mode: Hilda the Hippo for the puzzles
+ * (she hosts their onboarding too; Riko the Raccoon until 2026-12-21),
  * Bruno the Badger for Blunder Check, Spike the Hedgehog for Threat Check. The face sits inside the bubble with no name and no tail
  * (`TrainBotBubble`'s `avatarInside`), the same compact bubble as the teasers below, so the
  * playable cards have as much personality as the locked ones. The coach is on the card only:
@@ -60,7 +61,7 @@ import { useTrackedOpen } from '@/hooks/useTrackedOpen';
 import { useTrainProgress } from '@/hooks/useTrainProgress';
 import { PERSONA_REGISTRY } from '@/lib/personas/personaRegistry';
 import type { PersonaId } from '@/lib/personas/personaRegistry';
-import { BLUNDER_CHECK_RULES } from '@/lib/trainBotCopy';
+import { BLUNDER_CHECK_RULES, HILDA_ID } from '@/lib/trainBotCopy';
 import { MODE_RULES, THREAT_CHECK_RULES } from '@/lib/trainRules';
 import type { RulesMode } from '@/lib/trainRules';
 import type { EditableTrainSettings, TrainSettingsDraftApi } from '@/hooks/useTrainSettingsDraft';
@@ -71,7 +72,7 @@ import {
   TRAIN_PUZZLES_PER_SESSION_VALUES,
   TRAIN_THREAT_CHECK_PER_SESSION_VALUES,
 } from '@/lib/analytics';
-import { TRAIN_NEW_MODE_CARD_CLASS } from '@/lib/theme';
+import { TOUR_SPOTLIGHT_CLASS, TRAIN_NEW_MODE_CARD_CLASS } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import type { BlunderCheckLevel } from '@/types/train';
 
@@ -142,10 +143,10 @@ interface ModeConfig {
 const PUZZLES_CONFIG: ModeConfig = {
   slug: 'puzzles',
   title: 'Personalized Puzzles',
-  // Riko the Raccoon.
-  coachId: 'trickster-1400',
+  // Hilda the Hippo, who also hosts the puzzles' intro and reveal tour.
+  coachId: HILDA_ID,
   pitch:
-    'I stole the blunders from your games and turned them into puzzles. Win them back: find the move you missed.',
+    'I turned the blunders from your games into puzzles. Take your time and find the move you missed.',
   motivation:
     'These puzzles target your personal blind spots, because they come from your own blunders. They are also closer to real games than regular puzzles, because you first have to spot whether there is a tactic at all.',
   howItWorks: [
@@ -168,7 +169,7 @@ const PUZZLES_CONFIG: ModeConfig = {
 const PUZZLES_NO_GAMES_CONFIG: ModeConfig = {
   ...PUZZLES_CONFIG,
   pitch:
-    "I stole blunders from players at your level and turned them into puzzles. Import your games and I'll steal yours next.",
+    "I turned blunders by players at your level into puzzles. Import your games and I'll turn yours into puzzles too.",
   motivation:
     'Until you import games, these puzzles come from blunders by players at your level. They are closer to real games than regular puzzles, because you first have to spot whether there is a tactic at all. Import your games and the puzzles target your own blind spots.',
   howItWorks: [
@@ -432,6 +433,8 @@ interface ModeRowProps {
   launcher: ReactNode;
   /** Draws the gold launch border and halo (282 D-38). */
   isNew?: boolean;
+  /** Pulses the gold tour spotlight around the card (the puzzles card before the first session). */
+  highlight?: boolean;
 }
 
 function summaryText(size: number | null): string | null {
@@ -448,6 +451,7 @@ function ModeRow({
   extra,
   launcher,
   isNew = false,
+  highlight = false,
 }: ModeRowProps): ReactElement {
   const [open, setOpen] = useTrackedOpen(() =>
     trackFeature('panel-open', { target: `train-mode-settings-${config.slug}` }),
@@ -462,6 +466,7 @@ function ModeRow({
         'flex w-full min-w-0 flex-col lg:self-start',
         TRAIN_LANDING_CARD_MIN_H_CLASS,
         isNew && TRAIN_NEW_MODE_CARD_CLASS,
+        highlight && TOUR_SPOTLIGHT_CLASS,
       )}
       data-testid={`train-mode-settings-${config.slug}`}
     >
@@ -521,6 +526,8 @@ export interface TrainModeSettingsProps {
   onTurnOn?: (mode: TrainLauncherMode) => void;
   /** The user has imported games; without them the puzzles card says they come from others. */
   hasGames?: boolean;
+  /** Pulses the puzzles card until the first session (Tank's welcome says to start there). */
+  highlightPuzzles?: boolean;
 }
 
 /** True when `size` is a real 0 (the mode is off); null while settings load. */
@@ -542,6 +549,7 @@ export function TrainModeSettings({
   showThreatCheckRouteDot = false,
   onTurnOn,
   hasGames = true,
+  highlightPuzzles = false,
 }: TrainModeSettingsProps): ReactElement {
   const { draft, update, isPending } = settingsDraft;
   const puzzlesConfig = hasGames ? PUZZLES_CONFIG : PUZZLES_NO_GAMES_CONFIG;
@@ -631,6 +639,7 @@ export function TrainModeSettings({
           disabled={disabled}
           onSizeChange={(size) => update({ puzzlesPerSession: size })}
           extra={levelPicker(PUZZLES_CONFIG.slug)}
+          highlight={highlightPuzzles && !isOff(puzzlesSize)}
         />
         <ModeRow
           config={BLUNDER_CHECK_CONFIG}

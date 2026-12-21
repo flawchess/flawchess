@@ -418,6 +418,10 @@ export function TrainStartScreen({
 }: TrainStartScreenProps): ReactElement {
   const state = resolveLandingState(session, today, isLoading, isError, sessionScore);
   const progress = useTrainProgress();
+  // Until the first session (the same gate as Tank's welcome, which says to start with the
+  // puzzles) the puzzles card pulses. Loaded settings only, so a returning user sees no flash.
+  const { data: trainSettings } = useTrainSettings();
+  const highlightPuzzles = trainSettings != null && trainSettings.intro_seen_at == null;
   // D-13: the exhausted day. "Established" means the user has imported games and has finished a
   // puzzles session before (an assumption recorded for owner review). Strict `=== true`, so a
   // pending progress query never flashes the sentence. Not shown once today's session is done.
@@ -492,6 +496,7 @@ export function TrainStartScreen({
       showThreatCheckRouteDot={showThreatCheckRouteDot}
       onTurnOn={handleTurnOn}
       hasGames={hasGames}
+      highlightPuzzles={highlightPuzzles}
     />
   );
   const completed = state.kind === 'completed';

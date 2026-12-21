@@ -45,7 +45,6 @@ import type { TrainFineMove } from '@/lib/trainArrows';
 import { scorePuzzle } from '@/lib/trainScore';
 import {
   SIDE_SCROLLER_CLASS,
-  SHORT_SIDE_TOP_RESET_CLASS,
   TRAIN_SIDE_COLUMN_WIDTH_CLASS,
 } from '@/lib/trainSideLayout';
 import { cn } from '@/lib/utils';
@@ -413,10 +412,13 @@ export function TrainReveal({
     // THE BOARD, not the progress text. Bug fix (Phase 249 UAT): it was 46px,
     // sized for an older two-row progress block, and sat the card 14px low.
     // Keep in sync with TrainSolveScreen's progress block.
+    // Padding, not margin: the column scrolls inside its frame, and a scroller clips what is
+    // outside its box. Bug fix (owner, desktop): with mt-8 the scroller began at the verdict
+    // card's top edge and cut off the top of its tour spotlight; with pt-8 the glow has the
+    // 32px inside the scroller and the card stays where it was. Short screens have no offset.
     <div
       className={cn(
-        'flex w-full flex-col gap-4 trainside:mt-8 trainside:self-stretch',
-        SHORT_SIDE_TOP_RESET_CLASS,
+        'flex w-full flex-col gap-4 trainside:pt-8 trainside:short:pt-0 trainside:self-stretch',
         // Short side layout and the landscape band: TrainSolveScreen frames the column, which
         // scrolls inside it.
         SIDE_SCROLLER_CLASS,
