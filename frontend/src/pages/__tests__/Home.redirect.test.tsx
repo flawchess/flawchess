@@ -3,8 +3,9 @@
  * Regression coverage for the Home redirect rule.
  *
  * Guests leave the home CTA for /train (the hero feature, no import needed).
- * Registered accounts go to /library/games (has games) or /library/import
- * (zero games). There is no /welcome destination anymore.
+ * Registered accounts with games go to the section they used last
+ * (/library/games when none is stored), zero-game ones to /library/import.
+ * There is no /welcome destination anymore.
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -14,6 +15,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi } from 'vitest';
 import { HomePage } from '@/pages/Home';
 import { RETURN_TO_STORAGE_KEY, stashReturnTo } from '@/lib/returnTo';
+import { LAST_SECTION_STORAGE_KEY, rememberLastSection } from '@/lib/lastSection';
 
 // ── Auth mock — fixed token so HomePage takes the authenticated branch ────────
 
@@ -91,6 +93,48 @@ describe('HomePage redirect', () => {
       expect(screen.getByTestId('location').textContent).not.toBe('/welcome');
       unmount();
     }
+  });
+});
+
+describe('HomePage last-used section', () => {
+  const withGames: ProfileFixture = { is_guest: false, chess_com_game_count: 10, lichess_game_count: 0 };
+
+  it('registered account with games returns to the section it used last', () => {
+    rememberLastSection('/train/blunder-check');
+    renderHome(withGames);
+    expect(screen.getByTestId('location').textContent).toBe('/train');
+  });
+
+  it('a later section replaces the earlier one', () => {
+    rememberLastSection('/train');
+    rememberLastSection('/endgames/stats');
+    renderHome(withGames);
+    expect(screen.getByTestId('location').textContent).toBe('/endgames');
+  });
+
+  it('an unknown stored value falls back to /library/games', () => {
+    localStorage.setItem(LAST_SECTION_STORAGE_KEY, '//evil.com');
+    renderHome(withGames);
+    expect(screen.getByTestId('location').textContent).toBe('/library/games');
+  });
+
+  it('zero-game registered account ignores the stored section', () => {
+    rememberLastSection('/train');
+    renderHome({ is_guest: false, chess_com_game_count: 0, lichess_game_count: 0 });
+    expect(screen.getByTestId('location').textContent).toBe('/library/import');
+  });
+
+  it('guest ignores the stored section and lands on /train', () => {
+    rememberLastSection('/bots');
+    renderHome({ is_guest: true, chess_com_game_count: 10, lichess_game_count: 0 });
+    expect(screen.getByTestId('location').textContent).toBe('/train');
+  });
+
+  it('a stashed return path wins over the stored section', () => {
+    rememberLastSection('/train');
+    stashReturnTo('/bots');
+    renderHome(withGames);
+    expect(screen.getByTestId('location').textContent).toBe('/bots');
   });
 });
 

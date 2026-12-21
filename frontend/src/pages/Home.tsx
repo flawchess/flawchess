@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils';
 import { trackEvent } from '@/lib/analytics';
 import { hasImportedGames } from '@/hooks/useUserProfile';
 import { peekReturnTo } from '@/lib/returnTo';
+import { lastSectionLandingPath } from '@/lib/lastSection';
 import { Search, Bot, Puzzle, TrophyIcon, Timer, Compass, Loader2, UserPlus, DoorOpen, ChessKnight } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -819,10 +820,11 @@ export function HomePage() {
     if (profile?.is_guest) {
       return <Navigate to="/train" replace />;
     }
-    // Registered accounts with games land on the games library; without games,
+    // Registered accounts with games land on the section they used last (the
+    // games library when none is stored, see lib/lastSection.ts); without games,
     // on the import page.
     const hasGames = hasImportedGames(profile);
-    return <Navigate to={hasGames ? '/library/games' : '/library/import'} replace />;
+    return <Navigate to={hasGames ? lastSectionLandingPath() : '/library/import'} replace />;
   }
 
   return <HomePageContent />;
