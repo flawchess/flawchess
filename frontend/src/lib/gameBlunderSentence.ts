@@ -18,10 +18,12 @@
  *   part on the same side (D-17), so checkmate is never said twice; a hanging-piece tag
  *   suppresses the material type part on the same side (D-21, owner 2026-11-28).
  * - Score part (D-23 and D-25, owner 2026-11-28, partly reversing D-11), on every scored blunder:
- *   how hard the blunder was to spot, in three bands at the app's two existing cuts, with the
- *   score: "hard to spot (facepalm score 23%)" below 50%, "fairly easy to spot (...)" up to 69%,
- *   "easy to spot (...)" from the 70% "???" cut. After a tag or a type part it is its own
- *   sentence ("allowed fork in 1, loses material. Hard to spot (facepalm score 14%)"), alone it
+ *   what kind of blunder it was, in three bands at the app's two existing cuts, with the
+ *   score: "a natural blunder (facepalm score 23%)" below 50%, "a fairly obvious blunder (...)"
+ *   up to 69%, "a facepalm blunder (...)" from the 70% "???" cut. The bands name the blunder, not
+ *   the puzzle (owner, 2026-12-21): "hard to spot" under an easy puzzle read as the puzzle being
+ *   hard. After a tag or a type part it is its own sentence ("allowed fork in 1, loses material.
+ *   A natural blunder (facepalm score 14%)"), alone it
  *   is the line's only item. When the bubble already says how hard it was (blunder check's
  *   "hard to catch" line, same 50% cut) the band word is dropped: "facepalm score 23%". It is
  *   always last and never changes the tag or type wording.
@@ -45,11 +47,18 @@ import type { BlunderTypeLine } from '@/types/blunderCheck';
 import type { FacepalmType } from '@/types/library';
 
 /**
- * The line's fallback subject when the move's SAN is unknown. Normally the line starts with the
- * move itself and its quality icon ("Ne7 ???: ...", owner 2026-11-26, replacing the fixed
- * "Game move:" label of D-04). Either way it is neutral: never "your".
+ * The line's fallback subject when the move's SAN is unknown. Normally the line starts with its
+ * label and the move with its quality icon ("In your game: Ne7 ??? ...", see GAME_MOVE_LABEL).
  */
 export const GAME_MOVE_FALLBACK_SUBJECT = 'Game move';
+
+/**
+ * The label before the move (owner, 2026-12-21): a bare "Ne7 ???: ..." under the verdict did not
+ * say it was the game move, and right after the user's own move it read as being about that one.
+ * "In your game" only for the user's own game (`GameMoveHead.ownGame`): a red herring or a
+ * foreign puzzle is another player's game.
+ */
+export const GAME_MOVE_LABEL = { own: 'In your game:', other: 'In the game:' } as const;
 
 /** The deepest tag the avatar comments on, as the number the user sees ("in 5"). */
 export const MAX_COMMENTED_TACTIC_DEPTH = 5;
@@ -76,6 +85,8 @@ export interface GameMoveHead {
   facepalmTypeLine: BlunderTypeLine | null;
   /** Someone else's blunder (a foreign puzzle or window): the popover says "their level". */
   byOther: boolean;
+  /** The move is from the user's own game: the label says "In your game" (GAME_MOVE_LABEL). */
+  ownGame: boolean;
 }
 
 /** A head with no move and no badge: no line (false alarms, herrings). */
@@ -86,6 +97,7 @@ export const NO_GAME_MOVE_HEAD: GameMoveHead = {
   facepalmType: null,
   facepalmTypeLine: null,
   byOther: false,
+  ownGame: false,
 };
 
 export interface GameBlunderInput {
@@ -111,10 +123,11 @@ export type GameBlunderPart =
   | { kind: 'type'; text: string }
   | { kind: 'score'; text: string };
 
-/** How hard the blunder was to spot, by the whole-percent score (D-23). */
+/** What kind of blunder it was, by the whole-percent score (D-23); the top band is the app's
+ * "facepalm blunder" (the "???" badge). */
 function spotBand(pct: number): string {
-  if (pct < FACEPALM_HARD_TO_SPOT_BELOW) return 'hard to spot';
-  return pct < FACEPALM_HIGH_CUTOFF ? 'fairly easy to spot' : 'easy to spot';
+  if (pct < FACEPALM_HARD_TO_SPOT_BELOW) return 'a natural blunder';
+  return pct < FACEPALM_HIGH_CUTOFF ? 'a fairly obvious blunder' : 'a facepalm blunder';
 }
 
 /**

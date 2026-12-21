@@ -54,7 +54,8 @@ export const TANK_ID: PersonaId = 'grinder-1600';
  */
 export const LANDING_INTRO_GREETING =
   "Welcome to boot camp, recruit! You'll learn from the mistakes in your own games and " +
-  'train your instinct for when a position hides a tactic. Hilda will show you the ropes.';
+  'train your instinct for when a position hides a tactic. Start with personalized puzzles, ' +
+  'Hilda will show you the ropes.';
 
 /**
  * All 24 `PERSONA_REGISTRY` entries partitioned by `temperament`.
@@ -208,14 +209,15 @@ export interface IntroStepCopy {
  * puzzles says so up front: its puzzles come from similarly rated players
  * until the user's own games are imported and analyzed.
  *
- * Both variants say that the first puzzles are easy ones (Phase 284): while the
+ * Neither variant calls the first puzzles easy (owner, 2026-12-21). While the
  * reveal tour runs the server draws only puzzles whose best move most players
- * at that level find, and the intro runs exactly in that first session.
+ * at that level find (Phase 284), but that does not make every one easy for
+ * this user.
  */
 const INTRO_WELCOME_COPY =
-  'Hi there! You will improve by solving puzzles created from your own games. We start with a few easy ones.';
+  'Hi there! You will improve by solving puzzles created from your own games.';
 const INTRO_NO_OWN_PUZZLES_WELCOME_COPY =
-  'Hi there! We start with easy puzzles from games of players at your level. Once some of your games ' +
+  'Hi there! We start with puzzles from games of players at your level. Once some of your games ' +
   'are imported and analyzed, puzzles will come from your own games.';
 
 /**
@@ -538,7 +540,8 @@ export function isRevealTourDone(stage: RevealTourStage): boolean {
  * What a tour step spotlights.
  *  - `verdict`: the one-line strip on phones, the verdict bubble on desktop.
  *  - `chips`: the chips row (the active chip keeps its
- *    own selection ring). `tree`: the move list. `lines`: the chips-plus-list
+ *    own selection ring). `tree`: the move list, plus Back and Forward in the
+ *    controls row or the phone bar (`spotlightStepping`). `lines`: the chips-plus-list
  *    region (the understand step).
  *  - `board`: the board row (free play / sidelines).
  *  - `analyze`: the Analyze button alone (not the whole action
@@ -576,6 +579,45 @@ export const TOUR_ICON_TOKEN: Record<TourIcon, string> = {
   forward: '{forward}',
 };
 
+/** The reveal's and the analysis page's controls the tour copy names by their
+ * label. `TourCopy` draws each as an inline chip (icon plus label), so a named
+ * control reads as something on screen and not as a word in the sentence. */
+export type TourControl = 'analyze' | 'more' | 'leave' | 'next' | 'move' | 'best' | 'game';
+
+/** In-copy placeholders for `TourControl`s; `TourCopy` swaps each for its chip. */
+export const TOUR_CONTROL_TOKEN: Record<TourControl, string> = {
+  analyze: '{analyze}',
+  more: '{more}',
+  leave: '{leave}',
+  next: '{next}',
+  move: '{move}',
+  best: '{best}',
+  game: '{game}',
+};
+
+/** Each control chip's visible label (the control's own label on screen). */
+export const TOUR_CONTROL_LABEL: Record<TourControl, string> = {
+  analyze: 'Analyze',
+  more: 'More',
+  leave: 'Leave analysis',
+  next: 'Next',
+  move: 'Move',
+  best: 'Best',
+  game: 'Game',
+};
+
+/** The copy as the user reads it, control tokens swapped for their labels: what the
+ * phone budget (`STEPPER_COPY_MAX_CHARS`) measures. Icon tokens stay as they are, over-
+ * counting a 16px icon, and a chip's padding and icon are not counted, so a step near
+ * the budget still needs a measurement in the browser. */
+export function tourCopyReadLength(copy: string): number {
+  let text = copy;
+  for (const control of Object.keys(TOUR_CONTROL_TOKEN) as TourControl[]) {
+    text = text.replaceAll(TOUR_CONTROL_TOKEN[control], TOUR_CONTROL_LABEL[control]);
+  }
+  return text.length;
+}
+
 // The result bubble only points at the verdict box. It does not teach what
 // "only one" vs "several" meant for the position just solved, which would
 // repeat the box's own guess feedback. No points sentence: the strip and the
@@ -587,14 +629,22 @@ export const TOUR_ICON_TOKEN: Record<TourIcon, string> = {
 // the bar's location ("in the bar", "under the board"), keys a phone lacks,
 // or "tap" alone; don't assume three chips and a second one to tap, since the
 // Game chip is often missing and a merged chip can be the only one.
-const TOUR_RESULT_DESKTOP = 'Your result is in the highlighted box. Proceed with Next when ready.';
+//
+// Controls are named by `TOUR_CONTROL_TOKEN`s, drawn as chips: as plain words
+// ("The Analyze button ...") they merged with the sentence.
+const CTRL = TOUR_CONTROL_TOKEN;
+const TOUR_RESULT_DESKTOP = `Your result is in the highlighted box. Proceed with ${CTRL.next} when ready.`;
 const TOUR_RESULT_PHONE =
-  'Your result is in the highlighted box. Tap it for details. Proceed with Next when ready.';
+  `Your result is in the highlighted box. Tap it for details. Proceed with ${CTRL.next} when ready.`;
+// "Leave analysis" (the analysis page's More menu) is named instead of a back button: an
+// installed iPhone app has no back button, and the analysis page's own Back steps moves.
+// The menu is named too ("its menu" pointed at nothing the user could see).
+const TOUR_ANALYZE_RETURN = `In the ${CTRL.more} menu, ${CTRL.leave} brings you back here.`;
 const TOUR_ANALYZE_GAME =
-  'The Analyze button opens the whole game one move before the mistake, so you can see how you got there.';
-const TOUR_ANALYZE_POSITION = 'The Analyze button opens this position on the analysis board.';
+  `${CTRL.analyze} opens the whole game one move before the mistake. ${TOUR_ANALYZE_RETURN}`;
+const TOUR_ANALYZE_POSITION = `${CTRL.analyze} opens this position on the analysis board. ${TOUR_ANALYZE_RETURN}`;
 const TOUR_CHIPS =
-  "Each chip is a line: your Move, the engine's Best, and the Game move if known. " +
+  `Each chip is a line: your ${CTRL.move}, the engine's ${CTRL.best}, and the ${CTRL.game} move if known. ` +
   'Same moves share a chip. Tap or click a chip to show its line.';
 // The bar's buttons are named by icon tokens, which the tour renders as the
 // bar's real lucide icons (`TourCopy`). Don't use glyphs: they drift from the

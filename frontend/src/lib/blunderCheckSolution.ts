@@ -400,6 +400,7 @@ function blunderCopy(solution: BlunderSolution): SolutionCopy {
       facepalmType: solution.feedback?.facepalm_type ?? null,
       facepalmTypeLine: solution.feedback?.type_line ?? null,
       byOther: !solution.is_own,
+      ownGame: solution.is_own,
     },
   };
 }

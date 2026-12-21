@@ -22,6 +22,7 @@ import {
   LANDING_INTRO_GREETING,
   STEPPER_COPY_MAX_CHARS,
   TANK_ID,
+  TOUR_CONTROL_TOKEN,
   TOUR_ICON_TOKEN,
   dropNudgeCopy,
   introCopy,
@@ -36,6 +37,7 @@ import {
   scoreBubbleCopy,
   tourPartForStage,
   tourPartSteps,
+  tourCopyReadLength,
   tourStepCopy,
   verdictClauseParts,
   verdictCopy,
@@ -126,7 +128,7 @@ describe('LANDING_INTRO_GREETING', () => {
   // is the only landing greeting, shown until the intro stepper is completed.
   it("is Tank's boot-camp line, naming the user's own games and handing off to Hilda", () => {
     expect(LANDING_INTRO_GREETING).toBe(
-      "Welcome to boot camp, recruit! You'll learn from the mistakes in your own games and train your instinct for when a position hides a tactic. Hilda will show you the ropes.",
+      "Welcome to boot camp, recruit! You'll learn from the mistakes in your own games and train your instinct for when a position hides a tactic. Start with personalized puzzles, Hilda will show you the ropes.",
     );
   });
 });
@@ -174,13 +176,12 @@ describe('introCopy / introSteps (two bubbles)', () => {
     const own = introCopy(0, 'white', false);
     expect(own.personaId).toBe(HILDA_ID);
     expect(own.copy).toBe(
-      'Hi there! You will improve by solving puzzles created from your own games. ' +
-        'We start with a few easy ones.',
+      'Hi there! You will improve by solving puzzles created from your own games.',
     );
     const noOwn = introCopy(0, 'white', true);
     expect(noOwn.personaId).toBe(HILDA_ID);
     expect(noOwn.copy).toBe(
-      'Hi there! We start with easy puzzles from games of players at your level. Once some ' +
+      'Hi there! We start with puzzles from games of players at your level. Once some ' +
         'of your games are imported and analyzed, puzzles will come from your own games.',
     );
     expect(introSteps('black', true)[0]?.copy).toBe(noOwn.copy);
@@ -225,11 +226,11 @@ describe('introCopy / introSteps (two bubbles)', () => {
     }
   });
 
-  // Phase 284: the first sessions hold only easy puzzles, and the welcome is the
-  // one place that says so.
-  it('both welcome variants say the first puzzles are easy', () => {
+  // Owner, 2026-12-21: the first-session puzzles are ones most players at the level solve
+  // (Phase 284), which does not make them easy for this user, so the welcome never says so.
+  it('neither welcome variant calls the first puzzles easy', () => {
     for (const noOwnPuzzles of NO_OWN_FLAGS) {
-      expect(introCopy(0, 'white', noOwnPuzzles).copy).toMatch(/We start with (a few )?easy/);
+      expect(introCopy(0, 'white', noOwnPuzzles).copy).not.toMatch(/easy/i);
     }
   });
 
@@ -240,8 +241,8 @@ describe('introCopy / introSteps (two bubbles)', () => {
 
   // No internal scrolling in bubbles, every stepper step must
   // fit the calibrated phone budget (see STEPPER_COPY_MAX_CHARS).
-  // The no-own welcome (the owner's D-12 wording plus the Phase 284 "easy" clause)
-  // is 163 chars, over the 145-char guard. Seven 24px lines is the calibrated phone maximum (~24 chars a line, see
+  // The no-own welcome (the owner's D-12 wording)
+  // is 158 chars, over the 145-char guard. Seven 24px lines is the calibrated phone maximum (~24 chars a line, see
   // STEPPER_COPY_MAX_CHARS), so it is held to that bound instead; it still needs
   // the 375x667 device measurement the budget's doc comment asks for.
   const NO_OWN_WELCOME_MAX_CHARS = 7 * 24;
@@ -526,10 +527,11 @@ describe('reveal tour parts', () => {
   it('the result bubble points at the verdict box; only phones add the tap hint', () => {
     const phone = tourStepCopy('result', { ...BASE_CTX, isDesktop: false });
     const desktop = tourStepCopy('result', { ...BASE_CTX, isDesktop: true });
+    const { next } = TOUR_CONTROL_TOKEN;
     expect(phone.copy).toBe(
-      'Your result is in the highlighted box. Tap it for details. Proceed with Next when ready.',
+      `Your result is in the highlighted box. Tap it for details. Proceed with ${next} when ready.`,
     );
-    expect(desktop.copy).toBe('Your result is in the highlighted box. Proceed with Next when ready.');
+    expect(desktop.copy).toBe(`Your result is in the highlighted box. Proceed with ${next} when ready.`);
     for (const step of [phone, desktop]) {
       expect(step.spotlightTarget).toBe('verdict');
       // No move feedback, the verdict box already gives it.
@@ -537,25 +539,29 @@ describe('reveal tour parts', () => {
       // No scoring sentence, no em-dash.
       expect(step.copy).not.toMatch(/point/i);
       expect(step.copy).not.toContain('—');
-      expect(step.copy.length).toBeLessThanOrEqual(STEPPER_COPY_MAX_CHARS);
+      expect(tourCopyReadLength(step.copy)).toBeLessThanOrEqual(STEPPER_COPY_MAX_CHARS);
     }
   });
 
   it('the Analyze bubble is the per-analyze-target sheet and spotlights the Analyze button', () => {
     const game = tourStepCopy('analyze', { ...BASE_CTX, analyzeOpens: 'game' });
     const position = tourStepCopy('analyze', { ...BASE_CTX, analyzeOpens: 'position' });
+    const { analyze, more, leave } = TOUR_CONTROL_TOKEN;
     expect(game.copy).toBe(
-      'The Analyze button opens the whole game one move before the mistake, so you can see how you got there.',
+      `${analyze} opens the whole game one move before the mistake. In the ${more} menu, ${leave} brings you back here.`,
     );
-    expect(position.copy).toBe('The Analyze button opens this position on the analysis board.');
+    expect(position.copy).toBe(
+      `${analyze} opens this position on the analysis board. In the ${more} menu, ${leave} brings you back here.`,
+    );
     expect(game.spotlightTarget).toBe('analyze');
     expect(position.spotlightTarget).toBe('analyze');
   });
 
   it('chips, stepping, sidelines and understand are one string each, whatever the device or chip set', () => {
     const { back, forward, rewind } = TOUR_ICON_TOKEN;
+    const { move, best, game } = TOUR_CONTROL_TOKEN;
     expect(tourStepCopy('chips', BASE_CTX).copy).toBe(
-      "Each chip is a line: your Move, the engine's Best, and the Game move if known. Same moves share a chip. Tap or click a chip to show its line.",
+      `Each chip is a line: your ${move}, the engine's ${best}, and the ${game} move if known. Same moves share a chip. Tap or click a chip to show its line.`,
     );
     expect(tourStepCopy('stepping', BASE_CTX).copy).toBe(
       `Step through the line with ${back} ${forward}, or tap or click a move in the list.`,
@@ -604,7 +610,7 @@ describe('reveal tour parts', () => {
         const { copy } = tourStepCopy(step, ctx);
         const label = `${step} ${JSON.stringify(ctx)}`;
         expect(copy.length, label).toBeGreaterThan(0);
-        expect(copy.length, label).toBeLessThanOrEqual(STEPPER_COPY_MAX_CHARS);
+        expect(tourCopyReadLength(copy), label).toBeLessThanOrEqual(STEPPER_COPY_MAX_CHARS);
         expect(copy, label).not.toContain('—');
         expect(copy, label).not.toMatch(/\bpoints?\b/i);
         expect(copy, label).not.toMatch(/\bscor(e|es|ing)\b/i);

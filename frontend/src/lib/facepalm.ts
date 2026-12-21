@@ -27,7 +27,7 @@ export const FACEPALM_PCT_MAX = 100;
 export const FACEPALM_HIGH_CUTOFF = 70;
 
 /**
- * Below this whole percent a blunder is "hard to spot" in the avatar's game-move line (264
+ * Below this whole percent a blunder is "a natural blunder" in the avatar's game-move line (264
  * D-23). The backend HARD_TO_CATCH_SCORE_BELOW (blunder check's "hard to catch" line) is pinned
  * to the same 50% by test, so the two never disagree in one bubble.
  */

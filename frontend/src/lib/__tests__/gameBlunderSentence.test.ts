@@ -233,15 +233,15 @@ describe('gameBlunderSentence: the facepalm score part (D-23, D-25, partly rever
   const SCORE = 0.239;
 
   it.each<[number, string]>([
-    [0.239, 'hard to spot (facepalm score 23%)'],
-    [0, 'hard to spot (facepalm score 0%)'],
+    [0.239, 'a natural blunder (facepalm score 23%)'],
+    [0, 'a natural blunder (facepalm score 0%)'],
     // The bands follow the floored percent shown next to them, so 0.499 is still "hard".
-    [0.499, 'hard to spot (facepalm score 49%)'],
-    [0.5, 'fairly easy to spot (facepalm score 50%)'],
-    [0.699, 'fairly easy to spot (facepalm score 69%)'],
-    [0.7, 'easy to spot (facepalm score 70%)'],
-    [1, 'easy to spot (facepalm score 100%)'],
-  ])('a scored blunder with no tag and no type part says how hard it was to spot: %s', (facepalmScore, text) => {
+    [0.499, 'a natural blunder (facepalm score 49%)'],
+    [0.5, 'a fairly obvious blunder (facepalm score 50%)'],
+    [0.699, 'a fairly obvious blunder (facepalm score 69%)'],
+    [0.7, 'a facepalm blunder (facepalm score 70%)'],
+    [1, 'a facepalm blunder (facepalm score 100%)'],
+  ])('a scored blunder with no tag and no type part names the kind of blunder: %s', (facepalmScore, text) => {
     expect(gameBlunderParts(input({ facepalmScore }))).toEqual([{ kind: 'score', text }]);
     expect(sentenceOf({ facepalmScore })).toBe(`Game move: ${text}.`);
   });
@@ -249,16 +249,16 @@ describe('gameBlunderSentence: the facepalm score part (D-23, D-25, partly rever
   it('drops the band word when the bubble already says how hard it was (blunder check)', () => {
     expect(sentenceOf({ facepalmScore: 0.239, difficultySaid: true })).toBe('Game move: facepalm score 23%.');
     expect(sentenceOf({ facepalmScore: 0.239, difficultySaid: false })).toBe(
-      'Game move: hard to spot (facepalm score 23%).',
+      'Game move: a natural blunder (facepalm score 23%).',
     );
   });
 
   it('a tag dropped by the depth cut or a family-less motif leaves the score as the line', () => {
     expect(sentenceOf({ allowedTactic: slot('fork', 6), facepalmScore: SCORE })).toBe(
-      'Game move: hard to spot (facepalm score 23%).',
+      'Game move: a natural blunder (facepalm score 23%).',
     );
     expect(sentenceOf({ allowedTactic: slot('clearance', 2), facepalmScore: SCORE })).toBe(
-      'Game move: hard to spot (facepalm score 23%).',
+      'Game move: a natural blunder (facepalm score 23%).',
     );
   });
 
@@ -267,14 +267,14 @@ describe('gameBlunderSentence: the facepalm score part (D-23, D-25, partly rever
   });
 
   it.each<[string, Partial<GameBlunderInput>, string]>([
-    ['tag only', { allowedTactic: ALLOWED_FORK }, 'Game move: allowed fork in 2. Hard to spot (facepalm score 23%).'],
-    ['type only', { typeLine: 'missed_material' }, 'Game move: missed a material win. Hard to spot (facepalm score 23%).'],
+    ['tag only', { allowedTactic: ALLOWED_FORK }, 'Game move: allowed fork in 2. A natural blunder (facepalm score 23%).'],
+    ['type only', { typeLine: 'missed_material' }, 'Game move: missed a material win. A natural blunder (facepalm score 23%).'],
     [
       'tag and type',
       { missedTactic: MISSED_FORK, allowedTactic: ALLOWED_PIN, typeLine: 'allowed_material' },
-      'Game move: missed fork in 2, allowed pin in 3, loses material. Hard to spot (facepalm score 23%).',
+      'Game move: missed fork in 2, allowed pin in 3, loses material. A natural blunder (facepalm score 23%).',
     ],
-    ['checkmate tag covering the type', { allowedTactic: slot('mate', 2), typeLine: 'allowed_mate' }, 'Game move: allowed checkmate in 2. Hard to spot (facepalm score 23%).'],
+    ['checkmate tag covering the type', { allowedTactic: slot('mate', 2), typeLine: 'allowed_mate' }, 'Game move: allowed checkmate in 2. A natural blunder (facepalm score 23%).'],
   ])('after a tag or a type part the score is its own sentence, always last (D-25): %s', (_name, overrides, expected) => {
     expect(sentenceOf({ ...overrides, facepalmScore: SCORE })).toBe(expected);
   });
@@ -284,7 +284,7 @@ describe('gameBlunderSentence: the facepalm score part (D-23, D-25, partly rever
       'Game move: loses material. Facepalm score 23%.',
     );
     expect(sentenceOf({ typeLine: 'allowed_material', facepalmScore: 0.84 })).toBe(
-      'Game move: loses material. Easy to spot (facepalm score 84%).',
+      'Game move: loses material. A facepalm blunder (facepalm score 84%).',
     );
   });
 

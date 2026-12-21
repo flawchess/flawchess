@@ -45,7 +45,6 @@ import type { TrainFineMove } from '@/lib/trainArrows';
 import { scorePuzzle } from '@/lib/trainScore';
 import {
   SIDE_SCROLLER_CLASS,
-  SHORT_SIDE_TOP_RESET_CLASS,
   TRAIN_SIDE_COLUMN_WIDTH_CLASS,
 } from '@/lib/trainSideLayout';
 import { cn } from '@/lib/utils';
@@ -174,6 +173,9 @@ export interface TrainRevealProps {
   showGameFooter?: boolean;
   /** Rendered first in the reveal column (the progress row, in the short side layout). */
   header?: ReactNode;
+  /** Desktop only: Hilda's tour bubble, at the top of the column above the verdict card.
+   * Null when no tour step is up, and below lg, where the tour is a board overlay. */
+  tourBubble?: ReactNode;
 }
 
 export function TrainReveal({
@@ -206,6 +208,7 @@ export function TrainReveal({
   nextButton,
   showGameFooter = true,
   header,
+  tourBubble = null,
 }: TrainRevealProps): ReactElement | null {
   const { startGameMoveSearch } = gradingEngine;
   // Same gate as TrainSolveScreen, which hands this component the side-column controls row
@@ -361,10 +364,12 @@ export function TrainReveal({
     facepalmType: flaw?.facepalm_type ?? null,
     facepalmTypeLine: flaw?.type_line ?? null,
     byOther: verdict.source === 'foreign_blunder',
+    // Only an SR item is the user's own blunder; a legacy sharp filler is a lichess game.
+    ownGame: verdict.source === 'sr_item',
   };
   // Review fix (D-23): the score part speaks about a blunder, so it follows the glyph. When the
   // Game chip grades the move other than a blunder, the badge is the plain "?" glyph and the line
-  // read "Ne7 ?: easy to spot (facepalm score 84%)."; the score is then left out of the text.
+  // read "Ne7 ?: a facepalm blunder (facepalm score 84%)."; the score is then left out of the text.
   const spokenScore = gameMoveHead.quality === 'blunder' ? gameMoveFacepalmScore : null;
   // Review fix (D-25): a scored line waits for that grade, so it appears once and complete.
   // Shown while the grade was pending, the score sentence vanished again when the grade landed
@@ -413,10 +418,13 @@ export function TrainReveal({
     // THE BOARD, not the progress text. Bug fix (Phase 249 UAT): it was 46px,
     // sized for an older two-row progress block, and sat the card 14px low.
     // Keep in sync with TrainSolveScreen's progress block.
+    // Padding, not margin: the column scrolls inside its frame, and a scroller clips what is
+    // outside its box. Bug fix (owner, desktop): with mt-8 the scroller began at the verdict
+    // card's top edge and cut off the top of its tour spotlight; with pt-8 the glow has the
+    // 32px inside the scroller and the card stays where it was. Short screens have no offset.
     <div
       className={cn(
-        'flex w-full flex-col gap-4 trainside:mt-8 trainside:self-stretch',
-        SHORT_SIDE_TOP_RESET_CLASS,
+        'flex w-full flex-col gap-4 trainside:pt-8 trainside:short:pt-0 trainside:self-stretch',
         // Short side layout and the landscape band: TrainSolveScreen frames the column, which
         // scrolls inside it.
         SIDE_SCROLLER_CLASS,
@@ -425,6 +433,7 @@ export function TrainReveal({
       data-testid="train-reveal"
     >
       {header}
+      {tourBubble}
       {/* 1. The verdict surface. Phones: the one-line strip
           (bot avatar + total + clause), collapsed on every reveal; its tap opens
           the full feedback. Side layout: the same card always open, avatar floated

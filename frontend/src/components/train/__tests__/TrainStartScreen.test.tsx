@@ -551,7 +551,7 @@ describe('TrainStartScreen — six landing states', () => {
     renderScreen();
     expect(hostBubble().getAttribute('aria-label')).toBe('Tank the Ox');
     expect(screen.getByTestId('train-tagline').textContent).toBe(
-      "Welcome to boot camp, recruit! You'll learn from the mistakes in your own games and train your instinct for when a position hides a tactic. Hilda will show you the ropes.",
+      "Welcome to boot camp, recruit! You'll learn from the mistakes in your own games and train your instinct for when a position hides a tactic. Start with personalized puzzles, Hilda will show you the ropes.",
     );
     expect(screen.queryByRole('heading', { name: 'Train' })).toBeNull();
   });

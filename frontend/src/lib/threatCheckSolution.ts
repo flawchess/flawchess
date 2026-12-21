@@ -429,6 +429,7 @@ export function gameMoveCopy(solution: ThreatWindowSolution, question: ThreatSol
       facepalmType: flaw?.facepalm_type ?? null,
       facepalmTypeLine: flaw?.type_line ?? null,
       byOther: !solution.is_own,
+      ownGame: solution.is_own,
     },
     fallback: `${who} played ${played} in the game${punished}.`,
   };
