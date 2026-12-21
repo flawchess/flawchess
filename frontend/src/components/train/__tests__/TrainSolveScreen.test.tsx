@@ -4633,17 +4633,48 @@ describe('TrainSolveScreen — progress, last move, grading state, engine failur
       expect(screen.getByTestId('train-tour-step-count').textContent).toBe('1 / 3');
     });
 
-    it('part 2 on desktop: an interaction hides the overlay behind the badge but never moves the tour', async () => {
+    // Desktop (lg and up): the side column has the room, so Hilda speaks from the top of the
+    // reveal column, above the verdict card, where her intro bubble stood. Nothing on the board.
+    it('desktop: the tour speaks from the top of the reveal column, never from the board', async () => {
+      matchMediaMatches = true;
+      await openReveal(0);
+      await waitFor(() => expect(screen.getByTestId('train-bot-walkthrough')).not.toBeNull());
+      const reveal = screen.getByTestId('train-reveal');
+      const side = within(reveal).getByTestId('train-tour-side-bubble');
+      expect(reveal.firstElementChild).toBe(side);
+      expect(side.nextElementSibling).toBe(within(reveal).getByTestId('train-verdict-card'));
+      expect(within(side).getByTestId('train-bot-name').textContent).toBe('Hilda the Hippo');
+      expect(overlayShown()).toBe(false);
+      expect(badgeShown()).toBe(false);
+    });
+
+    it('part 2 on desktop: an interaction keeps the side bubble and never moves the tour', async () => {
       matchMediaMatches = true;
       await openReveal(1);
-      await waitFor(() => expect(overlayShown()).toBe(true));
+      await waitFor(() => expect(screen.getByTestId('train-tour-side-bubble')).not.toBeNull());
       fireEvent.click(screen.getByTestId('train-chip-your'));
-      // The overlay covers the board on desktop too, so it hides.
-      expect(overlayShown()).toBe(false);
-      expect(badgeShown()).toBe(true);
-      fireEvent.click(screen.getByTestId('btn-train-tour-reopen'));
+      fireEvent.pointerDown(screen.getByTestId('chessboard'));
+      // The bubble covers nothing, so it stays put and there is no badge.
+      expect(screen.getByTestId('train-tour-side-bubble')).not.toBeNull();
+      expect(badgeShown()).toBe(false);
       expect(tourCopyText()).toContain('Tap or click a chip');
-      expect(screen.getByTestId('train-tour-step-count').textContent).toBe('1 / 2');
+      expect(stepCount()).toBe('1 / 2');
+      clickBarNext();
+      await waitFor(() => expect(tourCopyText()).toContain(STEPPING_COPY));
+      expect(stepCount()).toBe('2 / 2');
+    });
+
+    // The landscape band (below lg) has a side column too, but it is narrow and short: the
+    // tour stays on the board there.
+    it('landscape band: the tour stays a board overlay', async () => {
+      sideLayoutOnly = true;
+      try {
+        await openReveal(1);
+        await waitFor(() => expect(overlayShown()).toBe(true));
+        expect(screen.queryByTestId('train-tour-side-bubble')).toBeNull();
+      } finally {
+        sideLayoutOnly = false;
+      }
     });
 
     // The phone scrolls the chips (part 2, step 1) and the list (part 2, step 2)

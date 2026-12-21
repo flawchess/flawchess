@@ -173,6 +173,9 @@ export interface TrainRevealProps {
   showGameFooter?: boolean;
   /** Rendered first in the reveal column (the progress row, in the short side layout). */
   header?: ReactNode;
+  /** Desktop only: Hilda's tour bubble, at the top of the column above the verdict card.
+   * Null when no tour step is up, and below lg, where the tour is a board overlay. */
+  tourBubble?: ReactNode;
 }
 
 export function TrainReveal({
@@ -205,6 +208,7 @@ export function TrainReveal({
   nextButton,
   showGameFooter = true,
   header,
+  tourBubble = null,
 }: TrainRevealProps): ReactElement | null {
   const { startGameMoveSearch } = gradingEngine;
   // Same gate as TrainSolveScreen, which hands this component the side-column controls row
@@ -429,6 +433,7 @@ export function TrainReveal({
       data-testid="train-reveal"
     >
       {header}
+      {tourBubble}
       {/* 1. The verdict surface. Phones: the one-line strip
           (bot avatar + total + clause), collapsed on every reveal; its tap opens
           the full feedback. Side layout: the same card always open, avatar floated

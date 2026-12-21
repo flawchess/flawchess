@@ -4,9 +4,10 @@
  * part per reveal: part 1 is the result bubble and the Next bubble, part 2 the
  * chips and stepping bubbles, part 3 sidelines, "understand" and Analyze. The
  * overlay renders whichever step the active part is on and counts per part
- * ("1 / 2"), never across the tour. On phones the strip and the chips it
- * talks about fit under the board without scrolling; on desktop it keeps Hilda
- * from stacking a second avatar on top of the verdict bubble.
+ * ("1 / 2"), never across the tour. On phones and in the landscape band the strip
+ * and the chips it talks about fit under the board without scrolling. On desktop (lg
+ * and up) the side column has the room, so `TrainTourSideBubble` speaks the same step
+ * from the top of the reveal column instead, where Hilda's intro bubble stood.
  *
  * The panel is `pointer-events-none`: a touch on it reaches the board, and the
  * board owner hides the panel on that touch (and on every other reveal
@@ -24,7 +25,7 @@ import type { ReactElement } from 'react';
 import { ArrowLeft, ArrowRight, EllipsisVertical, Search } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { BOARD_CONTROL_ICONS } from '@/components/board/BoardControls';
-import { TrainBotAvatar } from '@/components/train/TrainBotBubble';
+import { TrainBotAvatar, TrainBotBubble } from '@/components/train/TrainBotBubble';
 import type { Persona } from '@/lib/personas/personaRegistry';
 import { TOUR_CONTROL_LABEL, TOUR_CONTROL_TOKEN, TOUR_ICON_TOKEN } from '@/lib/trainBotCopy';
 import type { TourControl, TourIcon } from '@/lib/trainBotCopy';
@@ -172,6 +173,29 @@ export function TrainTourOverlay({
       <p className="text-sm" data-testid="train-bot-walkthrough">
         <TourCopy copy={copy} />
       </p>
+    </div>
+  );
+}
+
+export interface TrainTourSideBubbleProps {
+  persona: Persona;
+  copy: string;
+  step: number;
+  stepCount: number;
+}
+
+/** Desktop (lg and up): the same tour step as Hilda's regular chat bubble at the top of the
+ * reveal column, above the verdict card, where the user met her in the intro. It covers
+ * nothing, so it never hides on an interaction and needs no badge. */
+export function TrainTourSideBubble({ persona, copy, step, stepCount }: TrainTourSideBubbleProps): ReactElement {
+  return (
+    <div data-testid="train-tour-side-bubble">
+      <TrainBotBubble persona={persona} state="verdict">
+        <TourStepCount step={step} stepCount={stepCount} />
+        <p data-testid="train-bot-walkthrough">
+          <TourCopy copy={copy} />
+        </p>
+      </TrainBotBubble>
     </div>
   );
 }

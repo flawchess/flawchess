@@ -117,7 +117,7 @@ import { useTrainOnboarding } from '@/hooks/useTrainOnboarding';
 import { useTrainTour } from '@/hooks/useTrainTour';
 import { useTrainPuzzleTelemetry } from '@/hooks/useTrainPuzzleTelemetry';
 import { TrainBotStepper } from '@/components/train/TrainBotStepper';
-import { TrainTourOverlay } from '@/components/train/TrainTourOverlay';
+import { TrainTourOverlay, TrainTourSideBubble } from '@/components/train/TrainTourOverlay';
 import {
   buildChipFocusOverlay,
   buildTrainFreePlayOverlay,
@@ -908,6 +908,7 @@ export function TrainSolveScreen({
   // overlay's hidden flag, the phone scroll-to-target effect and the leave-stamp
   // all live in the hook; this component only reads `activeStep` / `target`
   // (the strip, board-row, list and bar rings) and threads the handlers through.
+  const isDesktop = useIsDesktop();
   const tour = useTrainTour({
     settings,
     hasVerdict: verdict !== null,
@@ -931,12 +932,23 @@ export function TrainSolveScreen({
     hideTourOverlay();
   }, [markStripExpanded, hideTourOverlay]);
   const tourTarget = tour.target;
-  // Hilda's tour is an overlay on the board at every width: on desktop a tour
-  // bubble stacked over the verdict bubble would put two avatars on top of each
-  // other.
+  // Desktop (lg and up, side layout): Hilda speaks the tour from the top of the reveal column,
+  // where her intro bubble stood before the reveal, above the verdict card. The side column
+  // has the room, so the board stays clear. Below lg (phones, the landscape band) the column
+  // has none, and the tour is an overlay on the board.
+  const tourInSide = isDesktop && isSideLayout;
   const tourPersona = personaForId(HILDA_ID);
+  const tourSideBubble =
+    !tourInSide || tour.activeStep === null || tourPersona === undefined ? null : (
+      <TrainTourSideBubble
+        persona={tourPersona}
+        copy={tourStepCopy(tour.activeStep, tour.context).copy}
+        step={tour.stepIndex}
+        stepCount={tour.stepCount}
+      />
+    );
   const tourOverlay =
-    tour.activeStep === null || tourPersona === undefined ? null : (
+    tourInSide || tour.activeStep === null || tourPersona === undefined ? null : (
       <TrainTourOverlay
         persona={tourPersona}
         copy={tourStepCopy(tour.activeStep, tour.context).copy}
@@ -958,7 +970,6 @@ export function TrainSolveScreen({
   // the reveal column.
   const hasGameInfoSlot = isSideLayout && !isShortSide && !isBandBar;
   const gutterPx = useTrainBoardGutter(TRAIN_BOARD_BOTTOM_GUTTER_PX);
-  const isDesktop = useIsDesktop();
   const boardFitPx = useFitBoardToViewport({
     columnRef,
     boardRef,
@@ -1891,6 +1902,7 @@ export function TrainSolveScreen({
       }
       showGameFooter={!isSideLayout || isShortSide || isBandBar}
       header={isShortSide ? progressRow : undefined}
+      tourBubble={tourSideBubble}
       nextButton={
         verdict !== null && actionsInSide ? (
           <TrainRevealFooter onNext={handleBarNext} className={NEXT_FOOTER_CLASS} />
