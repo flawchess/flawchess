@@ -512,10 +512,10 @@ describe('level picker (D-17)', () => {
     renderHarness();
     await openRow('blunder-check');
 
-    expect(screen.getByTestId('btn-train-level-intermediate').getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByTestId('btn-train-level-beginner').getAttribute('aria-pressed')).toBe('false');
-    expect(screen.getByTestId('btn-train-level-advanced').getAttribute('aria-pressed')).toBe('false');
-    expect(screen.getByText('Your level (sets how hard the blunders are)')).not.toBeNull();
+    expect(screen.getByTestId('btn-train-level-blunder-check-intermediate').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('btn-train-level-blunder-check-beginner').getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByTestId('btn-train-level-blunder-check-advanced').getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByText('Your level (sets the difficulty in all three modes)')).not.toBeNull();
   });
 
   it('is absent for a user with rated games', async () => {
@@ -523,8 +523,42 @@ describe('level picker (D-17)', () => {
     renderHarness();
     await openRow('blunder-check');
 
-    expect(screen.queryByTestId('btn-train-level-beginner')).toBeNull();
-    expect(screen.queryByText('Your level (sets how hard the blunders are)')).toBeNull();
+    expect(screen.queryByTestId('btn-train-level-blunder-check-beginner')).toBeNull();
+    expect(screen.queryByText('Your level (sets the difficulty in all three modes)')).toBeNull();
+  });
+
+  it('every card shows the picker over the one stored level: a pick in one moves the others', async () => {
+    progressMock = { data: progressData({}, { has_rated_games: false }), isPending: false, isError: false };
+    vi.mocked(trainApi.updateSettings).mockResolvedValue({ ...BASE_SETTINGS, blunder_check_level: 'advanced' });
+    renderHarness();
+    await openRow('puzzles');
+    fireEvent.click(screen.getByTestId('btn-train-mode-settings-blunder-check'));
+    fireEvent.click(screen.getByTestId('btn-train-mode-settings-threat-check'));
+    track.mockClear(); // The cards' own panel-open events.
+
+    fireEvent.click(screen.getByTestId('btn-train-level-puzzles-advanced'));
+
+    for (const slug of ['puzzles', 'blunder-check', 'threat-check']) {
+      expect(screen.getByTestId(`train-mode-level-picker-${slug}`)).not.toBeNull();
+      expect(screen.getByTestId(`btn-train-level-${slug}-advanced`).getAttribute('aria-pressed')).toBe('true');
+    }
+    // One setting, so one event target whichever card it was picked in.
+    expect(track.mock.calls).toEqual([
+      ['option-change', { page: 'train', target: 'train-blunder-check-level', value: 'advanced' }],
+    ]);
+    await advanceDebounce();
+    const body = vi.mocked(trainApi.updateSettings).mock.calls[0]?.[0] as TrainSettingsUpdate;
+    expect(body.blunder_check_level).toBe('advanced');
+  });
+
+  it('is absent from every card for a user with rated games', async () => {
+    progressMock = { data: progressData({}, { has_rated_games: true }), isPending: false, isError: false };
+    renderHarness();
+    await openRow('puzzles');
+    fireEvent.click(screen.getByTestId('btn-train-mode-settings-threat-check'));
+
+    expect(screen.queryByTestId('train-mode-level-picker-puzzles')).toBeNull();
+    expect(screen.queryByTestId('train-mode-level-picker-threat-check')).toBeNull();
   });
 
   it('preselects the stored level', async () => {
@@ -533,7 +567,7 @@ describe('level picker (D-17)', () => {
     renderHarness();
     await openRow('blunder-check');
 
-    expect(screen.getByTestId('btn-train-level-advanced').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('btn-train-level-blunder-check-advanced').getAttribute('aria-pressed')).toBe('true');
   });
 
   it('picking Beginner sends blunder_check_level in the next save and one option-change event', async () => {
@@ -543,9 +577,9 @@ describe('level picker (D-17)', () => {
     await openRow('blunder-check');
     track.mockClear(); // The card's own panel-open event.
 
-    fireEvent.click(screen.getByTestId('btn-train-level-beginner'));
-    fireEvent.click(screen.getByTestId('btn-train-level-beginner'));
-    expect(screen.getByTestId('btn-train-level-beginner').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByTestId('btn-train-level-blunder-check-beginner'));
+    fireEvent.click(screen.getByTestId('btn-train-level-blunder-check-beginner'));
+    expect(screen.getByTestId('btn-train-level-blunder-check-beginner').getAttribute('aria-pressed')).toBe('true');
     expect(track.mock.calls).toEqual([
       ['option-change', { page: 'train', target: 'train-blunder-check-level', value: 'beginner' }],
     ]);
@@ -664,6 +698,18 @@ describe('mode cards: launcher row and pitch (D-08, D-09)', () => {
     const puzzles = screen.getByTestId('train-mode-settings-puzzles');
     const blunderCheck = screen.getByTestId('train-mode-settings-blunder-check');
     expect(puzzles.compareDocumentPosition(blunderCheck) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('without imported games the puzzles copy says the blunders come from other players', () => {
+    renderHarness({ hasGames: false });
+
+    expect(screen.getByTestId('train-mode-pitch-puzzles').textContent).toBe(
+      "I stole blunders from players at your level and turned them into puzzles. Import your games and I'll steal yours next.",
+    );
+    fireEvent.click(screen.getByTestId('btn-train-mode-settings-puzzles'));
+    const how = screen.getByTestId('train-mode-how-puzzles').textContent ?? '';
+    expect(how).toContain('blunders by players at your level');
+    expect(how).not.toContain('in your imported games');
   });
 
   it('the pitch shows while the card is collapsed, spoken by the mode\'s coach', () => {
@@ -935,7 +981,7 @@ describe('Threat Check, the third mode card (Phase 282 D-06, D-26, D-27)', () =>
     expect(trainApi.updateSettings).not.toHaveBeenCalled();
   });
 
-  it('has no level picker: the level belongs to the Blunder Check card', async () => {
+  it('shows the shared level picker in its own settings (one level for all three modes)', async () => {
     progressMock = {
       data: progressData({}, { has_rated_games: false }, THREAT_CHECK_MODE),
       isPending: false,
@@ -945,12 +991,10 @@ describe('Threat Check, the third mode card (Phase 282 D-06, D-26, D-27)', () =>
     await openRow('threat-check');
 
     const card = screen.getByTestId('train-mode-settings-threat-check');
-    expect(within(card).queryByTestId('train-mode-level-picker')).toBeNull();
-    // The picker exists for this user, on the Blunder Check card.
-    fireEvent.click(screen.getByTestId('btn-train-mode-settings-blunder-check'));
+    expect(within(card).getByTestId('train-mode-level-picker-threat-check')).not.toBeNull();
     expect(
-      within(screen.getByTestId('train-mode-settings-blunder-check')).getByTestId('train-mode-level-picker'),
-    ).not.toBeNull();
+      within(card).getByTestId('btn-train-level-threat-check-intermediate').getAttribute('aria-pressed'),
+    ).toBe('true');
   });
 
   it('lists the scoring rules under the slider', async () => {

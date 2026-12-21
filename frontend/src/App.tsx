@@ -59,6 +59,7 @@ import { distinctIdFromToken, identifyUser, navDestinationOf, trackFeature, type
 import type { UserProfile } from '@/types/users';
 import { captureHandoffMarker } from '@/lib/handoffMarker';
 import { useReturnToTracking } from '@/hooks/useReturnToTracking';
+import { rememberLastSection } from '@/lib/lastSection';
 import { useIsTrainBandBar, useIsTrainSideLayout } from '@/hooks/useIsDesktop';
 
 // Lazy-loaded so the Stockfish JS/WASM bundle stays off every other route.
@@ -838,6 +839,12 @@ function ProtectedLayout() {
   // Remember where a signed-out visitor was heading (and
   // forget it once they are signed in), so HomePage can return them there.
   useReturnToTracking(token, location.pathname + location.search);
+
+  // Remember the section in use, so HomePage can land a returning registered
+  // account there instead of always on the games library.
+  useEffect(() => {
+    if (token !== null) rememberLastSection(location.pathname);
+  }, [token, location.pathname]);
 
   if (!token) {
     // Send signed-out visitors (e.g. from a newsletter link to /train) to the

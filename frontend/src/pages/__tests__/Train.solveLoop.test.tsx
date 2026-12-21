@@ -171,6 +171,11 @@ const solvePuzzle = vi.fn(async () => SOLVE_RESPONSE);
 const exitFlush = vi.fn<(sessionId: number, position: number, body: unknown) => void>();
 const nextFlush = vi.fn<(sessionId: number, position: number, body: unknown) => void>();
 const getSettings = vi.fn(async () => SETTINGS_RESPONSE);
+// The level step's save (the only settings write these tests reach).
+const updateSettings = vi.fn(async (body: unknown) => {
+  void body;
+  return SETTINGS_RESPONSE;
+});
 const revealPuzzle = vi.fn(async () => ({
   game_id: 100,
   ply: 20,
@@ -234,7 +239,7 @@ vi.mock('@/api/client', async () => {
       solvePuzzle: (sessionId: number, body: unknown) => solvePuzzle(sessionId, body),
       revealPuzzle: (sessionId: number, position: number) => revealPuzzle(sessionId, position),
       getSettings: () => getSettings(),
-      updateSettings: vi.fn(),
+      updateSettings: (body: unknown) => updateSettings(body),
       getProgress: () => getProgress(),
       getLeaderboard: () => getLeaderboard(),
       getUnclaimedMedals: () => getUnclaimedMedals(),
@@ -342,6 +347,9 @@ describe('Train solve loop (end-to-end tracer)', () => {
     readSession.mockClear();
     getCurrentSession.mockClear();
     composeOrResumeSession.mockClear();
+    updateSettings.mockClear();
+    getProgress.mockReset();
+    getProgress.mockImplementation(async () => DEFAULT_TRAIN_PROGRESS);
     solvePuzzle.mockClear();
     revealPuzzle.mockClear();
     nextFlush.mockClear();
@@ -461,6 +469,85 @@ describe('Train solve loop (end-to-end tracer)', () => {
 
     await waitFor(() => expect(screen.getByTestId('chessboard')).not.toBeNull());
     expect(composeOrResumeSession).toHaveBeenCalledTimes(1);
+  });
+
+  // Regression: the puzzles never asked for a level, so a user without rated games who started
+  // there got puzzles from 1500-rated players under "players at your level" copy.
+  describe('level step before a first puzzles session', () => {
+    const NEEDS_LEVEL_PROGRESS: TrainProgressResponse = {
+      ...DEFAULT_TRAIN_PROGRESS,
+      modes: {
+        ...DEFAULT_TRAIN_PROGRESS.modes,
+        blunder_check: {
+          ...DEFAULT_TRAIN_PROGRESS.modes.blunder_check,
+          has_rated_games: false,
+          needs_level: true,
+        },
+      },
+    };
+
+    beforeEach(() => {
+      getProgress.mockImplementation(async () => NEEDS_LEVEL_PROGRESS);
+    });
+
+    it('Start asks for the level, saves it and only then composes', async () => {
+      readSession.mockResolvedValueOnce(null);
+      await renderTrainPage();
+      await waitFor(() => expect(screen.getByTestId('btn-train-start')).not.toBeNull());
+
+      fireEvent.click(screen.getByTestId('btn-train-start'));
+
+      await waitFor(() => expect(screen.getByTestId('blunder-check-level-step')).not.toBeNull());
+      expect(screen.getByTestId('blunder-check-level-effect').textContent).toContain(
+        'your puzzles come from games of players at this level',
+      );
+      expect(screen.queryByTestId('btn-train-start')).toBeNull();
+      expect(composeOrResumeSession).not.toHaveBeenCalled();
+      // The settings must be in before Start can send the full-replace PUT.
+      await waitFor(() =>
+        expect(
+          (screen.getByTestId('btn-blunder-check-level-start') as HTMLButtonElement).disabled,
+        ).toBe(false),
+      );
+
+      fireEvent.click(screen.getByTestId('btn-blunder-check-level-advanced'));
+      fireEvent.click(screen.getByTestId('btn-blunder-check-level-start'));
+
+      await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1));
+      expect(updateSettings.mock.calls[0]?.[0]).toMatchObject({ blunder_check_level: 'advanced' });
+      await waitFor(() => expect(screen.getByTestId('chessboard')).not.toBeNull());
+      expect(composeOrResumeSession).toHaveBeenCalledTimes(1);
+      // The save precedes the compose, so the session is built from the stored level.
+      expect(updateSettings.mock.invocationCallOrder[0]).toBeLessThan(
+        composeOrResumeSession.mock.invocationCallOrder[0] ?? 0,
+      );
+    });
+
+    it('Back returns to the landing without saving or composing', async () => {
+      readSession.mockResolvedValueOnce(null);
+      await renderTrainPage();
+      await waitFor(() => expect(screen.getByTestId('btn-train-start')).not.toBeNull());
+      fireEvent.click(screen.getByTestId('btn-train-start'));
+      await waitFor(() => expect(screen.getByTestId('blunder-check-level-step')).not.toBeNull());
+
+      fireEvent.click(screen.getByTestId('btn-blunder-check-level-back'));
+
+      await waitFor(() => expect(screen.getByTestId('btn-train-start')).not.toBeNull());
+      expect(screen.queryByTestId('blunder-check-level-step')).toBeNull();
+      expect(updateSettings).not.toHaveBeenCalled();
+      expect(composeOrResumeSession).not.toHaveBeenCalled();
+    });
+
+    it('an open session starts without asking: its puzzles are already composed', async () => {
+      await renderTrainPage();
+      await waitFor(() => expect(screen.getByTestId('btn-train-start')).not.toBeNull());
+
+      fireEvent.click(screen.getByTestId('btn-train-start'));
+
+      await waitFor(() => expect(screen.getByTestId('chessboard')).not.toBeNull());
+      expect(screen.queryByTestId('blunder-check-level-step')).toBeNull();
+      expect(updateSettings).not.toHaveBeenCalled();
+    });
   });
 
   it('resume: clicking "Resume session" enters the loop at the next unsolved puzzle', async () => {
