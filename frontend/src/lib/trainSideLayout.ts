@@ -104,13 +104,16 @@ export const SIDE_SCROLL_FRAME_CLASS = `${SIDE_SCROLL_FRAME_MARKER} relative w-f
 /** The scroller inside SIDE_SCROLL_FRAME_CLASS. Gated on being the frame's direct child, so it is
  * inert wherever the column is not framed (portrait, blunder check).
  *
- * Desktop: the scroller reaches 24px past the frame on each side (auto width, uncapped by the column width
+ * The scroller reaches past the frame on each side (auto width, uncapped by the column width
  * class), padded back by the same amount, so the content keeps the frame's width while the
- * "Flaw fixed!" glow (24px) and the tour spotlight are not cut at the column's edges (a scroller
- * clips everything outside its box). The board side has the row's 32px gap for it. Literal
- * class: Tailwind scans the source. */
+ * "Flaw fixed!" glow and the tour spotlight are not cut at the column's edges (a scroller clips
+ * everything outside its box). The overhang is the row gap, so it never covers the board: 24px on
+ * desktop (the 32px gap) and 16px in the landscape band (the 16px gap; the page padding on the
+ * other side is 16px or more). Bug fix (owner, Galaxy Z Fold8 landscape 933x617): the overhang was
+ * desktop-only, so the band clipped the tour spotlight at the column's edges. Literal class:
+ * Tailwind scans the source. */
 export const SIDE_SCROLLER_CLASS =
-  'thin-scrollbar [.train-side-frame>&]:absolute [.train-side-frame>&]:inset-0 [.train-side-frame>&]:overflow-y-auto lg:[.train-side-frame>&]:-inset-x-6 lg:[.train-side-frame>&]:w-auto lg:[.train-side-frame>&]:max-w-none lg:[.train-side-frame>&]:px-6';
+  'thin-scrollbar [.train-side-frame>&]:absolute [.train-side-frame>&]:inset-0 [.train-side-frame>&]:overflow-y-auto lg:[.train-side-frame>&]:-inset-x-6 lg:[.train-side-frame>&]:w-auto lg:[.train-side-frame>&]:max-w-none lg:[.train-side-frame>&]:px-6 trainside:max-lg:[.train-side-frame>&]:-inset-x-4 trainside:max-lg:[.train-side-frame>&]:w-auto trainside:max-lg:[.train-side-frame>&]:max-w-none trainside:max-lg:[.train-side-frame>&]:min-w-0 trainside:max-lg:[.train-side-frame>&]:px-4';
 /** The side column's footer (Analyze / Next), pinned to the scroller's bottom edge. */
 export const SHORT_SIDE_STICKY_FOOTER_CLASS =
   'trainside:short:sticky trainside:short:bottom-0 trainside:short:z-10 trainside:short:bg-background trainside:short:pt-2';
