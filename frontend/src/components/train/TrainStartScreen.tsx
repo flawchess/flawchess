@@ -491,6 +491,7 @@ export function TrainStartScreen({
       showRouteDot={showRouteDot}
       showThreatCheckRouteDot={showThreatCheckRouteDot}
       onTurnOn={handleTurnOn}
+      hasGames={hasGames}
     />
   );
   const completed = state.kind === 'completed';

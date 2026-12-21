@@ -162,6 +162,21 @@ const PUZZLES_CONFIG: ModeConfig = {
   step: PUZZLES_PER_SESSION_STEP,
 };
 
+// Without imported games every puzzle is a blunder from another player near the user's level
+// (the foreign filler, app/services/train_foreign.py). The copy above claimed "your games" to
+// guests, who now land on Train before importing anything.
+const PUZZLES_NO_GAMES_CONFIG: ModeConfig = {
+  ...PUZZLES_CONFIG,
+  pitch:
+    "I stole blunders from players at your level and turned them into puzzles. Import your games and I'll steal yours next.",
+  motivation:
+    'Until you import games, these puzzles come from blunders by players at your level. They are closer to real games than regular puzzles, because you first have to spot whether there is a tactic at all. Import your games and the puzzles target your own blind spots.',
+  howItWorks: [
+    'Puzzles come from blunders by players at your level, and from your own once you import your games.',
+    ...PUZZLES_CONFIG.howItWorks.slice(1),
+  ],
+};
+
 const BLUNDER_CHECK_CONFIG: ModeConfig = {
   slug: 'blunder-check',
   title: 'Blunder Check',
@@ -504,6 +519,8 @@ export interface TrainModeSettingsProps {
   showThreatCheckRouteDot?: boolean;
   /** Called by an off mode's Turn on button; no button renders without it. */
   onTurnOn?: (mode: TrainLauncherMode) => void;
+  /** The user has imported games; without them the puzzles card says they come from others. */
+  hasGames?: boolean;
 }
 
 /** True when `size` is a real 0 (the mode is off); null while settings load. */
@@ -524,8 +541,10 @@ export function TrainModeSettings({
   showRouteDot = false,
   showThreatCheckRouteDot = false,
   onTurnOn,
+  hasGames = true,
 }: TrainModeSettingsProps): ReactElement {
   const { draft, update, isPending } = settingsDraft;
+  const puzzlesConfig = hasGames ? PUZZLES_CONFIG : PUZZLES_NO_GAMES_CONFIG;
   const progress = useTrainProgress();
   const modes = progress.data?.modes;
   // Phase 282 D-30: once one mode is done the day counts; the other rows' counts turn grey.
@@ -605,7 +624,7 @@ export function TrainModeSettings({
       <ThreatCheckNotice />
       <div className="contents" data-testid="train-mode-cards">
         <ModeRow
-          config={PUZZLES_CONFIG}
+          config={puzzlesConfig}
           launcher={puzzlesLauncher}
           size={puzzlesSize}
           isLastActive={isOff(blunderCheckSize) && isOff(threatCheckSize)}

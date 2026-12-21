@@ -700,6 +700,18 @@ describe('mode cards: launcher row and pitch (D-08, D-09)', () => {
     expect(puzzles.compareDocumentPosition(blunderCheck) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it('without imported games the puzzles copy says the blunders come from other players', () => {
+    renderHarness({ hasGames: false });
+
+    expect(screen.getByTestId('train-mode-pitch-puzzles').textContent).toBe(
+      "I stole blunders from players at your level and turned them into puzzles. Import your games and I'll steal yours next.",
+    );
+    fireEvent.click(screen.getByTestId('btn-train-mode-settings-puzzles'));
+    const how = screen.getByTestId('train-mode-how-puzzles').textContent ?? '';
+    expect(how).toContain('blunders by players at your level');
+    expect(how).not.toContain('in your imported games');
+  });
+
   it('the pitch shows while the card is collapsed, spoken by the mode\'s coach', () => {
     renderHarness();
 
