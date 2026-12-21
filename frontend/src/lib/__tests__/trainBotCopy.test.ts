@@ -22,6 +22,7 @@ import {
   LANDING_INTRO_GREETING,
   STEPPER_COPY_MAX_CHARS,
   TANK_ID,
+  TOUR_CONTROL_TOKEN,
   TOUR_ICON_TOKEN,
   dropNudgeCopy,
   introCopy,
@@ -36,6 +37,7 @@ import {
   scoreBubbleCopy,
   tourPartForStage,
   tourPartSteps,
+  tourCopyReadLength,
   tourStepCopy,
   verdictClauseParts,
   verdictCopy,
@@ -525,10 +527,11 @@ describe('reveal tour parts', () => {
   it('the result bubble points at the verdict box; only phones add the tap hint', () => {
     const phone = tourStepCopy('result', { ...BASE_CTX, isDesktop: false });
     const desktop = tourStepCopy('result', { ...BASE_CTX, isDesktop: true });
+    const { next } = TOUR_CONTROL_TOKEN;
     expect(phone.copy).toBe(
-      'Your result is in the highlighted box. Tap it for details. Proceed with Next when ready.',
+      `Your result is in the highlighted box. Tap it for details. Proceed with ${next} when ready.`,
     );
-    expect(desktop.copy).toBe('Your result is in the highlighted box. Proceed with Next when ready.');
+    expect(desktop.copy).toBe(`Your result is in the highlighted box. Proceed with ${next} when ready.`);
     for (const step of [phone, desktop]) {
       expect(step.spotlightTarget).toBe('verdict');
       // No move feedback, the verdict box already gives it.
@@ -536,18 +539,19 @@ describe('reveal tour parts', () => {
       // No scoring sentence, no em-dash.
       expect(step.copy).not.toMatch(/point/i);
       expect(step.copy).not.toContain('—');
-      expect(step.copy.length).toBeLessThanOrEqual(STEPPER_COPY_MAX_CHARS);
+      expect(tourCopyReadLength(step.copy)).toBeLessThanOrEqual(STEPPER_COPY_MAX_CHARS);
     }
   });
 
   it('the Analyze bubble is the per-analyze-target sheet and spotlights the Analyze button', () => {
     const game = tourStepCopy('analyze', { ...BASE_CTX, analyzeOpens: 'game' });
     const position = tourStepCopy('analyze', { ...BASE_CTX, analyzeOpens: 'position' });
+    const { analyze, more, leave } = TOUR_CONTROL_TOKEN;
     expect(game.copy).toBe(
-      'The Analyze button opens the whole game one move before the mistake. Leave analysis in its menu brings you back here.',
+      `${analyze} opens the whole game one move before the mistake. In the ${more} menu, ${leave} brings you back here.`,
     );
     expect(position.copy).toBe(
-      'The Analyze button opens this position on the analysis board. Leave analysis in its menu brings you back here.',
+      `${analyze} opens this position on the analysis board. In the ${more} menu, ${leave} brings you back here.`,
     );
     expect(game.spotlightTarget).toBe('analyze');
     expect(position.spotlightTarget).toBe('analyze');
@@ -555,8 +559,9 @@ describe('reveal tour parts', () => {
 
   it('chips, stepping, sidelines and understand are one string each, whatever the device or chip set', () => {
     const { back, forward, rewind } = TOUR_ICON_TOKEN;
+    const { move, best, game } = TOUR_CONTROL_TOKEN;
     expect(tourStepCopy('chips', BASE_CTX).copy).toBe(
-      "Each chip is a line: your Move, the engine's Best, and the Game move if known. Same moves share a chip. Tap or click a chip to show its line.",
+      `Each chip is a line: your ${move}, the engine's ${best}, and the ${game} move if known. Same moves share a chip. Tap or click a chip to show its line.`,
     );
     expect(tourStepCopy('stepping', BASE_CTX).copy).toBe(
       `Step through the line with ${back} ${forward}, or tap or click a move in the list.`,
@@ -605,7 +610,7 @@ describe('reveal tour parts', () => {
         const { copy } = tourStepCopy(step, ctx);
         const label = `${step} ${JSON.stringify(ctx)}`;
         expect(copy.length, label).toBeGreaterThan(0);
-        expect(copy.length, label).toBeLessThanOrEqual(STEPPER_COPY_MAX_CHARS);
+        expect(tourCopyReadLength(copy), label).toBeLessThanOrEqual(STEPPER_COPY_MAX_CHARS);
         expect(copy, label).not.toContain('—');
         expect(copy, label).not.toMatch(/\bpoints?\b/i);
         expect(copy, label).not.toMatch(/\bscor(e|es|ing)\b/i);

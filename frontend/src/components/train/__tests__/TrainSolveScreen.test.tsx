@@ -4260,9 +4260,9 @@ describe('TrainSolveScreen — progress, last move, grading state, engine failur
       return false;
     };
     const ANALYZE_GAME_COPY =
-      'The Analyze button opens the whole game one move before the mistake. Leave analysis in its menu brings you back here.';
+      'Analyze opens the whole game one move before the mistake. In the More menu, Leave analysis brings you back here.';
     const ANALYZE_POSITION_COPY =
-      'The Analyze button opens this position on the analysis board. Leave analysis in its menu brings you back here.';
+      'Analyze opens this position on the analysis board. In the More menu, Leave analysis brings you back here.';
     const CHIPS_COPY =
       "Each chip is a line: your Move, the engine's Best, and the Game move if known. Same moves share a chip. Tap or click a chip to show its line.";
 
@@ -4271,6 +4271,10 @@ describe('TrainSolveScreen — progress, last move, grading state, engine failur
       await openReveal(1);
       await waitFor(() => expect(screen.getByTestId('train-bot-walkthrough')).not.toBeNull());
       expect(tourCopyText()).toContain("Each chip is a line: your Move, the engine's Best, and the Game move if known.");
+      // The chip names are drawn as control chips, not as words in the sentence.
+      for (const control of ['move', 'best', 'game']) {
+        expect(screen.getByTestId(`train-tour-control-${control}`)).not.toBeNull();
+      }
       expect(stepCount()).toBe('1 / 2');
       expect(chipsRowSpotlit()).toBe(true);
       expect(spotlit(screen.getByTestId('train-verdict-strip-root'))).toBe(false);
@@ -4338,6 +4342,9 @@ describe('TrainSolveScreen — progress, last move, grading state, engine failur
 
       clickBarNext();
       await waitFor(() => expect(tourCopyText()).toBe(ANALYZE_GAME_COPY));
+      for (const control of ['analyze', 'more', 'leave']) {
+        expect(screen.getByTestId(`train-tour-control-${control}`)).not.toBeNull();
+      }
       expect(stepCount()).toBe('3 / 3');
       expect(analyzeSpotlit()).toBe(true);
       expect(actionBarSpotlit()).toBe(false);

@@ -578,6 +578,45 @@ export const TOUR_ICON_TOKEN: Record<TourIcon, string> = {
   forward: '{forward}',
 };
 
+/** The reveal's and the analysis page's controls the tour copy names by their
+ * label. `TourCopy` draws each as an inline chip (icon plus label), so a named
+ * control reads as something on screen and not as a word in the sentence. */
+export type TourControl = 'analyze' | 'more' | 'leave' | 'next' | 'move' | 'best' | 'game';
+
+/** In-copy placeholders for `TourControl`s; `TourCopy` swaps each for its chip. */
+export const TOUR_CONTROL_TOKEN: Record<TourControl, string> = {
+  analyze: '{analyze}',
+  more: '{more}',
+  leave: '{leave}',
+  next: '{next}',
+  move: '{move}',
+  best: '{best}',
+  game: '{game}',
+};
+
+/** Each control chip's visible label (the control's own label on screen). */
+export const TOUR_CONTROL_LABEL: Record<TourControl, string> = {
+  analyze: 'Analyze',
+  more: 'More',
+  leave: 'Leave analysis',
+  next: 'Next',
+  move: 'Move',
+  best: 'Best',
+  game: 'Game',
+};
+
+/** The copy as the user reads it, control tokens swapped for their labels: what the
+ * phone budget (`STEPPER_COPY_MAX_CHARS`) measures. Icon tokens stay as they are, over-
+ * counting a 16px icon, and a chip's padding and icon are not counted, so a step near
+ * the budget still needs a measurement in the browser. */
+export function tourCopyReadLength(copy: string): number {
+  let text = copy;
+  for (const control of Object.keys(TOUR_CONTROL_TOKEN) as TourControl[]) {
+    text = text.replaceAll(TOUR_CONTROL_TOKEN[control], TOUR_CONTROL_LABEL[control]);
+  }
+  return text.length;
+}
+
 // The result bubble only points at the verdict box. It does not teach what
 // "only one" vs "several" meant for the position just solved, which would
 // repeat the box's own guess feedback. No points sentence: the strip and the
@@ -589,17 +628,22 @@ export const TOUR_ICON_TOKEN: Record<TourIcon, string> = {
 // the bar's location ("in the bar", "under the board"), keys a phone lacks,
 // or "tap" alone; don't assume three chips and a second one to tap, since the
 // Game chip is often missing and a merged chip can be the only one.
-const TOUR_RESULT_DESKTOP = 'Your result is in the highlighted box. Proceed with Next when ready.';
+//
+// Controls are named by `TOUR_CONTROL_TOKEN`s, drawn as chips: as plain words
+// ("The Analyze button ...") they merged with the sentence.
+const CTRL = TOUR_CONTROL_TOKEN;
+const TOUR_RESULT_DESKTOP = `Your result is in the highlighted box. Proceed with ${CTRL.next} when ready.`;
 const TOUR_RESULT_PHONE =
-  'Your result is in the highlighted box. Tap it for details. Proceed with Next when ready.';
+  `Your result is in the highlighted box. Tap it for details. Proceed with ${CTRL.next} when ready.`;
 // "Leave analysis" (the analysis page's More menu) is named instead of a back button: an
 // installed iPhone app has no back button, and the analysis page's own Back steps moves.
-const TOUR_ANALYZE_RETURN = 'Leave analysis in its menu brings you back here.';
+// The menu is named too ("its menu" pointed at nothing the user could see).
+const TOUR_ANALYZE_RETURN = `In the ${CTRL.more} menu, ${CTRL.leave} brings you back here.`;
 const TOUR_ANALYZE_GAME =
-  `The Analyze button opens the whole game one move before the mistake. ${TOUR_ANALYZE_RETURN}`;
-const TOUR_ANALYZE_POSITION = `The Analyze button opens this position on the analysis board. ${TOUR_ANALYZE_RETURN}`;
+  `${CTRL.analyze} opens the whole game one move before the mistake. ${TOUR_ANALYZE_RETURN}`;
+const TOUR_ANALYZE_POSITION = `${CTRL.analyze} opens this position on the analysis board. ${TOUR_ANALYZE_RETURN}`;
 const TOUR_CHIPS =
-  "Each chip is a line: your Move, the engine's Best, and the Game move if known. " +
+  `Each chip is a line: your ${CTRL.move}, the engine's ${CTRL.best}, and the ${CTRL.game} move if known. ` +
   'Same moves share a chip. Tap or click a chip to show its line.';
 // The bar's buttons are named by icon tokens, which the tour renders as the
 // bar's real lucide icons (`TourCopy`). Don't use glyphs: they drift from the

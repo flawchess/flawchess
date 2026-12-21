@@ -21,12 +21,13 @@
  */
 import { Fragment } from 'react';
 import type { ReactElement } from 'react';
+import { ArrowLeft, ArrowRight, EllipsisVertical, Search } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { BOARD_CONTROL_ICONS } from '@/components/board/BoardControls';
 import { TrainBotAvatar } from '@/components/train/TrainBotBubble';
 import type { Persona } from '@/lib/personas/personaRegistry';
-import { TOUR_ICON_TOKEN } from '@/lib/trainBotCopy';
-import type { TourIcon } from '@/lib/trainBotCopy';
+import { TOUR_CONTROL_LABEL, TOUR_CONTROL_TOKEN, TOUR_ICON_TOKEN } from '@/lib/trainBotCopy';
+import type { TourControl, TourIcon } from '@/lib/trainBotCopy';
 import { TRAIN_BUBBLE_BORDER } from '@/lib/theme';
 
 /** The bar's own icons (BoardControls), so the copy shows exactly what the bar does. */
@@ -36,20 +37,66 @@ const TOUR_ICONS: Record<TourIcon, { Icon: LucideIcon; label: string }> = {
   forward: { Icon: BOARD_CONTROL_ICONS.forward, label: 'Forward' },
 };
 
+/** The controls' own icons (the reveal bar's Analyze and Next, the analysis page's More
+ * menu and its Leave analysis item); the line chips (Move, Best, Game) show only the label. */
+const TOUR_CONTROL_ICONS: Record<TourControl, LucideIcon | null> = {
+  analyze: Search,
+  more: EllipsisVertical,
+  leave: ArrowLeft,
+  next: ArrowRight,
+  move: null,
+  best: null,
+  game: null,
+};
+
+/** A plain inline span, never `inline-flex`: padding and border on an inline box are painted
+ * without growing the line box, so a line holding a chip keeps the bubble's 24px phone line
+ * height (an `inline-flex` chip is an atomic box whose border would make its line taller).
+ * No vertical padding: the painted chip is then 23px on the 24px phone line, while `py-0.5`
+ * (measured 27px at 375 px) bled into the lines above and below. */
+const CONTROL_CHIP_CLASS = 'whitespace-nowrap rounded border border-border bg-muted px-1 font-medium';
+
+/** `align-text-bottom` sat the icon 3px below the label's capitals (measured at 375 px: 6px
+ * of chip above it, 1px below). The labels are capitalized, so the eye centres on the cap
+ * height; -0.15em puts the icon's centre on it (0.1px off), in em so it holds at the
+ * desktop text size too. */
+const CHIP_ICON_CLASS = 'mr-1 inline size-4 align-[-0.15em]';
+
 const TOKEN_TO_ICON = new Map<string, TourIcon>(
   (Object.keys(TOUR_ICON_TOKEN) as TourIcon[]).map((icon) => [TOUR_ICON_TOKEN[icon], icon]),
 );
 
-/** Splits on the tokens, keeping them (a capture group keeps the separators). */
-const TOKEN_SPLIT = new RegExp(
-  `(${[...TOKEN_TO_ICON.keys()].map((token) => token.replace(/[{}]/g, '\\$&')).join('|')})`,
+const TOKEN_TO_CONTROL = new Map<string, TourControl>(
+  (Object.keys(TOUR_CONTROL_TOKEN) as TourControl[]).map((control) => [TOUR_CONTROL_TOKEN[control], control]),
 );
 
-/** A tour step's copy with each icon token drawn as the bar's icon. */
+/** Splits on the tokens, keeping them (a capture group keeps the separators). */
+const TOKEN_SPLIT = new RegExp(
+  `(${[...TOKEN_TO_ICON.keys(), ...TOKEN_TO_CONTROL.keys()]
+    .map((token) => token.replace(/[{}]/g, '\\$&'))
+    .join('|')})`,
+);
+
+/** A named control as an inline chip; the label is real text, so the sentence still reads
+ * whole to a screen reader and in `textContent`. */
+function ControlChip({ control }: { control: TourControl }): ReactElement {
+  const Icon = TOUR_CONTROL_ICONS[control];
+  return (
+    <span className={CONTROL_CHIP_CLASS} data-testid={`train-tour-control-${control}`}>
+      {Icon !== null && <Icon className={CHIP_ICON_CLASS} aria-hidden="true" />}
+      {TOUR_CONTROL_LABEL[control]}
+    </span>
+  );
+}
+
+/** A tour step's copy with each icon token drawn as the bar's icon and each control
+ * token as its chip. */
 function TourCopy({ copy }: { copy: string }): ReactElement {
   return (
     <>
       {copy.split(TOKEN_SPLIT).map((part, index) => {
+        const control = TOKEN_TO_CONTROL.get(part);
+        if (control !== undefined) return <ControlChip key={index} control={control} />;
         const icon = TOKEN_TO_ICON.get(part);
         if (icon === undefined) return <Fragment key={index}>{part}</Fragment>;
         const { Icon, label } = TOUR_ICONS[icon];
