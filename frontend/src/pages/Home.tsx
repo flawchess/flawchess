@@ -813,9 +813,14 @@ export function HomePage() {
     if (returnTo !== null) {
       return <Navigate to={returnTo} replace />;
     }
-    // Every authenticated account, guest or registered, with games lands on the
-    // games library; every account without games lands on the import page,
-    // guest or not.
+    // Guests land on Train, the hero feature, which works without an import.
+    // They used to land on the import page, where a large share of guests who
+    // never came back left without importing (2026-12 retention analysis).
+    if (profile?.is_guest) {
+      return <Navigate to="/train" replace />;
+    }
+    // Registered accounts with games land on the games library; without games,
+    // on the import page.
     const hasGames = hasImportedGames(profile);
     return <Navigate to={hasGames ? '/library/games' : '/library/import'} replace />;
   }

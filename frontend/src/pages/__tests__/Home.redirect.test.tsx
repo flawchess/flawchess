@@ -2,9 +2,9 @@
 /**
  * Regression coverage for the Home redirect rule.
  *
- * Every authenticated account, guest or registered, leaves the home CTA for
- * /library/games (has games) or /library/import (zero games) — there is no
- * /welcome destination anymore.
+ * Guests leave the home CTA for /train (the hero feature, no import needed).
+ * Registered accounts go to /library/games (has games) or /library/import
+ * (zero games). There is no /welcome destination anymore.
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -60,9 +60,9 @@ afterEach(() => {
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
 describe('HomePage redirect', () => {
-  it('zero-game guest resolves to /library/import', () => {
+  it('zero-game guest resolves to /train', () => {
     renderHome({ is_guest: true, chess_com_game_count: 0, lichess_game_count: 0 });
-    expect(screen.getByTestId('location').textContent).toBe('/library/import');
+    expect(screen.getByTestId('location').textContent).toBe('/train');
   });
 
   it('zero-game registered account resolves to /library/import', () => {
@@ -70,8 +70,13 @@ describe('HomePage redirect', () => {
     expect(screen.getByTestId('location').textContent).toBe('/library/import');
   });
 
-  it('guest with games resolves to /library/games', () => {
+  it('guest with games resolves to /train', () => {
     renderHome({ is_guest: true, chess_com_game_count: 10, lichess_game_count: 0 });
+    expect(screen.getByTestId('location').textContent).toBe('/train');
+  });
+
+  it('registered account with games resolves to /library/games', () => {
+    renderHome({ is_guest: false, chess_com_game_count: 10, lichess_game_count: 0 });
     expect(screen.getByTestId('location').textContent).toBe('/library/games');
   });
 
