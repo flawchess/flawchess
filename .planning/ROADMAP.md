@@ -150,7 +150,9 @@
 
 ## Active Phases
 
-No open milestone. Standalone phases continue absolute numbering from v2.36's Phase 282 (next: 285).
+No open milestone. Standalone phases continue absolute numbering from v2.36's Phase 282 (next: 286).
+
+- ✅ **Phase 285: Threat Check does not ask threat questions nobody can answer** (promoted from SEED-261220-s7t and merged to `main` 2026-12-21, not yet released) — a threat question is not asked when Maia gives its key less than 15% at the game player's level, or when the key holds no paying capture, no mate and no forced material win (engine-only). A lead position is then played through and a sequence that would end on such a question is not built. Rules version 8, one migration, backend only; 13% of the stored threat questions are no longer asked, own supply 12.8 sequences per 100 own blunders (15.7 before). After the deploy: regrade, then fill, on prod. See [phases/285-threat-check-question-exclusions/SUMMARY.md](phases/285-threat-check-question-exclusions/SUMMARY.md)
 
 - ✅ **Phase 284: Personalized Puzzles by difficulty** (promoted from SEED-261221-h3p and merged to `main` 2026-12-21, not yet released) — while Hilda's tour is unfinished every new puzzle has a Maia best-move probability of 50% or more and puzzle 1 is an only-one-move puzzle that wins material; after it, no only-one-move puzzle below 15% at any level. Backend composition and one line of Hilda's copy, no migration. See [phases/284-puzzle-difficulty/SUMMARY.md](phases/284-puzzle-difficulty/SUMMARY.md)
 

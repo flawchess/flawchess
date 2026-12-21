@@ -67,6 +67,8 @@ _FOREIGN_NAMES = frozenset(
         "BLUNDER_CHECK_SESSION_WINDOWS",
         "BLUNDER_ES_LOW",
         "FOREIGN_RATING_BAND",
+        # Phase 285: fingerprinted under its registry name, THREAT_MAIA_DEFAULT_ELO.
+        "DEFAULT_USER_LEVEL_ELO",
     }
 )
 
@@ -85,6 +87,10 @@ _PINNED: dict[int, str] = {
     6: "69dcfd8981647f45",
     # Rule round 7 (2026-12-20): pins in the capture count (`exchange_pins`).
     7: "477b63a2774f7eae",
+    # Rule round 8 (Phase 285, SEED-261220-s7t): two question exclusions in the preparation, the
+    # Maia cut (THREAT_KEY_MIN_MAIA_PROB, THREAT_MAIA_DEFAULT_ELO) and engine-only keys
+    # (ENGINE_ONLY_KEYS_ASKED). They change which questions exist, not a key.
+    8: "57e86291fa927990",
 }
 
 

@@ -31,6 +31,7 @@ from app.services.threat_grader import question_eligible
 from app.services.threat_search import evidence_json, grade_question
 from tests.threat_check_api import Ctx
 from tests.threat_check_seed import insert_windows
+from tests.threat_check_stubs import AskAll
 
 pytestmark = pytest.mark.asyncio
 
@@ -112,7 +113,7 @@ async def test_a_stored_window_regrades_to_its_own_key_with_the_real_grader(
                 ).where(ThreatCheckQuestion.window_id == window_id)
             )
         ).one()
-    result = await regrade_window(maker, window_id, search=None, write=True)
+    result = await regrade_window(maker, window_id, search=None, write=True, asker=AskAll())
     assert (result.outcome, result.changed_questions, result.misses) == ("regraded", 0, 0)
     assert result.hits > 1
     async with maker() as session:

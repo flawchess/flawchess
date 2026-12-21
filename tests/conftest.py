@@ -675,6 +675,22 @@ def onboarding_sessions() -> None:
 
 
 @pytest.fixture(autouse=True)
+def _threat_check_asks_every_question(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give the Threat Check preparation an asker that asks every graded question (Phase 285).
+
+    The production asker reads Maia, and the suite starts no Maia session: without this stub
+    every preparation would find Maia absent and build nothing, and each of the many tests about
+    building, composing and serving windows would have to bring its own asker. A test about the
+    exclusions or about a missing Maia sets `threat_check_prep.new_asker` itself (a later
+    `monkeypatch.setattr` wins).
+    """
+    from app.services import threat_check_prep
+    from tests.threat_check_stubs import AskAll
+
+    monkeypatch.setattr(threat_check_prep, "new_asker", AskAll)
+
+
+@pytest.fixture(autouse=True)
 def _stub_foreign_draw(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
     """Replace the Train foreign-blunder draw with an empty stub (Phase 263).
 

@@ -1,6 +1,8 @@
 ---
 id: SEED-261220-s7t
-status: dormant
+status: implemented
+promoted_to: Phase 285
+promoted: 2026-12-21
 planted: 2026-12-20
 planted_during: first look at Threat Check user data, three days after launch (390 judged sequences, 995 answers, 30 users, 2026-12-17 to 2026-12-20)
 trigger_when: The owner promotes it. The design is decided (2026-12-21); nothing else is waited for
@@ -9,8 +11,10 @@ scope: Medium, one phase and one rule round. A stored Maia probability per grade
 
 # SEED-261220-s7t: threat questions nobody can answer are not asked
 
-**Status 2026-12-21:** dormant, design decided in an explore session (see "Decided"). No phase, no
-branch, no code. The seed started on 2026-12-20 as "subtle threats that nobody draws" with a regrade
+Promoted: 2026-12-21 to Phase 285 (`phases/285-threat-check-question-exclusions/`, branch `phase/285-threat-check-question-exclusions`).
+
+**Status 2026-12-21:** implemented as Phase 285 and merged to `main` the same day (not yet released; measurements and evidence in the phase's `SUMMARY.md`). Promoted to Phase 285 the same day; the design was decided in an explore
+session before that (see "Decided"). The seed started on 2026-12-20 as "subtle threats that nobody draws" with a regrade
 as the leading idea; the owner chose exclusion instead and added a Maia cut. Later the same day the
 exclusion was narrowed from the whole class to its engine-only half (D2).
 

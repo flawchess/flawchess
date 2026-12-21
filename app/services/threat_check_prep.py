@@ -48,6 +48,7 @@ from app.services.blunder_check_selection import (
     user_level_elo,
 )
 from app.services.normalization import is_correspondence_time_control
+from app.services.threat_check_asking import Asker, MaiaAsker, policy_json
 from app.services.threat_check_rules import (
     LANDING_PREP_COOLDOWN_S,
     MAX_ANCHOR_ATTEMPTS_PER_WINDOW,
@@ -109,6 +110,33 @@ _landing_scheduled_at: dict[int, float] = {}
 def new_grader() -> Grader:
     """The grader of a preparation run; tests monkeypatch it to a stub that counts searches."""
     return EngineGrader()
+
+
+def new_asker() -> Asker:
+    """The asker of a preparation run (Phase 285: which graded threat questions are asked);
+    tests monkeypatch it to a stub."""
+    return MaiaAsker()
+
+
+# Phase 285 D-12: the missing Maia session is reported once per process, not at every preparation.
+_maia_absence_reported = False
+
+
+def maia_ready(asker: Asker) -> bool:
+    """Whether windows can be built at all. Every window ends on a threat question, and a threat
+    question is asked only when Maia gives its key enough (the Maia cut). Without a Maia session
+    (an image without the `maia-inference` group, a model that failed to load) no window can be
+    judged, so none is built and no search is spent: sessions are composed from the stock that
+    exists. Asking everything instead would serve the questions the cut is there to keep out."""
+    global _maia_absence_reported
+    if asker.available():
+        return True
+    if not _maia_absence_reported:
+        _maia_absence_reported = True
+        logger.warning("threat check: no Maia session, no sequences are prepared")
+        sentry_sdk.set_tag("source", "threat_check")
+        sentry_sdk.capture_message("threat check: no Maia session, no sequences are prepared")
+    return False
 
 
 def new_rng() -> random.Random:
@@ -215,6 +243,8 @@ def _stretch(game: GameRow, positions: Sequence[PositionRow]) -> _LoadedGame | N
         responder_is_white=responder_is_white,
         es_before=es_before,
         initial_fen=board.fen(),
+        # Phase 285: the level Maia reads the questions at, the value the window stores.
+        responder_elo=_responder_elo(game),
     )
     return _LoadedGame(game=game, stretch=stretch, positions=by_ply)
 
@@ -310,6 +340,8 @@ def _new_window(
                 # SEED-261220-e4v: the engine answers behind the key, for a later regrade. None
                 # from a grader that kept none, so the row reads as "no evidence".
                 evidence=evidence_json(q.graded.evidence) if q.graded.evidence else None,
+                # Phase 285: Maia's policy behind the Maia cut, for a later rule round.
+                maia_policy=policy_json(q.policy),
             )
             for idx, q in enumerate(built.questions, start=1)
         ),
@@ -322,6 +354,9 @@ class Built:
 
     windows: list[NewWindow] = field(default_factory=list)
     rejections: list[tuple[int, int]] = field(default_factory=list)
+    # Phase 285: candidates that only the question exclusions turned down. Recorded with the
+    # rules version, so they are candidates again once it changes (`repo.reject_anchor`).
+    exclusions: list[tuple[int, int]] = field(default_factory=list)
     # Candidates that cost a search, over every `build_anchored` call that filled this build.
     attempts: int = 0
 
@@ -369,6 +404,16 @@ def _anchor_candidates(
     return out
 
 
+def _record_failed(out: Built, candidate: AnchorCandidate, *, by_exclusion: bool) -> None:
+    """A searched candidate that built nothing. Phase 285: when a question exclusion fired on
+    the way (the anchor's own question, or a lead question whose absence left the window too
+    short), the grader's verdict did not turn the anchor down by itself, so it is no permanent
+    rejection: a later cut may ask that question. A candidate without an executed threat never
+    reaches an exclusion, so it stays a rejection by verdict."""
+    target = out.exclusions if by_exclusion else out.rejections
+    target.append((candidate.game_id, candidate.ply))
+
+
 def _free_after(spans: Sequence[tuple[int, int]], ply: int) -> int | None:
     """The last ply of the nearest stored window below an anchor at `ply` (`after_ply` of
     `build_anchored_window`), or None when the anchor lies inside a stored window. The candidate
@@ -384,6 +429,7 @@ async def build_anchored(
     count: int,
     prepared_for: int | None,
     grader: Grader,
+    asker: Asker,
     rng: random.Random,
     out: Built,
     session_maker: SessionMaker | None = None,
@@ -391,13 +437,17 @@ async def build_anchored(
     """Up to `count` anchored windows, one per game, in the D-33 order; failed candidates are
     recorded as rejections (D-36) so they are never searched again.
 
+    Phase 285: `asker` decides which graded threat questions are asked. Without Maia nothing is
+    built and no search is spent (`maia_ready`). A candidate that only the exclusions turned down
+    goes to `out.exclusions`, not to the permanent rejections.
+
     `count` and the search budget (`out.attempts`) are those of `out` as a whole: a caller that
     passes the same `out` again with more candidates goes on where the last call stopped, still
     with one window per game.
 
     A window never shares a position with one already stored for the same audience (`spans`):
     its questions start above the stored window below its anchor."""
-    if count <= 0 or not rows:
+    if count <= 0 or not rows or not maia_ready(asker):
         return
     games = await _load_games([r.game_id for r in rows], session_maker=session_maker)
     async with _maker(session_maker)() as session:
@@ -416,8 +466,10 @@ async def build_anchored(
         loaded = games[candidate.game_id]
         before = grader.searches
         failed_before = grader.failed_searches
+        excluded_before = asker.excluded
+        unanswered_before = asker.unanswered
         built = await build_anchored_window(
-            loaded.stretch, candidate, draw_question_count(rng), grader, after_ply
+            loaded.stretch, candidate, draw_question_count(rng), grader, after_ply, asker=asker
         )
         spent += grader.searches - before
         if built is None:
@@ -425,9 +477,17 @@ async def build_anchored(
                 out.attempts += 1
             # A candidate is rejected for good (D-36) only on a verdict. A search that returned
             # nothing says nothing about the anchor: without this guard a run without a working
-            # engine recorded every candidate it touched as rejected.
-            if grader.searches > before and grader.failed_searches == failed_before:
-                out.rejections.append((candidate.game_id, candidate.ply))
+            # engine recorded every candidate it touched as rejected. The same holds for a Maia
+            # inference without an answer (Phase 285).
+            answered = (
+                grader.failed_searches == failed_before and asker.unanswered == unanswered_before
+            )
+            if grader.searches > before and answered:
+                _record_failed(out, candidate, by_exclusion=asker.excluded > excluded_before)
+            if asker.unanswered > unanswered_before:
+                # Review fix (Phase 285): Maia stopped answering in the middle of a run (a
+                # shutdown). Every further candidate would cost a search and build nothing.
+                break
             continue
         out.attempts += 1
         used_games.add(candidate.game_id)
@@ -477,10 +537,14 @@ async def _write(built: Built) -> int:
                 _note_refusal(exc)
                 continue
             stored += 1
-        for game_id, ply in built.rejections:
+        failed = [(pair, False) for pair in built.rejections]
+        failed += [(pair, True) for pair in built.exclusions]
+        for (game_id, ply), by_exclusion in failed:
             try:
                 async with session.begin_nested():
-                    await repo.reject_anchor(session, game_id=game_id, ply=ply)
+                    await repo.reject_anchor(
+                        session, game_id=game_id, ply=ply, by_exclusion=by_exclusion
+                    )
             except IntegrityError as exc:
                 _note_refusal(exc)
     return stored
@@ -500,6 +564,8 @@ async def refill_pool(
 ) -> None:
     """Top the trainer's band up to the minimum stock (and at least `need`) per kind, building
     foreign windows from sampled games of other users around `level`."""
+    if not maia_ready(new_asker()):
+        return
     async with _pool_lock:
         async with database.async_session_maker() as session:
             short = {
@@ -539,6 +605,7 @@ async def _build_and_write(
         count=short.get("anchored", 0),
         prepared_for=prepared_for,
         grader=grader,
+        asker=new_asker(),
         rng=rng,
         out=built,
     )
@@ -549,7 +616,7 @@ async def _write_and_count(built: Built, grader: Grader, stats: PrepStats) -> No
     await _write(built)
     stats.searches += grader.searches
     stats.windows += len(built.windows)
-    stats.rejected += len(built.rejections)
+    stats.rejected += len(built.rejections) + len(built.exclusions)
     stats.by_kind.update(w.kind for w in built.windows)
 
 
@@ -569,6 +636,9 @@ async def _build_own_windows(*, user_id: int, count: int, stats: PrepStats) -> N
     one over again. Nothing is stored about those candidates, so a later rule change reaches them.
     """
     grader = new_grader()
+    asker = new_asker()
+    if not maia_ready(asker):
+        return
     rng = new_rng()
     built = Built()
     drawn: list[tuple[int, int]] = []
@@ -583,8 +653,12 @@ async def _build_own_windows(*, user_id: int, count: int, stats: PrepStats) -> N
             break
         drawn.extend((row.game_id, row.ply) for row in rows)
         await build_anchored(
-            rows, count=count, prepared_for=user_id, grader=grader, rng=rng, out=built
+            rows, count=count, prepared_for=user_id, grader=grader, asker=asker, rng=rng, out=built
         )
+        if asker.unanswered:
+            # Review fix (Phase 285): the build stopped because Maia gave no answer. A further
+            # batch would spend one more search (and one more report) to learn the same.
+            break
     await _write_and_count(built, grader, stats)
 
 

@@ -22,11 +22,21 @@ What happens to one window (`regrade_window`):
 - A search failed, or (dry run, no engine) an answer is missing: nothing is written
   ("undecided").
 
+Phase 285 (SEED-261220-s7t): a threat question is asked only when its key is not engine-only and
+Maia gives it enough (`threat_check_asking.py`). The regrade judges every question by the same
+`Asker` as the builder. A window with a question that is not asked no longer stands, like one
+with a question outside the eval band: deleted when nothing holds it, kept on its old version
+otherwise. When the anchor's own question is the one, the anchor is recorded as turned down by
+the exclusions of this rules version (not for good, `repo.reject_anchor`). The asker reads the
+Maia policy stored with a question and asks Maia only where none is stored (every window of
+before this phase); what it reads is written back with "regraded" and "confirmed". An inference
+without an answer leaves the window "undecided".
+
 Engine work never holds a database connection: the window is read in one short session, graded,
 and written in another that locks the row and checks that nothing changed in between.
 
-No engine and no HTTP here: the search function is injected (`scripts/threat_check/
-regrade_windows.py` passes its own pool, tests a stub).
+No engine and no HTTP here: the search function and the asker are injected (`scripts/threat_check/
+regrade_windows.py` passes its own pool and a Maia asker, tests stubs).
 """
 
 from __future__ import annotations
@@ -41,6 +51,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.repositories import threat_check_repository as repo
 from app.repositories.threat_check_repository import NewQuestion, StoredQuestion, StoredWindow
+from app.services.threat_check_asking import (
+    Asker,
+    MaiaPolicy,
+    NotAsked,
+    policy_from_json,
+    policy_json,
+)
 from app.services.threat_check_prep import VERDICT_INT, line_json
 from app.services.threat_check_rules import (
     QUESTION_ES_HIGH,
@@ -78,6 +95,9 @@ class Regrade:
     misses: int = 0
     # "deleted": the anchor's own verdict turned it down, and it was recorded as rejected.
     anchor_rejected: bool = False
+    # "deleted" (Phase 285): the anchor's question is not asked under the exclusions, and the
+    # anchor was recorded as turned down by this rules version.
+    anchor_excluded: bool = False
     # Why a window was deleted, kept or left undecided, for the operator's log.
     reason: str = ""
 
@@ -92,6 +112,7 @@ class _Graded:
     misses: int
     undecided: bool = False
     anchor_rejected: bool = False
+    anchor_excluded: bool = False
     reason: str = ""
 
 
@@ -131,7 +152,9 @@ def same_key(stored: StoredQuestion, new: NewQuestion) -> bool:
     )
 
 
-def _new_question(stored: StoredQuestion, graded: GradedQuestion) -> NewQuestion:
+def _new_question(
+    stored: StoredQuestion, graded: GradedQuestion, policy: MaiaPolicy | None
+) -> NewQuestion:
     return NewQuestion(
         idx=stored.idx,
         ply=stored.ply,
@@ -140,7 +163,16 @@ def _new_question(stored: StoredQuestion, graded: GradedQuestion) -> NewQuestion
         key_ucis=" ".join(sorted(graded.verdict.moves)),
         lines=[line_json(line) for line in graded.verdict.lines],
         evidence=evidence_json(graded.evidence),
+        maia_policy=policy_json(policy),
     )
+
+
+# Why a graded question is not asked (Phase 285), for the operator's log.
+_NOT_ASKED_REASON: Final[dict[NotAsked, str]] = {
+    "engine_only": "its key is engine-only",
+    "maia_cut": "Maia gives its key less than the cut",
+    "no_maia": "Maia has no answer",
+}
 
 
 def _anchor_first(window: StoredWindow) -> list[StoredQuestion]:
@@ -149,20 +181,24 @@ def _anchor_first(window: StoredWindow) -> list[StoredQuestion]:
 
 
 async def grade_window(
-    window: StoredWindow, search: SearchFn | None, *, executor: Executor | None = None
+    window: StoredWindow,
+    search: SearchFn | None,
+    *,
+    asker: Asker,
+    executor: Executor | None = None,
 ) -> _Graded:
     """Grade every question of `window` again by the rules of this process, from its stored
-    evidence, asking `search` for what the evidence lacks (None: nothing is asked). `executor`:
-    where the grader's CPU-bound Python runs (`threat_search._off_loop`)."""
+    evidence, asking `search` for what the evidence lacks (None: nothing is asked). `asker`
+    says which graded threat questions are asked (Phase 285), from the stored Maia policy where
+    there is one. `executor`: where the grader's CPU-bound Python runs
+    (`threat_search._off_loop`)."""
     hits = misses = 0
     graded_by_idx: dict[int, NewQuestion] = {}
     for stored in _anchor_first(window):
         evidence = EvidenceSearch(evidence_from_json(stored.evidence), fallback=search)
+        board = board_before(window, stored.ply)
         graded = await grade_question(
-            board_before(window, stored.ply),
-            stored_es(stored.es_before),
-            evidence,
-            executor=executor,
+            board, stored_es(stored.es_before), evidence, executor=executor
         )
         hits += evidence.hits
         misses += evidence.misses
@@ -182,7 +218,21 @@ async def grade_window(
                 anchor_rejected=True,
                 reason="the game's reply no longer executes a threat at the anchor",
             )
-        graded_by_idx[stored.idx] = _new_question(stored, graded)
+        asking = await asker.decide(
+            board, graded, window.responder_elo, policy_from_json(stored.maia_policy)
+        )
+        if asking.not_asked is not None:
+            reason = f"question {stored.idx} is not asked: {_NOT_ASKED_REASON[asking.not_asked]}"
+            # No answer from Maia is no verdict on the window, like a failed search.
+            return _Graded(
+                None,
+                hits,
+                misses,
+                undecided=asking.not_asked == "no_maia",
+                anchor_excluded=is_anchor and asking.not_asked != "no_maia",
+                reason=reason,
+            )
+        graded_by_idx[stored.idx] = _new_question(stored, graded, asking.policy)
     return _Graded(tuple(graded_by_idx[q.idx] for q in window.questions), hits, misses)
 
 
@@ -198,12 +248,14 @@ def _decide(window: StoredWindow, graded: _Graded) -> Regrade:
         return Regrade(wid, "undecided", hits=hits, misses=misses, reason=graded.reason)
     replaceable = _replaceable(window)
     if graded.questions is None:
+        recordable = replaceable and window.game_id is not None
         return Regrade(
             wid,
             "deleted" if replaceable else "kept",
             hits=hits,
             misses=misses,
-            anchor_rejected=graded.anchor_rejected and replaceable and window.game_id is not None,
+            anchor_rejected=graded.anchor_rejected and recordable,
+            anchor_excluded=graded.anchor_excluded and recordable,
             reason=graded.reason,
         )
     changed = sum(
@@ -229,8 +281,14 @@ async def _write(
     session: AsyncSession, window: StoredWindow, graded: _Graded, result: Regrade
 ) -> None:
     if result.outcome == "deleted":
-        if result.anchor_rejected and window.game_id is not None and window.anchor_ply is not None:
-            await repo.reject_anchor(session, game_id=window.game_id, ply=window.anchor_ply)
+        recorded = result.anchor_rejected or result.anchor_excluded
+        if recorded and window.game_id is not None and window.anchor_ply is not None:
+            await repo.reject_anchor(
+                session,
+                game_id=window.game_id,
+                ply=window.anchor_ply,
+                by_exclusion=result.anchor_excluded,
+            )
         await repo.delete_window(session, window_id=window.window_id)
     elif result.outcome == "regraded" and graded.questions is not None:
         await repo.store_regrade(session, window_id=window.window_id, questions=graded.questions)
@@ -239,6 +297,7 @@ async def _write(
             session,
             window_id=window.window_id,
             evidence={q.idx: q.evidence or [] for q in graded.questions},
+            policies={q.idx: q.maia_policy for q in graded.questions},
         )
 
 
@@ -257,10 +316,12 @@ async def regrade_window(
     *,
     search: SearchFn | None,
     write: bool,
+    asker: Asker,
     executor: Executor | None = None,
 ) -> Regrade:
     """Regrade one stored window (see the module docstring). `write=False` decides and reports
-    without writing; with `search=None` as well it starts no engine (the operator's dry run)."""
+    without writing; with `search=None` as well it starts no engine (the operator's dry run).
+    `asker` (Phase 285) asks Maia outside every transaction, as `search` asks the engine."""
     async with session_maker() as session:
         window = await repo.load_stored_window(session, window_id=window_id)
     if window is None:
@@ -270,7 +331,7 @@ async def regrade_window(
         # it is not worth a search. Deleted when nothing holds it, as the app did before.
         graded = _Graded(None, 0, 0, reason="its game is gone")
     else:
-        graded = await grade_window(window, search, executor=executor)
+        graded = await grade_window(window, search, asker=asker, executor=executor)
     result = _decide(window, graded)
     if not write or result.outcome in ("kept", "undecided"):
         return result

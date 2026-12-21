@@ -37,6 +37,7 @@ from app.repositories.threat_check_repository import NewQuestion
 from app.services import threat_check_regrade as regrade_service
 from app.services import threat_search
 from app.services.engine import PvLine
+from app.services.threat_check_asking import Asker, MaiaAsker, NotAsked
 from app.services.threat_check_regrade import Regrade, regrade_window
 from app.services.threat_check_rules import THREAT_RULES_VERSION, THREAT_SEARCH_NODES
 from app.services.threat_grader import GradedLine, ThreatVerdict
@@ -48,6 +49,7 @@ from app.services.threat_search import (
 )
 from scripts.threat_check import fill_pool, regrade_windows
 from tests.threat_check_api import T0, Ctx, StubGrader, count
+from tests.threat_check_stubs import AskAll, AskExcept, FixedPolicy
 from tests.threat_check_seed import (
     SEED_UCIS,
     SeedQuestion,
@@ -181,7 +183,9 @@ async def _stored(ctx: Ctx, window_id: int) -> tuple[int | None, list[ThreatChec
         questions = (
             await session.execute(
                 select(ThreatCheckQuestion)
-                .options(undefer(ThreatCheckQuestion.evidence))
+                .options(
+                    undefer(ThreatCheckQuestion.evidence), undefer(ThreatCheckQuestion.maia_policy)
+                )
                 .where(ThreatCheckQuestion.window_id == window_id)
                 .order_by(ThreatCheckQuestion.idx)
             )
@@ -190,9 +194,16 @@ async def _stored(ctx: Ctx, window_id: int) -> tuple[int | None, list[ThreatChec
 
 
 async def _regrade(
-    ctx: Ctx, window_id: int, *, search: SearchFn | None = None, write: bool = True
+    ctx: Ctx,
+    window_id: int,
+    *,
+    search: SearchFn | None = None,
+    write: bool = True,
+    asker: Asker | None = None,
 ) -> Regrade:
-    return await regrade_window(_maker(ctx), window_id, search=search, write=write)
+    return await regrade_window(
+        _maker(ctx), window_id, search=search, write=write, asker=asker or AskAll()
+    )
 
 
 async def _in_a_session(ctx: Ctx, user_id: int, window_id: int) -> int:
@@ -463,6 +474,196 @@ async def test_the_same_key_means_verdict_arrows_and_smaller_threats() -> None:
 
 
 # ---------------------------------------------------------------------------
+# Phase 285 (SEED-261220-s7t), AC-9: threat questions that are not asked
+# ---------------------------------------------------------------------------
+
+# Both questions hold a threat, so each can be the one that is not asked.
+_TWO_THREATS: Mapping[int, Lines | None] = {_LEAD: _threat(_OTHER), _ANCHOR: _threat(_REPLY)}
+
+
+def _not_asked(ply: int, reason: NotAsked) -> AskExcept:
+    """An asker that turns the question at game ply `ply` down. The regrade's board starts at
+    the window's snapshot (the move before the first question), so `AskExcept` sees its move
+    count, not the game ply."""
+    return AskExcept({ply - (_LEAD - 1): reason})
+
+
+def _maia(probs: Mapping[str, float] | None) -> tuple[MaiaAsker, FixedPolicy]:
+    policy = FixedPolicy(probs)
+    return MaiaAsker(policy=policy, is_available=lambda: True), policy
+
+
+async def _rejections(ctx: Ctx) -> list[tuple[int, int | None]]:
+    async with _maker(ctx)() as session:
+        rows = await session.execute(
+            select(ThreatCheckAnchorRejection.ply, ThreatCheckAnchorRejection.rules_version).where(
+                ThreatCheckAnchorRejection.game_id.in_(ctx.game_ids)
+            )
+        )
+        return [(ply, version) for ply, version in rows]
+
+
+@pytest.mark.parametrize("reason", ["engine_only", "maia_cut"])
+async def test_a_window_with_an_excluded_lead_question_is_deleted_without_a_rejection(
+    ctx: Ctx, reason: NotAsked
+) -> None:
+    owner_id, _ = await ctx.user("tc-rg-excl-lead")
+    window_id = await _window(ctx, owner_id, evidence=_TWO_THREATS)
+    result = await _regrade(ctx, window_id, asker=_not_asked(_LEAD, reason))
+    assert (result.outcome, result.anchor_rejected, result.anchor_excluded) == (
+        "deleted",
+        False,
+        False,
+    )
+    assert "question 1 is not asked" in result.reason
+    assert (await _stored(ctx, window_id))[0] is None
+    # The anchor's own question is asked: the fill may build a window on it that plays the
+    # lead position through.
+    assert await _rejections(ctx) == []
+
+
+@pytest.mark.parametrize("reason", ["engine_only", "maia_cut"])
+async def test_a_window_with_an_excluded_anchor_question_is_deleted_and_the_anchor_versioned(
+    ctx: Ctx, reason: NotAsked
+) -> None:
+    owner_id, _ = await ctx.user("tc-rg-excl-anchor")
+    window_id = await _window(ctx, owner_id, evidence=_TWO_THREATS)
+    result = await _regrade(ctx, window_id, asker=_not_asked(_ANCHOR, reason))
+    assert (result.outcome, result.anchor_rejected, result.anchor_excluded) == (
+        "deleted",
+        False,
+        True,
+    )
+    # The anchor is judged first: the lead question cost nothing.
+    assert result.hits == 1
+    assert (await _stored(ctx, window_id))[0] is None
+    # Not a rejection by verdict: it stops counting when the rules version changes.
+    assert await _rejections(ctx) == [(_ANCHOR, THREAT_RULES_VERSION)]
+
+
+async def test_the_maia_cut_itself_deletes_a_window_of_before(ctx: Ctx) -> None:
+    # The production asker on a stubbed model: the stored window holds no policy (it is of
+    # before Phase 285), so Maia is asked, and it gives the anchor's key 5%.
+    owner_id, _ = await ctx.user("tc-rg-excl-cut")
+    window_id = await _window(ctx, owner_id, evidence=_SAME)
+    asker, policy = _maia({_REPLY: 0.05, "h7h6": 0.95})
+    result = await _regrade(ctx, window_id, asker=asker)
+    assert (result.outcome, result.anchor_excluded) == ("deleted", True)
+    assert "Maia gives its key less than the cut" in result.reason
+    assert len(policy.calls) == 1
+
+
+async def test_a_regraded_window_stores_its_policies_and_the_next_regrade_reads_them(
+    ctx: Ctx,
+) -> None:
+    owner_id, _ = await ctx.user("tc-rg-policy")
+    window_id = await _window(ctx, owner_id, evidence=_SAME)
+    asker, policy = _maia({_REPLY: 0.4, "h7h6": 0.6})
+    result = await _regrade(ctx, window_id, asker=asker)
+    assert result.outcome == "regraded"
+    version, questions = await _stored(ctx, window_id)
+    assert version == THREAT_RULES_VERSION
+    # The quiet lead question has no policy (SQL NULL), the anchor's threat question has one.
+    assert questions[0].maia_policy is None
+    assert questions[1].maia_policy == {"elo": 1500.0, "probs": {_REPLY: 0.4, "h7h6": 0.6}}
+    assert len(policy.calls) == 1
+    # A later rule round: the stored policy answers, and this Maia (which would now put the key
+    # under the cut) is not asked.
+    await _set_version(ctx, window_id, _STALE)
+    later, later_policy = _maia({_REPLY: 0.0})
+    assert (await _regrade(ctx, window_id, asker=later)).outcome == "regraded"
+    assert (later.inferences, later.stored_hits, later_policy.calls) == (0, 1, [])
+    assert (await _stored(ctx, window_id))[1][1].maia_policy == questions[1].maia_policy
+
+
+async def test_no_answer_from_maia_leaves_the_window_as_it_is(ctx: Ctx) -> None:
+    owner_id, _ = await ctx.user("tc-rg-excl-nomaia")
+    window_id = await _window(ctx, owner_id, evidence=_SAME)
+    asker, _ = _maia(None)
+    result = await _regrade(ctx, window_id, asker=asker)
+    assert (result.outcome, result.anchor_excluded) == ("undecided", False)
+    assert "Maia has no answer" in result.reason
+    version, questions = await _stored(ctx, window_id)
+    assert version == _STALE and all(q.maia_policy is None for q in questions)
+    assert await _rejections(ctx) == []
+
+
+async def test_no_answer_for_a_lead_question_leaves_the_window_as_it_is_too(ctx: Ctx) -> None:
+    owner_id, _ = await ctx.user("tc-rg-excl-nomaia-lead")
+    window_id = await _window(ctx, owner_id, evidence=_TWO_THREATS)
+    result = await _regrade(ctx, window_id, asker=_not_asked(_LEAD, "no_maia"))
+    assert (result.outcome, result.anchor_excluded, result.anchor_rejected) == (
+        "undecided",
+        False,
+        False,
+    )
+    assert (await _stored(ctx, window_id))[0] == _STALE
+    assert await _rejections(ctx) == []
+
+
+async def test_a_served_window_with_an_excluded_question_keeps_key_version_and_points(
+    ctx: Ctx,
+) -> None:
+    user_id, _ = await ctx.user("tc-rg-excl-held")
+    window_id = await _window(
+        ctx, user_id, evidence=_SAME, prepared_for=user_id, version=THREAT_RULES_VERSION
+    )
+    points = await _in_a_session(ctx, user_id, window_id)
+    await _set_version(ctx, window_id, _STALE)
+    _, before = await _stored(ctx, window_id)
+    result = await _regrade(ctx, window_id, asker=_not_asked(_ANCHOR, "engine_only"))
+    # History: nothing is written, it stays on its version (never served again), and the anchor
+    # is not recorded, since the window still holds it.
+    assert (result.outcome, result.anchor_excluded) == ("kept", False)
+    version, after = await _stored(ctx, window_id)
+    assert version == _STALE
+    assert [(q.verdict, q.key_ucis, q.lines, q.maia_policy) for q in after] == [
+        (q.verdict, q.key_ucis, q.lines, q.maia_policy) for q in before
+    ]
+    assert await _points(ctx, window_id) == points
+    assert await _rejections(ctx) == []
+
+
+async def test_a_confirmed_window_gets_its_policy_and_keeps_key_and_lines(ctx: Ctx) -> None:
+    user_id, _ = await ctx.user("tc-rg-excl-confirm")
+    window_id = await _window(
+        ctx, user_id, evidence=_SAME, prepared_for=user_id, version=THREAT_RULES_VERSION
+    )
+    points = await _in_a_session(ctx, user_id, window_id)
+    await _set_version(ctx, window_id, _STALE)
+    _, before = await _stored(ctx, window_id)
+    asker, _ = _maia({_REPLY: 0.7, "h7h6": 0.3})
+    assert (await _regrade(ctx, window_id, asker=asker)).outcome == "confirmed"
+    version, after = await _stored(ctx, window_id)
+    assert version == THREAT_RULES_VERSION
+    assert [(q.verdict, q.key_ucis, q.lines) for q in after] == [
+        (q.verdict, q.key_ucis, q.lines) for q in before
+    ]
+    assert [q.maia_policy for q in after] == [
+        None,
+        {"elo": 1500.0, "probs": {_REPLY: 0.7, "h7h6": 0.3}},
+    ]
+    assert await _points(ctx, window_id) == points
+
+
+async def test_the_script_counts_the_anchors_it_recorded_as_excluded(ctx: Ctx) -> None:
+    owner_id, _ = await ctx.user("tc-rg-excl-script")
+    window_id = await _window(ctx, owner_id, evidence=_TWO_THREATS)
+    tally = await regrade_windows.regrade(
+        session_maker=_maker(ctx),
+        search=None,
+        asker=_not_asked(_ANCHOR, "maia_cut"),
+        execute=True,
+        log=lambda _line: None,
+    )
+    assert tally.outcomes["deleted"] >= 1 and tally.anchors_excluded >= 1
+    assert (await _stored(ctx, window_id))[0] is None
+    report = regrade_windows.summary(tally, execute=True)
+    assert f"recorded as excluded by rules version {THREAT_RULES_VERSION}" in report
+    assert "is not asked: Maia gives its key less than the cut" in report
+
+
+# ---------------------------------------------------------------------------
 # AC-3: the app keeps what a regrade can bring back
 # ---------------------------------------------------------------------------
 
@@ -543,6 +744,7 @@ async def test_a_window_the_builder_stores_carries_the_evidence_of_every_questio
     (report,) = await fill_pool.fill(
         session_maker=_maker(ctx),
         new_grader=lambda: _RecordingGrader({anchor: reply}),
+        new_asker=AskAll,
         execute=True,
         cells=[cell],
         target=1,
@@ -600,7 +802,7 @@ async def test_a_dry_run_reports_and_cannot_write(ctx: Ctx) -> None:
                 await repo.delete_window(session, window_id=from_evidence)
         lines: list[str] = []
         tally = await regrade_windows.regrade(
-            session_maker=maker, search=None, execute=False, log=lines.append
+            session_maker=maker, search=None, asker=AskAll(), execute=False, log=lines.append
         )
     finally:
         await read_only.dispose()
@@ -624,7 +826,12 @@ async def test_an_executing_run_regrades_and_frees_the_pool_fill(ctx: Ctx) -> No
     assert fill_pool.regrade_notice(2, execute=True, skip=True)[1] is False
     assert fill_pool.regrade_notice(0, execute=True, skip=False) == (None, False)
     tally = await regrade_windows.regrade(
-        session_maker=_maker(ctx), search=None, execute=True, workers=2, log=lambda _line: None
+        session_maker=_maker(ctx),
+        search=None,
+        asker=AskAll(),
+        execute=True,
+        workers=2,
+        log=lambda _line: None,
     )
     assert tally.outcomes["regraded"] >= 1 and tally.outcomes["deleted"] >= 1
     assert tally.anchors_rejected >= 1
@@ -654,6 +861,12 @@ async def test_the_exit_code_tells_undecided_windows_and_a_dead_engine() -> None
     broken = tally(done)
     broken.errors.append("  window 3: DBAPIError: deadlock detected")
     assert code(broken, execute=True) == regrade_windows.EXIT_ERROR
+    # Review fix (Phase 285): a dry run with errors is no clean run either.
+    assert code(broken, execute=False) == regrade_windows.EXIT_ERROR
+    # Second review: a Maia inference that raised leaves its windows undecided, which read as
+    # "need the engine" (dry run) or "engine failed" (no window decided). It is an error.
+    assert code(tally(open_one), execute=False, maia_failures=1) == regrade_windows.EXIT_ERROR
+    assert code(tally(open_one), execute=True, maia_failures=1) == regrade_windows.EXIT_ERROR
     assert "window 3: DBAPIError" in regrade_windows.summary(broken, execute=True)
     assert "window 2: undecided, a search has no answer" in regrade_windows.summary(
         tally(done, open_one), execute=True
@@ -675,7 +888,7 @@ async def test_one_window_that_raises_does_not_end_the_run(
 
     monkeypatch.setattr(regrade_windows, "regrade_window", raising)
     tally = await regrade_windows.regrade(
-        session_maker=_maker(ctx), search=None, execute=True, log=lambda _line: None
+        session_maker=_maker(ctx), search=None, asker=AskAll(), execute=True, log=lambda _line: None
     )
     assert [(await _stored(ctx, w))[0] for w in (broken, fine)] == [_STALE, THREAT_RULES_VERSION]
     assert any(f"window {broken}: ValueError" in line for line in tally.errors)

@@ -51,6 +51,7 @@ from tests.threat_check_api import (
     count,
     set_train_settings,
 )
+from tests.threat_check_stubs import AskAll
 from tests.threat_check_seed import SEED_UCIS, insert_windows, new_window, set_refutation_pv
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("scheduled", "clock")]
@@ -95,6 +96,7 @@ async def _fill(
     reports = await fill_pool.fill(
         session_maker=_maker(ctx),
         new_grader=(lambda: StubGrader({})) if grader is None and not execute else _confirming,
+        new_asker=AskAll,
         execute=execute,
         cells=[cell],
         target=target,
@@ -217,6 +219,7 @@ async def test_turned_down_candidates_are_rejected_and_the_cell_is_given_up(ctx:
         session_maker=_maker(ctx),
         # No threat at the anchor: the search turns every candidate down.
         new_grader=lambda: StubGrader({}),
+        new_asker=AskAll,
         execute=True,
         cells=[_CELL],
         target=1,
@@ -314,6 +317,7 @@ async def test_one_sample_feeds_every_short_cell(ctx: Ctx) -> None:
     reports = await fill_pool.fill(
         session_maker=_maker(ctx),
         new_grader=_confirming,
+        new_asker=AskAll,
         execute=True,
         cells=[other_cell, _CELL],
         target=2,
@@ -384,6 +388,7 @@ async def _run_fill(
     reports = await fill_pool.fill(
         session_maker=_maker(ctx),
         new_grader=new_grader,
+        new_asker=AskAll,
         execute=True,
         cells=[_CELL],
         target=target,
@@ -483,6 +488,7 @@ async def test_a_stop_request_cancels_the_search_and_keeps_what_was_built(
     reports = await fill_pool.fill(
         session_maker=_maker(ctx),
         new_grader=_confirming,
+        new_asker=AskAll,
         execute=True,
         cells=[_CELL],
         target=10_000,
