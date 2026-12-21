@@ -225,6 +225,7 @@ function chrome(){
   $("#cav-partial").textContent=long(last);
   $("#cav-funnel").textContent=long(winStart);
   $("#cav-promoted").textContent=long(D.promoted_since);
+  $("#cav-facts").textContent=long(D.facts_since);
   const botPhrase=BOT.length?`bot play starts ${long(BOT[0][0])}`:"no bot games in the selected range";
   const trainPhrase=TRAIN.length?`Train sessions ${long(TRAIN[0][0])}`:"no Train sessions in the selected range";
   $("#cav-features").textContent=`${botPhrase}, ${trainPhrase}`;

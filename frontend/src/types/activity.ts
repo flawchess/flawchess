@@ -84,6 +84,12 @@ export interface ThreatCheckReportRow extends ActivityAuthor {
 export interface ActivityStatsPayload {
   generated_at: string;
   promoted_since: string;
+  /**
+   * `RETAINED_FACTS_SINCE`: accounts purged before this date have no retained import facts and
+   * are left out of the funnel (`purged_excluded` counts them). A server older than this key
+   * omits it.
+   */
+  facts_since?: string;
   range: ActivitySelectedRange;
   data_start: string;
   days: string[];

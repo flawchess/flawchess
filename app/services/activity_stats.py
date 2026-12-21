@@ -24,9 +24,8 @@ from app.services.activity_threat_reports import fetch_threat_check_reports
 # standing in for the unrecoverable true promotion date), not the true rate.
 PROMOTED_AT_SINCE: Final[str] = "2026-08-23"
 
-# The /activity page is manual-refresh only, but build_payload runs 19 awaited
-# queries.fetch_* calls (21 SQL statements, since fetch_window and
-# fetch_train_funnel each run two) sequentially against production. This
+# The /activity page is manual-refresh only, but build_payload runs about 30
+# SQL statements sequentially against production. This
 # TTL bounds that load no matter how many superuser tabs are open, while still
 # refreshing within a normal monitoring session.
 CACHE_TTL_SECONDS: Final[int] = 300
@@ -87,6 +86,7 @@ async def build_payload(
         return queries.Payload(
             generated_at=now_utc.isoformat(),
             promoted_since=PROMOTED_AT_SINCE,
+            facts_since=queries.RETAINED_FACTS_SINCE.isoformat(),
             range=window.range_key,
             data_start=window.data_start.isoformat(),
             days=window.days,
