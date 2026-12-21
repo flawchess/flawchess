@@ -92,9 +92,27 @@ assertion group at a time; the default is `all`.
   behind them (`MIN_COHORT_USERS` in `render.js`).
 - **Completed sessions by account age** uses `TENURE_NEW_DAYS` and
   `TENURE_ESTABLISHED_DAYS` in `activity_queries.py`; all three Train modes count (the outcome charts cover Personalized Puzzles and Blunder Check).
+- **Purged accounts stay in the funnel.** A purge (the guest cleanup after 30
+  idle days, or `DELETE /api/games`) deletes the games and the `import_jobs`
+  rows, but `users.first_import_started_at` and `users.lifetime_games_imported`
+  survive it, and all four funnel stages read only those. The last stage is
+  `lifetime_games_imported >= FUNNEL_GAMES_THRESHOLD`, not a count of `games`
+  rows. Only accounts purged before `RETAINED_FACTS_SINCE` (2026-09-17, in
+  `activity_queries.py`) are excluded: their stamp is the migration's estimate
+  and no import fact was kept. The footnote on the page counts them. Until
+  2026-12 every purged account was excluded, which left mostly the engaged
+  guests in the guest funnel (69% with an imported game, against 44% of all
+  guest sessions).
+- **A purge removes history from the feature charts.** A purged guest's bot
+  games, Train rows (all three modes) and import jobs are deleted, so the bot,
+  Train and import charts lose that guest's part of every past day about 30
+  days after the guest's last visit. The newest month therefore holds guest
+  activity that older months no longer show. `user_activity` is not purged:
+  active users, weekly flow and retention keep their history.
 - A guest promoted to a registered account keeps its original row and
-  `created_at` (`app/services/guest_service.py`), so it counts as registered in
-  the funnel. Both promotion paths (Google and email/password) stamp
+  `created_at` (`app/services/guest_service.py`). The funnel keeps it in the
+  guest column (`_GUEST_COHORT`); the signups chart and the audience switch
+  read the current `is_guest` flag and show it as registered. Both promotion paths (Google and email/password) stamp
   `users.promoted_at` on that same row (a nullable timestamp, not a boolean, so
   it also supports a promotion-date time series and time-to-conversion), and the
   conversion metric reads `promoted_at IS NOT NULL` directly. The migration
@@ -172,8 +190,8 @@ below uses the code names where it points at columns.
   the same definition as the weekly leaderboard's `fetch_week_bc_aggregates`,
   so the dashboard and the boards agree.
 - **Score %:** `sum(points_scored) / sum(points_possible)` over judged windows,
-  7-day rolling. The query fetches from the lead-in start (like the puzzle
-  accuracy line), so the left edge is already a full 7-day value.
+  per day, not rolling, so a change shows in the rate on the day it ships. A day
+  without judged windows has no point.
 - **Outcome mix:** Cleared, Caught, Missed and False alarm map to
   `WindowOutcome` values 0 to 3.
 - **Difficulty by sequence type and ownership** (`fetch_blunder_check_difficulty`):
@@ -273,21 +291,22 @@ deliberately not hardcoded anywhere on the card itself.
 
 ## Query cost
 
-`build_payload()` awaits 19 `queries.fetch_*` calls, 21 SQL statements in all
-(`fetch_window` and `fetch_train_funnel` each run two), sequentially over the
-full tracked history. Measured against the **dev** database (25 users, 70 `user_activity`
-rows, 59 tracked days, 163,781 games), three consecutive cold calls:
+`build_payload()` runs about 30 SQL statements one after the other on a single
+connection. Measured on production through `pg_stat_statements` (2026-12-21:
+1,885 users, 6,471 `user_activity` rows, 1.28M games), an uncached load takes
+about 0.2 s of query time. The slowest statements are the daily bot games
+(67 ms mean, it pays for the cold `games` pages of the four bot queries) and the
+first-session funnel (35 ms, run twice); everything else is under 15 ms.
 
-    0.40s (first, cold caches) / 0.03s / 0.03s
+Until 2026-12 `fetch_funnel` counted each user's `games` rows and scanned the
+whole table for it: 1.6 s mean, up to 14.7 s, and 2.7 GB of heap read per
+uncached load, more than `shared_buffers`. It now reads
+`users.lifetime_games_imported` (2.5 ms). Do not join `games` or
+`game_positions` into a dashboard query without a per-user index path.
 
-**Treat that as a floor, not a prediction.** The dev database has 70 activity
-rows; production has orders of magnitude more, and the queries that dominate
-scale with users × active days rather than with games. The endpoint has not been
-timed against production — do that before assuming the 300s cache is sufficient.
-
-Two things bound the cost: that TTL (one query round per five minutes no matter
-how many tabs are open) and the absence of a poll. Note also that
-`fetch_activity` returns **one row per (user, day)** to the browser, which is
-what makes the client-side cohort and retention maths possible — so the payload
-size, not just the query time, grows with the active-user base. If the page ever
-feels slow, check the payload size before optimising SQL.
+Two things bound the cost: the TTL (one query round per five minutes no matter
+how many tabs are open) and the absence of a poll. `fetch_activity` returns
+**one row per (user, day)** to the browser, which is what makes the client-side
+cohort and retention maths possible, so the payload size grows with the
+active-user base. If the page ever feels slow, check the payload size before
+optimising SQL.

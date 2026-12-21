@@ -83,6 +83,28 @@ _PROMOTED_GUEST = "u.promoted_at IS NOT NULL"
 # converts fall out of the denominator and inflate the rate.
 _GUEST_COHORT = "(u.is_guest OR u.promoted_at IS NOT NULL)"
 
+# users.games_purged_at carries the real purge time only from this date on (the
+# migration that added the retained import facts). An older stamp is the
+# migration's estimate for an account whose import_jobs were already gone, so
+# its first_import_started_at / lifetime_games_imported read as "never
+# imported" although it had imported. Those accounts stay out of the import
+# cohort cards; `fetch_purged_excluded` counts them.
+RETAINED_FACTS_SINCE: Final[datetime.date] = datetime.date(2026, 9, 17)
+
+# Bug fix: the import cohort cards dropped EVERY purged account
+# (`games_purged_at IS NULL`). That was harmless while purges were rare, but
+# the guest cleanup purges every guest after 30 idle days, most of whom never
+# imported, so the guest funnel kept only the engaged guests (prod, 2026-12:
+# 44% of guest sessions imported a game, the card showed 69%). A purge since
+# RETAINED_FACTS_SINCE loses no import fact, so only the older, estimated
+# stamps are excluded. Expects `users` aliased as `u` and a `:facts_since` bind.
+_IMPORT_FACTS_KEPT = (
+    "(u.games_purged_at IS NULL OR u.games_purged_at >= CAST(:facts_since AS date))"
+)
+_IMPORT_FACTS_LOST = (
+    "(u.games_purged_at IS NOT NULL AND u.games_purged_at < CAST(:facts_since AS date))"
+)
+
 # fetch_train_funnel's all-time control line must keep meaning "all time" even
 # when the windowed run is bounded to an explicit end date (see
 # fetch_train_funnel's docstring).
@@ -116,6 +138,7 @@ class Payload(TypedDict):
 
     generated_at: str
     promoted_since: str
+    facts_since: str
     range: SelectedRange
     data_start: str
     days: list[str]
@@ -1124,19 +1147,25 @@ async def fetch_funnel(
     not a distinct user action. ``started`` keeps ``OR u.linked`` as a
     fallback for rows predating ``first_import_started_at``.
 
-    A user whose games/import_jobs were purged (guest 30-day cleanup or
-    ``DELETE /api/games``) is excluded entirely via
-    ``u.games_purged_at IS NULL`` -- see ``fetch_purged_excluded`` for the
-    footnoted per-cohort count of who this drops.
+    Every stage reads a fact that survives a purge of the user's games and
+    import_jobs (guest 30-day cleanup or ``DELETE /api/games``), so a purged
+    user stays in the funnel. Only accounts purged before
+    ``RETAINED_FACTS_SINCE`` are excluded (``_IMPORT_FACTS_KEPT``) -- see
+    ``fetch_purged_excluded`` for the footnoted per-cohort count.
+
+    The last stage is ``lifetime_games_imported >= FUNNEL_GAMES_THRESHOLD``.
+    It used to count the user's current ``games`` rows, which scanned the
+    whole table on every uncached load (prod: 1.6 s mean, 2.7 GB of heap
+    read) and could not see a purged user's library. For the accounts the
+    card showed, both definitions gave the same answer for every user.
 
     Cohort split uses ``_GUEST_COHORT`` (``is_guest OR promoted_at IS NOT
     NULL``) rather than raw ``is_guest``, so a promoted guest stays in the
     GUEST columns instead of jumping to the REGISTERED columns mid-cohort.
 
     Cohort card: the ``users.created_at`` predicate below constrains the
-    window on BOTH sides, by cohort ENTRY. The joined `games` CTE stays
-    unfiltered so a user who entered inside the window is followed forward to
-    today — do not add a date filter to that CTE.
+    window on BOTH sides, by cohort ENTRY. The stage facts are lifetime facts,
+    so a user who entered inside the window is followed forward to today.
     """
     row = (
         await _rows(
@@ -1148,25 +1177,24 @@ async def fetch_funnel(
                      u.first_import_started_at, u.lifetime_games_imported
               FROM users u
               WHERE u.created_at >= CAST(:first AS date) AND u.created_at < CAST(:last AS date)
-                AND u.games_purged_at IS NULL),
-            g AS (SELECT user_id, count(*) AS games FROM games
-                  WHERE platform IN ('chess.com', 'lichess') GROUP BY 1)
+                AND {_IMPORT_FACTS_KEPT})
             SELECT
               count(*) FILTER (WHERE NOT u.guest) AS r_created,
               count(*) FILTER (WHERE NOT u.guest
                                AND (u.first_import_started_at IS NOT NULL OR u.linked)) AS r_started,
               count(*) FILTER (WHERE NOT u.guest AND u.lifetime_games_imported > 0) AS r_imported,
-              count(*) FILTER (WHERE NOT u.guest AND coalesce(g.games, 0) >= :threshold) AS r_library,
+              count(*) FILTER (WHERE NOT u.guest AND u.lifetime_games_imported >= :threshold) AS r_library,
               count(*) FILTER (WHERE u.guest) AS g_created,
               count(*) FILTER (WHERE u.guest
                                AND (u.first_import_started_at IS NOT NULL OR u.linked)) AS g_started,
               count(*) FILTER (WHERE u.guest AND u.lifetime_games_imported > 0) AS g_imported,
-              count(*) FILTER (WHERE u.guest AND coalesce(g.games, 0) >= :threshold) AS g_library
-            FROM u LEFT JOIN g ON g.user_id = u.id
+              count(*) FILTER (WHERE u.guest AND u.lifetime_games_imported >= :threshold) AS g_library
+            FROM u
             """,
             first=window_start,
             last=_end_exclusive(window_end),
             threshold=FUNNEL_GAMES_THRESHOLD,
+            facts_since=RETAINED_FACTS_SINCE,
         )
     )[0]
     labels = [
@@ -1181,14 +1209,15 @@ async def fetch_funnel(
 async def fetch_purged_excluded(
     conn: AsyncConnection, window_start: datetime.date, window_end: datetime.date
 ) -> dict[str, int]:
-    """Per-cohort count of users the three game-derived cards above dropped.
+    """Per-cohort count of users the three import cohort queries dropped.
 
-    A user with ``games_purged_at`` set (guest 30-day cleanup, or
-    ``DELETE /api/games``) is excluded from ``fetch_funnel``, ``fetch_stickiness`` and
-    ``fetch_conversion_compare`` instead of reading as "never imported".
-    This is the count each of those cards dropped, so the page can footnote
-    it. One query covers all three cards because they share the same
-    ``users.created_at`` cohort window.
+    A user purged before ``RETAINED_FACTS_SINCE`` (``_IMPORT_FACTS_LOST``) has
+    no retained import facts and is excluded from ``fetch_funnel``,
+    ``fetch_stickiness`` and ``fetch_conversion_compare`` instead of reading as
+    "never imported". This is the count each of them dropped, so the page can
+    footnote it. One query covers all three because they share the same
+    ``users.created_at`` cohort window. A user purged since then is not
+    dropped and not counted here.
     """
     row = (
         await _rows(
@@ -1199,10 +1228,11 @@ async def fetch_purged_excluded(
               count(*) FILTER (WHERE {_GUEST_COHORT}) AS guest
             FROM users u
             WHERE u.created_at >= CAST(:first AS date) AND u.created_at < CAST(:last AS date)
-              AND u.games_purged_at IS NOT NULL
+              AND {_IMPORT_FACTS_LOST}
             """,
             first=window_start,
             last=_end_exclusive(window_end),
+            facts_since=RETAINED_FACTS_SINCE,
         )
     )[0]
     return {"registered": int(row[0]), "guest": int(row[1])}
@@ -1215,9 +1245,9 @@ async def fetch_stickiness(
 
     "Returned" means seen on at least two distinct days. "Imported" is
     sourced from ``lifetime_games_imported`` (a retained fact) rather than
-    summing `import_jobs`, and purged users (``games_purged_at IS NOT
-    NULL``) are excluded from the cohort entirely (see
-    ``fetch_purged_excluded``).
+    summing `import_jobs`, and `user_activity` survives a purge, so a purged
+    user stays in the cohort. Only accounts purged before
+    ``RETAINED_FACTS_SINCE`` are excluded (see ``fetch_purged_excluded``).
 
     This card keeps RAW ``is_guest`` -- unlike ``fetch_funnel`` it is deliberately NOT part of the
     ``_GUEST_COHORT`` switch, so a promoted guest still lands in the
@@ -1230,12 +1260,12 @@ async def fetch_stickiness(
     """
     rows = await _rows(
         conn,
-        """
+        f"""
         WITH u AS (
-          SELECT id, is_guest, (lifetime_games_imported > 0) AS imported
-          FROM users
-          WHERE created_at >= CAST(:first AS date) AND created_at < CAST(:last AS date)
-            AND games_purged_at IS NULL),
+          SELECT u.id, u.is_guest, (u.lifetime_games_imported > 0) AS imported
+          FROM users u
+          WHERE u.created_at >= CAST(:first AS date) AND u.created_at < CAST(:last AS date)
+            AND {_IMPORT_FACTS_KEPT}),
         a AS (SELECT user_id, count(DISTINCT activity_date) AS days FROM user_activity GROUP BY 1)
         SELECT u.is_guest, u.imported, count(*) AS users,
                count(*) FILTER (WHERE coalesce(a.days, 0) >= 2) AS returned
@@ -1244,6 +1274,7 @@ async def fetch_stickiness(
         """,
         first=window_start,
         last=_end_exclusive(window_end),
+        facts_since=RETAINED_FACTS_SINCE,
     )
     by_key = {(bool(r[0]), bool(r[1])): (int(r[2]), int(r[3])) for r in rows}
     out: list[list[Any]] = []
@@ -1295,14 +1326,19 @@ async def fetch_conversion(
 async def fetch_conversion_compare(
     conn: AsyncConnection, window_start: datetime.date, window_end: datetime.date
 ) -> list[list[Any]]:
-    """What converters did differently, as [metric, hits, total] per group.
+    """What converters did differently, as [metric, converted hits, converted
+    total, guest hits, guest total] per metric.
 
     "Imported games" is sourced from ``lifetime_games_imported`` (a retained
-    fact) rather than summing `import_jobs`, and purged users
-    (``games_purged_at IS NOT NULL``) are excluded from the cohort entirely.
-    This card's denominators therefore now differ from ``fetch_conversion``
-    (which deliberately keeps every guest, since ``promoted_at`` survives a
-    purge) -- see ``fetch_purged_excluded`` for the count this drops.
+    fact) rather than summing `import_jobs`, and `user_activity` survives a
+    purge, so a purged user stays in the cohort for the first two metrics.
+    Only accounts purged before ``RETAINED_FACTS_SINCE`` are excluded (see
+    ``fetch_purged_excluded``), which is the one difference to the cohort of
+    ``fetch_conversion``.
+
+    "Played the bot" has its own totals: a purge deletes the user's bot games
+    with the rest, so every purged user is left out of that row instead of
+    reading as "never played".
 
     Cohort card: windowed on ``users.created_at`` (entry) only, bounded
     on both sides; the joined `bot_game_settings`/`user_activity` CTEs stay
@@ -1314,10 +1350,11 @@ async def fetch_conversion_compare(
             conn,
             f"""
             WITH u AS (
-              SELECT id, ({_PROMOTED_GUEST}) AS converted, lifetime_games_imported
+              SELECT id, ({_PROMOTED_GUEST}) AS converted, lifetime_games_imported,
+                     (u.games_purged_at IS NULL) AS has_games
               FROM users u
               WHERE created_at >= CAST(:first AS date) AND created_at < CAST(:last AS date)
-                AND {_GUEST_COHORT} AND u.games_purged_at IS NULL),
+                AND {_GUEST_COHORT} AND {_IMPORT_FACTS_KEPT}),
             b AS (SELECT g.user_id, count(*) AS n FROM bot_game_settings s
                   JOIN games g ON g.id = s.game_id GROUP BY 1),
             a AS (SELECT user_id, count(DISTINCT activity_date) AS days FROM user_activity GROUP BY 1)
@@ -1328,17 +1365,20 @@ async def fetch_conversion_compare(
                    count(*) FILTER (WHERE u.converted AND coalesce(a.days, 0) >= 2) AS c_return,
                    count(*) FILTER (WHERE NOT u.converted AND coalesce(a.days, 0) >= 2) AS g_return,
                    count(*) FILTER (WHERE u.converted AND coalesce(b.n, 0) > 0) AS c_bot,
-                   count(*) FILTER (WHERE NOT u.converted AND coalesce(b.n, 0) > 0) AS g_bot
+                   count(*) FILTER (WHERE NOT u.converted AND coalesce(b.n, 0) > 0) AS g_bot,
+                   count(*) FILTER (WHERE u.converted AND u.has_games) AS c_bot_total,
+                   count(*) FILTER (WHERE NOT u.converted AND u.has_games) AS g_bot_total
             FROM u LEFT JOIN b ON b.user_id = u.id
                    LEFT JOIN a ON a.user_id = u.id
             """,
             first=window_start,
             last=_end_exclusive(window_end),
+            facts_since=RETAINED_FACTS_SINCE,
         )
     )[0]
     converted_total, guest_total = int(row[0]), int(row[1])
-    metrics = ["Imported games", "Came back a 2nd day", "Played the bot"]
     return [
-        [label, int(row[2 + i * 2]), converted_total, int(row[3 + i * 2]), guest_total]
-        for i, label in enumerate(metrics)
+        ["Imported games", int(row[2]), converted_total, int(row[3]), guest_total],
+        ["Came back a 2nd day", int(row[4]), converted_total, int(row[5]), guest_total],
+        ["Played the bot", int(row[6]), int(row[8]), int(row[7]), int(row[9])],
     ]

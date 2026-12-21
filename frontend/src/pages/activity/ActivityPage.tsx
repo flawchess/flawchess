@@ -833,12 +833,14 @@ export default function ActivityPage() {
             </li>
             <li>
               <b>
-                Purged accounts are excluded: <span id="cav-purged-reg">—</span> registered,{' '}
-                <span id="cav-purged-guest">—</span> guest sessions.
+                Purged accounts stay in the funnel, except <span id="cav-purged-reg">—</span>{' '}
+                registered and <span id="cav-purged-guest">—</span> guest sessions purged before{' '}
+                <span id="cav-facts">—</span>.
               </b>{' '}
-              Accounts whose game history was purged (guest 30-day cleanup, or a user deleting
-              their games) are excluded from the funnel, because their <span className="mono">import_jobs</span>{' '}
-              rows are gone and they would otherwise read as "never imported".
+              A purge (guest 30-day cleanup, or a user deleting their games) removes the games and
+              the <span className="mono">import_jobs</span> rows, but the account keeps what it
+              imported, so the funnel still counts it. Before that date nothing was kept, and those
+              accounts would read as "never imported".
             </li>
           </ul>
         </footer>

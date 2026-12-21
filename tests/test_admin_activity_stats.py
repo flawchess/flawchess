@@ -131,6 +131,7 @@ def fake_payload(range_key: queries.SelectedRange = "all") -> queries.Payload:
     return queries.Payload(
         generated_at="2026-01-01T00:00:00+00:00",
         promoted_since="2026-08-23",
+        facts_since="2026-09-17",
         range=range_key,
         data_start="2026-01-01",
         days=["2026-01-01"],
@@ -1241,7 +1242,7 @@ async def test_fetch_train_funnel_skips_sessions_before_first_enter_stamp(test_e
 
 
 # ---------------------------------------------------------------------------
-# Purged-user exclusion across the game-derived cohort queries.
+# Purged users in the import cohort queries.
 # Direct-query tests against test_engine, baseline-delta pattern (see
 # test_fetch_train_funnel_seeded_cohort's module comment above): the shared
 # engine carries rows from other tests, so every assertion is on the DELTA
@@ -1263,21 +1264,25 @@ async def _stamp_user(test_engine, user_id: int, **values: object) -> None:
 
 
 @pytest.mark.asyncio
-async def test_purged_user_excluded_from_game_derived_cohorts(test_engine):
-    """A purged user is dropped from fetch_funnel/fetch_stickiness/
-    fetch_conversion_compare instead of reading as "never
-    imported"; fetch_purged_excluded counts it under the right cohort key;
-    fetch_funnel has exactly 4 stages and no "Chess account linked" label.
+async def test_purged_user_stays_in_import_cohorts(test_engine):
+    """A purged user stays in fetch_funnel/fetch_stickiness/
+    fetch_conversion_compare, read from the retained import facts. Only a user
+    purged before RETAINED_FACTS_SINCE (no facts kept) is dropped, and
+    fetch_purged_excluded counts exactly those.
 
-    Seeds a PURGED GUEST (the real-world shape: guest cleanup / DELETE
-    /games) rather than a purged registered user, so the same seed also
-    exercises the _GUEST_COHORT-scoped fetch_conversion_compare, whose
-    cohort predicate excludes anyone who is neither a guest nor promoted.
+    Regression: all three dropped EVERY purged user. The guest cleanup purges
+    each guest after 30 idle days, most of whom never imported, so the guest
+    funnel kept only the engaged guests and overstated every stage.
+
+    Seeds PURGED GUESTS (the real-world shape: guest cleanup / DELETE /games)
+    rather than purged registered users, so the same seed also exercises the
+    _GUEST_COHORT-scoped fetch_conversion_compare, whose cohort predicate
+    excludes anyone who is neither a guest nor promoted.
     """
     window_start = datetime.date(2019, 1, 1)
     # Far enough in the future to keep every user seeded "now" (real wall
-    # clock) inside the window -- this test's point is the purged-user
-    # exclusion, not the new end-date truncation.
+    # clock) inside the window -- this test's point is the purged users, not
+    # the end-date truncation.
     window_end = datetime.date(2099, 1, 1)
 
     async with test_engine.connect() as conn:
@@ -1293,6 +1298,9 @@ async def test_purged_user_excluded_from_game_derived_cohorts(test_engine):
         promoted_id, _ = await register_and_login(client, unique_email("purge-promoted"))
 
     now = datetime.datetime.now(datetime.timezone.utc)
+    before_facts = datetime.datetime.combine(
+        queries.RETAINED_FACTS_SINCE, datetime.time(), datetime.timezone.utc
+    ) - datetime.timedelta(days=1)
 
     await _stamp_user(
         test_engine,
@@ -1313,14 +1321,25 @@ async def test_purged_user_excluded_from_game_derived_cohorts(test_engine):
     async with session_maker() as session:
         guest_never_imported, _token = await create_guest_user(session)
         purged_guest, _token2 = await create_guest_user(session)
+        legacy_purged_guest, _token3 = await create_guest_user(session)
 
+    # Purged with its facts kept. It has no `games` rows: the library stage
+    # must come from lifetime_games_imported, not from a count of games.
     await _stamp_user(
         test_engine,
         purged_guest.id,
         chess_com_username="purged_cc",
         first_import_started_at=now,
-        lifetime_games_imported=5,
+        lifetime_games_imported=queries.FUNNEL_GAMES_THRESHOLD,
         games_purged_at=now,
+    )
+    # Purged before the facts were retained: the migration's estimated stamp,
+    # a username and nothing else.
+    await _stamp_user(
+        test_engine,
+        legacy_purged_guest.id,
+        chess_com_username="legacy_cc",
+        games_purged_at=before_facts,
     )
 
     async with test_engine.connect() as conn:
@@ -1336,12 +1355,16 @@ async def test_purged_user_excluded_from_game_derived_cohorts(test_engine):
     created_delta = [funnel[0][i] - baseline_funnel[0][i] for i in (1, 2)]
     started_delta = [funnel[1][i] - baseline_funnel[1][i] for i in (1, 2)]
     imported_delta = [funnel[2][i] - baseline_funnel[2][i] for i in (1, 2)]
-    # registered: importer_id only (purged_guest excluded regardless; promoted_id
-    # moved to the GUEST column via _GUEST_COHORT). guest: promoted_id +
-    # guest_never_imported for "created"; only promoted_id for started/imported.
-    assert created_delta == [1, 2]
-    assert started_delta == [1, 1]
-    assert imported_delta == [1, 1]
+    library_delta = [funnel[3][i] - baseline_funnel[3][i] for i in (1, 2)]
+    # registered: importer_id only (promoted_id moved to the GUEST column via
+    # _GUEST_COHORT). guest: promoted_id + guest_never_imported + purged_guest
+    # for "created"; promoted_id + purged_guest for started/imported; only
+    # purged_guest reaches the library threshold. legacy_purged_guest is in no
+    # stage: before the fix purged_guest was missing too (guest column 2/1/1/0).
+    assert created_delta == [1, 3]
+    assert started_delta == [1, 2]
+    assert imported_delta == [1, 2]
+    assert library_delta == [0, 1]
 
     # fetch_stickiness keeps RAW is_guest (not _GUEST_COHORT): promoted_id
     # (is_guest=False) lands in the "Registered" row, not "Guest".
@@ -1350,21 +1373,26 @@ async def test_purged_user_excluded_from_game_derived_cohorts(test_engine):
     baseline_registered_row = next(r for r in baseline_stick if r[0] == "Registered")
     baseline_guest_row = next(r for r in baseline_stick if r[0] == "Guest")
     assert registered_row[1] - baseline_registered_row[1] == 2  # importer + promoted
-    # purged_guest excluded: without exclusion this would be 1 (itself), not 0.
-    assert guest_row[1] - baseline_guest_row[1] == 0
-    assert guest_row[3] - baseline_guest_row[3] == 1  # guest_never_imported only
+    assert guest_row[1] - baseline_guest_row[1] == 1  # imported: purged_guest
+    assert guest_row[3] - baseline_guest_row[3] == 1  # never: guest_never_imported only
 
     # fetch_conversion_compare ("Imported games" row, index 0): cohort is
-    # _GUEST_COHORT-scoped. purged_guest excluded: without exclusion g_import
-    # (index 3) would be 1 (itself has lifetime_games_imported=5), not 0.
+    # _GUEST_COHORT-scoped; purged_guest counts as a guest who imported.
     imported_row = compare[0]
     baseline_imported_row = baseline_compare[0]
     assert imported_row[1] - baseline_imported_row[1] == 1  # converted hits: promoted_id
     assert imported_row[2] - baseline_imported_row[2] == 1  # converted total: promoted_id
-    assert imported_row[3] - baseline_imported_row[3] == 0  # guest hits: purged excluded
-    assert imported_row[4] - baseline_imported_row[4] == 1  # guest total: guest_never_imported
+    assert imported_row[3] - baseline_imported_row[3] == 1  # guest hits: purged_guest
+    assert imported_row[4] - baseline_imported_row[4] == 2  # + guest_never_imported
 
-    # fetch_purged_excluded: purged_guest counted under the GUEST key.
+    # "Played the bot" (index 2) has its own totals: a purge deletes the bot
+    # games too, so purged_guest is not in that row's guest total.
+    bot_row = compare[2]
+    baseline_bot_row = baseline_compare[2]
+    assert bot_row[2] - baseline_bot_row[2] == 1  # converted total: promoted_id
+    assert bot_row[4] - baseline_bot_row[4] == 1  # guest total: guest_never_imported only
+
+    # fetch_purged_excluded: only the legacy purge, under the GUEST key.
     assert purged["registered"] - baseline_purged["registered"] == 0
     assert purged["guest"] - baseline_purged["guest"] == 1
 

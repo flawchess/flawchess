@@ -188,6 +188,33 @@ ssh flawchess "cd /opt/flawchess && docker compose logs --tail=20 backend"
 
 Report: deploy succeeded, server is on `<sha>`, backend container is up, site responded 200. If the backend tail shows errors, surface them — the deploy script doesn't catch logical failures, only that containers came up.
 
+## Step 8: Threat Check rule round (only when the release bumps the rules version)
+
+Check whether this release changed the Threat Check rules version. The squash commit's parent is the previous release:
+
+```bash
+git diff origin/production~1 origin/production -- app/services/threat_check_rules.py \
+  | grep -E '^[+-]THREAT_(RULES|REGRADE_FROM)_VERSION'
+```
+
+No output: nothing to do, skip this step. Otherwise every unserved Threat Check sequence on prod is now of older rules and is not served: the pool reads empty, and a trainer who starts a session makes the app refill their rating band on prod's CPU. Bring the stored sequences to the new rules, in this order (details: `docs/dev-tooling.md`, SEED-261220-e4v):
+
+```bash
+bin/prod_db_tunnel.sh                                                        # if port 15432 is not open
+uv run python scripts/threat_check/regrade_windows.py --db prod --workers 8  # dry run, read-only
+uv run python scripts/threat_check/regrade_windows.py --db prod --execute --workers 8 \
+  --log-file temp/threat-check/regrade-prod-$(date +%F).log
+uv run python scripts/threat_check/fill_pool.py --db prod                    # dry run: what is missing
+uv run python scripts/threat_check/fill_pool.py --db prod --execute --workers 8 \
+  --log-file temp/threat-check/fill-pool-$(date +%F).log
+```
+
+- Run them from the main checkout at the deployed commit, only after `bin/deploy.sh` has finished: an app still on the old rules deletes what they write.
+- Regrade before fill. A stale sequence still holds its anchor, so a fill first would build a second pool beside the old one (`fill_pool.py --execute` refuses while pool sequences wait).
+- Report the dry run's numbers (regraded from evidence, keys changed, deleted, need the engine) before the executing run. A regrade from evidence takes minutes; the fill only builds what the regrade dropped, but can still run long on the thin rating cells, so start it detached (`setsid nohup ... & disown`) and watch its log for the `EXIT=` line.
+- If `THREAT_REGRADE_FROM_VERSION` was raised to the new version, the round rebuilds on purpose: the regrade finds nothing, and the fill builds the whole pool (more than an hour).
+- Exit code 2 from the regrade means some sequences are still undecided: run it again.
+
 ## When to halt (and when NOT to)
 
 This skill is set-and-forget. The default is: keep going, stream status, recover from anything mechanical. Halt only for these specific situations, and when you halt, surface the exact state and what you tried so the user can take over without re-investigating:
