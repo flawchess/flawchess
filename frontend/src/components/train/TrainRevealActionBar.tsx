@@ -37,6 +37,9 @@ interface RevealControlsProps {
   canGoBack: boolean;
   canGoForward: boolean;
   className?: string;
+  /** The reveal tour's stepping step spotlights Back and Forward, together with the move
+   * list it names, in the desktop controls row and the fixed phone bar. */
+  spotlightStepping?: boolean;
 }
 
 interface RevealNavProps extends RevealControlsProps {
@@ -95,6 +98,7 @@ export function TrainRevealControlsRow({
   canGoBack,
   canGoForward,
   className,
+  spotlightStepping = false,
   ...analyze
 }: RevealControlsProps & AnalyzeLinkProps): ReactElement {
   return (
@@ -109,6 +113,7 @@ export function TrainRevealControlsRow({
         canGoForward={canGoForward}
         infoSlot={<TileAnalyze {...analyze} />}
         className="min-w-0 flex-1"
+        stepButtonClassName={spotlightStepping ? TOUR_SPOTLIGHT_CLASS : undefined}
       />
     </div>
   );
@@ -144,6 +149,7 @@ export function TrainRevealActionBar(props: TrainRevealActionBarProps): ReactEle
     onAnalyzeClick,
     onNext,
     spotlightAnalyze = false,
+    spotlightStepping = false,
     className,
   } = props;
   // Phone bottom bar: Analyze reads as one more board-control column, the same
@@ -200,6 +206,7 @@ export function TrainRevealActionBar(props: TrainRevealActionBarProps): ReactEle
           </>
         }
         className="min-w-0 flex-1"
+        stepButtonClassName={spotlightStepping ? TOUR_SPOTLIGHT_CLASS : undefined}
       />
     </div>
   );

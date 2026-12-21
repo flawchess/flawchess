@@ -63,6 +63,9 @@ export interface MobileBoardControls {
    * spotlight glow. Not in `NOOP_PAYLOAD`: absent means no spotlight.
    */
   spotlightAnalyze?: boolean;
+  /** Train reveal only: true on the reveal tour's stepping step, so the fixed phone bar's
+   * Back and Forward carry the spotlight glow. Absent means no spotlight. */
+  spotlightStepping?: boolean;
   /**
    * A Train mode's rules stepper: presence selects `TrainRulesActionBar` (Back and Next only;
    * `onBack` and `onForward` step). Like `onNext`, deliberately NOT given a NOOP default, and
@@ -132,6 +135,7 @@ export function usePublishMobileBoardControls(controls: PublishedBoardControls |
     onAnalyzeClick,
     // The tour's Analyze-step glow; absent means no spotlight.
     spotlightAnalyze,
+    spotlightStepping,
     rulesStep,
   } = controls ?? {};
   const hasControls = controls != null;
@@ -152,6 +156,7 @@ export function usePublishMobileBoardControls(controls: PublishedBoardControls |
       analyzeTo,
       onAnalyzeClick,
       spotlightAnalyze,
+      spotlightStepping,
       rulesStep,
     });
     return () => setPayload(null);
@@ -170,6 +175,7 @@ export function usePublishMobileBoardControls(controls: PublishedBoardControls |
     analyzeTo,
     onAnalyzeClick,
     spotlightAnalyze,
+    spotlightStepping,
     rulesStep,
   ]);
 }

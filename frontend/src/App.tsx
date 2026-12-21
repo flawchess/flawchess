@@ -502,6 +502,8 @@ function renderBoardControlsBar(boardControls: MobileBoardControls): ReactElemen
         onNext={boardControls.onNext}
         // The tour's Analyze step spotlights the Analyze button alone.
         spotlightAnalyze={boardControls.spotlightAnalyze === true}
+        // The stepping step spotlights Back and Forward (with the move list).
+        spotlightStepping={boardControls.spotlightStepping === true}
         className="flex-1"
       />
     );

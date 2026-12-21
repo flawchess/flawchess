@@ -1417,6 +1417,7 @@ export function TrainSolveScreen({
             analyzeTo,
             onAnalyzeClick: handleBarAnalyzeClick,
             spotlightAnalyze: tourTarget === 'analyze',
+            spotlightStepping: tourTarget === 'tree',
           }
         : null,
     [
@@ -1897,6 +1898,7 @@ export function TrainSolveScreen({
             analyzeTo={analyzeTo}
             onAnalyzeClick={handleBarAnalyzeClick}
             spotlightAnalyze={tourTarget === 'analyze'}
+            spotlightStepping={tourTarget === 'tree'}
           />
         ) : undefined
       }

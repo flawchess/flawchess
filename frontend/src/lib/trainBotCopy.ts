@@ -540,7 +540,8 @@ export function isRevealTourDone(stage: RevealTourStage): boolean {
  * What a tour step spotlights.
  *  - `verdict`: the one-line strip on phones, the verdict bubble on desktop.
  *  - `chips`: the chips row (the active chip keeps its
- *    own selection ring). `tree`: the move list. `lines`: the chips-plus-list
+ *    own selection ring). `tree`: the move list, plus Back and Forward in the
+ *    controls row or the phone bar (`spotlightStepping`). `lines`: the chips-plus-list
  *    region (the understand step).
  *  - `board`: the board row (free play / sidelines).
  *  - `analyze`: the Analyze button alone (not the whole action

@@ -26,6 +26,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 - Train, Personalized Puzzles: the last tip of the first-reveal tour now says how to come back from the analysis board (Leave analysis in the More menu), which also works in the installed iPhone app, where there is no back button.
 - Train, Personalized Puzzles: Hilda's first-reveal tour now shows the buttons and chips it names (Analyze, More, Leave analysis, Next, and the Move, Best and Game chips) as small chips with their icons, so they no longer read as ordinary words in the sentence.
 - Train, Personalized Puzzles: on desktop, Hilda's first-reveal tour now speaks from the top of the column beside the board, where she stood during the intro, instead of covering the board.
+- Train, Personalized Puzzles: the tour step about stepping through a line now also highlights the back and forward buttons, not just the move list.
 - Endgames: the stats load faster for players with many analysed games. The database no longer compiles these queries before running them, which took longer than the queries themselves.
 
 ### Fixed

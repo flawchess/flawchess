@@ -1431,6 +1431,7 @@ describe('MobileBottomBar swaps to the Train reveal bar', () => {
     onAnalyzeClick: () => void;
     onReset?: () => void;
     spotlightAnalyze?: boolean;
+    spotlightStepping?: boolean;
   }) {
     usePublishMobileBoardControls({
       onBack: vi.fn(),
@@ -1444,6 +1445,7 @@ describe('MobileBottomBar swaps to the Train reveal bar', () => {
       analyzeTo: props.analyzeTo,
       onAnalyzeClick: props.onAnalyzeClick,
       spotlightAnalyze: props.spotlightAnalyze,
+      spotlightStepping: props.spotlightStepping,
     });
     return null;
   }
@@ -1533,6 +1535,29 @@ describe('MobileBottomBar swaps to the Train reveal bar', () => {
 
     expect(screen.getByTestId('btn-train-analyze').classList.contains(TOUR_SPOTLIGHT_CLASS)).toBe(false);
     expect(screen.getByTestId('train-reveal-action-bar').classList.contains(TOUR_SPOTLIGHT_CLASS)).toBe(false);
+    expect(screen.getByTestId('board-btn-back').classList.contains(TOUR_SPOTLIGHT_CLASS)).toBe(false);
+    expect(screen.getByTestId('board-btn-forward').classList.contains(TOUR_SPOTLIGHT_CLASS)).toBe(false);
+  });
+
+  // The tour's stepping step spotlights Back and Forward in the fixed bar, nothing else there.
+  it('a payload with spotlightStepping true spotlights Back and Forward only', () => {
+    profileState = FULL_PROFILE;
+    tier1State = true;
+
+    renderMobileBottomBar(
+      '/train',
+      <MobileBoardControlsRevealProbe
+        onNext={vi.fn()}
+        analyzeTo="/analysis/100?ply=19"
+        onAnalyzeClick={vi.fn()}
+        spotlightStepping
+      />,
+    );
+
+    expect(screen.getByTestId('board-btn-back').classList.contains(TOUR_SPOTLIGHT_CLASS)).toBe(true);
+    expect(screen.getByTestId('board-btn-forward').classList.contains(TOUR_SPOTLIGHT_CLASS)).toBe(true);
+    expect(screen.getByTestId('board-btn-reset').classList.contains(TOUR_SPOTLIGHT_CLASS)).toBe(false);
+    expect(screen.getByTestId('btn-train-analyze').classList.contains(TOUR_SPOTLIGHT_CLASS)).toBe(false);
   });
 });
 

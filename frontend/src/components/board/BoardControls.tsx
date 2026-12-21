@@ -59,6 +59,9 @@ interface BoardControlsProps {
   buttonClassName?: string;
   /** Additional CSS classes for the root container */
   className?: string;
+  /** Extra classes for the Back and Forward buttons only (the Train reveal tour's
+   * stepping-step glow). */
+  stepButtonClassName?: string;
 }
 
 const SIZE_CLASSES: Record<BoardControlsSize, string> = {
@@ -156,6 +159,7 @@ interface ControlButtonProps {
   icon: ReactNode;
   onClick: () => void;
   disabled?: boolean;
+  className?: string;
 }
 
 /** One control in the bar; the visible-label arm lives here only. */
@@ -167,6 +171,7 @@ function ControlButton({
   icon,
   onClick,
   disabled = false,
+  className,
 }: ControlButtonProps): ReactElement {
   return (
     <Tooltip content={tooltip}>
@@ -175,7 +180,7 @@ function ControlButton({
         // A labelled control is a column, not a square, so it must not take the
         // fixed-size `icon` variant.
         size={label === null ? 'icon' : undefined}
-        className={cn(layout.variant === 'ghost' && 'hover:bg-accent', layout.buttonSizeClass)}
+        className={cn(layout.variant === 'ghost' && 'hover:bg-accent', layout.buttonSizeClass, className)}
         onClick={onClick}
         disabled={disabled}
         aria-label={tooltip}
@@ -209,6 +214,7 @@ export function BoardControls({
   flat = false,
   labels = false,
   forwardLabel = 'Next',
+  stepButtonClassName,
 }: BoardControlsProps) {
   const layout = resolveLayout({ flat, labels, vertical, size, buttonClassName });
   // Short one-word labels: the mobile footer fits five columns on a 360px phone,
@@ -241,6 +247,7 @@ export function BoardControls({
         icon={<BackIcon className={layout.iconSize} strokeWidth={layout.iconStroke} />}
         onClick={onBack}
         disabled={!canGoBack}
+        className={stepButtonClassName}
       />
       <ControlButton
         layout={layout}
@@ -250,6 +257,7 @@ export function BoardControls({
         icon={<ForwardIcon className={layout.iconSize} strokeWidth={layout.iconStroke} />}
         onClick={onForward}
         disabled={!canGoForward}
+        className={stepButtonClassName}
       />
       {onFastForward && (
         <ControlButton

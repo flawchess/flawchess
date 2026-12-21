@@ -4648,6 +4648,21 @@ describe('TrainSolveScreen — progress, last move, grading state, engine failur
       expect(badgeShown()).toBe(false);
     });
 
+    // The stepping copy names Back and Forward, so they glow with the list; only on that step.
+    it('desktop: the stepping step spotlights the list and the Back and Forward tiles', async () => {
+      matchMediaMatches = true;
+      await openReveal(1);
+      await waitFor(() => expect(screen.getByTestId('train-tour-side-bubble')).not.toBeNull());
+      const row = screen.getByTestId('train-reveal-controls-row');
+      const stepTilesSpotlit = (): boolean[] =>
+        ['board-btn-back', 'board-btn-forward', 'board-btn-reset'].map((t) => spotlit(within(row).getByTestId(t)));
+      expect(stepTilesSpotlit()).toEqual([false, false, false]);
+      clickBarNext();
+      await waitFor(() => expect(tourCopyText()).toContain(STEPPING_COPY));
+      expect(treeSpotlit()).toBe(true);
+      expect(stepTilesSpotlit()).toEqual([true, true, false]);
+    });
+
     it('part 2 on desktop: an interaction keeps the side bubble and never moves the tour', async () => {
       matchMediaMatches = true;
       await openReveal(1);
