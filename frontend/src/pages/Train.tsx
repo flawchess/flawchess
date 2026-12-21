@@ -15,7 +15,8 @@
  * navigates there with the page's `threatStartRequested` flag set, and the exit
  * returns to Today. Without the flag (a reload, a deep link) the host only
  * resumes an open session. A mode's rules (D-35) are a page of the same kind
- * (`TRAIN_RULES_PATHS`), opened from the mode card. The session, the grading Worker and the loop flags
+ * (`TRAIN_RULES_PATHS`), opened from the mode card. A first puzzles Start by a user without rated
+ * games and without a stored level shows the level step under Today before it composes. The session, the grading Worker and the loop flags
  * live in `useTrainLoop` (see its docstring for the session and loop rules
  * and the Today latch that keeps a Leaderboard-only visit from creating a
  * session or loading the engine).
@@ -37,6 +38,7 @@ import { useTrainRulesPage } from '@/hooks/useTrainRulesPage';
 import { useRecordFeatureRoute } from '@/hooks/useRecordFeatureRoute';
 import { TRAIN_PROGRESS_QUERY_KEY } from '@/hooks/useTrainProgress';
 import { usePrepareThreatCheck } from '@/hooks/useThreatCheckSession';
+import { useLevelGate } from '@/hooks/useTrainStartGates';
 import { hasImportedGames, useUserProfile } from '@/hooks/useUserProfile';
 import { TrainStartScreen } from '@/components/train/TrainStartScreen';
 import { TrainSolveScreen } from '@/components/train/TrainSolveScreen';
@@ -47,11 +49,12 @@ import { TrainLeaderboardCard } from '@/components/train/TrainLeaderboardCard';
 import { TrainMedalDialogHost } from '@/components/train/medals/TrainMedalDialogHost';
 import { TrainSubnav } from '@/components/train/TrainSubnav';
 import { TrainArchiveTab } from '@/components/train/TrainArchiveTab';
+import { BlunderCheckLevelStep } from '@/components/train/blunder-check/BlunderCheckLevelStep';
 import { BlunderCheckTab } from '@/components/train/blunder-check/BlunderCheckTab';
 import { ThreatCheckTab } from '@/components/train/threat-check/ThreatCheckTab';
 import { TrainTodayActionsContext } from '@/components/train/trainTodayActions';
 import type { TrainTodayActions } from '@/components/train/trainTodayActions';
-import type { TrainModeKey } from '@/types/train';
+import type { BlunderCheckLevel, TrainModeKey } from '@/types/train';
 import {
   clearBlunderCheckSolutionCache,
   readBlunderCheckSolutionCache,
@@ -91,6 +94,9 @@ function trainPageClass(showLoop: boolean, restoredActive: boolean): string {
     isSession && TRAIN_SIDE_PAGE_BOTTOM_CLASS,
   );
 }
+
+/** The level preselected on the puzzles' level step (the same as on the drills' step). */
+const DEFAULT_LEVEL: BlunderCheckLevel = 'intermediate';
 
 /** The last button of the rules opened from a mode card; a first start says "Start". */
 const RULES_DONE_LABEL = 'Got it';
@@ -197,6 +203,14 @@ export default function TrainPage(): ReactElement {
     if (!isThreatCheck) setThreatStartRequested(false);
   }
   const [threatImmersive, setThreatImmersive] = useState(false);
+  // Bug fix: the puzzles never asked for a level, so a user without rated games who started
+  // there (every guest landing on Train) got puzzles from 1500-rated players while the copy
+  // said "players at your level". Their first Start now shows the level step the two drills
+  // already show; the server composes from the stored level.
+  const levelGate = useLevelGate();
+  const [puzzlesLevelStep, setPuzzlesLevelStep] = useState(false);
+  // Leaving Today drops the step, as it ends a blunder-check drill: nothing is saved yet.
+  if (!isToday && puzzlesLevelStep) setPuzzlesLevelStep(false);
   // The mode a Threat Check score screen handed off to (D-27). Its start has to wait until
   // Today is on screen: the solve loop and the blunder-check host render only there.
   const pendingHandOff = useRef<Exclude<TrainModeKey, 'threat_check'> | null>(null);
@@ -249,11 +263,29 @@ export default function TrainPage(): ReactElement {
     }
     // Reverse hand-off: a drill host never stays mounted under the solve loop.
     setBlunderCheckActive(false);
+    // The level is asked only before a session is composed: an open session already holds its
+    // puzzles, so a level picked now would not change them (the next fresh Start asks).
+    if (levelGate.awaitingLevel && trainSession.session === null) {
+      setPuzzlesLevelStep(true);
+      return;
+    }
+    startPuzzlesLoop();
+  }
+
+  function startPuzzlesLoop(): void {
     loop.enterLoop({
       // Phase 269 review: the press now composes, which can fail or come back empty, so the
       // route step is recorded only once the loop is really entered.
       onEntered: () => recordRouteStep({ action: 'done', step: 'train' }),
       shouldEnter: () => !blunderCheckActiveRef.current,
+    });
+  }
+
+  /** The level step's Start: save the level, then compose from it. */
+  function handleConfirmPuzzlesLevel(level: BlunderCheckLevel): void {
+    levelGate.confirm(level, () => {
+      setPuzzlesLevelStep(false);
+      startPuzzlesLoop();
     });
   }
 
@@ -340,7 +372,13 @@ export default function TrainPage(): ReactElement {
     openRules,
   };
 
-  const landingActive = !(showLoop || showScoreScreen || restoredActive || blunderCheckActive);
+  const landingActive = !(
+    showLoop ||
+    showScoreScreen ||
+    restoredActive ||
+    blunderCheckActive ||
+    puzzlesLevelStep
+  );
 
   return (
     // While a puzzle is on screen the phone header is suppressed
@@ -415,6 +453,18 @@ export default function TrainPage(): ReactElement {
             isVisible={isToday}
             showRouteDot={showStartRouteDot}
             showThreatCheckRouteDot={showThreatCheckRouteDot}
+          />
+        </div>
+      )}
+      {isToday && puzzlesLevelStep && (
+        <div className="mt-4" data-testid="train-puzzles-level-panel">
+          <BlunderCheckLevelStep
+            mode="puzzles"
+            initialLevel={DEFAULT_LEVEL}
+            saving={levelGate.saving}
+            error={levelGate.saveFailed}
+            onConfirm={handleConfirmPuzzlesLevel}
+            onBack={() => setPuzzlesLevelStep(false)}
           />
         </div>
       )}

@@ -9,7 +9,7 @@
  * Each card stacks the mode's launcher row (`TrainModeLauncherRow`: name, the count badge, the
  * status line and Start / Resume / Turn on), the mode's coach saying its one-sentence pitch
  * (always visible), and a collapsed "Settings" footer with the summary ("N per session" or
- * "Off"). Opening it reveals the session-size slider, for Blunder Check the level picker, then
+ * "Off"). Opening it reveals the session-size slider, the level picker (see D-17 below), then
  * the rationale and the rules under one "Why and how it works" heading (Phase 251 UAT: the
  * rules are no longer a collapsible). Blunder Check and Threat Check add a "Rules" entry there
  * that opens the mode's rules stepper on its own page (282 D-26, D-35). The launch notices
@@ -25,8 +25,9 @@
  * - D-04: each slider runs from 0 (shown as Off) in steps of 3.
  * - D-05: the slider of the last active mode stops at 3 and shows a hint to untick days for a
  *   break; the shared draft also refuses a patch that would set every size to 0.
- * - 282 D-06: Threat Check has no level picker of its own. A user without rated games plays at
- *   the Blunder Check level.
+ * - 282 D-06: there is one level, not one per mode. A user without rated games plays all three
+ *   modes at it, so every card's settings show the same picker over the one stored
+ *   `blunder_check_level` (owner, 2026-12-21; the label says it applies to all three).
  * - D-17: the level picker shows only to users without rated games; the stored level is
  *   preselected (Intermediate while none is stored).
  *
@@ -112,7 +113,7 @@ const THREAT_CHECK_VIDEO_URL = 'https://www.youtube.com/watch?v=mYXvzukRaMY';
 /** One heading over a mode's rationale paragraph and its rules. */
 const RATIONALE_TITLE = 'Why and how it works';
 const SETTINGS_TOGGLE_LABEL = 'Settings';
-const LEVEL_LABEL = 'Your level (sets how hard the blunders are)';
+const LEVEL_LABEL = 'Your level (sets the difficulty in all three modes)';
 const RULES_BUTTON_LABEL = 'Rules, step by step';
 
 type ModeSlug = 'puzzles' | 'blunder-check' | 'threat-check';
@@ -372,6 +373,8 @@ function HowItWorks({ config }: { config: ModeConfig }): ReactElement {
 }
 
 interface LevelPickerProps {
+  /** The card the picker sits in: every card shows one, so the test ids carry the mode. */
+  slug: ModeSlug;
   /** The draft's stored level (null until chosen), or undefined while settings load. */
   level: BlunderCheckLevel | null | undefined;
   disabled: boolean;
@@ -379,10 +382,10 @@ interface LevelPickerProps {
 }
 
 /** The self-declared level for a user without rated games (D-17); labels only, never Elo. */
-function LevelPicker({ level, disabled, onLevelChange }: LevelPickerProps): ReactElement {
+function LevelPicker({ slug, level, disabled, onLevelChange }: LevelPickerProps): ReactElement {
   const selected = level ?? DEFAULT_LEVEL;
   return (
-    <div className="w-full" data-testid="train-mode-level-picker">
+    <div className="w-full" data-testid={`train-mode-level-picker-${slug}`}>
       <p className="mb-1 text-sm text-muted-foreground">{LEVEL_LABEL}</p>
       <div className="grid grid-cols-3 gap-1">
         {LEVEL_OPTIONS.map((option) => (
@@ -390,7 +393,7 @@ function LevelPicker({ level, disabled, onLevelChange }: LevelPickerProps): Reac
             key={option.level}
             active={selected === option.level}
             onClick={() => onLevelChange(option.level)}
-            testId={`btn-train-level-${option.level}`}
+            testId={`btn-train-level-${slug}-${option.level}`}
             ariaLabel={option.label}
             disabled={disabled}
           >
@@ -544,9 +547,15 @@ export function TrainModeSettings({
     trackFeature('option-change', { target: 'train-blunder-check-level', value: level });
   };
 
-  const levelPicker =
+  // One stored level behind all three pickers; hidden once rated games are imported (D-17).
+  const levelPicker = (slug: ModeSlug): ReactNode =>
     blunderCheckProgress?.has_rated_games === false ? (
-      <LevelPicker level={draft?.blunderCheckLevel} disabled={disabled} onLevelChange={handleLevelChange} />
+      <LevelPicker
+        slug={slug}
+        level={draft?.blunderCheckLevel}
+        disabled={disabled}
+        onLevelChange={handleLevelChange}
+      />
     ) : null;
 
   const puzzlesLauncher = modes && (
@@ -602,6 +611,7 @@ export function TrainModeSettings({
           isLastActive={isOff(blunderCheckSize) && isOff(threatCheckSize)}
           disabled={disabled}
           onSizeChange={(size) => update({ puzzlesPerSession: size })}
+          extra={levelPicker(PUZZLES_CONFIG.slug)}
         />
         <ModeRow
           config={BLUNDER_CHECK_CONFIG}
@@ -609,7 +619,7 @@ export function TrainModeSettings({
           isLastActive={isOff(puzzlesSize) && isOff(threatCheckSize)}
           disabled={disabled}
           onSizeChange={(size) => update({ blunderCheckPerSession: size })}
-          extra={levelPicker}
+          extra={levelPicker(BLUNDER_CHECK_CONFIG.slug)}
           launcher={blunderCheckLauncher}
         />
         <ModeRow
@@ -618,6 +628,7 @@ export function TrainModeSettings({
           isLastActive={isOff(puzzlesSize) && isOff(blunderCheckSize)}
           disabled={disabled}
           onSizeChange={(size) => update({ threatCheckPerSession: size })}
+          extra={levelPicker(THREAT_CHECK_CONFIG.slug)}
           launcher={threatCheckLauncher}
           isNew={threatCheckIsNew}
         />

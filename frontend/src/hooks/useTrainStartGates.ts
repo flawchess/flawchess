@@ -1,11 +1,12 @@
 /**
- * The two one-time steps a sequence drill may show before its first session, shared by the
- * Blunder Check and the Threat Check hosts (Phase 251 D-20, Phase 282 D-21, D-26):
+ * The two one-time steps a Train mode may show before its first session, shared by the
+ * Blunder Check and the Threat Check hosts (Phase 251 D-20, Phase 282 D-21, D-26); the level
+ * step also runs before a first Personalized Puzzles session (`Train.tsx`):
  *
  * - `useLevelGate`: the level step. The server says in `modes.blunder_check.needs_level` whether
  *   this user must pick a level first (no rated games and no stored level, guests included).
- *   Threat Check has no level of its own (282 D-06): it reads the same flag and writes the same
- *   `blunder_check_level`, so whichever mode is started first asks, once.
+ *   Threat Check and the puzzles have no level of their own (282 D-06): they read the same flag
+ *   and write the same `blunder_check_level`, so whichever mode is started first asks, once.
  * - `useRulesGate`: the rules stepper, for a user who never finished a session in that mode and
  *   is not resuming one.
  *
@@ -30,7 +31,9 @@ export interface LevelGate {
   /** The level save, or the settings fetch it needs, is in flight. */
   saving: boolean;
   saveFailed: boolean;
-  confirm: (level: BlunderCheckLevel) => void;
+  /** Saves the level. `onSaved` runs once the save succeeded (the puzzles Start composes from
+   * it; the drill hosts start from an effect on `awaitingLevel` instead). */
+  confirm: (level: BlunderCheckLevel, onSaved?: () => void) => void;
 }
 
 /**
@@ -52,7 +55,7 @@ export function useLevelGate(): LevelGate {
   const [levelSaved, setLevelSaved] = useState(false);
   const needsLevel = progress.data?.modes.blunder_check.needs_level ?? false;
   const confirm = useCallback(
-    (level: BlunderCheckLevel): void => {
+    (level: BlunderCheckLevel, onSaved?: () => void): void => {
       // Inside the tap, before the async save: the drill's move sounds play from timers.
       unlockAudio();
       // The PUT is a full replace of the schedule fields, so it needs the stored values.
@@ -74,6 +77,7 @@ export function useLevelGate(): LevelGate {
             // A settings row overwritten in place: the event is the only record of the change.
             trackFeature('option-change', { target: 'train-blunder-check-level', value: level });
             setLevelSaved(true);
+            onSaved?.();
           },
         },
       );
