@@ -365,7 +365,7 @@ export function TrainReveal({
   };
   // Review fix (D-23): the score part speaks about a blunder, so it follows the glyph. When the
   // Game chip grades the move other than a blunder, the badge is the plain "?" glyph and the line
-  // read "Ne7 ?: easy to spot (facepalm score 84%)."; the score is then left out of the text.
+  // read "Ne7 ?: a facepalm blunder (facepalm score 84%)."; the score is then left out of the text.
   const spokenScore = gameMoveHead.quality === 'blunder' ? gameMoveFacepalmScore : null;
   // Review fix (D-25): a scored line waits for that grade, so it appears once and complete.
   // Shown while the grade was pending, the score sentence vanished again when the grade landed

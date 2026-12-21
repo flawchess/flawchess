@@ -18,10 +18,12 @@
  *   part on the same side (D-17), so checkmate is never said twice; a hanging-piece tag
  *   suppresses the material type part on the same side (D-21, owner 2026-11-28).
  * - Score part (D-23 and D-25, owner 2026-11-28, partly reversing D-11), on every scored blunder:
- *   how hard the blunder was to spot, in three bands at the app's two existing cuts, with the
- *   score: "hard to spot (facepalm score 23%)" below 50%, "fairly easy to spot (...)" up to 69%,
- *   "easy to spot (...)" from the 70% "???" cut. After a tag or a type part it is its own
- *   sentence ("allowed fork in 1, loses material. Hard to spot (facepalm score 14%)"), alone it
+ *   what kind of blunder it was, in three bands at the app's two existing cuts, with the
+ *   score: "a natural blunder (facepalm score 23%)" below 50%, "a fairly obvious blunder (...)"
+ *   up to 69%, "a facepalm blunder (...)" from the 70% "???" cut. The bands name the blunder, not
+ *   the puzzle (owner, 2026-12-21): "hard to spot" under an easy puzzle read as the puzzle being
+ *   hard. After a tag or a type part it is its own sentence ("allowed fork in 1, loses material.
+ *   A natural blunder (facepalm score 14%)"), alone it
  *   is the line's only item. When the bubble already says how hard it was (blunder check's
  *   "hard to catch" line, same 50% cut) the band word is dropped: "facepalm score 23%". It is
  *   always last and never changes the tag or type wording.
@@ -121,10 +123,11 @@ export type GameBlunderPart =
   | { kind: 'type'; text: string }
   | { kind: 'score'; text: string };
 
-/** How hard the blunder was to spot, by the whole-percent score (D-23). */
+/** What kind of blunder it was, by the whole-percent score (D-23); the top band is the app's
+ * "facepalm blunder" (the "???" badge). */
 function spotBand(pct: number): string {
-  if (pct < FACEPALM_HARD_TO_SPOT_BELOW) return 'hard to spot';
-  return pct < FACEPALM_HIGH_CUTOFF ? 'fairly easy to spot' : 'easy to spot';
+  if (pct < FACEPALM_HARD_TO_SPOT_BELOW) return 'a natural blunder';
+  return pct < FACEPALM_HIGH_CUTOFF ? 'a fairly obvious blunder' : 'a facepalm blunder';
 }
 
 /**

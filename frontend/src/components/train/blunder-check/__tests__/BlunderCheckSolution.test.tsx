@@ -549,7 +549,7 @@ describe('avatar feedback paragraph (Phase 261 D-03)', () => {
     expect(within(line).getByTestId('game-move-san').textContent).toBe('Nf3');
     // Score 0.8: a facepalm blunder, so the line carries "???" like the Game chip.
     expect(within(line).getByTestId('game-move-quality').getAttribute('data-facepalm')).toBe('true');
-    expect(line.textContent?.endsWith(' missed checkmate. Easy to spot (facepalm score 80%).')).toBe(true);
+    expect(line.textContent?.endsWith(' missed checkmate. A facepalm blunder (facepalm score 80%).')).toBe(true);
     // Not hard to catch: no feedback paragraph.
     expect(screen.queryByTestId('blunder-check-solution-feedback')).toBeNull();
   });
@@ -604,7 +604,7 @@ describe('avatar feedback paragraph (Phase 261 D-03)', () => {
     );
     expect(screen.queryByTestId('blunder-check-solution-feedback')).toBeNull();
     const line = within(screen.getByTestId('blunder-check-solution-extras')).getByTestId('game-move-line');
-    expect(line.textContent?.endsWith(' fairly easy to spot (facepalm score 60%).')).toBe(true);
+    expect(line.textContent?.endsWith(' a fairly obvious blunder (facepalm score 60%).')).toBe(true);
     expect(within(line).getByTestId('train-game-move-facepalm-popover')).toBeTruthy();
   });
 

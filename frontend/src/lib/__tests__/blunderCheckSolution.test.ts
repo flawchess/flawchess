@@ -329,10 +329,10 @@ describe('solutionCopy feedback (Phase 261 D-03 to D-09)', () => {
   // line below the divider; only the hard-to-catch line is still feedback.
   it.each<[BlunderFeedback['type_line'] & string, string]>([
     // D-25: the snapshot score (0.5 here) follows as its own sentence.
-    ['allowed_material', 'Game move: loses material. Fairly easy to spot (facepalm score 50%).'],
-    ['allowed_mate', 'Game move: allows checkmate. Fairly easy to spot (facepalm score 50%).'],
-    ['missed_material', 'Game move: missed a material win. Fairly easy to spot (facepalm score 50%).'],
-    ['missed_mate', 'Game move: missed checkmate. Fairly easy to spot (facepalm score 50%).'],
+    ['allowed_material', 'Game move: loses material. A fairly obvious blunder (facepalm score 50%).'],
+    ['allowed_mate', 'Game move: allows checkmate. A fairly obvious blunder (facepalm score 50%).'],
+    ['missed_material', 'Game move: missed a material win. A fairly obvious blunder (facepalm score 50%).'],
+    ['missed_mate', 'Game move: missed checkmate. A fairly obvious blunder (facepalm score 50%).'],
   ])('type line %s is the game-move line "%s", not a feedback sentence', (typeLine, sentence) => {
     const copy = solutionCopy(solution({ feedback: feedbackOf({ type_line: typeLine }) }));
     expect(copy.feedback).toBeNull();
@@ -342,7 +342,7 @@ describe('solutionCopy feedback (Phase 261 D-03 to D-09)', () => {
   it('a null type line with no tag and no hard-to-catch line: no paragraph, the line says the score (D-23)', () => {
     const copy = solutionCopy(solution({ feedback: feedbackOf({ score: 0.237, type_line: null }) }));
     expect(copy.feedback).toBeNull();
-    expect(gameBlunderSentence(copy.gameMove)).toBe('Game move: hard to spot (facepalm score 23%).');
+    expect(gameBlunderSentence(copy.gameMove)).toBe('Game move: a natural blunder (facepalm score 23%).');
     // With the hard-to-catch line above the divider the band word is not said twice.
     const hard = solutionCopy(solution({ feedback: feedbackOf({ score: 0.237, type_line: null, hard_to_catch: true }) }));
     expect(hard.feedback?.lines).toHaveLength(1);
@@ -353,7 +353,7 @@ describe('solutionCopy feedback (Phase 261 D-03 to D-09)', () => {
 
   it('after a tag or a type part the snapshot score follows as its own sentence (D-25)', () => {
     const typed = solutionCopy(solution({ feedback: feedbackOf({ score: 0.237, type_line: 'allowed_material' }) }));
-    expect(gameBlunderSentence(typed.gameMove)).toBe('Game move: loses material. Hard to spot (facepalm score 23%).');
+    expect(gameBlunderSentence(typed.gameMove)).toBe('Game move: loses material. A natural blunder (facepalm score 23%).');
   });
 
   it('the hard-to-catch line differs after a catch and after a miss, and is absent when false', () => {
@@ -430,7 +430,7 @@ describe('solutionCopy feedback (Phase 261 D-03 to D-09)', () => {
     const tagged = { allowed_tactic: { motif: 'fork', depth: 1 }, missed_tactic: null };
     const withType = solutionCopy(solution({ ...tagged, feedback: feedbackOf({ type_line: 'allowed_material' }) }));
     expect(gameBlunderSentence(withType.gameMove)).toBe(
-      'Game move: allowed fork in 2, loses material. Fairly easy to spot (facepalm score 50%).',
+      'Game move: allowed fork in 2, loses material. A fairly obvious blunder (facepalm score 50%).',
     );
     // A pre-phase window has no feedback, and still gets its tag.
     const tagOnly = solutionCopy(solution({ ...tagged, feedback: null }));
@@ -454,7 +454,7 @@ describe('solutionCopy feedback (Phase 261 D-03 to D-09)', () => {
     const cached = solutionCopy(solution({ feedback: { score: 0.7, type_line: null, hard_to_catch: false } }));
     expect(cached.gameMoveHead).toMatchObject({ facepalmScore: 0.7, facepalmType: null });
     expect(gameBlunderSentence(plain.gameMove, plain.gameMoveHead.san)).toBe(
-      `${sanFromUci(FEN, BLUNDER)}: loses material. Fairly easy to spot (facepalm score 50%).`,
+      `${sanFromUci(FEN, BLUNDER)}: loses material. A fairly obvious blunder (facepalm score 50%).`,
     );
   });
 
@@ -473,7 +473,7 @@ describe('solutionCopy feedback (Phase 261 D-03 to D-09)', () => {
     delete legacy.allowed_tactic;
     delete legacy.missed_tactic;
     expect(gameBlunderSentence(solutionCopy(legacy as BlunderSolution).gameMove)).toBe(
-      'Game move: loses material. Fairly easy to spot (facepalm score 50%).',
+      'Game move: loses material. A fairly obvious blunder (facepalm score 50%).',
     );
   });
 

@@ -1207,7 +1207,7 @@ describe('TrainReveal', () => {
     expect(screen.queryByTestId('train-bot-look-closer')).toBeNull();
 
     const line = await screen.findByTestId('game-move-line');
-    expect(line.textContent).toBe('Game move: allowed fork in 2, loses material. Easy to spot (facepalm score 85%).');
+    expect(line.textContent).toBe('Game move: allowed fork in 2, loses material. A facepalm blunder (facepalm score 85%).');
     expect(screen.queryByTestId('game-move-line-placeholder')).toBeNull();
     expect(screen.queryByTestId('train-bot-look-closer')).toBeNull();
     // Order below the divider: the line, Also fine, the return tail (D-14).
@@ -1244,7 +1244,7 @@ describe('TrainReveal', () => {
     await waitFor(() =>
       expect(within(line).getByTestId('game-move-quality').getAttribute('data-facepalm')).toBe('true'),
     );
-    expect(line.textContent?.endsWith(' loses material. Easy to spot (facepalm score 85%).')).toBe(true);
+    expect(line.textContent?.endsWith(' loses material. A facepalm blunder (facepalm score 85%).')).toBe(true);
     expect(line.textContent).not.toContain('Game move');
     // An SR item is the user's own blunder.
     expect(within(line).getByTestId('game-move-label').textContent).toBe('In your game:');
@@ -1255,7 +1255,7 @@ describe('TrainReveal', () => {
   });
 
   it.each<[TrainMoveQuality, string | null]>([
-    ['blunder', 'In your game: Nf3??? easy to spot (facepalm score 84%).'],
+    ['blunder', 'In your game: Nf3??? a facepalm blunder (facepalm score 84%).'],
     // Review fix (D-23): a chip graded other than a blunder shows "?", so the score is not spoken.
     ['mistake', null],
   ])('a score-only line follows the Game chip\'s grade: %s', async (quality, ending) => {

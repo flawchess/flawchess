@@ -98,7 +98,7 @@ describe('TrainVerdictDetails', () => {
     expect(screen.getByTestId('game-move-quality').getAttribute('data-quality')).toBe('blunder');
     expect(screen.getByTestId('game-move-quality').getAttribute('data-facepalm')).toBeNull();
     // D-25: the score sentence closes the line.
-    expect(line.textContent?.endsWith(' missed pin in 3, allowed fork in 2, loses material. Easy to spot (facepalm score 85%).')).toBe(true);
+    expect(line.textContent?.endsWith(' missed pin in 3, allowed fork in 2, loses material. A facepalm blunder (facepalm score 85%).')).toBe(true);
     expect(line.textContent?.startsWith('In the game: Qc7')).toBe(true);
     expect(line.textContent).not.toContain('Game move');
     expect(extrasTestIds()).toEqual(['game-move-line', 'train-bot-return-tail']);
@@ -156,7 +156,7 @@ describe('TrainVerdictDetails', () => {
     const scoreOnly = gameBlunderParts({ allowedTactic: null, missedTactic: null, typeLine: null, facepalmScore: 0.237 });
     renderDetails({ gameMove: scoreOnly, gameMoveHead: head({ san: 'Ne7', quality: 'blunder', facepalmScore: 0.237, facepalmType: 'missed_win' }) });
     // The badge's glyph reads "??" (23% is below the cut), then the score as the line's only part.
-    expect(screen.getByTestId('game-move-line').textContent).toBe('In the game: Ne7?? hard to spot (facepalm score 23%).');
+    expect(screen.getByTestId('game-move-line').textContent).toBe('In the game: Ne7?? a natural blunder (facepalm score 23%).');
     expect(screen.getByTestId('game-move-line').querySelector<HTMLElement>('[data-part="score"]')?.style.color).toBe('');
     expect(screen.getByTestId('train-game-move-facepalm-popover')).toBeTruthy();
     expect(screen.queryByTestId('train-bot-look-closer')).toBeNull();
@@ -172,7 +172,7 @@ describe('TrainVerdictDetails', () => {
   it('without a SAN the line falls back to the neutral "Game move:" subject', () => {
     renderDetails({ gameMove: GAME_MOVE, gameMoveHead: NO_GAME_MOVE_HEAD });
     expect(screen.getByTestId('game-move-line').textContent).toBe(
-      'Game move: missed pin in 3, allowed fork in 2, loses material. Easy to spot (facepalm score 85%).',
+      'Game move: missed pin in 3, allowed fork in 2, loses material. A facepalm blunder (facepalm score 85%).',
     );
     expect(screen.queryByTestId('game-move-quality')).toBeNull();
   });
