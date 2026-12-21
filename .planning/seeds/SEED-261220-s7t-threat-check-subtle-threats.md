@@ -11,7 +11,8 @@ scope: Medium, one phase and one rule round. A stored Maia probability per grade
 
 **Status 2026-12-21:** dormant, design decided in an explore session (see "Decided"). No phase, no
 branch, no code. The seed started on 2026-12-20 as "subtle threats that nobody draws" with a regrade
-as the leading idea; the owner chose exclusion instead and added a Maia cut.
+as the leading idea; the owner chose exclusion instead and added a Maia cut. Later the same day the
+exclusion was narrowed from the whole class to its engine-only half (D2).
 
 See also SEED-261220-d5g: the first twelve Disagree reports read position by position. It shows
 that the class below is a mix of wrong keys and keys that are right and only hard.
@@ -26,11 +27,14 @@ whose last question is hit is not built.
   the probability summed over the accepted key moves, on the board after the pass (the null-move
   board the grader already builds), at the game player's pinned Elo (`responder_elo`). Owner:
   "the maia cut is settled".
-- **D2, the class.** A threat question is not asked when its key holds no capture that pays on its
-  own square, no mate, and a forced win of one pawn at most (engine-only keys included). This is
-  the definition under "Why This Matters". It narrows the owner's earlier call "clean pawn wins
-  are threats" (the comment on `THREAT_MIN_MATERIAL`) to: a pawn won by a capture that pays is a
-  threat, a pawn won three plies later is not asked.
+- **D2, engine-only keys.** A threat question is not asked when its key holds no capture that pays
+  on its own square, no mate and no forced material win (`material = 0` on every line of kind
+  `threat`): the key is there by the engine test alone. One-pawn wins found by the material search
+  stay asked when they pass the Maia cut, so the owner's earlier call "clean pawn wins are
+  threats" (the comment on `THREAT_MIN_MATERIAL`) stands.
+  History: first decided for the whole class under "Why This Matters" (one-pawn wins included),
+  then narrowed on the author's revised recommendation, which the owner accepted. Reasons under
+  "The two halves of the class".
 - **D3, excluded, not regraded.** The owner asked why these questions should not simply be left
   out instead of accepting both answers, and chose exclusion. Reasons under "The Idea".
 - **D4, one round.** Both rules ship together, so the pool is rebuilt once.
@@ -58,7 +62,8 @@ engine teaches nothing (owner, 2026-12-21).
 **Definition of the class (from the stored key, `threat_check_questions.lines`):** a question with
 verdict THREAT whose key lines hold no capture that pays on its own square (`pays = 0` on every
 line of kind `threat`), no mate (`mate_ply` NULL), and a forced material win of one pawn at most
-(`material <= 1`, engine-only threats with `material = 0` included).
+(`material <= 1`, engine-only threats with `material = 0` included). D2 excludes the engine-only
+half of it; the one-pawn half is an open question.
 
 ## Measured, prod, 2026-12-17 to 2026-12-20
 
@@ -135,41 +140,64 @@ AUC for caught against not caught, in-sample, all 924 answers unless noted.
 Inside the class (169 answers), by Maia probability: under 15% caught 7% (44 answers), 15 to 60%
 caught 12% (69), 60% and up caught 25% (56). Maia plays these moves because they are natural
 moves, not because a human sees what they win. Engine cost, the follow-up move and the first-move
-type (quiet, check, capture) do not separate the visible ones either. So the class needs its own
-rule (D2); the Maia cut alone takes out only a quarter of it.
+type (quiet, check, capture) do not separate the visible ones either. So the Maia cut alone takes
+out only a quarter of the class; its engine-only half gets its own rule (D2).
 
 The class rate replicated: 14% on 101 answers (2026-12-20), 15% on 169.
 
+### The two halves of the class
+
+The answers do not separate them. After the Maia cut:
+
+| Key | Answers | Caught | Answered "No threat" |
+|---|---|---|---|
+| Search win, one pawn | 74 | 19% (14) | 64% |
+| Engine-only | 51 | 16% (8) | 71% |
+
+What separates them is kind and cost:
+
+- **Engine-only:** the solution has no material win and no mate to show, which contradicts the
+  rules text ("win material or give mate"). All three Disagree reports on engine-only keys (12,
+  13, 14 in SEED-261220-d5g) were justified. Against that: on the first label sheet the owner
+  called six of seven engine-only keys threats, so some are real.
+- **One pawn:** five of the six reported keys held up under a deep search, and the solution shows
+  a concrete pawn win. Excluding them would end the answers on them, and there is a hint of a
+  teachable part: after the cut, one-pawn wins with an engine cost of 0.30 or more are caught 35%
+  (6 of 17), those below 14% (8 of 57). Far too few answers for a rule.
+- **Still weak:** the one-pawn solve rate does not rise with the level (24%, 21%, 10% under 1200,
+  1200 to 1599, 1600+, on 21 to 28 answers each), and the owner disputed two right keys himself
+  (f5 and Bf6, reports 1 and 4).
+
 ### Score
 
-Points of the questions only (3 for a threat, 1 otherwise), without the better-move point, on
-1,618 answers (2026-12-21, later the same day). The sample includes answers from before Phase 283,
-when a wrong answer ended the sequence.
+Points of the questions only (3 for a threat, 1 otherwise), without the better-move point. The
+sample includes answers from before Phase 283, when a wrong answer ended the sequence.
 
 | Step | Question score |
 |---|---|
-| Today | 66% (2,355 of 3,560) |
+| Today | 66% (2,355 of 3,560 on 1,618 answers) |
 | Maia cut alone | about 70% |
-| Class excluded alone | 75% |
-| Class with both answers accepted, alone | 76% |
-| Both rules (the decision) | about 77% |
+| Maia cut and engine-only (the decision) | about 73% |
+| Maia cut and the whole class | about 77% |
+| Whole class excluded, without the Maia cut | 75% |
+| Whole class with both answers accepted, without the Maia cut | 76% |
 
-The owner's target range is 60 to 75%. See "Open questions".
+The owner's target range is 60 to 75%.
 
 ### Supply
 
-Sequences prepared under rules version 7 on prod (1,200 pool, 82 own), class rule alone:
+Sequences prepared under rules version 7 on prod (1,200 pool, 86 own), without the Maia cut:
 
 | | Pool | Own |
 |---|---|---|
-| Last question in the class | 21.4% | 14.6% |
-| A lead question in the class | 23.2% | 20.7% |
-| Any question in the class | 38.1% | 32.9% |
-| Survives (last question not in the class, three questions left) | 72.8% | 79.3% |
+| Last question engine-only | 9.9% | 8.1% |
+| Last question a one-pawn win | 11.5% | 7.0% |
+| Survives D2 (last question not engine-only, three questions left) | 87.6% | 88.4% |
+| Would survive the whole class excluded | 72.8% | 79.1% |
 
-The survival row ignores the played-through limit (`MAX_PLAYED_THROUGH_MOVES`) and the Maia cut.
+The survival rows ignore the played-through limit (`MAX_PLAYED_THROUGH_MOVES`) and the Maia cut.
 Own games are the tight spot: about 13.5 of 100 own blunders build a sequence under rules version
-6 (`reports/threat-check/supply-rules-2026-12-20.md`), which this would take to roughly 11.
+6 (`reports/threat-check/supply-rules-2026-12-20.md`), which D2 would take to roughly 12.
 
 ### Maia cost
 
@@ -185,36 +213,43 @@ Do not ask a threat question that trainers cannot answer, by two rules (D1, D2).
 
 Alternatives considered:
 
+- **Exclude the whole class, one-pawn wins included.** The first decision of 2026-12-21, narrowed
+  the same day. It lands at a score of about 77%, above the owner's range, costs 21 to 27% of the
+  sequences instead of 12%, removes keys that are mostly right, and ends the answers that could
+  show which one-pawn wins are teachable. Open again under "Open questions".
 - **Grade the class as UNCLEAR** ("No threat" and the key arrow both score 1 point; the seed's
-  first option). Set aside by the owner on 2026-12-21. It has the same score effect as exclusion
-  (76% against 75%), still shows a solution nobody can follow, still presents the wrong keys in
-  the class as the answer (report 12 of SEED-261220-d5g), pays the trainer who finds the move 1
-  point instead of 3, and raises the share of questions on which "No threat" is accepted from 41%
-  to 52% (exclusion: 46%). Its one advantage is that it costs no sequences.
+  first option). Set aside by the owner on 2026-12-21. On the whole class it has the same score
+  effect as exclusion (76% against 75%), still shows a solution nobody can follow, still presents
+  the wrong keys as the answer (report 12 of SEED-261220-d5g), pays the trainer who finds the move
+  1 point instead of 3, and raises the share of questions on which "No threat" is accepted from
+  41% to 52% (exclusion: 46%). Its one advantage is that it costs no sequences.
 - **Narrow rules that remove only the wrong keys** (SEED-261220-d5g, candidates 2 and 3). They
-  touch about 50 of 1,051 threat keys and leave the keys that are right and invisible. Candidate 2
-  (engine-only keys) lies inside the class and is covered by D2; see "Related".
-- **Only protect the last question** (do not build a sequence that ends on a class question). The
-  lead questions of the class would still be asked.
-- **Keep one-pawn wins by a paying capture as threats.** This is the decision: D2 excludes only
-  keys without a paying capture.
+  touch about 50 of 1,051 threat keys. Candidate 2 (engine-only keys without anything concrete in
+  the engine's line) is a subset of what D2 excludes; see "Related".
+- **Only protect the last question** (do not build a sequence that ends on such a question). The
+  lead questions would still be asked.
 - **A stored proxy instead of a new Maia pass** (`maia_best_reply_prob`). Anchors only, and
   clearly weaker (0.71 against 0.81).
 
-What exclusion gives up: a few threats in the class are right and teachable (Bf6 in report 4 of
-SEED-261220-d5g). No statistic tested here separates them from the rest.
+What D2 gives up: some engine-only keys are real threats by the owner's own labels (six of seven
+on the first sheet). No statistic tested here separates them from the rest.
 
 ## Open questions
 
-- **Score level.** Both rules together land at about 77%, just above the owner's 60 to 75%. The
+- **One-pawn wins.** They stay the weakest question type: about 9% of the threat questions after
+  both rules, caught 19%, not rising with the level. Re-read them once the answers have roughly
+  tripled (about 200 on one-pawn keys that pass the cut), with the stored Maia probability and the
+  engine cost: does a part of them (cost 0.30 or more: 35% on 17 answers) hold up as teachable,
+  and should the rest be excluded?
+- **Score level.** Both rules together land at about 73%, inside the owner's 60 to 75%. The
   estimate is rough (no better-move point, part of the sample from before Phase 283). Read the
-  real Score % of the first week after this ships; if it sits above 75%, a counterweight is the
-  owner's call. Phase 283 AC-16 (Score % of the first week after that release) is the baseline.
+  real Score % of the first week after this ships. Phase 283 AC-16 (Score % of the first week
+  after that release) is the baseline.
 - **The cut value.** The buckets under 15% hold 69 answers. After the cut no new answers arrive
   below it; the 15 to 30% bucket (27% caught on 49 answers) is the one to watch with the stored
   probabilities.
 - **Own supply.** Measure the two rules with `scripts/threat_check/measure_supply.py` before the
-  release (estimate above: about 11 of 100 own blunders).
+  release (estimate above: about 12 of 100 own blunders, before the Maia cut).
 - **"No threat" questions** have no difficulty measure. Not looked at.
 
 ## Constraints
@@ -248,9 +283,10 @@ The question board of an answer: `start_fen` plus the first `ply - first_ply` mo
 
 ## Related
 
-- SEED-261220-d5g (Disagree report triage): candidate 2 falls inside the class and is covered by
-  D2. Candidate 3 is covered where the win is one pawn; search-only wins of 2+ under the cost bar
-  stay open there, as do candidate 4 (delay of a delay) and the solution copy of report 11.
+- SEED-261220-d5g (Disagree report triage): candidate 2 (engine-only keys) is covered by D2, which
+  excludes more than it would. Candidate 3 (search-only wins under the cost bar) stays open there
+  and bears on the one-pawn question above, as do candidate 4 (delay of a delay) and the solution
+  copy of report 11.
 - SEED-261221-h3p (easy first puzzles): the same Maia measure and the same 15% in Personalized
   Puzzles.
 - SEED-261220-e4v (regrade in place): the mechanism that judges the unserved sequences again.
