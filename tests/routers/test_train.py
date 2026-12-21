@@ -1041,10 +1041,14 @@ async def test_below_winnability_floor_excluded(test_engine) -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.usefixtures("foreign_filler_pool")
+@pytest.mark.usefixtures("foreign_filler_pool", "onboarding_sessions")
 async def test_guest_composes_session_200(test_engine) -> None:
     """A guest account composes a session like any other
-    zero-game account — no 403 gate, foreign-blunder session, 200."""
+    zero-game account — no 403 gate, foreign-blunder session, 200.
+
+    Runs with the real onboarding rule (Phase 284), which is what a new guest gets: the pool's
+    blunders carry no best-move probability, so the session is filled from the best available
+    and keeps its size (D-06)."""
     email = f"train-guest-{uuid.uuid4().hex[:8]}@example.com"
     user_id, token = await _register_and_login(email)
     await _set_guest(test_engine, user_id)
@@ -1061,13 +1065,14 @@ async def test_guest_composes_session_200(test_engine) -> None:
         assert body["session_id"] is not None
         session_id = body["session_id"]
         assert body["own_puzzle_count"] == 0
+        assert body["puzzle_count"] == DEFAULT_PUZZLES_PER_SESSION
     finally:
         if session_id is not None:
             await _delete_sessions(test_engine, [session_id])
 
 
 @pytest.mark.asyncio
-@pytest.mark.usefixtures("foreign_filler_pool")
+@pytest.mark.usefixtures("foreign_filler_pool", "onboarding_sessions")
 async def test_zero_game_guest_foreign_session_end_to_end(test_engine) -> None:
     """A zero-game guest
     composes a foreign-blunder session, completes it, sees its streak advance 0 -> 1

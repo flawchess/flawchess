@@ -101,10 +101,17 @@ class PositionRow:
 
 
 def _not_rejected() -> Any:
+    """No rejection stands for the blunder: none by verdict (permanent), and none by the question
+    exclusions of the CURRENT rules version (Phase 285: one of another version no longer counts,
+    so a round that moves the Maia cut gets the anchor back)."""
     return not_(
         exists().where(
             ThreatCheckAnchorRejection.game_id == GameFlaw.game_id,
             ThreatCheckAnchorRejection.ply == GameFlaw.ply,
+            or_(
+                ThreatCheckAnchorRejection.rules_version.is_(None),
+                ThreatCheckAnchorRejection.rules_version == THREAT_RULES_VERSION,
+            ),
         )
     )
 
@@ -360,6 +367,8 @@ class NewQuestion:
     # SEED-261220-e4v: the searches behind the key (`threat_search.evidence_json`); None from a
     # grader that keeps none (a test's stub).
     evidence: list[dict[str, Any]] | None = None
+    # Phase 285: Maia's policy of a threat question (`threat_check_asking.policy_json`).
+    maia_policy: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -413,6 +422,7 @@ async def insert_window(session: AsyncSession, window: NewWindow) -> int:
             key_ucis=q.key_ucis,
             lines=q.lines,
             evidence=q.evidence,
+            maia_policy=q.maia_policy,
         )
         for q in window.questions
     )
@@ -420,11 +430,22 @@ async def insert_window(session: AsyncSession, window: NewWindow) -> int:
     return row.id
 
 
-async def reject_anchor(session: AsyncSession, *, game_id: int, ply: int) -> None:
-    stmt = (
-        pg_insert(ThreatCheckAnchorRejection)
-        .values(game_id=game_id, ply=ply)
-        .on_conflict_do_nothing()
+async def reject_anchor(
+    session: AsyncSession, *, game_id: int, ply: int, by_exclusion: bool = False
+) -> None:
+    """Record an anchor candidate that built nothing. `by_exclusion` (Phase 285): only the
+    question exclusions turned it down, so the row carries the current rules version and stops
+    counting when that changes (`_not_rejected`). Otherwise it is a rejection by verdict.
+
+    A rejection by verdict is never written over. One by an exclusion is: by a verdict, or by the
+    exclusions of a newer version when the anchor was searched again."""
+    stmt = pg_insert(ThreatCheckAnchorRejection).values(
+        game_id=game_id, ply=ply, rules_version=THREAT_RULES_VERSION if by_exclusion else None
+    )
+    stmt = stmt.on_conflict_do_update(
+        index_elements=[ThreatCheckAnchorRejection.game_id, ThreatCheckAnchorRejection.ply],
+        set_={"rules_version": stmt.excluded.rules_version, "rejected_at": func.now()},
+        where=ThreatCheckAnchorRejection.rules_version.isnot(None),
     )
     await session.execute(stmt)
 
@@ -1233,6 +1254,8 @@ class StoredQuestion:
     key_ucis: str
     lines: list[dict[str, Any]]
     evidence: list[dict[str, Any]] | None
+    # Phase 285: Maia's policy as stored; None on a row of before and for a verdict but "threat".
+    maia_policy: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1250,6 +1273,8 @@ class StoredWindow:
     rules_version: int
     referenced: bool
     questions: tuple[StoredQuestion, ...]
+    # The pinned Elo Maia reads the questions at (Phase 285); None for a game without a rating.
+    responder_elo: int | None = None
 
 
 def _lacks_evidence() -> Any:
@@ -1334,6 +1359,7 @@ async def load_stored_window(
                 ThreatCheckQuestion.key_ucis,
                 ThreatCheckQuestion.lines,
                 ThreatCheckQuestion.evidence,
+                ThreatCheckQuestion.maia_policy,
             )
             .where(ThreatCheckQuestion.window_id == window_id)
             .order_by(ThreatCheckQuestion.idx)
@@ -1358,9 +1384,11 @@ async def load_stored_window(
                 key_ucis=q.key_ucis,
                 lines=q.lines,
                 evidence=q.evidence,
+                maia_policy=q.maia_policy,
             )
             for q in questions
         ),
+        responder_elo=window.responder_elo,
     )
 
 
@@ -1375,28 +1403,39 @@ async def _stamp_current(session: AsyncSession, *, window_id: int) -> None:
 async def store_regrade(
     session: AsyncSession, *, window_id: int, questions: Sequence[NewQuestion]
 ) -> None:
-    """Write a regrade over a window no session references: every question's verdict, key, lines
-    and evidence, and the current rules version. The caller holds the window's row lock."""
+    """Write a regrade over a window no session references: every question's verdict, key, lines,
+    evidence and Maia policy, and the current rules version. The caller holds the window's row
+    lock."""
     for q in questions:
         await session.execute(
             update(ThreatCheckQuestion)
             .where(ThreatCheckQuestion.window_id == window_id, ThreatCheckQuestion.idx == q.idx)
-            .values(verdict=q.verdict, key_ucis=q.key_ucis, lines=q.lines, evidence=q.evidence)
+            .values(
+                verdict=q.verdict,
+                key_ucis=q.key_ucis,
+                lines=q.lines,
+                evidence=q.evidence,
+                maia_policy=q.maia_policy,
+            )
         )
     await _stamp_current(session, window_id=window_id)
 
 
 async def confirm_window(
-    session: AsyncSession, *, window_id: int, evidence: Mapping[int, list[dict[str, Any]]]
+    session: AsyncSession,
+    *,
+    window_id: int,
+    evidence: Mapping[int, list[dict[str, Any]]],
+    policies: Mapping[int, dict[str, Any] | None],
 ) -> None:
-    """A regrade arrived at the stored key: the window gets the current rules version and the
-    evidence of that grading (by question index). Verdict, key and lines stay untouched, so a
-    session that holds the window keeps its history and its points."""
+    """A regrade arrived at the stored key: the window gets the current rules version, and the
+    evidence and the Maia policy of that grading (by question index). Verdict, key and lines stay
+    untouched, so a session that holds the window keeps its history and its points."""
     for idx, records in evidence.items():
         await session.execute(
             update(ThreatCheckQuestion)
             .where(ThreatCheckQuestion.window_id == window_id, ThreatCheckQuestion.idx == idx)
-            .values(evidence=records)
+            .values(evidence=records, maia_policy=policies.get(idx))
         )
     await _stamp_current(session, window_id=window_id)
 

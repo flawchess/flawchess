@@ -11,6 +11,13 @@ band step at most 0.5 s cold on prod, both steps at most 1.5 s cold. The prod EX
 1500 and 2600 runs before the squash-merge and again after the deploy (263-10 UAT list). Hard
 cap: two statements per composition. The 20% nearest fallback blunder check uses measured 14.9 s
 cold on prod and is deliberately not used here.
+
+Phase 284: an onboarding session (`train_onboarding.is_onboarding_session`) draws with
+`onboarding=True`. Its pick keeps only candidates that pass the onboarding cut (D-01), puts the
+best first-puzzle candidate in front (D-03, D-11) and reads more games per statement
+(`ONBOARDING_FOREIGN_GAME_LIMIT`, D-16: about 0.65 s for the band step on prod, at most three
+times per account; that step gets a budget of 1.0 s). `best_available_foreign_candidates` is the
+fill for a draw that held too few easy candidates (D-06, D-12).
 """
 
 from __future__ import annotations
@@ -26,6 +33,15 @@ from app.services.best_move_candidates import mover_color_for_ply, pinned_elo_fo
 from app.services.blunder_check_rules import FOREIGN_RATING_BAND
 from app.services.blunder_check_selection import FOREIGN_RAW_PREFILTER_MARGIN
 from app.services.normalization import is_correspondence_time_control
+from app.services.train_onboarding import (
+    ONBOARDING_FOREIGN_GAME_LIMIT,
+    FirstPuzzleTier,
+    PuzzleFacts,
+    by_best_prob_desc,
+    first_puzzle_tier,
+    is_easy,
+    wins_material,
+)
 from app.services.train_pool import MAX_ITEMS_PER_GAME_PER_SESSION, classify_puzzle_type
 
 # TABLESAMPLE SYSTEM percentage of the band step. Prod 2026-11-23: 344 page reads, 91 ms cold,
@@ -65,6 +81,9 @@ class ForeignCandidate:
     No PGN, user id or username (D-21): the owner's identity never leaves the draw statement.
     `platform` and `time_control_bucket` are the project's Literal types, cast once where the row
     leaves SQL (`train_repository._draw_foreign_candidates`), never a bare `str`.
+
+    The last three fields are the difficulty facts of Phase 284 (the stored Maia best-move
+    probability and the two material values); None where the row is not scored.
     """
 
     game_id: int
@@ -74,12 +93,31 @@ class ForeignCandidate:
     time_control_bucket: TimeControlBucket | None
     time_control_str: str | None
     owner_rating: int | None
+    best_prob: float | None = None
+    material_loss: float | None = None
+    material_missed: float | None = None
 
 
-def foreign_game_limit(shortfall: int) -> int:
-    """Sampled games one draw statement keeps for `shortfall` missing puzzles, clamped."""
+def foreign_game_limit(shortfall: int, *, onboarding: bool = False) -> int:
+    """Sampled games one draw statement keeps for `shortfall` missing puzzles, clamped.
+
+    An onboarding draw keeps at least `ONBOARDING_FOREIGN_GAME_LIMIT` (Phase 284 D-16): only
+    about a fifth of the candidates pass its cut and a tenth qualify as a first puzzle.
+    """
     wanted = shortfall * FOREIGN_FILLER_GAMES_PER_SLOT
-    return max(FOREIGN_FILLER_MIN_GAMES, min(FOREIGN_FILLER_MAX_GAMES, wanted))
+    limit = max(FOREIGN_FILLER_MIN_GAMES, min(FOREIGN_FILLER_MAX_GAMES, wanted))
+    return max(limit, ONBOARDING_FOREIGN_GAME_LIMIT) if onboarding else limit
+
+
+def foreign_candidate_facts(candidate: ForeignCandidate) -> PuzzleFacts:
+    """The onboarding facts of one foreign candidate (Phase 284)."""
+    return PuzzleFacts(
+        puzzle_type=classify_puzzle_type(
+            candidate.missed_pv_lines, mover_color_for_ply(candidate.ply)
+        ),
+        best_prob=candidate.best_prob,
+        wins_material=wins_material(candidate.material_loss, candidate.material_missed),
+    )
 
 
 def foreign_raw_bounds(level: float) -> tuple[int, int]:
@@ -147,6 +185,7 @@ def pick_foreign_candidates(
     limit: int,
     want_sharp: bool,
     rng: random.Random,
+    onboarding: bool = False,
 ) -> list[ForeignCandidate]:
     """Pick up to `limit` foreign blunders: a seeded random draw inside the rating band.
 
@@ -156,14 +195,60 @@ def pick_foreign_candidates(
     distance cap (Phase 251 UAT). `want_sharp` moves the first sharp candidate to the front (D-16).
     At most `MAX_ITEMS_PER_GAME_PER_SESSION` puzzles per game (D-17). No time-control and no
     facepalm input (D-14, D-15).
+
+    `onboarding` (Phase 284) keeps only candidates that pass the onboarding cut (D-01), in the
+    same order, and with `want_sharp` moves the candidate of the best first-puzzle tier to the
+    front instead of the first sharp one (D-03, D-11): an easy only-one-move puzzle that wins
+    material, else any easy only-one-move puzzle.
     """
     ranked = _rank_candidates(
         candidates, level=level, served=served, exclude_game_ids=exclude_game_ids, rng=rng
     )
+    if onboarding:
+        ranked = [candidate for candidate in ranked if is_easy(candidate.best_prob)]
     if want_sharp:
-        sharp_index = next((i for i, c in enumerate(ranked) if _is_sharp(c)), None)
-        if sharp_index is not None:
-            ranked.insert(0, ranked.pop(sharp_index))
+        front = _first_puzzle_index(ranked) if onboarding else _first_sharp_index(ranked)
+        if front is not None:
+            ranked.insert(0, ranked.pop(front))
+    return _cap_per_game(ranked, limit=limit)
+
+
+def best_available_foreign_candidates(
+    candidates: Sequence[ForeignCandidate],
+    *,
+    level: float,
+    served: AbstractSet[tuple[int, int]],
+    exclude_game_ids: AbstractSet[int],
+    limit: int,
+    rng: random.Random,
+) -> list[ForeignCandidate]:
+    """Up to `limit` candidates by descending best-move probability (Phase 284 D-06, D-12).
+
+    The fill of an onboarding draw that held too few candidates above the cut: the session keeps
+    its size and takes the easiest of what is left. Same exclusions and per-game cap as
+    `pick_foreign_candidates`; candidates of equal probability keep that function's order
+    (in-band first), and unscored ones come last.
+    """
+    ranked = _rank_candidates(
+        candidates, level=level, served=served, exclude_game_ids=exclude_game_ids, rng=rng
+    )
+    ordered = by_best_prob_desc(ranked, [candidate.best_prob for candidate in ranked])
+    return _cap_per_game(ordered, limit=limit)
+
+
+def _first_sharp_index(ranked: Sequence[ForeignCandidate]) -> int | None:
+    return next((i for i, candidate in enumerate(ranked) if _is_sharp(candidate)), None)
+
+
+def _first_puzzle_index(ranked: Sequence[ForeignCandidate]) -> int | None:
+    """Index of the first candidate of the best first-puzzle tier, None when no tier is met."""
+    tiers = [first_puzzle_tier(foreign_candidate_facts(candidate)) for candidate in ranked]
+    best = min(tiers, default=FirstPuzzleTier.NONE)
+    return None if best == FirstPuzzleTier.NONE else tiers.index(best)
+
+
+def _cap_per_game(ranked: Sequence[ForeignCandidate], *, limit: int) -> list[ForeignCandidate]:
+    """The first `limit` of `ranked`, at most `MAX_ITEMS_PER_GAME_PER_SESSION` per game (D-17)."""
     picked: list[ForeignCandidate] = []
     per_game: dict[int, int] = {}
     for candidate in ranked:

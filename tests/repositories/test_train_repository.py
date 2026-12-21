@@ -64,6 +64,7 @@ from app.models.game_flaw import GameFlaw
 from app.models.game_position import GamePosition
 from app.models.herring_pool import HerringPool
 from app.models.train_settings import TrainSettings
+from app.services.train_onboarding import FirstPuzzleTier
 from app.services.train_scheduler import DEFAULT_PUZZLES_PER_SESSION
 from app.repositories import train_repository
 from app.schemas.train import OnboardingStep, SolveRecheck
@@ -6019,8 +6020,9 @@ class _FirstSessionSpy:
         puzzles: Sequence[train_repository._ReconstructedPuzzle],
         types: Sequence[Literal["sharp", "soft", "herring"]],
         rng: random.Random,
+        tiers: Sequence[FirstPuzzleTier] | None = None,
     ) -> list[train_repository._ReconstructedPuzzle]:
-        result = self._real(puzzles, types, rng)
+        result = self._real(puzzles, types, rng, tiers)
         self.calls.append((list(puzzles), result))
         return result
 
@@ -6092,7 +6094,7 @@ async def test_first_session_order_is_reproducible_for_the_same_user_and_day(
     await ensure_test_user(db_session, _USER_ID)
     await _seed_first_session_material(db_session, sharp_sr=1, soft_sr=4, herrings=2)
     items = await train_repository._assemble_session_items(
-        db_session, user_id=_USER_ID, today=_TODAY, n=6
+        db_session, user_id=_USER_ID, today=_TODAY, n=6, reveal_tour_stage=0
     )
 
     first = await train_repository._order_first_ever_session(

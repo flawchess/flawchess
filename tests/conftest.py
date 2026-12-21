@@ -648,6 +648,49 @@ def threat_check_off(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _no_onboarding_sessions(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Compose every Train session as a normal one unless the test opts in (Phase 284).
+
+    A fresh test user has an unfinished reveal tour and no earlier session, so without this
+    stub every composition test would run as an onboarding session: no red herrings, own
+    blunders only above the onboarding cut. The tests about normal composition (herring share,
+    recency order, the per-game cap) would then all need a finished tour in their setup. A test
+    about onboarding requests the `onboarding_sessions` fixture and gets the real rule.
+    """
+    if "onboarding_sessions" in request.fixturenames:
+        return
+    from app.services import train_onboarding
+
+    def _never(*, reveal_tour_stage: int, prior_sessions: int) -> bool:
+        return False
+
+    monkeypatch.setattr(train_onboarding, "is_onboarding_session", _never)
+
+
+@pytest.fixture
+def onboarding_sessions() -> None:
+    """Opt in to the real onboarding rule (disables the autouse `_no_onboarding_sessions`)."""
+
+
+@pytest.fixture(autouse=True)
+def _threat_check_asks_every_question(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give the Threat Check preparation an asker that asks every graded question (Phase 285).
+
+    The production asker reads Maia, and the suite starts no Maia session: without this stub
+    every preparation would find Maia absent and build nothing, and each of the many tests about
+    building, composing and serving windows would have to bring its own asker. A test about the
+    exclusions or about a missing Maia sets `threat_check_prep.new_asker` itself (a later
+    `monkeypatch.setattr` wins).
+    """
+    from app.services import threat_check_prep
+    from tests.threat_check_stubs import AskAll
+
+    monkeypatch.setattr(threat_check_prep, "new_asker", AskAll)
+
+
+@pytest.fixture(autouse=True)
 def _stub_foreign_draw(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
     """Replace the Train foreign-blunder draw with an empty stub (Phase 263).
 

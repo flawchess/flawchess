@@ -1,0 +1,105 @@
+{
+  "source": "Ten threat questions served on prod before 2026-12-21. p_key is Maia's probability of the key as temp/threat-check/maia-threat/maia_threat.py computed it for SEED-261220-s7t: the board from start_fen and the first (ply - first_ply) moves, the null-move board, full_policy at responder_elo, summed over key_ucis. null_fen is that script's null-move position.",
+  "questions": [
+    {
+      "start_fen": "rnb2rk1/pp3ppp/2p1pb2/q7/3P4/2PB1N2/PP1B1PPP/R2QK2R w KQ - 2 11",
+      "move_ucis": "e1g1 a5d8 d1e2 b7b5 f3e5 c8b7 e5g4 b8d7 g4f6 d8f6 e2h5 c6c5",
+      "first_ply": 20,
+      "ply": 25,
+      "key_ucis": "e5c6",
+      "responder_elo": 972,
+      "null_fen": "rnbq1rk1/p4ppp/2p1pb2/1p2N3/3P4/2PB4/PP1BQPPP/R4RK1 w - - 2 14",
+      "p_key": 0.010666
+    },
+    {
+      "start_fen": "rn1q1rk1/ppp1bppp/8/5b2/3PB3/4Q3/PPP2PPP/R1B1K1NR b KQ - 0 10",
+      "move_ucis": "f5e6 d4d5 e6d5 e4d5 d8d5 e3e7",
+      "first_ply": 19,
+      "ply": 22,
+      "key_ucis": "e7b4",
+      "responder_elo": 600,
+      "null_fen": "rn1q1rk1/ppp1bppp/8/3b4/4B3/4Q3/PPP2PPP/R1B1K1NR b KQ - 1 12",
+      "p_key": 0.079235
+    },
+    {
+      "start_fen": "r2q1rk1/pp2ppbp/2n1b1p1/1B1pB1Pn/3P4/2N2P2/PPPQN2P/2KR3R b - - 2 13",
+      "move_ucis": "g7e5 d4e5 c6e5 f3f4 e5f3 e2d4",
+      "first_ply": 25,
+      "ply": 26,
+      "key_ucis": "c6d4",
+      "responder_elo": 600,
+      "null_fen": "r2q1rk1/pp2pp1p/2n1b1p1/1B1pb1Pn/3P4/2N2P2/PPPQN2P/2KR3R b - - 1 14",
+      "p_key": 0.131254
+    },
+    {
+      "start_fen": "r1bqk2r/pppp1pp1/5n1p/4n3/1bPNP2B/2N5/PP3PPP/R2QKB1R b KQkq - 1 8",
+      "move_ucis": "d7d6 f1e2 g7g5 h4g3 f6e4 g3e5",
+      "first_ply": 15,
+      "ply": 16,
+      "key_ucis": "b4c3",
+      "responder_elo": 1564,
+      "null_fen": "r1bqk2r/ppp2pp1/3p1n1p/4n3/1bPNP2B/2N5/PP3PPP/R2QKB1R b KQkq - 1 9",
+      "p_key": 0.147045
+    },
+    {
+      "start_fen": "8/2R2p1p/1p4pk/p7/2P1b3/1P5P/1r6/5RK1 b - - 5 45",
+      "move_ucis": "b2b3 f1f7 b3g3 g1f2 g3g2 f2e3 e4c2 f7h7 h6g5 c7c6 g5f5 e3d4 g2g3 h7g7",
+      "first_ply": 89,
+      "ply": 90,
+      "key_ucis": "b3h3",
+      "responder_elo": 1904,
+      "null_fen": "8/2R2p1p/1p4pk/p7/2P1b3/1r5P/8/5RK1 b - - 1 46",
+      "p_key": 0.152046
+    },
+    {
+      "start_fen": "r4rk1/pp5p/2nqp1pQ/3p1p2/3P4/2PB3R/PP4PP/R5K1 b - - 1 17",
+      "move_ucis": "f8f7 a1e1 e6e5 d4e5 c6e5 h3e3 e5g4 e3e8 a8e8 e1e8 f7f8 e8f8 d6f8 h6f4 f8c5 f4d4 c5d6 h2h3",
+      "first_ply": 33,
+      "ply": 36,
+      "key_ucis": "e5d4",
+      "responder_elo": 1532,
+      "null_fen": "r5k1/pp3r1p/2nq2pQ/3ppp2/3P4/2PB3R/PP4PP/4R1K1 b - - 1 19",
+      "p_key": 0.169425
+    },
+    {
+      "start_fen": "rn1qk2r/pp2bp1p/2p1p2p/3pP2b/3P4/2P2N1P/PP2BPP1/RN1Q1RK1 w kq - 0 10",
+      "move_ucis": "f3h2 h5e2 d1e2 e7h4 e2g4 h8f8 h2f3 f7f5",
+      "first_ply": 18,
+      "ply": 23,
+      "key_ucis": "g4g7",
+      "responder_elo": 998,
+      "null_fen": "rn1qk2r/pp3p1p/2p1p2p/3pP3/3P2Qb/2P4P/PP3PPN/RN3RK1 w kq - 3 13",
+      "p_key": 0.302691
+    },
+    {
+      "start_fen": "1r3rk1/p1p2ppp/2pq1n2/4p1B1/3pP3/bP1P1P1P/P1PQNP2/1K1R3R w - - 1 15",
+      "move_ucis": "g5f6 d6f6 h1g1 a7a5 e2g3 a5a4",
+      "first_ply": 28,
+      "ply": 33,
+      "key_ucis": "d2a5 g3h5",
+      "responder_elo": 1524,
+      "null_fen": "1r3rk1/2p2ppp/2p2q2/p3p3/3pP3/bP1P1PNP/P1PQ1P2/1K1R2R1 w - - 2 18",
+      "p_key": 0.386974
+    },
+    {
+      "start_fen": "r1bq1rk1/b2p1ppp/ppn2p2/3N4/1PP5/P3PN2/3Q1PPP/R3KB1R w KQ - 0 13",
+      "move_ucis": "f1d3 c8b7 e1g1 a8c8 a1d1 f8e8 d3f5 c6e5 f3e5 f6e5",
+      "first_ply": 24,
+      "ply": 33,
+      "key_ucis": "e5d7 f5d7 f5h7",
+      "responder_elo": 1505,
+      "null_fen": "2rqr1k1/bb1p1ppp/pp3p2/3NNB2/1PP5/P3P3/3Q1PPP/3R1RK1 w - - 1 18",
+      "p_key": 0.600908
+    },
+    {
+      "start_fen": "2kr3r/ppp1n3/2nq1p2/3p2pp/3P2b1/2PB1N1P/PP1N1PP1/R2QR1K1 b - - 0 14",
+      "move_ucis": "g4f5 d3f5 e7f5 d1c2 d6f4 e1e6 d8d6 e6d6 c7d6 a1e1",
+      "first_ply": 27,
+      "ply": 28,
+      "key_ucis": "f5d3",
+      "responder_elo": 2270,
+      "null_fen": "2kr3r/ppp1n3/2nq1p2/3p1bpp/3P4/2PB1N1P/PP1N1PP1/R2QR1K1 b - - 2 15",
+      "p_key": 0.950056
+    }
+  ]
+}

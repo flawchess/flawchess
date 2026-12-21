@@ -174,13 +174,14 @@ describe('introCopy / introSteps (two bubbles)', () => {
     const own = introCopy(0, 'white', false);
     expect(own.personaId).toBe(HILDA_ID);
     expect(own.copy).toBe(
-      'Hi there! You will improve by solving puzzles created from your own games.',
+      'Hi there! You will improve by solving puzzles created from your own games. ' +
+        'We start with a few easy ones.',
     );
     const noOwn = introCopy(0, 'white', true);
     expect(noOwn.personaId).toBe(HILDA_ID);
     expect(noOwn.copy).toBe(
-      'Hi there! These puzzles come from games of players at your level. Once some of your games ' +
-        'are imported and analyzed, puzzles will come from your own games.',
+      'Hi there! We start with easy puzzles from games of players at your level. Once some ' +
+        'of your games are imported and analyzed, puzzles will come from your own games.',
     );
     expect(introSteps('black', true)[0]?.copy).toBe(noOwn.copy);
     expect(introSteps('black', false)[0]?.copy).toBe(own.copy);
@@ -224,6 +225,14 @@ describe('introCopy / introSteps (two bubbles)', () => {
     }
   });
 
+  // Phase 284: the first sessions hold only easy puzzles, and the welcome is the
+  // one place that says so.
+  it('both welcome variants say the first puzzles are easy', () => {
+    for (const noOwnPuzzles of NO_OWN_FLAGS) {
+      expect(introCopy(0, 'white', noOwnPuzzles).copy).toMatch(/We start with (a few )?easy/);
+    }
+  });
+
   it('a step index past the end resolves to the closing step instead of throwing', () => {
     const past = 5 as IntroStep;
     expect(introCopy(past, 'white', false).copy).toBe(introCopy(1, 'white', false).copy);
@@ -231,8 +240,8 @@ describe('introCopy / introSteps (two bubbles)', () => {
 
   // No internal scrolling in bubbles, every stepper step must
   // fit the calibrated phone budget (see STEPPER_COPY_MAX_CHARS).
-  // The owner's no-own welcome wording (D-12) is 155 chars, over the 145-char
-  // guard. Seven 24px lines is the calibrated phone maximum (~24 chars a line, see
+  // The no-own welcome (the owner's D-12 wording plus the Phase 284 "easy" clause)
+  // is 163 chars, over the 145-char guard. Seven 24px lines is the calibrated phone maximum (~24 chars a line, see
   // STEPPER_COPY_MAX_CHARS), so it is held to that bound instead; it still needs
   // the 375x667 device measurement the budget's doc comment asks for.
   const NO_OWN_WELCOME_MAX_CHARS = 7 * 24;

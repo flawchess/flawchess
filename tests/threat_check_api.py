@@ -33,6 +33,7 @@ from tests.blunder_check_seed import (
     with_user_blunder,
 )
 from tests.threat_check_seed import SeedQuestion, insert_windows, new_window
+from tests.threat_check_stubs import paying_line
 
 T0 = datetime.datetime(2026, 12, 4, 12, 0, tzinfo=datetime.timezone.utc)
 BASE = "/api/threat-check/sessions"
@@ -217,8 +218,11 @@ class StubGrader:
         self.searches += 1
         ply = len(board.move_stack)
         key = self.threats.get(ply)
+        # Phase 285: the key line shows a paying capture, so the key is not engine-only.
         verdict = ThreatVerdict(
-            verdict="threat" if key else "none", moves=(key,) if key else (), lines=()
+            verdict="threat" if key else "none",
+            moves=(key,) if key else (),
+            lines=(paying_line(key),) if key else (),
         )
         return GradedQuestion(es_before=0.5 if es_before is None else es_before, verdict=verdict)
 

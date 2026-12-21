@@ -82,6 +82,9 @@ WINNABILITY_FLOOR_ES: float = 0.20
 # same gap best_move_candidates.classify_best_move's C2 gate uses — no new magic
 # number (MISTAKE_DROP reuse).
 SHARP_GAP_ES: float = MISTAKE_DROP
+# Phase 284 D-07: the lowest Maia best-move probability (at the blunderer's rating) of an
+# only-one-move puzzle that is still served. See `difficulty_floor_admissible`.
+HARD_SHARP_BEST_PROB_MIN: float = 0.15
 
 # A Train puzzle is only fair when failing to find the best
 # move actually costs something. `dead_band_admissible` notices the best-vs-
@@ -925,6 +928,58 @@ def second_best_not_winning_admissible(
     )
 
 
+def difficulty_floor_admissible(
+    missed_pv_lines_col: Any, ply_col: Any, best_prob_col: Any
+) -> ColumnElement[bool]:
+    """True unless the blunder is an only-one-move puzzle almost nobody at that level finds.
+
+    Phase 284 D-07 (owner, 2026-12-21): an only-one-move puzzle whose best move Maia gives a
+    probability below `HARD_SHARP_BEST_PROB_MIN` at the blunderer's rating is not served, at any
+    level. On prod first attempts those puzzles are solved about a third of the time below 1200,
+    at 1200 to 1799 and from 1800 up alike, and are about one puzzle in ten: the answer is an
+    engine line, which teaches nothing. A several-moves puzzle is never dropped by this rule
+    (other good moves pass, so the best move's probability understates how easy it is).
+
+    "Only one move" is the classifier's rule (`classify_puzzle_type`, D-15): a best-vs-second
+    expected-score gap of at least `SHARP_GAP_ES`, or no legal second move.
+
+    Written in POSITIVE (admissible) form with explicit NULL guards, like
+    `second_best_not_winning_admissible`. Admissible is TRUE when:
+    - the probability is not stored (a floor cannot prove "hard" from a NULL: a blunder Maia has
+      not scored yet, or could not score, stays servable), OR
+    - the probability is at or above the floor, OR
+    - the puzzle is readable as a several-moves one (a second move exists and the gap is below
+      `SHARP_GAP_ES`).
+
+    Read LIVE from the flaw row, never stored on a drill item (the `dead_band_admissible`
+    precedent): an item already tracked is skipped for the session and keeps its status and due
+    date, so it comes back if a re-analysis moves it over the floor.
+
+    Callers MUST also apply `answer_key_present(missed_pv_lines_col)` in the same WHERE.
+
+    Args:
+        missed_pv_lines_col: A JSONB column/expression, typically `GameFlaw.missed_pv_lines`.
+        ply_col: A column/expression resolving to the ply integer, typically `GameFlaw.ply`.
+        best_prob_col: The stored Maia best-move probability, typically
+            `GameFlaw.maia_best_prob`.
+    """
+    node0 = missed_pv_lines_col[0]
+    second_uci = node0["su"].astext
+    mover_color = mover_color_expr(ply_col)
+    best_es = expected_score_sql(
+        cast(node0["b"].astext, Float), cast(node0["bm"].astext, Integer), mover_color
+    )
+    second_es = expected_score_sql(
+        cast(node0["s"].astext, Float), cast(node0["sm"].astext, Integer), mover_color
+    )
+    gap = best_es - second_es
+    return or_(
+        best_prob_col.is_(None),
+        best_prob_col >= HARD_SHARP_BEST_PROB_MIN,
+        and_(second_uci != "", gap.isnot(None), gap < SHARP_GAP_ES),
+    )
+
+
 def answer_key_pending(col: Any) -> ColumnElement[bool]:
     """True when `col` (a `missed_pv_lines`-shaped JSONB column) has not yet
     been processed by the eval pipeline — i.e. true SQL NULL.
@@ -1008,11 +1063,12 @@ def _prior_position_lateral(
 def servable_blunder_predicates(
     expected_score: ColumnElement[float],
 ) -> tuple[ColumnElement[bool], ...]:
-    """The six predicates that make a blunder servable as a Train puzzle (Phase 263 D-06).
+    """The seven predicates that make a blunder servable as a Train puzzle (Phase 263 D-06).
 
     Blunder severity, the mover is the game's owner (`player_only_gate`, never a hand-rolled
     `ply % 2`), a non-empty `missed_pv_lines` answer key, the dead band, second best not winning,
-    and the PRE-flaw-move winnability floor on `expected_score`. One definition shared by the own
+    the difficulty floor (Phase 284 D-07, `difficulty_floor_admissible`) and the PRE-flaw-move
+    winnability floor on `expected_score`. One definition shared by the own
     pool (`pool_entry_stmt`) and the foreign draw (`foreign_band_candidates_stmt`), so a foreign
     blunder can never pass a looser test than an own one. The caller scopes the rows (the owner's
     `GameFlaw.user_id`); `GameFlaw` and `Game` must be in the FROM clause.
@@ -1027,6 +1083,9 @@ def servable_blunder_predicates(
         answer_key_present(GameFlaw.missed_pv_lines),
         dead_band_admissible(GameFlaw.missed_pv_lines, GameFlaw.ply),
         second_best_not_winning_admissible(GameFlaw.missed_pv_lines, GameFlaw.ply),
+        difficulty_floor_admissible(
+            GameFlaw.missed_pv_lines, GameFlaw.ply, GameFlaw.maia_best_prob
+        ),
         expected_score >= WINNABILITY_FLOOR_ES,
     )
 
@@ -1081,7 +1140,18 @@ def pool_entry_stmt(user_id: int) -> Select[tuple[GameFlaw, Game]]:
 # Row shape of the foreign draw statements: game id, ply, answer-key blob, platform, time control
 # bucket and string, and the game owner's raw rating.
 ForeignCandidateSelect = Select[
-    tuple[int, int, list[Any] | None, str, str | None, str | None, int | None]
+    tuple[
+        int,
+        int,
+        list[Any] | None,
+        str,
+        str | None,
+        str | None,
+        int | None,
+        float | None,
+        float | None,
+        float | None,
+    ]
 ]
 
 
@@ -1156,6 +1226,10 @@ def _foreign_servable_blunders_stmt(
             Game.time_control_bucket,
             Game.time_control_str,
             games.c.owner_rating,
+            # Phase 284: the difficulty facts the onboarding pick reads (D-01, D-03).
+            GameFlaw.maia_best_prob,
+            GameFlaw.material_loss,
+            GameFlaw.material_missed,
         )
         .select_from(games)
         .join(Game, Game.id == games.c.id)
@@ -1761,6 +1835,7 @@ def full_fen_at_ply(pgn: str, ply: int) -> str | None:
 
 
 __all__ = [
+    "HARD_SHARP_BEST_PROB_MIN",
     "HERRING_SHARE",
     "MAX_ITEMS_PER_GAME_PER_SESSION",
     "SECOND_BEST_WINNING_FLOOR_CP",
@@ -1779,6 +1854,7 @@ __all__ = [
     "classify_puzzle_type",
     "compose_slots",
     "dead_band_admissible",
+    "difficulty_floor_admissible",
     "expected_score_for",
     "expected_score_sql",
     "fen_and_last_move_at_ply",

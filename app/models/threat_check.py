@@ -14,7 +14,8 @@ served to many trainers (D-07, D-13):
 - `threat_check_session_windows`: the windows of a session in order, with the serving's result.
 - `threat_check_answers`: one row per prompted question.
 - `threat_check_anchor_rejections`: anchor candidates whose one search did not confirm (D-33,
-  D-36), so a later preparation never pays for them again.
+  D-36), so a later preparation never pays for them again. Since Phase 285 also those that only
+  the question exclusions of a rules version turned down, with that version.
 - `threat_check_reports` (Phase 282 D-13): a trainer's disagreement with one served question's key,
   one row per user and question, with the rules version of the key it was made against.
 
@@ -232,6 +233,15 @@ class ThreatCheckQuestion(Base):
     evidence: Mapped[list[Any] | None] = mapped_column(
         JSONB(none_as_null=True), nullable=True, deferred=True, default=None
     )
+    # Phase 285 (SEED-261220-s7t): Maia's policy of the null-move position and the Elo it was read
+    # at, `{"elo": 1480.0, "probs": {"e7e5": 0.4123, ...}}` (`threat_check_asking.policy_json`).
+    # Written for a threat question (the Maia cut read it); NULL for the other verdicts and on a
+    # row stored before the column existed. The whole policy, not the key's sum: a later rule round
+    # reads it for another cut or another key without asking Maia again. Deferred and none_as_null
+    # like `evidence`: only the regrade and analyses read it.
+    maia_policy: Mapped[dict[str, Any] | None] = mapped_column(
+        JSONB(none_as_null=True), nullable=True, deferred=True, default=None
+    )
 
 
 class ThreatCheckSession(Base):
@@ -407,7 +417,15 @@ class ThreatCheckAnswer(Base):
 
 
 class ThreatCheckAnchorRejection(Base):
-    """An anchor candidate whose one search did not confirm (D-33, D-36); never searched again."""
+    """An anchor candidate a search was spent on and that built no window, so that no later
+    preparation pays for it again (D-33, D-36).
+
+    `rules_version` NULL: the grader's verdict turned it down (no threat, or the game's reply does
+    not execute it, or too few questions before it). Permanent.
+    `rules_version` set (Phase 285): only the question exclusions of that rules version turned it
+    down (`threat_check_asking.py`: an engine-only key or a key under the Maia cut, at the anchor
+    or in the lead). It counts as rejected only while that version is the current one, so a round
+    that moves the cut gets the anchor back as a candidate."""
 
     __tablename__ = "threat_check_anchor_rejections"
 
@@ -415,6 +433,7 @@ class ThreatCheckAnchorRejection(Base):
         ForeignKey("games.id", ondelete="CASCADE"), primary_key=True
     )
     ply: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    rules_version: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     rejected_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

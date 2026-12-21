@@ -7,11 +7,14 @@ is tested with stubbed verdicts (AC-5) and with a stubbed engine that counts sea
 A window is a stretch of one game seen from the responding player. A question is asked before
 each of the responder's moves (the position after the opponent's move); positions where the
 responder is in check or their ES is outside the band are played through without a question
-(D-18). Every question position lies at or past `MIN_QUESTION_PLY`.
+(D-18), and so is a position whose threat question is not asked (Phase 285: an engine-only key, or
+a key Maia gives less than the cut; `threat_check_asking.py`). Every question position lies at or
+past `MIN_QUESTION_PLY`.
 
 - An anchored window ends at its anchor (D-06): a stored blunder of the responder whose position
   holds a threat that the game's punishing reply executes (D-33). The anchor is graded first; a
-  candidate that does not confirm costs that one search and builds nothing (AC-4). The lead
+  candidate that does not confirm costs that one search and builds nothing (AC-4), and so does
+  one whose anchor question is not asked (Phase 285). The lead
   questions before it walk back over the responder's moves until the drawn count is reached or
   the floor. Until 2026-12-20 the walk also stopped at an earlier flaw of the responder ("the
   replay would continue from a degraded position"); the eval band already keeps a decided
@@ -32,6 +35,7 @@ import chess
 
 from app.services.engine import PvLine
 from app.services.line_material import quiet_best_line_facts
+from app.services.threat_check_asking import Asker, MaiaPolicy
 from app.services.threat_check_rules import (
     MIN_QUESTION_PLY,
     OWN_ORIGIN_SHARE,
@@ -101,6 +105,9 @@ class GameStretch:
     # The responder's ES before their move at a ply (from stored evals); missing = not stored.
     es_before: Mapping[int, float]
     initial_fen: str = chess.STARTING_FEN
+    # The responder's pinned Elo, as a window of this game stores it (`responder_elo`): the level
+    # Maia reads the questions at (Phase 285). None for a game without a rating.
+    responder_elo: int | None = None
 
     def board_before(self, ply: int) -> chess.Board:
         board = chess.Board(self.initial_fen)
@@ -116,6 +123,9 @@ class GameStretch:
 class BuiltQuestion:
     ply: int
     graded: GradedQuestion
+    # Phase 285: Maia's policy of the null-move position, for a threat question (it was read for
+    # the Maia cut); None for every other verdict.
+    policy: MaiaPolicy | None = None
 
 
 @dataclass(frozen=True)
@@ -327,9 +337,19 @@ def _lead_plies(
 
 
 async def _lead_questions(
-    stretch: GameStretch, lead_plies: Sequence[int], wanted: int, grader: Grader, anchor_ply: int
-) -> list[BuiltQuestion]:
-    """Up to `wanted` questions before the anchor, walking back over `lead_plies`.
+    stretch: GameStretch,
+    lead_plies: Sequence[int],
+    wanted: int,
+    grader: Grader,
+    anchor_ply: int,
+    asker: Asker,
+) -> list[BuiltQuestion] | None:
+    """Up to `wanted` questions before the anchor, walking back over `lead_plies`. None when
+    Maia had no answer for a threat question: the window cannot be judged (Phase 285 D-12).
+
+    Phase 285 (D-09): a graded position whose threat question is not asked (`Asker.decide`) is a
+    played-through move like an ungraded one. It counts in the run below, it is no question, and
+    the walk goes on past it.
 
     Bug fix (review of the 2026-12-20 rule change): a lead ply the grader gives no question for
     (the material search's node cap, a failed search, a searched ES outside the band) was dropped
@@ -344,9 +364,15 @@ async def _lead_questions(
         played_through = (last_question - ply) // _PLIES_PER_TURN - 1
         if len(lead) >= wanted or played_through > MAX_PLAYED_THROUGH_MOVES:
             break
-        graded = await grader.grade(stretch.board_before(ply), stretch.es_before.get(ply))
-        if graded is not None:
-            lead.insert(0, BuiltQuestion(ply=ply, graded=graded))
+        board = stretch.board_before(ply)
+        graded = await grader.grade(board, stretch.es_before.get(ply))
+        if graded is None:
+            continue
+        asking = await asker.decide(board, graded, stretch.responder_elo)
+        if asking.not_asked == "no_maia":
+            return None
+        if asking.asked:
+            lead.insert(0, BuiltQuestion(ply=ply, graded=graded, policy=asking.policy))
             last_question = ply
     return lead
 
@@ -357,9 +383,16 @@ async def build_anchored_window(
     question_count: int,
     grader: Grader,
     after_ply: int = NO_STORED_WINDOW,
+    *,
+    asker: Asker,
 ) -> BuiltWindow | None:
     """The window ending at `candidate`'s blunder, or None when the anchor does not confirm. Its
     questions lie after `after_ply` (`_lead_plies`).
+
+    Phase 285: None as well when the anchor's threat question is not asked (decided right after
+    its grading, before any lead search) or when too few lead questions are. The caller tells
+    these from a verdict by `asker.excluded` and `asker.unanswered`, as it tells a failed search
+    by the grader's counters: such a candidate is not rejected for good.
 
     The anchor is graded first, so a candidate that is not executed (D-33) costs its one search
     (two when no stored eval gives the ES) and nothing else (AC-4). The window holds up to
@@ -380,13 +413,16 @@ async def build_anchored_window(
     graded = await grader.grade(board, stretch.es_before.get(ply))
     if not is_executed(graded, candidate.refutation_uci) or graded is None:
         return None
-    lead = await _lead_questions(stretch, lead_plies, question_count - 1, grader, ply)
-    if len(lead) < WINDOW_MIN_QUESTIONS - 1:
+    asking = await asker.decide(board, graded, stretch.responder_elo)
+    if not asking.asked:
+        return None
+    lead = await _lead_questions(stretch, lead_plies, question_count - 1, grader, ply, asker)
+    if lead is None or len(lead) < WINDOW_MIN_QUESTIONS - 1:
         return None
     return _snapshot(
         stretch,
         "anchored",
-        [*lead, BuiltQuestion(ply=ply, graded=graded)],
+        [*lead, BuiltQuestion(ply=ply, graded=graded, policy=asking.policy)],
         grader.searches - start_searches,
         anchor_ply=ply,
         refutation_uci=candidate.refutation_uci,

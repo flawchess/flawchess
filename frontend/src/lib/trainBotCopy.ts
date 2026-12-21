@@ -207,10 +207,15 @@ export interface IntroStepCopy {
  * puzzle; the score screen makes that ask instead. A session with no own
  * puzzles says so up front: its puzzles come from similarly rated players
  * until the user's own games are imported and analyzed.
+ *
+ * Both variants say that the first puzzles are easy ones (Phase 284): while the
+ * reveal tour runs the server draws only puzzles whose best move most players
+ * at that level find, and the intro runs exactly in that first session.
  */
-const INTRO_WELCOME_COPY = 'Hi there! You will improve by solving puzzles created from your own games.';
+const INTRO_WELCOME_COPY =
+  'Hi there! You will improve by solving puzzles created from your own games. We start with a few easy ones.';
 const INTRO_NO_OWN_PUZZLES_WELCOME_COPY =
-  'Hi there! These puzzles come from games of players at your level. Once some of your games ' +
+  'Hi there! We start with easy puzzles from games of players at your level. Once some of your games ' +
   'are imported and analyzed, puzzles will come from your own games.';
 
 /**

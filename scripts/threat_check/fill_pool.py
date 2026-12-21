@@ -18,7 +18,8 @@ What it does (`pool_fill_cells()`: cells 100 pinned Elo wide, 600 to 2600):
 What it writes (only with `--execute`): rows in `threat_check_windows` and
 `threat_check_questions` (pool windows, `prepared_for_user_id` NULL), and rows in
 `threat_check_anchor_rejections` for candidates the search turned down, so the app never searches
-them again. Nothing is updated or deleted. Each window is its own transaction: an interrupted run
+them again (candidates that only the question exclusions of Phase 285 turned down are recorded
+with the rules version and come back when it changes). Nothing else is updated or deleted. Each window is its own transaction: an interrupted run
 keeps what it stored, and a re-run counts the stock again and continues (idempotent). A window the
 app's own refill stored in the meantime is skipped (unique index on the pool anchor), and a cell's
 stock is counted again before every batch and before it is stored, so a cell another writer filled
@@ -40,9 +41,15 @@ regrade floor, so a run from a checkout with other rules is wasted at best. Thre
     would build a second pool beside them. A dry run only says so; `--skip-regrade-check`
     overrides it (for a window the regrade cannot decide).
 
+Maia (Phase 285): a threat question is asked only when Maia gives its key enough, so an executing
+run loads the Maia model in this process and refuses to start without it. Run it with the group:
+`uv run --group maia-inference python scripts/threat_check/fill_pool.py ...` (after
+`bin/run_local.sh` or `uv sync --group maia-inference` the plain `uv run` has it too).
+
 Exit codes: 0 every cell full, 2 a cell is still short (supply exhausted: run it again later),
 3 the engine answered no search of a batch (nothing was rejected; fix the engine), 4 refused to
-start, 130 stopped by Ctrl-C (what was built is stored), 1 any other failure (traceback).
+start, 130 stopped by Ctrl-C (what was built is stored), 1 a Maia inference raised (the run ends
+after the batch, what was built is stored) or any other failure (traceback).
 A lost connection is retried for a minute before the run fails; a re-run continues.
 
 Connections: `--workers` (default 4, at most 8) engines and as many connections (prod
@@ -72,9 +79,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final, Literal
 
-from sqlalchemy import func, select
+from alembic.config import Config as AlembicConfig
+from alembic.script import ScriptDirectory
+from sqlalchemy import func, select, text
 from sqlalchemy.engine import make_url
-from sqlalchemy.exc import DBAPIError, IntegrityError, InterfaceError, OperationalError
+from sqlalchemy.exc import (
+    DBAPIError,
+    IntegrityError,
+    InterfaceError,
+    OperationalError,
+    ProgrammingError,
+)
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 # Bootstrap project root so `app.*` imports resolve when running as a script.
@@ -90,6 +105,7 @@ from app.models.threat_check import ThreatCheckWindow  # noqa: E402
 from app.models.user import User  # noqa: E402, F401
 from app.repositories import threat_check_repository as repo  # noqa: E402
 from app.repositories.threat_check_repository import AnchorRow, NewWindow  # noqa: E402
+from app.services import maia_engine  # noqa: E402
 from app.services import threat_check_prep as prep  # noqa: E402
 from app.services.engine import EnginePool  # noqa: E402
 from app.services.threat_check_rules import (  # noqa: E402
@@ -100,6 +116,7 @@ from app.services.threat_check_rules import (  # noqa: E402
     THREAT_RULES_VERSION,
     pool_fill_cells,
 )
+from app.services.threat_check_asking import Asker, MaiaAsker  # noqa: E402
 from app.services.threat_check_windows import EngineGrader, Grader  # noqa: E402
 from app.services.threat_search import pool_search  # noqa: E402
 
@@ -119,6 +136,8 @@ CANDIDATES_PER_SAMPLE: Final[int] = 4000
 # Rounds in a row that stored nothing for a cell before it is given up.
 MAX_BARREN_ROUNDS: Final[int] = 5
 EXIT_OK: Final[int] = 0
+# A Maia inference raised (Phase 285). Also what an uncaught exception ends with.
+EXIT_FAILED: Final[int] = 1
 EXIT_CELL_SHORT: Final[int] = 2
 # Every search of a batch came back empty: a dead or starved engine, not a short supply.
 EXIT_ENGINE_FAILED: Final[int] = 3
@@ -160,6 +179,9 @@ class CellReport:
     # Built but not stored: another writer filled the cell while the batch was searched.
     surplus: int = 0
     rejected: int = 0
+    # Phase 285: candidates only the question exclusions turned down (recorded with the rules
+    # version, not for good).
+    excluded: int = 0
     searches: int = 0
     failed_searches: int = 0
     rounds: int = 0
@@ -188,11 +210,13 @@ class _Stop:
     requested: bool = False
     # Every search of a batch came back empty (see EXIT_ENGINE_FAILED).
     engine_failed: bool = False
+    # A Maia inference raised: its exception, as text (see EXIT_FAILED).
+    maia_failed: str = ""
     current: asyncio.Future[list[None]] | None = field(default=None, repr=False)
 
     @property
     def ended(self) -> bool:
-        return self.requested or self.engine_failed
+        return self.requested or self.engine_failed or bool(self.maia_failed)
 
     def request(self) -> None:
         self.requested = True
@@ -340,17 +364,23 @@ async def _store_window(session_maker: SessionMaker, window: NewWindow) -> Store
 
 
 async def _store_rejections(
-    session_maker: SessionMaker, rejections: Sequence[tuple[int, int]]
+    session_maker: SessionMaker,
+    rejections: Sequence[tuple[int, int]],
+    *,
+    by_exclusion: bool = False,
 ) -> int:
     """The batch's rejections in one transaction; returns how many were written. A rejection
     whose game was deleted since is skipped (bug fix, Phase 282 review: its foreign-key error
-    ended the run and lost the other rejections of the batch)."""
+    ended the run and lost the other rejections of the batch). `by_exclusion`: the candidates
+    only the question exclusions turned down (Phase 285, `repo.reject_anchor`)."""
     written = 0
     async with session_maker() as session, session.begin():
         for game_id, ply in rejections:
             try:
                 async with session.begin_nested():
-                    await repo.reject_anchor(session, game_id=game_id, ply=ply)
+                    await repo.reject_anchor(
+                        session, game_id=game_id, ply=ply, by_exclusion=by_exclusion
+                    )
             except IntegrityError as exc:
                 if _violation(exc) != "gone":
                     raise
@@ -394,6 +424,10 @@ async def _store(
         report.rejected += await _retrying(
             lambda: _store_rejections(session_maker, built.rejections), log=log
         )
+    if built.exclusions:
+        report.excluded += await _retrying(
+            lambda: _store_rejections(session_maker, built.exclusions, by_exclusion=True), log=log
+        )
 
 
 async def _build_batch(
@@ -403,12 +437,14 @@ async def _build_batch(
     workers: int,
     session_maker: SessionMaker,
     new_grader: Callable[[], Grader],
+    new_asker: Callable[[], Asker],
     rng: random.Random,
     stop: _Stop,
-) -> tuple[prep.Built, int, int]:
+) -> tuple[prep.Built, int, int, str]:
     """Build up to `short` windows from the candidates, on up to `workers` builders at once.
-    Returns what was built, the searches it cost and how many of them came back empty. A stop
-    request cancels the builders; the windows they had finished are returned."""
+    Returns what was built, the searches it cost, how many of them came back empty, and the
+    exception of a Maia inference that raised ("" when none did). A stop request cancels the
+    builders; the windows they had finished are returned."""
     # Never more builders than missing windows, and the missing windows are dealt out exactly,
     # so a batch cannot store more than the cell lacks.
     chunks = _chunks_by_game(rows, min(workers, short))
@@ -416,6 +452,7 @@ async def _build_batch(
         short // len(chunks) + (1 if i < short % len(chunks) else 0) for i in range(len(chunks))
     ]
     graders = [new_grader() for _ in chunks]
+    askers = [new_asker() for _ in chunks]
     parts = [prep.Built() for _ in chunks]
     builders = asyncio.gather(
         *(
@@ -428,13 +465,16 @@ async def _build_batch(
                     count=share,
                     prepared_for=None,
                     grader=grader,
+                    asker=asker,
                     # One generator per builder, seeded from the run's: builders run interleaved.
                     rng=random.Random(rng.random()),
                     out=part,
                     session_maker=session_maker,
                 )
             )
-            for chunk, share, grader, part in zip(chunks, shares, graders, parts, strict=True)
+            for chunk, share, grader, asker, part in zip(
+                chunks, shares, graders, askers, parts, strict=True
+            )
         )
     )
     stop.current = builders
@@ -450,11 +490,20 @@ async def _build_batch(
     for part in parts:
         merged.windows.extend(part.windows)
         merged.rejections.extend(part.rejections)
+        merged.exclusions.extend(part.exclusions)
     return (
         merged,
         sum(grader.searches for grader in graders),
         sum(grader.failed_searches for grader in graders),
+        next((failure for asker in askers if (failure := _maia_failure(asker))), ""),
     )
+
+
+def _maia_failure(asker: Asker) -> str:
+    """The exception of an inference that raised on this asker, as text; "" when none did."""
+    if not asker.failures:
+        return ""
+    return getattr(asker, "last_failure", "") or "a Maia inference raised"
 
 
 async def _fill_round(
@@ -463,6 +512,7 @@ async def _fill_round(
     *,
     session_maker: SessionMaker,
     new_grader: Callable[[], Grader],
+    new_asker: Callable[[], Asker],
     workers: int,
     rng: random.Random,
     stop: _Stop,
@@ -478,12 +528,13 @@ async def _fill_round(
         # Counted again before the search: another writer may have filled the cell since.
         report.stock = await _count_stock(session_maker, report.cell)
         if rows and report.short > 0:
-            built, searches, failed = await _build_batch(
+            built, searches, failed, maia_failure = await _build_batch(
                 rows,
                 short=report.short,
                 workers=workers,
                 session_maker=session_maker,
                 new_grader=new_grader,
+                new_asker=new_asker,
                 rng=rng,
                 stop=stop,
             )
@@ -497,6 +548,14 @@ async def _fill_round(
             if searches > 0 and failed == searches and not stop.requested:
                 stop.engine_failed = True
                 log(f"  {report.low}-{report.high}: all {searches} searches came back empty")
+                return
+            # Second review (Phase 285): a Maia inference that raises is read as "no answer" by
+            # the build, so nothing is built or rejected and the cell was given up as "supply
+            # exhausted" after five rounds of searches. It ends the run, after what the batch
+            # built was stored.
+            if maia_failure and not stop.requested:
+                stop.maia_failed = maia_failure
+                log(f"  {report.low}-{report.high}: a Maia inference raised: {maia_failure}")
                 return
         if stop.requested:
             return
@@ -525,7 +584,7 @@ async def _reports(
 def summary(reports: Sequence[CellReport], *, execute: bool) -> str:
     """The closing table; the dry run's column says what one sample found."""
     header = (
-        "cell        stock  target  built  dupl  rejected  searches  failed  rounds  note"
+        "cell        stock  target  built  dupl  rejected  excluded  searches  failed  rounds  note"
         if execute
         else "cell        stock  target  missing  candidates in one sample"
     )
@@ -541,7 +600,8 @@ def summary(reports: Sequence[CellReport], *, execute: bool) -> str:
             note = "; ".join(n for n in notes if n)
             lines.append(
                 f"{label:<10} {r.stock:>6} {r.target:>7} {r.built:>6} {r.duplicates:>5} "
-                f"{r.rejected:>9} {r.searches:>9} {r.failed_searches:>7} {r.rounds:>7}  {note}"
+                f"{r.rejected:>9} {r.excluded:>9} {r.searches:>9} {r.failed_searches:>7} "
+                f"{r.rounds:>7}  {note}"
             )
         else:
             lines.append(f"{label:<10} {r.stock:>6} {r.target:>7} {r.short:>8} {r.sampled:>8}")
@@ -575,6 +635,7 @@ async def fill(
     *,
     session_maker: SessionMaker,
     new_grader: Callable[[], Grader] | None,
+    new_asker: Callable[[], Asker] | None = None,
     execute: bool,
     cells: Sequence[Cell],
     target: int = POOL_FILL_CELL_TARGET,
@@ -584,16 +645,16 @@ async def fill(
     stop: _Stop | None = None,
     log: Callable[[str], None] = print,
 ) -> list[CellReport]:
-    """Fill the cells (or, without `execute`, report what is missing). `new_grader` is needed
-    only to execute; tests pass a stub and their own session maker."""
+    """Fill the cells (or, without `execute`, report what is missing). `new_grader` and
+    `new_asker` are needed only to execute; tests pass stubs and their own session maker."""
     stop = stop or _Stop()
     rng = rng or random.Random()
     reports = await _reports(session_maker, cells, target)
     if not execute:
         await _dry_run(reports, session_maker=session_maker, percents=percents)
         return reports
-    if new_grader is None:
-        raise ValueError("an executing run needs a grader")
+    if new_grader is None or new_asker is None:
+        raise ValueError("an executing run needs a grader and an asker")
     percent_index = 0
     round_no = 0
     while any(r.open for r in reports) and not stop.ended:
@@ -606,6 +667,7 @@ async def fill(
             sample,
             session_maker=session_maker,
             new_grader=new_grader,
+            new_asker=new_asker,
             workers=workers,
             rng=rng,
             stop=stop,
@@ -618,10 +680,12 @@ async def fill(
 def exit_code_for(
     reports: Sequence[CellReport], *, execute: bool, stop: _Stop | None = None
 ) -> int:
-    """3 when the engine answered no search of a batch, 130 after a stop request, 2 when an
-    executing run left a cell below its target."""
+    """3 when the engine answered no search of a batch, 1 when a Maia inference raised, 130
+    after a stop request, 2 when an executing run left a cell below its target."""
     if stop is not None and stop.engine_failed:
         return EXIT_ENGINE_FAILED
+    if stop is not None and stop.maia_failed:
+        return EXIT_FAILED
     if stop is not None and stop.requested:
         return EXIT_STOPPED
     return EXIT_CELL_SHORT if execute and any(r.short for r in reports) else EXIT_OK
@@ -668,6 +732,22 @@ def deployed_code_problem(git: GitFn = _git) -> str | None:
     return None
 
 
+# Phase 285: what a run says when it cannot load Maia.
+MAIA_MISSING: Final[str] = (
+    "Maia is not available in this environment: a threat question is asked only when Maia gives "
+    "its key enough, so nothing can be judged. Run it with `uv run --group maia-inference python "
+    "...`. Nothing was written."
+)
+# One ONNX Runtime thread per inference, as in the app: the run's workers call it side by side.
+MAIA_THREADS: Final[int] = 1
+
+
+async def maia_started() -> bool:
+    """Load the Maia model in this process (Phase 285); False when it cannot be loaded."""
+    await maia_engine.start_maia(intra_op_num_threads=MAIA_THREADS)
+    return maia_engine.is_maia_available()
+
+
 async def waiting_for_regrade(session_maker: SessionMaker) -> int:
     """Unserved pool windows of older rules that `regrade_windows.py` would bring back."""
     async with session_maker() as session:
@@ -685,6 +765,46 @@ def regrade_notice(waiting: int, *, execute: bool, skip: bool) -> tuple[str | No
         "scripts/threat_check/regrade_windows.py first (they still hold their anchors)."
         + (" Nothing was written." if refused else ""),
         refused,
+    )
+
+
+def checkout_migrations() -> tuple[str | None, frozenset[str]]:
+    """The Alembic head of this checkout and every revision it knows (no database needed)."""
+    scripts = ScriptDirectory.from_config(AlembicConfig(str(PROJECT_ROOT / "alembic.ini")))
+    known = frozenset(rev.revision for rev in scripts.walk_revisions())
+    return scripts.get_current_head(), known
+
+
+async def schema_behind(
+    session_maker: SessionMaker,
+    migrations: Callable[[], tuple[str | None, frozenset[str]]] = checkout_migrations,
+) -> str | None:
+    """Why this checkout cannot work on the database: it is at an older migration than the
+    checkout's head, so columns the run reads are missing, or it carries no revision at all (an
+    empty or missing `alembic_version`). None when it is at the head, or at a revision this
+    checkout does not know (a newer app; `newer_rules_in_db` judges that).
+
+    Phase 285: found by a dry regrade against prod before the deploy. Every window raised an
+    error on the missing `maia_policy` column, and the dry run still ended with exit 0."""
+    try:
+        async with session_maker() as session:
+            stored = (
+                await session.execute(text("SELECT version_num FROM alembic_version"))
+            ).scalar_one_or_none()
+    except ProgrammingError:
+        # No `alembic_version` table: a database Alembic never touched.
+        stored = None
+    head, known = migrations()
+    if stored is None:
+        return (
+            "the database carries no migration revision (`alembic_version` is empty or "
+            f"missing), this checkout is at {head}. Nothing was written."
+        )
+    if stored == head or stored not in known:
+        return None
+    return (
+        f"the database is at migration {stored}, this checkout at {head}: deploy (or run "
+        "`alembic upgrade head`) first. Nothing was written."
     )
 
 
@@ -757,6 +877,10 @@ async def _run(args: argparse.Namespace, log: _Log) -> int:
         log(refusal)
         return EXIT_REFUSED
     execute: bool = args.execute
+    # Phase 285: before any connection is opened. Without Maia no window can be judged.
+    if execute and not await maia_started():
+        log(MAIA_MISSING)
+        return EXIT_REFUSED
     url = db_url_for_target(args.db)
     log(_banner(args, cells, url))
     # A dry run cannot write: every transaction on its connections is read-only.
@@ -782,6 +906,10 @@ async def _run(args: argparse.Namespace, log: _Log) -> int:
     pool: EnginePool | None = None
     started = time.monotonic()
     try:
+        behind = await schema_behind(session_maker)
+        if behind is not None:
+            log(behind)
+            return EXIT_REFUSED
         newer = await newer_rules_in_db(session_maker)
         if newer is not None:
             log(
@@ -805,6 +933,7 @@ async def _run(args: argparse.Namespace, log: _Log) -> int:
         reports = await fill(
             session_maker=session_maker,
             new_grader=(lambda: EngineGrader(search=search)) if pool is not None else None,
+            new_asker=MaiaAsker if execute else None,
             execute=execute,
             cells=cells,
             target=args.target,
@@ -820,6 +949,10 @@ async def _run(args: argparse.Namespace, log: _Log) -> int:
     ending = " (stopped early)" if stop.requested else ""
     if stop.engine_failed:
         ending = " (ENGINE FAILED: no search of a batch was answered; nothing was rejected)"
+    if stop.maia_failed:
+        ending = (
+            f" (MAIA FAILED: {stop.maia_failed}; what was built is stored, nothing was rejected)"
+        )
     log(f"{time.monotonic() - started:.0f} s{ending}")
     return exit_code_for(reports, execute=execute, stop=stop)
 

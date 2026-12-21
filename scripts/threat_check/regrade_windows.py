@@ -17,7 +17,8 @@ What it does to a window (`app/services/threat_check_regrade.py`):
              anchor no longer holds (then also recorded as rejected), or its game is gone
   confirmed  a session holds it and the new rules give the same key: only the rules version (and
              the evidence) change, so it is served again and the session's points do not move
-  kept       a session holds it and the key differs: untouched, as before this script
+  kept       the key differs or a question is no longer asked, and a session holds it (or it
+             is of the current rules, `--backfill`): untouched, as before this script
   undecided  a search failed, or the window changed while it was graded: untouched, run again
 
 `--backfill` also takes the windows of the CURRENT rules whose questions have no stored evidence
@@ -29,6 +30,16 @@ Without `--execute` it is a dry run: a read-only connection (`default_transactio
 engine, no writes. It grades from the stored evidence alone and prints what an executing run
 would do; a window that needs a search counts as "needs the engine".
 
+Maia (Phase 285): a threat question is asked only when its key is not engine-only and Maia gives
+it at least the cut. The regrade judges every stored question by that, from the Maia policy
+stored with it, and asks Maia in THIS process where none is stored: every window prepared before
+Phase 285, so the first regrade after it is the Maia pass over the stock (one inference per
+threat question, about 80 ms). A window with a question that is not asked is deleted, and an
+anchor whose own question is the one is recorded as excluded by this rules version. Both modes
+load the model and refuse to start without it: run with
+`uv run --group maia-inference python scripts/threat_check/regrade_windows.py ...` (after
+`bin/run_local.sh` or `uv sync --group maia-inference` the plain `uv run` has it too).
+
 Guards, as in `fill_pool.py`: `--db prod --execute` refuses a checkout whose `app/` is not
 `origin/production`'s (`--skip-deployed-check` overrides it), and any run refuses a database that
 holds windows of a HIGHER rules version than this checkout.
@@ -39,7 +50,8 @@ retried for a minute.
 
 Exit codes: 0 done, 2 some windows are still undecided (run it again), 3 the engine answered no
 search at all, 4 refused to start, 130 stopped by Ctrl-C, 1 a window raised an error (it is
-named in the summary and left as it was; the other windows are done) or any other failure.
+named in the summary and left as it was; the other windows are done), a Maia inference raised
+(its windows are left undecided) or any other failure.
 
 Workers: `--workers` (default 4, at most 8) windows are graded at a time, each on a process of
 its own (the grader's material search is pure Python, about a quarter of a second of CPU per
@@ -84,6 +96,7 @@ from app.models.oauth_account import OAuthAccount  # noqa: E402, F401
 from app.models.user import User  # noqa: E402, F401
 from app.repositories import threat_check_repository as repo  # noqa: E402
 from app.services.engine import EnginePool  # noqa: E402
+from app.services.threat_check_asking import Asker, MaiaAsker  # noqa: E402
 from app.services.threat_check_regrade import Outcome, Regrade, regrade_window  # noqa: E402
 from app.services.threat_check_rules import (  # noqa: E402
     THREAT_REGRADE_FROM_VERSION,
@@ -96,12 +109,15 @@ from scripts.threat_check.fill_pool import (  # noqa: E402
     EXIT_OK,
     EXIT_REFUSED,
     EXIT_STOPPED,
+    MAIA_MISSING,
     MAX_WORKERS,
     _Log,
     _retrying,
     checkout_label,
     deployed_code_problem,
+    maia_started,
     newer_rules_in_db,
+    schema_behind,
 )
 
 SessionMaker = async_sessionmaker[AsyncSession]
@@ -134,6 +150,8 @@ class Tally:
     changed_windows: int = 0
     changed_questions: int = 0
     anchors_rejected: int = 0
+    # Phase 285: anchors whose own question is not asked, recorded with the rules version.
+    anchors_excluded: int = 0
     hits: int = 0
     misses: int = 0
     # Windows whose every search was answered from the stored evidence.
@@ -152,6 +170,7 @@ class Tally:
         self.hits += result.hits
         self.misses += result.misses
         self.anchors_rejected += result.anchor_rejected
+        self.anchors_excluded += result.anchor_excluded
         if result.outcome not in ("undecided", "gone") and result.misses == 0:
             self.from_evidence += 1
         if result.changed_questions:
@@ -180,6 +199,7 @@ async def regrade(
     *,
     session_maker: SessionMaker,
     search: SearchFn | None,
+    asker: Asker,
     execute: bool,
     backfill: bool = False,
     workers: int = DEFAULT_WORKERS,
@@ -189,7 +209,8 @@ async def regrade(
     log: Callable[[str], None] = print,
 ) -> Tally:
     """Regrade the stale windows (and, with `backfill`, the current ones without evidence).
-    `search` is the engine for what the stored evidence lacks; a dry run passes None. `executor`
+    `search` is the engine for what the stored evidence lacks; a dry run passes None. `asker`
+    says which graded threat questions are asked (Phase 285); one for the whole run. `executor`
     runs the grader's CPU-bound Python (the script's process pool; None: threads). Tests pass a
     stub and their own session maker."""
     stop = stop or Stop()
@@ -213,7 +234,12 @@ async def regrade(
             try:
                 result = await _retrying(
                     lambda: regrade_window(
-                        session_maker, window_id, search=search, write=execute, executor=executor
+                        session_maker,
+                        window_id,
+                        search=search,
+                        write=execute,
+                        asker=asker,
+                        executor=executor,
                     ),
                     log=log,
                 )
@@ -244,7 +270,7 @@ def summary(tally: Tally, *, execute: bool) -> str:
     label = {
         "regraded": f"{would}regraded in place",
         "confirmed": f"{would}confirmed (a session holds them, same key)",
-        "kept": "kept as they are (the key differs)",
+        "kept": "kept as they are (the key differs, or a question is not asked)",
         "deleted": f"{would}deleted",
         "undecided": undecided,
         "gone": "gone before they were read",
@@ -256,6 +282,10 @@ def summary(tally: Tally, *, execute: bool) -> str:
     )
     lines.append(f"{tally.anchors_rejected:6d}  anchors {would}rejected")
     lines.append(
+        f"{tally.anchors_excluded:6d}  anchors {would}recorded as excluded by rules version "
+        f"{THREAT_RULES_VERSION} (their question is not asked)"
+    )
+    lines.append(
         f"{tally.from_evidence:6d}  windows graded from stored evidence alone; "
         f"searches answered from it: {tally.hits}, not: {tally.misses}"
     )
@@ -264,13 +294,16 @@ def summary(tally: Tally, *, execute: bool) -> str:
     return "\n".join([*lines, *tally.errors, *tally.named])
 
 
-def exit_code_for(tally: Tally, *, execute: bool) -> int:
+def exit_code_for(tally: Tally, *, execute: bool, maia_failures: int = 0) -> int:
     if tally.stopped:
         return EXIT_STOPPED
+    # Review fix (Phase 285): a dry run in which windows raised an error ended with exit 0.
+    # Second review: an inference that raises is read as "no answer", so its windows are
+    # undecided; without this the run ended as "need the engine" or "ENGINE FAILED".
+    if tally.errors or maia_failures:
+        return EXIT_ERROR
     if not execute:
         return EXIT_OK
-    if tally.errors:
-        return EXIT_ERROR
     if tally.engine_dead:
         return EXIT_ENGINE_FAILED
     return EXIT_UNDECIDED if tally.outcomes["undecided"] else EXIT_OK
@@ -312,6 +345,11 @@ async def _run(args: argparse.Namespace, log: _Log) -> int:
         log(refusal)
         return EXIT_REFUSED
     execute: bool = args.execute
+    # Phase 285: before any connection is opened. A dry run needs Maia too, or it could not say
+    # which windows stand.
+    if not await maia_started():
+        log(MAIA_MISSING)
+        return EXIT_REFUSED
     url = db_url_for_target(args.db)
     log(_banner(args, url))
     # A dry run cannot write: every transaction on its connections is read-only.
@@ -337,6 +375,10 @@ async def _run(args: argparse.Namespace, log: _Log) -> int:
     graders = ProcessPoolExecutor(max_workers=args.workers, initializer=_ignore_interrupt)
     started = time.monotonic()
     try:
+        behind = await schema_behind(session_maker)
+        if behind is not None:
+            log(behind)
+            return EXIT_REFUSED
         newer = await newer_rules_in_db(session_maker)
         if newer is not None:
             log(
@@ -347,9 +389,11 @@ async def _run(args: argparse.Namespace, log: _Log) -> int:
         if execute:
             pool = EnginePool(size=args.workers)
             await pool.start()
+        asker = MaiaAsker()
         tally = await regrade(
             session_maker=session_maker,
             search=pool_search(pool) if pool is not None else None,
+            asker=asker,
             execute=execute,
             backfill=args.backfill,
             workers=args.workers,
@@ -364,11 +408,17 @@ async def _run(args: argparse.Namespace, log: _Log) -> int:
             await pool.stop()
         await engine.dispose()
     log(summary(tally, execute=execute))
+    log(
+        f"Maia: {asker.inferences} inferences, {asker.stored_hits} questions judged from a stored "
+        f"policy, {asker.excluded} questions not asked, {asker.unanswered} without an answer"
+    )
     ending = " (stopped early)" if tally.stopped else ""
-    if execute and tally.engine_dead:
+    if asker.failures:
+        ending = f" (MAIA FAILED: {asker.failures} inferences raised, last: {asker.last_failure})"
+    elif execute and tally.engine_dead:
         ending = " (ENGINE FAILED: no search was answered; nothing was written)"
     log(f"{time.monotonic() - started:.0f} s{ending}")
-    return exit_code_for(tally, execute=execute)
+    return exit_code_for(tally, execute=execute, maia_failures=asker.failures)
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:

@@ -201,11 +201,12 @@ No output: nothing to do, skip this step. Otherwise every unserved Threat Check 
 
 ```bash
 bin/prod_db_tunnel.sh                                                        # if port 15432 is not open
-uv run python scripts/threat_check/regrade_windows.py --db prod --workers 8  # dry run, read-only
-uv run python scripts/threat_check/regrade_windows.py --db prod --execute --workers 8 \
+# Both scripts need the Maia model since Phase 285 (which threat questions are asked): --group maia-inference
+uv run --group maia-inference python scripts/threat_check/regrade_windows.py --db prod --workers 8  # dry run, read-only
+uv run --group maia-inference python scripts/threat_check/regrade_windows.py --db prod --execute --workers 8 \
   --log-file temp/threat-check/regrade-prod-$(date +%F).log
-uv run python scripts/threat_check/fill_pool.py --db prod                    # dry run: what is missing
-uv run python scripts/threat_check/fill_pool.py --db prod --execute --workers 8 \
+uv run --group maia-inference python scripts/threat_check/fill_pool.py --db prod   # dry run: what is missing
+uv run --group maia-inference python scripts/threat_check/fill_pool.py --db prod --execute --workers 8 \
   --log-file temp/threat-check/fill-pool-$(date +%F).log
 ```
 
@@ -214,6 +215,8 @@ uv run python scripts/threat_check/fill_pool.py --db prod --execute --workers 8 
 - Report the dry run's numbers (regraded from evidence, keys changed, deleted, need the engine) before the executing run. A regrade from evidence takes minutes; the fill only builds what the regrade dropped, but can still run long on the thin rating cells, so start it detached (`setsid nohup ... & disown`) and watch its log for the `EXIT=` line.
 - If `THREAT_REGRADE_FROM_VERSION` was raised to the new version, the round rebuilds on purpose: the regrade finds nothing, and the fill builds the whole pool (more than an hour).
 - Exit code 2 from the regrade means some sequences are still undecided: run it again.
+- Exit code 4 means refused before any read: no Maia model in the process (add `--group maia-inference`), a database behind the checkout's migrations (the deploy has not run), or not the deployed code.
+- A sequence held by a prepared, not yet started session is kept when one of its questions is no longer asked. The app drops that session at the trainer's next visit, and the sequence then waits for a regrade again: when a later `fill_pool.py --execute` says sequences wait, run the regrade once more (a minute).
 
 ## When to halt (and when NOT to)
 

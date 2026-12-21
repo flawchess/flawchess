@@ -19,6 +19,7 @@ from app.services.blunder_check_rules import (
     BLUNDER_ES_LOW,
     FOREIGN_RATING_BAND,
 )
+from app.services.blunder_check_selection import DEFAULT_USER_LEVEL_ELO
 from app.services.eval_utils import eval_cp_to_expected_score
 
 # ---------------------------------------------------------------------------
@@ -46,7 +47,12 @@ from app.services.eval_utils import eval_cp_to_expected_score
 #     changes which windows exist, not a key.
 # 7 = rule round 7 (2026-12-20): the count that prices a capture leaves out pieces pinned to their
 #     king (`GraderRules.exchange_pins`), from a Disagree report.
-THREAT_RULES_VERSION: Final[int] = 7
+# 8 = rule round 8 (Phase 285, SEED-261220-s7t): two kinds of threat question are no longer asked,
+#     a key Maia gives less than THREAT_KEY_MIN_MAIA_PROB and an engine-only key
+#     (ENGINE_ONLY_KEYS_ASKED). No key or verdict changes: the rules sit in the preparation, after
+#     the grader (`threat_check_asking.py`). The regrade needs Maia for the windows of version 7,
+#     which hold no stored policy (`regrade_windows.py` starts it).
+THREAT_RULES_VERSION: Final[int] = 8
 
 # SEED-261220-e4v: the oldest rules version whose unserved windows are kept for a regrade. The app
 # deletes unserved windows below it (the rebuild of before). Raise it to the new version in a round
@@ -54,6 +60,8 @@ THREAT_RULES_VERSION: Final[int] = 7
 # keeps a window's questions, so it cannot give such a round its new windows. A round that only
 # changes keys, the question band or a search budget leaves it alone: the regrade drops a window
 # with a question that is no longer asked, and searches again where a budget changed.
+# Phase 285 (owner, D-13): rule round 8 leaves it at 7. Its two exclusions are "a question that is
+# no longer asked", so the regrade drops such a window and the fill builds it anew.
 THREAT_REGRADE_FROM_VERSION: Final[int] = 7
 
 # ---------------------------------------------------------------------------
@@ -147,6 +155,31 @@ QUESTION_ES_LOW: Final[float] = BLUNDER_ES_LOW
 QUESTION_ES_HIGH: Final[float] = eval_cp_to_expected_score(QUESTION_MAX_EVAL_CP, "white")
 
 # ---------------------------------------------------------------------------
+# Threat questions that are not asked (Phase 285, SEED-261220-s7t). Both rules read a graded
+# question and leave its verdict and key alone (`threat_check_asking.py`): a lead position that is
+# hit is played through like one outside the eval band, and a window whose last question is hit is
+# not built. The analysis board keeps drawing every graded threat.
+# ---------------------------------------------------------------------------
+
+# The Maia cut (owner, 2026-12-21): a threat question is asked only when Maia gives its key at least
+# this much, summed over the accepted moves, on the null-move board, at the game player's pinned
+# Elo. Prod, 924 threat answers: under 15% trainers caught the threat 7 to 8% of the time (69
+# answers), at 15 to 30% 27%, from 60% up 78%.
+# Personalized Puzzles has a 15% floor of its own (`train_pool.HARD_SHARP_BEST_PROB_MIN`, Phase
+# 284). The two are separate numbers on purpose: they were set on different data (the best move of
+# a puzzle, the key of a threat question) and each moves with its own answers.
+THREAT_KEY_MIN_MAIA_PROB: Final[float] = 0.15
+# Engine-only keys (owner, 2026-12-21): a key with no capture that pays on its own square, no mate
+# and no forced material win is there by the engine test alone. Trainers caught it 15% of the
+# time at every level, the solution has no material and no mate to show, and all three Disagree
+# reports on such keys were justified. A one-pawn win found by the material search stays asked
+# ("clean pawn wins are threats", THREAT_MIN_MATERIAL).
+ENGINE_ONLY_KEYS_ASKED: Final[bool] = False
+# The Elo Maia reads a question at when the game has no rating to pin (10 of 326 own windows on
+# prod, never a pool window): Blunder Check's default level.
+THREAT_MAIA_DEFAULT_ELO: Final[float] = DEFAULT_USER_LEVEL_ELO
+
+# ---------------------------------------------------------------------------
 # Timer and points (D-11, D-12, D-16)
 # ---------------------------------------------------------------------------
 
@@ -186,7 +219,8 @@ THREAT_CHECK_SESSION_WINDOWS: Final[int] = BLUNDER_CHECK_SESSION_WINDOWS
 WINDOW_MIN_QUESTIONS: Final[int] = 3
 WINDOW_MAX_QUESTIONS: Final[int] = 5
 # Moves of the responder in a row that a window may play through without a question (in check or
-# outside the eval band, D-18). The lead questions stop at a longer run. Added 2026-12-20 with the
+# outside the eval band, D-18; since Phase 285 also a threat question that is not asked). The lead
+# questions stop at a longer run. Added 2026-12-20 with the
 # end of the flaw stop: that stop also ended the walk before a long decided stretch, and without
 # it 8 of 100 candidates replayed three or more such moves between two questions (4 of 100 six or
 # more; 2 of 100 and 1 of 100 under the old rules). Two keeps what 98% of the old windows had.
