@@ -10,6 +10,8 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ### Changed
 
+- Train, Personalized Puzzles: your first sessions now start with easy puzzles. While Hilda is still explaining the screen, every new puzzle is one whose best move most players at that level find, the first one has a single good move that wins material, and there are no red herrings. Your own blunders come first where they are easy enough, the rest come from players at your level. Hilda says so in her welcome.
+- Train, Personalized Puzzles: puzzles whose only good move almost nobody at that level finds are no longer served, at any level. They were about one puzzle in ten and were solved a third of the time, by beginners and strong players alike.
 - Guests now start on the Train page, where personalized training works right away without importing games. They used to start on the import page.
 - Train, Personalized Puzzles: without imported games, the card now says the puzzles come from blunders by players at your level, and that importing your games brings in your own. It used to say they came from your games.
 - Registered accounts with games now start on the section they used last on this device (Library, Train, Bots, Opening or Endgame). They used to always start on the games list, which about half of them left for Train within seconds.

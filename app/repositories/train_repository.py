@@ -15,6 +15,7 @@ import datetime
 import random
 from collections import Counter
 from collections.abc import Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
 from typing import Any, Final, Literal, cast
 
@@ -78,7 +79,7 @@ from app.services.facepalm_score import (
     facepalm_type_from_sql,
 )
 from app.services.flaws_service import classify_severity
-from app.services import train_foreign
+from app.services import train_foreign, train_onboarding
 from app.services.blunder_check_selection import (
     USER_LEVEL_SCAN_GAMES,
     level_fallback_elo,
@@ -88,9 +89,19 @@ from app.services.train_foreign import (
     FOREIGN_FILLER_RECONSTRUCT_SLACK,
     ForeignCandidate,
     ForeignDrawStep,
+    best_available_foreign_candidates,
+    foreign_candidate_facts,
     foreign_game_limit,
     foreign_raw_bounds,
     pick_foreign_candidates,
+)
+from app.services.train_onboarding import (
+    FirstPuzzleTier,
+    PuzzleFacts,
+    by_best_prob_desc,
+    first_puzzle_tier,
+    is_easy,
+    wins_material,
 )
 from app.services.train_pool import (
     MAX_ITEMS_PER_GAME_PER_SESSION,
@@ -104,6 +115,7 @@ from app.services.train_pool import (
     classify_puzzle_type,
     compose_slots,
     dead_band_admissible,
+    difficulty_floor_admissible,
     fen_and_last_move_at_ply,
     foreign_band_candidates_stmt,
     foreign_nearest_candidates_stmt,
@@ -2228,9 +2240,27 @@ def _not_cooled(
     return tuple_(game_id_col, ply_col).not_in(list(cooled))
 
 
+@dataclass(frozen=True)
+class _FreshPoolRow:
+    """One own blunder that may enter the drill pool, with its onboarding facts (Phase 284)."""
+
+    game_id: int
+    ply: int
+    game: Game
+    facts: PuzzleFacts
+
+
 async def _fresh_pool_candidates(
     session: AsyncSession, *, user_id: int, cooled: Sequence[tuple[int, int]]
 ) -> list[tuple[int, int, Game]]:
+    """`_fresh_pool_rows` as plain `(game_id, ply, game)` tuples, in the same order."""
+    rows = await _fresh_pool_rows(session, user_id=user_id, cooled=cooled)
+    return [(row.game_id, row.ply, row.game) for row in rows]
+
+
+async def _fresh_pool_rows(
+    session: AsyncSession, *, user_id: int, cooled: Sequence[tuple[int, int]]
+) -> list[_FreshPoolRow]:
     """Qualifying own blunders that may enter the drill pool as a brand-new item.
 
     Ordered `Game.played_at DESC`, then game id DESC, then ply ASC. A flaw is skipped when its
@@ -2282,12 +2312,25 @@ async def _fresh_pool_candidates(
         .where(_not_cooled(GameFlaw.game_id, GameFlaw.ply, cooled))
         .order_by(Game.played_at.desc().nulls_last(), GameFlaw.game_id.desc(), GameFlaw.ply.asc())
     )
-    candidates: list[tuple[int, int, Game]] = []
+    candidates: list[_FreshPoolRow] = []
     for flaw, game, full_hash in (await session.execute(pool_stmt)).all():
         key = (flaw.game_id, flaw.ply)
         if key in existing_pairs or full_hash in existing_positions:
             continue
-        candidates.append((flaw.game_id, flaw.ply, game))
+        candidates.append(
+            _FreshPoolRow(
+                game_id=flaw.game_id,
+                ply=flaw.ply,
+                game=game,
+                facts=PuzzleFacts(
+                    puzzle_type=classify_puzzle_type(
+                        flaw.missed_pv_lines, mover_color_for_ply(flaw.ply)
+                    ),
+                    best_prob=flaw.maia_best_prob,
+                    wins_material=wins_material(flaw.material_loss, flaw.material_missed),
+                ),
+            )
+        )
         existing_pairs.add(key)
         if full_hash is not None:
             existing_positions.add(full_hash)
@@ -2801,6 +2844,68 @@ class _SessionCandidates:
     sr_candidates: list[tuple[int, int, Game]]
     herring_candidates: list[HerringPool]
     new_sr_items: list[tuple[int, int, Game]]
+    # Phase 284 D-12: own blunders an onboarding session did not take, in fill order (easy ones
+    # left over, then the rest by descending best-move probability). Empty outside onboarding.
+    own_fallback: list[tuple[int, int, Game]] = field(default_factory=list)
+    # Phase 284 D-11: an own easy blunder was held back so that the foreign draw can supply the
+    # first puzzle. Only a foreign puzzle of the top tier may take that slot
+    # (`_foreign_fill`); otherwise the held-back blunder, first in `own_fallback`,
+    # gets it back.
+    first_puzzle_slot_held: bool = False
+
+
+def _onboarding_own_picks(
+    rows: Sequence[_FreshPoolRow],
+    *,
+    user_id: int,
+    today: datetime.date,
+    slots: int,
+    taken_games: AbstractSet[int],
+) -> tuple[list[tuple[int, int, Game]], list[tuple[int, int, Game]], bool]:
+    """The own blunders of an onboarding session and the fill order behind them (Phase 284).
+
+    Picks are own blunders that pass the onboarding cut (D-01, D-04), one per game, most recent
+    game first as the pool delivers them. An easy only-one-move blunder that wins material goes
+    first, so the session has its first puzzle (D-03). When the own easy blunders hold none, one
+    slot is left open for the foreign draw, which looks for one (D-11).
+
+    Args:
+        rows: The fresh pool (`_fresh_pool_rows`), most recent game first.
+        user_id: Seeds the pick of one blunder per game, with `today`.
+        today: The composition's local calendar day.
+        slots: Own slots still free after the due repeats.
+        taken_games: Games the due repeats already claimed (the per-game session cap).
+
+    Returns:
+        `(picks, fallback, slot_held)`: at most `slots` picks; the blunders not picked in fill
+        order (D-12), the easy ones left over, then the others by descending best-move
+        probability; and whether an easy blunder that had a slot was held back for a foreign
+        first puzzle (it is then the first entry of `fallback`).
+    """
+    free = [row for row in rows if row.game_id not in taken_games]
+    easy = [row for row in free if is_easy(row.facts.best_prob)]
+    hard = [row for row in free if not is_easy(row.facts.best_prob)]
+    one_per_game = pick_one_per_game(
+        [(row.game_id, row.ply, row) for row in easy], user_id=user_id, session_date=today
+    )
+    ordered = [row for _game_id, _ply, row in one_per_game]
+    first = next(
+        (
+            row
+            for row in easy
+            if first_puzzle_tier(row.facts) == FirstPuzzleTier.EASY_SHARP_WINS_MATERIAL
+        ),
+        None,
+    )
+    if first is not None:
+        ordered = [first, *(row for row in ordered if row.game_id != first.game_id)]
+    take = slots if first is not None else max(slots - 1, 0)
+    fallback = ordered[take:] + by_best_prob_desc(hard, [row.facts.best_prob for row in hard])
+    return (
+        [(row.game_id, row.ply, row.game) for row in ordered[:take]],
+        [(row.game_id, row.ply, row.game) for row in fallback],
+        take < slots and len(ordered) > take,
+    )
 
 
 async def _select_candidates(
@@ -2811,6 +2916,7 @@ async def _select_candidates(
     n: int,
     sr_slots: int,
     herring_slots: int,
+    onboarding: bool = False,
 ) -> _SessionCandidates:
     """The SR-due + SR-pool + herring candidate-selection stage, extracted
     from `compose_and_materialize_session`.
@@ -2831,6 +2937,9 @@ async def _select_candidates(
         sr_slots: `compose_slots(n)`'s SR share.
         herring_slots: `compose_slots(n)`'s herring share (`HERRING_SHARE`
             cap — never grown past by this function).
+        onboarding: Phase 284: the fresh pool gives only blunders that pass the onboarding cut
+            (`_onboarding_own_picks`); the caller passes `herring_slots=0` (D-05). Due repeats
+            are served as scheduled (D-13).
 
     Returns:
         `_SessionCandidates` — `sr_candidates`/`herring_candidates` summing
@@ -2898,6 +3007,12 @@ async def _select_candidates(
             # is skipped for THIS session only (status/due_date untouched)
             # so it resurfaces automatically if re-analysis moves it back.
             second_best_not_winning_admissible(GameFlaw.missed_pv_lines, GameFlaw.ply),
+            # Phase 284 D-07 / D-14: the difficulty floor, the same standard at the entry gate
+            # and here (the dead-band precedent above). An only-one-move puzzle almost nobody at
+            # that level finds is skipped for THIS session only: status and due_date untouched.
+            difficulty_floor_admissible(
+                GameFlaw.missed_pv_lines, GameFlaw.ply, GameFlaw.maia_best_prob
+            ),
             _not_cooled(DrillItem.game_id, DrillItem.ply, cooled),
         )
         .order_by(DrillItem.due_date.asc(), DrillItem.game_id.asc(), DrillItem.ply.asc())
@@ -2929,13 +3044,33 @@ async def _select_candidates(
         per_game_counts[drill_item.game_id] += 1
 
     # --- SR padding pool: fresh qualifying flaws not yet tracked as drill_items ---
-    deduped_pool = await _fresh_pool_candidates(session, user_id=user_id, cooled=cooled)
-    # Cap the fresh pool at MAX_ITEMS_PER_GAME_PER_SESSION per game_id BEFORE
-    # it's consumed below. pick_one_per_game groups by
-    # game_id in first-appearance order, so the Game.played_at DESC ordering
-    # across games above is unchanged — only the WITHIN-game choice (which
-    # ply of a blunder-heavy game) is randomized.
-    sr_pool = pick_one_per_game(deduped_pool, user_id=user_id, session_date=today)
+    pool_rows = await _fresh_pool_rows(session, user_id=user_id, cooled=cooled)
+    own_fallback: list[tuple[int, int, Game]] = []
+    first_puzzle_slot_held = False
+    if onboarding:
+        # Phase 284: only own blunders that pass the onboarding cut, already capped per game.
+        sr_pool, own_fallback, first_puzzle_slot_held = _onboarding_own_picks(
+            pool_rows,
+            user_id=user_id,
+            today=today,
+            slots=sr_slots - len(sr_candidates),
+            taken_games={
+                game_id
+                for game_id, count in per_game_counts.items()
+                if count >= MAX_ITEMS_PER_GAME_PER_SESSION
+            },
+        )
+    else:
+        # Cap the fresh pool at MAX_ITEMS_PER_GAME_PER_SESSION per game_id BEFORE
+        # it's consumed below. pick_one_per_game groups by
+        # game_id in first-appearance order, so the Game.played_at DESC ordering
+        # across games above is unchanged — only the WITHIN-game choice (which
+        # ply of a blunder-heavy game) is randomized.
+        sr_pool = pick_one_per_game(
+            [(row.game_id, row.ply, row.game) for row in pool_rows],
+            user_id=user_id,
+            session_date=today,
+        )
 
     # pool-sourced picks that need a brand-new drill_items row (never the
     # already-tracked due items above).
@@ -2995,6 +3130,8 @@ async def _select_candidates(
         sr_candidates=sr_candidates,
         herring_candidates=herring_candidates,
         new_sr_items=new_sr_items,
+        own_fallback=own_fallback,
+        first_puzzle_slot_held=first_puzzle_slot_held,
     )
 
 
@@ -3048,6 +3185,9 @@ async def _draw_foreign_candidates(
             time_control_bucket=cast(TimeControlBucket | None, row.time_control_bucket),
             time_control_str=row.time_control_str,
             owner_rating=row.owner_rating,
+            best_prob=row.maia_best_prob,
+            material_loss=row.material_loss,
+            material_missed=row.material_missed,
         )
         for row in rows
     ]
@@ -3080,22 +3220,30 @@ async def _foreign_picks(
     level: float,
     exclude_game_ids: set[int],
     want_sharp: bool,
+    onboarding: bool = False,
 ) -> list[ForeignCandidate]:
     """Escalate through the draw steps until `shortfall` (plus slack) candidates are picked.
 
     Reads `train_foreign.FOREIGN_FILLER_DRAW_STEPS` through the module attribute so the
     `real_foreign_draw` test fixture can patch it. Hard cap: one statement per step (two).
     The seeded RNG makes the same user and day draw the same candidates from the same sample.
+
+    `onboarding` (Phase 284): each step keeps more games and picks only candidates that pass the
+    onboarding cut (D-01, D-16). If both steps together hold too few, the rest is filled from
+    everything they drew by descending best-move probability (D-06, D-12), so the session keeps
+    its size. No extra statement.
     """
     served = await _served_foreign_positions(session, user_id=user_id)
     rng = random.Random(f"train-foreign:{user_id}:{today.isoformat()}")
     target = shortfall + FOREIGN_FILLER_RECONSTRUCT_SLACK
-    game_limit = foreign_game_limit(shortfall)
+    game_limit = foreign_game_limit(shortfall, onboarding=onboarding)
     picks: list[ForeignCandidate] = []
+    drawn_all: list[ForeignCandidate] = []
     for step in train_foreign.FOREIGN_FILLER_DRAW_STEPS:
         drawn = await _draw_foreign_candidates(
             session, solver_id=user_id, step=step, level=level, game_limit=game_limit
         )
+        drawn_all.extend(drawn)
         # Re-picking from this step's candidates with the picked games excluded keeps the one
         # puzzle per game rule across steps.
         picks.extend(
@@ -3107,10 +3255,22 @@ async def _foreign_picks(
                 limit=target - len(picks),
                 want_sharp=want_sharp and not _has_sharp(picks),
                 rng=rng,
+                onboarding=onboarding,
             )
         )
         if len(picks) >= target:
             break
+    if onboarding and len(picks) < target:
+        picks.extend(
+            best_available_foreign_candidates(
+                drawn_all,
+                level=level,
+                served=served,
+                exclude_game_ids=exclude_game_ids | {pick.game_id for pick in picks},
+                limit=target - len(picks),
+                rng=rng,
+            )
+        )
     return picks
 
 
@@ -3131,6 +3291,7 @@ async def _backfill_foreign_blunders(
     blunder_check_level: BlunderCheckLevel | None,
     exclude_game_ids: set[int],
     want_sharp: bool,
+    onboarding: bool = False,
 ) -> list[_ReconstructedPuzzle]:
     """Fill `shortfall` puzzles with servable blunders of similarly rated non-guest players.
 
@@ -3153,6 +3314,8 @@ async def _backfill_foreign_blunders(
         blunder_check_level: The stored level a user without rated games composes at.
         exclude_game_ids: Games already in the session (herring rows carry other users' games).
         want_sharp: Prefer a sharp puzzle first (a first-ever session, D-16).
+        onboarding: Phase 284: draw only puzzles that pass the onboarding cut while they last
+            (D-01, D-06), and with `want_sharp` prefer the best first puzzle (D-03, D-11).
 
     Returns:
         Up to `shortfall` `_ReconstructedPuzzle` entries carrying the stranger's real
@@ -3172,6 +3335,7 @@ async def _backfill_foreign_blunders(
         level=level,
         exclude_game_ids=exclude_game_ids,
         want_sharp=want_sharp,
+        onboarding=onboarding,
     )
     if not picks:
         return []
@@ -3180,16 +3344,17 @@ async def _backfill_foreign_blunders(
     )
     pgns: dict[int, str] = {game_id: pgn for game_id, pgn in pgn_rows.all()}
     reconstructed: list[_ReconstructedPuzzle] = []
-    # Index in `reconstructed` of the first sharp puzzle that replayed (first-ever session only).
-    first_sharp: int | None = None
+    # First-puzzle tier of each replayed pick, aligned with `reconstructed`. Outside onboarding
+    # only "sharp or not" counts (D-16), so an easy sharp pick ranks like any sharp one there.
+    tiers: list[FirstPuzzleTier] = []
     for pick in picks:
         pgn = pgns.get(pick.game_id)
         replay = fen_and_last_move_at_ply(pgn, pick.ply) if pgn is not None else None
         if replay is None:
             continue
         fen, last_move_uci = replay
-        if want_sharp and first_sharp is None and _has_sharp([pick]):
-            first_sharp = len(reconstructed)
+        tier = first_puzzle_tier(foreign_candidate_facts(pick))
+        tiers.append(tier if onboarding else max(tier, FirstPuzzleTier.SHARP))
         reconstructed.append(
             _ReconstructedPuzzle(
                 game_id=pick.game_id,
@@ -3208,8 +3373,16 @@ async def _backfill_foreign_blunders(
     # session had no sharp puzzle although one was drawn. The same happened when the leading
     # sharp pick failed to replay and another sat in the slack. Moving it to the front makes it
     # survive the trim; it displaces the last-ranked pick, never the per-game cap or D-17.
-    if first_sharp is not None and first_sharp >= shortfall:
-        reconstructed.insert(0, reconstructed.pop(first_sharp))
+    # Phase 284: in an onboarding session the pick that survives is the one of the best
+    # first-puzzle tier (D-11), which is the first sharp one everywhere else.
+    # Bug fix (Phase 284 review): an onboarding draw appends its below-the-cut fill behind the
+    # easy picks (D-06), so the slack can hold a hard only-one-move pick. Ranked as a first
+    # puzzle it was moved to the front and an easy pick was trimmed for it, although the easy
+    # picks covered the shortfall (D-01). Only an EASY pick is worth rescuing there.
+    rescue_up_to = FirstPuzzleTier.EASY_SHARP if onboarding else FirstPuzzleTier.SHARP
+    best = min(tiers, default=FirstPuzzleTier.NONE)
+    if want_sharp and best <= rescue_up_to and tiers.index(best) >= shortfall:
+        reconstructed.insert(0, reconstructed.pop(tiers.index(best)))
     return reconstructed[:shortfall]
 
 
@@ -3344,8 +3517,9 @@ def _first_session_order(
     puzzles: Sequence[_ReconstructedPuzzle],
     types: Sequence[TrainPuzzleType],
     rng: random.Random,
+    tiers: Sequence[FirstPuzzleTier] | None = None,
 ) -> list[_ReconstructedPuzzle]:
-    """Reorder an already-shuffled first-ever session.
+    """Reorder an already-shuffled first-ever or onboarding session.
 
     (a) The first sharp puzzle (in shuffled order) moves to slot 0, keeping the
     relative order of the rest. (b) A "several" puzzle (soft or herring) then
@@ -3360,11 +3534,17 @@ def _first_session_order(
         puzzles: The shuffled puzzles.
         types: Each puzzle's answer-key type, aligned with `puzzles`.
         rng: Seeded generator picking between the several slots.
+        tiers: Phase 284, an onboarding session: each puzzle's first-puzzle tier, aligned with
+            `puzzles`. Slot 0 then takes the first puzzle of the BEST tier (an easy
+            only-one-move puzzle that wins material, else an easy only-one-move one, else any
+            only-one-move one; D-03, D-11) instead of the first sharp one. None keeps (a).
     """
     order = list(range(len(puzzles)))
-    sharp_at = next((pos for pos in order if types[pos] == "sharp"), None)
-    if sharp_at is not None:
-        order.insert(0, order.pop(sharp_at))
+    if tiers is None:
+        tiers = [FirstPuzzleTier.SHARP if t == "sharp" else FirstPuzzleTier.NONE for t in types]
+    best = min(tiers, default=FirstPuzzleTier.NONE)
+    if best != FirstPuzzleTier.NONE:
+        order.insert(0, order.pop(tiers.index(best)))
 
     slots = [slot for slot in _FIRST_SESSION_SEVERAL_SLOTS if slot < len(order)]
     slot_held_by_several = any(types[order[slot]] in _SEVERAL_PUZZLE_TYPES for slot in slots)
@@ -3378,23 +3558,37 @@ def _first_session_order(
     return [puzzles[pos] for pos in order]
 
 
-async def _is_first_ever_session(session: AsyncSession, *, user_id: int) -> bool:
-    """True when the user has no `drill_sessions` row of any status.
+async def _prior_session_count(session: AsyncSession, *, user_id: int) -> int:
+    """The user's `drill_sessions` rows of any status, counted up to the onboarding cap plus one.
 
-    Runs only after `_resolve_existing_session` returned None, so a discarded
-    untouched-and-resized first session's row is already deleted and the
+    Zero means a first-ever session; at most `ONBOARDING_MAX_PRIOR_SESSIONS` keeps a session
+    with an unfinished tour an onboarding session (Phase 284 D-09). The count stops one past the
+    cap, which is all either reader needs. Runs only after `_resolve_existing_session` returned
+    None, so a discarded untouched-and-resized first session's row is already deleted and the
     recomposition still counts as first-ever.
     """
-    result = await session.execute(
-        select(select(DrillSession.id).where(DrillSession.user_id == user_id).exists())
+    capped = (
+        select(DrillSession.id)
+        .where(DrillSession.user_id == user_id)
+        .limit(train_onboarding.ONBOARDING_MAX_PRIOR_SESSIONS + 1)
+        .subquery()
     )
-    return not result.scalar_one()
+    result = await session.execute(select(func.count()).select_from(capped))
+    return result.scalar_one()
 
 
 async def _composition_puzzle_types(
     session: AsyncSession, *, puzzles: Sequence[_ReconstructedPuzzle]
 ) -> list[TrainPuzzleType]:
-    """Each puzzle's answer-key type, from the verdict's own derivation.
+    """Each puzzle's answer-key type (`_composition_puzzle_facts` without the difficulty facts)."""
+    facts = await _composition_puzzle_facts(session, puzzles=puzzles)
+    return [fact.puzzle_type for fact in facts]
+
+
+async def _composition_puzzle_facts(
+    session: AsyncSession, *, puzzles: Sequence[_ReconstructedPuzzle]
+) -> list[PuzzleFacts]:
+    """Each puzzle's answer-key type, from the verdict's own derivation, and its difficulty facts.
 
     One query loads the live `game_flaws` blobs of the SR items and the foreign blunders,
     keyed on the game's OWNER (`Game.user_id == GameFlaw.user_id`): the solver for an SR
@@ -3405,34 +3599,51 @@ async def _composition_puzzle_types(
     type is fixed by `answer_key_for`. The type never depends on the key move, so the move
     arguments are None; a missing blob classifies as "soft", the same non-leaking default the
     verdict uses.
+
+    Phase 284: the same rows carry the stored Maia best-move probability and the two material
+    values, which rank a puzzle as the first one of an onboarding session. A herring and a
+    missing flaw row have none.
     """
     owner_keyed = [
         (puzzle.game_id, puzzle.ply)
         for puzzle in puzzles
         if puzzle.source in _OWNER_KEYED_SOURCES and puzzle.game_id is not None
     ]
-    blobs: dict[tuple[int, int], list[Any] | None] = {}
+    flaws: dict[tuple[int, int], Any] = {}
     if owner_keyed:
         rows = await session.execute(
-            select(GameFlaw.game_id, GameFlaw.ply, GameFlaw.missed_pv_lines)
+            select(
+                GameFlaw.game_id,
+                GameFlaw.ply,
+                GameFlaw.missed_pv_lines,
+                GameFlaw.maia_best_prob,
+                GameFlaw.material_loss,
+                GameFlaw.material_missed,
+            )
             .join(Game, and_(Game.id == GameFlaw.game_id, Game.user_id == GameFlaw.user_id))
             .where(tuple_(GameFlaw.game_id, GameFlaw.ply).in_(owner_keyed))
         )
-        blobs = {(row.game_id, row.ply): row.missed_pv_lines for row in rows}
-    return [
-        answer_key_for(
+        flaws = {(row.game_id, row.ply): row for row in rows}
+    facts: list[PuzzleFacts] = []
+    for puzzle in puzzles:
+        owner_keyed_puzzle = puzzle.source in _OWNER_KEYED_SOURCES and puzzle.game_id is not None
+        flaw = flaws.get((puzzle.game_id, puzzle.ply)) if owner_keyed_puzzle else None
+        puzzle_type = answer_key_for(
             source=puzzle.source,
             ply=puzzle.ply,
-            missed_pv_lines=(
-                blobs.get((puzzle.game_id, puzzle.ply))
-                if puzzle.source in _OWNER_KEYED_SOURCES and puzzle.game_id is not None
-                else None
-            ),
+            missed_pv_lines=flaw.missed_pv_lines if flaw is not None else None,
             best_move=None,
             ladder=None,
         ).puzzle_type
-        for puzzle in puzzles
-    ]
+        facts.append(
+            PuzzleFacts(
+                puzzle_type=puzzle_type,
+                best_prob=flaw.maia_best_prob if flaw is not None else None,
+                wins_material=flaw is not None
+                and wins_material(flaw.material_loss, flaw.material_missed),
+            )
+        )
+    return facts
 
 
 async def _order_first_ever_session(
@@ -3442,19 +3653,27 @@ async def _order_first_ever_session(
     today: datetime.date,
     items: _AssembledSessionItems,
 ) -> _AssembledSessionItems:
-    """Apply `_first_session_order` to a first-ever composition.
+    """Apply `_first_session_order` to a first-ever or an onboarding composition.
 
-    Returns `items` unchanged for an empty composition or any user with an
-    earlier `drill_sessions` row (any status), so later sessions keep the plain
-    shuffle and the only leak is that slot 0 of session 1 is never a
-    herring. `surviving_sr_keys` is set-valued, so it stays correct after the
-    reorder.
+    Returns `items` unchanged for an empty composition and for any session that is neither
+    first-ever nor an onboarding session, so later sessions keep the plain shuffle and the only
+    leak is that slot 0 of those sessions is never a herring (an onboarding session has no
+    herring at all, Phase 284 D-05). `surviving_sr_keys` is set-valued, so it stays correct
+    after the reorder.
     """
-    if not items.reconstructed or not items.first_ever:
+    if not items.reconstructed or not (items.first_ever or items.onboarding):
         return items
-    types = await _composition_puzzle_types(session, puzzles=items.reconstructed)
+    facts = await _composition_puzzle_facts(session, puzzles=items.reconstructed)
     rng = random.Random(f"{user_id}:{today.isoformat()}:{_FIRST_SESSION_SEED_SUFFIX}")
-    return replace(items, reconstructed=_first_session_order(items.reconstructed, types, rng))
+    ordered = _first_session_order(
+        items.reconstructed,
+        [fact.puzzle_type for fact in facts],
+        rng,
+        # Phase 284 D-03: only an onboarding session ranks by difficulty; a first-ever session
+        # outside onboarding keeps "the first sharp puzzle".
+        tiers=[first_puzzle_tier(fact) for fact in facts] if items.onboarding else None,
+    )
+    return replace(items, reconstructed=ordered)
 
 
 @dataclass(frozen=True)
@@ -3479,6 +3698,50 @@ class _AssembledSessionItems:
     # session still counts as first-ever), and read twice: by the foreign draw (D-16, prefer a
     # sharp blunder) and by `_order_first_ever_session`.
     first_ever: bool
+    # Phase 284: the session was composed as an onboarding session
+    # (`train_onboarding.is_onboarding_session`): no herrings, new puzzles above the onboarding
+    # cut while supply lasts. Read by `_order_first_ever_session`.
+    onboarding: bool = False
+
+
+async def _foreign_fill(
+    session: AsyncSession, *, slot_held: bool, **backfill_kwargs: Any
+) -> list[_ReconstructedPuzzle]:
+    """`_backfill_foreign_blunders`, giving a held slot back when the draw has no first puzzle.
+
+    Bug fix (Phase 284 review): `_onboarding_own_picks` holds one own easy blunder back so that
+    the foreign draw can supply the first puzzle (D-11). The draw filled that slot with whatever
+    it had, an easy puzzle that is no first puzzle or, on a thin table, one below the cut, while
+    the held-back own easy blunder stayed unused (D-04, D-12: own easy comes before any foreign
+    puzzle that is not the first puzzle). Now the slot stays with the foreign draw only if it
+    returned a puzzle of the top tier; otherwise its last-ranked puzzle is dropped and the
+    caller's own fallback, which starts with the held-back blunder, takes the slot.
+    """
+    foreign = await _backfill_foreign_blunders(session, **backfill_kwargs)
+    if not slot_held or not foreign:
+        return foreign
+    facts = await _composition_puzzle_facts(session, puzzles=foreign)
+    top_tier = FirstPuzzleTier.EASY_SHARP_WINS_MATERIAL
+    if any(first_puzzle_tier(fact) == top_tier for fact in facts):
+        return foreign
+    return foreign[:-1]
+
+
+def _reconstruct_sr_puzzle(game_id: int, ply: int, game: Game) -> _ReconstructedPuzzle | None:
+    """One own blunder as a session puzzle, None when its position cannot be replayed."""
+    result = fen_and_last_move_at_ply(game.pgn, ply)
+    if result is None:
+        return None
+    fen, last_move_uci = result
+    return _ReconstructedPuzzle(
+        game_id=game_id,
+        ply=ply,
+        fen=fen,
+        last_move_uci=last_move_uci,
+        side_to_move=mover_color_for_ply(ply),
+        source=DrillSource.SR_ITEM,
+        herring_pool_id=None,
+    )
 
 
 async def _assemble_session_items(
@@ -3487,6 +3750,7 @@ async def _assemble_session_items(
     user_id: int,
     today: datetime.date,
     n: int,
+    reveal_tour_stage: int,
     blunder_check_level: BlunderCheckLevel | None = None,
 ) -> _AssembledSessionItems:
     """The item-assembly stage: candidate selection, FEN reconstruction,
@@ -3519,14 +3783,29 @@ async def _assemble_session_items(
         user_id: Authenticated user's internal PK (V4: never client-supplied).
         today: The composition's local calendar day.
         n: Requested puzzles per session (`settings_row.puzzles_per_session`).
+        reveal_tour_stage: `settings_row.reveal_tour_stage`. With the prior session count it
+            decides whether this is an onboarding session (Phase 284 D-02, D-09): no herring
+            slots (D-05), own and foreign new puzzles above the onboarding cut (D-01, D-04),
+            and the size kept from the best of what is left when those run out (D-06, D-12).
         blunder_check_level: The stored level a user without rated games is
             matched at by the foreign draw.
     """
-    sr_slots, herring_slots = compose_slots(n)
-    first_ever = await _is_first_ever_session(session, user_id=user_id)
+    prior_sessions = await _prior_session_count(session, user_id=user_id)
+    first_ever = prior_sessions == 0
+    onboarding = train_onboarding.is_onboarding_session(
+        reveal_tour_stage=reveal_tour_stage, prior_sessions=prior_sessions
+    )
+    # Phase 284 D-05: an onboarding session has no red herring, every slot is a blunder.
+    sr_slots, herring_slots = (n, 0) if onboarding else compose_slots(n)
 
     candidates = await _select_candidates(
-        session, user_id=user_id, today=today, n=n, sr_slots=sr_slots, herring_slots=herring_slots
+        session,
+        user_id=user_id,
+        today=today,
+        n=n,
+        sr_slots=sr_slots,
+        herring_slots=herring_slots,
+        onboarding=onboarding,
     )
     sr_candidates = candidates.sr_candidates
     herring_candidates = candidates.herring_candidates
@@ -3536,21 +3815,9 @@ async def _assemble_session_items(
     # unparseable puzzles ---
     reconstructed: list[_ReconstructedPuzzle] = []
     for game_id, ply, game in sr_candidates:
-        result = fen_and_last_move_at_ply(game.pgn, ply)
-        if result is None:
-            continue
-        fen, last_move_uci = result
-        reconstructed.append(
-            _ReconstructedPuzzle(
-                game_id=game_id,
-                ply=ply,
-                fen=fen,
-                last_move_uci=last_move_uci,
-                side_to_move=mover_color_for_ply(ply),
-                source=DrillSource.SR_ITEM,
-                herring_pool_id=None,
-            )
-        )
+        own_puzzle = _reconstruct_sr_puzzle(game_id, ply, game)
+        if own_puzzle is not None:
+            reconstructed.append(own_puzzle)
     # Own-game herrings are permitted, so a position can legitimately be
     # both a several-fine-moves pool row and the user's own blunder ply —
     # drop the herring before insert rather than colliding on
@@ -3577,8 +3844,9 @@ async def _assemble_session_items(
     foreign_shortfall = n - len(reconstructed)
     if foreign_shortfall > 0:
         reconstructed.extend(
-            await _backfill_foreign_blunders(
+            await _foreign_fill(
                 session,
+                slot_held=candidates.first_puzzle_slot_held,
                 user_id=user_id,
                 today=today,
                 shortfall=foreign_shortfall,
@@ -3587,9 +3855,26 @@ async def _assemble_session_items(
                 # foreign pick on that same game would collide on uq_drill_solves_session_puzzle
                 # inside the materialize SAVEPOINT and surface as a 500. Exclude those games.
                 exclude_game_ids={p.game_id for p in reconstructed if p.game_id is not None},
-                want_sharp=first_ever,
+                # Phase 284 D-11: every onboarding session wants a first puzzle from the draw,
+                # not only the first-ever one.
+                want_sharp=first_ever or onboarding,
+                onboarding=onboarding,
             )
         )
+
+    # Phase 284 D-12: an onboarding session the easy own blunders and the foreign draw left
+    # short takes the user's remaining own blunders, easiest first, so it keeps its size (D-06).
+    for game_id, ply, game in candidates.own_fallback:
+        if len(reconstructed) >= n:
+            break
+        if any(puzzle.game_id == game_id for puzzle in reconstructed):
+            continue  # the per-game session cap, MAX_ITEMS_PER_GAME_PER_SESSION
+        fallback_puzzle = _reconstruct_sr_puzzle(game_id, ply, game)
+        if fallback_puzzle is None:
+            continue
+        reconstructed.append(fallback_puzzle)
+        new_sr_items.append((game_id, ply, game))
+
     reconstructed = reconstructed[:n]  # defensive cap; slot arithmetic already sums to <= n
 
     if not reconstructed:
@@ -3598,6 +3883,7 @@ async def _assemble_session_items(
             new_sr_items=new_sr_items,
             surviving_sr_keys=set(),
             first_ever=first_ever,
+            onboarding=onboarding,
         )
 
     # Deterministic (user_id, session_date)-seeded shuffle so a red
@@ -3616,6 +3902,7 @@ async def _assemble_session_items(
         new_sr_items=new_sr_items,
         surviving_sr_keys=surviving_sr_keys,
         first_ever=first_ever,
+        onboarding=onboarding,
     )
 
 
@@ -4076,9 +4363,10 @@ async def compose_and_materialize_session(
         user_id=user_id,
         today=today,
         n=n,
+        reveal_tour_stage=settings_row.reveal_tour_stage,
         blunder_check_level=settings_row.blunder_check_level,
     )
-    # First-ever session only, after the shuffle and before materialize
+    # First-ever and onboarding sessions only, after the shuffle and before materialize
     # (positions are frozen into drill_solves.position).
     items = await _order_first_ever_session(session, user_id=user_id, today=today, items=items)
     if not items.reconstructed:

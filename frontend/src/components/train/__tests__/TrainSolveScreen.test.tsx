@@ -3622,7 +3622,7 @@ describe('TrainSolveScreen — progress, last move, grading state, engine failur
       await renderScreen(makePuzzle(), makeSession({ own_puzzle_count: 0 }));
       await waitFor(() => expect(screen.getByTestId('btn-train-bot-step-next')).not.toBeNull());
       expect(screen.getByTestId('train-bot-copy').textContent).toBe(
-        'Hi there! These puzzles come from games of players at your level. Once some of your games ' +
+        'Hi there! We start with easy puzzles from games of players at your level. Once some of your games ' +
           'are imported and analyzed, puzzles will come from your own games.',
       );
       for (let click = 0; click < INTRO_STEP_COUNT - 1; click += 1) {

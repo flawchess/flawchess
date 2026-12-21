@@ -144,12 +144,19 @@ async def add_foreign_blunder_game(
     platform: str = "lichess",
     time_control_bucket: str = "blitz",
     time_control_str: str = "300+0",
+    maia_best_prob: float | None = None,
+    material_loss: float | None = None,
+    material_missed: float | None = None,
+    played_at: datetime.datetime = _PLAYED_AT,
 ) -> int:
     """One game owned by `owner_id` carrying one blunder flaw; returns the game id.
 
     The owner plays white, both ratings equal `owner_rating`. The flaw's `best_move` lives on the
     `GamePosition` at `ply` (= `FOREIGN_KEY_UCI`), its prior eval on the position at `ply - 1`.
     Never commits; a router-level caller commits itself.
+
+    `maia_best_prob` and the two material values are the Phase 284 difficulty facts; they stay
+    NULL unless given (the material pair is NULL together or set together, a table constraint).
     """
     boards, moves = _replay_boards(SEED_PGN)
     offset = _HASH_BASE + next(_HASH_COUNTER) * _HASH_STRIDE * 10
@@ -171,7 +178,7 @@ async def add_foreign_blunder_game(
         rated=True,
         is_computer_game=False,
         ply_count=_PLY_COUNT,
-        played_at=_PLAYED_AT,
+        played_at=played_at,
         full_evals_completed_at=_FULL_EVALS_AT,
     )
     session.add(game)
@@ -189,6 +196,9 @@ async def add_foreign_blunder_game(
         is_reversed=False,
         is_squandered=False,
         fen=boards[ply].board_fen(),
+        maia_best_prob=maia_best_prob,
+        material_loss=material_loss,
+        material_missed=material_missed,
     )
     if missed_pv_lines is not None:
         # JSONB gotcha (project_asyncpg_jsonb_null_vs_sql_null): omit the column entirely for a

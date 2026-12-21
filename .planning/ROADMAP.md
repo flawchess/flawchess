@@ -150,7 +150,9 @@
 
 ## Active Phases
 
-No open milestone. Standalone phases continue absolute numbering from v2.36's Phase 282 (next: 284).
+No open milestone. Standalone phases continue absolute numbering from v2.36's Phase 282 (next: 285).
+
+- ✅ **Phase 284: Personalized Puzzles by difficulty** (promoted from SEED-261221-h3p and merged to `main` 2026-12-21, not yet released) — while Hilda's tour is unfinished every new puzzle has a Maia best-move probability of 50% or more and puzzle 1 is an only-one-move puzzle that wins material; after it, no only-one-move puzzle below 15% at any level. Backend composition and one line of Hilda's copy, no migration. See [phases/284-puzzle-difficulty/SUMMARY.md](phases/284-puzzle-difficulty/SUMMARY.md)
 
 - ✅ **Phase 283: Threat Check sequences are played through** (merged to `main` and released 2026-12-20 with #562) — every question of a sequence is asked whatever the answers before it, so a wrong answer no longer ends the sequence; every answer gets a points badge and a 1.2 s feedback hold. Target: an average Score % between 60 and 75% (44.5% in the first three days), read from the first full week (UAT L-1). No migration, no rules version bump. See [phases/283-threat-check-play-through/SUMMARY.md](phases/283-threat-check-play-through/SUMMARY.md)
 
