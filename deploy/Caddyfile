@@ -240,18 +240,21 @@ flawchess.com {
         }
     }
 
-    # SPA fallback — all remaining paths get index.html
+    # SPA fallback — a prerendered page if the route has one, else index.html
     handle {
         root * /srv
         # Bug fix: this used to be `header /index.html Cache-Control ...`, which
         # never fired. Caddy's directive order runs `header` BEFORE `try_files`,
         # so the matcher saw the original path (/train) and not /index.html, and
         # live /train had no Cache-Control at all, leaving freshness to the
-        # browser's heuristic. This handle only ever serves index.html, so the
+        # browser's heuristic. This handle only ever serves HTML, so the
         # header is unconditional. (`/` and `/index.html` were also uncovered
         # in @static; see @html above.)
         header Cache-Control "no-cache"
-        try_files /index.html
+        # Bug fix: this used to be `try_files /index.html` alone. @static does not
+        # match a directory, so /privacy (prerendered to /srv/privacy/index.html)
+        # landed here and crawlers got the home page's HTML for it.
+        try_files {path}/index.html /index.html
         file_server
     }
 }

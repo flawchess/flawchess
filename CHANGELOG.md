@@ -44,6 +44,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 - Train, puzzle solution on an unfolded foldable in landscape (and other screens 640 to 1023px wide in landscape): the onboarding tour's gold highlight and the "Flaw fixed!" glow are no longer cut off at the edges of the right column.
 - Activity dashboard: the signup funnel counts purged accounts again. It left out every account whose games were purged, and since the guest cleanup removes the games of each guest after 30 idle days, the guest funnel showed mostly the guests who stayed (69% with an imported game, where 44% of all guest sessions is right). Only accounts purged before 17 September 2026 are still left out, because nothing about their imports was kept. The page also loads faster: the funnel no longer reads the whole games table.
 - Train, Threat Check: the board no longer freezes for several seconds after some arrows. An arrow the prepared answers do not cover needs a short engine search, and that search waited behind the game analysis running in the background. It now goes first, and how long each such search takes is recorded.
+- Privacy page: flawchess.com/privacy now delivers the privacy page itself. Search engines and visitors without JavaScript got the home page there.
 
 ## [v2.36] Threat Check & Exact Entry Evals — 2026-12-17
 
