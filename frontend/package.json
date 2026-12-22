@@ -92,6 +92,7 @@
     "systeminformation": "^5.33.37",
     "minimatch": "^11.0.20",
     "css-what": "^8.1.0",
+    "domutils": "^4.1.0",
     "glob": "^14.0.9"
   },
   "allowScripts": {
