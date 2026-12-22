@@ -815,18 +815,26 @@
     background: linear-gradient(to right, #2c4208, #0c1403) !important;
     box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), 0 0 0 1px #000, inset 0 0 6px rgb(143 209 47 / 0.35);
   }
-  .abyss-mod { position: relative; isolation: isolate; }
-  .abyss-mod::before {
+  /* The same for the tactics you allowed, in the blue of their arrows. */
+  .loot-label[data-orientation='allowed'] {
+    background: linear-gradient(to right, #0b2a5c, #040d1f) !important;
+    box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), 0 0 0 1px #000, inset 0 0 6px rgb(72 140 255 / 0.4);
+  }
+  /* The rows they stand in: abyss green for missed, mana blue for allowed. */
+  .abyss-mod { --mod-light: 143 209 47; --mod-near: 52 74 10; --mod-far: 18 28 4; --mod-edge: #6f8f1f; --mod-edge-far: #3d5210; }
+  .mana-mod { --mod-light: 72 140 255; --mod-near: 14 44 104; --mod-far: 5 14 38; --mod-edge: #2c62b8; --mod-edge-far: #183868; }
+  .abyss-mod, .mana-mod { position: relative; isolation: isolate; }
+  :is(.abyss-mod, .mana-mod)::before {
     content: '';
     position: absolute;
     inset: -3px -5px;
     z-index: -1;
     pointer-events: none;
     border: 1px solid;
-    border-image: linear-gradient(to right, #6f8f1f, #3d5210 45%, transparent 95%) 1;
+    border-image: linear-gradient(to right, var(--mod-edge), var(--mod-edge-far) 45%, transparent 95%) 1;
     background:
-      radial-gradient(ellipse 45% 120% at 0 50%, rgb(143 209 47 / 0.2), transparent),
-      linear-gradient(to right, rgb(52 74 10 / 0.75), rgb(18 28 4 / 0.55) 55%, transparent);
+      radial-gradient(ellipse 45% 120% at 0 50%, rgb(var(--mod-light) / 0.2), transparent),
+      linear-gradient(to right, rgb(var(--mod-near) / 0.75), rgb(var(--mod-far) / 0.55) 55%, transparent);
     background-origin: border-box;
   }
   /* Corrupted: nothing can be done about it any more. */
