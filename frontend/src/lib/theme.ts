@@ -2,22 +2,41 @@
  * Centralized theme constants.
  * Board square colors, primary accent colors, WDL colors, semantic zone colors, etc.
  * — single source of truth so branding changes only need one edit.
+ *
+ * A `var(--…)` value differs between the app themes (lib/appTheme.ts); its values live in
+ * index.css. Such a constant works in `style` and in SVG attributes, but not where JS parses
+ * the color.
  */
 
-// Board square colors (warm wood tones)
-export const BOARD_DARK_SQUARE = '#B68965';
-export const BOARD_LIGHT_SQUARE = '#F0DAB7';
-/** The board resize grip's lines (Phase 268): a dark brown that reads on the light corner square. */
-export const BOARD_RESIZE_GRIP_COLOR = '#5C3A21';
+// Board square colors (classic: warm wood tones)
+export const BOARD_DARK_SQUARE = 'var(--board-dark)';
+export const BOARD_LIGHT_SQUARE = 'var(--board-light)';
+/** The board resize grip's lines (Phase 268): dark enough to read on the light corner square. */
+export const BOARD_RESIZE_GRIP_COLOR = 'var(--board-grip)';
 /** The translucent circle behind the grip while hovered or dragged (lichess look). */
-export const BOARD_RESIZE_GRIP_HOVER_BG = 'rgba(191, 87, 0, 0.7)';
+export const BOARD_RESIZE_GRIP_HOVER_BG = 'var(--board-grip-hover)';
 
-export const darkSquareStyle = { backgroundColor: BOARD_DARK_SQUARE } as const;
-export const lightSquareStyle = { backgroundColor: BOARD_LIGHT_SQUARE } as const;
+// Square fills. Apart from the two colors above, which are also the coordinate ink on the opposite
+// square: the Exile theme's squares are see-through (components/board/BoardBackdrop.tsx).
+export const darkSquareStyle = { backgroundColor: 'var(--board-dark-fill)' } as const;
+export const lightSquareStyle = { backgroundColor: 'var(--board-light-fill)' } as const;
 
 // Move from/to square highlight (translucent yellow) — shared by the Openings
 // ChessBoard last-move highlight and the Library eval-chart MiniBoard scrub.
 export const MOVE_HIGHLIGHT_SQUARE = 'rgba(255, 255, 0, 0.35)';
+/** The square of the piece picked up by click-to-move: the same yellow, stronger. */
+export const SELECTED_SQUARE_HIGHLIGHT = 'rgba(255, 255, 0, 0.5)';
+
+/** A highlighted square's fill, with the color as a CSS variable too: see squareHighlightStyle. */
+export type SquareHighlightStyle = { backgroundColor: string; '--square-highlight': string };
+
+/**
+ * Tints a whole square. Every board highlight goes through here: Exile's squares have torn edges,
+ * so index.css finds the variable and draws a round glow in that color instead of the flat square.
+ */
+export function squareHighlightStyle(color: string): SquareHighlightStyle {
+  return { backgroundColor: color, '--square-highlight': color };
+}
 
 // Analysis-board last-move overlay, colored by the played move's severity:
 // red blunder, orange mistake, yellow inaccuracy
@@ -75,7 +94,7 @@ export const WDL_BORDER_DRAW = '#6B7280';
 export const WDL_BORDER_LOSS = '#9E2020';
 
 // Severity colors (B/M/I — flaw stats panel and library game cards)
-export const SEV_BLUNDER = 'oklch(0.58 0.19 25)';
+export const SEV_BLUNDER = 'var(--sev-blunder)';
 export const SEV_MISTAKE = 'oklch(0.70 0.16 55)';
 export const SEV_INACCURACY = 'oklch(0.82 0.13 95)';
 
@@ -92,8 +111,8 @@ export const SEV_INACCURACY_BORDER = 'oklch(0.82 0.13 95 / 0.30)';
 // Eval chart area fill and line colors (EvalChart.tsx).
 // White-ahead region (above midline) = lighter grey; black-ahead region
 // (below midline) = dark grey, mirroring the white/black pieces.
-export const EVAL_CHART_AREA_WHITE_AHEAD = 'oklch(0.78 0 0)';
-export const EVAL_CHART_AREA_BLACK_AHEAD = 'oklch(0.32 0 0)';
+export const EVAL_CHART_AREA_WHITE_AHEAD = 'var(--side-white)';
+export const EVAL_CHART_AREA_BLACK_AHEAD = 'var(--side-black)';
 
 // EvalBar semantic re-exports (EvalBar.tsx).
 // The analysis board's vertical centipawn bar shares the same palette as the
@@ -123,11 +142,11 @@ export const PURE_WHITE = '#ffffff';
 // glance: Stockfish (blue) on the right, Maia human-model (red) on the left. The
 // accent tints the bar's advantage fill + frame, the source's card-header caption,
 // and the small "SF"/"Maia" cap rendered above each bar.
-export const STOCKFISH_ACCENT = 'oklch(0.58 0.16 255)'; // blue
+export const STOCKFISH_ACCENT = 'var(--stockfish-accent)'; // blue
 // Violet (not red): red/orange/yellow read as move-quality severity, green is the
 // should-have-played arrow, and blue is Stockfish and the allowed tactic: violet sits in
 // an open hue gap and reads as a distinct "human" identity.
-export const MAIA_ACCENT = 'oklch(0.58 0.20 290)'; // violet
+export const MAIA_ACCENT = 'var(--maia-accent)'; // violet
 // Gem-tier pill background — same hue as MAIA_ACCENT at the
 // same 14% alpha as the SEV_*_BG severity-pill composites, for the "has gem"
 // Library filter toggle (FlawFilterControl) to read as one colored pill family
@@ -140,7 +159,7 @@ export const MAIA_ACCENT_BG = 'oklch(0.58 0.20 290 / 0.14)';
 // even though three share the "cool" family. Hue 220 + a higher chroma than
 // Book's 0.04 keeps it legible as an alert-tier badge, not a muted context
 // marker.
-export const GREAT_ACCENT = 'oklch(0.58 0.18 220)'; // blue
+export const GREAT_ACCENT = 'var(--great-accent)'; // blue
 // Great-tier pill background — same hue as GREAT_ACCENT, same 14% alpha
 // convention as MAIA_ACCENT_BG/SEV_*_BG, for the "has great" Library filter toggle.
 export const GREAT_ACCENT_BG = 'oklch(0.58 0.18 220 / 0.14)';
@@ -156,9 +175,9 @@ export const FLAWCHESS_ENGINE_ACCENT = 'oklch(0.78 0.14 80)'; // gold/amber
 // variant is for the Archive's Mastered grid: the full 24px halo is built for one
 // moment on screen, and on every card in a grid the halos bleed into each other.
 export const FLAW_FIXED_GLOW =
-  'border border-[rgba(205,127,50,0.85)] shadow-[0_0_24px_rgba(205,127,50,0.35)]';
+  'border border-[rgb(var(--brand-glow)/0.85)] shadow-[0_0_24px_rgb(var(--brand-glow)/0.35)]';
 export const FLAW_FIXED_GLOW_SOFT =
-  'border border-[rgba(205,127,50,0.85)] shadow-[0_0_16px_rgba(205,127,50,0.3)]';
+  'border border-[rgb(var(--brand-glow)/0.85)] shadow-[0_0_16px_rgb(var(--brand-glow)/0.3)]';
 // Solid FlawChess primary badge: the fill of
 // the first (best) line's practical-score badge and the terminal-position badge. It is
 // the board arrow's gold (FLAWCHESS_ENGINE_ARROW) so badge and arrow
@@ -174,25 +193,25 @@ export const FLAWCHESS_ENGINE_BADGE_PRIMARY = 'rgb(213, 152, 0)';
 // EXCLUSIVELY for the book/opening-theory marker family (BookIcon +
 // boardMarkers's book branch) — never reuse as a general-purpose muted blue.
 export const BOOK_MARKER_COLOR = 'oklch(0.60 0.04 250)';
-export const EVAL_CHART_LINE = 'oklch(0.82 0 0)';
+export const EVAL_CHART_LINE = 'var(--eval-line)';
 // Muted grey for the rotated "Midgame" / "Endgame" text labels centered on the
 // phase boundaries — legible over both the light and dark eval-bar regions.
-export const EVAL_CHART_PHASE_LABEL = 'oklch(0.65 0 0)';
+export const EVAL_CHART_PHASE_LABEL = 'var(--eval-phase-label)';
 // White outline drawn around eval-chart flaw markers whose tags match an active
 // flaw-tag filter (mirrors the TagChip active-filter ring, on the chart).
 export const EVAL_MARKER_FILTER_OUTLINE = 'oklch(1 0 0)';
 // Eval-chart scrub cursor: the vertical crosshair line and the active-ply dot.
 // Matches --foreground in forced dark mode, i.e. the same near-white as the
 // scrub slider's `bg-foreground` thumb, so cursor and knob read as one control.
-export const EVAL_CHART_CURSOR = 'oklch(0.985 0 0)';
+export const EVAL_CHART_CURSOR = 'var(--eval-cursor)';
 
 // Tag families (flaw chip color-by-family).
 // Every flaw family renders in a single neutral light grey
-// (the same grey as the white-ahead eval-chart area) so only the tactic-motif
+// so only the tactic-motif
 // families (TAC_* below) carry distinct hue and stand out. Each family still has
 // its own constant, all aliasing the grey. This applies everywhere FAM_* is consumed: the tag chips, the Tags/eval
 // tooltips, and the Flaws filter panel.
-const FAM_NEUTRAL = EVAL_CHART_AREA_WHITE_AHEAD; // 'oklch(0.78 0 0)'
+const FAM_NEUTRAL = 'oklch(0.78 0 0)';
 const FAM_NEUTRAL_BG = 'oklch(0.78 0 0 / 0.15)';
 export const FAM_TEMPO = FAM_NEUTRAL;
 export const FAM_TEMPO_BG = FAM_NEUTRAL_BG;
@@ -305,12 +324,12 @@ export const GLASS_OVERLAY =
   'linear-gradient(to bottom, rgba(255,255,255,0.35) 0%, rgba(255,255,255,0.05) 60%, rgba(0,0,0,0.05) 100%)';
 
 // Semantic zone colors — matched to WDL red/green/amber/blue in brightness
-// Note: ZONE_DANGER uses the same oklch values as WDL_LOSS and ZONE_SUCCESS
+// Note: in the classic theme ZONE_DANGER uses the same oklch values as WDL_LOSS and ZONE_SUCCESS
 // the same as WDL_WIN; they are intentionally identical (zone colors track the
 // WDL palette) but kept as separate exports for semantic clarity.
-export const ZONE_DANGER = 'oklch(0.50 0.15 25)';       // red zone (same hue as WDL_LOSS)
-export const ZONE_NEUTRAL = 'oklch(0.50 0.14 260)';     // blue zone (L/C match WDL)
-export const ZONE_SUCCESS = 'oklch(0.50 0.14 145)';     // green zone (same hue as WDL_WIN)
+export const ZONE_DANGER = 'var(--zone-danger)';       // red zone (same hue as WDL_LOSS)
+export const ZONE_NEUTRAL = 'var(--zone-neutral)';     // blue zone (L/C match WDL)
+export const ZONE_SUCCESS = 'var(--zone-success)';     // green zone (same hue as WDL_WIN)
 
 // Opening finding cards: the move pill in the header is the card's zone colour mixed at this
 // share into transparent (the verdict colour without competing with the left spine).
@@ -320,7 +339,7 @@ export const MOVE_PILL_NEUTRAL_BG = 'oklch(1 0 0 / 0.10)';
 
 // Blue for the typical middle: the 25-75 percentile-bar dot and other neutral
 // endgame marks (matches MY_SCORE_COLOR / Recovery line).
-export const GAUGE_NEUTRAL = 'oklch(0.55 0.18 260)';
+export const GAUGE_NEUTRAL = 'var(--gauge-neutral)';
 
 // Percentile bar: one 0-100 axis for every peer-ranked metric.
 // The track is a faint trough, the 25-75 "typical half of players" band sits a
@@ -334,7 +353,7 @@ export const PERCENTILE_MEDIAN_TICK = 'oklch(1 0 0 / 0.35)';
 export const VERDICT_ZERO_TICK = 'oklch(1 0 0 / 0.22)';
 
 // Library Stats tempo x phase heatmap: a cell is tinted
-// ZONE_SUCCESS / ZONE_DANGER by color-mix with transparent, only like the gap bars (gap
+// WDL_WIN / WDL_LOSS by color-mix with transparent, only like the gap bars (gap
 // outside the band AND significant; the zoneless cell on significance alone). The percent
 // rises from MIN to MAX with the GapBar position beyond the band (saturating); the MIN
 // floor keeps a just-outside cell visibly tinted, and a MAX below 100 keeps the
@@ -348,7 +367,7 @@ export const GAP_HEATMAP_NEUTRAL_FILL = PERCENTILE_TRACK;
 // segments the headline rate counts (wins, wins + draws); the segments it does not
 // count are dimmed with a card-colored veil. Neutral greys, no red/green meaning.
 export const METRIC_BRACKET_COLOR = 'oklch(0.708 0 0)';
-export const METRIC_BRACKET_DIM_OVERLAY = 'oklch(0.205 0 0 / 0.55)';
+export const METRIC_BRACKET_DIM_OVERLAY = 'var(--metric-veil)';
 
 // Time-pressure charts: one grey "typical" band replaces the red/blue/green
 // zone bands, and every line, dot and tooltip swatch uses one neutral series color.
@@ -378,7 +397,7 @@ export const UNRELIABLE_OPACITY = 0.5;
 
 // Time Pressure chart line colors
 // Blue for user's score line — same hue as recovery line in EndgameConvRecovChart
-const MY_SCORE_COLOR = 'oklch(0.55 0.18 260)';     // internal alias for SCORE_TIMELINE_LINE_ENDGAME
+const MY_SCORE_COLOR = GAUGE_NEUTRAL;     // internal alias for SCORE_TIMELINE_LINE_ENDGAME
 
 // Impersonation pill.
 // Orange (hue ~40) — distinct from amber Guest badge (hue ~80) and WDL_LOSS (hue ~25).
@@ -481,7 +500,7 @@ export const STOCKFISH_SECONDARY_ALPHA_MIN = 0.25;
 // badge, not the arrow color. The FC primary badge is a darker gold than the board arrow
 // (white text needs contrast), so reusing the FlawChess secondary arrow color gave a different-looking
 // gold nearly as strong as the primary.
-// OPAQUE, pre-mixed toward BOARD_LIGHT_SQUARE (not an alpha): a translucent fill fades
+// OPAQUE, pre-mixed toward the classic light board square (not an alpha): a translucent fill fades
 // toward whatever is behind it, so the same alpha read lighter on the board but DARKER on
 // the near-black card. Mixing toward the light square fades the badge the way the board
 // arrows/icons fade, on any background. White text on the blue stays at ~2.8:1+ (bold
@@ -491,7 +510,10 @@ export const STOCKFISH_SECONDARY_ALPHA_MIN = 0.25;
 // no step between rank 0 and rank 1) down to MIN (blunder-sized drop), tracking the arrow
 // alpha. STOCKFISH_BADGE_SECONDARY is the fixed pre-depth-gate look (75% mix).
 export const SECONDARY_BADGE_MIX_MIN = 0.5;
-export const STOCKFISH_BADGE_SECONDARY = 'rgb(88, 129, 222)';  // blue-600 75% over BOARD_LIGHT_SQUARE
+// The mix target. A literal, not BOARD_LIGHT_SQUARE: the mix is computed in JS, and that
+// constant is a CSS variable. Both themes' light squares are close enough to share it.
+export const SECONDARY_BADGE_MIX_BASE = '#F0DAB7';
+export const STOCKFISH_BADGE_SECONDARY = 'rgb(88, 129, 222)';  // blue-600 75% over SECONDARY_BADGE_MIX_BASE
 // Stockfish best-line badge: the opaque arrow blue, i.e. the top of the secondary fade
 // scale. Opaque (not BEST_MOVE_ARROW's 0.8 alpha) for the same card-background reason
 // as the secondaries, so an equal-eval second line renders the same fill as the first.
@@ -582,6 +604,9 @@ export const FACEPALM_BAND_FILL = `oklch(${FACEPALM_OKLCH} / 0.70)`;
 export const OTHER_BLUNDER_BAND_FILL = 'oklch(0.58 0.19 25 / 0.25)';
 // The legend / tooltip swatch of the facepalm band: the band hue without the transparency.
 export const FACEPALM_BAND_SWATCH = `oklch(${FACEPALM_OKLCH})`;
+// The facepalm rate as a large number on a card. Classic: the band's dark red. Themes with
+// lighter cards need a lighter red to stay readable.
+export const FACEPALM_NUMBER = 'var(--facepalm-number)';
 // The "???" facepalm-blunder badge dot: the band's dark red, so the badge, the band and the
 // KPI tile read as one concept and stay distinct from the brighter "??" blunder red.
 export const SEV_FACEPALM = FACEPALM_BAND_SWATCH;
@@ -706,7 +731,7 @@ export const TRAIN_RATING_BAND_COLOR: Record<TrainRatingBand, string> = {
 
 // Train "Points: +N" flash badge foregrounds. The badge now
 // covers 4 background tiers (ZONE_DANGER/SEV_MISTAKE/SEV_INACCURACY/
-// ZONE_SUCCESS) instead of the old fixed white-text pill — 3 of those
+// WDL_WIN) instead of the old fixed white-text pill — 3 of those
 // backgrounds are dark enough for near-white text, but SEV_INACCURACY sits
 // at oklch lightness 0.82 (a light amber), which white text cannot clear
 // for legible contrast. Two named foregrounds, not one, so each tier picks
@@ -737,7 +762,7 @@ export const TRAIN_FOCUS_BADGE_DIM_OPACITY = 0.32;
 // one: the nudge state (a piece dropped before the guess) must read as a
 // visually distinct "pay attention" moment from the bubble's resting state,
 // without introducing a whole new hue family for a single-purpose outline.
-export const TRAIN_BUBBLE_BORDER = 'oklch(0.55 0.02 40)'; // neutral warm grey-brown
+export const TRAIN_BUBBLE_BORDER = 'var(--bubble-border)'; // classic: neutral warm grey-brown
 export const TRAIN_BUBBLE_NUDGE_BORDER = 'oklch(0.75 0.15 85)'; // amber, same family as TRAIN_RATING_YELLOW
 
 // Blunder-check countdown ring (replaces the host avatar during the drill): green while

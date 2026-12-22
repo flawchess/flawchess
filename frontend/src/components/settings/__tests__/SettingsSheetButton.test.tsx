@@ -17,6 +17,7 @@ const render = (ui: ReactElement, options?: RenderOptions) =>
   rtlRender(ui, { wrapper: TooltipProvider, ...options });
 
 // The real card needs a QueryClientProvider; this suite renders the panel bare.
+vi.mock('@/components/feature-route/ThemesRouteStop', () => ({ ThemesRouteStop: () => null }));
 vi.mock('@/components/settings/LeaderboardPrivacyCard', () => ({
   LeaderboardPrivacyCard: () => null,
 }));

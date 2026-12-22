@@ -24,6 +24,7 @@ const EXPECTED_STEP_IDS: FeatureRouteStepId[] = [
   'endgames',
   'library-stats',
   'threat-check',
+  'themes',
 ];
 
 const TEST_DATE = '2026-11-15';
@@ -69,7 +70,7 @@ function placement(state: FeatureRouteState | null, c: RouteCtx): string | null 
 }
 
 describe('FEATURE_ROUTE registry', () => {
-  it('holds the ten step IDs in route order without duplicates', () => {
+  it('holds the step IDs in route order without duplicates', () => {
     const ids = FEATURE_ROUTE.map((s) => s.id);
     expect(ids).toEqual(EXPECTED_STEP_IDS);
     expect(new Set(ids).size).toBe(ids.length);
@@ -129,13 +130,12 @@ describe('placement (D-03)', () => {
   });
 
   it('library-stats: subtab inside Library', () => {
-    const s = stateWith(EXPECTED_STEP_IDS.filter((id) => id !== 'library-stats' && id !== 'threat-check'));
+    const s = stateWith(EXPECTED_STEP_IDS.filter((id) => id !== 'library-stats'));
     expect(placement(s, ctx('/library/games', true))).toBe('subtab:library-stats');
     expect(placement(s, ctx('/bots', true))).toBe('nav:/library');
   });
 
   it('threat-check (Phase 282 D-27): nav elsewhere, Today subtab on another Train tab, its own Start on Today', () => {
-    // The last step: an account that finished the route before the launch gets the dot at once.
     const s = stateWith(EXPECTED_STEP_IDS.filter((id) => id !== 'threat-check'));
     expect(placement(s, ctx('/library/games', true))).toBe('nav:/train');
     expect(placement(s, ctx('/train/leaderboard', true))).toBe('subtab:train-today');
@@ -159,6 +159,23 @@ describe('placement (D-03)', () => {
     // Once the steps before it are resolved the dot shows without any games.
     const s = stateWith(EXPECTED_STEP_IDS.filter((id) => id !== 'threat-check'));
     expect(placement(s, ctx('/train', false))).toBe('control:train-threat-check-start');
+  });
+});
+
+describe('themes: a step outside every nav section', () => {
+  const s = stateWith(EXPECTED_STEP_IDS.filter((id) => id !== 'themes'));
+
+  it('sits on the settings on every page, with or without games', () => {
+    for (const path of ['/library/games', '/train', '/openings/stats', '/analysis']) {
+      expect(placement(s, ctx(path, true))).toBe('control:settings');
+      expect(placement(s, ctx(path, false))).toBe('control:settings');
+    }
+  });
+
+  it('comes last and is not completed by visiting a page', () => {
+    const before = stateWith(EXPECTED_STEP_IDS.filter((id) => id !== 'themes' && id !== 'threat-check'));
+    expect(resolveRouteDot(before, ctx('/library/games', true))?.step).toBe('threat-check');
+    expect(planRouteWrites(s, ctx('/library/games', true))).toEqual([{ action: 'current', step: 'themes' }]);
   });
 });
 

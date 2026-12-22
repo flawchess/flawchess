@@ -84,7 +84,12 @@ jobs:
         # exists upstream. FlawChess generates JWTs through fastapi-users with the standard
         # SECRET_KEY from env, which is a high-entropy random string — not the weak-key scenario the
         # CVE flags. Revisit if upstream publishes a fix or new guidance.
-        run: uv run --with pip-audit pip-audit --strict --ignore-vuln CVE-2026-3219 --ignore-vuln PYSEC-2025-183
+        #
+        # CVE-2026-137940 is a crash in Pillow's ImageMath integer divide/modulo on a crafted TIFF
+        # (all versions through 13.0.0, no fix version yet). Pillow is in the dev group only, so the
+        # production image does not install it, and the scripts/gen_*_art.py and avatar generators
+        # that use it never call ImageMath. Remove this ignore and bump once a fixed Pillow ships.
+        run: uv run --with pip-audit pip-audit --strict --ignore-vuln CVE-2026-3219 --ignore-vuln PYSEC-2025-183 --ignore-vuln CVE-2026-137940
 
       - name: Lint (ruff)
         run: uv run ruff check .

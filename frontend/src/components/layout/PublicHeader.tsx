@@ -6,7 +6,7 @@ export function PublicHeader() {
   return (
     <header
       data-testid="public-header"
-      className="sticky top-0 z-40 border-b border-border bg-background px-6 overflow-hidden"
+      className="sticky top-0 z-40 border-b border-border bg-nav px-6 overflow-hidden"
     >
       <div className="mx-auto flex max-w-7xl items-center justify-between py-2">
         {/* Logo + brand name */}

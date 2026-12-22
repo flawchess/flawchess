@@ -1,9 +1,19 @@
 import { useMemo } from 'react';
 import { Chessboard } from 'react-chessboard';
-import { darkSquareStyle, lightSquareStyle, MOVE_HIGHLIGHT_SQUARE } from '../../lib/theme';
+import {
+  darkSquareStyle,
+  lightSquareStyle,
+  MOVE_HIGHLIGHT_SQUARE,
+  squareHighlightStyle,
+  type SquareHighlightStyle,
+} from '../../lib/theme';
+import { BoardBackdrop } from './BoardBackdrop';
 import { DepthLabel, SquareMarkerGroup } from './boardMarkers';
 import type { SquareMarker } from './boardMarkers';
+import { useTheme } from '@/lib/appTheme';
+import { BeamArrow } from './BeamArrow';
 import { squareToCoords, buildArrowPath } from './arrowGeometry';
+import { useBoardPieces } from './useBoardPieces';
 
 // Fixed arrow proportions (fractions of a square), unlike ChessBoard's
 // frequency-scaled widths: MiniBoard arrows are decorative pointers ("which move
@@ -123,6 +133,7 @@ function MiniArrowOverlay({
   size: number;
   flipped: boolean;
 }) {
+  const isBeam = useTheme() === 'exile';
   if (arrows.length === 0) return null;
   const sqSize = size / 8;
   return (
@@ -151,6 +162,23 @@ function MiniArrowOverlay({
         const headWidth = MINI_HEAD_WIDTH * sqSize;
         const headLen = headWidth * MINI_HEAD_LENGTH_RATIO;
 
+        if (isBeam) {
+          return (
+            <BeamArrow
+              key={`${a.from}-${a.to}`}
+              x1={x1 * sqSize}
+              y1={y1 * sqSize}
+              x2={x2 * sqSize}
+              y2={y2 * sqSize}
+              shaftHalf={shaftHalf}
+              headHalf={headWidth / 2}
+              headLen={headLen}
+              color={a.color}
+              opacity={MINI_ARROW_OPACITY}
+              simple
+            />
+          );
+        }
         const d = buildArrowPath(
           x1 * sqSize, y1 * sqSize, x2 * sqSize, y2 * sqSize,
           shaftHalf, headWidth / 2, headLen,
@@ -198,12 +226,10 @@ export function MiniBoard({
   const lastFrom = lastMove?.from ?? null;
   const lastTo = lastMove?.to ?? null;
   const highlightColor = lastMoveColor ?? MOVE_HIGHLIGHT_SQUARE;
-  const squareStyles = useMemo<Record<string, { backgroundColor: string }>>(() => {
+  const squareStyles = useMemo<Record<string, SquareHighlightStyle>>(() => {
     if (!lastFrom || !lastTo) return {};
-    return {
-      [lastFrom]: { backgroundColor: highlightColor },
-      [lastTo]: { backgroundColor: highlightColor },
-    };
+    const style = squareHighlightStyle(highlightColor);
+    return { [lastFrom]: style, [lastTo]: style };
   }, [lastFrom, lastTo, highlightColor]);
 
   // Memoize the options object so re-renders of an ancestor (e.g. /openings/games
@@ -211,8 +237,10 @@ export function MiniBoard({
   // identity and re-fire its internal piece-animation/dnd effects on every parent
   // tick. Identity instability across ~21 boards is what amplifies a single parent
   // re-render past React's 50-nested-update guard (Sentry FLAWCHESS-3Y).
+  const pieceOptions = useBoardPieces();
   const options = useMemo(
     () => ({
+      ...pieceOptions,
       position: fen,
       boardOrientation: (flipped ? 'black' : 'white') as 'black' | 'white',
       boardStyle: { width: size, height: size },
@@ -223,7 +251,7 @@ export function MiniBoard({
       allowDragging: false,
       showAnimations: false,
     }),
-    [fen, flipped, size, squareStyles],
+    [pieceOptions, fen, flipped, size, squareStyles],
   );
 
   return (
@@ -231,6 +259,7 @@ export function MiniBoard({
       style={{ width: size, height: size, position: 'relative' }}
       className="pointer-events-none flex-shrink-0"
     >
+      <BoardBackdrop mini />
       <Chessboard options={options} />
       {arrows && arrows.length > 0 && (
         <MiniArrowOverlay arrows={arrows} size={size} flipped={flipped} />

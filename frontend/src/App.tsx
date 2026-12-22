@@ -195,6 +195,8 @@ interface NavIndicators {
   navUnlocked: boolean;
   /** The nav item carrying the route dot, or null when the dot is elsewhere or absent. */
   routeNav: RouteNav | null;
+  /** The route dot is on the settings: the desktop cogwheel, on phones More and its Settings row. */
+  settingsDot: boolean;
   /** Rendered pending-count label (all Train modes), or null when the numeric badge is hidden. */
   trainBadgeLabel: string | null;
   /** True once today's streak goal is met (any one mode done, D-30): the badge turns grey. */
@@ -209,6 +211,7 @@ function useNavIndicators(): NavIndicators {
   const navUnlocked = useNavUnlocked();
   const placement = useRouteDotPlacement();
   const routeNav = placement?.slot.startsWith('nav:') ? (placement.slot.slice('nav:'.length) as RouteNav) : null;
+  const settingsDot = placement?.slot === 'control:settings';
   // Numeric Train badge: the server-summed pending count of all modes (D-13); it replaces
   // the Train nav-level route dot (see NavIndicator). Gated off for guests and locked-nav
   // accounts. The server already applies the scheduled-day gating per mode, so the client
@@ -222,7 +225,7 @@ function useNavIndicators(): NavIndicators {
   // Phase 282 D-30: once one mode is done the day counts for the streak; the count stays and
   // the badge turns grey. Undefined data fails closed to red (the pre-D-30 look).
   const trainDayComplete = trainProgressQuery.data?.day_complete ?? false;
-  return { navUnlocked, routeNav, trainBadgeLabel, trainDayComplete };
+  return { navUnlocked, routeNav, settingsDot, trainBadgeLabel, trainDayComplete };
 }
 
 function TrainBadge({ label, mobile, dayComplete }: { label: string; mobile: boolean; dayComplete: boolean }) {
@@ -323,7 +326,7 @@ export function NavHeader() {
 
   return (
     <header
-      className="hidden lg:block bg-background border-b border-border px-6 overflow-hidden"
+      className="hidden lg:block bg-nav border-b border-border px-6 overflow-hidden"
       data-testid="nav-header"
     >
       <div className="mx-auto flex max-w-7xl items-stretch justify-between">
@@ -332,7 +335,7 @@ export function NavHeader() {
             <img src="/icons/logo-128.png" alt="" className="h-11 w-11 self-end -mb-1" aria-hidden="true" />
             <span className="text-lg tracking-tight text-foreground font-brand">FlawChess</span>
           </Link>
-          <nav aria-label="Main navigation" className="flex items-stretch h-full">
+          <nav aria-label="Main navigation" className="nav-caps flex items-stretch h-full">
             {NAV_ITEMS.map(renderNavLink)}
             <button
               type="button"
@@ -362,7 +365,7 @@ export function NavHeader() {
           )}
           {/* Icon-only cogwheel, deliberately NOT in NAV_ITEMS (it is a utility,
               not main navigation). Opens a modal, never navigates. */}
-          <SettingsDialogButton testId="nav-settings" />
+          <SettingsDialogButton testId="nav-settings" showRouteDot={ind.settingsDot} />
           <Button variant="ghost" size="sm" onClick={logout} data-testid="nav-logout">
             Logout
           </Button>
@@ -385,7 +388,7 @@ export function MobileHeader() {
   return (
     <header
       data-testid="mobile-header"
-      className="block lg:hidden short:hidden pt-safe flex items-center justify-between px-4 py-1 bg-background border-b border-border overflow-hidden"
+      className="block lg:hidden short:hidden pt-safe flex items-center justify-between px-4 py-1 bg-nav border-b border-border overflow-hidden"
     >
       <Link
         to="/openings"
@@ -448,7 +451,7 @@ export function MobileTopBar() {
 // Shared by both MobileBottomBar branches (main nav / board controls) so the
 // fixed positioning, breakpoint, and border/background stay byte-identical.
 const MOBILE_BOTTOM_BAR_BASE_CLASSES =
-  'fixed bottom-0 inset-x-0 flex z-40 bg-background border-t border-border pb-safe';
+  'fixed bottom-0 inset-x-0 flex z-40 bg-nav border-t border-border pb-safe';
 // The phone frame's bottom tab bar: everything below lg (phones, foldables and tablets in
 // either orientation, all held in the hand). The desktop nav header takes over from lg.
 const MOBILE_BOTTOM_BAR_CLASSES = `${MOBILE_BOTTOM_BAR_BASE_CLASSES} lg:hidden`;
@@ -596,10 +599,11 @@ export function MobileBottomBar({ onMoreClick }: { onMoreClick: () => void }) {
         }}
         data-testid="mobile-nav-more"
         aria-label="More navigation options"
-        className="flex flex-1 flex-col items-center gap-1 py-2 text-muted-foreground"
+        className="relative flex flex-1 flex-col items-center gap-1 py-2 text-muted-foreground"
       >
         <MenuIcon className="h-5 w-5" aria-hidden="true" />
         <span className="text-xs">More</span>
+        {ind.settingsDot && <RouteDot testid="settings-notification-dot-mobile" variant="mobile-nav" />}
       </button>
     </nav>
   );
@@ -623,7 +627,7 @@ export function MobileMoreDrawer({ open, onOpenChange }: { open: boolean; onOpen
   const { data: profile } = useUserProfile();
   // Lock, route dot and Train badge come from the same hook as the header and the
   // bottom bar, so the drawer can never disagree with them.
-  const { navUnlocked, routeNav, trainBadgeLabel } = useNavIndicators();
+  const { navUnlocked, routeNav, settingsDot, trainBadgeLabel } = useNavIndicators();
   // Admin entry surfaced in the More drawer (not the bottom bar) for superusers, after Feedback.
   const superuserItems: readonly NavItem[] = profile?.is_superuser ? [ADMIN_NAV_ITEM, ACTIVITY_NAV_ITEM] : [];
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -706,10 +710,11 @@ export function MobileMoreDrawer({ open, onOpenChange }: { open: boolean; onOpen
               type="button"
               onClick={openSettings}
               data-testid="drawer-settings"
-              className="flex items-center gap-2 rounded-md px-3 py-2 text-base text-foreground"
+              className="relative flex items-center gap-2 rounded-md px-3 py-2 text-base text-foreground"
             >
               <SettingsIcon className="h-4 w-4" aria-hidden="true" />
               Settings
+              {settingsDot && <RouteDot testid="settings-notification-dot-drawer" variant="corner" />}
             </button>
             <DrawerClose asChild>
               <button

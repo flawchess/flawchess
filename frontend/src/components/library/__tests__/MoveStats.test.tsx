@@ -180,7 +180,8 @@ describe('MoveStats — player-first column order', () => {
 
     // Literal color background is unchanged regardless of column order.
     const whiteCell = screen.getByTestId('move-stats-accuracy-white');
-    expect((whiteCell as HTMLElement).style.backgroundColor).not.toBe('');
+    expect(whiteCell.className).toContain('side-badge-white');
+    expect(screen.getByTestId('move-stats-accuracy-black').className).toContain('side-badge-black');
   });
 });
 

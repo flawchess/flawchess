@@ -150,7 +150,9 @@
 
 ## Active Phases
 
-No open milestone. Standalone phases continue absolute numbering from v2.36's Phase 282 (next: 286).
+No open milestone. Standalone phases continue absolute numbering from v2.36's Phase 282 (next: 287).
+
+- ✅ **Phase 286: App themes** (merged to `main` 2026-12-22, not released) — a theme picker in the settings with three new looks beside the unchanged Classic: Chess Clock, Pawn of Exile (with its own bot names and portraits, display only) and Old Library. Kept on the device; the red dot of the feature route ends at the picker. Built without a phase folder and recorded as a phase at closing. No migration. See [phases/286-app-themes/SUMMARY.md](phases/286-app-themes/SUMMARY.md)
 
 - ✅ **Phase 285: Threat Check does not ask threat questions nobody can answer** (promoted from SEED-261220-s7t, merged to `main` and released 2026-12-21 in #571) — a threat question is not asked when Maia gives its key less than 15% at the game player's level, or when the key holds no paying capture, no mate and no forced material win (engine-only). A lead position is then played through and a sequence that would end on such a question is not built. Rules version 8, one migration, backend only; 13% of the stored threat questions are no longer asked, own supply 12.8 sequences per 100 own blunders (15.7 before). Prod regrade and fill done the same day. See [phases/285-threat-check-question-exclusions/SUMMARY.md](phases/285-threat-check-question-exclusions/SUMMARY.md)
 

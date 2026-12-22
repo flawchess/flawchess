@@ -54,6 +54,7 @@ EXPECTED_STEP_IDS = (
     "endgames",
     "library-stats",
     "threat-check",
+    "themes",
 )
 
 
@@ -76,7 +77,7 @@ def _done(step: FeatureRouteStepId) -> FeatureRouteActionRequest:
 
 
 def test_step_ids_are_pinned_in_d06_order() -> None:
-    """D-09: the backend Literal lists the route steps in order (ten since Phase 282)."""
+    """D-09: the backend Literal lists the route steps in order."""
     assert get_args(FeatureRouteStepId) == EXPECTED_STEP_IDS
 
 

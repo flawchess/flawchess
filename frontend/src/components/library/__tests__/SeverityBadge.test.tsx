@@ -52,6 +52,13 @@ describe('SeverityBadge', () => {
       expect(badge.getAttribute('aria-label')).toBe('Facepalm');
     });
 
+    it('only a facepalm chip carries data-facepalm, which the Exile theme colors', () => {
+      render(<SeverityBadge severity="blunder" count={1} gameId={24} facepalm />);
+      render(<SeverityBadge severity="mistake" count={1} gameId={25} facepalm />);
+      expect(screen.getByTestId('severity-blunder-24').dataset.facepalm).toBe('true');
+      expect(screen.getByTestId('severity-mistake-25').dataset.facepalm).toBeUndefined();
+    });
+
     it('a plain blunder badge reads "Blunder" and a facepalm flag on a mistake is ignored', () => {
       render(<SeverityBadge severity="blunder" count={1} gameId={22} showCount={false} showIcon />);
       const blunder = screen.getByTestId('severity-blunder-22');

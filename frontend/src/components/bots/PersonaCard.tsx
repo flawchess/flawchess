@@ -19,6 +19,7 @@ import {
   placeholderAvatarFor,
   resolveAvatarSrc,
 } from '@/lib/personas/personaAvatars';
+import { useThemedPersona } from '@/lib/personas/themedPersona';
 import { STAR_FILLED, STAR_EMPTY } from '@/lib/theme';
 
 export interface PersonaCardProps {
@@ -101,7 +102,8 @@ function PersonaStars({ wins }: { wins: number | undefined }): ReactElement {
   );
 }
 
-export function PersonaCard({ persona, onSelect, winsForPersona }: PersonaCardProps): ReactElement {
+export function PersonaCard({ persona: registryPersona, onSelect, winsForPersona }: PersonaCardProps): ReactElement {
+  const persona = useThemedPersona(registryPersona);
   const avatar = placeholderAvatarFor(persona);
   const avatarSrc = resolveAvatarSrc(persona);
 
@@ -109,9 +111,10 @@ export function PersonaCard({ persona, onSelect, winsForPersona }: PersonaCardPr
     <button
       type="button"
       data-testid={`bots-persona-card-${persona.id}`}
+      data-rarity={persona.rarity}
       aria-label={`${persona.name}, ${persona.calibratedLabel} ELO`}
       onClick={() => {
-        onSelect(persona);
+        onSelect(registryPersona);
         // No persona id or name in the payload, only that a persona was opened.
         trackFeature('action', { target: 'persona-open' });
       }}
@@ -143,7 +146,7 @@ export function PersonaCard({ persona, onSelect, winsForPersona }: PersonaCardPr
           avatar.emoji
         )}
       </span>
-      <span className="text-sm font-medium text-foreground">{persona.name}</span>
+      <span className="item-name text-sm font-medium text-foreground">{persona.name}</span>
       <span className="text-sm text-muted-foreground">{persona.calibratedLabel}</span>
       <PersonaStars wins={winsForPersona} />
     </button>

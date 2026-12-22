@@ -156,7 +156,7 @@ export function TagChip({ tag, gameId, count, onHover, onActivate, showDefinitio
         // text-xs (one level below the severity badges) is an intentional
         // deviation from the CLAUDE.md text-sm floor, per explicit request to
         // make the tag chips a bit smaller than the M/B/I count badges.
-        'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-bold',
+        'loot-label inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-bold',
         interactive && 'cursor-pointer transition-all hover:-translate-y-px',
         isActive && ACTIVE_FILTER_RING_CLASS,
       )}

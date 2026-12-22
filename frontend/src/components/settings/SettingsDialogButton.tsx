@@ -1,6 +1,7 @@
 import { Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { RouteDot } from '@/components/feature-route/RouteDot';
 import { SettingsPanel } from '@/components/settings/SettingsPanel';
 import { cn } from '@/lib/utils';
 import { trackFeature } from '@/lib/analytics';
@@ -10,6 +11,8 @@ import { Tooltip } from '@/components/ui/tooltip';
 interface SettingsDialogButtonProps {
   testId: string;
   className?: string;
+  /** The feature-route dot is on the settings (the themes step). */
+  showRouteDot?: boolean;
 }
 
 /**
@@ -18,7 +21,7 @@ interface SettingsDialogButtonProps {
  * e.g. the Train solution screen started the next puzzle on return. The modal never
  * navigates and changes apply live underneath.
  */
-export function SettingsDialogButton({ testId, className }: SettingsDialogButtonProps) {
+export function SettingsDialogButton({ testId, className, showRouteDot = false }: SettingsDialogButtonProps) {
   // Every open of settings is a deliberate click, so no once option.
   const [open, setOpen] = useTrackedOpen(() => trackFeature('panel-open', { target: 'settings' }));
 
@@ -32,11 +35,12 @@ export function SettingsDialogButton({ testId, className }: SettingsDialogButton
           <Button
             variant="ghost"
             size="icon"
-            className={cn(open ? 'bg-white/10 text-foreground' : 'text-muted-foreground hover:text-foreground', className)}
+            className={cn('relative', open ? 'bg-white/10 text-foreground' : 'text-muted-foreground hover:text-foreground', className)}
             aria-label="Settings"
             data-testid={testId}
           >
             <Settings className="h-4 w-4" aria-hidden="true" />
+            {showRouteDot && <RouteDot testid="settings-notification-dot" variant="corner" />}
           </Button>
         </DialogTrigger>
       </Tooltip>

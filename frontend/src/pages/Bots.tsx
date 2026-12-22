@@ -48,6 +48,7 @@ import { SetupScreen } from '@/components/bots/SetupScreen';
 import { PersonaGrid } from '@/components/bots/PersonaGrid';
 import { PersonaDetailSurface } from '@/components/bots/PersonaDetailSurface';
 import { personaFor, type Persona } from '@/lib/personas/personaRegistry';
+import { useThemedPersona } from '@/lib/personas/themedPersona';
 import { useBotGame, type BotGameSettings } from '@/hooks/useBotGame';
 import { useFitBoardToViewport } from '@/hooks/useFitBoardToViewport';
 import { useBoardResize } from '@/hooks/useBoardResize';
@@ -397,7 +398,7 @@ function BotsGame({
   // render and reused by both layouts' player rows, the bubble, and the
   // result surfaces below, rather than each re-implementing the
   // `settings.personaId -> PERSONA_REGISTRY` ternary inline.
-  const persona = personaFor(settings);
+  const persona = useThemedPersona(personaFor(settings));
   // The draw offer's Accept/Decline pair renders
   // INSIDE the bubble (both breakpoints) — `drawOfferActionsOrUndefined`
   // returns `undefined` while no offer is live, which is what lets

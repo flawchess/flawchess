@@ -41,6 +41,7 @@ vi.mock('@/hooks/useUserProfile', async (importOriginal) => ({
 
 // The real Privacy card uses useSetLeaderboardHidden (absent from the
 // factory above) and a QueryClient; the settings overlay tests do not exercise it.
+vi.mock('@/components/feature-route/ThemesRouteStop', () => ({ ThemesRouteStop: () => null }));
 vi.mock('@/components/settings/LeaderboardPrivacyCard', () => ({
   LeaderboardPrivacyCard: () => null,
 }));
@@ -1095,6 +1096,19 @@ describe('Feature route dot', () => {
 
     expect(headerDotIds('/bots')).toEqual(['endgames-notification-dot']);
     expect(drawerDotIds('/bots')).toEqual(['endgames-notification-dot-drawer']);
+  });
+
+  it('themes: the dot is on the settings cogwheel, on More and on its Settings row, and on no nav item', () => {
+    profileState = { ...UNLOCKED, feature_route: routeWithDone([...ALL_BUT_ENDGAMES, 'endgames', 'threat-check']) };
+    tier1State = true;
+    trainProgressData = { pending_count: 0 };
+
+    expect(headerDotIds('/bots')).toEqual(['settings-notification-dot']);
+    expect(drawerDotIds('/bots')).toEqual(['settings-notification-dot-drawer']);
+    renderMobileBottomBar('/bots');
+    expect(screen.getByTestId('mobile-nav-more').contains(screen.getByTestId('settings-notification-dot-mobile'))).toBe(
+      true,
+    );
   });
 
   it('a profile without feature_route shows no route dot on the drawer (fails closed)', () => {

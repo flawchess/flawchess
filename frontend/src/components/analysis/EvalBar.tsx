@@ -113,7 +113,7 @@ export function EvalBar({
       role="img"
       aria-label={ariaLabel}
       className={cn(
-        'relative flex flex-col rounded overflow-hidden w-5',
+        'eval-bar relative flex flex-col rounded overflow-hidden w-5',
         // Thicker frame when accented so the source color reads at a glance.
         accentColor ? 'border-2' : 'border border-border',
         className,

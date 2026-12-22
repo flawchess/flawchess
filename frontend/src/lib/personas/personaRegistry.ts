@@ -78,6 +78,9 @@ export type PersonaId = `${Lowercase<Style>}-${Rung}`;
 export type Temperament = 'stern' | 'friendly' | 'smart';
 
 /** A single persona slot: a complete, named, pinned opponent identity. */
+/** Item rarity in the Exile theme, from common to best. Its colors are in index.css. */
+export type PersonaRarity = 'normal' | 'magic' | 'rare' | 'unique';
+
 export interface Persona {
   id: PersonaId;
   style: Style;
@@ -100,10 +103,15 @@ export interface Persona {
   /** Placeholder-avatar glyph — species-appropriate emoji rendered on
    * the persona's per-style tint (`personaAvatars.ts`). */
   avatarEmoji: string;
-  /** Optional per-persona override for the avatar image URL. No persona sets
-   * it; `resolveAvatarSrc` (personaAvatars.ts) prefers it when present and
-   * otherwise falls back to the glob-backed lookup keyed by persona id. */
+  /** Optional per-persona override for the avatar image URL. No registry entry
+   * sets it, an app theme may (`themedPersona.ts`); `resolveAvatarSrc`
+   * (personaAvatars.ts) prefers it when present and otherwise falls back to
+   * the glob-backed lookup keyed by persona id. */
   avatarSrc?: string;
+  /** One line of flavor text for the detail dialog, set by an app theme only. */
+  flavor?: string;
+  /** How the Exile theme ranks this bot as loot; it colors the name. */
+  rarity?: PersonaRarity;
   /**
    * The Train bot-casting voice. Required on every entry —
    * `Record<PersonaId, Persona>` makes a missed slot a compile error, which

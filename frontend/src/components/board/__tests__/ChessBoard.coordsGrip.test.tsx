@@ -32,12 +32,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** jsdom reports colors as rgb(); compare against the theme hex. */
-function rgb(hex: string): string {
-  const n = parseInt(hex.slice(1), 16);
-  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
-}
-
 describe('BoardCoordinates (AC-8)', () => {
   it('puts rank numbers on the right edge and file letters on the bottom edge, white at the bottom', () => {
     render(<BoardCoordinates boardWidth={BOARD_PX} flipped={false} />);
@@ -48,8 +42,8 @@ describe('BoardCoordinates (AC-8)', () => {
     expect(rank8.style.right).toBe('3px');
     expect(rank8.style.left).toBe('');
     // h1 is light (dark label), h8 is dark (light label).
-    expect(rank1.style.color).toBe(rgb(BOARD_DARK_SQUARE));
-    expect(rank8.style.color).toBe(rgb(BOARD_LIGHT_SQUARE));
+    expect(rank1.style.color).toBe(BOARD_DARK_SQUARE);
+    expect(rank8.style.color).toBe(BOARD_LIGHT_SQUARE);
 
     const fileA = screen.getByTestId('board-coord-file-a');
     const fileH = screen.getByTestId('board-coord-file-h');
@@ -58,8 +52,8 @@ describe('BoardCoordinates (AC-8)', () => {
     expect(fileA.style.bottom).toBe('1px');
     expect(fileA.style.right).toBe('');
     // a1 is dark (light label), h1 is light (dark label).
-    expect(fileA.style.color).toBe(rgb(BOARD_LIGHT_SQUARE));
-    expect(fileH.style.color).toBe(rgb(BOARD_DARK_SQUARE));
+    expect(fileA.style.color).toBe(BOARD_LIGHT_SQUARE);
+    expect(fileH.style.color).toBe(BOARD_DARK_SQUARE);
   });
 
   it('mirrors for the viewer when flipped: rank 1 on top, the h-file on the left', () => {
@@ -69,11 +63,11 @@ describe('BoardCoordinates (AC-8)', () => {
     expect(screen.getByTestId('board-coord-file-h').style.left).toBe('3px');
     expect(screen.getByTestId('board-coord-file-a').style.left).toBe(`${7 * SQ + 3}px`);
     // Right edge is the a-file: a8 light (dark label), a1 dark (light label).
-    expect(screen.getByTestId('board-coord-rank-8').style.color).toBe(rgb(BOARD_DARK_SQUARE));
-    expect(screen.getByTestId('board-coord-rank-1').style.color).toBe(rgb(BOARD_LIGHT_SQUARE));
+    expect(screen.getByTestId('board-coord-rank-8').style.color).toBe(BOARD_DARK_SQUARE);
+    expect(screen.getByTestId('board-coord-rank-1').style.color).toBe(BOARD_LIGHT_SQUARE);
     // Bottom row is rank 8: h8 dark (light label), a8 light (dark label).
-    expect(screen.getByTestId('board-coord-file-h').style.color).toBe(rgb(BOARD_LIGHT_SQUARE));
-    expect(screen.getByTestId('board-coord-file-a').style.color).toBe(rgb(BOARD_DARK_SQUARE));
+    expect(screen.getByTestId('board-coord-file-h').style.color).toBe(BOARD_LIGHT_SQUARE);
+    expect(screen.getByTestId('board-coord-file-a').style.color).toBe(BOARD_DARK_SQUARE);
   });
 });
 

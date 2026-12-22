@@ -570,7 +570,7 @@ export function OpeningsPage() {
   }
 
   return (
-    <div data-testid="openings-page" className="flex min-h-0 flex-1 flex-col bg-background">
+    <div data-testid="openings-page" className="flex min-h-0 flex-1 flex-col bg-page">
       {/* max-lg:short:py-2: a phone held sideways (below 560px tall) keeps the small top
           padding past md, so the height-fitted board gets those pixels. */}
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-2 md:py-6 md:px-6 max-lg:short:py-2">
@@ -588,7 +588,7 @@ export function OpeningsPage() {
               <ArrowRightLeft className="mr-1.5 h-4 w-4" />
               Moves
               {activeTab === 'explorer' && (
-                <span className="ml-1.5 inline-flex items-center [&>span]:text-white! [&>span:hover]:text-white/80!" onClick={(e) => e.stopPropagation()}>
+                <span className="ml-1.5 inline-flex items-center [&>span]:text-brand-foreground! [&>span:hover]:text-brand-foreground/80!" onClick={(e) => e.stopPropagation()}>
                   <InfoPopover ariaLabel={TAB_INFO.explorer.aria} testId="tab-explorer-info" side="bottom">
                     {TAB_INFO.explorer.text}
                   </InfoPopover>
@@ -599,7 +599,7 @@ export function OpeningsPage() {
               <Swords className="mr-1.5 h-4 w-4" />
               Games
               {activeTab === 'games' && (
-                <span className="ml-1.5 inline-flex items-center [&>span]:text-white! [&>span:hover]:text-white/80!" onClick={(e) => e.stopPropagation()}>
+                <span className="ml-1.5 inline-flex items-center [&>span]:text-brand-foreground! [&>span:hover]:text-brand-foreground/80!" onClick={(e) => e.stopPropagation()}>
                   <InfoPopover ariaLabel={TAB_INFO.games.aria} testId="tab-games-info" side="bottom">
                     {TAB_INFO.games.text}
                   </InfoPopover>
@@ -715,7 +715,7 @@ export function OpeningsPage() {
                 <ArrowRightLeft className="mr-1.5 h-4 w-4" />
                 Moves
                 {activeTab === 'explorer' && (
-                  <span className="ml-1.5 inline-flex items-center [&>span]:text-white! [&>span:hover]:text-white/80!" onClick={(e) => e.stopPropagation()}>
+                  <span className="ml-1.5 inline-flex items-center [&>span]:text-brand-foreground! [&>span:hover]:text-brand-foreground/80!" onClick={(e) => e.stopPropagation()}>
                     <InfoPopover ariaLabel={TAB_INFO.explorer.aria} testId="tab-explorer-info-mobile" side="bottom">
                       {TAB_INFO.explorer.text}
                     </InfoPopover>
@@ -726,7 +726,7 @@ export function OpeningsPage() {
                 <Swords className="mr-1.5 h-4 w-4" />
                 Games
                 {activeTab === 'games' && (
-                  <span className="ml-1.5 inline-flex items-center [&>span]:text-white! [&>span:hover]:text-white/80!" onClick={(e) => e.stopPropagation()}>
+                  <span className="ml-1.5 inline-flex items-center [&>span]:text-brand-foreground! [&>span:hover]:text-brand-foreground/80!" onClick={(e) => e.stopPropagation()}>
                     <InfoPopover ariaLabel={TAB_INFO.games.aria} testId="tab-games-info-mobile" side="bottom">
                       {TAB_INFO.games.text}
                     </InfoPopover>

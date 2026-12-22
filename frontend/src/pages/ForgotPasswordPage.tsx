@@ -10,7 +10,7 @@ export function ForgotPasswordPage() {
   return (
     <div
       data-testid="forgot-password-page"
-      className="flex min-h-screen flex-col items-center justify-center bg-background px-4"
+      className="flex min-h-screen flex-col items-center justify-center bg-page px-4"
     >
       <Link to="/" className="mb-8 text-center" data-testid="forgot-password-logo-home">
         <img src="/icons/logo-256.png" alt="FlawChess logo" className="mx-auto mb-4 h-32 w-32" />

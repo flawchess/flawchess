@@ -25,6 +25,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { useIsPortraitSmBand, useIsSmUp, useIsTrainSideBand } from '@/hooks/useIsDesktop';
 import { cn } from '@/lib/utils';
 import { placeholderAvatarFor, resolveAvatarSrc } from '@/lib/personas/personaAvatars';
+import { useThemedPersona } from '@/lib/personas/themedPersona';
 import type { Persona } from '@/lib/personas/personaRegistry';
 import { prefersReducedMotion } from '@/lib/confetti';
 import { TRAIN_BUBBLE_BORDER, TRAIN_BUBBLE_NUDGE_BORDER } from '@/lib/theme';
@@ -111,7 +112,7 @@ export function TrainBotAvatar({
   className: string;
 }): ReactElement {
   const avatar = placeholderAvatarFor(persona);
-  const avatarSrc = resolveAvatarSrc(persona);
+  const avatarSrc = resolveAvatarSrc(useThemedPersona(persona));
   return (
     <span
       aria-hidden="true"
@@ -138,6 +139,7 @@ export function TrainBotBubble({
   leading,
   avatarInside = false,
 }: TrainBotBubbleProps): ReactElement {
+  const { name } = useThemedPersona(persona);
   const isSmUp = useIsSmUp();
   const isSideBand = useIsTrainSideBand();
   const sideBySide = leading !== undefined;
@@ -163,7 +165,7 @@ export function TrainBotBubble({
     <div
       className={cn('flex w-full', !compact && 'flex-row items-start gap-3')}
       role={compact ? 'group' : undefined}
-      aria-label={compact ? persona.name : undefined}
+      aria-label={compact ? name : undefined}
       data-testid="train-bot-bubble"
       data-state={state}
       data-nudge={isNudge ? 'true' : undefined}
@@ -173,7 +175,7 @@ export function TrainBotBubble({
         <div className="flex shrink-0 flex-col items-center gap-1">
           <TrainBotAvatar persona={persona} className={AVATAR_SIZE_CLASS[avatarSize]} />
           <span className="text-sm font-medium text-foreground" data-testid="train-bot-name">
-            {persona.name}
+            {name}
           </span>
         </div>
       )}

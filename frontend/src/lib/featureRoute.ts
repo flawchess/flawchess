@@ -20,13 +20,18 @@ export type RouteControlSlot =
   | 'openings-played-as'
   | 'openings-filters'
   | 'train-start'
-  | 'train-threat-check-start';
+  | 'train-threat-check-start'
+  | 'settings';
 export type RouteDotSlot = `nav:${RouteNav}` | `subtab:${RouteSubtabSlot}` | `control:${RouteControlSlot}`;
 
 export interface RouteStepDef {
   id: FeatureRouteStepId;
-  /** The nav item the dot sits on while the user is outside the section (D-03). */
-  nav: RouteNav;
+  /**
+   * The nav item the dot sits on while the user is outside the section (D-03). Null when the
+   * target belongs to no section (the settings open from every page): the dot is then always
+   * on the control.
+   */
+  nav: RouteNav | null;
   /** The subtab the dot sits on once the user is inside the section (D-03). */
   subtab?: { slot: RouteSubtabSlot; isOn: (pathname: string) => boolean };
   /** The control the dot sits on for "used" steps, once the section and subtab are open. */
@@ -152,12 +157,21 @@ export const FEATURE_ROUTE: readonly RouteStepDef[] = [
   },
   // Phase 282 D-27: Threat Check, the Train mode launched for everyone. Done when its Start is
   // pressed. Last, because the registry is append-only and its order is the route: an account
-  // that finished the route gets the dot here, a new one after the steps before it.
+  // that finished the route before the launch got the dot here, a new one after the steps before it.
   {
     id: 'threat-check',
     nav: '/train',
     subtab: { slot: 'train-today', isOn: (p) => parseTrainRoute(p)?.tab === 'today' },
     control: 'train-threat-check-start',
+    completion: 'used',
+    requiresGames: false,
+  },
+  // The theme picker. Done when the settings open (ThemesRouteStop), not when a theme is
+  // picked: whoever looks and stays with Classic has seen it.
+  {
+    id: 'themes',
+    nav: null,
+    control: 'settings',
     completion: 'used',
     requiresGames: false,
   },
@@ -200,7 +214,7 @@ export function findCandidate(
 }
 
 function placeStep(step: RouteStepDef, pathname: string): RouteDotPlacement | null {
-  if (!isNavActive(step.nav, pathname)) return { step: step.id, slot: `nav:${step.nav}` };
+  if (step.nav != null && !isNavActive(step.nav, pathname)) return { step: step.id, slot: `nav:${step.nav}` };
   if (step.subtab != null && !step.subtab.isOn(pathname)) {
     return { step: step.id, slot: `subtab:${step.subtab.slot}` };
   }

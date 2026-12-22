@@ -2307,7 +2307,7 @@ export default function Analysis() {
   const phoneFooterNode = (className: string) => (
     <div
       data-testid="analysis-mobile-footer"
-      className={cn('border-t border-border bg-background px-2 py-2 pb-safe', className)}
+      className={cn('nav-caps border-t border-border bg-nav px-2 py-2 pb-safe', className)}
     >
       <BoardControls
         onBack={goBack}
@@ -2579,7 +2579,7 @@ export default function Analysis() {
     return (
       <div
         data-testid="analysis-page"
-        className={cn('flex min-h-0 flex-1 flex-col bg-background', hasPhoneFooter && 'pt-safe')}
+        className={cn('flex min-h-0 flex-1 flex-col bg-page', hasPhoneFooter && 'pt-safe')}
       >
         {pasteModalNode}
         {engineGateNode}
@@ -2618,7 +2618,7 @@ export default function Analysis() {
     <div
       data-testid="analysis-page"
       // pt-safe: no header above on phones, so the page itself clears the notch.
-      className="flex min-h-0 flex-1 flex-col bg-background pt-safe"
+      className="flex min-h-0 flex-1 flex-col bg-page pt-safe"
     >
       {pasteModalNode}
       {engineGateNode}

@@ -148,7 +148,7 @@ export function EvalCoverageBadge({
     <div className="flex items-center gap-2 flex-wrap justify-end">
       {/* Coverage pill */}
       <div
-        className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-sm font-bold shrink-0"
+        className="loot-label inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-sm font-bold shrink-0"
         style={{ background: 'oklch(1 0 0 / 4%)' }}
         data-testid="eval-coverage-badge"
         aria-label={ariaLabel}

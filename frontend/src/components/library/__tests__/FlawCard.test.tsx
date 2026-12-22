@@ -79,6 +79,7 @@ import {
   TAC_ALLOWED_LABEL,
   TAC_MISSED_ARROW,
   TAC_MISSED_LABEL,
+  squareHighlightStyle,
 } from '@/lib/theme';
 
 // ── jsdom stubs ───────────────────────────────────────────────────────────────
@@ -394,8 +395,8 @@ describe('FlawCard', () => {
       ] as const)('tints the from and to squares of a played %s in its severity color', (severity, tint) => {
         render(<FlawCard flaw={makeFlaw({ ...REPLAYED, severity })} />);
         expect(boardOptions().squareStyles).toEqual({
-          g1: { backgroundColor: tint },
-          f3: { backgroundColor: tint },
+          g1: squareHighlightStyle(tint),
+          f3: squareHighlightStyle(tint),
         });
       });
 

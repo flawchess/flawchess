@@ -147,7 +147,7 @@ export function PersonaGrid({
     // pattern — this is the Bots page's default setup-phase root).
     <div
       data-testid="bots-persona-grid"
-      className="mx-auto flex max-w-2xl flex-col gap-6 p-4 pb-20 sm:pb-4"
+      className="leaves-side-room mx-auto flex max-w-2xl flex-col gap-6 p-4 pb-20 sm:pb-4"
     >
       <BotWelcomeBubble feedbackAskDays={feedbackAskDays ?? null} />
 

@@ -3,6 +3,7 @@ import { MoveUpRight } from 'lucide-react';
 import { BOARD_CONTROL_ICONS } from '@/components/board/BoardControls';
 import { BotGamesCard } from '@/components/settings/BotGamesCard';
 import { LeaderboardPrivacyCard } from '@/components/settings/LeaderboardPrivacyCard';
+import { ThemeCard } from '@/components/settings/ThemeCard';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
@@ -30,6 +31,7 @@ import {
   type EngineToggleId,
   type SettingId,
 } from '@/lib/engineSettings';
+import { DEFAULT_THEME_ID, useTheme } from '@/lib/appTheme';
 import { setMuted, useMuted } from '@/lib/sounds';
 import { ANALYSIS_THREAT_ARROW, NEXT_MOVE_ARROW, TAC_MISSED } from '@/lib/theme';
 
@@ -209,6 +211,7 @@ const FastForwardIcon = BOARD_CONTROL_ICONS.fastForward;
 
 export function SettingsPanel() {
   const muted = useMuted();
+  const theme = useTheme();
   const { fcLines, fcArrows, sfLines, sfArrows } = useEngineDisplaySettings();
   const jumpOwnMovesOnly = useJumpOwnMovesOnly();
   const boardArrows = useBoardArrowSettings();
@@ -218,6 +221,7 @@ export function SettingsPanel() {
 
   const isAtDefaults =
     !muted &&
+    theme === DEFAULT_THEME_ID &&
     !jumpOwnMovesOnly &&
     boardArrows.nextMoveArrow === DEFAULT_BOARD_ARROWS.nextMoveArrow &&
     boardArrows.bestMoveArrow === DEFAULT_BOARD_ARROWS.bestMoveArrow &&
@@ -245,6 +249,8 @@ export function SettingsPanel() {
 
   return (
     <div data-testid="settings-panel" className="space-y-4">
+      <ThemeCard />
+
       <Card as="section" data-testid="settings-section-sound">
         <CardHeader as="h2" size="compact">Sound</CardHeader>
         <CardBody className="flex items-center gap-2">

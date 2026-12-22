@@ -27,7 +27,7 @@ export function AuthPage() {
   return (
     <div
       data-testid="auth-page"
-      className="flex min-h-screen flex-col items-center justify-center bg-background px-4 sm:landscape:flex-row sm:landscape:gap-16 sm:landscape:py-6"
+      className="flex min-h-screen flex-col items-center justify-center bg-page px-4 sm:landscape:flex-row sm:landscape:gap-16 sm:landscape:py-6"
     >
       {/* Portrait: logo beside the title and tagline, to save vertical space.
           Landscape: the whole block stacks into its own column left of the card. */}

@@ -9,6 +9,9 @@ import { trackFeature } from '@/lib/analytics';
 // ~1/3-width column, so a handful before collapsing is plenty.
 const TACTIC_CHIP_CAP_PER_GROUP = 6;
 
+// Hooks for the Pawn of Exile theme's row highlights (index.css). No style in the other themes.
+const ROW_HOOK = { missed: 'abyss-mod', allowed: 'mana-mod' } as const;
+
 interface TacticMotifGroupProps {
   /** Orientation this group represents — drives the chip ring/testid/highlight payload. */
   orientation: 'allowed' | 'missed';
@@ -72,6 +75,7 @@ export function TacticMotifGroup({
       labelTrailing={legend}
       footer={footer}
       inline={inline}
+      className={ROW_HOOK[orientation]}
     >
       {visible.map(({ motif, count, filterRingActive }) => (
         <TacticMotifChip

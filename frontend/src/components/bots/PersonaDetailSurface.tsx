@@ -28,6 +28,7 @@ import {
   CHIP_INACTIVE_CLASS,
 } from '@/components/bots/chipStyles';
 import { placeholderAvatarFor, resolveAvatarSrc } from '@/lib/personas/personaAvatars';
+import { useThemedPersona } from '@/lib/personas/themedPersona';
 import type { Persona } from '@/lib/personas/personaRegistry';
 import {
   readPersonaSetupSettings,
@@ -159,12 +160,13 @@ export interface PersonaDetailSurfaceProps {
 }
 
 export function PersonaDetailSurface({
-  persona,
+  persona: registryPersona,
   ownerKey,
   open,
   onOpenChange,
   onStart,
 }: PersonaDetailSurfaceProps): ReactElement | null {
+  const persona = useThemedPersona(registryPersona);
   const { colorPreference, tcLabel, setColorPreference, setTcLabel } = usePersonaDetailState(
     ownerKey,
     open,
@@ -205,8 +207,8 @@ export function PersonaDetailSurface({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-testid="persona-detail-surface">
-        <DialogHeader>
+      <DialogContent data-testid="persona-detail-surface" data-rarity={persona.rarity}>
+        <DialogHeader className="item-plate">
           <div className="flex items-center gap-3">
             <span
               aria-hidden="true"
@@ -220,14 +222,14 @@ export function PersonaDetailSurface({
               )}
             </span>
             <div className="flex flex-col gap-1">
-              <DialogTitle>{persona.name}</DialogTitle>
+              <DialogTitle className="item-name">{persona.name}</DialogTitle>
               {/* Display-only ELO/style text — never an EloSelector/
                   PlayStyleControl: this surface has no strength picker.
                   The calibrated label pairs with a disclosure popover as
                   supplementary hover/tap detail, never replacing the
                   visible label. */}
               <div className="flex items-center gap-1">
-                <p className="text-sm text-muted-foreground" data-testid="persona-detail-meta">
+                <p className="item-mod text-sm text-muted-foreground" data-testid="persona-detail-meta">
                   {`${persona.style} · ${persona.calibratedLabel}`}
                 </p>
                 <PersonaEloDisclosurePopover
@@ -241,6 +243,17 @@ export function PersonaDetailSurface({
         <p className="text-sm text-foreground" data-testid="persona-detail-bio">
           {persona.bio}
         </p>
+        {persona.flavor !== undefined && (
+          <p className="flavor-text text-sm italic" data-testid="persona-detail-flavor">
+            {persona.flavor}
+          </p>
+        )}
+        {/* The strongest bots are beyond saving. Rarity exists only in the Exile theme. */}
+        {persona.rarity === 'unique' && (
+          <p className="corrupted text-sm" data-testid="persona-detail-corrupted">
+            Corrupted
+          </p>
+        )}
 
         <div data-testid="persona-detail-color">
           <p className="mb-1 text-sm text-muted-foreground">Play as</p>

@@ -43,7 +43,8 @@ export type FeatureRouteStepId =
   | 'openings-stats'
   | 'endgames'
   | 'library-stats'
-  | 'threat-check';
+  | 'threat-check'
+  | 'themes';
 
 /** Body action of POST /users/me/feature-route. */
 export type FeatureRouteAction = 'current' | 'done' | 'skip';

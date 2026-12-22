@@ -136,7 +136,7 @@ export interface TrainStartScreenProps {
  * tabs. Bottom padding is `pb-6 md:pb-8`.
  */
 const LANDING_CONTAINER_CLASS =
-  'mx-auto flex w-full max-w-2xl flex-col items-start gap-4 pb-6 text-left md:pb-8 lg:max-w-4xl';
+  'leaves-side-room mx-auto flex w-full max-w-2xl flex-col items-start gap-4 pb-6 text-left md:pb-8 lg:max-w-4xl';
 
 /** One column on phones, in DOM order: streak card, launch notices, mode cards, schedule card,
  * teaser (Start stays above the schedule). From lg rows of two (owner, 2026-12-06; three mode

@@ -1,7 +1,8 @@
 import type { ReactElement, ReactNode } from 'react';
 import { Clock } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { CLOCK_LOW_TIME_URGENT, EVAL_BAR_BLACK, EVAL_BAR_WHITE } from '@/lib/theme';
+import { CLOCK_LOW_TIME_URGENT } from '@/lib/theme';
+import { LcdDigits } from './LcdDigits';
 import { MaterialDisplay } from './MaterialDisplay';
 
 /**
@@ -36,14 +37,13 @@ function ClockBadge({
 }): ReactElement {
   // Low time outranks side identity: at this point the row's job is to shout,
   // and the name + row position still say whose clock it is.
-  const background = clockUrgent ? CLOCK_LOW_TIME_URGENT : isWhite ? EVAL_BAR_WHITE : EVAL_BAR_BLACK;
   return (
     <span
       className={cn(
         'flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 font-bold tabular-nums',
-        clockUrgent || !isWhite ? 'text-white' : 'text-black',
+        clockUrgent ? 'text-white' : isWhite ? 'side-badge-white' : 'side-badge-black',
       )}
-      style={{ backgroundColor: background }}
+      style={clockUrgent ? { backgroundColor: CLOCK_LOW_TIME_URGENT } : undefined}
       data-testid={testId !== undefined ? `${testId}-clock-badge` : undefined}
     >
       <Clock
@@ -51,7 +51,7 @@ function ClockBadge({
         aria-hidden="true"
         data-testid={testId !== undefined ? `${testId}-clock-icon` : undefined}
       />
-      {formatClock(clockSeconds)}
+      <LcdDigits>{formatClock(clockSeconds)}</LcdDigits>
     </span>
   );
 }

@@ -1,10 +1,9 @@
 import { ChevronDown } from 'lucide-react';
+import { LcdDigits } from '@/components/board/LcdDigits';
 import { MoveQualityIcon } from '@/components/icons/MoveQualityIcon';
 import { FacepalmBlunderIcon } from '@/components/icons/SeverityGlyphIcon';
 import { InfoPopover } from '@/components/ui/info-popover';
 import {
-  EVAL_BAR_BLACK,
-  EVAL_BAR_WHITE,
   SIDE_SWATCH_BLACK,
   SIDE_SWATCH_WHITE,
   ACTIVE_FILTER_RING_CLASS,
@@ -253,9 +252,8 @@ export function MoveStats({
         data-testid={tid(`move-stats-accuracy-${side}`, gameId)}
         className={cn(
           'flex items-center justify-center rounded-md py-1.5 text-sm font-bold',
-          side === 'white' ? 'text-black' : 'text-white',
+          side === 'white' ? 'side-badge-white' : 'side-badge-black',
         )}
-        style={{ backgroundColor: side === 'white' ? EVAL_BAR_WHITE : EVAL_BAR_BLACK }}
       >
         {/* Color-literal side swatch: a small square filled with the side's
             actual board color, bordered in the opposing tone so it stays
@@ -270,9 +268,9 @@ export function MoveStats({
           style={{ backgroundColor: side === 'white' ? SIDE_SWATCH_WHITE : SIDE_SWATCH_BLACK }}
         />
         {value === null ? (
-          <span className={side === 'white' ? 'text-black/50' : 'text-white/60'}>—</span>
+          <span className={side === 'white' ? 'opacity-50' : 'opacity-60'}>—</span>
         ) : (
-          formatAccuracy(value)
+          <LcdDigits>{formatAccuracy(value)}</LcdDigits>
         )}
       </div>
     );

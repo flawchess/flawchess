@@ -264,7 +264,7 @@ export function FlawCard({ flaw, tacticOrientation = 'either' }: FlawCardProps) 
           facepalmType={flaw.facepalm_type}
           typeLine={flaw.type_line ?? null}
         />
-        <span className="min-w-0 truncate text-foreground">{moveNotation}</span>
+        <span className="keep-case min-w-0 truncate text-foreground">{moveNotation}</span>
         <span className="ml-auto flex shrink-0 items-center">
           <FlawPlatformLink flaw={flaw} />
         </span>

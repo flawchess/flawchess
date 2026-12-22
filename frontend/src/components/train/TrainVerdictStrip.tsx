@@ -19,6 +19,7 @@ import { TrainScoreChip } from '@/components/train/TrainVerdictDetails';
 import { trackFeature } from '@/lib/analytics';
 import type { PanelTarget } from '@/lib/analytics';
 import { placeholderAvatarFor, resolveAvatarSrc } from '@/lib/personas/personaAvatars';
+import { useThemedPersona } from '@/lib/personas/themedPersona';
 import type { Persona } from '@/lib/personas/personaRegistry';
 import { TOUR_SPOTLIGHT_CLASS, TRAIN_BUBBLE_BORDER } from '@/lib/theme';
 import { cn } from '@/lib/utils';
@@ -59,7 +60,8 @@ export function TrainVerdictStrip({
 }: TrainVerdictStripProps): ReactElement {
   const [expanded, setExpanded] = useState(false);
   const avatar = placeholderAvatarFor(persona);
-  const avatarSrc = resolveAvatarSrc(persona);
+  const themed = useThemedPersona(persona);
+  const avatarSrc = resolveAvatarSrc(themed);
 
   function handleToggle(): void {
     if (!expanded) {
@@ -78,7 +80,7 @@ export function TrainVerdictStrip({
       <button
         type="button"
         aria-expanded={expanded}
-        aria-label={`${persona.name}: ${line}. ${expanded ? 'Hide' : 'Show'} details`}
+        aria-label={`${themed.name}: ${line}. ${expanded ? 'Hide' : 'Show'} details`}
         onClick={handleToggle}
         className="flex w-full items-center gap-2 px-3 py-2 text-left"
         data-testid="train-verdict-strip"
@@ -92,7 +94,7 @@ export function TrainVerdictStrip({
           style={{ backgroundColor: avatar.tint }}
           data-testid="train-verdict-strip-avatar"
           data-persona-id={persona.id}
-          data-persona-name={persona.name}
+          data-persona-name={themed.name}
         >
           {avatarSrc !== undefined ? (
             <img src={avatarSrc} alt="" className="h-full w-full object-cover" />
@@ -146,7 +148,8 @@ export interface TrainVerdictCardProps {
  */
 export function TrainVerdictCard({ persona, spotlight = false, renderDetails }: TrainVerdictCardProps): ReactElement {
   const avatar = placeholderAvatarFor(persona);
-  const avatarSrc = resolveAvatarSrc(persona);
+  const themed = useThemedPersona(persona);
+  const avatarSrc = resolveAvatarSrc(themed);
   const avatarNode = (
     <span
       aria-hidden="true"
@@ -157,7 +160,7 @@ export function TrainVerdictCard({ persona, spotlight = false, renderDetails }: 
       style={{ backgroundColor: avatar.tint }}
       data-testid="train-verdict-card-avatar"
       data-persona-id={persona.id}
-      data-persona-name={persona.name}
+      data-persona-name={themed.name}
     >
       {avatarSrc !== undefined ? <img src={avatarSrc} alt="" className="h-full w-full object-cover" /> : avatar.emoji}
     </span>
@@ -165,7 +168,7 @@ export function TrainVerdictCard({ persona, spotlight = false, renderDetails }: 
   return (
     <div
       role="group"
-      aria-label={persona.name}
+      aria-label={themed.name}
       className={cn('w-full rounded-2xl border-2 bg-background px-4 py-3 text-sm', spotlight && TOUR_SPOTLIGHT_CLASS)}
       style={{ borderColor: TRAIN_BUBBLE_BORDER }}
       data-testid="train-verdict-card"

@@ -26,7 +26,7 @@ import {
 import { uciToSquares } from '@/lib/sanToSquares';
 import {
   ARROW_OPACITY,
-  BOARD_LIGHT_SQUARE,
+  SECONDARY_BADGE_MIX_BASE,
   FLAWCHESS_ARROW_RGB,
   FLAWCHESS_PRIMARY_ALPHA,
   SECONDARY_BADGE_MIX_MIN,
@@ -109,7 +109,7 @@ function rgbChannels(color: string): [number, number, number] {
 
 /**
  * Opaque eval-badge fill for a secondary engine line in the engine-lines lists: the
- * engine's arrow color mixed toward BOARD_LIGHT_SQUARE, with its share scaled linearly
+ * engine's arrow color mixed toward SECONDARY_BADGE_MIX_BASE, with its share scaled linearly
  * from the line's arrow alpha (primaryAlpha -> 1, i.e. the pure engine color, ALPHA_MIN ->
  * BADGE_MIX_MIN), so the badge fades with move quality like its board arrow. Opaque on
  * purpose: see the token comment in theme.ts.
@@ -118,7 +118,7 @@ function fadedBadgeColor(arrowRgb: string, alpha: number, primaryAlpha: number):
   const t = (alpha - STOCKFISH_SECONDARY_ALPHA_MIN) / (primaryAlpha - STOCKFISH_SECONDARY_ALPHA_MIN);
   const share = SECONDARY_BADGE_MIX_MIN + t * (1 - SECONDARY_BADGE_MIX_MIN);
   const engine = rgbChannels(arrowRgb);
-  const base = rgbChannels(BOARD_LIGHT_SQUARE);
+  const base = rgbChannels(SECONDARY_BADGE_MIX_BASE);
   const [r, g, b] = engine.map((c, i) => Math.round(c * share + base[i]! * (1 - share)));
   return `rgb(${r}, ${g}, ${b})`;
 }

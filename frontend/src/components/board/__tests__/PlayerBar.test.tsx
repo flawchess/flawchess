@@ -43,19 +43,24 @@ describe('PlayerBar', () => {
       <PlayerBar isWhite name="A" rating={null} clockSeconds={30} testId="pb" />,
     );
     const white = screen.getByTestId('pb-clock-badge');
-    expect(white.getAttribute('style')).toContain('background-color');
-    expect(white.getAttribute('class')).toContain('text-black');
+    expect(white.getAttribute('class')).toContain('side-badge-white');
     unmount();
 
     render(<PlayerBar isWhite={false} name="A" rating={null} clockSeconds={30} testId="pb" />);
     const black = screen.getByTestId('pb-clock-badge');
-    expect(black.getAttribute('style')).not.toBe(white.getAttribute('style'));
-    expect(black.getAttribute('class')).toContain('text-white');
+    expect(black.getAttribute('class')).toContain('side-badge-black');
   });
 
   it('formats the clock as m:ss (floored)', () => {
     render(<PlayerBar isWhite name="A" rating={1500} clockSeconds={179.4} testId="pb" />);
     expect(screen.getByTestId('pb').textContent).toContain('2:59');
+  });
+
+  it('gives the Chess Clock theme the unlit digits behind the clock, out of the text', () => {
+    render(<PlayerBar isWhite name="A" rating={1500} clockSeconds={179.4} testId="pb" />);
+    const digits = screen.getByTestId('pb-clock-badge').querySelector('.lcd-digits');
+    expect(digits?.textContent).toBe('2:59');
+    expect(digits?.getAttribute('data-unlit')).toBe('8:88');
   });
 
   it('zero-pads the seconds', () => {
@@ -157,6 +162,6 @@ describe('PlayerBar', () => {
     render(<PlayerBar isWhite name="A" rating={1500} clockSeconds={5} testId="pb" />);
     const calm = screen.getByTestId('pb-clock-badge');
     expect(calm.getAttribute('style')).not.toBe(urgentStyle);
-    expect(calm.getAttribute('class')).toContain('text-black');
+    expect(calm.getAttribute('class')).toContain('side-badge-white');
   });
 });

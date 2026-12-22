@@ -335,7 +335,7 @@ export function HomePageContent() {
 
       {/* Hero — radial bronze glow is centered on just the hero content (not the
           stacked mobile hero-feature section below, which has its own charcoal section) */}
-      <div className="bg-[radial-gradient(ellipse_at_center,rgba(205,127,50,0.12),transparent_65%)]">
+      <div className="bg-[radial-gradient(ellipse_at_center,rgb(var(--brand-glow)/0.12),transparent_65%)]">
       <section data-testid="hero-section" className="max-w-6xl mx-auto px-4 py-8 lg:py-12">
         <div className="grid grid-cols-1 lg:grid-cols-[2fr_3fr] gap-8 lg:gap-12 items-center">
           {/* Left column: existing hero content — centered at all breakpoints. */}
@@ -358,9 +358,9 @@ export function HomePageContent() {
               data-testid="hero-divider"
             >
               {/* Thin line, transparent → bronze → bright center → bronze → transparent */}
-              <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-[linear-gradient(to_right,transparent,rgba(205,127,50,0.85)_25%,#FFE9B8_50%,rgba(205,127,50,0.85)_75%,transparent)]" />
+              <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-[linear-gradient(to_right,transparent,rgb(var(--brand-glow)/0.85)_25%,var(--brand-glow-core)_50%,rgb(var(--brand-glow)/0.85)_75%,transparent)]" />
               {/* Outer wide soft halo */}
-              <div className="absolute left-1/2 top-1/2 h-10 w-72 -translate-x-1/2 -translate-y-1/2 bg-[radial-gradient(ellipse_at_center,rgba(205,127,50,0.35),transparent_70%)] blur-md" />
+              <div className="absolute left-1/2 top-1/2 h-10 w-72 -translate-x-1/2 -translate-y-1/2 bg-[radial-gradient(ellipse_at_center,rgb(var(--brand-glow)/0.35),transparent_70%)] blur-md" />
             </div>
             <p className="mt-4 text-base leading-relaxed text-muted-foreground">
               Find and fix your chess flaws. Analyze your chess.com and lichess games for free, train on puzzles built from your own blunders, learn to spot threats, and play human-like bots.
@@ -424,7 +424,7 @@ export function HomePageContent() {
             <img
               src={heroFeature.screenshot.src}
               alt={heroFeature.screenshot.alt}
-              className="rounded-lg border border-[rgba(205,127,50,0.85)] shadow-[0_0_24px_rgba(205,127,50,0.35)] w-full mb-4"
+              className="rounded-lg border border-[rgb(var(--brand-glow)/0.85)] shadow-[0_0_24px_rgb(var(--brand-glow)/0.35)] w-full mb-4"
             />
             <ul className="list-disc pl-5 space-y-1 text-base leading-relaxed text-muted-foreground">
               {heroDescItems.map((item, i) => <li key={i}>{renderBullet(item)}</li>)}
@@ -449,7 +449,7 @@ export function HomePageContent() {
           <img
             src={heroFeature.screenshot.src}
             alt={heroFeature.screenshot.alt}
-            className="rounded-lg border border-[rgba(205,127,50,0.85)] shadow-[0_0_24px_rgba(205,127,50,0.35)] w-full"
+            className="rounded-lg border border-[rgb(var(--brand-glow)/0.85)] shadow-[0_0_24px_rgb(var(--brand-glow)/0.35)] w-full"
           />
           <ul className="list-disc pl-5 space-y-1 text-base leading-relaxed text-muted-foreground">
             {heroDescItems.map((item, i) => <li key={i}>{renderBullet(item)}</li>)}
@@ -488,7 +488,7 @@ export function HomePageContent() {
             <img
               src={screenshot.src}
               alt={screenshot.alt}
-              className="rounded-lg border border-[rgba(205,127,50,0.85)] shadow-[0_0_24px_rgba(205,127,50,0.35)] w-full"
+              className="rounded-lg border border-[rgb(var(--brand-glow)/0.85)] shadow-[0_0_24px_rgb(var(--brand-glow)/0.35)] w-full"
             />
           );
           const desktopTextCol = (
@@ -532,7 +532,7 @@ export function HomePageContent() {
       {/* Development banner */}
       <div className="max-w-2xl mx-auto px-4 pt-12">
         <p
-          className="mx-auto max-w-lg rounded-lg border border-[rgba(205,127,50,0.85)] shadow-[0_0_24px_rgba(205,127,50,0.35)] px-4 py-3 text-sm text-muted-foreground text-center"
+          className="mx-auto max-w-lg rounded-lg border border-[rgb(var(--brand-glow)/0.85)] shadow-[0_0_24px_rgb(var(--brand-glow)/0.35)] px-4 py-3 text-sm text-muted-foreground text-center"
           data-testid="beta-badge"
         >
           🏗️ Under active development. Bug
