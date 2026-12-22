@@ -499,6 +499,17 @@ describe('Sentry.init config', () => {
     expect(denyUrls.some((p) => p.test(beaconUrl))).toBe(true);
   });
 
+  it('denyUrls matches Startpage proxy frames but not our own (FLAWCHESS-E7)', async () => {
+    const Sentry = await import('@sentry/react');
+    await import('@/instrument');
+
+    const initCall = vi.mocked(Sentry.init).mock.calls[0]?.[0];
+    const denyUrls = (initCall?.denyUrls ?? []) as RegExp[];
+    const isDenied = (url: string) => denyUrls.some((p) => p.test(url));
+    expect(isDenied('https://av-eu1.startpage.com/__av/AWsqksOM3-8rfM_5an0Makfg28Bz')).toBe(true);
+    expect(isDenied('https://flawchess.com/assets/PlayerBar-0OKN2wU0.js')).toBe(false);
+  });
+
   // Sentry v11 flipped the dataCollection defaults to collect
   // everything (IP, cookies, bodies, headers) and attachStacktrace to true. This
   // pins the v10 behavior so an accidental removal fails here, not silently in prod.

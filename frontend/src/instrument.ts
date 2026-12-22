@@ -293,5 +293,9 @@ Sentry.init({
     // FLAWCHESS-CF: errors thrown by a browser extension's own content
     // scripts (e.g. "Window message ... timed out") are not ours to fix.
     /^(chrome|moz|safari-web)-extension:\/\//,
+    // FLAWCHESS-E7 to -EE: Startpage's Anonymous View proxy serves our bundle
+    // rewritten from its own host. The rewritten worker scripts crash on
+    // `location.hash`, so no engine can start there. Not ours to fix.
+    /^https:\/\/[\w-]+\.startpage\.com\/__av\//,
   ],
 });
