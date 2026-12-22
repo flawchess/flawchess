@@ -310,6 +310,41 @@ describe('sentryBeforeSend pasted-PGN rejection (FLAWCHESS-9W)', () => {
   });
 });
 
+describe('sentryBeforeSend headless guest refusal (FLAWCHESS-EG)', () => {
+  function guestCreateFailure(status: number, detail: unknown): AxiosLikeErrorInput {
+    return {
+      isAxiosError: true,
+      response: { status, data: { detail } },
+      config: { url: '/auth/guest/create', method: 'post' },
+    };
+  }
+
+  it('drops the 403 that refuses a guest account to a headless browser', async () => {
+    const { sentryBeforeSend } = await import('@/instrument');
+
+    const result = sentryBeforeSend(
+      makeEvent() as never,
+      makeHint(guestCreateFailure(403, 'HEADLESS_BROWSER_NOT_ALLOWED')) as never,
+    );
+    expect(result).toBeNull();
+  });
+
+  it('KEEPS any other 403 and the rate-limit 429 on the same endpoint', async () => {
+    const { sentryBeforeSend } = await import('@/instrument');
+
+    const forbidden = sentryBeforeSend(
+      makeEvent() as never,
+      makeHint(guestCreateFailure(403, 'blocked by proxy')) as never,
+    );
+    const rateLimited = sentryBeforeSend(
+      makeEvent() as never,
+      makeHint(guestCreateFailure(429, 'Too many guest accounts created from this IP')) as never,
+    );
+    expect(forbidden).not.toBeNull();
+    expect(rateLimited).not.toBeNull();
+  });
+});
+
 describe('sentryBeforeSend request attachment (FLAWCHESS-64)', () => {
   it("attaches config.url and the uppercased config.method to event.request", async () => {
     const { sentryBeforeSend } = await import('@/instrument');
