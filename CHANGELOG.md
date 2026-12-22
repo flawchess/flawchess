@@ -8,6 +8,12 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ## [Unreleased]
 
+### Added
+
+- Settings: a theme picker. Chess Clock is a second look for the whole app, set in a playing hall just before the round: a roll-up vinyl board with moulded plastic pieces, panels cut from the housing of a chess clock, and clocks and accuracies on a real seven-segment LCD. Classic, the look you know, stays the default. The choice is kept on this device. The red dot that points out new features now ends at the settings.
+- Settings: a third theme, Pawn of Exile, for those who like it dark. The board becomes a torn parchment floor over a slowly turning void, seen through the dark squares, with bone and obsidian pieces, and arrows that are beams of void with a burning rim in the arrow's color. The bots return as loot, with new portraits, titles and item rarities. Cards look like items: their headers are forged nameplates with glowing sockets, missed tactics have the green of the abyss, and a facepalm is as red as a corrupted item.
+- Settings: a fourth theme, Old Library. The board is a diagram page from an old chess book, on browned paper with hatched dark squares and woodcut pieces, read by candlelight between walnut shelves full of leather-bound books.
+
 ### Changed
 
 - Train, Personalized Puzzles: your first sessions now start with easy puzzles. While Hilda is still explaining the screen, every new puzzle is one whose best move most players at that level find, the first one has a single good move that wins material, and there are no red herrings. Your own blunders come first where they are easy enough, the rest come from players at your level.

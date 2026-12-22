@@ -213,7 +213,7 @@ export function TacticMotifChip({
       className={cn(
         // text-xs deliberately deviates from the CLAUDE.md text-sm floor to match the
         // flaw-tag chips (TagChip).
-        'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-bold',
+        'loot-label inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-bold',
         fitWidth && 'min-w-0 max-w-full',
         interactive && 'cursor-pointer transition-all hover:-translate-y-px',
         ringActive && ACTIVE_FILTER_RING_CLASS,
@@ -232,6 +232,7 @@ export function TacticMotifChip({
       aria-label={ariaLabel}
       // aria-pressed only when used as a switch tag (selected prop provided).
       aria-pressed={selected}
+      data-orientation={orientation}
       data-testid={testId}
       onMouseEnter={
         interactive

@@ -68,7 +68,7 @@ export function BotGameMobileBar({
     // `pb-2`: on phones without a bottom safe-area inset the
     // bar's own `pb-safe` is 0, so Resign sat flush against the browser's
     // bottom toolbar; this keeps a small gap under the buttons.
-    <div data-testid="bot-game-mobile-bar" className="flex flex-1 items-center gap-1 pb-2">
+    <div data-testid="bot-game-mobile-bar" className="nav-caps flex flex-1 items-center gap-1 pb-2">
       <Button
         variant="ghost"
         className={BOT_BAR_BUTTON_CLASS}

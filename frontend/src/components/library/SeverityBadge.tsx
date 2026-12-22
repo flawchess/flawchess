@@ -220,7 +220,7 @@ export function SeverityBadge({
           : undefined
       }
       className={cn(
-        'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 whitespace-nowrap',
+        'loot-label inline-flex items-center gap-1 rounded-full border px-2 py-0.5 whitespace-nowrap',
         interactive && 'transition-all hover:-translate-y-px',
         onActivate && 'cursor-pointer',
         isActive && ACTIVE_FILTER_RING_CLASS,
@@ -237,6 +237,7 @@ export function SeverityBadge({
         ...(isActive ? ({ '--tw-ring-color': palette.ring } as React.CSSProperties) : {}),
       }}
       aria-label={ariaLabel}
+      data-facepalm={isFacepalmBadge || undefined}
       data-testid={`severity-${severity}-${gameId}`}
       onMouseEnter={
         interactive

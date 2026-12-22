@@ -47,6 +47,7 @@ export function BoardCoordinates({ boardWidth, flipped }: { boardWidth: number; 
   return (
     <div
       aria-hidden="true"
+      className="board-coordinates"
       data-testid="board-coordinates"
       style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}
     >

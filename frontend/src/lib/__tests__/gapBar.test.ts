@@ -7,6 +7,8 @@ import {
   GAP_HEATMAP_TINT_MAX_PERCENT,
   GAP_HEATMAP_TINT_MIN_PERCENT,
   GAUGE_NEUTRAL,
+  WDL_LOSS,
+  WDL_WIN,
   ZONE_DANGER,
   ZONE_SUCCESS,
 } from '@/lib/theme';
@@ -294,20 +296,20 @@ describe('gapHeatmapFill', () => {
   const significantAt = (delta: number): GapCell =>
     cell({ delta, significant: true, zoneLo: LO, zoneHi: HI });
 
-  it('tints a significant gap just outside the band faintly, in ZONE_DANGER', () => {
+  it('tints a significant gap just outside the band faintly, in WDL_LOSS', () => {
     const fill = gapHeatmapFill(significantAt(0.31));
     expect(fill.tint).toBe('worse');
     expect(fill.percent).toBeGreaterThanOrEqual(GAP_HEATMAP_TINT_MIN_PERCENT);
     const midpoint = (GAP_HEATMAP_TINT_MIN_PERCENT + GAP_HEATMAP_TINT_MAX_PERCENT) / 2;
     expect(fill.percent).toBeLessThan(midpoint);
-    expect(fill.background).toBe(tintBackground(ZONE_DANGER, fill.percent));
+    expect(fill.background).toBe(tintBackground(WDL_LOSS, fill.percent));
   });
 
-  it('saturates ten band widths beyond the band at the max, ZONE_SUCCESS for a negative gap', () => {
+  it('saturates ten band widths beyond the band at the max, WDL_WIN for a negative gap', () => {
     const fill = gapHeatmapFill(significantAt(-(HI + 10 * (HI - LO))));
     expect(fill.tint).toBe('better');
     expect(fill.percent).toBe(GAP_HEATMAP_TINT_MAX_PERCENT);
-    expect(fill.background).toBe(tintBackground(ZONE_SUCCESS, GAP_HEATMAP_TINT_MAX_PERCENT));
+    expect(fill.background).toBe(tintBackground(WDL_WIN, GAP_HEATMAP_TINT_MAX_PERCENT));
   });
 
   it('never weakens as the gap grows beyond the band', () => {

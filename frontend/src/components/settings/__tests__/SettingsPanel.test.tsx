@@ -13,6 +13,7 @@ import {
   JUMP_OWN_MOVES_STORAGE_KEY,
   SETTINGS_STORAGE_KEYS,
 } from '@/lib/engineSettings';
+import { applyTheme, setTheme, THEME_STORAGE_KEY } from '@/lib/appTheme';
 import { MUTE_KEY } from '@/lib/sounds';
 
 const { trackEventMock, trackFeatureMock } = vi.hoisted(() => ({
@@ -26,6 +27,7 @@ vi.mock('@/lib/analytics', () => ({
 }));
 
 // The real card needs a QueryClientProvider; this suite renders the panel bare.
+vi.mock('@/components/feature-route/ThemesRouteStop', () => ({ ThemesRouteStop: () => null }));
 vi.mock('@/components/settings/LeaderboardPrivacyCard', () => ({
   LeaderboardPrivacyCard: () => <section data-testid="settings-section-privacy" />,
 }));
@@ -46,10 +48,11 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  applyTheme();
 });
 
 describe('SettingsPanel layout', () => {
-  it('renders the sections in order Sound, Board, Stockfish, FlawChess engine, Jump, Privacy', () => {
+  it('renders the sections in order Theme, Sound, Board, Stockfish, FlawChess engine, Jump, Privacy', () => {
     render(<SettingsPanel />);
     const sound = screen.getByTestId('settings-section-sound');
     const board = screen.getByTestId('settings-section-board');
@@ -57,6 +60,7 @@ describe('SettingsPanel layout', () => {
     const sf = screen.getByTestId('settings-section-stockfish');
     const follows = (a: HTMLElement, b: HTMLElement): boolean =>
       Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(screen.getByTestId('settings-section-theme'), sound)).toBe(true);
     expect(follows(sound, board)).toBe(true);
     expect(follows(board, sf)).toBe(true);
     expect(follows(sf, fc)).toBe(true);
@@ -89,6 +93,37 @@ describe('SettingsPanel layout', () => {
       [0, 1, 2, 3].forEach((n) => expect(screen.getByTestId(`${prefix}-arrows-${n}`)).toBeTruthy());
       expect(screen.queryByTestId(`${prefix}-arrows-4`)).toBeNull();
     }
+  });
+});
+
+describe('Theme picker', () => {
+  it('defaults to classic; a pick is applied, persisted and evented once, a re-tap does nothing', () => {
+    render(<SettingsPanel />);
+    expect(screen.getByTestId('settings-theme-classic').getAttribute('data-state')).toBe('on');
+
+    const chessClock = screen.getByTestId('settings-theme-chess-clock');
+    fireEvent.click(chessClock);
+    fireEvent.click(chessClock);
+    expect(chessClock.getAttribute('data-state')).toBe('on');
+    expect(document.documentElement.dataset.theme).toBe('chess-clock');
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('chess-clock');
+    expect(trackEventMock).toHaveBeenCalledTimes(1);
+    expect(trackEventMock).toHaveBeenCalledWith('settings-change', { setting: 'theme', value: 'chess-clock' });
+
+    // Exile opens through a portal animation; without the View Transitions API it applies at once.
+    fireEvent.click(screen.getByTestId('settings-theme-exile'));
+    expect(document.documentElement.dataset.theme).toBe('exile');
+    expect(trackEventMock).toHaveBeenCalledWith('settings-change', { setting: 'theme', value: 'exile' });
+  });
+
+  it('counts as a change for Reset, which returns to classic', () => {
+    setTheme('chess-clock');
+    render(<SettingsPanel />);
+    const reset = screen.getByTestId('btn-settings-reset') as HTMLButtonElement;
+    expect(reset.disabled).toBe(false);
+    fireEvent.click(reset);
+    expect(document.documentElement.dataset.theme).toBe('classic');
+    expect(reset.disabled).toBe(true);
   });
 });
 

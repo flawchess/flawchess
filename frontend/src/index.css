@@ -24,7 +24,9 @@
     }
 }
 
-:root {
+/* [data-theme='classic'] repeats :root/.dark so the theme picker's Classic swatch keeps these
+   values while another theme is active. */
+:root, [data-theme='classic'] {
     --background: oklch(1 0 0);
     --foreground: oklch(0.145 0 0);
     --card: oklch(1 0 0);
@@ -79,12 +81,57 @@
     --card-edge: oklch(1 0 0 / 8%);
     --card-band: oklch(1 0 0 / 3.5%);
     --card-band-hover: oklch(1 0 0 / 6%);
+    /* Theme variables used by lib/theme.ts and the utilities below. These are the classic
+       theme's values; the other themes override them in their [data-theme] block. */
+    --app-font: 'Nunito Sans', sans-serif;
+    --app-font-brand: 'Fredoka', sans-serif;
+    /* Same as --background, but resolved: the browser toolbar color (lib/appTheme.ts). */
+    --browser-chrome: #0a0a0a;
+    /* The page behind the cards. */
+    --page: var(--background);
+    /* Nav header, phone header and bottom bar. */
+    --nav: oklch(0.145 0 0);
+    /* Text and icons on a solid --brand-brown fill. The brand-brown names are the brand
+       slot, not a promise of brown: other themes put their own accent in it. */
+    --brand-foreground: #ffffff;
+    --brand-tab-sheen: linear-gradient(to bottom, rgba(255,255,255,0.35) 0%, rgba(255,255,255,0.05) 60%, rgba(0,0,0,0.05) 100%);
+    /* RGB channels of the bronze glow: homepage frames and "Flaw fixed". */
+    --brand-glow: 205 127 50;
+    --brand-glow-core: #FFE9B8;
+    --texture-opacity: 0.06;
+    --board-dark: #B68965;
+    --board-light: #F0DAB7;
+    /* What the squares are filled with; see-through in Exile, so not the same as the ink. */
+    --board-dark-fill: var(--board-dark);
+    --board-light-fill: var(--board-light);
+    --board-grip: #5C3A21;
+    --board-grip-hover: rgba(191, 87, 0, 0.7);
+    /* The two sides: eval bar, eval chart, clock badges, accuracy pills. */
+    --side-white: oklch(0.78 0 0);
+    --side-black: oklch(0.32 0 0);
+    --side-white-ink: #000000;
+    --side-black-ink: #ffffff;
+    --side-badge-shadow: none;
+    --eval-line: oklch(0.82 0 0);
+    --eval-phase-label: oklch(0.65 0 0);
+    --eval-cursor: oklch(0.985 0 0);
+    --stockfish-accent: oklch(0.58 0.16 255);
+    --maia-accent: oklch(0.58 0.20 290);
+    --great-accent: oklch(0.58 0.18 220);
+    --sev-blunder: oklch(0.58 0.19 25);
+    --facepalm-number: oklch(0.42 0.17 25);
+    --zone-danger: oklch(0.50 0.15 25);
+    --zone-neutral: oklch(0.50 0.14 260);
+    --zone-success: oklch(0.50 0.14 145);
+    --gauge-neutral: oklch(0.55 0.18 260);
+    --bubble-border: oklch(0.55 0.02 40);
+    --metric-veil: oklch(0.205 0 0 / 0.55);
     --toggle-active: oklch(0.55 0 0);
     --toggle-active-hover: oklch(0.45 0 0);
     --toggle-active-foreground: oklch(0.98 0 0);
 }
 
-.dark {
+.dark, [data-theme='classic'] {
     --background: oklch(0.145 0 0);
     --foreground: oklch(0.985 0 0);
     --card: oklch(0.205 0 0);
@@ -121,8 +168,260 @@
     --toggle-active-foreground: oklch(0.98 0 0);
 }
 
+/* Chess Clock: a playing hall before the round. The panels are cut from a petrol clock housing, and
+   what is active or counts is on its LCD. Picked in Settings (lib/appTheme.ts). Layers and
+   ornaments are after the Old Library ones. Comes after :root and .dark, which have the same specificity.
+   Every hue with a meaning (flaws, results, engines) keeps it; some are a step lighter,
+   because petrol cards are lighter than the charcoal ones and text lost contrast. */
+[data-theme='chess-clock'] {
+    --background: #0f1c20;
+    --foreground: #e6eee9;
+    --card: #182b30;
+    --card-foreground: #e6eee9;
+    --popover: #16282d;
+    --popover-foreground: #e6eee9;
+    --primary: #bccbb0;
+    --primary-foreground: #13201d;
+    --secondary: #24393f;
+    --secondary-foreground: #e6eee9;
+    --muted: #24393f;
+    --muted-foreground: #9db3b4;
+    --accent: #24393f;
+    --accent-foreground: #e6eee9;
+    --border: #2c454b;
+    --input: #46626a;
+    --ring: #7f9a9b;
+    --radius: 0.5rem;
+    --sidebar: #13242a;
+    --sidebar-foreground: #e6eee9;
+    --sidebar-accent: #24393f;
+    --sidebar-accent-foreground: #e6eee9;
+    --sidebar-border: #2c454b;
+    --sidebar-ring: #7f9a9b;
+    --brand-brown: #bccbb0;
+    --brand-brown-light: #bccbb0;
+    --brand-brown-hover: #a7b89b;
+    --brand-brown-active: #bccbb0;
+    --brand-brown-highlight: #dfe9d6;
+    --charcoal: #182b30;
+    --charcoal-hover: #1e353b;
+    --surface-dark: #13242a;
+    --inactive-bg: #14262b;
+    --inactive-bg-hover: #1e353b;
+    --sidebar-bg: #13242a;
+    --card-edge: #2c454b;
+    --card-band: #1e353b;
+    --card-band-hover: #24404a;
+    --toggle-active: #47686f;
+    --toggle-active-hover: #3c5a61;
+    --toggle-active-foreground: #f1f7f2;
+    --app-font: 'Saira', 'Nunito Sans', sans-serif;
+    --app-font-brand: 'Saira', 'Nunito Sans', sans-serif;
+    --browser-chrome: #16282d;
+    --page: transparent;
+    --nav: #16282d;
+    --brand-foreground: #13201d;
+    --brand-tab-sheen: linear-gradient(to bottom, rgb(12 28 24 / 0.38), rgb(12 28 24 / 0.08) 22%, rgb(255 255 255 / 0.12) 70%, rgb(255 255 255 / 0.04));
+    --brand-glow: 188 203 176;
+    --brand-glow-core: #eef4e8;
+    --texture-opacity: 0;
+    /* Coordinate ink only: the mat is one picture behind see-through squares. */
+    --board-dark: #456c71;
+    --board-light: #e9f0e4;
+    --board-dark-fill: transparent;
+    --board-light-fill: transparent;
+    --board-grip: #1c3034;
+    --board-grip-hover: rgba(188, 203, 176, 0.7);
+    --side-white: #bccbb0;
+    --side-black: #0a1513;
+    --side-white-ink: #13201d;
+    --side-black-ink: #bccbb0;
+    --side-badge-shadow: 0 0 0 1px #0a1416, 0 1px 0 1px rgb(188 219 214 / 0.18), inset 0 2px 4px rgb(8 18 16 / 0.55);
+    --eval-line: #dfe9d6;
+    --eval-phase-label: #7d948b;
+    --eval-cursor: #f1f7f2;
+    --stockfish-accent: #5b9bf0;
+    --maia-accent: #a27bf0;
+    --great-accent: #21a3cf;
+    --sev-blunder: #e5555a;
+    --facepalm-number: oklch(0.57 0.21 20);
+    --zone-danger: oklch(0.68 0.17 25);
+    --zone-neutral: oklch(0.67 0.14 260);
+    --zone-success: oklch(0.66 0.15 145);
+    --gauge-neutral: oklch(0.67 0.15 260);
+    --bubble-border: #5d7c82;
+    --metric-veil: rgb(24 43 48 / 0.6);
+}
+
+/* Exile: dark fantasy. The board is a torn parchment floor over a void, the panels are blackened metal
+   with gold edges. Meanings keep their hues here too (flaws, results, engines). The layers and
+   ornaments that no variable can express are in the block after @layer components. */
+[data-theme='exile'] {
+    --background: #07090a;
+    --foreground: #e6dac0;
+    --card: #0f0d0c;
+    --card-foreground: #e6dac0;
+    --popover: #080707;
+    --popover-foreground: #ece0c8;
+    --primary: #dcaa58;
+    --primary-foreground: #160d05;
+    --secondary: #2a221b;
+    --secondary-foreground: #ece0c8;
+    --muted: #221c17;
+    --muted-foreground: #aa9e82;
+    --accent: #2e251c;
+    --accent-foreground: #ece0c8;
+    --border: #3f3122;
+    --input: #5b4528;
+    --ring: #dcaa58;
+    --radius: 0.25rem;
+    --sidebar: #0c0a09;
+    --sidebar-foreground: #ece0c8;
+    --sidebar-accent: #2a221b;
+    --sidebar-accent-foreground: #ece0c8;
+    --sidebar-border: #3f3122;
+    --sidebar-ring: #dcaa58;
+    --brand-brown: #c08d42;
+    --brand-brown-light: #dcaa58;
+    --brand-brown-hover: #dcaa58;
+    --brand-brown-active: #b98338;
+    --brand-brown-highlight: #ffe2a4;
+    --charcoal: rgb(12 10 9 / 0.92);
+    --charcoal-hover: #211a14;
+    --surface-dark: #0c0a09;
+    --inactive-bg: #13100e;
+    --inactive-bg-hover: #271e16;
+    --sidebar-bg: #0c0a09;
+    --card-edge: #58432a;
+    --card-band: rgb(220 170 88 / 0.08);
+    --card-band-hover: rgb(220 170 88 / 0.15);
+    --toggle-active: #6b4b24;
+    --toggle-active-hover: #7d5a2e;
+    --toggle-active-foreground: #ffe9c2;
+    --app-font: 'Alegreya Sans', 'Nunito Sans', sans-serif;
+    --app-font-brand: 'Cinzel', 'Alegreya Sans', serif;
+    --app-font-caps: 'Alegreya Sans SC', 'Alegreya Sans', sans-serif;
+    --browser-chrome: #07090a;
+    --page: transparent;
+    --nav: #0b0908;
+    --brand-foreground: #160d05;
+    --brand-tab-sheen: linear-gradient(to bottom, rgb(255 236 184 / 0.55), rgb(255 236 184 / 0) 55%, rgb(60 26 0 / 0.35));
+    --brand-glow: 220 170 88;
+    --brand-glow-core: #fff0c4;
+    --texture-opacity: 0.09;
+    /* Coordinate ink only: light on both, with a shadow (.board-coordinates). */
+    --board-dark: #ffe9bd;
+    --board-light: #ffe9bd;
+    --board-dark-fill: transparent;
+    --board-light-fill: transparent;
+    --board-grip: #14283c;
+    --board-grip-hover: rgba(220, 170, 88, 0.75);
+    --side-white: #e2d2ad;
+    --side-black: #10222e;
+    --side-white-ink: #1a1008;
+    --side-black-ink: #d5e6ee;
+    --side-badge-shadow: inset 0 0 0 1px rgb(220 170 88 / 0.45);
+    --eval-line: #ffe2a4;
+    --eval-phase-label: #a08f78;
+    --eval-cursor: #fff6e0;
+    --stockfish-accent: #5b9bf0;
+    --maia-accent: #b07cff;
+    --great-accent: #21a9d8;
+    --sev-blunder: #e8545a;
+    --facepalm-number: oklch(0.57 0.21 20);
+    --zone-danger: oklch(0.62 0.19 25);
+    --zone-neutral: oklch(0.62 0.15 270);
+    --zone-success: oklch(0.63 0.15 150);
+    --gauge-neutral: oklch(0.62 0.17 270);
+    --bubble-border: #8a6a3c;
+    --metric-veil: rgb(12 10 9 / 0.6);
+}
+
+/* Old Library: a diagram page of an old chess book, read by candlelight between walnut shelves.
+   Paper is what is active or yours to press, wood is everything that holds it. Meanings keep their
+   hues (flaws, results, engines). Layers and ornaments are after the Exile ones. */
+[data-theme='old-library'] {
+    --background: #140a05;
+    --foreground: #f0dfbd;
+    --card: #331e10;
+    --card-foreground: #f0dfbd;
+    --popover: #27160c;
+    --popover-foreground: #f3e4c5;
+    --primary: #e3c88f;
+    --primary-foreground: #26140a;
+    --secondary: #452a18;
+    --secondary-foreground: #f3e4c5;
+    --muted: #382114;
+    --muted-foreground: #c2a67f;
+    --accent: #4a2e1a;
+    --accent-foreground: #f3e4c5;
+    --border: #553620;
+    --input: #7a5432;
+    --ring: #e3c88f;
+    --radius: 0.375rem;
+    --sidebar: #1f110a;
+    --sidebar-foreground: #f3e4c5;
+    --sidebar-accent: #452a18;
+    --sidebar-accent-foreground: #f3e4c5;
+    --sidebar-border: #553620;
+    --sidebar-ring: #e3c88f;
+    --brand-brown: #dcbd82;
+    --brand-brown-light: #dcbd82;
+    --brand-brown-hover: #eed6a4;
+    --brand-brown-active: #cfa968;
+    --brand-brown-highlight: #f7e6bf;
+    --charcoal: #331e10;
+    --charcoal-hover: #442813;
+    --surface-dark: #1e1009;
+    --inactive-bg: #2b190e;
+    --inactive-bg-hover: #3a2313;
+    --sidebar-bg: #1f110a;
+    --card-edge: #66431f;
+    --card-band: rgb(10 4 1 / 0.38);
+    --card-band-hover: rgb(214 169 90 / 0.14);
+    --toggle-active: #8a5f33;
+    --toggle-active-hover: #9c6e3e;
+    --toggle-active-foreground: #fff1d0;
+    --app-font: 'Alegreya', Georgia, serif;
+    --app-font-brand: 'IM Fell English', 'Alegreya', serif;
+    --browser-chrome: #29170c;
+    --page: transparent;
+    --nav: #29170c;
+    --brand-foreground: #26140a;
+    --brand-tab-sheen: linear-gradient(to bottom, rgb(255 246 220 / 0.4), rgb(255 246 220 / 0) 60%, rgb(90 48 14 / 0.3));
+    --brand-glow: 222 160 78;
+    --brand-glow-core: #fff0c8;
+    --texture-opacity: 0;
+    /* Coordinate ink only: the page is one picture behind see-through squares. */
+    --board-dark: #26140a;
+    --board-light: #26140a;
+    --board-dark-fill: transparent;
+    --board-light-fill: transparent;
+    --board-grip: #4a2a14;
+    --board-grip-hover: rgba(214, 169, 90, 0.75);
+    --side-white: #e8d3a2;
+    --side-black: #140904;
+    --side-white-ink: #26140a;
+    --side-black-ink: #f0dfbd;
+    --side-badge-shadow: inset 0 0 0 1px rgb(214 169 90 / 0.5);
+    --eval-line: #fbeac4;
+    --eval-phase-label: #94713f;
+    --eval-cursor: #fff4d8;
+    --stockfish-accent: #6ea6ee;
+    --maia-accent: #b78cf5;
+    --great-accent: #3cadd6;
+    --sev-blunder: #ea5a50;
+    --facepalm-number: oklch(0.57 0.21 20);
+    --zone-danger: oklch(0.65 0.18 25);
+    --zone-neutral: oklch(0.67 0.13 260);
+    --zone-success: oklch(0.66 0.14 140);
+    --gauge-neutral: oklch(0.67 0.14 260);
+    --bubble-border: #94693a;
+    --metric-veil: rgb(51 30 16 / 0.6);
+}
+
 @theme inline {
-    --font-sans: 'Nunito Sans', sans-serif;
+    --font-sans: var(--app-font);
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -172,6 +471,9 @@
     --color-inactive-bg: var(--inactive-bg);
     --color-inactive-bg-hover: var(--inactive-bg-hover);
     --color-sidebar-bg: var(--sidebar-bg);
+    --color-nav: var(--nav);
+    --color-page: var(--page);
+    --color-brand-foreground: var(--brand-foreground);
     --color-card-edge: var(--card-edge);
     --color-card-band: var(--card-band);
     --color-card-band-hover: var(--card-band-hover);
@@ -202,7 +504,7 @@
     @apply font-sans;
     }
   .font-brand {
-    font-family: 'Fredoka', sans-serif;
+    font-family: var(--app-font-brand);
     }
 }
 
@@ -230,7 +532,7 @@
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 600'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C%2Fsvg%3E");
     background-repeat: repeat;
     background-size: 200px;
-    opacity: 0.06;
+    opacity: var(--texture-opacity);
   }
   /* Ensure children stack above the texture pseudo-element */
   .charcoal-texture > * {
@@ -260,6 +562,10 @@
       --frame-glow-blur: 18px;
     }
   }
+  /* A readout in a side's color (clock badge, accuracy pill). */
+  .side-badge-white, .side-badge-black { box-shadow: var(--side-badge-shadow); }
+  .side-badge-white { background-color: var(--side-white); color: var(--side-white-ink); }
+  .side-badge-black { background-color: var(--side-black); color: var(--side-black-ink); }
   .glass-overlay {
     background-image: linear-gradient(to bottom, rgba(255,255,255,0.35) 0%, rgba(255,255,255,0.05) 60%, rgba(0,0,0,0.05) 100%);
   }
@@ -289,6 +595,649 @@
   .thin-scrollbar::-webkit-scrollbar-thumb:hover {
     background-color: color-mix(in oklch, var(--foreground) 38%, transparent);
   }
+}
+
+/* ---- Board backdrop and the Exile theme's layers (components/board/BoardBackdrop.tsx).
+   Art: scripts/gen_exile_theme_art.py. A url() in a rule that matches nothing is never fetched,
+   so the other themes do not download any of it.
+
+   These blocks are unlayered, so a box-shadow here replaces Tailwind's rings and shadows, which are
+   box-shadows too. On anything that takes focus or a filter ring, list var(--tw-ring-offset-shadow),
+   var(--tw-ring-shadow) first (and var(--tw-shadow) on panels), or the ring disappears: the primary
+   buttons had no keyboard focus ring in the three new themes. */
+.board-backdrop, .board-backdrop-mini { display: none; }
+
+[data-theme='exile'] {
+  /* Digits line up and stand on the baseline: Alegreya Sans defaults to old-style figures. */
+  /* A feature setting, not font-variant-numeric, which every tabular-nums utility resets. */
+  font-feature-settings: 'lnum' 1;
+  /* Its letters are small for their font size; bring them up to the other themes' text. */
+  font-size-adjust: 0.485;
+  .font-brand, .font-mono { font-size-adjust: none; }
+
+  /* The page itself floats in the same void, among loose scraps of the floor, dimmed so text and
+     charts stay in front. */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse 90% 85% at 50% 40%, rgb(5 8 9 / 0.58), rgb(5 8 9 / 0.74) 100%),
+      url('./assets/themes/exile/scraps.webp') 50% 0 / 1500px,
+      url('./assets/themes/exile/cosmos.webp') center / cover #07090a;
+  }
+
+  .board-backdrop, .board-backdrop-mini {
+    display: block;
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .board-backdrop-mini { background: url('./assets/themes/exile/board-mini.webp') center / 100% 100% #0b1a20; }
+  .board-backdrop { background: #07090a; }
+  /* Far to near: the void, the near stars, the torn parchment floor. The void layer reaches past the
+     board so that it still covers the corners at any angle. */
+  .board-backdrop::before {
+    content: '';
+    position: absolute;
+    inset: -22%;
+    background: url('./assets/themes/exile/cosmos.webp') center / 100% 100%;
+  }
+  .board-backdrop-stars {
+    position: absolute;
+    inset: 0 -400px -400px 0;
+    background: url('./assets/themes/exile/stars.webp') 0 0 / 400px 400px;
+  }
+  .board-backdrop::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: url('./assets/themes/exile/slab.webp') center / 100% 100%;
+  }
+  .board-frame {
+    border-radius: 0.5rem;
+    box-shadow:
+      0 0 0 1px #1a0f06,
+      0 0 0 2px #dcaa58,
+      0 0 0 3px #4a3215,
+      0 0 34px rgb(58 82 224 / 0.45);
+  }
+  .board-coordinates { text-shadow: 0 0 3px #000, 0 1px 2px #000, 0 0 1px #000; }
+  /* Square highlights (squareHighlightStyle in lib/theme.ts). A flat square shows its straight edges
+     beside the torn slab, so this is a round glow that ends inside the square. The second layer
+     brightens the rim, the part a piece leaves visible. !important beats the inline fill. */
+  [data-square] > [style*='--square-highlight'] {
+    background:
+      radial-gradient(circle closest-side, var(--square-highlight) 60%, transparent 100%),
+      radial-gradient(circle closest-side, transparent 20%, var(--square-highlight) 70%, transparent 100%) !important;
+  }
+  /* Child selector: the active theme must not paint the other themes' swatches. */
+  > .theme-swatch-board { background: url('./assets/themes/exile/board-mini.webp') 0 0 / 96px; }
+  [data-slot='dialog-content'] {
+    box-shadow: 0 0 0 1px #1a0f06, 0 0 0 2px #8a6a3c, 0 0 0 3px #1a0f06, 0 0 60px rgb(58 82 224 / 0.3);
+  }
+
+  /* Cut-metal corners on the panels. Backgrounds of ::after, above the header band. */
+  .charcoal-texture::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    --corner: linear-gradient(#dcaa58, #dcaa58);
+    background:
+      var(--corner) 0 0 / 14px 1px, var(--corner) 0 0 / 1px 14px,
+      var(--corner) 100% 0 / 14px 1px, var(--corner) 100% 0 / 1px 14px,
+      var(--corner) 0 100% / 14px 1px, var(--corner) 0 100% / 1px 14px,
+      var(--corner) 100% 100% / 14px 1px, var(--corner) 100% 100% / 1px 14px;
+    background-repeat: no-repeat;
+  }
+  .charcoal-texture { box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow), inset 0 1px 0 rgb(255 226 164 / 0.07), 0 6px 18px rgb(0 0 0 / 0.4); }
+  /* A nameplate has corners of its own. */
+  .charcoal-texture:has(> .item-plate)::after {
+    background:
+      var(--corner) 0 100% / 14px 1px, var(--corner) 0 100% / 1px 14px,
+      var(--corner) 100% 100% / 14px 1px, var(--corner) 100% 100% / 1px 14px;
+    background-repeat: no-repeat;
+  }
+
+  /* Card headers are the nameplate of an item: a dark plate of pointed arches in a forged frame.
+     The frame is a pseudo-element, so a header keeps the height it has in the other themes. */
+  .item-plate {
+    position: relative;
+    isolation: isolate;
+    border-color: transparent;
+    background:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 20'%3E%3Cg fill='none' stroke='%23d9b878' stroke-opacity='.17'%3E%3Cpath d='M0 20Q3 7 20 2Q37 7 40 20M8 20Q10 12 20 7Q30 12 32 20M-20 20Q-17 7 0 2Q17 7 20 20M20 20Q23 7 40 2Q57 7 60 20'/%3E%3C/g%3E%3C/svg%3E") 50% 4px / 40px 20px repeat-x,
+      linear-gradient(to bottom, #30271b, #221a12 50%, #0e0a07 50%, #0a0706);
+    background-origin: border-box;
+  }
+  button.item-plate:hover { filter: brightness(1.2); }
+  .item-plate::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 -1px;
+    z-index: -1;
+    pointer-events: none;
+    border: 18px solid transparent;
+    border-image: url('./assets/themes/exile/plate.webp') 72 / 18px stretch;
+  }
+  button.item-plate::before { bottom: 0; }
+
+  /* The title on it, between two sockets. They burn in the card's own color (result, severity),
+     and abyss green on a card that has none. */
+  .item-title {
+    justify-content: center;
+    text-align: center;
+    padding-inline: 2.4rem;
+  }
+  .item-title, .item-title-text {
+    color: #f2e58f;
+    font-family: var(--app-font-caps);
+    font-size-adjust: none;
+    letter-spacing: 0.01em;
+    text-shadow: 0 1px 2px #000;
+  }
+  .item-title > [class*='flex-1'] { justify-content: center; }
+  .item-title .text-foreground { color: inherit; }
+  /* A header that leads with a move is a row of its own parts, not a centered name. */
+  .item-title:has(.keep-case) { text-align: left; }
+  /* Captions, and chess moves: small capitals would make a bishop of the b-file. */
+  .item-title :is(.font-normal, .keep-case) { font-family: var(--app-font); font-size-adjust: 0.485; letter-spacing: 0; }
+  /* A second font within a line must not make the line taller. */
+  .item-title .truncate > .font-normal { line-height: 1; }
+  .item-title::after {
+    --socket: var(--card-accent, #8fd12f);
+    --glow: radial-gradient(circle, color-mix(in srgb, var(--socket) 30%, transparent) 3px, var(--socket) 4.6px, color-mix(in srgb, var(--socket) 45%, transparent) 6.5px, transparent 13px);
+    --metal: url('./assets/themes/exile/socket.webp');
+    content: '';
+    position: absolute;
+    inset: 0 0 -1px;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      var(--glow) -3px 50% / 40px 28px, var(--glow) calc(100% + 3px) 50% / 40px 28px,
+      var(--metal) -3px 50% / 40px 28px, var(--metal) calc(100% + 3px) 50% / 40px 28px;
+    background-repeat: no-repeat;
+  }
+
+  /* Rules inside a card fade out at both ends, like the ones between an item's sections. */
+  .charcoal-texture .border-t { border-image: linear-gradient(to right, transparent, #8a6a3c 25%, #8a6a3c 75%, transparent) 1; }
+
+  /* Inscribed capitals for page headings and dialog titles. Not inside panels (their
+     header is an .item-title) or drawers: a title there can be a whole sentence, a user name or
+     an email, which need lower case. */
+  h1, h2, [data-slot='dialog-title'] {
+    font-family: var(--app-font-brand);
+    font-size-adjust: none;
+    letter-spacing: 0.02em;
+    color: #f0cd8c;
+  }
+  .charcoal-texture :is(h1, h2):not(.item-title), [data-slot='drawer-title'] { font-family: inherit; font-size-adjust: inherit; letter-spacing: normal; }
+
+  /* Bots are loot. A tooltip runs: name in the color of its rarity, blue modifiers, a fading
+     rule, flavor text. The colors are the game's own, unique orange a little lighter to read. */
+  [data-rarity='normal'] { --rarity: #c8c8c8; }
+  [data-rarity='magic'] { --rarity: #8888ff; }
+  [data-rarity='rare'] { --rarity: #ffff77; }
+  [data-rarity='unique'] { --rarity: #d9803c; }
+  .item-name { color: var(--rarity, inherit); font-family: var(--app-font-caps); font-size-adjust: none; letter-spacing: 0; }
+  .item-mod { color: #8888ff; }
+  [data-slot='dialog-content'][data-rarity] {
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--rarity) 20%, #080707), #080707 9rem);
+    border-color: var(--rarity);
+  }
+  /* The bot's name and portrait stand on a nameplate as wide as the dialog, tinted by rarity. */
+  [data-rarity] > .item-plate {
+    margin: -1rem -1rem 0;
+    padding: 1rem;
+    box-shadow: inset 0 0 44px color-mix(in srgb, var(--rarity) 45%, transparent);
+  }
+  .flavor-text {
+    color: #d9803c;
+    text-align: center;
+    padding-top: 0.75rem;
+    background: linear-gradient(to right, transparent, #8a6a3c 30%, #8a6a3c 70%, transparent) top / 100% 1px no-repeat;
+  }
+
+  /* Tags lie on the ground as loot labels: black, square, in the color of the drop. */
+  .loot-label {
+    border-radius: 1px;
+    background: rgb(0 0 0 / 0.82) !important;
+    border-color: currentcolor !important;
+    box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), 0 0 0 1px #000;
+  }
+  /* A desecrated modifier, for the tactics you missed: abyss light creeping in from the left. */
+  .loot-label[data-orientation='missed'] {
+    background: linear-gradient(to right, #2c4208, #0c1403) !important;
+    box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), 0 0 0 1px #000, inset 0 0 6px rgb(143 209 47 / 0.35);
+  }
+  .abyss-mod { position: relative; isolation: isolate; }
+  .abyss-mod::before {
+    content: '';
+    position: absolute;
+    inset: -3px -5px;
+    z-index: -1;
+    pointer-events: none;
+    border: 1px solid;
+    border-image: linear-gradient(to right, #6f8f1f, #3d5210 45%, transparent 95%) 1;
+    background:
+      radial-gradient(ellipse 45% 120% at 0 50%, rgb(143 209 47 / 0.2), transparent),
+      linear-gradient(to right, rgb(52 74 10 / 0.75), rgb(18 28 4 / 0.55) 55%, transparent);
+    background-origin: border-box;
+  }
+  /* Corrupted: nothing can be done about it any more. */
+  .loot-label[data-facepalm='true'] {
+    color: #ff4038 !important;
+    background: linear-gradient(to bottom, #3a0505, #120202) !important;
+    border-color: #a81414 !important;
+  }
+  .corrupted {
+    color: #e0241c;
+    font-family: var(--app-font-caps);
+    font-size-adjust: none;
+    text-align: center;
+    padding-top: 0.75rem;
+    background: linear-gradient(to right, transparent, #8a6a3c 30%, #8a6a3c 70%, transparent) top / 100% 1px no-repeat;
+  }
+  .loot-label, [data-slot='button'], [data-slot='tabs-trigger'], .nav-caps a, .nav-caps button {
+    font-family: var(--app-font-caps);
+    font-size-adjust: none;
+  }
+  [data-slot='popover-content'] { border: 1px solid #6b4b24; box-shadow: 0 0 0 1px #000, 0 8px 28px #000; }
+
+  /* Life and mana, in the lower corners. Shown only where the page leaves them room, because half
+     a globe behind a panel looks broken: beside the narrow pages (.leaves-side-room on their
+     content), and on every page once the window is wide enough. */
+  body::after { content: none; }
+  @media (min-width: 1240px) { body:has(.leaves-side-room)::after { content: ''; } }
+  @media (min-width: 1780px) { body::after { content: ''; } }
+  @media (min-width: 1240px) {
+    body::after {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      --page-width: 1450px;
+      --globe: clamp(165px, calc((100vw - var(--page-width)) / 2), 310px);
+      background:
+        url('./assets/themes/exile/life.webp') 0 100% / var(--globe) no-repeat,
+        url('./assets/themes/exile/mana.webp') 100% 100% / var(--globe) no-repeat;
+    }
+    body:has(.leaves-side-room)::after { --page-width: 910px; }
+  }
+
+  /* Board arrows are beams of void with a burning rim (BeamArrow.tsx). --beam is the arrow's own
+     color; the lit version lifts dark ones, so that green or blue still glows on the void. */
+  [data-beam] {
+    --beam-lit: var(--beam);
+    --beam-second-lit: var(--beam-second);
+    --beam-hot: color-mix(in oklab, var(--beam) 25%, white);
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+  @supports (color: oklch(from red l c h)) {
+    [data-beam] {
+      /* Clamped to what a screen can show: a lifted blue is out of range, and Chrome drew it
+         with green patches where it blends over a light piece. */
+      --beam-raised: oklch(from var(--beam) max(l, 0.74) calc(c * 1.2) h);
+      --beam-second-raised: oklch(from var(--beam-second) max(l, 0.74) calc(c * 1.2) h);
+      --beam-white: oklch(from var(--beam) 0.95 calc(c * 0.45) h);
+      --beam-lit: rgb(from var(--beam-raised) clamp(0, r, 255) clamp(0, g, 255) clamp(0, b, 255));
+      --beam-second-lit: rgb(from var(--beam-second-raised) clamp(0, r, 255) clamp(0, g, 255) clamp(0, b, 255));
+      --beam-hot: rgb(from var(--beam-white) clamp(0, r, 255) clamp(0, g, 255) clamp(0, b, 255));
+    }
+  }
+  .beam-void-thin { stop-color: #03070c; stop-opacity: 0.12; }
+  .beam-void-deep { stop-color: #03070c; stop-opacity: 0.74; }
+  .beam-aura, .beam-glow, .beam-rim, .beam-core { fill: none; }
+  .beam-aura { stroke: var(--beam-lit); stroke-width: 13px; opacity: 0.2; }
+  .beam-glow { stroke: var(--beam-lit); stroke-width: 7px; opacity: 0.42; }
+  .beam-rim { stroke: var(--beam-lit); stroke-width: 2.6px; }
+  .beam-rim-second { stroke: var(--beam-second-lit); stroke-linecap: butt; }
+  .beam-core { stroke: var(--beam-hot); stroke-width: 0.9px; }
+
+  /* Struck gold instead of a flat fill. */
+  [data-slot='button'][data-variant='default'] {
+    background-image: linear-gradient(to bottom, rgb(255 236 184 / 0.5), rgb(255 236 184 / 0) 50%, rgb(60 26 0 / 0.35));
+    border-color: #f0cd8c;
+    box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), 0 0 0 1px #1a0f06, 0 0 12px rgb(220 170 88 / 0.25);
+    font-weight: 700;
+  }
+  [data-slot='button'][data-variant='default']:hover { box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), 0 0 0 1px #1a0f06, 0 0 18px rgb(220 170 88 / 0.55); }
+}
+
+/* The void turns once in eight minutes and the stars drift by. Transforms only, and only with a
+   mouse: on phones a permanent animation costs battery and competes with the engines for the GPU. */
+@media (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  [data-theme='exile'] .board-backdrop::before { animation: exile-void 480s linear infinite; }
+  [data-theme='exile'] .board-backdrop-stars { animation: exile-drift 110s linear infinite; }
+}
+@keyframes exile-void { to { transform: rotate(-360deg); } }
+/* One tile of stars.webp, so the loop has no jump. */
+@keyframes exile-drift { to { transform: translate3d(-400px, -400px, 0); } }
+
+/* The portal into Exile (lib/themePortal.ts). */
+@property --portal-r {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+html[data-portal]::view-transition-old(root) { animation: none; }
+html[data-portal]::view-transition-new(root) {
+  mix-blend-mode: normal;
+  mask-image: radial-gradient(circle at var(--portal-x) var(--portal-y), #000 calc(var(--portal-r) * 0.8), transparent var(--portal-r));
+  animation: exile-portal 1.1s cubic-bezier(0.6, 0, 0.3, 1) both;
+}
+@keyframes exile-portal {
+  from { --portal-r: 0px; }
+  to { --portal-r: 260vmax; }
+}
+
+/* ---- The Old Library theme's layers. Art: scripts/gen_old_library_theme_art.py. */
+[data-theme='old-library'] {
+  /* Lining figures: Alegreya defaults to old-style ones, which jump about in tables. */
+  font-feature-settings: 'lnum' 1;
+  font-size-adjust: 0.48;
+  .font-brand, .font-mono { font-size-adjust: none; }
+
+  /* The bookcase, dark behind the page's content (text can stand on it without a panel) and
+     candlelit beside it. */
+  body:has(.leaves-side-room)::before { --page-half: 460px; }
+  body::before {
+    --page-half: 620px;
+    --dusk: rgb(16 8 3 / 0.84);
+    --lit: rgb(16 8 3 / 0.2);
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      linear-gradient(to right,
+        var(--lit) calc(50% - var(--page-half) - 260px), var(--dusk) calc(50% - var(--page-half)),
+        var(--dusk) calc(50% + var(--page-half)), var(--lit) calc(50% + var(--page-half) + 260px)),
+      url('./assets/themes/old-library/shelves.webp') center bottom / cover #140a05;
+  }
+
+  .board-backdrop, .board-backdrop-mini {
+    display: block;
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: url('./assets/themes/old-library/page.webp') center / 100% 100% #e6cc99;
+  }
+  .board-backdrop-mini { background-image: url('./assets/themes/old-library/page-mini.webp'); }
+  .board-backdrop-stars { display: none; }
+  .board-frame {
+    box-shadow:
+      0 0 0 1px #26140a,
+      0 0 0 3px #7a4a24,
+      0 0 0 4px #d6a95a,
+      0 0 0 5px #26140a,
+      0 10px 40px rgb(0 0 0 / 0.7),
+      0 0 70px rgb(255 160 60 / 0.16);
+  }
+  /* Paper around the coordinate, or it drowns in the hatching. */
+  .board-coordinates { text-shadow: 0 0 2px #ecd8ab, 0 0 2px #ecd8ab, 0 0 3px #ecd8ab, 0 0 4px #ecd8ab, 0 0 5px #ecd8ab; }
+  > .theme-swatch-board { background: url('./assets/themes/old-library/page-mini.webp') 0 0 / 96px; }
+
+  /* Panels and bars are cut from walnut. Only light and shade, so background colors still work. */
+  .charcoal-texture, .bg-nav, [data-slot='dialog-content'], [data-slot='drawer-content'] {
+    background-image: url('./assets/themes/old-library/walnut.webp');
+    background-size: 560px;
+  }
+  .charcoal-texture {
+    box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow), inset 0 1px 0 rgb(255 206 130 / 0.16), inset 0 0 26px rgb(8 3 0 / 0.4), 0 8px 22px rgb(0 0 0 / 0.5);
+  }
+  [data-slot='dialog-content'] {
+    box-shadow: 0 0 0 1px #1a0c05, 0 0 0 2px #a87a3c, 0 0 0 4px #1a0c05, 0 0 90px rgb(255 150 50 / 0.22);
+  }
+
+  /* Card headers: a strip of dark leather, tooled with a double gilt line. */
+  .item-plate {
+    border-bottom-color: #a87a3c;
+    box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), inset 0 -3px 0 #1a0c05, inset 0 -4px 0 rgb(168 122 60 / 0.55);
+  }
+  .item-title, .item-title-text { color: #f0cf8e; }
+
+  /* Headings are set in Fell, a type cut around 1670. It exists in one weight only. */
+  h1, h2, .item-title, .item-title-text, [data-slot='dialog-title'] {
+    font-family: var(--app-font-brand);
+    font-size-adjust: 0.46;
+    font-weight: 400;
+    letter-spacing: 0.015em;
+    color: #f0cf8e;
+  }
+  /* Captions, chess moves, and player names with a rating: Fell's old-style 1 reads as an I. */
+  .item-title :is(.font-normal, .keep-case, .text-foreground) { font-family: var(--app-font); font-size-adjust: 0.48; letter-spacing: 0; }
+
+  /* A button is a paper label. */
+  [data-slot='button'][data-variant='default'] {
+    background-image: linear-gradient(to bottom, rgb(255 248 226 / 0.45), rgb(255 248 226 / 0) 45%, rgb(110 62 20 / 0.3));
+    border-color: #f7e6bf;
+    box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), 0 0 0 1px #26140a, 0 2px 8px rgb(0 0 0 / 0.5);
+    font-weight: 700;
+  }
+  [data-slot='popover-content'] { border: 1px solid #7a5432; box-shadow: 0 8px 28px rgb(0 0 0 / 0.8); }
+
+  /* A candle and an hourglass in the lower corners, where the page leaves them room (the same rule
+     as for the Exile globes). */
+  @media (min-width: 1240px) {
+    body::after {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      --page-width: 1450px;
+      --still-life: clamp(165px, calc((100vw - var(--page-width)) / 2), 300px);
+      background:
+        url('./assets/themes/old-library/candle.svg') 0 100% / var(--still-life) no-repeat,
+        url('./assets/themes/old-library/hourglass.svg') 100% 100% / var(--still-life) no-repeat;
+    }
+    body:has(.leaves-side-room)::after { content: ''; --page-width: 910px; }
+  }
+  @media (min-width: 1780px) { body::after { content: ''; } }
+}
+
+/* The candle flickers: opacity only, and only with a mouse (see the void above). */
+@media (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  [data-theme='old-library'] body::after { animation: candle-flicker 7s ease-in-out infinite; }
+}
+@keyframes candle-flicker {
+  0%, 38%, 62%, 100% { opacity: 1; }
+  12% { opacity: 0.94; }
+  44% { opacity: 0.9; }
+  48% { opacity: 0.98; }
+  53% { opacity: 0.88; }
+  80% { opacity: 0.95; }
+}
+
+/* ---- The Chess Clock theme's layers. Art: scripts/gen_chess_clock_theme_art.py. */
+@font-face {
+  font-family: 'FlawChess LCD';
+  /* no-inline: the CSP allows fonts from files only, and Vite would inline one this small. */
+  src: url('./assets/themes/chess-clock/lcd.woff2?no-inline') format('woff2');
+  font-display: swap;
+}
+
+/* The edge of a panel. In the components layer, so that an accent (result spine, fixed-flaw glow)
+   still wins; the bots' cards keep the frame of their style. */
+@layer components {
+  :where([data-theme='chess-clock']) .charcoal-texture:not(.persona-accent-frame) {
+    border-color: #0a1416;
+    box-shadow:
+      inset 0 1px 0 rgb(196 232 228 / 0.2), inset 1px 0 0 rgb(196 232 228 / 0.06),
+      inset 0 -2px 0 rgb(0 8 10 / 0.35), 0 8px 22px rgb(0 0 0 / 0.45);
+  }
+}
+
+[data-theme='chess-clock'] {
+  /* The hall, dimmed behind the page's content (text can stand on it without a panel) and lit
+     beside it. */
+  body:has(.leaves-side-room)::before { --page-half: 460px; }
+  body::before {
+    --page-half: 620px;
+    --dusk: rgb(10 22 26 / 0.86);
+    --lit: rgb(10 22 26 / 0.12);
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      linear-gradient(to right,
+        var(--lit) calc(50% - var(--page-half) - 260px), var(--dusk) calc(50% - var(--page-half)),
+        var(--dusk) calc(50% + var(--page-half)), var(--lit) calc(50% + var(--page-half) + 260px)),
+      url('./assets/themes/chess-clock/hall.webp') center / cover #0f1c20;
+  }
+
+  .board-backdrop, .board-backdrop-mini {
+    display: block;
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: url('./assets/themes/chess-clock/vinyl.webp') center / 100% 100% #9cb3ae;
+  }
+  .board-backdrop-mini { background-image: url('./assets/themes/chess-clock/vinyl-mini.webp'); }
+  .board-backdrop-stars { display: none; }
+  /* The mat's own margin, and its shadow on the table. */
+  .board-frame {
+    box-shadow:
+      0 0 0 1px #26454a,
+      0 0 0 4px #4b757a,
+      0 0 0 5px #0a1416,
+      0 14px 40px rgb(0 0 0 / 0.65);
+  }
+  > .theme-swatch-board { background: url('./assets/themes/chess-clock/vinyl-mini.webp') 0 0 / 96px; }
+
+  /* Panels and bars are moulded housing. Only light and shade, so background colors still work. */
+  .charcoal-texture, .bg-nav, [data-slot='dialog-content'], [data-slot='drawer-content'] {
+    background-image: url('./assets/themes/chess-clock/housing.webp');
+    background-size: 200px;
+  }
+  .bg-nav { box-shadow: inset 0 1px 0 rgb(196 232 228 / 0.12), 0 2px 10px rgb(0 0 0 / 0.4); }
+
+  /* A dialog is a whole device, with a seam between the two shells of its case. */
+  [data-slot='dialog-content'] {
+    box-shadow:
+      inset 0 1px 0 rgb(196 232 228 / 0.28), inset 0 -3px 0 rgb(0 8 10 / 0.4),
+      0 0 0 1px #0a1416, 0 0 0 3px #26454a, 0 0 0 4px #0a1416, 0 24px 70px rgb(0 0 0 / 0.7);
+  }
+
+  /* Card headers are the front of the clock in the corner: its teal plastic, a rounded upper edge
+     that catches the light, a seam below, and a printed title. */
+  .item-plate {
+    border-bottom-color: #0a1416;
+    background-color: #21505a;
+    background-image:
+      linear-gradient(to bottom, rgb(214 244 240 / 0.1), transparent 9px),
+      linear-gradient(to top, rgb(0 12 14 / 0.2), transparent 7px),
+      url('./assets/themes/chess-clock/housing.webp');
+    background-size: auto, auto, 200px;
+    box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), inset 0 1px 0 rgb(214 244 240 / 0.26), 0 1px 0 rgb(196 232 228 / 0.12);
+  }
+  button.item-plate:hover { background-color: #286069; }
+  /* A bot's name and portrait stand on the case itself. */
+  [data-slot='dialog-header'].item-plate { background: none; box-shadow: none; }
+  .item-title, .item-title-text { color: #eef4ea; }
+  /* Captions: the usual gray is too faint on teal. */
+  .item-plate { --muted-foreground: #b9cfcd; }
+  /* A flaw's badge on it is a small dark display, or its red drowns in the teal. The facepalm's own
+     solid red stays. */
+  .item-plate .loot-label:not([data-facepalm='true']) { background: #0a1513 !important; }
+
+  /* Headings are printed on the housing: wide and firm. */
+  h1, h2, .item-title, .item-title-text, [data-slot='dialog-title'] { font-stretch: 112%; }
+
+  /* A button is a key of the clock: convex, and it goes down when pressed. */
+  [data-slot='button'][data-variant='default'] {
+    background-image: linear-gradient(to bottom, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.08) 45%, rgb(30 60 50 / 0.22));
+    border-color: #eef4e8;
+    box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), 0 0 0 1px #0a1416, 0 4px 0 #5f7563, 0 5px 0 1px #0a1416, 0 9px 14px rgb(0 0 0 / 0.45);
+    font-weight: 700;
+  }
+  [data-slot='button'][data-variant='default']:active {
+    transform: translateY(3px);
+    box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), 0 0 0 1px #0a1416, 0 1px 0 #5f7563, 0 2px 0 1px #0a1416, 0 3px 6px rgb(0 0 0 / 0.45);
+  }
+  [data-slot='popover-content'] { border: 1px solid #46626a; box-shadow: 0 0 0 1px #0a1416, 0 8px 28px rgb(0 0 0 / 0.75); }
+
+  /* Readouts. The unlit segments of every digit stay faintly visible, like on the real thing. */
+  .side-badge-white { background-image: linear-gradient(to bottom, rgb(255 255 255 / 0), rgb(255 255 255 / 0.22)); }
+  .side-badge-white, .side-badge-black { border-radius: 3px; }
+  .lcd-digits {
+    position: relative;
+    font-family: 'FlawChess LCD', var(--app-font);
+    font-size: 1.22em;
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: 0;
+    margin-left: 0.1em;
+  }
+  .lcd-digits::before {
+    content: attr(data-unlit) / '';
+    position: absolute;
+    inset: 0;
+    opacity: 0.09;
+  }
+
+  /* The evaluation is a bar graph of LCD cells. */
+  .eval-bar::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+      linear-gradient(to right, rgb(8 18 16 / 0.35), transparent 30% 75%, rgb(8 18 16 / 0.2)),
+      repeating-linear-gradient(to bottom, transparent 0 7px, rgb(12 26 24 / 0.5) 7px 8.5px);
+  }
+
+  /* Two generations of clocks in the lower corners, where the page leaves them room (the same rule
+     as for the Exile globes). */
+  @media (min-width: 1240px) {
+    body::after {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      --page-width: 1450px;
+      --clock: clamp(170px, calc((100vw - var(--page-width)) / 2), 340px);
+      background:
+        url('./assets/themes/chess-clock/digital.webp') 0 100% / var(--clock) no-repeat,
+        url('./assets/themes/chess-clock/mechanical.webp') 100% 100% / var(--clock) no-repeat;
+    }
+    body:has(.leaves-side-room)::after { content: ''; --page-width: 910px; }
+  }
+  @media (min-width: 1780px) { body::after { content: ''; } }
+}
+
+/* The colon of the side that is thinking, above the digital clock and in the same frame. Its own
+   layer, so that it can blink: once a second, like the real one, and only with a mouse. */
+@media (min-width: 1240px) {
+  html[data-theme='chess-clock']::after {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    --page-width: 1450px;
+    --clock: clamp(170px, calc((100vw - var(--page-width)) / 2), 340px);
+    background: url('./assets/themes/chess-clock/colon.webp') 0 100% / var(--clock) no-repeat;
+  }
+  html[data-theme='chess-clock']:has(.leaves-side-room)::after { content: ''; --page-width: 910px; }
+}
+@media (min-width: 1780px) {
+  html[data-theme='chess-clock']::after { content: ''; }
+}
+@media (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  html[data-theme='chess-clock']::after { animation: colon-blink 1s step-end infinite; }
+}
+@keyframes colon-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
 }
 
 @keyframes progress-indeterminate {

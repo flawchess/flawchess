@@ -19,6 +19,7 @@ import {
   BOT_PERSONA_SETUP_SETTINGS_KEY_PREFIX,
 } from '@/lib/personas/botPersonaSetupSettings';
 import type { BotGameSettings } from '@/hooks/useBotGame';
+import { setTheme } from '@/lib/appTheme';
 
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
 
@@ -61,6 +62,19 @@ describe('PersonaDetailSurface — rendering', () => {
     expect(screen.getByTestId('persona-color-random')).toBeTruthy();
     expect(screen.getByTestId('persona-tc-10-0')).toBeTruthy();
     expect(screen.getByTestId('btn-persona-play')).toBeTruthy();
+  });
+
+  it('marks the strongest bots as corrupted, and only in the Exile theme', () => {
+    const strongest = PERSONA_REGISTRY['grinder-1800'];
+    renderSurface({ persona: strongest });
+    expect(screen.queryByTestId('persona-detail-corrupted')).toBeNull();
+
+    act(() => setTheme('exile'));
+    expect(screen.getByTestId('persona-detail-corrupted')).toBeTruthy();
+    cleanup();
+    renderSurface();
+    expect(screen.queryByTestId('persona-detail-corrupted')).toBeNull();
+    act(() => setTheme('classic'));
   });
 
   it('renders no ELO/strength picker — display-only calibrated ELO + style text only', () => {

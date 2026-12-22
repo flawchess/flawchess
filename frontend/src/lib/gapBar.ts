@@ -16,6 +16,8 @@ import {
   GAP_HEATMAP_TINT_MAX_PERCENT,
   GAP_HEATMAP_TINT_MIN_PERCENT,
   GAUGE_NEUTRAL,
+  WDL_LOSS,
+  WDL_WIN,
   ZONE_DANGER,
   ZONE_SUCCESS,
 } from '@/lib/theme';
@@ -245,7 +247,9 @@ export function gapHeatmapFill(cell: GapCell): {
   );
   return {
     tint: verdict,
-    background: `color-mix(in oklch, ${gapVerdictColor(verdict)} ${percent}%, transparent)`,
+    // The WDL tones, not gapVerdictColor: that one is lighter in the Chess Clock theme (it
+    // colors text and dots on a card), too light behind this cell's text.
+    background: `color-mix(in oklch, ${verdict === 'better' ? WDL_WIN : WDL_LOSS} ${percent}%, transparent)`,
     percent,
   };
 }

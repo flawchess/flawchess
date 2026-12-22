@@ -47,7 +47,12 @@ function Card({
         // width the caller passes in className (else the left spine width is lost).
         accentColor && 'border-l-4',
       )}
-      style={accentColor ? { borderLeftColor: accentColor, ...style } : style}
+      // --card-accent: the Exile theme lights the header's sockets with it (index.css).
+      style={
+        accentColor
+          ? ({ borderLeftColor: accentColor, '--card-accent': accentColor, ...style } as React.CSSProperties)
+          : style
+      }
       {...props}
     />
   );
@@ -71,7 +76,8 @@ function CardHeader({
   return (
     <Tag
       className={cn(
-        'flex items-center gap-2 px-4 bg-card-band border-b border-card-edge font-semibold',
+        // item-plate, item-title: hooks for the themes' own header looks (index.css).
+        'item-plate item-title flex items-center gap-2 px-4 bg-card-band border-b border-card-edge font-semibold',
         size === 'compact' ? 'py-2 text-sm' : 'py-3 text-base',
         className,
       )}

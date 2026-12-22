@@ -5,7 +5,7 @@ import { LoadError } from '@/components/ui/load-error';
 import { FACEPALM_CARD_INFO, FACEPALM_LOW_COVERAGE_NOTE } from '@/lib/facepalm';
 import { MoveQualityIcon } from '@/components/icons/MoveQualityIcon';
 import { FacepalmBlunderIcon } from '@/components/icons/SeverityGlyphIcon';
-import { FACEPALM_BAND_SWATCH, SEV_BLUNDER } from '@/lib/theme';
+import { FACEPALM_NUMBER, SEV_BLUNDER } from '@/lib/theme';
 import {
   FACEPALM_GAP_META,
   FLAW_GAP_META,
@@ -141,7 +141,7 @@ interface FacepalmTileProps extends TileProps {
 /**
  * The Facepalm blunders tile: the total row of the Facepalm blunders card as a headline tile.
  * Banded like that row (the provisional per-TC typical band and the standard verdict colour on
- * the words and dot; the rate number keeps FACEPALM_BAND_SWATCH), and it loads and fails on its
+ * the words and dot; the rate number keeps FACEPALM_NUMBER), and it loads and fails on its
  * own request (D-21) without holding the Blunders tile.
  */
 function FacepalmTile({ tcStats, analyzedGate, bullets, isError, lowCoverage }: FacepalmTileProps) {
@@ -174,7 +174,7 @@ function FacepalmTile({ tcStats, analyzedGate, bullets, isError, lowCoverage }: 
     <FlawTileFrame
       testId="flaw-tile-facepalm"
       icon={<FacepalmBlunderIcon className={TILE_ICON_CLASS} aria-hidden="true" />}
-      color={FACEPALM_BAND_SWATCH}
+      color={FACEPALM_NUMBER}
       label={meta.label}
       cell={cell}
       tcStats={tcStats}

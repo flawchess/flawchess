@@ -46,7 +46,7 @@ function MovePill({
     : { backgroundColor: MOVE_PILL_NEUTRAL_BG, borderColor: 'transparent' };
   return (
     <span
-      className="inline-block rounded-md border px-2 py-0.5 whitespace-nowrap text-foreground"
+      className="keep-case inline-block rounded-md border px-2 py-0.5 whitespace-nowrap text-foreground"
       style={style}
       data-testid={`${testId}-move`}
     >

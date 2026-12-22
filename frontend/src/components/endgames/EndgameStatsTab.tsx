@@ -27,7 +27,7 @@ function EndgameConceptsAccordion() {
       <AccordionItem value="concepts" className="charcoal-texture rounded-md overflow-hidden" data-testid="endgame-concepts-trigger">
         <AccordionTrigger band>
           <span className="flex items-center gap-2 flex-1">
-            <h3 className="text-base font-semibold text-foreground">Endgame Statistics Concepts</h3>
+            <h3 className="item-title-text text-base font-semibold text-foreground">Endgame Statistics Concepts</h3>
           </span>
         </AccordionTrigger>
         <AccordionContent className="text-muted-foreground space-y-2 p-4">
@@ -260,7 +260,7 @@ function SectionInsightSlot({
         data-testid={`insights-section-${sectionId}`}
         className="charcoal-texture rounded-md overflow-hidden"
       >
-        <div className="w-full flex items-center gap-2 px-4 py-3 bg-card-band">
+        <div className="item-plate w-full flex items-center gap-2 px-4 py-3 bg-card-band">
           {headline(false)}
         </div>
       </div>

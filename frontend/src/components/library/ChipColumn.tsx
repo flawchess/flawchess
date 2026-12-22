@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { cn } from '@/lib/utils';
 
 interface ChipColumnProps {
   /** Small section label shown above the chips (e.g. "Allowed", "Context"). */
@@ -21,6 +22,8 @@ interface ChipColumnProps {
    * label than in three cramped columns.
    */
   inline?: boolean;
+  /** Extra classes on the column container. */
+  className?: string;
   children?: React.ReactNode;
 }
 
@@ -38,6 +41,7 @@ export function ChipColumn({
   labelTrailing,
   footer,
   inline = false,
+  className,
   children,
 }: ChipColumnProps) {
   // Empty columns are omitted entirely rather than showing a "—" placeholder — an empty
@@ -51,7 +55,7 @@ export function ChipColumn({
   // chips wrap to multiple lines. Used by the Library game card + /analysis tags cards.
   if (inline) {
     return (
-      <div className="flex items-start gap-x-1.5 min-w-0" data-testid={testId}>
+      <div className={cn('flex items-start gap-x-1.5 min-w-0', className)} data-testid={testId}>
         <div className="flex w-24 shrink-0 items-center gap-1.5">
           <span className="text-sm font-medium text-muted-foreground">{label}</span>
           {labelTrailing}
@@ -67,7 +71,7 @@ export function ChipColumn({
     // (md+): label stacks above the chips so the 3-column grid reads as labeled columns.
     // The md breakpoint is where the label stacks above the chips.
     <div
-      className="flex flex-wrap items-center gap-x-1.5 gap-y-1 min-w-0 md:flex-col md:items-start"
+      className={cn('flex flex-wrap items-center gap-x-1.5 gap-y-1 min-w-0 md:flex-col md:items-start', className)}
       data-testid={testId}
     >
       {/* Mobile: fix the label+icon container to one width (icon stays next to the label),

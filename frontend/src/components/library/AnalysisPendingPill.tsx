@@ -20,7 +20,7 @@ export function AnalysisPendingPill({ gameId, leased }: AnalysisPendingPillProps
 
   return (
     <span
-      className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-sm font-bold text-muted-foreground animate-pulse"
+      className="loot-label inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-sm font-bold text-muted-foreground animate-pulse"
       style={{ background: 'oklch(1 0 0 / 4%)' }}
       data-testid={`analyzing-${gameId}`}
       aria-label={ariaLabel}

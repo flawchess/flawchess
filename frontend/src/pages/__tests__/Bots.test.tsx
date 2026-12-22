@@ -244,6 +244,7 @@ vi.mock('@/hooks/useUserProfile', () => ({
 // The real Privacy card needs a QueryClientProvider and the
 // useSetLeaderboardHidden export (absent from the factory above); the settings
 // sheet test here only exercises the sound switch.
+vi.mock('@/components/feature-route/ThemesRouteStop', () => ({ ThemesRouteStop: () => null }));
 vi.mock('@/components/settings/LeaderboardPrivacyCard', () => ({
   LeaderboardPrivacyCard: () => null,
 }));

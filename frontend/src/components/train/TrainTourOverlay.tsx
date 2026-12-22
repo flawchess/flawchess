@@ -27,6 +27,7 @@ import type { LucideIcon } from 'lucide-react';
 import { BOARD_CONTROL_ICONS } from '@/components/board/BoardControls';
 import { TrainBotAvatar, TrainBotBubble } from '@/components/train/TrainBotBubble';
 import type { Persona } from '@/lib/personas/personaRegistry';
+import { useThemedPersona } from '@/lib/personas/themedPersona';
 import { TOUR_CONTROL_LABEL, TOUR_CONTROL_TOKEN, TOUR_ICON_TOKEN } from '@/lib/trainBotCopy';
 import type { TourControl, TourIcon } from '@/lib/trainBotCopy';
 import { TRAIN_BUBBLE_BORDER } from '@/lib/theme';
@@ -145,6 +146,7 @@ export function TrainTourOverlay({
   hidden,
   onReopen,
 }: TrainTourOverlayProps): ReactElement {
+  const { name } = useThemedPersona(persona);
   if (hidden) {
     // The avatar's style tint is only 14% opaque, so on its own the board
     // showed through the badge; the solid backing keeps it readable.
@@ -165,7 +167,7 @@ export function TrainTourOverlay({
       className="pointer-events-none absolute inset-x-2 bottom-2 z-10 flow-root rounded-xl border-2 bg-background/85 px-3 py-2 backdrop-blur-sm"
       style={{ borderColor: TRAIN_BUBBLE_BORDER }}
       role="group"
-      aria-label={persona.name}
+      aria-label={name}
       data-testid="train-tour-overlay"
     >
       <TrainBotAvatar persona={persona} className="float-left mr-3 size-10 text-xl" />

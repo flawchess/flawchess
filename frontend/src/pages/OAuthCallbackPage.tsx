@@ -74,7 +74,7 @@ export function OAuthCallbackPage() {
   }, [navigate, loginWithToken]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background">
+    <div className="flex min-h-screen items-center justify-center bg-page">
       <div className="text-center text-muted-foreground">
         <p>Completing sign-in...</p>
       </div>

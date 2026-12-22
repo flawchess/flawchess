@@ -1,19 +1,25 @@
 import { useRef, useLayoutEffect, useState, useCallback, useMemo, useId, type RefObject } from 'react';
 import { Chessboard } from 'react-chessboard';
+import { useTheme } from '../../lib/appTheme';
 import { arrowSortKey, NEUTRAL_ARROW_COLOR } from '../../lib/arrowColor';
 import {
   darkSquareStyle,
   lightSquareStyle,
   MOVE_HIGHLIGHT_SQUARE,
+  SELECTED_SQUARE_HIGHLIGHT,
+  squareHighlightStyle,
   ARROW_OPACITY,
 } from '../../lib/theme';
 import { HIGHLIGHT_PULSE_DURATION_MS, HIGHLIGHT_PULSE_ITERATIONS } from '../../lib/highlightPulse';
 import { DepthLabel, SquareMarkerGroup } from './boardMarkers';
 import type { SquareMarker } from './boardMarkers';
+import { BeamArrow } from './BeamArrow';
 import { squareToCoords, buildArrowPath, arrowMoveKey, dedupeArrowsByMove } from './arrowGeometry';
 import { computeBoardSize } from './boardSize';
+import { BoardBackdrop } from './BoardBackdrop';
 import { BoardCoordinates } from './BoardCoordinates';
 import { BoardResizeGrip } from './BoardResizeGrip';
+import { useBoardPieces } from './useBoardPieces';
 import type { BoardResizeHandle } from '@/hooks/useBoardResize';
 
 export interface BoardArrow {
@@ -263,6 +269,7 @@ function ArrowOverlay({
   boardWidth: number;
   flipped: boolean;
 }) {
+  const isBeam = useTheme() === 'exile';
   // Pattern ids are document-global, and several boards can be on one page.
   const hatchIdPrefix = `arrow-hatch-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   if (arrows.length === 0 && markers.length === 0) return null;
@@ -322,11 +329,6 @@ function ArrowOverlay({
         const headWidth = (MIN_HEAD_WIDTH + (MAX_HEAD_WIDTH - MIN_HEAD_WIDTH) * w) * sqSize * scale;
         const headLen = headWidth * HEAD_LENGTH_RATIO;
 
-        const d = buildArrowPath(
-          x1 * sqSize, y1 * sqSize, x2 * sqSize, y2 * sqSize,
-          shaftHalf, headWidth / 2, headLen,
-        );
-
         // Highlight-pulse: the CSS class drives the animation and overrides
         // opacity for the pulse window, then settles at ARROW_OPACITY (0.75) via
         // animation-fill-mode: forwards (matching the keyframe's 100% value).
@@ -345,6 +347,29 @@ function ArrowOverlay({
         // highlighted arrow to a new slot — React would unmount/remount its
         // <path>, restarting the CSS pulse animation. Move-keyed elements are
         // stable across hover-driven re-sorts.
+        if (isBeam) {
+          return (
+            <BeamArrow
+              key={arrowMoveKey(arrow)}
+              x1={x1 * sqSize}
+              y1={y1 * sqSize}
+              x2={x2 * sqSize}
+              y2={y2 * sqSize}
+              shaftHalf={shaftHalf}
+              headHalf={headWidth / 2}
+              headLen={headLen}
+              color={arrow.color}
+              hatchColor={arrow.hatchColor}
+              opacity={resolveArrowOpacity(arrow)}
+              className={arrowAnimationClass(arrow)}
+              style={pulseStyle}
+            />
+          );
+        }
+        const d = buildArrowPath(
+          x1 * sqSize, y1 * sqSize, x2 * sqSize, y2 * sqSize,
+          shaftHalf, headWidth / 2, headLen,
+        );
         return (
           <path
             key={arrowMoveKey(arrow)}
@@ -485,15 +510,12 @@ export function ChessBoard({ position, onPieceDrop, flipped = false, lastMove, l
     const styles: Record<string, React.CSSProperties> = {};
     if (lastMoveFrom && lastMoveTo) {
       // Severity-coded on the analysis board; default translucent yellow elsewhere.
-      const highlightStyle: React.CSSProperties = { backgroundColor: lastMoveColor ?? MOVE_HIGHLIGHT_SQUARE };
+      const highlightStyle = squareHighlightStyle(lastMoveColor ?? MOVE_HIGHLIGHT_SQUARE);
       styles[lastMoveFrom] = highlightStyle;
       styles[lastMoveTo] = highlightStyle;
     }
     if (selectedSquare) {
-      styles[selectedSquare] = {
-        ...styles[selectedSquare],
-        backgroundColor: 'rgba(255, 255, 0, 0.5)',
-      };
+      styles[selectedSquare] = squareHighlightStyle(SELECTED_SQUARE_HIGHLIGHT);
     }
     return styles;
   }, [lastMoveFrom, lastMoveTo, lastMoveColor, selectedSquare]);
@@ -565,8 +587,11 @@ export function ChessBoard({ position, onPieceDrop, flipped = false, lastMove, l
    */
   const showAnimations = import.meta.env.MODE !== 'test';
 
+  const pieceOptions = useBoardPieces();
+
   const options = useMemo(
     () => ({
+      ...pieceOptions,
       position,
       boardOrientation: (flipped ? 'black' : 'white') as 'black' | 'white',
       boardStyle,
@@ -588,7 +613,7 @@ export function ChessBoard({ position, onPieceDrop, flipped = false, lastMove, l
       onSquareClick: handleLibrarySquareClick,
       onPieceDrop: handlePieceDrop,
     }),
-    [position, flipped, boardStyle, showAnimations, animationDurationInMs, squareStyles, squareRenderer, handleLibrarySquareClick, handlePieceDrop, id],
+    [pieceOptions, position, flipped, boardStyle, showAnimations, animationDurationInMs, squareStyles, squareRenderer, handleLibrarySquareClick, handlePieceDrop, id],
   );
 
   // Performance fix: the library board (64 squares + pieces, dnd-kit wiring) is not
@@ -603,8 +628,9 @@ export function ChessBoard({ position, onPieceDrop, flipped = false, lastMove, l
       {boardWidth > 0 && (
       // The grip sits outside the clipped board box: its hover circle is centred on the board's
       // corner and reaches past the board's edge, as on lichess.
-      <div style={{ position: 'relative', width: boardWidth, height: boardWidth }}>
+      <div className="board-frame" style={{ position: 'relative', width: boardWidth, height: boardWidth }}>
         <div style={{ position: 'relative', width: boardWidth, height: boardWidth, touchAction: 'none', borderRadius: '0.5rem', overflow: 'hidden' }}>
+          <BoardBackdrop />
           {libraryBoard}
           <BoardCoordinates boardWidth={boardWidth} flipped={flipped} />
           <ArrowOverlay arrows={arrows} markers={squareMarkers} boardWidth={boardWidth} flipped={flipped} />

@@ -27,6 +27,7 @@
 import type { ReactElement, ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { placeholderAvatarFor, resolveAvatarSrc } from '@/lib/personas/personaAvatars';
+import { useThemedPersona } from '@/lib/personas/themedPersona';
 import type { Persona } from '@/lib/personas/personaRegistry';
 import { TRAIN_BUBBLE_BORDER } from '@/lib/theme';
 import { botLineCopy, type BotLineKey } from '@/lib/botGameCopy';
@@ -75,10 +76,11 @@ export interface BotGameBubbleProps {
 }
 
 export function BotGameBubble({ persona, line, actions }: BotGameBubbleProps): ReactElement | null {
+  const themed = useThemedPersona(persona);
   if (persona === null && actions === undefined) return null;
 
   const avatar = persona !== null ? placeholderAvatarFor(persona) : null;
-  const avatarSrc = persona !== null ? resolveAvatarSrc(persona) : undefined;
+  const avatarSrc = themed !== null ? resolveAvatarSrc(themed) : undefined;
   const copy =
     persona !== null ? (line !== null ? botLineCopy(line, persona.id) : '') : BOT_DRAW_OFFER_FALLBACK_COPY;
   const silent = copy === '' && actions === undefined;

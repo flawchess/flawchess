@@ -30,6 +30,7 @@
  */
 
 import { useSyncExternalStore } from 'react';
+import { DEFAULT_THEME_ID, setTheme } from '@/lib/appTheme';
 import { setMuted } from '@/lib/sounds';
 
 // ─── Types and constants ────────────────────────────────────────────────────
@@ -41,7 +42,7 @@ export type CountSettingId = 'fcLines' | 'fcArrows' | 'sfLines' | 'sfArrows';
  *  have been played instead of a flawed one, and (admins, Phase 273 D-68) the threats of the
  *  side that just moved. */
 export type BoardArrowId = 'nextMoveArrow' | 'bestMoveArrow' | 'threatArrows';
-export type SettingId = CountSettingId | BoardArrowId | 'sound' | 'jumpOwnMoves';
+export type SettingId = CountSettingId | BoardArrowId | 'sound' | 'jumpOwnMoves' | 'theme';
 
 export const LINE_COUNT_OPTIONS: readonly LineCount[] = [1, 2, 3, 4, 5];
 export const ARROW_COUNT_OPTIONS: readonly ArrowCount[] = [0, 1, 2, 3];
@@ -194,7 +195,7 @@ export function setCountSetting(id: CountSettingId, value: number): void {
   notify();
 }
 
-/** Restores the panel settings: the four counts to their defaults, sound on, the Jump
+/** Restores the panel settings: the four counts to their defaults, sound on, the classic theme, the Jump
  * preference off and the two board arrows to their defaults. The engine on/off switches
  * are left alone. */
 export function resetAllSettings(): void {
@@ -208,6 +209,7 @@ export function resetAllSettings(): void {
   jumpOwnMovesOverride = undefined;
   BOARD_ARROW_IDS.forEach((id) => delete boardArrowOverrides[id]);
   setMuted(false);
+  setTheme(DEFAULT_THEME_ID);
   notify();
 }
 

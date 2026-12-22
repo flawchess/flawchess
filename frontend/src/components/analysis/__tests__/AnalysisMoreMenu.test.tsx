@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { RouterProvider, createBrowserRouter } from 'react-router';
 
+vi.mock('@/components/feature-route/ThemesRouteStop', () => ({ ThemesRouteStop: () => null }));
 vi.mock('@/components/settings/LeaderboardPrivacyCard', () => ({ LeaderboardPrivacyCard: () => null }));
 vi.mock('@/components/settings/BotGamesCard', () => ({ BotGamesCard: () => null }));
 // SettingsPanel reads the admin flag for the threat-arrows row (Phase 282 D-50); no QueryClient here.

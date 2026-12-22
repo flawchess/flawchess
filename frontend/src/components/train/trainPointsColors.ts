@@ -15,7 +15,7 @@ import {
   TRAIN_POINTS_FG_ON_LIGHT,
   TRAIN_POINTS_NEUTRAL_BG,
   TRAIN_VERDICT_CORRECT,
-  ZONE_SUCCESS,
+  WDL_WIN,
 } from '@/lib/theme';
 
 export interface PointsColors {
@@ -27,7 +27,7 @@ const TRAIN_POINTS_FLASH_COLORS: Record<number, PointsColors> = {
   0: { bg: TRAIN_POINTS_NEUTRAL_BG, fg: TRAIN_POINTS_FG_ON_DARK },
   1: { bg: SEV_MISTAKE, fg: TRAIN_POINTS_FG_ON_DARK },
   2: { bg: SEV_INACCURACY, fg: TRAIN_POINTS_FG_ON_LIGHT },
-  3: { bg: ZONE_SUCCESS, fg: TRAIN_POINTS_FG_ON_DARK },
+  3: { bg: WDL_WIN, fg: TRAIN_POINTS_FG_ON_DARK },
 };
 
 /**

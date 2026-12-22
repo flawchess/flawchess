@@ -31,6 +31,8 @@ FeatureRouteStepId = Literal[
     "library-stats",
     # Phase 282 D-27: the Threat Check mode on the Train landing.
     "threat-check",
+    # The theme picker in the settings.
+    "themes",
 ]
 
 FeatureRouteAction = Literal["current", "done", "skip"]

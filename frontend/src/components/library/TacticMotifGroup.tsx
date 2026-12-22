@@ -72,6 +72,7 @@ export function TacticMotifGroup({
       labelTrailing={legend}
       footer={footer}
       inline={inline}
+      className={orientation === 'missed' ? 'abyss-mod' : undefined}
     >
       {visible.map(({ motif, count, filterRingActive }) => (
         <TacticMotifChip

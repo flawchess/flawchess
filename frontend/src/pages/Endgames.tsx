@@ -390,7 +390,7 @@ export function EndgamesPage() {
   }
 
   return (
-    <div data-testid="endgames-page" className="flex min-h-0 flex-1 flex-col bg-background">
+    <div data-testid="endgames-page" className="flex min-h-0 flex-1 flex-col bg-page">
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-2 pb-20 lg:py-6 lg:pb-6 lg:px-6">
 
         {/* Desktop: full-width subnav above the sidebar strip + content (matches
@@ -408,7 +408,7 @@ export function EndgamesPage() {
               <BarChart2Icon className="mr-1.5 h-4 w-4" />
               Stats
               {activeTab === 'stats' && (
-                <span className="ml-1.5 inline-flex items-center [&>span]:text-white! [&>span:hover]:text-white/80!" onClick={(e) => e.stopPropagation()}>
+                <span className="ml-1.5 inline-flex items-center [&>span]:text-brand-foreground! [&>span:hover]:text-brand-foreground/80!" onClick={(e) => e.stopPropagation()}>
                   <InfoPopover ariaLabel={TAB_INFO.stats.aria} testId="tab-stats-info" side="bottom">
                     {TAB_INFO.stats.text}
                   </InfoPopover>
@@ -419,7 +419,7 @@ export function EndgamesPage() {
               <SwordsIcon className="mr-1.5 h-4 w-4" />
               Games
               {activeTab === 'games' && (
-                <span className="ml-1.5 inline-flex items-center [&>span]:text-white! [&>span:hover]:text-white/80!" onClick={(e) => e.stopPropagation()}>
+                <span className="ml-1.5 inline-flex items-center [&>span]:text-brand-foreground! [&>span:hover]:text-brand-foreground/80!" onClick={(e) => e.stopPropagation()}>
                   <InfoPopover ariaLabel={TAB_INFO.games.aria} testId="tab-games-info" side="bottom">
                     {TAB_INFO.games.text}
                   </InfoPopover>
@@ -453,7 +453,7 @@ export function EndgamesPage() {
                   <BarChart2Icon className="mr-1.5 h-4 w-4" />
                   Stats
                   {activeTab === 'stats' && (
-                    <span className="ml-1.5 inline-flex items-center [&>span]:text-white! [&>span:hover]:text-white/80!" onClick={(e) => e.stopPropagation()}>
+                    <span className="ml-1.5 inline-flex items-center [&>span]:text-brand-foreground! [&>span:hover]:text-brand-foreground/80!" onClick={(e) => e.stopPropagation()}>
                       <InfoPopover ariaLabel={TAB_INFO.stats.aria} testId="tab-stats-info-mobile" side="bottom">
                         {TAB_INFO.stats.text}
                       </InfoPopover>
@@ -464,7 +464,7 @@ export function EndgamesPage() {
                   <SwordsIcon className="mr-1.5 h-4 w-4" />
                   Games
                   {activeTab === 'games' && (
-                    <span className="ml-1.5 inline-flex items-center [&>span]:text-white! [&>span:hover]:text-white/80!" onClick={(e) => e.stopPropagation()}>
+                    <span className="ml-1.5 inline-flex items-center [&>span]:text-brand-foreground! [&>span:hover]:text-brand-foreground/80!" onClick={(e) => e.stopPropagation()}>
                       <InfoPopover ariaLabel={TAB_INFO.games.aria} testId="tab-games-info-mobile" side="bottom">
                         {TAB_INFO.games.text}
                       </InfoPopover>

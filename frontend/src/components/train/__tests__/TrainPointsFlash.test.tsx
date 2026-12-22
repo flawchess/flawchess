@@ -9,7 +9,7 @@ import {
 import type { TrainPointsFlashState, TrainPointsPace } from '@/components/train/TrainPointsFlash';
 import { COIN_INTERVAL_MS } from '@/components/train/pointsFlight';
 import { POINTS_FLIGHT_LAND_MS } from '@/lib/blunderCheckDrill';
-import { TRAIN_POINTS_NEUTRAL_BG, ZONE_SUCCESS } from '@/lib/theme';
+import { TRAIN_POINTS_NEUTRAL_BG, WDL_WIN } from '@/lib/theme';
 
 // With motion, so the gain measures a flight.
 vi.mock('@/lib/confetti', async () => {
@@ -94,7 +94,7 @@ describe('TrainPointsFlash + TrainSessionScore', () => {
   // falls back to the pop in place); it is checked in the browser.
   it('a gain is the tier color; a 0 is a gray "+0" that pops in place, with no coin', async () => {
     const { rerender } = render(<Stage score={3} flash={{ points: 3, id: 1 }} />);
-    expect(screen.getByTestId('train-points-flash').style.backgroundColor).toBe(toRgb(ZONE_SUCCESS));
+    expect(screen.getByTestId('train-points-flash').style.backgroundColor).toBe(toRgb(WDL_WIN));
 
     rerender(<Stage score={3} flash={{ points: 0, id: 2 }} />);
     const zero = screen.getByTestId('train-points-flash');
@@ -139,7 +139,7 @@ describe('blunder-check pace', () => {
 
   it('every gain is green (a 1-point Good call is no partial score), a 0 is gray', () => {
     const { rerender } = render(<Stage score={1} flash={{ points: 1, id: 'a' }} pace="blunder-check" />);
-    expect(screen.getByTestId('train-points-flash').style.backgroundColor).toBe(toRgb(ZONE_SUCCESS));
+    expect(screen.getByTestId('train-points-flash').style.backgroundColor).toBe(toRgb(WDL_WIN));
     rerender(<Stage score={1} flash={{ points: 0, id: 'b' }} pace="blunder-check" />);
     const zero = screen.getByTestId('train-points-flash');
     expect(zero.style.backgroundColor).toBe(toRgb(TRAIN_POINTS_NEUTRAL_BG));

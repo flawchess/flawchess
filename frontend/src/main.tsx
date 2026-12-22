@@ -9,8 +9,13 @@ import { reportMaiaPageKillFromPreviousSession } from "@/lib/engine/maiaPageKill
 import { installStalePreloadReload } from "@/lib/stalePreloadReload";
 import { installBuildVersionCheck } from "@/lib/buildVersionCheck";
 import { installDomMutationGuard } from "@/lib/domMutationGuard";
+import { applyTheme, followThemeOfOtherTabs } from "@/lib/appTheme";
 import { captureFirstTouch } from "@/lib/firstTouch";
 import { identifyFromStoredToken, installUmamiBeforeSend } from "@/lib/analytics";
+
+// Before the first render, so the app never paints in the wrong theme.
+applyTheme();
+followThemeOfOtherTabs();
 
 // A page killed while Maia was running (iOS Safari's silent
 // per-page memory-limit termination) leaves a record in localStorage — report

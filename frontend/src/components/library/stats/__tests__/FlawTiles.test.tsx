@@ -5,7 +5,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { FACEPALM_BAND_SWATCH, ZONE_DANGER, ZONE_SUCCESS } from '@/lib/theme';
+import { FACEPALM_NUMBER, ZONE_DANGER, ZONE_SUCCESS } from '@/lib/theme';
 import { FlawTiles } from '../FlawTiles';
 import type { FacepalmBullet } from '@/types/library';
 import {
@@ -92,7 +92,7 @@ describe('FlawTiles', () => {
     expect(screen.getByTestId('flaw-tile-facepalm-bar-words').style.color).toBe(normalized(ZONE_DANGER));
     expect(screen.getByTestId('flaw-tile-facepalm-bar-band')).not.toBeNull();
     expect(screen.getByTestId('flaw-tile-facepalm-rate').style.color).toBe(
-      normalized(FACEPALM_BAND_SWATCH),
+      normalized(FACEPALM_NUMBER),
     );
     fireEvent.click(screen.getByTestId('gap-popover-facepalm-tile-tc-rapid'));
     const popover = text('gap-popover-facepalm-tile-tc-rapid-popover');

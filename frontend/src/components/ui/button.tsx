@@ -9,10 +9,10 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        // Primary CTA — solid brand brown, white text. The single high-emphasis
+        // Primary CTA — solid brand fill (brown in the classic theme). The single high-emphasis
         // button style. Pairs with "brand-outline" as the secondary action.
         default:
-          "bg-brand-brown text-white hover:bg-brand-brown-hover aria-expanded:bg-brand-brown-hover",
+          "bg-brand-brown text-brand-foreground hover:bg-brand-brown-hover aria-expanded:bg-brand-brown-hover",
         outline:
           "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
         "brand-outline":
