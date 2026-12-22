@@ -416,6 +416,26 @@ async def google_callback(
 
 # -- Guest session endpoints ------------------------------------------------
 
+# FLAWCHESS-EG: scripted headless browsers clicked "Use as Guest" in bursts and
+# left empty guest accounts behind. Headless Chrome names itself in the
+# User-Agent ("HeadlessChrome/..."); a bot that spoofs the header still gets
+# through and is bounded by guest_create_limiter only.
+_HEADLESS_USER_AGENT_MARKER = "headless"
+
+# Mirrored by HEADLESS_GUEST_DETAIL in frontend/src/instrument.ts, which keeps
+# this expected refusal out of Sentry. Change both together.
+_HEADLESS_GUEST_DETAIL = "HEADLESS_BROWSER_NOT_ALLOWED"
+
+
+def _is_blocked_headless_client(request: Request) -> bool:
+    """True for a self-identified headless browser outside development.
+
+    Development is exempt because our own browser checks run headless Chrome.
+    """
+    if settings.ENVIRONMENT == "development":
+        return False
+    return _HEADLESS_USER_AGENT_MARKER in request.headers.get("user-agent", "").lower()
+
 
 @router.post(
     "/auth/guest/create", tags=["auth"], response_model=GuestCreateResponse, status_code=201
@@ -424,7 +444,16 @@ async def create_guest(
     request: Request,
     session: Annotated[AsyncSession, Depends(get_async_session)],
 ) -> GuestCreateResponse:
-    """Create an anonymous guest user and return a 365-day Bearer JWT."""
+    """Create an anonymous guest user and return a 365-day Bearer JWT.
+
+    Refuses self-identified headless browsers with 403, before the rate limiter
+    so a bot never uses up the allowance of real visitors on the same IP.
+    """
+    if _is_blocked_headless_client(request):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=_HEADLESS_GUEST_DETAIL,
+        )
     client_ip = request.client.host if request.client else "unknown"
     if not guest_create_limiter.is_allowed(client_ip):
         raise HTTPException(

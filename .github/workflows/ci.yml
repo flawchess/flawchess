@@ -288,6 +288,25 @@ jobs:
           docker run --rm -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
             caddy:2.11.6 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
+      # /privacy is prerendered to its own index.html, but the SPA fallback served the
+      # home page for it, so crawlers never saw the privacy page. Runs the real Caddyfile
+      # over plain http against a stub /srv.
+      - name: Caddyfile prerendered page routing
+        run: |
+          mkdir -p /tmp/srv/privacy
+          echo HOME > /tmp/srv/index.html
+          echo PRIVACY > /tmp/srv/privacy/index.html
+          sed 's|^flawchess\.com {|http://flawchess.com {|' deploy/Caddyfile > /tmp/Caddyfile
+          docker run -d --rm --name caddy-routing -p 127.0.0.1:18080:80 \
+            -v /tmp/Caddyfile:/etc/caddy/Caddyfile:ro -v /tmp/srv:/srv:ro caddy:2.11.6
+          trap 'docker stop -t 1 caddy-routing' EXIT
+          get() { curl -sS --retry 20 --retry-delay 1 --retry-all-errors -H 'Host: flawchess.com' "http://127.0.0.1:18080$1"; }
+          for expected in "/ HOME" "/train HOME" "/privacy PRIVACY" "/privacy/ PRIVACY"; do
+            read -r path page <<< "$expected"
+            actual=$(get "$path")
+            [ "$actual" = "$page" ] || { echo "FAIL: $path served '$actual', expected $page"; exit 1; }
+          done
+
       # The CSP was flipped from report-only to enforcing on 2026-11-28 (F-03
       # of the 2026-11-28 quality report). A silent revert to
       # Content-Security-Policy-Report-Only still validates, so assert the

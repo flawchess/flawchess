@@ -310,6 +310,41 @@ describe('sentryBeforeSend pasted-PGN rejection (FLAWCHESS-9W)', () => {
   });
 });
 
+describe('sentryBeforeSend headless guest refusal (FLAWCHESS-EG)', () => {
+  function guestCreateFailure(status: number, detail: unknown): AxiosLikeErrorInput {
+    return {
+      isAxiosError: true,
+      response: { status, data: { detail } },
+      config: { url: '/auth/guest/create', method: 'post' },
+    };
+  }
+
+  it('drops the 403 that refuses a guest account to a headless browser', async () => {
+    const { sentryBeforeSend } = await import('@/instrument');
+
+    const result = sentryBeforeSend(
+      makeEvent() as never,
+      makeHint(guestCreateFailure(403, 'HEADLESS_BROWSER_NOT_ALLOWED')) as never,
+    );
+    expect(result).toBeNull();
+  });
+
+  it('KEEPS any other 403 and the rate-limit 429 on the same endpoint', async () => {
+    const { sentryBeforeSend } = await import('@/instrument');
+
+    const forbidden = sentryBeforeSend(
+      makeEvent() as never,
+      makeHint(guestCreateFailure(403, 'blocked by proxy')) as never,
+    );
+    const rateLimited = sentryBeforeSend(
+      makeEvent() as never,
+      makeHint(guestCreateFailure(429, 'Too many guest accounts created from this IP')) as never,
+    );
+    expect(forbidden).not.toBeNull();
+    expect(rateLimited).not.toBeNull();
+  });
+});
+
 describe('sentryBeforeSend request attachment (FLAWCHESS-64)', () => {
   it("attaches config.url and the uppercased config.method to event.request", async () => {
     const { sentryBeforeSend } = await import('@/instrument');
@@ -497,6 +532,17 @@ describe('Sentry.init config', () => {
     const denyUrls = (initCall?.denyUrls ?? []) as RegExp[];
     const beaconUrl = 'https://static.cloudflareinsights.com/beacon.min.js/xyz';
     expect(denyUrls.some((p) => p.test(beaconUrl))).toBe(true);
+  });
+
+  it('denyUrls matches Startpage proxy frames but not our own (FLAWCHESS-E7)', async () => {
+    const Sentry = await import('@sentry/react');
+    await import('@/instrument');
+
+    const initCall = vi.mocked(Sentry.init).mock.calls[0]?.[0];
+    const denyUrls = (initCall?.denyUrls ?? []) as RegExp[];
+    const isDenied = (url: string) => denyUrls.some((p) => p.test(url));
+    expect(isDenied('https://av-eu1.startpage.com/__av/AWsqksOM3-8rfM_5an0Makfg28Bz')).toBe(true);
+    expect(isDenied('https://flawchess.com/assets/PlayerBar-0OKN2wU0.js')).toBe(false);
   });
 
   // Sentry v11 flipped the dataCollection defaults to collect

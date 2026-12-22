@@ -305,6 +305,55 @@ class TestGuestRateLimit:
 
 
 # ---------------------------------------------------------------------------
+# Headless browser refusal (FLAWCHESS-EG)
+# ---------------------------------------------------------------------------
+
+_CHROME_UA_TEMPLATE = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) {product}/159.0.0.0 Safari/537.36"
+)
+_HEADLESS_UA = _CHROME_UA_TEMPLATE.format(product="HeadlessChrome")
+_NORMAL_UA = _CHROME_UA_TEMPLATE.format(product="Chrome")
+
+
+class TestGuestCreateHeadlessRefusal:
+    @staticmethod
+    async def _create(user_agent: str) -> httpx.Response:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            return await client.post("/api/auth/guest/create", headers={"User-Agent": user_agent})
+
+    @pytest.mark.asyncio
+    async def test_headless_refused_without_using_the_ip_allowance(self, monkeypatch):
+        """Headless Chrome gets 403 every time; a real browser on the same IP still gets in."""
+        from app.core.config import settings
+        from app.core.ip_rate_limiter import guest_create_limiter
+
+        monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+        guest_create_limiter._timestamps.clear()
+
+        # One more than the per-IP allowance, so a counted refusal would show as a 429.
+        for _ in range(6):
+            refused = await self._create(_HEADLESS_UA)
+            assert refused.status_code == 403
+            assert refused.json()["detail"] == "HEADLESS_BROWSER_NOT_ALLOWED"
+
+        assert (await self._create(_NORMAL_UA)).status_code == 201
+
+    @pytest.mark.asyncio
+    async def test_headless_allowed_in_development(self, monkeypatch):
+        """Our own headless browser checks must keep working against a dev server."""
+        from app.core.config import settings
+        from app.core.ip_rate_limiter import guest_create_limiter
+
+        monkeypatch.setattr(settings, "ENVIRONMENT", "development")
+        guest_create_limiter._timestamps.clear()
+
+        assert (await self._create(_HEADLESS_UA)).status_code == 201
+
+
+# ---------------------------------------------------------------------------
 # promote_guest_with_password service unit tests
 # ---------------------------------------------------------------------------
 

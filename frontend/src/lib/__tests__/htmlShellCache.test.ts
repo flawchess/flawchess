@@ -46,8 +46,6 @@ describe.each(variants)('%s', (_label, matches, cacheKeyWillBeUsed) => {
     '/',
     '/?utm_source=pwa',
     '/train',
-    '/privacy',
-    '/privacy/',
     '/index.html',
     '/auth/reset-password?token=x',
   ])('treats a navigation to %s as an app-shell navigation', (path) => {
@@ -56,6 +54,9 @@ describe.each(variants)('%s', (_label, matches, cacheKeyWillBeUsed) => {
 
   it.each([
     '/api/auth/google/callback',
+    // Served its own prerendered HTML, which must not become every route's offline shell.
+    '/privacy',
+    '/privacy/',
     '/privacy/index.html',
     '/google83883b0af640c73c.html',
     '/og-image.jpg',

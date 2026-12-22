@@ -93,6 +93,24 @@ function isExpectedPastedPgnRejection(error: AxiosLikeError): boolean {
   return typeof (data as Record<string, unknown>)["detail"] === "string";
 }
 
+const GUEST_CREATE_URL = "/auth/guest/create";
+/** Mirrors _HEADLESS_GUEST_DETAIL in app/routers/auth.py. Change both together. */
+const HEADLESS_GUEST_DETAIL = "HEADLESS_BROWSER_NOT_ALLOWED";
+
+/**
+ * FLAWCHESS-EG: true when the backend refused a guest account to a headless
+ * browser. Matched by the exact detail, not the status, so a 403 from anything
+ * else (a Cloudflare rule blocking real visitors) keeps reporting. So does the
+ * endpoint's 429: it may be a chess club behind one shared IP.
+ */
+function isHeadlessGuestRefusal(error: AxiosLikeError): boolean {
+  if (error.response?.status !== 403) return false;
+  if (error.config?.url !== GUEST_CREATE_URL) return false;
+  const data = error.response.data;
+  if (typeof data !== "object" || data === null) return false;
+  return (data as Record<string, unknown>)["detail"] === HEADLESS_GUEST_DETAIL;
+}
+
 /**
  * True for an axios failure that is expected and never a bug, so the event is
  * dropped. Split out of sentryBeforeSend() to keep its complexity in bounds.
@@ -104,6 +122,8 @@ function isDroppableAxiosError(error: AxiosLikeError): boolean {
   // FLAWCHESS-9W: an unparseable pasted PGN is expected user input, not a
   // bug — see isExpectedPastedPgnRejection() above.
   if (isExpectedPastedPgnRejection(error)) return true;
+  // FLAWCHESS-EG: bots refused a guest account, see isHeadlessGuestRefusal().
+  if (isHeadlessGuestRefusal(error)) return true;
   // FLAWCHESS-31: a browser-aborted request is never actionable — see
   // isBrowserAbortedRequest() above.
   if (isBrowserAbortedRequest(error)) return true;
@@ -293,5 +313,9 @@ Sentry.init({
     // FLAWCHESS-CF: errors thrown by a browser extension's own content
     // scripts (e.g. "Window message ... timed out") are not ours to fix.
     /^(chrome|moz|safari-web)-extension:\/\//,
+    // FLAWCHESS-E7 to -EE: Startpage's Anonymous View proxy serves our bundle
+    // rewritten from its own host. The rewritten worker scripts crash on
+    // `location.hash`, so no engine can start there. Not ours to fix.
+    /^https:\/\/[\w-]+\.startpage\.com\/__av\//,
   ],
 });

@@ -1,15 +1,13 @@
 import { useEffect } from 'react';
 import { Link } from 'react-router';
 import { PublicHeader } from '@/components/layout/PublicHeader';
-
-const DEFAULT_TITLE = 'FlawChess — Chess Opening Analysis';
-const PRIVACY_TITLE = 'Privacy Policy | FlawChess';
+import { HOME_TITLE, PRIVACY_META } from '@/lib/pageMeta';
 
 export function PrivacyPage() {
   useEffect(() => {
-    document.title = PRIVACY_TITLE;
+    document.title = PRIVACY_META.title;
     return () => {
-      document.title = DEFAULT_TITLE;
+      document.title = HOME_TITLE;
     };
   }, []);
 

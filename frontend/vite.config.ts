@@ -12,6 +12,7 @@ import {
   htmlShellCacheKeyPlugin,
   isHtmlShellNavigation,
 } from './src/lib/htmlShellCache.ts'
+import { applyPageMeta, PRIVACY_META } from './src/lib/pageMeta.ts'
 
 // Build ID: the running bundle compares this against /version.json to notice it
 // is outdated (src/lib/buildVersionCheck.ts). Generated once at config
@@ -49,6 +50,25 @@ function ogImageHashPlugin(): Plugin {
       const content = fs.readFileSync(path.resolve(import.meta.dirname, 'public/og-image.jpg'))
       const hash = createHash('md5').update(content).digest('base64url').slice(0, 8)
       return html.replaceAll('og-image.jpg', `og-image.jpg?v=${hash}`)
+    },
+  }
+}
+
+// Gives the prerendered privacy page its own title, description and social tags
+// (src/lib/pageMeta.ts). Must come after vitePrerenderPlugin, which emits the page
+// in its own post-enforced generateBundle.
+function pageMetaPlugin(): Plugin {
+  const fileName = 'privacy/index.html'
+  return {
+    name: 'page-meta',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_options, bundle) {
+      const page = bundle[fileName]
+      if (page?.type !== 'asset') {
+        this.error(`${fileName} was not prerendered`)
+      }
+      page.source = applyPageMeta(String(page.source), PRIVACY_META)
     },
   }
 }
@@ -184,6 +204,7 @@ export default defineConfig({
       prerenderScript: path.resolve(import.meta.dirname, 'src/prerender.tsx'),
       additionalPrerenderRoutes: ['/privacy'],
     }),
+    pageMetaPlugin(),
     VitePWA({
       registerType: 'autoUpdate',
       devOptions: { enabled: true },

@@ -7,10 +7,11 @@
 // per-URL copy.
 //
 // DD-6: one shared key is right because Caddy serves the same index.html for
-// every route-like path (/, /train, /privacy, /privacy/ ...). The prerendered
-// dist/privacy/index.html is only reachable at the literal /privacy/index.html,
-// which the route guard below excludes. If Caddy ever serves that prerendered
-// page at /privacy, this key needs revisiting.
+// every route-like path (/, /train ...) except /privacy, which gets its own
+// prerendered page (deploy/Caddyfile, SPA fallback). The route guard below
+// excludes it: under the shared key, a visit to /privacy would make every route
+// open offline with the privacy page on screen until React renders. A new entry
+// in additionalPrerenderRoutes (vite.config.ts) needs the same exclusion.
 //
 // DD-7: the legacy per-URL entries in the existing `html-shell` cache are left
 // in place. They become unreachable, are a handful of small documents, and
@@ -45,11 +46,13 @@ interface HtmlShellMatchContext {
  * Route matcher: a navigation to a route-like path that is not the backend.
  * Excludes file-like paths (last segment has a dot) except /index.html, so
  * /privacy/index.html, /google83883b0af640c73c.html and /og-image.jpg can never
- * overwrite the shared shell (new risk with a single key).
+ * overwrite the shared shell (new risk with a single key). /privacy is excluded
+ * because it is served its own prerendered HTML, see DD-6.
  */
 export const isHtmlShellNavigation = ({ request, url }: HtmlShellMatchContext): boolean => {
   if (request.mode !== 'navigate') return false;
   if (url.pathname.startsWith('/api/')) return false;
+  if (url.pathname === '/privacy' || url.pathname === '/privacy/') return false;
   const lastSegment = url.pathname.slice(url.pathname.lastIndexOf('/') + 1);
   return !lastSegment.includes('.') || url.pathname === '/index.html';
 };
