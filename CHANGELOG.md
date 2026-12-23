@@ -10,12 +10,14 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ### Added
 
-- Settings: the first two light themes. Frozen Lake is a clear winter morning in the mountains: a board of snow squares on cracked ice with pieces carved from white and black ice, snow on the panels, icicles under the menu, and a lantern beside the page. Zen Garden is a temple with a raked gravel garden in autumn: a board of stone slabs set in the gravel in a cedar frame, clam shell and slate pieces, panels of handmade paper, and brush calligraphy, from the hanging scroll beside the page to buttons that are strokes of ink.
+- Settings: the first two light themes. Frozen Lake is a clear winter morning in the mountains: a board of snow squares on cracked ice with pieces carved from white and black ice, snow on the panels, icicles under the menu, and a lantern beside the page. Zen Garden is a temple with a raked gravel garden in autumn: a board of stone slabs set in the gravel in a cedar frame, clam shell and slate pieces, panels of handmade paper, and brush calligraphy, from the hanging scroll beside the page to buttons that are strokes of ink. On wide screens you look at the garden from a wooden veranda, with a water basin and a writing table on its floor.
+- The themes come alive beside the page, slowly: dust drifts through the lamplight in Classic, snow falls on Frozen Lake, now and then a maple leaf comes down in Zen Garden and cranes fly past the far mountains, scraps of parchment float past the void in Pawn of Exile, the candle flickers over the books in Steampunk Library, and in Chess Clock players make their moves in the hall. The things in the page's corners move too: the hand of the wooden clock, the liquid in the globes, the flame in the lantern and the scroll on its hook. Only on wide screens with a mouse, and not when the system asks for reduced motion.
 
 ### Changed
 
 - The Classic theme got a polish, to stand beside the new ones. Its grays are now warm like the board, light falls from above on the cards, card headers have a bronze line, and the large board a wooden rim. On wide screens the app and the homepage show Classic's own board at night behind the page, with a white king and a black knight at the sides. The board and the pieces are the same as before.
 - Frozen Lake: the ice knight beside the page is now carved like a standard Staunton knight, and the trees on the shore stand on the snow instead of ending in a straight line.
+- The Old Library theme is now called Steampunk Library, and looks it. Copper pipes, gears, a boiler, an orrery and a glowing bulb stand among the books, and the candle sits on a brass burner with a gauge and a valve. The hourglass hangs in a toothed wheel: its sand runs through grain by grain, and when it is empty, the gears turn it over and it starts again.
 
 ## [v2.37] Train for New Players & App Themes — 2026-12-23
 

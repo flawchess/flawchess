@@ -169,7 +169,7 @@
 
 /* Chess Clock: a playing hall before the round. The panels are cut from a petrol clock housing, and
    what is active or counts is on its LCD. Picked in Settings (lib/appTheme.ts). Layers and
-   ornaments are after the Old Library ones. Comes after :root and .dark, which have the same specificity.
+   ornaments are after the Steampunk Library ones. Comes after :root and .dark, which have the same specificity.
    Every hue with a meaning (flaws, results, engines) keeps it; some are a step lighter,
    because petrol cards are lighter than the charcoal ones and text lost contrast. */
 [data-theme='chess-clock'] {
@@ -336,7 +336,7 @@
     --metric-veil: rgb(12 10 9 / 0.6);
 }
 
-/* Old Library: a diagram page of an old chess book, read by candlelight between walnut shelves.
+/* Steampunk Library: a diagram page of an old chess book, read by candlelight between walnut shelves.
    Paper is what is active or yours to press, wood is everything that holds it. Meanings keep their
    hues (flaws, results, engines). Layers and ornaments are after the Exile ones. */
 [data-theme='old-library'] {
@@ -421,7 +421,7 @@
 
 /* Frozen Lake: a clear winter morning in the mountains. The first of the two light themes: panels are
    snow, what is active or yours to press is lake ice. Meanings keep their hues, a step darker where
-   they are text. Layers and ornaments are after the Old Library ones. */
+   they are text. Layers and ornaments are after the Steampunk Library ones. */
 [data-theme='frozen-lake'] {
     --background: #cfe5ee;
     --foreground: #0f3346;
@@ -879,7 +879,7 @@
     content: '';
     position: fixed;
     inset: 0;
-    z-index: -1;
+    z-index: -2;
     pointer-events: none;
     background:
       radial-gradient(ellipse 90% 85% at 50% 40%, rgb(5 8 9 / 0.58), rgb(5 8 9 / 0.74) 100%),
@@ -1106,7 +1106,7 @@
     body::after {
       position: fixed;
       inset: 0;
-      z-index: -1;
+      z-index: -2;
       pointer-events: none;
       --page-width: 1450px;
       --globe: clamp(165px, calc((100vw - var(--page-width)) / 2), 310px);
@@ -1206,7 +1206,7 @@ html:is([data-theme='classic'], :not([data-theme])) {
     content: '';
     position: fixed;
     inset: 0;
-    z-index: -1;
+    z-index: -2;
     pointer-events: none;
     background:
       radial-gradient(1100px 620px at 50% -140px, rgb(176 112 62 / 0.3), transparent 72%),
@@ -1266,7 +1266,7 @@ html:is([data-theme='classic'], :not([data-theme])) {
   [data-slot='popover-content'] { border: 1px solid rgb(205 140 80 / 0.3); box-shadow: 0 8px 28px rgb(0 0 0 / 0.7); }
 }
 
-/* ---- The Old Library theme's layers. Art: scripts/gen_old_library_theme_art.py. */
+/* ---- The Steampunk Library theme's layers. Art: scripts/gen_old_library_theme_art.py. */
 [data-theme='old-library'] {
   /* Lining figures: Alegreya defaults to old-style ones, which jump about in tables. */
   font-feature-settings: 'lnum' 1;
@@ -1283,7 +1283,7 @@ html:is([data-theme='classic'], :not([data-theme])) {
     content: '';
     position: fixed;
     inset: 0;
-    z-index: -1;
+    z-index: -2;
     pointer-events: none;
     background:
       linear-gradient(to right,
@@ -1353,13 +1353,13 @@ html:is([data-theme='classic'], :not([data-theme])) {
   }
   [data-slot='popover-content'] { border: 1px solid #7a5432; box-shadow: 0 8px 28px rgb(0 0 0 / 0.8); }
 
-  /* A candle and an hourglass in the lower corners, where the page leaves them room (the same rule
+  /* A candle and the stand of an hourglass in the lower corners (flame and glass: .theme-corner), where the page leaves them room (the same rule
      as for the Exile globes). */
   @media (min-width: 1240px) {
     body::after {
       position: fixed;
       inset: 0;
-      z-index: -1;
+      z-index: -2;
       pointer-events: none;
       --page-width: 1450px;
       --still-life: clamp(165px, calc((100vw - var(--page-width)) / 2), 300px);
@@ -1372,10 +1372,6 @@ html:is([data-theme='classic'], :not([data-theme])) {
   @media (min-width: 1780px) { body::after { content: ''; } }
 }
 
-/* The candle flickers: opacity only, and only with a mouse (see the void above). */
-@media (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  [data-theme='old-library'] body::after { animation: candle-flicker 7s ease-in-out infinite; }
-}
 @keyframes candle-flicker {
   0%, 38%, 62%, 100% { opacity: 1; }
   12% { opacity: 0.94; }
@@ -1400,7 +1396,7 @@ html:is([data-theme='classic'], :not([data-theme])) {
     content: '';
     position: fixed;
     inset: 0;
-    z-index: -1;
+    z-index: -2;
     pointer-events: none;
     background:
       linear-gradient(to right,
@@ -1488,7 +1484,7 @@ html:is([data-theme='classic'], :not([data-theme])) {
     body::after {
       position: fixed;
       inset: 0;
-      z-index: -1;
+      z-index: -2;
       pointer-events: none;
       --page-width: 1450px;
       --still-life: clamp(165px, calc((100vw - var(--page-width)) / 2), 300px);
@@ -1514,12 +1510,13 @@ html:is([data-theme='classic'], :not([data-theme])) {
     content: '';
     position: fixed;
     inset: 0;
-    z-index: -1;
+    z-index: -2;
     pointer-events: none;
     background:
       linear-gradient(to right,
         var(--clear) calc(50% - var(--page-half) - 220px), var(--haze) calc(50% - var(--page-half)),
         var(--haze) calc(50% + var(--page-half)), var(--clear) calc(50% + var(--page-half) + 220px)),
+      var(--veranda, none) 50% 100% / calc(var(--still-life) * 2) repeat-x,
       url('./assets/themes/zen-garden/garden.webp') center top / cover #dfd5c2;
   }
 
@@ -1616,24 +1613,37 @@ html:is([data-theme='classic'], :not([data-theme])) {
 
   /* A water basin and a writing table in the lower corners, and a scroll on a post of the veranda,
      where the page leaves them room (the same rule as for the Exile globes). The scroll and the post
-     are drawn to one scale: 614 and 64 pixels wide. It hangs below the row of tabs. */
+     are drawn to one scale: 614 and 64 pixels wide. It hangs below the row of tabs.
+     The basin and the table stand on the veranda's floor (--veranda, in body::before under the haze),
+     not in the garden: they are seen from above, and what is behind them there depends on the window
+     (on a wide one it was the hedge, with their gravel in front of it).
+     --room: a short window makes all of it smaller, or the scroll would hang down over the table. */
+  body {
+    --page-width: 1450px;
+    --room: calc((100vh - 125px) / 2.2);
+    --still-life: clamp(min(165px, var(--room)), calc((100vw - var(--page-width)) / 2), min(300px, var(--room)));
+  }
+  body:has(.leaves-side-room) { --page-width: 910px; }
+  .theme-corner { --corner: var(--still-life); }
   @media (min-width: 1240px) {
     body::after {
       position: fixed;
       inset: 0;
-      z-index: -1;
+      z-index: -2;
       pointer-events: none;
-      --page-width: 1450px;
-      --still-life: clamp(165px, calc((100vw - var(--page-width)) / 2), 300px);
       background:
-        url('./assets/themes/zen-garden/scroll.webp') right top 112px / calc(var(--still-life) * 0.76) no-repeat,
+        url('./assets/themes/zen-garden/arm.webp?no-inline') right top 112px / calc(var(--still-life) * 0.76) no-repeat,
         url('./assets/themes/zen-garden/basin.webp') 0 100% / var(--still-life) no-repeat,
-        url('./assets/themes/zen-garden/writing.webp') 100% 100% / var(--still-life) no-repeat,
+        url('./assets/themes/zen-garden/writing.webp') right calc(var(--still-life) * 0.06) bottom / var(--still-life) no-repeat,
         url('./assets/themes/zen-garden/post.webp') 100% 0 / calc(var(--still-life) * 0.0792) repeat-y;
     }
-    body:has(.leaves-side-room)::after { content: ''; --page-width: 910px; }
+    body:has(.leaves-side-room) { --veranda: url('./assets/themes/zen-garden/veranda.webp?no-inline'); }
+    body:has(.leaves-side-room)::after { content: ''; }
   }
-  @media (min-width: 1780px) { body::after { content: ''; } }
+  @media (min-width: 1780px) {
+    body { --veranda: url('./assets/themes/zen-garden/veranda.webp?no-inline'); }
+    body::after { content: ''; }
+  }
 }
 
 /* ---- The Chess Clock theme's layers. Art: scripts/gen_chess_clock_theme_art.py. */
@@ -1666,7 +1676,7 @@ html:is([data-theme='classic'], :not([data-theme])) {
     content: '';
     position: fixed;
     inset: 0;
-    z-index: -1;
+    z-index: -2;
     pointer-events: none;
     background:
       linear-gradient(to right,
@@ -1782,7 +1792,7 @@ html:is([data-theme='classic'], :not([data-theme])) {
     body::after {
       position: fixed;
       inset: 0;
-      z-index: -1;
+      z-index: -2;
       pointer-events: none;
       --page-width: 1450px;
       --clock: clamp(170px, calc((100vw - var(--page-width)) / 2), 340px);
@@ -1818,6 +1828,457 @@ html:is([data-theme='classic'], :not([data-theme])) {
 @keyframes colon-blink {
   0%, 100% { opacity: 1; }
   50% { opacity: 0; }
+}
+
+/* ---- Motion beside the page (ThemeMotion.tsx), one per theme. It stays in the strips the page leaves
+   free and fades out toward the content, so that nothing moves behind text. Behind the corner pictures,
+   in front of the landscape. Transforms and opacity only, and only with a mouse (see the void above);
+   while hidden, its pictures are not downloaded. */
+.theme-motion, .theme-cranes { display: none; }
+@media (min-width: 1024px) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .theme-motion {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: -2;
+    pointer-events: none;
+    container-type: size;
+    --page-half: 640px;
+  }
+  body:has(.leaves-side-room) .theme-motion { --page-half: 460px; }
+  /* The analysis page: board and side panel together are wider than any other page. */
+  body:has(.wide-page) .theme-motion { --page-half: 800px; }
+  .theme-motion > div {
+    position: absolute;
+    inset-block: 0;
+    width: calc(50% - var(--page-half));
+    overflow: hidden;
+  }
+  .theme-motion-left { left: 0; mask-image: linear-gradient(to left, transparent, #000 min(160px, 70%)); }
+  .theme-motion-right { right: 0; mask-image: linear-gradient(to right, transparent, #000 min(160px, 70%)); }
+  .theme-motion i { position: absolute; }
+
+  /* Drifting tiles: --tile is the size of one, --drift how it moves in one loop (whole tiles, so the
+     loop has no jump), --sway a slow swing on top. The layer is a tile and a swing larger than its strip. */
+  html:is([data-theme='classic'], :not([data-theme])) .theme-motion i,
+  [data-theme='exile'] .theme-motion i,
+  [data-theme='frozen-lake'] .theme-motion i {
+    inset: calc(-1 * var(--tile)) calc(-1 * var(--sway)) 0;
+    background-image: var(--motes);
+    background-size: var(--tile);
+    animation:
+      motion-drift var(--loop) linear infinite,
+      motion-sway var(--swing) ease-in-out infinite alternate;
+  }
+  /* The same tile on both sides must not look like a mirror. */
+  .theme-motion-right i { background-position: 37% 210px; }
+
+  /* Classic: dust in the lamplight. Only where the picture of the board is (its .app-page rule). */
+  html:is([data-theme='classic'], :not([data-theme])) {
+    .theme-motion { --motes: url('./assets/themes/classic/dust.webp?no-inline'); --sway: 24px; }
+    body:not(:has(.app-page, .home-page)) .theme-motion { display: none; }
+    .theme-motion-far { --tile: 520px; --loop: 210s; --swing: 19s; opacity: 0.4; }
+    .theme-motion-near { --tile: 860px; --loop: 260s; --swing: 27s; opacity: 0.5; }
+  }
+
+  /* Exile: the scraps leave the page's still picture and drift past it. */
+  [data-theme='exile'] {
+    body::before {
+      background:
+        radial-gradient(ellipse 90% 85% at 50% 40%, rgb(5 8 9 / 0.58), rgb(5 8 9 / 0.74) 100%),
+        url('./assets/themes/exile/cosmos.webp') center / cover #07090a;
+    }
+    .theme-motion { --motes: url('./assets/themes/exile/scraps.webp'); --sway: 40px; }
+    /* One layer: two see-through ones shine through each other. */
+    .theme-motion-far { display: none; }
+    .theme-motion-near { --tile: 1500px; --loop: 560s; --swing: 83s; opacity: 0.42; }
+  }
+
+  /* Frozen Lake: sparse snow. White on white over the shore, so it shows against the firs. */
+  [data-theme='frozen-lake'] {
+    .theme-motion { --motes: url('./assets/themes/frozen-lake/flakes.webp?no-inline'); --sway: 18px; }
+    .theme-motion-far { --tile: 420px; --loop: 28s; --swing: 9s; opacity: 0.85; }
+    .theme-motion-near { --tile: 760px; --loop: 34s; --swing: 7s; }
+  }
+
+  /* Steampunk Library: the candle's light on the books, in step with the flame. Only where the candle is. */
+  @media (min-width: 1240px) {
+    [data-theme='old-library'] body:has(.leaves-side-room) .theme-motion { --candle-light: block; --page-width: 910px; }
+  }
+  @media (min-width: 1780px) {
+    [data-theme='old-library'] .theme-motion { --candle-light: block; }
+  }
+  [data-theme='old-library'] {
+    .theme-motion { --page-width: 1450px; }
+    .theme-motion i { display: none; }
+    .theme-motion-left .theme-motion-far {
+      --still-life: clamp(165px, calc((100vw - var(--page-width)) / 2), 300px);
+      display: var(--candle-light, none);
+      inset: 0;
+      background: radial-gradient(circle calc(var(--still-life) * 1.7) at calc(var(--still-life) * 0.5) calc(100% - var(--still-life) * 0.95), rgb(255 172 78 / 0.3), rgb(255 140 50 / 0.12) 45%, transparent);
+      animation: candle-glow 7s ease-in-out infinite;
+    }
+  }
+
+  /* Zen Garden: now and then one maple leaf. The three loops have no common beat; a leaf falls in the
+     first part of its loop, lies on the gravel for a while and is gone for the rest. --ground is a place
+     in the picture, not in the window, which cuts off more or less of the picture's lower part: measured
+     in the window, leaves stopped in front of the hedge. If the gravel is out of sight, so is the landing. */
+  [data-theme='zen-garden'] {
+    .theme-motion { --picture: max(100cqw, 160cqh); }
+    .theme-motion-left .theme-motion-near { display: none; }
+    .theme-motion i {
+      top: 0;
+      left: var(--from);
+      width: var(--leaf);
+      height: var(--leaf);
+      opacity: 0;
+      animation: leaf-fall var(--loop) linear var(--wait) infinite;
+    }
+    .theme-motion i::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: url('./assets/themes/zen-garden/leaf.webp?no-inline') center / contain no-repeat;
+      animation: leaf-turn var(--loop) linear var(--wait) infinite;
+    }
+    .theme-motion-left i { --leaf: 22px; --from: 46%; --loop: 73s; --wait: 31s; --side: 1; --ground: 0.805; }
+    .theme-motion-right .theme-motion-far { --leaf: 18px; --from: 20%; --loop: 59s; --wait: 6s; --side: -1; --ground: 0.835; }
+    .theme-motion-right .theme-motion-near { --leaf: 26px; --from: 40%; --loop: 97s; --wait: 48s; --side: 1; --ground: 0.87; }
+
+    /* Far away, cranes cross the picture: four to the right, later two to the left. The layer is the top
+       of garden.webp (2560 x 1600, as wide as in body::before), cut to its sky and mountains, so they
+       pass behind the pagoda and the trees, and behind the page. */
+    .theme-cranes {
+      --fade: min(160px, 0.7 * (50cqw - var(--page-half)));
+      --crane: calc(var(--picture) * 0.018);
+      display: block;
+      position: absolute;
+      top: 0;
+      left: calc(50% - var(--picture) / 2);
+      width: var(--picture);
+      height: calc(var(--picture) / 4);
+      overflow: hidden;
+      mask:
+        url('./assets/themes/zen-garden/far.webp') 0 0 / 100% 100% no-repeat,
+        linear-gradient(to right,
+          #000 calc(50% - var(--page-half) - var(--fade)), transparent calc(50% - var(--page-half)),
+          transparent calc(50% + var(--page-half)), #000 calc(50% + var(--page-half) + var(--fade)));
+      mask-composite: intersect;
+    }
+    .theme-cranes b { position: absolute; }
+    .theme-cranes > b {
+      left: 0;
+      top: 34%;
+      width: calc(var(--crane) * 4);
+      height: calc(var(--crane) * 2);
+      transform: translateX(-110%);
+      animation: crane-flight 167s linear 5s infinite;
+      + b { --crane: calc(var(--picture) * 0.013); top: 46%; animation: crane-flight-back 211s linear 96s infinite; }
+    }
+    .theme-cranes b b {
+      left: calc(var(--crane) * var(--x));
+      top: calc(var(--crane) * var(--y));
+      width: var(--crane);
+      height: var(--crane);
+      overflow: hidden;
+    }
+    .theme-cranes b b::before {
+      content: '';
+      display: block;
+      width: 1500%;
+      height: 100%;
+      background: url('./assets/themes/zen-garden/crane.webp') 0 0 / 100% 100% no-repeat;
+      animation: crane-wings var(--beat) steps(14) calc(var(--beat) * var(--x) * -0.37) infinite;
+    }
+    .theme-cranes b :nth-child(1) { --x: 3; --y: 0.55; --beat: 1.24s; }
+    .theme-cranes b :nth-child(2) { --x: 2.05; --y: 0.2; --beat: 1.31s; }
+    .theme-cranes b :nth-child(3) { --x: 1.75; --y: 1; --beat: 1.19s; }
+    .theme-cranes b :nth-child(4) { --x: 0.7; --y: 0.62; --beat: 1.27s; }
+  }
+
+  /* Chess Clock: on the two nearest tables of each side a player moves now and then: the display of
+     the side not to move is dark. The covers have the frame of hall.webp, so they fit at any window size. */
+  [data-theme='chess-clock'] {
+    .theme-motion i { inset-block: 0; width: 100cqw; }
+    .theme-motion-left i { left: 0; }
+    .theme-motion-right i { right: 0; }
+    .theme-motion i::before, .theme-motion i::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: var(--dark) center / cover no-repeat;
+      animation: turn-white var(--loop) step-end var(--wait) infinite;
+    }
+    .theme-motion i::after { animation-name: turn-black; }
+    .theme-motion-near::before { --dark: url('./assets/themes/chess-clock/turn-near-left.webp?no-inline'); }
+    .theme-motion-near::after { --dark: url('./assets/themes/chess-clock/turn-near-right.webp?no-inline'); }
+    .theme-motion-far::before { --dark: url('./assets/themes/chess-clock/turn-far-left.webp?no-inline'); }
+    .theme-motion-far::after { --dark: url('./assets/themes/chess-clock/turn-far-right.webp?no-inline'); }
+    .theme-motion-left .theme-motion-near { --loop: 127s; --wait: 0s; }
+    .theme-motion-left .theme-motion-far { --loop: 163s; --wait: -50s; }
+    .theme-motion-right .theme-motion-near { --loop: 149s; --wait: -90s; }
+    .theme-motion-right .theme-motion-far { --loop: 181s; --wait: -20s; }
+  }
+}
+
+/* ---- The moving parts of the corner pictures (ThemeMotion.tsx), one step in front of them: the page's
+   own layers (body::before, .theme-motion, body::after) are at -2. --corner is the size of a corner
+   picture, by the same rule as there; positions are fractions of it. The clock's hand and the scroll are
+   missing in the pictures, so they show without motion too. */
+.theme-corner { display: none; --page-width: 1450px; --corner-min: 165px; --corner-max: 300px; }
+@media (min-width: 1240px) {
+  .theme-corner {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    --corner: clamp(var(--corner-min), calc((100vw - var(--page-width)) / 2), var(--corner-max));
+  }
+  body:has(.leaves-side-room) .theme-corner { display: block; --page-width: 910px; }
+  .theme-corner i { position: absolute; display: none; }
+
+  /* Chess Clock: the minute hand of the side that runs (the other one's button is down), its shadow, and
+     the brass hub over them. A dial of its own, leaned like the one in the photograph. */
+  [data-theme='chess-clock'] {
+    .theme-corner { --corner-min: 170px; --corner-max: 340px; }
+    .theme-corner i {
+      --dial: calc(var(--corner) * 0.298);
+      display: block;
+      right: calc(var(--corner) * 0.2642 - var(--dial) / 2);
+      bottom: calc(var(--corner) * 0.3571 - var(--dial) / 2);
+      width: var(--dial);
+      height: var(--dial);
+      transform: matrix(0.9696, -0.044, -0.03, 1, 0, 0);
+    }
+    .theme-corner-a::before, .theme-corner-a::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      rotate: 18deg;
+      background: #18211f;
+      clip-path: polygon(50% 10%, 52% 50%, 50% 58%, 48% 50%);
+    }
+    .theme-corner-a::before { background: #94907f; translate: 1.3% 1.6%; }
+    .theme-corner-b { background: radial-gradient(circle, #b98f3c 2.8%, #7d5c22 3.4%, transparent 3.9%); }
+  }
+
+  /* Steampunk Library: the candle's flame, in a frame of 60 by 90 units of candle.svg (320 wide). */
+  [data-theme='old-library'] .theme-corner-a {
+    display: block;
+    left: calc(var(--corner) * 0.3625);
+    bottom: calc(var(--corner) * 0.775);
+    width: calc(var(--corner) * 0.1875);
+    height: calc(var(--corner) * 0.28125);
+    &::before, &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: url('./assets/themes/old-library/flame.svg?no-inline') center / 100% 100% no-repeat;
+      transform-origin: 50% 92%;
+    }
+    &::after { background-image: url('./assets/themes/old-library/flame-core.svg?no-inline'); }
+  }
+  /* And the works of the hourglass (Hourglass.tsx), on the stand in hourglass.svg. --turn goes from 0 to
+     1 while the glass is turned upside down. The cogs have 12 teeth, the wheel 60. */
+  .hourglass {
+    --turn: 0;
+    position: absolute;
+    right: calc(var(--corner) * 0.1875);
+    bottom: calc(var(--corner) * 0.3805);
+    width: calc(var(--corner) * 0.625);
+    aspect-ratio: 1;
+    > * { position: absolute; }
+    > canvas { left: 34.5%; top: 18.15%; width: 31%; height: 63.7%; rotate: calc(var(--turn) * 180deg); }
+  }
+  .hourglass-wheel {
+    inset: 0;
+    background: url('./assets/themes/old-library/wheel.webp') center / 100% 100% no-repeat;
+    rotate: calc(var(--turn) * 180deg);
+    + .hourglass-wheel { rotate: calc((var(--turn) - 1) * 180deg); opacity: var(--turn); }
+  }
+  .hourglass-cog {
+    --rest: -3deg;
+    left: 0.76%;
+    top: 80.1%;
+    width: 23%;
+    height: 23%;
+    background: url('./assets/themes/old-library/cog.webp') center / 100% 100% no-repeat;
+    rotate: calc(var(--rest) - var(--turn) * 900deg);
+    + .hourglass-cog { --rest: -27deg; left: 76.24%; }
+  }
+
+  /* Zen Garden: the scroll, in the frame of its arm. */
+  [data-theme='zen-garden'] .theme-corner-a {
+    display: block;
+    top: 112px;
+    right: 0;
+    width: calc(var(--corner) * 0.76);
+    aspect-ratio: 614 / 1334;
+    background: url('./assets/themes/zen-garden/scroll.webp') 0 0 / 100% 100% no-repeat;
+    transform-origin: 34.2% 6.7%;
+  }
+}
+@media (min-width: 1780px) { .theme-corner { display: block; } }
+
+@media (min-width: 1240px) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  /* An hour per turn, like the real one, in steps of one degree. */
+  [data-theme='chess-clock'] .theme-corner-a::before,
+  [data-theme='chess-clock'] .theme-corner-a::after { animation: clock-hand 3600s steps(360) infinite; }
+
+  [data-theme='zen-garden'] .theme-corner-a { animation: scroll-sway 11s ease-in-out infinite alternate; }
+
+  /* Exile: two sheets of cloud in each globe, turning against each other. */
+  [data-theme='exile'] {
+    .theme-corner { --corner-max: 310px; }
+    .theme-corner i {
+      display: block;
+      bottom: calc(var(--corner) * 0.1);
+      width: calc(var(--corner) * 0.6);
+      height: calc(var(--corner) * 0.6);
+    }
+    .theme-corner-a { left: calc(var(--corner) * 0.31); --mist: url('./assets/themes/exile/life-mist.webp'); }
+    .theme-corner-b { right: calc(var(--corner) * 0.31); --mist: url('./assets/themes/exile/mana-mist.webp'); }
+    .theme-corner i::before, .theme-corner i::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: var(--mist) center / 100% 100%;
+      animation: globe-swirl 60s linear infinite;
+    }
+    .theme-corner i::after { opacity: 0.7; animation-duration: 88s; animation-direction: reverse; }
+    .theme-corner-b::before { animation-duration: 69s; }
+  }
+
+  /* Steampunk Library: the flame bends and stretches, its core a little less, and its light flickers with it. */
+  [data-theme='old-library'] {
+    .theme-corner-a::before { animation: candle-flame 7s ease-in-out infinite; }
+    .theme-corner-a::after { animation: candle-core 7s ease-in-out infinite; }
+    .theme-corner-b {
+      display: block;
+      left: calc(var(--corner) * 0.106);
+      bottom: calc(var(--corner) * 0.525);
+      width: calc(var(--corner) * 0.7);
+      height: calc(var(--corner) * 0.7);
+      background: radial-gradient(circle, rgb(255 196 104 / 0.42), rgb(255 160 60 / 0.14) 35%, transparent 68%);
+      animation: candle-flicker 7s ease-in-out infinite;
+    }
+  }
+
+  /* Frozen Lake: the lantern's flame, and its light on the panes. */
+  [data-theme='frozen-lake'] {
+    .theme-corner i { display: block; }
+    .theme-corner-a {
+      left: calc(var(--corner) * 0.4365);
+      bottom: calc(var(--corner) * 0.34);
+      width: calc(var(--corner) * 0.3);
+      height: calc(var(--corner) * 0.3);
+      background: radial-gradient(circle, rgb(255 176 72 / 0.6), rgb(255 160 60 / 0.22) 38%, transparent 68%);
+      animation: lantern-glow 5.3s ease-in-out infinite;
+    }
+    .theme-corner-b {
+      left: calc(var(--corner) * 0.5715);
+      bottom: calc(var(--corner) * 0.461);
+      width: calc(var(--corner) * 0.03);
+      height: calc(var(--corner) * 0.085);
+      background: radial-gradient(ellipse 50% 60% at 50% 66%, #fffbd8 25%, #ffd45a 55%, rgb(255 140 40 / 0.7) 80%, transparent);
+      clip-path: polygon(50% 0, 74% 30%, 92% 62%, 82% 88%, 50% 100%, 18% 88%, 8% 62%, 26% 30%);
+      transform-origin: 50% 100%;
+      animation: lantern-flame 5.3s ease-in-out infinite;
+    }
+  }
+}
+@keyframes clock-hand { to { rotate: 378deg; } }
+@keyframes globe-swirl { to { transform: rotate(360deg); } }
+/* The percentages of candle-flicker. */
+@keyframes candle-flame {
+  0%, 100% { transform: none; }
+  12% { transform: skewX(2.5deg) scaleY(0.95); }
+  26% { transform: skewX(-1.5deg) scaleY(1.03); }
+  38% { transform: skewX(1deg); }
+  44% { transform: skewX(-5deg) scaleY(0.89); }
+  48% { transform: skewX(3deg) scaleY(1.05); }
+  53% { transform: skewX(6deg) scaleY(0.87); }
+  62% { transform: skewX(-2deg) scaleY(1.04); }
+  80% { transform: skewX(-3deg) scaleY(0.96); }
+}
+@keyframes candle-core {
+  0%, 100% { transform: none; }
+  12% { transform: skewX(1.5deg) scaleY(0.96); }
+  38% { transform: skewX(0.5deg) scaleY(1.02); }
+  44% { transform: skewX(-3deg) scaleY(0.84); }
+  48% { transform: skewX(1.5deg) scaleY(1.02); }
+  53% { transform: skewX(3.5deg) scaleY(0.82); }
+  62% { transform: skewX(-1deg) scaleY(1.04); }
+  80% { transform: skewX(-2deg) scaleY(0.94); }
+}
+@keyframes scroll-sway {
+  from { transform: rotate(-0.5deg); }
+  to { transform: rotate(0.5deg); }
+}
+@keyframes lantern-glow {
+  0%, 34%, 70%, 100% { opacity: 0.8; }
+  11% { opacity: 0.6; }
+  42% { opacity: 0.45; }
+  47% { opacity: 0.9; }
+  54% { opacity: 0.55; }
+  86% { opacity: 1; }
+}
+@keyframes lantern-flame {
+  0%, 34%, 70%, 100% { transform: none; }
+  11% { transform: scaleY(0.9) skewX(3deg); }
+  42% { transform: scaleY(0.8) skewX(-7deg); }
+  47% { transform: scaleY(1.1) skewX(2deg); }
+  54% { transform: scaleY(0.86) skewX(6deg); }
+  86% { transform: scaleY(1.14) skewX(-2deg); }
+}
+
+/* `translate` and `transform` are separate properties, so the two run on top of each other. */
+@keyframes motion-drift { to { translate: 0 var(--tile); } }
+@keyframes motion-sway {
+  from { transform: translateX(calc(-1 * var(--sway))); }
+  to { transform: translateX(var(--sway)); }
+}
+/* The percentages of candle-flicker, deeper: light on a wall wavers more than the flame. */
+@keyframes candle-glow {
+  0%, 38%, 62%, 100% { opacity: 1; }
+  12% { opacity: 0.84; }
+  44% { opacity: 0.7; }
+  48% { opacity: 0.92; }
+  53% { opacity: 0.62; }
+  80% { opacity: 0.86; }
+}
+@keyframes leaf-fall {
+  0% { opacity: 1; translate: 0 -40px; }
+  17%, 38% { opacity: 1; translate: 0 calc(var(--picture) / 1.6 * var(--ground) - var(--leaf)); }
+  44%, 100% { opacity: 0; translate: 0 calc(var(--picture) / 1.6 * var(--ground) - var(--leaf)); }
+}
+@keyframes leaf-turn {
+  0% { transform: translateX(0) rotate(20deg) rotateX(20deg); animation-timing-function: ease-in-out; }
+  4% { transform: translateX(calc(var(--side) * 46px)) rotate(75deg) rotateX(50deg); animation-timing-function: ease-in-out; }
+  8% { transform: translateX(calc(var(--side) * -22px)) rotate(5deg) rotateX(-35deg); animation-timing-function: ease-in-out; }
+  12.5% { transform: translateX(calc(var(--side) * 38px)) rotate(110deg) rotateX(45deg); animation-timing-function: ease-in-out; }
+  17%, 100% { transform: translateX(calc(var(--side) * 4px)) rotate(150deg) rotateX(62deg); }
+}
+/* Half the loop in flight, almost level; then the sky is empty. */
+@keyframes crane-flight {
+  0% { transform: translate(-110%, 0); }
+  52%, 100% { transform: translate(calc(var(--picture) * 1.02), 40%); }
+}
+@keyframes crane-flight-back {
+  0% { transform: translate(calc(var(--picture) * 1.02), 0) scaleX(-1); }
+  48%, 100% { transform: translate(-110%, -40%) scaleX(-1); }
+}
+/* crane.webp has the 14 frames of a wingbeat, and the first one again. */
+@keyframes crane-wings { to { transform: translateX(-93.3333%); } }
+/* Uneven, like thinking times. The two are each other's opposite. */
+@keyframes turn-white {
+  0%, 21%, 52%, 83%, 100% { opacity: 1; }
+  13%, 34%, 61%, 92% { opacity: 0; }
+}
+@keyframes turn-black {
+  0%, 21%, 52%, 83%, 100% { opacity: 0; }
+  13%, 34%, 61%, 92% { opacity: 1; }
 }
 
 @keyframes progress-indeterminate {

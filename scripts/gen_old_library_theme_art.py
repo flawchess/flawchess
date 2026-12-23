@@ -1,15 +1,19 @@
-"""Generate the art of the "Old Library" app theme (a diagram page of an old chess book by candlelight).
+"""Generate the art of the "Steampunk Library" app theme (a diagram page of an old chess book by candlelight).
 
 Everything is procedural: no network, no API key, no third-party pictures. Fixed seeds, so a rerun
-gives the same pictures. Outputs are committed, because the build has no Python step:
+gives the same pictures. The brass and copper things are path traced on the graphics card
+(scripts/theme_shader.py, needs Chrome). Outputs are committed, because the build has no Python step:
 
-    frontend/src/assets/themes/old-library/shelves.webp    bookcase by candlelight (page backdrop)
+    frontend/src/assets/themes/old-library/shelves.webp    bookcase with brass machinery (page backdrop)
     frontend/src/assets/themes/old-library/walnut.webp     tileable wood grain, see-through (panels)
     frontend/src/assets/themes/old-library/page.webp       the board: aged paper, hatched dark squares
     frontend/src/assets/themes/old-library/page-mini.webp  the same for mini boards, coarser hatching
     frontend/src/assets/themes/old-library/pieces/*.svg    woodcut pieces
     frontend/src/assets/themes/old-library/candle.svg      still life in the lower left page corner
-    frontend/src/assets/themes/old-library/hourglass.svg   still life in the lower right page corner
+    frontend/src/assets/themes/old-library/flame*.svg      its flame and the flame's core, which move
+    frontend/src/assets/themes/old-library/hourglass.svg   lower right page corner: the hourglass's stand
+    frontend/src/assets/themes/old-library/wheel.webp      the toothed ring with the glass, turned by script
+    frontend/src/assets/themes/old-library/cog.webp        the gears that drive it
 
     uv run python -m scripts.gen_old_library_theme_art [shelves|walnut|page|pieces|corners ...]
 """
@@ -20,6 +24,7 @@ import argparse
 import base64
 import io
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 import numpy as np
@@ -39,6 +44,7 @@ from scripts.gen_exile_theme_art import (
     _save,
     _smooth,
 )
+from scripts.theme_shader import picture, render, shader
 
 _THEME_DIR = _ASSETS / "themes" / "old-library"
 _PIECES_DIR = _THEME_DIR / "pieces"
@@ -53,6 +59,23 @@ MINI_PX = 480
 INK = "#26140a"
 PAPER = "#ecd8ab"
 GILT = "#d6a95a"
+
+# Scenes of theme_shaders/steampunk.glsl, and their size in its units (100 units of the still lifes).
+CANDLE_HOLDER, STAND, WHEEL, COG, GEARS, BOILER, ORRERY, LAMP, PIPE = range(1, 10)
+_SCENE_SIZE = {
+    CANDLE_HOLDER: (3.2, 4.0), STAND: (3.2, 4.0), WHEEL: (2.0, 2.0), COG: (0.46, 0.46), GEARS: (1.9, 1.3),
+    BOILER: (1.5, 1.3), ORRERY: (1.9, 1.3), LAMP: (1.0, 1.3), PIPE: (0.4, 3.2),
+}  # fmt: skip
+METAL_SAMPLES = 220
+SHELF_SCALE = 200  # pixels of the bookcase per unit
+
+
+def _metal(scene: int, scale: float, exposure: float = 0.9) -> tuple[Array, Array]:
+    """A path traced thing of brass and copper: display color and alpha."""
+    width, height = (round(side * scale) for side in _SCENE_SIZE[scene])
+    source = f"#define SCENE {scene}\n" + shader("steampunk.glsl")
+    color, alpha = picture(render(source, width, height, METAL_SAMPLES), exposure)
+    return color, np.clip(alpha, 0, 1)
 
 
 # ---------------------------------------------------------------- wood
@@ -175,13 +198,23 @@ def _paste(canvas: Image.Image, color: Array, mask: Array, x: int, foot: int, le
 
 
 def _fill_shelf(
-    canvas: Image.Image, foot: int, room: int, rng: np.random.Generator, grain: Array
+    canvas: Image.Image,
+    foot: int,
+    room: int,
+    rng: np.random.Generator,
+    grain: Array,
+    taken: list[tuple[int, int]],
 ) -> None:
+    def free(x: int, width: int) -> int:
+        """`x`, or the end of the taken stretch that something `width` wide would run into."""
+        return next((end for start, end in taken if x < end and x + width > start), x)
+
     x = -10
     while x < SHELVES_W - 90:
         kind = rng.random()
         if kind < 0.055:  # a gap, sometimes with a few books lying down
             span = int(rng.integers(150, 215))
+            x = free(x, span)
             top = foot
             for _ in range(int(rng.integers(0, 4))):
                 thick, length = int(rng.integers(34, 52)), span - int(rng.integers(0, 40))
@@ -195,6 +228,7 @@ def _fill_shelf(
         width, height = int(rng.integers(26, 66)), int(room * rng.uniform(0.66, 0.95))
         seed = int(rng.integers(1 << 30))
         for _ in range(volumes):
+            x = free(x, width + 10)
             if x > SHELVES_W - 80:
                 return
             source = np.random.default_rng(seed) if volumes > 1 else rng
@@ -204,13 +238,30 @@ def _fill_shelf(
             x += width + int(rng.integers(0, 3)) + round(height * np.sin(np.radians(lean)))
 
 
+# What stands between the books, where the page leaves the bookcase in sight: shelf, left edge, scene.
+_CURIOS = [(1, 180, LAMP), (2, 100, GEARS), (1, 2076, ORRERY), (2, 2160, BOILER)]
+
+
 def build_shelves() -> None:
     rng = np.random.default_rng(1851)
     canvas = Image.new("RGBA", (SHELVES_W, SHELVES_H), (20, 10, 5, 255))
     grain = _noise(1024, 1.7, 311)
     pitch = SHELVES_H // SHELF_ROWS
+    with ThreadPoolExecutor(3) as pool:
+        scenes = [scene for _, _, scene in _CURIOS] + [PIPE]
+        art = dict(
+            zip(scenes, pool.map(lambda scene: _metal(scene, SHELF_SCALE), scenes), strict=True)
+        )
     for row in range(SHELF_ROWS):
-        _fill_shelf(canvas, (row + 1) * pitch - PLANK_PX, pitch - PLANK_PX - 14, rng, grain)
+        foot = (row + 1) * pitch - PLANK_PX
+        things = [(left, scene) for shelf, left, scene in _CURIOS if shelf == row]
+        taken = [(left, left + art[scene][1].shape[1]) for left, scene in things]
+        _fill_shelf(canvas, foot, pitch - PLANK_PX - 14, rng, grain, taken)
+        for left, scene in things:
+            thing, mask = art[scene]
+            # A soft shadow on the back wall, and the thing itself.
+            _paste(canvas, np.zeros_like(thing), _blur(mask, 7) * 0.7, left + 10, foot, 0)
+            _paste(canvas, thing, mask, left, foot, 0)
     color = np.asarray(canvas.convert("RGB"), dtype=float) / 255
 
     y, x = np.mgrid[0:SHELVES_H, 0:SHELVES_W].astype(float)
@@ -224,12 +275,26 @@ def build_shelves() -> None:
     # The shelf above throws its shade on the books, and each book stands in a little of it.
     color *= np.where(on_plank, 1, 0.22 + 0.78 * _smooth(0, 105, inside))[..., None]
 
+    # Pipes run up both sides of the case, in front of the shelves.
+    thing, mask = art[PIPE]
+    tall = -(-SHELVES_H // mask.shape[0])
+    thing, mask = (np.concatenate([part] * tall)[:SHELVES_H] for part in (thing, mask))
+    for left, flip in ((2, 1), (SHELVES_W - mask.shape[1] - 2, -1)):
+        area = np.s_[:, left : left + mask.shape[1]]
+        cover = mask[:, ::flip, None]
+        shade = np.roll(_blur(mask[:, ::flip], 8), 7 * flip, axis=1)[..., None]
+        color[area] = color[area] * (1 - 0.7 * shade)
+        color[area] = thing[:, ::flip] * cover + color[area] * (1 - cover)
+
     # Candles in both lower corners, a dim lamp high in the middle; the rest is dusk.
     light = np.full((SHELVES_H, SHELVES_W), 0.10)
     for cx, cy, reach, power in (
         (0.06, 0.80, 0.36, 1.35),
         (0.94, 0.80, 0.36, 1.35),
         (0.5, 0.0, 0.42, 0.55),
+        # The lamp and the orrery's sun on the second shelf.
+        ((180 + 134) / SHELVES_W, (2 * pitch - PLANK_PX - 124) / SHELVES_H, 0.085, 1.0),
+        ((2076 + 190) / SHELVES_W, (2 * pitch - PLANK_PX - 168) / SHELVES_H, 0.085, 0.7),
     ):
         far = np.hypot(x / SHELVES_W - cx, (y - cy * SHELVES_H) / SHELVES_W) / reach
         light += power * np.exp(-(far**2) * 2.2) * (0.85 + 0.3 * _noise(2560, 3.4, 341)[:SHELVES_H])
@@ -639,75 +704,107 @@ def _corner(body: str) -> str:
     )
 
 
-def _candle_svg() -> str:
+def _candle_svg(holder: tuple[Array, Array]) -> str:
     books = _stack(
         [
             _Tome(12, 290, 355, 398, 17, "#64211a", "PHILIDOR"),
             _Tome(36, 262, 312, 349, 17, "#3a2617"),
         ],
         lamp=(146, 250, 170),
-        foot=(146, 52, 303),
+        foot=(146, 62, 303),
     )
     return _corner(
         '<circle cx="146" cy="104" r="146" fill="url(#glow)"/>'
         '<ellipse cx="150" cy="398" rx="150" ry="12" fill="#000" opacity=".6" filter="url(#shade)"/>'
         f"{books}"
-        # Chamber stick: ring handle, dish, socket.
-        '<path d="M206 291c34-22 40 10 16 13" fill="none" stroke="url(#brass)" stroke-width="7"/>'
-        '<path d="M74 282q72 17 144 0l-14 20q-58 11-116 0z" fill="url(#brass)"/>'
-        '<ellipse cx="146" cy="282" rx="72" ry="9" fill="#5a3712"/>'
-        '<ellipse cx="146" cy="282" rx="72" ry="9" fill="none" stroke="#f1c874" stroke-width="1.6" stroke-opacity=".8"/>'
-        '<path d="M121 283v-22q25 7 50 0v22q-25 8-50 0z" fill="url(#brass)"/>'
-        '<path d="M118 262q28 8 56 0" fill="none" stroke="#ffe3a0" stroke-width="3"/>'
+        f"{_embed(*holder)}"
         # Candle with runs of wax.
-        '<path d="M125 262V156c0-9 5-5 9-7 8-4 18 3 24 0 6-2 9 0 9 7v106q-21 6-42 0z" fill="url(#wax)"/>'
-        '<path d="M125 262V156c0-9 5-5 9-7 8-4 18 3 24 0 6-2 9 0 9 7v106q-21 6-42 0z" fill="url(#melt)"/>'
+        '<path d="M125 251V156c0-9 5-5 9-7 8-4 18 3 24 0 6-2 9 0 9 7v95q-21 6-42 0z" fill="url(#wax)"/>'
+        '<path d="M125 251V156c0-9 5-5 9-7 8-4 18 3 24 0 6-2 9 0 9 7v95q-21 6-42 0z" fill="url(#melt)"/>'
         '<path d="M125 158c-4 14-2 34-3 46 0 7 7 7 7 0 1-12 0-24 4-34zM167 160c3 20 3 46 4 66 0 8-8 8-8 0-1-20-1-40-4-56z" fill="url(#wax)" stroke="#7b5226" stroke-width=".7" stroke-opacity=".6"/>'
         '<ellipse cx="146" cy="153" rx="17" ry="4" fill="#ffd994"/>'
         '<path d="M146 153q-2-9 1-16" fill="none" stroke="#241007" stroke-width="2.6" stroke-linecap="round"/>'
-        '<path d="M147 74c7 20 17 33 15 50-1 13-8 21-16 21s-15-8-15-20c0-17 13-29 16-51z" fill="url(#flame)" filter="url(#soft)"/>'
-        '<path d="M147 98c4 12 9 19 8 29-1 9-5 13-9 13s-8-5-8-12c0-10 7-17 9-30z" fill="#fff8dc" filter="url(#soft)"/>'
     )
 
 
-def _hourglass_svg() -> str:
+_FLAME = "M147 74c7 20 17 33 15 50-1 13-8 21-16 21s-15-8-15-20c0-17 13-29 16-51z"
+_FLAME_CORE = "M147 98c4 12 9 19 8 29-1 9-5 13-9 13s-8-5-8-12c0-10 7-17 9-30z"
+
+
+def _flame_svg(path: str, fill: str) -> str:
+    """One layer of the flame, in a frame of 60 x 90 around it (.theme-corner in index.css)."""
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="116 62 60 90" width="120" height="180">'
+        f'<defs>{_CORNER_DEFS}</defs><path d="{path}" fill="{fill}" filter="url(#soft)"/></svg>\n'
+    )
+
+
+def _embed(color: Array, alpha: Array) -> str:
+    """A picture of the still life's whole frame, as an SVG <image>."""
+    buffer = io.BytesIO()
+    pixels = (np.clip(np.dstack([color, alpha]), 0, 1) * 255).round().astype(np.uint8)
+    Image.fromarray(pixels, "RGBA").save(buffer, format="WEBP", quality=84, method=6)
+    data = base64.b64encode(buffer.getvalue()).decode()
+    return f'<image width="{CORNER_W}" height="{CORNER_H}" href="data:image/webp;base64,{data}"/>'
+
+
+def _hourglass_svg(stand: tuple[Array, Array]) -> str:
     books = _stack(
         [
             _Tome(24, 300, 360, 398, 15, "#4a2c17", "RUY LOPEZ"),
-            _Tome(50, 288, 322, 355, 14, "#6b241a"),
-            _Tome(38, 262, 288, 317, 14, "#3b3a22", "GRECO"),
+            _Tome(40, 284, 325, 355, 15, "#3b3a22", "GRECO"),
         ],
         lamp=(130, 270, 190),
-        foot=(142, 50, 283),
-    )
-    glass = "M112 150h60c0 34-24 40-24 57s24 25 24 59h-60c0-34 24-42 24-59s-24-23-24-57z"
-    post = "".join(
-        f'<path d="M{x} 146v124" stroke="url(#ebony)" stroke-width="0"/><rect x="{x - 4}" y="146" width="8" height="124" rx="3" fill="url(#ebony)"/>'
-        f'<ellipse cx="{x}" cy="208" rx="6" ry="9" fill="url(#ebony)"/>'
-        for x in (102, 182)
+        foot=(160, 116, 318),
     )
     return _corner(
-        '<circle cx="142" cy="240" r="130" fill="url(#glow)" opacity=".45"/>'
+        '<circle cx="160" cy="190" r="150" fill="url(#glow)" opacity=".45"/>'
         '<ellipse cx="170" cy="398" rx="150" ry="12" fill="#000" opacity=".6" filter="url(#shade)"/>'
-        f"{books}"
-        f'<path d="{glass}" fill="#fbe2b0" fill-opacity=".13"/>'
-        '<path d="M121 172q21 7 42 0c-4 15-16 21-17 33h-8c-1-12-13-18-17-33z" fill="#d79a48"/>'
-        '<path d="M142 205v46" stroke="#eebc6a" stroke-width="1.6"/>'
-        '<path d="M114 266c1-9 16-15 28-22 12 7 27 13 28 22z" fill="#d79a48"/>'
-        '<path d="M121 172q21 7 42 0q-21-6-42 0z" fill="#ffd792"/>'
-        f'<path d="{glass}" fill="none" stroke="#ffe9bd" stroke-opacity=".55" stroke-width="1.5"/>'
-        '<path d="M119 156c1 20 13 28 19 39M120 262c1-14 8-22 14-30" fill="none" stroke="#fff6da" stroke-opacity=".6" stroke-width="2.4" stroke-linecap="round"/>'
-        f"{post}"
-        '<rect x="90" y="134" width="104" height="15" rx="5" fill="url(#ebony)"/><rect x="90" y="268" width="104" height="17" rx="5" fill="url(#ebony)"/>'
-        f'<path d="M92 137h100M92 271h100" stroke="{GILT}" stroke-opacity=".7" stroke-width="1.4"/>'
+        f"{books}{_embed(*stand)}"
     )
+
+
+# The inside of the glass, in the shader's units. The same shape as in frontend/src/lib/hourglassSand.ts.
+GLASS_HALF_H, GLASS_BULB, GLASS_NECK = 0.635, 0.30, 0.014
+
+
+def _glass(size: int) -> tuple[Array, Array]:
+    """The empty hourglass, in the wheel's frame: hardly there, but for its edges and reflections."""
+    y, x = ((np.mgrid[0:size, 0:size] + 0.5) / size - 0.5) * 2.0
+    s = np.abs(y) / GLASS_HALF_H
+    half = GLASS_NECK + (GLASS_BULB - GLASS_NECK) * _smooth(0, 0.8, s)
+    u = x / half
+    inside = _smooth(1.0, 0.97, np.abs(u)) * (s < 1.02)
+    edge = np.exp(-(((np.abs(x) - half - 0.006) / 0.0075) ** 2)) * (s < 1.02)
+    body = inside * (0.05 + 0.30 * np.abs(u) ** 7)
+    span = _smooth(0.22, 0.42, s) * _smooth(0.94, 0.72, s)
+    shine = 0.62 * np.exp(-(((u + 0.66) / 0.075) ** 2)) * span
+    shine += 0.22 * np.exp(-(((u - 0.74) / 0.05) ** 2)) * span
+    shine += 0.16 * np.exp(-(((u + 0.40) / 0.10) ** 2)) * span * (y < 0)
+    alpha = np.clip(np.maximum(0.62 * edge, body) + shine * inside, 0, 0.9)
+    return np.broadcast_to(_rgb("#fff0d2"), (size, size, 3)), alpha
 
 
 def build_corners() -> None:
     _THEME_DIR.mkdir(parents=True, exist_ok=True)
-    for name, svg in (("candle", _candle_svg()), ("hourglass", _hourglass_svg())):
-        (_THEME_DIR / f"{name}.svg").write_text(svg, encoding="utf-8")
-    print("candle.svg, hourglass.svg")
+    with ThreadPoolExecutor(2) as pool:
+        jobs = ((CANDLE_HOLDER, 250), (STAND, 250), (WHEEL, 220), (COG, 280))
+        holder, stand, wheel, cog = pool.map(lambda job: _metal(*job), jobs)
+    for name, svg in (
+        ("candle", _candle_svg(holder)),
+        ("flame", _flame_svg(_FLAME, "url(#flame)")),
+        ("flame-core", _flame_svg(_FLAME_CORE, "#fff8dc")),
+        ("hourglass", _hourglass_svg(stand)),
+    ):
+        path = _THEME_DIR / f"{name}.svg"
+        path.write_text(svg, encoding="utf-8")
+        print(f"{path.relative_to(_ASSETS)}  {path.stat().st_size / 1024:.0f} KB")
+    metal, cover = wheel
+    glass, veil = _glass(cover.shape[0])
+    alpha = cover + veil * (1 - cover)
+    mixed = metal * cover[..., None] + glass * (veil * (1 - cover))[..., None]
+    _save(mixed / np.maximum(alpha, 1e-3)[..., None], _THEME_DIR / "wheel.webp", 82, alpha)
+    _save(cog[0], _THEME_DIR / "cog.webp", 84, cog[1])
 
 
 _PARTS: dict[str, Callable[[], None]] = {

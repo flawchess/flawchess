@@ -1,14 +1,14 @@
 // The Zen Garden's writing table, for the lower right page corner: a sheet with fresh calligraphy
-// (iTex1, ink in r and the seal in g), an ink stone, a brush on its rest, and a pawn as the weight.
+// (iTex1, ink in r and the seal in g), an ink stone, a brush on its rest, and a pawn as the weight. It
+// stands on the veranda (zen_veranda.glsl).
 #include "common.glsl"
 
 const vec3 SUN = normalize(vec3(-.66, -.42, .62));  // as in zen_temple.glsl
 const vec3 SUN_COLOR = vec3(1.0, .84, .64) * 3.0;
-const int SAND = 0, WOOD = 1, PAPER = 2, SLATE = 3, INK = 4, BAMBOO = 5, HAIR = 6, CLAY = 7, FELT = 8, STICK = 9;
+const int FLOOR = 0, WOOD = 1, PAPER = 2, SLATE = 3, INK = 4, BAMBOO = 5, HAIR = 6, CLAY = 7, FELT = 8, STICK = 9;
 const float TOP = .92;  // of the table
 vec2 best(vec2 a, float d, int m) { return d < a.x ? vec2(d, m) : a; }
 
-float rake(vec2 p) { return .022 * pow(.5 + .5 * cos(2. * PI * (length(p * vec2(.72, 1.)) + .05 * texture(iTex0, p * .05).r) / .19), .8) + .010 * (texture(iTex0, p * .7).b - .5); }
 vec3 toPaper(vec3 p) { p -= vec3(-.50, -.02, TOP); p.xy *= rot(.07); return p; }
 vec3 toStone(vec3 p) { p -= vec3(.98, .20, TOP); p.xy *= rot(-.10); return p; }
 const vec2 PAPER_HALF = vec2(.62, .62);
@@ -26,7 +26,7 @@ float pawn(vec3 p) {
   return min(d, length(p - vec3(0, 0, .335)) - .073) * .8;
 }
 vec2 map(vec3 p) {
-  vec2 res = vec2((p.z - rake(p.xy)) * .8, SAND);
+  vec2 res = vec2(p.z, FLOOR);
   // The table: one thick board with turned-up ends, on two panels.
   vec3 q = p - vec3(.12, 0, 0);
   res = best(res, sdBox(q - vec3(0, 0, TOP - .055), vec3(1.78, .84, .055), .018), WOOD);
@@ -62,6 +62,7 @@ float march(vec3 o, vec3 d, float tmax, out int mat) {
   }
   return -1.;
 }
+#include "zen_veranda_shadow.glsl"
 vec3 normalAt(vec3 p) {
   const vec2 e = vec2(.0018, -.0018);
   return normalize(e.xyy * map(p + e.xyy).x + e.yyx * map(p + e.yyx).x + e.yxy * map(p + e.yxy).x + e.xxx * map(p + e.xxx).x);
@@ -77,12 +78,9 @@ vec4 render(vec2 px) {
     int mat; float t = march(o, d, 24., mat);
     if (t < 0.) { if (b == 0) return vec4(0); sum += thr * sky(d); break; }
     vec3 p = o + d * t, n = normalAt(p), al; float gloss = 0.; if (dot(n, d) > 0.) n = -n;
-    if (b == 0 && mat == SAND) {
-      // The gravel runs out into the gravel of the page's picture.
-      alpha = 1. - smoothstep(.72, 1.0, length((p.xy - vec2(.1, .05)) / vec2(2.25, 1.65)) + .10 * (texture(iTex0, p.xy * .11).r - .5));
-      if (alpha <= 0.) return vec4(0);
-    }
-    if (mat == SAND) { float g = hash21(floor(p.xy * 85.)); al = mix(hex(0xe4dac4), hex(0xf6efdf), g); if (g > .95) al *= .66; n = normalize(n + (vec3(noise(p * 90.), noise(p * 90. + 9.), .5) - .5) * .4); }
+    // Fades out to the left: cut off there, its last trace showed as an edge on the boards.
+    if (b == 0 && mat == FLOOR) return shadowOnBoards(p) * smoothstep(.0, .15, px.x / iResolution.x);
+    if (mat == FLOOR) al = BOARDS;
     else if (mat == WOOD) {
       bool legs = p.z < TOP - .115; vec3 q = legs ? p.zyx : p; float ring = texture(iTex0, vec2(q.x * .035, q.y * .55)).g, fib = texture(iTex0, vec2(q.x * .06, q.y * 2.3) + .3).b;
       al = mix(hex(0x5a3019), hex(0x9a6238), smoothstep(.25, .75, ring)) * (.62 + .75 * fib); gloss = .05;

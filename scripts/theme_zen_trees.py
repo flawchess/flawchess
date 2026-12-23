@@ -48,7 +48,7 @@ def _light(points: Array, density: float) -> tuple[Array, Array]:
     )
 
 
-def _maple_leaf(size: float, turn: float, squash: float) -> Array:
+def maple_leaf(size: float, turn: float, squash: float) -> Array:
     tips = np.array([-2.25, -1.25, 0.0, 1.25, 2.25])
     length = np.array([0.55, 0.88, 1.0, 0.88, 0.55])
     outline = [(0.0, -0.12)]
@@ -177,7 +177,7 @@ def _maple_tree(
     tone = _shade(albedo, sun, sky, 0.30, rng.uniform(0.25, 1.0, len(points)))
     for i in np.argsort(-points[:, 1]):
         x, y = canvas.at(points[i, 0], points[i, 2])
-        shape = _maple_leaf(
+        shape = maple_leaf(
             size * SUPER * rng.uniform(0.7, 1.25), rng.uniform(1.9, 4.4), rng.uniform(0.45, 1)
         )
         canvas.draw.polygon([(x + a, y + b) for a, b in shape], fill=canvas.paint(tone[i]))

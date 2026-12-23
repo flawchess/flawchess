@@ -11,9 +11,10 @@ needs Chrome). Outputs are committed, because the build has no Python step:
     frontend/src/assets/themes/frozen-lake/board-mini.webp  the same for mini boards
     frontend/src/assets/themes/frozen-lake/snowcap.webp     snow on a panel's top edge, a border image
     frontend/src/assets/themes/frozen-lake/icicles.webp     icicles under the navigation, tileable
+    frontend/src/assets/themes/frozen-lake/flakes.webp      tileable falling snow, beside the page
     frontend/src/assets/themes/frozen-lake/pieces/*.svg     pieces of white and of black ice
 
-    uv run python -m scripts.gen_frozen_lake_theme_art [lake|corners|board|snow|pieces ...]
+    uv run python -m scripts.gen_frozen_lake_theme_art [lake|corners|board|snow|flakes|pieces ...]
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ from scripts.gen_exile_theme_art import (
     _ramp,
     _save,
     _smooth,
+    specks,
 )
 from scripts.theme_knight import knight_field
 from scripts.theme_shader import picture, render, shader
@@ -47,6 +49,7 @@ LAKE_W, LAKE_H = 2560, 1600
 CORNER_PX = 960
 BOARD_PX = 1440
 MINI_PX = 480
+FLAKES_PX = 720
 
 # Which part of the shaders to draw.
 SCENE_LAKE, SCENE_LANTERN, SCENE_CARVING, SCENE_BOARD, SCENE_MINI = range(5)
@@ -385,6 +388,11 @@ def _piece_svg(kind: str, white: bool) -> str:
     )
 
 
+def build_flakes() -> None:
+    cover = specks(FLAKES_PX, 46, 17, radius=(1.4, 3.0), strength=(1.1, 2.4))
+    _save(np.ones((FLAKES_PX, FLAKES_PX, 3)), _THEME_DIR / "flakes.webp", quality=60, alpha=cover)
+
+
 def build_pieces() -> None:
     _PIECES_DIR.mkdir(parents=True, exist_ok=True)
     for kind in _SHAPES:
@@ -399,6 +407,7 @@ _PARTS: dict[str, Callable[[], None]] = {
     "corners": build_corners,
     "board": build_board,
     "snow": build_snow,
+    "flakes": build_flakes,
     "pieces": build_pieces,
 }
 
