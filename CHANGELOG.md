@@ -37,6 +37,8 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ### Fixed
 
+- Tag explanations: the names of the context tags (miss, lucky, reversed and so on) are now printed in the same dark color as the tactic names. They were light gray on a light background and hard to read.
+- Train, Threat Check and Blunder Check: no more soft static on phones when you tap Next or Ready.
 - Train, Personalized Puzzles: the tour's glow around the feedback box is no longer cut off at its top edge on desktop, and the tour glow pulses a little less wide.
 - Train, Personalized Puzzles: a first session now asks for your level (Beginner, Intermediate or Advanced) when you have no rated games imported and have not picked one yet, as Blunder Check and Threat Check already do. Without it the puzzles came from games of players rated around 1500 while the text said "players at your level". The level picker now sits in the settings of all three modes and says that it applies to all of them (it is one setting, and it disappears once rated games are imported). On the "Pick your level" step, the two buttons are wider and Start now comes after Back.
 - Train, Threat Check: a session now gets its share of sequences from your own games. The preparation looked at one batch of your blunders and gave the open slots to other players' games when that batch was not enough, so long sessions were mostly foreign (about a quarter own at 18 sequences, where half is intended). It now keeps drawing until the slots are filled. Raising the session size also builds own sequences for the added slots in the background; a session started right after the change is filled as before.

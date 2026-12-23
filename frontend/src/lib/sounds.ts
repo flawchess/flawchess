@@ -307,8 +307,12 @@ function playBuffer(context: AudioContext, buffer: AudioBuffer): void {
 /** How long the unlock keeps the output device awake: from a drill's Ready tap past the first
  * move's sound (a request, then 400 ms). */
 const WAKE_SECONDS = 1;
-/** Peak of the wake noise, about -66 dBFS: not audible, but not digital silence either. */
+/** Peak of the wake tone, about -66 dBFS: faint, but not digital silence. */
 const WAKE_PEAK = 0.0005;
+/** Pitch of the wake tone: so low that the ear needs far more level than `WAKE_PEAK` to hear it. */
+const WAKE_FREQUENCY_HZ = 30;
+/** Fade at both ends of the wake tone, so that it starts and stops without a click. */
+const WAKE_FADE_SECONDS = 0.1;
 
 /** Belt-and-braces iOS unlock: older WebKit only treated a context as
  * user-started once a source had actually been STARTED inside the gesture,
@@ -317,13 +321,21 @@ const WAKE_PEAK = 0.0005;
  * Bug fix (Phase 282 UAT): the kick was one sample of silence, and the first move after a wait was
  * not heard on a Bluetooth headset. Chrome closes its output after about 30 s of silence and the
  * link is suspended; the 90 ms move clip was over before it was back. Exact zeros do not reopen the
- * output, so the kick is a second of faint noise. */
+ * output, so the kick is a second of a faint signal.
+ *
+ * Bug fix: that signal was white noise, heard on phones as a soft static on Next and Ready. The
+ * same level as a very low tone is inaudible. */
 function kickAudioContext(context: AudioContext): void {
   try {
     const frames = Math.ceil(WAKE_SECONDS * context.sampleRate);
     const buffer = context.createBuffer(1, frames, context.sampleRate);
     const samples = buffer.getChannelData(0);
-    for (let i = 0; i < samples.length; i++) samples[i] = (Math.random() * 2 - 1) * WAKE_PEAK;
+    const fadeFrames = WAKE_FADE_SECONDS * context.sampleRate;
+    for (let i = 0; i < frames; i++) {
+      const fade = Math.min(1, i / fadeFrames, (frames - 1 - i) / fadeFrames);
+      const phase = (2 * Math.PI * WAKE_FREQUENCY_HZ * i) / context.sampleRate;
+      samples[i] = Math.sin(phase) * fade * WAKE_PEAK;
+    }
     playBuffer(context, buffer);
   } catch {
     // A context that cannot even allocate a short buffer is unusable;

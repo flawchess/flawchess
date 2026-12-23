@@ -345,7 +345,7 @@ describe('sounds', () => {
       expect(instances).toHaveLength(0);
     });
 
-    it('unlockAudio wakes a sleeping output: faint noise, not digital silence', async () => {
+    it('unlockAudio wakes a sleeping output: a faint low tone, not digital silence', async () => {
       // Phase 282 UAT: a suspended Bluetooth link swallowed the first move after a drill's Ready.
       contextState = 'running';
       const { unlockAudio } = await loadWithWebAudio();
@@ -359,6 +359,12 @@ describe('sounds', () => {
       const peak = samples.reduce((max, sample) => Math.max(max, Math.abs(sample)), 0);
       expect(peak).toBeGreaterThan(0);
       expect(peak).toBeLessThan(0.001);
+      // It was white noise once, heard on phones as static on Next. A low tone moves by a tiny
+      // fraction of its peak per sample (noise by up to twice its peak), its two ends included.
+      const MAX_STEP_OF_PEAK = 0.01;
+      const steps = samples.map((sample, i) => Math.abs(sample - (samples[i - 1] ?? 0)));
+      expect(Math.max(...steps)).toBeLessThan(peak * MAX_STEP_OF_PEAK);
+      expect(Math.abs(samples.at(-1) ?? 1)).toBeLessThan(peak * MAX_STEP_OF_PEAK);
     });
 
     it('a play on a suspended context asks it to resume and still starts the source', async () => {

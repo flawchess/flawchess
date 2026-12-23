@@ -294,7 +294,7 @@ function dedupeByLabel(motifs: string[]): string[] {
 
 /**
  * Shared explanation popover for a card's tag chip row. Lists each tag/motif on the
- * card with its family-colored icon and definition; opt-in by click/hover on the
+ * card with its icon and definition; opt-in by click/hover on the
  * trigger — no overlay during normal use, so the eval chart is never covered.
  *
  * 'label' variant: "Tags" text + HelpCircle. 'icon' variant: a brown Tag-icon-only
@@ -315,6 +315,9 @@ export function TagLegend({
   const resolvedTestId = testId ?? `tag-legend-${gameId}`;
   const definitions = (
         <div className="flex flex-col gap-1.5">
+          {/* No family colors in this popover: it is light, and the neutral tactic and
+              context colors are white/gray (Phase 276 D-06), so names would be unreadable.
+              Icons and bold names take the popover's own text color. */}
           {/* Tactic motifs listed first. Mate-family motifs collapse
               to a single "checkmate" row — dedupe by resolved label so two named
               mates in one game don't print twice. */}
@@ -322,9 +325,6 @@ export function TagLegend({
             const family = TACTIC_FAMILY_FOR_MOTIF[motif];
             if (family == null) return null;
             const Icon = TACTIC_FAMILY_ICON[family];
-            // No family color here: the neutral tactic color is white (Phase 276 D-06)
-            // and this popover is light, so the motif name would vanish. Icon and bold
-            // name take the popover's own text color.
             return (
               <div key={`tactic-${motif}`} className="flex items-start gap-1.5">
                 <Icon className="mt-0.5 h-3 w-3 shrink-0" />
@@ -339,14 +339,11 @@ export function TagLegend({
           })}
           {tags.map((tag) => {
             const Icon = TAG_ICONS[tag];
-            const { color } = TAG_FAMILY_COLORS[getTagFamily(tag)];
             return (
               <div key={tag} className="flex items-start gap-1.5">
-                <Icon className="mt-0.5 h-3 w-3 shrink-0" style={{ color }} />
+                <Icon className="mt-0.5 h-3 w-3 shrink-0" />
                 <span>
-                  <span className="font-bold" style={{ color }}>
-                    {tag}
-                  </span>
+                  <span className="font-bold">{tag}</span>
                   : {TAG_DEFINITIONS[tag]}
                 </span>
               </div>
