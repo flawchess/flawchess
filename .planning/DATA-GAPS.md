@@ -22,6 +22,7 @@ with a known remainder), **not repaired** (fixed going forward only).
 
 | # | Incident | Discovered | One-ply? | DBs | Fix ran on | Phase / quick | Seed | Daily canary | State |
 |---|---|---|---|---|---|---|---|---|---|
+| 33 | [Insufficient-material claims stored as unknown](#33-insufficient-material-claims-stored-as-unknown) | 2026-12-23 | no | prod, dev (benchmark not checked) | none | none (direct fix) | none | none | **not repaired** (58 prod games), fixed for new imports |
 | 32 | [Flaw lines of a fat game written off](#32-flaw-lines-of-a-fat-game-written-off) | 2026-12-16 | no | prod (benchmark not checked) | none (1 game) | none (direct fix) | [073](seeds/closed/SEED-073-fat-game-flaw-blob-lease-500.md) | i (`[]` blobs, only when the day is small) | **fixed and repaired** 2026-12-16 (#556) |
 | 31 | [Long lichess-eval games without evals past ply 200](#31-long-lichess-eval-games-without-evals-past-ply-200) | 2026-12-10 | no | prod (benchmark 0) | none | none | [t2h](seeds/closed/SEED-261210-t2h-lichess-eval-tail-past-ply-200.md) | k (lichess-eval, only when coverage < 0.90) | **fixed going forward** (#555); repaired 2026-12-15 (15 games) and 2026-12-19 (22), residue of last-move rows |
 | 30 | [Lichess-eval rows the entry pass filled with a duplicate](#30-lichess-eval-rows-the-entry-pass-filled-with-a-duplicate) | 2026-12-09 | **yes** | both | single machine (Phase 281 move script) | 281 | [e4n](seeds/closed/SEED-261202-e4n-strict-entry-eval-readers.md) | none planned (needs a PGN parse) | **done, residue** (prod 2026-12-10; flaws not reclassified, SEED-261210-r5f) |
@@ -75,6 +76,24 @@ samplers (SEED-145, SEED-153 ledgers; no stored data). Guards in place now:
 Still missing: one accessor for "eval of position Q" that every reader uses (SEED-261202-e4n).
 
 ## Incidents
+
+### 33. Insufficient-material claims stored as unknown
+
+- **Seed / phase:** none, direct fix on `main` with the end-of-game badges.
+- **Discovered:** 2026-12-23, while reading the stored endings for those badges.
+- **Gap:** `games.termination` is `unknown` instead of `draw` for lichess games with status
+  `insufficientMaterialClaim`. The result (`1/2-1/2`) and `termination_raw` are correct.
+- **Size:** prod 2026-12-23: 58 games, all drawn. Dev: 2.
+- **Cause:** not one-ply-off. The status was missing from `_LICHESS_STATUS_MAP`, and an unmapped status falls back
+  to `unknown` without a report.
+- **Prevention:** a Sentry message for an unmapped lichess status, as chess.com's unknown results have.
+- **DBs:** prod and dev. Benchmark not checked.
+- **Fix:** the status maps to `draw` (`app/services/normalization.py`), for games imported after the deploy.
+- **Repair:** none yet. After the deploy, one statement:
+  `UPDATE games SET termination = 'draw' WHERE termination_raw = 'insufficientMaterialClaim' AND termination = 'unknown';`
+  Effect of the gap: the game card shows no ending text. The ½ badges read the result and are right without it.
+- **Canary:** none.
+- **State: not repaired**, fixed going forward.
 
 ### 32. Flaw lines of a fat game written off
 

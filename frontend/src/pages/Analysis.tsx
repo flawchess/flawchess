@@ -1737,6 +1737,7 @@ export default function Analysis() {
       isGameMode,
       gameOpeningPlyCount: gameData?.opening_ply_count,
       currentMainlinePly,
+      finishedGame: gameData,
       focusedFlaw,
       contextualTacticData,
       contextualOnStoredLine,

@@ -7,7 +7,7 @@
  * main-line move, the two live-engine arrow layers (each drawing
  * its own settings-driven count of arrows), and the
  * square-marker/last-move-tint derivation (severity > gem/great > best/good >
- * book precedence). WHY a separate hook: this is a pure transform of
+ * book precedence, plus the end-of-game badges on the kings). WHY a separate hook: this is a pure transform of
  * already-computed board/engine/gem state (no state/effects of its own beyond
  * `useMemo`), the same shape as `useLiveMoveFlaw.ts`.
  *
@@ -52,6 +52,7 @@ import {
   buildTacticResolvedMarker,
   withAllowedReplyLabel,
 } from '@/lib/tacticArrows';
+import { positionGameEnd, storedGameEnd, withGameEndMarkers, type StoredGameResult } from '@/lib/gameEnd';
 import { uciToSquares } from '@/lib/sanToSquares';
 import { SMALLER_THREAT_ARROW_WIDTH } from '@/lib/trainArrows';
 import {
@@ -295,6 +296,8 @@ export interface UseAnalysisBoardArrowsOptions {
   isGameMode: boolean;
   gameOpeningPlyCount: number | null | undefined;
   currentMainlinePly: number;
+  /** The loaded game's result and SAN main line: the end-of-game badges on its final position. */
+  finishedGame: (StoredGameResult & { moves: string[] | null }) | null | undefined;
 
   // ── Focused in-tree tactic sideline (the open/pending PV chip) ────────
   focusedFlaw: TacticRef | null;
@@ -406,6 +409,7 @@ export function useAnalysisBoardArrows(
     isGameMode,
     gameOpeningPlyCount,
     currentMainlinePly,
+    finishedGame,
     focusedFlaw,
     contextualTacticData,
     contextualOnStoredLine,
@@ -779,6 +783,15 @@ export function useAnalysisBoardArrows(
     storedBestGoodByPly,
   ]);
 
+  // How the game ended, on the kings. Checkmate and stalemate show on any line (a sideline can end
+  // in mate too), the other endings only on the stored game's own last move. That one is counted
+  // on the game's moves, not on the tree: moves the user adds after it extend the main line.
+  const gameEnd = useMemo(() => {
+    const isFinalPly =
+      currentMainlinePly >= 0 && finishedGame?.moves != null && currentMainlinePly === finishedGame.moves.length - 1;
+    return positionGameEnd(position) ?? (isFinalPly ? storedGameEnd(finishedGame) : null);
+  }, [position, currentMainlinePly, finishedGame]);
+
   // Engine badges merged under the base markers.
   const engineArrowsVisible =
     engineEnabled && qualityHoverArrows === null && pvSidelineArrows === null;
@@ -792,7 +805,8 @@ export function useAnalysisBoardArrows(
       sfArrowCount,
       stockfishGrades,
     );
-    return tacticResolvedMarker ? [...merged, tacticResolvedMarker] : merged;
+    const withTacticEnd = tacticResolvedMarker ? [...merged, tacticResolvedMarker] : merged;
+    return withGameEndMarkers(withTacticEnd, position, gameEnd);
   }, [
     baseSquareMarkers,
     engineArrowsVisible,
@@ -800,6 +814,8 @@ export function useAnalysisBoardArrows(
     sfArrowCount,
     stockfishGrades,
     tacticResolvedMarker,
+    position,
+    gameEnd,
   ]);
 
   // Gem/great last-move square highlight: color the scrubbed move's from/to squares in

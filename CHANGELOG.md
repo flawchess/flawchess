@@ -10,6 +10,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ### Added
 
+- The final position of a game now shows how it ended, as a badge on the king: # for checkmate, a flag for resignation, a clock for timeout and a door for an abandoned game on the loser's king, ½ on both kings for a draw. On the analysis board, the Library and Opening game cards and the bot board. On the analysis board, sidelines that end in checkmate or stalemate show it too.
 - Settings: a theme picker. Chess Clock is a second look for the whole app, set in a playing hall just before the round: a roll-up vinyl board with moulded plastic pieces, panels cut from the housing of a chess clock, and clocks and accuracies on a real seven-segment LCD. Classic, the look you know, stays the default. The choice is kept on this device. The red dot that points out new features now ends at the settings.
 - Settings: a third theme, Pawn of Exile, for those who like it dark. The board becomes a torn parchment floor over a slowly turning void, seen through the dark squares, with bone and obsidian pieces, and arrows that are beams of void with a burning rim in the arrow's color. The bots return as loot, with new portraits, titles and item rarities. Cards look like items: their headers are forged nameplates with glowing sockets, missed tactics have the green of the abyss, allowed ones the blue of mana, and a facepalm is as red as a corrupted item.
 - Settings: a fourth theme, Old Library. The board is a diagram page from an old chess book, on browned paper with hatched dark squares and woodcut pieces, read by candlelight between walnut shelves full of leather-bound books.
@@ -37,6 +38,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ### Fixed
 
+- Lichess draws by an insufficient material claim are now imported as draws. Their ending was stored as unknown, so the game card showed no reason.
 - Tag explanations: the names of the context tags (miss, lucky, reversed and so on) are now printed in the same dark color as the tactic names. They were light gray on a light background and hard to read.
 - Train, Threat Check and Blunder Check: no more soft static on phones when you tap Next or Ready.
 - Train, Personalized Puzzles: the tour's glow around the feedback box is no longer cut off at its top edge on desktop, and the tour glow pulses a little less wide.

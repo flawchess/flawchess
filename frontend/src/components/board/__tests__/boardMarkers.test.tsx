@@ -2,12 +2,14 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
 import { SquareMarkerGroup, type SquareMarker } from '../boardMarkers';
-import { MAIA_ACCENT, GREAT_ACCENT, BOOK_MARKER_COLOR, SEV_FACEPALM } from '@/lib/theme';
+import { MAIA_ACCENT, GREAT_ACCENT, BOOK_MARKER_COLOR, GAME_END_MARKER_COLOR, SEV_FACEPALM } from '@/lib/theme';
+
+const SQ_SIZE = 64;
 
 function renderMarker(marker: SquareMarker) {
   return render(
     <svg data-testid="board-svg">
-      <SquareMarkerGroup marker={marker} sqSize={64} flipped={false} />
+      <SquareMarkerGroup marker={marker} sqSize={SQ_SIZE} flipped={false} />
     </svg>,
   );
 }
@@ -136,5 +138,32 @@ describe('SquareMarkerGroup', () => {
     const root = container.querySelector('svg > g');
     expect(root).not.toBeNull();
     expect(root?.hasAttribute('opacity')).toBe(false);
+  });
+
+  // End-of-game badge (lib/gameEnd).
+  it.each(['checkmate', 'resignation', 'timeout', 'abandoned', 'draw'] as const)(
+    'renders one neutral badge for a game that ended by %s',
+    (gameEnd) => {
+      const { container, getByTestId } = renderMarker({ square: 'e4', gameEnd });
+      expect(getByTestId(`game-end-badge-${gameEnd}`)).toBeDefined();
+      expect(container.querySelector('circle')?.getAttribute('fill')).toBe(GAME_END_MARKER_COLOR);
+    },
+  );
+
+  it('draws the end-of-game badge beside the move badge, not over it', () => {
+    const { container } = renderMarker({ square: 'e4', best: true, gameEnd: 'draw' });
+    const [move, end] = [...container.querySelectorAll('circle')].map((c) => ({
+      cx: Number(c.getAttribute('cx')),
+      r: Number(c.getAttribute('r')),
+    }));
+    expect(move!.cx - end!.cx).toBeGreaterThanOrEqual(move!.r + end!.r - 0.001);
+  });
+
+  it('keeps the end-of-game badge of a corner king inside the board', () => {
+    const { container } = renderMarker({ square: 'h8', gameEnd: 'checkmate' });
+    const circle = container.querySelector('circle')!;
+    const [cx, cy, r] = ['cx', 'cy', 'r'].map((a) => Number(circle.getAttribute(a)));
+    expect(cy! - r!).toBeGreaterThanOrEqual(0);
+    expect(cx! + r!).toBeLessThanOrEqual(SQ_SIZE * 8);
   });
 });

@@ -4,7 +4,8 @@
  * severity glyph badge. Kept in one place so both boards render identical marks.
  */
 
-import { Gem, BookOpen, Check } from 'lucide-react';
+import { BookOpen, Check, Clock, Gem, Hash, LogOut } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 
 import { FACEPALM_GLYPH, SEVERITY_GLYPH } from '../../lib/severityGlyph';
 import { GlyphText } from '../icons/GlyphText';
@@ -14,7 +15,10 @@ import { GREAT_GLYPH } from '../../lib/greatGlyph';
 import { BOOK_GLYPH } from '../../lib/bookGlyph';
 import { BEST_GLYPH, BEST_STAR_POINTS } from '../../lib/bestGlyph';
 import { GOOD_GLYPH } from '../../lib/goodGlyph';
+import { GAME_END_MARKER_COLOR, GAME_END_MARKER_RING } from '../../lib/theme';
+import type { GameEndBadgeKind } from '../../lib/gameEnd';
 import type { FlawSeverity } from '../../types/library';
+import { BOARD_SQUARES } from '../../lib/gameCardGeometry';
 import { squareToCoords } from './arrowGeometry';
 
 /**
@@ -71,6 +75,12 @@ export interface SquareMarker {
    * the "??" one (the blunder's facepalm score reaches the 70% stats cut).
    */
   facepalm?: boolean;
+  /**
+   * How the game ended, on a king's square of the final position (lib/gameEnd). The only badge
+   * that can share its marker with a move badge: a king that made the last move has both, and
+   * they are drawn side by side.
+   */
+  gameEnd?: GameEndBadgeKind;
   /** Optional depth label (e.g. allowed-tactic depth) rendered top-left. */
   label?: string;
   /** Fill color for the depth label. Defaults to white. */
@@ -128,6 +138,18 @@ const BEST_STAR_SCALE = 1.4;
 // of a badge and the blunder badge still clears the check glyph.
 const GOOD_OR_BLUNDER_OFFSET = 1.5;
 
+// End-of-game badge: a bit larger than the move badges, with bolder strokes, because its icons
+// have more detail and it is the one thing to see on a final position.
+const GAME_END_RADIUS_SCALE = 1.3;
+const GAME_END_MIN_RADIUS_PX = 6; // floor for the ~100px Openings cards, where the icon is unreadable otherwise
+const GAME_END_ICON_STROKE = 3;
+const GAME_END_ICONS: Record<Exclude<GameEndBadgeKind, 'draw' | 'resignation'>, LucideIcon> = {
+  checkmate: Hash,
+  timeout: Clock,
+  abandoned: LogOut,
+};
+const DRAW_GLYPH: GlyphSpec = { symbol: '½', color: GAME_END_MARKER_COLOR, fontSize: 18 };
+
 interface BadgeGeometry {
   cx: number;
   cy: number;
@@ -162,6 +184,60 @@ function SeverityBadge({ cx, cy, r, glyph }: BadgeGeometry & { glyph: GlyphSpec 
       <circle cx={cx} cy={cy} r={r} fill={glyph.color} stroke={MARKER_STROKE} strokeWidth={1} />
       <GlyphText glyph={glyph} x={cx} y={cy} scale={scale} />
     </g>
+  );
+}
+
+/** The icon of an end-of-game badge, in a 24-unit box: the ½ is text, the flag a solid pennant. */
+function GameEndIcon({ kind }: { kind: GameEndBadgeKind }) {
+  if (kind === 'draw') return <GlyphText glyph={DRAW_GLYPH} x={12} y={12} />;
+  if (kind === 'resignation') {
+    // Not lucide's Flag: filled, it is a white blob at miniboard size.
+    return (
+      <g stroke="#fff" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M6.5 4v17" strokeWidth={GAME_END_ICON_STROKE} />
+        <path d="M8 4.5h11.5l-3.5 4 3.5 4H8z" fill="#fff" strokeWidth={1} />
+      </g>
+    );
+  }
+  const Icon = GAME_END_ICONS[kind];
+  return <Icon width={24} height={24} stroke="#fff" strokeWidth={GAME_END_ICON_STROKE} />;
+}
+
+/**
+ * The end-of-game badge (#, flag, clock, door or ½) in a king's top-right corner, or left of the
+ * move badge that already sits there.
+ */
+function GameEndBadge({
+  kind,
+  corner,
+  besideMoveBadge,
+  sqSize,
+}: {
+  kind: GameEndBadgeKind;
+  corner: BadgeGeometry;
+  besideMoveBadge: boolean;
+  sqSize: number;
+}) {
+  const r = Math.max(corner.r * GAME_END_RADIUS_SCALE, GAME_END_MIN_RADIUS_PX);
+  // Kept inside the board: the overlay clips at its edge, and kings often stand on the last rank.
+  const cx = Math.min(besideMoveBadge ? corner.cx - corner.r - r : corner.cx, BOARD_SQUARES * sqSize - r);
+  const cy = Math.max(corner.cy, r);
+  const iconSize = 2 * r * GEM_ICON_DIAMETER_RATIO;
+  return (
+    <g data-testid={`game-end-badge-${kind}`}>
+      <circle cx={cx} cy={cy} r={r} fill={GAME_END_MARKER_COLOR} stroke={GAME_END_MARKER_RING} strokeWidth={1} />
+      <svg x={cx - iconSize / 2} y={cy - iconSize / 2} width={iconSize} height={iconSize} viewBox="0 0 24 24">
+        <GameEndIcon kind={kind} />
+      </svg>
+    </g>
+  );
+}
+
+/** Whether the marker draws a badge for the move itself (the corner slot), not only a label or a game end. */
+function hasMoveBadge(marker: SquareMarker): boolean {
+  return (
+    marker.severity !== undefined ||
+    [marker.gem, marker.great, marker.book, marker.best, marker.good, marker.goodOrBlunder].includes(true)
   );
 }
 
@@ -219,6 +295,18 @@ export function DepthLabel({
   );
 }
 
+/** Center and radius of the badge in a square's top-right corner. */
+function cornerBadgeGeometry(square: string, sqSize: number, flipped: boolean): BadgeGeometry {
+  const [tx, ty] = squareToCoords(square, flipped);
+  const radiusFraction = sqSize < SMALL_BOARD_SQ_PX ? MARKER_RADIUS_SMALL : MARKER_RADIUS;
+  const r = radiusFraction * sqSize;
+  // Pull the badge center back from the square's top-right corner by half a radius so
+  // it straddles (overlaps) the corner instead of sitting fully inside the square.
+  const cornerX = (tx + 0.5) * sqSize;
+  const cornerY = (ty - 0.5) * sqSize;
+  return { cx: cornerX - r * MARKER_CORNER_OVERLAP, cy: cornerY + r * MARKER_CORNER_OVERLAP, r };
+}
+
 /** A severity glyph badge (??/?/!?) drawn in a square's top-right corner. */
 function SquareMarkerBadge({
   marker,
@@ -229,15 +317,7 @@ function SquareMarkerBadge({
   sqSize: number;
   flipped: boolean;
 }) {
-  const [tx, ty] = squareToCoords(marker.square, flipped);
-  const radiusFraction = sqSize < SMALL_BOARD_SQ_PX ? MARKER_RADIUS_SMALL : MARKER_RADIUS;
-  const r = radiusFraction * sqSize;
-  // Pull the badge center back from the square's top-right corner by half a radius so
-  // it straddles (overlaps) the corner instead of sitting fully inside the square.
-  const cornerX = (tx + 0.5) * sqSize;
-  const cornerY = (ty - 0.5) * sqSize;
-  const cx = cornerX - r * MARKER_CORNER_OVERLAP;
-  const cy = cornerY + r * MARKER_CORNER_OVERLAP;
+  const { cx, cy, r } = cornerBadgeGeometry(marker.square, sqSize, flipped);
 
   if (marker.gem) {
     // Icon at ~80% of the circle diameter so it sits inside the stroke.
@@ -333,7 +413,7 @@ function SquareMarkerBadge({
   return <SeverityBadge cx={cx} cy={cy} r={r} glyph={glyph} />;
 }
 
-/** Renders the severity glyph (top-right) plus its optional depth label (top-left). */
+/** Renders the move badge (top-right), the end-of-game badge and the optional depth label (top-left). */
 export function SquareMarkerGroup({
   marker,
   sqSize,
@@ -346,6 +426,14 @@ export function SquareMarkerGroup({
   return (
     <g opacity={marker.opacity}>
       <SquareMarkerBadge marker={marker} sqSize={sqSize} flipped={flipped} />
+      {marker.gameEnd && (
+        <GameEndBadge
+          kind={marker.gameEnd}
+          corner={cornerBadgeGeometry(marker.square, sqSize, flipped)}
+          besideMoveBadge={hasMoveBadge(marker)}
+          sqSize={sqSize}
+        />
+      )}
       {(marker.label || marker.labelIcon) && (
         <DepthLabel
           square={marker.square}

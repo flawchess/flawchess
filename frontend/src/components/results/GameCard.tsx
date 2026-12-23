@@ -8,6 +8,7 @@ import { Card, CardHeader } from '@/components/ui/card';
 import { Tooltip } from '@/components/ui/tooltip';
 import { PlatformIcon } from '@/components/icons/PlatformIcon';
 import { LazyMiniBoard } from '@/components/board/LazyMiniBoard';
+import { storedGameEnd, withGameEndMarkers } from '@/lib/gameEnd';
 import { gamePlatformUrl } from '@/lib/platformLinks';
 import { buildGameAnalysisUrl } from '@/lib/analysisUrl';
 import { plysToFullMoves } from '@/lib/chess';
@@ -104,6 +105,10 @@ export function GameCard({ game, analyzePly, compact = false }: GameCardProps) {
       ) : null}
     </span>
   );
+
+  // The card always shows the final position, so its kings carry the end-of-game badge.
+  const gameEndMarkers =
+    game.result_fen !== null ? withGameEndMarkers([], game.result_fen, storedGameEnd(game)) : undefined;
 
   // HEADER — banded title bar via the shared CardHeader (compact size). Carries the
   // player info and the platform link. Desktop: single line "■ Player (rating) vs □
@@ -208,6 +213,7 @@ export function GameCard({ game, analyzePly, compact = false }: GameCardProps) {
             fen={game.result_fen}
             flipped={game.user_color === 'black'}
             size={MOBILE_BOARD_SIZE}
+            squareMarkers={gameEndMarkers}
           />
         )}
         <div className="flex-1 min-w-0 flex flex-col gap-1">
@@ -224,6 +230,7 @@ export function GameCard({ game, analyzePly, compact = false }: GameCardProps) {
               fen={game.result_fen}
               flipped={game.user_color === 'black'}
               size={DESKTOP_BOARD_SIZE}
+              squareMarkers={gameEndMarkers}
             />
           )}
           <div className="min-w-0 flex-1 flex flex-col gap-2">
