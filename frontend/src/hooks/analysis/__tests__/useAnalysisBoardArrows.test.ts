@@ -109,6 +109,7 @@ function baseOptions(
     isGameMode: false,
     gameOpeningPlyCount: null,
     currentMainlinePly: -1,
+    finishedGame: null,
     focusedFlaw: null,
     contextualTacticData: null,
     contextualOnStoredLine: false,
@@ -936,5 +937,34 @@ describe('useAnalysisBoardArrows — threat arrows', () => {
     const { result } = renderHook(() => useAnalysisBoardArrows(baseOptions({ threatUcis: ['d8d4'] })));
     expect((result.current.boardArrows ?? []).some((a) => a.layerKey === 'sf-0')).toBe(true);
     expect(threatArrows({ threatUcis: ['d8d4'], hoveredQualityMoves: [{ san: 'e4', color: '#ff0000' }] })).toHaveLength(0);
+  });
+});
+
+describe('useAnalysisBoardArrows — end-of-game badges', () => {
+  const RESIGNED = {
+    termination: 'resignation',
+    user_result: 'win' as const,
+    user_color: 'white',
+    ply_count: 2,
+    moves: ['e4', 'e5'],
+  };
+  const endMarkers = (overrides: Partial<UseAnalysisBoardArrowsOptions>) => {
+    const { result } = renderHook(() => useAnalysisBoardArrows(baseOptions(overrides)));
+    return result.current.boardSquareMarkers.filter((m) => m.gameEnd !== undefined);
+  };
+
+  it("marks the loser's king on the game's last move only", () => {
+    expect(endMarkers({ finishedGame: RESIGNED, currentMainlinePly: 1 })).toEqual([
+      { square: 'e8', gameEnd: 'resignation' },
+    ]);
+    // An earlier move, a sideline (-1), and a move the user added after the game's end.
+    for (const currentMainlinePly of [0, -1, 2]) {
+      expect(endMarkers({ finishedGame: RESIGNED, currentMainlinePly })).toEqual([]);
+    }
+  });
+
+  it('marks checkmate on any line, also without a game', () => {
+    const position = 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3';
+    expect(endMarkers({ position })).toEqual([{ square: 'e1', gameEnd: 'checkmate' }]);
   });
 });

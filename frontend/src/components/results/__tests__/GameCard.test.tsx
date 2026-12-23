@@ -71,4 +71,20 @@ describe('GameCard', () => {
       expect(el.textContent).toContain('blitz');
     });
   });
+
+  it("shows how the game ended on the loser's king, in both layouts", () => {
+    // LazyMiniBoard mounts its board only once it scrolls into view.
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(private callback: (entries: { isIntersecting: boolean }[]) => void) {}
+        observe = () => this.callback([{ isIntersecting: true }]);
+        disconnect = vi.fn();
+        unobserve = vi.fn();
+      },
+    );
+    const { getAllByTestId } = render(<GameCard game={mockGame} />);
+    expect(getAllByTestId('game-end-badge-resignation')).toHaveLength(2);
+    vi.stubGlobal('IntersectionObserver', MockIntersectionObserver);
+  });
 });

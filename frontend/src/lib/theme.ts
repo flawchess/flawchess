@@ -193,6 +193,10 @@ export const FLAWCHESS_ENGINE_BADGE_PRIMARY = 'rgb(213, 152, 0)';
 // EXCLUSIVELY for the book/opening-theory marker family (BookIcon +
 // boardMarkers's book branch) — never reuse as a general-purpose muted blue.
 export const BOOK_MARKER_COLOR = 'oklch(0.60 0.04 250)';
+// End-of-game badge on the final position (boardMarkers's gameEnd branch): a neutral dark disc
+// with a light ring. Not red: that is the blunder badge. The ring keeps it visible on a black king.
+export const GAME_END_MARKER_COLOR = 'oklch(0.27 0.01 60)';
+export const GAME_END_MARKER_RING = 'oklch(1 0 0 / 0.85)';
 export const EVAL_CHART_LINE = 'var(--eval-line)';
 // Muted grey for the rotated "Midgame" / "Endgame" text labels centered on the
 // phase boundaries — legible over both the light and dark eval-bar regions.

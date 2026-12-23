@@ -41,6 +41,7 @@ import {
   resolveVisibleTactic,
 } from '@/lib/tacticComparisonMeta';
 import { NoAnalysisState } from '@/components/library/NoAnalysisState';
+import { storedGameEnd, withGameEndMarkers } from '@/lib/gameEnd';
 import { gamePlatformUrl, platformPlyUrl } from '@/lib/platformLinks';
 import { buildGameAnalysisUrl } from '@/lib/analysisUrl';
 import { plysToFullMoves } from '@/lib/chess';
@@ -754,7 +755,7 @@ export function LibraryGameCard({
   // Severity glyph marker on the played (flawed) move's target square. The allowed
   // depth label rides the blue opponent-response arrow (its target square), not this
   // played-flaw square.
-  const squareMarkers = useMemo<SquareMarker[] | undefined>(() => {
+  const moveMarkers = useMemo<SquareMarker[] | undefined>(() => {
     if (!hoverEntry) return undefined;
     // Severity wins (matches the eval-chart tooltip, where a flaw marker suppresses the
     // gem/great row, and the analysis board's "severity > gem/great" precedence).
@@ -774,6 +775,16 @@ export function LibraryGameCard({
     if (tier === 'good') return [{ square: hoverEntry.to, good: true }];
     return undefined;
   }, [hoverEntry, hoverSeverity, activePly, bestTierByPly, facepalmPlies]);
+  // The end-of-game badges on the kings, on the final position only: the stored one (no chart), or
+  // the chart's cursor on the game's last move, where it rests by default.
+  const isFinalPosition = activePly === null || activePly === (game.moves?.length ?? 0) - 1;
+  const squareMarkers = useMemo<SquareMarker[] | undefined>(
+    () =>
+      isFinalPosition && boardFen !== null
+        ? withGameEndMarkers(moveMarkers ?? [], boardFen, storedGameEnd(game))
+        : moveMarkers,
+    [isFinalPosition, boardFen, moveMarkers, game],
+  );
 
   // Severity/tier-coded last-move overlay: a scrubbed flaw move gets its
   // red/orange/yellow tint; a gem move reads violet and a great ("best") move reads

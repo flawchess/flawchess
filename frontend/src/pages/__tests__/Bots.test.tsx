@@ -126,6 +126,8 @@ interface FakeGameHandle {
   /** Settable so a test can prove the ChessBoard consumer
    * actually reads game.lastMove, not just that the hook exposes it. */
   lastMove: { from: string; to: string } | null;
+  /** The live ply; the displayed one stays 0, so a higher value means scrubbed back. */
+  liveGamePly: number;
   /** Settable so a test can drive the bot's
    * outgoing draw-offer banner without any real grade-callback machinery. */
   setBotDrawOfferPending: (offer: boolean) => void;
@@ -140,6 +142,7 @@ const fakeGame: FakeGameHandle = {
   lastSettings: null,
   moveHistory: [],
   lastMove: null,
+  liveGamePly: 0,
   setBotDrawOfferPending: () => {},
   acceptBotDraw: vi.fn(),
   declineBotDraw: vi.fn(),
@@ -165,7 +168,7 @@ vi.mock('@/hooks/useBotGame', () => ({
       position: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
       lastMove: fakeGame.lastMove,
       moveHistory: fakeGame.moveHistory,
-      liveGamePly: 0,
+      liveGamePly: fakeGame.liveGamePly,
       viewedPly: 0,
       isBotThinking: false,
       whiteClockMs: settings.baseSeconds * 1000,
@@ -267,10 +270,17 @@ vi.mock('@/hooks/useResultDialogHold', () => ({
 // this file queries no board internals today (confirmed: zero `square-` /
 // `data-testid="chessboard"` hits before this mock was added).
 vi.mock('@/components/board/ChessBoard', () => ({
-  ChessBoard: ({ lastMove }: { lastMove: { from: string; to: string } | null }) => (
+  ChessBoard: ({
+    lastMove,
+    squareMarkers,
+  }: {
+    lastMove: { from: string; to: string } | null;
+    squareMarkers?: { square: string; gameEnd?: string }[];
+  }) => (
     <div
       data-testid="chessboard"
       data-last-move={lastMove ? `${lastMove.from}${lastMove.to}` : ''}
+      data-game-end={(squareMarkers ?? []).map((m) => `${m.square}:${m.gameEnd}`).join(' ')}
     />
   ),
 }));
@@ -1421,6 +1431,30 @@ describe('Bot board passes lastMove through to ChessBoard', () => {
     await startFromSetup();
 
     expect(screen.getByTestId('chessboard').getAttribute('data-last-move')).toBe('');
+  });
+});
+
+describe('Bot board shows how the game ended', () => {
+  afterEach(() => {
+    fakeGame.liveGamePly = 0;
+  });
+
+  it("puts the badge on the loser's king once the game is over", async () => {
+    renderBots();
+    await startFromSetup();
+    expect(screen.getByTestId('chessboard').getAttribute('data-game-end')).toBe('');
+
+    act(() => fakeGame.setOutcome({ reason: 'resignation', winner: 'black' }));
+    expect(screen.getByTestId('chessboard').getAttribute('data-game-end')).toBe('e1:resignation');
+  });
+
+  it('shows none while an earlier move is displayed', async () => {
+    fakeGame.liveGamePly = 2;
+    renderBots();
+    await startFromSetup();
+
+    act(() => fakeGame.setOutcome({ reason: 'resignation', winner: 'black' }));
+    expect(screen.getByTestId('chessboard').getAttribute('data-game-end')).toBe('');
   });
 });
 

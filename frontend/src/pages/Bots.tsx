@@ -47,6 +47,7 @@ import { EngineReadyGate } from '@/components/bots/EngineReadyGate';
 import { SetupScreen } from '@/components/bots/SetupScreen';
 import { PersonaGrid } from '@/components/bots/PersonaGrid';
 import { PersonaDetailSurface } from '@/components/bots/PersonaDetailSurface';
+import { botGameEnd, withGameEndMarkers } from '@/lib/gameEnd';
 import { personaFor, type Persona } from '@/lib/personas/personaRegistry';
 import { useThemedPersona } from '@/lib/personas/themedPersona';
 import { useBotGame, type BotGameSettings } from '@/hooks/useBotGame';
@@ -425,6 +426,12 @@ function BotsGame({
       actions={drawOfferActions}
     />
   );
+  // How the finished game ended, on its last position only (not while scrubbing back).
+  const gameEndMarkers = withGameEndMarkers(
+    [],
+    game.position,
+    game.viewedPly === game.liveGamePly ? botGameEnd(game.outcome) : null,
+  );
   const board = (
     <div ref={boardRef} className="w-full">
       <ChessBoard
@@ -432,6 +439,7 @@ function BotsGame({
         onPieceDrop={game.attemptMove}
         flipped={flipped}
         lastMove={game.lastMove}
+        squareMarkers={gameEndMarkers}
         maxWidth={boardPx}
         resize={boardResize}
       />

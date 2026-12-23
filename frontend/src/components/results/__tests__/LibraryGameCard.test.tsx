@@ -104,10 +104,11 @@ vi.mock('@/components/board/LazyMiniBoard', () => ({
       great?: boolean;
       best?: boolean;
       good?: boolean;
+      gameEnd?: string;
     }[];
   }) => {
     const tierOf = (m: NonNullable<typeof squareMarkers>[number]): string =>
-      m.gem ? 'gem' : m.great ? 'great' : m.best ? 'best' : m.good ? 'good' : (m.severity ?? '');
+      m.gem ? 'gem' : m.great ? 'great' : m.best ? 'best' : m.good ? 'good' : (m.severity ?? m.gameEnd ?? '');
     return (
       <div data-testid="stub-mini-board" data-size={size}>
         {(squareMarkers ?? []).map((m) => (
@@ -812,6 +813,30 @@ describe('LibraryGameCard miniboard corner tier badge (both players)', () => {
     renderCard(<LibraryGameCard game={bothPlayersTierGame()} />);
     scrubTo(2);
     expect(screen.getAllByTestId('mini-board-marker-best').length).toBeGreaterThan(0);
+  });
+});
+
+describe('LibraryGameCard end-of-game badge', () => {
+  const FOOLS_MATE_PLACEMENT = 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR';
+  const foolsMate = (): GameFlawCard => ({
+    ...makeGame([]),
+    moves: ['f3', 'e5', 'g4', 'Qh4#'],
+    ply_count: 4,
+    result_fen: FOOLS_MATE_PLACEMENT,
+  });
+
+  it('shows on the resting board and on the last move, not on an earlier one', () => {
+    renderCard(<LibraryGameCard game={foolsMate()} />);
+    expect(screen.getAllByTestId('mini-board-marker-checkmate').length).toBeGreaterThan(0);
+
+    const scrubTo = (ply: number): void => {
+      scrubCtl.ply = ply;
+      fireEvent.click(screen.getAllByTestId('stub-eval-chart')[0]!);
+    };
+    scrubTo(2);
+    expect(screen.queryAllByTestId('mini-board-marker-checkmate')).toHaveLength(0);
+    scrubTo(3);
+    expect(screen.getAllByTestId('mini-board-marker-checkmate').length).toBeGreaterThan(0);
   });
 });
 
