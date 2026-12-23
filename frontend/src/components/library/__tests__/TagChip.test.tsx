@@ -243,18 +243,21 @@ describe('TagChip', () => {
   });
 });
 
-// Phase 276 D-06: the neutral tactic color is white, and the legend popover is light, so
-// a colored motif name vanished in it (found in browser UAT). The tactic rows carry no
-// color of their own and take the popover's text color.
-describe('TagLegend tactic rows', () => {
-  it('prints the motif name and icon without an inline color', () => {
-    render(<TagLegend tags={[]} tacticMotifs={['fork']} gameId={7} testId="legend-under-test" />);
+// Phase 276 D-06: the neutral tactic color is white and the context tag color a light
+// gray, and the legend popover is light, so colored names were unreadable in it. The rows
+// carry no color of their own and take the popover's text color.
+describe('TagLegend rows', () => {
+  it.each([
+    { term: 'fork', tags: [], tacticMotifs: ['fork'] },
+    { term: 'miss', tags: ['miss' as const], tacticMotifs: [] },
+  ])('prints the $term name and icon without an inline color', ({ term, tags, tacticMotifs }) => {
+    render(<TagLegend tags={tags} tacticMotifs={tacticMotifs} gameId={7} testId="legend-under-test" />);
     fireEvent.click(screen.getByTestId('legend-under-test'));
-    const name = screen.getByText('fork');
+    const name = screen.getByText(term);
     expect(name.className).toContain('font-bold');
     expect(name.getAttribute('style')).toBeNull();
     const row = name.closest('div');
-    expect(row?.textContent).toContain('fork: ');
+    expect(row?.textContent).toContain(`${term}: `);
     expect(row?.querySelector('svg')?.getAttribute('style')).toBeNull();
   });
 });
