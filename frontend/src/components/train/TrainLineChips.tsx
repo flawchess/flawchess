@@ -16,7 +16,7 @@ import { ArrowUpRight, Loader2 } from 'lucide-react';
 import { formatEval } from '@/components/analysis/EngineLines';
 import { MoveQualityIcon } from '@/components/icons/MoveQualityIcon';
 import { FacepalmBlunderIcon } from '@/components/icons/SeverityGlyphIcon';
-import { BEST_MOVE_ARROW } from '@/lib/theme';
+import { BEST_MOVE_ARROW, qualityInk } from '@/lib/theme';
 import { chipArrowColor } from '@/lib/trainArrows';
 import { cn } from '@/lib/utils';
 import type { ChipGroup, RoleKey } from '@/lib/trainRevealLines';
@@ -121,7 +121,7 @@ function LineChip({
         <ArrowUpRight
           aria-hidden
           className="ml-auto size-4 shrink-0"
-          style={{ color: chip.arrowColor ?? chipArrowColor(chip.roles, chip.quality) }}
+          style={{ color: qualityInk(chip.arrowColor ?? chipArrowColor(chip.roles, chip.quality)) }}
           data-testid={`${testid}-arrow`}
         />
       </span>

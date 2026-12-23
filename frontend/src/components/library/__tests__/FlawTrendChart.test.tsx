@@ -96,6 +96,8 @@ describe('TrendTooltipBody', () => {
     const blunders = screen.getByText('Blunders: 5.00 / 100');
     const facepalm = screen.getByText('Facepalm: 1.25 / 100 (25% of blunders)');
     const mistakes = screen.getByText('Mistakes: 7.00 / 100');
+    // Text, so the ink: the series' own orange and yellow are unreadable on the light themes.
+    expect(mistakes.style.color).toBe('var(--sev-mistake-ink)');
     expect(blunders.compareDocumentPosition(facepalm) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(facepalm.compareDocumentPosition(mistakes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

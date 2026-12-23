@@ -113,7 +113,7 @@ export function TrainModeLauncherRow({
   if (state === 'done') {
     action = (
       <Check
-        className="h-5 w-5 shrink-0 text-green-500"
+        className="h-5 w-5 shrink-0 text-win-ink"
         aria-hidden="true"
         data-testid={`train-launcher-check-${copy.slug}`}
       />

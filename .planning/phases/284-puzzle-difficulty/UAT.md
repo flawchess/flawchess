@@ -1,8 +1,9 @@
 # Phase 284 UAT: open legs
 
-None blocks the merge. All three need the release on prod.
+None blocks the merge. All three need the release on prod. L-1 done 2026-12-23, L-2 and L-3 open.
 
-- **L-1 (criterion 12, owner or Claude, right after the deploy):** on flawchess.com start as a
+- **L-1 (criterion 12, owner or Claude, right after the deploy), done:** checked by the owner on prod, reported
+  2026-12-23 without findings (the read-back query's result was not recorded here). The leg was: on flawchess.com start as a
   new guest, pick Beginner, start Personalized Puzzles. Expected: Hilda's welcome says the puzzles
   are easy; six puzzles, none a red herring; puzzle 1 has one good move that wins material. Read
   the session back (prod, read-only):

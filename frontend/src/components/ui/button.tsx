@@ -24,17 +24,17 @@ const buttonVariants = cva(
         "accent-outline":
           "border-(--btn-accent)/50 bg-background text-(--btn-accent) hover:border-(--btn-accent) hover:bg-(--btn-accent)/15 aria-expanded:bg-(--btn-accent)/15 dark:bg-input/30 dark:hover:bg-(--btn-accent)/15",
         secondary:
-          "bg-secondary text-secondary-foreground hover:brightness-125 aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
+          "bg-secondary text-secondary-foreground hover:brightness-(--hover-brightness) aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:
           "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",
-        // Board-controls tile (the /analysis desktop bar): a resting white-overlay fill with a
+        // Board-controls tile (the /analysis desktop bar): a resting overlay fill (white on dark themes, ink on light ones) with a
         // hairline edge, so it reads as a button before any hover, and a BRIGHTER fill on
         // hover/open (ghost's dark:hover:bg-muted/50 darkened it). Same classes in both themes.
         "board-tile":
-          "border-card-edge bg-white/7 text-neutral-300 hover:bg-white/14 hover:text-foreground active:bg-white/20 aria-expanded:bg-white/14 aria-expanded:text-foreground",
+          "border-card-edge bg-tint/7 text-tile-ink hover:bg-tint/14 hover:text-foreground active:bg-tint/20 aria-expanded:bg-tint/14 aria-expanded:text-foreground",
       },
       size: {
         default:

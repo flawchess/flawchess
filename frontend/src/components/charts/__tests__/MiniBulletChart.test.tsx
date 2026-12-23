@@ -8,7 +8,7 @@ afterEach(() => {
   cleanup();
 });
 import { MiniBulletChart } from '../MiniBulletChart';
-import { ZONE_DANGER, ZONE_NEUTRAL, ZONE_SUCCESS } from '@/lib/theme';
+import { BULLET_BAR_NEUTRAL, ZONE_DANGER, ZONE_NEUTRAL, ZONE_SUCCESS } from '@/lib/theme';
 
 describe('MiniBulletChart — backward compatibility', () => {
   it('renders unchanged when ciLow and ciHigh are omitted', () => {
@@ -109,8 +109,8 @@ describe('MiniBulletChart — barColor prop', () => {
     const bar = getValueBar(container);
     expect(bar).not.toBeNull();
     // zone-colored: must NOT be the neutral grey
-    // BULLET_BAR_NEUTRAL is 'oklch(0.85 0 0)' — a grey; zone colors have chroma
-    expect(bar?.style.backgroundColor).not.toContain('oklch(0.85 0 0)');
+    // BULLET_BAR_NEUTRAL is a grey; zone colors have chroma
+    expect(bar?.style.backgroundColor).not.toContain(BULLET_BAR_NEUTRAL);
   });
 
   it('Test 1b: no barColor prop — value bar uses zone color (neutral zone)', () => {
@@ -125,7 +125,7 @@ describe('MiniBulletChart — barColor prop', () => {
     );
     const bar = getValueBar(container);
     expect(bar).not.toBeNull();
-    expect(bar?.style.backgroundColor).not.toContain('oklch(0.85 0 0)');
+    expect(bar?.style.backgroundColor).not.toContain(BULLET_BAR_NEUTRAL);
   });
 
   it('Test 1c: no barColor prop — value bar uses zone color (success zone)', () => {
@@ -140,7 +140,7 @@ describe('MiniBulletChart — barColor prop', () => {
     );
     const bar = getValueBar(container);
     expect(bar).not.toBeNull();
-    expect(bar?.style.backgroundColor).not.toContain('oklch(0.85 0 0)');
+    expect(bar?.style.backgroundColor).not.toContain(BULLET_BAR_NEUTRAL);
   });
 
   it('Test 2a: barColor="neutral" — value bar uses BULLET_BAR_NEUTRAL in danger zone', () => {
@@ -156,8 +156,8 @@ describe('MiniBulletChart — barColor prop', () => {
     );
     const bar = getValueBar(container);
     expect(bar).not.toBeNull();
-    // Must be the neutral grey (BULLET_BAR_NEUTRAL = 'oklch(0.85 0 0)')
-    expect(bar?.style.backgroundColor).toContain('oklch(0.85 0 0)');
+    // Must be the neutral grey (BULLET_BAR_NEUTRAL)
+    expect(bar?.style.backgroundColor).toContain(BULLET_BAR_NEUTRAL);
   });
 
   it('Test 2b: barColor="neutral" — value bar uses BULLET_BAR_NEUTRAL in neutral zone', () => {
@@ -173,7 +173,7 @@ describe('MiniBulletChart — barColor prop', () => {
     );
     const bar = getValueBar(container);
     expect(bar).not.toBeNull();
-    expect(bar?.style.backgroundColor).toContain('oklch(0.85 0 0)');
+    expect(bar?.style.backgroundColor).toContain(BULLET_BAR_NEUTRAL);
   });
 
   it('Test 2c: barColor="neutral" — value bar uses BULLET_BAR_NEUTRAL in success zone', () => {
@@ -189,7 +189,7 @@ describe('MiniBulletChart — barColor prop', () => {
     );
     const bar = getValueBar(container);
     expect(bar).not.toBeNull();
-    expect(bar?.style.backgroundColor).toContain('oklch(0.85 0 0)');
+    expect(bar?.style.backgroundColor).toContain(BULLET_BAR_NEUTRAL);
   });
 
   it('Test 3: barColor="zone" is functionally identical to omitting the prop', () => {
@@ -201,7 +201,7 @@ describe('MiniBulletChart — barColor prop', () => {
     const bar = getValueBar(container);
     expect(bar).not.toBeNull();
     // barColor="zone" must not produce the neutral grey; it must produce a zone color
-    expect(bar?.style.backgroundColor).not.toContain('oklch(0.85 0 0)');
+    expect(bar?.style.backgroundColor).not.toContain(BULLET_BAR_NEUTRAL);
   });
 
   it('Test 4: barColor="neutral" does not affect zone band backgrounds', () => {

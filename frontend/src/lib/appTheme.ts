@@ -3,7 +3,8 @@
  *
  * A theme is a set of CSS variables in `index.css`, selected by `data-theme` on <html>.
  * Colors that differ between themes are `var(--…)` references in `lib/theme.ts`, so a switch
- * repaints everything without a React re-render. Every theme is dark (`class="dark"` stays).
+ * repaints everything without a React re-render. `class="dark"` always stays on <html>; the light
+ * themes (Frozen Lake, Zen Garden) are named in the `dark` variant and the light block of `index.css`.
  *
  * Same shape as `lib/engineSettings.ts`: a flat, non-email-scoped key, so guests keep their
  * choice, and a listener set for `useSyncExternalStore`.
@@ -15,7 +16,7 @@
 
 import { useSyncExternalStore } from 'react';
 
-export const THEME_IDS = ['classic', 'chess-clock', 'exile', 'old-library'] as const;
+export const THEME_IDS = ['classic', 'chess-clock', 'exile', 'old-library', 'frozen-lake', 'zen-garden'] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 
 export const DEFAULT_THEME_ID: ThemeId = 'classic';

@@ -312,7 +312,7 @@ export function NavHeader() {
             'relative flex items-center gap-1.5 px-3 text-sm transition-colors',
             locked && 'opacity-40 cursor-not-allowed',
             isNavActive(to, location.pathname)
-              ? 'font-medium bg-white/10 text-foreground'
+              ? 'font-medium bg-tint/10 text-foreground'
               : 'text-muted-foreground hover:text-foreground'
           )}
         >
@@ -352,7 +352,7 @@ export function NavHeader() {
         <div className="flex items-center gap-2">
           {profile?.is_guest && (
             <Badge
-              className="bg-amber-500/15 text-amber-500 border-amber-500/30 text-xs"
+              className="bg-amber-500/15 text-warning-ink border-amber-500/30 text-xs"
               data-testid="nav-guest-badge"
               aria-label="Guest session"
             >

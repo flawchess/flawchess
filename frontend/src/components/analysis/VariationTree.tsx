@@ -34,6 +34,7 @@ import { FacepalmGlyphBadge } from '@/components/analysis/FacepalmGlyphBadge';
 import { TacticLineChip } from '@/components/analysis/TacticLineChip';
 import { isFacepalmBlunder } from '@/lib/facepalm';
 import { moveLabel } from '@/lib/moveNumberLabel';
+import { qualityInk } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import type { BlunderTypeLine } from '@/types/blunderCheck';
 import type { FacepalmType, FlawSeverity } from '@/types/library';
@@ -991,7 +992,7 @@ function VerticalTree({
             !isCurrent && isVariation && !decoColor && 'text-muted-foreground',
             decoColor && 'font-bold',
           )}
-          style={decoColor ? { color: decoColor } : undefined}
+          style={decoColor ? { color: qualityInk(decoColor) } : undefined}
         >
           {node.san}
         </button>

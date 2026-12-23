@@ -50,9 +50,9 @@ function CoverageText({ analyzedN, totalN }: CoverageTextProps) {
         className={cn('h-4 w-4 shrink-0', analyzedN < totalN && 'animate-pulse')}
         aria-hidden="true"
       />
-      <span style={{ color: 'white', fontWeight: 700 }}>{analyzedN}</span>
+      <span className="font-bold text-tint">{analyzedN}</span>
       <span className="text-muted-foreground font-normal">of</span>
-      <span style={{ color: 'white', fontWeight: 700 }}>{totalN}</span>
+      <span className="font-bold text-tint">{totalN}</span>
       <span className="text-muted-foreground font-normal">analyzed</span>
       <InfoPopover ariaLabel="About game analysis coverage" testId="eval-coverage-badge-info">
         <p>{ANALYSIS_COVERAGE_INFO_COPY}</p>
@@ -149,7 +149,7 @@ export function EvalCoverageBadge({
       {/* Coverage pill */}
       <div
         className="loot-label inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-sm font-bold shrink-0"
-        style={{ background: 'oklch(1 0 0 / 4%)' }}
+        style={{ background: 'oklch(var(--tint) / 4%)' }}
         data-testid="eval-coverage-badge"
         aria-label={ariaLabel}
       >

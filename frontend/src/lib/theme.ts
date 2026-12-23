@@ -95,8 +95,11 @@ export const WDL_BORDER_LOSS = '#9E2020';
 
 // Severity colors (B/M/I — flaw stats panel and library game cards)
 export const SEV_BLUNDER = 'var(--sev-blunder)';
-export const SEV_MISTAKE = 'oklch(0.70 0.16 55)';
-export const SEV_INACCURACY = 'oklch(0.82 0.13 95)';
+export const SEV_MISTAKE = 'var(--sev-mistake)';
+export const SEV_INACCURACY = 'var(--sev-inaccuracy)';
+// The same as text: orange and yellow letters cannot be read on a light theme's cards.
+export const SEV_MISTAKE_INK = 'var(--sev-mistake-ink)';
+export const SEV_INACCURACY_INK = 'var(--sev-inaccuracy-ink)';
 
 // Severity pill composites — the same oklch hues at 14% (background) and 30%
 // (border) alpha. Shared by the severity count badges (SeverityBadge) and the
@@ -125,16 +128,12 @@ export const EVAL_BAR_BLACK = EVAL_CHART_AREA_BLACK_AHEAD;
 // dark charcoal band through its outline) — deliberately stronger than the
 // softer eval-bar greys so the swatch pops on the same-colored pill.
 export const SIDE_SWATCH_WHITE = 'oklch(0.985 0 0)';
-export const SIDE_SWATCH_BLACK = 'var(--charcoal)';
+export const SIDE_SWATCH_BLACK = 'var(--swatch-black)';
 
-// Single source of truth for the two colour
-// literals used at Home.tsx's dark section backgrounds and
-// MaiaMoveQualityBar's on-segment text colour. SURFACE_DARK resolves to the
-// --surface-dark custom property (index.css), NOT the existing --charcoal
-// token, which is a visually distinct near-black. PURE_WHITE keeps its exact
-// prior literal rather than being mapped onto SIDE_SWATCH_WHITE above, which
-// is a slightly different off-white value.
-export const SURFACE_DARK = 'var(--surface-dark)';
+// MaiaMoveQualityBar's text on its light and dark segments. The segments keep their colors in
+// every theme, so the dark ink stays dark on the light themes too. PURE_WHITE is not
+// SIDE_SWATCH_WHITE above, which is a slightly different off-white.
+export const SEGMENT_INK = 'var(--segment-ink)';
 export const PURE_WHITE = '#ffffff';
 
 // Analysis eval-bar source accents. The two bars flanking the
@@ -169,7 +168,7 @@ export const GREAT_ACCENT_BG = 'oklch(0.58 0.18 220 / 0.14)';
 // app's brand brown) gives the house engine a warm identity that's clearly distinct
 // from Stockfish's cold blue and doesn't collide with the brand-brown primary UI.
 // Rendered as colored text/elements on the dark card, so a bright gold is legible.
-export const FLAWCHESS_ENGINE_ACCENT = 'oklch(0.78 0.14 80)'; // gold/amber
+export const FLAWCHESS_ENGINE_ACCENT = 'var(--flawchess-accent)'; // gold/amber
 // Train "Flaw fixed" mastery look. Bronze border + halo, identical to the homepage
 // feature-card treatment (Home.tsx) so it reads as the same "brand glow". The soft
 // variant is for the Archive's Mastered grid: the full 24px halo is built for one
@@ -203,7 +202,7 @@ export const EVAL_CHART_LINE = 'var(--eval-line)';
 export const EVAL_CHART_PHASE_LABEL = 'var(--eval-phase-label)';
 // White outline drawn around eval-chart flaw markers whose tags match an active
 // flaw-tag filter (mirrors the TagChip active-filter ring, on the chart).
-export const EVAL_MARKER_FILTER_OUTLINE = 'oklch(1 0 0)';
+export const EVAL_MARKER_FILTER_OUTLINE = 'oklch(var(--tactic-ink))';
 // Eval-chart scrub cursor: the vertical crosshair line and the active-ply dot.
 // Matches --foreground in forced dark mode, i.e. the same near-white as the
 // scrub slider's `bg-foreground` thumb, so cursor and knob read as one control.
@@ -215,8 +214,8 @@ export const EVAL_CHART_CURSOR = 'var(--eval-cursor)';
 // families (TAC_* below) carry distinct hue and stand out. Each family still has
 // its own constant, all aliasing the grey. This applies everywhere FAM_* is consumed: the tag chips, the Tags/eval
 // tooltips, and the Flaws filter panel.
-const FAM_NEUTRAL = 'oklch(0.78 0 0)';
-const FAM_NEUTRAL_BG = 'oklch(0.78 0 0 / 0.15)';
+const FAM_NEUTRAL = 'oklch(var(--tag-ink))';
+const FAM_NEUTRAL_BG = 'oklch(var(--tag-ink) / 0.15)';
 export const FAM_TEMPO = FAM_NEUTRAL;
 export const FAM_TEMPO_BG = FAM_NEUTRAL_BG;
 export const FAM_OPPORTUNITY = FAM_NEUTRAL;
@@ -234,8 +233,8 @@ export const FAM_PHASE_BG = FAM_NEUTRAL_BG;
 // the two orientations (TAC_MISSED green / TAC_ALLOWED blue below): a neutral indigo sat
 // too close to the allowed blue (Phase 276 D-06).
 // Cross-stack contract: TAC_* names match the backend FAMILY_TO_MOTIF_INTS keys.
-const TAC_NEUTRAL = 'oklch(0.985 0 0)'; // white
-const TAC_NEUTRAL_BG = 'oklch(0.985 0 0 / 0.15)';
+const TAC_NEUTRAL = 'oklch(var(--tactic-ink))'; // white
+const TAC_NEUTRAL_BG = 'oklch(var(--tactic-ink) / 0.15)';
 export const TAC_FORK = TAC_NEUTRAL;
 export const TAC_FORK_BG = TAC_NEUTRAL_BG;
 export const TAC_SKEWER = TAC_NEUTRAL;
@@ -306,9 +305,9 @@ export const TRAIN_NAV_BADGE_DONE_CLASS = 'bg-zinc-500 text-white';
 export const TRAIN_TEASER_BORDER_CLASS = 'border border-dashed border-muted-foreground/40';
 // The teaser card's dark vignette: the edges fade toward black, so the card reads as half in shadow.
 export const TRAIN_TEASER_VIGNETTE_CLASS =
-  'bg-[radial-gradient(ellipse_at_center,transparent_30%,oklch(0_0_0/0.6)_100%)]';
+  'bg-[radial-gradient(ellipse_at_center,transparent_30%,var(--vignette)_100%)]';
 
-export const ANALYSIS_PENDING_ICON_CLASS = 'text-amber-400';
+export const ANALYSIS_PENDING_ICON_CLASS = 'text-warning-ink';
 
 // One-time "what changed" notice on the Train Today card (the blunder-check launch notice,
 // Phase 251 D-21): a quiet brand-brown tint, deliberately not the amber warning tone.
@@ -339,7 +338,7 @@ export const ZONE_SUCCESS = 'var(--zone-success)';     // green zone (same hue a
 // share into transparent (the verdict colour without competing with the left spine).
 export const MOVE_PILL_TINT_PCT = 35;
 // Fallback pill fill when a card has no spine colour (below the game floor).
-export const MOVE_PILL_NEUTRAL_BG = 'oklch(1 0 0 / 0.10)';
+export const MOVE_PILL_NEUTRAL_BG = 'oklch(var(--tint) / 0.10)';
 
 // Blue for the typical middle: the 25-75 percentile-bar dot and other neutral
 // endgame marks (matches MY_SCORE_COLOR / Recovery line).
@@ -349,12 +348,12 @@ export const GAUGE_NEUTRAL = 'var(--gauge-neutral)';
 // The track is a faint trough, the 25-75 "typical half of players" band sits a
 // little brighter, and the median tick marks 50. The dot reuses ZONE_DANGER /
 // GAUGE_NEUTRAL / ZONE_SUCCESS (red below 25, blue 25-75, green above 75).
-export const PERCENTILE_TRACK = 'oklch(1 0 0 / 0.07)';
-export const PERCENTILE_TYPICAL_BAND = 'oklch(1 0 0 / 0.13)';
-export const PERCENTILE_MEDIAN_TICK = 'oklch(1 0 0 / 0.35)';
+export const PERCENTILE_TRACK = 'oklch(var(--tint) / 0.07)';
+export const PERCENTILE_TYPICAL_BAND = 'oklch(var(--tint) / 0.13)';
+export const PERCENTILE_MEDIAN_TICK = 'oklch(var(--tint) / 0.35)';
 // Faint dashed "0 = equal" tick on baseline-centred eval verdict bars (Openings): the bar is
 // centred on the colour's average eval, so equal (0) sits off-centre and gets its own marker.
-export const VERDICT_ZERO_TICK = 'oklch(1 0 0 / 0.22)';
+export const VERDICT_ZERO_TICK = 'oklch(var(--tint) / 0.22)';
 
 // Library Stats tempo x phase heatmap: a cell is tinted
 // WDL_WIN / WDL_LOSS by color-mix with transparent, only like the gap bars (gap
@@ -366,24 +365,26 @@ export const VERDICT_ZERO_TICK = 'oklch(1 0 0 / 0.22)';
 export const GAP_HEATMAP_TINT_MIN_PERCENT = 35;
 export const GAP_HEATMAP_TINT_MAX_PERCENT = 90;
 export const GAP_HEATMAP_NEUTRAL_FILL = PERCENTILE_TRACK;
+/** Over a tinted cell: lifts the strong greens and reds where the text on them is dark. */
+export const GAP_HEATMAP_VEIL = 'linear-gradient(var(--heatmap-veil), var(--heatmap-veil))';
 
 // Endgame Metrics cards: the bracket under the WDL bar marks which
 // segments the headline rate counts (wins, wins + draws); the segments it does not
 // count are dimmed with a card-colored veil. Neutral greys, no red/green meaning.
-export const METRIC_BRACKET_COLOR = 'oklch(0.708 0 0)';
+export const METRIC_BRACKET_COLOR = 'var(--metric-bracket)';
 export const METRIC_BRACKET_DIM_OVERLAY = 'var(--metric-veil)';
 
 // Time-pressure charts: one grey "typical" band replaces the red/blue/green
 // zone bands, and every line, dot and tooltip swatch uses one neutral series color.
-export const TYPICAL_BAND_FILL = 'oklch(1 0 0 / 0.09)';
-export const NEUTRAL_SERIES_COLOR = 'oklch(0.95 0 0)';
+export const TYPICAL_BAND_FILL = 'oklch(var(--tint) / 0.09)';
+export const NEUTRAL_SERIES_COLOR = 'var(--series-ink)';
 
 // Endgame Type Breakdown: each conversion / recovery / vs.-engine cell shows
 // a grey typical range with a "you" dot colored like the percentile dot. The value text is red below the range, green
 // above it and white inside it. Lighter than
 // ZONE_DANGER / ZONE_SUCCESS so the text reads on the charcoal card.
-export const TYPICAL_BELOW_VALUE = 'oklch(0.70 0.17 25)';
-export const TYPICAL_ABOVE_VALUE = 'oklch(0.75 0.16 145)';
+export const TYPICAL_BELOW_VALUE = 'var(--below-ink)';
+export const TYPICAL_ABOVE_VALUE = 'var(--above-ink)';
 
 // Minimum games required for reliable stats — rows/charts below this threshold are dimmed
 export const MIN_GAMES_FOR_RELIABLE_STATS = 10;
@@ -437,7 +438,7 @@ export const ELO_COMBO_COLORS: Record<EloComboKey, { bright: string; dark: strin
 // zone bands behind it carry the qualitative verdict. High contrast against the
 // 0.35-opacity zone fills; zero chroma so it reads as genuinely neutral.
 // Endgame consumers keep the zone-colored bar via the `barColor` prop default.
-export const BULLET_BAR_NEUTRAL = 'oklch(0.85 0 0)';
+export const BULLET_BAR_NEUTRAL = 'var(--bullet-bar)';
 
 // Categorical "neutral" board arrow color (Move Explorer). Used for arrows
 // whose move falls in the in-between score band, has too few games, or has
@@ -531,7 +532,7 @@ export const PAYOFF_MOVE_ARROW = 'rgba(59, 130, 246, 0.5)';  // Tailwind blue-50
 // pointer for the move actually played next in the game. Rendered on top of the other
 // arrows (see BoardArrow.onTop) so it stays visible, and a bit thinner than the standard
 // engine arrows so it reads as a subtle "you played this next" hint.
-export const NEXT_MOVE_ARROW = 'rgba(255, 255, 255, 0.9)';
+export const NEXT_MOVE_ARROW = 'var(--next-move-arrow)';
 
 // Orientation-coded tactic colors (chips, strip tags, Best / Punish buttons, arrows, depth
 // badges, eval-chart tooltip, move-list tint; Games + Flaw card + analysis board). One rule
@@ -548,15 +549,15 @@ export const NEXT_MOVE_ARROW = 'rgba(255, 255, 255, 0.9)';
 // Text and chip tier: MOVE_QUALITY_BEST itself (L 0.40) is unreadable as text on the
 // charcoal cards (about 2:1), so the chips, strip tag, Best button and move-list tint take
 // a lighter step of the same hue and chroma. The arrow below is the exact best green.
-export const TAC_MISSED = 'oklch(0.76 0.17 145)';
-export const TAC_MISSED_BG = 'oklch(0.76 0.17 145 / 0.15)';
-export const TAC_MISSED_BORDER = 'oklch(0.76 0.17 145 / 0.30)';
+export const TAC_MISSED = 'oklch(var(--missed-ink))';
+export const TAC_MISSED_BG = 'oklch(var(--missed-ink) / 0.15)';
+export const TAC_MISSED_BORDER = 'oklch(var(--missed-ink) / 0.30)';
 // Allowed is the Stockfish arrow's blue family. The arrow is the exact Stockfish blue
 // (TAC_ALLOWED_ARROW below); as text that blue is dim on the charcoal cards (about 3:1),
 // so the chips, strip tag, Punish button and move-list tint take a lighter blue (about
 // 6:1), the same split as the missed green (owner, 2026-12-06). Space-separated triplet
 // for the modern `rgb(r g b / a)` syntax.
-const TAC_ALLOWED_TEXT_RGB = '96 165 250';
+const TAC_ALLOWED_TEXT_RGB = 'var(--allowed-ink)';
 export const TAC_ALLOWED = `rgb(${TAC_ALLOWED_TEXT_RGB})`;
 export const TAC_ALLOWED_BG = `rgb(${TAC_ALLOWED_TEXT_RGB} / 0.15)`;
 export const TAC_ALLOWED_BORDER = `rgb(${TAC_ALLOWED_TEXT_RGB} / 0.30)`;
@@ -581,7 +582,7 @@ export const TAC_ALLOWED_ARROW = BEST_MOVE_ARROW;
 // The active tag in the Missed/Allowed switch (TacticLineExplorer)
 // gets a solid white border so the selected line reads at a glance against its
 // colored fill.
-export const TAC_SWITCH_ACTIVE_BORDER = 'white';
+export const TAC_SWITCH_ACTIVE_BORDER = 'oklch(var(--tactic-ink))';
 
 // Lighter missed/allowed variants used only for the depth-number badges, which sit on
 // the green should-have-played arrow and the blue reply arrow (Flaw card, Game card,
@@ -621,11 +622,11 @@ export const SEV_FACEPALM_ON = 'oklch(0.985 0 0)';
 
 // Primary line of the per-opening Score over time chart (expanded repertoire row): the
 // rolling expected score from the opening eval.
-export const SCORE_OVER_TIME_EXPECTED_LINE = 'oklch(0.80 0.05 250)';
+export const SCORE_OVER_TIME_EXPECTED_LINE = 'var(--expected-line)';
 
 // Secondary line of the same chart: the actual rolling score. Neutral grey with alpha so it
 // reads as context next to the blue primary line.
-export const SCORE_OVER_TIME_ACTUAL_LINE = 'oklch(0.75 0 0 / 0.55)';
+export const SCORE_OVER_TIME_ACTUAL_LINE = 'var(--actual-line)';
 
 // Endgame vs Non-Endgame Score timeline.
 // Two line strokes (endgame + non-endgame) with a colored shaded band between
@@ -641,14 +642,14 @@ export const SCORE_OVER_TIME_ACTUAL_LINE = 'oklch(0.75 0 0 / 0.55)';
 //   alpha so the signed band reads clearly against the chart background. Sign
 //   convention: above == endgame > non_endgame (green), below == endgame < non_endgame (red).
 export const SCORE_TIMELINE_LINE_ENDGAME = MY_SCORE_COLOR;
-export const SCORE_TIMELINE_LINE_NON_ENDGAME = 'oklch(0.78 0.09 230)';
+export const SCORE_TIMELINE_LINE_NON_ENDGAME = 'var(--non-endgame-line)';
 export const SCORE_TIMELINE_FILL_ABOVE = 'oklch(0.50 0.14 145 / 0.28)';
 export const SCORE_TIMELINE_FILL_BELOW = 'oklch(0.50 0.15 25 / 0.28)';
 
 // "Moves by Rating" chart. Line/label COLOR encodes the Stockfish-graded quality
 // bucket (the MOVE_QUALITY_* palette below), and played/best emphasis is carried by
 // stroke WIDTH alone. The "you are here" ELO reference line is white.
-export const MOVES_BY_RATING_REFERENCE_LINE = 'white'; // white "you are here" marker
+export const MOVES_BY_RATING_REFERENCE_LINE = 'oklch(var(--tactic-ink))'; // white "you are here" marker
 
 // Move-quality 5-bucket palette (Stockfish-graded Maia
 // moves on the Moves-by-Rating chart). Color encodes QUALITY, not
@@ -669,6 +670,17 @@ export const MOVE_QUALITY_INACCURACY = SEV_INACCURACY;
 export const MOVE_QUALITY_MISTAKE = SEV_MISTAKE;
 export const MOVE_QUALITY_BLUNDER = SEV_BLUNDER;
 export const MOVE_QUALITY_PENDING = 'oklch(0.65 0.02 260)'; // muted neutral gray
+
+const QUALITY_INKS: Record<string, string> = {
+  [FLAWCHESS_ENGINE_ARROW]: 'var(--flawchess-line-ink)',
+  [MOVE_QUALITY_GOOD]: 'var(--quality-good-ink)',
+  [MOVE_QUALITY_INACCURACY]: SEV_INACCURACY_INK,
+  [MOVE_QUALITY_MISTAKE]: SEV_MISTAKE_INK,
+};
+/** A move quality or FlawChess arrow color as text or a thin line: the same hue, dark enough for the light themes. */
+export function qualityInk(color: string): string {
+  return QUALITY_INKS[color] ?? color;
+}
 
 // Bot-game clock low-time urgent color (applied by the
 // shared PlayerBar via its `clockUrgent` prop, which both bot-game layouts
@@ -732,6 +744,11 @@ export const TRAIN_RATING_BAND_COLOR: Record<TrainRatingBand, string> = {
   yellow: TRAIN_RATING_YELLOW,
   red: TRAIN_RATING_RED,
 };
+/** The band as a number: only the amber is too pale for it in the light themes. */
+export const TRAIN_RATING_BAND_INK: Record<TrainRatingBand, string> = {
+  ...TRAIN_RATING_BAND_COLOR,
+  yellow: 'var(--train-yellow-ink)',
+};
 
 // Train "Points: +N" flash badge foregrounds. The badge now
 // covers 4 background tiers (ZONE_DANGER/SEV_MISTAKE/SEV_INACCURACY/
@@ -775,7 +792,7 @@ export const TRAIN_BUBBLE_NUDGE_BORDER = 'oklch(0.75 0.15 85)'; // amber, same f
 export const BLUNDER_CHECK_TIMER_SAFE = ZONE_SUCCESS;
 export const BLUNDER_CHECK_TIMER_WARN = TRAIN_RATING_YELLOW;
 export const BLUNDER_CHECK_TIMER_DANGER = ZONE_DANGER;
-export const BLUNDER_CHECK_TIMER_TRACK = 'oklch(0.35 0.01 40)';
+export const BLUNDER_CHECK_TIMER_TRACK = 'var(--timer-track)';
 
 // Threat Check (Phase 273) arrows: the drawn answer while it is graded, then by its grade,
 // and the threat key on the solution. On the solution an arrow's colour says what the move is,
@@ -817,7 +834,7 @@ export const TRAIN_FLAME_NUMBER = 'white';
 export const TRAIN_FLAME_NUMBER_OUTLINE = 'black';
 // Streak 0: an unlit grey outline flame with a grey number.
 export const TRAIN_FLAME_UNLIT = 'oklch(0.55 0 0)';
-export const TRAIN_FREEZE_COLOR = 'oklch(0.82 0.10 230)'; // icy blue
+export const TRAIN_FREEZE_COLOR = 'var(--freeze)'; // icy blue
 
 // Weekly leaderboard medals, drawn after the 🥇 emoji: a two-strap
 // ribbon V above a filled disc with a darker rim and the place number in the

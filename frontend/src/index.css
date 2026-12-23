@@ -4,7 +4,9 @@
 @import "tailwindcss-safe-area";
 
 
-@custom-variant dark (&:is(.dark *));
+/* <html class="dark"> never changes. The light themes switch these utilities off instead; :where()
+   keeps the specificity the variant always had. */
+@custom-variant dark (&:is(.dark *):not(:where([data-theme='frozen-lake'] *, [data-theme='zen-garden'] *)));
 
 /* short releases the /analysis page's 100dvh lock below ~560px viewport
    height (App.tsx scopes it to landscape), so the whole page scrolls instead of
@@ -420,6 +422,258 @@
     --metric-veil: rgb(51 30 16 / 0.6);
 }
 
+/* Frozen Lake: a clear winter morning in the mountains. The first of the two light themes: panels are
+   snow, what is active or yours to press is lake ice. Meanings keep their hues, a step darker where
+   they are text. Layers and ornaments are after the Old Library ones. */
+[data-theme='frozen-lake'] {
+    --background: #cfe5ee;
+    --foreground: #0f3346;
+    --card: rgb(250 253 254 / 0.95);
+    --card-foreground: #0f3346;
+    --popover: #fafdfe;
+    --popover-foreground: #0f3346;
+    --primary: #14506a;
+    --primary-foreground: #ffffff;
+    --secondary: #c3e2ee;
+    --secondary-foreground: #0f3346;
+    --muted: #dbe9f0;
+    --muted-foreground: #41606f;
+    --accent: #c3e2ee;
+    --accent-foreground: #0f3346;
+    --border: #cbdfe9;
+    --input: #9fc3d4;
+    --ring: #14506a;
+    --radius: 0.75rem;
+    --sidebar: #fafdfe;
+    --sidebar-foreground: #0f3346;
+    --sidebar-accent: #c3e2ee;
+    --sidebar-accent-foreground: #0f3346;
+    --sidebar-border: #cbdfe9;
+    --sidebar-ring: #14506a;
+    --brand-brown: #14506a;
+    --brand-brown-light: #1c6382;
+    --brand-brown-hover: #1c6886;
+    --brand-brown-active: #14506a;
+    --brand-brown-highlight: #0f3346;
+    --charcoal: rgb(250 253 254 / 0.95);
+    --charcoal-hover: #eaf5fa;
+    --surface-dark: rgb(255 255 255 / 0.62);
+    --inactive-bg: #edf5f9;
+    --inactive-bg-hover: #c3e2ee;
+    --sidebar-bg: #fafdfe;
+    --card-edge: #b9d5e2;
+    --card-band: #e6f2f7;
+    --card-band-hover: #d6eaf3;
+    --toggle-active: #9fcfe2;
+    --toggle-active-hover: #8fc4da;
+    --toggle-active-foreground: #0f3346;
+    --app-font: 'Jost', sans-serif;
+    --app-font-brand: 'Jost', sans-serif;
+    --browser-chrome: #f7fbfd;
+    --page: transparent;
+    --nav: #f7fbfd;
+    --brand-foreground: #ffffff;
+    --brand-tab-sheen: linear-gradient(to bottom, rgb(255 255 255 / 0.38), rgb(255 255 255 / 0.06) 48%, rgb(0 20 32 / 0.12) 50%, rgb(255 255 255 / 0.10));
+    --brand-glow: 46 130 164;
+    --brand-glow-core: #14506a;
+    --texture-opacity: 0;
+    --board-dark: #0f4a62;
+    --board-light: #ffffff;
+    --board-dark-fill: transparent;
+    --board-light-fill: transparent;
+    --board-grip: #7fb1c6;
+    --board-grip-hover: rgba(20, 80, 106, 0.8);
+    --side-white: #ffffff;
+    --side-black: #245b71;
+    --side-white-ink: #0f3346;
+    --side-black-ink: #ffffff;
+    --side-badge-shadow: inset 0 0 0 1px #8fb9cb;
+    --eval-line: #0a2a3a;
+    --eval-phase-label: #41606f;
+    --eval-cursor: #0f3346;
+    --stockfish-accent: #1f5fd0;
+    --maia-accent: #7a35c9;
+    --great-accent: #0f7aa6;
+    --sev-blunder: #c22833;
+    --facepalm-number: oklch(0.42 0.17 25);
+    --zone-danger: oklch(0.54 0.18 25);
+    --zone-neutral: oklch(0.54 0.14 258);
+    --zone-success: oklch(0.52 0.13 150);
+    --gauge-neutral: oklch(0.58 0.15 258);
+    --bubble-border: #8fb9cb;
+    --metric-veil: rgb(250 253 254 / 0.42);
+}
+
+/* Zen Garden: a temple and its raked garden in autumn. Panels are handmade paper in cedar, what is
+   active is a stroke of ink. Layers and ornaments are after the Frozen Lake ones. */
+[data-theme='zen-garden'] {
+    --background: #e6dfd1;
+    --foreground: #2a2622;
+    --card: #f8f4ea;
+    --card-foreground: #2a2622;
+    --popover: #faf6ed;
+    --popover-foreground: #2a2622;
+    --primary: #2a2622;
+    --primary-foreground: #fbf7ee;
+    --secondary: #dfe3c8;
+    --secondary-foreground: #2a2622;
+    --muted: #e9e2d3;
+    --muted-foreground: #574f44;
+    --accent: #dfe3c8;
+    --accent-foreground: #2a2622;
+    --border: #d9cfbb;
+    --input: #b5a88f;
+    --ring: #2a2622;
+    --radius: 0.125rem;
+    --sidebar: #faf6ed;
+    --sidebar-foreground: #2a2622;
+    --sidebar-accent: #dfe3c8;
+    --sidebar-accent-foreground: #2a2622;
+    --sidebar-border: #d9cfbb;
+    --sidebar-ring: #2a2622;
+    --brand-brown: #2a2622;
+    --brand-brown-light: #6a4526;
+    --brand-brown-hover: #4a3d32;
+    --brand-brown-active: #2a2622;
+    --brand-brown-highlight: #2a2622;
+    --charcoal: #f8f4ea;
+    --charcoal-hover: #f0ead9;
+    --surface-dark: rgb(248 244 234 / 0.7);
+    --inactive-bg: #f1ebdd;
+    --inactive-bg-hover: #dfe3c8;
+    --sidebar-bg: #faf6ed;
+    --card-edge: #a08a6e;
+    --card-band: #efe8d8;
+    --card-band-hover: #e6ddc8;
+    --toggle-active: #cfd6ad;
+    --toggle-active-hover: #c1cb98;
+    --toggle-active-foreground: #2a2622;
+    --app-font: 'Zen Kaku Gothic New', sans-serif;
+    --app-font-brand: 'Shippori Mincho', 'Zen Kaku Gothic New', serif;
+    --browser-chrome: #f8f4ea;
+    --page: transparent;
+    --nav: #f8f4ea;
+    --brand-foreground: #fbf7ee;
+    --brand-tab-sheen: none;
+    --brand-glow: 120 92 58;
+    --brand-glow-core: #463429;
+    --texture-opacity: 0;
+    --board-dark: #37413a;
+    --board-light: #4f4538;
+    --board-dark-fill: transparent;
+    --board-light-fill: transparent;
+    --board-grip: #8d7355;
+    --board-grip-hover: rgba(70, 52, 41, 0.8);
+    --side-white: #ffffff;
+    --side-black: #3f4543;
+    --side-white-ink: #2a2622;
+    --side-black-ink: #ffffff;
+    --side-badge-shadow: inset 0 0 0 1px #a89777;
+    --eval-line: #17130f;
+    --eval-phase-label: #5f574c;
+    --eval-cursor: #2a2622;
+    --stockfish-accent: #1f5fd0;
+    --maia-accent: #7a35c9;
+    --great-accent: #0f7aa6;
+    --sev-blunder: #c22833;
+    --facepalm-number: oklch(0.42 0.17 25);
+    --zone-danger: oklch(0.54 0.18 25);
+    --zone-neutral: oklch(0.54 0.14 258);
+    --zone-success: oklch(0.52 0.13 150);
+    --gauge-neutral: oklch(0.58 0.15 258);
+    --bubble-border: #a89777;
+    --metric-veil: rgb(248 244 234 / 0.42);
+}
+
+/* Colors that depend only on whether a theme is dark or light: once for the dark themes, once for
+   the light ones, instead of in every theme. A name ending in -ink is text, and --tint, --tag-ink,
+   --tactic-ink, --missed-ink and --allowed-ink are channels, because lib/theme.ts adds an alpha. */
+:root, [data-theme] {
+    /* Veils over a surface: hover, tracks, typical bands. */
+    --tint: 1 0 0;
+    --tile-ink: oklch(0.87 0 0);
+    --win-ink: oklch(0.792 0.209 151.711);
+    --draw-ink: oklch(0.707 0.022 261.325);
+    --loss-ink: oklch(0.704 0.191 22.216);
+    --warning-ink: oklch(0.80 0.17 78);
+    --train-yellow-ink: oklch(0.75 0.15 85);
+    --toggle-active-ink: var(--toggle-active);
+    --sev-mistake: oklch(0.70 0.16 55);
+    --sev-inaccuracy: oklch(0.82 0.13 95);
+    --quality-good-ink: oklch(0.72 0.13 145);
+    --sev-mistake-ink: oklch(0.70 0.16 55);
+    --sev-inaccuracy-ink: oklch(0.82 0.13 95);
+    --flawchess-accent: oklch(0.78 0.14 80);
+    --flawchess-line-ink: rgb(213, 152, 0);
+    --tag-ink: 0.78 0 0;
+    --tactic-ink: 0.985 0 0;
+    --missed-ink: 0.76 0.17 145;
+    --allowed-ink: 96 165 250;
+    --below-ink: oklch(0.70 0.17 25);
+    --above-ink: oklch(0.75 0.16 145);
+    --metric-bracket: oklch(0.708 0 0);
+    --series-ink: oklch(0.95 0 0);
+    --bullet-bar: oklch(0.85 0 0);
+    --expected-line: oklch(0.80 0.05 250);
+    --actual-line: oklch(0.75 0 0 / 0.55);
+    --non-endgame-line: oklch(0.78 0.09 230);
+    --next-move-arrow: rgba(255, 255, 255, 0.9);
+    --timer-track: oklch(0.35 0.01 40);
+    --freeze: oklch(0.82 0.10 230);
+    --vignette: oklch(0 0 0 / 0.6);
+    --segment-ink: var(--surface-dark);
+    --heatmap-veil: transparent;
+    --swatch-black: var(--charcoal);
+    --hover-brightness: 1.25;
+}
+[data-theme='frozen-lake'], [data-theme='zen-garden'] {
+    --tint: 0.28 0.03 230;
+    --tile-ink: var(--foreground);
+    --win-ink: #1f7543;
+    --draw-ink: #5b616b;
+    --loss-ink: #b8283a;
+    --warning-ink: #8f5200;
+    --train-yellow-ink: #8f5200;
+    --toggle-active-ink: var(--primary);
+    --sev-mistake: #e07b16;
+    --sev-inaccuracy: #e3b111;
+    --quality-good-ink: #2a7040;
+    --sev-mistake-ink: #9c4a00;
+    --sev-inaccuracy-ink: #7d6100;
+    --flawchess-accent: #875800;
+    --flawchess-line-ink: #875800;
+    --tag-ink: 0.42 0.01 230;
+    --tactic-ink: 0.27 0.01 230;
+    --missed-ink: 0.47 0.12 150;
+    --allowed-ink: 29 86 190;
+    --below-ink: #b8283a;
+    --above-ink: #1f7543;
+    --metric-bracket: #6d7780;
+    --series-ink: #2b3238;
+    --bullet-bar: #7d8790;
+    --expected-line: #3f6fa8;
+    --actual-line: rgb(50 60 68 / 0.6);
+    --non-endgame-line: #2c86ab;
+    --next-move-arrow: rgba(24, 32, 38, 0.82);
+    --timer-track: #cdd3d3;
+    --freeze: #1f85ad;
+    --vignette: oklch(1 0 0 / 0.55);
+    --segment-ink: #17212a;
+    --heatmap-veil: rgb(255 255 255 / 0.5);
+    --swatch-black: #12181c;
+    --hover-brightness: 0.93;
+    /* .dark sets these too, so a light theme has to answer. */
+    --destructive: #b8283a;
+    --chart-1: #6fa6d8;
+    --chart-2: #2f74c4;
+    --chart-3: #1f5fb0;
+    --chart-4: #1b4f94;
+    --chart-5: #173f76;
+    --sidebar-primary: #1f5fb0;
+    --sidebar-primary-foreground: #ffffff;
+}
+
+
 @theme inline {
     --font-sans: var(--app-font);
     --color-sidebar-ring: var(--sidebar-ring);
@@ -480,6 +734,13 @@
     --color-toggle-active: var(--toggle-active);
     --color-toggle-active-hover: var(--toggle-active-hover);
     --color-toggle-active-foreground: var(--toggle-active-foreground);
+    --color-tint: oklch(var(--tint));
+    --color-tile-ink: var(--tile-ink);
+    --color-win-ink: var(--win-ink);
+    --color-draw-ink: var(--draw-ink);
+    --color-loss-ink: var(--loss-ink);
+    --color-warning-ink: var(--warning-ink);
+    --color-toggle-active-ink: var(--toggle-active-ink);
 }
 
 @layer base {
@@ -1043,6 +1304,257 @@ html[data-portal]::view-transition-new(root) {
   48% { opacity: 0.98; }
   53% { opacity: 0.88; }
   80% { opacity: 0.95; }
+}
+
+/* ---- The Frozen Lake theme's layers. Art: scripts/gen_frozen_lake_theme_art.py. */
+[data-theme='frozen-lake'] {
+  font-size-adjust: 0.49;
+  .font-mono { font-size-adjust: none; }
+
+  /* The landscape, in haze behind the page's content (text can stand on it without a panel) and
+     clear beside it. */
+  body:has(.leaves-side-room)::before { --page-half: 460px; }
+  body::before {
+    --page-half: 620px;
+    --haze: rgb(236 246 250 / 0.74);
+    --clear: rgb(236 246 250 / 0);
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      linear-gradient(to right,
+        var(--clear) calc(50% - var(--page-half) - 220px), var(--haze) calc(50% - var(--page-half)),
+        var(--haze) calc(50% + var(--page-half)), var(--clear) calc(50% + var(--page-half) + 220px)),
+      url('./assets/themes/frozen-lake/lake.webp') center bottom / cover #cfe5ee;
+  }
+
+  .board-backdrop, .board-backdrop-mini {
+    display: block;
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: url('./assets/themes/frozen-lake/board.webp') center / 100% 100% #a9d0df;
+  }
+  .board-backdrop-mini { background-image: url('./assets/themes/frozen-lake/board-mini.webp'); }
+  .board-backdrop-stars { display: none; }
+  .board-frame {
+    border-radius: 3px;
+    box-shadow:
+      0 0 0 1px #8fbccf,
+      0 0 0 5px #f8fcfd,
+      0 0 0 6px #a9cddd,
+      0 12px 34px rgb(16 62 84 / 0.38);
+  }
+  .board-coordinates { font-weight: 600; text-shadow: 0 0 2px rgb(255 255 255 / 0.55); }
+  > .theme-swatch-board { background: url('./assets/themes/frozen-lake/board-mini.webp') 0 0 / 96px; }
+
+  /* Snow lies on the panels' upper edge: a border image, because that alone may stand out over a
+     clipped panel. It replaces the border, so the edge line is a shadow here and the accent spine a
+     background. The ::after repeats it inside, over the header band. The bots' cards keep the glow of
+     their style. */
+  .charcoal-texture:not(.persona-accent-frame) {
+    box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow), 0 1px 2px rgb(16 62 84 / 0.12), 0 8px 24px rgb(16 62 84 / 0.16);
+  }
+  .charcoal-texture.rounded-md {
+    box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow), 0 0 0 1px var(--card-edge), 0 8px 24px rgb(16 62 84 / 0.18);
+  }
+  .charcoal-texture.rounded-md:has(.item-plate)::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    z-index: 2;
+    border: 1px solid transparent;
+    pointer-events: none;
+  }
+  /* After the ::after above: its `border` shorthand would reset the image. */
+  .charcoal-texture.rounded-md, .charcoal-texture.rounded-md:has(.item-plate)::after {
+    border-image: url('./assets/themes/frozen-lake/snowcap.webp') 72 90 0 90 / 24px 30px 0 30px / 13px 3px 0 3px round;
+  }
+  .charcoal-texture.border-l-4 { background-image: linear-gradient(to right, var(--card-accent, transparent) 4px, transparent 4px); background-origin: border-box; }
+  .charcoal-texture.border-l-4:has(.item-plate)::after { left: -4px; }
+
+  header.bg-nav nav a[class*='bg-tint/10'] { background-color: var(--accent); }
+  /* Icicles under the navigation. */
+  header.bg-nav {
+    position: relative;
+    border-image: url('./assets/themes/frozen-lake/icicles.webp') 0 0 120 0 / 0 0 30px 0 / 0 0 29px 0 round;
+    box-shadow: 0 6px 18px rgb(16 62 84 / 0.12);
+  }
+  header.bg-nav.sticky { position: sticky; }
+
+  .item-plate {
+    background-image: linear-gradient(to bottom, #cfe5ef, #e6f2f7 60%, #edf6fa);
+    box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), inset 0 1px 0 #ffffff;
+  }
+  [data-slot='slider-range'] { background-color: var(--primary); }
+  [data-slot='slider-thumb'] { border-color: var(--primary); background-color: #ffffff; }
+  .item-title, .item-title-text { color: #0f3f57; letter-spacing: 0.01em; }
+
+  /* A button is a block of lake ice: gloss above, the light caught in its lower edge. */
+  [data-slot='button'][data-variant='default'] {
+    border-color: #0c3b50;
+    background-image: linear-gradient(to bottom, rgb(255 255 255 / 0.3), rgb(255 255 255 / 0.07) 46%, rgb(0 24 38 / 0.16) 50%, rgb(120 208 236 / 0.3));
+    box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), inset 0 1px 0 rgb(255 255 255 / 0.5), inset 0 -1px 0 rgb(170 226 244 / 0.45), 0 3px 9px rgb(12 58 80 / 0.32);
+  }
+  [data-slot='dialog-content'], [data-slot='drawer-content'], [data-slot='popover-content'] {
+    box-shadow: 0 0 0 1px #a9cddd, 0 0 0 4px #ffffff, 0 0 0 5px #a9cddd, 0 18px 60px rgb(10 52 74 / 0.4);
+  }
+  [data-slot='popover-content'] { box-shadow: 0 0 0 1px #a9cddd, 0 10px 32px rgb(10 52 74 / 0.32); }
+
+  /* A lantern and chessmen of ice in the lower corners, where the page leaves them room (the same
+     rule as for the Exile globes). */
+  @media (min-width: 1240px) {
+    body::after {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      --page-width: 1450px;
+      --still-life: clamp(165px, calc((100vw - var(--page-width)) / 2), 300px);
+      background:
+        url('./assets/themes/frozen-lake/lantern.webp') 0 100% / var(--still-life) no-repeat,
+        url('./assets/themes/frozen-lake/carving.webp') 100% 100% / var(--still-life) no-repeat;
+    }
+    body:has(.leaves-side-room)::after { content: ''; --page-width: 910px; }
+  }
+  @media (min-width: 1780px) { body::after { content: ''; } }
+}
+
+/* ---- The Zen Garden theme's layers. Art: scripts/gen_zen_garden_theme_art.py. */
+[data-theme='zen-garden'] {
+  .font-mono { font-size-adjust: none; }
+
+  /* The temple garden, veiled behind the page's content (text can stand on it) and clear beside it. */
+  body:has(.leaves-side-room)::before { --page-half: 460px; }
+  body::before {
+    --page-half: 620px;
+    --haze: rgb(240 233 218 / 0.8);
+    --clear: rgb(240 233 218 / 0);
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      linear-gradient(to right,
+        var(--clear) calc(50% - var(--page-half) - 220px), var(--haze) calc(50% - var(--page-half)),
+        var(--haze) calc(50% + var(--page-half)), var(--clear) calc(50% + var(--page-half) + 220px)),
+      url('./assets/themes/zen-garden/garden.webp') center top / cover #dfd5c2;
+  }
+
+  .board-backdrop, .board-backdrop-mini {
+    display: block;
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: url('./assets/themes/zen-garden/board.webp') center / 100% 100% #c9c3b2;
+  }
+  .board-backdrop-mini { background-image: url('./assets/themes/zen-garden/board-mini.webp'); }
+  .board-backdrop-stars { display: none; }
+  .board-frame {
+    border-radius: 0;
+    border: 0 solid;
+    border-image: url('./assets/themes/zen-garden/frame.webp') 24 / 9px / 9px stretch;
+    box-shadow: 0 0 0 1px #2f2119, 0 0 0 9px #5a4030, 0 12px 30px 6px rgb(50 36 22 / 0.42);
+  }
+  /* Sand around the coordinate, or it drowns in the rake's lines. */
+  .board-coordinates { font-weight: 700; text-shadow: 0 0 2px #e6dcc6, 0 0 3px #e6dcc6, 0 0 4px #e6dcc6; }
+  > .theme-swatch-board { background: url('./assets/themes/zen-garden/board-mini.webp') 0 0 / 96px; }
+
+  /* Handmade paper. Only fibers, so background colors still work. */
+  .charcoal-texture, .bg-nav, [data-slot='dialog-content'], [data-slot='drawer-content'] {
+    background-image: url('./assets/themes/zen-garden/washi.webp');
+    background-size: 420px;
+  }
+  /* The bots' cards keep the frame of their style. */
+  .charcoal-texture:not(.persona-accent-frame) {
+    border-color: #463429;
+    box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow), 0 0 0 1px #6b5140, 0 6px 18px rgb(60 44 26 / 0.24);
+  }
+
+  /* The page you are on is underlined with the brush. */
+  header.bg-nav nav a[class*='bg-tint/10'] {
+    background: url('./assets/themes/zen-garden/rule.webp') 50% calc(100% - 3px) / calc(100% - 14px) 7px no-repeat;
+  }
+  /* The navigation rests on a cedar beam. */
+  header.bg-nav {
+    border-bottom: 7px solid #463429;
+    border-image: url('./assets/themes/zen-garden/beam.webp') 0 0 24 0 / 0 0 7px 0 round;
+  }
+
+  /* Card headers: asanoha, the hemp leaf, cut into the paper's upper edge like in a sliding door. */
+  .item-plate {
+    border-bottom: 5px solid transparent;
+    border-image: url('./assets/themes/zen-garden/rule.webp') 0 0 24 0 / 0 0 5px 0 stretch;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34.64 60'%3E%3Cg fill='none' stroke='%23785a3a' stroke-opacity='.17' stroke-width='.9'%3E%3Cpath d='M0 0L17.32 10L34.64 0M0 0L17.32 30L34.64 0M17.32 10V30M0 0V60M34.64 0V60M0 20L17.32 30L34.64 20M0 40L17.32 30L34.64 40M0 60L17.32 30L34.64 60M17.32 30V50M0 60L17.32 50L34.64 60M0 0H34.64M0 60H34.64'/%3E%3C/g%3E%3C/svg%3E");
+    background-size: 26px 45px;
+    background-position: 0 50%;
+  }
+  [data-slot='slider-range'] { background-color: var(--primary); }
+  [data-slot='slider-thumb'] { border-color: var(--primary); background-color: var(--popover); }
+  .item-title, .item-title-text { color: #2a2622; }
+  /* Its digits sit high in their line; the counter on the nav's Train icon lost their tops. */
+  [data-testid='train-notification-badge'] { padding-top: 3px; }
+  [data-testid='train-notification-badge-mobile'] { padding-top: 3px; }
+  h1, h2, .item-title, .item-title-text, [data-slot='dialog-title'] {
+    font-family: var(--app-font-brand);
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  /* Captions, chess moves, and player names with a rating stay in the text face. */
+  .item-title :is(.font-normal, .keep-case, .text-foreground) { font-family: var(--app-font); letter-spacing: 0; }
+
+  /* A button is one stroke of a wide brush. The plain ink in its middle keeps the pale label readable
+     while the picture loads, or without it. */
+  [data-slot='button'][data-variant='default'] {
+    border-color: transparent;
+    background: linear-gradient(#211e1b, #211e1b) 12px 50% / calc(100% - 34px) calc(100% - 4px) no-repeat;
+    border-image: url('./assets/themes/zen-garden/ink.webp') 0 90 0 60 fill / 1px 24px 1px 16px / 2px 11px 2px 6px stretch;
+    box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow);
+  }
+  [data-slot='tabs-list'][data-variant='brand'] [data-slot='tabs-trigger'][data-state='active'] {
+    /* The fill is an !important utility, which wins over any rule here, so its color is emptied. */
+    --brand-brown-active: transparent;
+    background: linear-gradient(#211e1b, #211e1b) 16px 50% / calc(100% - 46px) calc(100% - 4px) no-repeat;
+    border: 0 solid;
+    border-image: url('./assets/themes/zen-garden/ink.webp') 0 90 0 60 fill / 0 28px 0 18px stretch;
+  }
+  [data-slot='dialog-content'] {
+    border: 12px solid #463429;
+    border-image: url('./assets/themes/zen-garden/frame.webp') 24 stretch;
+    box-shadow: 0 24px 70px rgb(40 28 16 / 0.5);
+    /* An enso, pale as a watermark: the circle that is drawn in one breath. */
+    background-image:
+      linear-gradient(rgb(from var(--popover) r g b / 0.9), rgb(from var(--popover) r g b / 0.9)),
+      url('./assets/themes/zen-garden/enso.webp'), url('./assets/themes/zen-garden/washi.webp');
+    background-size: auto, 300px, 420px;
+    background-position: 0 0, right -70px bottom -60px, 0 0;
+    background-repeat: repeat, no-repeat, repeat;
+  }
+  [data-slot='popover-content'] { border: 1px solid #6b5140; box-shadow: 0 8px 26px rgb(50 36 22 / 0.35); }
+
+  /* A water basin and a writing table in the lower corners, and a scroll on a post of the veranda,
+     where the page leaves them room (the same rule as for the Exile globes). The scroll and the post
+     are drawn to one scale: 614 and 64 pixels wide. It hangs below the row of tabs. */
+  @media (min-width: 1240px) {
+    body::after {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      --page-width: 1450px;
+      --still-life: clamp(165px, calc((100vw - var(--page-width)) / 2), 300px);
+      background:
+        url('./assets/themes/zen-garden/scroll.webp') right top 112px / calc(var(--still-life) * 0.76) no-repeat,
+        url('./assets/themes/zen-garden/basin.webp') 0 100% / var(--still-life) no-repeat,
+        url('./assets/themes/zen-garden/writing.webp') 100% 100% / var(--still-life) no-repeat,
+        url('./assets/themes/zen-garden/post.webp') 100% 0 / calc(var(--still-life) * 0.0792) repeat-y;
+    }
+    body:has(.leaves-side-room)::after { content: ''; --page-width: 910px; }
+  }
+  @media (min-width: 1780px) { body::after { content: ''; } }
 }
 
 /* ---- The Chess Clock theme's layers. Art: scripts/gen_chess_clock_theme_art.py. */

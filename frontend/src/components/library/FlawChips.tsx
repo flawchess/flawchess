@@ -20,7 +20,7 @@ import type { BlunderTypeLine } from '@/types/blunderCheck';
 import type { FacepalmType, FlawSeverity } from '@/types/library';
 
 /** Hover affordance for a chip that is a popover trigger, so it reads as tappable. */
-export const FLAW_CHIP_TRIGGER_CLASS = 'transition-all hover:-translate-y-px hover:brightness-125';
+export const FLAW_CHIP_TRIGGER_CLASS = 'transition-all hover:-translate-y-px hover:brightness-(--hover-brightness)';
 
 /** Explanation popover body: "<bold term>: definition". */
 export function ChipDefinition({ term, children }: { term: string; children: ReactNode }) {

@@ -158,7 +158,7 @@ export function FeedbackModal({
                   aria-pressed={isFilled}
                   onClick={() => handleStarClick(value)}
                   disabled={isPending}
-                  className="rounded p-1 transition-colors hover:brightness-125 disabled:opacity-50"
+                  className="rounded p-1 transition-colors hover:brightness-(--hover-brightness) disabled:opacity-50"
                 >
                   <Star
                     className={[

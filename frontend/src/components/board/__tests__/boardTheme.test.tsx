@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 describe('board pieces by theme', () => {
-  it.each(['chess-clock', 'exile', 'old-library'] as const)('swaps in the %s set for all 12 pieces and back, on a mounted board', (theme) => {
+  it.each(['chess-clock', 'exile', 'old-library', 'frozen-lake', 'zen-garden'] as const)('swaps in the %s set for all 12 pieces and back, on a mounted board', (theme) => {
     const { container } = render(<MiniBoard fen={START} />);
     expect(container.querySelectorAll('[data-piece] svg')).toHaveLength(32);
 

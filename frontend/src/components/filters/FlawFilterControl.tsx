@@ -32,7 +32,7 @@ import {
   SEV_FACEPALM_ON,
   SEV_BLUNDER,
   SEV_BLUNDER_BG,
-  SEV_MISTAKE,
+  SEV_MISTAKE_INK,
   SEV_MISTAKE_BG,
   MAIA_ACCENT,
   MAIA_ACCENT_BG,
@@ -125,7 +125,7 @@ interface SeverityButtonConfig {
 const SEVERITY_BUTTONS: SeverityButtonConfig[] = [
   { sev: 'facepalm', label: 'Facepalm', icon: FacepalmBlunderIcon, color: SEV_FACEPALM, bg: SEV_FACEPALM, selectedText: SEV_FACEPALM_ON },
   { sev: 'blunder', label: 'Blunder', icon: BlunderIcon, color: SEV_BLUNDER, bg: SEV_BLUNDER_BG },
-  { sev: 'mistake', label: 'Mistake', icon: MistakeIcon, color: SEV_MISTAKE, bg: SEV_MISTAKE_BG },
+  { sev: 'mistake', label: 'Mistake', icon: MistakeIcon, color: SEV_MISTAKE_INK, bg: SEV_MISTAKE_BG },
 ];
 
 // ─── Family sections ──────────────────────────────────────────────────────────

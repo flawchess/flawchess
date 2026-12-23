@@ -5,7 +5,7 @@
  */
 import { useEffect, useState, type ReactElement } from 'react';
 import { cn } from '@/lib/utils';
-import { TRAIN_RATING_BAND_COLOR } from '@/lib/theme';
+import { TRAIN_RATING_BAND_COLOR, TRAIN_RATING_BAND_INK } from '@/lib/theme';
 import type { TrainRatingBand } from '@/lib/trainScore';
 
 /** Long enough to read as a fill, short enough not to delay the result. */
@@ -103,7 +103,7 @@ export function TrainScoreBadge({
       <span
         className="relative text-4xl font-bold leading-none tabular-nums sm:text-5xl"
         data-testid="train-score-percentage"
-        style={{ color }}
+        style={{ color: TRAIN_RATING_BAND_INK[band] }}
       >
         {Math.round(value)}%
       </span>

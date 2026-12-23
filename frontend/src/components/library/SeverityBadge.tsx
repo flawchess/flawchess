@@ -1,8 +1,8 @@
 import * as React from 'react';
 import {
   SEV_BLUNDER,
-  SEV_MISTAKE,
-  SEV_INACCURACY,
+  SEV_MISTAKE_INK,
+  SEV_INACCURACY_INK,
   SEV_BLUNDER_BG,
   SEV_MISTAKE_BG,
   SEV_INACCURACY_BG,
@@ -28,8 +28,8 @@ import type { FlawSeverity, FlawSeverityFilter } from '@/types/library';
 // Maps severity to CSS color string from theme.ts (foreground)
 const SEV_COLORS: Record<FlawSeverity, string> = {
   blunder: SEV_BLUNDER,
-  mistake: SEV_MISTAKE,
-  inaccuracy: SEV_INACCURACY,
+  mistake: SEV_MISTAKE_INK,
+  inaccuracy: SEV_INACCURACY_INK,
 };
 
 const SEV_BG_COLORS: Record<FlawSeverity, string> = {

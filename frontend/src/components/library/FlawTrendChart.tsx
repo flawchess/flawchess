@@ -13,6 +13,7 @@ import {
   SEV_BLUNDER,
   SEV_INACCURACY,
   SEV_MISTAKE,
+  qualityInk,
 } from '@/lib/theme';
 import { FACEPALM_TIMELINE_INFO } from '@/lib/facepalm';
 import { createDateTickFormatter, formatDateWithYear } from '@/lib/utils';
@@ -71,7 +72,7 @@ interface FlawTrendChartProps {
 
 function TooltipRow({ color, swatch, children }: { color: string; swatch?: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-center gap-1.5" style={{ color }}>
+    <div className="flex items-center gap-1.5" style={{ color: qualityInk(color) }}>
       <span className="h-2 w-2 shrink-0 rounded-[2px]" style={{ backgroundColor: swatch ?? color }} />
       {children}
     </div>

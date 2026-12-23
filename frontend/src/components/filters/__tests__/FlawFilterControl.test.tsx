@@ -19,7 +19,7 @@ import {
   SEV_FACEPALM_ON,
   SEV_BLUNDER,
   SEV_BLUNDER_BG,
-  SEV_MISTAKE,
+  SEV_MISTAKE_INK,
   SEV_MISTAKE_BG,
 } from '@/lib/theme';
 import { SLIDER_TRACK_DEBOUNCE_MS } from '@/hooks/useDebouncedTrackFeature';
@@ -171,9 +171,9 @@ describe('FlawFilterControl', () => {
       expect(selected.style.color).toBe(normalizedColor('color', white));
       expect(selected.style.borderColor).toBe(normalizedColor('borderColor', white));
       expect(selected.style.backgroundColor).toBe(normalizedColor('backgroundColor', whiteBg));
-      // Zero chroma: white, not a hue.
-      expect(white).toMatch(/^oklch\(0\.9\d* 0 0\)$/);
-      expect(whiteBg).toMatch(/^oklch\(0\.9\d* 0 0 \/ 0\.15\)$/);
+      // White, or the ink of a light theme: the one neutral, not a hue.
+      expect(white).toBe('oklch(var(--tactic-ink))');
+      expect(whiteBg).toBe('oklch(var(--tactic-ink) / 0.15)');
 
       const unselected = screen.getByTestId('filter-flaw-tactic-pin');
       expect(unselected.getAttribute('aria-pressed')).toBe('false');
@@ -227,7 +227,7 @@ describe('FlawFilterControl', () => {
       expect(blunder.style.color).toBe(normalizedColor('color', SEV_BLUNDER));
       expect(blunder.style.backgroundColor).toBe(normalizedColor('backgroundColor', SEV_BLUNDER_BG));
       const mistake = screen.getByTestId('filter-flaw-severity-mistake');
-      expect(mistake.style.color).toBe(normalizedColor('color', SEV_MISTAKE));
+      expect(mistake.style.color).toBe(normalizedColor('color', SEV_MISTAKE_INK));
       expect(mistake.style.backgroundColor).toBe(normalizedColor('backgroundColor', SEV_MISTAKE_BG));
     });
 
@@ -731,7 +731,7 @@ describe('TacticDepthFilter summary highlight', () => {
 
   it.each(['low', 'mid', 'high'] as const)('highlights once the range narrows to %s', (preset) => {
     render(<TacticDepthFilter value={presetToRange(preset)} onChange={vi.fn()} />);
-    expect(summary().className).toContain('text-toggle-active');
+    expect(summary().className).toContain('text-toggle-active-ink');
   });
 
   it('renders the chips in order All, Low, Mid, High with only the active one pressed', () => {

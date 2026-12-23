@@ -52,6 +52,7 @@ import {
   THREAT_CHECK_ARROW_PARTIAL,
   THREAT_CHECK_ARROW_PENDING,
   THREAT_CHECK_ARROW_WRONG,
+  qualityInk,
 } from '@/lib/theme';
 import { TRAIN_PLAYED_MOVE_ARROW_WIDTH } from '@/lib/trainArrows';
 import { THREAT_CHECK_RESUME_COPY, threatCheckReadyCopy } from '@/lib/trainBotCopy';
@@ -306,7 +307,7 @@ function GradeLine({ flash }: { flash: GradeFlash | null }): ReactElement | null
   return (
     <span
       className="min-w-0 truncate font-semibold"
-      style={{ color: TONE_COLOR[resultTone(flash.result)] }}
+      style={{ color: qualityInk(TONE_COLOR[resultTone(flash.result)]) }}
       data-testid="threat-check-grade"
       data-result={flash.result}
     >

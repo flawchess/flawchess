@@ -271,7 +271,7 @@ export function SettingsPanel() {
             id="nextMoveArrow"
             testId="settings-next-move-arrow-switch"
             label="Next move arrow"
-            description="A white arrow on the analysis board for the move that was played next in the game."
+            description="A thin arrow on the analysis board for the move that was played next in the game."
             color={NEXT_MOVE_ARROW}
           />
           <BoardArrowRow

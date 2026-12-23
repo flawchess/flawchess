@@ -244,7 +244,7 @@ function ImportProgressBar({ jobId, onDismiss, platformFilter, onProgress }: { j
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <div className={`flex items-center gap-1.5 text-sm ${isError ? 'text-destructive' : isDone ? 'text-green-600 dark:text-green-400' : 'text-muted-foreground'}`}>
+        <div className={`flex items-center gap-1.5 text-sm ${isError ? 'text-destructive' : isDone ? 'text-win-ink' : 'text-muted-foreground'}`}>
           <span data-testid="import-progress-text">{progressText}</span>
         </div>
         {canDismiss && (

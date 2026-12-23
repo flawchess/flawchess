@@ -10,6 +10,12 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ### Added
 
+- Settings: the first two light themes. Frozen Lake is a clear winter morning in the mountains: a board of snow squares on cracked ice with pieces carved from white and black ice, snow on the panels, icicles under the menu, and a lantern beside the page. Zen Garden is a temple with a raked gravel garden in autumn: a board of stone slabs set in the gravel in a cedar frame, clam shell and slate pieces, panels of handmade paper, and brush calligraphy, from the hanging scroll beside the page to buttons that are strokes of ink.
+
+## [v2.37] Train for New Players & App Themes — 2026-12-23
+
+### Added
+
 - The final position of a game now shows how it ended, as a badge on the king: # for checkmate, a flag for resignation, a clock for timeout and a door for an abandoned game on the loser's king, ½ on both kings for a draw. On the analysis board, the Library and Opening game cards and the bot board. On the analysis board, sidelines that end in checkmate or stalemate show it too.
 - Settings: a theme picker. Chess Clock is a second look for the whole app, set in a playing hall just before the round: a roll-up vinyl board with moulded plastic pieces, panels cut from the housing of a chess clock, and clocks and accuracies on a real seven-segment LCD. Classic, the look you know, stays the default. The choice is kept on this device. The red dot that points out new features now ends at the settings.
 - Settings: a third theme, Pawn of Exile, for those who like it dark. The board becomes a torn parchment floor over a slowly turning void, seen through the dark squares, with bone and obsidian pieces, and arrows that are beams of void with a burning rim in the arrow's color. The bots return as loot, with new portraits, titles and item rarities. Cards look like items: their headers are forged nameplates with glowing sockets, missed tactics have the green of the abyss, allowed ones the blue of mana, and a facepalm is as red as a corrupted item.
@@ -2072,7 +2078,8 @@ bookmarks, game cards, and rating / stats pages.
 - Rating history, global stats, openings W/D/L charts.
 - Multi-user auth with data isolation.
 
-[Unreleased]: https://github.com/flawchess/flawchess/compare/v2.36...HEAD
+[Unreleased]: https://github.com/flawchess/flawchess/compare/v2.37...HEAD
+[v2.37]: https://github.com/flawchess/flawchess/compare/v2.36...v2.37
 [v2.36]: https://github.com/flawchess/flawchess/compare/v2.35...v2.36
 [v2.35]: https://github.com/flawchess/flawchess/compare/v2.34...v2.35
 [v2.34]: https://github.com/flawchess/flawchess/compare/v2.33...v2.34

@@ -35,7 +35,7 @@ export function SettingsDialogButton({ testId, className, showRouteDot = false }
           <Button
             variant="ghost"
             size="icon"
-            className={cn('relative', open ? 'bg-white/10 text-foreground' : 'text-muted-foreground hover:text-foreground', className)}
+            className={cn('relative', open ? 'bg-tint/10 text-foreground' : 'text-muted-foreground hover:text-foreground', className)}
             aria-label="Settings"
             data-testid={testId}
           >

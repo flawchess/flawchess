@@ -1,5 +1,30 @@
 # Milestones: FlawChess
 
+## v2.37 Train for New Players & App Themes (Shipped: 2026-12-23)
+
+**Phases completed:** 4 phases (283–286), 82 commits on `main` from the `v2.36` tag to the forward-port of release #579 (335 non-planning files, +17,198 / −2,216; the range also carries live engine searches ahead of the eval drain (#561), Threat Check sequences from more of the trainer's own games (#563), rules version 7 with pinned pieces out of the capture count (#564), regrading instead of rebuilding after a rule round (#565, SEED-261220-e4v), the signup funnel with purged accounts (#568), the Train and last-section landings (#569, #570), the onboarding tour polish (#572), the privacy page at /privacy and guest accounts refused to headless browsers (#577), and the end-of-game badges (#579))
+
+**Delivered:** Train gets friendlier to people who have just arrived, and the app gets a choice of looks. A first Personalized Puzzles session holds only puzzles most players at that level solve, and an only-one-move puzzle below 15% is not served at any level (284). Threat Check plays every sequence to its end with points on every answer (283), and leaves out threat questions whose key is engine-only or that Maia gives less than 15% (285). A theme picker in the settings offers Chess Clock, Pawn of Exile and Old Library beside the unchanged Classic (286). The final position of a game shows how it ended, on the kings.
+
+**Closeout:** Lightweight close on the day of the last release. **Deployed throughout**: #562 (283), #571 (284 and 285), #575 (286), with #561 to #579 carrying the rest. The `v2.37` tag sits on the forward-port of release #579 (79013973e) and is byte-identical to `origin/production`.
+
+**Key accomplishments:**
+
+- **Phase 283 — Threat Check sequences are played through.** A wrong answer scores 0 and the next question follows; the answer key stays on the server until the sequence is over; a points badge and a 1.2 s hold on every answer.
+- **Phase 284 — Personalized Puzzles by difficulty (SEED-261221-h3p).** While Hilda's tour is unfinished, new puzzles have a Maia best-move probability of 50% or more, puzzle 1 is an only-one-move puzzle that wins material, and there are no red herrings. No migration.
+- **Phase 285 — Threat Check question exclusions (SEED-261220-s7t).** Rules version 8 and migration `e8b0c2d4f6a1`; Maia's policy is stored with every threat question. Prod pool regraded and filled the same day.
+- **Phase 286 — App themes.** Three new looks with their own board, pieces and fonts, kept on the device; Pawn of Exile brings its own bot names and portraits, display only.
+- **End-of-game badges (no phase).** #, flag, clock or door on the loser's king, ½ on both kings for a draw, on the analysis board, the Library and Openings game cards and the bot board.
+
+**Known gaps, recorded rather than smoothed over:**
+
+- **283 and 285 measurements pending**: the average Score % of the week of 2026-12-21 against the 60 to 75% target and the caught rate under rules version 8, both to read on or after 2026-12-28.
+- **284 open**: the request time of a guest's first session on prod (L-2), completion and puzzle-1 solve rate from mid January 2027 (L-3).
+- **286 open**: theme usage in Umami about four weeks after the release (L-2).
+- **End-of-game badges**: small direct commit, checked in the running app and by the full suites, no independent review. On the ~100px Openings cards the badge covers part of the king.
+
+---
+
 ## v2.36 Threat Check & Exact Entry Evals (Shipped: 2026-12-17)
 
 **Phases completed:** 3 phases (273, 281, 282), 68 commits on `main` from the `v2.35` tag to the forward-port of release #559 (409 non-planning files, +175,208 / −106,572, of which 99,826 lines each way are the regenerated `app/data/cohort_cdf.tsv`; the range also carries the Phase 252 and 271 closes with the refit tactic registry (#551), the faster Blunder Check picker and engine evals where a lichess analysis stops early (#555, DATA-GAPS #31), engine lines for games with about 74 or more flaws (#556, DATA-GAPS #32), the link to the video that inspired Threat Check (#558), and the Disagree? reports and user feedback on the Activity dashboard (#559))

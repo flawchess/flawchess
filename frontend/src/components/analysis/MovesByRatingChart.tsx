@@ -45,6 +45,7 @@ import {
   MOVE_QUALITY_INACCURACY,
   MOVE_QUALITY_MISTAKE,
   MOVE_QUALITY_PENDING,
+  qualityInk,
   MOVES_BY_RATING_REFERENCE_LINE,
   STOCKFISH_ACCENT,
 } from '@/lib/theme';
@@ -423,7 +424,7 @@ function MoveEndLabels({
             data-testid={`moves-by-rating-leader-${label.san}`}
             points={leaderPoints(xEnd, targetY, labelX, label.y)}
             fill="none"
-            stroke={label.color}
+            stroke={qualityInk(label.color)}
             strokeWidth={1}
             opacity={MOVE_LABEL_LEADER_OPACITY}
           />
@@ -437,7 +438,7 @@ function MoveEndLabels({
           textAnchor="start"
           dominantBaseline="central"
           fontSize={MOVE_LABEL_FONT_SIZE}
-          fill={label.color}
+          fill={qualityInk(label.color)}
         >
           {label.san}
         </text>
@@ -523,7 +524,7 @@ export function MovesByRatingTooltipContent({
               data-testid="moves-by-rating-tooltip-engine"
               className="[&>td]:border-b [&>td]:border-border [&>td]:pb-1"
             >
-              <td className="pr-3" style={{ color: colorForQuality(topLineQuality) }}>
+              <td className="pr-3" style={{ color: qualityInk(colorForQuality(topLineQuality)) }}>
                 {topLine.san}
               </td>
               <td className="pr-2">
@@ -773,7 +774,7 @@ export const MovesByRatingChart = memo(function MovesByRatingChart({
                 key={san}
                 type="monotone"
                 dataKey={san}
-                stroke={color}
+                stroke={qualityInk(color)}
                 strokeWidth={emphasized ? EMPHASIZED_STROKE_WIDTH : OTHER_STROKE_WIDTH}
                 dot={false}
                 isAnimationActive={false}

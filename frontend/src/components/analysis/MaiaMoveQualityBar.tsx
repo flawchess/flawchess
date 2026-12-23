@@ -52,7 +52,7 @@ import {
   type VerdictMove,
 } from '@/lib/positionVerdict';
 import { formatPlayerPovEval } from '@/lib/playerPovEval';
-import { PURE_WHITE, SURFACE_DARK } from '@/lib/theme';
+import { PURE_WHITE, qualityInk, SEGMENT_INK } from '@/lib/theme';
 import { ProseSpan } from '@/components/analysis/ProseSpan';
 import { UnifiedMovePopover } from '@/components/analysis/UnifiedMovePopover';
 import type { MoveQualityEval } from '@/components/analysis/MovesByRatingChart';
@@ -590,7 +590,7 @@ export function MaiaMoveQualityBar({
           const style: React.CSSProperties = {
             width: `${widthPct}%`,
             backgroundColor: meta.color,
-            color: meta.darkText ? SURFACE_DARK : PURE_WHITE,
+            color: meta.darkText ? SEGMENT_INK : PURE_WHITE,
           };
           const inline = showLabel ? (
             <span className="text-sm font-semibold leading-none">{Math.round(widthPct)}%</span>
@@ -637,7 +637,7 @@ export function MaiaMoveQualityBar({
       <div className="min-h-[3.75rem] text-sm" data-testid="maia-quality-hovered-list">
         {activeBucket && activeBucket.moves.length > 0 ? (
           <span>
-            <span className="font-semibold" style={{ color: BUCKET_META[activeBucket.key].color }}>
+            <span className="font-semibold" style={{ color: qualityInk(BUCKET_META[activeBucket.key].color) }}>
               {BUCKET_META[activeBucket.key].label}:
             </span>{' '}
             {/* Per move: SAN in the segment's severity color, the objective
@@ -650,7 +650,7 @@ export function MaiaMoveQualityBar({
               return (
                 <Fragment key={m.san}>
                   {i > 0 && <span className="text-muted-foreground">, </span>}
-                  <span className="font-medium" style={{ color: BUCKET_META[activeBucket.key].color }}>
+                  <span className="font-medium" style={{ color: qualityInk(BUCKET_META[activeBucket.key].color) }}>
                     {m.san}
                   </span>
                   <span className="text-muted-foreground"> · </span>
