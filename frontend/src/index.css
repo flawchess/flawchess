@@ -61,38 +61,35 @@
     --sidebar-accent-foreground: oklch(0.205 0 0);
     --sidebar-border: oklch(0.922 0 0);
     --sidebar-ring: oklch(0.708 0 0);
-    --brand-brown: #8B5E3C;
-    --brand-brown-light: #A07850;
-    --brand-brown-hover: #6B4226;
-    --brand-brown-active: #6B4226;
+    --brand-brown: #93633d;
+    --brand-brown-light: #b48a60;
+    --brand-brown-hover: #7a4f30;
+    --brand-brown-active: #74492b;
     --brand-brown-highlight: #F0DBB9;
-    --charcoal: #161412;
-    --charcoal-hover: #262220;
-    /* Hoisted from raw #1a1a1a literals in
-       Home.tsx and MaiaMoveQualityBar.tsx. Deliberately its own value, not
-       --charcoal (#161412) — a visually different near-black already used
-       elsewhere; substituting it would be a silent redesign, not a hoist. */
-    --surface-dark: #1a1a1a;
-    --inactive-bg: #171717;
-    --inactive-bg-hover: #262626;
-    --sidebar-bg: #171513;
+    --charcoal: #1c1815;
+    --charcoal-hover: #29221e;
+    --surface-dark: #1c1815;
+    --inactive-bg: #1b1714;
+    --inactive-bg-hover: #2a231f;
+    --sidebar-bg: #1d1815;
     /* Sunlight legibility for .charcoal-texture
        surfaces. A hairline edge plus a header band LIGHTER than the body make
        cards read as raised rather than cut into the near-black page. The edge
        is also the in-card separator color so borders and dividers match. */
-    --card-edge: oklch(1 0 0 / 8%);
-    --card-band: oklch(1 0 0 / 3.5%);
-    --card-band-hover: oklch(1 0 0 / 6%);
+    --card-edge: rgb(255 214 170 / 0.13);
+    --card-band: rgb(205 140 80 / 0.07);
+    --card-band-hover: rgb(205 140 80 / 0.14);
     /* Theme variables used by lib/theme.ts and the utilities below. These are the classic
        theme's values; the other themes override them in their [data-theme] block. */
     --app-font: 'Nunito Sans', sans-serif;
     --app-font-brand: 'Fredoka', sans-serif;
-    /* Same as --background, but resolved: the browser toolbar color (lib/appTheme.ts). */
-    --browser-chrome: #0a0a0a;
-    /* The page behind the cards. */
-    --page: var(--background);
+    /* The browser toolbar color (lib/appTheme.ts): the color of the header below it. Also in
+       index.html and the manifest in vite.config.ts. */
+    --browser-chrome: #1a1613;
+    /* The page behind the cards: see-through, because the light and the picture are on body. */
+    --page: transparent;
     /* Nav header, phone header and bottom bar. */
-    --nav: oklch(0.145 0 0);
+    --nav: #1a1613;
     /* Text and icons on a solid --brand-brown fill. The brand-brown names are the brand
        slot, not a promise of brown: other themes put their own accent in it. */
     --brand-foreground: #ffffff;
@@ -100,7 +97,7 @@
     /* RGB channels of the bronze glow: homepage frames and "Flaw fixed". */
     --brand-glow: 205 127 50;
     --brand-glow-core: #FFE9B8;
-    --texture-opacity: 0.06;
+    --texture-opacity: 0.08;
     --board-dark: #B68965;
     --board-light: #F0DAB7;
     /* What the squares are filled with; see-through in Exile, so not the same as the ink. */
@@ -109,64 +106,64 @@
     --board-grip: #5C3A21;
     --board-grip-hover: rgba(191, 87, 0, 0.7);
     /* The two sides: eval bar, eval chart, clock badges, accuracy pills. */
-    --side-white: oklch(0.78 0 0);
-    --side-black: oklch(0.32 0 0);
+    --side-white: #d9cfc2;
+    --side-black: #3a322c;
     --side-white-ink: #000000;
     --side-black-ink: #ffffff;
     --side-badge-shadow: none;
-    --eval-line: oklch(0.82 0 0);
-    --eval-phase-label: oklch(0.65 0 0);
+    --eval-line: #efe5d6;
+    --eval-phase-label: #a3978b;
     --eval-cursor: oklch(0.985 0 0);
-    --stockfish-accent: oklch(0.58 0.16 255);
-    --maia-accent: oklch(0.58 0.20 290);
-    --great-accent: oklch(0.58 0.18 220);
-    --sev-blunder: oklch(0.58 0.19 25);
-    --facepalm-number: oklch(0.42 0.17 25);
-    --zone-danger: oklch(0.50 0.15 25);
-    --zone-neutral: oklch(0.50 0.14 260);
-    --zone-success: oklch(0.50 0.14 145);
-    --gauge-neutral: oklch(0.55 0.18 260);
-    --bubble-border: oklch(0.55 0.02 40);
-    --metric-veil: oklch(0.205 0 0 / 0.55);
-    --toggle-active: oklch(0.55 0 0);
-    --toggle-active-hover: oklch(0.45 0 0);
+    --stockfish-accent: oklch(0.595 0.16 255);
+    --maia-accent: oklch(0.595 0.20 290);
+    --great-accent: oklch(0.59 0.18 220);
+    --sev-blunder: oklch(0.595 0.19 25);
+    --facepalm-number: oklch(0.48 0.18 25);
+    --zone-danger: oklch(0.52 0.15 25);
+    --zone-neutral: oklch(0.52 0.14 260);
+    --zone-success: oklch(0.52 0.14 145);
+    --gauge-neutral: oklch(0.565 0.18 260);
+    --bubble-border: #8a6a4e;
+    --metric-veil: rgb(28 24 21 / 0.55);
+    --toggle-active: #7d6552;
+    --toggle-active-hover: #6a5545;
     --toggle-active-foreground: oklch(0.98 0 0);
 }
 
 .dark, [data-theme='classic'] {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
+    --background: #14110f;
+    --foreground: #f3eee8;
+    --card: #1f1a17;
+    --card-foreground: #f3eee8;
+    --popover: #1c1815;
+    --popover-foreground: #f3eee8;
     --primary: oklch(0.922 0 0);
     --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
+    --secondary: #2c2622;
+    --secondary-foreground: #f3eee8;
+    --muted: #2c2622;
+    --muted-foreground: #b3a89d;
+    --accent: #2f2824;
+    --accent-foreground: #f3eee8;
     --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
+    --border: rgb(255 226 196 / 0.12);
+    --input: rgb(255 226 196 / 0.18);
+    --ring: #8f7d6c;
     --chart-1: oklch(0.809 0.105 251.813);
     --chart-2: oklch(0.623 0.214 259.815);
     --chart-3: oklch(0.546 0.245 262.881);
     --chart-4: oklch(0.488 0.243 264.376);
     --chart-5: oklch(0.424 0.199 265.638);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
+    --sidebar: #1d1815;
+    --sidebar-foreground: #f3eee8;
     --sidebar-primary: oklch(0.488 0.243 264.376);
     --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
-    --toggle-active: oklch(0.55 0 0);
-    --toggle-active-hover: oklch(0.45 0 0);
+    --sidebar-accent: #2f2824;
+    --sidebar-accent-foreground: #f3eee8;
+    --sidebar-border: rgb(255 226 196 / 0.12);
+    --sidebar-ring: #8f7d6c;
+    --toggle-active: #7d6552;
+    --toggle-active-hover: #6a5545;
     --toggle-active-foreground: oklch(0.98 0 0);
 }
 
@@ -1185,6 +1182,88 @@ html[data-portal]::view-transition-new(root) {
 @keyframes exile-portal {
   from { --portal-r: 0px; }
   to { --portal-r: 260vmax; }
+}
+
+/* ---- The Classic theme's layers: warm charcoal under one lamp, and in the app its own board at night.
+   Art: scripts/gen_classic_theme_art.py.
+
+   A first-time visitor has no data-theme until the app bundle runs (theme-boot.js), and the landing page
+   is prerendered: without the :not() the page changed its look while loading. `html`, so that the theme
+   picker's Classic swatch does not match. */
+@layer components {
+  /* In the components layer, so that a card's own background picture, glow or ring wins. */
+  html:is([data-theme='classic'], :not([data-theme])) .charcoal-texture {
+    background-image: linear-gradient(to bottom, rgb(255 220 180 / 0.04), transparent 90px);
+  }
+  html:is([data-theme='classic'], :not([data-theme])) .charcoal-texture:not(.persona-accent-frame) {
+    box-shadow: inset 0 1px 0 rgb(255 226 196 / 0.1), 0 8px 22px rgb(0 0 0 / 0.42);
+  }
+}
+
+html:is([data-theme='classic'], :not([data-theme])) {
+  /* Light from above. All that phones and the login get: no download. */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(1100px 620px at 50% -140px, rgb(176 112 62 / 0.3), transparent 72%),
+      radial-gradient(130% 100% at 50% 30%, #1a1512 35%, #0c0a08 100%);
+  }
+
+  /* Narrow app screens: nearly even, or a sticky filter strip (bg-background) shows as a dark box. */
+  body:has(.app-page)::before {
+    background: radial-gradient(1100px 420px at 50% -140px, rgb(176 112 62 / 0.12), transparent 72%) #14110f;
+  }
+
+  /* The board at night, dimmed behind the page's content (text can stand on it without a panel) and
+     clearer beside it. Only in the app (.app-page is its <main>), on the homepage, and where a page
+     leaves room. */
+  @media (min-width: 1024px) {
+    body:has(.leaves-side-room)::before { --page-half: 460px; }
+    body:has(.app-page, .home-page)::before {
+      --dusk: rgb(16 12 10 / 0.86);
+      --lit: rgb(16 12 10 / 0.36);
+      background:
+        linear-gradient(to right,
+          var(--lit) calc(50% - var(--page-half, 620px) - 200px), var(--dusk) calc(50% - var(--page-half, 620px) + 40px),
+          var(--dusk) calc(50% + var(--page-half, 620px) - 40px), var(--lit) calc(50% + var(--page-half, 620px) + 200px)),
+        url('./assets/themes/classic/night-board.webp') center bottom / cover #14110f;
+    }
+  }
+
+  .bg-nav {
+    background-image: linear-gradient(to bottom, rgb(255 220 180 / 0.05), transparent);
+    border-color: rgb(205 140 80 / 0.28);
+    box-shadow: 0 0 16px rgb(0 0 0 / 0.4);
+  }
+
+  /* A wooden rim with a bronze line. */
+  .board-frame {
+    box-shadow:
+      0 0 0 1px #1a0f08,
+      0 0 0 4px #5c3a21,
+      0 0 0 5px #b07a4a,
+      0 0 0 6px #140d08,
+      0 14px 40px rgb(0 0 0 / 0.65);
+  }
+
+  /* Card headers: a bronze line that fades out. */
+  .item-plate {
+    background-image: linear-gradient(to bottom, rgb(255 220 180 / 0.02), transparent);
+    border-image: linear-gradient(to right, rgb(214 150 88 / 0.65), rgb(214 150 88 / 0.12) 70%, transparent) 1;
+  }
+
+  [data-slot='button'][data-variant='default'] {
+    background-image: linear-gradient(to bottom, rgb(255 226 190 / 0.18), transparent 55%, rgb(40 16 0 / 0.22));
+    border-color: #b98554;
+    box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), 0 0 0 1px #120d0a, 0 3px 9px rgb(0 0 0 / 0.5);
+    font-weight: 700;
+  }
+  [data-slot='dialog-content'] { box-shadow: 0 0 0 1px rgb(205 140 80 / 0.4), 0 24px 70px rgb(0 0 0 / 0.7); }
+  [data-slot='popover-content'] { border: 1px solid rgb(205 140 80 / 0.3); box-shadow: 0 8px 28px rgb(0 0 0 / 0.7); }
 }
 
 /* ---- The Old Library theme's layers. Art: scripts/gen_old_library_theme_art.py. */

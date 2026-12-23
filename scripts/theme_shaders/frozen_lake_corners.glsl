@@ -123,48 +123,12 @@ vec2 sprig(vec3 p) {
 vec2 solid(vec3 p) { vec2 a = lantern(p), b = sprig(p); return b.x < a.x ? b : a; }
 #else
 
-// Staunton pieces, as a polyline (radius, height) turned around the axis.
-float turned(vec3 p, vec2 v[14], int n) {
-  vec2 q = vec2(length(p.xy), p.z); float d = 1e9, s = 1.;
-  for (int i = 0; i < n; i++) {
-    vec2 a = v[i], b = v[(i + 1) % n], e = b - a, w = q - a; 
-    vec2 c = w - e * clamp(dot(w, e) / max(dot(e, e), 1e-6), 0., 1.);
-    // The axis is inside, not a surface.
-    if (!(a.x <= 0. && b.x <= 0.)) d = min(d, dot(c, c));
-    bvec3 k = bvec3(q.y >= a.y, q.y < b.y, e.x * w.y > e.y * w.x);
-    if (all(k) || all(not(k))) s = -s;
-  }
-  return s * sqrt(d);
-}
-float king(vec3 p) {
-  float b = sdRod(vec2(length(p.xy), p.z - .5), .24, .58, .0); if (b > .15) return b;
-  vec2 v[14] = vec2[14](vec2(0, 0), vec2(.215, 0), vec2(.22, .05), vec2(.18, .085), vec2(.185, .115), vec2(.125, .16), vec2(.090, .30), vec2(.075, .56), vec2(.135, .59), vec2(.135, .615), vec2(.085, .64), vec2(.135, .82), vec2(.10, .85), vec2(0, .87));
-  float d = turned(p, v, 14) - .010;
-  float c = min(sdBox(p - vec3(0, 0, .935), vec3(.020, .020, .080), .008), sdBox(p - vec3(0, 0, .950), vec3(.058, .020, .020), .008));
-  return smin(d, c, .02);
-}
-float pawn(vec3 p) {
-  float b = sdRod(vec2(length(p.xy), p.z - .28), .24, .34, .0); if (b > .15) return b;
-  vec2 v[14] = vec2[14](vec2(0, 0), vec2(.195, 0), vec2(.20, .045), vec2(.16, .075), vec2(.165, .10), vec2(.11, .145), vec2(.070, .24), vec2(.056, .325), vec2(.115, .345), vec2(.115, .365), vec2(.06, .385), vec2(.03, .40), vec2(0, .42), vec2(0, .2));
-  return smin(turned(p, v, 14) - .008, length(p - vec3(0, 0, .455)) - .098, .02);
-}
-// The knight's head is a picture of its distance field (iTex1), cut from a slab that thins upward.
-float knight(vec3 p) {
-  float b = sdBox(p - vec3(0, 0, .37), vec3(.26, .24, .42), .0); if (b > .15) return b;
-  vec2 v[14] = vec2[14](vec2(0, 0), vec2(.205, 0), vec2(.21, .05), vec2(.172, .08), vec2(.178, .11), vec2(.135, .15), vec2(.12, .19), vec2(0, .20), vec2(0, .1), vec2(0, .1), vec2(0, .1), vec2(0, .1), vec2(0, .1), vec2(0, .1));
-  float foot = turned(p, v, 8) - .008;
-  vec2 uv = vec2(p.x / .64 + .5, (p.z - .10) / .64);
-  vec4 h = texture(iTex1, clamp(uv, .002, .998));
-  float side = h.r * .64, w = .118 - .055 * smoothstep(.25, .70, p.z) + .030 * h.g;
-  vec2 e = vec2(side, abs(p.y) - w) + .040;
-  float head = length(max(e, 0.)) + min(max(e.x, e.y), 0.) - .040;
-  return smin(foot, head * .85, .035);
-}
+#include "staunton.glsl"
+float iceKnight(vec3 p) { p -= vec3(-.50, -.12, .19); p.xy *= rot(.38); return knight(p / 1.55) * 1.55; }
 float iceSdf(vec3 p) {
   vec3 a = p - vec3(.42, .22, .20); a.xz *= rot(-.02);
   float d = king(a / 1.72) * 1.72;
-  vec3 b = p - vec3(-.50, -.12, .19); b.xy *= rot(.38);
-  d = min(d, knight(b / 1.62) * 1.62);
+  d = min(d, iceKnight(p));
   vec3 c = p - vec3(.10, -.86, .20); c.yz *= rot(1.42); c.xy *= rot(.3);
   c = p - vec3(.98, -.62, .13); c.xz *= rot(.05);
   d = min(d, pawn(c / 1.35) * 1.35);
@@ -177,6 +141,7 @@ vec2 solid(vec3 p) { return vec2(iceSdf(p) * .8, ICE); }
 bool iceLit(vec3 q) { return iceSdf(q) < -.02 && fbm(q * vec3(3., 3., 2.) + 5., 4) > .47; }
 #else
 bool iceLit(vec3 q) { return false; }
+float iceKnight(vec3 p) { return 9.; }
 #endif
 
 vec2 map(vec3 p) {
@@ -235,9 +200,15 @@ vec4 render(vec2 px) {
       vec3 n = normalAt(p, .003); seen = true;
       // Frost lies on what faces up, and in the folds.
       float frost = smoothstep(.55, .95, n.z + .55 * (fbm(p * 9., 4) - .5)) * .92 + .16 * smoothstep(.52, .70, fbm(p * 5., 4));
+      // More rime on the knight, thin enough to be blue: in clear ice its carving is only glitter.
+      vec3 rime = vec3(.93, .965, .99);
+      if (iceKnight(p) < .02) {
+        rime = mix(vec3(.36, .74, .86), rime, smoothstep(.45, .95, n.z));
+        frost = max(frost, .42 + .20 * smoothstep(.35, .65, fbm(p * 6., 3)));
+      }
       if (!inside && rnd() < frost) {
         vec3 l = coneDir(SUN, .03); int m; float nl = dot(n, l) * .8 + .2;
-        vec3 al = vec3(.93, .965, .99);
+        vec3 al = rime;
         if (nl > 0. && march(p + n * .004, l, 1., m, true) < 0.) sum += thr * al * SUN_COLOR * nl;
         thr *= al; o = p + n * .004; d = cosineDir(n); continue;
       }

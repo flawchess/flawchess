@@ -877,7 +877,7 @@ function ProtectedLayout() {
             desk3col/deskshort variants. */}
         <div className="flex flex-col h-[100dvh] md:h-auto md:block short:landscape:h-auto short:landscape:block">
           <NavHeader />
-          <main className="flex-1 min-h-0 flex flex-col md:block md:flex-none short:landscape:block short:landscape:flex-none">
+          <main className="app-page flex-1 min-h-0 flex flex-col md:block md:flex-none short:landscape:block short:landscape:flex-none">
             <Outlet />
           </main>
         </div>
@@ -897,7 +897,8 @@ function ProtectedLayout() {
       {!isOpeningsRoute && !playActive && <MobileTopBar />}
       {/* The fixed board-controls bar can show from `sm` up too, so the page keeps its
           bottom padding while one is published. */}
-      <main className={hideBottomBar ? undefined : cn('pb-16', !boardControlsActive && 'lg:pb-0')}>
+      {/* app-page: hook for the Classic theme's page picture (index.css). */}
+      <main className={cn('app-page', !hideBottomBar && 'pb-16', !hideBottomBar && !boardControlsActive && 'lg:pb-0')}>
         <Outlet />
       </main>
       {!hideBottomBar && <MobileBottomBar onMoreClick={() => setMoreOpen(true)} />}

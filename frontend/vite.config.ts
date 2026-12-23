@@ -212,8 +212,8 @@ export default defineConfig({
         name: 'FlawChess',
         short_name: 'FlawChess',
         description: 'Find and fix your chess flaws. Free analysis of every chess.com and lichess game, personalized training, and human-like bots.',
-        theme_color: '#0a0a0a',
-        background_color: '#0a0a0a',
+        theme_color: '#1a1613',
+        background_color: '#14110f',
         display: 'standalone',
         // Growth item 16: tag home-screen launches so Umami stops counting them as
         // "direct" traffic. utm_source (not a custom param) so Umami's UTM report

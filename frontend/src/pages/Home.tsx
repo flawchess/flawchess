@@ -334,8 +334,9 @@ export function HomePageContent() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: WEB_APP_JSON_LD }} />
 
       {/* Hero — radial bronze glow is centered on just the hero content (not the
-          stacked mobile hero-feature section below, which has its own charcoal section) */}
-      <div className="bg-[radial-gradient(ellipse_at_center,rgb(var(--brand-glow)/0.12),transparent_65%)]">
+          stacked mobile hero-feature section below, which has its own charcoal section).
+          home-page: hook for the Classic theme's page picture (index.css). */}
+      <div className="home-page bg-[radial-gradient(ellipse_at_center,rgb(var(--brand-glow)/0.12),transparent_65%)]">
       <section data-testid="hero-section" className="max-w-6xl mx-auto px-4 py-8 lg:py-12">
         <div className="grid grid-cols-1 lg:grid-cols-[2fr_3fr] gap-8 lg:gap-12 items-center">
           {/* Left column: existing hero content — centered at all breakpoints. */}
