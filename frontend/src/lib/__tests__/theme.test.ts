@@ -5,6 +5,8 @@
  * step for text and chips so they read on the dark cards. The arrow twins are rgba: oklch() does not reliably paint in the SVG
  * `fill` attribute.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   BEST_MOVE_ARROW,
@@ -24,16 +26,23 @@ import {
   TAC_MISSED_PAYOFF_ARROW,
 } from '@/lib/theme';
 
+const css = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8');
+
+/** `color` with its variables as the dark themes set them (the first declaration in index.css). */
+function resolved(color: string): string {
+  return color.replace(/var\((--[\w-]+)\)/g, (_, name: string) => new RegExp(`${name}: ([^;]+);`).exec(css)?.[1] ?? '');
+}
+
 /** Hue of an `oklch(L C H ...)` string. */
 function oklchHue(color: string): number {
-  const match = /^oklch\(\s*[\d.]+\s+[\d.]+\s+([\d.]+)/.exec(color);
+  const match = /^oklch\(\s*[\d.]+\s+[\d.]+\s+([\d.]+)/.exec(resolved(color));
   if (!match?.[1]) throw new Error('not an oklch color');
   return Number(match[1]);
 }
 
 /** r, g, b of an `rgb()` / `rgba()` string. */
 function rgbChannels(color: string): [number, number, number] {
-  const match = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/.exec(color);
+  const match = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/.exec(resolved(color));
   if (!match) throw new Error('not an rgb color');
   return [Number(match[1]), Number(match[2]), Number(match[3])];
 }

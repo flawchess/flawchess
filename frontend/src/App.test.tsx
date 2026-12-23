@@ -620,7 +620,7 @@ describe('Train active state (adjacency)', () => {
     renderNavHeader('/train');
     const nav = screen.getByRole('navigation', { name: 'Main navigation' });
     const links = within(nav).getAllByTestId(/^nav-/);
-    const activeLinks = links.filter((el) => /bg-white\/10/.test(el.className));
+    const activeLinks = links.filter((el) => /bg-tint\/10/.test(el.className));
     expect(activeLinks).toHaveLength(1);
     expect(activeLinks[0]?.getAttribute('data-testid')).toBe('nav-train');
   });
@@ -637,7 +637,7 @@ describe('Train active state (adjacency)', () => {
     tier1State = true;
 
     renderNavHeader('/train/anything');
-    expect(screen.getByTestId('nav-train').className).toMatch(/bg-white\/10/);
+    expect(screen.getByTestId('nav-train').className).toMatch(/bg-tint\/10/);
   });
 
   it('rendered at /library, exactly one nav link is active and it is NOT Train', () => {
@@ -654,7 +654,7 @@ describe('Train active state (adjacency)', () => {
     renderNavHeader('/library');
     const nav = screen.getByRole('navigation', { name: 'Main navigation' });
     const links = within(nav).getAllByTestId(/^nav-/);
-    const activeLinks = links.filter((el) => /bg-white\/10/.test(el.className));
+    const activeLinks = links.filter((el) => /bg-tint\/10/.test(el.className));
     expect(activeLinks).toHaveLength(1);
     expect(activeLinks[0]?.getAttribute('data-testid')).not.toBe('nav-train');
   });
@@ -1142,7 +1142,7 @@ describe('/bots active state + mobile header title', () => {
 
     renderNavHeader('/bots');
     const link = screen.getByTestId('nav-bots');
-    expect(link.className).toMatch(/bg-white\/10/);
+    expect(link.className).toMatch(/bg-tint\/10/);
   });
 
   it('desktop NavHeader marks /bots active on a /bots/anything sub-route', () => {
@@ -1158,7 +1158,7 @@ describe('/bots active state + mobile header title', () => {
 
     renderNavHeader('/bots/anything');
     const link = screen.getByTestId('nav-bots');
-    expect(link.className).toMatch(/bg-white\/10/);
+    expect(link.className).toMatch(/bg-tint\/10/);
   });
 
   it('mobile header shows the title "Admin" on /admin', () => {

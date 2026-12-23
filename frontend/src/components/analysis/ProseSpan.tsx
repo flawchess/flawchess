@@ -21,6 +21,7 @@
 
 import { useRef } from 'react';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
+import { qualityInk } from '@/lib/theme';
 
 export interface ProseSpanProps {
   /** The SAN (or other short label) rendered as the clickable span text. */
@@ -62,7 +63,7 @@ export function ProseSpan({
         <button
           type="button"
           className="font-semibold underline decoration-dotted underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          style={{ color: textColor }}
+          style={{ color: qualityInk(textColor) }}
           aria-label={ariaLabel}
           data-testid={testId}
           onMouseEnter={onOpenDelayed}

@@ -8,6 +8,10 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ## [Unreleased]
 
+### Added
+
+- Settings: the first two light themes. Frozen Lake is a clear winter morning in the mountains: a board of snow squares on cracked ice with pieces carved from white and black ice, snow on the panels, icicles under the menu, and a lantern beside the page. Zen Garden is a temple with a raked gravel garden in autumn: a board of stone slabs set in the gravel in a cedar frame, clam shell and slate pieces, panels of handmade paper, and brush calligraphy, from the hanging scroll beside the page to buttons that are strokes of ink.
+
 ## [v2.37] Train for New Players & App Themes — 2026-12-23
 
 ### Added

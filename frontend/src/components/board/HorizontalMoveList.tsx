@@ -13,6 +13,7 @@
 
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
+import { qualityInk } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
 export interface HorizontalMoveItem {
@@ -157,7 +158,7 @@ export function HorizontalMoveList({
               )}
               // Punchline color only when not the active step (the primary
               // highlight owns the look when current).
-              style={item.color && !item.isCurrent ? { color: item.color } : undefined}
+              style={item.color && !item.isCurrent ? { color: qualityInk(item.color) } : undefined}
             >
               <span>{item.san}</span>
               {item.trailing}

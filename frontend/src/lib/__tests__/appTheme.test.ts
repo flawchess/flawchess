@@ -73,14 +73,88 @@ function declaredIn(selector: string): Set<string> {
 }
 
 describe('theme variables', () => {
+  const DARK_MODE = ':root, [data-theme] {';
+  const LIGHT_MODE = "[data-theme='frozen-lake'], [data-theme='zen-garden'] {";
+
+  // The two mode blocks hold what only depends on dark or light, once instead of per theme.
+  it('answers every dark-mode color for the light themes', () => {
+    const light = declaredIn(LIGHT_MODE);
+    expect(css.indexOf(LIGHT_MODE)).toBeGreaterThan(css.indexOf(DARK_MODE));
+    expect([...declaredIn(DARK_MODE)].filter((name) => !light.has(name))).toEqual([]);
+  });
+
+  // `.dark` stays on <html>: what a light theme does not set itself is a dark theme's color.
+  it.each(['frozen-lake', 'zen-garden'])('leaves none of the .dark values in place in %s', (id) => {
+    const answered = new Set([...declaredIn(`\n[data-theme='${id}'] {`), ...declaredIn(LIGHT_MODE)]);
+    expect([...declaredIn(".dark, [data-theme='classic'] {")].filter((name) => !answered.has(name))).toEqual([]);
+  });
+
   // A variable missing from a block silently falls back to another theme's color, or to nothing.
   it('defines every theme.ts variable in every theme', () => {
-    const used = new Set([...themeSource.matchAll(/'var\((--[\w-]+)\)'/g)].map((m) => m[1] ?? ''));
+    const byMode = declaredIn(DARK_MODE);
+    const used = new Set(
+      [...themeSource.matchAll(/var\((--[\w-]+)\)/g)].map((m) => m[1] ?? '').filter((name) => !byMode.has(name)),
+    );
     expect(used.size).toBeGreaterThan(0);
     for (const id of THEME_IDS) {
       const selector = id === 'classic' ? ":root, [data-theme='classic'] {" : `[data-theme='${id}'] {`;
       const declared = declaredIn(selector);
       expect([...used].filter((name) => !declared.has(name)), id).toEqual([]);
+    }
+  });
+});
+
+describe('text on the light themes', () => {
+  const channel = (hex: string, at: number): number => {
+    const value = parseInt(hex.slice(at, at + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = (hex: string): number => 0.2126 * channel(hex, 1) + 0.7152 * channel(hex, 3) + 0.0722 * channel(hex, 5);
+  const contrast = (a: string, b: string): number => {
+    const [dark, light] = [luminance(a), luminance(b)].sort((x, y) => x - y) as [number, number];
+    return (light + 0.05) / (dark + 0.05);
+  };
+  const valueIn = (selector: string, name: string): string => {
+    const body = css.slice(css.indexOf(selector));
+    return new RegExp(`${name}: (#[0-9a-f]{6});`).exec(body.slice(0, body.indexOf('\n}')))?.[1] ?? '';
+  };
+
+  // The colors come from dark themes, where orange, yellow and light green are the readable ones.
+  it.each(['frozen-lake', 'zen-garden'])('reads at 4.5:1 or better on the panels and header bands of %s', (id) => {
+    const theme = `\n[data-theme='${id}'] {`;
+    const mode = "[data-theme='frozen-lake'], [data-theme='zen-garden'] {";
+    const inks: [string, string][] = [
+      ...['--foreground', '--primary', '--muted-foreground', '--brand-brown-light', '--stockfish-accent', '--maia-accent', '--sev-blunder'].map((n): [string, string] => [n, valueIn(theme, n)]),
+      ...['--win-ink', '--draw-ink', '--loss-ink', '--warning-ink', '--train-yellow-ink', '--quality-good-ink', '--sev-mistake-ink', '--sev-inaccuracy-ink', '--flawchess-accent', '--below-ink', '--above-ink', '--destructive'].map((n): [string, string] => [n, valueIn(mode, n)]),
+    ];
+    const surfaces = [valueIn(theme, '--popover'), valueIn(theme, '--card-band')];
+    const tooFaint = inks.filter(([, ink]) => surfaces.some((surface) => !(contrast(ink, surface) >= 4.5)));
+    expect(tooFaint).toEqual([]);
+  });
+});
+
+describe('Zen Garden and Frozen Lake ornaments', () => {
+  const layers = (from: string, to: string): string => css.slice(css.indexOf(from), css.indexOf(to));
+  const zen = layers("The Zen Garden theme's layers", "The Chess Clock theme's layers");
+  const lake = layers("The Frozen Lake theme's layers", "The Zen Garden theme's layers");
+
+  // The unlayered panel rule gave every bot the same border and removed the glow.
+  it('leave the frame of a bot card to its style', () => {
+    for (const layer of [zen, lake]) {
+      const panels = [...layer.matchAll(/^ {2}(\.charcoal-texture[^\n{]*)\{([^{}]*)\}/gm)].filter(([, , body = '']) => /box-shadow:/.test(body));
+      expect(panels.length).toBeGreaterThan(0);
+      for (const [, selector = ''] of panels) expect(selector).toMatch(/:not\(\.persona-accent-frame\)|\.rounded-md/);
+    }
+  });
+
+  // An !important utility fills the tab, and the button's label is pale: the stroke needs the fill
+  // gone, and the label needs ink behind it when the picture is missing.
+  it('put plain ink behind the label of a brush stroke, and no other fill', () => {
+    const rule = (selector: string): string => zen.slice(zen.indexOf(selector)).split('}')[0] ?? '';
+    const tab = rule("[data-slot='tabs-trigger'][data-state='active'] {");
+    expect(tab).toContain('--brand-brown-active: transparent;');
+    for (const body of [tab, rule("[data-slot='button'][data-variant='default'] {")]) {
+      expect(body).toMatch(/background: linear-gradient\(#211e1b, #211e1b\)/);
     }
   });
 });

@@ -28,9 +28,9 @@ const MOBILE_BOARD_SIZE = 105;
 const DESKTOP_BOARD_SIZE = 100;
 
 const RESULT_CLASSES: Record<UserResult, string> = {
-  win: 'bg-green-600/20 text-green-400 border-green-600/30',
-  draw: 'bg-gray-500/20 text-gray-400 border-gray-500/30',
-  loss: 'bg-red-600/20 text-red-400 border-red-600/30',
+  win: 'bg-green-600/20 text-win-ink border-green-600/30',
+  draw: 'bg-gray-500/20 text-draw-ink border-gray-500/30',
+  loss: 'bg-red-600/20 text-loss-ink border-red-600/30',
 };
 const RESULT_ICONS: Record<UserResult, LucideIcon> = { win: Plus, draw: Equal, loss: Minus };
 const BORDER_COLORS: Record<UserResult, string> = {

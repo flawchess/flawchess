@@ -25,7 +25,7 @@
 import { ChessKnight, Cpu, Gem, User } from 'lucide-react';
 
 import { GreatMoveIcon } from '@/components/icons/GreatMoveIcon';
-import { FLAWCHESS_ENGINE_ARROW, STOCKFISH_ACCENT, MAIA_ACCENT, GREAT_ACCENT } from '@/lib/theme';
+import { FLAWCHESS_ENGINE_ARROW, qualityInk, STOCKFISH_ACCENT, MAIA_ACCENT, GREAT_ACCENT } from '@/lib/theme';
 
 const ICON_CLASS = 'inline h-3.5 w-3.5 shrink-0';
 
@@ -35,7 +35,7 @@ const VALUE_CELL_CLASS = 'py-0.5 pl-4 text-right align-middle tabular-nums';
 
 // FlawChess line color: the same deep gold the FlawChess move itself is printed
 // with in the prose (its dotted-span textColor / board-arrow color).
-const FLAWCHESS_LINE_COLOR = FLAWCHESS_ENGINE_ARROW;
+const FLAWCHESS_LINE_COLOR = qualityInk(FLAWCHESS_ENGINE_ARROW);
 
 export interface UnifiedMovePopoverProps {
   /** FlawChess practical eval, pre-formatted (e.g. "-2.7"); null/undefined omits the line. */

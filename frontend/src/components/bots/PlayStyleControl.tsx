@@ -69,7 +69,7 @@ export function PlayStyleControl({ blend, onChange }: PlayStyleControlProps) {
         <span
           className={cn(
             'text-sm',
-            activePreset !== null ? 'font-medium text-toggle-active' : 'text-muted-foreground',
+            activePreset !== null ? 'font-medium text-toggle-active-ink' : 'text-muted-foreground',
           )}
           data-testid="setup-play-style-summary"
         >

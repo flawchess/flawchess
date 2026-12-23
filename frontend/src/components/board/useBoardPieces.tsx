@@ -21,6 +21,16 @@ const OLD_LIBRARY_PIECE_URLS = import.meta.glob('../../assets/themes/old-library
   query: '?url&no-inline',
   import: 'default',
 }) as Record<string, string>;
+const FROZEN_LAKE_PIECE_URLS = import.meta.glob('../../assets/themes/frozen-lake/pieces/*.svg', {
+  eager: true,
+  query: '?url&no-inline',
+  import: 'default',
+}) as Record<string, string>;
+const ZEN_GARDEN_PIECE_URLS = import.meta.glob('../../assets/themes/zen-garden/pieces/*.svg', {
+  eager: true,
+  query: '?url&no-inline',
+  import: 'default',
+}) as Record<string, string>;
 
 // Pictures, not inline SVG: their lighting filters are rasterized once per size and then reused
 // for all 32 pieces. `draggable={false}` keeps the browser's own image drag out of dnd-kit's way.
@@ -47,6 +57,8 @@ const PIECES_BY_THEME: Record<ThemeId, PieceOptions> = {
   'chess-clock': { pieces: pieceSet(CHESS_CLOCK_PIECE_URLS) },
   exile: { pieces: pieceSet(EXILE_PIECE_URLS) },
   'old-library': { pieces: pieceSet(OLD_LIBRARY_PIECE_URLS) },
+  'frozen-lake': { pieces: pieceSet(FROZEN_LAKE_PIECE_URLS) },
+  'zen-garden': { pieces: pieceSet(ZEN_GARDEN_PIECE_URLS) },
 };
 
 /**

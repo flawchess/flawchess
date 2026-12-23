@@ -81,7 +81,7 @@ export function PresetRangeFilter({
         <span
           className={cn(
             'text-sm tabular-nums',
-            isSummaryActive ? 'font-medium text-toggle-active' : 'text-muted-foreground',
+            isSummaryActive ? 'font-medium text-toggle-active-ink' : 'text-muted-foreground',
           )}
           data-testid={`${testIdPrefix}-summary`}
         >

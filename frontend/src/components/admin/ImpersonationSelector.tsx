@@ -119,7 +119,7 @@ export function ImpersonationSelector() {
                     </div>
                     {u.is_guest && (
                       <Badge
-                        className="bg-amber-500/15 text-amber-500 border-amber-500/30 text-xs"
+                        className="bg-amber-500/15 text-warning-ink border-amber-500/30 text-xs"
                         data-testid={`admin-combobox-item-${u.id}-guest-badge`}
                       >
                         Guest

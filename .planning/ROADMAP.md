@@ -152,7 +152,9 @@
 
 ## Active Phases
 
-No open milestone. Standalone phases continue absolute numbering from v2.37's Phase 286 (next: 287).
+No open milestone. Standalone phases continue absolute numbering from v2.37's Phase 286 (next: 288).
+
+- [x] **Phase 287: Light themes** (Frozen Lake, Zen Garden), closed 2026-12-23. `phases/287-light-themes/`
 
 Phase detail for every shipped milestone lives in `milestones/vX.Y-ROADMAP.md` and the per-milestone summaries in [MILESTONES.md](MILESTONES.md). Phase directories stay in `phases/` from v2.33 on (up to v2.32 they were archived under `milestones/vX.Y-phases/`).
 

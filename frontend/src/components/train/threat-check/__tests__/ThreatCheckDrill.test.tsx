@@ -413,6 +413,8 @@ describe('ThreatCheckDrill', () => {
       fireEvent.click(screen.getByTestId('threat-check-btn-no-threat'));
       await wait(1);
       expect(screen.getByTestId('threat-check-grade').textContent).toBe('Correct, no threat (+1)');
+      // Text, so the ink of the green, not the arrow's own pale one.
+      expect(screen.getByTestId('threat-check-grade').style.color).toBe('var(--quality-good-ink)');
       const badge = screen.getByTestId('train-points-flash');
       expect(badge.textContent).toBe('+1');
       expect(badge.style.backgroundColor).not.toBe('');

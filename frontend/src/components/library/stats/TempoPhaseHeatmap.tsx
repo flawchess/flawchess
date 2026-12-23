@@ -14,6 +14,7 @@ import {
   gapWords,
   type GapCell,
 } from '@/lib/gapBar';
+import { GAP_HEATMAP_VEIL } from '@/lib/theme';
 import type { FlawComparisonTc, FlawPhaseMetric, FlawTempoMetric } from '@/types/library';
 import { GapPopover } from './GapPopover';
 
@@ -42,7 +43,7 @@ function HeatmapCell({ tcStats, tempo, phase, cell }: HeatmapCellProps) {
   return (
     <div
       className="flex min-h-14 min-w-0 flex-wrap items-center justify-center gap-1 rounded px-1 py-2 text-center"
-      style={{ backgroundColor: fill.background }}
+      style={{ backgroundColor: fill.background, backgroundImage: fill.percent > 0 ? GAP_HEATMAP_VEIL : undefined }}
       data-tint={fill.tint}
       data-tint-percent={fill.percent}
       data-testid={cellId}

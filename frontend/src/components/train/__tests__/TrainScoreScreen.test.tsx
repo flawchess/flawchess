@@ -259,6 +259,14 @@ describe('TrainScoreScreen score ring', () => {
     expect(screen.getByTestId('train-score-badge').getAttribute('aria-label')).toBe('80%');
   });
 
+  it('prints a yellow score in the ink of its band', () => {
+    prefersReducedMotion.mockReturnValue(true);
+    renderScoreScreen({ total: 27, max: 45 });
+    const number = screen.getByTestId('train-score-percentage');
+    expect(number.textContent).toBe('60%');
+    expect(number.style.color).toBe('var(--train-yellow-ink)');
+  });
+
   it('draws no arc at 0%', () => {
     prefersReducedMotion.mockReturnValue(true);
     renderScoreScreen({ total: 0, max: 45 });

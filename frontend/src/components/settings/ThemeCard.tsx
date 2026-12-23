@@ -15,6 +15,8 @@ const THEME_LABELS: Record<ThemeId, string> = {
   'chess-clock': 'Chess Clock',
   exile: 'Pawn of Exile',
   'old-library': 'Old Library',
+  'frozen-lake': 'Frozen Lake',
+  'zen-garden': 'Zen Garden',
 };
 
 function themeTestId(id: ThemeId): string {
