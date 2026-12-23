@@ -1033,6 +1033,17 @@ class TestLichessTermination:
         assert result.termination_raw == "draw"
         assert result.termination == "draw"
 
+    def test_insufficient_material_claim_is_a_draw(self):
+        """status='insufficientMaterialClaim' -> termination='draw' (was 'unknown')."""
+        from app.services.normalization import normalize_lichess_game
+
+        game = self._make_lichess_game(status="insufficientMaterialClaim", winner=None)
+        result = normalize_lichess_game(game, "Alice", user_id=1)
+        assert result is not None
+        assert result.result == "1/2-1/2"
+        assert result.termination_raw == "insufficientMaterialClaim"
+        assert result.termination == "draw"
+
 
 class TestNormalizeTcStr:
     """Tests for _normalize_tc_str helper."""

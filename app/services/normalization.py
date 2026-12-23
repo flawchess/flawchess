@@ -169,6 +169,9 @@ _LICHESS_STATUS_MAP: dict[str, Termination] = {
     "threefoldRepetition": "draw",
     "fiftyMoves": "draw",
     "unknownFinish": "draw",
+    # Bug fix: was missing, so these draws (one side claims, the other cannot mate) were
+    # stored as "unknown".
+    "insufficientMaterialClaim": "draw",
     "aborted": "abandoned",
     "timeout": "abandoned",
     "noStart": "abandoned",
