@@ -55,8 +55,8 @@ float marchHills(vec3 o, vec3 d, float t, float tmax, int n) {
 const int N_TREES = 15;
 // x, y, height, which picture (negative: mirrored)
 const vec4 TREES[15] = vec4[15](
-  vec4(-9.4, 17., 14.5, 1.), vec4(-13.6, 22., 18.5, -2.), vec4(-12.2, 29., 15., 3.), vec4(-18.5, 33., 21., -5.), vec4(-6.7, 13., 3.6, 2.), vec4(-7.9, 14.6, 5.4, -3.),
-  vec4(-17.5, 47., 17., 1.), vec4(10.1, 18., 15.5, -3.), vec4(14.6, 23., 19.5, 1.), vec4(12.7, 31., 14.5, -4.), vec4(19.5, 36., 22., 2.), vec4(7.2, 13.4, 2.9, -1.), vec4(8.4, 15.2, 5.0, 4.),
+  vec4(-10.3, 17.4, 14.5, 1.), vec4(-13.6, 22., 18.5, -2.), vec4(-12.2, 29., 15., 3.), vec4(-18.5, 33., 21., -5.), vec4(-7.7, 13.1, 3.4, 2.), vec4(-7.9, 14.6, 5.4, -3.),
+  vec4(-17.5, 47., 17., 1.), vec4(11.2, 18.4, 15.5, -3.), vec4(14.6, 23., 19.5, 1.), vec4(12.7, 31., 14.5, -4.), vec4(19.5, 36., 22., 2.), vec4(7.2, 13.4, 2.9, -1.), vec4(8.4, 15.2, 5.0, 4.),
   vec4(-24., 44., 22., 3.), vec4(17.2, 49., 16., -1.));
 
 float bank(vec2 p) {
@@ -87,7 +87,11 @@ float marchNear(vec3 o, vec3 d, float tmax, out int mat, out vec3 col) {
   for (int i = 0; i < N_TREES; i++) {
     vec4 T = TREES[i]; float tt = (T.y - o.y) / d.y;
     if (tt < .02 || tt > tmax || (hit > 0. && tt > hit)) continue;
-    vec3 p = o + d * tt; vec2 uv = vec2(p.x - T.x, p.z - bank(T.xy) + .02 * T.z) / T.z; vec3 c;
+    vec3 p = o + d * tt; if (abs(p.x - T.x) > .22 * T.z) continue;
+    // The boughs near the ground follow the slope a little, the crown above stands upright.
+    float root = bank(T.xy), up = clamp((p.z - root) / T.z, 0., 1.);
+    float ground = root + clamp(bank(vec2(p.x, T.y)) - root, -.022 * T.z, .05 * T.z) * smoothstep(.16, .0, up);
+    vec2 uv = vec2(p.x - T.x, p.z - ground + .012 * T.z) / T.z; vec3 c;
     if (T.w < 0.) uv.x = -uv.x;
     if (spruce(uv, mod(abs(T.w), 4.), c)) { hit = tt; mat = TREE; col = c; }
   }

@@ -37,6 +37,7 @@ from scripts.gen_exile_theme_art import (
     _save,
     _smooth,
 )
+from scripts.theme_knight import knight_field
 from scripts.theme_shader import picture, render, shader
 
 _THEME_DIR = _ASSETS / "themes" / "frozen-lake"
@@ -54,6 +55,9 @@ SCENE_LAKE, SCENE_LANTERN, SCENE_CARVING, SCENE_BOARD, SCENE_MINI = range(5)
 TREE_W, TREE_H, TREE_KINDS = 896, 2048, 4
 SUPER = 2
 CROWN_RADIUS = 0.205
+# The lowest boughs lie on the snow, this high above the trunk's foot in tree heights. They used to
+# hang out of the picture, and its lower edge cut the trees off in a straight line.
+BOUGH_REST = 0.022
 WHORLS = 46
 # Radiance of snow in the sun and in the shade.
 SNOW_LIT, SNOW_SHADED = np.array([3.5, 3.05, 2.60]), np.array([0.62, 0.86, 1.20])
@@ -89,6 +93,11 @@ class _Spruce:
 
     def _at(self, x: float, z: float) -> tuple[float, float]:
         return self.middle + x * self.scale, self.foot - z * self.scale
+
+    def _above_snow(self, z: float, lift: float) -> float:
+        """The height `z`, bent up smoothly where it would sink into the ground."""
+        rest = BOUGH_REST * lift
+        return rest + 0.012 * float(np.logaddexp(0, (z - rest) / 0.012))
 
     def _snow_color(self, light: float) -> Array:
         return SNOW_SHADED * (1 - light) + SNOW_LIT * light
@@ -131,15 +140,18 @@ class _Spruce:
         far = 0.55 if behind > 0.3 else 1.0
         snowy = rng.uniform(0.45, 1.0)
         steps = max(5, int(length / 0.0042))
+        # Not all at one height, or their ends would draw a line again.
+        lift = rng.uniform(0.35, 1.5)
         for j in range(steps):
             t = (j + 0.6) / steps
             x = t * length
-            spot = (ex * x, v + rise * x - droop * x * t)
+            spot = (ex * x, self._above_snow(v + rise * x - droop * x * t, lift))
             fan = np.sin(np.pi * min(1, t**0.7 * 0.93 + 0.03))
             reach = length * 0.42 * fan * (1.05 - t * 0.55) * rng.uniform(0.7, 1.15) + 0.0045
             for side in (-1, 1) if rng.random() < 0.5 else (1, -1):
                 hang = 0.42 + 0.45 * rng.random() * (1 - v)
-                tip = (spot[0] + (ex * 0.62 - ey * side * 0.78) * reach, spot[1] - hang * reach)
+                low = max(spot[1] - hang * reach, min(spot[1], rng.uniform(0.002, 0.018)))
+                tip = (spot[0] + (ex * 0.62 - ey * side * 0.78) * reach, low)
                 start, end = np.array(self._at(*spot)), np.array(self._at(*tip))
                 glow = lit * (0.30 + 0.70 * t) * far
                 self._twig(start, end, reach, glow * rng.uniform(0.65, 1.25), v)
@@ -155,7 +167,8 @@ class _Spruce:
                 self.scale * (0.0022 + 0.0032 * rng.random()) * (1.15 - 0.8 * t) * (1 - 0.45 * v)
             )
             light = float(np.clip(lit * (0.55 + 0.6 * rng.random()) * far, 0, 1)) ** 1.5
-            cx, cy = self._at(ex * x + rng.normal(0, 0.0016), v + rise * x - droop * x * t)
+            z = self._above_snow(v + rise * x - droop * x * t, lift)
+            cx, cy = self._at(ex * x + rng.normal(0, 0.0016), z)
             box = [cx - radius * 1.4, cy - radius * 1.2, cx + radius * 1.4, cy + radius * 0.35]
             self.draw.ellipse(box, fill=_paint(self._snow_color(light)))
 
@@ -221,64 +234,10 @@ def build_lake() -> None:
     _save(color, _THEME_DIR / "lake.webp", quality=64)
 
 
-# The ice knight from the side, (forward, height), in king heights.
-_HORSE = [(-.15, .14), (-.17, .24), (-.175, .34), (-.155, .44), (-.115, .53), (-.06, .60), (-.01, .635), (.005, .70),
-          (.035, .65), (.065, .615), (.10, .565), (.14, .50), (.185, .435), (.215, .39), (.215, .355), (.185, .335),
-          (.15, .345), (.12, .375), (.085, .385), (.05, .375), (.045, .34), (.075, .29), (.11, .23), (.13, .14)]  # fmt: skip
-_HORSE_PX, _HORSE_SPAN, _HORSE_FOOT = 512, 0.64, 0.10
-
-
-def _smooth_outline(points: list[tuple[float, float]], steps: int = 10) -> Array:
-    """A closed Catmull-Rom curve through the points."""
-    p = np.array(points)
-    a, b, c, d = np.roll(p, 1, 0), p, np.roll(p, -1, 0), np.roll(p, -2, 0)
-    t = np.linspace(0, 1, steps, endpoint=False)[None, :, None]
-    a, b, c, d = (q[:, None, :] for q in (a, b, c, d))
-    curve = (
-        2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t**2 + (3 * b - a - 3 * c + d) * t**3
-    )
-    return (curve / 2).reshape(-1, 2)
-
-
-def _horse_field() -> Array:
-    """The knight's head for the shader: distance to its outline (r) and the carved relief (g)."""
-    n = _HORSE_PX
-
-    def spot(x: float, y: float) -> tuple[float, float]:
-        return (x / _HORSE_SPAN + 0.5) * n, (1 - (y - _HORSE_FOOT) / _HORSE_SPAN) * n
-
-    outline = np.array([spot(x, y) for x, y in _smooth_outline(_HORSE)])
-    yy, xx = np.mgrid[0:n, 0:n] + 0.5
-    best, inside = np.full((n, n), 1e9), np.zeros((n, n), bool)
-    for (ax, ay), (bx, by) in zip(np.roll(outline, 1, 0), outline, strict=True):
-        ex, ey, wx, wy = bx - ax, by - ay, xx - ax, yy - ay
-        t = np.clip((wx * ex + wy * ey) / (ex * ex + ey * ey + 1e-9), 0, 1)
-        best = np.minimum(best, np.hypot(wx - t * ex, wy - t * ey))
-        if ey:
-            inside ^= (yy >= min(ay, by)) & (yy < max(ay, by)) & (wx < wy * ex / ey)
-    relief = Image.new("L", (n, n), 128)
-    draw = ImageDraw.Draw(relief)
-
-    def bump(x: float, y: float, rx: float, ry: float, height: int) -> None:
-        cx, cy = spot(x, y)
-        draw.ellipse([cx - rx * n, cy - ry * n, cx + rx * n, cy + ry * n], fill=height)
-
-    bump(0.015, 0.47, 0.11, 0.10, 205)  # jaw
-    bump(0.165, 0.385, 0.055, 0.05, 185)  # muzzle
-    for k in range(7):  # locks of the mane
-        u = k / 6
-        x, y = spot(-0.16 + 0.13 * u * u, 0.24 + 0.36 * u)
-        draw.line([(x, y), (x + 0.13 * n, y + 0.05 * n)], fill=60, width=11)
-    bump(0.055, 0.525, 0.024, 0.018, 30)  # eye
-    carved = _blur(np.asarray(relief, dtype=float) / 255, 5) * 2 - 1
-    distance = np.where(inside, -best, best) / n
-    return np.dstack([distance, carved, np.zeros((n, n)), np.zeros((n, n))])
-
-
 def build_corners() -> None:
     for scene, name in ((SCENE_LANTERN, "lantern"), (SCENE_CARVING, "carving")):
         size = (CORNER_PX, CORNER_PX)
-        color, alpha = _scene("frozen_lake_corners.glsl", scene, size, 260, [_horse_field()])
+        color, alpha = _scene("frozen_lake_corners.glsl", scene, size, 260, [knight_field()])
         _save(color, _THEME_DIR / f"{name}.webp", quality=74, alpha=alpha)
 
 

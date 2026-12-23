@@ -159,6 +159,33 @@ describe('Zen Garden and Frozen Lake ornaments', () => {
   });
 });
 
+describe('Classic', () => {
+  const start = css.indexOf("The Classic theme's layers");
+  const classic = css.slice(start, css.indexOf("The Old Library theme's layers"));
+
+  // The landing page is prerendered and a first visit has no data-theme until the bundle runs.
+  it('looks the same before data-theme is set', () => {
+    const roots = [...classic.matchAll(/^ *(\S[^\n{]*\[data-theme='classic'\][^\n{]*)\{/gm)].map((m) => m[1] ?? '');
+    expect(roots.length).toBeGreaterThan(0);
+    for (const root of roots) expect(root).toMatch(/^html:is\(\[data-theme='classic'\], :not\(\[data-theme\]\)\)/);
+  });
+
+  // It is the default theme: the login and phones must not download the picture.
+  it('loads the page picture in the app and on the homepage, on wide screens only', () => {
+    expect(classic.match(/url\(/g)).toHaveLength(1);
+    const wide = classic.slice(classic.indexOf('@media (min-width: 1024px) {')).split('\n  }\n')[0] ?? '';
+    expect(wide).toMatch(/body:has\(\.app-page, \.home-page\)::before \{[^}]*night-board\.webp/);
+  });
+
+  // The toolbar color exists three times: before the bundle runs, in the theme, and in the manifest.
+  it('has one browser toolbar color', () => {
+    const color = /--browser-chrome: (#[0-9a-f]{6});/.exec(css)?.[1] ?? 'none';
+    const read = (file: string): string => readFileSync(resolve(process.cwd(), file), 'utf8');
+    expect(read('index.html')).toContain(`<meta name="theme-color" content="${color}" />`);
+    expect(read('vite.config.ts')).toContain(`theme_color: '${color}'`);
+  });
+});
+
 describe('themed shadows', () => {
   // Unlayered rules beat Tailwind's utilities: without its ring variables a themed box-shadow
   // removed the keyboard focus ring and the active-filter ring.
