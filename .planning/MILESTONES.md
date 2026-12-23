@@ -19,8 +19,8 @@
 **Known gaps, recorded rather than smoothed over:**
 
 - **283 and 285 measurements pending**: the average Score % of the week of 2026-12-21 against the 60 to 75% target and the caught rate under rules version 8, both to read on or after 2026-12-28.
-- **284 open**: a guest's first session on prod (L-1), its request time (L-2), completion and puzzle-1 solve rate from mid January 2027 (L-3).
-- **286 open**: the themes on a real phone (L-1, owner), theme usage in Umami about four weeks after the release (L-2).
+- **284 open**: the request time of a guest's first session on prod (L-2), completion and puzzle-1 solve rate from mid January 2027 (L-3).
+- **286 open**: theme usage in Umami about four weeks after the release (L-2).
 - **End-of-game badges**: small direct commit, checked in the running app and by the full suites, no independent review. On the ~100px Openings cards the badge covers part of the king.
 
 ---
