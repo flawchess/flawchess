@@ -8,6 +8,8 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ## [Unreleased]
 
+## [v2.37] Train for New Players & App Themes — 2026-12-23
+
 ### Added
 
 - The final position of a game now shows how it ended, as a badge on the king: # for checkmate, a flag for resignation, a clock for timeout and a door for an abandoned game on the loser's king, ½ on both kings for a draw. On the analysis board, the Library and Opening game cards and the bot board. On the analysis board, sidelines that end in checkmate or stalemate show it too.
@@ -2072,7 +2074,8 @@ bookmarks, game cards, and rating / stats pages.
 - Rating history, global stats, openings W/D/L charts.
 - Multi-user auth with data isolation.
 
-[Unreleased]: https://github.com/flawchess/flawchess/compare/v2.36...HEAD
+[Unreleased]: https://github.com/flawchess/flawchess/compare/v2.37...HEAD
+[v2.37]: https://github.com/flawchess/flawchess/compare/v2.36...v2.37
 [v2.36]: https://github.com/flawchess/flawchess/compare/v2.35...v2.36
 [v2.35]: https://github.com/flawchess/flawchess/compare/v2.34...v2.35
 [v2.34]: https://github.com/flawchess/flawchess/compare/v2.33...v2.34
