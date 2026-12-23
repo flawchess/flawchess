@@ -2580,7 +2580,8 @@ export default function Analysis() {
     return (
       <div
         data-testid="analysis-page"
-        className={cn('flex min-h-0 flex-1 flex-col bg-page', hasPhoneFooter && 'pt-safe')}
+        // wide-page: keeps the theme's motion beside this wider layout (index.css).
+        className={cn('wide-page flex min-h-0 flex-1 flex-col bg-page', hasPhoneFooter && 'pt-safe')}
       >
         {pasteModalNode}
         {engineGateNode}

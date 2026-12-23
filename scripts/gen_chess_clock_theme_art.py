@@ -4,6 +4,7 @@ Everything is procedural: no network, no API key, no third-party pictures. Fixed
 gives the same pictures. Outputs are committed, because the build has no Python step:
 
     frontend/src/assets/themes/chess-clock/hall.webp        rows of set-up boards (page backdrop)
+    frontend/src/assets/themes/chess-clock/turn-*.webp      its clocks with one side's display dark
     frontend/src/assets/themes/chess-clock/digital.webp     digital clock, lower left page corner
     frontend/src/assets/themes/chess-clock/colon.webp       its blinking colon, same frame
     frontend/src/assets/themes/chess-clock/mechanical.webp  wooden clock, lower right page corner
@@ -16,7 +17,7 @@ gives the same pictures. Outputs are committed, because the build has no Python 
 The hall and the clocks are 3D: signed distance fields, ray marched on most cores (some minutes
 in all). The font needs fontTools, which the project does not depend on:
 
-    uv run --with fonttools --with brotli python -m scripts.gen_chess_clock_theme_art [hall|clocks|housing|vinyl|pieces|font ...]
+    uv run --with fonttools --with brotli python -m scripts.gen_chess_clock_theme_art [hall|turns|clocks|housing|vinyl|pieces|font ...]
 """
 
 from __future__ import annotations
@@ -590,6 +591,35 @@ def build_hall() -> None:
     _save(_tonemap((light + bloom) * 0.95), _THEME_DIR / "hall.webp", quality=66)
 
 
+# The displays of the two clocks nearest to the viewer on the left, in pixels of hall.webp: top left,
+# top right, bottom right, bottom left. The right half of the hall is its mirror image.
+_DISPLAYS = {
+    "near": [(76.5, 617.0), (159.5, 617.0), (165.5, 647.0), (84.5, 647.0)],
+    "far": [(360.5, 512.0), (412.5, 512.0), (416.0, 531.8), (364.5, 531.8)],
+}
+
+
+def build_turns() -> None:
+    """Covers for hall.webp, in its frame: a clock with the display of the side not to move dark."""
+    hall = np.asarray(Image.open(_THEME_DIR / "hall.webp").convert("RGB"), dtype=float) / 255
+    # The displays are the only greenish thing there, so pieces in front of one stay as they are.
+    display = np.clip((hall[..., 1] - hall[..., 0]) / 0.05, 0, 1)
+    display *= np.clip((hall[..., 0] - 0.35) / 0.15, 0, 1)
+    for name, corners in _DISPLAYS.items():
+        a, b, c, d = (np.array(corner) for corner in corners)
+        halves = {
+            "left": [a, (a + b) / 2, (c + d) / 2, d],
+            "right": [(a + b) / 2, b, c, (c + d) / 2],
+        }
+        for side, quad in halves.items():
+            mask = Image.new("L", (HALL_W, HALL_H), 0)
+            ImageDraw.Draw(mask).polygon([tuple(p) for p in quad], fill=255)
+            cover = np.asarray(mask, dtype=float) / 255 * display * 0.68
+            cover = np.maximum(cover, cover[:, ::-1])
+            ink = np.broadcast_to(_rgb("#1a3a33"), (HALL_H, HALL_W, 3))
+            _save(ink, _THEME_DIR / f"turn-{name}-{side}.webp", quality=60, alpha=cover)
+
+
 # ---------------------------------------------------------------- the two clocks (centimeters)
 
 
@@ -786,7 +816,7 @@ DIAL_PX = 100
 
 
 @cache
-def _dial(hour: float, minute: float, fallen: bool) -> Array:
+def _dial(hour: float, minute: float | None, fallen: bool) -> Array:
     """A clock face with its hands and the flag at 12, linear light."""
     size = int(2 * _DIAL_R * DIAL_PX)
     c, r = size / 2, size / 2
@@ -838,7 +868,8 @@ def _dial(hour: float, minute: float, fallen: bool) -> Array:
     )
     for color, dx, dy in (("#a9a48f", 9, 11), (ink, 0, 0)):
         hand(hour, 0.5, 0.055, color, dx, dy)
-        hand(minute, 0.8, 0.04, color, dx, dy)
+        if minute is not None:
+            hand(minute, 0.8, 0.04, color, dx, dy)
     draw.ellipse([c - 0.07 * r, c - 0.07 * r, c + 0.07 * r, c + 0.07 * r], fill="#b08a3e")
     return ((np.asarray(image, F) / 255) ** 2.2).astype(F)
 
@@ -924,7 +955,8 @@ def _mechanical_look(p: Array, what: Array, _: bool) -> tuple[Look, Array]:
     color[face] = np.where(
         left[:, None],
         _lookup(_dial(5.93 / 12, 56 / 60, False), u, v),
-        _lookup(_dial(6.05 / 12, 3 / 60, True), u, v),
+        # The left button is down, so this side runs. Its minute hand is CSS (.theme-corner).
+        _lookup(_dial(6.05 / 12, None, True), u, v),
     )
     shine[face], blur[face] = 0.45, 0.02
     return (color, shine, blur, (what == 3) | (what == 4)), np.zeros((len(p), 3), F)
@@ -1044,6 +1076,10 @@ def build_clocks() -> None:
     _save(
         np.broadcast_to(_rgb(LCD_INK), lit.shape), _THEME_DIR / "colon.webp", quality=60, alpha=ink
     )
+    build_mechanical()
+
+
+def build_mechanical() -> None:
     color, alpha = _photograph(digital=False)
     _save(color, _THEME_DIR / "mechanical.webp", quality=84, alpha=alpha)
 
@@ -1163,7 +1199,9 @@ def build_pieces() -> None:
 
 _PARTS: dict[str, Callable[[], None]] = {
     "hall": build_hall,
+    "turns": build_turns,
     "clocks": build_clocks,
+    "mechanical": build_mechanical,
     "housing": build_housing,
     "vinyl": build_vinyl,
     "pieces": build_pieces,

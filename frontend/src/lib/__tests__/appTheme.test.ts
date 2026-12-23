@@ -161,7 +161,7 @@ describe('Zen Garden and Frozen Lake ornaments', () => {
 
 describe('Classic', () => {
   const start = css.indexOf("The Classic theme's layers");
-  const classic = css.slice(start, css.indexOf("The Old Library theme's layers"));
+  const classic = css.slice(start, css.indexOf("The Steampunk Library theme's layers"));
 
   // The landing page is prerendered and a first visit has no data-theme until the bundle runs.
   it('looks the same before data-theme is set', () => {

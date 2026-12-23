@@ -7,6 +7,7 @@ are committed, because the build has no Python step:
     frontend/src/assets/themes/exile/cosmos.webp      the void (board layer, page backdrop)
     frontend/src/assets/themes/exile/stars.webp       tileable near stars (transparent)
     frontend/src/assets/themes/exile/slab.webp        the floor: torn parchment on the light squares
+    frontend/src/assets/themes/exile/*-mist.webp      what swirls in the globes, a round layer that turns
     frontend/src/assets/themes/exile/scraps.webp      tileable loose scraps of it (page backdrop)
     frontend/src/assets/themes/exile/life|mana.webp   the two globes in the page corners
     frontend/src/assets/themes/exile/board-mini.webp  floor over void in one picture, for mini boards
@@ -40,6 +41,7 @@ COSMOS_PX = 1400
 STARS_PX = 640
 SCRAPS_PX = 1500
 GLOBE_PX = 640
+MIST_PX = 384
 SLAB_PX = 1024
 MINI_PX = 480
 AVATAR_WORK_PX = 512
@@ -108,6 +110,24 @@ def _save(rgb: Array, path: Path, quality: int, alpha: Array | None = None) -> N
     image = Image.fromarray((np.clip(channels, 0, 1) * 255).round().astype(np.uint8), mode)
     image.save(path, format="WEBP", quality=quality, method=6)
     print(f"{path.relative_to(_ASSETS)}  {path.stat().st_size / 1024:.0f} KB")
+
+
+def specks(
+    size: int, count: int, seed: int, radius: tuple[float, float], strength: tuple[float, float]
+) -> Array:
+    """Soft round specks on a tile, as coverage in 0..1: the snow and the dust of other themes."""
+    rng = np.random.default_rng(seed)
+    px, py = np.meshgrid(np.arange(size) + 0.5, np.arange(size) + 0.5)
+    cover = np.zeros((size, size))
+    for _ in range(count):
+        cx, cy = rng.uniform(0, size, 2)
+        dx = (px - cx + size / 2) % size - size / 2
+        dy = (py - cy + size / 2) % size - size / 2
+        sigma = rng.uniform(*radius)
+        cover = np.maximum(
+            cover, rng.uniform(*strength) * np.exp(-(dx**2 + dy**2) / (2 * sigma**2))
+        )
+    return cover
 
 
 # ---------------------------------------------------------------- cosmos
@@ -856,6 +876,26 @@ def _glass_globe(x: Array, y: Array, stops: list[tuple[float, str]], seed: int) 
     return color * (1 - 0.75 * _smooth(0.955, 1.0, radius))[..., None]
 
 
+def build_mists() -> None:
+    """Clouds for the two globes: light and dark ones, gone toward the glass's edge."""
+    size, field = MIST_PX, 1024
+    v, u = (np.mgrid[0:size, 0:size] + 0.5) / size * 2 - 1
+    radius, turn = np.hypot(u, v), np.arctan2(v, u)
+    # Wound up toward the middle, like cream in coffee.
+    turn = turn + 2.2 * np.exp(-((radius / 0.55) ** 2))
+    px, py = radius * np.cos(turn) * field * 0.30, radius * np.sin(turn) * field * 0.30
+    fade = 1 - _smooth(0.62, 0.96, radius)
+    for name, dark, light, seed in (
+        ("life", "#2a0206", "#ff6a5e", 74),
+        ("mana", "#020a2c", "#7ab8ff", 84),
+    ):
+        cloud = _sample(_noise(field, 3.4, seed), px + field / 2, py + field / 2)
+        cloud = np.clip((cloud - np.median(cloud)) / (2.2 * cloud.std()), -1, 1)
+        color = np.where(cloud[..., None] > 0, _rgb(light), _rgb(dark))
+        alpha = np.where(cloud > 0, 0.50, 0.75) * np.abs(cloud) ** 1.3 * fade
+        _save(color, _THEME_DIR / f"{name}-mist.webp", quality=70, alpha=alpha)
+
+
 def build_globes() -> None:
     """Life and mana, each watched over by a marble horse, for the page's lower corners."""
     # Drawn at twice the size and scaled down once: that is what keeps the edges sharp. The
@@ -908,6 +948,7 @@ def build_globes() -> None:
         )
         pixels = np.asarray(small, dtype=float) / 255
         _save(pixels[..., :3], _THEME_DIR / f"{name}.webp", quality=88, alpha=pixels[..., 3])
+    build_mists()
 
 
 def build_board() -> None:

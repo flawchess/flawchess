@@ -14,7 +14,7 @@ const THEME_LABELS: Record<ThemeId, string> = {
   classic: 'Classic',
   'chess-clock': 'Chess Clock',
   exile: 'Pawn of Exile',
-  'old-library': 'Old Library',
+  'old-library': 'Steampunk Library',
   'frozen-lake': 'Frozen Lake',
   'zen-garden': 'Zen Garden',
 };

@@ -295,13 +295,20 @@ vec3 beyond(vec3 o, vec3 d) {
   return c;
 }
 
+// The roofs have steps in their height, so a step along the ray can end inside of them, where no light
+// gets in: that made black blots along the ridges. From there, go back to where the ray entered.
 float march(vec3 o, vec3 d, float tmax, out int mat) {
-  float t = .004; mat = -1;
+  float t = .004, before = 0.; mat = -1;
   for (int i = 0; i < 260; i++) {
     vec3 p = o + d * t; if (p.z > 28. && d.z > 0.) return -1.;
     if (p.y > 72. && d.y > 0.) return -1.;
-    vec2 r = map(p); if (r.x < .0007 + .00022 * t) { mat = int(r.y + .5); return t; }
-    t += min(r.x, 6.); if (t > tmax) return -1.;
+    float eps = .0007 + .00022 * t; vec2 r = map(p);
+    if (r.x < -eps) for (int k = 0; k < 14; k++) {
+      float half_ = .5 * (before + t); vec2 h = map(o + d * half_);
+      if (h.x < eps) { t = half_; r = h; } else before = half_;
+    }
+    if (r.x < eps) { mat = int(r.y + .5); return t; }
+    before = t; t += min(r.x, 6.); if (t > tmax) return -1.;
   }
   return -1.;
 }
@@ -368,7 +375,15 @@ vec4 render(vec2 px) {
   vec3 o = vec3(0, 0, EYE), d = normalize(vec3(uv.x * 1.16, 1., uv.y * 1.16 + .02)), sum = vec3(0), thr = vec3(1);
   for (int b = 0; b < 4; b++) {
     int mat; float t = march(o, d, 160., mat), tt, z; vec3 c;
-    if (nearTrees(o, d, t > 0. ? t : 400., tt, c)) { sum += thr * (b == 0 ? mist(c, tt, 0.) : c); break; }
+    if (nearTrees(o, d, t > 0. ? t : 400., tt, c)) {
+#ifdef FAR_MASK
+      return vec4(0);
+#endif
+      sum += thr * (b == 0 ? mist(c, tt, 0.) : c); break;
+    }
+#ifdef FAR_MASK  // only where the sky and the mountains are: the cranes fly there
+    return vec4(t < 0. && !forest(o, d, 900., tt, c, z) ? 1. : 0.);
+#endif
     if (t < 0.) {
       vec3 far = b > 1 ? sky(d) : forest(o, d, 900., tt, c, z) ? mist(c, tt * 1.5, z * .8) : beyond(o, vec3(d.x, max(d.y, .05), d.z));
       if (d.y < .05 && b > 0) far = sky(vec3(d.xy, abs(d.z)));

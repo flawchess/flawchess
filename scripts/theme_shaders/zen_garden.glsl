@@ -1,5 +1,5 @@
-// The Zen Garden close up. SCENE: 2 a water basin in moss, for the lower left page corner; 3 the
-// board, from straight above: stone slabs in raked gravel; 4 the board of the mini boards.
+// The Zen Garden close up. SCENE: 2 a water basin in moss, in a clay dish on the veranda
+// (zen_veranda.glsl), for the lower left page corner; 3 the board, from straight above: stone slabs in raked gravel; 4 the board of the mini boards.
 #include "common.glsl"
 
 #if SCENE == 2
@@ -7,7 +7,7 @@ const vec3 SUN = normalize(vec3(-.66, -.42, .62));  // as in zen_temple.glsl
 #else
 const vec3 SUN = normalize(vec3(-.62, .50, .62));
 #endif
-const int SAND = 0, ROCK = 1, MOSS = 2, LEAF = 3, BAMBOO = 4, WATER = 5, SLAB = 6, PEBBLE = 7;
+const int SAND = 0, ROCK = 1, MOSS = 2, LEAF = 3, BAMBOO = 4, WATER = 5, SLAB = 6, PEBBLE = 7, FLOOR = 8, DISH = 9;
 #if SCENE == 3 || SCENE == 4
 const float TOP = .5;
 #else
@@ -91,7 +91,7 @@ float maple(vec2 p, float size) {
 
 #if SCENE == 2
 const int N_LEAVES = 6;
-const vec4 LEAF_AT[6] = vec4[6](vec4(3.42, 1.42, .25, .9), vec4(.62, 2.05, .27, 2.2), vec4(1.65, 3.5, .30, 5.6), vec4(4.35, 3.0, .25, 3.7), vec4(4.72, 1.9, .22, .1), vec4(2.35, .42, .22, 4.5));
+const vec4 LEAF_AT[6] = vec4[6](vec4(3.42, 1.42, .25, .9), vec4(.95, 1.62, .27, 2.2), vec4(1.65, 3.5, .30, 5.6), vec4(4.35, 3.0, .25, 3.7), vec4(4.72, 1.9, .22, .1), vec4(2.35, .42, .22, 4.5));
 #else
 const int N_LEAVES = 0;
 const vec4 LEAF_AT[1] = vec4[1](vec4(0));
@@ -150,8 +150,28 @@ float slabSdf(vec3 p, out vec2 id) {
 
 vec2 best(vec2 a, float d, int m) { return d < a.x ? vec2(d, m) : a; }
 
+#if SCENE == 2
+const float DOWN = -.42;  // the floor under the dish
+// An oval dish of dark clay, as for viewing stones: a flared wall with a lip, on low feet.
+float dishSdf(vec3 p, out float inside) {
+  const vec2 AT = vec2(3.08, 1.86), R = vec2(2.92, 2.72);
+  float e = ell(p.xy, AT, R) - .16 * smoothstep(DOWN, .2, p.z) + .16;
+  inside = e + .13;
+  float wall = max(abs(e + .065) - .065, max(p.z - .17, DOWN + .10 - p.z));
+  wall = smin(wall, length(vec2(e + .03, p.z - .17)) - .075, .04);
+  float base = max(e, abs(p.z - DOWN - .16) - .06);
+  float feet = max(length(abs(p.xy - AT) - R * vec2(.62, .60)) - .34, abs(p.z - DOWN - .06) - .07);
+  return min(min(wall, base), feet) * .8;
+}
+#endif
+
 vec2 map(vec3 p) {
   vec2 res = vec2((p.z - rakeHeight(p.xy)) * .75, SAND);
+#if SCENE == 2
+  float inside, dish = dishSdf(p, inside);
+  res.x = max(res.x, max(inside * .8, -.25 - p.z));
+  res = best(best(res, p.z - DOWN, FLOOR), dish, DISH);
+#endif
 #if SCENE == 3 || SCENE == 4
   vec2 id; res = best(res, slabSdf(p, id) * .85, SLAB);
 #else
@@ -220,6 +240,9 @@ float march(vec3 o, vec3 d, float tmax, out int mat) {
   mat = int(map(o + d * t).y + .5);
   return t;
 }
+#if SCENE == 2
+#include "zen_veranda_shadow.glsl"
+#endif
 vec3 normalAt(vec3 p) {
   const vec2 e = vec2(.0035, -.0035);
   return normalize(e.xyy * map(p + e.xyy).x + e.yyx * map(p + e.yyx).x + e.yxy * map(p + e.yxy).x + e.xxx * map(p + e.xxx).x);
@@ -228,6 +251,14 @@ vec3 normalAt(vec3 p) {
 void surface(vec3 p, vec3 n, int mat, out vec3 al, out float gloss) {
   gloss = 0.;
   float fine = texture(iTex0, p.xy * 1.9).a, mid = texture(iTex0, p.xy * .31).g, broad = texture(iTex0, p.xy * .035).r;
+#if SCENE == 2
+  if (mat == FLOOR) { al = BOARDS; return; }
+  if (mat == DISH) {
+    al = mix(hex(0x2f3a3e), hex(0x55656a), fbm(p * vec3(3., 3., 9.), 4));
+    al = mix(al, hex(0x7a5a42), .5 * smoothstep(.55, .75, fbm(p * 5. + 4., 3)));
+    gloss = .06; return;
+  }
+#endif
   if (mat == SAND) {
     // Pale granite gravel: mostly cream, a few dark and rust grains.
     vec2 c = cells(p.xy * 46.); vec2 id = floor(p.xy * 46.);
@@ -289,25 +320,19 @@ const vec3 SUN_COLOR = vec3(1.0, .90, .74) * 2.55;
 vec4 render(vec2 px) {
 #if SCENE == 2
   vec2 uv = (px - .5 * iResolution) / iResolution.y;
-  vec3 at = vec3(3.0, 1.75, .55), o = at + vec3(.9, -8.2, 4.9);
+  vec3 at = vec3(3.3, 1.75, .45), o = at + vec3(.9, -8.2, 4.9);
   vec3 f = normalize(at - o), rgt = normalize(cross(f, vec3(0, 0, 1))), up = cross(rgt, f);
-  vec3 d = normalize(f * 9.6 + (rgt * uv.x + up * uv.y) * 6.0);
+  vec3 d = normalize(f * 9.6 + (rgt * uv.x + up * uv.y) * 6.7);
 #else
   vec3 o = vec3(px / iResolution.x * 8., 8.), d = vec3(0, 0, -1);
 #endif
   vec3 sum = vec3(0), thr = vec3(1);
-  float alpha = 1.;
   bool wet = false;
   for (int b = 0; b < 4; b++) {
     int mat; float t = march(o, d, 24., mat);
 #if SCENE == 2
-    if (b == 0) {
-      // The gravel around the moss runs out into the gravel of the page's picture.
-      vec3 g = t < 0. ? vec3(99) : o + d * t; float wob = texture(iTex0, g.xy * .021).r - .5;
-      if (t < 0.) return vec4(0);
-      if (mat == SAND) alpha = 1. - smoothstep(RINGS * .20, RINGS * .62, island(g.xy) + wob * .12);
-      if (alpha <= 0.) return vec4(0);
-    }
+    if (b == 0 && t < 0.) return vec4(0);
+    if (b == 0 && mat == FLOOR) return shadowOnBoards(o + d * t) * smoothstep(1., .96, px.x / iResolution.x);
 #endif
     // The water is a plane, so it does not slow the march down.
     if (d.z < 0. && o.z > WATER_Z) {
@@ -346,5 +371,5 @@ vec4 render(vec2 px) {
     thr *= al;
     o = q; d = cosineDir(n);
   }
-  return vec4(sum, 1) * alpha;
+  return vec4(sum, 1);
 }

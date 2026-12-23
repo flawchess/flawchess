@@ -41,6 +41,7 @@ import { OpeningsPage } from '@/pages/Openings';
 import { EndgamesPage } from '@/pages/Endgames';
 import { AdminPage } from '@/pages/Admin';
 import { PrivacyPage } from '@/pages/Privacy';
+import { ThemeMotion } from '@/components/theme/ThemeMotion';
 import { SettingsSheet, SettingsSheetButton } from '@/components/settings/SettingsSheetButton';
 import { SettingsDialogButton } from '@/components/settings/SettingsDialogButton';
 import { WelcomePage } from '@/pages/Welcome';
@@ -1198,6 +1199,7 @@ function App() {
               </div>
             }
           >
+            <ThemeMotion />
             <AppRoutes />
             <Toaster richColors />
           </Sentry.ErrorBoundary>

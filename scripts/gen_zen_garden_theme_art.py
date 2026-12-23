@@ -6,9 +6,11 @@ the Japanese characters come from outside, from a free brush font (scripts/theme
 network). Outputs are committed, because the build has no Python step:
 
     frontend/src/assets/themes/zen-garden/garden.webp      garden and temple (page backdrop)
-    frontend/src/assets/themes/zen-garden/basin.webp       water basin and ladle, lower left corner
+    frontend/src/assets/themes/zen-garden/basin.webp       water basin in a dish, lower left page corner
     frontend/src/assets/themes/zen-garden/writing.webp     writing table, lower right page corner
-    frontend/src/assets/themes/zen-garden/scroll.webp      hanging scroll with calligraphy, on its arm
+    frontend/src/assets/themes/zen-garden/veranda.webp     the floor that both stand on, repeats sideways
+    frontend/src/assets/themes/zen-garden/scroll.webp      hanging scroll with calligraphy, sways on its hook
+    frontend/src/assets/themes/zen-garden/arm.webp         the arm and the hook it hangs from, same frame
     frontend/src/assets/themes/zen-garden/post.webp        the post that carries the arm, tileable
     frontend/src/assets/themes/zen-garden/enso.webp        the circle drawn in one breath (dialogs)
     frontend/src/assets/themes/zen-garden/board.webp       the board: stone slabs in raked gravel
@@ -18,9 +20,12 @@ network). Outputs are committed, because the build has no Python step:
     frontend/src/assets/themes/zen-garden/beam.webp        cedar beam under the navigation, tileable
     frontend/src/assets/themes/zen-garden/ink.webp         one brush stroke, a border image (buttons)
     frontend/src/assets/themes/zen-garden/rule.webp        a thin brush stroke (lines, active link)
+    frontend/src/assets/themes/zen-garden/leaf.webp        one maple leaf, falls beside the page now and then
+    frontend/src/assets/themes/zen-garden/crane.webp       one wingbeat of a crane, frame by frame
+    frontend/src/assets/themes/zen-garden/far.webp         where the garden picture shows sky and mountains (mask)
     frontend/src/assets/themes/zen-garden/pieces/*.svg     clam shell and slate, like Go stones
 
-    uv run python -m scripts.gen_zen_garden_theme_art [garden|corners|scroll|enso|board|paper|wood|ink|pieces ...]
+    uv run python -m scripts.gen_zen_garden_theme_art [garden|corners|scroll|enso|board|paper|wood|ink|leaf|cranes|pieces ...]
 """
 
 from __future__ import annotations
@@ -48,16 +53,23 @@ from scripts.gen_exile_theme_art import (
 from scripts.gen_old_library_theme_art import _grain
 from scripts.theme_brush import enso, seal, written
 from scripts.theme_shader import picture, render, shader
-from scripts.theme_zen_trees import FOREST, NEAR, paint_tree
+from scripts.theme_zen_trees import FOREST, NEAR, maple_leaf, paint_tree
 
 _THEME_DIR = _ASSETS / "themes" / "zen-garden"
 _PIECES_DIR = _THEME_DIR / "pieces"
 
 GARDEN_W, GARDEN_H = 2560, 1600
 CORNER_PX = 960
+VERANDA_W, VERANDA_H = 1920, 360
+# The last row of each corner picture: a little below its object, so that it stands near the page's edge.
+BASIN_BOTTOM, WRITING_BOTTOM = 815, 755
 BOARD_PX = 1440
 MINI_PX = 480
 WASHI_PX = 640
+LEAF_PX = 96
+CRANE_W, CRANE_H, CRANE_FRAMES = 140, 140, 14
+# The part of the garden picture that the mask for the cranes covers, from its upper edge.
+FAR_W, FAR_SHARE = 1600, 0.4
 
 SCROLL_W, SCROLL_H = 420, 1240
 # Beside the scroll: room above it for the arm it hangs from, to its right for the post.
@@ -83,7 +95,7 @@ def _garden(scene: int, width: int, height: int, samples: int) -> tuple[Array, A
     return picture(render(source, width, height, samples, [_noise_texture()]))
 
 
-def build_garden() -> None:
+def _garden_textures() -> list[Array]:
     jobs = [
         (row, i) for row, trees in (("near", NEAR), ("forest", FOREST)) for i in range(len(trees))
     ]
@@ -91,20 +103,33 @@ def build_garden() -> None:
         painted = list(pool.map(paint_tree, jobs))
     near = np.concatenate(painted[: len(NEAR)], axis=1) / 255
     forest = np.concatenate(painted[len(NEAR) :], axis=1) / 255
-    textures = [_noise_texture(), near, forest]
+    return [_noise_texture(), near, forest]
+
+
+def build_garden() -> None:
+    textures = _garden_textures()
     color, _ = picture(render(shader("zen_temple.glsl"), GARDEN_W, GARDEN_H, 48, textures))
     _save(color, _THEME_DIR / "garden.webp", quality=72)
 
 
-def _save_corner(name: str, color: Array, alpha: Array) -> None:
-    """Without the empty rows above and below: the picture stands on the page's lower edge."""
-    rows = np.flatnonzero(alpha.max(axis=1) > 0.02)
-    cut = slice(rows[0], rows[-1] + 1)
+def _save_corner(name: str, color: Array, alpha: Array, bottom: int) -> None:
+    """From the object's top down to row `bottom`. Above the object there is only a trace of shadow."""
+    top = int(np.flatnonzero(alpha.max(axis=1) > 0.5)[0]) - 2
+    cut = slice(top, bottom)
     _save(color[cut], _THEME_DIR / f"{name}.webp", quality=74, alpha=alpha[cut])
 
 
+def _build_veranda() -> None:
+    source = shader("zen_veranda.glsl")
+    color, alpha = picture(render(source, VERANDA_W, VERANDA_H, 24, [_noise_texture()]))
+    cut = slice(int(np.flatnonzero(alpha.max(axis=1) > 0.02)[0]), None)
+    _save(color[cut], _THEME_DIR / "veranda.webp", quality=74, alpha=alpha[cut])
+
+
 def build_corners() -> None:
-    _save_corner("basin", *_garden(SCENE_BASIN, CORNER_PX, CORNER_PX, samples=120))
+    _build_veranda()
+    basin, cover = _garden(SCENE_BASIN, CORNER_PX, CORNER_PX, samples=120)
+    _save_corner("basin", basin, cover, BASIN_BOTTOM)
     # Ink in the red channel, the seal in the green one.
     size = 1024
     sheet = np.zeros((size, size, 4))
@@ -112,7 +137,7 @@ def build_corners() -> None:
     sheet[800:930, 830:960, 1] = seal(130, 5, "心")
     textures = [_noise_texture(), sheet]
     pixels = render(shader("zen_writing.glsl"), CORNER_PX, CORNER_PX, 120, textures)
-    _save_corner("writing", *picture(pixels))
+    _save_corner("writing", *picture(pixels), WRITING_BOTTOM)
 
 
 # ---------------------------------------------------------------- calligraphy
@@ -266,10 +291,11 @@ def _build_post(scroll: Array, scroll_alpha: Array) -> None:
     bend = np.arctan2(y - ring_y, x - hook_x)
     bow = _smooth(2.9, 2.1, np.abs(ring - 9)) * ~((bend > -np.pi) & (bend < -np.pi / 2 - 0.15))
     put(iron, np.clip(plate + stem + bow, 0, 1))
-    hung, hung_alpha = np.zeros((h, w, 3)), np.zeros((h, w))
-    hung[drop:, :SCROLL_W], hung_alpha[drop:, :SCROLL_W] = scroll, scroll_alpha
-    put(hung, hung_alpha)
-    # The front of the hook lies over the cord.
+    _save(np.clip(color, 0, 1), _THEME_DIR / "arm.webp", quality=80, alpha=alpha)
+    # A picture of its own, because it sways around the ring (.theme-corner in index.css). The front of
+    # the hook lies over the cord; at the pivot, so it does not move.
+    color, alpha = np.zeros((h, w, 3)), np.zeros((h, w))
+    color[drop:, :SCROLL_W], alpha[drop:, :SCROLL_W] = scroll, scroll_alpha
     put(iron, bow * (x > hook_x) * (y > ring_y))
     _save(np.clip(color, 0, 1), _THEME_DIR / "scroll.webp", quality=80, alpha=alpha)
 
@@ -441,7 +467,109 @@ def _build_rule() -> None:
     _save(color, _THEME_DIR / "rule.webp", quality=60, alpha=np.clip(body * dry * ends, 0, 1))
 
 
+# ---------------------------------------------------------------- cranes
+
+
+def _crane(phase: float) -> Array:
+    """A red-crowned crane that flies to the right, at a point of its wingbeat (0 to 1): RGBA."""
+    work = 8
+    size = (CRANE_W * work, CRANE_H * work)
+    image = Image.new("RGBA", size, (240, 240, 236, 0))
+    draw = ImageDraw.Draw(image)
+    beat = 2 * np.pi * phase
+    lift = -0.05 * np.sin(beat)
+
+    def at(x: float, y: float, z: float) -> tuple[float, float]:
+        """From forward, toward the viewer, up (in half lengths of the bird) to the frame."""
+        scale = size[0] * 0.44
+        return (
+            size[0] * 0.5 + (x + 0.22 * y) * scale,
+            size[1] * 0.52 - (z + lift - 0.16 * y) * scale,
+        )
+
+    def wing(side: int, white: str, black: str) -> None:
+        inner, outer = 0.14 + 0.52 * np.sin(beat), 0.05 + 0.80 * np.sin(beat - 0.75)
+        front, middle, back = [], [], []
+        y = z = 0.0
+        steps = 24
+        for i in range(steps + 1):
+            s = i / steps
+            chord = 0.43 * (1 - 0.25 * s) * np.sqrt(max(1 - max(s - 0.55, 0) ** 2 / 0.2025, 0))
+            lead = 0.20 + 0.06 * np.sin(np.pi * min(s * 1.6, 1)) - 0.20 * s**2
+            front.append(at(lead, side * y, z))
+            middle.append(at(lead - 0.62 * chord, side * y, z))
+            back.append(at(lead - chord, side * y, z))
+            angle = inner + (outer - inner) * _smooth(0.3, 0.7, np.array(s))
+            y += np.cos(angle) * 1.25 / steps
+            z += np.sin(angle) * 1.25 / steps
+        draw.polygon(front + back[::-1], fill=white)
+        # The black feathers are at the back of the inner wing; folded, they look like a black tail.
+        reach = int(steps * 0.62)
+        draw.polygon(middle[:reach] + back[:reach][::-1], fill=black)
+
+    def line(points: list[tuple[float, float]], widths: tuple[float, float], fill: str) -> None:
+        for i in range(60):
+            s = i / 59
+            x, z = (
+                np.interp(s * (len(points) - 1), range(len(points)), axis)
+                for axis in zip(*points, strict=True)
+            )
+            r = (widths[0] + (widths[1] - widths[0]) * s) * size[0] * 0.44
+            cx, cy = at(float(x), 0, float(z))
+            draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=fill)
+
+    wing(-1, "#d3d6d4", "#4a4d50")
+    line([(-0.25, 0.0), (-0.62, -0.03), (-0.98, -0.02)], (0.022, 0.012), "#4c4b49")
+    line([(-0.36, 0.0), (0.0, -0.01), (0.34, 0.02)], (0.05, 0.075), "#f4f2ea")
+    line([(-0.05, -0.02), (0.18, -0.01)], (0.10, 0.10), "#f4f2ea")
+    line([(0.30, 0.02), (0.56, 0.06), (0.74, 0.07)], (0.07, 0.030), "#f4f2ea")
+    line([(0.50, 0.045), (0.76, 0.07)], (0.034, 0.030), "#46474a")
+    line([(0.74, 0.075), (0.80, 0.075)], (0.036, 0.034), "#f4f2ea")
+    line([(0.80, 0.07), (0.98, 0.05)], (0.018, 0.006), "#7d7a5e")
+    line([(0.765, 0.100), (0.81, 0.095)], (0.020, 0.018), "#c23a2b")
+    wing(1, "#fbf9f1", "#3a3c40")
+    small = image.resize((CRANE_W, CRANE_H), Image.Resampling.LANCZOS)
+    return np.asarray(small, dtype=float) / 255
+
+
+def build_cranes() -> None:
+    # The first frame again at the end, so that no beat ends on an empty frame.
+    beat = np.concatenate([_crane(i / CRANE_FRAMES) for i in range(CRANE_FRAMES + 1)], axis=1)
+    # Far away, the air takes some of the color.
+    color = beat[..., :3] * 0.82 + _rgb("#dfe3e0") * 0.18
+    _save(color, _THEME_DIR / "crane.webp", quality=80, alpha=beat[..., 3])
+    height = GARDEN_H * FAR_W // GARDEN_W
+    source = "#define FAR_MASK\n" + shader("zen_temple.glsl")
+    mask = render(source, FAR_W, height, 16, _garden_textures())[..., 3]
+    mask = mask[: round(height * FAR_SHARE)]
+    _save(np.zeros((*mask.shape, 3)), _THEME_DIR / "far.webp", quality=60, alpha=mask)
+
+
 # ---------------------------------------------------------------- pieces
+
+
+def build_leaf() -> None:
+    work = LEAF_PX * 8
+    base = np.array([work * 0.5, work * 0.60])
+    blade = maple_leaf(work * 0.52, 0.0, 1.0) * [1, -1] + base
+    cover = Image.new("L", (work, work), 0)
+    draw = ImageDraw.Draw(cover)
+    draw.polygon([tuple(point) for point in blade], fill=255)
+    stalk = [tuple(base), (work * 0.51, work * 0.78), (work * 0.55, work * 0.93)]
+    draw.line(stalk, fill=255, width=work // 40, joint="curve")
+    veins = Image.new("L", (work, work), 0)
+    draw = ImageDraw.Draw(veins)
+    for tip in blade[1::2]:
+        draw.line([tuple(base), tuple(base + (tip - base) * 0.86)], fill=255, width=work // 90)
+    small = (LEAF_PX, LEAF_PX)
+    alpha = np.asarray(cover.resize(small, Image.Resampling.LANCZOS), dtype=float) / 255
+    vein = np.asarray(veins.resize(small, Image.Resampling.LANCZOS), dtype=float) / 255
+    # Paler toward the stalk, like the leaves on the gravel.
+    y, x = np.mgrid[0:LEAF_PX, 0:LEAF_PX] / LEAF_PX
+    far = np.clip(np.hypot(x - 0.5, y - 0.6) / 0.5, 0, 1)
+    color = _ramp(far, [(0, "#e8792f"), (0.55, "#d9482a"), (1, "#b52a20")])
+    color = color * (1 - 0.35 * vein[..., None])
+    _save(color, _THEME_DIR / "leaf.webp", quality=80, alpha=alpha)
 
 
 def _piece_svg(kind: str, white: bool) -> str:
@@ -510,6 +638,8 @@ _PARTS: dict[str, Callable[[], None]] = {
     "paper": build_washi,
     "wood": build_wood,
     "ink": build_ink,
+    "leaf": build_leaf,
+    "cranes": build_cranes,
     "pieces": build_pieces,
 }
 
