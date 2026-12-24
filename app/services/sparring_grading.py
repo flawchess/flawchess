@@ -178,7 +178,8 @@ async def _threat_key(
     if verdict.verdict != "threat":
         # A capped material search can miss a threat: "No threat" must not be the only answer.
         kind: Verdict = "none" if verdict.verdict == "none" and verdict.complete else "unclear"
-        return ThreatGrade(kind, verdict.moves, (), graded)
+        capped: UnclearReason | None = None if verdict.complete else "node_cap"
+        return ThreatGrade(kind, verdict.moves, (), graded, unclear_reason=capped)
     reason = await _unclear_reason(verdict, board, elo, policy)
     return ThreatGrade(
         verdict="threat" if reason is None else "unclear",

@@ -11,9 +11,11 @@ killed helper), the work falls back to a thread: slower, never wrong.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import multiprocessing
 import signal
+import threading
 from concurrent.futures import Executor, ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from typing import Final
@@ -28,6 +30,8 @@ LIVE_HELPER_PROCESSES: Final[int] = 2
 _PRELOAD: Final[list[str]] = ["app.services.threat_search"]
 
 _executor: ProcessPoolExecutor | None = None
+# `warm_up` runs in a thread. Held only to look at `_executor` or replace it.
+_lock = threading.Lock()
 
 
 def _ignore_interrupt() -> None:
@@ -39,29 +43,32 @@ def _noop() -> None:
     """Something to submit, so that the processes exist before the first grading."""
 
 
+def _new_executor() -> ProcessPoolExecutor:
+    # Not "fork": the app has threads (onnxruntime, asyncio) whose locks a fork copies.
+    context = multiprocessing.get_context("forkserver")
+    context.set_forkserver_preload(_PRELOAD)
+    return ProcessPoolExecutor(
+        LIVE_HELPER_PROCESSES, mp_context=context, initializer=_ignore_interrupt
+    )
+
+
 def live_executor() -> Executor | None:
-    """The helper pool, started on the first call; None when it cannot start (use a thread)."""
+    """The helper pool, created on the first call; None when that fails (use a thread). The
+    processes start with the first job."""
     global _executor
-    if _executor is None:
-        try:
-            # Not "fork": the app has threads (onnxruntime, asyncio) whose locks a fork copies.
-            context = multiprocessing.get_context("forkserver")
-            context.set_forkserver_preload(_PRELOAD)
-            _executor = ProcessPoolExecutor(
-                LIVE_HELPER_PROCESSES,
-                mp_context=context,
-                initializer=_ignore_interrupt,
-            )
-        except (OSError, ValueError) as exc:
-            logger.warning("sparring: no helper processes, grading in threads", exc_info=exc)
-            sentry_sdk.set_tag("source", "sparring")
-            sentry_sdk.capture_exception(exc)
-            return None
-    return _executor
+    with _lock:
+        if _executor is None:
+            try:
+                _executor = _new_executor()
+            except (OSError, ValueError) as exc:
+                logger.warning("sparring: no helper processes, grading in threads", exc_info=exc)
+                sentry_sdk.set_tag("source", "sparring")
+                sentry_sdk.capture_exception(exc)
+                return None
+        return _executor
 
 
-def warm_up() -> None:
-    """Start the processes ahead of the first grading (a new game). Never raises."""
+def _start_processes() -> None:
     executor = live_executor()
     if executor is None:
         return
@@ -69,22 +76,36 @@ def warm_up() -> None:
         for _ in range(LIVE_HELPER_PROCESSES):
             executor.submit(_noop)
     except (OSError, RuntimeError) as exc:
-        drop_broken(exc)
+        drop_broken(exc, executor)
 
 
-def drop_broken(exc: BaseException) -> None:
-    """Forget a pool that broke; the next call starts a new one."""
+def warm_up() -> asyncio.Future[None]:
+    """Start the processes ahead of the first grading (a new game). Never raises; nobody has to wait.
+
+    In a thread: starting them takes 0.6 s, and on the event loop no other request was served
+    meanwhile (review)."""
+    return asyncio.get_running_loop().run_in_executor(None, _start_processes)
+
+
+def drop_broken(exc: BaseException, broken: Executor | None) -> None:
+    """Forget a pool that broke; the next call starts a new one. A game can notice late, when
+    another one has replaced the pool already: the new one stays (review)."""
     global _executor
+    with _lock:
+        if broken is None or _executor is not broken:
+            return
+        _executor = None
     logger.warning("sparring: helper processes broke, starting new ones", exc_info=exc)
     sentry_sdk.set_tag("source", "sparring")
     sentry_sdk.capture_exception(exc)
-    stop_live_executor()
+    broken.shutdown(wait=False, cancel_futures=True)
 
 
 def stop_live_executor() -> None:
     """End the helpers (app shutdown). Safe to call without a start."""
     global _executor
-    executor, _executor = _executor, None
+    with _lock:
+        executor, _executor = _executor, None
     if executor is not None:
         executor.shutdown(wait=False, cancel_futures=True)
 

@@ -51,8 +51,10 @@ def grade(
     unclear_reason: UnclearReason | None = None,
     critical: bool = False,
     threat: bool = True,
+    smaller: bool | None = None,
 ) -> TurnGrade:
-    """A turn's grade. The two best moves are never one of the game's own."""
+    """A turn's grade. The two best moves are never one of the game's own. `smaller`: a smaller threat
+    beside the key, by default next to a clear one only."""
     gap = 0.2 if critical else 0.02
     position = PositionGrade(
         es=es,
@@ -68,7 +70,7 @@ def grade(
         ThreatGrade(
             verdict=verdict,
             moves=(KEY,) if has_key else (),
-            smaller=(SMALLER,) if verdict == "threat" else (),
+            smaller=(SMALLER,) if (verdict == "threat" if smaller is None else smaller) else (),
             graded=(KEY, SMALLER, ELSEWHERE),
             unclear_reason=unclear_reason,
         ),
@@ -87,6 +89,9 @@ class Graders:
     arrow_line: GradedLine | None = None
     # Cleared: position grades wait until it is set.
     open: asyncio.Event = field(default_factory=asyncio.Event)
+    # Plies whose grade alone waits, until `released`.
+    hold: set[int] = field(default_factory=set)
+    released: asyncio.Event = field(default_factory=asyncio.Event)
     # Plies the position grader was asked for, whether with a threat question.
     asked: list[tuple[int, bool]] = field(default_factory=list)
     arrows: list[str] = field(default_factory=list)
@@ -100,6 +105,8 @@ class Graders:
         ply = board.ply()
         self.asked.append((ply, with_threat))
         await self.open.wait()
+        if ply in self.hold:
+            await self.released.wait()
         found = self.by_ply.get(ply, self.default)
         if found is None or with_threat:
             return found

@@ -105,10 +105,11 @@ async def _set_goal(player: Player, goal: int) -> None:
     assert response.status_code == 200, response.text
 
 
-async def _play(player: Player, **finish: Any) -> str:
-    """A finished game with one scored turn (4 of 4 points)."""
+async def _play(player: Player, *, turns: int = 1, **finish: Any) -> str:
+    """A finished game with `turns` scored turns, 4 of 4 points each."""
     game = await player.new_game()
-    await player.play_turn(game, 16)
+    for ply in range(16, 16 + 2 * turns, 2):
+        await player.play_turn(game, ply)
     await player.finish(game, **finish)
     return game
 
@@ -394,10 +395,23 @@ async def test_games_that_do_not_count_stay_off_both_boards(
 async def test_three_games_rank_the_score(new_player: NewPlayer, clock: Clock) -> None:
     player = await new_player(rating=1500, goal=3)
     for _ in range(3):
-        await _play(player)
+        await _play(player, turns=5)
     points, score = await _boards(player)
-    assert (_own(points), _own(score)) == ((12, 3, False), (100, 3, False))
+    assert (_own(points), _own(score)) == ((60, 3, False), (100, 3, False))
     assert score["viewer"]["puzzles_to_qualify"] == 0
+
+
+async def test_games_left_after_one_answer_do_not_rank_the_score(
+    new_player: NewPlayer, clock: Clock
+) -> None:
+    """Review: three games with one right answer each were rank 1 with 100%. Short games add up to
+    full ones (D-47)."""
+    player = await new_player(rating=1500, goal=3)
+    for _ in range(3):
+        await _play(player, turns=2)
+    points, score = await _boards(player)
+    assert (_own(points), _own(score)) == ((24, 3, False), (100, 1, True))
+    assert score["viewer"]["puzzles_to_qualify"] == 2
 
 
 async def test_a_game_over_the_deadline_counts_in_both_weeks(

@@ -183,6 +183,10 @@ async def _write_position(
                 reason = _bank_reason(turns, turn)
                 if reason is not None:
                     game.banked_at_ply, game.bank_reason = turn.ply, reason
+                    # Bug fix (review): a grade can arrive after those of later turns, whose points
+                    # are then past the bank too. The boards add up what is stored.
+                    for later in turns:
+                        settle(game, later)
             if not is_banked(game, turn.ply):
                 board = board_at(game.moves.split()[: turn.ply])
                 turn.critical_asked = _asks_critical(game, board, position)
@@ -262,10 +266,11 @@ async def _grade_position(open_: _Open) -> TurnGrade | None:
             executor=executor,
         )
 
+    executor = sparring_workers.live_executor()
     try:
-        return await grade(sparring_workers.live_executor())
+        return await grade(executor)
     except BrokenProcessPool as exc:
-        sparring_workers.drop_broken(exc)
+        sparring_workers.drop_broken(exc, executor)
         return await grade(None)
 
 
@@ -274,17 +279,22 @@ async def _grade_answer(open_: _Open) -> AnswerResult:
     first (Threat Check D-48). When that search fails, the key alone decides."""
     turn = open_.turn
     assert turn.verdict is not None and turn.answer is not None  # `_next_work`
+    keys, smaller = turn.key_ucis.split(), turn.smaller_ucis.split()
+    if turn.verdict == QuestionVerdict.UNCLEAR:
+        # Bug fix (review): the biggest threat was too hard to ask for, and an arrow on the real
+        # capture next to it was called a false alarm.
+        keys += smaller
 
     def grade(arrow_line_kind: LineKind | None = None) -> AnswerResult:
         assert turn.verdict is not None and turn.answer is not None
         return grade_answer(
             verdict=QuestionVerdict(turn.verdict),
-            key_ucis=turn.key_ucis.split(),
+            key_ucis=keys,
             kind=AnswerKind(turn.answer),
             arrow_uci=turn.arrow_uci,
             late=False,
             arrow_line_kind=arrow_line_kind,
-            smaller_ucis=turn.smaller_ucis.split(),
+            smaller_ucis=smaller,
         ).result
 
     result = grade()

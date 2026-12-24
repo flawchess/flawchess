@@ -157,6 +157,7 @@ async def start_game(
     if game is None:
         game = await _new_game(session, user_id=user_id, request=request, now_utc=now_utc)
     engine.reserve_interactive(RESERVED_WORKERS, RESERVATION_SECONDS)
+    # Not awaited: the first start takes 0.6 s, and the first question comes at move 9.
     sparring_workers.warm_up()
     return SparringGameResponse(
         game_uuid=game.game_uuid,
@@ -271,12 +272,12 @@ async def _enter_turn(
 ) -> tuple[SparringGame, SparringTurn | None, chess.Board]:
     """Lock the game, bring its moves up to date, and find or create the turn at their end. The
     turn is None when it has no routine."""
-    engine.reserve_interactive(RESERVED_WORKERS, RESERVATION_SECONDS)
     game = await repo.game_by_uuid(session, user_id=user_id, game_uuid=game_uuid, lock=True)
     if game is None:
         raise SparringNotFoundError
     if game.status != "open":
         raise SparringConflictError("game_over")
+    engine.reserve_interactive(RESERVED_WORKERS, RESERVATION_SECONDS)
     board = _replay(moves)
     ply = len(moves)
     if not _is_players_turn(game, ply) or board.is_game_over():
@@ -443,6 +444,20 @@ async def answer_threat(
     return await _state(session, game, turn, len(request.moves))
 
 
+def _extend_moves(game: SparringGame, played: list[str]) -> None:
+    """Add the played move to the stored game.
+
+    Bug fix (review): after an outage an old move is sent again next to the current turn. It used
+    to cut the stored game back to that move, and the current turn was then graded on the wrong
+    board. A move the game has already gone past only has to be the one in it.
+    """
+    stored = game.moves.split()
+    if len(stored) < len(played):
+        game.moves = " ".join(played)
+    elif stored[: len(played)] != played:
+        raise SparringConflictError("moves_differ")
+
+
 def _take_move(
     game: SparringGame,
     turn: SparringTurn,
@@ -456,6 +471,7 @@ def _take_move(
         raise SparringInvalidError
     if turn.move_uci is not None:
         return
+    _extend_moves(game, [*request.moves, request.move])
     if request.answer is not None and turn.answer is None:
         _take_answer(turn, board, request.answer, now_utc)
         # Live, the player has seen no verdict in time, so the question is unscored.
@@ -465,7 +481,6 @@ def _take_move(
     if turn.critical_asked:
         turn.guessed_critical = request.guessed_critical
     turn.move_uci, turn.moved_at = request.move, now_utc
-    game.moves = " ".join([*request.moves, request.move])
     settle(game, turn)
 
 

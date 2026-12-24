@@ -5,9 +5,10 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from typing import Any
 
+import chess
 import pytest
 import pytest_asyncio
 from sqlalchemy import delete
@@ -16,6 +17,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.models.game import Game
 from app.models.sparring import SparringGame
 from app.services import engine, sparring_live, sparring_service
+from app.services.sparring_grading import MoveGrade, PositionGrade
 from tests.blunder_check_seed import register_user
 from tests.sparring_api import (
     BASE,
@@ -26,12 +28,20 @@ from tests.sparring_api import (
     UNGRADED,
     Graders,
     Player,
+    answer_body,
     grade,
 )
 
 pytestmark = pytest.mark.asyncio
 
 _FIRST = 16
+
+
+async def _until(done: Callable[[], bool]) -> None:
+    """Let the requests in the background run until `done`."""
+    async with asyncio.timeout(5):
+        while not done():
+            await asyncio.sleep(0.01)
 
 
 @pytest.fixture
@@ -136,6 +146,8 @@ async def test_a_switched_off_check_is_neither_asked_nor_scored(
 
 
 async def test_a_game_needs_a_check_and_a_slow_time_control(player: Player) -> None:
+    # D-31: named bots only, their strength is measured.
+    assert (await player.start(persona_id=None)).status_code == 422
     off = {"check_threat": False, "check_critical": False, "check_blunder": False}
     assert (await player.start(**off)).status_code == 422
     assert (await player.start(tc_preset="300+3")).status_code == 422
@@ -230,6 +242,17 @@ async def test_an_unclear_key_accepts_both_answers(
         state = await player.answer(game, _FIRST, arrow)
         assert state["threat"]["result"] == "accepted_unclear"
         assert state["threat"]["points"] == {"scored": 1, "possible": 1}
+
+
+async def test_a_smaller_threat_next_to_an_unclear_key_is_accepted(
+    player: Player, graders: Graders
+) -> None:
+    """Review: the key was too hard to ask for, and the real capture next to it was called wrong."""
+    graders.default = grade(verdict="unclear", unclear_reason="maia_cut", smaller=True)
+    game = await player.new_game()
+    state = await player.answer(game, _FIRST, SMALLER)
+    assert state["threat"]["result"] == "accepted_unclear"
+    assert (await player.move(game, _FIRST))["points"] == {"scored": 2, "possible": 2}
 
 
 async def test_an_arrow_outside_the_graded_lines_gets_its_own_search(
@@ -452,6 +475,77 @@ async def test_a_reload_gets_the_turn_back_as_it_was(player: Player) -> None:
     assert (state["answered"], state["moved"]) == (True, False)
     assert state["threat"]["result"] == "caught"
     assert state["points"] == {"scored": 3, "possible": 3}
+
+
+async def test_a_move_sent_again_does_not_shorten_the_game(
+    player: Player, graders: Graders, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review: after an outage an old move comes again while the current turn is graded. The stored
+    game lost its last moves, and the current move was graded on the old board."""
+    seen: list[tuple[int, bool]] = []
+
+    async def grade_move(
+        board: chess.Board, move: chess.Move, position: PositionGrade, search: Any
+    ) -> MoveGrade:
+        seen.append((board.ply(), move in board.legal_moves))
+        return MoveGrade(es_after=0.5, drop=0.0)
+
+    monkeypatch.setattr(sparring_live, "grade_move", grade_move)
+    game = await player.new_game()
+    await player.play_turn(game, _FIRST)
+    seen.clear()
+    graders.open.clear()
+    current = asyncio.create_task(player.move(game, 20, answer=answer_body(KEY), gave_up=True))
+    await _until(lambda: len(graders.asked) == 2)
+    again = asyncio.create_task(player.move(game, 18, answer=answer_body(KEY), gave_up=True))
+    await _until(lambda: len(graders.asked) == 3)
+    assert (await player.row(game)).moves.split() == GAME[:21]
+    graders.open.set()
+    await asyncio.gather(current, again)
+    assert sorted(seen) == [(18, True), (20, True)]
+
+
+async def test_an_old_move_that_is_not_the_games_is_refused(player: Player) -> None:
+    game = await player.new_game()
+    await player.turn(game, _FIRST)
+    # With this position the server knows the move played at the turn before.
+    await player.turn(game, 18)
+    path = f"{BASE}/games/{game}"
+    body = {"moves": GAME[:_FIRST], "move": "a2a4", "answer": answer_body(None)}
+    refused = await player.call("POST", f"{path}/move", body)
+    assert (refused.status_code, refused.json()["detail"]) == (409, "moves_differ")
+    assert (await player.turn(game, 20))["routine"] is True
+
+
+async def test_a_grade_that_banks_late_takes_the_later_points_back(
+    player: Player, graders: Graders
+) -> None:
+    """Review: the boards add the stored points up, so they have to say what the summary says."""
+    graders.by_ply = {16: grade(cp=900), 18: grade(cp=900), 20: grade(cp=700)}
+    game = await player.new_game()
+    await player.play_turn(game, _FIRST)
+    graders.hold.add(18)
+    slow = asyncio.create_task(player.move(game, 18, gave_up=True))
+    await _until(lambda: (18, True) in graders.asked)
+    state = await player.play_turn(game, 20)
+    assert (state["banked"], state["points"]["scored"]) == (None, 8)
+    graders.hold.clear()
+    graders.released.set()
+    await slow
+    assert (await player.row(game)).banked_at_ply == 18
+    assert [turn.points_scored for turn in await player.turns(game)] == [4, 0, 0]
+    await player.finish(game)
+    assert (await player.summary(game))["points"]["scored"] == 4
+
+
+async def test_an_unknown_game_reserves_no_engine_workers(
+    player: Player, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reserved: list[tuple[int, float]] = []
+    monkeypatch.setattr(engine, "reserve_interactive", lambda *args: reserved.append(args))
+    unknown = "00000000-0000-4000-8000-000000000000"
+    response = await player.call("POST", f"{BASE}/games/{unknown}/turn", {"moves": []})
+    assert (response.status_code, reserved) == (404, [])
 
 
 @pytest.mark.parametrize(

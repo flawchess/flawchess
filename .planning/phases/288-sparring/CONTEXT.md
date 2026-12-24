@@ -60,11 +60,12 @@ threshold on expected score; a complete day stays complete). Further ones:
 - **D-21 The player's rating for D8** is the stored rating anchor (lichess scale): the one of the game's time control
   if there is one, else the one with the most games. Fixed at the start of the game.
 - **D-22 "Disagree" reports** stay with Threat Check; Sparring has none yet.
-- **D-23 Score % qualifies from 3 games a week** (about 180 possible points; Threat Check asks for 18 sequences
-  or three default sessions, so both need about three days).
+- **D-23 Score % qualifies from 3 games a week** (Threat Check asks for 18 sequences or three default sessions, so
+  both need about three days). Refined by D-47.
 - **D-24 The material search stops at 80,000 nodes in a live game** (300,000 in the drill), because it is pure
-  Python and somebody waits. 5% of 945 positions hit it; they count as unclear, so both answers are accepted for
-  1 point and no wrong verdict is shown.
+  Python and somebody waits. 5% of 945 positions hit it; they count as unclear, so "No threat" and an arrow on
+  a threat the engine confirms are both accepted for 1 point. (Corrected after the review: an arrow that neither the
+  graded lines nor its own search support is still called a false alarm.)
 - **D-25 The veto runs at 600,000 nodes in a live game** (1.5M in the drill). A key within about 0.02 expected
   score of the bar can differ from the drill's.
 - **D-26 D8 compares with what the bot plays, not with its label:** label plus `BOARD_BOT_RATING_CORRECTION`
@@ -103,6 +104,17 @@ threshold on expected score; a complete day stays complete). Further ones:
   labelled somewhat lower counts too, so the copy is stricter than the rule, never looser.
 - **D-45 Stored threat arrows on the analysis board need no setting** and show for every player, on the moves of
   the game only. An admin who switched the live threat arrows on sees those instead.
+- **D-46 Moves that have not reached the server when the game is stored score nothing.** The game itself counts to the
+  day. The result dialog says so. Keeping them would need a second queue next to the one for finished games.
+- **D-47 A game counts in full for the Score % ranking from 20 possible points;** shorter ones add up. Whole games gave
+  22 to 87 in the app. Without it, three games left after one right answer each ranked first with 100% (review).
+- **D-48 A Sparring game is saved from its start and when it is left inside the app.** A regular bot game is saved only by
+  a move or a hidden tab, so leaving it inside the app gives the thinking time back; that stays as it is.
+- **D-49 A game that ends after midnight follows the late-completion rule of the other modes:** it completes the day it
+  started on, but if Train was opened after midnight, the missed day may already have cost a freeze or the streak. A game
+  of 20 to 60 minutes meets this more often than a drill of five. Open for the owner.
+- **D-50 The puzzles' engine is stopped during a Sparring game** and starts again after it: an iPhone page has room for about
+  three wasm memories, and the game brings its own.
 
 ## Deferred
 

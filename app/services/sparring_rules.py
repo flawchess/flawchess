@@ -88,6 +88,10 @@ BOARD_BOT_RATING_CORRECTION: Final[tuple[tuple[int, int], ...]] = (
 )
 # Games a week from which the Score % is ranked.
 SCORE_QUALIFY_MIN_GAMES: Final[int] = 3
+# D-47: a game counts there in full from this many possible points; shorter ones add up to full
+# ones. A whole game offers 20 to 90. Without it, three games left after one right answer each ranked
+# first with 100%.
+SCORE_FULL_GAME_POINTS: Final[int] = 20
 # D6: the slowest-first presets offered, 10+0 and slower. Seconds of base time.
 MIN_BASE_SECONDS: Final[int] = 600
 

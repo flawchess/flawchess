@@ -67,7 +67,7 @@ from app.repositories.train_medals_repository import (
     fetch_medal_tallies,
 )
 from app.schemas.train import LeaderboardBoardKind, LeaderboardVisibility, MedalKind
-from app.services.sparring_rules import SCORE_QUALIFY_MIN_GAMES
+from app.services.sparring_rules import SCORE_FULL_GAME_POINTS, SCORE_QUALIFY_MIN_GAMES
 from app.services.train_score import TRAIN_POINTS_PER_PUZZLE
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -300,7 +300,10 @@ def _sparring_score_metric(totals: _Totals) -> _Metric | None:
     if not isinstance(totals, SparringTotals):
         return None
     percent = score_percent(totals.score_points, totals.score_possible)
-    return None if percent is None else _Metric(percent, totals.score_games)
+    if percent is None:
+        return None
+    full_games = totals.score_possible // SCORE_FULL_GAME_POINTS
+    return _Metric(percent, max(1, min(totals.score_games, full_games)))
 
 
 _BOARD_SPECS: Final[Mapping[LeaderboardBoardKind, _BoardSpec]] = MappingProxyType(

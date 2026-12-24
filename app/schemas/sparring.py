@@ -45,7 +45,8 @@ class StartSparringRequest(BaseModel):
 
     game_uuid: str
     user_color: Color
-    persona_id: str | None = Field(default=None, min_length=1, max_length=_MAX_PERSONA_ID_LENGTH)
+    # D-31: named bots only, whose strength is measured.
+    persona_id: str = Field(min_length=1, max_length=_MAX_PERSONA_ID_LENGTH)
     # The bot's rating as shown to the player.
     bot_rating: int = Field(ge=_MIN_BOT_ELO, le=_MAX_BOT_ELO)
     tc_preset: str = Field(pattern=r"^\d{1,5}\+\d{1,3}$")

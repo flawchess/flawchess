@@ -20,7 +20,7 @@ export interface StartSparringRequest {
   /** Minted here; the finished game is stored under the same one. */
   game_uuid: string;
   user_color: 'white' | 'black';
-  persona_id: string | null;
+  persona_id: string;
   /** The bot's rating as shown to the player. */
   bot_rating: number;
   /** Base seconds, as in `StoreBotGameRequest.tc_preset` ("600+5"). */
