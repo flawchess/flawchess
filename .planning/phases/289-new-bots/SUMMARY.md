@@ -1,6 +1,6 @@
 # Phase 289 Summary: 12 new bots for the gaps
 
-Built on 2026-12-24 on `phase/289-new-bots`, stacked on Phase 288, and merged to `main` the same day ahead of it (owner's decision). **Not deployed.** Decisions D-1 to
+Built on 2026-12-24 on `phase/289-new-bots`, stacked on Phase 288, and merged to `main` the same day ahead of it (owner's decision). Released the same day (#584, `e2b308584` on `production`). Decisions D-1 to
 D-13 and criteria AC-1 to AC-16 are in `CONTEXT.md`, the cast in `CAST.md`, every measurement in `CALIBRATION.md`, what is left for
 the owner in `UAT.md`.
 
