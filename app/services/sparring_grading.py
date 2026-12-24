@@ -9,8 +9,9 @@ database session:
 
 The threat grading differs from the drill's (`threat_search.grade_question`) in what it does with a
 position the drill would not ask about, since a game asks on every move (D3): a key by the engine
-test alone, a key Maia gives less than 15%, and a material search that hit its node cap count as
-unclear, so that both answers are accepted. Its veto is bounded, because somebody waits.
+test alone, a key Maia gives less than 15%, and a material search that found no threat before it hit
+its node cap count as unclear, so that both answers are accepted. A threat it did find is asked for
+(D-62). Its veto is bounded, because somebody waits.
 
 `search` is `live_search` in the app: it goes ahead of the queued eval work.
 """
@@ -60,7 +61,7 @@ from app.services.threat_search import (
 # unchecked, as on the analysis board. Nearly every position that needs the veto needs one.
 LIVE_VETO_SEARCHES: Final[int] = 2
 
-# A key that the drill would not ask about, and why (stored for later rule rounds).
+# Why a question counts as unclear although the grader did not say so (stored for later rule rounds).
 UnclearReason = Literal["engine_only", "maia_cut", "node_cap"]
 
 
@@ -102,8 +103,8 @@ class ThreatGrade:
     smaller: tuple[str, ...]
     # The first moves of every graded line: an arrow outside them needs a search of its own.
     graded: tuple[str, ...]
-    # Set when a threat was turned into "unclear" because the drill would not ask it. `threats` then
-    # still holds what the analysis board draws.
+    # Set when a threat was turned into "unclear" because it is not asked for, and when a capped search
+    # found none. `threats` then still holds what the analysis board draws.
     unclear_reason: UnclearReason | None = None
 
     @property
@@ -159,8 +160,14 @@ async def grade_position(board: chess.Board, search: SearchFn) -> PositionGrade 
 async def _unclear_reason(
     verdict: ThreatVerdict, board: chess.Board, elo: float, policy: PolicyFn
 ) -> UnclearReason | None:
-    """Why the drill would not ask for this threat; None when it would."""
-    if not verdict.complete:
+    """Why this threat is not asked for as one; None when it is.
+
+    Bug fix (owner's UAT, D-62): every capped material search counted as unclear, also one that had
+    found the threat, so "No threat" was accepted with a queen en prise. The cap is hit where a lot
+    hangs, so it hid the plainest threats. It leaves open what else belongs to the key, not whether
+    there is a threat (41 of 41 on stored positions). Only a key of nothing but wins whose own
+    confirmation was capped (G2) stays open."""
+    if set(verdict.moves) <= set(verdict.unconfirmed):
         return "node_cap"
     if is_engine_only(verdict):
         return "engine_only"
@@ -171,11 +178,21 @@ async def _unclear_reason(
     return None
 
 
+def _smaller_threats(verdict: ThreatVerdict) -> tuple[str, ...]:
+    """The real threats next to the key (D-13). After a capped search also the material wins the
+    engine confirms: whether one of them belongs into the key is what the cap left open, so an arrow
+    on it must not be called wrong (D-62)."""
+    if verdict.complete:
+        return verdict.smaller
+    wins = (line.move for line in verdict.lines if line.kind == "near" and line.forced)
+    return tuple(dict.fromkeys((*verdict.smaller, *wins)))
+
+
 async def _threat_key(
     verdict: ThreatVerdict, board: chess.Board, elo: float, policy: PolicyFn
 ) -> ThreatGrade:
-    graded = tuple(line.move for line in verdict.lines)
     if verdict.verdict != "threat":
+        graded = tuple(line.move for line in verdict.lines)
         # A capped material search can miss a threat: "No threat" must not be the only answer.
         kind: Verdict = "none" if verdict.verdict == "none" and verdict.complete else "unclear"
         capped: UnclearReason | None = None if verdict.complete else "node_cap"
@@ -184,8 +201,11 @@ async def _threat_key(
     return ThreatGrade(
         verdict="threat" if reason is None else "unclear",
         moves=verdict.moves,
-        smaller=verdict.smaller,
-        graded=graded,
+        smaller=_smaller_threats(verdict),
+        # Bug fix (owner's UAT): next to an unclear key an arrow on another line that costs the threat
+        # bar was a false alarm, while the same arrow outside the graded lines was accepted by its
+        # own search. Such a line is left out here, so it gets that search too.
+        graded=tuple(line.move for line in verdict.lines if reason is None or line.kind != "near"),
         unclear_reason=reason,
     )
 

@@ -109,12 +109,15 @@ them after the review fixes.
   end of the list, the page at rest is unchanged to the pixel, no horizontal overflow. It takes 92 to 164px; at 375x553 two rows of bots stay visible.
 - **A move instead of an answer shakes the question box** (D-61). Evidence: `SparringGame.test.tsx`; browser, by drag and by two taps, at
   1280x800 in Classic (both questions) and 375x647 in Zen Garden (threat question): it runs again on every try, the board keeps its size.
+- **Bug: "Unclear" on plain threats** (D-62). Half of the unclear questions in the dev DB (15 of 30) came from the node cap alone. Evidence:
+  `test_sparring_grading.py` (three of its tests fail without the fix); the live grader with engine and Maia on 50 capped positions: 41 are asked
+  as threats now, none of them wrongly, 9 stay unclear.
 
 ## Deviations from the seed
 
 - New bot labels, planned as a recommendation only, are part of this branch (owner, 2026-12-24). D8 compares with them, without D-26's correction.
-- The live grader searches less than the drill (D-24, D-25), because the drill's effort did not fit into 3 s. 5% of the
-  positions become "unclear", where both answers are accepted.
+- The live grader searches less than the drill (D-24, D-25), because the drill's effort did not fit into 3 s. In about 1% of the
+  positions it cannot rule a threat out: "unclear", where both answers are accepted (D-62; 5% before).
 - With live feedback off the 3 s limit does not apply, as nobody waits (D-27).
 - The Score % board needs three full games' worth of points, not three games (D-47).
 - Reserved engine capacity only while somebody plays (D-16).

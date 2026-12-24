@@ -66,7 +66,7 @@ threshold on expected score; a complete day stays complete). Further ones:
 - **D-24 The material search stops at 80,000 nodes in a live game** (300,000 in the drill), because it is pure
   Python and somebody waits. 5% of 945 positions hit it; they count as unclear, so "No threat" and an arrow on
   a threat the engine confirms are both accepted for 1 point. (Corrected after the review: an arrow that neither the
-  graded lines nor its own search support is still called a false alarm.)
+  graded lines nor its own search support is still called a false alarm.) **Amended by D-62:** only where the search found no threat.
 - **D-25 The veto runs at 600,000 nodes in a live game** (1.5M in the drill). A key within about 0.02 expected
   score of the bar can differ from the drill's.
 - **D-26 D8 compares with what the bot plays, not with its label:** label plus `BOARD_BOT_RATING_CORRECTION`
@@ -152,6 +152,11 @@ threshold on expected score; a complete day stays complete). Further ones:
   bubble together, since the avatar alone would lie over the cards. Hilda's feedback ask on the Bots page scrolls away as before.
 - **D-61 A move instead of an answer shakes the question box** (owner's UAT, 2026-12-24), with the drills' animation and golden border, at the threat and
   the critical question. Only a legal move of the player's own does it; a move of the bot's piece is still the answer to the threat question.
+- **D-62 A threat found by a capped search is a threat** (owner's UAT, 2026-12-24; amends D-24). "Unclear" came up with a rook on the queen, since the
+  cap is hit where a lot hangs, so on the plainest threats. Measured on 50 capped positions (35 of 600 from stored games, and the 15 Sparring turns in
+  the dev DB) against the finished search: where the capped one found a threat (41), the finished one does too, 36 times with the same key. Where it found none (9), it missed one twice, so those stay
+  unclear. The key moves it misses (4) are material wins among the engine's lines: after a capped search such a win counts as a smaller threat (1 of
+  3 points, not wrong). Also: next to a threat that is too hard to ask for, an arrow on another line that costs the threat bar is accepted.
 
 ## Deferred
 

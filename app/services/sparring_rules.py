@@ -105,7 +105,8 @@ LIVE_VETO_NODES: Final[int] = 600_000
 # Wall-clock guard per search, against a hung or starved worker.
 LIVE_SEARCH_TIMEOUT_S: Final[float] = 6.0
 # Node cap of the live material search, about 2 s; the drill has 300,000 (MATERIAL_SEARCH_NODE_CAP).
-# On 945 positions of stored games 5% hit it. Their key can miss a threat, so both answers count.
+# On 945 positions of stored games 5% hit it. Where the search found no threat by then (about 1%), it can
+# have missed one, so both answers count; a threat it found is a threat (D-62).
 LIVE_MATERIAL_NODE_CAP: Final[int] = 80_000
 # After this long a question stays unscored and the game goes on.
 ANSWER_WAIT_LIMIT_MS: Final[int] = 3_000

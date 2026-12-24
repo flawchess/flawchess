@@ -214,7 +214,8 @@ class SparringTurn(Base):
     key_ucis: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     smaller_ucis: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     graded_ucis: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
-    # Why a threat counts as unclear: the drill would not ask it (`sparring_grading.UnclearReason`).
+    # Why the question counts as unclear: the drill would not ask for the threat, or the search was
+    # capped before it found one (`sparring_grading.UnclearReason`).
     unclear_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_critical: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     critical_asked: Mapped[bool] = mapped_column(
