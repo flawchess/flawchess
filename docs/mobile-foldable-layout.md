@@ -50,6 +50,7 @@ Last updated: 2026-11-29
 - [ ] Inner landscape: the list is a narrow centred column, consider using the width
 - [x] Header removed below 1024px (2026-11-26), the page starts 45px higher
 - [x] Bot dialog with the "Bot may resign" switch (2026-12-24): scrolls when taller than the screen, tighter below 560px height. Play fits at 375x553 and 375x647; at 816x528 the last 16px scroll
+- [x] The row with the playing styles stays at the top while the cards scroll (owner, 2026-12-24): 40px high on phones, a backdrop only while it covers cards. Checked at 375x647, 375x553 and 704 wide in Frozen Lake and Exile, desktop in Classic.
 
 ## Openings
 

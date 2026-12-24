@@ -25,4 +25,6 @@ The bots were merged first. `phase/289-new-bots` still has them on top of 288 an
       top).
 - [ ] `Home.tsx` (the question how FlawChess helps) and `README.md`: 36 bots and Sparring both. `CHANGELOG.md`: one bullet about the new ratings,
       in the wording of `main`.
+- [ ] On `main` the row with the playing styles sticks to the top (`StyleHeaderRow` in `PersonaGrid.tsx`, `hooks/useIsStuck.ts`). 288's host sticks
+      there too: put the row into `StickyRosterHost`, or it slides under the host. Its own `useIsStuck` can go.
 - [ ] A look at the Bots page and Sparring's setup with nine rows and the host that stays on top.

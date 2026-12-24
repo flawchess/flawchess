@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 import { PersonaGrid } from '../PersonaGrid';
 import { rosterHost, ROSTER_HUMAN_LIKE_LINE } from '@/lib/botGameCopy';
@@ -75,6 +75,30 @@ describe('PersonaGrid', () => {
     const expectedIds = RUNGS.flatMap((rung) => personasForRung(rung).map((persona) => persona.id));
     const actualIds = Array.from(cards).map((card) => card.getAttribute('data-testid'));
     expect(actualIds).toEqual(expectedIds.map((id) => `bots-persona-card-${id}`));
+  });
+
+  it('keeps the styles at the top of the screen, with a backdrop only while they cover cards', () => {
+    let report: (top: number) => void = () => {};
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: (entries: { boundingClientRect: { top: number } }[]) => void) {
+          report = (top) => act(() => callback([{ boundingClientRect: { top } }]));
+        }
+        observe(): void {}
+        disconnect(): void {}
+      },
+    );
+    render(<PersonaGrid onSelectPersona={vi.fn()} onSelectCustom={vi.fn()} />);
+    const row = screen.getByTestId('bots-persona-header');
+    const hasBackdrop = (): boolean => row.classList.contains('backdrop-blur-sm');
+    expect(row.classList.contains('sticky')).toBe(true);
+    expect(hasBackdrop()).toBe(false);
+    report(0);
+    expect(hasBackdrop()).toBe(true);
+    report(120);
+    expect(hasBackdrop()).toBe(false);
+    vi.unstubAllGlobals();
   });
 
   it('renders one header row of 4 style-name cells with the STYLE_ACCENT colors', () => {
