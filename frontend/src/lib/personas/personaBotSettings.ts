@@ -5,8 +5,8 @@ import { BOT_STYLE_BUNDLES } from '@/lib/engine/botStyleBundles';
 import type { Persona } from './personaRegistry';
 
 /**
- * Everything that decides how `persona` plays, for the Bots page and the calibration
- * (`scripts/persona-match.mjs`) alike, so that neither can leave a setting out.
+ * Everything that decides how `persona` plays, for the Bots page, Sparring and the calibration
+ * (`scripts/persona-match.mjs`) alike, so that none of them can leave a setting out.
  */
 export function personaBotSettings(
   persona: Persona,

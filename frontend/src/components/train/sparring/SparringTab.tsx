@@ -21,7 +21,7 @@ import { useRulesGate } from '@/hooks/useTrainStartGates';
 import { hasImportedGames } from '@/hooks/useUserProfile';
 import { toBackendTcStr } from '@/lib/botGamePgn';
 import { DEFAULT_TC_PRESET_LABEL, findPresetByLabel } from '@/lib/botTimeControlPresets';
-import { BOT_STYLE_BUNDLES } from '@/lib/engine/botStyleBundles';
+import { personaBotSettings } from '@/lib/personas/personaBotSettings';
 import { personaCalibratedElo } from '@/lib/personas/personaRegistry';
 import type { Persona } from '@/lib/personas/personaRegistry';
 import { resolvePlayerName } from '@/lib/playerName';
@@ -60,13 +60,10 @@ function botSettings(persona: Persona, setup: Setup): BotGameSettings {
   const { colorPreference, botMayResign } = setup;
   const randomColor = Math.random() < RANDOM_COLOR_SHARE ? 'white' : 'black';
   return {
-    botElo: persona.botElo,
-    blend: persona.blend,
-    style: BOT_STYLE_BUNDLES[persona.style],
+    ...personaBotSettings(persona),
     userColor: colorPreference === 'random' ? randomColor : colorPreference,
     baseSeconds: preset.baseSeconds,
     incrementSeconds: preset.incrementSeconds,
-    personaId: persona.id,
     botMayResign,
   };
 }

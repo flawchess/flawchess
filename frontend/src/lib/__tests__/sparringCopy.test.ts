@@ -112,6 +112,13 @@ describe('the rating rule of the leaderboards', () => {
     expect(all.filter((persona) => notRankedReason(persona, 3000) === null)).toEqual(always);
   });
 
+  it('holds for the rows of Phase 289 too: the bottom row counts for beginners only', () => {
+    for (const persona of Object.values(PERSONA_REGISTRY).filter(({ rung }) => rung === 600)) {
+      expect(notRankedReason(persona, 850), persona.id).toBeNull();
+      expect(notRankedReason(persona, 1500), persona.id).toBe('bot_too_weak');
+    }
+  });
+
   it('is said with the player’s rating', () => {
     expect(rosterCopy(1778, true)).toMatch(/~1778\. The faded bots are too weak/);
     expect(rosterCopy(800, true)).toMatch(/~800\. All of these bots count/);

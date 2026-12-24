@@ -223,6 +223,14 @@ describe('SparringTab', () => {
     expect(onViewChange).toHaveBeenLastCalledWith('game');
   });
 
+  it('passes the sampling temperature of a bottom-row bot', async () => {
+    await mount();
+    await click('bots-persona-card-wall-600');
+    await click('btn-sparring-start');
+    const game = shown.game as SparringGameProps;
+    expect(game.settings).toMatchObject({ personaId: 'wall-600', samplingTemperature: 1.5 });
+  });
+
   it('offers no blitz, keeps the last check on, and remembers the last setup', async () => {
     await mount();
     await click('bots-persona-card-wall-1200');
