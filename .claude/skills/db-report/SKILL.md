@@ -9,9 +9,8 @@ Generate a database storage and performance report by querying the FlawChess Pos
 
 ## Target selection
 
-- If the user says "local", "dev", or "local db" → use the **local** connection
-- If the user says "prod", "production", or "server" → use the **production** connection
-- If ambiguous → ask which environment they mean
+- Default: always the **production** connection. Never ask which environment is meant.
+- Use the **local** connection only if the user explicitly says "local", "dev", or "local db"
 
 ## Connections
 
