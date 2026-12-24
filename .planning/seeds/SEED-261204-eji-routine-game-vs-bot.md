@@ -1,6 +1,6 @@
 ---
 id: SEED-261204-eji
-status: dormant
+status: promoted
 planted: 2026-12-04
 planted_during: explore session on Threat Check (SEED-261204-z0n)
 trigger_when: SEED-261224-b7s (bot strength from human games) is done. Explored and settled 2026-12-24, ready for promotion after that
@@ -9,6 +9,10 @@ depends_on: SEED-261224-b7s (bot strength, for the leaderboard rule D8)
 ---
 
 # SEED-261204-eji: Sparring, a scored thinking routine on top of a real game against a bot
+
+Promoted: 2026-12-24 to Phase 288 (`phases/288-sparring/`, branch `phase/288-sparring`), as one phase with
+schedule, streak and leaderboards (owner). The resignation switch below shipped on `main` before it
+(`e2b6734bc`).
 
 A Train mode where everything comes together: a normal game against one of the bots, with GM Noel
 Studer's thinking routine asked and scored on the way, "a game on top of a real game of chess".

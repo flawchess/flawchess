@@ -1,0 +1,99 @@
+# Phase 288: Sparring
+
+Seed: `SEED-261204-eji` (D1 to D10 are settled there and not repeated in full here). Promoted by the owner on
+2026-12-24 as one phase, with schedule, streak and leaderboards. Built autonomously overnight; the owner
+iterates on the result.
+
+**Limits for this phase (owner):** no merge of the phase branch, no push, no deploy, no writes to prod, no reset
+of the dev DB. Existing Train modes and regular bot games keep working as they are, apart from the
+resignation switch (`e2b6734bc` on `main`).
+
+## Goal
+
+A fourth Train mode: a normal game against a bot in which the player is asked for the bot's threat, sometimes
+for "one critical move or several?", and confirms every move. The server grades the answers while the game goes
+on.
+
+## Decisions
+
+### From the seed (short form)
+
+| # | Decision |
+|---|---|
+| D1 | The mode is called Sparring |
+| D2 | The server grades. Grading starts when the bot has chosen its move, before it is shown. The game clock pauses when the player answers before the grade is there; after 3 s the question is unscored and the game goes on. An unreachable server never blocks the game. Live games get reserved engine capacity |
+| D3 | Threat question on every move after the opening, also outside the drill's eval band; not in check; ends when the game is decided |
+| D4 | "One critical move or several?" at critical positions plus decoys; the answer is revealed after the move. 1 point for the guess, 2 / 1 / 0 for the move. Removable |
+| D5 | Move preview, then confirm or take back. Safe 1, blunder 0. With live feedback on, the move after a wrong threat answer does not score |
+| D6 | No drill timers; 10+0 and slower |
+| D7 | Daily goal 0 to 3 games, default 1, also the most games a day. A game resigned before move 10 uses a slot and does not count to the goal |
+| D8 | Weekly Points and Score %. A game counts when the bot's rating is at most 200 below the player's; players without imported games are left out; Score % only with all three checks on |
+| D9 | Review on the analysis board, with the stored threats drawn, for every player |
+| D10 | Eval past 8 for either side on two player moves in a row banks the points, no reopening. At most 40 scored moves. Repeated positions never score |
+
+### Taken for the owner (Claude, overridable)
+
+The seed's own defaults apply (decoys 25%; unclear keys accept both answers for 1 point; blunder = the project's
+threshold on expected score; a complete day stays complete). Further ones:
+
+- **D-11 The routine starts at move 9** (ply 16, Threat Check's `MIN_QUESTION_PLY`), for all three checks. Before
+  it the game plays like a regular bot game, without the confirmation. Reason: book moves would be free "safe"
+  points.
+- **D-12 Turns without a routine:** a position that occurred before in the game, and a position with one legal move. Nothing is asked, confirmed or scored. In check only the threat question is left out.
+- **D-13 A smaller threat is not a wrong answer** (1 of 3 points, as in the drill), so the move after it scores.
+  The guess of D4 also scores after a wrong threat answer: D5 speaks of the move.
+- **D-14 Decided is read at the player's turns.** The first turn past 8 still scores, the second one banks and
+  does not. A turn without a grade (server away) neither counts nor breaks the row.
+- **D-15 Points belong to the week the turn was scored in,** and count at once. A game that is left unfinished
+  keeps what it has earned and lost, so that leaving a bad game does not save the Score %.
+- **D-16 Reserved capacity only while somebody plays:** the last two workers of the pool are kept free of
+  background searches for a few minutes after each live request (one on a pool of two or three, none on a pool of
+  one). Otherwise a third of the server's eval capacity would stand idle all day for a handful of games.
+- **D-17 The end of a game reaches the server through the existing store request** (`POST /bots/games`, with its
+  offline queue), matched by the game's uuid. No second request that could get lost.
+- **D-18 A game in progress is kept on the device** like a regular bot game, under its own key, so both can be
+  open side by side. Starting a new Sparring game ends an unfinished one; its slot stays used.
+- **D-19 Day and streak:** a game belongs to the local day on which it started. Any one finished mode completes
+  the day (282 D-30).
+- **D-20 Coach:** Sly the Coyote, who has announced the mode on the teaser card. Rules stepper as in the other
+  modes.
+- **D-21 The player's rating for D8** is the stored rating anchor (lichess scale): the one of the game's time control
+  if there is one, else the one with the most games. Fixed at the start of the game.
+- **D-22 "Disagree" reports** stay with Threat Check; Sparring has none yet.
+- **D-23 Score % qualifies from 3 games a week** (about 180 possible points; Threat Check asks for 10 sequences,
+  about 80).
+
+## Deferred
+
+- The TypeScript port of the grader (fallback of D2, and SEED-261208-r4k stage 2).
+- New bot labels: this phase only writes a recommendation.
+
+## Acceptance criteria
+
+"Test" is an automated test, "app" a check in the running app with its evidence in `SUMMARY.md`.
+
+| # | Outcome | Checked by |
+|---|---|---|
+| AC-1 | Dev measurement of the grading time, one game and eight at once, with background eval load: at least 95% of the answers given 2 s after the bot's move appears have their grade within 3 s | script, numbers in SUMMARY |
+| AC-2 | While a live game runs, background searches leave the reserved workers free; without one they use the whole pool | test |
+| AC-3 | Migration applies to and rolls back from a database with old rows; `alembic check` is clean | test |
+| AC-4 | Scoring follows D4, D5 and D-13 for every combination of answers; unscored parts count neither as points nor as possible points | test |
+| AC-5 | The answer key never leaves the server before the player has answered; with live feedback off no verdict or points before the game is over | test |
+| AC-6 | A question whose grade takes longer than 3 s is unscored, on the server and on the screen, and the game goes on | test, app |
+| AC-7 | With the server unreachable during a game, the game can be played to its end; nothing blocks for longer than 3 s | test, app |
+| AC-8 | The game clock pauses while the player waits for a grade, and the clock times in the stored game agree with the clocks shown | test, app |
+| AC-9 | Banking after two decided turns in a row and after 40 scored moves; no more questions and points after it, the coach says so; repeated positions never score | test, app |
+| AC-10 | Daily goal: the slider limits the games of a day, can be raised during the day, the goal completes the day for the streak, a game resigned before move 10 uses a slot only, a complete day stays complete | test |
+| AC-11 | Weekly Points and Score % boards with medals; the rating rule, players without imported games and switched-off checks as in D8 | test |
+| AC-12 | Each check can be switched off, and then nothing of it is asked or scored | test, app |
+| AC-13 | A reload during the game brings back position, clocks, settings, points and the routine's state | test, app |
+| AC-14 | Move confirmation: preview, take back without cost, confirm; the clock runs on | test, app |
+| AC-15 | Result dialog: chess result and Sparring score side by side, with a line per check | test, app |
+| AC-16 | The analysis board draws the stored threats of a Sparring game for a player who is not an admin, and no arrows in variations | test, app |
+| AC-17 | The Train page has the Sparring card in place of the teaser: goal slider, rules by the coach, state of the day, launch notice, hand-off from the other modes | test, app |
+| AC-18 | Desktop and phone: every screen fits at 1280x800, 375x647, 375x553, 933x617 and 816x528, no horizontal overflow, nothing under the bottom bar | app |
+| AC-19 | Regular bot games and the three other modes behave as before | test, app |
+| AC-20 | Guests can play; their rows go with the guest account | test |
+| AC-21 | Feature events go through `trackFeature` | test |
+| AC-22 | Bot strength: an analysis of the stored games against humans, used for D8, and a written recommendation; no label changed | report |
+| AC-23 | Independent review done, findings fixed or listed; pre-merge gate green | log |

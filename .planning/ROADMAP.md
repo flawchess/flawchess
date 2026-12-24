@@ -155,6 +155,7 @@
 No open milestone. Standalone phases continue absolute numbering from v2.37's Phase 286 (next: 290; 288 is Sparring, built on `phase/288-sparring`, not merged).
 
 - [x] **Phase 289: 12 new bots** (rows of about 800, 1800 and 2100, one bot per style, 36 bots at nine levels) with the bot ratings from games against humans, merged 2026-12-24 ahead of Phase 288. SEED-261224-n4r, SEED-261224-b7s. `phases/289-new-bots/`
+- [ ] **Phase 288: Sparring** (a scored thinking routine over a live game against a bot, as the fourth Train mode), started 2026-12-24. SEED-261204-eji, with the bot strength analysis of SEED-261224-b7s for its leaderboard rule. `phases/288-sparring/`
 - [x] **Phase 287: Light themes** (Frozen Lake, Zen Garden), closed 2026-12-23. `phases/287-light-themes/`
 
 Phase detail for every shipped milestone lives in `milestones/vX.Y-ROADMAP.md` and the per-milestone summaries in [MILESTONES.md](MILESTONES.md). Phase directories stay in `phases/` from v2.33 on (up to v2.32 they were archived under `milestones/vX.Y-phases/`).
