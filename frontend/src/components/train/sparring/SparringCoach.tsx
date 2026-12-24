@@ -11,9 +11,11 @@ import type { ReactElement, ReactNode } from 'react';
 import { Check, Minus, X } from 'lucide-react';
 import { TrainBotAvatar } from '@/components/train/TrainBotBubble';
 import { THREAT_TONE_COLOR } from '@/components/train/threat-check/threatResultStyle';
+import type { QuestionNudge } from '@/hooks/useSparringGame';
+import { prefersReducedMotion } from '@/lib/confetti';
 import type { Persona } from '@/lib/personas/personaRegistry';
 import type { CoachNote, CoachTone } from '@/lib/sparringCopy';
-import { TRAIN_BUBBLE_BORDER, qualityInk } from '@/lib/theme';
+import { TRAIN_BUBBLE_BORDER, TRAIN_BUBBLE_NUDGE_BORDER, qualityInk } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
 const PANEL_HEIGHT_CLASS = 'h-30 short:h-24 trainside:h-40 trainside:short:h-36 lg:h-34 lg:trainside:h-34';
@@ -42,26 +44,35 @@ export interface SparringCoachProps {
   note: CoachNote | null;
   /** The question's buttons. */
   actions?: ReactNode;
+  /** Shakes the box with a golden border, as the drills do (`TrainBotBubble`). */
+  nudge?: QuestionNudge;
 }
 
-export function SparringCoach({ persona, prompt, note, actions }: SparringCoachProps): ReactElement {
+export function SparringCoach({ persona, prompt, note, actions, nudge }: SparringCoachProps): ReactElement {
   const hasActions = actions !== undefined;
+  const isNudged = nudge?.isActive === true;
+  const borderColor = isNudged ? TRAIN_BUBBLE_NUDGE_BORDER : TRAIN_BUBBLE_BORDER;
   return (
     <div className={cn('flex items-center gap-2', PANEL_WIDTH_CLASS)} data-testid="sparring-coach">
       {persona !== null && (
         <TrainBotAvatar persona={persona} className="size-14 shrink-0 text-3xl lg:size-18" />
       )}
       <div
+        // A new element per nudge: the class alone would not restart the animation.
+        key={nudge?.nonce}
         className={cn(
           'relative flex min-w-0 flex-1 flex-col justify-center gap-1 rounded-2xl border-2 bg-background px-3 py-1.5',
           PANEL_HEIGHT_CLASS,
+          isNudged && !prefersReducedMotion() && 'animate-train-bubble-nudge',
         )}
-        style={{ borderColor: TRAIN_BUBBLE_BORDER }}
+        style={{ borderColor }}
+        data-nudge={isNudged ? 'true' : undefined}
+        data-testid="sparring-coach-box"
       >
         <div
           aria-hidden="true"
           className="absolute top-1/2 -left-[7px] h-3 w-3 -translate-y-1/2 rotate-45 border-b-2 border-l-2 bg-background"
-          style={{ borderColor: TRAIN_BUBBLE_BORDER }}
+          style={{ borderColor }}
         />
         <div aria-live="polite" className="text-sm" data-testid="sparring-coach-copy">
           {note !== null && (

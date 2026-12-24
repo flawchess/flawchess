@@ -32,6 +32,16 @@ export interface UseSparringGameOptions {
   resume: ResumableSparringGame | null;
 }
 
+/** The player tried to move while a question was open (D-61). */
+export interface QuestionNudge {
+  /** The open question is the one that was passed over. */
+  isActive: boolean;
+  /** Counts up with every such try, so that a repeated one shows again. */
+  nonce: number;
+}
+
+const NO_NUDGE = { question: '', nonce: 0 };
+
 export interface SparringGameState {
   game: UseBotGameState;
   routine: SparringRoutine;
@@ -42,6 +52,7 @@ export interface SparringGameState {
   preview: MovePreview | null;
   confirmMove: () => void;
   takeBack: () => void;
+  nudge: QuestionNudge;
   /** The board's drop and tap-tap handler. */
   handleDrop: (from: string, to: string) => boolean;
   /** Board navigation; a previewed move is taken back first. */
@@ -120,14 +131,23 @@ export function useSparringGame({
   }, [preview, commit]);
   const takeBack = useCallback((): void => setPreview(null), []);
 
+  // ─── A move instead of an answer (D-61) ───────────────────────────────────
+
+  const [passedOver, setPassedOver] = useState(NO_NUDGE);
+  // Two questions can follow each other in one turn.
+  const question = `${liveGamePly}:${phase}`;
+
   // Scrolled back, `game.position` is an earlier position, and nothing is played from there.
   const { position } = game;
   const handleDrop = useCallback(
     (from: string, to: string): boolean => {
       if (!isAtLive) return false;
-      if (phase === 'threat') {
-        const arrow = opponentArrowUci(position, from, to);
+      if (phase === 'threat' || phase === 'critical') {
+        const arrow = phase === 'threat' ? opponentArrowUci(position, from, to) : null;
         if (arrow !== null) answerThreat({ kind: 'arrow', arrow_uci: arrow });
+        else if (previewAfterDrop(position, null, from, to) !== null) {
+          setPassedOver(({ nonce }) => ({ question, nonce: nonce + 1 }));
+        }
         // Refused either way: the piece stays where it is.
         return false;
       }
@@ -139,13 +159,15 @@ export function useSparringGame({
       }
       return next !== null && commit(next);
     },
-    [isAtLive, phase, position, preview, confirms, answerThreat, commit],
+    [isAtLive, phase, question, position, preview, confirms, answerThreat, commit],
   );
 
   const { viewPly: gameViewPly } = game;
   const viewPly = useCallback(
     (ply: number): void => {
       setPreview(null);
+      // Or the question would shake again on the way back to the game.
+      setPassedOver(NO_NUDGE);
       gameViewPly(ply);
     },
     [gameViewPly],
@@ -159,6 +181,7 @@ export function useSparringGame({
     preview,
     confirmMove,
     takeBack,
+    nudge: { isActive: passedOver.question === question, nonce: passedOver.nonce },
     handleDrop,
     viewPly,
   };

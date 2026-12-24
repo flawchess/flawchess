@@ -283,6 +283,34 @@ describe('SparringGame: a turn', () => {
     expect(vi.mocked(sparringApi.move).mock.calls[0]?.[1]).toMatchObject({ guessed_critical: false });
   });
 
+  it('a move instead of an answer shakes the question, again on every try (D-61)', async () => {
+    vi.mocked(sparringApi.answer).mockResolvedValue(turn({ answered: true, ask_critical: true, threat: CAUGHT }));
+    await mount();
+    const box = (): HTMLElement => screen.getByTestId('sparring-coach-box');
+    const isNudged = (): boolean =>
+      box().dataset.nudge === 'true' && box().classList.contains('animate-train-bubble-nudge');
+    expect(isNudged()).toBe(false);
+    // Not a legal move, so nothing was passed over.
+    await drop('b1', 'b4');
+    expect(isNudged()).toBe(false);
+    expect(await drop('b1', 'd2')).toBe(false);
+    expect([phase(), isNudged()]).toEqual(['threat', true]);
+    const first = box();
+    await drop('h2', 'h3');
+    // A new element, which plays the animation again.
+    expect([box() === first, isNudged()]).toEqual([false, true]);
+
+    // The next question starts calm and shakes for itself.
+    await drop('c6', 'd4');
+    expect([phase(), isNudged()]).toEqual(['critical', false]);
+    await drop('b1', 'd2');
+    expect(isNudged()).toBe(true);
+    await click('sparring-btn-several');
+    expect([phase(), isNudged()]).toEqual(['move', false]);
+    expect(sparringApi.answer).toHaveBeenCalledTimes(1);
+    expect(sparringApi.move).not.toHaveBeenCalled();
+  });
+
   it('a wrong answer is called wrong without naming the threat, and the player goes on', async () => {
     vi.mocked(sparringApi.answer).mockResolvedValue(turn({ answered: true, threat: MISSED }));
     await mount();

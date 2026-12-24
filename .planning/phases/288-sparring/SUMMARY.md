@@ -1,6 +1,6 @@
 # Phase 288 Summary: Sparring
 
-Built autonomously on 2026-12-24 on `phase/288-sparring`, not merged. Decisions D-11 to D-60 and AC-1 to AC-23 in
+Built autonomously on 2026-12-24 on `phase/288-sparring`, not merged. Decisions D-11 to D-61 and AC-1 to AC-23 in
 `CONTEXT.md`, the step log in `PLAN.md`, what the owner has to check in `UAT.md`. The bot resignation switch went to `main`
 before the phase (`e2b6734bc`).
 
@@ -107,6 +107,8 @@ them after the review fixes.
 - **The host stays on top of the bot list** (D-60, `StickyRosterHost.tsx`), also on the regular Bots page. Evidence: `StickyRosterHost.test.tsx`,
   `PersonaGrid.test.tsx`; browser, both pages, Classic (1280x800, 375x647, 375x553, 933x617) and Zen Garden (1280x800, 375x647, 816x528): it sticks to the
   end of the list, the page at rest is unchanged to the pixel, no horizontal overflow. It takes 92 to 164px; at 375x553 two rows of bots stay visible.
+- **A move instead of an answer shakes the question box** (D-61). Evidence: `SparringGame.test.tsx`; browser, by drag and by two taps, at
+  1280x800 in Classic (both questions) and 375x647 in Zen Garden (threat question): it runs again on every try, the board keeps its size.
 
 ## Deviations from the seed
 

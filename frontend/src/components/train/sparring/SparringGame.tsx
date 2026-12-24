@@ -103,7 +103,7 @@ function CoachPanel({
   sparring: SparringGameState;
   persona: Persona | null;
 }): ReactElement {
-  const { game, routine, phase, preview, isAtLive } = sparring;
+  const { game, routine, phase, preview, isAtLive, nudge } = sparring;
   const { state } = routine;
   if (game.outcome !== null) return <SparringCoach persona={persona} prompt="Game over." note={null} />;
   if (!isAtLive) {
@@ -139,6 +139,7 @@ function CoachPanel({
       prompt={promptCopy(state, phase, preview?.san ?? null)}
       note={note}
       actions={phaseActions(sparring)}
+      nudge={nudge}
     />
   );
 }
