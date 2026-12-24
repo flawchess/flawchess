@@ -107,7 +107,8 @@ threshold on expected score; a complete day stays complete). Further ones:
 - **D-46 Moves that have not reached the server when the game is stored score nothing.** The game itself counts to the
   day. The result dialog says so. Keeping them would need a second queue next to the one for finished games.
 - **D-47 A game counts in full for the Score % ranking from 20 possible points;** shorter ones add up. Whole games gave
-  22 to 87 in the app. Without it, three games left after one right answer each ranked first with 100% (review).
+  22 to 87 in the app. Without it, three games left after one right answer each ranked first with 100% (review). The Score % board
+  shows this number of full games, so it can be lower than the one on the Points board.
 - **D-48 A Sparring game is saved from its start and when it is left inside the app.** A regular bot game is saved only by
   a move or a hidden tab, so leaving it inside the app gives the thinking time back; that stays as it is.
 - **D-49 A game that ends after midnight follows the late-completion rule of the other modes:** it completes the day it

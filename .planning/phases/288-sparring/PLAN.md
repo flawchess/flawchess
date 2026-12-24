@@ -37,7 +37,7 @@ turns.
 8. [x] **Frontend B** (AC-15 to AC-17, AC-21): setup, result dialog, analysis arrows, Train card, rules, settings,
        boards, medals, notice, hand-off, events
 9. [x] **App check** (AC-6 to AC-9, AC-12 to AC-19): complete games, desktop and mobile, the owner's list
-10. [ ] **Review and close** (AC-23): independent review, fixes, SUMMARY, UAT, STATE, changelog, gate
+10. [x] **Review and close** (AC-23): independent review, fixes, SUMMARY, UAT, STATE, changelog, gate
 
 ## Progress log
 
@@ -82,4 +82,7 @@ turns.
   move requests in one game, now 37), old moves' feedback shown as current, coach lines that wrapped at 375 px, result table
   and title on phones, "0 of 0" lines, the analysis opening at move 1, four mode tabs too wide at 375 px.
   Grading time in those games: 157 turns, median 0.49 s, p95 1.65, max 4.42; no answer without a grade.
-- 2026-12-24, package 10: two independent reviews running (backend; frontend). `UAT.md` written.
+- 2026-12-24, package 10. Two independent reviews (backend; frontend), 32 findings, states in `REVIEW.md`; fixes in
+  `6e8c3d770`, `f3d7a92aa` and `971da46fc`, tests first. Checked again in the app: a game left during the engine download and before
+  its first move, a game ended offline on the last slot, two whole games (desktop; landscape fold, black, feedback off).
+  Not done on purpose: merge, push, deploy.

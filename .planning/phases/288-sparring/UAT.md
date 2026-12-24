@@ -1,7 +1,7 @@
 # Phase 288 UAT: what the owner has to check
 
 Built autonomously on 2026-12-24 on `phase/288-sparring`; not merged, not pushed, not deployed. Decisions taken
-for you are D-11 to D-45 in `CONTEXT.md`, evidence per criterion is in `SUMMARY.md`. Every one of them can
+for you are D-11 to D-50 in `CONTEXT.md`, evidence per criterion is in `SUMMARY.md`. Every one of them can
 still change.
 
 ## U-1 Play it (desktop, dev)
@@ -32,6 +32,17 @@ The dev DB already has the migration, the servers run on this branch. Train, Spa
 `reports/bots/bot-strength-2026-12-24.md`: the bots play about 200 points above their labels below 1500, more above. The
 recommendation is at the end of the report. The boards already use the correction (D-26).
 
+## U-4b Three rules to decide (review findings, nothing broken)
+
+- [ ] **Midnight (B12, D-49).** A game that ends after midnight completes the day it started on. If Train was opened after
+      midnight before that, the day may already have cost a freeze or the streak. Same rule as the other modes, but a game
+      lasts 20 to 60 minutes. Keep, or look the streak up again when a late game completes a day?
+- [ ] **Goal raised after an early resignation (B8).** Goal 1, resigned before move 10, goal raised to 2: only one slot is
+      left, so the day cannot reach 2. Lowering the goal to 1 again completes it. Keep, or give early resignations their slot
+      back?
+- [ ] **A hidden tab stops the clock (F16),** as in regular bot games. In a mode with leaderboards that is free thinking
+      time. Keep, or let the clock run on?
+
 ## U-5 On a real phone
 
 - [ ] Drawing the bot's threat by drag and by two taps; the previewed move by drag and by two taps.
@@ -39,8 +50,12 @@ recommendation is at the end of the report. The boards already use the correctio
 - [ ] Sounds: verdicts, coins, and the clock warning together.
 - [ ] Heat and battery over a 20 minute game (the bot runs in the browser as in every bot game).
 - [ ] Lock the phone during a question and come back.
+- [ ] iPhone: play a puzzle session first, then start Sparring from Today without a reload. The puzzles' engine is stopped for
+      the game (D-50), but whether the memory is enough only the phone can tell.
 
 ## U-6 After the deploy: grading speed on prod
+
+The migration takes a short lock on `games` and `users` (new foreign keys), so deploy at a quiet hour.
 
 Dev is no evidence for prod (fewer and slower cores, remote workers cover the pool). After your first games:
 

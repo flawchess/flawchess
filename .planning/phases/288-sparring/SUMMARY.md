@@ -1,0 +1,107 @@
+# Phase 288 Summary: Sparring
+
+Built autonomously on 2026-12-24 on `phase/288-sparring`, not merged. Decisions D-11 to D-50 and AC-1 to AC-23 in
+`CONTEXT.md`, the step log in `PLAN.md`, what the owner has to check in `UAT.md`. The bot resignation switch went to `main`
+before the phase (`e2b6734bc`).
+
+## What shipped
+
+- **The mode.** Train, fourth card: a full game against one of the 24 named bots with the bot game's own engine, board and
+  clocks. From move 9 on each turn asks for the bot's threat (an arrow or "No threat"), at critical positions and
+  some decoys whether one move or several are good, and shows the player's move as a preview to play or take back. Points as in
+  D4 and D5 of the seed, coins and sounds as in Threat Check, Sly the Coyote as coach. Three checks and the live feedback
+  can be switched off. A decided game banks its points.
+- **Live grading** (`sparring_grading.py`, `sparring_live.py`, `sparring_workers.py`). The grade starts when the bot has
+  chosen its move, before it is on the board. The search for material runs in two helper processes; two workers of the
+  engine pool are kept free while a Sparring game runs, and only then. An answer waits at most 3 s, with the clock held;
+  a later grade does not count.
+- **The server decides** what is asked, what scores and when points are banked. The browser only works out whether a
+  turn has a threat question, so that it appears at once. No answer key reaches the browser before the answer.
+- **Data:** `sparring_games`, `sparring_turns`, the goal in `train_settings` (migration `b7d9f1a3c5e8`).
+- **Train:** daily goal 0 to 3 games (default 1), streak, reminder, nav badge, hand-off from the other modes, weekly
+  Points and Score % boards with medals, rules pages, launch notice.
+- **Analysis board:** the stored threats of a Sparring game as red arrows, for every player.
+- **Bot strength:** `reports/bots/bot-strength-2026-12-24.md`. The bots play about 200 points above their labels below
+  1500 and far more above. No label changed; the boards use a cautious correction (D-26).
+
+## Evidence per criterion
+
+"Browser" means complete games through the UI in headless Chrome against the dev servers, by script
+(`temp/288-uat/`, gitignored; log in `evidence.log`): 20 finished Sparring games at seven sizes, three of
+them after the review fixes.
+
+| # | State | Evidence |
+|---|---|---|
+| AC-1 | passed on dev | `measure_latency.py`: 100% in time in every run with one game and with eight at once, under background load. On the final code: median 0.71 s and 0.58 s, max 2.78 s and 2.04 s (slowest grade of an earlier run: 4.92 s). All browser games: 237 graded turns, median 0.49 s, p95 1.52 s, max 4.42 s. 14 of 182 answers got no grade in time, all in the two games whose connection was slowed or cut on purpose. **Prod: open, U-6** |
+| AC-2 | passed | engine tests on the reservation; `test_every_request_of_a_game_reserves_engine_workers` |
+| AC-3 | passed | `tests/test_phase_288_migration.py` (round trip with old rows, downgrade with rows the old schema cannot hold), `alembic check` clean |
+| AC-4 | passed | `tests/services/test_sparring_scoring.py`, every combination |
+| AC-5 | passed | `test_a_wrong_answer_never_names_the_threat...`, `test_without_live_feedback_nothing_shows_before_the_end` |
+| AC-6 | passed | `test_a_grade_after_the_limit_leaves_the_question_unscored`; browser with every request 7 s late: five waits of 2.7 to 2.9 s, then "not counted", and the game went on |
+| AC-7 | passed | browser, server unreachable from ply 20 to the end (43 moves, checkmate, stored on the device and sent on the next visit) and from ply 18 to 36 |
+| AC-8 | passed | hold and release in `useBotGameClock.test.ts`, `useSparringRoutine.test.ts`; browser: the clock stood still in all five waits (9:53 to 9:53 over 2.7 s), and the `%clk` values of the stored game agree with the clocks on screen |
+| AC-9 | passed | three banking tests, repeated positions in two; browser: "Decided! Points are safe, no more questions.", no question after it |
+| AC-10 | passed | `tests/routers/test_sparring_day.py`; browser: resigned at move 6, slot used, day not complete |
+| AC-11 | passed | the board and medal tests of `test_sparring_day.py`; browser: a ranked game on the Points board, a bot too weak named as the reason in the dialog |
+| AC-12 | passed | `test_a_switched_off_check_is_neither_asked_nor_scored`; browser: one game with each check off, no question and no line of it |
+| AC-13 | passed | `test_a_reload_gets_the_turn_back_as_it_was`, snapshot tests; browser: reload while waiting, at the threat, critical, confirm and move phases, feedback on and off |
+| AC-14 | passed | `SparringGame.test.tsx`; browser: take back and confirm in every game, clock running; the flag falls under an open confirmation |
+| AC-15 | passed | `SparringGame.test.tsx`; browser, every game |
+| AC-16 | passed | `useSparringThreats.test.tsx`; browser as a normal user: arrows at the turn, none on the move between, none in a variation |
+| AC-17 | passed | `TrainModeSettings.test.tsx`, `TrainStartScreen.test.tsx`, `SparringTab.test.tsx`; browser: card new, in progress, done and with the notice; rules before the first game; leave, resume, discard |
+| AC-18 | passed in headless Chrome | the five sizes plus 475x663 and 704x845, Classic and two light themes, no page scroll and no overflow in a game; every line of the coach measured in its panel. **Real phone: open, U-5** |
+| AC-19 | passed | full suites; browser: a regular bot game with leave, resume and resign, and the resignation switch |
+| AC-20 | passed | `test_a_guest_plays_and_the_purge_takes_the_rows` |
+| AC-21 | passed | take back, check and feedback toggles, slider, turn on, notice asserted in the component tests; the registry is typed |
+| AC-22 | done | the report, 1,330 games of 103 players |
+| AC-23 | passed | two reviewers with a fresh context, 32 findings, all in `REVIEW.md`: 21 fixed, 1 fixed in part (B13), 7 accepted with the reason, 3 for the owner. `bin/pre_merge_gate.sh` green on `971da46fc`: 8,728 backend tests passed, 8 skipped; 8,016 frontend tests passed; lint, types, build and knip clean |
+
+## Found by playing it, fixed
+
+- After an outage the browser sent every old move again at each turn: 1,018 move requests in one game, now 37.
+- The result of an old move was shown as if it belonged to the current one.
+- The coach's lines wrapped out of their panel on small phones. They are shorter now, the panel is wider than a small board,
+  and a test limits their length.
+- The result dialog's table and title were too wide on phones and had "0 of 0" lines; "Review the threats" opened at move 1; four
+  mode tabs did not fit 375 px.
+
+## Found by the review, fixed (the heavier ones)
+
+- A game left before its first move was lost together with its slot of the day. Leaving a game inside the app gave the
+  thinking time back.
+- A game that ended offline as the day's last one was never sent from the Train page.
+- After an outage a re-sent move could shorten the stored game, and the current move was graded on the wrong board.
+- Three games left after one right answer each led the Score % board with 100%.
+- Points on the boards could differ from the result dialog when grades arrived out of order around banking.
+- The first game after a server start stopped all other requests for 0.6 s, and so did the first grading after a restart in
+  the middle of a game. With eight games at once the longest stop is now 0.12 s (dev); on the
+  restarted dev server a first turn took 1.7 s and no other request waited longer than 75 ms.
+
+## Deviations from the seed
+
+- D8 compares the player's rating with what the bot plays, not with its label (D-26): the labels are 200 points too low or more.
+- The live grader searches less than the drill (D-24, D-25), because the drill's effort did not fit into 3 s. 5% of the
+  positions become "unclear", where both answers are accepted.
+- With live feedback off the 3 s limit does not apply, as nobody waits (D-27).
+- The Score % board needs three full games' worth of points, not three games (D-47).
+- Reserved engine capacity only while somebody plays (D-16).
+
+## Learned
+
+- The time went into Python, not Stockfish: the material search held the interpreter lock and stopped the event loop for up to
+  0.5 s. Hence the helper processes.
+- The dev machine says little about prod. Everything on speed here is dev only.
+- The test scripts found the visible faults, the reviewers the ones in rare orders of events (late answers, outages, a game
+  before its first move). Neither replaced the other.
+
+## Open
+
+- Everything in `UAT.md`, above all grading speed on prod (U-6), a real phone (U-5), and whether a question at every move is
+  too much (U-1). Three rules wait for a decision (U-4b).
+- Not seen in the browser: a bot's draw offer during a Sparring game (component test only) and a guest account (backend tests
+  only).
+- Regular bot games still give the thinking time back when they are left inside the app, as before this phase (D-48).
+- Small: the resume dialog names the bot "FlawChess Bot (700)" and says "1 moves", as on the Bots page; the result dialog
+  scrolls a few pixels at 816x528 in Zen Garden.
+- The dev DB is on this phase's migration, which `main` does not know. Its test users are `uat288-*@example.com`.
+- Deferred, as in `CONTEXT.md`: the TypeScript port of the grader, new bot labels, Sparring charts on the Activity page.
