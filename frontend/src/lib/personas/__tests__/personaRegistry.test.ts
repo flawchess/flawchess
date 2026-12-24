@@ -15,6 +15,8 @@ import {
   STYLE_SECTION_ORDER,
   personasForSection,
   personaForId,
+  personaCalibratedElo,
+  personaRatingIsLowerLimit,
   type Persona,
   type PersonaId,
   type Rung,
@@ -163,9 +165,9 @@ describe('temperament', () => {
 });
 
 describe('calibrated label honesty', () => {
-  /** Parses a `~NNNN` calibrated label back to its numeric value. */
+  /** Parses a calibrated label (`~1250`, `2400+`) back to its numeric value. */
   function parseLabel(label: string): number {
-    return Number(label.replace('~', ''));
+    return Number(label.replace(/[~+]/, ''));
   }
 
   it('every persona has a defined, non-empty calibratedLabel and botElo (24-slot completeness)', () => {
@@ -176,26 +178,21 @@ describe('calibrated label honesty', () => {
     }
   });
 
-  it('every calibratedLabel is a tilde-prefixed integer, rounded to the nearest 50', () => {
+  it('every calibratedLabel is a rounded estimate, on the top rung a lower limit', () => {
     for (const persona of Object.values(PERSONA_REGISTRY)) {
-      expect(persona.calibratedLabel, persona.id).toMatch(/^~\d+$/);
+      const isTop = persona.rung === 1800;
+      expect(persona.calibratedLabel, persona.id).toMatch(isTop ? /^\d+\+$/ : /^~\d+$/);
+      expect(personaRatingIsLowerLimit(persona), persona.id).toBe(isTop);
+      expect(personaCalibratedElo(persona), persona.id).toBe(parseLabel(persona.calibratedLabel));
       const value = parseLabel(persona.calibratedLabel);
       expect(value % 50, persona.id).toBe(0);
     }
   });
 
-  it('no calibratedLabel exceeds the ~1800 global ceiling', () => {
+  it('every calibratedLabel fits the range the API accepts for bot_rating (600 to 2600)', () => {
     for (const persona of Object.values(PERSONA_REGISTRY)) {
-      expect(parseLabel(persona.calibratedLabel), persona.id).toBeLessThanOrEqual(1800);
-    }
-  });
-
-  it('every bottom-rung (800) persona carries a defined, non-blank label — the floor is acknowledged, never dropped', () => {
-    const floorPersonas = Object.values(PERSONA_REGISTRY).filter((p) => p.rung === 800);
-    expect(floorPersonas).toHaveLength(4);
-    for (const persona of floorPersonas) {
-      expect(persona.calibratedLabel, persona.id).toBeDefined();
-      expect(persona.calibratedLabel.trim().length, persona.id).toBeGreaterThan(0);
+      expect(parseLabel(persona.calibratedLabel), persona.id).toBeGreaterThanOrEqual(600);
+      expect(parseLabel(persona.calibratedLabel), persona.id).toBeLessThanOrEqual(2600);
     }
   });
 

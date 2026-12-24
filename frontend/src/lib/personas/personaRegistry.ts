@@ -16,8 +16,11 @@
  * `scripts/gen_persona_calibration.py` from the operator-run overnight
  * sweep (`bin/run_persona_calibration_sweep.sh`). `botElo` is the
  * RETARGETED engine-facing ELO input (bot-strength lookup) — it is not
- * `=== rung`. `calibratedLabel` is the honest, tilde-prefixed,
- * round-50 measured/extrapolated display value a user sees.
+ * `=== rung`. `calibratedLabel` is the rating a user sees, on the Lichess
+ * scale: the bot's engine rating plus one shift fitted on the stored games
+ * against humans (`reports/bots/bot-strength-2026-12-24.md`), rounded to 50
+ * (`~1250`). The top rung carries a lower limit (`2400+`), because humans
+ * score almost nothing against it.
  * `rung` is UNCHANGED in meaning: it stays the structural grid-position key
  * this registry is organized by, never a strength value.
  *
@@ -45,8 +48,8 @@
 import type { Style } from '@/lib/engine/styleOpeningLines';
 import { HUMAN_BLEND, LIGHT_BLEND, DEEP_BLEND } from '@/lib/playStyle';
 import { PERSONA_CALIBRATION } from '@/generated/personaCalibration';
-// Matches PERSONA_CALIBRATION's `label` shape — a tilde
-// followed by an integer (e.g. "~800", "~1850"). Named so the parse intent
+// Matches the integer in PERSONA_CALIBRATION's `label` ("~1250", "2400+").
+// Named so the parse intent
 // reads clearly at the call site rather than a bare regex literal.
 const CALIBRATED_LABEL_INTEGER_PATTERN = /\d+/;
 // Type-only import: `verbatimModuleSyntax` (tsconfig.app.json) erases this at
@@ -89,7 +92,7 @@ export interface Persona {
    * the bot-strength lookup (see the calibration-provenance note above), read
    * from `PERSONA_CALIBRATION[id].botElo`. Not `=== rung`. */
   botElo: number;
-  /** Honest, tilde-prefixed, round-50 measured/extrapolated display label
+  /** The displayed rating (`~1250`, or `2400+` for a lower limit),
    * read from `PERSONA_CALIBRATION[id].label`. This is
    * what `PersonaCard`/`PersonaDetailSurface` render — never `~${rung}`. */
   calibratedLabel: string;
@@ -545,17 +548,22 @@ export function personaForId(id: PersonaId | string | undefined): Persona | unde
 }
 
 /**
- * Extracts the persona's CALIBRATED ELO (the honest ~label
- * value a user sees, e.g. `~800` -> `800`) from `calibratedLabel` — NOT
+ * Extracts the persona's CALIBRATED ELO (the value a user sees, e.g.
+ * `~1050` -> `1050`, `2400+` -> `2400`) from `calibratedLabel` — NOT
  * `botElo`, which is the retargeted internal engine dial (e.g. `attacker-800`
- * has `botElo: 1100`). All 25 labels in `personaCalibration.ts` are a tilde
- * plus an integer, so a single digit-run match is sufficient; falls back to
+ * has `botElo: 700`). Every label in `personaCalibration.ts` holds one
+ * integer, so a single digit-run match is sufficient; falls back to
  * `botElo` on the (currently unreachable) no-match case rather than NaN.
  */
 export function personaCalibratedElo(persona: Persona): number {
   const match = persona.calibratedLabel.match(CALIBRATED_LABEL_INTEGER_PATTERN);
   if (match === null) return persona.botElo;
   return Number(match[0]);
+}
+
+/** True when the displayed rating is a lower limit (`2400+`), not an estimate. */
+export function personaRatingIsLowerLimit(persona: Persona): boolean {
+  return persona.calibratedLabel.endsWith('+');
 }
 
 /**

@@ -61,9 +61,9 @@ export interface PersonaGridProps {
  * around it.
  *
  * The bubble renders unconditionally, guests included — they are exactly who
- * needs the explanation most. Don't show the player's estimated rating next
- * to it: bot ELO is measured against engines, not humans, so a human number
- * beside it invites a comparison the two scales do not support.
+ * needs the explanation most. It does not show the player's estimated rating:
+ * many players know only their chess.com number, and the bots are labelled on
+ * the Lichess scale (the ELO popover of each bot says so).
  *
  * Copy accuracy constraint: 16 of the 24 personas run at `HUMAN_BLEND` (rungs
  * 800-1400), where `selectBotMove` makes exactly ONE Maia policy call and never

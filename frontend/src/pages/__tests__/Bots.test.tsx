@@ -683,7 +683,7 @@ describe('Bots — mobile player rows (same rows as the analysis board)', () => 
 
     const botRow = screen.getByTestId('clock-bot');
     expect(botRow.textContent).toContain('Ziggy the Wasp');
-    expect(botRow.textContent).toContain('~800');
+    expect(botRow.textContent).toContain('~1050');
     const userRow = screen.getByTestId('clock-user');
     expect(userRow.textContent).toContain('You');
     expect(userRow.textContent).toContain('~1600');
@@ -871,8 +871,8 @@ describe('Bots — desktop layout', () => {
     // parenthesised integer — attacker-800's PERSONA_CALIBRATION label.
     const botRow = screen.getByTestId('clock-bot');
     expect(botRow.textContent).toContain('Ziggy the Wasp');
-    expect(botRow.textContent).toContain('~800');
-    expect(botRow.textContent).not.toContain('(800)');
+    expect(botRow.textContent).toContain('~1050');
+    expect(botRow.textContent).not.toContain('(1050)');
 
     // The player's own rounded, tilde-prefixed estimate — same expression
     // the roster row renders (profileState's current_strength.rating is 1600).

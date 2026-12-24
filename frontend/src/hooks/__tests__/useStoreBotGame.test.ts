@@ -184,9 +184,9 @@ describe('tc-preset', () => {
     const request = toStoreRequest(entry);
 
     expect(request.persona_name).toBe('Ziggy the Wasp');
-    // attacker-800's calibratedLabel is "~800" — the honest calibrated ELO,
-    // NOT the 1100 engine dial passed as settings.botElo/bot_elo.
-    expect(request.bot_rating).toBe(800);
+    // attacker-800's calibratedLabel is "~1050", NOT the 1100 engine dial
+    // passed as settings.botElo/bot_elo.
+    expect(request.bot_rating).toBe(1050);
     expect(request.bot_elo).toBe(1100);
   });
 

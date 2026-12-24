@@ -10,9 +10,11 @@ inversion): reuses `gen_bot_strength_curves.py`'s hand-rolled
 Pool-Adjacent-Violators `isotonic_fit` VERBATIM — 4 INDEPENDENT pooling
 passes, one per style, each over that style's 6 `(rung, approx_blitz)`
 points sorted ascending by RUNG (not `bot_elo` — two rungs may already
-collide on `bot_elo` post-retargeting). The D-07 global ceiling (1800) is
-applied AFTER pooling (clamping first would corrupt the monotonicity fit for
-lower rungs in the same column), then D-03 rounds to the nearest 50.
+collide on `bot_elo` post-retargeting). D-03 rounds the pooled value to the
+nearest 50. The top rung is labelled with a lower limit instead ("2400+"):
+humans scored about 1 point in 66 games against it, which makes weaker
+unlikely but says little about how much stronger. (Until 2026-12 a ceiling of 1800 stood
+here, D-07; `reports/bots/bot-strength-2026-12-24.md`.)
 
 `botElo` in the output Record is the D-01 retargeted engine-facing value
 (untouched by PAVA/pooling — that only shapes the DISPLAY label from
@@ -54,11 +56,12 @@ EXPECTED_RUNGS_PER_STYLE = 6
 # purely for deterministic/readable output ordering, no behavior depends on it.
 STYLE_ORDER = ("Attacker", "Trickster", "Grinder", "Wall")
 
-# D-07: no persona label ever exceeds this, applied AFTER PAVA pooling.
-GLOBAL_CEILING = 1800
+# The rung whose rating the human games bound from below only, and that bound. Players made 1.1
+# points in 66 games against it; a bot of 2400 would have given them about 5, one of 2550 about 2.
+OPEN_ENDED_RUNG = 1800
+OPEN_ENDED_RATING = 2400
 
-# D-03: labels round to the nearest 50 — GLOBAL_CEILING is itself a multiple
-# of this step, so clamp-then-round can never push a label past the ceiling.
+# D-03: labels round to the nearest 50.
 ROUND_STEP = 50
 
 
@@ -118,14 +121,22 @@ def load_persona_calibration(path: str) -> dict[str, dict[str, Any]]:
     return personas
 
 
-def _cap_and_round(value: float) -> int:
-    """D-07 (global ceiling, post-pooling) then D-03 (round to nearest 50)."""
-    capped = min(value, GLOBAL_CEILING)
-    return min(round(capped / ROUND_STEP) * ROUND_STEP, GLOBAL_CEILING)
+def label_for(rung: int, pooled: float) -> str:
+    """`~1250`, or `2400+` for the top rung.
+
+    Raises `ValueError` when a lower rung would reach the top one's limit: the column would no longer
+    ascend, and the limit has to be looked at again.
+    """
+    if rung == OPEN_ENDED_RUNG:
+        return f"{OPEN_ENDED_RATING}+"
+    rounded = round(pooled / ROUND_STEP) * ROUND_STEP
+    if rounded >= OPEN_ENDED_RATING:
+        raise ValueError(f"label_for: rung {rung} reaches {rounded}, the top rung's lower limit")
+    return f"~{rounded}"
 
 
 def compute_artifact(personas: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    """Runs the per-style PAVA-pool -> cap -> round pipeline (D-04/D-07/D-03).
+    """Runs the per-style PAVA-pool -> label pipeline (D-04/D-03).
 
     Returns a `PersonaId -> {botElo, label, approx_blitz_pooled}` mapping;
     `approx_blitz_pooled` is retained for `_write_persona_json`'s rewritten
@@ -151,10 +162,9 @@ def compute_artifact(personas: dict[str, dict[str, Any]]) -> dict[str, dict[str,
         for rung, persona_id in rung_ids:
             entry = personas[persona_id]
             pooled = pooled_by_rung[rung]
-            label_value = _cap_and_round(pooled)
             artifact[persona_id] = {
                 "botElo": int(entry["bot_elo"]),
-                "label": f"~{label_value}",
+                "label": label_for(rung, pooled),
                 "approx_blitz_pooled": pooled,
             }
 
@@ -162,7 +172,7 @@ def compute_artifact(personas: dict[str, dict[str, Any]]) -> dict[str, dict[str,
 
 
 def _render_lookup_json(artifact: dict[str, dict[str, Any]], source_payload: dict[str, Any]) -> str:
-    """Rewrites `persona-calibration.json` with the pooled/capped/rounded
+    """Rewrites `persona-calibration.json` with the pooled/rounded
     labels folded back in (traceability sibling, mirrors
     `gen_bot_strength_curves.py`'s two-output convention)."""
     payload = dict(source_payload)

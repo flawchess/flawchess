@@ -6,7 +6,7 @@
  * `PERSONA_CALIBRATION_MEASURED` (false by default, true per test). The
  * shipped (measured) state is also asserted through the real surface in
  * PersonaDetailSurface.test.tsx; here the provisional copy and the measured
- * copy with its ~900 floor line are each pinned independently of the
+ * copy with its lower-limit line are each pinned independently of the
  * generated value.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -45,8 +45,8 @@ async function openDisclosure() {
   return waitFor(() => screen.getByTestId('persona-elo-disclosure-content'));
 }
 
-function renderPopover(isFloorRung: boolean) {
-  render(<PersonaEloDisclosurePopover isFloorRung={isFloorRung} ariaLabel="About this ELO" />);
+function renderPopover(isLowerLimit: boolean) {
+  render(<PersonaEloDisclosurePopover isLowerLimit={isLowerLimit} ariaLabel="About this ELO" />);
 }
 
 describe('PersonaEloDisclosurePopover — provisional calibration', () => {
@@ -55,14 +55,14 @@ describe('PersonaEloDisclosurePopover — provisional calibration', () => {
 
     const content = await openDisclosure();
     expect(content.textContent).toContain('provisional');
-    expect(content.textContent).not.toContain('measured in bot-vs-engine games');
+    expect(content.textContent).not.toContain('games against engines');
   });
 
-  it('omits the ~900 floor line even for a floor-rung persona', async () => {
+  it('omits the lower-limit line', async () => {
     renderPopover(true);
 
     const content = await openDisclosure();
-    expect(content.textContent).not.toContain('900');
+    expect(content.textContent).not.toContain('lower limit');
   });
 });
 
@@ -96,23 +96,18 @@ describe('PersonaEloDisclosurePopover — measured calibration', () => {
     renderPopover(false);
 
     const content = await openDisclosure();
-    expect(content.textContent).toContain('measured in bot-vs-engine games');
+    expect(content.textContent).toContain('games against engines');
+    expect(content.textContent).toContain('Lichess scale');
     expect(content.textContent).not.toContain('provisional');
   });
 
-  it('appends the ~900 floor acknowledgment for a floor-rung persona', async () => {
+  it('explains a label that is a lower limit, and only that one', async () => {
     measured.value = true;
     renderPopover(true);
+    expect((await openDisclosure()).textContent).toContain('lower limit');
 
-    const content = await openDisclosure();
-    expect(content.textContent).toContain('900');
-  });
-
-  it('omits the floor acknowledgment for a non-floor persona', async () => {
-    measured.value = true;
+    cleanup();
     renderPopover(false);
-
-    const content = await openDisclosure();
-    expect(content.textContent).not.toContain('900');
+    expect((await openDisclosure()).textContent).not.toContain('lower limit');
   });
 });

@@ -210,33 +210,25 @@ describe('PersonaDetailSurface — ELO disclosure popover copy', () => {
     return waitFor(() => screen.getByTestId('persona-elo-disclosure-content'));
   }
 
-  it('a non-floor-rung persona popover does NOT include the floor acknowledgment', async () => {
+  // PERSONA_CALIBRATION_MEASURED is true, so the real surface shows the
+  // measured copy: the popover claims a measurement (never "provisional"), and
+  // for a bot labelled "2400+" it says that this is a lower limit. These assert
+  // that wiring through the real surface — the mocked both-states unit coverage
+  // lives in PersonaEloDisclosurePopover.test.tsx.
+  it('surfaces the measured claim now that the calibration is fitted', async () => {
     renderSurface(); // PERSONA = grinder-1200
 
     const content = await openEloDisclosure();
-    expect(content.textContent).not.toContain('900');
-  });
-
-  // The ~800/~1200 persona gaps are filled and
-  // PERSONA_CALIBRATION_MEASURED is true, so the real surface shows the
-  // measured copy: the popover claims a measurement (never "provisional"), and
-  // for a floor-rung persona it appends the ~900 floor line. These assert that
-  // wiring through the real surface — the mocked both-states unit coverage
-  // lives in PersonaEloDisclosurePopover.test.tsx.
-  it('surfaces the measured claim now that the calibration is fitted', async () => {
-    renderSurface();
-
-    const content = await openEloDisclosure();
     expect(PERSONA_CALIBRATION_MEASURED).toBe(true);
-    expect(content.textContent).toContain('measured in bot-vs-engine games');
+    expect(content.textContent).toContain('games against engines');
     expect(content.textContent).not.toContain('provisional');
+    expect(content.textContent).not.toContain('lower limit');
   });
 
-  it('surfaces the ~900 floor line for a bottom-rung persona', async () => {
-    const floorPersona = PERSONA_REGISTRY['grinder-800'];
+  it('says that the rating of a top-rung persona is a lower limit', async () => {
     render(
       <PersonaDetailSurface
-        persona={floorPersona}
+        persona={PERSONA_REGISTRY['grinder-1800']}
         ownerKey={OWNER_KEY}
         open={true}
         onOpenChange={vi.fn()}
@@ -245,6 +237,6 @@ describe('PersonaDetailSurface — ELO disclosure popover copy', () => {
     );
 
     const content = await openEloDisclosure();
-    expect(content.textContent).toContain('900');
+    expect(content.textContent).toContain('lower limit');
   });
 });

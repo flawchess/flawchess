@@ -29,7 +29,7 @@ import {
 } from '@/components/bots/chipStyles';
 import { placeholderAvatarFor, resolveAvatarSrc } from '@/lib/personas/personaAvatars';
 import { useThemedPersona } from '@/lib/personas/themedPersona';
-import type { Persona } from '@/lib/personas/personaRegistry';
+import { personaRatingIsLowerLimit, type Persona } from '@/lib/personas/personaRegistry';
 import {
   readPersonaSetupSettings,
   writePersonaSetupSettings,
@@ -243,7 +243,7 @@ export function PersonaDetailSurface({
                   {`${persona.style} · ${persona.calibratedLabel}`}
                 </p>
                 <PersonaEloDisclosurePopover
-                  isFloorRung={persona.rung === 800}
+                  isLowerLimit={personaRatingIsLowerLimit(persona)}
                   ariaLabel={`About ${persona.name}'s ELO measurement`}
                 />
               </div>

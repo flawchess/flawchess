@@ -95,14 +95,14 @@ describe('PersonaGrid', () => {
     expect(screen.queryByTestId('bots-persona-section-attacker')).toBeNull();
   });
 
-  it('each card shows a non-empty name, a tilde-formatted ELO label, and an avatar', () => {
+  it('each card shows a non-empty name, its ELO label, and an avatar', () => {
     render(<PersonaGrid onSelectPersona={vi.fn()} onSelectCustom={vi.fn()} />);
 
     const attackerPersonas = personasForSection('Attacker');
     for (const persona of attackerPersonas) {
       const card = screen.getByTestId(`bots-persona-card-${persona.id}`);
       expect(card.textContent).toContain(persona.name);
-      expect(card.textContent).toMatch(/~\d+/);
+      expect(card.textContent).toContain(persona.calibratedLabel);
       // Avatar node: real-art <img> or emoji placeholder — both live in the
       // one aria-hidden avatar circle.
       expect(card.querySelectorAll('span[aria-hidden="true"]').length).toBe(1);
@@ -144,10 +144,8 @@ describe('PersonaGrid', () => {
   it('shows the welcome bubble to every visitor and shows nobody an estimated rating', () => {
     render(<PersonaGrid onSelectPersona={vi.fn()} onSelectCustom={vi.fn()} />);
 
-    // The player's estimated-rating line is gone: a bot's
-    // calibrated ELO is measured against engines, so a human number beside it
-    // invited a comparison the two scales do not support. The bubble itself is
-    // ungated — a guest needs the explanation most.
+    // The player's estimated-rating line is gone (see BotWelcomeBubble). The
+    // bubble itself is ungated: a guest needs the explanation most.
     expect(screen.getByTestId('bots-welcome-bubble')).toBeTruthy();
     expect(screen.queryByTestId('bots-player-rating')).toBeNull();
     expect(screen.queryByTestId('bots-player-rating-info')).toBeNull();

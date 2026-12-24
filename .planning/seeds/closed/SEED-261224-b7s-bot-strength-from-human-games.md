@@ -1,6 +1,7 @@
 ---
 id: SEED-261224-b7s
-status: dormant
+status: closed
+closed: 2026-12-24
 planted: 2026-12-24
 planted_during: explore session on Sparring (SEED-261204-eji)
 trigger_when: before SEED-261204-eji is promoted (owner, 2026-12-24)
@@ -8,6 +9,11 @@ scope: small to medium. An analysis of the stored bot games first; new labels on
 ---
 
 # SEED-261224-b7s: How strong are our bots against humans?
+
+**Closed 2026-12-24.** Analysis in Phase 288 (`reports/bots/bot-strength-2026-12-24.md`), new labels on branch
+`bots/human-labels` the same day. Every label is now the bot's engine rating plus 225, on the Lichess scale; the top row
+reads "2400+". How the bots play did not change. Owner's decisions: labels only, "2400+" for the top row, new bots for
+the gaps as a seed of their own (SEED-261224-n4r).
 
 The bot ratings come from engine calibration games. Enough games against real players are stored now to
 check them. Sparring's leaderboard rule compares bot and player ratings, and the Bots page shows them

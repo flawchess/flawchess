@@ -92,7 +92,7 @@ const FEATURES: {
     heading: 'Human-like Bots',
     desc: [
         'Play against 24 named opponents driven by the FlawChess Engine: they blunder, overpress, and grind like real players, not like a computer with a handicap.',
-        'Four playing styles (Attacker, Trickster, Grinder, Wall) across six rating rungs from 800 to 1800, each with its own opening book and personality.',
+        'Four playing styles (Attacker, Trickster, Grinder, Wall) at six levels, rated from about 1000 to above 2400 on the Lichess scale, each with its own opening book and personality.',
         'Every finished game lands in your library, ready for Stockfish, Maia, and FlawChess Engine analysis like any other game.',
     ],
     screenshot: { src: '/screenshots/bots.png', alt: 'Bots page showing four playing-style columns (Attacker, Trickster, Grinder, Wall) with named animal opponents, approximate ratings, and difficulty stars' },
