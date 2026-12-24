@@ -496,15 +496,15 @@ export interface TrainThreatCheckModeProgress extends TrainModeProgress {
 
 /**
  * The Sparring row (Phase 288): `size` is games a day, the goal and the limit. `state` is `done`
- * once the day's goal was reached, also when it is raised afterwards: `games_started` below `size`
+ * once the day's goal was reached, also when it is raised afterwards: `slots_used` below `size`
  * then means another game can be played.
  */
 export interface TrainSparringModeProgress extends TrainModeProgress {
   points_today: number;
   /** Games of the day that count to the goal. */
   games_counted: number;
-  /** Games started today; each used a slot. */
-  games_started: number;
+  /** Slots used today, one per started game. One resigned too early gives it back when the goal is raised. */
+  slots_used: number;
 }
 
 /** The four Train modes' rows. */

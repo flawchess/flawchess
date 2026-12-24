@@ -32,16 +32,11 @@ The dev DB already has the migration, the servers run on this branch. Train, Spa
 `reports/bots/bot-strength-2026-12-24.md`: the bots play about 200 points above their labels below 1500, more above. The
 recommendation is at the end of the report. The boards already use the correction (D-26).
 
-## U-4b Three rules to decide (review findings, nothing broken)
+## U-4b Three rules, decided by the owner on 2026-12-24
 
-- [ ] **Midnight (B12, D-49).** A game that ends after midnight completes the day it started on. If Train was opened after
-      midnight before that, the day may already have cost a freeze or the streak. Same rule as the other modes, but a game
-      lasts 20 to 60 minutes. Keep, or look the streak up again when a late game completes a day?
-- [ ] **Goal raised after an early resignation (B8).** Goal 1, resigned before move 10, goal raised to 2: only one slot is
-      left, so the day cannot reach 2. Lowering the goal to 1 again completes it. Keep, or give early resignations their slot
-      back?
-- [ ] **A hidden tab stops the clock (F16),** as in regular bot games. In a mode with leaderboards that is free thinking
-      time. Keep, or let the clock run on?
+- [x] Midnight (B12): the rule of the other modes stays (D-49).
+- [x] Goal raised after an early resignation (B8): the slot comes back (D-51).
+- [x] A hidden tab stops the clock (F16), as in regular bot games (D-52).
 
 ## U-5 On a real phone
 

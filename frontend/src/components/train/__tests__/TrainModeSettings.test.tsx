@@ -1071,27 +1071,27 @@ describe('Sparring, the fourth mode card (Phase 288 AC-17)', () => {
   });
 
   it('offers Resume while a game is in progress on this device, also without a slot left', () => {
-    show({ state: 'in_progress', games_started: 1, remaining: 0, pending: 0 });
+    show({ state: 'in_progress', slots_used: 1, remaining: 0, pending: 0 });
     renderHarness({ hasOpenSparringGame: true });
     expect(screen.getByTestId('btn-train-sparring-start').textContent).toBe('Resume');
     expect(screen.getByTestId('train-launcher-status-sparring').textContent).toBe('Game in progress');
   });
 
   it('says so when the games are used up without the goal', () => {
-    show({ state: 'in_progress', games_started: 1, remaining: 0, pending: 0 });
+    show({ state: 'in_progress', slots_used: 1, remaining: 0, pending: 0 });
     renderHarness();
     expect(screen.queryByTestId('btn-train-sparring-start')).toBeNull();
     expect(screen.getByTestId('train-launcher-status-sparring').textContent).toBe('No games left today');
   });
 
   it('a done day shows its points, and Start again once the goal was raised', () => {
-    show({ state: 'done', games_started: 1, games_counted: 1, remaining: 0, pending: 0, points_today: 41 });
+    show({ state: 'done', slots_used: 1, games_counted: 1, remaining: 0, pending: 0, points_today: 41 });
     renderHarness();
     expect(screen.getByTestId('train-launcher-done-sparring').textContent).toBe('Done today, 41 points');
     expect(screen.queryByTestId('btn-train-sparring-start')).toBeNull();
     cleanup();
 
-    show({ size: 3, state: 'done', games_started: 1, games_counted: 1, remaining: 0, pending: 0, points_today: 41 });
+    show({ size: 3, state: 'done', slots_used: 1, games_counted: 1, remaining: 0, pending: 0, points_today: 41 });
     renderHarness();
     expect(screen.getByTestId('train-launcher-check-sparring')).not.toBeNull();
     expect(screen.getByTestId('btn-train-sparring-start').textContent).toBe('Start');

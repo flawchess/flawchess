@@ -1129,7 +1129,7 @@ class SparringModeProgress(ModeProgress):
 
     points_today: int
     games_counted: int
-    games_started: int
+    slots_used: int
 
 
 @dataclass(frozen=True)
@@ -1897,16 +1897,18 @@ async def _sparring_mode_progress(
     """
     size = settings_row.sparring_games_per_day
     counted = await sparring_repository.counted_games(session, user_id=user_id, day=today)
-    started = await sparring_repository.count_started(session, user_id=user_id, day=today)
+    slots_used = await sparring_repository.slots_used(
+        session, user_id=user_id, day=today, goal=size
+    )
     done = any(game.completes_day for game in counted)
-    slots_left = max(0, size - started)
+    slots_left = max(0, size - slots_used)
     remaining = 0 if done else min(slots_left, max(0, size - len(counted)))
     state: ModeState = "pending"
     if size == 0:
         state = "off"
     elif done:
         state = "done"
-    elif started > 0:
+    elif slots_used > 0:
         state = "in_progress"
     return SparringModeProgress(
         size=size,
@@ -1916,7 +1918,7 @@ async def _sparring_mode_progress(
         first_session_done=await sparring_repository.has_finished_game(session, user_id=user_id),
         points_today=await sparring_repository.day_points(session, user_id=user_id, day=today),
         games_counted=len(counted),
-        games_started=started,
+        slots_used=slots_used,
     )
 
 

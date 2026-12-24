@@ -37,8 +37,8 @@ export interface SparringDay {
   goal: number;
   /** Games of the day that count to the goal. */
   counted: number;
-  /** Games started; each uses a slot. */
-  started: number;
+  /** Slots used, one per started game (see `TrainSparringModeProgress`). */
+  slots_used: number;
   completed: boolean;
 }
 

@@ -20,18 +20,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.user import User
 
-_MIGRATION_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "alembic"
-    / "versions"
-    / "20261224_120000_b7d9f1a3c5e8_phase_288_sparring.py"
-)
+_VERSIONS = Path(__file__).resolve().parents[1] / "alembic" / "versions"
+_SPARRING = "20261224_120000_b7d9f1a3c5e8_phase_288_sparring.py"
+_GOAL_AT_START = "20261224_134500_c4a8e2f6b1d3_phase_288_sparring_goal_at_start.py"
 # A Monday no other test finalizes.
 _WEEK = datetime.date(2001, 1, 8)
 
 
-def _load_migration() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("phase_288_sparring", _MIGRATION_PATH)
+def _load_migration(name: str = _SPARRING) -> ModuleType:
+    spec = importlib.util.spec_from_file_location("phase_288_migration", _VERSIONS / name)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -76,6 +73,8 @@ async def _tables(session: AsyncSession) -> int:
 def test_migration_chain() -> None:
     migration = _load_migration()
     assert (migration.revision, migration.down_revision) == ("b7d9f1a3c5e8", "e8b0c2d4f6a1")
+    migration = _load_migration(_GOAL_AT_START)
+    assert (migration.revision, migration.down_revision) == ("c4a8e2f6b1d3", "b7d9f1a3c5e8")
 
 
 @pytest.mark.asyncio
@@ -98,6 +97,30 @@ async def test_round_trip_with_old_rows(db_session: AsyncSession) -> None:
     assert await _scalar(db_session, notice, uid=member) is True
     assert await _scalar(db_session, notice, uid=guest) is False
     assert await _scalar(db_session, row.format("puzzles_per_session"), uid=member) == 9
+
+
+@pytest.mark.asyncio
+async def test_games_from_before_the_goal_was_kept(db_session: AsyncSession) -> None:
+    """D-51: they get the highest goal, so no slot of theirs comes back. The app has to name the goal of
+    every new game."""
+    migration = _load_migration(_GOAL_AT_START)
+    user_id = await _user(db_session)
+    await _run(db_session, migration.DOWNGRADE_STATEMENTS)
+    insert = (
+        "INSERT INTO sparring_games (user_id, game_uuid, status, session_date, user_is_white, "
+        "bot_rating, tc_preset, check_threat, check_critical, check_blunder, live_feedback, "
+        "counts_points, counts_score, started_at) VALUES (:uid, :uuid, 'abandoned', '2001-01-08', "
+        "true, 800, '10+0', true, true, true, true, false, false, now())"
+    )
+    await db_session.execute(sa.text(insert), {"uid": user_id, "uuid": str(uuid.uuid4())})
+
+    await _run(db_session, migration.UPGRADE_STATEMENTS)
+
+    goal = "SELECT goal_at_start FROM sparring_games WHERE user_id = :uid"
+    assert await _scalar(db_session, goal, uid=user_id) == 3
+    with pytest.raises(IntegrityError):
+        async with db_session.begin_nested():
+            await db_session.execute(sa.text(insert), {"uid": user_id, "uuid": str(uuid.uuid4())})
 
 
 @pytest.mark.asyncio

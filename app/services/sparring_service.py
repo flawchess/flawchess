@@ -135,11 +135,12 @@ async def _player_rating(session: AsyncSession, *, user_id: int, tc_preset: str)
 
 async def _day(session: AsyncSession, *, user_id: int, day: datetime.date) -> SparringDay:
     settings = await train_repository.get_or_create_settings(session, user_id=user_id)
+    goal = settings.sparring_games_per_day
     counted = await repo.counted_games(session, user_id=user_id, day=day)
     return SparringDay(
-        goal=settings.sparring_games_per_day,
+        goal=goal,
         counted=len(counted),
-        started=await repo.count_started(session, user_id=user_id, day=day),
+        slots_used=await repo.slots_used(session, user_id=user_id, day=day, goal=goal),
         completed=any(game.completes_day for game in counted),
     )
 
@@ -177,11 +178,10 @@ async def _new_game(
 ) -> SparringGame:
     settings = await train_repository.get_or_create_settings(session, user_id=user_id)
     day = local_today(settings.timezone, now_utc)
-    if settings.sparring_games_per_day == 0:
+    goal = settings.sparring_games_per_day
+    if goal == 0:
         raise SparringConflictError("mode_off")
-    if await repo.count_started(session, user_id=user_id, day=day) >= (
-        settings.sparring_games_per_day
-    ):
+    if await repo.slots_used(session, user_id=user_id, day=day, goal=goal) >= goal:
         raise SparringConflictError("daily_limit")
     await repo.abandon_open_games(session, user_id=user_id)
     rating = await _player_rating(session, user_id=user_id, tc_preset=request.tc_preset)
@@ -192,6 +192,7 @@ async def _new_game(
         game_uuid=request.game_uuid,
         status="open",
         session_date=day,
+        goal_at_start=goal,
         user_is_white=request.user_color == "white",
         persona_id=request.persona_id,
         bot_rating=request.bot_rating,

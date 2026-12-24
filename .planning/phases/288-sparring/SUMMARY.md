@@ -1,6 +1,6 @@
 # Phase 288 Summary: Sparring
 
-Built autonomously on 2026-12-24 on `phase/288-sparring`, not merged. Decisions D-11 to D-50 and AC-1 to AC-23 in
+Built autonomously on 2026-12-24 on `phase/288-sparring`, not merged. Decisions D-11 to D-52 and AC-1 to AC-23 in
 `CONTEXT.md`, the step log in `PLAN.md`, what the owner has to check in `UAT.md`. The bot resignation switch went to `main`
 before the phase (`e2b6734bc`).
 
@@ -17,7 +17,8 @@ before the phase (`e2b6734bc`).
   a later grade does not count.
 - **The server decides** what is asked, what scores and when points are banked. The browser only works out whether a
   turn has a threat question, so that it appears at once. No answer key reaches the browser before the answer.
-- **Data:** `sparring_games`, `sparring_turns`, the goal in `train_settings` (migration `b7d9f1a3c5e8`).
+- **Data:** `sparring_games`, `sparring_turns`, the goal in `train_settings` (migration `b7d9f1a3c5e8`), the goal
+  at the start of each game (`c4a8e2f6b1d3`, added for D-51 when the first one was already on the dev DB).
 - **Train:** daily goal 0 to 3 games (default 1), streak, reminder, nav badge, hand-off from the other modes, weekly
   Points and Score % boards with medals, rules pages, launch notice.
 - **Analysis board:** the stored threats of a Sparring game as red arrows, for every player.
@@ -41,7 +42,7 @@ them after the review fixes.
 | AC-7 | passed | browser, server unreachable from ply 20 to the end (43 moves, checkmate, stored on the device and sent on the next visit) and from ply 18 to 36 |
 | AC-8 | passed | hold and release in `useBotGameClock.test.ts`, `useSparringRoutine.test.ts`; browser: the clock stood still in all five waits (9:53 to 9:53 over 2.7 s), and the `%clk` values of the stored game agree with the clocks on screen |
 | AC-9 | passed | three banking tests, repeated positions in two; browser: "Decided! Points are safe, no more questions.", no question after it |
-| AC-10 | passed | `tests/routers/test_sparring_day.py`; browser: resigned at move 6, slot used, day not complete |
+| AC-10 | passed | `tests/routers/test_sparring_day.py`; browser: resigned at move 6, slot used, day not complete; resigned at move 9 with goal 1, goal raised to 2 on the card, both slots free (D-51) |
 | AC-11 | passed | the board and medal tests of `test_sparring_day.py`; browser: a ranked game on the Points board, a bot too weak named as the reason in the dialog |
 | AC-12 | passed | `test_a_switched_off_check_is_neither_asked_nor_scored`; browser: one game with each check off, no question and no line of it |
 | AC-13 | passed | `test_a_reload_gets_the_turn_back_as_it_was`, snapshot tests; browser: reload while waiting, at the threat, critical, confirm and move phases, feedback on and off |
@@ -54,7 +55,7 @@ them after the review fixes.
 | AC-20 | passed | `test_a_guest_plays_and_the_purge_takes_the_rows` |
 | AC-21 | passed | take back, check and feedback toggles, slider, turn on, notice asserted in the component tests; the registry is typed |
 | AC-22 | done | the report, 1,330 games of 103 players |
-| AC-23 | passed | two reviewers with a fresh context, 32 findings, all in `REVIEW.md`: 21 fixed, 1 fixed in part (B13), 7 accepted with the reason, 3 for the owner. `bin/pre_merge_gate.sh` green on `971da46fc`: 8,728 backend tests passed, 8 skipped; 8,016 frontend tests passed; lint, types, build and knip clean |
+| AC-23 | passed | two reviewers with a fresh context, 32 findings, all in `REVIEW.md`: 22 fixed (B8 after the owner's decision), 1 fixed in part (B13), 9 accepted with the reason. `bin/pre_merge_gate.sh` green on `971da46fc`: 8,728 backend tests passed, 8 skipped; 8,016 frontend tests passed; lint, types, build and knip clean |
 
 ## Found by playing it, fixed
 
@@ -97,7 +98,7 @@ them after the review fixes.
 ## Open
 
 - Everything in `UAT.md`, above all grading speed on prod (U-6), a real phone (U-5), and whether a question at every move is
-  too much (U-1). Three rules wait for a decision (U-4b).
+  too much (U-1).
 - Not seen in the browser: a bot's draw offer during a Sparring game (component test only) and a guest account (backend tests
   only).
 - Regular bot games still give the thinking time back when they are left inside the app, as before this phase (D-48).

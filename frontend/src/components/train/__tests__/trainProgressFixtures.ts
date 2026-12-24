@@ -63,7 +63,7 @@ export const SPARRING_MODE_OFF: TrainSparringModeProgress = {
   first_session_done: false,
   points_today: 0,
   games_counted: 0,
-  games_started: 0,
+  slots_used: 0,
 };
 
 /** One Sparring game owed today, the default goal (Phase 288). */

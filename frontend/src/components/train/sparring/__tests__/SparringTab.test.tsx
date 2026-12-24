@@ -198,7 +198,7 @@ describe('SparringTab', () => {
   });
 
   it.each([
-    [{ games_started: 1 }, /all your Sparring for today/],
+    [{ slots_used: 1 }, /all your Sparring for today/],
     [{ size: 0, state: 'off' }, /switched off/],
   ] as const)('says why no game can start: %o', async (mode, copy) => {
     await mount(mode);
@@ -229,7 +229,7 @@ describe('SparringTab', () => {
     } as unknown as ResumableSparringGame;
     resumable.game = resume;
     // Its slot is used, which must not get in the way of the resume.
-    const { onViewChange } = await mount({ size: 2, state: 'in_progress', games_started: 1 });
+    const { onViewChange } = await mount({ size: 2, state: 'in_progress', slots_used: 1 });
     expect(shown.game).toMatchObject({ gameUuid: 'uuid-9', settings, resume });
     expect(sparringApi.startGame).not.toHaveBeenCalled();
     expect(onViewChange).toHaveBeenLastCalledWith('game');

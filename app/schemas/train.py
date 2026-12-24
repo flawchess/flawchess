@@ -962,9 +962,9 @@ class TrainSparringModeProgress(TrainModeProgress):
     once the goal was reached that day, also when it is raised afterwards."""
 
     points_today: int
-    # Games of the day that count to the goal, and games started (each used a slot).
+    # Games of the day that count to the goal, and slots used (Phase 288 D-51).
     games_counted: int
-    games_started: int
+    slots_used: int
 
 
 class TrainModesProgress(BaseModel):

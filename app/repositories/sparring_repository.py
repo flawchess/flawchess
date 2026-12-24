@@ -10,7 +10,7 @@ from __future__ import annotations
 import datetime
 from collections.abc import Sequence
 
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, not_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.sparring import SparringGame, SparringTurn
@@ -73,12 +73,19 @@ async def abandon_open_games(session: AsyncSession, *, user_id: int) -> None:
     )
 
 
-async def count_started(session: AsyncSession, *, user_id: int, day: datetime.date) -> int:
-    """Games that used a slot of the day (D7)."""
+async def slots_used(session: AsyncSession, *, user_id: int, day: datetime.date, goal: int) -> int:
+    """Slots of the day that are gone (D7): one per started game. A finished game that does not count
+    was resigned too early; it gives its slot back once the goal is higher than at its start, or the
+    raised goal could not be reached (D-51)."""
+    given_back = and_(
+        SparringGame.status == "finished",
+        SparringGame.counts_to_goal.is_(False),
+        SparringGame.goal_at_start < goal,
+    )
     stmt = (
         select(func.count())
         .select_from(SparringGame)
-        .where(SparringGame.user_id == user_id, SparringGame.session_date == day)
+        .where(SparringGame.user_id == user_id, SparringGame.session_date == day, not_(given_back))
     )
     return (await session.execute(stmt)).scalar_one()
 

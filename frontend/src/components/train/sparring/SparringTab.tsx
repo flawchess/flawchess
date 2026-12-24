@@ -82,7 +82,7 @@ function knownRefusal(progress: TrainProgressResponse | undefined): StartRefusal
   const mode = progress?.modes.sparring;
   if (mode === undefined) return null;
   if (mode.size === 0) return 'mode_off';
-  return mode.games_started >= mode.size ? 'daily_limit' : null;
+  return mode.slots_used >= mode.size ? 'daily_limit' : null;
 }
 
 /** What the host shows: the game and the rules take over the page, each in its own frame. */

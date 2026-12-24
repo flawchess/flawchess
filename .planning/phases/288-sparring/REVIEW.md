@@ -23,7 +23,7 @@ owner).
 | F13 | The puzzle grading engine stays alive during a Sparring game: one more wasm memory on iPhones | fixed (D-50); real iPhone in UAT U-5 |
 | F14 | "Review the threats" opened while grades are pending keeps the incomplete list for the session | fixed |
 | F15 | Two tabs on one game overwrite each other's save | accepted: as in regular bot games |
-| F16 | A hidden tab stops the clock, also in this ranked mode | owner |
+| F16 | A hidden tab stops the clock, also in this ranked mode | accepted (D-52, owner's decision) |
 
 ## Backend
 
@@ -37,11 +37,11 @@ owner).
 | B5 | A game that holds a broken helper pool can shut down its healthy replacement | fixed |
 | B6 | The first game after a restart blocks the event loop for 0.6 s | fixed, also for a grading after a restart mid-game; measured 0.7 s before, 0.12 s after |
 | B7 | D-31 (named bots only) is not enforced on the server | fixed |
-| B8 | Goal raised after an early resignation: the day can end without a slot left | owner: the letter of D7; lowering the goal again completes the day |
+| B8 | Goal raised after an early resignation: the day can end without a slot left | fixed (D-51, owner's decision) |
 | B9 | `gave_up` after a wrong verdict gains points (modified client) | accepted: the server cannot tell it from a slow network |
 | B10 | `/move` for an earlier ply accepts a move the stored game does not have | fixed |
 | B11 | `bot_rating` taken on trust; an old Library game's uuid can complete the day | accepted: needs a modified client, which could as well run an engine |
-| B12 | A game over midnight can lose the streak (existing late-completion rule) | owner (D-49) |
+| B12 | A game over midnight can lose the streak (existing late-completion rule) | accepted (D-49, owner's decision) |
 | B13 | `/turn` has no rate limit; an unknown game reserves two workers | reservation fixed; no rate limit, as for the other Train modes |
 | B14 | Migration takes a short SHARE ROW EXCLUSIVE lock on `games` and `users` | accepted: deploy at a quiet hour, as with every new foreign key |
 | B15 | A move after the weekly grace adds points to a turn answered before it | accepted: a few points at most |

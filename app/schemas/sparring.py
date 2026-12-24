@@ -82,9 +82,9 @@ class SparringDay(BaseModel):
 
     # Games a day by the settings: the goal, and the most that can be started.
     goal: int
-    # Games of the day that count to the goal, and games started (each uses a slot).
+    # Games of the day that count to the goal, and slots used (D-51: `slots_used` in the repository).
     counted: int
-    started: int
+    slots_used: int
     completed: bool
 
 

@@ -151,7 +151,7 @@ const SUMMARY: SparringSummaryResponse = {
   counts_points: false,
   counts_score: false,
   not_ranked: 'bot_too_weak',
-  day: { goal: 2, counted: 1, started: 1, completed: false },
+  day: { goal: 2, counted: 1, slots_used: 1, completed: false },
 } as unknown as SparringSummaryResponse;
 
 function LocationProbe(): ReactElement {

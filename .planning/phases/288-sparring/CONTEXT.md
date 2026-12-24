@@ -26,7 +26,7 @@ on.
 | D4 | "One critical move or several?" at critical positions plus decoys; the answer is revealed after the move. 1 point for the guess, 2 / 1 / 0 for the move. Removable |
 | D5 | Move preview, then confirm or take back. Safe 1, blunder 0. With live feedback on, the move after a wrong threat answer does not score |
 | D6 | No drill timers; 10+0 and slower |
-| D7 | Daily goal 0 to 3 games, default 1, also the most games a day. A game resigned before move 10 uses a slot and does not count to the goal |
+| D7 | Daily goal 0 to 3 games, default 1, also the most games a day. A game resigned before move 10 uses a slot and does not count to the goal (amended by D-51) |
 | D8 | Weekly Points and Score %. A game counts when the bot's rating is at most 200 below the player's; players without imported games are left out; Score % only with all three checks on |
 | D9 | Review on the analysis board, with the stored threats drawn, for every player |
 | D10 | Eval past 8 for either side on two player moves in a row banks the points, no reopening. At most 40 scored moves. Repeated positions never score |
@@ -113,9 +113,13 @@ threshold on expected score; a complete day stays complete). Further ones:
   a move or a hidden tab, so leaving it inside the app gives the thinking time back; that stays as it is.
 - **D-49 A game that ends after midnight follows the late-completion rule of the other modes:** it completes the day it
   started on, but if Train was opened after midnight, the missed day may already have cost a freeze or the streak. A game
-  of 20 to 60 minutes meets this more often than a drill of five. Open for the owner.
+  of 20 to 60 minutes meets this more often than a drill of five. **Kept by the owner, 2026-12-24.**
 - **D-50 The puzzles' engine is stopped during a Sparring game** and starts again after it: an iPhone page has room for about
   three wasm memories, and the game brings its own.
+- **D-51 A raised goal gives the slot of an early resignation back** (owner, 2026-12-24; amends D7). Otherwise the raised
+  goal could not be reached. The goal has to be higher than the one the game was started under (`goal_at_start`), so moving
+  the slider down and up again hands out no games. A game that was left or discarded keeps its slot used (D-38).
+- **D-52 A hidden tab stops the clock,** as in regular bot games (owner, 2026-12-24).
 
 ## Deferred
 

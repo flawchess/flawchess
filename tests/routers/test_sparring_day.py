@@ -135,7 +135,7 @@ async def test_one_finished_game_completes_the_day(new_player: NewPlayer, clock:
     row = after["modes"]["sparring"]
     assert (row["state"], row["points_today"], row["games_counted"]) == ("done", 4, 1)
     summary = await player.summary(game)
-    assert summary["day"] == {"goal": 1, "counted": 1, "started": 1, "completed": True}
+    assert summary["day"] == {"goal": 1, "counted": 1, "slots_used": 1, "completed": True}
 
 
 async def test_the_goal_is_also_the_most_games_a_day(new_player: NewPlayer, clock: Clock) -> None:
@@ -201,6 +201,52 @@ async def test_a_game_resigned_before_move_ten_uses_a_slot_only(
     assert (await player.start()).status_code == 409
 
 
+async def _resign_early(player: Player) -> None:
+    game = await player.new_game()
+    await player.play_turn(game, 16)
+    await player.finish(game, plies=16, result="0-1")
+
+
+async def test_a_raised_goal_gives_the_slot_of_an_early_resignation_back(
+    new_player: NewPlayer, clock: Clock
+) -> None:
+    """D-51 (owner): the raised goal could not be reached, one of its slots was gone."""
+    player = await new_player()
+    await _resign_early(player)
+    await _set_goal(player, 2)
+    progress = await _progress(player)
+    assert (progress["modes"]["sparring"]["remaining"], progress["pending_count"]) == (2, 2)
+    await _play(player)
+    await _play(player)
+    assert (await _progress(player))["day_complete"] is True
+    assert (await player.start()).status_code == 409
+
+
+async def test_lowering_and_raising_the_goal_again_gives_no_slot_back(
+    new_player: NewPlayer, clock: Clock
+) -> None:
+    """D-51: the goal has to be higher than the one the game was started under, otherwise the slider
+    would hand out games without end."""
+    player = await new_player(goal=2)
+    await _resign_early(player)
+    await _set_goal(player, 1)
+    await _set_goal(player, 2)
+    assert (await _progress(player))["modes"]["sparring"]["remaining"] == 1
+    await _play(player)
+    assert (await player.start()).status_code == 409
+
+
+async def test_a_raised_goal_gives_no_slot_back_for_a_game_that_was_left(
+    new_player: NewPlayer, clock: Clock
+) -> None:
+    """D-38 stays: leaving a game for a new one is no resignation."""
+    player = await new_player(goal=2)
+    await player.new_game()
+    await player.new_game()
+    await _set_goal(player, 3)
+    assert (await _progress(player))["modes"]["sparring"]["remaining"] == 1
+
+
 @pytest.mark.parametrize(
     ("outcome", "how", "plies", "early"),
     [
@@ -252,7 +298,7 @@ async def test_the_same_start_twice_uses_one_slot(new_player: NewPlayer, clock: 
     first = await player.start()
     again = await player.start(game_uuid=first.json()["game_uuid"])
     assert again.status_code == 200
-    assert again.json()["day"]["started"] == 1
+    assert again.json()["day"]["slots_used"] == 1
 
 
 async def test_storing_twice_credits_once(new_player: NewPlayer, clock: Clock) -> None:
@@ -280,7 +326,7 @@ async def test_a_regular_bot_game_touches_nothing_of_sparring(
     player = await new_player()
     game_id = await player.finish("0b0ddc5e-0000-4000-8000-000000000001")
     assert game_id > 0
-    assert (await _progress(player))["modes"]["sparring"]["games_started"] == 0
+    assert (await _progress(player))["modes"]["sparring"]["slots_used"] == 0
 
 
 # ---------------------------------------------------------------------------

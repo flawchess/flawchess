@@ -96,7 +96,7 @@ function dayText({ counts_to_goal: counts, day }: SparringSummaryResponse): stri
 }
 
 function canPlayAgain(day: SparringDay): boolean {
-  return day.started < day.goal;
+  return day.slots_used < day.goal;
 }
 
 export function SparringResultDialog({

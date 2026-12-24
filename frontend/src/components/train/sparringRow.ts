@@ -10,6 +10,6 @@ import type { TrainSparringModeProgress } from '@/types/train';
 
 export function sparringRow(progress: TrainSparringModeProgress, hasOpenGame: boolean): LauncherOverride {
   if (hasOpenGame) return { action: 'resume', status: 'Game in progress' };
-  if (progress.games_started < progress.size) return { action: 'start', status: null };
+  if (progress.slots_used < progress.size) return { action: 'start', status: null };
   return { action: null, status: 'No games left today' };
 }

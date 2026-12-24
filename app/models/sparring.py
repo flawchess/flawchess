@@ -33,6 +33,7 @@ from sqlalchemy.dialects.postgresql import JSONB, REAL
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
+from app.services.train_scheduler import SPARRING_GAMES_PER_DAY_MAX
 
 GAME_STATUSES: tuple[str, ...] = ("open", "finished", "abandoned")
 GAME_OUTCOMES: tuple[str, ...] = ("win", "loss", "draw")
@@ -45,7 +46,7 @@ def _in(column: str, values: tuple[str, ...]) -> str:
 
 
 class SparringGame(Base):
-    """One started Sparring game. It uses a slot of its day from the start (D7)."""
+    """One started Sparring game. It uses a slot of its day from the start (D7, D-51)."""
 
     __tablename__ = "sparring_games"
     __table_args__ = (
@@ -69,6 +70,10 @@ class SparringGame(Base):
         ),
         CheckConstraint(
             "check_threat OR check_critical OR check_blunder", name="ck_sparring_games_some_check"
+        ),
+        CheckConstraint(
+            f"goal_at_start BETWEEN 1 AND {SPARRING_GAMES_PER_DAY_MAX}",
+            name="ck_sparring_games_goal_at_start",
         ),
         # Only a game that counts to the goal can complete a day.
         CheckConstraint(
@@ -108,6 +113,8 @@ class SparringGame(Base):
     status: Mapped[str] = mapped_column(Text, nullable=False)
     # The player's local day at the start (D-19).
     session_date: Mapped[datetime.date] = mapped_column(Date, nullable=False)
+    # D-51: the daily goal at the start. Above it, a game resigned too early gives its slot back.
+    goal_at_start: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     user_is_white: Mapped[bool] = mapped_column(Boolean, nullable=False)
     persona_id: Mapped[str | None] = mapped_column(String(30), nullable=True)
     # The bot's label, as shown to the player.

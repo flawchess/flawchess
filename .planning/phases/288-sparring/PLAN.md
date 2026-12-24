@@ -86,3 +86,5 @@ turns.
   `6e8c3d770`, `f3d7a92aa` and `971da46fc`, tests first. Checked again in the app: a game left during the engine download and before
   its first move, a game ended offline on the last slot, two whole games (desktop; landscape fold, black, feedback off).
   Not done on purpose: merge, push, deploy.
+- 2026-12-24, after the report: the owner decided the three open rules. Only B8 needed code (D-51): `slots_used` in place of
+  the count of started games, `goal_at_start`, migration `c4a8e2f6b1d3`.
