@@ -53,6 +53,7 @@ from app.schemas.sparring import (
     TurnThreats,
 )
 from app.services import engine, sparring_live, sparring_workers
+from app.services.chesscom_to_lichess import lichess_rapid_equivalent
 from app.services.sparring_live import board_at, facts_of, is_banked, position_of, score_of, settle
 from app.services.sparring_rules import (
     ANSWER_WAIT_LIMIT_MS,
@@ -119,8 +120,9 @@ def not_ranked_reason(player_rating: int | None, bot_rating: int) -> NotRankedRe
 
 
 def sparring_rating(anchors: Mapping[TimeControlBucket, RatingAnchorRow]) -> int | None:
-    """D-53: the player's rating for the rule above, the same for every Sparring game: the rapid
-    anchor, else the one with the most games. The setup shows it before a time control is chosen.
+    """D-53: the player's Lichess rapid rating for the rule above, the same for every Sparring game:
+    the rapid anchor, else the one with the most games, converted. The setup shows it before a time
+    control is chosen.
 
     Not a blitz equivalent: in rapid games, and Sparring has no faster ones, the bots' labels fit the
     players' rapid ratings (`reports/bots/bot-strength-2026-12-24.md`, "Blitz or rapid?")."""
@@ -129,7 +131,13 @@ def sparring_rating(anchors: Mapping[TimeControlBucket, RatingAnchorRow]) -> int
     rapid = anchors.get("rapid")
     if rapid is not None:
         return rapid.anchor_rating
-    return max(anchors.values(), key=lambda a: a.n_chesscom_games + a.n_lichess_games).anchor_rating
+    bucket, anchor = max(
+        anchors.items(), key=lambda item: item[1].n_chesscom_games + item[1].n_lichess_games
+    )
+    converted = lichess_rapid_equivalent(anchor.anchor_rating, bucket)
+    # Outside the published range (1 of 104 such players on prod) an unconverted rating beats none,
+    # which would keep the player off the boards.
+    return anchor.anchor_rating if converted is None else converted
 
 
 async def _day(session: AsyncSession, *, user_id: int, day: datetime.date) -> SparringDay:

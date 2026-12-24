@@ -1,6 +1,6 @@
 # Phase 288 Summary: Sparring
 
-Built autonomously on 2026-12-24 on `phase/288-sparring`, not merged. Decisions D-11 to D-54 and AC-1 to AC-23 in
+Built autonomously on 2026-12-24 on `phase/288-sparring`, not merged. Decisions D-11 to D-55 and AC-1 to AC-23 in
 `CONTEXT.md`, the step log in `PLAN.md`, what the owner has to check in `UAT.md`. The bot resignation switch went to `main`
 before the phase (`e2b6734bc`).
 
@@ -91,6 +91,10 @@ them after the review fixes.
 
 - **The top row always counts** (D-54). Evidence: `test_the_top_row_counts_for_every_rated_player`, `sparringCopy.test.ts` (also fails
   when a relabelling moves the row); browser with a rating of 2850: 20 bots muted, the four "2400+" not.
+- **Players without a rapid rating get a rapid equivalent** (D-53). Evidence: `test_lichess_rapid_equivalent`,
+  `test_a_rating_outside_the_conversion_table_is_used_as_it_is`; browser with a blitz rating of 1557 only: "~1758", 14 bots muted.
+- **Bug found on the way: Maia got the rapid rating** where the drill gives it the blitz equivalent (D-55). A few subtle threats
+  fewer are asked now. `test_maia_reads_the_question_on_the_blitz_scale` fails without the fix (1930 instead of 1780).
 
 ## Deviations from the seed
 

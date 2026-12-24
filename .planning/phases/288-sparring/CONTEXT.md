@@ -129,9 +129,14 @@ threshold on expected score; a complete day stays complete). Further ones:
   different, for the 12 of 755 rated players on prod with a classical rating. Without a rating no bot is muted, and the coach
   says that no game counts. **Not a Lichess blitz equivalent** (asked by the owner the same day): the labels are not blitz ratings.
   Checked on the stored rapid games, they fit the players' rapid ratings (+26) and are 154 points off their blitz equivalents;
-  see "Blitz or rapid?" in `reports/bots/bot-strength-2026-12-24.md`.
+  see "Blitz or rapid?" in `reports/bots/bot-strength-2026-12-24.md`. **A player without a rapid rating gets a rapid equivalent**
+  (owner, same day; 104 of 755 on prod): the rating with the most games, converted by the ChessGoals table. For the 281 players
+  with 100 games of both, blitz is 175 points below rapid at the median, converted 0 (median error 63). A rating outside the table is used
+  as it is (1 player).
 - **D-54 The top row ("2400+") counts for every rated player** (owner, 2026-12-24). Its label is a lower limit, and nobody can pick a
   stronger bot. Before, no bot counted for a player above 2600 (5 of 755 on prod). A player without a rating stays off the boards (D8).
+- **D-55 Maia reads the threat questions at the player's Lichess blitz equivalent,** as in the drill. Not a new rule, a bug fix: the
+  rapid rating went in as it was, about 200 points too high, so threats counted as fair to ask that the drill leaves out.
 
 ## Deferred
 

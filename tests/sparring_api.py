@@ -95,6 +95,8 @@ class Graders:
     # Plies the position grader was asked for, whether with a threat question.
     asked: list[tuple[int, bool]] = field(default_factory=list)
     arrows: list[str] = field(default_factory=list)
+    # The Elo Maia was to read each of those positions at.
+    elos: list[float] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.open.set()
@@ -104,6 +106,7 @@ class Graders:
     ) -> TurnGrade | None:
         ply = board.ply()
         self.asked.append((ply, with_threat))
+        self.elos.append(elo)
         await self.open.wait()
         if ply in self.hold:
             await self.released.wait()

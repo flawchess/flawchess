@@ -83,8 +83,8 @@ class UserProfileResponse(BaseModel):
     # not a bug); the frontend falls back to 1500. UI DEFAULT ONLY -- never
     # fed into bot move selection.
     current_strength: CurrentStrengthResponse | None = None
-    # The rating Sparring compares the bots with (Phase 288 D-53), Lichess scale. None without a
-    # rating anchor. Not `current_strength`, which is on the blitz scale and more recent.
+    # The rating Sparring compares the bots with (Phase 288 D-53), a Lichess rapid rating. None without
+    # a rating anchor. Not `current_strength`, which is on the blitz scale and more recent.
     sparring_rating: int | None = None
     # Distinct UTC activity days up to and including
     # today; the milestone-ask copy interpolates it.

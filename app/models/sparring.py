@@ -119,7 +119,7 @@ class SparringGame(Base):
     persona_id: Mapped[str | None] = mapped_column(String(30), nullable=True)
     # The bot's label, as shown to the player.
     bot_rating: Mapped[int] = mapped_column(SmallInteger, nullable=False)
-    # The player's rating anchor at the start (D-53); NULL without one.
+    # The player's Lichess rapid rating at the start (D-53); NULL without a rating anchor.
     player_rating: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     tc_preset: Mapped[str] = mapped_column(String(50), nullable=False)
     check_threat: Mapped[bool] = mapped_column(Boolean, nullable=False)

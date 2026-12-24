@@ -372,6 +372,15 @@ def normalize_to_lichess_blitz(
     return _interp_blitz_to_lichess(blitz_equiv, "blitz")
 
 
+def lichess_rapid_equivalent(rating: int, source_tc: LichessTC) -> int | None:
+    """The Lichess rapid rating of a player with this Lichess rating in `source_tc`, by the same
+    Table 2 inversion as `normalize_to_lichess_blitz`. None outside the published range."""
+    if source_tc == "rapid":
+        return rating
+    blitz_equiv = _invert_table2_column(rating, source_tc)
+    return None if blitz_equiv is None else _interp_blitz_to_lichess(blitz_equiv, "rapid")
+
+
 def composed_chesscom_to_lichess_grid(
     source_tc: ChessComSourceTC,
     target_tc: LichessTC,
@@ -502,11 +511,11 @@ def _invert_intra_tc(
 
 def _invert_table2_column(
     rating: int,
-    column: Literal["bullet", "rapid", "classical"],
+    column: LichessTC,
 ) -> int | None:
     """Find the chess.com Blitz anchor whose Table 2 `column` value ≈ `rating`.
 
-    Inverts one of Table 2's Lichess-scale columns (Bullet, Rapid, Classical)
+    Inverts one of Table 2's Lichess-scale columns
     back to the chess.com Blitz anchor that produced it — the mirror
     direction of `_invert_intra_tc` (Table 1). Two differences from that
     function, both driven by Table 2's `classical` column:

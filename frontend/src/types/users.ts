@@ -104,7 +104,7 @@ export interface UserProfile {
   // buckets and no qualifying recent games — the frontend falls back to 1500.
   // UI DEFAULT ONLY — never fed into bot move selection.
   current_strength: CurrentStrength | null;
-  // The rating Sparring compares the bots with, Lichess scale; null without one. Another number than
+  // The rating Sparring compares the bots with, Lichess rapid; null without one. Another number than
   // `current_strength`, which is on the blitz scale and more recent.
   sparring_rating: number | null;
   // Distinct UTC activity days up to and including today, the number quoted

@@ -16,10 +16,12 @@ from app.models.sparring import SparringGame
 from app.models.train_settings import TrainSettings
 from app.models.train_weekly_standing import TrainWeeklyFinalization, TrainWeeklyStanding
 from app.models.user import User
-from app.models.user_rating_anchors import UserRatingAnchor
+from app.models.user_rating_anchors import TimeControlBucket, UserRatingAnchor
+from app.repositories.user_rating_anchors_repository import RatingAnchorRow
 from app.services import sparring_live, train_medals
 from app.services.guest_cleanup_service import _purge_guest
-from app.services.sparring_service import not_ranked_reason, resigned_too_early
+from app.services.sparring_service import not_ranked_reason, resigned_too_early, sparring_rating
+from app.services.threat_check_rules import THREAT_MAIA_DEFAULT_ELO
 from tests.blunder_check_seed import register_user
 from tests.sparring_api import BASE, Graders, Player, utc
 from tests.threat_check_api import Clock, read_train_settings, set_train_settings
@@ -58,7 +60,7 @@ async def new_player(test_engine, graders: Graders) -> AsyncIterator[NewPlayer]:
             sparring_games_per_day=goal,
         )
         if rating is not None:
-            await _anchor(test_engine, user_id, "blitz", rating)
+            await _anchor(test_engine, user_id, "rapid", rating)
         return Player(test_engine, user_id, token)
 
     yield make
@@ -375,6 +377,26 @@ async def test_the_rating_rule() -> None:
     assert not_ranked_reason(1200, 1400) is None
 
 
+def _rated(bucket: TimeControlBucket, rating: int) -> dict[TimeControlBucket, RatingAnchorRow]:
+    return {bucket: RatingAnchorRow(rating, 0, 50, None, rating)}
+
+
+async def test_a_rating_outside_the_conversion_table_is_used_as_it_is() -> None:
+    assert sparring_rating(_rated("bullet", 1770)) == 1930
+    assert sparring_rating(_rated("blitz", 1016)) == 1016
+    assert sparring_rating({}) is None
+
+
+@pytest.mark.parametrize(("rating", "elo"), [(1930, 1780.0), (None, THREAT_MAIA_DEFAULT_ELO)])
+async def test_maia_reads_the_question_on_the_blitz_scale(
+    new_player: NewPlayer, clock: Clock, graders: Graders, rating: int | None, elo: float
+) -> None:
+    """Failed before the fix: Maia got the rapid rating, 150 to 200 points above the drill's."""
+    player = await new_player(rating=rating)
+    await player.play_turn(await player.new_game(), 16)
+    assert set(graders.elos) == {elo}
+
+
 async def test_the_top_row_counts_for_every_rated_player() -> None:
     """D-54: above 2600 no bot at all counted before, because "2400+" was compared as 2400."""
     assert not_ranked_reason(2850, 2400) is None
@@ -382,7 +404,7 @@ async def test_the_top_row_counts_for_every_rated_player() -> None:
     assert not_ranked_reason(None, 2400) == "no_rating"
 
 
-async def test_the_players_rating_is_the_rapid_one_else_the_one_with_the_most_games(
+async def test_the_players_rating_is_the_rapid_one_else_a_rapid_equivalent(
     new_player: NewPlayer, clock: Clock
 ) -> None:
     """D-53: one rating whatever the time control, and the profile shows the one that counts."""
@@ -399,7 +421,8 @@ async def test_the_players_rating_is_the_rapid_one_else_the_one_with_the_most_ga
     await _anchor(player.test_engine, player.user_id, "bullet", 1500, games=10)
     await _anchor(player.test_engine, player.user_id, "blitz", 2100, games=90)
     other = (await player.start()).json()
-    assert (await player.row(other["game_uuid"])).player_rating == 2100 == await shown()
+    # The one with the most games, by the table: 2100 blitz and 2185 rapid are the same player.
+    assert (await player.row(other["game_uuid"])).player_rating == 2185 == await shown()
     assert other["not_ranked"] == "bot_too_weak"
     await _anchor(player.test_engine, player.user_id, "rapid", 1600, games=5)
     await _anchor(player.test_engine, player.user_id, "classical", 2200, games=200)

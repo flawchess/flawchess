@@ -30,6 +30,7 @@ from app.models.threat_check import AnswerKind, AnswerResult, QuestionVerdict
 from app.repositories import sparring_repository as repo
 from app.schemas.sparring import BankReason
 from app.services import sparring_workers
+from app.services.best_move_candidates import pinned_elo_for_mover
 from app.services.sparring_grading import (
     PositionGrade,
     ThreatGrade,
@@ -248,6 +249,23 @@ def _next_work(turn: SparringTurn, failed: set[Work]) -> Work | None:
     return None
 
 
+def _maia_elo(player_rating: int | None) -> float:
+    """The Elo Maia reads the threat question at, on the scale of the drill (`pinned_responder_elo`):
+    the Lichess blitz equivalent.
+
+    Bug fix (owner's UAT): the stored rating, Lichess rapid (D-53), went to Maia as it was. That is
+    about 200 points too high for most players, so threats counted as fair to ask that the drill
+    leaves out for the same player."""
+    if player_rating is None:
+        return question_elo(None)
+    return pinned_elo_for_mover(
+        raw_rating=player_rating,
+        platform="lichess",
+        time_control_bucket="rapid",
+        is_correspondence=False,
+    )
+
+
 async def _open_work(turn_id: int, failed: set[Work]) -> _Open | None:
     async with db.async_session_maker() as session:
         found = await repo.turn_with_game(session, turn_id=turn_id)
@@ -258,7 +276,7 @@ async def _open_work(turn_id: int, failed: set[Work]) -> _Open | None:
     if work is None:
         return None
     board = board_at(game.moves.split()[: turn.ply])
-    return _Open(work, board, turn, question_elo(game.player_rating))
+    return _Open(work, board, turn, _maia_elo(game.player_rating))
 
 
 async def _grade_position(open_: _Open) -> TurnGrade | None:

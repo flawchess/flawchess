@@ -42,9 +42,8 @@ function RatingInfo(): ReactElement {
     <InfoPopover ariaLabel="About your estimated rating" testId="sparring-rating-info">
       <div className="max-w-xs space-y-2">
         <p>
-          Estimated from your imported rapid games, or else the time control you play most, on the
-          Lichess scale like the bots&apos; ratings. Chess.com ratings are usually lower and get
-          converted.
+          Your Lichess rapid rating, estimated from your imported games. Blitz and chess.com ratings
+          are usually lower and get converted.
         </p>
         <p>
           A game counts for the leaderboards if the bot is at most {BOARD_MAX_RATING_DEFICIT} points
