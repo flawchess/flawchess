@@ -1,7 +1,7 @@
 /**
- * PersonaGrid — the Bots page's default setup view. Renders all 24 personas as a transposed grid: one
+ * PersonaGrid — the Bots page's default setup view. Renders all 36 personas as a transposed grid: one
  * header row of the 4 style names (`STYLE_SECTION_ORDER`) in their accent
- * colors, then 6 rung rows ascending 800 (top) -> 1800 (bottom)
+ * colors, then 9 rung rows ascending 600 (top) -> 1800 (bottom)
  * (`RUNGS`/`personasForRung`), 4 `PersonaCard`s per row in style order, no
  * row labels — plus one clearly-visible Custom entry that routes to the
  * unchanged `SetupScreen` rather than duplicating any of its
@@ -65,11 +65,11 @@ export interface PersonaGridProps {
  * many players know only their chess.com number, and the bots are labelled on
  * the Lichess scale (the ELO popover of each bot says so).
  *
- * Copy accuracy constraint: 16 of the 24 personas run at `HUMAN_BLEND` (rungs
- * 800-1400), where `selectBotMove` makes exactly ONE Maia policy call and never
+ * Copy accuracy constraint: 20 of the 36 personas run at `HUMAN_BLEND` (rungs
+ * 600-1400), where `selectBotMove` makes exactly ONE Maia policy call and never
  * searches. So the greeting this bubble hosts (and every table in
  * `botGameCopy.ts`) must never claim the bots "calculate" or "think" — it
- * describes human move PREDICTION, which is what all 24 have in common. The
+ * describes human move PREDICTION, which is what all 36 have in common. The
  * style sentence in the popover body stays directional for the same reason:
  * `varianceBonus` and `contempt` only bite on the Light/Deep rungs, while the
  * prior reweighting and opening books tilt every rung.
@@ -110,7 +110,7 @@ function BotWelcomeBubble({ feedbackAskDays }: { feedbackAskDays: number | null 
                       of AnalysisTabs.tsx's FlawChessInfoTooltip: no "Maia", no
                       "MCTS", no "expectimax". It describes what the engine
                       KNOWS (how players at a rating move), never that the
-                      bot calculates — 16 of the 24 personas run no search
+                      bot calculates — 20 of the 36 personas run no search
                       at all. */}
                   <p>
                     These bots are driven by the FlawChess Engine and play like human players, not
@@ -151,11 +151,11 @@ export function PersonaGrid({
     >
       <BotWelcomeBubble feedbackAskDays={feedbackAskDays ?? null} />
 
-      {/* Single grid-cols-4 container for the header row + all 6 rung body
+      {/* Single grid-cols-4 container for the header row + all 9 rung body
           rows, so columns align exactly and row/column gaps stay uniform
           (8px) — separate from the outer flex column's gap-6.
           Header cells auto-flow into row 1; RUNGS.flatMap(personasForRung)
-          fills the remaining rows rung-major (800 top -> 1800 bottom), no
+          fills the remaining rows rung-major (600 top -> 1800 bottom), no
           row labels. */}
       <div className="grid grid-cols-4 gap-2">
         {STYLE_SECTION_ORDER.map((style) => (

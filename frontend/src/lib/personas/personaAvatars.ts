@@ -67,8 +67,8 @@ export function placeholderAvatarFor(persona: Persona): PlaceholderAvatar {
  *
  * The glob is `eager: true` deliberately, rather
  * than a lazy per-persona `import()`. At `BUNDLE_AVATAR_SIZE_PX`
- * (128px, see `scripts/gen_persona_avatars.py`) the 24 variants are roughly
- * 5-8 KB each — about 150 KB of URL-only string imports, no longer the
+ * (128px, see `scripts/gen_persona_avatars.py`) the 36 variants are roughly
+ * 5-8 KB each — about 220 KB of URL-only string imports, no longer the
  * payload problem the 512px masters were. A lazy glob would force
  * `resolveAvatarSrc` to become async and ripple through every caller for no
  * measurable win. `frontend/src/assets/personas-source/` holds the 512x512 masters and

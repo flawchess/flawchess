@@ -41,11 +41,11 @@ const ALL_SURFACE_KEYS = Object.keys(ALL_SURFACES);
  * Forbidden-claim rule (for `'earned-tease'`, carried into every table by
  * this module's own header): no line may claim
  * the bot calculated, thought ahead, foresaw, predicted or knew what was
- * coming — 16 of the 24 personas make exactly one Maia policy call and
+ * coming — 20 of the 36 personas make exactly one Maia policy call and
  * never search (`PersonaGrid.tsx`'s `BotWelcomeBubble` doc comment).
  */
 const FORBIDDEN_CLAIM_PATTERN =
-  /calculat\w*|foresaw|foresee\w*|foresight|predict\w*|planned|thought ahead|knew (it|that|this|what|you'?d)|saw (it|that|this) coming/i;
+  /calculat\w*|foresaw|foresee\w*|foresight|predict\w*|planned|thought ahead|knew (it|that|this|what|you'?d)|saw\b.*\bcoming|already know/i;
 
 /**
  * Insult rule ("the tease must never read as mean; a line describes the
@@ -191,26 +191,25 @@ describe('ALL_SURFACES (BOT_LINE_TABLES + ROSTER_GREETINGS) — shared invariant
 });
 
 describe('rosterHost — daily rotation', () => {
-  // 24 consecutive days is a full cycle over all 24 personas.
+  // 36 consecutive days are a full cycle over all 36 personas.
   const DAYS_IN_CYCLE = ALL_IDS.length;
 
-  // The rotation used to be shared with the /train landing's daily host, which is gone
-  // (2026-12-06). Its epoch and id order moved into `botGameCopy.ts` unchanged, so the same
-  // bot must still host on the same day. These dates pin that.
-  it('keeps the rotation it had while /train shared it: same host on the same day', () => {
-    expect(rosterHost({ today: '2026-07-01' }).persona.id).toBe('wall-1000');
-    expect(rosterHost({ today: '2026-07-02' }).persona.id).toBe('wall-1200');
-    expect(rosterHost({ today: '2026-12-06' }).persona.id).toBe('trickster-1400');
+  // The host of a day depends on the epoch, the order and the number of bots. New bots shift it once
+  // (Phase 289, agreed); nothing else should.
+  it('keeps the host of a given day', () => {
+    expect(rosterHost({ today: '2026-07-01' }).persona.id).toBe('attacker-1700');
+    expect(rosterHost({ today: '2026-07-02' }).persona.id).toBe('attacker-1800');
+    expect(rosterHost({ today: '2026-12-06' }).persona.id).toBe('grinder-1200');
   });
 
-  it('cycles through all 24 personas over 24 consecutive days and repeats after a full cycle', () => {
+  it('cycles through all 36 personas over 36 consecutive days and repeats after a full cycle', () => {
     const seen = new Set<PersonaId>();
     for (let offset = 0; offset < DAYS_IN_CYCLE; offset += 1) {
       const date = new Date(Date.UTC(2026, 6, 1 + offset)).toISOString().slice(0, 10);
       seen.add(rosterHost({ today: date }).persona.id);
     }
     expect(seen.size).toBe(DAYS_IN_CYCLE);
-    expect(rosterHost({ today: '2026-07-25' }).persona.id).toBe(rosterHost({ today: '2026-07-01' }).persona.id);
+    expect(rosterHost({ today: '2026-08-06' }).persona.id).toBe(rosterHost({ today: '2026-07-01' }).persona.id);
   });
 
   it('rosterHost always pairs a persona with that persona\'s own ROSTER_GREETINGS entry', () => {

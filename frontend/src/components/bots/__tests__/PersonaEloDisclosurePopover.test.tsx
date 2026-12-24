@@ -96,7 +96,8 @@ describe('PersonaEloDisclosurePopover — measured calibration', () => {
     renderPopover(false);
 
     const content = await openDisclosure();
-    expect(content.textContent).toContain('games against engines');
+    // The bottom row met other bots only, no engine is weak enough for it.
+    expect(content.textContent).toContain('games against engines or other bots');
     expect(content.textContent).toContain('Lichess scale');
     expect(content.textContent).not.toContain('provisional');
   });

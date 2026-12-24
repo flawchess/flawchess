@@ -1,13 +1,13 @@
 /**
- * personaRegistry — the 24-slot exhaustive persona registry: 4 styles (`Attacker`/`Trickster`/`Grinder`/`Wall`, imported from
- * `styleOpeningLines.ts`) x 6 rungs (800/1000/1200/1400/1600/1800), each
+ * personaRegistry — the 36-slot exhaustive persona registry: 4 styles (`Attacker`/`Trickster`/`Grinder`/`Wall`, imported from
+ * `styleOpeningLines.ts`) x 9 rungs (600/800/1000/1200/1400/1500/1600/1700/1800), each
  * slot a complete pinned `BotGameSettings` fragment: `botElo`, `blend`,
  * `style` (a plain `Style` key, resolved by the caller via
  * `BOT_STYLE_BUNDLES[persona.style]` — NEVER embedded/cloned here),
  * plus authored identity (`name`/`species`/`bio`/`avatarEmoji`).
  * `PERSONA_REGISTRY` is typed `Record<PersonaId, Persona>` over the
  * template-literal `PersonaId` union, so TypeScript enforces exhaustiveness
- * at compile time — omitting any of the 24 slots is a type error, mirroring
+ * at compile time — omitting any of the 36 slots is a type error, mirroring
  * `botStyleBundles.ts`'s `Record<Style, BotStyleParams>` convention.
  *
  * Calibration provenance: `botElo` and `calibratedLabel` are sourced per-persona from the generated
@@ -30,9 +30,15 @@
  * `personaCalibration.ts` before trusting these values again. No hash-guard
  * automation enforces this; it is a documented operator policy only.
  *
+ * The rungs are ids, not ratings: they are stored with every bot game, so they stay as they are while the
+ * labels move. The rows of about 800, 1800 and 2100 joined in Phase 289 under the free numbers 600, 1500
+ * and 1700.
+ *
  * Rung -> preset mapping (`RUNG_BLEND`, per `reports/data/bot-strength-lookup.json`'s
  * measured ranges — Human 900-1400, Light 1500-1600, Deep 1600-1800):
+ *   600                 -> HUMAN_BLEND with `BEGINNER_SAMPLING_TEMPERATURE`, the only row that has one
  *   800/1000/1200/1400 -> HUMAN_BLEND (no search, raw Maia policy sample)
+ *   1500                -> LIGHT_BLEND
  *   1600                -> the measured Light/Deep bands overlap exactly at
  *                          this boundary rung, so RUNG_BLEND[1600] holds one
  *                          canonical default (LIGHT_BLEND) for shape
@@ -41,7 +47,7 @@
  *                          (justified per-style in the
  *                          persona's own doc comment) — RUNG_BLEND[1600]
  *                          alone is not read by every 1600-rung entry.
- *   1800                -> DEEP_BLEND (Deep's measured ceiling, per the
+ *   1700/1800           -> DEEP_BLEND (Deep's measured ceiling, per the
  *                          milestone's strength-honesty constraint)
  */
 
@@ -57,14 +63,14 @@ const CALIBRATED_LABEL_INTEGER_PATTERN = /\d+/;
 // `useBotGame.ts` also imports `PersonaId` from this module.
 import type { BotGameSettings } from '@/hooks/useBotGame';
 
-/** The 6 ELO rungs every style ships (200-ELO steps, 800-1800). */
-export type Rung = 800 | 1000 | 1200 | 1400 | 1600 | 1800;
+/** The 9 rungs every style ships. Row ids in ascending strength, not ratings (see the header). */
+export type Rung = 600 | 800 | 1000 | 1200 | 1400 | 1500 | 1600 | 1700 | 1800;
 
-/** All 6 rungs, ascending — the single source of truth `personasForSection`
+/** All 9 rungs, ascending — the single source of truth `personasForSection`
  * and the registry-construction helpers below iterate over. Exported
  * so `PersonaGrid` can iterate rung-rows without duplicating
  * this ordering. */
-export const RUNGS: readonly Rung[] = [800, 1000, 1200, 1400, 1600, 1800];
+export const RUNGS: readonly Rung[] = [600, 800, 1000, 1200, 1400, 1500, 1600, 1700, 1800];
 
 /** Derived persona id: `${lowercase style}-${rung}`, e.g. `'attacker-800'`,
  * `'trickster-1600'`. A template-literal type over `Style`/`Rung` so every
@@ -100,6 +106,8 @@ export interface Persona {
    * see `playStyle.ts`). Always one of those 3 named constants, never a raw
    * literal, so a persona's preset is traceable back to its named regime. */
   blend: number;
+  /** Set for the bottom row only, see `BEGINNER_SAMPLING_TEMPERATURE`. */
+  samplingTemperature?: number;
   name: string;
   species: string;
   bio: string;
@@ -120,7 +128,7 @@ export interface Persona {
    * `Record<PersonaId, Persona>` makes a missed slot a compile error, which
    * is the guarantee that keeps the three casting pools (stern/friendly/
    * smart) always non-empty and exhaustive without a hand-maintained id
-   * list. Set per a reviewed table (8 stern, 7 smart, 9 friendly).
+   * list. Set per a reviewed table (11 stern, 11 smart, 14 friendly).
    */
   temperament: Temperament;
 }
@@ -133,13 +141,23 @@ export interface Persona {
  * per persona below).
  */
 export const RUNG_BLEND: Record<Rung, number> = {
+  600: HUMAN_BLEND,
   800: HUMAN_BLEND,
   1000: HUMAN_BLEND,
   1200: HUMAN_BLEND,
   1400: HUMAN_BLEND,
+  1500: LIGHT_BLEND,
   1600: LIGHT_BLEND,
+  1700: DEEP_BLEND,
   1800: DEEP_BLEND,
 };
+
+/**
+ * How much the bottom row flattens Maia's move probabilities (`BotSettings.samplingTemperature`). Maia at its
+ * lowest useful rating plays at about 1050 on the players' scale; this makes it about 250 points weaker, by
+ * playing the less likely human moves more often (Phase 289 D-2). The row's labels were measured with it.
+ */
+const BEGINNER_SAMPLING_TEMPERATURE = 1.5;
 
 /** Builds a persona's derived id from its style + rung — the single place
  * the `${lowercase}-${rung}` shape is constructed, so every entry below and
@@ -148,12 +166,26 @@ function personaId(style: Style, rung: Rung): PersonaId {
   return `${style.toLowerCase() as Lowercase<Style>}-${rung}`;
 }
 
-// ─── Attacker — Wasp -> Terrier -> Falcon -> Wolverine -> Ram -> Bull ──────
+// ─── Attacker — Gosling -> Wasp -> Terrier -> Falcon -> Wolverine -> Rooster -> Ram -> Shark -> Bull ──────
 // Small, fast, biting animals at the low rungs growing into larger,
 // full-force chargers at the top — matches the style's aggressive,
 // complicating identity (size-ladder convention).
 
 const ATTACKER_PERSONAS: Record<`attacker-${Rung}`, Persona> = {
+  'attacker-600': {
+    id: personaId('Attacker', 600),
+    style: 'Attacker',
+    rung: 600,
+    botElo: PERSONA_CALIBRATION['attacker-600'].botElo,
+    calibratedLabel: PERSONA_CALIBRATION['attacker-600'].label,
+    blend: RUNG_BLEND[600],
+    samplingTemperature: BEGINNER_SAMPLING_TEMPERATURE,
+    name: 'Gwen the Gosling',
+    species: 'Gosling',
+    bio: 'Gwen chases everyone off the pond and forgets her own king while she does it. She gives check because she can and leaves pieces behind on the way, so stay calm and pick them up.',
+    avatarEmoji: '🐣',
+    temperament: 'friendly',
+  },
   'attacker-800': {
     id: personaId('Attacker', 800),
     style: 'Attacker',
@@ -206,6 +238,19 @@ const ATTACKER_PERSONAS: Record<`attacker-${Rung}`, Persona> = {
     avatarEmoji: '🐺',
     temperament: 'stern',
   },
+  'attacker-1500': {
+    id: personaId('Attacker', 1500),
+    style: 'Attacker',
+    rung: 1500,
+    botElo: PERSONA_CALIBRATION['attacker-1500'].botElo,
+    calibratedLabel: PERSONA_CALIBRATION['attacker-1500'].label,
+    blend: RUNG_BLEND[1500],
+    name: 'Knox the Rooster',
+    species: 'Rooster',
+    bio: 'Knox knocks twice, and the second time your king is standing in the open. He looks a little ahead before he swings, so keep your guard up, above all when nothing seems to be happening.',
+    avatarEmoji: '🐓',
+    temperament: 'stern',
+  },
   // 1600 -> Light: an attacker's identity is carried
   // mostly by the feature multipliers + gambit book, not by heavy search —
   // Light keeps the pace sharp without slowing into a calculating Deep bot.
@@ -220,6 +265,19 @@ const ATTACKER_PERSONAS: Record<`attacker-${Rung}`, Persona> = {
     species: 'Ram',
     bio: 'Butch charges with real calculation behind the horns, softmax-picking the sharpest line on the board. He is comfortable trading material for initiative — and usually right to.',
     avatarEmoji: '🐏',
+    temperament: 'stern',
+  },
+  'attacker-1700': {
+    id: personaId('Attacker', 1700),
+    style: 'Attacker',
+    rung: 1700,
+    botElo: PERSONA_CALIBRATION['attacker-1700'].botElo,
+    calibratedLabel: PERSONA_CALIBRATION['attacker-1700'].label,
+    blend: RUNG_BLEND[1700],
+    name: 'Finn the Shark',
+    species: 'Shark',
+    bio: 'Finn smells a loose king across the whole board. He calculates before he bites, and he happily pays a piece for open water around your king.',
+    avatarEmoji: '🦈',
     temperament: 'stern',
   },
   'attacker-1800': {
@@ -237,11 +295,25 @@ const ATTACKER_PERSONAS: Record<`attacker-${Rung}`, Persona> = {
   },
 };
 
-// ─── Trickster — Magpie -> Ferret -> Fox -> Raccoon -> Coyote -> Hyena ─────
+// ─── Trickster — Monkey -> Magpie -> Ferret -> Fox -> Raccoon -> Cat -> Coyote -> Bat -> Hyena ─────
 // Cheap trap lines at the low rungs, full swindle mode + high variance from
 // 1600 up.
 
 const TRICKSTER_PERSONAS: Record<`trickster-${Rung}`, Persona> = {
+  'trickster-600': {
+    id: personaId('Trickster', 600),
+    style: 'Trickster',
+    rung: 600,
+    botElo: PERSONA_CALIBRATION['trickster-600'].botElo,
+    calibratedLabel: PERSONA_CALIBRATION['trickster-600'].label,
+    blend: RUNG_BLEND[600],
+    samplingTemperature: BEGINNER_SAMPLING_TEMPERATURE,
+    name: 'Coco the Monkey',
+    species: 'Monkey',
+    bio: 'Coco leaves a banana peel on the board and cannot stop giggling about it. Expect strange first moves and a surprise or two, and when a piece looks free, it usually is: she forgot it while she was swinging around.',
+    avatarEmoji: '🐒',
+    temperament: 'friendly',
+  },
   'trickster-800': {
     id: personaId('Trickster', 800),
     style: 'Trickster',
@@ -294,6 +366,19 @@ const TRICKSTER_PERSONAS: Record<`trickster-${Rung}`, Persona> = {
     avatarEmoji: '🦝',
     temperament: 'smart',
   },
+  'trickster-1500': {
+    id: personaId('Trickster', 1500),
+    style: 'Trickster',
+    rung: 1500,
+    botElo: PERSONA_CALIBRATION['trickster-1500'].botElo,
+    calibratedLabel: PERSONA_CALIBRATION['trickster-1500'].label,
+    blend: RUNG_BLEND[1500],
+    name: 'Onyx the Cat',
+    species: 'Cat',
+    bio: 'Onyx looked into her crystal ball and put a piece there last week. She likes messy positions with several threats at once, so when you have found one threat, look for the second.',
+    avatarEmoji: '🐈',
+    temperament: 'smart',
+  },
   // 1600 -> Deep: "swindle mode + high
   // variance at 1600+" reads as needing real search to conjure a genuine
   // swindle chance, not just book knowledge — Deep pairs the highest
@@ -311,6 +396,19 @@ const TRICKSTER_PERSONAS: Record<`trickster-${Rung}`, Persona> = {
     avatarEmoji: '🐺',
     temperament: 'smart',
   },
+  'trickster-1700': {
+    id: personaId('Trickster', 1700),
+    style: 'Trickster',
+    rung: 1700,
+    botElo: PERSONA_CALIBRATION['trickster-1700'].botElo,
+    calibratedLabel: PERSONA_CALIBRATION['trickster-1700'].label,
+    blend: RUNG_BLEND[1700],
+    name: 'Vlad the Bat',
+    species: 'Bat',
+    bio: 'Vlad invites you in, offers you a piece, and quietly locks the door behind you. The trap is usually one move deeper than it seems, and he has checked it before he sets it.',
+    avatarEmoji: '🦇',
+    temperament: 'smart',
+  },
   'trickster-1800': {
     id: personaId('Trickster', 1800),
     style: 'Trickster',
@@ -326,11 +424,25 @@ const TRICKSTER_PERSONAS: Record<`trickster-${Rung}`, Persona> = {
   },
 };
 
-// ─── Grinder — Ant -> Mole -> Otter -> Penguin -> Ox -> Gorilla ───────────
+// ─── Grinder — Hamster -> Ant -> Mole -> Otter -> Penguin -> Beaver -> Ox -> Moose -> Gorilla ───────────
 // Trade-happy, steers toward simplified endgames, never resigns early
 // (playing it trains exactly what FlawChess measures).
 
 const GRINDER_PERSONAS: Record<`grinder-${Rung}`, Persona> = {
+  'grinder-600': {
+    id: personaId('Grinder', 600),
+    style: 'Grinder',
+    rung: 600,
+    botElo: PERSONA_CALIBRATION['grinder-600'].botElo,
+    calibratedLabel: PERSONA_CALIBRATION['grinder-600'].label,
+    blend: RUNG_BLEND[600],
+    samplingTemperature: BEGINNER_SAMPLING_TEMPERATURE,
+    name: 'Bean the Hamster',
+    species: 'Hamster',
+    bio: 'Bean runs and runs, and the wheel has not moved yet. He swaps off whatever he can and never resigns, even when there is nothing left to run with.',
+    avatarEmoji: '🐹',
+    temperament: 'friendly',
+  },
   'grinder-800': {
     id: personaId('Grinder', 800),
     style: 'Grinder',
@@ -383,6 +495,19 @@ const GRINDER_PERSONAS: Record<`grinder-${Rung}`, Persona> = {
     avatarEmoji: '🐧',
     temperament: 'stern',
   },
+  'grinder-1500': {
+    id: personaId('Grinder', 1500),
+    style: 'Grinder',
+    rung: 1500,
+    botElo: PERSONA_CALIBRATION['grinder-1500'].botElo,
+    calibratedLabel: PERSONA_CALIBRATION['grinder-1500'].label,
+    blend: RUNG_BLEND[1500],
+    name: 'Timber the Beaver',
+    species: 'Beaver',
+    bio: 'Timber gnaws at one pawn until the whole position falls. He looks for the trade that leaves you with the weaker pawns, and then he keeps chewing.',
+    avatarEmoji: '🦫',
+    temperament: 'smart',
+  },
   // 1600 -> Deep: Grinder's identity is fundamentally
   // calculation-driven (steering toward favorable trades and endgames), so
   // pairing it with heavier search fits better than the lighter Light preset.
@@ -399,6 +524,19 @@ const GRINDER_PERSONAS: Record<`grinder-${Rung}`, Persona> = {
     avatarEmoji: '🐂',
     temperament: 'stern',
   },
+  'grinder-1700': {
+    id: personaId('Grinder', 1700),
+    style: 'Grinder',
+    rung: 1700,
+    botElo: PERSONA_CALIBRATION['grinder-1700'].botElo,
+    calibratedLabel: PERSONA_CALIBRATION['grinder-1700'].label,
+    blend: RUNG_BLEND[1700],
+    name: 'Gunnar the Moose',
+    species: 'Moose',
+    bio: 'Gunnar walks through a sixty-move endgame as if it were fresh snow, slowly and without a break. He works out which endgames are good for him, trades into one of them, and his lantern burns longer than your patience.',
+    avatarEmoji: '🦌',
+    temperament: 'smart',
+  },
   'grinder-1800': {
     id: personaId('Grinder', 1800),
     style: 'Grinder',
@@ -414,11 +552,25 @@ const GRINDER_PERSONAS: Record<`grinder-${Rung}`, Persona> = {
   },
 };
 
-// ─── Wall — Snail -> Hedgehog -> Turtle -> Badger -> Armadillo -> Hippo ───
+// ─── Wall — Hermit Crab -> Snail -> Hedgehog -> Turtle -> Badger -> Meerkat -> Armadillo -> Bear -> Hippo ───
 // Fixed system openings, simplifying trades, welcomes an early draw a bit
 // more readily than dead-equal.
 
 const WALL_PERSONAS: Record<`wall-${Rung}`, Persona> = {
+  'wall-600': {
+    id: personaId('Wall', 600),
+    style: 'Wall',
+    rung: 600,
+    botElo: PERSONA_CALIBRATION['wall-600'].botElo,
+    calibratedLabel: PERSONA_CALIBRATION['wall-600'].label,
+    blend: RUNG_BLEND[600],
+    samplingTemperature: BEGINNER_SAMPLING_TEMPERATURE,
+    name: 'Tuck the Hermit Crab',
+    species: 'Hermit Crab',
+    bio: 'Tuck moved into an old tin can for one night and has not come out since. He wants a quiet game and would be glad about a draw, so look for what he left lying outside.',
+    avatarEmoji: '🦀',
+    temperament: 'friendly',
+  },
   'wall-800': {
     id: personaId('Wall', 800),
     style: 'Wall',
@@ -471,6 +623,19 @@ const WALL_PERSONAS: Record<`wall-${Rung}`, Persona> = {
     avatarEmoji: '🦡',
     temperament: 'friendly',
   },
+  'wall-1500': {
+    id: personaId('Wall', 1500),
+    style: 'Wall',
+    rung: 1500,
+    botElo: PERSONA_CALIBRATION['wall-1500'].botElo,
+    calibratedLabel: PERSONA_CALIBRATION['wall-1500'].label,
+    blend: RUNG_BLEND[1500],
+    name: 'Mira the Meerkat',
+    species: 'Meerkat',
+    bio: 'Mira stands guard and has seen your attack coming since breakfast. She closes the position first, checks that nothing is hanging, and then waits for you to lose patience.',
+    avatarEmoji: '🐿️',
+    temperament: 'stern',
+  },
   // 1600 -> Light: Wall's identity is carried mainly by
   // its system book + simplifying trades rather than deep calculation, so
   // the lighter preset is the better fit — Deep is reserved for the 1800
@@ -488,6 +653,19 @@ const WALL_PERSONAS: Record<`wall-${Rung}`, Persona> = {
     avatarEmoji: '🐢',
     temperament: 'smart',
   },
+  'wall-1700': {
+    id: personaId('Wall', 1700),
+    style: 'Wall',
+    rung: 1700,
+    botElo: PERSONA_CALIBRATION['wall-1700'].botElo,
+    calibratedLabel: PERSONA_CALIBRATION['wall-1700'].label,
+    blend: RUNG_BLEND[1700],
+    name: 'Boris the Bear',
+    species: 'Bear',
+    bio: 'Boris sits down on the best square and opens the honey. He calculates just enough to be sure that nobody can move him, and he does not mind sharing the point at all.',
+    avatarEmoji: '🐻',
+    temperament: 'friendly',
+  },
   'wall-1800': {
     id: personaId('Wall', 1800),
     style: 'Wall',
@@ -504,8 +682,8 @@ const WALL_PERSONAS: Record<`wall-${Rung}`, Persona> = {
 };
 
 /**
- * The exhaustive 24-slot registry. `Record<PersonaId, Persona>` — TypeScript
- * enforces every one of the 24 template-literal ids is present; omitting a
+ * The exhaustive 36-slot registry. `Record<PersonaId, Persona>` — TypeScript
+ * enforces every one of the 36 template-literal ids is present; omitting a
  * slot is a compile error, mirroring `BOT_STYLE_BUNDLES`'s exhaustiveness
  * guarantee.
  */
@@ -520,7 +698,7 @@ export const PERSONA_REGISTRY: Record<PersonaId, Persona> = {
  * "Solid Wall"/"Great Wall". */
 export const STYLE_SECTION_ORDER: readonly Style[] = ['Attacker', 'Trickster', 'Grinder', 'Wall'];
 
-/** Returns `style`'s 6 personas ascending by rung (800 -> 1800). */
+/** Returns `style`'s 9 personas ascending by rung (600 -> 1800). */
 export function personasForSection(style: Style): Persona[] {
   return RUNGS.map((rung) => PERSONA_REGISTRY[personaId(style, rung)]);
 }

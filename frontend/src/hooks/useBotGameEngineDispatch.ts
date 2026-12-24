@@ -178,6 +178,8 @@ export interface UseBotGameEngineDispatchOptions {
   blend: number;
   incrementSeconds: number;
   style?: BotStyleParams;
+  /** See `BotSettings.samplingTemperature`: the weakest row of bots only. */
+  samplingTemperature?: number;
   /** The player's "Bot may resign" switch, see `BotGameSettings.botMayResign`. */
   botMayResign?: boolean;
   userColor: MoverColor;
@@ -233,6 +235,7 @@ export function useBotGameEngineDispatch(
     blend,
     incrementSeconds,
     style,
+    samplingTemperature,
     botMayResign,
     userColor,
     chargeableElapsedMs,
@@ -359,7 +362,7 @@ export function useBotGameEngineDispatch(
           // branches — undefined here is byte-identical to omitting the field.
           const searchedUci = await selectBotMove(
             fen,
-            { elo: botElo, blend, budget, style },
+            { elo: botElo, blend, budget, style, samplingTemperature },
             deps,
             controller.signal,
           );
@@ -525,6 +528,7 @@ export function useBotGameEngineDispatch(
       blend,
       incrementSeconds,
       style,
+      samplingTemperature,
       botMayResign,
       userColor,
       chargeableElapsedMs,

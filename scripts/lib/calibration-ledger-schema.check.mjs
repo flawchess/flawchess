@@ -221,9 +221,10 @@ function fixtureRow(overrides = {}) {
     let threw = false;
     let stderr = '';
     try {
+      // The mode of the row above: without it the app's default (continuous since Phase 227) trips the mode guard first.
       execFileSync(
         process.execPath,
-        ['--import', ALIAS_HOOK_PATH, HARNESS_PATH, '--elo', '1500', '--blends', '0.5', '--anchors', 'maia1500', '--seed', '1', '--resume', anchorMismatchPath],
+        ['--import', ALIAS_HOOK_PATH, HARNESS_PATH, '--elo', '1500', '--blends', '0.5', '--anchors', 'maia1500', '--seed', '1', '--dispatch-mode', 'round', '--resume', anchorMismatchPath],
         { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 5000 },
       );
     } catch (err) {

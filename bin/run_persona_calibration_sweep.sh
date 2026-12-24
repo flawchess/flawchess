@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 # Operator runbook for the Phase 184 (CAL-04) persona-calibration overnight
-# sweep: measures all 24 named bot personas (4 styles x 6 rungs) against the
+# sweep: measures 32 of the 36 named bot personas (4 styles x 8 rungs) against the
 # Phase-173 internal anchor ladder, WITH each persona's own style bundle
 # active, then fits + regenerates the calibrated labels.
 #
-# BUDGET (SEED-098): ~24 persona cells x ~4 anchors x ~24 games/anchor is
+# The bottom row (rung 600) is not in it: it plays with a sampling temperature, which the harness does not know, and
+# the anchors are too strong for it. `scripts/persona-match.mjs` measures it against the row above. This script keeps
+# its rows as they are in reports/data; measure it again when the row above has changed.
+#
+# BUDGET (SEED-098): ~32 persona cells x ~4 anchors x ~24 games/anchor is
 # roughly the same order of game-count as the Phase-180/181 15-cell bot-curve
 # sweep (which ran to completion within its own multi-hour/overnight window)
 # — expect ~2 overnight runs at the default --parallel. Raise --parallel if
@@ -37,7 +41,7 @@
 # independent supervised process/ledger.
 #
 # Usage:
-#   bin/run_persona_calibration_sweep.sh                 # all 24 personas, --parallel 4
+#   bin/run_persona_calibration_sweep.sh                 # all 32 personas, --parallel 4
 #   bin/run_persona_calibration_sweep.sh --parallel 6    # more concurrent personas
 #   bin/run_persona_calibration_sweep.sh --no-fit        # sweep only; skip combine + fit
 #   bin/run_persona_calibration_sweep.sh --personas attacker-1200,wall-1800  # a subset (testing)
@@ -135,12 +139,12 @@ cleanup() {
 }
 trap cleanup INT TERM
 
-# ── Dump the 24 (personaId, style, rung, blend, botElo) tuples from the JS
+# ── Dump the 32 (personaId, style, rung, blend, botElo) tuples from the JS
 # source of truth (never hardcoded here — avoids drift, WR-02). ─────────────
-echo "Reading persona schedule (ALL_PERSONA_CELLS)..."
+echo "Reading persona schedule (SWEEP_PERSONA_CELLS)..."
 PERSONA_TUPLES_TSV="$(node --import "$HOOK" --input-type=module -e "
-import { ALL_PERSONA_CELLS } from './scripts/lib/calibration-persona-cell-schedule.mjs';
-for (const c of ALL_PERSONA_CELLS) {
+import { SWEEP_PERSONA_CELLS } from './scripts/lib/calibration-persona-cell-schedule.mjs';
+for (const c of SWEEP_PERSONA_CELLS) {
   console.log([c.personaId, c.style, c.rung, c.blend, c.botElo].join('\t'));
 }
 ")"
@@ -234,6 +238,8 @@ fi
 
 # ── Combine each persona's own -cells.tsv into the persona_id-keyed aggregate ──
 echo "Combining ${TUPLE_COUNT} per-persona aggregates → ${COMBINED_TSV}"
+# Read before the file is written: by default it is the same one.
+MATCH_ROWS="$(awk -F'\t' '$3 == 600' reports/data/persona-calibration-cells.tsv)"
 printf '%b\n' "$COMBINED_HEADER" >"$COMBINED_TSV"
 while IFS=$'\t' read -r persona_id style rung blend bot_elo; do
   [ -z "$persona_id" ] && continue
@@ -251,6 +257,7 @@ while IFS=$'\t' read -r persona_id style rung blend bot_elo; do
     { print pid"\t"style"\t"rung"\t"$col["bot_blend"]"\t"$col["bot_elo"]"\t"$col["anchor"]"\t"$col["wins"]"\t"$col["draws"]"\t"$col["losses"]"\t"$col["beyond_ladder"] }
   ' "$src" >>"$COMBINED_TSV"
 done <<<"$PERSONA_TUPLES_TSV"
+[ -z "$MATCH_ROWS" ] || printf '%s\n' "$MATCH_ROWS" >>"$COMBINED_TSV"
 
 # ── Fit + regenerate ─────────────────────────────────────────────────────────
 echo "Fitting → ${DATA_DIR}/persona-calibration.json"

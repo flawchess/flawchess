@@ -1,7 +1,7 @@
 /**
  * personaRegistry.ts unit tests.
  *
- * Structural + identity invariants over the 24-slot persona registry —
+ * Structural + identity invariants over the 36-slot persona registry —
  * mirrors `botStyleBundles.test.ts`'s cross-entry data-shape assertion
  * style. Also encodes the invariant that every persona slot is a total
  * function to a playable opponent (botElo in ladder, blend in
@@ -22,13 +22,14 @@ import {
   type Rung,
   type Temperament,
 } from '../personaRegistry';
+import { personaBotSettings } from '../personaBotSettings';
 import { BOT_STYLE_BUNDLES, ATTACKER_STYLE, TRICKSTER_STYLE, GRINDER_STYLE, WALL_STYLE } from '@/lib/engine/botStyleBundles';
 import type { Style } from '@/lib/engine/styleOpeningLines';
 import { HUMAN_BLEND, LIGHT_BLEND, DEEP_BLEND } from '@/lib/playStyle';
 import { MAIA_ELO_LADDER } from '@/lib/maiaEncoding';
 
 const ALL_STYLES: Style[] = ['Attacker', 'Trickster', 'Grinder', 'Wall'];
-const ALL_RUNGS: Rung[] = [800, 1000, 1200, 1400, 1600, 1800];
+const ALL_RUNGS: Rung[] = [600, 800, 1000, 1200, 1400, 1500, 1600, 1700, 1800];
 const STYLE_SINGLETONS: Record<Style, unknown> = {
   Attacker: ATTACKER_STYLE,
   Trickster: TRICKSTER_STYLE,
@@ -37,36 +38,38 @@ const STYLE_SINGLETONS: Record<Style, unknown> = {
 };
 
 describe('PERSONA_REGISTRY', () => {
-  it('has exactly 24 keys', () => {
-    expect(Object.keys(PERSONA_REGISTRY)).toHaveLength(24);
+  it('has exactly 36 keys', () => {
+    expect(Object.keys(PERSONA_REGISTRY)).toHaveLength(36);
   });
 
-  it('grouping by style yields exactly 6 personas per style for all 4 styles', () => {
+  it('grouping by style yields exactly 9 personas per style for all 4 styles', () => {
     for (const style of ALL_STYLES) {
       const forStyle = Object.values(PERSONA_REGISTRY).filter((p) => p.style === style);
-      expect(forStyle, style).toHaveLength(6);
+      expect(forStyle, style).toHaveLength(9);
     }
   });
 
-  it('every PersonaId key matches its persona\'s derived id, and all 24 ids are distinct', () => {
+  it('every PersonaId key matches its persona\'s derived id, and all 36 ids are distinct', () => {
     const ids = new Set<string>();
     for (const [key, persona] of Object.entries(PERSONA_REGISTRY)) {
       expect(persona.id).toBe(key);
       expect(persona.id).toBe(`${persona.style.toLowerCase()}-${persona.rung}`);
       ids.add(persona.id);
     }
-    expect(ids.size).toBe(24);
+    expect(ids.size).toBe(36);
   });
 
   describe('RUNG_BLEND', () => {
-    it('800/1000/1200/1400 map to HUMAN_BLEND', () => {
+    it('600/800/1000/1200/1400 map to HUMAN_BLEND', () => {
+      expect(RUNG_BLEND[600]).toBe(HUMAN_BLEND);
       expect(RUNG_BLEND[800]).toBe(HUMAN_BLEND);
       expect(RUNG_BLEND[1000]).toBe(HUMAN_BLEND);
       expect(RUNG_BLEND[1200]).toBe(HUMAN_BLEND);
       expect(RUNG_BLEND[1400]).toBe(HUMAN_BLEND);
     });
 
-    it('1800 maps to DEEP_BLEND', () => {
+    it('1700 and 1800 map to DEEP_BLEND', () => {
+      expect(RUNG_BLEND[1700]).toBe(DEEP_BLEND);
       expect(RUNG_BLEND[1800]).toBe(DEEP_BLEND);
     });
 
@@ -110,9 +113,14 @@ describe('PERSONA_REGISTRY', () => {
     }
   });
 
-  it('the 24 species values are distinct', () => {
+  it('the 36 names are distinct, already by the first name', () => {
+    const firstNames = Object.values(PERSONA_REGISTRY).map((p) => p.name.split(' ')[0]);
+    expect(new Set(firstNames).size).toBe(36);
+  });
+
+  it('the 36 species values are distinct', () => {
     const species = Object.values(PERSONA_REGISTRY).map((p) => p.species);
-    expect(new Set(species).size).toBe(24);
+    expect(new Set(species).size).toBe(36);
   });
 
   it('every persona.avatarEmoji is a non-empty string', () => {
@@ -145,12 +153,12 @@ describe('temperament', () => {
     }
   });
 
-  it('the 24 entries split 8 stern / 7 smart / 9 friendly (reviewed CONTEXT.md table)', () => {
+  it('the 36 entries split 11 stern / 11 smart / 14 friendly (reviewed tables)', () => {
     const counts: Record<Temperament, number> = { stern: 0, smart: 0, friendly: 0 };
     for (const persona of Object.values(PERSONA_REGISTRY)) {
       counts[persona.temperament] += 1;
     }
-    expect(counts).toEqual({ stern: 8, smart: 7, friendly: 9 });
+    expect(counts).toEqual({ stern: 11, smart: 11, friendly: 14 });
   });
 
   it("wall-1800 (Hilda, the fixed teacher) is 'smart'", () => {
@@ -170,7 +178,7 @@ describe('calibrated label honesty', () => {
     return Number(label.replace(/[~+]/, ''));
   }
 
-  it('every persona has a defined, non-empty calibratedLabel and botElo (24-slot completeness)', () => {
+  it('every persona has a defined, non-empty calibratedLabel and botElo (36-slot completeness)', () => {
     for (const persona of Object.values(PERSONA_REGISTRY)) {
       expect(persona.calibratedLabel, persona.id).toBeDefined();
       expect(persona.calibratedLabel.trim().length, persona.id).toBeGreaterThan(0);
@@ -196,7 +204,7 @@ describe('calibrated label honesty', () => {
     }
   });
 
-  it('calibratedLabel is non-decreasing by rung within each style column (monotonicity spot-check)', () => {
+  it('calibratedLabel is ascending by rung within each style column (monotonicity spot-check)', () => {
     for (const style of ALL_STYLES) {
       const personas = personasForSection(style);
       const values = personas.map((p) => parseLabel(p.calibratedLabel));
@@ -204,8 +212,74 @@ describe('calibrated label honesty', () => {
         const prev = values[i - 1];
         const curr = values[i];
         expect(prev, `${style} rung ${personas[i - 1]?.rung}->${personas[i]?.rung}`).toBeDefined();
-        expect(curr).toBeGreaterThanOrEqual(prev as number);
+        expect(curr, `${style} ${personas[i]?.rung}`).toBeGreaterThan(prev as number);
       }
+    }
+  });
+});
+
+describe('a game against any bot can be stored', () => {
+  // `_MIN_BOT_ELO` and `_MAX_BOT_ELO` in `app/schemas/bots.py`: the server answers 422 outside of them, and the
+  // finished game is lost. The bottom row comes close to the lower one.
+  it('has a setting and a shown rating within the limits of the server', () => {
+    for (const persona of Object.values(PERSONA_REGISTRY)) {
+      for (const elo of [persona.botElo, personaCalibratedElo(persona)]) {
+        expect(elo, persona.id).toBeGreaterThanOrEqual(600);
+        expect(elo, persona.id).toBeLessThanOrEqual(2600);
+      }
+    }
+  });
+});
+
+describe('the bots from before Phase 289', () => {
+  // Engine rating, blend and label as they were with 24 bots. The labels rate them against each other and against
+  // humans, so a new row must never move one. A recalibration changes this table on purpose.
+  const BEFORE: Record<string, [botElo: number, blend: number, label: string]> = {
+    'attacker-800': [700, HUMAN_BLEND, '~1050'],
+    'attacker-1000': [1100, HUMAN_BLEND, '~1250'],
+    'attacker-1200': [1500, HUMAN_BLEND, '~1500'],
+    'attacker-1400': [1900, HUMAN_BLEND, '~1600'],
+    'attacker-1600': [1900, LIGHT_BLEND, '~2000'],
+    'attacker-1800': [2300, DEEP_BLEND, '2400+'],
+    'trickster-800': [700, HUMAN_BLEND, '~1000'],
+    'trickster-1000': [1100, HUMAN_BLEND, '~1250'],
+    'trickster-1200': [1500, HUMAN_BLEND, '~1350'],
+    'trickster-1400': [1900, HUMAN_BLEND, '~1550'],
+    'trickster-1600': [1500, DEEP_BLEND, '~2050'],
+    'trickster-1800': [2300, DEEP_BLEND, '2400+'],
+    'grinder-800': [700, HUMAN_BLEND, '~1100'],
+    'grinder-1000': [1100, HUMAN_BLEND, '~1200'],
+    'grinder-1200': [1500, HUMAN_BLEND, '~1450'],
+    'grinder-1400': [1900, HUMAN_BLEND, '~1700'],
+    'grinder-1600': [1500, DEEP_BLEND, '~1950'],
+    'grinder-1800': [2300, DEEP_BLEND, '2400+'],
+    'wall-800': [700, HUMAN_BLEND, '~1050'],
+    'wall-1000': [1100, HUMAN_BLEND, '~1250'],
+    'wall-1200': [1500, HUMAN_BLEND, '~1400'],
+    'wall-1400': [1900, HUMAN_BLEND, '~1500'],
+    'wall-1600': [1900, LIGHT_BLEND, '~1900'],
+    'wall-1800': [2300, DEEP_BLEND, '2400+'],
+  };
+
+  it('play with the same settings, without a sampling temperature, under the same label', () => {
+    for (const [id, [botElo, blend, label]] of Object.entries(BEFORE)) {
+      const persona = personaForId(id)!;
+      expect(personaBotSettings(persona), id).toEqual({
+        botElo,
+        blend,
+        style: STYLE_SINGLETONS[persona.style],
+        samplingTemperature: undefined,
+        personaId: id,
+      });
+      expect(persona.calibratedLabel, id).toBe(label);
+    }
+  });
+
+  it('leave the sampling temperature to the bottom row, which plays Maia 700 with 1.5', () => {
+    const withTemperature = Object.values(PERSONA_REGISTRY).filter((p) => personaBotSettings(p).samplingTemperature !== undefined);
+    expect(withTemperature.map((p) => p.id).sort()).toEqual(['attacker-600', 'grinder-600', 'trickster-600', 'wall-600']);
+    for (const persona of withTemperature) {
+      expect(personaBotSettings(persona), persona.id).toMatchObject({ botElo: 700, blend: HUMAN_BLEND, samplingTemperature: 1.5 });
     }
   });
 });
@@ -217,13 +291,13 @@ describe('STYLE_SECTION_ORDER', () => {
 });
 
 describe('personasForSection', () => {
-  it.each(ALL_STYLES)('returns 6 personas for %s with rung strictly ascending', (style) => {
+  it.each(ALL_STYLES)('returns 9 personas for %s with rung strictly ascending', (style) => {
     const personas = personasForSection(style);
-    expect(personas).toHaveLength(6);
+    expect(personas).toHaveLength(9);
     expect(personas.every((p) => p.style === style)).toBe(true);
     const rungs = personas.map((p) => p.rung);
     expect(rungs).toEqual([...rungs].sort((a, b) => a - b));
-    expect(new Set(rungs).size).toBe(6);
+    expect(new Set(rungs).size).toBe(9);
   });
 });
 

@@ -166,6 +166,8 @@ export interface BotGameSettings {
    * `runBotTurn` search call site.
    */
   style?: BotStyleParams;
+  /** See `BotSettings.samplingTemperature` in selectBotMove.ts: set for the weakest row of named bots only. */
+  samplingTemperature?: number;
   /**
    * Optional persona identity. Mirrors `style?`'s optional-everywhere
    * contract exactly: `undefined` means a Custom-mode game (the Custom setup
@@ -176,7 +178,7 @@ export interface BotGameSettings {
    * (`@/lib/personas/personaRegistry`) wherever a component needs it (e.g.
    * the draw-offer banner, a persona badge) — never re-serialized or spread
    * into this settings object or the snapshot. `personaId` is an INDEPENDENT
-   * field, never derived from `settings.style` via a reverse lookup: 6
+   * field, never derived from `settings.style` via a reverse lookup: 9
    * personas share one style bundle by reference, so a style-to-persona
    * reverse lookup cannot disambiguate which rung produced it.
    */
@@ -708,6 +710,7 @@ export function useBotGame(
     blend: settings.blend,
     incrementSeconds: settings.incrementSeconds,
     style: settings.style,
+    samplingTemperature: settings.samplingTemperature,
     botMayResign: settings.botMayResign,
     userColor: settings.userColor,
     chargeableElapsedMs,

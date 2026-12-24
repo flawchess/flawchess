@@ -1818,6 +1818,30 @@ describe('useBotGame', () => {
       expect(restoreChess(afterBotMove!.pgn).history()).toEqual(['e4', 'e5']);
     });
 
+    it('keeps the sampling temperature of a bottom-row bot over a reload, down to the move choice', async () => {
+      const settings: BotGameSettings = { ...DEFAULT_SETTINGS, blend: 0, samplingTemperature: 1.5 };
+      mockSelectBotMove.mockResolvedValueOnce('e7e5');
+      const before = renderHook(() => useBotGame(settings, undefined, OWNER_KEY));
+      act(() => {
+        before.result.current.attemptMove('e2', 'e4');
+      });
+      await advance(REVEAL_DELAY_MAX_MS + 100);
+      before.unmount();
+
+      const snap = readSnapshot(OWNER_KEY)!;
+      const after = renderHook(() => useBotGame(snap.settings, snap, OWNER_KEY));
+      act(() => after.result.current.confirmLive());
+      act(() => {
+        after.result.current.attemptMove('g1', 'f3');
+      });
+      await advance(REVEAL_DELAY_MAX_MS + 100);
+
+      expect(mockSelectBotMove).toHaveBeenCalledTimes(2);
+      for (const [, botSettings] of mockSelectBotMove.mock.calls) {
+        expect(botSettings).toMatchObject({ samplingTemperature: 1.5 });
+      }
+    });
+
     it('does NOT write while a resumed game is dormant (live === false) — commitMove\'s own `live` guard is the backstop, not just UI-level gating', () => {
       const resume = buildResumeSnapshot({}, ['e4', 'e5', 'Nf3', 'Nc6']); // white (user) to move next
       const { result } = renderHook(() =>

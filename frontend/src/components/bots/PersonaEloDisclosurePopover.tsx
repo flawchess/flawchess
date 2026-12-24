@@ -93,9 +93,9 @@ export function PersonaEloDisclosurePopover({
             <>
               <p>
                 An estimate on the Lichess scale, from this bot&apos;s games
-                against engines and 1,300 games of FlawChess players against
-                all bots. At lower levels, chess.com ratings are a few hundred
-                points lower.
+                against engines or other bots, and 1,300 games of FlawChess
+                players against our bots. At lower levels, chess.com ratings are
+                a few hundred points lower.
               </p>
               {isLowerLimit && (
                 <p className="mt-1">

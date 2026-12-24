@@ -6,6 +6,7 @@ Pure functions over the committed calibration, no DB.
 from __future__ import annotations
 
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -15,7 +16,7 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parents[2] / "scripts")
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
-from calibration_persona_fit import HUMAN_GAMES_SHIFT  # noqa: E402
+from calibration_persona_fit import HUMAN_GAMES_SHIFT, _PersonaAccum, fit_all_personas  # noqa: E402
 from gen_persona_calibration import (  # noqa: E402
     _INPUT,
     OPEN_ENDED_RATING,
@@ -54,6 +55,34 @@ def test_the_labels_are_the_engine_rating_plus_one_shift() -> None:
         assert compute_artifact(personas)[persona_id]["label"] == entry["label"]
 
 
+def test_a_bot_out_of_order_is_refused_instead_of_moving_its_neighbours_label() -> None:
+    """They used to be pooled: a new bot too strong for its row changed the label of the old one above it."""
+    personas = load_persona_calibration(str(_INPUT))
+    neighbour = personas["attacker-1600"]["approx_blitz"]
+    for rating in (neighbour + 1, neighbour):  # stronger, or with the same label
+        too_strong = {**personas["attacker-1500"], "approx_blitz": rating}
+        with pytest.raises(ValueError, match="attacker-1500 .* is not weaker than attacker-1600"):
+            compute_artifact({**personas, "attacker-1500": too_strong})
+
+
+def test_a_bot_measured_against_another_bot_is_rated_on_that_bots_scale() -> None:
+    """The order in the file does not matter, and a bot without games against Stockfish has no rating there."""
+
+    bot = _PersonaAccum(style="Wall", rung=800, blend=0.0, bot_elo=700)
+    fits = fit_all_personas(
+        {
+            "wall-600": replace(bot, wdl_vs_personas={"wall-800": (25, 0, 75)}),
+            "wall-800": replace(
+                bot, wdl_vs_maia={"maia700": (50, 0, 50)}, wdl_vs_sf={"sf0": (50, 0, 50)}
+            ),
+        },
+        {"maia700": 1100.0, "sf0": 1300.0},
+    )
+    assert fits["wall-800"]["rating_vs_maia"] == pytest.approx(1100, abs=1)
+    assert fits["wall-600"]["rating_vs_maia"] == pytest.approx(1100 - 191, abs=2)
+    assert fits["wall-600"]["rating_vs_sf"] is None
+
+
 def test_the_shift_is_recovered_from_games_of_known_strength() -> None:
     """Players who score what the Elo formula says against a bot 225 above its engine rating."""
     players = [[(float(diff), _expected(diff, HUMAN_GAMES_SHIFT))] for diff in range(-300, 500, 50)]
@@ -77,6 +106,6 @@ def test_a_resignation_is_a_loss_only_in_a_lost_position() -> None:
 
 def test_the_bots_come_with_their_current_label() -> None:
     bots = load_bots()
-    assert len(bots) == 24
+    assert len(bots) == 36
     assert bots["wall-1800"].label == OPEN_ENDED_RATING
     assert bots["wall-1800"].engine_rating != bots["wall-1800"].label

@@ -1178,33 +1178,45 @@ def build_pieces() -> None:
 
 # Eye ellipses on the 512px masters: (center x, center y, radius x, radius y). They glow.
 _EYES: dict[str, list[tuple[int, int, int, int]]] = {
+    "attacker-600": [(274, 246, 42, 42), (395, 240, 24, 38)],
     "attacker-800": [(238, 267, 48, 50), (377, 262, 28, 46)],
     "attacker-1000": [(237, 207, 32, 30), (346, 198, 22, 30)],
     "attacker-1200": [(288, 192, 33, 30), (150, 194, 18, 24)],
     "attacker-1400": [(240, 245, 38, 36), (378, 243, 24, 32)],
+    "attacker-1500": [(273, 218, 30, 26), (354, 220, 15, 22)],
     "attacker-1600": [(243, 223, 32, 32), (360, 222, 20, 30)],
+    "attacker-1700": [(412, 171, 18, 22)],
     "attacker-1800": [(224, 200, 26, 24), (336, 200, 22, 22)],
+    "grinder-600": [(257, 226, 24, 26), (378, 224, 21, 24)],
     "grinder-800": [(237, 263, 40, 40), (356, 257, 26, 36)],
     "grinder-1000": [(229, 238, 36, 36), (360, 228, 20, 28)],
     "grinder-1200": [(174, 186, 32, 34), (338, 186, 34, 34)],
     "grinder-1400": [(166, 240, 24, 20), (302, 243, 34, 20)],
+    "grinder-1500": [(247, 203, 28, 24), (363, 201, 20, 21)],
     "grinder-1600": [(252, 210, 38, 30), (353, 208, 32, 29)],
+    "grinder-1700": [(172, 239, 15, 13), (253, 239, 20, 16)],
     "grinder-1800": [(178, 204, 24, 16), (266, 200, 30, 18)],
+    "trickster-600": [(179, 240, 38, 27), (300, 218, 44, 40)],
     "trickster-800": [(155, 217, 22, 34), (300, 212, 48, 32)],
     "trickster-1000": [(170, 203, 38, 20), (310, 170, 24, 30)],
     "trickster-1200": [(164, 248, 30, 36), (294, 255, 46, 28)],
     "trickster-1400": [(214, 248, 38, 22), (352, 235, 28, 36)],
+    "trickster-1500": [(223, 296, 42, 21), (346, 287, 27, 24)],
     "trickster-1600": [(256, 251, 42, 20), (354, 236, 22, 22)],
+    "trickster-1700": [(243, 264, 39, 23), (354, 258, 20, 23)],
     "trickster-1800": [(221, 253, 36, 18), (358, 238, 26, 26)],
+    "wall-600": [(136, 148, 35, 36), (235, 142, 38, 36)],
     "wall-800": [(128, 203, 34, 26), (237, 204, 38, 26)],
     "wall-1000": [(271, 262, 30, 32), (378, 256, 20, 28)],
     "wall-1200": [(238, 197, 36, 40), (376, 192, 26, 34)],
     "wall-1400": [(220, 201, 32, 32), (357, 200, 28, 32)],
+    "wall-1500": [(172, 146, 21, 25), (283, 148, 32, 27)],
     "wall-1600": [(289, 240, 36, 32), (128, 238, 18, 30)],
+    "wall-1700": [(175, 164, 21, 22), (286, 165, 26, 24)],
     "wall-1800": [(197, 152, 20, 20), (330, 155, 28, 20)],
 }
-# No eye whites to find (falcon, sunglasses, monocle): the whole ellipse glows.
-_SOLID_EYES = {"attacker-1200", "grinder-1600", "trickster-1800"}
+# No eye whites to find (falcon, black button eyes, green cat eyes, sunglasses, monocle): the whole ellipse glows.
+_SOLID_EYES = {"attacker-1200", "grinder-600", "trickster-1500", "grinder-1600", "trickster-1800"}
 
 _STYLE_GLOW: dict[str, str] = {
     "attacker": "#ff5a36",
@@ -1212,7 +1224,9 @@ _STYLE_GLOW: dict[str, str] = {
     "grinder": "#4dffa8",
     "wall": "#55c4ff",
 }
-_RUNGS = (800, 1000, 1200, 1400, 1600, 1800)
+# How much light a rung has earned. The rows of 600, 1500 and 1700 joined later and share the tier of a
+# neighbour, so that the portraits of the others stay as they are.
+_TIERS = {600: 0, 800: 0, 1000: 1, 1200: 2, 1400: 3, 1500: 3, 1600: 4, 1700: 4, 1800: 5}
 
 
 def make_nebula(size: int = COSMOS_PX) -> Array:
@@ -1293,7 +1307,7 @@ def _eye_masks(rgb: Array, persona_id: str) -> tuple[Array, Array]:
 def _halo(rung: int, glow: Array, seed: int) -> Array:
     """The light behind the head. Stronger bots earn more rings, then rays."""
     size = AVATAR_WORK_PX
-    tier = _RUNGS.index(rung)
+    tier = _TIERS[rung]
     scale = 3
     layer = Image.new("L", (size * scale, size * scale), 0)
     draw = ImageDraw.Draw(layer)
@@ -1332,7 +1346,7 @@ def make_avatar(persona_id: str, nebula: Array) -> Array:
     size = AVATAR_WORK_PX
     style, rung_text = persona_id.split("-")
     rung = int(rung_text)
-    tier = _RUNGS.index(rung)
+    tier = _TIERS[rung]
     seed = sum(map(ord, persona_id))
     glow = _rgb(_STYLE_GLOW[style])
 

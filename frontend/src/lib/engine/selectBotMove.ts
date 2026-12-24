@@ -14,7 +14,8 @@
  *
  * Regime dispatch:
  *   - `blend <= 0` (full-human): exactly ONE `deps.policy()` call, sampling
- *     the raw Maia root policy. Never calls `deps.search`/`mctsSearch`.
+ *     the raw Maia root policy (flattened by `samplingTemperature` for the
+ *     weakest row of bots). Never calls `deps.search`/`mctsSearch`.
  *   - `blend >= 1` (full-stockfish): runs `deps.search ?? mctsSearch` once,
  *     then returns the deterministic argmax over `RankedLine.practicalScore`
  *     (ignoring `mctsSearch`'s own findability-weighted sort order).
@@ -23,12 +24,19 @@
  *     at or below `TAU_EPSILON` short-circuits to argmax to avoid a
  *     near-zero-tau numerical edge case.
  *
- * Locked, do not revisit: the analysis board's `applyPolicyTemperature`
- * transform is NEVER used here — its "flatten = more engine-like" polarity is
- * an artifact of the analysis *ranking* pipeline (where Stockfish grading
- * rescues the surfaced move); in this raw-sampling path there is no rescue,
- * so using it here would make the bot noisier/weaker, not more engine-like,
- * and would break the bot's calibration curve.
+ * Locked, do not revisit: the analysis board's policy temperature
+ * (`SearchBudget.policyTemperature`) is NEVER used here — its "flatten = more
+ * engine-like" polarity is an artifact of the analysis *ranking* pipeline
+ * (where Stockfish grading rescues the surfaced move); in this raw-sampling
+ * path there is no rescue, so it would make the bot noisier/weaker, not more
+ * engine-like, and would break the bot's calibration curve.
+ *
+ * One agreed exception (Phase 289 D-2): `settings.samplingTemperature`, a
+ * setting of its own for the weakest row of bots only. Noisier and weaker is
+ * what that row needs: Maia's lowest useful rating is still about 200 points too
+ * strong for beginners. It acts on the full-human branch alone, the row was
+ * calibrated with it, and every other bot leaves it undefined and runs the code
+ * path from before it existed. It is not a knob for the other rows.
  *
  * This file holds ONLY the impure orchestration (one `policy()` or one
  * `search()` call, plus regime branching) — every actual sampling/argmax/
@@ -43,6 +51,7 @@ import type { SearchRunner } from './guardrail';
 import { mctsSearch } from './mctsSearch';
 import { samplePolicy, sampleRankedLines, argmaxLine, fallbackMove } from './botSampling';
 import { applyStylePriorReweighting, applyStyleScoreShaping, type BotStyleParams } from './botStyle';
+import { applyPolicyTemperature } from './policyTemperature';
 
 /** Linear τ(b) = TAU_MAX * (1 - b) softmax-sharpness curve ceiling. */
 export const TAU_MAX = 0.1;
@@ -89,6 +98,11 @@ export interface BotSettings {
    *     and `argmaxLine`/`sampleRankedLines`.
    */
   style?: BotStyleParams;
+  /**
+   * Flattens Maia's move probabilities before a full-human bot (`blend<=0`) draws its move; above 1 is noisier
+   * and weaker. Only the weakest row of bots has it, see the module header. Ignored by the search branch.
+   */
+  samplingTemperature?: number;
 }
 
 /** Injected providers + RNG so this module stays provider-agnostic. */
@@ -127,11 +141,14 @@ export async function selectBotMove(
   if (blend <= 0) {
     // Exactly ONE policy() call, no MCTS.
     const rawPolicy = await deps.policy(fen, settings.elo, side);
-    // Undefined style leaves rawPolicy untouched — byte-
+    // The temperature comes before the style, so that a style's multipliers keep the size they were tuned at.
+    const policy =
+      settings.samplingTemperature === undefined
+        ? rawPolicy
+        : applyPolicyTemperature(rawPolicy, settings.samplingTemperature);
+    // Undefined style leaves the policy untouched — byte-
     // identical to the unstyled code path.
-    const styledPolicy = settings.style
-      ? applyStylePriorReweighting(rawPolicy, fen, settings.style)
-      : rawPolicy;
+    const styledPolicy = settings.style ? applyStylePriorReweighting(policy, fen, settings.style) : policy;
     const sampled = samplePolicy(styledPolicy, deps.rng);
     return sampled ?? fallbackMove(fen, deps.rng);
   }

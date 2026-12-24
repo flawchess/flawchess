@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -49,8 +50,8 @@ import gen_bot_strength_curves as bot_curves
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 
-# --- The 24-persona invariant (T-184-02-01 fail-loud guard) --------------------
-EXPECTED_PERSONA_COUNT = 24
+# --- The 36-persona invariant (T-184-02-01 fail-loud guard) --------------------
+EXPECTED_PERSONA_COUNT = 36
 
 # --- Per-(persona, anchor) aggregate TSV column contract -----------------------
 REQUIRED_COLUMNS = (
@@ -77,8 +78,12 @@ DEFAULT_INTERNAL_SCALE_JSON = anchor_fit.DEFAULT_INTERNAL_SCALE_JSON
 # analysis: `reports/bots/bot-strength-2026-12-24.md`.
 HUMAN_GAMES_SHIFT = 225
 
+# An anchor that is itself a bot (`attacker-800`), for bots too weak for the engine anchors: the bottom row
+# plays the row above it (`scripts/persona-match.mjs`). Such an anchor is worth its own `rating_vs_maia`.
+_PERSONA_ANCHOR_RE = re.compile(r"^(attacker|trickster|grinder|wall)-\d+$")
+
 # Node one-liner used ONLY by --bootstrap (no sweep data exists yet): dumps the
-# 24 persona identities + D-01 retargeted botElo straight from the JS source of
+# 36 persona identities + D-01 retargeted botElo straight from the JS source of
 # truth (personaRegistry.ts via calibration-persona-cell-schedule.mjs) — Python
 # never duplicates/hardcodes the style/rung->blend mapping (avoids drift).
 _BOOTSTRAP_NODE_SCRIPT = (
@@ -108,7 +113,8 @@ class PersonaCellFit(TypedDict):
     blend: float
     bot_elo: int
     rating_vs_maia: float
-    rating_vs_sf: float
+    # None for a bot that was not measured against Stockfish.
+    rating_vs_sf: float | None
     approx_blitz: float
     beyond_ladder: bool
 
@@ -122,6 +128,7 @@ class _PersonaAccum:
     beyond_ladder: bool = False
     wdl_vs_maia: dict[str, tuple[float, float, float]] = field(default_factory=dict)
     wdl_vs_sf: dict[str, tuple[float, float, float]] = field(default_factory=dict)
+    wdl_vs_personas: dict[str, tuple[float, float, float]] = field(default_factory=dict)
 
 
 def load_persona_cells(path: str) -> dict[str, _PersonaAccum]:
@@ -176,6 +183,10 @@ def load_persona_cells(path: str) -> dict[str, _PersonaAccum]:
                 f"(saw both {(acc.style, acc.rung, acc.blend, acc.bot_elo)!r} and {(style, rung, blend, bot_elo)!r})"
             )
 
+        if _PERSONA_ANCHOR_RE.match(anchor):
+            acc.wdl_vs_personas[anchor] = wdl
+            continue
+
         # Reuses the SAME family classifier as the bot-cell fit path (Pitfall 2:
         # the two families are never merged before fitting) — never re-derived.
         family = anchor_fit._anchor_family(anchor)  # noqa: SLF001 -- shared classifier, single source of truth
@@ -218,10 +229,13 @@ def fit_persona_cell(
     `HUMAN_GAMES_SHIFT`."""
     preset = _preset_for_blend(acc.blend)
 
-    wins_maia, games_maia = anchor_fit._fold_wdl(acc.wdl_vs_maia)  # noqa: SLF001 -- shared fold helper
-    wins_sf, games_sf = anchor_fit._fold_wdl(acc.wdl_vs_sf)  # noqa: SLF001
-    rating_vs_maia = anchor_fit.fit_bot_cell_rating(wins_maia, games_maia, fixed_ratings)
-    rating_vs_sf = anchor_fit.fit_bot_cell_rating(wins_sf, games_sf, fixed_ratings)
+    # Games against other bots count like games against Maia: those bots were rated on Maia's scale.
+    wins, games = anchor_fit._fold_wdl({**acc.wdl_vs_maia, **acc.wdl_vs_personas})  # noqa: SLF001 -- shared fold helper
+    rating_vs_maia = anchor_fit.fit_bot_cell_rating(wins, games, fixed_ratings)
+    rating_vs_sf = None
+    if acc.wdl_vs_sf:
+        wins_sf, games_sf = anchor_fit._fold_wdl(acc.wdl_vs_sf)  # noqa: SLF001
+        rating_vs_sf = anchor_fit.fit_bot_cell_rating(wins_sf, games_sf, fixed_ratings)
     approx_blitz = rating_vs_maia + HUMAN_GAMES_SHIFT
 
     return PersonaCellFit(
@@ -240,10 +254,17 @@ def fit_all_personas(
     accum: dict[str, _PersonaAccum],
     fixed_ratings: dict[str, float],
 ) -> dict[str, PersonaCellFit]:
-    return {
+    """Fits the bots that met engine anchors first: they are the anchors of the others."""
+    fits = {
         persona_id: fit_persona_cell(acc, fixed_ratings)
-        for persona_id, acc in sorted(accum.items())
+        for persona_id, acc in accum.items()
+        if not acc.wdl_vs_personas
     }
+    persona_ratings = {persona_id: fit["rating_vs_maia"] for persona_id, fit in fits.items()}
+    for persona_id, acc in accum.items():
+        if acc.wdl_vs_personas:
+            fits[persona_id] = fit_persona_cell(acc, {**fixed_ratings, **persona_ratings})
+    return dict(sorted(fits.items()))
 
 
 def _write_persona_json(path: str, fits: dict[str, PersonaCellFit]) -> None:
@@ -266,7 +287,7 @@ def _write_placeholder_cells_tsv(path: str) -> None:
 
 
 def _dump_persona_cells_via_node() -> list[PersonaScheduleCell]:
-    """Invokes Node to dump the 24 `ALL_PERSONA_CELLS` entries as JSON — the
+    """Invokes Node to dump the 36 `ALL_PERSONA_CELLS` entries as JSON — the
     JS source of truth (`personaRegistry.ts` via
     `calibration-persona-cell-schedule.mjs`) is read directly rather than
     duplicated/hardcoded here (avoids drift, WR-02)."""
@@ -356,7 +377,7 @@ def run_self_test() -> None:
     assert 1100.0 < fit["rating_vs_maia"] < 1900.0, (
         f"rating_vs_maia out of expected band: {fit['rating_vs_maia']}"
     )
-    assert 1100.0 < fit["rating_vs_sf"] < 1900.0, (
+    assert fit["rating_vs_sf"] is not None and 1100.0 < fit["rating_vs_sf"] < 1900.0, (
         f"rating_vs_sf out of expected band: {fit['rating_vs_sf']}"
     )
     assert fit["approx_blitz"] == fit["rating_vs_maia"] + HUMAN_GAMES_SHIFT, (
@@ -372,7 +393,7 @@ def run_self_test() -> None:
     else:
         raise AssertionError("_preset_for_blend(0.37) should have raised ValueError")
 
-    # A <24-persona TSV must fail loud (T-184-02-01 guard) — build a fixture
+    # A <36-persona TSV must fail loud (T-184-02-01 guard) — build a fixture
     # with only 2 persona_id rows and confirm load_persona_cells refuses it.
     import tempfile
 
@@ -387,7 +408,7 @@ def run_self_test() -> None:
     try:
         load_persona_cells(tmp_path)
     except ValueError as exc:
-        assert "24" in str(exc), f"expected the 24-count guard message, got: {exc}"
+        assert "36" in str(exc), f"expected the 36-count guard message, got: {exc}"
     else:
         raise AssertionError(
             "load_persona_cells with only 2 personas should have raised ValueError"

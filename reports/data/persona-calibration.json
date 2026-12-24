@@ -3,7 +3,6 @@
   "personas": {
     "attacker-1000": {
       "approx_blitz": 1242.485292798833,
-      "approx_blitz_pooled": 1242.485292798833,
       "beyond_ladder": true,
       "blend": 0.0,
       "bot_elo": 1100,
@@ -15,7 +14,6 @@
     },
     "attacker-1200": {
       "approx_blitz": 1517.566647475619,
-      "approx_blitz_pooled": 1517.566647475619,
       "beyond_ladder": true,
       "blend": 0.0,
       "bot_elo": 1500,
@@ -27,7 +25,6 @@
     },
     "attacker-1400": {
       "approx_blitz": 1601.5551924219073,
-      "approx_blitz_pooled": 1601.5551924219073,
       "beyond_ladder": false,
       "blend": 0.0,
       "bot_elo": 1900,
@@ -37,9 +34,19 @@
       "rating_vs_sf": 1314.569289029406,
       "rung": 1400
     },
+    "attacker-1500": {
+      "approx_blitz": 1791.9367102960446,
+      "beyond_ladder": false,
+      "blend": 0.05,
+      "bot_elo": 1500,
+      "label": "~1800",
+      "preset": "light",
+      "rating_vs_maia": 1566.9367102960446,
+      "rating_vs_sf": null,
+      "rung": 1500
+    },
     "attacker-1600": {
       "approx_blitz": 2008.4932121675113,
-      "approx_blitz_pooled": 2008.4932121675113,
       "beyond_ladder": false,
       "blend": 0.05,
       "bot_elo": 1900,
@@ -49,9 +56,19 @@
       "rating_vs_sf": 1547.5465643933917,
       "rung": 1600
     },
+    "attacker-1700": {
+      "approx_blitz": 2107.514977429532,
+      "beyond_ladder": false,
+      "blend": 0.5,
+      "bot_elo": 1900,
+      "label": "~2100",
+      "preset": "deep",
+      "rating_vs_maia": 1882.5149774295319,
+      "rating_vs_sf": null,
+      "rung": 1700
+    },
     "attacker-1800": {
       "approx_blitz": 2311.827738920207,
-      "approx_blitz_pooled": 2311.827738920207,
       "beyond_ladder": true,
       "blend": 0.5,
       "bot_elo": 2300,
@@ -61,9 +78,19 @@
       "rating_vs_sf": 1818.911924344034,
       "rung": 1800
     },
+    "attacker-600": {
+      "approx_blitz": 799.4195446120447,
+      "beyond_ladder": false,
+      "blend": 0.0,
+      "bot_elo": 700,
+      "label": "~800",
+      "preset": "human",
+      "rating_vs_maia": 574.4195446120447,
+      "rating_vs_sf": null,
+      "rung": 600
+    },
     "attacker-800": {
       "approx_blitz": 1025.7049212395975,
-      "approx_blitz_pooled": 1025.7049212395975,
       "beyond_ladder": true,
       "blend": 0.0,
       "bot_elo": 700,
@@ -75,7 +102,6 @@
     },
     "grinder-1000": {
       "approx_blitz": 1207.6460808162503,
-      "approx_blitz_pooled": 1207.6460808162503,
       "beyond_ladder": false,
       "blend": 0.0,
       "bot_elo": 1100,
@@ -87,7 +113,6 @@
     },
     "grinder-1200": {
       "approx_blitz": 1460.225826745454,
-      "approx_blitz_pooled": 1460.225826745454,
       "beyond_ladder": true,
       "blend": 0.0,
       "bot_elo": 1500,
@@ -99,7 +124,6 @@
     },
     "grinder-1400": {
       "approx_blitz": 1684.3999475347912,
-      "approx_blitz_pooled": 1684.3999475347912,
       "beyond_ladder": true,
       "blend": 0.0,
       "bot_elo": 1900,
@@ -109,9 +133,19 @@
       "rating_vs_sf": 1343.9260957241654,
       "rung": 1400
     },
+    "grinder-1500": {
+      "approx_blitz": 1784.4560753450985,
+      "beyond_ladder": false,
+      "blend": 0.05,
+      "bot_elo": 1500,
+      "label": "~1800",
+      "preset": "light",
+      "rating_vs_maia": 1559.4560753450985,
+      "rating_vs_sf": null,
+      "rung": 1500
+    },
     "grinder-1600": {
       "approx_blitz": 1950.6657375691616,
-      "approx_blitz_pooled": 1950.6657375691616,
       "beyond_ladder": false,
       "blend": 0.5,
       "bot_elo": 1500,
@@ -121,9 +155,19 @@
       "rating_vs_sf": 1645.1340732033316,
       "rung": 1600
     },
+    "grinder-1700": {
+      "approx_blitz": 2094.4853062097295,
+      "beyond_ladder": false,
+      "blend": 0.5,
+      "bot_elo": 1900,
+      "label": "~2100",
+      "preset": "deep",
+      "rating_vs_maia": 1869.4853062097295,
+      "rating_vs_sf": null,
+      "rung": 1700
+    },
     "grinder-1800": {
       "approx_blitz": 2250.1986731447387,
-      "approx_blitz_pooled": 2250.1986731447387,
       "beyond_ladder": true,
       "blend": 0.5,
       "bot_elo": 2300,
@@ -133,9 +177,19 @@
       "rating_vs_sf": 1848.4278778366368,
       "rung": 1800
     },
+    "grinder-600": {
+      "approx_blitz": 743.3244164604123,
+      "beyond_ladder": false,
+      "blend": 0.0,
+      "bot_elo": 700,
+      "label": "~750",
+      "preset": "human",
+      "rating_vs_maia": 518.3244164604123,
+      "rating_vs_sf": null,
+      "rung": 600
+    },
     "grinder-800": {
       "approx_blitz": 1123.9478657964191,
-      "approx_blitz_pooled": 1123.9478657964191,
       "beyond_ladder": true,
       "blend": 0.0,
       "bot_elo": 700,
@@ -147,7 +201,6 @@
     },
     "trickster-1000": {
       "approx_blitz": 1274.4110789051958,
-      "approx_blitz_pooled": 1274.4110789051958,
       "beyond_ladder": true,
       "blend": 0.0,
       "bot_elo": 1100,
@@ -159,7 +212,6 @@
     },
     "trickster-1200": {
       "approx_blitz": 1362.1736553777603,
-      "approx_blitz_pooled": 1362.1736553777603,
       "beyond_ladder": false,
       "blend": 0.0,
       "bot_elo": 1500,
@@ -171,7 +223,6 @@
     },
     "trickster-1400": {
       "approx_blitz": 1538.1652151020326,
-      "approx_blitz_pooled": 1538.1652151020326,
       "beyond_ladder": false,
       "blend": 0.0,
       "bot_elo": 1900,
@@ -181,9 +232,19 @@
       "rating_vs_sf": 1226.7239478219656,
       "rung": 1400
     },
+    "trickster-1500": {
+      "approx_blitz": 1784.4560753450985,
+      "beyond_ladder": false,
+      "blend": 0.05,
+      "bot_elo": 1500,
+      "label": "~1800",
+      "preset": "light",
+      "rating_vs_maia": 1559.4560753450985,
+      "rating_vs_sf": null,
+      "rung": 1500
+    },
     "trickster-1600": {
       "approx_blitz": 2038.2275701695924,
-      "approx_blitz_pooled": 2038.2275701695924,
       "beyond_ladder": false,
       "blend": 0.5,
       "bot_elo": 1500,
@@ -193,9 +254,19 @@
       "rating_vs_sf": 1686.6924147013724,
       "rung": 1600
     },
+    "trickster-1700": {
+      "approx_blitz": 2076.961897619147,
+      "beyond_ladder": false,
+      "blend": 0.5,
+      "bot_elo": 2100,
+      "label": "~2100",
+      "preset": "deep",
+      "rating_vs_maia": 1851.9618976191466,
+      "rating_vs_sf": null,
+      "rung": 1700
+    },
     "trickster-1800": {
       "approx_blitz": 2467.844299401522,
-      "approx_blitz_pooled": 2467.844299401522,
       "beyond_ladder": false,
       "blend": 0.5,
       "bot_elo": 2300,
@@ -205,9 +276,19 @@
       "rating_vs_sf": 1845.2329359365542,
       "rung": 1800
     },
+    "trickster-600": {
+      "approx_blitz": 745.9739680184217,
+      "beyond_ladder": false,
+      "blend": 0.0,
+      "bot_elo": 700,
+      "label": "~750",
+      "preset": "human",
+      "rating_vs_maia": 520.9739680184217,
+      "rating_vs_sf": null,
+      "rung": 600
+    },
     "trickster-800": {
       "approx_blitz": 999.8205677175517,
-      "approx_blitz_pooled": 999.8205677175517,
       "beyond_ladder": true,
       "blend": 0.0,
       "bot_elo": 700,
@@ -219,7 +300,6 @@
     },
     "wall-1000": {
       "approx_blitz": 1253.407416957321,
-      "approx_blitz_pooled": 1253.407416957321,
       "beyond_ladder": true,
       "blend": 0.0,
       "bot_elo": 1100,
@@ -231,7 +311,6 @@
     },
     "wall-1200": {
       "approx_blitz": 1411.9308866891201,
-      "approx_blitz_pooled": 1411.9308866891201,
       "beyond_ladder": false,
       "blend": 0.0,
       "bot_elo": 1500,
@@ -243,7 +322,6 @@
     },
     "wall-1400": {
       "approx_blitz": 1487.37363171849,
-      "approx_blitz_pooled": 1487.37363171849,
       "beyond_ladder": false,
       "blend": 0.0,
       "bot_elo": 1900,
@@ -253,9 +331,19 @@
       "rating_vs_sf": 1365.3810147603524,
       "rung": 1400
     },
+    "wall-1500": {
+      "approx_blitz": 1825.7295728523645,
+      "beyond_ladder": false,
+      "blend": 0.05,
+      "bot_elo": 1500,
+      "label": "~1850",
+      "preset": "light",
+      "rating_vs_maia": 1600.7295728523645,
+      "rating_vs_sf": null,
+      "rung": 1500
+    },
     "wall-1600": {
       "approx_blitz": 1920.915806750786,
-      "approx_blitz_pooled": 1920.915806750786,
       "beyond_ladder": false,
       "blend": 0.05,
       "bot_elo": 1900,
@@ -265,9 +353,19 @@
       "rating_vs_sf": 1518.5839665589901,
       "rung": 1600
     },
+    "wall-1700": {
+      "approx_blitz": 2171.020833141615,
+      "beyond_ladder": false,
+      "blend": 0.5,
+      "bot_elo": 1900,
+      "label": "~2150",
+      "preset": "deep",
+      "rating_vs_maia": 1946.0208331416154,
+      "rating_vs_sf": null,
+      "rung": 1700
+    },
     "wall-1800": {
       "approx_blitz": 2268.881842774409,
-      "approx_blitz_pooled": 2268.881842774409,
       "beyond_ladder": false,
       "blend": 0.5,
       "bot_elo": 2300,
@@ -277,9 +375,19 @@
       "rating_vs_sf": 1870.5146597147605,
       "rung": 1800
     },
+    "wall-600": {
+      "approx_blitz": 774.620713300036,
+      "beyond_ladder": false,
+      "blend": 0.0,
+      "bot_elo": 700,
+      "label": "~750",
+      "preset": "human",
+      "rating_vs_maia": 549.620713300036,
+      "rating_vs_sf": null,
+      "rung": 600
+    },
     "wall-800": {
       "approx_blitz": 1069.9352677720235,
-      "approx_blitz_pooled": 1069.9352677720235,
       "beyond_ladder": true,
       "blend": 0.0,
       "bot_elo": 700,

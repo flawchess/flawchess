@@ -91,8 +91,8 @@ const FEATURES: {
     icon: Bot,
     heading: 'Human-like Bots',
     desc: [
-        'Play against 24 named opponents driven by the FlawChess Engine: they blunder, overpress, and grind like real players, not like a computer with a handicap.',
-        'Four playing styles (Attacker, Trickster, Grinder, Wall) at six levels, rated from about 1000 to above 2400 on the Lichess scale, each with its own opening book and personality.',
+        'Play against 36 named opponents driven by the FlawChess Engine: they blunder, overpress, and grind like real players, not like a computer with a handicap.',
+        'Four playing styles (Attacker, Trickster, Grinder, Wall) at nine levels, rated from about 800 to above 2400 on the Lichess scale, each with its own opening book and personality.',
         'Every finished game lands in your library, ready for Stockfish, Maia, and FlawChess Engine analysis like any other game.',
     ],
     screenshot: { src: '/screenshots/bots.png', alt: 'Bots page showing four playing-style columns (Attacker, Trickster, Grinder, Wall) with named animal opponents, approximate ratings, and difficulty stars' },
@@ -161,7 +161,7 @@ const FAQ_ITEMS: {
     value: 'improve',
     question: 'How can I improve my chess with FlawChess?',
     answer:
-      'In three ways. First, analysis finds the flaws: Stockfish runs over your whole chess.com and lichess history and tags mistakes with missed and allowed tactics. Second, training helps you fix them: your own blunders come back as puzzles on a spaced-repetition schedule, mixed with quiet positions where several moves are fine, until the patterns stick. Blunder Check replays move sequences from real games and has you call each move good or blunder before it is played, building the habit that prevents easy-to-see blunders, and Threat Check has you spot your opponent\'s biggest threat after each of their moves. Third, you can practise against human-like bots powered by the FlawChess Engine: 24 named opponents with different ELO ratings and playing style. Every game you finish becomes an analyzable game in your library like any other.',
+      'In three ways. First, analysis finds the flaws: Stockfish runs over your whole chess.com and lichess history and tags mistakes with missed and allowed tactics. Second, training helps you fix them: your own blunders come back as puzzles on a spaced-repetition schedule, mixed with quiet positions where several moves are fine, until the patterns stick. Blunder Check replays move sequences from real games and has you call each move good or blunder before it is played, building the habit that prevents easy-to-see blunders, and Threat Check has you spot your opponent\'s biggest threat after each of their moves. Third, you can practise against human-like bots powered by the FlawChess Engine: 36 named opponents with different ELO ratings and playing style. Every game you finish becomes an analyzable game in your library like any other.',
   },
   {
     value: 'data',

@@ -141,7 +141,14 @@ describe('PersonaDetailSurface — Play builds the pinned BotGameSettings', () =
     expect(settings.userColor).toBe('white');
     expect(settings.baseSeconds).toBe(300);
     expect(settings.incrementSeconds).toBe(3);
+    expect(settings.samplingTemperature).toBeUndefined();
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('passes the sampling temperature of a bottom-row bot', () => {
+    const { onStart } = renderSurface({ persona: PERSONA_REGISTRY['wall-600'] });
+    fireEvent.click(screen.getByTestId('btn-persona-play'));
+    expect((onStart.mock.calls[0]?.[0] as BotGameSettings).samplingTemperature).toBe(1.5);
   });
 
   it('resolves an unresolved Random color preference to a concrete color before Play fires', () => {

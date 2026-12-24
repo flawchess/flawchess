@@ -62,15 +62,15 @@ function normalizeColor(value: string): string {
 }
 
 describe('PersonaGrid', () => {
-  it('renders exactly 24 persona cards, in rung-major DOM order (rung 800 top -> 1800 bottom, 4 styles per row)', () => {
+  it('renders exactly 36 persona cards, in rung-major DOM order (rung 600 top -> 1800 bottom, 4 styles per row)', () => {
     render(<PersonaGrid onSelectPersona={vi.fn()} onSelectCustom={vi.fn()} />);
 
     const container = screen.getByTestId('bots-persona-grid');
     const cards = container.querySelectorAll('[data-testid^="bots-persona-card-"]');
-    expect(cards.length).toBe(24);
+    expect(cards.length).toBe(36);
 
     // Expected ids, in the exact DOM order the transposed grid should
-    // produce: rung rows ascending (800 -> 1800), each row's 4 personas in
+    // produce: rung rows ascending (600 -> 1800), each row's 4 personas in
     // STYLE_SECTION_ORDER (personasForRung) — rung-major, not style-major.
     const expectedIds = RUNGS.flatMap((rung) => personasForRung(rung).map((persona) => persona.id));
     const actualIds = Array.from(cards).map((card) => card.getAttribute('data-testid'));
@@ -185,7 +185,7 @@ describe('PersonaGrid: milestone feedback ask', () => {
     expect(
       screen.getByTestId('bots-persona-grid').querySelectorAll('[data-testid^="bots-persona-card-"]')
         .length,
-    ).toBe(24);
+    ).toBe(36);
   });
 
   it.each([
@@ -202,6 +202,6 @@ describe('PersonaGrid: milestone feedback ask', () => {
     expect(
       screen.getByTestId('bots-persona-grid').querySelectorAll('[data-testid^="bots-persona-card-"]')
         .length,
-    ).toBe(24);
+    ).toBe(36);
   });
 });

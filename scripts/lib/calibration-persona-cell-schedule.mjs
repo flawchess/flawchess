@@ -106,7 +106,22 @@ const STYLED_BOTELO_OVERRIDES = {
   human: { 800: 700, 1200: 1500 },
 };
 
+/**
+ * Engine ratings of the bots added in Phase 289, found by probing with the styles on. Set by hand because
+ * `BOT_STRENGTH_LOOKUP` inverts the old, style-less scale: for a rung it does not know it would name a
+ * strength from before the labels followed the games against humans. The Trickster of 1700 needs more than
+ * the others: at 1900 it was rated like the Trickster one row below (`289-new-bots/CALIBRATION.md`).
+ */
+const PROBED_BOTELO = {
+  600: { Attacker: 700, Trickster: 700, Grinder: 700, Wall: 700 },
+  1500: { Attacker: 1500, Trickster: 1500, Grinder: 1500, Wall: 1500 },
+  1700: { Attacker: 1900, Trickster: 2100, Grinder: 1900, Wall: 1900 },
+};
+
 export function retargetedBotEloFor(persona) {
+  const probed = PROBED_BOTELO[persona.rung]?.[persona.style];
+  if (probed !== undefined) return probed;
+
   const preset = presetNameForBlend(persona.blend);
 
   const override = STYLED_BOTELO_OVERRIDES[preset]?.[persona.rung];
@@ -147,14 +162,14 @@ export function personaCellKey(personaId, anchorLabel) {
 }
 
 /**
- * The 24 PersonaId-keyed cell records — one per `PERSONA_REGISTRY` slot.
+ * The 36 PersonaId-keyed cell records — one per `PERSONA_REGISTRY` slot.
  * Each holds the persona's identity (`personaId`/`style`/`rung`/`blend`),
  * its D-01 retargeted `botElo`, and the resolved `BotStyleParams` bundle a
  * persona-cell sweep threads into `playGame({ ..., style: styleParams })`.
  *
  * Built once at module load (pure data, no engine/network access). Every
  * entry is independently keyed by `personaId` — colliding-`(botElo, blend)`
- * personas (Pitfall 1) still produce 24 DISTINCT rows here, never merged
+ * personas (Pitfall 1) still produce 36 DISTINCT rows here, never merged
  * into one accumulator.
  */
 export const ALL_PERSONA_CELLS = Object.values(PERSONA_REGISTRY).map((persona) => ({
@@ -163,5 +178,12 @@ export const ALL_PERSONA_CELLS = Object.values(PERSONA_REGISTRY).map((persona) =
   rung: persona.rung,
   blend: persona.blend,
   botElo: retargetedBotEloFor(persona),
+  samplingTemperature: persona.samplingTemperature,
   styleParams: BOT_STYLE_BUNDLES[persona.style],
 }));
+
+/**
+ * The cells of `bin/run_persona_calibration_sweep.sh`. The harness knows no sampling temperature, so it would measure
+ * a bot that has one as a stronger bot. Those are measured against other bots by `scripts/persona-match.mjs`.
+ */
+export const SWEEP_PERSONA_CELLS = ALL_PERSONA_CELLS.filter((cell) => cell.samplingTemperature === undefined);

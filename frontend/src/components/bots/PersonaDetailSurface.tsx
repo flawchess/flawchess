@@ -28,6 +28,7 @@ import {
   CHIP_INACTIVE_CLASS,
 } from '@/components/bots/chipStyles';
 import { placeholderAvatarFor, resolveAvatarSrc } from '@/lib/personas/personaAvatars';
+import { personaBotSettings } from '@/lib/personas/personaBotSettings';
 import { useThemedPersona } from '@/lib/personas/themedPersona';
 import { personaRatingIsLowerLimit, type Persona } from '@/lib/personas/personaRegistry';
 import {
@@ -42,7 +43,6 @@ import {
   findPresetByLabel,
   type TimeControlPreset,
 } from '@/lib/botTimeControlPresets';
-import { BOT_STYLE_BUNDLES } from '@/lib/engine/botStyleBundles';
 import { PersonaEloDisclosurePopover } from '@/components/bots/PersonaEloDisclosurePopover';
 import type { BotGameSettings } from '@/hooks/useBotGame';
 import type { MoverColor } from '@/lib/liveFlaw';
@@ -198,13 +198,10 @@ export function PersonaDetailSurface({
     writePersonaSetupSettings(ownerKey, { colorPreference, tcLabel, botMayResign });
 
     onStart({
-      botElo: persona.botElo,
-      blend: persona.blend,
-      style: BOT_STYLE_BUNDLES[persona.style],
+      ...personaBotSettings(persona),
       userColor,
       baseSeconds,
       incrementSeconds,
-      personaId: persona.id,
       botMayResign,
     });
     onOpenChange(false);
