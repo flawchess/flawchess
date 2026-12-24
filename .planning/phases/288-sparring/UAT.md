@@ -1,0 +1,61 @@
+# Phase 288 UAT: what the owner has to check
+
+Built autonomously on 2026-12-24 on `phase/288-sparring`; not merged, not pushed, not deployed. Decisions taken
+for you are D-11 to D-45 in `CONTEXT.md`, evidence per criterion is in `SUMMARY.md`. Every one of them can
+still change.
+
+## U-1 Play it (desktop, dev)
+
+The dev DB already has the migration, the servers run on this branch. Train, Sparring card, Turn on, Start.
+
+- [ ] One whole game with everything on, against a bot around your level.
+- [ ] **Is a question at every move too much?** That is the one thing no test answers. Compare a game with feedback off,
+      or with the critical question off.
+- [ ] Do the questions come at the right moments: from move 9, none once the game is decided?
+- [ ] Is "Look again" without naming the threat right (D-28), or should it show the arrow?
+- [ ] Does the confirmation help or annoy ("Is Nf3 safe?", Take back / Play it)?
+- [ ] Is a bot at your level the right opponent? They play stronger than their labels (U-4).
+
+## U-2 Judgement: threats and critical questions
+
+- [ ] After a game press "Review the threats" and step through your turns: is every red arrow a threat you would
+      want to have seen? The rules are Threat Check's (version 6), with a lighter search (D-24, D-25).
+- [ ] "How many good moves?" is asked at every critical position and at some others as decoys. Too often, too rarely?
+- [ ] Is a mate threat worth the same 3 points as a hanging pawn?
+
+## U-3 Copy
+
+- [ ] Sly's lines, the five rules pages (`/train/rules/sparring`), the card's pitch and "Why and how it works".
+
+## U-4 Bot labels (your decision, nothing changed)
+
+`reports/bots/bot-strength-2026-12-24.md`: the bots play about 200 points above their labels below 1500, more above. The
+recommendation is at the end of the report. The boards already use the correction (D-26).
+
+## U-5 On a real phone
+
+- [ ] Drawing the bot's threat by drag and by two taps; the previewed move by drag and by two taps.
+- [ ] The coach's panel: is the text readable next to the board, are the buttons easy to hit?
+- [ ] Sounds: verdicts, coins, and the clock warning together.
+- [ ] Heat and battery over a 20 minute game (the bot runs in the browser as in every bot game).
+- [ ] Lock the phone during a question and come back.
+
+## U-6 After the deploy: grading speed on prod
+
+Dev is no evidence for prod (fewer and slower cores, remote workers cover the pool). After your first games:
+
+```sql
+SELECT count(*) AS turns,
+       percentile_cont(ARRAY[0.5, 0.9, 0.95]) WITHIN GROUP (ORDER BY t.grade_ms) AS ms,
+       avg((t.grade_ms <= 5000)::int) AS within_5s,
+       avg(t.answer_void::int) FILTER (WHERE t.answered_at IS NOT NULL) AS answers_without_grade
+FROM sparring_turns t
+WHERE t.graded_at IS NOT NULL;
+```
+
+- [ ] `answers_without_grade` should stay below 0.05 (AC-1). If not, the knobs are in
+      `app/services/sparring_rules.py`: `LIVE_VETO_NODES`, the material search's node cap, `RESERVED_WORKERS`.
+- [ ] Memory: the two helper processes and their fork server took about 104 MB on dev. Check `docker stats` for the
+      backend after the first game.
+- [ ] The two reserved engine workers slow the background evals only while a Sparring game is running. The canaries
+      should not notice.

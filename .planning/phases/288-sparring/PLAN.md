@@ -36,7 +36,7 @@ turns.
        confirmation, snapshot
 8. [x] **Frontend B** (AC-15 to AC-17, AC-21): setup, result dialog, analysis arrows, Train card, rules, settings,
        boards, medals, notice, hand-off, events
-9. [ ] **App check** (AC-6 to AC-9, AC-12 to AC-19): complete games, desktop and mobile, the owner's list
+9. [x] **App check** (AC-6 to AC-9, AC-12 to AC-19): complete games, desktop and mobile, the owner's list
 10. [ ] **Review and close** (AC-23): independent review, fixes, SUMMARY, UAT, STATE, changelog, gate
 
 ## Progress log
@@ -74,3 +74,12 @@ turns.
   clean. New tests: routine logic and snapshot, `useSparringRoutine` against a scripted server, the clock hold,
   `SparringGame` (a turn, the end), `SparringTab` (setup, rules, refusals, resume), `useSparringThreats`, card,
   boards, routes. The teaser cards are gone, their place is the live card. Not yet opened in a browser.
+- 2026-12-24, package 9 (app check). 15 complete Sparring games and one regular bot game through the UI in
+  headless Chrome (`temp/288-uat/r02-play.mjs`, evidence in `temp/288-uat/evidence.log`), up to five at once: feedback on and
+  off, each check off, slow server (7 s per request), unreachable server until after the end, unreachable for
+  a stretch, reload in every phase, resignation at moves 6 and 12, flag under an open confirmation, decided games, a
+  ranked game, Classic, Zen Garden and Frozen Lake, seven sizes. Found and fixed: a request storm after an outage (1,018
+  move requests in one game, now 37), old moves' feedback shown as current, coach lines that wrapped at 375 px, result table
+  and title on phones, "0 of 0" lines, the analysis opening at move 1, four mode tabs too wide at 375 px.
+  Grading time in those games: 157 turns, median 0.49 s, p95 1.65, max 4.42; no answer without a grade.
+- 2026-12-24, package 10: two independent reviews running (backend; frontend). `UAT.md` written.

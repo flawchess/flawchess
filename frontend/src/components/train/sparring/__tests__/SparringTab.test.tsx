@@ -24,6 +24,11 @@ import type { TrainProgressResponse, TrainSparringModeProgress } from '@/types/t
 import type { UserProfile } from '@/types/users';
 
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
+const trackFeature = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/analytics', async (original) => ({
+  ...(await original<typeof import('@/lib/analytics')>()),
+  trackFeature,
+}));
 vi.mock('@/lib/sounds', () => ({ playSound: vi.fn(), unlockAudio: vi.fn() }));
 vi.mock('@/api/client', () => ({
   sparringApi: { startGame: vi.fn() },
@@ -116,6 +121,10 @@ describe('SparringTab', () => {
     await click('sparring-tc-15-10');
     await click('sparring-check-critical');
     await click('switch-sparring-live-feedback');
+    expect(trackFeature.mock.calls.slice(-2)).toEqual([
+      ['toggle', { target: 'sparring-check-critical', value: 'off' }],
+      ['toggle', { target: 'sparring-live-feedback', value: 'off' }],
+    ]);
     await click('btn-sparring-start');
 
     const request = vi.mocked(sparringApi.startGame).mock.calls[0]?.[0];

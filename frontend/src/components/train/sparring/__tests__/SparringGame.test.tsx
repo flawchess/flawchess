@@ -22,6 +22,11 @@ import type { SparringConfig } from '@/lib/sparringRoutine';
 import type { SparringSummaryResponse, SparringTurnResponse } from '@/types/sparring';
 
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
+const trackFeature = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/analytics', async (original) => ({
+  ...(await original<typeof import('@/lib/analytics')>()),
+  trackFeature,
+}));
 vi.mock('@/lib/sounds', () => ({ playSound: vi.fn(), unlockAudio: vi.fn(), useSoundSettings: vi.fn() }));
 vi.mock('@/api/client', () => ({
   sparringApi: { openTurn: vi.fn(), answer: vi.fn(), move: vi.fn(), getSummary: vi.fn() },
@@ -236,7 +241,9 @@ describe('SparringGame: a turn', () => {
     expect(screen.getByTestId('board-stub').textContent).not.toBe(before);
     expect(sparringApi.move).not.toHaveBeenCalled();
 
+    expect(trackFeature).not.toHaveBeenCalled();
     await click('sparring-btn-take-back');
+    expect(trackFeature.mock.calls).toEqual([['action', { target: 'sparring-take-back' }]]);
     expect(screen.getByTestId('board-stub').textContent).toBe(before);
     expect(phase()).toBe('move');
     expect(sparringApi.move).not.toHaveBeenCalled();
