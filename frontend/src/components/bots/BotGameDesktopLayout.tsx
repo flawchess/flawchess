@@ -66,7 +66,7 @@ export interface BotGameDesktopLayoutProps extends BotPlayerRowInputs {
 export function BotGameDesktopLayout({
   persona,
   playerName,
-  currentStrength,
+  playerRating,
   userColor,
   activeColor,
   flipped,
@@ -87,7 +87,7 @@ export function BotGameDesktopLayout({
   const rowInputs: BotPlayerRowInputs = {
     persona,
     playerName,
-    currentStrength,
+    playerRating,
     userColor,
     activeColor,
     whiteClockMs,

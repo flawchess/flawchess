@@ -100,6 +100,7 @@ export interface SparringTabProps {
 
 export function SparringTab({ profile, onViewChange, onExit, onStarted }: SparringTabProps): ReactElement {
   const ownerKey = profile.email;
+  const playerRating = profile.sparring_rating ?? null;
   const queryClient = useQueryClient();
   const progress = useTrainProgress();
   const rulesGate = useRulesGate('sparring');
@@ -175,7 +176,7 @@ export function SparringTab({ profile, onViewChange, onExit, onStarted }: Sparri
         {...playing}
         ownerKey={ownerKey}
         playerName={resolvePlayerName(profile)}
-        currentStrength={profile.current_strength ?? null}
+        playerRating={playerRating}
         hasGames={hasImportedGames(profile)}
         onLeave={onExit}
         onDiscard={() => {
@@ -210,6 +211,8 @@ export function SparringTab({ profile, onViewChange, onExit, onStarted }: Sparri
   return (
     <SparringSetup
       ownerKey={ownerKey}
+      playerRating={playerRating}
+      hasGames={hasImportedGames(profile)}
       refusal={refusal}
       isStarting={start.isPending}
       startError={start.isError && refusal === null ? START_FAILED_COPY : null}

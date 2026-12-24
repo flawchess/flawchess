@@ -58,7 +58,8 @@ threshold on expected score; a complete day stays complete). Further ones:
 - **D-20 Coach:** Sly the Coyote, who has announced the mode on the teaser card. Rules stepper as in the other
   modes.
 - **D-21 The player's rating for D8** is the stored rating anchor (lichess scale): the one of the game's time control
-  if there is one, else the one with the most games. Fixed at the start of the game.
+  if there is one, else the one with the most games. Fixed at the start of the game. **Amended by D-53:** the same rating for
+  every time control.
 - **D-22 "Disagree" reports** stay with Threat Check; Sparring has none yet.
 - **D-23 Score % qualifies from 3 games a week** (Threat Check asks for 18 sequences or three default sessions, so
   both need about three days). Refined by D-47.
@@ -121,6 +122,12 @@ threshold on expected score; a complete day stays complete). Further ones:
   goal could not be reached. The goal has to be higher than the one the game was started under (`goal_at_start`), so moving
   the slider down and up again hands out no games. A game that was left or discarded keeps its slot used (D-38).
 - **D-52 A hidden tab stops the clock,** as in regular bot games (owner, 2026-12-24).
+- **D-53 The setup shows the player's estimated rating and mutes the bots that do not count** (owner's UAT, 2026-12-24); they can
+  still be played. It is the rating the server compares with (`sparring_rating` of the profile), not `current_strength`, which is on
+  the blitz scale and more recent; the player's row in the game shows the same one. To have one number before a time control is
+  chosen, D-21 no longer looks at the time control: the rapid rating, else the one with the most games. Only 30+20 was ever
+  different, for the 12 of 755 rated players on prod with a classical rating. Without a rating no bot is muted, and the coach
+  says that no game counts.
 
 ## Deferred
 

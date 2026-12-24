@@ -49,7 +49,6 @@ import type { RoutineNote, RoutineTurn, SparringConfig } from '@/lib/sparringRou
 import type { ResumableSparringGame } from '@/lib/sparringSnapshot';
 import { THREAT_CHECK_ARROW_PENDING } from '@/lib/theme';
 import { resultTone } from '@/lib/threatCheckDrill';
-import type { CurrentStrength } from '@/types/users';
 
 /** The coach's buttons: touch height on the phone frame, compact on desktop. */
 const COACH_BUTTON_CLASS = 'h-11 flex-1 px-2 lg:h-9';
@@ -200,7 +199,8 @@ export interface SparringGameProps {
   ownerKey: string | null;
   resume: ResumableSparringGame | null;
   playerName: string;
-  currentStrength: CurrentStrength | null;
+  /** The rating the leaderboards compare the bot with, or null. */
+  playerRating: number | null;
   /** The player has imported games. */
   hasGames: boolean;
   /** Leaves the running game; it can be resumed. */
@@ -219,7 +219,7 @@ export function SparringGame({
   ownerKey,
   resume,
   playerName,
-  currentStrength,
+  playerRating,
   hasGames,
   onLeave,
   onDiscard,
@@ -310,7 +310,7 @@ export function SparringGame({
   const rows = {
     persona,
     playerName,
-    currentStrength,
+    playerRating,
     userColor: settings.userColor,
     activeColor: game.activeColor,
     whiteClockMs: game.whiteClockMs,

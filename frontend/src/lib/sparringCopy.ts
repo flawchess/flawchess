@@ -9,12 +9,14 @@
  * characters) and a line without buttons two rows.
  */
 
-import { MAX_SCORED_TURNS, ROUTINE_FROM_PLY } from '@/generated/sparring';
+import { BOARD_MAX_RATING_DEFICIT, MAX_SCORED_TURNS, ROUTINE_FROM_PLY } from '@/generated/sparring';
 import type { RoutineNote, RoutinePhase, RoutineState, SkipReason } from '@/lib/sparringRoutine';
 import { resultTone } from '@/lib/threatCheckDrill';
 import type { ResultTone } from '@/lib/threatCheckDrill';
 import type { BotGameOutcome } from '@/lib/botGameEnd';
 import type { MoverColor } from '@/lib/liveFlaw';
+import { RUNGS, personaCalibratedElo, personasForRung } from '@/lib/personas/personaRegistry';
+import type { Persona } from '@/lib/personas/personaRegistry';
 import type {
   SparringBankReason,
   SparringCheckSummary,
@@ -130,6 +132,37 @@ function idleCopy(state: RoutineState): string {
   if (state.banked !== null) return BANKED_COPY[state.banked];
   return "Let's see the reply.";
 }
+
+/** Why a game against this bot would not count (D8). Mirrors `not_ranked_reason` in
+ * `app/services/sparring_service.py`; the server has the last word when the game starts. */
+export function notRankedReason(persona: Persona, playerRating: number | null): SparringNotRankedReason | null {
+  if (playerRating === null) return 'no_rating';
+  return personaCalibratedElo(persona) < playerRating - BOARD_MAX_RATING_DEFICIT ? 'bot_too_weak' : null;
+}
+
+/** The coach's line above the roster: the player's rating, and what it means for the choice. */
+export function rosterCopy(playerRating: number | null, hasGames: boolean): string {
+  if (playerRating === null) {
+    return hasGames
+      ? "Pick your sparring partner. I can't work out your rating from your imported games yet, so your games won't count for the leaderboards."
+      : "Pick your sparring partner. I don't know your rating yet: import your games if you want to be on the leaderboards.";
+  }
+  const bots = RUNGS.flatMap((rung) => personasForRung(rung));
+  const tooWeak = bots.filter((persona) => notRankedReason(persona, playerRating) !== null).length;
+  return `Pick your sparring partner. Your estimated rating is ~${playerRating}. ${leaderboardCopy(tooWeak, bots.length)}`;
+}
+
+function leaderboardCopy(tooWeak: number, all: number): string {
+  if (tooWeak === 0) return 'All of these bots count for the leaderboards.';
+  if (tooWeak === all) return "All of these bots are too weak for you, so your games don't count for the leaderboards.";
+  return "The faded bots are too weak for you: you can play them, but they don't count for the leaderboards.";
+}
+
+/** The same in the setup dialog, in the place of the hint about the checks. */
+export const NOT_RANKED_HINT: Record<SparringNotRankedReason, string> = {
+  bot_too_weak: 'Too weak for the leaderboards.',
+  no_rating: 'No leaderboards without a rating.',
+};
 
 /**
  * Why the game is not on the leaderboards. A player with imported games can be without a rating too:

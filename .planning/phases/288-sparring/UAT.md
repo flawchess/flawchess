@@ -1,7 +1,7 @@
 # Phase 288 UAT: what the owner has to check
 
 Built autonomously on 2026-12-24 on `phase/288-sparring`; not merged, not pushed, not deployed. Decisions taken
-for you are D-11 to D-52 in `CONTEXT.md`, evidence per criterion is in `SUMMARY.md`. Every one of them can
+for you are D-11 to D-53 in `CONTEXT.md`, evidence per criterion is in `SUMMARY.md`. Every one of them can
 still change.
 
 ## U-1 Play it (desktop, dev)
@@ -38,6 +38,10 @@ The pre-merge gate has to run again after this merge.
 - [x] Midnight (B12): the rule of the other modes stays (D-49).
 - [x] Goal raised after an early resignation (B8): the slot comes back (D-51).
 - [x] A hidden tab stops the clock (F16), as in regular bot games (D-52).
+
+## U-4c The setup (your feedback of 2026-12-24)
+
+- [ ] Sly names your estimated rating, the bots that do not count for the leaderboards are faded and can still be played (D-53).
 
 ## U-5 On a real phone
 

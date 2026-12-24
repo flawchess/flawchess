@@ -168,7 +168,7 @@ async function mount(config: Partial<SparringConfig> = {}, { hasGames = true }: 
     ownerKey: OWNER,
     resume: null,
     playerName: 'trainer',
-    currentStrength: null,
+    playerRating: null,
     hasGames,
     ...spies,
   };

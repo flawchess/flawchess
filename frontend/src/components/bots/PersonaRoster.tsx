@@ -31,6 +31,8 @@ export interface PersonaRosterProps {
   onSelectPersona: (persona: Persona) => void;
   /** Raw win counts per persona id; see `PersonaGridProps.winsByPersona`. */
   winsByPersona?: Record<string, number>;
+  /** See `PersonaCardProps.mutedNote`. */
+  mutedNoteFor?: (persona: Persona) => string | undefined;
 }
 
 /** The playing styles above the columns. They stay at the top of the screen while the cards scroll under them. */
@@ -63,7 +65,7 @@ function StyleHeaderRow(): ReactElement {
   );
 }
 
-export function PersonaRoster({ onSelectPersona, winsByPersona }: PersonaRosterProps): ReactElement {
+export function PersonaRoster({ onSelectPersona, winsByPersona, mutedNoteFor }: PersonaRosterProps): ReactElement {
   return (
     // One grid for the header row and the 9 body rows, so the columns align and the gaps are even.
     <div className="grid grid-cols-4 gap-2">
@@ -74,6 +76,7 @@ export function PersonaRoster({ onSelectPersona, winsByPersona }: PersonaRosterP
           persona={persona}
           onSelect={onSelectPersona}
           winsForPersona={winsByPersona?.[persona.id]}
+          mutedNote={mutedNoteFor?.(persona)}
         />
       ))}
     </div>

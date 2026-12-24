@@ -375,21 +375,30 @@ async def test_the_rating_rule() -> None:
     assert not_ranked_reason(1200, 1400) is None
 
 
-async def test_the_players_rating_comes_from_any_time_control(
+async def test_the_players_rating_is_the_rapid_one_else_the_one_with_the_most_games(
     new_player: NewPlayer, clock: Clock
 ) -> None:
-    """D-21: the time control's own rating first, else the one with the most games."""
+    """D-53: one rating whatever the time control, and the profile shows the one that counts."""
+
+    async def shown() -> int | None:
+        profile = await player.call("GET", "/api/users/me/profile")
+        assert profile.status_code == 200, profile.text
+        return profile.json()["sparring_rating"]
+
     player = await new_player(goal=3)
+    assert await shown() is None
     unrated = (await player.start()).json()
     assert (unrated["counts_points"], unrated["not_ranked"]) == (False, "no_rating")
     await _anchor(player.test_engine, player.user_id, "bullet", 1500, games=10)
     await _anchor(player.test_engine, player.user_id, "blitz", 2100, games=90)
     other = (await player.start()).json()
-    assert (await player.row(other["game_uuid"])).player_rating == 2100
+    assert (await player.row(other["game_uuid"])).player_rating == 2100 == await shown()
     assert other["not_ranked"] == "bot_too_weak"
     await _anchor(player.test_engine, player.user_id, "rapid", 1600, games=5)
-    own = (await player.start()).json()
-    assert (await player.row(own["game_uuid"])).player_rating == 1600
+    await _anchor(player.test_engine, player.user_id, "classical", 2200, games=200)
+    # 30+20 is a classical game.
+    own = (await player.start(tc_preset="1800+20")).json()
+    assert (await player.row(own["game_uuid"])).player_rating == 1600 == await shown()
     assert (own["counts_points"], own["counts_score"]) == (True, True)
 
 

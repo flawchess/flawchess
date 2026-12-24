@@ -1,6 +1,6 @@
 # Phase 288 Summary: Sparring
 
-Built autonomously on 2026-12-24 on `phase/288-sparring`, not merged. Decisions D-11 to D-52 and AC-1 to AC-23 in
+Built autonomously on 2026-12-24 on `phase/288-sparring`, not merged. Decisions D-11 to D-53 and AC-1 to AC-23 in
 `CONTEXT.md`, the step log in `PLAN.md`, what the owner has to check in `UAT.md`. The bot resignation switch went to `main`
 before the phase (`e2b6734bc`).
 
@@ -78,6 +78,16 @@ them after the review fixes.
 - The first game after a server start stopped all other requests for 0.6 s, and so did the first grading after a restart in
   the middle of a game. With eight games at once the longest stop is now 0.12 s (dev); on the
   restarted dev server a first turn took 1.7 s and no other request waited longer than 75 ms.
+
+## Changed after the owner's UAT
+
+- **The player's rating in the setup, bots that do not count muted** (D-53). One rating for all time controls, the same in the
+  coach's line, the player's row in the game and the server's rule. The dialog says "Too weak for the leaderboards." where it
+  said "All three count for the Score % board." for every bot, which was wrong for a weak one. Evidence:
+  `test_the_players_rating_is_the_rapid_one_else_the_one_with_the_most_games`, `sparringCopy.test.ts`, `SparringTab.test.tsx`,
+  `PersonaCard.test.tsx`; browser with a rating of 1778 at 1280x800, 816x528, 375x647 and 375x553 in Classic, Exile, Frozen Lake
+  and Zen Garden (14 bots muted, up to ~1550; no overflow, the dialog does not scroll), with 900, 2850 and no rating, and a game started
+  against a muted bot (server: `bot_too_weak`, row "You ~1778").
 
 ## Deviations from the seed
 

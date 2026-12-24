@@ -52,6 +52,25 @@ describe('PersonaCard', () => {
     expect(onSelect).toHaveBeenCalledWith(PERSONA);
   });
 
+  it('is muted with a reason, and still opens', () => {
+    const onSelect = vi.fn();
+    render(<PersonaCard persona={PERSONA} onSelect={onSelect} mutedNote="too weak" />);
+
+    const card = screen.getByTestId(`bots-persona-card-${PERSONA.id}`);
+    expect(card.className).toContain('opacity-50');
+    expect(card.getAttribute('aria-label')).toMatch(/ELO, too weak$/);
+    fireEvent.click(card);
+    expect(onSelect).toHaveBeenCalledWith(PERSONA);
+  });
+
+  it('is not muted without one', () => {
+    render(<PersonaCard persona={PERSONA} onSelect={vi.fn()} />);
+
+    const card = screen.getByTestId(`bots-persona-card-${PERSONA.id}`);
+    expect(card.className).not.toContain('opacity-50');
+    expect(card.getAttribute('aria-label')).toMatch(/ELO$/);
+  });
+
   it('never uses sub-text-sm font-size utilities on card text', () => {
     render(<PersonaCard persona={PERSONA} onSelect={vi.fn()} />);
 

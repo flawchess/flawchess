@@ -35,7 +35,7 @@ export interface BotGameMobileLayoutProps extends BotPlayerRowInputs {
 export function BotGameMobileLayout({
   persona,
   playerName,
-  currentStrength,
+  playerRating,
   userColor,
   activeColor,
   whiteClockMs,
@@ -50,7 +50,7 @@ export function BotGameMobileLayout({
   const rowInputs: BotPlayerRowInputs = {
     persona,
     playerName,
-    currentStrength,
+    playerRating,
     userColor,
     activeColor,
     whiteClockMs,

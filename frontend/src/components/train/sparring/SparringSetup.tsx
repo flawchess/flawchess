@@ -8,10 +8,12 @@ import { SPARRING_COACH } from '@/components/train/sparring/sparringCoachPersona
 import { SparringSetupDialog } from '@/components/train/sparring/SparringSetupDialog';
 import { TrainBotBubble } from '@/components/train/TrainBotBubble';
 import { Button } from '@/components/ui/button';
+import { InfoPopover } from '@/components/ui/info-popover';
 import { BOARD_MAX_RATING_DEFICIT } from '@/generated/sparring';
 import { useBotPersonaWins } from '@/hooks/useBotPersonaWins';
 import type { StartRefusal } from '@/hooks/useSparring';
 import type { Persona } from '@/lib/personas/personaRegistry';
+import { notRankedReason, rosterCopy } from '@/lib/sparringCopy';
 import type { SparringSetup as Setup } from '@/lib/sparringSetupSettings';
 
 const REFUSAL_COPY: Record<StartRefusal, string> = {
@@ -22,6 +24,10 @@ const REFUSAL_COPY: Record<StartRefusal, string> = {
 
 export interface SparringSetupProps {
   ownerKey: string | null;
+  /** The rating the leaderboards compare the bots with, or null. */
+  playerRating: number | null;
+  /** The player has imported games. */
+  hasGames: boolean;
   /** No game can be started now. */
   refusal: StartRefusal | null;
   isStarting: boolean;
@@ -30,8 +36,28 @@ export interface SparringSetupProps {
   onExit: () => void;
 }
 
+/** Where the rating comes from: many players know their chess.com number only. */
+function RatingInfo(): ReactElement {
+  return (
+    <InfoPopover ariaLabel="About your estimated rating" testId="sparring-rating-info">
+      <div className="max-w-xs space-y-2">
+        <p>
+          Estimated from your imported games, on the Lichess scale like the bots&apos; ratings.
+          Chess.com ratings are usually lower and get converted.
+        </p>
+        <p>
+          A game counts for the leaderboards if the bot is at most {BOARD_MAX_RATING_DEFICIT} points
+          below you.
+        </p>
+      </div>
+    </InfoPopover>
+  );
+}
+
 export function SparringSetup({
   ownerKey,
+  playerRating,
+  hasGames,
   refusal,
   isStarting,
   startError,
@@ -48,12 +74,24 @@ export function SparringSetup({
     >
       <TrainBotBubble persona={SPARRING_COACH} state="prompt" avatarSize="large">
         <p data-testid="sparring-setup-copy">
-          {refusal === null
-            ? `Pick your sparring partner. For the leaderboards, take one at most ${BOARD_MAX_RATING_DEFICIT} points below your own rating.`
-            : REFUSAL_COPY[refusal]}
+          {refusal === null ? rosterCopy(playerRating, hasGames) : REFUSAL_COPY[refusal]}
+          {refusal === null && playerRating !== null && (
+            <span className="inline-flex pl-1 align-middle">
+              <RatingInfo />
+            </span>
+          )}
         </p>
       </TrainBotBubble>
-      {refusal === null && <PersonaRoster onSelectPersona={setPersona} winsByPersona={winsByPersona} />}
+      {refusal === null && (
+        <PersonaRoster
+          onSelectPersona={setPersona}
+          winsByPersona={winsByPersona}
+          // Without a rating no bot counts, and fading them all would say nothing.
+          mutedNoteFor={(bot) =>
+            notRankedReason(bot, playerRating) === 'bot_too_weak' ? 'too weak for the leaderboards' : undefined
+          }
+        />
+      )}
       <Button
         variant="brand-outline"
         className={TRAIN_CTA_BUTTON_CLASS}
@@ -65,6 +103,7 @@ export function SparringSetup({
       {refusal === null && persona !== null && (
         <SparringSetupDialog
           persona={persona}
+          notRanked={notRankedReason(persona, playerRating)}
           ownerKey={ownerKey}
           isStarting={isStarting}
           error={startError}

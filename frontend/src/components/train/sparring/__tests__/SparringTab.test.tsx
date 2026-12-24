@@ -122,6 +122,37 @@ describe('SparringTab: the game', () => {
   });
 });
 
+describe('SparringTab: the leaderboards and the player’s rating', () => {
+  const isMuted = (persona: string): boolean =>
+    /too weak/.test(screen.getByTestId(`bots-persona-card-${persona}`).getAttribute('aria-label') ?? '');
+
+  it('names the rating, mutes the bots that are too weak, and starts a game against them all the same', async () => {
+    await mount({}, { ...PROFILE, sparring_rating: 2000 });
+    expect(screen.getByTestId('sparring-setup-copy').textContent).toContain('~2000');
+    expect(screen.getByTestId('sparring-rating-info')).not.toBeNull();
+    expect([isMuted('wall-800'), isMuted('wall-1800')]).toEqual([true, false]);
+
+    await click('bots-persona-card-wall-1800');
+    expect(screen.getByTestId('sparring-setup-checks').textContent).toContain('Score % board');
+    fireEvent.keyDown(screen.getByTestId('sparring-setup-dialog'), { key: 'Escape' });
+    await click('bots-persona-card-wall-800');
+    // Not "All three count for the Score % board", which is wrong for this bot.
+    expect(screen.getByTestId('sparring-setup-checks').textContent).toContain('Too weak for the leaderboards.');
+    await click('btn-sparring-start');
+    expect(vi.mocked(sparringApi.startGame).mock.calls[0]?.[0].persona_id).toBe('wall-800');
+    expect((shown.game as SparringGameProps).playerRating).toBe(2000);
+  });
+
+  it('without a rating mutes no bot and says that no game counts', async () => {
+    await mount({}, { ...PROFILE, sparring_rating: null, chess_com_game_count: 0, lichess_game_count: 0 });
+    expect([isMuted('wall-800'), isMuted('wall-1800')]).toEqual([false, false]);
+    expect(screen.getByTestId('sparring-setup-copy').textContent).toMatch(/import your games/);
+    expect(screen.queryByTestId('sparring-rating-info')).toBeNull();
+    await click('bots-persona-card-wall-1800');
+    expect(screen.getByTestId('sparring-setup-checks').textContent).toContain('No leaderboards without a rating.');
+  });
+});
+
 describe('SparringTab: a start without an answer', () => {
   const uuids = (): (string | undefined)[] =>
     vi.mocked(sparringApi.startGame).mock.calls.map(([request]) => request.game_uuid);

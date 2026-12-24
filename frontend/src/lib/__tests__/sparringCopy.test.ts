@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { noteCopy, promptCopy } from '@/lib/sparringCopy';
+import { PERSONA_REGISTRY } from '@/lib/personas/personaRegistry';
+import { noteCopy, notRankedReason, promptCopy, rosterCopy } from '@/lib/sparringCopy';
 import { INITIAL_ROUTINE } from '@/lib/sparringRoutine';
 import type { RoutineNote, RoutineState, SkipReason } from '@/lib/sparringRoutine';
 import type { SparringMoveTier, SparringThreatResult } from '@/types/sparring';
@@ -83,5 +84,28 @@ describe('the coach’s copy fits the panel', () => {
       stateWith({ detached: 'game_over' }),
     ].flatMap((state) => [promptCopy(state, 'move', null), promptCopy(state, 'idle', null)]);
     expect(lines.filter((text) => text.length > TWO_ROWS)).toEqual([]);
+  });
+});
+
+describe('the rating rule of the leaderboards', () => {
+  // The bot's rating as shown, so that the test holds after a relabelling.
+  const bot = { ...PERSONA_REGISTRY['wall-1200'], calibratedLabel: '~1400' };
+
+  it('is the server’s: a bot more than 200 points below the player is too weak', () => {
+    expect(notRankedReason(bot, 1600)).toBeNull();
+    expect(notRankedReason(bot, 1601)).toBe('bot_too_weak');
+    expect(notRankedReason(bot, 900)).toBeNull();
+    expect(notRankedReason(bot, null)).toBe('no_rating');
+  });
+
+  it('is said with the player’s rating, for some, none and all of the bots', () => {
+    expect(rosterCopy(1778, true)).toMatch(/~1778\. The faded bots are too weak/);
+    expect(rosterCopy(800, true)).toMatch(/~800\. All of these bots count/);
+    expect(rosterCopy(3000, true)).toMatch(/~3000\. All of these bots are too weak/);
+  });
+
+  it('without a rating asks for an import only from players who have not imported', () => {
+    expect(rosterCopy(null, false)).toMatch(/import your games/);
+    expect(rosterCopy(null, true)).toMatch(/can't work out your rating/);
   });
 });

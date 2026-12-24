@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Final, cast
 
 import chess
@@ -20,12 +20,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.sparring import SparringGame, SparringTurn
 from app.models.threat_check import CORRECT_RESULTS, AnswerKind, AnswerResult, QuestionVerdict
+from app.models.user_rating_anchors import TimeControlBucket
 from app.repositories import (
     sparring_repository as repo,
     threat_check_repository,
     train_repository,
     user_rating_anchors_repository,
 )
+from app.repositories.user_rating_anchors_repository import RatingAnchorRow
 from app.schemas.normalization import Color, GameResult, Termination
 from app.schemas.sparring import (
     AnswerRequest,
@@ -51,7 +53,6 @@ from app.schemas.sparring import (
     TurnThreats,
 )
 from app.services import engine, sparring_live, sparring_workers
-from app.services.normalization import parse_time_control
 from app.services.sparring_live import board_at, facts_of, is_banked, position_of, score_of, settle
 from app.services.sparring_rules import (
     ANSWER_WAIT_LIMIT_MS,
@@ -114,15 +115,14 @@ def not_ranked_reason(player_rating: int | None, bot_rating: int) -> NotRankedRe
     return None
 
 
-async def _player_rating(session: AsyncSession, *, user_id: int, tc_preset: str) -> int | None:
-    """D-21: the anchor of the game's time control, else the one with the most games."""
-    anchors = await user_rating_anchors_repository.fetch_anchors_for_user(session, user_id=user_id)
+def sparring_rating(anchors: Mapping[TimeControlBucket, RatingAnchorRow]) -> int | None:
+    """D-53: the player's rating for the rule above, the same for every Sparring game: the rapid
+    anchor, else the one with the most games. The setup shows it before a time control is chosen."""
     if not anchors:
         return None
-    bucket, _ = parse_time_control(tc_preset)
-    own = anchors.get(bucket) if bucket is not None else None
-    if own is not None:
-        return own.anchor_rating
+    rapid = anchors.get("rapid")
+    if rapid is not None:
+        return rapid.anchor_rating
     return max(anchors.values(), key=lambda a: a.n_chesscom_games + a.n_lichess_games).anchor_rating
 
 
@@ -177,7 +177,9 @@ async def _new_game(
     if await repo.slots_used(session, user_id=user_id, day=day, goal=goal) >= goal:
         raise SparringConflictError("daily_limit")
     await repo.abandon_open_games(session, user_id=user_id)
-    rating = await _player_rating(session, user_id=user_id, tc_preset=request.tc_preset)
+    rating = sparring_rating(
+        await user_rating_anchors_repository.fetch_anchors_for_user(session, user_id=user_id)
+    )
     counts = not_ranked_reason(rating, request.bot_rating) is None
     all_checks = request.check_threat and request.check_critical and request.check_blunder
     game = SparringGame(

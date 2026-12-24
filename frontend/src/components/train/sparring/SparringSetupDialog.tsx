@@ -16,6 +16,7 @@ import { Switch } from '@/components/ui/switch';
 import { onOff, trackFeature } from '@/lib/analytics';
 import { personaRatingIsLowerLimit, type Persona } from '@/lib/personas/personaRegistry';
 import { useThemedPersona } from '@/lib/personas/themedPersona';
+import { NOT_RANKED_HINT } from '@/lib/sparringCopy';
 import type { SparringConfig } from '@/lib/sparringRoutine';
 import {
   SPARRING_CHECKS,
@@ -25,6 +26,7 @@ import {
 } from '@/lib/sparringSetupSettings';
 import type { ColorPreference, SparringCheck, SparringSetup } from '@/lib/sparringSetupSettings';
 import { cn } from '@/lib/utils';
+import type { SparringNotRankedReason } from '@/types/sparring';
 
 const LIVE_FEEDBACK_ID = 'sparring-live-feedback';
 
@@ -46,8 +48,9 @@ const CHECK_TARGETS = {
   blunder: 'sparring-check-blunder',
 } as const;
 
-/** What the chosen checks do in the game, one line under the chips. */
-function checksHint(config: SparringConfig): string {
+/** Whether the game counts for the leaderboards, one line beside the checks' label. */
+function checksHint(config: SparringConfig, notRanked: SparringNotRankedReason | null): string {
+  if (notRanked !== null) return NOT_RANKED_HINT[notRanked];
   if (activeChecks(config) === SPARRING_CHECKS.length) return 'All three count for the Score % board.';
   return 'The Score % board needs all three.';
 }
@@ -104,6 +107,8 @@ function Chip({
 
 export interface SparringSetupDialogProps {
   persona: Persona;
+  /** Why a game against this bot does not count for the leaderboards, or null. */
+  notRanked: SparringNotRankedReason | null;
   ownerKey: string | null;
   isStarting: boolean;
   /** Why the last start failed, or null. */
@@ -115,6 +120,7 @@ export interface SparringSetupDialogProps {
 /** Mounted per opening, so it always starts from the last used setup. */
 export function SparringSetupDialog({
   persona: registryPersona,
+  notRanked,
   ownerKey,
   isStarting,
   error,
@@ -197,7 +203,7 @@ export function SparringSetupDialog({
 
         <ChipRow
           label="Checks"
-          hint={checksHint(config)}
+          hint={checksHint(config, notRanked)}
           columns={SPARRING_CHECKS.length}
           testId="sparring-setup-checks"
         >

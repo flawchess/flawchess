@@ -67,7 +67,6 @@ import { isStorableBotGame } from '@/lib/botGamePgn';
 import { resolvePlayerName } from '@/lib/playerName';
 import { playSound, unlockAudio } from '@/lib/sounds';
 import { buildAnalysisLineUrl, buildGameAnalysisUrl } from '@/lib/analysisUrl';
-import type { CurrentStrength } from '@/types/users';
 
 /**
  * `personaFor` returns `undefined` for a
@@ -121,7 +120,7 @@ interface BotsGameProps {
    * the desktop `PlayerBar`'s ratingLabel is then omitted entirely rather
    * than showing a placeholder.
    */
-  currentStrength: CurrentStrength | null;
+  playerRating: number | null;
   /** Discard-confirmed: clears the snapshot and returns to the roster
    * (BotsPage's `handleDiscard`). */
   onDiscard: () => void;
@@ -152,7 +151,7 @@ function BotsGame({
   settings,
   isGuest,
   playerName,
-  currentStrength,
+  playerRating,
   onDiscard,
   onNewGame,
   onRematch,
@@ -465,7 +464,7 @@ function BotsGame({
         <BotGameDesktopLayout
           persona={personaOrNull(persona)}
           playerName={playerName}
-          currentStrength={currentStrength}
+          playerRating={playerRating}
           userColor={settings.userColor}
           activeColor={game.activeColor}
           flipped={flipped}
@@ -487,7 +486,7 @@ function BotsGame({
         <BotGameMobileLayout
           persona={personaOrNull(persona)}
           playerName={playerName}
-          currentStrength={currentStrength}
+          playerRating={playerRating}
           userColor={settings.userColor}
           activeColor={game.activeColor}
           whiteClockMs={game.whiteClockMs}
@@ -552,7 +551,7 @@ export default function BotsPage(): ReactElement {
   // ONE useBotPersonaWins() call here, prop-drilled into
   // PersonaGrid -> PersonaCard as winsByPersona/winsForPersona
   // (single-fetch-then-prop-drill, mirrors this file's existing single
-  // useUserProfile() -> currentStrength prop). Loading/error both resolve to
+  // useUserProfile() -> playerRating prop). Loading/error both resolve to
   // `undefined` data, which PersonaCard's stars row already renders as its
   // all-outline zero-state — no isError branch needed here, this is a small
   // decorative stat row degrading gracefully, not a page-blocking query.
@@ -567,7 +566,7 @@ export default function BotsPage(): ReactElement {
   // The SAME single-fetch source PersonaGrid's
   // roster row already reads — prop-drilled into BotsGame's desktop
   // PlayerBar rather than a second hook call there.
-  const currentStrength = profile?.current_strength ?? null;
+  const playerRating = profile?.current_strength?.rating ?? null;
 
   const [boot, setBoot] = useState<{ resume: BotGameSnapshot | null; nonce: number } | null>(
     null,
@@ -703,7 +702,7 @@ export default function BotsPage(): ReactElement {
         ownerKey={ownerKey}
         isGuest={isGuest}
         playerName={playerName}
-        currentStrength={currentStrength}
+        playerRating={playerRating}
         onDiscard={handleDiscard}
         onNewGame={handleNewGame}
         onRematch={handleStart}
@@ -772,7 +771,7 @@ export default function BotsPage(): ReactElement {
       ownerKey={ownerKey}
       isGuest={isGuest}
       playerName={playerName}
-      currentStrength={currentStrength}
+      playerRating={playerRating}
       onDiscard={handleDiscard}
       onNewGame={handleNewGame}
       onRematch={handleStart}
