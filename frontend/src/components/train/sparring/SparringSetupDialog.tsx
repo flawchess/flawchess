@@ -10,13 +10,14 @@ import { BotResignSwitch } from '@/components/bots/BotResignSwitch';
 import { PersonaEloDisclosurePopover } from '@/components/bots/PersonaEloDisclosurePopover';
 import { CHIP_ACTIVE_CLASS, CHIP_BASE_CLASS, CHIP_INACTIVE_CLASS } from '@/components/bots/chipStyles';
 import { TrainBotAvatar } from '@/components/train/TrainBotBubble';
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
 import { onOff, trackFeature } from '@/lib/analytics';
 import { personaRatingIsLowerLimit, type Persona } from '@/lib/personas/personaRegistry';
 import { useThemedPersona } from '@/lib/personas/themedPersona';
-import { NOT_RANKED_HINT } from '@/lib/sparringCopy';
+import { NO_RATING_HINT, TOO_WEAK_WARNING } from '@/lib/sparringCopy';
 import type { SparringConfig } from '@/lib/sparringRoutine';
 import {
   SPARRING_CHECKS,
@@ -49,8 +50,10 @@ const CHECK_TARGETS = {
 } as const;
 
 /** Whether the game counts for the leaderboards, one line beside the checks' label. */
-function checksHint(config: SparringConfig, notRanked: SparringNotRankedReason | null): string {
-  if (notRanked !== null) return NOT_RANKED_HINT[notRanked];
+function checksHint(config: SparringConfig, notRanked: SparringNotRankedReason | null): string | undefined {
+  // The warning above has said it, and the checks change nothing about it.
+  if (notRanked === 'bot_too_weak') return undefined;
+  if (notRanked === 'no_rating') return NO_RATING_HINT;
   if (activeChecks(config) === SPARRING_CHECKS.length) return 'All three count for the Score % board.';
   return 'The Score % board needs all three.';
 }
@@ -168,6 +171,12 @@ export function SparringSetupDialog({
             </div>
           </div>
         </DialogHeader>
+
+        {notRanked === 'bot_too_weak' && (
+          <Alert variant="warning" className="gap-2 px-3 py-1 lg:py-2" data-testid="sparring-setup-too-weak">
+            {TOO_WEAK_WARNING}
+          </Alert>
+        )}
 
         <ChipRow label="Play as" columns={COLOR_OPTIONS.length} testId="sparring-setup-color">
           {COLOR_OPTIONS.map(({ key, label }) => (

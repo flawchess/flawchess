@@ -134,10 +134,12 @@ describe('SparringTab: the leaderboards and the player’s rating', () => {
 
     await click('bots-persona-card-wall-1800');
     expect(screen.getByTestId('sparring-setup-checks').textContent).toContain('Score % board');
+    expect(screen.queryByTestId('sparring-setup-too-weak')).toBeNull();
     fireEvent.keyDown(screen.getByTestId('sparring-setup-dialog'), { key: 'Escape' });
     await click('bots-persona-card-wall-800');
+    expect(screen.getByTestId('sparring-setup-too-weak').textContent).toContain('Too weak for the leaderboards.');
     // Not "All three count for the Score % board", which is wrong for this bot.
-    expect(screen.getByTestId('sparring-setup-checks').textContent).toContain('Too weak for the leaderboards.');
+    expect(screen.getByTestId('sparring-setup-checks').textContent).not.toContain('Score % board');
     await click('btn-sparring-start');
     expect(vi.mocked(sparringApi.startGame).mock.calls[0]?.[0].persona_id).toBe('wall-800');
     expect((shown.game as SparringGameProps).playerRating).toBe(2000);

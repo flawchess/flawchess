@@ -163,11 +163,13 @@ export function rosterCopy(playerRating: number | null, hasGames: boolean): stri
   return `Pick your sparring partner. Your estimated rating is ~${playerRating}. ${leaderboards}`;
 }
 
-/** The same in the setup dialog, in the place of the hint about the checks. */
-export const NOT_RANKED_HINT: Record<SparringNotRankedReason, string> = {
-  bot_too_weak: 'Too weak for the leaderboards.',
-  no_rating: 'No leaderboards without a rating.',
-};
+/** The setup dialog's warning about a bot that is too weak (D-59). One row on every screen: with two
+ * the dialog has to scroll on small ones. */
+export const TOO_WEAK_WARNING = 'Too weak for the leaderboards.';
+
+/** In the setup dialog, in the place of the hint about the checks. No warning: it is the same for every
+ * bot, and the coach has said it above the roster. */
+export const NO_RATING_HINT = 'No leaderboards without a rating.';
 
 /**
  * Why the game is not on the leaderboards. A player with imported games can be without a rating too:
