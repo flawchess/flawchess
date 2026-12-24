@@ -58,11 +58,13 @@ export interface PersonaGridProps {
  * `varianceBonus` and `contempt` only bite on the Light/Deep rungs, while the
  * prior reweighting and opening books tilt every rung.
  *
- * The host stays in view while the roster scrolls (`StickyRosterHost`).
+ * The host stays in view while the roster scrolls, together with the names of
+ * the styles (`StickyRosterHost`).
  *
  * While the milestone feedback ask is active (`feedbackAskDays`
  * non-null) Hilda's `FeedbackAskBubble` takes this slot instead of the host
- * greeting. It scrolls away: an ask should not follow the player down the page.
+ * greeting. It scrolls away, only the names of the styles stay: an ask should
+ * not follow the player down the page.
  */
 function BotWelcomeBubble({ feedbackAskDays }: { feedbackAskDays: number | null }): ReactElement {
   if (feedbackAskDays != null) {
@@ -70,9 +72,12 @@ function BotWelcomeBubble({ feedbackAskDays }: { feedbackAskDays: number | null 
     // explainer popover is hidden for that stretch (acceptable: eligible users
     // have 5+ active days). Guests are never eligible.
     return (
-      <section data-testid="bots-intro" className="space-y-3 text-sm text-muted-foreground">
-        <FeedbackAskBubble surface="bots" activeDays={feedbackAskDays} avatarSize="large" />
-      </section>
+      <>
+        <section data-testid="bots-intro" className="space-y-3 text-sm text-muted-foreground">
+          <FeedbackAskBubble surface="bots" activeDays={feedbackAskDays} avatarSize="large" />
+        </section>
+        <StickyRosterHost />
+      </>
     );
   }
   // Rotation day is computed HERE, in the component, from the dev clock —

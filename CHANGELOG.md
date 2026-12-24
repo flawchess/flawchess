@@ -30,8 +30,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 - Settings: every theme now makes its own entrance when you pick it, as only Pawn of Exile did before: frost creeps in from the edges, a clock hand sweeps around, ink is brushed across the screen. Not when the system asks for reduced motion.
 - Bots: new ratings. They used to come from games against engines only, and 1,300 games of FlawChess players showed that the bots are stronger than that. The 24 bots you know play as before, but their ratings are now 200 to 600 points higher: about 1000 for the weakest of them and 2400+ for the strongest, on the Lichess scale. The question mark next to a bot's rating says how it was measured.
 - Bots: Finn the Shark, Vlad the Bat and Gunnar the Moose play stronger than in their first days, to close the gap to the strongest row. They are rated about 2250, 2300 and 2200 now, up from 2100.
-- Bots: the names of the playing styles stay at the top while you scroll through the list.
-- Bots: the bot that welcomes you stays at the top while you scroll through the list.
+- Bots: the bot that welcomes you and the names of the playing styles stay at the top while you scroll through the list.
 - Bots: on an unfolded foldable in landscape, the dialog of a bot is wider and has two columns, so the Play button is in sight without scrolling.
 - Threat Check: it now also asks for threats that win material a few moves later, such as trapping a queen. They were left out before, together with threats nobody could explain. Only those where every good defence loses at least two points of material come back.
 - Activity dashboard: it now looks like the rest of the app and follows the theme picked in Settings. Before, it had its own colors, fonts and buttons, whatever the theme.

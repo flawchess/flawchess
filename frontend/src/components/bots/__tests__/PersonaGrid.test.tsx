@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 import { PersonaGrid } from '../PersonaGrid';
 import { rosterHost, ROSTER_HUMAN_LIKE_LINE } from '@/lib/botGameCopy';
@@ -77,28 +77,13 @@ describe('PersonaGrid', () => {
     expect(actualIds).toEqual(expectedIds.map((id) => `bots-persona-card-${id}`));
   });
 
-  it('keeps the styles at the top of the screen, with a backdrop only while they cover cards', () => {
-    let report: (top: number) => void = () => {};
-    vi.stubGlobal(
-      'IntersectionObserver',
-      class {
-        constructor(callback: (entries: { boundingClientRect: { top: number } }[]) => void) {
-          report = (top) => act(() => callback([{ boundingClientRect: { top } }]));
-        }
-        observe(): void {}
-        disconnect(): void {}
-      },
-    );
+  it('keeps the host and the styles at the top of the screen, as one block', () => {
     render(<PersonaGrid onSelectPersona={vi.fn()} onSelectCustom={vi.fn()} />);
-    const row = screen.getByTestId('bots-persona-header');
-    const hasBackdrop = (): boolean => row.classList.contains('backdrop-blur-sm');
-    expect(row.classList.contains('sticky')).toBe(true);
-    expect(hasBackdrop()).toBe(false);
-    report(0);
-    expect(hasBackdrop()).toBe(true);
-    report(120);
-    expect(hasBackdrop()).toBe(false);
-    vi.unstubAllGlobals();
+    const sticky = screen.getByTestId('bots-roster-host');
+    expect(sticky.classList.contains('sticky')).toBe(true);
+    // Two sticky elements would slide over each other.
+    expect(sticky.contains(screen.getByTestId('bots-persona-header'))).toBe(true);
+    expect(sticky.contains(screen.getByTestId('bots-welcome-bubble'))).toBe(true);
   });
 
   it('renders one header row of 4 style-name cells with the STYLE_ACCENT colors', () => {
@@ -205,8 +190,10 @@ describe('PersonaGrid: milestone feedback ask', () => {
     expect(stub.getAttribute('data-avatar-size')).toBe('large');
     expect(screen.queryByTestId('bots-welcome-bubble')).toBeNull();
     expect(screen.queryByTestId('bots-intro-info')).toBeNull();
-    // The ask scrolls away with the page, only the greeting stays.
-    expect(screen.queryByTestId('bots-roster-host')).toBeNull();
+    // The ask scrolls away, the names of the styles stay.
+    const sticky = screen.getByTestId('bots-roster-host');
+    expect(sticky.contains(stub)).toBe(false);
+    expect(sticky.contains(screen.getByTestId('bots-persona-header'))).toBe(true);
     // The roster itself is untouched.
     expect(
       screen.getByTestId('bots-persona-grid').querySelectorAll('[data-testid^="bots-persona-card-"]')

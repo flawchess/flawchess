@@ -1,50 +1,62 @@
 /**
- * StickyRosterHost: keeps the host and its bubble in view while the bot roster scrolls under them, on
- * the bots page and in Sparring's setup. It has to be a direct child of the element that holds the
- * roster, because a sticky element leaves with its parent.
+ * StickyRosterHost: keeps the host with its bubble and the names of the playing styles in view while the
+ * bot roster scrolls under them, on the bots page and in Sparring's setup. It has to stand right before the
+ * `PersonaRoster` in the same `flex-col gap-6` parent, because a sticky element leaves with its parent.
  */
 
-import { useEffect, useRef, useState } from 'react';
-import type { ReactElement, ReactNode, RefObject } from 'react';
+import { useRef } from 'react';
+import type { ReactElement, ReactNode } from 'react';
+import { useIsStuck } from '@/hooks/useIsStuck';
+import type { Style } from '@/lib/engine/styleOpeningLines';
+import { STYLE_SECTION_ORDER } from '@/lib/personas/personaRegistry';
+import { ATTACKER_ACCENT, GRINDER_ACCENT, TRICKSTER_ACCENT, WALL_ACCENT } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
-/** The host's own top edge leaves this box as soon as it sticks to the top of the screen. */
-const STUCK_ROOT_MARGIN = '-1px 0px 0px 0px';
+/** Per-style section-heading accent (the heading text is the style's
+ * own display name — "Wall", never "Solid Wall"/"Great Wall"). Mirrors
+ * `personaAvatars.ts`'s `PERSONA_STYLE_TINT` exhaustiveness convention. */
+const STYLE_ACCENT: Record<Style, string> = {
+  Attacker: ATTACKER_ACCENT,
+  Trickster: TRICKSTER_ACCENT,
+  Grinder: GRINDER_ACCENT,
+  Wall: WALL_ACCENT,
+};
 
-/** Whether a `sticky top-0` element sticks right now. */
-function useIsStuck(ref: RefObject<HTMLElement | null>): boolean {
-  const [isStuck, setIsStuck] = useState(false);
-  useEffect(() => {
-    const element = ref.current;
-    if (element === null || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry) setIsStuck(entry.boundingClientRect.top < 1);
-      },
-      { rootMargin: STUCK_ROOT_MARGIN, threshold: 1 },
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [ref]);
-  return isStuck;
+export interface StickyRosterHostProps {
+  /** The host's bubble. Without it only the names of the styles stick. */
+  children?: ReactNode;
 }
 
-export function StickyRosterHost({ children }: { children: ReactNode }): ReactElement {
+export function StickyRosterHost({ children }: StickyRosterHostProps): ReactElement {
   const ref = useRef<HTMLDivElement>(null);
   const isStuck = useIsStuck(ref);
   return (
     <div
       ref={ref}
-      // The margins take the padding back, so the page looks the same until the host sticks.
+      // The margins take the padding back, so the page looks the same until the block sticks. The bottom one
+      // takes the parent's gap back too: the names stand as close to the cards as the cards to each other.
       className={cn(
-        'sticky top-0 z-20 -mx-4 -my-2 px-4 py-2 sm:rounded-b-2xl',
-        // Only while it covers cards: over Classic's picture it would be a dark box.
+        'sticky top-0 z-20 -mx-4 -mt-2 -mb-6 flex flex-col gap-3 px-4 py-2 sm:rounded-b-2xl',
+        // Only while it covers cards: over a theme's picture it would be a box.
         isStuck && 'bg-background/80 backdrop-blur-sm',
       )}
       data-stuck={isStuck}
       data-testid="bots-roster-host"
     >
       {children}
+      {/* The same columns and gaps as the roster's grid. */}
+      <div className="grid grid-cols-4 gap-2" data-testid="bots-persona-header">
+        {STYLE_SECTION_ORDER.map((style) => (
+          <div
+            key={style}
+            data-testid={`bots-persona-header-${style.toLowerCase()}`}
+            className="text-center text-sm font-semibold tracking-wide"
+            style={{ color: STYLE_ACCENT[style] }}
+          >
+            {style}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

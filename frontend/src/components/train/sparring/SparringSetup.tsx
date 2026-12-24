@@ -68,23 +68,24 @@ export function SparringSetup({
   const [persona, setPersona] = useState<Persona | null>(null);
   // Decorative: while loading or after an error every card shows empty stars.
   const { data: winsByPersona } = useBotPersonaWins();
+  const host = (
+    <TrainBotBubble persona={SPARRING_COACH} state="prompt" avatarSize="large">
+      <p data-testid="sparring-setup-copy">
+        {refusal === null ? rosterCopy(playerRating, hasGames) : REFUSAL_COPY[refusal]}
+        {refusal === null && playerRating !== null && (
+          <span className="inline-flex pl-1 align-middle">
+            <RatingInfo />
+          </span>
+        )}
+      </p>
+    </TrainBotBubble>
+  );
   return (
     <div
       className="leaves-side-room mx-auto flex w-full max-w-2xl flex-col gap-6 pb-4"
       data-testid="sparring-setup"
     >
-      <StickyRosterHost>
-        <TrainBotBubble persona={SPARRING_COACH} state="prompt" avatarSize="large">
-          <p data-testid="sparring-setup-copy">
-            {refusal === null ? rosterCopy(playerRating, hasGames) : REFUSAL_COPY[refusal]}
-            {refusal === null && playerRating !== null && (
-              <span className="inline-flex pl-1 align-middle">
-                <RatingInfo />
-              </span>
-            )}
-          </p>
-        </TrainBotBubble>
-      </StickyRosterHost>
+      {refusal === null ? <StickyRosterHost>{host}</StickyRosterHost> : host}
       {refusal === null && (
         <PersonaRoster
           onSelectPersona={setPersona}
