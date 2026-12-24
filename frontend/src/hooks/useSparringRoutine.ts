@@ -109,11 +109,16 @@ interface Outbox {
   /** Sends a move now. */
   add: (request: SparringMoveRequest) => void;
   /** Sends the moves again that failed. */
-  flush: () => void;
+  retry: () => void;
   settled: (limitMs: number) => Promise<void>;
 }
 
-/** The played moves on their way to the server. */
+/**
+ * The played moves on their way to the server. A new move goes out at once; failed ones go again
+ * one at a time, oldest first, and a failure ends the round. All at once would be a request per
+ * move and turn while the server is away (1,018 in one game), and a burst of searches when it is
+ * back.
+ */
 function useOutbox(
   gameUuid: string,
   initial: SparringMoveRequest[],
@@ -123,9 +128,11 @@ function useOutbox(
 ): Outbox {
   const pendingRef = useRef(initial);
   const inFlightRef = useRef(new Map<SparringMoveRequest, Promise<void>>());
+  const isRetryingRef = useRef(false);
 
+  /** `onDone` gets true when the request is done with, also when the server refused it. */
   const send = useCallback(
-    (request: SparringMoveRequest): void => {
+    (request: SparringMoveRequest, onDone?: (isDone: boolean) => void): void => {
       const done = sparringApi
         .move(gameUuid, request)
         .then(
@@ -137,41 +144,58 @@ function useOutbox(
         )
         .then((isDone) => {
           inFlightRef.current.delete(request);
-          if (!isDone) return;
-          pendingRef.current = pendingRef.current.filter((other) => other !== request);
-          onChange();
+          if (isDone) {
+            pendingRef.current = pendingRef.current.filter((other) => other !== request);
+            onChange();
+          }
+          onDone?.(isDone);
         });
       inFlightRef.current.set(request, done);
     },
     [gameUuid, onResponse, onFailure, onChange],
   );
 
-  const flush = useCallback((): void => {
-    for (const request of pendingRef.current) {
-      if (!inFlightRef.current.has(request)) send(request);
-    }
+  const retry = useCallback((): void => {
+    const next = (): void => {
+      const failed = pendingRef.current.find((request) => !inFlightRef.current.has(request));
+      isRetryingRef.current = failed !== undefined;
+      if (failed === undefined) return;
+      send(failed, (isDone) => {
+        isRetryingRef.current = false;
+        if (isDone) next();
+      });
+    };
+    if (!isRetryingRef.current) next();
   }, [send]);
 
   const add = useCallback(
     (request: SparringMoveRequest): void => {
       pendingRef.current = [...pendingRef.current, request];
       onChange();
-      flush();
+      send(request);
     },
-    [flush, onChange],
+    [send, onChange],
   );
 
   const settled = useCallback(
     async (limitMs: number): Promise<void> => {
-      flush();
-      const limit = new Promise<void>((resolve) => setTimeout(resolve, limitMs));
-      await Promise.race([Promise.all(inFlightRef.current.values()), limit]);
+      retry();
+      let isOver = false;
+      const limit = new Promise<void>((resolve) => setTimeout(resolve, limitMs)).then(() => {
+        isOver = true;
+      });
+      const drained = async (): Promise<void> => {
+        while (!isOver && inFlightRef.current.size > 0) {
+          await Promise.all(inFlightRef.current.values());
+        }
+      };
+      await Promise.race([drained(), limit]);
     },
-    [flush],
+    [retry],
   );
 
   const pending = useCallback((): SparringMoveRequest[] => pendingRef.current, []);
-  return useMemo(() => ({ pending, add, flush, settled }), [pending, add, flush, settled]);
+  return useMemo(() => ({ pending, add, retry, settled }), [pending, add, retry, settled]);
 }
 
 /** Holds the clock while a verdict is awaited, and lets the player go after the limit (D2). */
@@ -262,7 +286,7 @@ export function useSparringRoutine({
       turnAbortRef.current?.abort();
       const controller = new AbortController();
       turnAbortRef.current = controller;
-      outbox.flush();
+      outbox.retry();
       sparringApi.openTurn(gameUuid, { moves: at }, controller.signal).then(
         (response) => onResponse('turn', response),
         (error: unknown) => void onFailure(error),

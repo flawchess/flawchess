@@ -108,7 +108,7 @@ export function promptCopy(state: RoutineState, phase: RoutinePhase, previewSan:
     case 'waiting':
       return 'Checking...';
     case 'critical':
-      return 'One critical move, or several?';
+      return 'How many good moves?';
     case 'confirm':
       return `Is ${previewSan ?? 'this move'} safe?`;
     case 'move':
@@ -165,10 +165,10 @@ export interface SummaryLine extends SparringCheckSummary {
   label: string;
 }
 
-/** The result's lines: only the checks that were on. */
+/** The result's lines: only the checks that were on and asked something. */
 export function summaryLines(summary: SparringSummaryResponse): SummaryLine[] {
   return SUMMARY_ORDER.flatMap((key) => {
     const check = summary[key];
-    return check === null ? [] : [{ key, label: SUMMARY_LABELS[key], ...check }];
+    return check === null || check.count === 0 ? [] : [{ key, label: SUMMARY_LABELS[key], ...check }];
   });
 }

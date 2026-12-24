@@ -84,6 +84,8 @@ export interface RoutineState {
   /** The points badge over the board. */
   gain: RoutineGain | null;
   note: RoutineNote | null;
+  /** The turn of the player's last move: only that move's feedback is shown. */
+  playedPly: number;
   /** The last turn whose move feedback was shown, so a repeated response shows it once. */
   movePly: number;
 }
@@ -97,6 +99,7 @@ export const INITIAL_ROUTINE: RoutineState = {
   pointsPly: -1,
   gain: null,
   note: null,
+  playedPly: -1,
   movePly: -1,
 };
 
@@ -183,19 +186,29 @@ function openedTurn(plan: TurnPlan): RoutineTurn {
   };
 }
 
+function hasVerdict(turn: RoutineTurn | null): boolean {
+  return turn !== null && (turn.threat !== null || turn.unscored);
+}
+
 function withPoints(state: RoutineState, response: SparringTurnResponse): RoutineState {
   if (response.points === null || response.ply < state.pointsPly) return state;
   return { ...state, points: response.points, pointsPly: response.ply };
 }
 
+/**
+ * The feedback of the last move. A move that got through turns later (an outage) only counts its
+ * points: the coach's line would read as if it were about the current position.
+ */
 function withMoveFeedback(state: RoutineState, response: SparringTurnResponse): RoutineState {
   const { critical, move, ply } = response;
   if ((critical === null && move === null) || ply <= state.movePly) return state;
+  if (ply < state.playedPly) return state;
   const parts = [critical?.points ?? null, move?.points ?? null].filter((part) => part !== null);
   return {
     ...state,
     movePly: ply,
-    note: { kind: 'move', critical, move },
+    // The verdict on the threat in front of the player matters more than the move before it.
+    note: hasVerdict(state.turn) ? state.note : { kind: 'move', critical, move },
     // Nothing scored (after a wrong threat answer): no badge, not even a zero.
     gain:
       parts.length === 0
@@ -211,7 +224,7 @@ function withVerdict(
   response: SparringTurnResponse,
   source: ResponseSource,
 ): RoutineState {
-  if (turn.threat !== null || turn.unscored) return { ...state, turn };
+  if (hasVerdict(turn)) return { ...state, turn };
   if (response.threat !== null) {
     return {
       ...state,
@@ -280,7 +293,13 @@ export function routineReducer(state: RoutineState, event: RoutineEvent): Routin
       if (state.turn === null) return state;
       return { ...state, turn: { ...state.turn, guess: event.oneCritical }, note: null };
     case 'PLAY':
-      return { ...state, turn: null, early: null, note: null };
+      return {
+        ...state,
+        turn: null,
+        early: null,
+        note: null,
+        playedPly: state.turn?.ply ?? state.playedPly,
+      };
     case 'DETACH':
       return {
         ...state,

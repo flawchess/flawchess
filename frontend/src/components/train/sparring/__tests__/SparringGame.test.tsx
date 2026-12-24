@@ -8,7 +8,7 @@ import type { ReactElement } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Chess } from 'chess.js';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { botsApi, sparringApi, trainApi } from '@/api/client';
 import type { ChessBoardProps } from '@/components/board/ChessBoard';
@@ -133,7 +133,7 @@ const MISSED = { result: 'wrong_arrow', correct: false, points: { scored: 0, pos
 const SUMMARY: SparringSummaryResponse = {
   points: { scored: 41, possible: 60 },
   threat: { right: 9, count: 12, points: { scored: 25, possible: 36 } },
-  critical_guess: { right: 2, count: 4, points: { scored: 2, possible: 4 } },
+  critical_guess: { right: 0, count: 0, points: { scored: 0, possible: 0 } },
   critical_move: null,
   safe_move: { right: 14, count: 15, points: { scored: 14, possible: 15 } },
   pending: 0,
@@ -143,6 +143,11 @@ const SUMMARY: SparringSummaryResponse = {
   not_ranked: 'bot_too_weak',
   day: { goal: 2, counted: 1, started: 1, completed: false },
 } as unknown as SparringSummaryResponse;
+
+function LocationProbe(): ReactElement {
+  const { pathname, search } = useLocation();
+  return <span data-testid="location">{pathname + search}</span>;
+}
 
 async function mount(config: Partial<SparringConfig> = {}) {
   const spies = { onLeave: vi.fn(), onDiscard: vi.fn(), onDone: vi.fn(), onPlayAgain: vi.fn() };
@@ -162,6 +167,7 @@ async function mount(config: Partial<SparringConfig> = {}) {
       <TooltipProvider>
         <MemoryRouter>
           <SparringGame {...props} />
+          <LocationProbe />
         </MemoryRouter>
       </TooltipProvider>
     </QueryClientProvider>,
@@ -321,9 +327,15 @@ describe('SparringGame: the end', () => {
     expect(screen.getByTestId('sparring-result-game').textContent).toBe('Lost');
     expect(screen.getByTestId('sparring-result-points').textContent).toBe('41 / 60');
     expect(screen.getByTestId('sparring-result-threat').textContent).toContain('9 of 12');
-    // A check that was off has no line.
+    // A check that was off, or asked nothing, has no line.
+    expect(screen.queryByTestId('sparring-result-critical_guess')).toBeNull();
     expect(screen.queryByTestId('sparring-result-critical_move')).toBeNull();
     expect(screen.getByTestId('sparring-result-notes').textContent).toContain('1 of 2 games today');
+    await click('btn-sparring-analyze');
+    // Position after 16 moves, where the first question was: main-line index 15.
+    await waitFor(() =>
+      expect(screen.getByTestId('location').textContent).toBe('/analysis?game_id=7&ply=15'),
+    );
     await click('btn-sparring-play-again');
     await click('btn-sparring-done');
     expect(onPlayAgain).toHaveBeenCalledTimes(1);

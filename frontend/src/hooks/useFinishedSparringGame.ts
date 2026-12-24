@@ -17,9 +17,15 @@ import { useSparringSummary } from '@/hooks/useSparring';
 import { toStoreRequest, useStoreBotGame } from '@/hooks/useStoreBotGame';
 import { TRAIN_LEADERBOARD_QUERY_KEY } from '@/hooks/useTrainLeaderboard';
 import { TRAIN_PROGRESS_QUERY_KEY } from '@/hooks/useTrainProgress';
-import { buildAnalysisLineUrl, buildGameAnalysisUrl } from '@/lib/analysisUrl';
+import { ROUTINE_FROM_PLY } from '@/generated/sparring';
+import {
+  buildAnalysisLineUrl,
+  buildGameAnalysisUrl,
+  buildTrainPuzzleAnalysisUrl,
+} from '@/lib/analysisUrl';
 import { isStorableBotGame } from '@/lib/botGamePgn';
 import { removePendingStore } from '@/lib/botPendingStore';
+import type { MoverColor } from '@/lib/liveFlaw';
 import type { SparringSummaryResponse } from '@/types/sparring';
 
 /** How long the end of the game waits for the last move's request. */
@@ -41,6 +47,14 @@ export interface FinishedSparringGame {
   isStored: boolean;
   analyzeBusy: boolean;
   analyze: () => void;
+}
+
+/** The stored game, opened where the questions began: the threats show from there on. */
+function sparringAnalysisUrl(gameId: number, plyCount: number, userColor: MoverColor): string {
+  const firstTurn = ROUTINE_FROM_PLY + (userColor === 'white' ? 0 : 1);
+  return plyCount < firstTurn
+    ? buildGameAnalysisUrl(gameId)
+    : buildTrainPuzzleAnalysisUrl(gameId, firstTurn);
 }
 
 export function useFinishedSparringGame(
@@ -87,7 +101,7 @@ export function useFinishedSparringGame(
     }
     // onSettled: a failed enqueue still opens the game (as on the bots page).
     enqueueTier1.mutate(gameId, {
-      onSettled: () => void navigate(buildGameAnalysisUrl(gameId)),
+      onSettled: () => void navigate(sparringAnalysisUrl(gameId, moveHistory.length, settings.userColor)),
     });
   }, [gameId, enqueueTier1, navigate, moveHistory, settings.userColor]);
 

@@ -246,6 +246,17 @@ interface LeaderboardModeSwitchProps {
   onChange: (next: string) => void;
 }
 
+/** A mode's name without its second word on narrow phones, where four full names do not fit. */
+function ModeTabLabel({ mode }: { mode: LeaderboardMode }): ReactElement {
+  const [first, ...rest] = MODE_LABEL[mode].split(' ');
+  return (
+    <span>
+      {first}
+      {rest.length > 0 && <span className="hidden min-[28rem]:inline"> {rest.join(' ')}</span>}
+    </span>
+  );
+}
+
 /** The four modes as underline tabs: which game's boards the card shows
  * (251 D-14, 282 D-05). */
 function LeaderboardModeSwitch({ mode, onChange }: LeaderboardModeSwitchProps): ReactElement {
@@ -263,10 +274,11 @@ function LeaderboardModeSwitch({ mode, onChange }: LeaderboardModeSwitchProps): 
         <ToggleGroupItem
           key={value}
           value={value}
+          aria-label={MODE_LABEL[value]}
           data-testid={MODE_TESTID[value]}
           className={TRAIN_UNDERLINE_TAB_CLASS}
         >
-          {MODE_LABEL[value]}
+          <ModeTabLabel mode={value} />
         </ToggleGroupItem>
       ))}
     </ToggleGroup>

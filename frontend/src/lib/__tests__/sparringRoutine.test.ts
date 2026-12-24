@@ -149,6 +149,36 @@ describe('routineReducer', () => {
     expect(run([event], answered).note).toBeNull();
   });
 
+  it('says nothing about a move from an earlier turn, but counts its points', () => {
+    // Bug: after an outage the moves were sent again, and "That was a blunder" came turns later.
+    const move = { is_blunder: true, tier: null, points: { scored: 0, possible: 1 } };
+    const line = [...OPENING, 'b1d2', 'c8e6'];
+    const state = run([
+      OPEN,
+      { type: 'PLAY' },
+      { type: 'OPEN_TURN', plan: planTurn(line, ALL_ON) },
+      { type: 'PLAY' },
+      { type: 'SERVER', source: 'move', response: response({ moved: true, move, points: { scored: 3, possible: 4 } }) },
+    ]);
+    expect(state.note).toBeNull();
+    expect(state.gain).toBeNull();
+    expect(state.points).toEqual({ scored: 3, possible: 4 });
+  });
+
+  it('does not let the grade of the last move cover the verdict on the next threat', () => {
+    const move = { is_blunder: false, tier: null, points: { scored: 1, possible: 1 } };
+    const state = run([
+      OPEN,
+      { type: 'PLAY' },
+      { type: 'OPEN_TURN', plan: planTurn([...OPENING, 'b1d2', 'c8e6'], ALL_ON) },
+      NONE_ANSWERED,
+      { type: 'SERVER', source: 'answer', response: response({ ply: PLY + 2, answered: true, threat: MISSED }) },
+      { type: 'SERVER', source: 'move', response: response({ moved: true, move }) },
+    ]);
+    expect(state.note).toEqual({ kind: 'threat', feedback: MISSED });
+    expect(state.gain).toEqual({ points: 1, id: `move-${PLY}` });
+  });
+
   it('shows no points badge for a move that does not score', () => {
     const move = { is_blunder: false, tier: null, points: null };
     const state = run([OPEN, { type: 'PLAY' }, { type: 'SERVER', source: 'move', response: response({ moved: true, move }) }]);

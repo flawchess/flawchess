@@ -30,6 +30,7 @@ function NoteMark({ tone }: { tone: CoachTone }): ReactElement {
 }
 
 export interface SparringCoachProps {
+  /** One line next to `actions` (about 26 characters): the narrowest panel has no room for two. */
   prompt: string;
   note: CoachNote | null;
   /** The question's buttons. */

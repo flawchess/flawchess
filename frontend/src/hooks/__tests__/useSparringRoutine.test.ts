@@ -197,6 +197,44 @@ describe('useSparringRoutine', () => {
     expect(api.move).toHaveBeenCalledWith('uuid-1', lost);
   });
 
+  it('sends lost moves again one at a time, and only one per turn while the server is away', async () => {
+    // Bug: every lost move went out again with every turn, 1,018 requests in one game.
+    const first = mount();
+    const lost = ['b1d2', 'b1a3', 'h2h3'].map((move) => ({
+      moves: MOVES,
+      move,
+      guessed_critical: null,
+      gave_up: false,
+      answer: null,
+    }));
+    const saved: SparringSnapshot = {
+      version: 1,
+      gameUuid: 'uuid-1',
+      config: CONFIG,
+      routine: { ...first.routine.current.state, turn: null },
+      outbox: lost,
+    };
+    api.move.mockClear();
+    api.move.mockRejectedValue(OFFLINE);
+    const { props, show } = mount({ resume: saved, moves: REPLIED });
+    await tick();
+    expect(api.move.mock.calls.map(([, request]) => request.move)).toEqual(['b1d2']);
+
+    // Back again: one after the other, and never two at a time.
+    api.move.mockClear();
+    const replies: ((value: SparringTurnResponse) => void)[] = [];
+    api.move.mockImplementation(() => new Promise((resolve) => replies.push(resolve)));
+    show({ moves: [...REPLIED, 'h2h3', 'h7h6'] });
+    for (const sent of [1, 2, 3]) {
+      await tick();
+      expect(api.move).toHaveBeenCalledTimes(sent);
+      await act(async () => replies[sent - 1]?.(response({ moved: true })));
+    }
+    await tick();
+    expect(api.move.mock.calls.map(([, request]) => request.move)).toEqual(['b1d2', 'b1a3', 'h2h3']);
+    expect(props.onSave).toHaveBeenLastCalledWith(expect.objectContaining({ outbox: [] }));
+  });
+
   it('plays a refused commit as nothing: no request, the turn stays', () => {
     const { routine, phase } = mount({ config: { ...CONFIG, threat: false } });
     let accepted = true;

@@ -61,7 +61,7 @@ function Tile({ label, children, testId }: { label: string; children: ReactNode;
 }
 
 function pointsText(points: SparringPoints | null): string {
-  return points === null ? '-' : `${points.scored} / ${points.possible}`;
+  return points === null || points.possible === 0 ? '-' : `${points.scored} / ${points.possible}`;
 }
 
 /** One line per check: how many were right, and their points. */
@@ -74,10 +74,12 @@ function CheckTable({ summary }: { summary: SparringSummaryResponse }): ReactEle
             <th scope="row" className="py-0.5 text-left font-normal text-muted-foreground">
               {label}
             </th>
-            <td className="py-0.5 text-right tabular-nums">
+            <td className="py-0.5 pl-2 text-right whitespace-nowrap tabular-nums">
               {right} of {count}
             </td>
-            <td className="py-0.5 text-right font-medium tabular-nums">{points.scored} pts</td>
+            <td className="py-0.5 pl-3 text-right font-medium whitespace-nowrap tabular-nums">
+              {points.scored} pts
+            </td>
           </tr>
         ))}
       </tbody>
@@ -112,6 +114,8 @@ export function SparringResultDialog({
   const summary = score.status === 'ready' ? score.summary : null;
   const points = summary?.points ?? livePoints;
   const percent = points === null ? null : scorePercent(points);
+  // The analysis board shows the threats of every graded turn, so only a game that had some.
+  const hasThreats = (summary?.threat?.count ?? 0) > 0;
   const continueAction = useContinueAction('sparring');
   return (
     <Dialog
@@ -121,11 +125,12 @@ export function SparringResultDialog({
       }}
     >
       <DialogContent
-        className="max-h-[calc(100dvh-1rem)] overflow-y-auto short:gap-2 short:p-3"
+        className="max-h-[calc(100dvh-1rem)] overflow-x-hidden overflow-y-auto short:gap-2 short:p-3"
         data-testid="sparring-result-dialog"
       >
         <DialogHeader>
-          <DialogTitle style={{ color: titleColor(outcome, userColor) }}>
+          {/* The padding keeps a long title clear of the close button. */}
+          <DialogTitle className="pr-6" style={{ color: titleColor(outcome, userColor) }}>
             {resultCopy(outcome, userColor, persona?.name ?? null)}
           </DialogTitle>
         </DialogHeader>
@@ -170,7 +175,7 @@ export function SparringResultDialog({
             data-testid="btn-sparring-analyze"
           >
             {analyzeBusy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-            {isStored ? 'Review the threats' : 'Analyze this game'}
+            {isStored && hasThreats ? 'Review the threats' : 'Analyze this game'}
           </Button>
           {summary !== null && canPlayAgain(summary.day) && (
             <Button

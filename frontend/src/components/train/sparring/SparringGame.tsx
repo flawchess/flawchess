@@ -94,14 +94,14 @@ function answerArrows(turn: RoutineTurn | null): BoardArrow[] {
 }
 
 /** The coach's panel for the current phase. */
-function CoachPanel({ sparring, opponentName }: { sparring: SparringGameState; opponentName: string }): ReactElement {
+function CoachPanel({ sparring }: { sparring: SparringGameState }): ReactElement {
   const { game, routine, phase, preview, isAtLive } = sparring;
   const { state } = routine;
   if (game.outcome !== null) return <SparringCoach prompt="Game over." note={null} />;
   if (!isAtLive) {
     return (
       <SparringCoach
-        prompt="You are looking at an earlier position."
+        prompt="An earlier position."
         note={null}
         actions={
           <Button className={COACH_BUTTON_CLASS} onClick={game.returnToLive} data-testid="sparring-btn-return">
@@ -115,7 +115,7 @@ function CoachPanel({ sparring, opponentName }: { sparring: SparringGameState; o
   if (phase === 'move' && game.botDrawOfferPending) {
     return (
       <SparringCoach
-        prompt={`${opponentName} offers a draw.`}
+        prompt="The bot offers a draw."
         note={note}
         actions={
           <BotDrawOfferActions offerLive onAccept={game.acceptBotDraw} onDecline={game.declineBotDraw} />
@@ -299,7 +299,7 @@ export function SparringGame({
       pace="blunder-check"
     />
   ) : undefined;
-  const coach = <CoachPanel sparring={sparring} opponentName={persona?.name ?? 'The bot'} />;
+  const coach = <CoachPanel sparring={sparring} />;
   const rows = {
     persona,
     playerName,
