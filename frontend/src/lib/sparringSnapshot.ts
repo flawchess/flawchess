@@ -114,6 +114,18 @@ export function writeSparringSnapshot(
   }
 }
 
+/**
+ * Writes the game in progress, not a game that is over or was replaced. Bug fix (Phase 288 review):
+ * the answer to the last move can arrive after the end of the game, and brought it back as "Resume".
+ */
+export function updateSparringSnapshot(
+  ownerKey: string | null,
+  snapshot: Omit<SparringSnapshot, 'version'>,
+): void {
+  if (readSparring(ownerKey)?.gameUuid !== snapshot.gameUuid) return;
+  writeSparringSnapshot(ownerKey, snapshot);
+}
+
 export function clearSparringSnapshot(ownerKey: string | null): void {
   if (typeof localStorage === 'undefined') return;
   try {

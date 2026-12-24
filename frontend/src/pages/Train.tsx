@@ -66,6 +66,7 @@ import { DEV_CLOCK_ENABLED } from '@/lib/devClock';
 import { feedbackAskDays } from '@/lib/feedbackAsk';
 import { unlockAudio } from '@/lib/sounds';
 import { hasOpenSparringGame } from '@/lib/sparringSnapshot';
+import { useSendFinishedGames } from '@/hooks/useSendFinishedGames';
 import {
   parseTrainRoute,
   SPARRING_PATH,
@@ -245,7 +246,8 @@ export default function TrainPage(): ReactElement {
   // No /train/* handler rejects guests, so canTrain only waits for the
   // profile to resolve.
   const canTrain = profile != null;
-  const loop = useTrainLoop({ isToday, canTrain });
+  const isSparringGame = isSparring && sparringView === 'game';
+  const loop = useTrainLoop({ isToday, canTrain, pausesEngine: isSparringGame });
   // Phase 282 D-18: the landing asks for a first Threat Check session to be prepared, so the
   // first Start does not wait. Sent when Today comes on screen and after a settings save (the
   // mode may just have been switched on); the server decides whether anything is to do.
@@ -253,6 +255,7 @@ export default function TrainPage(): ReactElement {
   useEffect(() => {
     if (isToday && canTrain) prepareThreatCheck();
   }, [isToday, canTrain, prepareThreatCheck]);
+  useSendFinishedGames(profile?.email ?? null, isToday);
   const { trainSession, showLoop, showScoreScreen, restoredActive } = loop;
   const recordRouteStep = useRecordFeatureRoute();
   const showStartRouteDot = useRouteDot('control:train-start');
@@ -406,7 +409,7 @@ export default function TrainPage(): ReactElement {
   );
 
   let pageClass = TRAIN_TAB_PAGE_CLASS;
-  if (isSparring && sparringView === 'game') {
+  if (isSparringGame) {
     // The game brings the bot game's own frame, so the page adds none around it.
     pageClass = '';
   } else if (pageImmersive) {

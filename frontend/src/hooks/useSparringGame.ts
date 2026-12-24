@@ -12,11 +12,12 @@ import { useBotGame } from '@/hooks/useBotGame';
 import type { BotGameSettings, UseBotGameState } from '@/hooks/useBotGame';
 import { useSparringRoutine } from '@/hooks/useSparringRoutine';
 import type { SparringRoutine } from '@/hooks/useSparringRoutine';
-import { hasRoutine, phaseOf, previewAfterDrop, uciMoves } from '@/lib/sparringRoutine';
+import { INITIAL_ROUTINE, hasRoutine, phaseOf, previewAfterDrop, uciMoves } from '@/lib/sparringRoutine';
 import type { MovePreview, RoutinePhase, RoutineState, SparringConfig } from '@/lib/sparringRoutine';
 import {
   clearSparringSnapshot,
   sparringSnapshotOwner,
+  updateSparringSnapshot,
   writeSparringSnapshot,
 } from '@/lib/sparringSnapshot';
 import type { ResumableSparringGame } from '@/lib/sparringSnapshot';
@@ -61,18 +62,23 @@ export function useSparringGame({
     gameUuid,
     snapshotOwnerKey: sparringSnapshotOwner(ownerKey),
     onBotMoveChosen,
+    savesFromStart: true,
   });
   const { moveHistory, outcome, live, activeColor, liveGamePly, viewedPly, attemptMove } = game;
 
   const moves = useMemo(() => uciMoves(moveHistory), [moveHistory]);
   const isPlayersTurn = live && outcome === null && activeColor === settings.userColor;
   const isOver = outcome !== null;
+  const isResumed = resume !== null;
+  // Before the routine's own effects, which only update what is there.
+  useEffect(() => {
+    if (isResumed) return;
+    writeSparringSnapshot(ownerKey, { gameUuid, config, routine: INITIAL_ROUTINE, outbox: [] });
+  }, [isResumed, ownerKey, gameUuid, config]);
   const onSave = useCallback(
-    (saved: { routine: RoutineState; outbox: SparringMoveRequest[] }): void => {
-      // The end of the game has cleared the snapshots; a late answer must not bring one back.
-      if (!isOver) writeSparringSnapshot(ownerKey, { gameUuid, config, ...saved });
-    },
-    [isOver, ownerKey, gameUuid, config],
+    (saved: { routine: RoutineState; outbox: SparringMoveRequest[] }): void =>
+      updateSparringSnapshot(ownerKey, { gameUuid, config, ...saved }),
+    [ownerKey, gameUuid, config],
   );
   useEffect(() => {
     if (isOver) clearSparringSnapshot(ownerKey);

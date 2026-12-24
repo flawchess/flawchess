@@ -6,8 +6,11 @@ import type { BotGameSnapshot } from '@/lib/botGameSnapshot';
 import { INITIAL_ROUTINE } from '@/lib/sparringRoutine';
 import {
   clearResumableGame,
+  clearSparringSnapshot,
+  hasOpenSparringGame,
   readResumableGame,
   sparringSnapshotOwner,
+  updateSparringSnapshot,
   writeSparringSnapshot,
 } from '@/lib/sparringSnapshot';
 import type { SparringSnapshot } from '@/lib/sparringSnapshot';
@@ -62,6 +65,21 @@ describe('sparringSnapshot', () => {
     writeSparringSnapshot(OWNER, SPARRING);
     expect(readResumableGame(OWNER)).toBeNull();
     expect(readSnapshot(sparringSnapshotOwner(OWNER))).toBeNull();
+  });
+
+  it('an answer that arrives after the end or in a later game changes nothing', () => {
+    const late = { ...SPARRING, outbox: [] };
+    writeSparringSnapshot(OWNER, SPARRING);
+    clearSparringSnapshot(OWNER);
+    updateSparringSnapshot(OWNER, late);
+    expect(hasOpenSparringGame(OWNER)).toBe(false);
+
+    writeSnapshot(sparringSnapshotOwner(OWNER), { ...GAME, gameUuid: 'uuid-2' });
+    writeSparringSnapshot(OWNER, { ...SPARRING, gameUuid: 'uuid-2' });
+    updateSparringSnapshot(OWNER, late);
+    expect(readResumableGame(OWNER)?.sparring.outbox).toHaveLength(1);
+    updateSparringSnapshot(OWNER, { ...late, gameUuid: 'uuid-2' });
+    expect(readResumableGame(OWNER)?.sparring.outbox).toHaveLength(0);
   });
 
   it('drops a broken routine once, with a report', () => {

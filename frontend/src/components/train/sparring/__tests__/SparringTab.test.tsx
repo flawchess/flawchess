@@ -18,7 +18,6 @@ import {
 import type { SparringGameProps } from '@/components/train/sparring/SparringGame';
 import { SparringTab } from '@/components/train/sparring/SparringTab';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { enqueuePendingStore } from '@/lib/botPendingStore';
 import type { ResumableSparringGame } from '@/lib/sparringSnapshot';
 import type { TrainProgressResponse, TrainSparringModeProgress } from '@/types/train';
 import type { UserProfile } from '@/types/users';
@@ -33,7 +32,7 @@ vi.mock('@/lib/sounds', () => ({ playSound: vi.fn(), unlockAudio: vi.fn() }));
 vi.mock('@/api/client', () => ({
   sparringApi: { startGame: vi.fn() },
   trainApi: { getProgress: vi.fn() },
-  botsApi: { getPersonaWins: vi.fn(), storeGame: vi.fn() },
+  botsApi: { getPersonaWins: vi.fn() },
 }));
 const resumable = vi.hoisted(() => ({ game: null as unknown }));
 vi.mock('@/lib/sparringSnapshot', async (original) => ({
@@ -108,6 +107,38 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   localStorage.clear();
+});
+
+describe('SparringTab: a start without an answer', () => {
+  const uuids = (): (string | undefined)[] =>
+    vi.mocked(sparringApi.startGame).mock.calls.map(([request]) => request.game_uuid);
+  const colors = (): (string | undefined)[] =>
+    vi.mocked(sparringApi.startGame).mock.calls.map(([request]) => request.user_color);
+
+  it('is tried again as the same game: the server may have opened it', async () => {
+    vi.spyOn(Math, 'random').mockReturnValueOnce(0.1).mockReturnValueOnce(0.9);
+    vi.mocked(sparringApi.startGame).mockRejectedValueOnce(new AxiosError('timeout', 'ECONNABORTED'));
+    await mount();
+    await click('bots-persona-card-wall-1200');
+    await click('btn-sparring-start');
+    await click('btn-sparring-start');
+    expect(uuids()).toHaveLength(2);
+    expect(uuids()[1]).toBe(uuids()[0]);
+    expect(colors()[1]).toBe(colors()[0]);
+    expect((shown.game as SparringGameProps).settings.userColor).toBe(colors()[0]);
+  });
+
+  it('is a new game with other settings, and after a refusal', async () => {
+    vi.mocked(sparringApi.startGame)
+      .mockRejectedValueOnce(new AxiosError('timeout', 'ECONNABORTED'))
+      .mockRejectedValueOnce(new AxiosError('timeout', 'ECONNABORTED'));
+    await mount();
+    await click('bots-persona-card-wall-1200');
+    await click('btn-sparring-start');
+    await click('sparring-tc-15-10');
+    await click('btn-sparring-start');
+    expect(new Set(uuids()).size).toBe(2);
+  });
 });
 
 describe('SparringTab', () => {
@@ -204,17 +235,5 @@ describe('SparringTab', () => {
     expect(onViewChange).toHaveBeenLastCalledWith('game');
     await click('stub-discard');
     expect(screen.getByTestId('sparring-setup')).not.toBeNull();
-  });
-
-  it('sends a finished game that could not be stored before', async () => {
-    vi.mocked(botsApi.storeGame).mockResolvedValue({ game_id: 7 } as never);
-    enqueuePendingStore(OWNER, {
-      gameUuid: 'uuid-old',
-      pgn: '1. e4 e5 *',
-      settings: { userColor: 'white', botElo: 1200, blend: 0, baseSeconds: 600, incrementSeconds: 0 },
-      enqueuedAt: 1,
-    });
-    await mount();
-    expect(botsApi.storeGame).toHaveBeenCalledTimes(1);
   });
 });

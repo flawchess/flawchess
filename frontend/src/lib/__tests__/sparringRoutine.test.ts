@@ -194,6 +194,23 @@ describe('routineReducer', () => {
     expect(state.points).toEqual({ scored: 7, possible: 9 });
   });
 
+  it('keeps the points of the answer when the turn request comes back after it', () => {
+    const state = run([
+      OPEN,
+      NONE_ANSWERED,
+      { type: 'SERVER', source: 'answer', response: response({ answered: true, threat: CAUGHT, points: { scored: 13, possible: 16 } }) },
+      { type: 'SERVER', source: 'turn', response: response({ points: { scored: 10, possible: 13 } }) },
+    ]);
+    expect(state.points).toEqual({ scored: 13, possible: 16 });
+    // The move's request is the latest of a turn. It can hold fewer: an answer the player no longer
+    // waited for is taken out.
+    const moved = run(
+      [{ type: 'PLAY' }, { type: 'SERVER', source: 'move', response: response({ moved: true, points: { scored: 10, possible: 13 } }) }],
+      state,
+    );
+    expect(moved.points).toEqual({ scored: 10, possible: 13 });
+  });
+
   it('stops asking once the points are banked, and frees a waiting player', () => {
     const state = run([
       OPEN,

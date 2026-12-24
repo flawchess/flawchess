@@ -230,7 +230,7 @@ vi.mock('@sentry/react', () => ({
 }));
 
 import { Chess } from 'chess.js';
-import { useBotGame, type BotGameSettings } from '../useBotGame';
+import { useBotGame, type BotGameExtras, type BotGameSettings } from '../useBotGame';
 import {
   computeThinkDeadlineMs,
   REVEAL_DELAY_MAX_MS,
@@ -243,6 +243,7 @@ import type { MoveGrade } from '@/lib/moveQuality';
 import { DRAW_OFFER_COOLDOWN_MOVES } from '@/lib/botDrawGate';
 import { annotateClock } from '@/lib/botGamePgn';
 import {
+  clearSnapshot,
   readSnapshot,
   restoreChess,
   CURRENT_SNAPSHOT_VERSION,
@@ -1963,6 +1964,56 @@ describe('useBotGame', () => {
   });
 
   // ─── finalize-enqueue ──────────────────────
+
+  describe('savesFromStart (Sparring)', () => {
+    const OWNER_KEY = 'saves-from-start-owner';
+    const mountGame = (extras?: BotGameExtras, resume?: BotGameSnapshot) =>
+      renderHook(() => useBotGame(DEFAULT_SETTINGS, resume, OWNER_KEY, extras));
+
+    it('saves the game before its first move; a regular game has nothing to resume then', () => {
+      mountGame();
+      expect(readSnapshot(OWNER_KEY)).toBeNull();
+      mountGame({ savesFromStart: true, gameUuid: 'uuid-new' });
+      expect(readSnapshot(OWNER_KEY)).toMatchObject({ gameUuid: 'uuid-new', pgn: expect.any(String), whiteClockMs: 300_000 });
+    });
+
+    it('saves it behind the engine gate too, and the resumed game starts at move one', () => {
+      localStorage.clear();
+      resetEngineAssetsForTests();
+      const { result } = mountGame({ savesFromStart: true });
+      expect(result.current.live).toBe(false);
+      const saved = readSnapshot(OWNER_KEY);
+      expect(saved).not.toBeNull();
+      const resumed = mountGame({ savesFromStart: true }, saved!);
+      expect(resumed.result.current).toMatchObject({ liveGamePly: 0, activeColor: 'white', whiteClockMs: 300_000 });
+    });
+
+    it('bills the thinking time when the game is left inside the app', async () => {
+      const { unmount } = mountGame({ savesFromStart: true });
+      await advance(40_000);
+      unmount();
+      expect(readSnapshot(OWNER_KEY)?.whiteClockMs).toBe(260_000);
+    });
+
+    it('leaving a regular game writes nothing', async () => {
+      const { unmount } = mountGame();
+      await advance(40_000);
+      unmount();
+      expect(readSnapshot(OWNER_KEY)).toBeNull();
+    });
+
+    it('brings back neither a finished game nor one that was discarded at the gate', async () => {
+      const played = mountGame({ savesFromStart: true });
+      act(() => played.result.current.resign());
+      played.unmount();
+      expect(readSnapshot(OWNER_KEY)).toBeNull();
+
+      const discarded = mountGame({ savesFromStart: true }, buildResumeSnapshot());
+      clearSnapshot(OWNER_KEY);
+      discarded.unmount();
+      expect(readSnapshot(OWNER_KEY)).toBeNull();
+    });
+  });
 
   describe('finalize-enqueue', () => {
     const OWNER_KEY = 'finalize-enqueue-owner';

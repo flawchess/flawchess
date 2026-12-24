@@ -234,3 +234,20 @@ describe('Blunder Check pitch (Phase 251 UAT)', () => {
     expect(screen.queryByTestId('train-launcher-pitch-blunder-check')).toBeNull();
   });
 });
+
+describe('TrainModeLauncherRow: a Sparring game in progress', () => {
+  const resume = { action: 'resume', status: 'Game in progress' } as const;
+
+  it('can be resumed after the mode was switched off', () => {
+    renderRow('sparring', { state: 'off' }, { override: resume, onTurnOn: vi.fn() });
+    expect(screen.getByTestId('train-launcher-row-sparring').textContent).toContain('Game in progress');
+    fireEvent.click(screen.getByTestId('btn-train-sparring-start'));
+    expect(startSparring).toHaveBeenCalledTimes(1);
+  });
+
+  it('without one the switched-off mode offers only to turn it on', () => {
+    renderRow('sparring', { state: 'off' }, { override: { action: null, status: 'No games left today' }, onTurnOn: vi.fn() });
+    expect(screen.getByTestId('btn-train-launcher-turn-on-sparring')).toBeTruthy();
+    expect(screen.queryByText('No games left today')).toBeNull();
+  });
+});

@@ -36,6 +36,7 @@ import { useResultDialogHold } from '@/hooks/useResultDialogHold';
 import { useSparringGame } from '@/hooks/useSparringGame';
 import type { SparringGameState } from '@/hooks/useSparringGame';
 import { trackFeature } from '@/lib/analytics';
+import { engineGateRequired } from '@/lib/engine/engineAssetProgress';
 import { botGameEnd, withGameEndMarkers } from '@/lib/gameEnd';
 import { usePublishMobileBoardControls } from '@/lib/mobileBoardControls';
 import { personaFor } from '@/lib/personas/personaRegistry';
@@ -225,6 +226,8 @@ export function SparringGame({
   const sparring = useSparringGame({ gameUuid, settings, config, ownerKey, resume });
   const { game, routine, phase, preview, isAtLive, viewPly, handleDrop } = sparring;
   const { state } = routine;
+  // A game left during the first download has no engines yet: its clock must not start without them.
+  const [needsEngines] = useState(engineGateRequired);
   const persona = useThemedPersona(personaFor(settings) ?? null);
   const finished = useFinishedSparringGame(game, settings, ownerKey, routine.settled);
   const isResultHeld = useResultDialogHold(game.outcome, settings.userColor);
@@ -282,6 +285,7 @@ export function SparringGame({
       <ChessBoard
         position={position}
         onPieceDrop={handleDrop}
+        selectionKey={phase}
         flipped={flipped}
         lastMove={preview ?? game.lastMove}
         arrows={arrows}
@@ -365,7 +369,7 @@ export function SparringGame({
       )}
 
       {!game.live &&
-        (resume !== null ? (
+        (resume !== null && !needsEngines ? (
           <ResumeGate
             snapshot={resume.game}
             plyCount={liveGamePly}

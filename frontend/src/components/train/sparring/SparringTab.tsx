@@ -16,11 +16,9 @@ import { LoadError } from '@/components/ui/load-error';
 import type { BotGameSettings } from '@/hooks/useBotGame';
 import { startRefusalOf, useStartSparring } from '@/hooks/useSparring';
 import type { StartRefusal } from '@/hooks/useSparring';
-import { useDrainPendingStore } from '@/hooks/useStoreBotGame';
 import { TRAIN_PROGRESS_QUERY_KEY, useTrainProgress } from '@/hooks/useTrainProgress';
 import { useRulesGate } from '@/hooks/useTrainStartGates';
 import { toBackendTcStr } from '@/lib/botGamePgn';
-import { listPendingStore } from '@/lib/botPendingStore';
 import { DEFAULT_TC_PRESET_LABEL, findPresetByLabel } from '@/lib/botTimeControlPresets';
 import { BOT_STYLE_BUNDLES } from '@/lib/engine/botStyleBundles';
 import { personaCalibratedElo } from '@/lib/personas/personaRegistry';
@@ -45,6 +43,13 @@ interface Playing {
   settings: BotGameSettings;
   config: SparringConfig;
   resume: ResumableSparringGame | null;
+}
+
+interface UnansweredStart {
+  /** The bot and the setup it was asked for. */
+  wanted: string;
+  gameUuid: string;
+  settings: BotGameSettings;
 }
 
 /** The bot game's settings, as the bots page builds them for a named bot. */
@@ -99,7 +104,9 @@ export function SparringTab({ profile, onViewChange, onExit, onStarted }: Sparri
   const rulesGate = useRulesGate('sparring');
   const start = useStartSparring();
   const [playing, setPlaying] = useState<Playing | null>(() => resumed(ownerKey));
-  useSendFinishedGames(ownerKey);
+  // Bug fix (Phase 288 review): the start whose answer was lost. The server may have opened that
+  // game and used the slot, so the next tap asks for the same one: same id, same drawn colour.
+  const unansweredRef = useRef<UnansweredStart | null>(null);
 
   const showRules = playing === null && rulesGate.pending;
   const idleView: SparringView = showRules ? 'rules' : 'setup';
@@ -118,8 +125,15 @@ export function SparringTab({ profile, onViewChange, onExit, onStarted }: Sparri
     // Inside the tap: the sounds of the game play from timers.
     unlockAudio();
     writeSparringSetup(ownerKey, setup);
-    const settings = botSettings(persona, setup);
-    const gameUuid = crypto.randomUUID();
+    const wanted = JSON.stringify([persona.id, setup]);
+    if (unansweredRef.current?.wanted !== wanted) {
+      unansweredRef.current = {
+        wanted,
+        gameUuid: crypto.randomUUID(),
+        settings: botSettings(persona, setup),
+      };
+    }
+    const { gameUuid, settings } = unansweredRef.current;
     const { config } = setup;
     start.mutate(
       {
@@ -134,7 +148,11 @@ export function SparringTab({ profile, onViewChange, onExit, onStarted }: Sparri
         live_feedback: config.liveFeedback,
       },
       {
+        onError: (error) => {
+          if (startRefusalOf(error) !== null) unansweredRef.current = null;
+        },
         onSuccess: () => {
+          unansweredRef.current = null;
           playSound('game-start');
           setPlaying({ gameUuid, settings, config, resume: null });
           onStarted();
@@ -197,18 +215,4 @@ export function SparringTab({ profile, onViewChange, onExit, onStarted }: Sparri
       onExit={onExit}
     />
   );
-}
-
-/** Sends the finished games of an earlier visit that could not be stored then, once. */
-function useSendFinishedGames(ownerKey: string): void {
-  const queryClient = useQueryClient();
-  const { drain } = useDrainPendingStore(ownerKey);
-  const hasDrainedRef = useRef(false);
-  useEffect(() => {
-    if (hasDrainedRef.current) return;
-    hasDrainedRef.current = true;
-    if (listPendingStore(ownerKey).length === 0) return;
-    // One of them may be a Sparring game, which counts to its day.
-    void drain().then(() => queryClient.invalidateQueries({ queryKey: TRAIN_PROGRESS_QUERY_KEY }));
-  }, [ownerKey, drain, queryClient]);
 }

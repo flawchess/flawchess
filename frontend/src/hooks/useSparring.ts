@@ -14,18 +14,23 @@ const SUMMARY_REFETCH_MS = 2_000;
 const SUMMARY_MAX_REFETCHES = 10;
 
 /** Why the server starts no game: the day's games are used up, or the mode is switched off. */
-export type StartRefusal = 'daily_limit' | 'mode_off';
+const START_REFUSALS = ['daily_limit', 'mode_off'] as const;
+export type StartRefusal = (typeof START_REFUSALS)[number];
 
 export function startRefusalOf(error: unknown): StartRefusal | null {
   if (!axios.isAxiosError(error) || error.response?.status !== STATUS_CONFLICT) return null;
   const detail: unknown = error.response.data?.detail;
-  return detail === 'daily_limit' || detail === 'mode_off' ? detail : null;
+  return START_REFUSALS.find((refusal) => refusal === detail) ?? null;
 }
 
 export function useStartSparring(): UseMutationResult<SparringGameResponse, Error, StartSparringRequest> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: sparringApi.startGame,
+    // Offline it fails at once: a paused start would open the game, and use its slot, whenever the
+    // connection comes back.
+    networkMode: 'always',
+    meta: { expectedConflictDetails: START_REFUSALS },
     // A slot of the day is used, or the card was stale.
     onSettled: () => void queryClient.invalidateQueries({ queryKey: TRAIN_PROGRESS_QUERY_KEY }),
   });

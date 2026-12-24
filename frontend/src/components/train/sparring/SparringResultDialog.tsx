@@ -23,7 +23,9 @@ import type { SparringDay, SparringPoints, SparringSummaryResponse } from '@/typ
 
 const SCORE_STATUS_COPY: Record<Exclude<SparringScore['status'], 'ready'>, string> = {
   saving: 'Saving your game...',
-  offline: 'You are offline. The game is saved on this device and counts once you are back.',
+  unsent:
+    "The server can't be reached. The game is saved on this device and counts as soon as it gets through. Moves it could not grade score nothing.",
+  refused: 'Failed to save the game. Something went wrong, and it cannot be counted.',
   none: 'This game was too short to be saved.',
   failed: 'Failed to load your score. Something went wrong. Please try again in a moment.',
 };

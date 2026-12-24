@@ -198,6 +198,10 @@ export interface BotGameExtras {
   snapshotOwnerKey?: string;
   /** The bot has chosen its move, up to a reveal delay before it is on the board. Must be stable. */
   onBotMoveChosen?: (uci: string) => void;
+  /** Saves the game before its first move, and when it is left inside the app. A regular game has
+   * nothing to resume before the first move, and its clock is saved only by a move or a hidden tab;
+   * a Sparring game has used one of the day's slots, and its clock counts for a ranked score. */
+  savesFromStart?: boolean;
 }
 
 /** The full state + callback contract this hook exposes. Serializable aside
@@ -671,20 +675,33 @@ export function useBotGame(
   // `chargeableElapsedMs()` below is then correctly clamped to the instant
   // of hiding, not a later read.
 
+  const writeHideTimeSnapshot = useCallback((): void => {
+    // No resumable snapshot to overwrite for a dormant (not-yet-confirmed)
+    // resumed game, and a terminal game's persistence is already owned by
+    // `finalizeGame`'s enqueue-and-clear — not this write.
+    if (!live || outcomeRef.current) return;
+    const folded = foldClockBasesForSnapshot(
+      getClockBase(),
+      activeColor,
+      settings.userColor,
+      chargeableElapsedMs(),
+    );
+    writeSnapshot(snapshotOwnerKey, buildSnapshot(folded, movesSinceLastDeclineRef.current));
+    // getClockBase and movesSinceLastDeclineRef are stable props (ref
+    // identity/[] deps never change) — listing them does not change when
+    // the effect below re-runs.
+  }, [
+    live,
+    activeColor,
+    settings.userColor,
+    snapshotOwnerKey,
+    chargeableElapsedMs,
+    buildSnapshot,
+    getClockBase,
+    movesSinceLastDeclineRef,
+  ]);
+
   useEffect(() => {
-    const writeHideTimeSnapshot = (): void => {
-      // No resumable snapshot to overwrite for a dormant (not-yet-confirmed)
-      // resumed game, and a terminal game's persistence is already owned by
-      // `finalizeGame`'s enqueue-and-clear — not this write.
-      if (!live || outcomeRef.current) return;
-      const folded = foldClockBasesForSnapshot(
-        getClockBase(),
-        activeColor,
-        settings.userColor,
-        chargeableElapsedMs(),
-      );
-      writeSnapshot(snapshotOwnerKey, buildSnapshot(folded, movesSinceLastDeclineRef.current));
-    };
     const handleVisibilityHide = (): void => {
       if (document.visibilityState === 'hidden') writeHideTimeSnapshot();
     };
@@ -699,19 +716,25 @@ export function useBotGame(
       document.removeEventListener('visibilitychange', handleVisibilityHide);
       window.removeEventListener('pagehide', writeHideTimeSnapshot);
     };
-    // getClockBase and movesSinceLastDeclineRef are stable props (ref
-    // identity/[] deps never change) — listing them does not change when
-    // this effect re-runs.
-  }, [
-    live,
-    activeColor,
-    settings.userColor,
-    snapshotOwnerKey,
-    chargeableElapsedMs,
-    buildSnapshot,
-    getClockBase,
-    movesSinceLastDeclineRef,
-  ]);
+  }, [writeHideTimeSnapshot]);
+
+  // ─── The first and the last snapshot of a mounted game (`savesFromStart`) ──
+  //
+  // Bug fix (Phase 288 review): a Sparring game left before its first move could not be resumed,
+  // and leaving any game inside the app gave the thinking time back.
+  const savesFromStart = extras?.savesFromStart === true;
+  const writeOnLeaveRef = useRef(writeHideTimeSnapshot);
+  useEffect(() => {
+    writeOnLeaveRef.current = writeHideTimeSnapshot;
+  }, [writeHideTimeSnapshot]);
+  useEffect(() => {
+    if (!savesFromStart) return;
+    // Also behind the engine gate, where the game is not live yet.
+    if (chessRef.current.history().length === 0 && outcomeRef.current === null) {
+      writeSnapshot(snapshotOwnerKey, buildSnapshot(getClockBase(), movesSinceLastDeclineRef.current));
+    }
+    return () => writeOnLeaveRef.current();
+  }, [savesFromStart, snapshotOwnerKey, buildSnapshot, getClockBase, movesSinceLastDeclineRef]);
 
   // ─── Engine-dispatch sub-hook ─────────────────────────────────────────────
   //

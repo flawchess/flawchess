@@ -27,8 +27,6 @@ export function useSparringThreats(
     // Only runs with an id (`enabled`).
     queryFn: () => sparringApi.getThreats(gameId!),
     enabled: gameId !== null && isBotGame,
-    // A finished game's grades do not change any more.
-    staleTime: Infinity,
   });
   const byPly = useMemo(
     () => new Map(data?.turns.map(({ ply, threats, smaller }) => [ply, { threats, smaller }])),

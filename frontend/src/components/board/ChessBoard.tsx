@@ -90,6 +90,9 @@ export type { SquareMarker } from './boardMarkers';
 interface ChessBoardProps {
   position: string;
   onPieceDrop: (sourceSquare: string, targetSquare: string) => boolean;
+  /** What a tap means at the moment, for boards where that changes without a move (Sparring: an
+   * arrow, then a move). A change drops the selected square, as a new position does. */
+  selectionKey?: string;
   flipped?: boolean;
   /** Highlight: { from: "e2", to: "e4" } for the last move */
   lastMove?: { from: string; to: string } | null;
@@ -407,7 +410,7 @@ function ArrowOverlay({
   );
 }
 
-export function ChessBoard({ position, onPieceDrop, flipped = false, lastMove, lastMoveColor, arrows = [], squareMarkers = [], id, maxWidth = 400, heightRef, animationDurationInMs, resize }: ChessBoardProps) {
+export function ChessBoard({ position, onPieceDrop, selectionKey, flipped = false, lastMove, lastMoveColor, arrows = [], squareMarkers = [], id, maxWidth = 400, heightRef, animationDurationInMs, resize }: ChessBoardProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   // Start at 0 so we don't mount react-chessboard until the container has measured.
   // Mounting with a non-zero width inside a display:none parent (e.g. the hidden
@@ -419,6 +422,7 @@ export function ChessBoard({ position, onPieceDrop, flipped = false, lastMove, l
   const [rimPx, setRimPx] = useState(0);
   const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
   const [prevPosition, setPrevPosition] = useState<string>(position);
+  const [prevSelectionKey, setPrevSelectionKey] = useState(selectionKey);
   const lastTouchTapRef = useRef<TouchTap | null>(null);
 
   // Bug fix (Phase 251 UAT): a layout effect, so the first measurement lands before the
@@ -462,6 +466,12 @@ export function ChessBoard({ position, onPieceDrop, flipped = false, lastMove, l
   // State update during render is the React-recommended pattern for derived state resets.
   if (prevPosition !== position) {
     setPrevPosition(position);
+    setSelectedSquare(null);
+  }
+  // Bug fix (Phase 288 review): an arrow drawn with two taps onto the player's own piece left that
+  // piece selected, so the next tap on it deselected it instead of starting the move.
+  if (prevSelectionKey !== selectionKey) {
+    setPrevSelectionKey(selectionKey);
     setSelectedSquare(null);
   }
 

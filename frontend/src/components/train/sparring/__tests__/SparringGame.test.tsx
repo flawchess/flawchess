@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AxiosError, AxiosHeaders } from 'axios';
 import { Chess } from 'chess.js';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,7 +18,10 @@ import { SparringGame } from '@/components/train/sparring/SparringGame';
 import type { SparringGameProps } from '@/components/train/sparring/SparringGame';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { BotGameSettings, UseBotGameState } from '@/hooks/useBotGame';
+import { TRAIN_PROGRESS_QUERY_KEY } from '@/hooks/useTrainProgress';
 import type { BotGameOutcome } from '@/lib/botGameEnd';
+import { enqueuePendingStore, listPendingStore } from '@/lib/botPendingStore';
+import { hasOpenSparringGame } from '@/lib/sparringSnapshot';
 import type { SparringConfig } from '@/lib/sparringRoutine';
 import type { SparringSummaryResponse, SparringTurnResponse } from '@/types/sparring';
 
@@ -104,6 +108,7 @@ vi.mock('@/hooks/useBotGame', () => ({
   useBotGame: (settings: BotGameSettings) => useFakeBotGame(settings),
 }));
 
+const OWNER = 'trainer@example.com';
 const ALL: SparringConfig = { threat: true, critical: true, blunder: true, liveFeedback: true };
 const SETTINGS = {
   botElo: 1200,
@@ -160,14 +165,14 @@ async function mount(config: Partial<SparringConfig> = {}) {
     gameUuid: 'uuid-1',
     settings: SETTINGS,
     config: { ...ALL, ...config },
-    ownerKey: 'trainer@example.com',
+    ownerKey: OWNER,
     resume: null,
     playerName: 'trainer',
     currentStrength: null,
     ...spies,
   };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  render(
+  const { unmount } = render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
         <MemoryRouter>
@@ -178,7 +183,7 @@ async function mount(config: Partial<SparringConfig> = {}) {
     </QueryClientProvider>,
   );
   await act(async () => {});
-  return spies;
+  return { ...spies, client, unmount };
 }
 
 function board(): ChessBoardProps {
@@ -349,12 +354,59 @@ describe('SparringGame: the end', () => {
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
+  it('a grade that arrives after the end does not bring the game back', async () => {
+    await mount();
+    let arrived: (value: SparringTurnResponse) => void = () => {};
+    vi.mocked(sparringApi.move).mockReturnValue(new Promise((resolve) => (arrived = resolve)));
+    await click('sparring-btn-no-threat');
+    await drop('b1', 'd2');
+    await click('sparring-btn-confirm');
+    expect(hasOpenSparringGame(OWNER)).toBe(true);
+    await act(async () => fake.current.end(LOST));
+    expect(hasOpenSparringGame(OWNER)).toBe(false);
+    await act(async () => arrived(turn({ moved: true })));
+    expect(hasOpenSparringGame(OWNER)).toBe(false);
+  });
+
+  it('closed before the game is stored, the day still gets its new state', async () => {
+    let stored: (value: unknown) => void = () => {};
+    vi.mocked(botsApi.storeGame).mockReturnValue(new Promise((resolve) => (stored = resolve)) as never);
+    const { client, unmount } = await mount();
+    enqueuePendingStore(OWNER, { gameUuid: 'uuid-1', pgn: '*', settings: SETTINGS, enqueuedAt: 1 });
+    await act(async () => fake.current.end(LOST));
+    await waitFor(() => expect(botsApi.storeGame).toHaveBeenCalledTimes(1));
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    unmount();
+    await act(async () => stored({ game_id: 7 }));
+    expect(listPendingStore(OWNER)).toEqual([]);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: TRAIN_PROGRESS_QUERY_KEY });
+  });
+
+  it('a game the server refuses is not promised to count later', async () => {
+    const config = { headers: new AxiosHeaders() };
+    vi.mocked(botsApi.storeGame).mockRejectedValue(
+      new AxiosError('refused', undefined, config, undefined, {
+        status: 422,
+        statusText: '',
+        headers: {},
+        config,
+        data: {},
+      }),
+    );
+    await mount();
+    await act(async () => fake.current.end(LOST));
+    await waitFor(() =>
+      expect(screen.getByTestId('sparring-result-status').getAttribute('data-status')).toBe('refused'),
+    );
+    expect(screen.getByTestId('sparring-result-status').textContent).not.toContain('counts');
+  });
+
   it('says that the game is kept on the device when it cannot be stored', async () => {
     vi.mocked(botsApi.storeGame).mockRejectedValue(new Error('offline'));
     await mount();
     await act(async () => fake.current.end(LOST));
     await waitFor(
-      () => expect(screen.getByTestId('sparring-result-status').getAttribute('data-status')).toBe('offline'),
+      () => expect(screen.getByTestId('sparring-result-status').getAttribute('data-status')).toBe('unsent'),
       { timeout: 10_000 },
     );
     expect(screen.queryByTestId('btn-sparring-play-again')).toBeNull();

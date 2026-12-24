@@ -78,9 +78,9 @@ export interface RoutineState {
   early: SparringTurnResponse | null;
   banked: SparringBankReason | null;
   detached: DetachReason | null;
-  /** The points so far, live feedback only. `pointsPly` is the turn they were read at. */
+  /** The points so far, live feedback only. `pointsRank` orders the responses they came with. */
   points: SparringPoints;
-  pointsPly: number;
+  pointsRank: number;
   /** The points badge over the board. */
   gain: RoutineGain | null;
   note: RoutineNote | null;
@@ -96,7 +96,7 @@ export const INITIAL_ROUTINE: RoutineState = {
   banked: null,
   detached: null,
   points: { scored: 0, possible: 0 },
-  pointsPly: -1,
+  pointsRank: -1,
   gain: null,
   note: null,
   playedPly: -1,
@@ -105,6 +105,9 @@ export const INITIAL_ROUTINE: RoutineState = {
 
 /** Which request a response answers. */
 export type ResponseSource = 'turn' | 'answer' | 'move';
+/** The order the requests of one turn are sent in. */
+const SOURCE_ORDER: Record<ResponseSource, number> = { turn: 0, answer: 1, move: 2 };
+const SOURCES = Object.keys(SOURCE_ORDER).length;
 
 export type RoutineEvent =
   | { type: 'OPEN_TURN'; plan: TurnPlan }
@@ -190,9 +193,14 @@ function hasVerdict(turn: RoutineTurn | null): boolean {
   return turn !== null && (turn.threat !== null || turn.unscored);
 }
 
-function withPoints(state: RoutineState, response: SparringTurnResponse): RoutineState {
-  if (response.points === null || response.ply < state.pointsPly) return state;
-  return { ...state, points: response.points, pointsPly: response.ply };
+/**
+ * The total of the latest request. Bug fix (Phase 288 review): a turn's request and its answer wait
+ * for the same grade, so the turn's older total could arrive second and set the points back.
+ */
+function withPoints(state: RoutineState, response: SparringTurnResponse, source: ResponseSource): RoutineState {
+  const rank = response.ply * SOURCES + SOURCE_ORDER[source];
+  if (response.points === null || rank < state.pointsRank) return state;
+  return { ...state, points: response.points, pointsRank: rank };
 }
 
 /**
@@ -245,7 +253,7 @@ function applyResponse(
   response: SparringTurnResponse,
   source: ResponseSource,
 ): RoutineState {
-  let next = withMoveFeedback(withPoints(state, response), response);
+  let next = withMoveFeedback(withPoints(state, response, source), response);
   if (response.banked !== null) next = { ...next, banked: response.banked };
   const { turn } = next;
   // The grade is there before the bot's move is on the board: kept for the turn it belongs to.

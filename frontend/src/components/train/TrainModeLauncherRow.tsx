@@ -126,7 +126,8 @@ export function TrainModeLauncherRow({
   const actions = useTrainTodayActions();
   const copy = MODE_COPY[mode];
   const { state } = progress;
-  const isOff = state === 'off';
+  // A Sparring game in progress can be finished after the mode was switched off.
+  const isOff = state === 'off' && override?.action !== 'resume';
 
   const start = override === undefined ? defaultAction(progress) : override.action;
   let action: ReactElement | null = null;

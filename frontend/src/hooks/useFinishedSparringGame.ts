@@ -4,17 +4,21 @@
  * The store request also closes the game on the server (D-17), after which no answer scores any
  * more. So the last move goes first: the store waits for it, a bounded time. The finished game is
  * already in the offline queue at that point (`finalizeGame`), so leaving during the wait or a
- * failed request loses nothing; the next visit of Sparring or the bots page sends it.
+ * failed request loses nothing; the Train page or the bots page sends it (`useSendFinishedGames`).
+ * Points of moves that had not arrived by then are lost (D-46).
  */
 
 import { useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import axios from 'axios';
+import { botsApi } from '@/api/client';
 import { BOT_PERSONA_WINS_QUERY_KEY } from '@/hooks/useBotPersonaWins';
 import type { BotGameSettings, UseBotGameState } from '@/hooks/useBotGame';
 import { useTier1EnqueueForGame } from '@/hooks/useEnqueueGame';
 import { useSparringSummary } from '@/hooks/useSparring';
-import { toStoreRequest, useStoreBotGame } from '@/hooks/useStoreBotGame';
+import { SPARRING_STORE_KEY } from '@/hooks/useSendFinishedGames';
+import { shouldRetryStore, toStoreRequest } from '@/hooks/useStoreBotGame';
 import { TRAIN_LEADERBOARD_QUERY_KEY } from '@/hooks/useTrainLeaderboard';
 import { TRAIN_PROGRESS_QUERY_KEY } from '@/hooks/useTrainProgress';
 import { ROUTINE_FROM_PLY } from '@/generated/sparring';
@@ -26,18 +30,23 @@ import {
 import { isStorableBotGame } from '@/lib/botGamePgn';
 import { removePendingStore } from '@/lib/botPendingStore';
 import type { MoverColor } from '@/lib/liveFlaw';
+import type { StoreBotGameRequest, StoreBotGameResponse } from '@/types/bots';
 import type { SparringSummaryResponse } from '@/types/sparring';
 
 /** How long the end of the game waits for the last move's request. */
 export const LAST_MOVE_WAIT_MS = 3_000;
 
+const STATUS_UNPROCESSABLE = 422;
+
 /**
- * `saving`: on its way. `offline`: stored on the device, sent later. `none`: too short to be
- * stored (FLAWCHESS-64, both sides have to move), so it has no score.
+ * `saving`: on its way. `unsent`: kept on the device, sent later. `refused`: the server will never
+ * take it. `none`: too short to be stored (FLAWCHESS-64, both sides have to move), so it has no
+ * score.
  */
 export type SparringScore =
   | { status: 'saving' }
-  | { status: 'offline' }
+  | { status: 'unsent' }
+  | { status: 'refused' }
   | { status: 'none' }
   | { status: 'failed' }
   | { status: 'ready'; summary: SparringSummaryResponse };
@@ -57,6 +66,42 @@ function sparringAnalysisUrl(gameId: number, plyCount: number, userColor: MoverC
     : buildTrainPuzzleAnalysisUrl(gameId, firstTurn);
 }
 
+interface FinishedGame {
+  request: StoreBotGameRequest;
+  /** Resolves when the last move has arrived, or its wait is over. */
+  lastMove: Promise<void>;
+}
+
+/** Everything that has to happen after the store is an option of the mutation, not of the call:
+ * those are skipped once the dialog is closed (Phase 288 review). */
+function useStoreFinishedGame(ownerKey: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation<StoreBotGameResponse, Error, FinishedGame>({
+    mutationKey: SPARRING_STORE_KEY,
+    mutationFn: async ({ request, lastMove }) => {
+      await lastMove;
+      return botsApi.storeGame(request);
+    },
+    retry: shouldRetryStore,
+    // Offline it fails and says so; the queue sends the game later.
+    networkMode: 'always',
+    onSuccess: (_stored, { request }) => {
+      removePendingStore(ownerKey, request.game_uuid);
+      for (const queryKey of [
+        BOT_PERSONA_WINS_QUERY_KEY,
+        TRAIN_PROGRESS_QUERY_KEY,
+        TRAIN_LEADERBOARD_QUERY_KEY,
+      ]) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
+    },
+  });
+}
+
+function isRefused(error: Error | null): boolean {
+  return axios.isAxiosError(error) && error.response?.status === STATUS_UNPROCESSABLE;
+}
+
 export function useFinishedSparringGame(
   game: UseBotGameState,
   settings: BotGameSettings,
@@ -64,8 +109,7 @@ export function useFinishedSparringGame(
   settled: (limitMs: number) => Promise<void>,
 ): FinishedSparringGame {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const store = useStoreBotGame();
+  const store = useStoreFinishedGame(ownerKey);
   const { outcome, pgn, gameUuid, moveHistory } = game;
   const isStorable = isStorableBotGame(moveHistory.length);
   const storedForRef = useRef<string | null>(null);
@@ -75,21 +119,8 @@ export function useFinishedSparringGame(
     if (storedForRef.current === gameUuid) return;
     storedForRef.current = gameUuid;
     const request = toStoreRequest({ gameUuid, pgn, settings, enqueuedAt: Date.now() });
-    void settled(LAST_MOVE_WAIT_MS).then(() =>
-      mutate(request, {
-        onSuccess: () => {
-          removePendingStore(ownerKey, gameUuid);
-          for (const queryKey of [
-            BOT_PERSONA_WINS_QUERY_KEY,
-            TRAIN_PROGRESS_QUERY_KEY,
-            TRAIN_LEADERBOARD_QUERY_KEY,
-          ]) {
-            void queryClient.invalidateQueries({ queryKey });
-          }
-        },
-      }),
-    );
-  }, [outcome, pgn, gameUuid, isStorable, settings, ownerKey, settled, mutate, queryClient]);
+    mutate({ request, lastMove: settled(LAST_MOVE_WAIT_MS) });
+  }, [outcome, pgn, gameUuid, isStorable, settings, settled, mutate]);
 
   const summary = useSparringSummary(gameUuid, store.isSuccess);
   const enqueueTier1 = useTier1EnqueueForGame();
@@ -107,7 +138,7 @@ export function useFinishedSparringGame(
 
   let score: SparringScore = { status: 'saving' };
   if (!isStorable) score = { status: 'none' };
-  else if (store.isError) score = { status: 'offline' };
+  else if (store.isError) score = { status: isRefused(store.error) ? 'refused' : 'unsent' };
   else if (summary.data !== undefined) score = { status: 'ready', summary: summary.data };
   else if (summary.isError) score = { status: 'failed' };
 
