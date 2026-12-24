@@ -18,6 +18,11 @@ import { cn } from '@/lib/utils';
 
 const PANEL_HEIGHT_CLASS = 'h-30 short:h-24 trainside:h-40 trainside:short:h-36 lg:h-34 lg:trainside:h-34';
 
+/** Above the board the panel is at least as wide as the board, and uses the screen's width where a
+ * short screen makes the board small (285 of 375 px at 375x553), so the text needs fewer rows. */
+const PANEL_WIDTH_CLASS =
+  'relative left-1/2 w-[min(100vw-1rem,28rem)] min-w-full -translate-x-1/2 trainside:left-0 trainside:w-full trainside:translate-x-0';
+
 const TONE_ICON = { correct: Check, partial: Minus, wrong: X, neutral: Minus } as const;
 
 function toneInk(tone: CoachTone): string | undefined {
@@ -30,7 +35,7 @@ function NoteMark({ tone }: { tone: CoachTone }): ReactElement {
 }
 
 export interface SparringCoachProps {
-  /** One line next to `actions` (about 26 characters): the narrowest panel has no room for two. */
+  /** One line next to `actions` (about 33 characters): the panel has no room for two. */
   prompt: string;
   note: CoachNote | null;
   /** The question's buttons. */
@@ -40,7 +45,7 @@ export interface SparringCoachProps {
 export function SparringCoach({ prompt, note, actions }: SparringCoachProps): ReactElement {
   const hasActions = actions !== undefined;
   return (
-    <div className="flex w-full items-center gap-2" data-testid="sparring-coach">
+    <div className={cn('flex items-center gap-2', PANEL_WIDTH_CLASS)} data-testid="sparring-coach">
       <TrainBotAvatar persona={SPARRING_COACH} className="size-14 shrink-0 text-3xl lg:size-18" />
       <div
         className={cn(

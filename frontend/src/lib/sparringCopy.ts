@@ -4,6 +4,9 @@
  *
  * The missed threat is never named during the game (D-28), so a wrong answer only says "look
  * again".
+ *
+ * The coach's panel has a fixed height, so a result has to fit one row of a 375 px phone (about 33
+ * characters) and a line without buttons two rows.
  */
 
 import { MAX_SCORED_TURNS, ROUTINE_FROM_PLY } from '@/generated/sparring';
@@ -37,30 +40,30 @@ export interface CoachNote {
 
 const THREAT_NOTE: Record<SparringThreatResult, string> = {
   caught: 'Threat spotted.',
-  smaller_threat: "A threat, but there's a bigger one.",
+  smaller_threat: "There's a bigger threat.",
   correct_none: 'Correct, no threat.',
-  accepted_unclear: 'Accepted, this one is unclear.',
-  missed: 'There is a threat. Look again.',
+  accepted_unclear: 'Unclear, so accepted.',
+  missed: "There's a threat. Look again.",
   wrong_arrow: 'Not the threat. Look again.',
   false_alarm: 'False alarm.',
 };
 
 const MOVE_TIER_NOTE: Record<SparringMoveTier, string> = {
   good: 'Good move.',
-  inaccuracy: 'Your move was inaccurate.',
-  wrong: 'Your move was not good enough.',
+  inaccuracy: 'Inaccurate.',
+  wrong: 'Weak move.',
 };
 
+/** In the words of the question's buttons. */
 function guessNote({ one_critical, correct }: SparringCriticalFeedback): string {
-  const truth = one_critical ? 'only one critical move' : 'several good moves';
-  return correct ? `Right, ${truth}.` : `There ${one_critical ? 'was' : 'were'} ${truth}.`;
+  return `${correct ? 'Right' : 'No'}, ${one_critical ? 'one critical' : 'several'}.`;
 }
 
 function moveNote(critical: SparringCriticalFeedback | null, move: SparringMoveFeedback | null): CoachNote {
   const parts: string[] = [];
   if (critical !== null) parts.push(guessNote(critical));
   if (move !== null) {
-    if (move.is_blunder) parts.push('That was a blunder.');
+    if (move.is_blunder) parts.push(critical === null ? 'That was a blunder.' : 'Blunder.');
     else parts.push(move.tier === null ? 'Safe move.' : MOVE_TIER_NOTE[move.tier]);
   }
   return { text: parts.join(' '), tone: moveTone(critical, move) };
@@ -78,23 +81,23 @@ export function noteCopy(note: RoutineNote): CoachNote {
     case 'threat':
       return { text: THREAT_NOTE[note.feedback.result], tone: resultTone(note.feedback.result) };
     case 'unscored':
-      return { text: "No grade in time, so this one doesn't count.", tone: 'neutral' };
+      return { text: 'Graded too late, not counted.', tone: 'neutral' };
     case 'move':
       return moveNote(note.critical, note.move);
   }
 }
 
 export const BANKED_COPY: Record<SparringBankReason, string> = {
-  decided: 'This game is decided, so your points are safe. No more questions, just finish it.',
-  limit: `${MAX_SCORED_TURNS} moves scored, that's all for one game. Your points are safe. No more questions.`,
+  decided: 'Decided! Points are safe, no more questions.',
+  limit: `${MAX_SCORED_TURNS} moves scored, that's all. Points are safe.`,
 };
 
-const DETACHED_COPY = 'Nothing more is scored in this game. Play on if you like.';
+const DETACHED_COPY = 'Not scored any more. Play on if you like.';
 
 const SKIP_COPY: Record<SkipReason, string> = {
   opening: `Play your opening. My questions start at move ${FIRST_ROUTINE_MOVE}.`,
-  repeated: 'We have been here before, so no questions.',
-  single_move: 'There is only one legal move.',
+  repeated: 'Seen before, so no questions.',
+  single_move: 'Only one legal move.',
   server: 'Your move.',
 };
 
