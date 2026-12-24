@@ -46,6 +46,7 @@ Last updated: 2026-11-29
 
 ## Bots list and setup
 
+- [x] The host's bubble sticks to the top while the list scrolls (Phase 288 D-60, 2026-12-24), also in Sparring's setup. Checked at 1280x800, 375x647, 375x553, 933x617 and 816x528: 92 to 164px high, two rows of bots stay visible at 375x553, no horizontal overflow
 - [x] No horizontal overflow, usable at the target sizes
 - [ ] Inner landscape: the list is a narrow centred column, consider using the width
 - [x] Header removed below 1024px (2026-11-26), the page starts 45px higher
