@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
 import { onOff, trackFeature } from '@/lib/analytics';
-import type { Persona } from '@/lib/personas/personaRegistry';
+import { personaRatingIsLowerLimit, type Persona } from '@/lib/personas/personaRegistry';
 import { useThemedPersona } from '@/lib/personas/themedPersona';
 import type { SparringConfig } from '@/lib/sparringRoutine';
 import {
@@ -155,7 +155,7 @@ export function SparringSetupDialog({
                   {`${persona.style} · ${persona.calibratedLabel}`}
                 </p>
                 <PersonaEloDisclosurePopover
-                  isFloorRung={persona.rung === 800}
+                  isLowerLimit={personaRatingIsLowerLimit(persona)}
                   ariaLabel={`About ${persona.name}'s ELO measurement`}
                 />
               </div>

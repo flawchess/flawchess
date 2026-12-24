@@ -19,7 +19,7 @@ from app.models.user import User
 from app.models.user_rating_anchors import UserRatingAnchor
 from app.services import sparring_live, train_medals
 from app.services.guest_cleanup_service import _purge_guest
-from app.services.sparring_service import not_ranked_reason, playing_strength, resigned_too_early
+from app.services.sparring_service import not_ranked_reason, resigned_too_early
 from tests.blunder_check_seed import register_user
 from tests.sparring_api import BASE, Graders, Player, utc
 from tests.threat_check_api import Clock, read_train_settings, set_train_settings
@@ -369,18 +369,10 @@ async def test_the_launch_notice_ends_with_a_game_a_dismissal_or_a_new_goal(
 
 
 async def test_the_rating_rule() -> None:
-    # The label plus what the bot plays above it (`BOARD_BOT_RATING_CORRECTION`).
-    assert [playing_strength(r) for r in (800, 875, 1450, 1500, 1800)] == [
-        800,
-        975,
-        1550,
-        1800,
-        2300,
-    ]
-    assert not_ranked_reason(None, 1800) == "no_rating"
-    assert not_ranked_reason(1700, 1400) is None
-    assert not_ranked_reason(1701, 1400) == "bot_too_weak"
-    assert not_ranked_reason(2500, 1800) is None
+    assert not_ranked_reason(None, 2400) == "no_rating"
+    assert not_ranked_reason(1600, 1400) is None
+    assert not_ranked_reason(1601, 1400) == "bot_too_weak"
+    assert not_ranked_reason(1200, 1400) is None
 
 
 async def test_the_players_rating_comes_from_any_time_control(

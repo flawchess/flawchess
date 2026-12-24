@@ -56,7 +56,6 @@ from app.services.sparring_live import board_at, facts_of, is_banked, position_o
 from app.services.sparring_rules import (
     ANSWER_WAIT_LIMIT_MS,
     ANSWER_WAIT_NETWORK_MARGIN_MS,
-    BOARD_BOT_RATING_CORRECTION,
     BOARD_MAX_RATING_DEFICIT,
     GOAL_MIN_RESIGN_MOVE,
     RESERVATION_SECONDS,
@@ -106,17 +105,11 @@ class SparringInvalidError(Exception):
 # ---------------------------------------------------------------------------
 
 
-def playing_strength(bot_rating: int) -> int:
-    """What a bot with this label plays like, by its games against humans (D8)."""
-    added = [points for label, points in BOARD_BOT_RATING_CORRECTION if bot_rating >= label]
-    return bot_rating + (added[-1] if added else 0)
-
-
 def not_ranked_reason(player_rating: int | None, bot_rating: int) -> NotRankedReason | None:
     """D8: why the game does not count on the boards; None when it does."""
     if player_rating is None:
         return "no_rating"
-    if playing_strength(bot_rating) < player_rating - BOARD_MAX_RATING_DEFICIT:
+    if bot_rating < player_rating - BOARD_MAX_RATING_DEFICIT:
         return "bot_too_weak"
     return None
 

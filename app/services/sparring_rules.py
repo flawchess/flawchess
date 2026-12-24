@@ -78,14 +78,6 @@ MAX_SCORED_TURNS: Final[int] = 40
 GOAL_MIN_RESIGN_MOVE: Final[int] = 10
 # A game counts on the boards when the bot is at most this much weaker than the player.
 BOARD_MAX_RATING_DEFICIT: Final[int] = 200
-# How far above its label a bot plays, by the stored games against humans: the low end of the
-# estimates in `reports/bots/bot-strength-2026-12-24.md`. (label from, points added), ascending.
-# Set it to zero in the commit that relabels the bots.
-BOARD_BOT_RATING_CORRECTION: Final[tuple[tuple[int, int], ...]] = (
-    (875, 100),
-    (1475, 300),
-    (1700, 500),
-)
 # Games a week from which the Score % is ranked.
 SCORE_QUALIFY_MIN_GAMES: Final[int] = 3
 # D-47: a game counts there in full from this many possible points; shorter ones add up to full

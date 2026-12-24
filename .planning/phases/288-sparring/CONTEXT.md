@@ -70,7 +70,8 @@ threshold on expected score; a complete day stays complete). Further ones:
   score of the bar can differ from the drill's.
 - **D-26 D8 compares with what the bot plays, not with its label:** label plus `BOARD_BOT_RATING_CORRECTION`
   (+100 from 875, +300 from 1475, +500 from 1700; the low end of the estimates in
-  `reports/bots/bot-strength-2026-12-24.md`). Set it to zero when the bots are relabelled.
+  `reports/bots/bot-strength-2026-12-24.md`). Set it to zero when the bots are relabelled. **Superseded the same day** by
+  the new labels (branch `bots/human-labels`): the label is the strength, the correction is gone. D-44's copy is exact now.
 - **D-27 With live feedback off nobody waits for a grade,** so the 3 s limit does not apply and an answer graded
   late still counts. The limit protects the player from waiting, not the score.
 - **D-28 With live feedback on, the missed threat is not named during the game** (seed: "right or wrong, without
@@ -124,7 +125,7 @@ threshold on expected score; a complete day stays complete). Further ones:
 ## Deferred
 
 - The TypeScript port of the grader (fallback of D2, and SEED-261208-r4k stage 2).
-- New bot labels: this phase only writes a recommendation.
+- New bot labels: this phase only writes a recommendation. Done on `bots/human-labels`, to be released together.
 - Sparring charts on the admin Activity page (the tenure counts include finished Sparring games).
 
 ## Acceptance criteria
