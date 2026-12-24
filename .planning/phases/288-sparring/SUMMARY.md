@@ -1,6 +1,6 @@
 # Phase 288 Summary: Sparring
 
-Built autonomously on 2026-12-24 on `phase/288-sparring`, not merged. Decisions D-11 to D-59 and AC-1 to AC-23 in
+Built autonomously on 2026-12-24 on `phase/288-sparring`, not merged. Decisions D-11 to D-60 and AC-1 to AC-23 in
 `CONTEXT.md`, the step log in `PLAN.md`, what the owner has to check in `UAT.md`. The bot resignation switch went to `main`
 before the phase (`e2b6734bc`).
 
@@ -104,6 +104,9 @@ them after the review fixes.
   set to 2), the generated constant in the coach's line.
 - **A warning box in the setup dialog for a bot that is too weak** (D-59). Evidence: `SparringTab.test.tsx`; browser with a rating of 1778 in Classic
   (seven sizes) and Zen Garden (five): one row, the dialog does not scroll; none for a bot that counts.
+- **The host stays on top of the bot list** (D-60, `StickyRosterHost.tsx`), also on the regular Bots page. Evidence: `StickyRosterHost.test.tsx`,
+  `PersonaGrid.test.tsx`; browser, both pages, Classic (1280x800, 375x647, 375x553, 933x617) and Zen Garden (1280x800, 375x647, 816x528): it sticks to the
+  end of the list, the page at rest is unchanged to the pixel, no horizontal overflow. It takes 92 to 164px; at 375x553 two rows of bots stay visible.
 
 ## Deviations from the seed
 

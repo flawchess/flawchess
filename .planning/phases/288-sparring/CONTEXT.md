@@ -148,6 +148,8 @@ threshold on expected score; a complete day stays complete). Further ones:
 - **D-58 At most 50 scored moves a game** (owner, 2026-12-24; amends D10, was 40). About 3% of the bot games of 20 moves or more on prod are longer.
 - **D-59 The setup dialog warns about a bot that is too weak** (owner's UAT, 2026-12-24; adds to D-53): the app's warning box under the bot's name,
   "Too weak for the leaderboards.", in place of the grey hint beside the checks. Without a rating the hint stays, as it is the same for every bot.
+- **D-60 The host stays on top while the bot list scrolls** (owner's UAT, 2026-12-24), in Sparring's setup and on the regular Bots page: avatar and
+  bubble together, since the avatar alone would lie over the cards. Hilda's feedback ask on the Bots page scrolls away as before.
 
 ## Deferred
 

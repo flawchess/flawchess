@@ -205,6 +205,8 @@ describe('PersonaGrid: milestone feedback ask', () => {
     expect(stub.getAttribute('data-avatar-size')).toBe('large');
     expect(screen.queryByTestId('bots-welcome-bubble')).toBeNull();
     expect(screen.queryByTestId('bots-intro-info')).toBeNull();
+    // The ask scrolls away with the page, only the greeting stays.
+    expect(screen.queryByTestId('bots-roster-host')).toBeNull();
     // The roster itself is untouched.
     expect(
       screen.getByTestId('bots-persona-grid').querySelectorAll('[data-testid^="bots-persona-card-"]')

@@ -11,6 +11,7 @@
 import type { ReactElement } from 'react';
 import { format } from 'date-fns';
 import { PersonaRoster } from '@/components/bots/PersonaRoster';
+import { StickyRosterHost } from '@/components/bots/StickyRosterHost';
 import { FeedbackAskBubble } from '@/components/feedback/FeedbackAskBubble';
 import { TrainBotBubble } from '@/components/train/TrainBotBubble';
 import { Button } from '@/components/ui/button';
@@ -57,9 +58,11 @@ export interface PersonaGridProps {
  * `varianceBonus` and `contempt` only bite on the Light/Deep rungs, while the
  * prior reweighting and opening books tilt every rung.
  *
+ * The host stays in view while the roster scrolls (`StickyRosterHost`).
+ *
  * While the milestone feedback ask is active (`feedbackAskDays`
  * non-null) Hilda's `FeedbackAskBubble` takes this slot instead of the host
- * greeting.
+ * greeting. It scrolls away: an ask should not follow the player down the page.
  */
 function BotWelcomeBubble({ feedbackAskDays }: { feedbackAskDays: number | null }): ReactElement {
   if (feedbackAskDays != null) {
@@ -78,44 +81,46 @@ function BotWelcomeBubble({ feedbackAskDays }: { feedbackAskDays: number | null 
   const host = rosterHost({ today });
 
   return (
-    <section data-testid="bots-intro" className="space-y-3 text-sm text-muted-foreground">
-      <div data-testid="bots-welcome-bubble">
-        <TrainBotBubble persona={host.persona} state="prompt" avatarSize="large">
-          {/* The info trigger sits inline at the END of the greeting it
-              expands (Train landing pattern). `align-middle` keeps the 16px
-              glyph on the text baseline when the sentence wraps. */}
-          <p>
-            {host.copy} {ROSTER_HUMAN_LIKE_LINE}{' '}
-            <span className="inline-flex align-middle">
-              <InfoPopover ariaLabel="About the bot opponents" testId="bots-intro-info">
-                <div className="max-w-xs space-y-2">
-                  {/* Non-technical engine explainer, kept in the register
-                      of AnalysisTabs.tsx's FlawChessInfoTooltip: no "Maia", no
-                      "MCTS", no "expectimax". It describes what the engine
-                      KNOWS (how players at a rating move), never that the
-                      bot calculates — 20 of the 36 personas run no search
-                      at all. */}
-                  <p>
-                    These bots are driven by the FlawChess Engine and play like human players, not
-                    like weakened engines. Beyond which move is objectively best, it models how real
-                    players at a given rating actually move: which moves they find, and which they
-                    miss.
-                  </p>
-                  <p>
-                    So a bot never plays perfectly and then throws in a random blunder, the way a
-                    dialed-down engine does. Its mistakes look like the ones you meet online.
-                  </p>
-                  <p>
-                    Each style tilts that further: Attackers press, Tricksters play for
-                    complications, Grinders trade down and never resign, Walls keep it quiet.
-                  </p>
-                </div>
-              </InfoPopover>
-            </span>
-          </p>
-        </TrainBotBubble>
-      </div>
-    </section>
+    <StickyRosterHost>
+      <section data-testid="bots-intro" className="space-y-3 text-sm text-muted-foreground">
+        <div data-testid="bots-welcome-bubble">
+          <TrainBotBubble persona={host.persona} state="prompt" avatarSize="large">
+            {/* The info trigger sits inline at the END of the greeting it
+                expands (Train landing pattern). `align-middle` keeps the 16px
+                glyph on the text baseline when the sentence wraps. */}
+            <p>
+              {host.copy} {ROSTER_HUMAN_LIKE_LINE}{' '}
+              <span className="inline-flex align-middle">
+                <InfoPopover ariaLabel="About the bot opponents" testId="bots-intro-info">
+                  <div className="max-w-xs space-y-2">
+                    {/* Non-technical engine explainer, kept in the register
+                        of AnalysisTabs.tsx's FlawChessInfoTooltip: no "Maia", no
+                        "MCTS", no "expectimax". It describes what the engine
+                        KNOWS (how players at a rating move), never that the
+                        bot calculates — 20 of the 36 personas run no search
+                        at all. */}
+                    <p>
+                      These bots are driven by the FlawChess Engine and play like human players, not
+                      like weakened engines. Beyond which move is objectively best, it models how real
+                      players at a given rating actually move: which moves they find, and which they
+                      miss.
+                    </p>
+                    <p>
+                      So a bot never plays perfectly and then throws in a random blunder, the way a
+                      dialed-down engine does. Its mistakes look like the ones you meet online.
+                    </p>
+                    <p>
+                      Each style tilts that further: Attackers press, Tricksters play for
+                      complications, Grinders trade down and never resign, Walls keep it quiet.
+                    </p>
+                  </div>
+                </InfoPopover>
+              </span>
+            </p>
+          </TrainBotBubble>
+        </div>
+      </section>
+    </StickyRosterHost>
   );
 }
 

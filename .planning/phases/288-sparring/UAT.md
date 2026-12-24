@@ -1,7 +1,7 @@
 # Phase 288 UAT: what the owner has to check
 
 Built autonomously on 2026-12-24 on `phase/288-sparring`; not merged, not pushed, not deployed. Decisions taken
-for you are D-11 to D-58 in `CONTEXT.md`, evidence per criterion is in `SUMMARY.md`. Every one of them can
+for you are D-11 to D-60 in `CONTEXT.md`, evidence per criterion is in `SUMMARY.md`. Every one of them can
 still change.
 
 ## U-1 Play it (desktop, dev)
@@ -42,7 +42,7 @@ The pre-merge gate has to run again after this merge.
 ## U-4c The setup (your feedback of 2026-12-24)
 
 - [ ] Sly names your estimated rating, the bots that do not count for the leaderboards are faded and can still be played (D-53);
-      the top row counts for everyone (D-54).
+      the top row counts for everyone (D-54). Their dialog shows a warning (D-59), and Sly stays on top while you scroll (D-60).
 
 ## U-5 On a real phone
 

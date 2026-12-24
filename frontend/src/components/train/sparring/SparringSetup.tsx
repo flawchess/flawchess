@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { ReactElement } from 'react';
 import { PersonaRoster } from '@/components/bots/PersonaRoster';
+import { StickyRosterHost } from '@/components/bots/StickyRosterHost';
 import { TRAIN_CTA_BUTTON_CLASS } from '@/components/train/buttonStyles';
 import { SPARRING_COACH } from '@/components/train/sparring/sparringCoachPersona';
 import { SparringSetupDialog } from '@/components/train/sparring/SparringSetupDialog';
@@ -72,16 +73,18 @@ export function SparringSetup({
       className="leaves-side-room mx-auto flex w-full max-w-2xl flex-col gap-6 pb-4"
       data-testid="sparring-setup"
     >
-      <TrainBotBubble persona={SPARRING_COACH} state="prompt" avatarSize="large">
-        <p data-testid="sparring-setup-copy">
-          {refusal === null ? rosterCopy(playerRating, hasGames) : REFUSAL_COPY[refusal]}
-          {refusal === null && playerRating !== null && (
-            <span className="inline-flex pl-1 align-middle">
-              <RatingInfo />
-            </span>
-          )}
-        </p>
-      </TrainBotBubble>
+      <StickyRosterHost>
+        <TrainBotBubble persona={SPARRING_COACH} state="prompt" avatarSize="large">
+          <p data-testid="sparring-setup-copy">
+            {refusal === null ? rosterCopy(playerRating, hasGames) : REFUSAL_COPY[refusal]}
+            {refusal === null && playerRating !== null && (
+              <span className="inline-flex pl-1 align-middle">
+                <RatingInfo />
+              </span>
+            )}
+          </p>
+        </TrainBotBubble>
+      </StickyRosterHost>
       {refusal === null && (
         <PersonaRoster
           onSelectPersona={setPersona}
