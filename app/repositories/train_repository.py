@@ -50,9 +50,14 @@ from app.models.game import Game
 from app.models.game_flaw import GameFlaw
 from app.models.game_position import GamePosition
 from app.models.herring_pool import HerringPool
+from app.models.sparring import SparringGame
 from app.models.threat_check import ThreatCheckSession
 from app.models.train_settings import TrainSettings
-from app.repositories import blunder_check_repository, threat_check_repository
+from app.repositories import (
+    blunder_check_repository,
+    sparring_repository,
+    threat_check_repository,
+)
 from app.repositories.game_flaws_repository import _SEVERITY_INT
 from app.repositories.library_repository import (
     VisibleTacticSlot,
@@ -138,9 +143,11 @@ from app.services.train_scheduler import (
     DEFAULT_PUZZLES_PER_SESSION,
     DEFAULT_REMINDER_ENABLED,
     DEFAULT_REMINDER_HOUR,
+    DEFAULT_SPARRING_GAMES_PER_DAY,
     DEFAULT_THREAT_CHECK_PER_SESSION,
     DEFAULT_TIMEZONE,
     DEFAULT_WEEKDAY_MASK,
+    SPARRING_NOTICE_DAYS,
     THREAT_CHECK_NOTICE_DAYS,
     DayOutcome,
     BlunderCheckLevel,
@@ -263,6 +270,9 @@ class TrainSettingsRow:
     threat_check_per_session: int = DEFAULT_THREAT_CHECK_PER_SESSION
     threat_check_notice_from: datetime.datetime | None = None
     threat_check_streak_from: datetime.date | None = None
+    # Phase 288, the fourth mode: Sparring games a day (0 = mode off) and the launch notice stamp.
+    sparring_games_per_day: int = DEFAULT_SPARRING_GAMES_PER_DAY
+    sparring_notice_from: datetime.datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -408,6 +418,8 @@ async def get_settings(session: AsyncSession, *, user_id: int) -> TrainSettingsR
         threat_check_per_session=row.threat_check_per_session,
         threat_check_notice_from=row.threat_check_notice_from,
         threat_check_streak_from=row.threat_check_streak_from,
+        sparring_games_per_day=row.sparring_games_per_day,
+        sparring_notice_from=row.sparring_notice_from,
     )
 
 
@@ -460,6 +472,7 @@ async def get_or_create_settings(session: AsyncSession, *, user_id: int) -> Trai
         # Phase 282 D-02: the default Threat Check size; the notice and launch-day stamps stay
         # NULL for a row created after the launch.
         threat_check_per_session=DEFAULT_THREAT_CHECK_PER_SESSION,
+        sparring_games_per_day=DEFAULT_SPARRING_GAMES_PER_DAY,
     )
     # ON CONFLICT DO NOTHING: a concurrent first-touch may have already
     # inserted the row between the get_settings check above and this insert;
@@ -489,6 +502,8 @@ async def get_or_create_settings(session: AsyncSession, *, user_id: int) -> Trai
         threat_check_per_session=DEFAULT_THREAT_CHECK_PER_SESSION,
         threat_check_notice_from=None,
         threat_check_streak_from=None,
+        sparring_games_per_day=DEFAULT_SPARRING_GAMES_PER_DAY,
+        sparring_notice_from=None,
     )
 
 
@@ -506,6 +521,7 @@ async def upsert_settings(
     blunder_check_per_session: int | None = None,
     blunder_check_level: BlunderCheckLevel | None = None,
     threat_check_per_session: int | None = None,
+    sparring_games_per_day: int | None = None,
 ) -> TrainSettingsRow:
     """Insert or update one user's `train_settings` row (PUT /train/settings).
 
@@ -580,6 +596,7 @@ async def upsert_settings(
         threat_check_per_session: The Threat Check session size, 0-18 (0 = off). None keeps the
             stored size. A changed size clears `threat_check_notice_from` in the same UPSERT
             (Phase 282 D-19), as for blunder check.
+        sparring_games_per_day: Sparring games a day, 0-3 (0 = off), by the same two rules.
         blunder_check_level: The stored level a user without rated games composes at. None keeps
             the stored value.
     """
@@ -602,6 +619,9 @@ async def upsert_settings(
         if threat_check_per_session is None
         else threat_check_per_session
     )
+    resolved_sparring = (
+        old_row.sparring_games_per_day if sparring_games_per_day is None else sparring_games_per_day
+    )
     stmt = pg_insert(TrainSettings).values(
         user_id=user_id,
         timezone=timezone,
@@ -610,6 +630,7 @@ async def upsert_settings(
         blunder_check_per_session=resolved_bc_size,
         blunder_check_level=resolved_bc_level,
         threat_check_per_session=resolved_tc_size,
+        sparring_games_per_day=resolved_sparring,
         reminder_enabled=reminder_enabled,
         reminder_hour=reminder_hour,
         reminder_intent_at=reminder_intent_at,
@@ -644,6 +665,14 @@ async def upsert_settings(
                 else_=TrainSettings.threat_check_notice_from,
             ),
             "threat_check_per_session": stmt.excluded.threat_check_per_session,
+            "sparring_notice_from": case(
+                (
+                    TrainSettings.sparring_games_per_day != stmt.excluded.sparring_games_per_day,
+                    null(),
+                ),
+                else_=TrainSettings.sparring_notice_from,
+            ),
+            "sparring_games_per_day": stmt.excluded.sparring_games_per_day,
             "reminder_enabled": stmt.excluded.reminder_enabled,
             "reminder_hour": stmt.excluded.reminder_hour,
             "reminder_intent_at": stmt.excluded.reminder_intent_at,
@@ -685,6 +714,8 @@ async def upsert_settings(
         TrainSettings.threat_check_per_session,
         TrainSettings.threat_check_notice_from,
         TrainSettings.threat_check_streak_from,
+        TrainSettings.sparring_games_per_day,
+        TrainSettings.sparring_notice_from,
     )
     result = await session.execute(stmt)
     (
@@ -704,6 +735,8 @@ async def upsert_settings(
         stored_tc_size,
         threat_check_notice_from,
         threat_check_streak_from,
+        stored_sparring,
+        sparring_notice_from,
     ) = result.one()
     return TrainSettingsRow(
         timezone=timezone,
@@ -728,6 +761,8 @@ async def upsert_settings(
         threat_check_per_session=stored_tc_size,
         threat_check_notice_from=threat_check_notice_from,
         threat_check_streak_from=threat_check_streak_from,
+        sparring_games_per_day=stored_sparring,
+        sparring_notice_from=sparring_notice_from,
     )
 
 
@@ -1089,12 +1124,22 @@ class ThreatCheckModeProgress(ModeProgress):
 
 
 @dataclass(frozen=True)
+class SparringModeProgress(ModeProgress):
+    """The Sparring row: mirrors `app.schemas.train.TrainSparringModeProgress`."""
+
+    points_today: int
+    games_counted: int
+    games_started: int
+
+
+@dataclass(frozen=True)
 class ModesProgress:
-    """The three modes' rows: mirrors `app.schemas.train.TrainModesProgress`."""
+    """The four modes' rows: mirrors `app.schemas.train.TrainModesProgress`."""
 
     puzzles: ModeProgress
     blunder_check: BlunderCheckModeProgress
     threat_check: ThreatCheckModeProgress
+    sparring: SparringModeProgress
 
 
 @dataclass(frozen=True)
@@ -1127,6 +1172,7 @@ class ProgressSnapshot:
     pending_count: int
     blunder_check_notice: bool
     threat_check_notice: bool
+    sparring_notice: bool
 
 
 async def _material_flags(session: AsyncSession, *, user_id: int) -> tuple[bool, bool]:
@@ -1289,7 +1335,8 @@ async def stamp_onboarding_step(
 async def complete_days_for(session: AsyncSession, *, user_id: int) -> list[datetime.date]:
     """Every local day that is complete for the streak (282 D-30), feeding `tick_days`.
 
-    Reads the dates of the user's completed puzzle, blunder-check and Threat Check sessions
+    Reads the dates of the user's completed puzzle, blunder-check and Threat Check sessions and of
+    the Sparring games that reached their day's goal (Phase 288 D7)
     (sequential awaits, never `asyncio.gather`) and keeps the days for which `day_is_complete`
     holds: any one mode done. The sizes and the per-mode launch days no longer enter the rule
     (they did under the every-mode rule of 251 D-02 / 282 D-19).
@@ -1330,17 +1377,30 @@ async def complete_days_for(session: AsyncSession, *, user_id: int) -> list[date
             )
         ).all()
     }
+    sparring_days = {
+        row[0]
+        for row in (
+            await session.execute(
+                select(SparringGame.session_date).where(
+                    SparringGame.user_id == user_id, SparringGame.completes_day
+                )
+            )
+        ).all()
+    }
     return sorted(
         day
-        for day in puzzle_days | bc_days | tc_days
+        for day in puzzle_days | bc_days | tc_days | sparring_days
         if day_is_complete(
-            puzzles_done=day in puzzle_days, bc_done=day in bc_days, tc_done=day in tc_days
+            puzzles_done=day in puzzle_days,
+            bc_done=day in bc_days,
+            tc_done=day in tc_days,
+            sparring_done=day in sparring_days,
         )
     )
 
 
 async def completed_sessions_on(session: AsyncSession, *, user_id: int, day: datetime.date) -> int:
-    """How many sessions of any mode the user completed on local day `day` (three counts).
+    """How many sessions of any mode the user completed on local day `day` (four counts).
 
     `apply_day_completion` credits a day only on its FIRST completed session (282 D-30).
 
@@ -1362,11 +1422,28 @@ async def completed_sessions_on(session: AsyncSession, *, user_id: int, day: dat
                 )
             )
         ).scalar_one()
-    return total
+    # Sparring's day is done with the one game that reached the goal, however many are played.
+    return total + int(await _sparring_day_done(session, user_id=user_id, day=day))
+
+
+async def _sparring_day_done(session: AsyncSession, *, user_id: int, day: datetime.date) -> bool:
+    return (
+        await session.execute(
+            select(
+                select(SparringGame.id)
+                .where(
+                    SparringGame.user_id == user_id,
+                    SparringGame.session_date == day,
+                    SparringGame.completes_day,
+                )
+                .exists()
+            )
+        )
+    ).scalar_one()
 
 
 async def day_complete_on(session: AsyncSession, *, user_id: int, day: datetime.date) -> bool:
-    """The same rule as `complete_days_for` for one day (three EXISTS reads).
+    """The same rule as `complete_days_for` for one day (four EXISTS reads).
 
     Args:
         session: AsyncSession.
@@ -1412,7 +1489,10 @@ async def day_complete_on(session: AsyncSession, *, user_id: int, day: datetime.
             )
         )
     ).scalar_one()
-    return day_is_complete(puzzles_done=puzzles_done, bc_done=bc_done, tc_done=tc_done)
+    sparring_done = await _sparring_day_done(session, user_id=user_id, day=day)
+    return day_is_complete(
+        puzzles_done=puzzles_done, bc_done=bc_done, tc_done=tc_done, sparring_done=sparring_done
+    )
 
 
 async def settle_streak_snapshot(
@@ -1802,6 +1882,68 @@ async def _threat_check_notice_visible(
     return not completed_since
 
 
+async def _sparring_mode_progress(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    settings_row: TrainSettingsRow,
+    today: datetime.date,
+) -> SparringModeProgress:
+    """The Sparring row (Phase 288 D7), counted in games of the local day.
+
+    Done once the day is complete, also after the goal was raised: then another game can be
+    started, but nothing is left to do. A day whose slots are used up without reaching the goal
+    (games resigned early or left) has nothing left to do either, so it asks for nothing.
+    """
+    size = settings_row.sparring_games_per_day
+    counted = await sparring_repository.counted_games(session, user_id=user_id, day=today)
+    started = await sparring_repository.count_started(session, user_id=user_id, day=today)
+    done = any(game.completes_day for game in counted)
+    slots_left = max(0, size - started)
+    remaining = 0 if done else min(slots_left, max(0, size - len(counted)))
+    state: ModeState = "pending"
+    if size == 0:
+        state = "off"
+    elif done:
+        state = "done"
+    elif started > 0:
+        state = "in_progress"
+    return SparringModeProgress(
+        size=size,
+        state=state,
+        remaining=remaining,
+        pending=remaining if is_scheduled_day(today, settings_row.weekday_mask) else 0,
+        first_session_done=await sparring_repository.has_finished_game(session, user_id=user_id),
+        points_today=await sparring_repository.day_points(session, user_id=user_id, day=today),
+        games_counted=len(counted),
+        games_started=started,
+    )
+
+
+async def _sparring_notice_visible(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    settings_row: TrainSettingsRow,
+    now_utc: datetime.datetime,
+) -> bool:
+    """Whether the one-time "Sparring is here" notice shows: by the rules of the notices of the
+    other modes, with a finished game in place of a completed session."""
+    stamp = settings_row.sparring_notice_from
+    if stamp is None or now_utc >= stamp + datetime.timedelta(days=SPARRING_NOTICE_DAYS):
+        return False
+    return not await sparring_repository.has_finished_game(session, user_id=user_id, since=stamp)
+
+
+async def dismiss_sparring_notice(session: AsyncSession, *, user_id: int) -> None:
+    """Clear the caller's Sparring launch notice. Idempotent; caller commits."""
+    await session.execute(
+        update(TrainSettings)
+        .where(TrainSettings.user_id == user_id)
+        .values(sparring_notice_from=None)
+    )
+
+
 async def dismiss_threat_check_notice(session: AsyncSession, *, user_id: int) -> None:
     """Clear the caller's Threat Check launch notice. Idempotent; caller commits."""
     await session.execute(
@@ -1896,6 +2038,8 @@ async def get_progress(
         or settings_row.blunder_check_per_session > 0
         # Phase 282: the same holds for Threat Check (the pool is its foreign supply).
         or settings_row.threat_check_per_session > 0
+        # Phase 288: a bot is always there to play.
+        or settings_row.sparring_games_per_day > 0
     )
     stamped_pool_eligible_since = await _stamp_pool_eligibility(
         session,
@@ -1977,6 +2121,12 @@ async def get_progress(
     threat_check_notice = await _threat_check_notice_visible(
         session, user_id=user_id, settings_row=settings_row, now_utc=now_utc
     )
+    sparring_mode = await _sparring_mode_progress(
+        session, user_id=user_id, settings_row=settings_row, today=today
+    )
+    sparring_notice = await _sparring_notice_visible(
+        session, user_id=user_id, settings_row=settings_row, now_utc=now_utc
+    )
     # Bug fix (Phase 282 review): an unscheduled day asks for nothing, but its badge turned red
     # again for a mode left open on the scheduled day before it, which had been completed.
     day_complete = await day_complete_on(session, user_id=user_id, day=today)
@@ -1997,13 +2147,20 @@ async def get_progress(
         next_due_date=next_due_date,
         badge_visible=badge_visible,
         modes=ModesProgress(
-            puzzles=puzzles_mode, blunder_check=blunder_check_mode, threat_check=threat_check_mode
+            puzzles=puzzles_mode,
+            blunder_check=blunder_check_mode,
+            threat_check=threat_check_mode,
+            sparring=sparring_mode,
         ),
         day_complete=day_complete,
-        # D-19: the nav badge is the sum of the three pending counts.
-        pending_count=puzzles_mode.pending + blunder_check_mode.pending + threat_check_mode.pending,
+        # D-19: the nav badge is the sum of the modes' pending counts.
+        pending_count=puzzles_mode.pending
+        + blunder_check_mode.pending
+        + threat_check_mode.pending
+        + sparring_mode.pending,
         blunder_check_notice=notice,
         threat_check_notice=threat_check_notice,
+        sparring_notice=sparring_notice,
     )
 
 
@@ -4340,6 +4497,7 @@ async def compose_and_materialize_session(
             or has_pool_candidates
             or settings_row.blunder_check_per_session > 0
             or settings_row.threat_check_per_session > 0
+            or settings_row.sparring_games_per_day > 0
         ),
     )
 

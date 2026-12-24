@@ -34,9 +34,6 @@ from app.services.sparring_rules import (
     LIVE_MATERIAL_NODE_CAP,
     LIVE_SEARCH_TIMEOUT_S,
     LIVE_VETO_NODES,
-    MOVE_BLUNDER_DROP,
-    MOVE_GOOD_MAX_DROP,
-    MOVE_INACCURACY_MAX_DROP,
     POSITION_SEARCH_MULTIPV,
     POSITION_SEARCH_NODES,
 )
@@ -58,7 +55,6 @@ from app.services.threat_search import (
     search_move,
     search_null_lines,
 )
-from app.services.train_score import MoveTier
 
 # Moves the veto may search on its own for one live question; what is past it stays in the key
 # unchecked, as on the analysis board. Nearly every position that needs the veto needs one.
@@ -244,17 +240,6 @@ class MoveGrade:
 
     es_after: float
     drop: float
-
-    @property
-    def tier(self) -> MoveTier:
-        """The tier of the move after the critical question (D4), as in Personalized Puzzles."""
-        if self.drop < MOVE_GOOD_MAX_DROP:
-            return "good"
-        return "inaccuracy" if self.drop < MOVE_INACCURACY_MAX_DROP else "wrong"
-
-    @property
-    def is_blunder(self) -> bool:
-        return self.drop >= MOVE_BLUNDER_DROP
 
 
 def _final_es(after: chess.Board, player: chess.Color) -> float | None:

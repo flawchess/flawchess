@@ -60,13 +60,30 @@ threshold on expected score; a complete day stays complete). Further ones:
 - **D-21 The player's rating for D8** is the stored rating anchor (lichess scale): the one of the game's time control
   if there is one, else the one with the most games. Fixed at the start of the game.
 - **D-22 "Disagree" reports** stay with Threat Check; Sparring has none yet.
-- **D-23 Score % qualifies from 3 games a week** (about 180 possible points; Threat Check asks for 10 sequences,
-  about 80).
+- **D-23 Score % qualifies from 3 games a week** (about 180 possible points; Threat Check asks for 18 sequences
+  or three default sessions, so both need about three days).
+- **D-24 The material search stops at 80,000 nodes in a live game** (300,000 in the drill), because it is pure
+  Python and somebody waits. 5% of 945 positions hit it; they count as unclear, so both answers are accepted for
+  1 point and no wrong verdict is shown.
+- **D-25 The veto runs at 600,000 nodes in a live game** (1.5M in the drill). A key within about 0.02 expected
+  score of the bar can differ from the drill's.
+- **D-26 D8 compares with what the bot plays, not with its label:** label plus `BOARD_BOT_RATING_CORRECTION`
+  (+100 from 875, +300 from 1475, +500 from 1700; the low end of the estimates in
+  `reports/bots/bot-strength-2026-12-24.md`). Set it to zero when the bots are relabelled.
+- **D-27 With live feedback off nobody waits for a grade,** so the 3 s limit does not apply and an answer graded
+  late still counts. The limit protects the player from waiting, not the score.
+- **D-28 With live feedback on, the missed threat is not named during the game** (seed: "right or wrong, without
+  showing the missed threat"), neither on screen nor in the response. The review shows it.
+- **D-29 A reload may replace the bot's last move** while the player has not acted on that turn: the bot's move is
+  chosen on the device and may not have been saved there yet. The turn is graded again. Any other difference
+  between the client's moves and the server's is refused, and the game goes on without the server.
+- **D-30 A mode switched off (goal 0) starts no Sparring game.** The start screen offers to switch it on instead.
 
 ## Deferred
 
 - The TypeScript port of the grader (fallback of D2, and SEED-261208-r4k stage 2).
 - New bot labels: this phase only writes a recommendation.
+- Sparring charts on the admin Activity page (the tenure counts include finished Sparring games).
 
 ## Acceptance criteria
 

@@ -44,6 +44,7 @@ from app.services.train_scheduler import (
     PUZZLES_PER_SESSION_MAX,
     REMINDER_HOUR_MAX,
     REMINDER_HOUR_MIN,
+    SPARRING_GAMES_PER_DAY_MAX,
     THREAT_CHECK_PER_SESSION_MAX,
     THREAT_CHECK_PER_SESSION_STEP,
     BlunderCheckLevel,
@@ -825,6 +826,8 @@ class TrainSettingsResponse(BaseModel):
     blunder_check_level: BlunderCheckLevel | None
     # Phase 282: the third mode's size (0 = off), 0 to 18 in steps of 3.
     threat_check_per_session: int
+    # Phase 288: Sparring games a day (0 = off), 0 to 3: the goal and the limit.
+    sparring_games_per_day: int
     reminder_enabled: bool
     reminder_hour: int
     reminder_intent_at: datetime | None
@@ -858,7 +861,7 @@ class TrainSettingsUpdate(BaseModel):
 
     `threat_check_per_session` (Phase 282) follows the same exception: optional, an absent value
     keeps the stored size, so a bundle from before the launch keeps saving. It is 0 to 18 in
-    steps of 3 (D-06; the table checks only the range, D-20). Never all three sizes at 0 (D-02).
+    steps of 3 (D-06; the table checks only the range, D-20). Never all sizes at 0 (D-02).
     """
 
     timezone: str
@@ -874,6 +877,8 @@ class TrainSettingsUpdate(BaseModel):
         le=THREAT_CHECK_PER_SESSION_MAX,
         multiple_of=THREAT_CHECK_PER_SESSION_STEP,
     )
+    # Phase 288: optional like the two above, for bundles from before the launch.
+    sparring_games_per_day: int | None = Field(default=None, ge=0, le=SPARRING_GAMES_PER_DAY_MAX)
     reminder_enabled: bool
     reminder_hour: int = Field(ge=REMINDER_HOUR_MIN, le=REMINDER_HOUR_MAX)
     reminder_intent_at: datetime | None
@@ -883,13 +888,14 @@ class TrainSettingsUpdate(BaseModel):
         """422 when the body switches every mode off (D-05, Phase 282 D-02); the DB CHECK is only
         the backstop.
 
-        Only an explicit 0 in all three fields is caught here. A body that omits a mode's size
+        Only an explicit 0 in all four fields is caught here. A body that omits a mode's size
         keeps the stored one, so the service re-checks the RESOLVED sizes against the stored row.
         """
         sizes = (
             self.puzzles_per_session,
             self.blunder_check_per_session,
             self.threat_check_per_session,
+            self.sparring_games_per_day,
         )
         if all(size == 0 for size in sizes):
             raise ValueError(ALL_MODES_OFF_MESSAGE)
@@ -951,12 +957,23 @@ class TrainThreatCheckModeProgress(TrainModeProgress):
     points_today: int
 
 
+class TrainSparringModeProgress(TrainModeProgress):
+    """The Sparring row (Phase 288): `size` is games a day, the goal and the limit. `state` is `done`
+    once the goal was reached that day, also when it is raised afterwards."""
+
+    points_today: int
+    # Games of the day that count to the goal, and games started (each used a slot).
+    games_counted: int
+    games_started: int
+
+
 class TrainModesProgress(BaseModel):
-    """The three Train modes' rows."""
+    """The four Train modes' rows."""
 
     puzzles: TrainModeProgress
     blunder_check: TrainBlunderCheckModeProgress
     threat_check: TrainThreatCheckModeProgress
+    sparring: TrainSparringModeProgress
 
 
 class TrainProgressResponse(BaseModel):
@@ -968,7 +985,7 @@ class TrainProgressResponse(BaseModel):
     `blunder_check_notice` is true while the one-time launch notice shows (D-21). The older
     fields keep their meaning for installed clients. Phase 282: `modes.threat_check` is the third
     row, `pending_count` covers three modes, and `threat_check_notice` is its
-    launch notice (D-19).
+    launch notice (D-19). Phase 288 adds `modes.sparring` and `sparring_notice` the same way.
 
     A per-scheduled-day tick plus a 0-7 depletable shield:
     `session_streak_count` (completed scheduled-day SESSIONS, not settled
@@ -1029,6 +1046,7 @@ class TrainProgressResponse(BaseModel):
     pending_count: int
     blunder_check_notice: bool
     threat_check_notice: bool
+    sparring_notice: bool
 
 
 ArchiveList = Literal["mastered", "parked"]
@@ -1095,8 +1113,8 @@ class TrainArchiveResponse(BaseModel):
     total: int
 
 
-# Two puzzle boards, two blunder-check boards (Phase 251, D-14) and two Threat Check boards
-# (Phase 282, D-05). The stored values of `train_weekly_standings.board`: one-way names, never
+# Two puzzle boards, two blunder-check boards (Phase 251, D-14), two Threat Check boards
+# (Phase 282, D-05) and two Sparring boards (Phase 288, D8). The stored values of `train_weekly_standings.board`: one-way names, never
 # renamed (installed PWAs cache them). The order is the page order.
 LeaderboardBoardKind = Literal[
     "points",
@@ -1105,6 +1123,8 @@ LeaderboardBoardKind = Literal[
     "blunder_check_score",
     "threat_check_points",
     "threat_check_score",
+    "sparring_points",
+    "sparring_score",
 ]
 LeaderboardVisibility = Literal["public", "hidden", "guest"]
 MedalKind = Literal["gold", "silver", "bronze"]
@@ -1196,7 +1216,7 @@ class LeaderboardBoard(BaseModel):
 
 
 class TrainLeaderboardResponse(BaseModel):
-    """Response for GET /train/leaderboard: the four weekly boards for the viewer.
+    """Response for GET /train/leaderboard: the weekly boards for the viewer.
 
     The two blunder-check boards are additive (Phase 251): installed PWAs ignore unknown fields.
     No user ids or emails, by design; rows key only by position.
@@ -1213,6 +1233,9 @@ class TrainLeaderboardResponse(BaseModel):
     blunder_check_score: LeaderboardBoard
     threat_check_points: LeaderboardBoard
     threat_check_score: LeaderboardBoard
+    # Phase 288; the count column is games.
+    sparring_points: LeaderboardBoard
+    sparring_score: LeaderboardBoard
 
 
 # About a year of both boards. Caps the unclaimed read and the claim body, so a dialog's

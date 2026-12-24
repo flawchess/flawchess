@@ -51,10 +51,13 @@ from app.repositories.train_leaderboard_repository import (
     WindowAggregate,
     WindowTotals,
     SolveTotals,
+    SparringAggregate,
+    SparringTotals,
     WeeklyAggregate,
     fetch_session_contribution,
     fetch_week_aggregates,
     fetch_week_bc_aggregates,
+    fetch_week_sparring_aggregates,
     fetch_week_tc_aggregates,
 )
 from app.repositories.train_medals_repository import (
@@ -64,6 +67,7 @@ from app.repositories.train_medals_repository import (
     fetch_medal_tallies,
 )
 from app.schemas.train import LeaderboardBoardKind, LeaderboardVisibility, MedalKind
+from app.services.sparring_rules import SCORE_QUALIFY_MIN_GAMES
 from app.services.train_score import TRAIN_POINTS_PER_PUZZLE
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -170,6 +174,8 @@ class WeeklyLeaderboard:
     blunder_check_score: Board
     threat_check_points: Board
     threat_check_score: Board
+    sparring_points: Board
+    sparring_score: Board
 
 
 @dataclass(frozen=True)
@@ -232,9 +238,9 @@ def resolve_viewer_visibility(*, is_guest: bool, leaderboard_hidden: bool) -> Le
 
 
 # One aggregate type per mode; a board's spec only reads the totals of its own mode.
-Aggregate = WeeklyAggregate | WindowAggregate
-_Totals = SolveTotals | WindowTotals
-BoardMode = Literal["puzzle", "blunder_check", "threat_check"]
+Aggregate = WeeklyAggregate | WindowAggregate | SparringAggregate
+_Totals = SolveTotals | WindowTotals | SparringTotals
+BoardMode = Literal["puzzle", "blunder_check", "threat_check", "sparring"]
 # Every board key, in display order (puzzle boards first); derived so a new key cannot be missed.
 BOARD_KINDS: Final[tuple[LeaderboardBoardKind, ...]] = get_args(LeaderboardBoardKind)
 
@@ -284,6 +290,19 @@ def _window_score_metric(totals: _Totals) -> _Metric | None:
     return None if percent is None else _Metric(percent, totals.windows)
 
 
+def _sparring_points_metric(totals: _Totals) -> _Metric | None:
+    if not isinstance(totals, SparringTotals):
+        return None
+    return _Metric(totals.points, totals.games)
+
+
+def _sparring_score_metric(totals: _Totals) -> _Metric | None:
+    if not isinstance(totals, SparringTotals):
+        return None
+    percent = score_percent(totals.score_points, totals.score_possible)
+    return None if percent is None else _Metric(percent, totals.score_games)
+
+
 _BOARD_SPECS: Final[Mapping[LeaderboardBoardKind, _BoardSpec]] = MappingProxyType(
     {
         "points": _BoardSpec("puzzle", _points_metric, None, False, True),
@@ -311,6 +330,11 @@ _BOARD_SPECS: Final[Mapping[LeaderboardBoardKind, _BoardSpec]] = MappingProxyTyp
             True,
             False,
         ),
+        # Phase 288 D8, D-23: the count is games.
+        "sparring_points": _BoardSpec("sparring", _sparring_points_metric, None, False, False),
+        "sparring_score": _BoardSpec(
+            "sparring", _sparring_score_metric, SCORE_QUALIFY_MIN_GAMES, True, False
+        ),
     }
 )
 
@@ -320,13 +344,15 @@ def aggregates_for_board(
     puzzle_aggregates: Sequence[WeeklyAggregate],
     bc_aggregates: Sequence[WindowAggregate],
     tc_aggregates: Sequence[WindowAggregate],
+    sparring_aggregates: Sequence[SparringAggregate] = (),
 ) -> Sequence[Aggregate]:
-    """The aggregates a board ranks: puzzle solves, blunder-check windows or Threat Check
-    windows, by its mode."""
+    """The aggregates a board ranks: puzzle solves, blunder-check windows, Threat Check windows
+    or Sparring games, by its mode."""
     by_mode: dict[BoardMode, Sequence[Aggregate]] = {
         "puzzle": puzzle_aggregates,
         "blunder_check": bc_aggregates,
         "threat_check": tc_aggregates,
+        "sparring": sparring_aggregates,
     }
     return by_mode[_BOARD_SPECS[kind].mode]
 
@@ -686,6 +712,7 @@ def build_leaderboard(
     last_week: Mapping[LeaderboardBoardKind, LastWeek | None] | None = None,
     bc_aggregates: Sequence[WindowAggregate] = (),
     tc_aggregates: Sequence[WindowAggregate] = (),
+    sparring_aggregates: Sequence[SparringAggregate] = (),
 ) -> WeeklyLeaderboard:
     tallies = medal_tallies or {}
     last = last_week or {}
@@ -693,7 +720,9 @@ def build_leaderboard(
     def board(kind: LeaderboardBoardKind) -> Board:
         return build_board(
             kind,
-            aggregates_for_board(kind, aggregates, bc_aggregates, tc_aggregates),
+            aggregates_for_board(
+                kind, aggregates, bc_aggregates, tc_aggregates, sparring_aggregates
+            ),
             viewer_id=viewer_id,
             viewer_visibility=viewer_visibility,
             session_contribution=session_contribution,
@@ -714,6 +743,8 @@ def build_leaderboard(
         blunder_check_score=board("blunder_check_score"),
         threat_check_points=board("threat_check_points"),
         threat_check_score=board("threat_check_score"),
+        sparring_points=board("sparring_points"),
+        sparring_score=board("sparring_score"),
     )
 
 
@@ -740,6 +771,9 @@ async def get_weekly_leaderboard(
     tc_aggregates = await fetch_week_tc_aggregates(
         session, week_start=week_start, week_end=week_end
     )
+    sparring_aggregates = await fetch_week_sparring_aggregates(
+        session, week_start=week_start, week_end=week_end
+    )
     contribution: SolveTotals | None = None
     if session_id is not None:
         contribution = await fetch_session_contribution(
@@ -756,7 +790,9 @@ async def get_weekly_leaderboard(
         for kind in BOARD_KINDS
         for user_id in visible_keys(
             kind,
-            aggregates_for_board(kind, aggregates, bc_aggregates, tc_aggregates),
+            aggregates_for_board(
+                kind, aggregates, bc_aggregates, tc_aggregates, sparring_aggregates
+            ),
             viewer_id=viewer_id,
         )
     }
@@ -788,4 +824,5 @@ async def get_weekly_leaderboard(
         },
         bc_aggregates=bc_aggregates,
         tc_aggregates=tc_aggregates,
+        sparring_aggregates=sparring_aggregates,
     )

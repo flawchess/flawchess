@@ -115,5 +115,6 @@ async def test_reset_is_a_no_op_for_a_user_with_no_train_state(fresh_test_user, 
         # not followed and the test failed on the branch.
         "threat_check_sessions": 0,
         "threat_check_windows (own)": 0,
+        "sparring_games": 0,
         "train_settings": 0,
     }

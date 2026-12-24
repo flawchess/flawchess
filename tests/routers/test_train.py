@@ -2979,6 +2979,7 @@ async def test_get_settings_creates_defaults_on_first_touch(test_engine) -> None
         "blunder_check_per_session": 6,
         "blunder_check_level": None,
         "threat_check_per_session": 0,
+        "sparring_games_per_day": 0,
         "reminder_enabled": False,
         "reminder_hour": 18,
         "reminder_intent_at": None,
@@ -3074,6 +3075,7 @@ async def test_put_settings_persists_and_round_trips(test_engine) -> None:
         "blunder_check_per_session": 6,
         "blunder_check_level": None,
         "threat_check_per_session": 0,
+        "sparring_games_per_day": 0,
         "reminder_enabled": True,
         "reminder_hour": 7,
         "reminder_intent_at": None,
@@ -3628,6 +3630,7 @@ async def test_progress_returns_200_with_every_field(test_engine) -> None:
         "pending_count",
         "blunder_check_notice",
         "threat_check_notice",
+        "sparring_notice",
     }
     assert body["pool_state"] in ("no_material", "exhausted", "available")
     # A brand-new account: empty shield, nothing settled, no counts yet, and
@@ -3705,6 +3708,7 @@ async def test_guest_progress_200(test_engine) -> None:
         "pending_count",
         "blunder_check_notice",
         "threat_check_notice",
+        "sparring_notice",
     }
 
 

@@ -25,6 +25,7 @@ from app.routers.admin import router as admin_router
 from app.routers.admin_activity import dispose_activity_engine
 from app.routers.admin_activity import router as admin_activity_router
 from app.routers.blunder_check import router as blunder_check_router
+from app.routers.sparring import router as sparring_router
 from app.routers.threat_check import router as threat_check_router
 from app.routers.bots import router as bots_router
 from app.routers.endgames import router as endgames_router
@@ -36,6 +37,7 @@ from app.routers.stats import router as stats_router
 from app.routers.train import router as train_router
 from app.routers.users import router as users_router
 from app.services.engine import start_engine, stop_engine
+from app.services import sparring_live
 from app.services.maia_engine import start_maia, stop_maia
 from app.services.eval_drain import (
     run_eval_drain,
@@ -253,6 +255,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
             except Exception:
                 logger.exception("Holed-game resweep task raised on shutdown")
         finally:
+            # The live graders of Sparring wait for searches, so they end before the engine.
+            await sparring_live.stop()
             await stop_engine()
             # Tear down the Maia session alongside Stockfish. No
             # cross-dependency with the engine, so order is flexible; stop_maia is a
@@ -307,6 +311,7 @@ app.include_router(bots_router, prefix="/api")
 app.include_router(train_router, prefix="/api")
 app.include_router(blunder_check_router, prefix="/api")
 app.include_router(threat_check_router, prefix="/api")
+app.include_router(sparring_router, prefix="/api")
 app.include_router(push_router, prefix="/api")
 
 

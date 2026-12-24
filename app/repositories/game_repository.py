@@ -340,6 +340,13 @@ async def update_bot_game_persona_id(session: AsyncSession, game_id: int, person
     await session.execute(update(Game).where(Game.id == game_id).values(persona_id=persona_id))
 
 
+async def get_ply_count(session: AsyncSession, game_id: int) -> int | None:
+    """The number of half-moves of a stored game (written by the import's position parse)."""
+    return (
+        await session.execute(select(Game.ply_count).where(Game.id == game_id))
+    ).scalar_one_or_none()
+
+
 async def count_wins_by_persona(session: AsyncSession, user_id: int) -> dict[str, int]:
     """Return win counts grouped by persona_id for the given user.
 

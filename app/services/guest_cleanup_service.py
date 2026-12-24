@@ -31,6 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import async_session_maker
 from app.models.blunder_check import BlunderCheckSession
+from app.models.sparring import SparringGame
 from app.models.threat_check import ThreatCheckSession, ThreatCheckWindow
 from app.models.drill_session import DrillSession
 from app.models.import_job import ImportJob
@@ -151,6 +152,8 @@ async def _purge_guest(guest_id: int) -> int:
         await session.execute(
             delete(ThreatCheckWindow).where(ThreatCheckWindow.prepared_for_user_id == guest_id)
         )
+        # Phase 288: guests can play Sparring; the turns follow by ON DELETE CASCADE.
+        await session.execute(delete(SparringGame).where(SparringGame.user_id == guest_id))
         await session.execute(delete(TrainSettings).where(TrainSettings.user_id == guest_id))
         # Deleting import_jobs alone does NOT
         # reset the backward-walk backlog cursor (chesscom_backfill_oldest_year

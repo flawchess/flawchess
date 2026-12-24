@@ -28,6 +28,8 @@ WHAT IT DELETES / RESETS (for ONE user)
       reset kept its open session and its windows graded under older rules.
       The shared pool and the remembered anchor rejections belong to no user;
       ``--threat-check-pool`` clears them too (dev / benchmark only).
+    - ``sparring_games`` — deleted, with their turns (FK cascade). The played games stay in the
+      Library as ordinary bot games.
     - ``train_settings`` — the per-day tick snapshot columns
       (``streak_count``, ``shield_level``, ``streak_settled_through``,
       ``pool_eligible_since``, ``streak_credited_on``) reset to 0/0/NULL/NULL/NULL.
@@ -97,6 +99,7 @@ from app.models.blunder_check import BlunderCheckSession, BlunderCheckWindow  # 
 from app.models.drill_item import DrillItem  # noqa: E402
 from app.models.drill_session import DrillSession  # noqa: E402
 from app.models.drill_solve import DrillSolve  # noqa: E402
+from app.models.sparring import SparringGame  # noqa: E402
 from app.models.threat_check import (  # noqa: E402
     ThreatCheckAnchorRejection,
     ThreatCheckSession,
@@ -232,6 +235,11 @@ async def _count_rows(session: AsyncSession, user_id: int) -> dict[str, int]:
             .where(ThreatCheckWindow.prepared_for_user_id == user_id)
         )
     ).scalar_one()
+    counts["sparring_games"] = (
+        await session.execute(
+            select(func.count()).select_from(SparringGame).where(SparringGame.user_id == user_id)
+        )
+    ).scalar_one()
     counts["train_settings"] = (
         await session.execute(
             select(func.count()).select_from(TrainSettings).where(TrainSettings.user_id == user_id)
@@ -261,6 +269,8 @@ async def _reset(session: AsyncSession, user_id: int, *, reset_settings: bool) -
     await session.execute(delete(DrillItem).where(DrillItem.user_id == user_id))
     # Windows and answers go with their session (ON DELETE CASCADE).
     await session.execute(delete(BlunderCheckSession).where(BlunderCheckSession.user_id == user_id))
+    # The turns go with their game; the Library games stay.
+    await session.execute(delete(SparringGame).where(SparringGame.user_id == user_id))
     if reset_settings:
         await session.execute(delete(TrainSettings).where(TrainSettings.user_id == user_id))
     else:

@@ -9,12 +9,15 @@ insert -> a single commit. The service owns the transaction boundary;
 _flush_batch itself never commits.
 """
 
+import datetime
+
 import sentry_sdk
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.bot_game_settings import BotGameSettings
 from app.repositories import game_repository, user_rating_anchors_repository, user_repository
 from app.schemas.bots import RatingSource, StoreBotGameRequest, StoreBotGameResponse
+from app.services import sparring_service
 from app.services.bot_game_pgn import build_bot_game_url, stamp_bot_game_headers
 from app.services.import_service import _flush_batch
 from app.services.normalization import (
@@ -81,6 +84,8 @@ async def store_bot_game(
     session: AsyncSession,
     user_id: int,
     request: StoreBotGameRequest,
+    *,
+    now_utc: datetime.datetime,
 ) -> StoreBotGameResponse | FlawchessRejectReason:
     """Persist one finished bot game as a platform='flawchess' Library game.
 
@@ -100,6 +105,8 @@ async def store_bot_game(
         user_id: Internal user PK, sourced from current_active_user,
             never from the request body (ASVS V4).
         request: The validated StoreBotGameRequest.
+        now_utc: The current UTC instant (from the `dev_now_utc` dependency): when a Sparring game
+            with this uuid ended.
 
     Returns:
         StoreBotGameResponse with the (new or existing) game_id and a
@@ -206,6 +213,21 @@ async def store_bot_game(
                 await game_repository.update_bot_game_persona_id(
                     session, game_id, request.persona_id
                 )
+
+        # Phase 288 D-17: the end of a Sparring game, in the same transaction. A regular bot game has no
+        # Sparring row and costs one indexed read.
+        ply_count = await game_repository.get_ply_count(session, game_id)
+        await sparring_service.finish_game(
+            session,
+            user_id=user_id,
+            game_uuid=request.game_uuid,
+            game_id=game_id,
+            result=normalized.result,
+            termination=normalized.termination,
+            user_color=request.user_color,
+            plies=ply_count or 0,
+            now_utc=now_utc,
+        )
     except Exception:
         sentry_sdk.set_context(
             "store_bot_game", {"user_id": user_id, "game_uuid": request.game_uuid}

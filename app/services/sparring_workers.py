@@ -22,8 +22,10 @@ import sentry_sdk
 
 logger = logging.getLogger(__name__)
 
-# About 13 MB each (measured), most of it shared.
 LIVE_HELPER_PROCESSES: Final[int] = 2
+# Imported once by the fork server, so that the helpers share its memory (the module pulls in half of
+# the app). Without it each helper took 84 MB of its own; `PLAN.md` has the measured numbers.
+_PRELOAD: Final[list[str]] = ["app.services.threat_search"]
 
 _executor: ProcessPoolExecutor | None = None
 
@@ -42,10 +44,12 @@ def live_executor() -> Executor | None:
     global _executor
     if _executor is None:
         try:
+            # Not "fork": the app has threads (onnxruntime, asyncio) whose locks a fork copies.
+            context = multiprocessing.get_context("forkserver")
+            context.set_forkserver_preload(_PRELOAD)
             _executor = ProcessPoolExecutor(
                 LIVE_HELPER_PROCESSES,
-                # Not "fork": the app has threads (onnxruntime, asyncio) whose locks a fork copies.
-                mp_context=multiprocessing.get_context("forkserver"),
+                mp_context=context,
                 initializer=_ignore_interrupt,
             )
         except (OSError, ValueError) as exc:

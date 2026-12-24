@@ -1089,6 +1089,8 @@ def test_tally_fold_builds_per_board_maps_with_zero_filled_missing_types() -> No
         "blunder_check_score": {},
         "threat_check_points": {},
         "threat_check_score": {},
+        "sparring_points": {},
+        "sparring_score": {},
     }
 
 
@@ -1187,9 +1189,11 @@ def test_bc_board_every_board_kind_has_a_spec() -> None:
         "blunder_check_score",
         "threat_check_points",
         "threat_check_score",
+        "sparring_points",
+        "sparring_score",
     )
     for kind in BOARD_KINDS:
-        assert aggregates_for_board(kind, [], [], []) == []
+        assert aggregates_for_board(kind, [], [], [], []) == []
 
 
 def test_bc_board_points_ranks_by_points_scored_and_is_never_tentative() -> None:

@@ -77,7 +77,7 @@ class TrainWeeklyStanding(Base):
         # Threat Check boards (D-20).
         CheckConstraint(
             "board IN ('points', 'accuracy', 'blunder_check_points', 'blunder_check_score', "
-            "'threat_check_points', 'threat_check_score')",
+            "'threat_check_points', 'threat_check_score', 'sparring_points', 'sparring_score')",
             name="ck_train_weekly_standings_board",
         ),
         CheckConstraint(

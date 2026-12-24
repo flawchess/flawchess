@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.blunder_check import BlunderCheckWindow
 from app.models.drill_solve import DrillSolve, DrillSource
+from app.models.sparring import SparringGame, SparringTurn
 from app.models.threat_check import ThreatCheckSessionWindow
 from app.models.user import User
 from app.services.train_score import GUESS_POINTS, MOVE_QUALITY_TIER, MOVE_TIER_POINTS
@@ -60,6 +61,30 @@ class WindowAggregate:
 
     user_id: int
     totals: WindowTotals
+    lichess_username: str | None
+    chess_com_username: str | None
+    is_guest: bool
+    leaderboard_hidden: bool
+
+
+@dataclass(frozen=True)
+class SparringTotals:
+    """One user's week in Sparring (Phase 288 D8). The two boards count different games: every ranked
+    game for the points, only those with all three checks on for the score."""
+
+    points: int
+    games: int
+    score_points: int
+    score_possible: int
+    score_games: int
+
+
+@dataclass(frozen=True)
+class SparringAggregate:
+    """One user's weekly Sparring totals plus the fields the visibility policy needs."""
+
+    user_id: int
+    totals: SparringTotals
     lichess_username: str | None
     chess_com_username: str | None
     is_guest: bool
@@ -228,6 +253,59 @@ async def fetch_week_tc_aggregates(
     ]
 
 
+async def fetch_week_sparring_aggregates(
+    session: AsyncSession, *, week_start: datetime, week_end: datetime
+) -> list[SparringAggregate]:
+    """Per-user Sparring totals for turns scored in [week_start, week_end) (Phase 288 D8, D-15).
+
+    By turn, not by game: a game's points count at once and stay when the game is never finished, and
+    a game over midnight on Sunday belongs to both weeks. Only games that count on the Points
+    board enter (the Score % games are among them). The partial index ix_sparring_turns_scored_at
+    serves the range.
+    """
+    in_score = SparringGame.counts_score.is_(True)
+    stmt = (
+        select(
+            SparringGame.user_id,
+            func.coalesce(func.sum(SparringTurn.points_scored), 0),
+            func.count(SparringGame.id.distinct()),
+            func.coalesce(func.sum(SparringTurn.points_scored).filter(in_score), 0),
+            func.coalesce(func.sum(SparringTurn.points_possible).filter(in_score), 0),
+            func.count(SparringGame.id.distinct()).filter(in_score),
+            User.lichess_username,
+            User.chess_com_username,
+            User.is_guest,
+            User.leaderboard_hidden,
+        )
+        .join(SparringGame, SparringGame.id == SparringTurn.sparring_game_id)
+        .join(User, User.id == SparringGame.user_id)
+        .where(
+            SparringTurn.scored_at >= week_start,
+            SparringTurn.scored_at < week_end,
+            SparringGame.counts_points.is_(True),
+        )
+        .group_by(SparringGame.user_id, User.id)
+    )
+    result = await session.execute(stmt)
+    return [
+        SparringAggregate(
+            user_id=int(row[0]),
+            totals=SparringTotals(
+                points=int(row[1]),
+                games=int(row[2]),
+                score_points=int(row[3]),
+                score_possible=int(row[4]),
+                score_games=int(row[5]),
+            ),
+            lichess_username=row[6],
+            chess_com_username=row[7],
+            is_guest=bool(row[8]),
+            leaderboard_hidden=bool(row[9]),
+        )
+        for row in result.all()
+    ]
+
+
 async def fetch_session_contribution(
     session: AsyncSession,
     *,
@@ -265,11 +343,14 @@ async def fetch_session_contribution(
 
 __all__ = [
     "SolveTotals",
+    "SparringAggregate",
+    "SparringTotals",
     "WeeklyAggregate",
     "WindowAggregate",
     "WindowTotals",
     "fetch_session_contribution",
     "fetch_week_aggregates",
     "fetch_week_bc_aggregates",
+    "fetch_week_sparring_aggregates",
     "fetch_week_tc_aggregates",
 ]

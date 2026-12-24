@@ -37,6 +37,7 @@ from app.models.threat_check import (  # noqa: F401
     ThreatCheckSessionWindow,
     ThreatCheckWindow,
 )
+from app.models.sparring import SparringGame, SparringTurn  # noqa: F401
 from app.models.drill_solve import DrillSolve  # noqa: F401
 from app.models.train_settings import TrainSettings  # noqa: F401
 from app.models.train_weekly_standing import TrainWeeklyFinalization, TrainWeeklyStanding  # noqa: F401

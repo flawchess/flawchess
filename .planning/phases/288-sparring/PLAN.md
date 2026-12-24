@@ -29,9 +29,9 @@ turns.
 3. [x] **Latency** (AC-1, AC-2): the live grader (`sparring_grading.py`), reserved workers in `engine.py`, a
        measuring script `scripts/sparring/measure_latency.py`; numbers below
 4. [x] **Bot strength** (AC-22): analysis script, report with a recommendation, the rating used by D8
-5. [ ] **Backend A** (AC-3 to AC-9, AC-20): models and migration, rules registry and its TypeScript mirror,
+5. [x] **Backend A** (AC-3 to AC-9, AC-20): models and migration, rules registry and its TypeScript mirror,
        scoring, turn service, router, end of the game, guest purge
-6. [ ] **Backend B** (AC-10, AC-11): settings, daily goal, streak, progress row, notice, reminder, boards, medals
+6. [x] **Backend B** (AC-10, AC-11): settings, daily goal, streak, progress row, notice, reminder, boards, medals
 7. [ ] **Frontend A** (AC-6 to AC-9, AC-12 to AC-14): API client, routine state, the game screen, clock pause,
        confirmation, snapshot
 8. [ ] **Frontend B** (AC-15 to AC-17, AC-21): setup, result dialog, analysis arrows, Train card, rules, settings,
@@ -58,7 +58,15 @@ turns.
 
   A real game has a turn about every 20 s, so the 6 s rows are harder than eight real games. What was slow was
   not the engine queue but the material search: pure Python, so eight games shared one core, and the event loop
-  stood still for up to 0.5 s. Hence the helper processes (13 MB each), the lower node cap (5% of 945 positions
+  stood still for up to 0.5 s. Hence the helper processes, the lower node cap (5% of 945 positions
   hit it and count as unclear) and the lighter veto. Not measured: prod (UAT).
 - 2026-12-24, package 4 (AC-22): `reports/bots/bot-strength-2026-12-24.md`. The bots play above their labels at
   every level; the correction for D8 is `BOARD_BOT_RATING_CORRECTION`.
+- 2026-12-24, packages 5 and 6 (backend). Migration `b7d9f1a3c5e8` (applied to the dev DB, which `main` therefore
+  does not know). Routes under `/api/sparring`; the end of a game comes through `POST /bots/games`. Tests:
+  `tests/services/test_sparring_scoring.py`, `tests/routers/test_sparring.py` (live flow, stubbed searches),
+  `tests/routers/test_sparring_day.py` (goal, streak, boards, medals, guests), `tests/test_phase_288_migration.py`.
+  Two bugs found by them: a request waiting for a grade read the banked flag from before the wait, and a
+  replaced bot move left the new position without a turn. A game with the real graders ran over the dev API.
+  The helper processes took 84 MB each, not the 13 MB noted first; with the grader preloaded in the fork
+  server all three processes together take about 104 MB (measured, dev).

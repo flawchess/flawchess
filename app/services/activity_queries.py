@@ -691,7 +691,8 @@ async def fetch_train_tenure(
 ) -> list[list[Any]]:
     """Completed Train sessions per day by account age: [day, new, settling, established].
 
-    All three modes together (Personalized Puzzles, Blunder Check, Threat Check). Tenure is the
+    All modes together (Personalized Puzzles, Blunder Check, Threat Check, and each finished
+    Sparring game). Tenure is the
     session's day minus the account's creation day: `new` below
     TENURE_NEW_DAYS, `established` from TENURE_ESTABLISHED_DAYS on, `settling`
     in between. It separates a flat completions line carried by long-time users
@@ -714,6 +715,10 @@ async def fetch_train_tenure(
                 UNION ALL
                 SELECT user_id, session_date FROM threat_check_sessions
                 WHERE status = 'completed'
+                  AND session_date >= CAST(:cutoff AS date) AND session_date < CAST(:last AS date)
+                UNION ALL
+                SELECT user_id, session_date FROM sparring_games
+                WHERE counts_to_goal
                   AND session_date >= CAST(:cutoff AS date) AND session_date < CAST(:last AS date)
             ),
             aged AS (

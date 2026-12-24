@@ -1,0 +1,537 @@
+"""The live Sparring flow over HTTP (Phase 288): what is asked, what a request may tell, the points,
+the slow server, banking, and what a reload does. The searches are stubs (`tests/sparring_api.py`)."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import AsyncIterator
+from typing import Any
+
+import pytest
+import pytest_asyncio
+from sqlalchemy import delete
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from app.models.game import Game
+from app.models.sparring import SparringGame
+from app.services import engine, sparring_live, sparring_service
+from tests.blunder_check_seed import register_user
+from tests.sparring_api import (
+    BASE,
+    ELSEWHERE,
+    GAME,
+    KEY,
+    SMALLER,
+    UNGRADED,
+    Graders,
+    Player,
+    grade,
+)
+
+pytestmark = pytest.mark.asyncio
+
+_FIRST = 16
+
+
+@pytest.fixture
+def graders(monkeypatch: pytest.MonkeyPatch) -> Graders:
+    stubs = Graders()
+    for name in ("grade_turn", "grade_move", "grade_arrow"):
+        monkeypatch.setattr(sparring_live, name, getattr(stubs, name))
+    # Decoys are drawn at random: none unless a test asks for them.
+    monkeypatch.setattr(sparring_live, "CRITICAL_DECOY_SHARE", 0.0)
+    return stubs
+
+
+@pytest_asyncio.fixture
+async def player(test_engine, graders: Graders) -> AsyncIterator[Player]:
+    user_id, token = await register_user("sparring", beta=False, test_engine=test_engine)
+    yield Player(test_engine, user_id, token)
+    maker = async_sessionmaker(test_engine, expire_on_commit=False)
+    async with maker() as session, session.begin():
+        await session.execute(delete(SparringGame).where(SparringGame.user_id == user_id))
+        await session.execute(delete(Game).where(Game.user_id == user_id))
+
+
+# ---------------------------------------------------------------------------
+# Which turns have a routine
+# ---------------------------------------------------------------------------
+
+
+async def test_the_opening_has_no_routine(player: Player, graders: Graders) -> None:
+    game = await player.new_game()
+    state = await player.turn(game, 14)
+    assert (state["routine"], state["asks_threat"]) == (False, False)
+    assert await player.turns(game) == []
+    assert graders.asked == []
+
+
+async def test_the_first_turn_after_the_opening_is_graded_and_asked(player: Player) -> None:
+    game = await player.new_game()
+    state = await player.turn(game, _FIRST)
+    assert (state["routine"], state["asks_threat"], state["graded"]) == (True, True, True)
+
+
+async def test_a_repeated_position_has_no_routine(player: Player) -> None:
+    game = await player.new_game()
+    await player.play_turn(game, _FIRST)
+    shuffle = [*GAME[:_FIRST], "f3h4", "c8b7", "h4f3", "b7c8"]
+    response = await player.call("POST", f"{BASE}/games/{game}/turn", {"moves": shuffle})
+    # The player's move was stored as h2h3, so this line differs; play it in a game of its own.
+    assert response.status_code == 409
+    player_game = await player.row(game)
+    assert player_game.moves.split()[-1] == GAME[_FIRST]
+
+
+async def test_a_shuffle_back_to_an_earlier_position_scores_nothing(
+    player: Player, graders: Graders, test_engine
+) -> None:
+    await _allow_games(test_engine, player.user_id, 3)
+    game = await player.new_game()
+    start = GAME[:_FIRST]
+    path = f"{BASE}/games/{game}"
+    assert (await player.call("POST", f"{path}/turn", {"moves": start})).json()["routine"]
+    await player.call("POST", f"{path}/move", {"moves": start, "move": "f3h4"})
+    away = [*start, "f3h4", "c8b7"]
+    assert (await player.call("POST", f"{path}/turn", {"moves": away})).json()["routine"]
+    await player.call("POST", f"{path}/move", {"moves": away, "move": "h4f3"})
+    back = [*away, "h4f3", "b7c8"]
+    state = (await player.call("POST", f"{path}/turn", {"moves": back})).json()
+    assert state["routine"] is False
+    assert [turn.ply for turn in await player.turns(game)] == [16, 18]
+
+
+async def test_in_check_only_the_threat_question_is_left_out(
+    player: Player, graders: Graders
+) -> None:
+    line = [*GAME[:14], "f3e5", "d6e5", "b3f7", "e8f7", "d1h5", "g7g6"]
+    game = await player.new_game(user_color="black")
+    # Black is in check after Qh5+.
+    state = (await player.call("POST", f"{BASE}/games/{game}/turn", {"moves": line[:19]})).json()
+    assert (state["routine"], state["asks_threat"]) == (True, False)
+    assert graders.asked == [(19, False)]
+
+
+async def test_a_switched_off_check_is_neither_asked_nor_scored(
+    player: Player, graders: Graders, test_engine
+) -> None:
+    """AC-12."""
+    await _allow_games(test_engine, player.user_id, 3)
+    graders.default = grade(critical=True)
+    no_threat = await player.new_game(check_threat=False)
+    state = await player.turn(no_threat, _FIRST)
+    assert (state["asks_threat"], state["ask_critical"]) == (False, True)
+
+    no_critical = await player.new_game(check_critical=False)
+    assert (await player.turn(no_critical, _FIRST))["ask_critical"] is False
+    state = await player.play_turn(no_critical, _FIRST)
+    assert (state["critical"], state["points"]) == (None, {"scored": 4, "possible": 4})
+
+    no_blunder = await player.new_game(check_blunder=False)
+    graders.default = grade()
+    graders.drops = {GAME[_FIRST]: 0.4}
+    state = await player.play_turn(no_blunder, _FIRST)
+    assert (state["move"], state["points"]) == (None, {"scored": 3, "possible": 3})
+
+
+async def test_a_game_needs_a_check_and_a_slow_time_control(player: Player) -> None:
+    off = {"check_threat": False, "check_critical": False, "check_blunder": False}
+    assert (await player.start(**off)).status_code == 422
+    assert (await player.start(tc_preset="300+3")).status_code == 422
+    assert (await player.start(tc_preset="900+10")).status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# Points and feedback
+# ---------------------------------------------------------------------------
+
+
+async def test_a_right_answer_and_a_safe_move(player: Player) -> None:
+    game = await player.new_game()
+    answered = await player.answer(game, _FIRST, KEY)
+    assert answered["threat"] == {
+        "result": "caught",
+        "correct": True,
+        "points": {"scored": 3, "possible": 3},
+    }
+    assert answered["move"] is None
+    moved = await player.move(game, _FIRST)
+    assert moved["move"] == {
+        "is_blunder": False,
+        "tier": None,
+        "points": {"scored": 1, "possible": 1},
+    }
+    assert moved["points"] == {"scored": 4, "possible": 4}
+
+
+async def test_a_wrong_answer_never_names_the_threat_and_the_move_does_not_score(
+    player: Player,
+) -> None:
+    """AC-5, D5."""
+    game = await player.new_game()
+    answered = await player.answer(game, _FIRST)
+    assert (answered["threat"]["result"], answered["threat"]["correct"]) == ("missed", False)
+    assert KEY not in json.dumps(answered)
+    moved = await player.move(game, _FIRST)
+    assert moved["move"] == {"is_blunder": False, "tier": None, "points": None}
+    assert moved["points"] == {"scored": 0, "possible": 3}
+
+
+async def test_the_critical_question_is_revealed_after_the_move(
+    player: Player, graders: Graders
+) -> None:
+    graders.default = grade(critical=True)
+    graders.drops = {GAME[_FIRST]: 0.07}
+    game = await player.new_game()
+    state = await player.turn(game, _FIRST)
+    assert (state["ask_critical"], state["critical"]) == (True, None)
+    state = await player.answer(game, _FIRST, KEY)
+    assert state["critical"] is None
+    state = await player.move(game, _FIRST, guessed_critical=False)
+    assert state["critical"] == {
+        "one_critical": True,
+        "correct": False,
+        "points": {"scored": 0, "possible": 1},
+    }
+    assert state["move"] == {
+        "is_blunder": False,
+        "tier": "inaccuracy",
+        "points": {"scored": 2, "possible": 3},
+    }
+
+
+async def test_decoys_are_drawn_for_positions_that_are_not_critical(
+    player: Player, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sparring_live, "CRITICAL_DECOY_SHARE", 1.0)
+    game = await player.new_game()
+    assert (await player.turn(game, _FIRST))["ask_critical"] is True
+    await player.answer(game, _FIRST, KEY)
+    state = await player.move(game, _FIRST, guessed_critical=False)
+    assert state["critical"]["one_critical"] is False
+    assert state["critical"]["correct"] is True
+
+
+async def test_a_smaller_threat_scores_one_and_the_move_still_counts(player: Player) -> None:
+    game = await player.new_game()
+    state = await player.answer(game, _FIRST, SMALLER)
+    assert state["threat"]["points"] == {"scored": 1, "possible": 3}
+    assert (await player.move(game, _FIRST))["points"] == {"scored": 2, "possible": 4}
+
+
+async def test_an_unclear_key_accepts_both_answers(
+    player: Player, graders: Graders, test_engine
+) -> None:
+    await _allow_games(test_engine, player.user_id, 2)
+    graders.default = grade(verdict="unclear", unclear_reason="maia_cut")
+    for arrow in (None, KEY):
+        game = await player.new_game()
+        state = await player.answer(game, _FIRST, arrow)
+        assert state["threat"]["result"] == "accepted_unclear"
+        assert state["threat"]["points"] == {"scored": 1, "possible": 1}
+
+
+async def test_an_arrow_outside_the_graded_lines_gets_its_own_search(
+    player: Player, graders: Graders, test_engine
+) -> None:
+    await _allow_games(test_engine, player.user_id, 2)
+    game = await player.new_game()
+    await player.answer(game, _FIRST, ELSEWHERE)
+    assert graders.arrows == []
+    game = await player.new_game()
+    state = await player.answer(game, _FIRST, UNGRADED)
+    assert graders.arrows == [UNGRADED]
+    assert state["threat"]["result"] == "wrong_arrow"
+
+
+async def test_the_first_answer_and_the_first_move_count(player: Player) -> None:
+    game = await player.new_game()
+    await player.answer(game, _FIRST)
+    again = await player.answer(game, _FIRST, KEY)
+    assert again["threat"]["result"] == "missed"
+    await player.move(game, _FIRST)
+    late = await player.call(
+        "POST", f"{BASE}/games/{game}/move", {"moves": GAME[:_FIRST], "move": "a2a4"}
+    )
+    assert late.status_code == 200
+    assert (await player.turns(game))[0].move_uci == GAME[_FIRST]
+
+
+async def test_without_live_feedback_nothing_shows_before_the_end(
+    player: Player, graders: Graders
+) -> None:
+    """AC-5: no verdict, no points, no summary while the game runs; all of it after."""
+    graders.default = grade(critical=True)
+    game = await player.new_game(live_feedback=False)
+    seen = [
+        await player.turn(game, _FIRST),
+        await player.answer(game, _FIRST),
+        await player.move(game, _FIRST, guessed_critical=True),
+        await player.turn(game, _FIRST + 2),
+    ]
+    for state in seen:
+        assert [state[key] for key in ("threat", "critical", "move", "points")] == [None] * 4
+    early = await player.call("GET", f"{BASE}/games/{game}/summary")
+    assert (early.status_code, early.json()["detail"]) == (409, "not_finished")
+    await player.finish(game)
+    summary = await player.summary(game)
+    # Missed (0 of 3), guess right (1), best move (2) and safe (1): no hint was given, so it scores.
+    assert summary["points"] == {"scored": 4, "possible": 7}
+    assert summary["threat"] == {"count": 1, "right": 0, "points": {"scored": 0, "possible": 3}}
+
+
+# ---------------------------------------------------------------------------
+# The slow and the lost server
+# ---------------------------------------------------------------------------
+
+
+async def test_a_grade_after_the_limit_leaves_the_question_unscored(
+    player: Player, graders: Graders, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AC-6, server side: the request comes back within the limit, late, and the move scores."""
+    monkeypatch.setattr(sparring_service, "ANSWER_WAIT_LIMIT_MS", 500)
+    game = await player.new_game()
+    graders.open.clear()
+    started = asyncio.get_running_loop().time()
+    state = await player.answer(game, _FIRST)
+    assert asyncio.get_running_loop().time() - started < 1.5
+    assert (state["late"], state["threat"]) == (True, None)
+    graders.open.set()
+    state = await player.move(game, _FIRST)
+    assert (state["late"], state["threat"]) == (True, None)
+    assert state["points"] == {"scored": 1, "possible": 1}
+
+
+async def test_a_client_that_stopped_waiting_voids_the_answer(player: Player) -> None:
+    """The verdict was there in time for the server and not for the player."""
+    game = await player.new_game()
+    assert (await player.answer(game, _FIRST))["threat"]["result"] == "missed"
+    state = await player.move(game, _FIRST, gave_up=True)
+    assert (state["late"], state["points"]) == (True, {"scored": 1, "possible": 1})
+
+
+async def test_a_lost_answer_comes_with_the_move(player: Player, test_engine) -> None:
+    """Without live feedback it still counts; with it the player saw no verdict, so it does not."""
+    await _allow_games(test_engine, player.user_id, 2)
+    body = {"answer": {"kind": "arrow", "arrow_uci": KEY}}
+    quiet = await player.new_game(live_feedback=False)
+    await player.move(quiet, _FIRST, **body)
+    await player.finish(quiet)
+    assert (await player.summary(quiet))["points"] == {"scored": 4, "possible": 4}
+    live = await player.new_game()
+    state = await player.move(live, _FIRST, gave_up=True, **body)
+    assert state["points"] == {"scored": 1, "possible": 1}
+
+
+async def test_a_failed_grade_scores_nothing_and_the_game_goes_on(
+    player: Player, graders: Graders
+) -> None:
+    graders.by_ply = {_FIRST: None}
+    game = await player.new_game()
+    state = await player.answer(game, _FIRST, KEY)
+    assert (state["graded"], state["threat"], state["late"]) == (True, None, False)
+    assert (await player.move(game, _FIRST))["points"] == {"scored": 0, "possible": 0}
+    assert (await player.play_turn(game, _FIRST + 2))["points"] == {"scored": 4, "possible": 4}
+
+
+async def test_turns_the_server_never_heard_of_cost_nothing(player: Player) -> None:
+    """AC-7: the client played on without the server; the next request carries all moves."""
+    game = await player.new_game()
+    await player.play_turn(game, _FIRST)
+    state = await player.play_turn(game, _FIRST + 6)
+    assert state["points"] == {"scored": 8, "possible": 8}
+
+
+async def test_a_grading_that_was_lost_starts_again(player: Player, graders: Graders) -> None:
+    """A server restart loses the task, not the turn."""
+    graders.open.clear()
+    game = await player.new_game()
+    asking = asyncio.create_task(player.turn(game, _FIRST))
+    while not graders.asked:
+        await asyncio.sleep(0.01)
+    await sparring_live.stop()
+    await asking
+    graders.open.set()
+    state = await player.answer(game, _FIRST, KEY)
+    assert state["threat"]["result"] == "caught"
+    assert len(graders.asked) == 2
+
+
+async def test_every_request_of_a_game_reserves_engine_workers(
+    player: Player, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[int] = []
+    monkeypatch.setattr(
+        engine, "reserve_interactive", lambda workers, seconds: calls.append(workers)
+    )
+    game = await player.new_game()
+    await player.play_turn(game, _FIRST)
+    assert calls == [2, 2, 2, 2]
+
+
+# ---------------------------------------------------------------------------
+# Banking (D10)
+# ---------------------------------------------------------------------------
+
+
+async def test_two_decided_turns_in_a_row_bank_the_points(player: Player, graders: Graders) -> None:
+    graders.by_ply = {18: grade(cp=-900), 20: grade(mate=4), 22: grade(cp=0)}
+    game = await player.new_game()
+    await player.play_turn(game, 16)
+    # The first decided turn still scores.
+    assert (await player.play_turn(game, 18))["points"] == {"scored": 8, "possible": 8}
+    state = await player.turn(game, 20)
+    assert (state["banked"], state["routine"]) == ("decided", False)
+    assert state["ask_critical"] is False
+    # An answer to the question that was on the screen already does not count.
+    state = await player.answer(game, 20, KEY)
+    assert (state["threat"], state["points"]) == (None, {"scored": 8, "possible": 8})
+    await player.move(game, 20)
+    # It does not reopen.
+    state = await player.turn(game, 22)
+    assert (state["banked"], state["routine"]) == ("decided", False)
+    assert [turn.ply for turn in await player.turns(game)] == [16, 18, 20]
+    await player.finish(game)
+    summary = await player.summary(game)
+    assert (summary["banked"], summary["points"]) == ("decided", {"scored": 8, "possible": 8})
+
+
+async def test_one_decided_turn_is_not_enough_and_a_missing_grade_does_not_break_the_row(
+    player: Player, graders: Graders
+) -> None:
+    graders.by_ply = {16: grade(cp=801), 18: grade(cp=800), 20: grade(cp=950), 22: None}
+    graders.default = grade(cp=950)
+    game = await player.new_game()
+    for ply in (16, 18, 20, 22):
+        state = await player.play_turn(game, ply)
+        assert state["banked"] is None, ply
+    assert (await player.turn(game, 24))["banked"] == "decided"
+
+
+async def test_the_points_are_banked_after_the_most_scored_turns(
+    player: Player, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sparring_live, "MAX_SCORED_TURNS", 2)
+    game = await player.new_game()
+    await player.play_turn(game, 16)
+    await player.play_turn(game, 18)
+    state = await player.turn(game, 20)
+    assert (state["banked"], state["points"]) == ("limit", {"scored": 8, "possible": 8})
+
+
+# ---------------------------------------------------------------------------
+# Moves, reloads, other people
+# ---------------------------------------------------------------------------
+
+
+async def test_a_reload_before_the_bots_move_was_shown_may_bring_another_one(
+    player: Player,
+) -> None:
+    game = await player.new_game()
+    await player.play_turn(game, _FIRST)
+    path = f"{BASE}/games/{game}/turn"
+    line = GAME[: _FIRST + 1]
+    assert (await player.turn(game, _FIRST + 2))["graded"]
+    other = await player.call("POST", path, {"moves": [*line, "c8b7"]})
+    assert other.status_code == 200
+    assert (await player.row(game)).moves.split()[-1] == "c8b7"
+    assert [turn.ply for turn in await player.turns(game)] == [16, 18]
+    # Once the player has answered, the bot's move stands.
+    answer = {"moves": [*line, "c8b7"], "answer": {"kind": "none"}}
+    assert (await player.call("POST", f"{BASE}/games/{game}/answer", answer)).status_code == 200
+    changed = await player.call("POST", path, {"moves": GAME[: _FIRST + 2]})
+    assert (changed.status_code, changed.json()["detail"]) == (409, "moves_differ")
+
+
+async def test_a_reload_gets_the_turn_back_as_it_was(player: Player) -> None:
+    """AC-13, server side."""
+    game = await player.new_game()
+    await player.answer(game, _FIRST, KEY)
+    state = await player.turn(game, _FIRST)
+    assert (state["answered"], state["moved"]) == (True, False)
+    assert state["threat"]["result"] == "caught"
+    assert state["points"] == {"scored": 3, "possible": 3}
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("turn", {"moves": ["e2e5"]}),
+        # Black to move: not the player's turn.
+        ("turn", {"moves": GAME[:17]}),
+        ("answer", {"moves": GAME[:16], "answer": {"kind": "arrow", "arrow_uci": "h7h1"}}),
+        ("answer", {"moves": GAME[:16], "answer": {"kind": "arrow"}}),
+        ("move", {"moves": GAME[:16], "move": "h2h5"}),
+    ],
+)
+async def test_illegal_requests_are_refused(
+    player: Player, path: str, body: dict[str, Any]
+) -> None:
+    game = await player.new_game()
+    response = await player.call("POST", f"{BASE}/games/{game}/{path}", body)
+    assert response.status_code == 422, response.text
+
+
+async def test_another_users_game_is_not_found(player: Player, test_engine) -> None:
+    game = await player.new_game()
+    user_id, token = await register_user("sparring-other", beta=False, test_engine=test_engine)
+    other = Player(test_engine, user_id, token)
+    body = {"moves": GAME[:16]}
+    assert (await other.call("POST", f"{BASE}/games/{game}/turn", body)).status_code == 404
+    assert (await other.call("GET", f"{BASE}/games/{game}/summary")).status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# After the game
+# ---------------------------------------------------------------------------
+
+
+async def test_the_summary_has_a_line_per_check(player: Player, graders: Graders) -> None:
+    """AC-15, server side."""
+    graders.by_ply = {18: grade(critical=True)}
+    graders.drops = {GAME[20]: 0.3}
+    game = await player.new_game()
+    await player.play_turn(game, 16, SMALLER)
+    await player.play_turn(game, 18)
+    await player.play_turn(game, 20)
+    game_id = await player.finish(game, result="0-1", how="checkmate")
+    summary = await player.summary(game)
+    assert (summary["status"], summary["outcome"], summary["pending"]) == ("finished", "loss", 0)
+    assert summary["threat"] == {"count": 3, "right": 3, "points": {"scored": 7, "possible": 9}}
+    assert summary["critical_guess"]["points"] == {"scored": 1, "possible": 1}
+    assert summary["critical_move"]["points"] == {"scored": 2, "possible": 2}
+    assert summary["safe_move"] == {"count": 3, "right": 2, "points": {"scored": 2, "possible": 3}}
+    assert summary["points"] == {"scored": 12, "possible": 15}
+    assert (await player.row(game)).game_id == game_id
+    over = await player.call("POST", f"{BASE}/games/{game}/turn", {"moves": GAME[:22]})
+    assert (over.status_code, over.json()["detail"]) == (409, "game_over")
+
+
+async def test_the_analysis_board_gets_the_stored_threats(player: Player, graders: Graders) -> None:
+    """AC-16, server side: also a threat that was too hard to ask for; none without a key."""
+    graders.by_ply = {
+        18: grade(verdict="none"),
+        20: grade(verdict="unclear", unclear_reason="maia_cut"),
+        22: grade(verdict="unclear"),
+    }
+    game = await player.new_game()
+    for ply in (16, 18, 20, 22):
+        await player.play_turn(game, ply)
+    game_id = await player.finish(game)
+    response = await player.call("GET", f"{BASE}/threats/{game_id}")
+    assert response.json() == {
+        "turns": [
+            {"ply": 16, "threats": [KEY], "smaller": [SMALLER]},
+            {"ply": 20, "threats": [KEY], "smaller": []},
+        ]
+    }
+    assert (await player.call("GET", f"{BASE}/threats/{game_id + 1_000_000}")).json() == {
+        "turns": []
+    }
+
+
+async def _allow_games(test_engine, user_id: int, games: int) -> None:
+    from tests.threat_check_api import set_train_settings
+
+    await set_train_settings(test_engine, user_id, sparring_games_per_day=games)

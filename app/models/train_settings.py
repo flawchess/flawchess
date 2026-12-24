@@ -44,6 +44,7 @@ from app.services.train_scheduler import (
     REMINDER_HOUR_MIN,
     REVEAL_TOUR_STAGE_MAX,
     SHIELD_CAP,
+    SPARRING_GAMES_PER_DAY_MAX,
     THREAT_CHECK_PER_SESSION_MAX,
 )
 
@@ -69,10 +70,14 @@ class TrainSettings(Base):
             f"threat_check_per_session BETWEEN 0 AND {THREAT_CHECK_PER_SESSION_MAX}",
             name="ck_train_settings_threat_check",
         ),
-        # Phase 282 D-02: never all three modes at 0.
+        CheckConstraint(
+            f"sparring_games_per_day BETWEEN 0 AND {SPARRING_GAMES_PER_DAY_MAX}",
+            name="ck_train_settings_sparring",
+        ),
+        # Phase 282 D-02: never all modes at 0.
         CheckConstraint(
             "puzzles_per_session > 0 OR blunder_check_per_session > 0 "
-            "OR threat_check_per_session > 0",
+            "OR threat_check_per_session > 0 OR sparring_games_per_day > 0",
             name="ck_train_settings_some_mode_on",
         ),
         CheckConstraint(
@@ -209,6 +214,15 @@ class TrainSettings(Base):
     # D-19: the user's local launch day, stamped by the migration. Unread since the any-mode
     # streak rule (D-30) made it irrelevant: one finished session of any mode completes a day.
     threat_check_streak_from: Mapped[datetime.date | None] = mapped_column(Date, nullable=True)
+    # Phase 288: Sparring as the fourth Train mode, in games a day (D7). The server default is the
+    # constant DEFAULT_SPARRING_GAMES_PER_DAY, so every pre-existing row reads 1.
+    sparring_games_per_day: Mapped[int] = mapped_column(
+        SmallInteger, nullable=False, server_default="1"
+    )
+    # When the launch notice started for this user, as for the modes above.
+    sparring_notice_from: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     # Idempotency key of the eager day credit: the last local day the streak was credited for.
     streak_credited_on: Mapped[datetime.date | None] = mapped_column(Date, nullable=True)
 
