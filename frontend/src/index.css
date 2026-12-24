@@ -622,6 +622,12 @@
     --heatmap-veil: transparent;
     --swatch-black: var(--charcoal);
     --hover-brightness: 1.25;
+    /* Series of the Activity Pulse charts (ACTIVITY_CHART_COLORS in lib/theme.ts). */
+    --activity-1: #d0703c;
+    --activity-2: #189382;
+    --activity-3: #6684de;
+    --activity-4: #b08722;
+    --activity-5: #ce6ba4;
 }
 [data-theme='frozen-lake'], [data-theme='zen-garden'] {
     --tint: 0.28 0.03 230;
@@ -659,6 +665,11 @@
     --heatmap-veil: rgb(255 255 255 / 0.5);
     --swatch-black: #12181c;
     --hover-brightness: 0.93;
+    --activity-1: #b25a28;
+    --activity-2: #0f8a7a;
+    --activity-3: #3c63d8;
+    --activity-4: #a8790e;
+    --activity-5: #b44a8e;
     /* .dark sets these too, so a light theme has to answer. */
     --destructive: #b8283a;
     --chart-1: #6fa6d8;

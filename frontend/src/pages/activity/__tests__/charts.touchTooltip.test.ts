@@ -57,7 +57,7 @@ describe('activity chart tooltips on touch', () => {
   beforeEach(() => {
     document.body.innerHTML =
       '<div id="tip"></div><p id="outside"></p>' +
-      '<div class="card"><h3>A</h3><div id="a"></div></div><div class="card"><h3>B</h3><div id="b"></div></div>';
+      '<div data-chart-card><h3>A</h3><div id="a"></div></div><div data-chart-card><h3>B</h3><div id="b"></div></div>';
     overlay = draw('a');
   });
 
