@@ -27,10 +27,11 @@ The dev DB already has the migration, the servers run on this branch. Train, Spa
 
 - [ ] Sly's lines, the five rules pages (`/train/rules/sparring`), the card's pitch and "Why and how it works".
 
-## U-4 Bot labels (your decision, nothing changed)
+## U-4 Bot labels (decided and done 2026-12-24)
 
-`reports/bots/bot-strength-2026-12-24.md`: the bots play about 200 points above their labels below 1500, more above. The
-recommendation is at the end of the report. The boards already use the correction (D-26).
+Relabelled and merged into this branch: 1000 to 2050 and "2400+" instead of 750 to 1800, on the Lichess scale. How the bots
+play is unchanged. `reports/bots/bot-strength-2026-12-24.md`, "New labels". New bots for the gaps: SEED-261224-n4r.
+The pre-merge gate has to run again after this merge.
 
 ## U-4b Three rules, decided by the owner on 2026-12-24
 

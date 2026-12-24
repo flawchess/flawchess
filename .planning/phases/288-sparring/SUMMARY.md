@@ -23,7 +23,8 @@ before the phase (`e2b6734bc`).
   Points and Score % boards with medals, rules pages, launch notice.
 - **Analysis board:** the stored threats of a Sparring game as red arrows, for every player.
 - **Bot strength:** `reports/bots/bot-strength-2026-12-24.md`. The bots play about 200 points above their labels below
-  1500 and far more above. No label changed; the boards use a cautious correction (D-26).
+  1500 and far more above. New labels on 2026-12-24, merged into this branch: engine rating plus 225, the top row "2400+".
+  The boards compare with the label, the correction of D-26 is gone.
 
 ## Evidence per criterion
 
@@ -80,7 +81,7 @@ them after the review fixes.
 
 ## Deviations from the seed
 
-- D8 compares the player's rating with what the bot plays, not with its label (D-26): the labels are 200 points too low or more.
+- New bot labels, planned as a recommendation only, are part of this branch (owner, 2026-12-24). D8 compares with them, without D-26's correction.
 - The live grader searches less than the drill (D-24, D-25), because the drill's effort did not fit into 3 s. 5% of the
   positions become "unclear", where both answers are accepted.
 - With live feedback off the 3 s limit does not apply, as nobody waits (D-27).
