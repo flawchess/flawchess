@@ -2,8 +2,8 @@
 // Source: app/services/sparring_rules.py
 // Regenerate with: uv run python scripts/gen_sparring_ts.py
 
-// D-11: no routine before this ply (0-based)
-export const ROUTINE_FROM_PLY = 16;
+// D-56: no routine before this ply (0-based)
+export const ROUTINE_FROM_PLY = 10;
 // D3: correct threat arrow
 export const SPARRING_THREAT_POINTS = 3;
 // D-13: an arrow on a smaller threat next to a bigger one

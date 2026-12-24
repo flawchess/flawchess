@@ -1,10 +1,11 @@
 /**
- * SparringGame: the game screen of Sparring (Phase 288): the bot game's own layout with the coach
- * in place of the bot's bubble, the points in the player's row, and one board whose meaning
+ * SparringGame: the game screen of Sparring (Phase 288): the bot game's own layout with the coach's
+ * panel in place of the bot's bubble, the points in the player's row, and one board whose meaning
  * follows the routine (draw the threat, then preview and confirm the move).
  *
- * The opponent stays silent during the game, since the coach needs its place: only a draw offer is
- * shown, while no question is open, and its parting line is in the result dialog.
+ * The opponent itself asks the questions (D-57). Its usual chat lines stay out of the game, since
+ * the questions need their place: a draw offer shows while no question is open, and the parting
+ * line is in the result dialog.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -40,6 +41,7 @@ import { engineGateRequired } from '@/lib/engine/engineAssetProgress';
 import { botGameEnd, withGameEndMarkers } from '@/lib/gameEnd';
 import { usePublishMobileBoardControls } from '@/lib/mobileBoardControls';
 import { personaFor } from '@/lib/personas/personaRegistry';
+import type { Persona } from '@/lib/personas/personaRegistry';
 import { useThemedPersona } from '@/lib/personas/themedPersona';
 import { useMarkPlayActive } from '@/lib/playActive';
 import { playSound, unlockAudio } from '@/lib/sounds';
@@ -94,13 +96,20 @@ function answerArrows(turn: RoutineTurn | null): BoardArrow[] {
 }
 
 /** The coach's panel for the current phase. */
-function CoachPanel({ sparring }: { sparring: SparringGameState }): ReactElement {
+function CoachPanel({
+  sparring,
+  persona,
+}: {
+  sparring: SparringGameState;
+  persona: Persona | null;
+}): ReactElement {
   const { game, routine, phase, preview, isAtLive } = sparring;
   const { state } = routine;
-  if (game.outcome !== null) return <SparringCoach prompt="Game over." note={null} />;
+  if (game.outcome !== null) return <SparringCoach persona={persona} prompt="Game over." note={null} />;
   if (!isAtLive) {
     return (
       <SparringCoach
+        persona={persona}
         prompt="An earlier position."
         note={null}
         actions={
@@ -115,7 +124,8 @@ function CoachPanel({ sparring }: { sparring: SparringGameState }): ReactElement
   if (phase === 'move' && game.botDrawOfferPending) {
     return (
       <SparringCoach
-        prompt="The bot offers a draw."
+        persona={persona}
+        prompt="I offer a draw."
         note={note}
         actions={
           <BotDrawOfferActions offerLive onAccept={game.acceptBotDraw} onDecline={game.declineBotDraw} />
@@ -125,6 +135,7 @@ function CoachPanel({ sparring }: { sparring: SparringGameState }): ReactElement
   }
   return (
     <SparringCoach
+      persona={persona}
       prompt={promptCopy(state, phase, preview?.san ?? null)}
       note={note}
       actions={phaseActions(sparring)}
@@ -306,7 +317,7 @@ export function SparringGame({
       pace="blunder-check"
     />
   ) : undefined;
-  const coach = <CoachPanel sparring={sparring} />;
+  const coach = <CoachPanel sparring={sparring} persona={persona} />;
   const rows = {
     persona,
     playerName,

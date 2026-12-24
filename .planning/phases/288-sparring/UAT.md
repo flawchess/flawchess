@@ -1,7 +1,7 @@
 # Phase 288 UAT: what the owner has to check
 
 Built autonomously on 2026-12-24 on `phase/288-sparring`; not merged, not pushed, not deployed. Decisions taken
-for you are D-11 to D-55 in `CONTEXT.md`, evidence per criterion is in `SUMMARY.md`. Every one of them can
+for you are D-11 to D-57 in `CONTEXT.md`, evidence per criterion is in `SUMMARY.md`. Every one of them can
 still change.
 
 ## U-1 Play it (desktop, dev)
@@ -11,7 +11,7 @@ The dev DB already has the migration, the servers run on this branch. Train, Spa
 - [ ] One whole game with everything on, against a bot around your level.
 - [ ] **Is a question at every move too much?** That is the one thing no test answers. Compare a game with feedback off,
       or with the critical question off.
-- [ ] Do the questions come at the right moments: from move 9, none once the game is decided?
+- [ ] Do the questions come at the right moments: from move 6 (your feedback, D-56), none once the game is decided?
 - [ ] Is "Look again" without naming the threat right (D-28), or should it show the arrow?
 - [ ] Does the confirmation help or annoy ("Is Nf3 safe?", Take back / Play it)?
 - [ ] Is a bot at your level the right opponent? They play stronger than their labels (U-4).
@@ -25,7 +25,7 @@ The dev DB already has the migration, the servers run on this branch. Train, Spa
 
 ## U-3 Copy
 
-- [ ] Sly's lines, the five rules pages (`/train/rules/sparring`), the card's pitch and "Why and how it works".
+- [ ] The bot's lines during the game (your feedback, D-57), Sly's in the setup, the five rules pages (`/train/rules/sparring`), the card's pitch and "Why and how it works".
 
 ## U-4 Bot labels (decided and done 2026-12-24)
 

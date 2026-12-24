@@ -165,7 +165,7 @@ async def start_game(
     if game is None:
         game = await _new_game(session, user_id=user_id, request=request, now_utc=now_utc)
     engine.reserve_interactive(RESERVED_WORKERS, RESERVATION_SECONDS)
-    # Not awaited: the first start takes 0.6 s, and the first question comes at move 9.
+    # Not awaited: the first start takes 0.6 s, and the first question comes at move 6.
     sparring_workers.warm_up()
     return SparringGameResponse(
         game_uuid=game.game_uuid,

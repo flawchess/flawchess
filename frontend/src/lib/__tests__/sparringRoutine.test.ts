@@ -51,9 +51,14 @@ const OPEN: RoutineEvent = { type: 'OPEN_TURN', plan: planTurn(OPENING, ALL_ON) 
 const NONE_ANSWERED: RoutineEvent = { type: 'ANSWER', answer: { kind: 'none' }, wait: true };
 
 describe('planTurn', () => {
-  it('asks nothing in the opening and the threat question from ply 16 on', () => {
-    expect(planTurn(OPENING.slice(0, -2), ALL_ON)).toEqual({ ply: PLY - 2, skip: 'opening', asksThreat: false });
-    expect(planTurn(OPENING, ALL_ON)).toEqual({ ply: PLY, skip: null, asksThreat: true });
+  it('asks nothing in the opening and the threat question from move 6 on', () => {
+    // White and Black: after 8 and 9 half-moves nothing, after 10 and 11 the first question.
+    for (const ply of [8, 9]) {
+      expect(planTurn(OPENING.slice(0, ply), ALL_ON)).toEqual({ ply, skip: 'opening', asksThreat: false });
+    }
+    for (const ply of [10, 11]) {
+      expect(planTurn(OPENING.slice(0, ply), ALL_ON)).toEqual({ ply, skip: null, asksThreat: true });
+    }
   });
 
   it('keeps the routine but not the threat question when that check is off', () => {

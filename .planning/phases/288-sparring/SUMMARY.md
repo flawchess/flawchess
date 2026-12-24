@@ -1,15 +1,15 @@
 # Phase 288 Summary: Sparring
 
-Built autonomously on 2026-12-24 on `phase/288-sparring`, not merged. Decisions D-11 to D-55 and AC-1 to AC-23 in
+Built autonomously on 2026-12-24 on `phase/288-sparring`, not merged. Decisions D-11 to D-57 and AC-1 to AC-23 in
 `CONTEXT.md`, the step log in `PLAN.md`, what the owner has to check in `UAT.md`. The bot resignation switch went to `main`
 before the phase (`e2b6734bc`).
 
 ## What shipped
 
 - **The mode.** Train, fourth card: a full game against one of the 24 named bots with the bot game's own engine, board and
-  clocks. From move 9 on each turn asks for the bot's threat (an arrow or "No threat"), at critical positions and
+  clocks. From move 6 on each turn asks for the bot's threat (an arrow or "No threat"), at critical positions and
   some decoys whether one move or several are good, and shows the player's move as a preview to play or take back. Points as in
-  D4 and D5 of the seed, coins and sounds as in Threat Check, Sly the Coyote as coach. Three checks and the live feedback
+  D4 and D5 of the seed, coins and sounds as in Threat Check. The chosen bot asks, Sly the Coyote explains the rules and the setup. Three checks and the live feedback
   can be switched off. A decided game banks its points.
 - **Live grading** (`sparring_grading.py`, `sparring_live.py`, `sparring_workers.py`). The grade starts when the bot has
   chosen its move, before it is on the board. The search for material runs in two helper processes; two workers of the
@@ -95,6 +95,11 @@ them after the review fixes.
   `test_a_rating_outside_the_conversion_table_is_used_as_it_is`; browser with a blitz rating of 1557 only: "~1758", 14 bots muted.
 - **Bug found on the way: Maia got the rapid rating** where the drill gives it the blitz equivalent (D-55). A few subtle threats
   fewer are asked now. `test_maia_reads_the_question_on_the_blitz_scale` fails without the fix (1930 instead of 1780).
+- **The questions start at move 6, not 9** (D-56). Evidence: `test_the_opening_has_no_routine` and the one after it, `sparringRoutine.test.ts`;
+  three browser games (White at 1280x800 and 375x553, Black at 375x647) with the first graded turn at ply 10, 10 and 11, slowest grade
+  1.3 s. 240 dev positions graded to compare moves 6 to 8 with 9 to 11, numbers in D-56.
+- **The chosen bot speaks during the game** (D-57). Evidence: `SparringGame.test.tsx`; the same three games (Classic and Exile, with the
+  theme's own portrait); every combination of the new lines measured in the panel at seven sizes in three themes, none overflows.
 
 ## Deviations from the seed
 

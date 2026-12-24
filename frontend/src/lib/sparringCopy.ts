@@ -1,6 +1,6 @@
 /**
- * sparringCopy: what the coach says during a Sparring game (Phase 288). Pure text: which line
- * belongs to which state of the routine.
+ * sparringCopy: what the bot says as the coach of a Sparring game (Phase 288, D-57). Pure text: which
+ * line belongs to which state of the routine. The threat is the bot's own, so it says "my threat".
  *
  * The missed threat is never named during the game (D-28), so a wrong answer only says "look
  * again".
@@ -46,12 +46,12 @@ export interface CoachNote {
 }
 
 const THREAT_NOTE: Record<SparringThreatResult, string> = {
-  caught: 'Threat spotted.',
-  smaller_threat: "There's a bigger threat.",
+  caught: 'You spotted my threat.',
+  smaller_threat: 'I have a bigger threat.',
   correct_none: 'Correct, no threat.',
   accepted_unclear: 'Unclear, so accepted.',
-  missed: "There's a threat. Look again.",
-  wrong_arrow: 'Not the threat. Look again.',
+  missed: 'I have a threat. Look again.',
+  wrong_arrow: 'Not my threat. Look again.',
   false_alarm: 'False alarm.',
 };
 
@@ -114,7 +114,7 @@ export function promptCopy(state: RoutineState, phase: RoutinePhase, previewSan:
     case 'idle':
       return idleCopy(state);
     case 'threat':
-      return "What's the biggest threat?";
+      return "What's my biggest threat?";
     case 'waiting':
       return 'Checking...';
     case 'critical':
@@ -135,7 +135,7 @@ function moveCopy(state: RoutineState): string {
 function idleCopy(state: RoutineState): string {
   if (state.detached !== null) return DETACHED_COPY;
   if (state.banked !== null) return BANKED_COPY[state.banked];
-  return "Let's see the reply.";
+  return 'Let me think.';
 }
 
 /** Why a game against this bot would not count (D8). Mirrors `not_ranked_reason` in

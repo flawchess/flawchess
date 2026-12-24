@@ -12,7 +12,6 @@ from typing import Final
 
 from app.services.flaws_service import BLUNDER_DROP, INACCURACY_DROP, MISTAKE_DROP
 from app.services.threat_check_rules import (
-    MIN_QUESTION_PLY,
     NO_THREAT_POINTS,
     SMALLER_THREAT_POINTS,
     THREAT_POINTS,
@@ -25,8 +24,9 @@ from app.services.train_score import GUESS_POINTS, MOVE_TIER_POINTS
 # Which turns have a routine (D3, D-11, D-12)
 # ---------------------------------------------------------------------------
 
-# D-11: no routine before this ply (0-based, so from move 9 for White and Black alike).
-ROUTINE_FROM_PLY: Final[int] = MIN_QUESTION_PLY
+# D-56: no routine before this ply (0-based, so from move 6 for White and Black alike). Earlier than
+# Threat Check's `MIN_QUESTION_PLY` (move 9): a game waits for its first question, a drill does not.
+ROUTINE_FROM_PLY: Final[int] = 10
 
 # ---------------------------------------------------------------------------
 # Points (D3, D4, D5). Threat: as in the drill.
@@ -67,7 +67,8 @@ MOVE_BLUNDER_DROP: Final[float] = BLUNDER_DROP
 DECIDED_EVAL_CP: Final[int] = 800
 # The points are banked at the second such turn in a row.
 DECIDED_TURNS_TO_BANK: Final[int] = 2
-# Owner: may be too few, start with it. On prod 4% of the bot games have more undecided moves.
+# Owner: may be too few, start with it. On prod 9% of the bot games of 20 moves or more have more
+# undecided moves from move 6 on.
 MAX_SCORED_TURNS: Final[int] = 40
 
 # ---------------------------------------------------------------------------

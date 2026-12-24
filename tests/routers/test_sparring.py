@@ -18,6 +18,7 @@ from app.models.game import Game
 from app.models.sparring import SparringGame
 from app.services import engine, sparring_live, sparring_service
 from app.services.sparring_grading import MoveGrade, PositionGrade
+from app.services.sparring_rules import ROUTINE_FROM_PLY
 from tests.blunder_check_seed import register_user
 from tests.sparring_api import (
     BASE,
@@ -34,6 +35,7 @@ from tests.sparring_api import (
 
 pytestmark = pytest.mark.asyncio
 
+# The first turn most tests play: `KEY` and the other arrows are legal there. The routine starts earlier.
 _FIRST = 16
 
 
@@ -71,7 +73,7 @@ async def player(test_engine, graders: Graders) -> AsyncIterator[Player]:
 
 async def test_the_opening_has_no_routine(player: Player, graders: Graders) -> None:
     game = await player.new_game()
-    state = await player.turn(game, 14)
+    state = await player.turn(game, ROUTINE_FROM_PLY - 2)
     assert (state["routine"], state["asks_threat"]) == (False, False)
     assert await player.turns(game) == []
     assert graders.asked == []
@@ -79,7 +81,7 @@ async def test_the_opening_has_no_routine(player: Player, graders: Graders) -> N
 
 async def test_the_first_turn_after_the_opening_is_graded_and_asked(player: Player) -> None:
     game = await player.new_game()
-    state = await player.turn(game, _FIRST)
+    state = await player.turn(game, ROUTINE_FROM_PLY)
     assert (state["routine"], state["asks_threat"], state["graded"]) == (True, True, True)
 
 

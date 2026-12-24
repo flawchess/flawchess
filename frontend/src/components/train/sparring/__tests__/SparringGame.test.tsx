@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AxiosError, AxiosHeaders } from 'axios';
 import { Chess } from 'chess.js';
@@ -21,6 +21,8 @@ import type { BotGameSettings, UseBotGameState } from '@/hooks/useBotGame';
 import { TRAIN_PROGRESS_QUERY_KEY } from '@/hooks/useTrainProgress';
 import type { BotGameOutcome } from '@/lib/botGameEnd';
 import { enqueuePendingStore, listPendingStore } from '@/lib/botPendingStore';
+import { resolveAvatarSrc } from '@/lib/personas/personaAvatars';
+import { PERSONA_REGISTRY } from '@/lib/personas/personaRegistry';
 import { hasOpenSparringGame } from '@/lib/sparringSnapshot';
 import type { SparringConfig } from '@/lib/sparringRoutine';
 import type { SparringSummaryResponse, SparringTurnResponse } from '@/types/sparring';
@@ -231,6 +233,13 @@ afterEach(() => {
 });
 
 describe('SparringGame: a turn', () => {
+  it('the chosen bot asks the questions, not the presenter of the mode (D-57)', async () => {
+    await mount();
+    const face = within(screen.getByTestId('sparring-coach')).getByTestId('train-bot-avatar');
+    expect(face.querySelector('img')?.getAttribute('src')).toBe(resolveAvatarSrc(PERSONA_REGISTRY['wall-1200']));
+    expect(coach()).toContain("What's my biggest threat?");
+  });
+
   it('threat as an arrow, then a previewed move that can be taken back, then the move', async () => {
     await mount();
     expect(phase()).toBe('threat');
@@ -314,9 +323,9 @@ describe('SparringGame: a turn', () => {
   it('a draw offer waits until no question is open', async () => {
     await mount();
     act(() => fake.current.offerDraw());
-    expect(coach()).not.toContain('offers a draw');
+    expect(coach()).not.toContain('offer a draw');
     await click('sparring-btn-no-threat');
-    expect(coach()).toContain('offers a draw');
+    expect(coach()).toContain('offer a draw');
   });
 });
 
@@ -356,9 +365,9 @@ describe('SparringGame: the end', () => {
     expect(screen.queryByTestId('sparring-result-critical_move')).toBeNull();
     expect(screen.getByTestId('sparring-result-notes').textContent).toContain('1 of 2 games today');
     await click('btn-sparring-analyze');
-    // Position after 16 moves, where the first question was: main-line index 15.
+    // Position after 10 half-moves, where the questions start: main-line index 9.
     await waitFor(() =>
-      expect(screen.getByTestId('location').textContent).toBe('/analysis?game_id=7&ply=15'),
+      expect(screen.getByTestId('location').textContent).toBe('/analysis?game_id=7&ply=9'),
     );
     await click('btn-sparring-play-again');
     await click('btn-sparring-done');

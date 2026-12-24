@@ -20,7 +20,7 @@ _OUTPUT = _REPO_ROOT / "frontend" / "src" / "generated" / "sparring.ts"
 
 # (name, comment) in output order; every value is read from the registry.
 _CONSTANTS: tuple[tuple[str, str], ...] = (
-    ("ROUTINE_FROM_PLY", "D-11: no routine before this ply (0-based)"),
+    ("ROUTINE_FROM_PLY", "D-56: no routine before this ply (0-based)"),
     ("SPARRING_THREAT_POINTS", "D3: correct threat arrow"),
     ("SPARRING_SMALLER_THREAT_POINTS", "D-13: an arrow on a smaller threat next to a bigger one"),
     ("SPARRING_NO_THREAT_POINTS", "D3: correct 'No threat'"),

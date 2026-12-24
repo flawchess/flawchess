@@ -1,6 +1,6 @@
 /**
- * SparringCoach: the coach's panel in a Sparring game, in the place of the bot's bubble: the last
- * result, the current question and its buttons.
+ * SparringCoach: the bot's panel in a Sparring game, in the place of its usual bubble. The opponent
+ * is the coach here (D-57): it says the last result and the current question, with its buttons.
  *
  * The panel has a fixed height per layout, so the height-fitted board keeps its size while
  * questions come and go. Without buttons the text may use their room. On a short screen the last
@@ -10,8 +10,8 @@
 import type { ReactElement, ReactNode } from 'react';
 import { Check, Minus, X } from 'lucide-react';
 import { TrainBotAvatar } from '@/components/train/TrainBotBubble';
-import { SPARRING_COACH } from '@/components/train/sparring/sparringCoachPersona';
 import { THREAT_TONE_COLOR } from '@/components/train/threat-check/threatResultStyle';
+import type { Persona } from '@/lib/personas/personaRegistry';
 import type { CoachNote, CoachTone } from '@/lib/sparringCopy';
 import { TRAIN_BUBBLE_BORDER, qualityInk } from '@/lib/theme';
 import { cn } from '@/lib/utils';
@@ -35,6 +35,8 @@ function NoteMark({ tone }: { tone: CoachTone }): ReactElement {
 }
 
 export interface SparringCoachProps {
+  /** The opponent, who speaks. */
+  persona: Persona | null;
   /** One line next to `actions` (about 33 characters): the panel has no room for two. */
   prompt: string;
   note: CoachNote | null;
@@ -42,11 +44,13 @@ export interface SparringCoachProps {
   actions?: ReactNode;
 }
 
-export function SparringCoach({ prompt, note, actions }: SparringCoachProps): ReactElement {
+export function SparringCoach({ persona, prompt, note, actions }: SparringCoachProps): ReactElement {
   const hasActions = actions !== undefined;
   return (
     <div className={cn('flex items-center gap-2', PANEL_WIDTH_CLASS)} data-testid="sparring-coach">
-      <TrainBotAvatar persona={SPARRING_COACH} className="size-14 shrink-0 text-3xl lg:size-18" />
+      {persona !== null && (
+        <TrainBotAvatar persona={persona} className="size-14 shrink-0 text-3xl lg:size-18" />
+      )}
       <div
         className={cn(
           'relative flex min-w-0 flex-1 flex-col justify-center gap-1 rounded-2xl border-2 bg-background px-3 py-1.5',

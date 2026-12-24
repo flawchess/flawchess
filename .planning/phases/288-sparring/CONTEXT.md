@@ -38,7 +38,7 @@ threshold on expected score; a complete day stays complete). Further ones:
 
 - **D-11 The routine starts at move 9** (ply 16, Threat Check's `MIN_QUESTION_PLY`), for all three checks. Before
   it the game plays like a regular bot game, without the confirmation. Reason: book moves would be free "safe"
-  points.
+  points. **Amended by D-56:** move 6.
 - **D-12 Turns without a routine:** a position that occurred before in the game, and a position with one legal move. Nothing is asked, confirmed or scored. In check only the threat question is left out.
 - **D-13 A smaller threat is not a wrong answer** (1 of 3 points, as in the drill), so the move after it scores.
   The guess of D4 also scores after a wrong threat answer: D5 speaks of the move.
@@ -56,7 +56,7 @@ threshold on expected score; a complete day stays complete). Further ones:
 - **D-19 Day and streak:** a game belongs to the local day on which it started. Any one finished mode completes
   the day (282 D-30).
 - **D-20 Coach:** Sly the Coyote, who has announced the mode on the teaser card. Rules stepper as in the other
-  modes.
+  modes. **Amended by D-57:** rules and setup only.
 - **D-21 The player's rating for D8** is the stored rating anchor (lichess scale): the one of the game's time control
   if there is one, else the one with the most games. Fixed at the start of the game. **Amended by D-53:** the same rating for
   every time control.
@@ -83,10 +83,11 @@ threshold on expected score; a complete day stays complete). Further ones:
 - **D-30 A mode switched off (goal 0) starts no Sparring game.** The setup says so and points to Turn on, on the
   mode's card in Train.
 - **D-31 Named bots only,** no custom bots: their strength is not measured, so their games could not be ranked.
-- **D-32 Confirmation belongs to the blunder check:** with that check off, before move 9 and after banking, a move
+- **D-32 Confirmation belongs to the blunder check:** with that check off, before move 6 and after banking, a move
   is played at once, as in a normal bot game. A move under confirmation can be taken back as often as wanted.
 - **D-33 The coach takes the bubble slot.** The bot is silent during the game, except for a draw offer (shown only
-  when no question is open) and its parting line in the result dialog.
+  when no question is open) and its parting line in the result dialog. **Amended by D-57:** the bot is the coach; its usual
+  chat lines stay out.
 - **D-34 Copy and sounds:** a wrong threat answer says "look again" and names nothing (D-28). Buttons: "No
   threat", "One critical" / "Several", "Take back" / "Play it". Sounds as in Threat Check; a safe move is its
   coin only.
@@ -137,6 +138,13 @@ threshold on expected score; a complete day stays complete). Further ones:
   stronger bot. Before, no bot counted for a player above 2600 (5 of 755 on prod). A player without a rating stays off the boards (D8).
 - **D-55 Maia reads the threat questions at the player's Lichess blitz equivalent,** as in the drill. Not a new rule, a bug fix: the
   rapid rating went in as it was, about 200 points too high, so threats counted as fair to ask that the drill leaves out.
+- **D-56 The routine starts at move 6** (ply 10; owner's UAT, 2026-12-24; amends D-11), for all three checks. Threat Check itself keeps
+  move 9. Checked on 120 stored dev positions each from moves 6 to 8 and 9 to 11: grading takes as long (median 0.6 s, p95 about 1.4 s), 16% of the turns
+  hold a threat (29% at moves 9 to 11), 7% are unclear in both, 7% have one critical move (10%). The threats are sound: hanging pieces, pawns
+  that hit a piece, early queen raids. So the three extra turns mostly ask for "No threat" and a safe move, 2 easy points each. The cap of 40 scored
+  moves stays: it now cuts about 9% of the bot games of 20 moves or more on prod, 6% with the start at move 9.
+- **D-57 The chosen bot asks the questions, not Sly** (owner's UAT, 2026-12-24; amends D-20, D-33). It speaks of its own threat: "What's my
+  biggest threat?", "You spotted my threat.", "Not my threat. Look again.", "I offer a draw.". Sly still presents the mode: rules and setup.
 
 ## Deferred
 

@@ -205,18 +205,18 @@ const BLUNDER_CHECK_BOARDS: readonly RulesBoard[] = [
 
 const SPARRING_STEPS: readonly RulesStep[] = [
   {
-    text: `The drills ask one question at a time. Here you play a whole game against a bot and use them all. The game starts as usual, and from move ${FIRST_ROUTINE_MOVE} I ask you to think out loud.`,
-    // 1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5 4.c3 Nf6 5.d3 d6 6.O-O O-O 7.Re1 a6 8.a4 Ba7.
+    text: `The drills ask one question at a time. Here you play a whole game against a bot and use them all. The game starts as usual, and from move ${FIRST_ROUTINE_MOVE} the bot asks you to think out loud.`,
+    // 1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5 4.c3 Nf6 5.d3 d6.
     board: {
-      fen: 'r1bq1rk1/bpp2ppp/p1np1n2/4p3/P1B1P3/2PP1N2/1P3PPP/RNBQR1K1 w - - 1 9',
+      fen: 'r1bqk2r/ppp2ppp/2np1n2/2b1p3/2B1P3/2PP1N2/PP3PPP/RNBQK2R w KQkq - 0 6',
       flipped: false,
       arrows: [],
-      lastMove: { from: 'c5', to: 'a7' },
-      caption: `Move ${FIRST_ROUTINE_MOVE}: from here on I ask.`,
+      lastMove: { from: 'd7', to: 'd6' },
+      caption: `Move ${FIRST_ROUTINE_MOVE}: from here on the bot asks.`,
     },
   },
   {
-    text: 'After each move of the bot: what is the threat? Draw it as an arrow, or press No threat. I only tell you whether you were right, so you can look again.',
+    text: 'After each move of the bot: what is the threat? Draw it as an arrow, or press No threat. The bot only tells you whether you were right, so you can look again.',
     board: {
       fen: 'rnbq1rk1/pppp1ppp/4pn2/8/1bPP4/P1N5/1PQ1PPPP/R1B1KBNR b KQ - 0 5',
       flipped: true,
@@ -247,7 +247,7 @@ const SPARRING_STEPS: readonly RulesStep[] = [
     },
   },
   {
-    text: `A threat earns ${SPARRING_THREAT_POINTS} points (a smaller one ${SPARRING_SMALLER_THREAT_POINTS}, a correct No threat ${SPARRING_NO_THREAT_POINTS}), the critical question ${CRITICAL_GUESS_POINTS} and the move after it up to ${CRITICAL_MOVE_MAX_POINTS}, a safe move ${SAFE_MOVE_POINTS}. Winning earns none. Once the game is decided I bank your points, and you play on without questions.`,
+    text: `A threat earns ${SPARRING_THREAT_POINTS} points (a smaller one ${SPARRING_SMALLER_THREAT_POINTS}, a correct No threat ${SPARRING_NO_THREAT_POINTS}), the critical question ${CRITICAL_GUESS_POINTS} and the move after it up to ${CRITICAL_MOVE_MAX_POINTS}, a safe move ${SAFE_MOVE_POINTS}. Winning earns none. Once the game is decided, your points are banked, and you play on without questions.`,
     board: {
       fen: 'rnbq1rk1/pppp1ppp/4pn2/8/1bPP4/P1N5/1PQ1PPPP/R1B1KBNR b KQ - 0 5',
       flipped: true,
