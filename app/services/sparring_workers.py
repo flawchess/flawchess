@@ -30,6 +30,8 @@ LIVE_HELPER_PROCESSES: Final[int] = 2
 _PRELOAD: Final[list[str]] = ["app.services.threat_search"]
 
 _executor: ProcessPoolExecutor | None = None
+# The pool whose processes have been started.
+_started: Executor | None = None
 # `warm_up` runs in a thread. Held only to look at `_executor` or replace it.
 _lock = threading.Lock()
 
@@ -69,6 +71,7 @@ def live_executor() -> Executor | None:
 
 
 def _start_processes() -> None:
+    global _started
     executor = live_executor()
     if executor is None:
         return
@@ -77,6 +80,8 @@ def _start_processes() -> None:
             executor.submit(_noop)
     except (OSError, RuntimeError) as exc:
         drop_broken(exc, executor)
+        return
+    _started = executor
 
 
 def warm_up() -> asyncio.Future[None]:
@@ -85,6 +90,16 @@ def warm_up() -> asyncio.Future[None]:
     In a thread: starting them takes 0.6 s, and on the event loop no other request was served
     meanwhile (review)."""
     return asyncio.get_running_loop().run_in_executor(None, _start_processes)
+
+
+async def ready_executor() -> Executor | None:
+    """The pool for a grading, with its processes running.
+
+    Bug fix (review): a new game starts them ahead, but after a server restart in the middle of a
+    game, or after a broken pool, the first job started them on the event loop."""
+    if _executor is None or _started is not _executor:
+        await warm_up()
+    return live_executor()
 
 
 def drop_broken(exc: BaseException, broken: Executor | None) -> None:

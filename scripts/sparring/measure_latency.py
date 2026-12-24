@@ -40,7 +40,7 @@ from app.services.sparring_rules import (
     RESERVED_WORKERS,
     ROUTINE_FROM_PLY,
 )
-from app.services.sparring_workers import live_executor, stop_live_executor
+from app.services.sparring_workers import ready_executor, stop_live_executor
 from app.services.threat_check_rules import THREAT_MAIA_DEFAULT_ELO
 
 # The player's answer after the bot's move appeared, and how long the game waits after that (D2).
@@ -159,9 +159,9 @@ async def main() -> None:
     await maia_engine.start_maia(intra_op_num_threads=1)
     pool = EnginePool(size=args.pool)
     await pool.start()
-    executor = None if args.threads else live_executor()
     timings, done, lags = Timings(), [0], []
     helpers = [asyncio.create_task(_loop_lag(lags))]
+    executor = None if args.threads else await ready_executor()
     if not args.no_background:
         positions = [
             node.board() for game in games for node in game.mainline() if node.ply() % 5 == 0

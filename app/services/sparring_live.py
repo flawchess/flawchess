@@ -273,7 +273,7 @@ async def _grade_position(open_: _Open) -> TurnGrade | None:
             executor=executor,
         )
 
-    executor = sparring_workers.live_executor()
+    executor = await sparring_workers.ready_executor()
     try:
         return await grade(executor)
     except BrokenProcessPool as exc:
