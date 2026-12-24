@@ -55,7 +55,7 @@ them after the review fixes.
 | AC-20 | passed | `test_a_guest_plays_and_the_purge_takes_the_rows` |
 | AC-21 | passed | take back, check and feedback toggles, slider, turn on, notice asserted in the component tests; the registry is typed |
 | AC-22 | done | the report, 1,330 games of 103 players |
-| AC-23 | passed | two reviewers with a fresh context, 32 findings, all in `REVIEW.md`: 22 fixed (B8 after the owner's decision), 1 fixed in part (B13), 9 accepted with the reason. `bin/pre_merge_gate.sh` green on `971da46fc`: 8,728 backend tests passed, 8 skipped; 8,016 frontend tests passed; lint, types, build and knip clean |
+| AC-23 | passed | two reviewers with a fresh context, 32 findings, all in `REVIEW.md`: 22 fixed (B8 after the owner's decision), 1 fixed in part (B13), 9 accepted with the reason. `bin/pre_merge_gate.sh` green on `e8789df0a`: 8,732 backend tests passed, 8 skipped; 8,016 frontend tests passed; lint, types, build and knip clean |
 
 ## Found by playing it, fixed
 
