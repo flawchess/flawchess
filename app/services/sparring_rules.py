@@ -67,9 +67,9 @@ MOVE_BLUNDER_DROP: Final[float] = BLUNDER_DROP
 DECIDED_EVAL_CP: Final[int] = 800
 # The points are banked at the second such turn in a row.
 DECIDED_TURNS_TO_BANK: Final[int] = 2
-# Owner: may be too few, start with it. On prod 9% of the bot games of 20 moves or more have more
-# undecided moves from move 6 on.
-MAX_SCORED_TURNS: Final[int] = 40
+# D-58 (was 40). On prod 3% of the bot games of 20 moves or more have more undecided moves from
+# move 6 on.
+MAX_SCORED_TURNS: Final[int] = 50
 
 # ---------------------------------------------------------------------------
 # Daily goal and boards (D7, D8, D-23)
@@ -85,7 +85,7 @@ BOARD_ALWAYS_COUNTS_FROM: Final[int] = 2400
 # Games a week from which the Score % is ranked.
 SCORE_QUALIFY_MIN_GAMES: Final[int] = 3
 # D-47: a game counts there in full from this many possible points; shorter ones add up to full
-# ones. A whole game offers 20 to 90. Without it, three games left after one right answer each ranked
+# ones. A whole game offers 20 or more. Without it, three games left after one right answer each ranked
 # first with 100%.
 SCORE_FULL_GAME_POINTS: Final[int] = 20
 # D6: the slowest-first presets offered, 10+0 and slower. Seconds of base time.

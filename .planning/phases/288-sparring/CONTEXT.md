@@ -29,7 +29,7 @@ on.
 | D7 | Daily goal 0 to 3 games, default 1, also the most games a day. A game resigned before move 10 uses a slot and does not count to the goal (amended by D-51) |
 | D8 | Weekly Points and Score %. A game counts when the bot's rating is at most 200 below the player's; players without imported games are left out; Score % only with all three checks on |
 | D9 | Review on the analysis board, with the stored threats drawn, for every player |
-| D10 | Eval past 8 for either side on two player moves in a row banks the points, no reopening. At most 40 scored moves. Repeated positions never score |
+| D10 | Eval past 8 for either side on two player moves in a row banks the points, no reopening. At most 40 scored moves (50 since D-58). Repeated positions never score |
 
 ### Taken for the owner (Claude, overridable)
 
@@ -142,9 +142,10 @@ threshold on expected score; a complete day stays complete). Further ones:
   move 9. Checked on 120 stored dev positions each from moves 6 to 8 and 9 to 11: grading takes as long (median 0.6 s, p95 about 1.4 s), 16% of the turns
   hold a threat (29% at moves 9 to 11), 7% are unclear in both, 7% have one critical move (10%). The threats are sound: hanging pieces, pawns
   that hit a piece, early queen raids. So the three extra turns mostly ask for "No threat" and a safe move, 2 easy points each. The cap of 40 scored
-  moves stays: it now cuts about 9% of the bot games of 20 moves or more on prod, 6% with the start at move 9.
+  moves would now cut about 9% of the bot games of 20 moves or more on prod (6% with the start at move 9), hence D-58.
 - **D-57 The chosen bot asks the questions, not Sly** (owner's UAT, 2026-12-24; amends D-20, D-33). It speaks of its own threat: "What's my
   biggest threat?", "You spotted my threat.", "Not my threat. Look again.", "I offer a draw.". Sly still presents the mode: rules and setup.
+- **D-58 At most 50 scored moves a game** (owner, 2026-12-24; amends D10, was 40). About 3% of the bot games of 20 moves or more on prod are longer.
 
 ## Deferred
 
@@ -166,7 +167,7 @@ threshold on expected score; a complete day stays complete). Further ones:
 | AC-6 | A question whose grade takes longer than 3 s is unscored, on the server and on the screen, and the game goes on | test, app |
 | AC-7 | With the server unreachable during a game, the game can be played to its end; nothing blocks for longer than 3 s | test, app |
 | AC-8 | The game clock pauses while the player waits for a grade, and the clock times in the stored game agree with the clocks shown | test, app |
-| AC-9 | Banking after two decided turns in a row and after 40 scored moves; no more questions and points after it, the coach says so; repeated positions never score | test, app |
+| AC-9 | Banking after two decided turns in a row and after 50 scored moves (D-58); no more questions and points after it, the coach says so; repeated positions never score | test, app |
 | AC-10 | Daily goal: the slider limits the games of a day, can be raised during the day, the goal completes the day for the streak, a game resigned before move 10 uses a slot only, a complete day stays complete | test |
 | AC-11 | Weekly Points and Score % boards with medals; the rating rule, players without imported games and switched-off checks as in D8 | test |
 | AC-12 | Each check can be switched off, and then nothing of it is asked or scored | test, app |

@@ -17,7 +17,7 @@ export const CRITICAL_MOVE_MAX_POINTS = 2;
 // D5: a move that is no blunder
 export const SAFE_MOVE_POINTS = 1;
 // D10: scored moves a game at most
-export const MAX_SCORED_TURNS = 40;
+export const MAX_SCORED_TURNS = 50;
 // D7: a game resigned before this move does not count to the goal
 export const GOAL_MIN_RESIGN_MOVE = 10;
 // D8: a bot weaker than the player by more does not count

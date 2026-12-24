@@ -1,6 +1,6 @@
 # Phase 288 Summary: Sparring
 
-Built autonomously on 2026-12-24 on `phase/288-sparring`, not merged. Decisions D-11 to D-57 and AC-1 to AC-23 in
+Built autonomously on 2026-12-24 on `phase/288-sparring`, not merged. Decisions D-11 to D-58 and AC-1 to AC-23 in
 `CONTEXT.md`, the step log in `PLAN.md`, what the owner has to check in `UAT.md`. The bot resignation switch went to `main`
 before the phase (`e2b6734bc`).
 
@@ -100,6 +100,8 @@ them after the review fixes.
   1.3 s. 240 dev positions graded to compare moves 6 to 8 with 9 to 11, numbers in D-56.
 - **The chosen bot speaks during the game** (D-57). Evidence: `SparringGame.test.tsx`; the same three games (Classic and Exile, with the
   theme's own portrait); every combination of the new lines measured in the panel at seven sizes in three themes, none overflows.
+- **At most 50 scored moves a game, was 40** (D-58). Evidence: `test_the_points_are_banked_after_the_most_scored_turns` (the rule, with the cap
+  set to 2), the generated constant in the coach's line.
 
 ## Deviations from the seed
 

@@ -1,7 +1,7 @@
 # Phase 288 UAT: what the owner has to check
 
 Built autonomously on 2026-12-24 on `phase/288-sparring`; not merged, not pushed, not deployed. Decisions taken
-for you are D-11 to D-57 in `CONTEXT.md`, evidence per criterion is in `SUMMARY.md`. Every one of them can
+for you are D-11 to D-58 in `CONTEXT.md`, evidence per criterion is in `SUMMARY.md`. Every one of them can
 still change.
 
 ## U-1 Play it (desktop, dev)
