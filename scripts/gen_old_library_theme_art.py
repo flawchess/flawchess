@@ -547,10 +547,9 @@ def _candle_svg(holder: tuple[Array, Array]) -> str:
         '<ellipse cx="150" cy="398" rx="150" ry="12" fill="#000" opacity=".6" filter="url(#shade)"/>'
         f"{books}"
         f"{_embed(*holder)}"
-        # Candle with runs of wax.
+        # The candle.
         '<path d="M125 251V156c0-9 5-5 9-7 8-4 18 3 24 0 6-2 9 0 9 7v95q-21 6-42 0z" fill="url(#wax)"/>'
         '<path d="M125 251V156c0-9 5-5 9-7 8-4 18 3 24 0 6-2 9 0 9 7v95q-21 6-42 0z" fill="url(#melt)"/>'
-        '<path d="M125 158c-4 14-2 34-3 46 0 7 7 7 7 0 1-12 0-24 4-34zM167 160c3 20 3 46 4 66 0 8-8 8-8 0-1-20-1-40-4-56z" fill="url(#wax)" stroke="#7b5226" stroke-width=".7" stroke-opacity=".6"/>'
         '<ellipse cx="146" cy="153" rx="17" ry="4" fill="#ffd994"/>'
         '<path d="M146 153q-2-9 1-16" fill="none" stroke="#241007" stroke-width="2.6" stroke-linecap="round"/>'
     )
