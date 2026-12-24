@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import {
   BOT_DRAW_OFFER_COOLDOWN_MOVES,
   BOT_DRAW_OFFER_MIN_FULLMOVE,
+  botResignPolicy,
   canOfferDraw,
+  CUSTOM_BOT_RESIGN_POLICY,
   DRAW_ACCEPT_MIN_FULLMOVE,
   DRAW_OFFER_COOLDOWN_MOVES,
   RESIGN_HYSTERESIS_TURNS,
@@ -13,6 +15,23 @@ import {
   wouldBotOfferDraw,
   wouldBotResign,
 } from '../botDrawGate';
+import { ATTACKER_STYLE, GRINDER_STYLE } from '../engine/botStyleBundles';
+
+describe('botResignPolicy', () => {
+  it('gives a styled bot its own bars and a custom bot the normal one, unless the switch is off', () => {
+    expect(botResignPolicy(GRINDER_STYLE)).toBe(GRINDER_STYLE);
+    expect(botResignPolicy(undefined)).toBe(CUSTOM_BOT_RESIGN_POLICY);
+    expect(botResignPolicy(GRINDER_STYLE, false)).toBeNull();
+    expect(botResignPolicy(undefined, false)).toBeNull();
+  });
+
+  it('the custom bar is the Attackers’ bar', () => {
+    expect(CUSTOM_BOT_RESIGN_POLICY).toEqual({
+      threshold: ATTACKER_STYLE.threshold,
+      hysteresisFloor: ATTACKER_STYLE.hysteresisFloor,
+    });
+  });
+});
 
 describe('canOfferDraw', () => {
   it('is false just below the cooldown threshold', () => {

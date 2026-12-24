@@ -30,7 +30,7 @@ import * as Sentry from '@sentry/react';
 import type { MoverColor } from '@/lib/liveFlaw';
 import { evalToExpectedScore } from '@/lib/liveFlaw';
 import { computeThinkDeadlineMs, computeRevealDelayMs } from '@/lib/chessClock';
-import { wouldBotResign } from '@/lib/botDrawGate';
+import { botResignPolicy, wouldBotResign } from '@/lib/botDrawGate';
 import { clampedMoverPovCp } from '@/lib/botLineTrigger';
 import { createWorkerPool, type WorkerPool } from '@/lib/engine/workerPool';
 import { createMaiaQueue, type MaiaQueue } from '@/lib/engine/maiaQueue';
@@ -178,6 +178,8 @@ export interface UseBotGameEngineDispatchOptions {
   blend: number;
   incrementSeconds: number;
   style?: BotStyleParams;
+  /** The player's "Bot may resign" switch, see `BotGameSettings.botMayResign`. */
+  botMayResign?: boolean;
   userColor: MoverColor;
   chargeableElapsedMs: () => number;
   flagIfOutOfTime: (mover: MoverColor, debitMs: number) => boolean;
@@ -231,6 +233,7 @@ export function useBotGameEngineDispatch(
     blend,
     incrementSeconds,
     style,
+    botMayResign,
     userColor,
     chargeableElapsedMs,
     flagIfOutOfTime,
@@ -481,20 +484,23 @@ export function useBotGameEngineDispatch(
               onBotMoveGraded(clampedMoverPovCp(grade.evalCp, grade.evalMate, mover), gradedPly);
 
               // The resign hysteresis counter and wouldBotResign check live
-              // entirely inside this `style` guard (unstyled games never touch
-              // either) and are updated ONLY from a FRESH grade this same
-              // callback just computed — never from a stale prior-turn score
-              // (the counter increments only on a fresh at/below-threshold
-              // score). Mirrors the ref-latch pattern: mutated via
-              // bumpConsecutiveLowScoreTurns (useBotGameDrawOffer), reset only
-              // in newGame() via resetDrawOfferState.
-              if (style) {
-                const consecutiveLowScoreTurns = bumpConsecutiveLowScoreTurns(score <= style.threshold);
+              // entirely inside this guard (a game whose bot may not resign
+              // never touches either) and are updated ONLY from a FRESH grade
+              // this same callback just computed — never from a stale
+              // prior-turn score (the counter increments only on a fresh
+              // at/below-threshold score). Mirrors the ref-latch pattern:
+              // mutated via bumpConsecutiveLowScoreTurns (useBotGameDrawOffer),
+              // reset only in newGame() via resetDrawOfferState.
+              const resignPolicy = botResignPolicy(style, botMayResign);
+              if (resignPolicy) {
+                const consecutiveLowScoreTurns = bumpConsecutiveLowScoreTurns(
+                  score <= resignPolicy.threshold,
+                );
                 const resigns = wouldBotResign(
                   score,
-                  style.threshold,
+                  resignPolicy.threshold,
                   consecutiveLowScoreTurns,
-                  style.hysteresisFloor,
+                  resignPolicy.hysteresisFloor,
                   chessRef.current,
                 );
                 if (resigns) {
@@ -503,7 +509,8 @@ export function useBotGameEngineDispatch(
                   // useBotGameMoves.ts).
                   finalizeGame({ reason: 'resignation', winner: userColor });
                 }
-
+              }
+              if (style) {
                 applyDrawOfferUpdate(score, chessRef.current, style, outcomeRef.current !== null);
               }
             }
@@ -518,6 +525,7 @@ export function useBotGameEngineDispatch(
       blend,
       incrementSeconds,
       style,
+      botMayResign,
       userColor,
       chargeableElapsedMs,
       flagIfOutOfTime,

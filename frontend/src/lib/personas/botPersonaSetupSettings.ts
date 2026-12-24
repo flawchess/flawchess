@@ -16,10 +16,11 @@
  * `BotSetupSettings`: ELO/blend/style are pinned by the persona itself
  * (`PERSONA_REGISTRY`) and are NEVER persisted here — only the SESSION
  * preferences the persona detail surface still lets the user pick:
- * color and time control.
+ * color, time control and whether the bot may resign.
  */
 
 import * as Sentry from '@sentry/react';
+import { DEFAULT_BOT_MAY_RESIGN } from '@/lib/botDrawGate';
 import { DEFAULT_TC_PRESET_LABEL } from '@/lib/botTimeControlPresets';
 
 export const BOT_PERSONA_SETUP_SETTINGS_KEY_PREFIX = 'flawchess_bot_persona_settings:';
@@ -37,6 +38,9 @@ function personaSetupSettingsKey(ownerKey: string | null | undefined): string {
 export interface BotPersonaSetupSettings {
   colorPreference: 'white' | 'black' | 'random';
   tcLabel: string;
+  /** The "Bot may resign" switch. Missing in settings saved before it existed,
+   * read as `DEFAULT_BOT_MAY_RESIGN`. */
+  botMayResign?: boolean;
 }
 
 /**
@@ -54,7 +58,8 @@ function isValidPersonaSetupSettingsShape(value: unknown): value is BotPersonaSe
   const s = value as Record<string, unknown>;
   return (
     (s.colorPreference === 'white' || s.colorPreference === 'black' || s.colorPreference === 'random') &&
-    typeof s.tcLabel === 'string'
+    typeof s.tcLabel === 'string' &&
+    (s.botMayResign === undefined || typeof s.botMayResign === 'boolean')
   );
 }
 
@@ -131,4 +136,5 @@ export function writePersonaSetupSettings(
 export const DEFAULT_PERSONA_SETUP_SETTINGS: BotPersonaSetupSettings = {
   colorPreference: 'random',
   tcLabel: DEFAULT_TC_PRESET_LABEL,
+  botMayResign: DEFAULT_BOT_MAY_RESIGN,
 };

@@ -159,9 +159,9 @@ export interface BotGameSettings {
    * `selectBotMove.ts`'s `BotSettings.style` accepts — never player-derived,
    * never a style NAME. `undefined` runs the unstyled code path everywhere it
    * is consumed: the default `maiaPolicyWeighting` book, the standard draw
-   * gate (contempt 0), and the bot never resigns. Threaded into three seams
+   * gate (contempt 0), and the normal resign bar. Threaded into three seams
    * below: the book-weighting call (`resolveBookMove`), the draw-accept
-   * contempt shift, and the resign-hysteresis check — plus `selectBotMove`'s
+   * contempt shift, and the resign policy — plus `selectBotMove`'s
    * own `style`-gated regime hooks, reached via the same object at the
    * `runBotTurn` search call site.
    */
@@ -181,6 +181,9 @@ export interface BotGameSettings {
    * reverse lookup cannot disambiguate which rung produced it.
    */
   personaId?: PersonaId;
+  /** The "Bot may resign" switch of the setup dialogs. Missing (a snapshot from
+   * before the switch) reads as on. See `botResignPolicy`. */
+  botMayResign?: boolean;
 }
 
 /** The full state + callback contract this hook exposes. Serializable aside
@@ -705,6 +708,7 @@ export function useBotGame(
     blend: settings.blend,
     incrementSeconds: settings.incrementSeconds,
     style: settings.style,
+    botMayResign: settings.botMayResign,
     userColor: settings.userColor,
     chargeableElapsedMs,
     flagIfOutOfTime,

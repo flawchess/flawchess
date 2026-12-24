@@ -162,7 +162,35 @@ describe('PersonaDetailSurface — Play builds the pinned BotGameSettings', () =
 
     const raw = localStorage.getItem(`${BOT_PERSONA_SETUP_SETTINGS_KEY_PREFIX}${OWNER_KEY}`);
     expect(raw).not.toBeNull();
-    expect(JSON.parse(raw as string)).toEqual({ colorPreference: 'black', tcLabel: '5+3' });
+    expect(JSON.parse(raw as string)).toEqual({
+      colorPreference: 'black',
+      tcLabel: '5+3',
+      botMayResign: true,
+    });
+  });
+
+  it('the bot may resign by default, and the switch is passed on and remembered', () => {
+    const first = renderSurface();
+    const resignSwitch = screen.getByTestId('switch-bot-may-resign');
+    expect(resignSwitch.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(resignSwitch);
+    fireEvent.click(screen.getByTestId('btn-persona-play'));
+    expect((first.onStart.mock.calls[0]?.[0] as BotGameSettings).botMayResign).toBe(false);
+
+    cleanup();
+    const second = renderSurface();
+    expect(screen.getByTestId('switch-bot-may-resign').getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(screen.getByTestId('btn-persona-play'));
+    expect((second.onStart.mock.calls[0]?.[0] as BotGameSettings).botMayResign).toBe(false);
+  });
+
+  it('settings saved before the switch existed read as on', () => {
+    writePersonaSetupSettings(OWNER_KEY, { colorPreference: 'black', tcLabel: '5+3' });
+    const { onStart } = renderSurface();
+    fireEvent.click(screen.getByTestId('btn-persona-play'));
+    const settings = onStart.mock.calls[0]?.[0] as BotGameSettings;
+    expect(settings.botMayResign).toBe(true);
+    expect(settings.baseSeconds).toBe(300);
   });
 });
 

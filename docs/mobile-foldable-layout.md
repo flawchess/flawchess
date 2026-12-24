@@ -49,6 +49,7 @@ Last updated: 2026-11-29
 - [x] No horizontal overflow, usable at the target sizes
 - [ ] Inner landscape: the list is a narrow centred column, consider using the width
 - [x] Header removed below 1024px (2026-11-26), the page starts 45px higher
+- [x] Bot dialog with the "Bot may resign" switch (2026-12-24): scrolls when taller than the screen, tighter below 560px height. Play fits at 375x553 and 375x647; at 816x528 the last 16px scroll
 
 ## Openings
 

@@ -137,6 +137,18 @@ describe('SetupScreen — Start emits a fully-resolved BotGameSettings', () => {
 
     expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ blend: 0 }));
   });
+
+  it('the bot may resign by default, and the switch is passed on and remembered', () => {
+    const onStart = vi.fn();
+    render(<SetupScreen ownerKey="a@b.com" normalizedRating={1500} onStart={onStart} />);
+    const resignSwitch = screen.getByTestId('switch-bot-may-resign');
+    expect(resignSwitch.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(resignSwitch);
+    fireEvent.click(screen.getByTestId('btn-start-game'));
+
+    expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ botMayResign: false }));
+    expect(readSetupSettings('a@b.com')?.botMayResign).toBe(false);
+  });
 });
 
 describe('SetupScreen — Random resolves to a concrete color at Start', () => {
