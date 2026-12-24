@@ -26,9 +26,9 @@ turns.
 
 1. [x] Bot resignation switch, on `main` (`e2b6734bc`)
 2. [x] Promotion, CONTEXT.md, this plan
-3. [ ] **Latency** (AC-1, AC-2): the live grader (`sparring_grading.py`), reserved workers in `engine.py`, a
+3. [x] **Latency** (AC-1, AC-2): the live grader (`sparring_grading.py`), reserved workers in `engine.py`, a
        measuring script `scripts/sparring/measure_latency.py`; numbers below
-4. [ ] **Bot strength** (AC-22): analysis script, report with a recommendation, the rating used by D8
+4. [x] **Bot strength** (AC-22): analysis script, report with a recommendation, the rating used by D8
 5. [ ] **Backend A** (AC-3 to AC-9, AC-20): models and migration, rules registry and its TypeScript mirror,
        scoring, turn service, router, end of the game, guest purge
 6. [ ] **Backend B** (AC-10, AC-11): settings, daily goal, streak, progress row, notice, reminder, boards, medals
@@ -42,3 +42,23 @@ turns.
 ## Progress log
 
 - 2026-12-24: packages 1 and 2 done.
+- 2026-12-24, package 3 (AC-1, AC-2). `scripts/sparring/measure_latency.py`: turns of stored games, pool of 6 as
+  on prod, 24 background searches of 1M nodes always queued, dev box under other load. "In time" is the share
+  of grades ready within 3 s of an answer given 2 s after the bot's move.
+
+  | Setup | Games | Turns | Median | p95 | Max | In time |
+  |---|---|---|---|---|---|---|
+  | Threads, no reserved workers | 8, a turn every 6 s | 35 | 1.87 s | 9.50 | 14.26 | 77% |
+  | Threads, 2 reserved | 8, 6 s | 34 | 1.78 | 7.39 | 11.64 | 74% |
+  | 2 helper processes, none reserved | 8, 6 s | 52 | 1.84 | 6.80 | 9.60 | 90% |
+  | 2 helper processes, 2 reserved | 8, 6 s | 53 | 1.79 | 2.96 | 9.24 | 96% |
+  | As built (also: 80k material cap, 600k veto) | 8, 6 s | 40 | 1.32 | 4.71 | 4.92 | 100% |
+  | As built | 8, 10 s | 24 | 1.02 | 1.96 | 2.66 | 100% |
+  | As built | 1, no pause | 19 | 1.07 | 3.92 | 3.92 | 100% |
+
+  A real game has a turn about every 20 s, so the 6 s rows are harder than eight real games. What was slow was
+  not the engine queue but the material search: pure Python, so eight games shared one core, and the event loop
+  stood still for up to 0.5 s. Hence the helper processes (13 MB each), the lower node cap (5% of 945 positions
+  hit it and count as unclear) and the lighter veto. Not measured: prod (UAT).
+- 2026-12-24, package 4 (AC-22): `reports/bots/bot-strength-2026-12-24.md`. The bots play above their labels at
+  every level; the correction for D8 is `BOARD_BOT_RATING_CORRECTION`.

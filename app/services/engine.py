@@ -50,6 +50,7 @@ import logging
 import os
 import shutil
 import sys
+import time
 from collections import deque
 from collections.abc import Sequence
 from typing import Any, NamedTuple
@@ -553,45 +554,88 @@ class _WorkerSlots:
     eval drain queues every position of a game at once (1M nodes each), so the one short search a
     player was waiting for stood behind all of them, and the search timeout does not cover that wait:
     0.2 s became 7.6 s behind a 60-ply game. An `interactive` caller now gets the next worker that
-    frees up. A running search is never interrupted.
+    frees up. A running search is never interrupted, so while live games run, `reserve` keeps a few
+    workers free of background searches.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, size: int = 0) -> None:
+        self._size = size
         self._idle: deque[int] = deque()
         self._interactive: deque[asyncio.Future[int]] = deque()
         self._background: deque[asyncio.Future[int]] = deque()
+        # The workers handed to background callers, to keep reserved ones free of them.
+        self._in_background: set[int] = set()
+        self._reserved = 0
+        self._reserved_until = 0.0
 
     def qsize(self) -> int:
         return len(self._idle)
 
+    def reserve(self, workers: int, seconds: float) -> None:
+        """Keep `workers` workers free of background searches for the next `seconds` (Phase 288
+        D-16). A repeated call extends the time. At most half of the pool: a pool of one has
+        nothing to reserve, and the background work never stops.
+
+        The front-of-queue rule alone is not enough for a live game: a player still waits for a
+        running search of up to a few seconds, and running searches are not interrupted."""
+        self._reserved = min(workers, self._size // 2)
+        self._reserved_until = max(self._reserved_until, time.monotonic() + seconds)
+
+    def _background_may_start(self) -> bool:
+        if not self._reserved:
+            return True
+        if time.monotonic() >= self._reserved_until:
+            self._reserved = 0
+            return True
+        return len(self._in_background) < self._size - self._reserved
+
     async def get(self, *, interactive: bool = False) -> int:
-        """The next idle worker; waits for one if all are busy."""
-        # Workers are handed straight to a waiter, so an idle one means that nobody waits.
-        if self._idle:
-            return self._idle.popleft()
+        """The next idle worker; waits for one if all are busy (or, for a background caller,
+        reserved)."""
+        # An idle worker is handed straight to a waiter that may have it, so one that is left
+        # means that nobody else waits for it.
+        if self._idle and (interactive or self._background_may_start()):
+            return self._take(self._idle.popleft(), interactive)
         waiter: asyncio.Future[int] = asyncio.get_running_loop().create_future()
         (self._interactive if interactive else self._background).append(waiter)
         try:
             return await waiter
         except asyncio.CancelledError:
             # Cancelled between the hand-over and this task's wake-up: the worker would be lost.
-            # A waiter cancelled earlier is skipped by `put_nowait`.
+            # A waiter cancelled earlier is skipped by `_next_waiter`.
             if waiter.done() and not waiter.cancelled():
                 self.put_nowait(waiter.result())
             raise
 
+    def _take(self, idx: int, interactive: bool) -> int:
+        if not interactive:
+            self._in_background.add(idx)
+        return idx
+
+    @staticmethod
+    def _next_waiter(waiters: deque[asyncio.Future[int]]) -> asyncio.Future[int] | None:
+        while waiters:
+            waiter = waiters.popleft()
+            if not waiter.done():
+                return waiter
+        return None
+
     def put_nowait(self, idx: int) -> None:
-        """Release a worker: to the first live waiter, else the first background one."""
-        for waiters in (self._interactive, self._background):
-            while waiters:
-                waiter = waiters.popleft()
-                if not waiter.done():
-                    waiter.set_result(idx)
-                    return
+        """Release a worker and hand the idle ones out: to the live waiters, then to the
+        background ones, as far as the reservation lets them."""
+        self._in_background.discard(idx)
         self._idle.append(idx)
+        while self._idle and (waiter := self._next_waiter(self._interactive)) is not None:
+            waiter.set_result(self._take(self._idle.popleft(), True))
+        while self._idle and self._background_may_start():
+            waiter = self._next_waiter(self._background)
+            if waiter is None:
+                return
+            waiter.set_result(self._take(self._idle.popleft(), False))
 
     def clear(self) -> None:
         self._idle.clear()
+        self._in_background.clear()
 
 
 class EnginePool:
@@ -626,12 +670,16 @@ class EnginePool:
         self._size = size
         self._transports: list[asyncio.SubprocessTransport | None] = []
         self._protocols: list[chess.engine.UciProtocol | None] = []
-        self._available = _WorkerSlots()
+        self._available = _WorkerSlots(size)
         self._started = False
 
     @property
     def size(self) -> int:
         return self._size
+
+    def reserve_interactive(self, workers: int, seconds: float) -> None:
+        """Keep workers free of background searches for a while (`_WorkerSlots.reserve`)."""
+        self._available.reserve(workers, seconds)
 
     async def start(self) -> None:
         """Spawn `size` UCI processes. Idempotent: a second call is a no-op."""
@@ -1026,3 +1074,10 @@ async def analyse_multipv_lines(
         fresh_hash=fresh_hash,
         interactive=interactive,
     )
+
+
+def reserve_interactive(workers: int, seconds: float) -> None:
+    """Module-level wrapper of `EnginePool.reserve_interactive` on the shared pool: called with
+    every request of a live game (Phase 288 D-16)."""
+    if _pool is not None:
+        _pool.reserve_interactive(workers, seconds)
