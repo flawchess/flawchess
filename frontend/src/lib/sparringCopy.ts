@@ -131,10 +131,17 @@ function idleCopy(state: RoutineState): string {
   return "Let's see the reply.";
 }
 
-export const NOT_RANKED_COPY: Record<SparringNotRankedReason, string> = {
-  no_rating: 'Not on the leaderboards: import your games first, so we know your rating.',
-  bot_too_weak: 'Not on the leaderboards: this bot is too weak for your rating.',
-};
+/**
+ * Why the game is not on the leaderboards. A player with imported games can be without a rating too:
+ * chess.com games below 500 have no counterpart on the Lichess scale, so they give none. Telling them
+ * to import their games would be wrong.
+ */
+export function notRankedCopy(reason: SparringNotRankedReason, hasGames: boolean): string {
+  if (reason === 'bot_too_weak') return 'Not on the leaderboards: this bot is too weak for your rating.';
+  return hasGames
+    ? "Not on the leaderboards: we can't work out your rating from your imported games yet."
+    : 'Not on the leaderboards: import your games first, so we know your rating.';
+}
 
 // ---------------------------------------------------------------------------
 // The result

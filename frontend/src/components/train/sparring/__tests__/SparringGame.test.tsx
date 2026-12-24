@@ -159,7 +159,7 @@ function LocationProbe(): ReactElement {
   return <span data-testid="location">{pathname + search}</span>;
 }
 
-async function mount(config: Partial<SparringConfig> = {}) {
+async function mount(config: Partial<SparringConfig> = {}, { hasGames = true }: { hasGames?: boolean } = {}) {
   const spies = { onLeave: vi.fn(), onDiscard: vi.fn(), onDone: vi.fn(), onPlayAgain: vi.fn() };
   const props: SparringGameProps = {
     gameUuid: 'uuid-1',
@@ -169,6 +169,7 @@ async function mount(config: Partial<SparringConfig> = {}) {
     resume: null,
     playerName: 'trainer',
     currentStrength: null,
+    hasGames,
     ...spies,
   };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -321,6 +322,17 @@ describe('SparringGame: a turn', () => {
 
 describe('SparringGame: the end', () => {
   const LOST: BotGameOutcome = { reason: 'resignation', winner: 'black' };
+
+  // Players below 500 on chess.com have games but no rating; they were told to import their games.
+  it.each([
+    { hasGames: true, says: "can't work out your rating from your imported games" },
+    { hasGames: false, says: 'import your games first' },
+  ])('tells a player without a rating why (imported games: $hasGames)', async ({ hasGames, says }) => {
+    vi.mocked(sparringApi.getSummary).mockResolvedValue({ ...SUMMARY, not_ranked: 'no_rating' });
+    await mount({}, { hasGames });
+    await act(async () => fake.current.end(LOST));
+    expect((await screen.findByTestId('sparring-result-notes')).textContent).toContain(says);
+  });
 
   it('stores the game after the last move, then shows result, score and a line per check', async () => {
     const { onDone, onPlayAgain } = await mount();

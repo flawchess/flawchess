@@ -17,7 +17,7 @@ import type { BotGameOutcome } from '@/lib/botGameEnd';
 import type { BotLineKey } from '@/lib/botGameCopy';
 import type { MoverColor } from '@/lib/liveFlaw';
 import type { Persona } from '@/lib/personas/personaRegistry';
-import { NOT_RANKED_COPY, resultTileCopy, scorePercent, summaryLines } from '@/lib/sparringCopy';
+import { notRankedCopy, resultTileCopy, scorePercent, summaryLines } from '@/lib/sparringCopy';
 import { WDL_DRAW, WDL_LOSS, WDL_WIN } from '@/lib/theme';
 import type { SparringDay, SparringPoints, SparringSummaryResponse } from '@/types/sparring';
 
@@ -40,6 +40,8 @@ export interface SparringResultDialogProps {
   /** The points counted on screen during the game, shown until the server's score is there. */
   livePoints: SparringPoints | null;
   isStored: boolean;
+  /** The player has imported games. */
+  hasGames: boolean;
   analyzeBusy: boolean;
   onAnalyze: () => void;
   onDone: () => void;
@@ -108,6 +110,7 @@ export function SparringResultDialog({
   score,
   livePoints,
   isStored,
+  hasGames,
   analyzeBusy,
   onAnalyze,
   onDone,
@@ -155,7 +158,7 @@ export function SparringResultDialog({
             <div className="flex flex-col gap-1 text-sm text-muted-foreground" data-testid="sparring-result-notes">
               {score.summary.pending > 0 && <p>The last answers are still being graded.</p>}
               <p>{dayText(score.summary)}</p>
-              {score.summary.not_ranked !== null && <p>{NOT_RANKED_COPY[score.summary.not_ranked]}</p>}
+              {score.summary.not_ranked !== null && <p>{notRankedCopy(score.summary.not_ranked, hasGames)}</p>}
             </div>
           </>
         ) : (

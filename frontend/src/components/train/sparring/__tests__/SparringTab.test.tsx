@@ -74,7 +74,7 @@ function conflict(detail: string): AxiosError {
   });
 }
 
-async function mount(mode: Partial<TrainSparringModeProgress> = {}) {
+async function mount(mode: Partial<TrainSparringModeProgress> = {}, profile: UserProfile = PROFILE) {
   vi.mocked(trainApi.getProgress).mockResolvedValue(progress(mode));
   const spies = { onViewChange: vi.fn(), onExit: vi.fn(), onStarted: vi.fn() };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -82,7 +82,7 @@ async function mount(mode: Partial<TrainSparringModeProgress> = {}) {
     <QueryClientProvider client={client}>
       <TooltipProvider>
         <MemoryRouter>
-          <SparringTab profile={PROFILE} {...spies} />
+          <SparringTab profile={profile} {...spies} />
         </MemoryRouter>
       </TooltipProvider>
     </QueryClientProvider>,
@@ -107,6 +107,19 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   localStorage.clear();
+});
+
+describe('SparringTab: the game', () => {
+  it.each([
+    { count: 0, hasGames: false },
+    { count: 12, hasGames: true },
+  ])('is told whether the player has imported games ($count)', async ({ count, hasGames }) => {
+    await mount({}, { ...PROFILE, chess_com_game_count: count, lichess_game_count: 0 });
+    await click('bots-persona-card-wall-1200');
+    await click('btn-sparring-start');
+    await screen.findByTestId('game-stub');
+    expect((shown.game as SparringGameProps).hasGames).toBe(hasGames);
+  });
 });
 
 describe('SparringTab: a start without an answer', () => {

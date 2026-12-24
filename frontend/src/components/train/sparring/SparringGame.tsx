@@ -201,6 +201,8 @@ export interface SparringGameProps {
   resume: ResumableSparringGame | null;
   playerName: string;
   currentStrength: CurrentStrength | null;
+  /** The player has imported games. */
+  hasGames: boolean;
   /** Leaves the running game; it can be resumed. */
   onLeave: () => void;
   /** Gives up a game found on this device, unfinished. */
@@ -218,6 +220,7 @@ export function SparringGame({
   resume,
   playerName,
   currentStrength,
+  hasGames,
   onLeave,
   onDiscard,
   onDone,
@@ -391,6 +394,7 @@ export function SparringGame({
           score={finished.score}
           livePoints={config.liveFeedback ? state.points : null}
           isStored={finished.isStored}
+          hasGames={hasGames}
           analyzeBusy={finished.analyzeBusy}
           onAnalyze={finished.analyze}
           onDone={onDone}

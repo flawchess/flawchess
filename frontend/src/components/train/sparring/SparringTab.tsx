@@ -18,6 +18,7 @@ import { startRefusalOf, useStartSparring } from '@/hooks/useSparring';
 import type { StartRefusal } from '@/hooks/useSparring';
 import { TRAIN_PROGRESS_QUERY_KEY, useTrainProgress } from '@/hooks/useTrainProgress';
 import { useRulesGate } from '@/hooks/useTrainStartGates';
+import { hasImportedGames } from '@/hooks/useUserProfile';
 import { toBackendTcStr } from '@/lib/botGamePgn';
 import { DEFAULT_TC_PRESET_LABEL, findPresetByLabel } from '@/lib/botTimeControlPresets';
 import { BOT_STYLE_BUNDLES } from '@/lib/engine/botStyleBundles';
@@ -175,6 +176,7 @@ export function SparringTab({ profile, onViewChange, onExit, onStarted }: Sparri
         ownerKey={ownerKey}
         playerName={resolvePlayerName(profile)}
         currentStrength={profile.current_strength ?? null}
+        hasGames={hasImportedGames(profile)}
         onLeave={onExit}
         onDiscard={() => {
           clearResumableGame(ownerKey);
