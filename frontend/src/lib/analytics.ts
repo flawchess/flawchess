@@ -386,6 +386,8 @@ export const TOGGLE_TARGETS = [
   ...IMPORT_TC_TOGGLE_TARGETS,
   ...TRAIN_DAY_TOGGLE_TARGETS,
   'train-reminder',
+  // The "Bot may resign" switch of the bot dialog and the custom bot setup.
+  'bot-may-resign',
 ] as const;
 type ToggleTarget = (typeof TOGGLE_TARGETS)[number];
 

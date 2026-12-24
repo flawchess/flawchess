@@ -1818,6 +1818,30 @@ describe('useBotGame', () => {
       expect(restoreChess(afterBotMove!.pgn).history()).toEqual(['e4', 'e5']);
     });
 
+    it('keeps the sampling temperature of a bottom-row bot over a reload, down to the move choice', async () => {
+      const settings: BotGameSettings = { ...DEFAULT_SETTINGS, blend: 0, samplingTemperature: 1.5 };
+      mockSelectBotMove.mockResolvedValueOnce('e7e5');
+      const before = renderHook(() => useBotGame(settings, undefined, OWNER_KEY));
+      act(() => {
+        before.result.current.attemptMove('e2', 'e4');
+      });
+      await advance(REVEAL_DELAY_MAX_MS + 100);
+      before.unmount();
+
+      const snap = readSnapshot(OWNER_KEY)!;
+      const after = renderHook(() => useBotGame(snap.settings, snap, OWNER_KEY));
+      act(() => after.result.current.confirmLive());
+      act(() => {
+        after.result.current.attemptMove('g1', 'f3');
+      });
+      await advance(REVEAL_DELAY_MAX_MS + 100);
+
+      expect(mockSelectBotMove).toHaveBeenCalledTimes(2);
+      for (const [, botSettings] of mockSelectBotMove.mock.calls) {
+        expect(botSettings).toMatchObject({ samplingTemperature: 1.5 });
+      }
+    });
+
     it('does NOT write while a resumed game is dormant (live === false) — commitMove\'s own `live` guard is the backstop, not just UI-level gating', () => {
       const resume = buildResumeSnapshot({}, ['e4', 'e5', 'Nf3', 'Nc6']); // white (user) to move next
       const { result } = renderHook(() =>
@@ -2147,8 +2171,8 @@ describe('useBotGame', () => {
   // increments only on a FRESH at/below-threshold grade and resets
   // otherwise, finalizeGame fires with reason:'resignation' exactly once
   // the counter reaches settings.style.hysteresisFloor past
-  // RESIGN_MIN_FULLMOVE (20), and an unstyled game never reaches the
-  // branch at all.
+  // RESIGN_MIN_FULLMOVE (20). An unstyled (custom) bot resigns by the normal
+  // bar, and no bot resigns once the player's switch is off.
   //
   // Move script: a long (44-ply/22-round) sequence of legal, non-repeating
   // knight-shuffle moves generated ahead of time via a direct chess.js run
@@ -2297,20 +2321,31 @@ describe('useBotGame', () => {
       expect(mockPlaySound.mock.calls.filter((c) => c[0] === 'game-win')).toHaveLength(1);
     });
 
-    it('never resigns for an unstyled game (DEFAULT_SETTINGS) under the same low-score grade sequence', async () => {
+    it('a custom bot (no style) resigns at the normal bar: the fourth low grade in a row', async () => {
       const { result } = renderHook(() => useBotGame(DEFAULT_SETTINGS));
       await playWarmup(result);
 
       setGrade(LOSING_GRADE);
-      // Same two consecutive low grades past RESIGN_MIN_FULLMOVE that make
-      // the styled test above resign — the resign branch is unreachable
-      // without settings.style, so the game just continues.
-      await playRound(result, RESIGN_TEST_ROUNDS[18]!);
-      expect(result.current.outcome).toBeNull();
-      await playRound(result, RESIGN_TEST_ROUNDS[19]!);
-      expect(result.current.outcome).toBeNull();
-      await playRound(result, RESIGN_TEST_ROUNDS[20]!);
-      expect(result.current.outcome).toBeNull();
+      for (const round of [18, 19, 20]) {
+        await playRound(result, RESIGN_TEST_ROUNDS[round]!);
+        expect(result.current.outcome).toBeNull();
+      }
+      await playRound(result, RESIGN_TEST_ROUNDS[21]!);
+      expect(result.current.outcome).toEqual({ reason: 'resignation', winner: 'white' });
+    });
+
+    it.each([
+      ['styled', STYLED_SETTINGS],
+      ['custom', DEFAULT_SETTINGS],
+    ])('a %s bot never resigns with the switch off', async (_kind, settings) => {
+      const { result } = renderHook(() => useBotGame({ ...settings, botMayResign: false }));
+      await playWarmup(result);
+
+      setGrade(LOSING_GRADE);
+      for (const round of [18, 19, 20, 21]) {
+        await playRound(result, RESIGN_TEST_ROUNDS[round]!);
+        expect(result.current.outcome).toBeNull();
+      }
     });
 
     it('a stale pool.grade() continuation resolving after newGame() does not mutate resign state for the new game', async () => {

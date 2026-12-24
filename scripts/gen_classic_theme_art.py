@@ -1,4 +1,4 @@
-"""Generate the page art of the "Classic" app theme (its own board at night, under one lamp).
+"""Generate the page art of the "Classic" app theme (its own board at night, under one lamp, in a room over a city).
 
 Everything is procedural: no network, no API key, no third-party pictures. Fixed seeds, so a rerun
 gives the same picture. The scene is path traced on the graphics card (scripts/theme_shader.py,
@@ -18,21 +18,26 @@ import numpy as np
 
 from scripts.gen_exile_theme_art import _ASSETS, _rgb, _save, specks
 from scripts.theme_knight import knight_field
-from scripts.theme_shader import render, shader, tonemap
+from scripts.theme_shader import bloom, denoise, render, shader, tonemap
 
 NIGHT_W, NIGHT_H = 2560, 1600
-SAMPLES = 160
+SAMPLES = 200
 WEBP_QUALITY = 60
 DUST_PX = 640
 
 
 def main() -> None:
+    build_night()
+    build_dust()
+
+
+def build_night() -> None:
     # The knight is read from the second texture; the first slot is not used here.
     textures = [np.zeros((1, 1, 4)), knight_field()]
     pixels = render(shader("night_board.glsl"), NIGHT_W, NIGHT_H, SAMPLES, textures)
-    color = tonemap(pixels[..., :3], exposure=1.0, saturation=1.0)
+    light = bloom(denoise(pixels[..., :3]), 0.35, [(12, 0.10), (60, 0.10)])
+    color = tonemap(light, exposure=1.0, saturation=1.04)
     _save(color, _ASSETS / "themes" / "classic" / "night-board.webp", quality=WEBP_QUALITY)
-    build_dust()
 
 
 def build_dust() -> None:

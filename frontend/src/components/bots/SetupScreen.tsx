@@ -35,6 +35,8 @@ import {
 } from '@/lib/botTimeControlPresets';
 import type { BotGameSettings } from '@/hooks/useBotGame';
 import type { MoverColor } from '@/lib/liveFlaw';
+import { DEFAULT_BOT_MAY_RESIGN } from '@/lib/botDrawGate';
+import { BotResignSwitch } from '@/components/bots/BotResignSwitch';
 import { trackFeature } from '@/lib/analytics';
 import { cn } from '@/lib/utils';
 
@@ -85,6 +87,8 @@ interface SetupScreenState {
   setBlend: (blend: number) => void;
   setColorPreference: (pref: ColorPreference) => void;
   setTcLabel: (label: string) => void;
+  botMayResign: boolean;
+  setBotMayResign: (mayResign: boolean) => void;
   /** The profile-derived ELO default (or the 1500 no-anchor fallback). */
   defaultElo: number;
   /** Resolves every control into a fully-resolved `BotGameSettings`. */
@@ -118,6 +122,7 @@ function useSetupScreenState(
   const [tcLabel, setTcLabel] = useState(() =>
     labelForSeconds(initial.baseSeconds, initial.incrementSeconds),
   );
+  const [botMayResign, setBotMayResign] = useState(initial.botMayResign ?? DEFAULT_BOT_MAY_RESIGN);
 
   const buildSettings = useCallback((): BotGameSettings => {
     const preset = findPresetByLabel(tcLabel) ?? findPresetByLabel(DEFAULT_TC_PRESET_LABEL);
@@ -130,8 +135,8 @@ function useSetupScreenState(
     const userColor: MoverColor =
       colorPreference === 'random' ? (Math.random() < 0.5 ? 'white' : 'black') : colorPreference;
 
-    return { botElo, blend, baseSeconds, incrementSeconds, userColor };
-  }, [botElo, blend, tcLabel, colorPreference]);
+    return { botElo, blend, baseSeconds, incrementSeconds, userColor, botMayResign };
+  }, [botElo, blend, tcLabel, colorPreference, botMayResign]);
 
   return {
     botElo,
@@ -142,6 +147,8 @@ function useSetupScreenState(
     setBlend,
     setColorPreference,
     setTcLabel,
+    botMayResign,
+    setBotMayResign,
     defaultElo,
     buildSettings,
   };
@@ -217,6 +224,7 @@ export function SetupScreen({ ownerKey, normalizedRating, onStart }: SetupScreen
       baseSeconds: settings.baseSeconds,
       incrementSeconds: settings.incrementSeconds,
       colorPreference: state.colorPreference,
+      botMayResign: state.botMayResign,
     });
     onStart(settings);
   };
@@ -287,6 +295,8 @@ export function SetupScreen({ ownerKey, normalizedRating, onStart }: SetupScreen
           />
         ))}
       </div>
+
+      <BotResignSwitch checked={state.botMayResign} onChange={state.setBotMayResign} />
 
       {/* h-12 (48px): the Start CTA is the tallest control on the screen. */}
       <Button

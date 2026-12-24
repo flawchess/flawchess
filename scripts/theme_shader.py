@@ -148,6 +148,51 @@ def picture(pixels: np.ndarray, exposure: float = 0.5) -> tuple[np.ndarray, np.n
     return tonemap(pixels[..., :3] / np.maximum(alpha, 1e-3)[..., None], exposure), alpha
 
 
+def denoise(light: np.ndarray, radius: int = 2, tolerance: float = 0.16) -> np.ndarray:
+    """Smooths the grain that a render of few samples leaves, but no edges.
+
+    First single bright pixels (a path that hit a lamp by chance) fall back to their neighbours. Then
+    every pixel becomes the mean of the similar ones around it: a bilateral filter on log light.
+    """
+    steps = [(y, x) for y in (-1, 0, 1) for x in (-1, 0, 1)]
+    level = light.sum(axis=2)
+    around = np.sort(np.stack([np.roll(level, step, (0, 1)) for step in steps]), axis=0)
+    limit = around[5] * 1.6 + 0.02
+    light = light * np.minimum(1, limit / np.maximum(level, 1e-6))[..., None]
+
+    guide = np.log(light.sum(axis=2) + 0.02)
+    # Compared as small averages, or the grain itself would look like an edge.
+    guide = np.mean([np.roll(guide, step, (0, 1)) for step in steps], axis=0)
+    total, weights = np.zeros_like(light), np.zeros(light.shape[:2])
+    for y in range(-radius, radius + 1):
+        for x in range(-radius, radius + 1):
+            apart = (np.roll(guide, (y, x), (0, 1)) - guide) / tolerance
+            weight = np.exp(-0.5 * apart**2 - (x * x + y * y) / (2 * radius * radius))
+            total += np.roll(light, (y, x), (0, 1)) * weight[..., None]
+            weights += weight
+    return total / weights[..., None]
+
+
+def _gaussian(field: np.ndarray, radius: float) -> np.ndarray:
+    """A blur of float values. Pillow's works on bytes only, which is too coarse for light."""
+    edge = int(radius * 3)
+    padded = np.pad(field, edge, mode="edge")
+    down = np.fft.fftfreq(padded.shape[0])[:, None]
+    across = np.fft.rfftfreq(padded.shape[1])[None, :]
+    shape = np.exp(-2 * (np.pi * radius) ** 2 * (down**2 + across**2))
+    soft = np.fft.irfft2(np.fft.rfft2(padded) * shape, padded.shape)
+    return soft[edge : edge + field.shape[0], edge : edge + field.shape[1]]
+
+
+def bloom(light: np.ndarray, threshold: float, layers: list[tuple[float, float]]) -> np.ndarray:
+    """The light plus the glow around what is brighter than `threshold`: (blur in pixels, share)."""
+    peak = np.clip(light - threshold, 0, 4)
+    glow = np.zeros_like(light)
+    for radius, share in layers:
+        glow += share * np.dstack([_gaussian(peak[..., c], radius) for c in range(3)])
+    return light + np.maximum(glow, 0)
+
+
 def _nvidia_env() -> dict[str, str]:
     """On a laptop with two graphics cards, asks for the NVIDIA one. Harmless without it."""
     vendor = Path("/usr/share/glvnd/egl_vendor.d/10_nvidia.json")

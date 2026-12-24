@@ -60,7 +60,7 @@ export function BlunderCheckTimerRing({
   return (
     <div
       className={cn(
-        'relative shrink-0',
+        'timer-ring relative shrink-0',
         RING_SIZE_CLASS,
         active && shake && !prefersReducedMotion() && 'animate-blunder-check-timer-shake',
       )}
@@ -69,7 +69,7 @@ export function BlunderCheckTimerRing({
       role="timer"
       aria-label={active ? `${seconds} seconds left` : 'Timer paused'}
     >
-      <svg viewBox={`0 0 ${VIEWBOX_SIZE} ${VIEWBOX_SIZE}`} className="size-full -rotate-90" aria-hidden="true">
+      <svg viewBox={`0 0 ${VIEWBOX_SIZE} ${VIEWBOX_SIZE}`} className="timer-ring-dial size-full -rotate-90" aria-hidden="true">
         <circle
           cx={VIEWBOX_SIZE / 2}
           cy={VIEWBOX_SIZE / 2}
@@ -95,7 +95,7 @@ export function BlunderCheckTimerRing({
       </svg>
       {active && (
         <span
-          className="absolute inset-0 flex items-center justify-center text-2xl font-bold tabular-nums sm:text-3xl"
+          className="timer-ring-number absolute inset-0 flex items-center justify-center text-2xl font-bold tabular-nums sm:text-3xl"
           style={{ color }}
           data-testid="blunder-check-timer"
         >

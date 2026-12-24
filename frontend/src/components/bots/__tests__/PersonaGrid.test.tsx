@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 import { PersonaGrid } from '../PersonaGrid';
 import { rosterHost, ROSTER_HUMAN_LIKE_LINE } from '@/lib/botGameCopy';
@@ -62,19 +62,43 @@ function normalizeColor(value: string): string {
 }
 
 describe('PersonaGrid', () => {
-  it('renders exactly 24 persona cards, in rung-major DOM order (rung 800 top -> 1800 bottom, 4 styles per row)', () => {
+  it('renders exactly 36 persona cards, in rung-major DOM order (rung 600 top -> 1800 bottom, 4 styles per row)', () => {
     render(<PersonaGrid onSelectPersona={vi.fn()} onSelectCustom={vi.fn()} />);
 
     const container = screen.getByTestId('bots-persona-grid');
     const cards = container.querySelectorAll('[data-testid^="bots-persona-card-"]');
-    expect(cards.length).toBe(24);
+    expect(cards.length).toBe(36);
 
     // Expected ids, in the exact DOM order the transposed grid should
-    // produce: rung rows ascending (800 -> 1800), each row's 4 personas in
+    // produce: rung rows ascending (600 -> 1800), each row's 4 personas in
     // STYLE_SECTION_ORDER (personasForRung) — rung-major, not style-major.
     const expectedIds = RUNGS.flatMap((rung) => personasForRung(rung).map((persona) => persona.id));
     const actualIds = Array.from(cards).map((card) => card.getAttribute('data-testid'));
     expect(actualIds).toEqual(expectedIds.map((id) => `bots-persona-card-${id}`));
+  });
+
+  it('keeps the styles at the top of the screen, with a backdrop only while they cover cards', () => {
+    let report: (top: number) => void = () => {};
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: (entries: { boundingClientRect: { top: number } }[]) => void) {
+          report = (top) => act(() => callback([{ boundingClientRect: { top } }]));
+        }
+        observe(): void {}
+        disconnect(): void {}
+      },
+    );
+    render(<PersonaGrid onSelectPersona={vi.fn()} onSelectCustom={vi.fn()} />);
+    const row = screen.getByTestId('bots-persona-header');
+    const hasBackdrop = (): boolean => row.classList.contains('backdrop-blur-sm');
+    expect(row.classList.contains('sticky')).toBe(true);
+    expect(hasBackdrop()).toBe(false);
+    report(0);
+    expect(hasBackdrop()).toBe(true);
+    report(120);
+    expect(hasBackdrop()).toBe(false);
+    vi.unstubAllGlobals();
   });
 
   it('renders one header row of 4 style-name cells with the STYLE_ACCENT colors', () => {
@@ -95,14 +119,14 @@ describe('PersonaGrid', () => {
     expect(screen.queryByTestId('bots-persona-section-attacker')).toBeNull();
   });
 
-  it('each card shows a non-empty name, a tilde-formatted ELO label, and an avatar', () => {
+  it('each card shows a non-empty name, its ELO label, and an avatar', () => {
     render(<PersonaGrid onSelectPersona={vi.fn()} onSelectCustom={vi.fn()} />);
 
     const attackerPersonas = personasForSection('Attacker');
     for (const persona of attackerPersonas) {
       const card = screen.getByTestId(`bots-persona-card-${persona.id}`);
       expect(card.textContent).toContain(persona.name);
-      expect(card.textContent).toMatch(/~\d+/);
+      expect(card.textContent).toContain(persona.calibratedLabel);
       // Avatar node: real-art <img> or emoji placeholder — both live in the
       // one aria-hidden avatar circle.
       expect(card.querySelectorAll('span[aria-hidden="true"]').length).toBe(1);
@@ -144,10 +168,8 @@ describe('PersonaGrid', () => {
   it('shows the welcome bubble to every visitor and shows nobody an estimated rating', () => {
     render(<PersonaGrid onSelectPersona={vi.fn()} onSelectCustom={vi.fn()} />);
 
-    // The player's estimated-rating line is gone: a bot's
-    // calibrated ELO is measured against engines, so a human number beside it
-    // invited a comparison the two scales do not support. The bubble itself is
-    // ungated — a guest needs the explanation most.
+    // The player's estimated-rating line is gone (see BotWelcomeBubble). The
+    // bubble itself is ungated: a guest needs the explanation most.
     expect(screen.getByTestId('bots-welcome-bubble')).toBeTruthy();
     expect(screen.queryByTestId('bots-player-rating')).toBeNull();
     expect(screen.queryByTestId('bots-player-rating-info')).toBeNull();
@@ -187,7 +209,7 @@ describe('PersonaGrid: milestone feedback ask', () => {
     expect(
       screen.getByTestId('bots-persona-grid').querySelectorAll('[data-testid^="bots-persona-card-"]')
         .length,
-    ).toBe(24);
+    ).toBe(36);
   });
 
   it.each([
@@ -204,6 +226,6 @@ describe('PersonaGrid: milestone feedback ask', () => {
     expect(
       screen.getByTestId('bots-persona-grid').querySelectorAll('[data-testid^="bots-persona-card-"]')
         .length,
-    ).toBe(24);
+    ).toBe(36);
   });
 });

@@ -31,8 +31,9 @@ export const SELECTED_SQUARE_HIGHLIGHT = 'rgba(255, 255, 0, 0.5)';
 export type SquareHighlightStyle = { backgroundColor: string; '--square-highlight': string };
 
 /**
- * Tints a whole square. Every board highlight goes through here: in Exile and Frozen Lake
- * index.css finds the variable and draws a round glow in that color instead of the flat square.
+ * Tints a whole square. Every board highlight goes through here: in every theme but Classic, index.css
+ * finds the variable and draws the theme's own mark in that color (a glow, a ring of ink) instead of the
+ * flat square.
  */
 export function squareHighlightStyle(color: string): SquareHighlightStyle {
   return { backgroundColor: color, '--square-highlight': color };
@@ -321,10 +322,9 @@ export const TRAIN_NEW_MODE_CARD_CLASS =
   'border border-[oklch(0.78_0.14_80/0.7)] shadow-[0_0_16px_oklch(0.78_0.14_80/0.3)]';
 export const TRAIN_NEW_MODE_PILL_CLASS = 'bg-[oklch(0.78_0.14_80)] text-black';
 
-// Glass-effect overlay: white highlight fading to transparent
-// Applied as backgroundImage on WDL bar segments for a polished look
-export const GLASS_OVERLAY =
-  'linear-gradient(to bottom, rgba(255,255,255,0.35) 0%, rgba(255,255,255,0.05) 60%, rgba(0,0,0,0.05) 100%)';
+// The material over a colored bar segment (WDL bars): glass in Classic, LCD cells, ice or
+// brush strokes in other themes. See-through, so the segment's color keeps its meaning.
+export const GLASS_OVERLAY = 'var(--bar-sheen)';
 
 // Semantic zone colors — matched to WDL red/green/amber/blue in brightness
 // Note: in the classic theme ZONE_DANGER uses the same oklch values as WDL_LOSS and ZONE_SUCCESS

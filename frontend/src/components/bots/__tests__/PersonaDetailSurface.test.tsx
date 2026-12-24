@@ -141,7 +141,14 @@ describe('PersonaDetailSurface — Play builds the pinned BotGameSettings', () =
     expect(settings.userColor).toBe('white');
     expect(settings.baseSeconds).toBe(300);
     expect(settings.incrementSeconds).toBe(3);
+    expect(settings.samplingTemperature).toBeUndefined();
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('passes the sampling temperature of a bottom-row bot', () => {
+    const { onStart } = renderSurface({ persona: PERSONA_REGISTRY['wall-600'] });
+    fireEvent.click(screen.getByTestId('btn-persona-play'));
+    expect((onStart.mock.calls[0]?.[0] as BotGameSettings).samplingTemperature).toBe(1.5);
   });
 
   it('resolves an unresolved Random color preference to a concrete color before Play fires', () => {
@@ -162,7 +169,35 @@ describe('PersonaDetailSurface — Play builds the pinned BotGameSettings', () =
 
     const raw = localStorage.getItem(`${BOT_PERSONA_SETUP_SETTINGS_KEY_PREFIX}${OWNER_KEY}`);
     expect(raw).not.toBeNull();
-    expect(JSON.parse(raw as string)).toEqual({ colorPreference: 'black', tcLabel: '5+3' });
+    expect(JSON.parse(raw as string)).toEqual({
+      colorPreference: 'black',
+      tcLabel: '5+3',
+      botMayResign: true,
+    });
+  });
+
+  it('the bot may resign by default, and the switch is passed on and remembered', () => {
+    const first = renderSurface();
+    const resignSwitch = screen.getByTestId('switch-bot-may-resign');
+    expect(resignSwitch.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(resignSwitch);
+    fireEvent.click(screen.getByTestId('btn-persona-play'));
+    expect((first.onStart.mock.calls[0]?.[0] as BotGameSettings).botMayResign).toBe(false);
+
+    cleanup();
+    const second = renderSurface();
+    expect(screen.getByTestId('switch-bot-may-resign').getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(screen.getByTestId('btn-persona-play'));
+    expect((second.onStart.mock.calls[0]?.[0] as BotGameSettings).botMayResign).toBe(false);
+  });
+
+  it('settings saved before the switch existed read as on', () => {
+    writePersonaSetupSettings(OWNER_KEY, { colorPreference: 'black', tcLabel: '5+3' });
+    const { onStart } = renderSurface();
+    fireEvent.click(screen.getByTestId('btn-persona-play'));
+    const settings = onStart.mock.calls[0]?.[0] as BotGameSettings;
+    expect(settings.botMayResign).toBe(true);
+    expect(settings.baseSeconds).toBe(300);
   });
 });
 
@@ -182,33 +217,25 @@ describe('PersonaDetailSurface — ELO disclosure popover copy', () => {
     return waitFor(() => screen.getByTestId('persona-elo-disclosure-content'));
   }
 
-  it('a non-floor-rung persona popover does NOT include the floor acknowledgment', async () => {
+  // PERSONA_CALIBRATION_MEASURED is true, so the real surface shows the
+  // measured copy: the popover claims a measurement (never "provisional"), and
+  // for a bot labelled "2400+" it says that this is a lower limit. These assert
+  // that wiring through the real surface — the mocked both-states unit coverage
+  // lives in PersonaEloDisclosurePopover.test.tsx.
+  it('surfaces the measured claim now that the calibration is fitted', async () => {
     renderSurface(); // PERSONA = grinder-1200
 
     const content = await openEloDisclosure();
-    expect(content.textContent).not.toContain('900');
-  });
-
-  // The ~800/~1200 persona gaps are filled and
-  // PERSONA_CALIBRATION_MEASURED is true, so the real surface shows the
-  // measured copy: the popover claims a measurement (never "provisional"), and
-  // for a floor-rung persona it appends the ~900 floor line. These assert that
-  // wiring through the real surface — the mocked both-states unit coverage
-  // lives in PersonaEloDisclosurePopover.test.tsx.
-  it('surfaces the measured claim now that the calibration is fitted', async () => {
-    renderSurface();
-
-    const content = await openEloDisclosure();
     expect(PERSONA_CALIBRATION_MEASURED).toBe(true);
-    expect(content.textContent).toContain('measured in bot-vs-engine games');
+    expect(content.textContent).toContain('games against engines');
     expect(content.textContent).not.toContain('provisional');
+    expect(content.textContent).not.toContain('lower limit');
   });
 
-  it('surfaces the ~900 floor line for a bottom-rung persona', async () => {
-    const floorPersona = PERSONA_REGISTRY['grinder-800'];
+  it('says that the rating of a top-rung persona is a lower limit', async () => {
     render(
       <PersonaDetailSurface
-        persona={floorPersona}
+        persona={PERSONA_REGISTRY['grinder-1800']}
         ownerKey={OWNER_KEY}
         open={true}
         onOpenChange={vi.fn()}
@@ -217,6 +244,6 @@ describe('PersonaDetailSurface — ELO disclosure popover copy', () => {
     );
 
     const content = await openEloDisclosure();
-    expect(content.textContent).toContain('900');
+    expect(content.textContent).toContain('lower limit');
   });
 });

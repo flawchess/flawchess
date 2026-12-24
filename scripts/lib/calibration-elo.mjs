@@ -8,8 +8,7 @@
  * anchor of known rating. `invertAnchorElo` does this per anchor;
  * `combineAnchorEstimates` combines several anchors' estimates into one
  * point estimate, weighting each by inverse squared Wilson-CI width
- * (`wilsonBounds`, imported from the live frontend — "Trust the established
- * Wilson stat method" project convention, never re-derived).
+ * (`wilsonBounds` below, the same formula as `app/services/score_confidence.py`).
  *
  * Pitfall 4 (168-RESEARCH.md): a lopsided small-sample result (score = 0 or
  * 1) makes the raw inversion blow up to +/-Infinity (`log10(1/E - 1)` at
@@ -24,7 +23,24 @@
  * the Stockfish Skill Level -> Elo mapping, 168-RESEARCH.md Open Question 2)
  * — an estimate, not a precise ELO.
  */
-import { wilsonBounds } from '@/lib/scoreConfidence';
+
+/** Two-sided 95% normal quantile of the Wilson interval. */
+const CI_Z_95 = 1.96;
+
+/**
+ * 95% Wilson score interval `[low, high]` for a score `p` over `n` games, clamped to [0, 1].
+ *
+ * BUG FIX (Phase 289): this was imported from `frontend/src/lib/scoreConfidence.ts`, which lost it in Phase 242 when the
+ * backend took over the app's intervals. The harness then died on startup. It lives here now, where its only user is.
+ */
+export function wilsonBounds(p, n) {
+  if (n <= 0) return [0, 1];
+  const z2 = CI_Z_95 * CI_Z_95;
+  const denominator = 1 + z2 / n;
+  const center = (p + z2 / (2 * n)) / denominator;
+  const margin = (CI_Z_95 * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n * n))) / denominator;
+  return [Math.max(0, center - margin), Math.min(1, center + margin)];
+}
 
 /** Continuity-correction divisor: `epsilon = 1 / (SCORE_CLAMP_EPSILON_DIVISOR * games)` (Pitfall 4). */
 export const SCORE_CLAMP_EPSILON_DIVISOR = 2;

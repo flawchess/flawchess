@@ -8,10 +8,10 @@
 
 ## 1. The bots at a glance
 
-FlawChess ships 24 named bots. Each one is a combination of two independent traits:
+FlawChess ships 36 named bots. Each one is a combination of two independent traits:
 
 1. **A playstyle** — one of four characters: **Attacker**, **Trickster**, **Grinder**, or **Wall**. This shapes *what kind* of moves the bot likes: its openings, its appetite for checks and captures, whether it steers toward chaos or quiet, and how it feels about draws and resignation.
-2. **A strength level** — six rungs per style, from beginner to club player. This shapes *how well* the bot plays: how human its errors are and how much it calculates before moving.
+2. **A strength level** — nine rungs per style, from beginner (about 800) to 2400 and above. This shapes *how well* the bot plays: how human its errors are and how much it calculates before moving.
 
 The two traits are deliberately separate. A low-rated Attacker and a high-rated Attacker want the same things; the strong one is just much better at getting them.
 
@@ -28,9 +28,11 @@ Under the hood, every bot is built from two ingredients:
 
 Each bot uses these in one of three **calculation modes**:
 
-- **Human mode** (rungs 800–1400): no calculation at all. The bot literally rolls weighted dice over the human-move predictor's probabilities. If a typical 1000-rated player blunders a knight in this position 8% of the time, so does this bot, 8% of the time. This is what makes the lower bots feel like real people instead of a chess engine set to "easy": their mistakes are *human* mistakes.
-- **Light mode**: the bot runs the calculating engine, but stays loose about the result. It leans toward the moves that score well while still mixing in second and third choices. Think of a player who calculates a bit but mostly trusts their instincts.
-- **Deep mode** (the 1800 bots, plus some 1600s): same engine, but the bot commits much more firmly to whichever move scores best. This is the "sits on their hands and calculates" opponent.
+- **Human mode** (the five weakest rows): no calculation at all. The bot literally rolls weighted dice over the human-move predictor's probabilities. If a typical 1000-rated player blunders a knight in this position 8% of the time, so does this bot, 8% of the time. This is what makes the lower bots feel like real people instead of a chess engine set to "easy": their mistakes are *human* mistakes.
+- **Light mode** (the row of about 1800, plus some of the next one): the bot runs the calculating engine, but stays loose about the result. It leans toward the moves that score well while still mixing in second and third choices. Think of a player who calculates a bit but mostly trusts their instincts.
+- **Deep mode** (the two strongest rows, plus some of the one below): same engine, but the bot commits much more firmly to whichever move scores best. This is the "sits on their hands and calculates" opponent.
+
+**The weakest row** (Gwen, Coco, Bean and Tuck, about 800) plays in Human mode with loaded dice: the less likely human moves come up more often than they really would. The human-move predictor does not go down to beginners on its own, so this is how the row gets there. Its odd moves are still moves that somebody plays, just not that often.
 
 The playstyle then bends this machinery in four specific places, described next.
 
@@ -79,7 +81,7 @@ The last lever has nothing to do with move choice. It governs the bot's attitude
 
 ### ⚔️ Attacker — "sting first, plan later"
 
-*The ladder: Ziggy the Wasp (800) → Duke the Terrier (1000) → Talon the Falcon (1200) → Fury the Wolverine (1400) → Butch the Ram (1600) → Diesel the Bull (1800).*
+*The ladder, weakest first: Gwen the Gosling → Ziggy the Wasp → Duke the Terrier → Talon the Falcon → Fury the Wolverine → Knox the Rooster → Butch the Ram → Finn the Shark → Diesel the Bull.*
 
 **Openings.** Gambits, always. As White: the King's Gambit, Danish Gambit, Smith-Morra against the Sicilian, and the Evans Gambit. As Black: the Englund, the Latvian, the Budapest, and the Albin Countergambit. Expect to be offered a pawn by move three.
 
@@ -93,13 +95,13 @@ The last lever has nothing to do with move choice. It governs the bot's attitude
 
 ### 🃏 Trickster — traps, trolls, and swindles
 
-*The ladder: Miko the Magpie (800) → Slinky the Ferret (1000) → Vix the Fox (1200) → Riko the Raccoon (1400) → Sly the Coyote (1600) → Cackle the Hyena (1800).*
+*The ladder, weakest first: Coco the Monkey → Miko the Magpie → Slinky the Ferret → Vix the Fox → Riko the Raccoon → Onyx the Cat → Sly the Coyote → Vlad the Bat → Cackle the Hyena.*
 
 **Openings.** The internet's greatest hits: the Bongcloud, the Grob, the Hammerschlag, the Halloween Gambit, the Napoleon Attack, the Sodium Attack. As Black: the Borg Defense, the Drunken Knight, the Fried Fox. The Trickster follows its repertoire more devotedly than any other style — the troll opening *is* the identity.
 
 **In the middlegame.** Its move tastes are deliberately mild — a few extra surprise checks, a slight reluctance to trade pieces (simplification kills the chaos a swindler needs) — because the real personality lives elsewhere.
 
-**When it calculates**, the Trickster has the strongest chaos preference of all four styles. From 1600 up it switches into full swindle mode: among moves of similar practical value, it consistently picks the one that leads to the most volatile, trap-laden positions, and it calculates deeply enough to navigate them. Sly the Coyote and Cackle the Hyena are the bots most likely to be objectively lost and win anyway.
+**When it calculates**, the Trickster has the strongest chaos preference of all four styles. From Sly the Coyote up it switches into full swindle mode: among moves of similar practical value, it consistently picks the one that leads to the most volatile, trap-laden positions, and it calculates deeply enough to navigate them. Sly the Coyote, Vlad the Bat and Cackle the Hyena are the bots most likely to be objectively lost and win anyway.
 
 **Temperament.** Completely indifferent to draws — its identity is complications, not the scoreboard. It hangs on slightly longer than normal before resigning, on the theory that one more swindle chance might appear.
 
@@ -107,13 +109,13 @@ The last lever has nothing to do with move choice. It governs the bot's attitude
 
 ### 🪨 Grinder — trades now, endgame later
 
-*The ladder: Pip the Ant (800) → Dig the Mole (1000) → Otto the Otter (1200) → Nell the Penguin (1400) → Tank the Ox (1600) → Gus the Gorilla (1800).*
+*The ladder, weakest first: Bean the Hamster → Pip the Ant → Dig the Mole → Otto the Otter → Nell the Penguin → Timber the Beaver → Tank the Ox → Gunnar the Moose → Gus the Gorilla.*
 
 **Openings.** Exchange variations, on principle: the Ruy Lopez Exchange, the Slav Exchange, the Queen's Gambit Declined Exchange, the French Exchange. As Black it heads for the Petrov, the Berlin, and the Slav — openings famous for trading down early.
 
 **In the middlegame.** One dominant habit: **even trades**. Where a piece can be swapped fairly, the Grinder swaps it, almost twice as often as a neutral player. It doesn't rush attacks and rarely storms with pawns; the plan is always the same — simplify, reach an endgame, and outplay you there.
 
-**When it calculates**, it prefers calm positions over sharp ones and is quietly confident in the simplified structures its trades produce. From 1600 up it calculates deeply — the Ox and the Gorilla are grinding you down *with precision*.
+**When it calculates**, it prefers calm positions over sharp ones and is quietly confident in the simplified structures its trades produce. From Tank the Ox up it calculates deeply — the Ox, the Moose and the Gorilla are grinding you down *with precision*.
 
 **Temperament.** This is the style where temperament matters most. The Grinder has the strongest draw contempt of the four: it wants meaningfully more than equality before it will ever split the point, so don't bother offering draws in level positions. And it essentially **never resigns** — the position must be utterly lost, and stay utterly lost for many consecutive moves, before it will tip its king. If you're winning against a Grinder, you will have to prove the full technique.
 
@@ -121,7 +123,7 @@ The last lever has nothing to do with move choice. It governs the bot's attitude
 
 ### 🛡️ Wall — the fortress builder
 
-*The ladder: Sheldon the Snail (800) → Spike the Hedgehog (1000) → Shelly the Turtle (1200) → Bruno the Badger (1400) → Rocco the Armadillo (1600) → Hilda the Hippo (1800).*
+*The ladder, weakest first: Tuck the Hermit Crab → Sheldon the Snail → Spike the Hedgehog → Shelly the Turtle → Bruno the Badger → Mira the Meerkat → Rocco the Armadillo → Boris the Bear → Hilda the Hippo.*
 
 **Openings.** Systems, not theory battles: the London and the Colle as White — the same setup nearly regardless of what you play. As Black: the Caro-Kann and the Stonewall Dutch. You will recognize the structure by move four.
 
@@ -139,7 +141,7 @@ The last lever has nothing to do with move choice. It governs the bot's attitude
 
 Two things about the strength labels are worth understanding:
 
-- **The rung is a menu position, not a promise.** A bot's slot on the ladder (800, 1000, …) organizes the roster. The strength shown on its card (e.g. "~1250") is the *measured* value from calibration games, rounded and tilde-prefixed because any such measurement has error bars. Style genuinely affects strength — deliberately playing the Bongcloud costs rating points, and the calibration reflects that instead of hiding it.
+- **The row is a menu position, not a promise.** The rows organize the roster from weak to strong. The strength shown on its card (e.g. "~1250") is the *measured* value from calibration games, rounded and tilde-prefixed because any such measurement has error bars. The strongest row shows a lower limit instead ("2400+"): people have scored too little against it to say more. Style genuinely affects strength — deliberately playing the Bongcloud costs rating points, and the calibration reflects that instead of hiding it.
 - **The bots never adapt to you.** A bot's strength is fixed by its own settings and nothing else. It cannot see your rating, doesn't ease up when losing, and doesn't clamp down when winning. By construction, it plays the same against everyone.
 
 ---

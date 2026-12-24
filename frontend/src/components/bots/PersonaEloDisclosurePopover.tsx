@@ -6,21 +6,19 @@
  * sideOffset={4}`, identical animation classes, `text-xs` body — the
  * documented CLAUDE.md popover-body exception).
  *
- * Discloses what the calibrated label means: a measured value from
- * bot-vs-engine games on FlawChess's internal anchor ladder, converted to an
- * approximate blitz scale — never a live, calibrated-against-humans rating.
- * The `isFloorRung` variant appends the bottom-rung (~900 floor)
- * acknowledgment line: the weakest personas sit at or beyond the directly
- * measured range and are extrapolated. This disclosure surface overrides the
- * general popover-copy-minimalism convention (mirrors the RankedMetricPopover
- * percentile-disclosure precedent).
+ * Discloses what the calibrated label means: the bot's rating from games
+ * against engines, put on the Lichess scale by the stored games of FlawChess
+ * players against the bots (`reports/bots/bot-strength-2026-12-24.md`). It
+ * names the scale because most players know their chess.com rating, which is
+ * lower. `isLowerLimit` adds what the "+" means. This disclosure surface
+ * overrides the general popover-copy-minimalism convention (mirrors the
+ * RankedMetricPopover percentile-disclosure precedent).
  *
  * While `PERSONA_CALIBRATION_MEASURED` is false the generated labels are
- * provisional (`--bootstrap` fit: approx_blitz = rung), so BOTH the measured
- * claim and the ~900-floor line are withheld — asserting a measurement that
+ * provisional (`--bootstrap` fit: approx_blitz = rung), so the measured
+ * claim and the lower-limit line are withheld: asserting a measurement that
  * has not happened is precisely the dishonesty this surface exists to
- * prevent, and the floor line would additionally contradict the visible
- * label (a bootstrap 800-rung persona reads "~800", not "~900").
+ * prevent.
  */
 
 import * as React from 'react';
@@ -38,14 +36,13 @@ const HOVER_OPEN_DELAY_MS = 100;
 const PERSONA_ELO_DISCLOSURE_TESTID = 'persona-elo-disclosure';
 
 export interface PersonaEloDisclosurePopoverProps {
-  /** True for the bottom-rung (800) persona — appends the ~900
-   * measured-floor acknowledgment line. */
-  isFloorRung: boolean;
+  /** True when the label is a lower limit ("2400+"); adds the line that says so. */
+  isLowerLimit: boolean;
   ariaLabel: string;
 }
 
 export function PersonaEloDisclosurePopover({
-  isFloorRung,
+  isLowerLimit,
   ariaLabel,
 }: PersonaEloDisclosurePopoverProps): ReactElement {
   const [open, setOpen] = useTrackedPopoverOpen(PERSONA_ELO_DISCLOSURE_TESTID);
@@ -95,15 +92,15 @@ export function PersonaEloDisclosurePopover({
           {PERSONA_CALIBRATION_MEASURED ? (
             <>
               <p>
-                This ELO is measured in bot-vs-engine games on our internal
-                anchor ladder and converted to an approximate blitz scale —
-                not a live rating against real players.
+                An estimate on the Lichess scale, from this bot&apos;s games
+                against engines or other bots, and 1,300 games of FlawChess
+                players against our bots. At lower levels, chess.com ratings are
+                a few hundred points lower.
               </p>
-              {isFloorRung && (
+              {isLowerLimit && (
                 <p className="mt-1">
-                  This persona sits at our measured floor (~900) — the weakest
-                  rungs are extrapolated beyond the ladder&apos;s directly
-                  measured range.
+                  Players hardly ever score against the strongest bots, so
+                  this is a lower limit.
                 </p>
               )}
             </>

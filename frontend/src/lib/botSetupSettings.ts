@@ -19,6 +19,7 @@
 import * as Sentry from '@sentry/react';
 import { MAIA_ELO_LADDER } from '@/lib/maiaEncoding';
 import { HUMAN_BLEND, BLEND_MAX, PLAY_STYLE_DEFAULT_BLEND } from '@/lib/playStyle';
+import { DEFAULT_BOT_MAY_RESIGN } from '@/lib/botDrawGate';
 import { DEFAULT_TC_PRESET_LABEL, findPresetByLabel } from '@/lib/botTimeControlPresets';
 
 export const BOT_SETUP_SETTINGS_KEY_PREFIX = 'flawchess_bot_setup_settings:';
@@ -51,6 +52,9 @@ export interface BotSetupSettings {
   baseSeconds: number;
   incrementSeconds: number;
   colorPreference: 'white' | 'black' | 'random';
+  /** The "Bot may resign" switch. Missing in settings saved before it existed,
+   * read as `DEFAULT_BOT_MAY_RESIGN`. */
+  botMayResign?: boolean;
 }
 
 /** In-range numeric check — `typeof x === 'number'` alone also admits NaN and
@@ -82,7 +86,8 @@ function isValidSetupSettingsShape(value: unknown): value is BotSetupSettings {
     isNumberInRange(s.blend, HUMAN_BLEND, BLEND_MAX) &&
     typeof s.baseSeconds === 'number' &&
     typeof s.incrementSeconds === 'number' &&
-    (s.colorPreference === 'white' || s.colorPreference === 'black' || s.colorPreference === 'random')
+    (s.colorPreference === 'white' || s.colorPreference === 'black' || s.colorPreference === 'random') &&
+    (s.botMayResign === undefined || typeof s.botMayResign === 'boolean')
   );
 }
 
@@ -197,4 +202,5 @@ export const DEFAULT_BOT_SETUP_SETTINGS: BotSetupSettings = {
   baseSeconds: DEFAULT_TC_PRESET?.baseSeconds ?? 600,
   incrementSeconds: DEFAULT_TC_PRESET?.incrementSeconds ?? 0,
   colorPreference: 'random',
+  botMayResign: DEFAULT_BOT_MAY_RESIGN,
 };

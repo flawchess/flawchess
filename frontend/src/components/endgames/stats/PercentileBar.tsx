@@ -110,7 +110,7 @@ export function PercentileBar({
   return (
     <div className="flex items-center gap-3" data-testid={testId}>
       <div
-        className="relative h-2.5 flex-1 rounded-full"
+        className="meter-track relative h-2.5 flex-1 rounded-full"
         style={{ backgroundColor: PERCENTILE_TRACK }}
         data-testid={`${testId}-track`}
       >
@@ -129,7 +129,7 @@ export function PercentileBar({
           data-testid={`${testId}-median`}
         />
         <div
-          className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background"
+          className="meter-dot absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background"
           style={{ left: `${shown}%`, backgroundColor: bandColor }}
           data-testid={`${testId}-dot`}
         />

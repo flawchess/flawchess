@@ -578,7 +578,7 @@ function mapColorResultToBotRelative(colorResult, botIsWhite) {
  * (the STYLE-05 absent-style invariant, asserted in
  * `calibration-determinism.check.mjs`). This is the harness-side style seam
  * the persona-cell schedule (`calibration-persona-cell-schedule.mjs`) uses to
- * measure each of the 24 styled personas; every pre-184 caller (`main()`'s
+ * measure each of the 36 styled personas; every pre-184 caller (`main()`'s
  * bot-cell sweep) simply omits `style`, which is `undefined` by default here.
  */
 export async function playGame({

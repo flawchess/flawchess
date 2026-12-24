@@ -1,7 +1,7 @@
 import { useId, type CSSProperties, type ReactElement } from 'react';
 
 /** Where an arrow goes and how thick it is, in pixels. */
-export interface ArrowShape {
+interface ArrowShape {
   x1: number;
   y1: number;
   x2: number;
@@ -11,7 +11,7 @@ export interface ArrowShape {
   headLen: number;
 }
 
-interface BeamArrowProps extends ArrowShape {
+export interface BeamArrowProps extends ArrowShape {
   color: string;
   /** Second color of a two-source arrow: the rim alternates between both. */
   hatchColor?: string;

@@ -1,22 +1,21 @@
 """Generate the shipping per-persona calibration artifact.
 
-Reads `reports/data/persona-calibration.json` (Task 1's fit output — 24
+Reads `reports/data/persona-calibration.json` (Task 1's fit output — 36
 `PersonaId`-keyed entries, `scripts/calibration_persona_fit.py`) and produces
 `frontend/src/generated/personaCalibration.ts`: a `Record<PersonaId, {
 botElo: number; label: string }>`.
 
-Pipeline per style column (D-04 weak monotonicity, ties allowed, never an
-inversion): reuses `gen_bot_strength_curves.py`'s hand-rolled
-Pool-Adjacent-Violators `isotonic_fit` VERBATIM — 4 INDEPENDENT pooling
-passes, one per style, each over that style's 6 `(rung, approx_blitz)`
-points sorted ascending by RUNG (not `bot_elo` — two rungs may already
-collide on `bot_elo` post-retargeting). The D-07 global ceiling (1800) is
-applied AFTER pooling (clamping first would corrupt the monotonicity fit for
-lower rungs in the same column), then D-03 rounds to the nearest 50.
+Pipeline per style column: the 9 ratings must ascend by RUNG (not `bot_elo` —
+two rungs may already collide on `bot_elo` post-retargeting). A bot out of
+order is refused: it needs another engine setting, not another label. (Until
+Phase 289 such bots were pooled with their neighbours, which let a new bot move
+the label of an old one.) D-03 rounds the rating to the nearest 50. The top rung is labelled with a lower limit instead ("2400+"):
+humans scored about 1 point in 66 games against it, which makes weaker
+unlikely but says little about how much stronger. (Until 2026-12 a ceiling of 1800 stood
+here, D-07; `reports/bots/bot-strength-2026-12-24.md`.)
 
 `botElo` in the output Record is the D-01 retargeted engine-facing value
-(untouched by PAVA/pooling — that only shapes the DISPLAY label from
-`approx_blitz`).
+(the DISPLAY label comes from `approx_blitz`).
 
 CI-drift-checked exactly like `botStrengthCurves.ts` (`--check` mode +
 `git diff --exit-code`, mirrors `gen_bot_strength_curves.py:302-330`).
@@ -33,32 +32,32 @@ from __future__ import annotations
 import json
 import math
 import sys
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
-
-import gen_bot_strength_curves as bot_curves
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _INPUT = _REPO_ROOT / "reports" / "data" / "persona-calibration.json"
 _LOOKUP_JSON = _REPO_ROOT / "reports" / "data" / "persona-calibration.json"
 _TS_OUTPUT = _REPO_ROOT / "frontend" / "src" / "generated" / "personaCalibration.ts"
 
-# T-184-02-01 / D-08: every preset must consume exactly 24 personas across
-# exactly 4 styles x 6 rungs each — none may be silently dropped.
-EXPECTED_PERSONA_COUNT = 24
+# T-184-02-01 / D-08: every preset must consume exactly 36 personas across
+# exactly 4 styles x 9 rungs each — none may be silently dropped.
+EXPECTED_PERSONA_COUNT = 36
 EXPECTED_STYLE_COUNT = 4
-EXPECTED_RUNGS_PER_STYLE = 6
+EXPECTED_RUNGS_PER_STYLE = 9
 
 # The 4 named styles, in the SAME display order as
 # `frontend/src/lib/personas/personaRegistry.ts`'s `STYLE_SECTION_ORDER` —
 # purely for deterministic/readable output ordering, no behavior depends on it.
 STYLE_ORDER = ("Attacker", "Trickster", "Grinder", "Wall")
 
-# D-07: no persona label ever exceeds this, applied AFTER PAVA pooling.
-GLOBAL_CEILING = 1800
+# The rung whose rating the human games bound from below only, and that bound. Players made 1.1
+# points in 66 games against it; a bot of 2400 would have given them about 5, one of 2550 about 2.
+OPEN_ENDED_RUNG = 1800
+OPEN_ENDED_RATING = 2400
 
-# D-03: labels round to the nearest 50 — GLOBAL_CEILING is itself a multiple
-# of this step, so clamp-then-round can never push a label past the ceiling.
+# D-03: labels round to the nearest 50.
 ROUND_STEP = 50
 
 
@@ -118,51 +117,53 @@ def load_persona_calibration(path: str) -> dict[str, dict[str, Any]]:
     return personas
 
 
-def _cap_and_round(value: float) -> int:
-    """D-07 (global ceiling, post-pooling) then D-03 (round to nearest 50)."""
-    capped = min(value, GLOBAL_CEILING)
-    return min(round(capped / ROUND_STEP) * ROUND_STEP, GLOBAL_CEILING)
+def _rounded(rating: float) -> int:
+    return round(rating / ROUND_STEP) * ROUND_STEP
+
+
+def label_for(rung: int, rating: float) -> str:
+    """`~1250`, or `2400+` for the top rung.
+
+    Raises `ValueError` when a lower rung would reach the top one's limit: the column would no longer
+    ascend, and the limit has to be looked at again.
+    """
+    if rung == OPEN_ENDED_RUNG:
+        return f"{OPEN_ENDED_RATING}+"
+    rounded = _rounded(rating)
+    if rounded >= OPEN_ENDED_RATING:
+        raise ValueError(f"label_for: rung {rung} reaches {rounded}, the top rung's lower limit")
+    return f"~{rounded}"
 
 
 def compute_artifact(personas: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    """Runs the per-style PAVA-pool -> cap -> round pipeline (D-04/D-07/D-03).
-
-    Returns a `PersonaId -> {botElo, label, approx_blitz_pooled}` mapping;
-    `approx_blitz_pooled` is retained for `_write_persona_json`'s rewritten
-    JSON sibling (traceability), not consumed by the TS render.
-    """
+    """`PersonaId -> {botElo, label}`. Raises `ValueError` when a style's bots are not in ascending order."""
     by_style: dict[str, list[tuple[int, str]]] = {}
     for persona_id, entry in personas.items():
         style = _style_from_persona_id(persona_id)
         by_style.setdefault(style, []).append((int(entry["rung"]), persona_id))
 
     artifact: dict[str, dict[str, Any]] = {}
-    for style, rung_ids in by_style.items():
-        rung_ids.sort(key=lambda pair: pair[0])  # ascending by RUNG, never bot_elo (Pitfall 1)
-        points = [(float(rung), float(personas[pid]["approx_blitz"])) for rung, pid in rung_ids]
-        blocks = bot_curves.isotonic_fit(points)  # D-04: PAVA pooling, verbatim reuse
-        # Map each rung back to its (possibly pooled) block's value.
-        pooled_by_rung: dict[int, float] = {}
-        for block in blocks:
-            for rung, _pid in rung_ids:
-                if block.x_lo <= rung <= block.x_hi:
-                    pooled_by_rung[rung] = block.value
-
+    for rung_ids in by_style.values():
+        rung_ids.sort()  # ascending by RUNG, never bot_elo (Pitfall 1)
+        for (_, weaker), (_, stronger) in pairwise(rung_ids):
+            low, high = (float(personas[bot]["approx_blitz"]) for bot in (weaker, stronger))
+            if low > high or _rounded(low) == _rounded(high):
+                raise ValueError(
+                    f"compute_artifact: {weaker} ({low:.0f}) is not weaker than {stronger} ({high:.0f}) "
+                    "by a step of the labels. Change the setting of the newer bot and measure it again."
+                )
         for rung, persona_id in rung_ids:
             entry = personas[persona_id]
-            pooled = pooled_by_rung[rung]
-            label_value = _cap_and_round(pooled)
             artifact[persona_id] = {
                 "botElo": int(entry["bot_elo"]),
-                "label": f"~{label_value}",
-                "approx_blitz_pooled": pooled,
+                "label": label_for(rung, float(entry["approx_blitz"])),
             }
 
     return artifact
 
 
 def _render_lookup_json(artifact: dict[str, dict[str, Any]], source_payload: dict[str, Any]) -> str:
-    """Rewrites `persona-calibration.json` with the pooled/capped/rounded
+    """Rewrites `persona-calibration.json` with the rounded
     labels folded back in (traceability sibling, mirrors
     `gen_bot_strength_curves.py`'s two-output convention)."""
     payload = dict(source_payload)
@@ -172,7 +173,6 @@ def _render_lookup_json(artifact: dict[str, dict[str, Any]], source_payload: dic
             personas[persona_id] = {
                 **personas[persona_id],
                 "label": calc["label"],
-                "approx_blitz_pooled": calc["approx_blitz_pooled"],
             }
     payload["personas"] = personas
     return json.dumps(payload, indent=2, sort_keys=True) + "\n"
@@ -192,9 +192,9 @@ def _persona_ids_in_order(artifact: dict[str, dict[str, Any]]) -> list[str]:
 
 
 def is_measured(personas: dict[str, dict[str, Any]]) -> bool:
-    """True only when every persona carries finite per-family fitted ratings.
+    """True only when every persona carries a finite fitted rating.
 
-    The `--bootstrap` fit writes `rating_vs_maia`/`rating_vs_sf` as NaN and
+    The `--bootstrap` fit writes `rating_vs_maia` as NaN and
     `approx_blitz = rung` — provisional placeholders, not measurements. The
     frontend disclosure popover must not claim "measured" while that is the
     case (it would assert a measurement that never happened), so this flag is
@@ -202,11 +202,7 @@ def is_measured(personas: dict[str, dict[str, Any]]) -> bool:
     a real sweep is fitted. NaN is the discriminator because it is exactly
     what the bootstrap path writes and no real fit can produce.
     """
-    return all(
-        math.isfinite(float(entry["rating_vs_maia"]))
-        and math.isfinite(float(entry["rating_vs_sf"]))
-        for entry in personas.values()
-    )
+    return all(math.isfinite(float(entry["rating_vs_maia"])) for entry in personas.values())
 
 
 def _render_ts(artifact: dict[str, dict[str, Any]], measured: bool) -> str:

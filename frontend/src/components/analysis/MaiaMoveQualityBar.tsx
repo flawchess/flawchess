@@ -580,7 +580,7 @@ export function MaiaMoveQualityBar({
   return (
     <div className="flex flex-col gap-2 px-1" data-testid="maia-move-quality-bar">
       {/* The stacked bar. Segments abut inside a single rounded, clipped track. */}
-      <div className="flex h-7 w-full overflow-hidden rounded-md" role="group" aria-label="Move quality distribution">
+      <div className="result-bar quality-bar flex h-7 w-full overflow-hidden rounded-md" role="group" aria-label="Move quality distribution">
         {buckets.map((bucket) => {
           if (bucket.probabilityMass <= 0) return null;
           const meta = BUCKET_META[bucket.key];

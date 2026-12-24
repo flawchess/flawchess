@@ -776,7 +776,7 @@ export default function BotsPage(): ReactElement {
       );
     }
 
-    // Default setup view: browse the 24-persona roster. Selecting
+    // Default setup view: browse the 36-persona roster. Selecting
     // a persona opens the detail surface; selecting Custom routes to
     // SetupScreen above. Both the detail surface's Play and SetupScreen's
     // Start call the same `handleStart` — no parallel start path.

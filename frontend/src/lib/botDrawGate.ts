@@ -2,8 +2,8 @@
  * botDrawGate — the draw and resign decisions of a bot game, as pure
  * functions. The module answers whether the bot accepts a user offer
  * (`wouldBotAcceptDraw`), whether it offers a draw itself
- * (`wouldBotOfferDraw`), and whether a styled bot resigns (`wouldBotResign`,
- * opt-in via style). Unstyled bots use contempt 0 and never resign.
+ * (`wouldBotOfferDraw`), and whether the bot resigns (`wouldBotResign`, by the
+ * bars `botResignPolicy` picks for the game). Unstyled bots use contempt 0.
  *
  * The user-button throttle (`canOfferDraw`) and the accept gate are separate
  * exported functions, never folded into one boolean/enum — "can the user
@@ -14,12 +14,13 @@
  *
  * A styled bot's draw-accept target may be shifted off dead-center 0.5 by a
  * signed `contempt` knob. Unstyled bots keep the unshifted behavior by
- * construction — every parameter defaults to its no-op value
- * (`contempt = 0`), and `wouldBotResign` is opt-in: nothing calls it unless a
- * style supplies a resign threshold.
+ * construction — `contempt` defaults to its no-op value 0. Resigning is the
+ * player's choice per game (`BotGameSettings.botMayResign`).
  */
 
 import type { Chess } from 'chess.js';
+
+import type { BotStyleParams } from '@/lib/engine/botStyle';
 
 /** User moves required after a declined draw offer before offering again. */
 export const DRAW_OFFER_COOLDOWN_MOVES = 5;
@@ -41,19 +42,44 @@ export const DRAW_ACCEPT_MIN_FULLMOVE = 40;
 export const RESIGN_MIN_FULLMOVE = 20;
 
 /**
- * Reference number of consecutive own turns rootPracticalScore must
- * stay at or below a style's resignThreshold before wouldBotResign returns
- * true. `BotStyleParams.hysteresisFloor` is a
- * REQUIRED field on every shipped bundle (`botStyle.ts`) and every
- * production call site (`useBotGame.ts`) sources it directly from
- * `settings.style.hysteresisFloor` — there is currently no code path that
- * falls back to this constant. It exists as the hand-tuned reference
- * magnitude the 4 bundles' own `hysteresisFloor` values were picked around
- * (`botStyleBundles.ts`'s cross-style ordering assertions compare against
- * it), NOT as a live runtime default. [ASSUMED] hand-tuned to avoid
- * resigning off a single bad move; retune in place.
+ * Number of consecutive own turns the bot's score must stay at or below its
+ * resign threshold before wouldBotResign returns true. Used as is by custom
+ * bots (`CUSTOM_BOT_RESIGN_POLICY`); every style bundle sets its own
+ * `hysteresisFloor`, hand-tuned around this value (`botStyleBundles.ts`'s
+ * cross-style ordering assertions compare against it). [ASSUMED] hand-tuned to
+ * avoid resigning off a single bad move; retune in place.
  */
 export const RESIGN_HYSTERESIS_TURNS = 4;
+
+/** When a bot gives a game up: its own expected score at or below `threshold`
+ * for `hysteresisFloor` of its turns in a row. */
+export interface BotResignPolicy {
+  threshold: number;
+  hysteresisFloor: number;
+}
+
+/** Custom bots have no style, so they get the normal bar, the Attackers' (0.12
+ * is about -5). A test pins the two together. */
+export const CUSTOM_BOT_RESIGN_POLICY: BotResignPolicy = {
+  threshold: 0.12,
+  hysteresisFloor: RESIGN_HYSTERESIS_TURNS,
+};
+
+/** The switch in the bot dialogs is on until the player turns it off. */
+export const DEFAULT_BOT_MAY_RESIGN = true;
+
+/**
+ * The bars this game's bot resigns by, or `null` when it never does: the player
+ * turned the switch off. With the switch on a styled bot keeps its style's own
+ * bars, so a Grinder still plays (almost) to mate.
+ */
+export function botResignPolicy(
+  style: BotStyleParams | undefined,
+  mayResign: boolean = DEFAULT_BOT_MAY_RESIGN,
+): BotResignPolicy | null {
+  if (!mayResign) return null;
+  return style ?? CUSTOM_BOT_RESIGN_POLICY;
+}
 
 /**
  * Whether the draw-offer button is currently clickable — true once at
@@ -183,7 +209,7 @@ export const BOT_DRAW_OFFER_COOLDOWN_MOVES = 6;
  *
  * `rootPracticalScore` is the SAME sentinel-bearing parameter as
  * `wouldBotAcceptDraw`/`wouldBotResign`'s: `null` means the bot has not
- * evaluated any position yet this game (Human rungs, and the opening book's
+ * evaluated any position yet this game (the opening book's
  * zero-Stockfish-eval window). It is refused FIRST and UNCONDITIONALLY,
  * before any other argument is even looked at — a bot must never propose a
  * game-ending offer off a score it never computed.
@@ -226,7 +252,7 @@ export function wouldBotOfferDraw(
 }
 
 /**
- * Whether a styled bot would resign RIGHT
+ * Whether the bot would resign RIGHT
  * NOW. A pure predicate over its five arguments — it holds NO state itself.
  * The hysteresis counter (`consecutiveLowTurns`) is the CALLER's job:
  * `useBotGameDrawOffer.ts` owns a per-game ref (`bumpConsecutiveLowScoreTurns`)
@@ -237,18 +263,16 @@ export function wouldBotOfferDraw(
  *
  * `rootPracticalScore` is the SAME sentinel-bearing parameter as
  * `wouldBotAcceptDraw`'s: `null` means the bot has not evaluated any
- * position yet this game (Human rungs, which never search, and the opening
- * book window, which runs zero Stockfish evals). It is refused FIRST and
- * UNCONDITIONALLY, before any other argument is even looked at — a bot must
- * never resign off a score it never computed (so Human-rung bots
- * automatically never resign, with no extra branching required here).
+ * position yet this game (the opening book window, which runs zero Stockfish
+ * evals). It is refused FIRST and UNCONDITIONALLY, before any other argument is
+ * even looked at — a bot must never resign off a score it never computed.
  *
  * With a real score, ALL of the following must hold for a resign:
  * 1. `rootPracticalScore <= resignThreshold` — the position is genuinely
- *    losing by the style's own bar (a style param, not a constant here).
+ *    losing by the game's own bar (`botResignPolicy`, not a constant here).
  * 2. `consecutiveLowTurns >= hysteresisFloor` — the score has stayed at or
  *    below the threshold for enough of the bot's OWN consecutive turns in a
- *    row (also a style param); a single bad move never triggers a
+ *    row (also from the policy); a single bad move never triggers a
  *    resignation.
  * 3. `chess.moveNumber() >= RESIGN_MIN_FULLMOVE` — the game is past the
  *    early-development window (mirrors DRAW_ACCEPT_MIN_FULLMOVE's role).

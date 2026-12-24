@@ -13,17 +13,32 @@
 import assert from 'node:assert/strict';
 import {
   ALL_PERSONA_CELLS,
+  SWEEP_PERSONA_CELLS,
   personaCellKey,
   retargetedBotEloFor,
   presetNameForBlend,
 } from './calibration-persona-cell-schedule.mjs';
+import { PERSONA_CALIBRATION } from '@/generated/personaCalibration';
 
-// ─── (1) Exactly 24 PersonaId-keyed cells, no silent drops ─────────────────
+// ─── (1) Exactly 36 PersonaId-keyed cells, no silent drops ─────────────────
 
-assert.equal(ALL_PERSONA_CELLS.length, 24, 'ALL_PERSONA_CELLS must hold exactly 24 entries (4 styles x 6 rungs)');
+assert.equal(ALL_PERSONA_CELLS.length, 36, 'ALL_PERSONA_CELLS must hold exactly 36 entries (4 styles x 9 rungs)');
 const uniquePersonaIds = new Set(ALL_PERSONA_CELLS.map((cell) => cell.personaId));
-assert.equal(uniquePersonaIds.size, 24, 'every cell must have a distinct personaId — no duplicate/dropped slots');
-console.log('PASS: ALL_PERSONA_CELLS — exactly 24 entries, 24 distinct personaId values');
+assert.equal(uniquePersonaIds.size, 36, 'every cell must have a distinct personaId — no duplicate/dropped slots');
+console.log('PASS: ALL_PERSONA_CELLS — exactly 36 entries, 36 distinct personaId values');
+
+// The harness cannot apply a sampling temperature: sweeping the bottom row would rate Maia 700 without it.
+assert.deepEqual(
+  ALL_PERSONA_CELLS.filter((cell) => !SWEEP_PERSONA_CELLS.includes(cell)).map((cell) => cell.personaId).sort(),
+  ['attacker-600', 'grinder-600', 'trickster-600', 'wall-600'],
+);
+console.log('PASS: SWEEP_PERSONA_CELLS — leaves out the bots with a sampling temperature');
+
+// A changed setting has to be measured, and a measured one shipped: the schedule and the app name the same engine.
+for (const { personaId, botElo } of ALL_PERSONA_CELLS) {
+  assert.equal(botElo, PERSONA_CALIBRATION[personaId].botElo, `${personaId}: the schedule and the shipped calibration differ`);
+}
+console.log('PASS: ALL_PERSONA_CELLS — the engine ratings are the shipped ones');
 
 // ─── (2) Pitfall 1 collision regression guard: rung 1800 (all 4 styles) ────
 // shares an identical retargeted (botElo, blend) pair, yet MUST still

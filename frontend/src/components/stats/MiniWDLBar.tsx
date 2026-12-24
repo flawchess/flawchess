@@ -13,7 +13,7 @@ interface MiniWDLBarProps {
 
 export function MiniWDLBar({ win_pct, draw_pct, loss_pct, heightClass = "h-5" }: MiniWDLBarProps) {
   return (
-    <div className={`flex ${heightClass} w-full min-w-[80px] overflow-hidden rounded-sm`} data-testid="mini-wdl-bar">
+    <div className={`flex ${heightClass} w-full min-w-[80px] overflow-hidden rounded-sm result-bar`} data-testid="mini-wdl-bar">
       {win_pct > 0 && (
         <div
           className="relative flex items-center justify-center text-xs font-medium"

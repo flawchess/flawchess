@@ -5,6 +5,7 @@
  * seeded `mulberry32` rng (unit tests can pass a stub returning
  * canned RankedLine[]):
  * - blend=0: exactly one deps.policy call, zero deps.search calls.
+ * - samplingTemperature: undefined leaves every draw as it was before the setting existed, 1.5 flattens, before the style.
  * - blend=1: argmax over practicalScore, deterministic regardless of rng.
  * - blend=0.5: one deps.search call with a real no-op onSnapshot function
  *   reference, tau=0.05, deterministic under a fixed seed.
@@ -20,7 +21,9 @@
 import { describe, it, expect, vi } from 'vitest';
 import { selectBotMove, TAU_MAX, type BotMoveDeps, type BotSettings } from '../selectBotMove';
 import { mulberry32, samplePolicy, argmaxLine } from '../botSampling';
-import type { BotStyleParams, FeatureMultipliers } from '../botStyle';
+import { applyStylePriorReweighting, type BotStyleParams, type FeatureMultipliers } from '../botStyle';
+import { BOT_STYLE_BUNDLES } from '../botStyleBundles';
+import { applyPolicyTemperature } from '../policyTemperature';
 import type { EngineSnapshot, MoveGrade, RankedLine, SearchBudget, Side } from '../types';
 
 const WHITE_FEN = '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1'; // 6 legal moves
@@ -156,6 +159,61 @@ describe('selectBotMove — blend=0 (full-human)', () => {
 
     const move = await selectBotMove(WHITE_FEN, settings, deps);
     expect(move).toMatch(/^[a-h][1-8][a-h][1-8][qrbn]?$/);
+  });
+});
+
+// ─── samplingTemperature — the bottom row's own setting (Phase 289) ────────
+
+describe('selectBotMove — samplingTemperature', () => {
+  const POLICY = { e2e3: 0.02, e2e4: 0.7, e1d1: 0.2, e1f1: 0.08 };
+  const DRAWS = 400;
+
+  async function draws(settings: Partial<BotSettings>): Promise<string[]> {
+    const deps = baseDeps({ policy: vi.fn(async () => POLICY), rng: mulberry32(289) });
+    const moves: string[] = [];
+    for (let i = 0; i < DRAWS; i++) {
+      moves.push(await selectBotMove(WHITE_FEN, { elo: 700, blend: 0, budget: baseBudget(), ...settings }, deps));
+    }
+    return moves;
+  }
+
+  /** What the full-human branch did before the setting existed: style multipliers on the raw policy, one draw. */
+  function drawsBefore(style?: BotStyleParams): (string | null)[] {
+    const rng = mulberry32(289);
+    const policy = style ? applyStylePriorReweighting(POLICY, WHITE_FEN, style) : POLICY;
+    return Array.from({ length: DRAWS }, () => samplePolicy(policy, rng));
+  }
+
+  it('undefined draws the same moves from the same random numbers as before the setting existed', async () => {
+    expect(await draws({})).toEqual(drawsBefore());
+    for (const style of Object.values(BOT_STYLE_BUNDLES)) {
+      expect(await draws({ style })).toEqual(drawsBefore(style));
+    }
+  });
+
+  it('1.5 plays the unlikely moves more often, and only moves the policy knows', async () => {
+    const share = (moves: string[], uci: string) => moves.filter((m) => m === uci).length / DRAWS;
+    const [plain, flat] = [await draws({}), await draws({ samplingTemperature: 1.5 })];
+    expect(share(flat, 'e2e4')).toBeLessThan(share(plain, 'e2e4') - 0.08);
+    expect(share(flat, 'e2e3')).toBeGreaterThan(share(plain, 'e2e3'));
+    expect(Object.keys(POLICY)).toEqual(expect.arrayContaining([...new Set(flat)]));
+  });
+
+  it('is applied before the style, whose multipliers keep their full size', async () => {
+    const style = makeStyle({ featureMultipliers: { ...NEUTRAL_FEATURE_MULTIPLIERS, isPawnAdvance: 3 } });
+    const rng = mulberry32(289);
+    const expected = applyStylePriorReweighting(applyPolicyTemperature(POLICY, 1.5), WHITE_FEN, style);
+    expect(await draws({ style, samplingTemperature: 1.5 })).toEqual(
+      Array.from({ length: DRAWS }, () => samplePolicy(expected, rng)),
+    );
+  });
+
+  it('never reaches the search of a searching bot', async () => {
+    const { search, calls } = stubSearch([makeLine('e2e4', 0.5)]);
+    const settings: BotSettings = { elo: 1500, blend: 0.5, budget: baseBudget(), samplingTemperature: 1.5 };
+    await selectBotMove(WHITE_FEN, settings, baseDeps({ search }));
+    expect(calls[0]!.budget).not.toHaveProperty('policyTemperature');
+    expect(calls[0]!.budget).not.toHaveProperty('samplingTemperature');
   });
 });
 

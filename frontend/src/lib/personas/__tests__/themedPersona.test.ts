@@ -36,8 +36,8 @@ describe('themedPersona', () => {
   it('ranks the bots as loot by strength', () => {
     const rarityAt = (rung: number) =>
       new Set(PERSONAS.filter((p) => p.rung === rung).map((p) => themedPersona(p, 'exile').rarity));
-    expect([800, 1000, 1200, 1400, 1600, 1800].map((rung) => [...rarityAt(rung)])).toEqual([
-      ['normal'], ['magic'], ['magic'], ['rare'], ['rare'], ['unique'],
+    expect([600, 800, 1000, 1200, 1400, 1500, 1600, 1700, 1800].map((rung) => [...rarityAt(rung)])).toEqual([
+      ['normal'], ['normal'], ['magic'], ['magic'], ['rare'], ['rare'], ['rare'], ['rare'], ['unique'],
     ]);
   });
 

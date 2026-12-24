@@ -29,6 +29,8 @@ import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
 
+import { connectMaiaSocket } from './maia-socket-session.mjs';
+
 // ─── Path resolution (this file lives in scripts/lib/, one level deeper than
 // scripts/gem-elo-calibration.mjs — REPO_ROOT/FRONTEND_DIR are re-derived
 // relative to THIS file's own location, not inherited from the caller) ────────
@@ -96,6 +98,9 @@ export async function resolveFrontendModule(packageName) {
  * nondeterminism, an order below E-08's accepted @100-vs-@400 budget error).
  * It also blocks the event loop (about 179 ms max lag measured) and is not
  * app-faithful.
+ * `CALIBRATION_MAIA_SOCKET` in the environment replaces the default wasm session by a GPU server
+ * (`maia_gpu_server.py`, Phase 289): the same model, about 40 times faster per call. Largest difference to wasm in a
+ * move's probability over 200 positions: see `maia-socket-session.check.mjs`.
  * NEVER mix backends within one study dataset without recording which rows
  * used which (the Stage B ledger stores `ort_backend` per row).
  */
@@ -117,6 +122,8 @@ export async function createMaiaSession({ backend = 'wasm', offThread = true } =
     return { ort, session };
   }
   const ort = (await resolveFrontendModule('onnxruntime-web')).default;
+  const maiaSocketPath = process.env.CALIBRATION_MAIA_SOCKET;
+  if (maiaSocketPath) return { ort, session: await connectMaiaSocket(maiaSocketPath, exitOnMaiaDeath) };
   // One wasm thread. The trailing comment on the next line ("the browser worker's no-COOP/COEP
   // posture") is stale: the cross-origin-isolated browser worker runs wasm Maia at 4 threads
   // (Plan 227-08 legs), so harness Maia is about 2 times slower per inference than the browser's
@@ -131,6 +138,12 @@ export async function createMaiaSession({ backend = 'wasm', offThread = true } =
   const modelBytes = fs.readFileSync(modelPath);
   const session = await ort.InferenceSession.create(modelBytes, { executionProviders: ['wasm'] });
   return { ort, session };
+}
+
+/** Same rule as a dead worker thread below (D-15): end the process, so that the supervisor resumes the run. */
+function exitOnMaiaDeath(cause) {
+  console.error(`[maia-socket] ${MAIA_WORKER_FAILED_MESSAGE}: ${cause.message}`);
+  process.exit(MAIA_WORKER_DIED_EXIT_CODE);
 }
 
 /**

@@ -54,7 +54,7 @@ export function VerdictTrack({
   const bandRange = verdictBandRange(band);
   return (
     <div
-      className="relative h-2.5 rounded-full"
+      className="meter-track relative h-2.5 rounded-full"
       style={{ backgroundColor: PERCENTILE_TRACK }}
       role="img"
       aria-label={ariaLabel}
@@ -93,7 +93,7 @@ export function VerdictTrack({
         />
       )}
       <div
-        className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background"
+        className="meter-dot absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background"
         style={{ left: `${verdictPosition(delta, band)}%`, backgroundColor: gapVerdictColor(verdict) }}
         data-testid={`${testId}-dot`}
       />

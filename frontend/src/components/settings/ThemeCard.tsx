@@ -56,12 +56,8 @@ export function ThemeCard(): ReactElement {
       setTheme(next);
       trackEvent('settings-change', { setting: THEME_SETTING_ID, value: next });
     };
-    if (next === 'exile') {
-      const button = document.querySelector(`[data-testid="${themeTestId(next)}"]`);
-      void openThemePortal(button?.getBoundingClientRect(), apply);
-    } else {
-      apply();
-    }
+    const button = document.querySelector(`[data-testid="${themeTestId(next)}"]`);
+    void openThemePortal(next, button?.getBoundingClientRect(), apply);
   };
 
   return (

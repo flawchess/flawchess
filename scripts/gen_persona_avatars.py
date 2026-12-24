@@ -36,6 +36,11 @@ Usage:
     # Also pass the FlawChess logo as a style-reference image:
     uv run python scripts/gen_persona_avatars.py --logo-ref
 
+    # New bots in a finished roster: also pass the two nearest masters of the same style column
+    # as style references. From a git worktree, which has no .env, run it with the main checkout as
+    # working directory; it reads the key from there and still writes into the worktree:
+    cd <main checkout> && <worktree>/.venv/bin/python <worktree>/scripts/gen_persona_avatars.py --column-refs
+
     # Curation loop: tune a persona's descriptor line in the doc, then:
     rm frontend/src/assets/personas-source/attacker-800.webp
     uv run python scripts/gen_persona_avatars.py --limit 1
@@ -58,7 +63,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from dotenv import load_dotenv
+from dotenv import find_dotenv, load_dotenv
 from PIL import Image, ImageChops, ImageDraw
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -108,16 +113,28 @@ BG_KEY_TOLERANCE = 120
 # (sampled from generated output). A global key against this color catches
 # background pockets fully enclosed by the character (inside ears, between an
 # arm and the body) that a border-connected flood fill can never reach. None
-# of the 24 species have fur/plumage anywhere near this magenta, so a global
+# of the 36 species have fur/plumage anywhere near this magenta, so a global
 # (not just border-connected) key is safe for this roster.
 BG_KEY_COLOR = (253, 38, 254)
 
 # The image-generation model. Gemini's native image-generation tool.
 IMAGE_GEN_MODEL = "google:gemini-3.1-flash-image"
 
-# Every doc revision must carry exactly 4 styles x 6 rungs = 24 personas — a
+# How many finished portraits of the same column `--column-refs` passes along.
+COLUMN_REFERENCE_COUNT = 2
+
+# Goes in front of the prompt when finished portraits are attached. Without it the model borrows fur
+# color, accessories or the species itself from the references.
+_COLUMN_REFERENCE_NOTE = (
+    "The attached pictures are finished portraits of OTHER characters of the same roster. Draw a new "
+    "character that looks made by the same artist on the same day: the same outline weight, "
+    "cel-shading, highlights, eye style, level of detail, bust crop and size in the frame, "
+    "three-quarter view. Do not copy their species, body shape, colors, clothing or accessories."
+)
+
+# Every doc revision must carry exactly 4 styles x 9 rungs = 36 personas — a
 # silent drop (regex/shape mismatch) must fail loudly, not generate a partial set.
-EXPECTED_PERSONA_COUNT = 24
+EXPECTED_PERSONA_COUNT = 36
 
 # Regex for a per-persona descriptor bullet's first line, e.g.:
 #   - `attacker-800` — Ziggy the Wasp — small, buzzing energy, ...
@@ -201,7 +218,7 @@ def parse_style_demeanor_notes(doc_text: str) -> dict[str, str]:
 
 
 def parse_persona_descriptors(doc_text: str) -> dict[str, str]:
-    """Extracts all 24 persona descriptor bullets, keyed by persona id.
+    """Extracts all persona descriptor bullets, keyed by persona id.
 
     Each value is the full tail after `persona-id\\` — ` (Name the Species —
     notes, including the woven-in bio), joined across continuation lines.
@@ -362,7 +379,26 @@ def rebuild_all_variants() -> None:
     _log("Done." if masters else "Nothing to rebuild (no masters found).")
 
 
-async def _generate_one(persona: PersonaPrompt, *, logo_ref: bool) -> Path:
+def column_references(persona_id: str) -> list[Path]:
+    """The masters of the same style column that are closest in rung, for `--column-refs`."""
+    column, rung = persona_id.rsplit("-", 1)
+    masters = [p for p in _SOURCE_DIR.glob(f"{column}-*.webp") if p.stem != persona_id]
+    masters.sort(key=lambda p: (abs(int(p.stem.rsplit("-", 1)[1]) - int(rung)), p.stem))
+    return masters[:COLUMN_REFERENCE_COUNT]
+
+
+def _reference_png(master_path: Path) -> bytes:
+    """A master on the magenta background the prompt asks for, so that the references agree with it."""
+    with Image.open(master_path) as master:
+        rgba = master.convert("RGBA")
+    flat = Image.new("RGBA", rgba.size, (*BG_KEY_COLOR, 255))
+    flat.alpha_composite(rgba)
+    buffer = io.BytesIO()
+    flat.convert("RGB").save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+async def _generate_one(persona: PersonaPrompt, *, logo_ref: bool, column_refs: bool) -> Path:
     """Runs the image-generation agent for one persona and writes its webp."""
     # Imported lazily so `--dry-run` and `--help` never require GOOGLE_API_KEY
     # to resolve (constructing the Agent's GoogleProvider raises immediately
@@ -377,28 +413,28 @@ async def _generate_one(persona: PersonaPrompt, *, logo_ref: bool) -> Path:
         capabilities=[NativeTool(ImageGenerationTool(aspect_ratio="1:1", size="1K"))],
     )
 
+    user_content: list[str | BinaryContent] = [persona.prompt]
+    if column_refs:
+        user_content.insert(0, _COLUMN_REFERENCE_NOTE)
+        for path in column_references(persona.persona_id):
+            user_content.append(BinaryContent(data=_reference_png(path), media_type="image/png"))
     if logo_ref:
-        logo_bytes = _LOGO_REF_PATH.read_bytes()
-        user_content = [
-            persona.prompt,
-            BinaryContent(data=logo_bytes, media_type="image/png"),
-        ]
-        result = await agent.run(user_content)
-    else:
-        result = await agent.run(persona.prompt)
+        user_content.append(BinaryContent(data=_LOGO_REF_PATH.read_bytes(), media_type="image/png"))
+    result = await agent.run(user_content)
 
     return _downscale_and_save_webp(result.output.data, persona.persona_id)
 
 
 async def run_generation(
-    prompts: list[PersonaPrompt], *, limit: int | None, logo_ref: bool
+    prompts: list[PersonaPrompt], *, limit: int | None, logo_ref: bool, column_refs: bool
 ) -> None:
     """Generates webps for `prompts` (already filtered to pending), up to `limit`."""
     targets = prompts if limit is None else prompts[:limit]
     _log(f"{len(prompts)} pending personas; generating {len(targets)} this run.")
     for i, persona in enumerate(targets, start=1):
         _log(f"  [{i}/{len(targets)}] generating {persona.persona_id}...")
-        output_path = await _generate_one(persona, logo_ref=logo_ref)
+        output_path = await _generate_one(persona, logo_ref=logo_ref, column_refs=column_refs)
+        _write_bundle_variant(output_path)
         _log(f"    wrote {output_path.relative_to(_REPO_ROOT)}")
     _log("Done." if targets else "Nothing to generate (no pending personas).")
 
@@ -425,6 +461,12 @@ def parse_args() -> argparse.Namespace:
         help="Pass frontend/public/icons/logo-256.png as a style-reference image.",
     )
     parser.add_argument(
+        "--column-refs",
+        action="store_true",
+        dest="column_refs",
+        help="Pass the two nearest finished masters of the same style column as style references.",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         dest="dry_run",
@@ -447,7 +489,8 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
-    load_dotenv()
+    # From the working directory upwards, not from this file: a git worktree has no .env of its own.
+    load_dotenv(find_dotenv(usecwd=True))
     args = parse_args()
 
     if args.rebuild_variants:
@@ -478,7 +521,11 @@ def main() -> None:
         )
         sys.exit(1)
 
-    asyncio.run(run_generation(pending, limit=args.limit, logo_ref=args.logo_ref))
+    asyncio.run(
+        run_generation(
+            pending, limit=args.limit, logo_ref=args.logo_ref, column_refs=args.column_refs
+        )
+    )
 
 
 if __name__ == "__main__":

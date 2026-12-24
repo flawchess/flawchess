@@ -15,7 +15,7 @@
  * (`TrainModeSettings`, `TrainTeaserCards`). Per-persona copy is the rule for
  * the `/bots` game and roster surfaces, which `lib/botGameCopy.ts` owns.
  *
- * Casting: `BY_TEMPERAMENT` groups all 24 `PERSONA_REGISTRY`
+ * Casting: `BY_TEMPERAMENT` groups all 36 `PERSONA_REGISTRY`
  * entries by their `temperament` field — never a hand-maintained id list, so
  * adding/removing a persona can never silently starve a pool as long as the
  * registry itself stays exhaustive (`Record<PersonaId, Persona>`).
@@ -58,7 +58,7 @@ export const LANDING_INTRO_GREETING =
   'Hilda will show you the ropes.';
 
 /**
- * All 24 `PERSONA_REGISTRY` entries partitioned by `temperament`.
+ * All 36 `PERSONA_REGISTRY` entries partitioned by `temperament`.
  * Built once at module load by reducing `Object.values(PERSONA_REGISTRY)` —
  * NOT a hand-maintained id list — so the three pools always reflect the
  * registry's current `temperament` assignments.

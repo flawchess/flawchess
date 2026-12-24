@@ -7,10 +7,12 @@ multiple distinct personas legitimately collide on that pair post-retargeting,
 e.g. every rung-1800 persona shares `(botElo=2300, blend=0.5)`).
 
 Mirrors `calibration_anchor_fit.py`'s bot-cell fit path (`fit_bot_cell_rating`,
-reused UNMODIFIED — never re-derived) and `gen_bot_strength_curves.py`'s
-`approx_blitz` conversion (`g_preset_combined` + `BLITZ_OFFSET_C`, both READ
-from their canonical sources at run time, never hardcoded literals — Pitfall
-2/T-184-02-01). Every persona cell is fit TWICE: once against its bracket's
+reused UNMODIFIED — never re-derived). `approx_blitz` is `rating_vs_maia` plus
+`HUMAN_GAMES_SHIFT`, one shift fitted on the stored games against humans. It is
+NOT `gen_bot_strength_curves.py`'s conversion (`g_preset_combined` +
+`BLITZ_OFFSET_C`), which the human games refuted: labels came out 200 points
+too low, and 450 for the bots that search. Every persona cell is fit TWICE:
+once against its bracket's
 Maia-family anchors only (`rating_vs_maia`), once against its SF-family
 anchors only (`rating_vs_sf`) — the two families are NEVER merged before
 fitting, mirroring `fit_all_bot_cells`'s "never merge" discipline.
@@ -36,6 +38,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -47,8 +50,8 @@ import gen_bot_strength_curves as bot_curves
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 
-# --- The 24-persona invariant (T-184-02-01 fail-loud guard) --------------------
-EXPECTED_PERSONA_COUNT = 24
+# --- The 36-persona invariant (T-184-02-01 fail-loud guard) --------------------
+EXPECTED_PERSONA_COUNT = 36
 
 # --- Per-(persona, anchor) aggregate TSV column contract -----------------------
 REQUIRED_COLUMNS = (
@@ -67,11 +70,20 @@ BEYOND_LADDER_COLUMN = "beyond_ladder"
 # --- Canonical source paths (read at run time — never transcribed literals) ----
 DEFAULT_INPUT_TSV = str(_REPO_ROOT / "reports" / "data" / "persona-calibration-cells.tsv")
 DEFAULT_OUTPUT_JSON = str(_REPO_ROOT / "reports" / "data" / "persona-calibration.json")
-DEFAULT_LOOKUP_JSON = str(_REPO_ROOT / "reports" / "data" / "bot-strength-lookup.json")
 DEFAULT_INTERNAL_SCALE_JSON = anchor_fit.DEFAULT_INTERNAL_SCALE_JSON
 
+# How far above its engine rating (`rating_vs_maia`) a bot plays on the players' scale (Lichess):
+# +227, 90% interval +179 to +280, from 1,264 games by 93 players (2026-12-24). One shift fits the
+# bots with and without search alike. Refit: `python -m scripts.sparring.bot_strength --db prod`,
+# analysis: `reports/bots/bot-strength-2026-12-24.md`.
+HUMAN_GAMES_SHIFT = 225
+
+# An anchor that is itself a bot (`attacker-800`), for bots too weak for the engine anchors: the bottom row
+# plays the row above it (`scripts/persona-match.mjs`). Such an anchor is worth its own `rating_vs_maia`.
+_PERSONA_ANCHOR_RE = re.compile(r"^(attacker|trickster|grinder|wall)-\d+$")
+
 # Node one-liner used ONLY by --bootstrap (no sweep data exists yet): dumps the
-# 24 persona identities + D-01 retargeted botElo straight from the JS source of
+# 36 persona identities + D-01 retargeted botElo straight from the JS source of
 # truth (personaRegistry.ts via calibration-persona-cell-schedule.mjs) — Python
 # never duplicates/hardcodes the style/rung->blend mapping (avoids drift).
 _BOOTSTRAP_NODE_SCRIPT = (
@@ -101,7 +113,8 @@ class PersonaCellFit(TypedDict):
     blend: float
     bot_elo: int
     rating_vs_maia: float
-    rating_vs_sf: float
+    # None for a bot that was not measured against Stockfish.
+    rating_vs_sf: float | None
     approx_blitz: float
     beyond_ladder: bool
 
@@ -115,6 +128,7 @@ class _PersonaAccum:
     beyond_ladder: bool = False
     wdl_vs_maia: dict[str, tuple[float, float, float]] = field(default_factory=dict)
     wdl_vs_sf: dict[str, tuple[float, float, float]] = field(default_factory=dict)
+    wdl_vs_personas: dict[str, tuple[float, float, float]] = field(default_factory=dict)
 
 
 def load_persona_cells(path: str) -> dict[str, _PersonaAccum]:
@@ -169,6 +183,10 @@ def load_persona_cells(path: str) -> dict[str, _PersonaAccum]:
                 f"(saw both {(acc.style, acc.rung, acc.blend, acc.bot_elo)!r} and {(style, rung, blend, bot_elo)!r})"
             )
 
+        if _PERSONA_ANCHOR_RE.match(anchor):
+            acc.wdl_vs_personas[anchor] = wdl
+            continue
+
         # Reuses the SAME family classifier as the bot-cell fit path (Pitfall 2:
         # the two families are never merged before fitting) — never re-derived.
         family = anchor_fit._anchor_family(anchor)  # noqa: SLF001 -- shared classifier, single source of truth
@@ -187,25 +205,6 @@ def load_persona_cells(path: str) -> dict[str, _PersonaAccum]:
     return accum
 
 
-def load_g_preset_combined(path: str) -> dict[str, float]:
-    """Reads `components.<preset>.g_preset_combined` per preset from the shipped
-    Phase-181 lookup artifact — NEVER hardcoded (T-184-02-01/prohibition)."""
-    with open(path, encoding="utf-8") as f:
-        payload = json.load(f)
-    components = payload.get("components")
-    if not isinstance(components, dict) or not components:
-        raise ValueError(f"load_g_preset_combined: {path!r} has no non-empty 'components' object")
-    result: dict[str, float] = {}
-    for preset, entry in components.items():
-        g = entry.get("g_preset_combined")
-        if g is None:
-            raise ValueError(
-                f"load_g_preset_combined: preset {preset!r} missing 'g_preset_combined' in {path!r}"
-            )
-        result[preset] = float(g)
-    return result
-
-
 def _preset_for_blend(blend: float) -> str:
     """Maps a persona's raw blend value to its preset name, reusing the SAME
     blend->preset dict `gen_bot_strength_curves.py` uses (never re-derived).
@@ -221,26 +220,23 @@ def _preset_for_blend(blend: float) -> str:
 
 
 def fit_persona_cell(
-    persona_id: str,
     acc: _PersonaAccum,
     fixed_ratings: dict[str, float],
-    g_preset_combined: dict[str, float],
 ) -> PersonaCellFit:
     """Fits ONE persona TWICE (vs-Maia, vs-SF) — mirrors `fit_all_bot_cells`'s
     "never merge before fitting" discipline (Pitfall 2) — then converts
-    `rating_vs_maia` to `approx_blitz` via the PRESET's pooled
-    `g_preset_combined` (never a per-persona refit, never `rating_vs_sf`)."""
+    `rating_vs_maia` (never `rating_vs_sf`) to `approx_blitz` with
+    `HUMAN_GAMES_SHIFT`."""
     preset = _preset_for_blend(acc.blend)
-    if preset not in g_preset_combined:
-        raise ValueError(
-            f"fit_persona_cell: preset {preset!r} (persona {persona_id!r}) missing from g_preset_combined"
-        )
 
-    wins_maia, games_maia = anchor_fit._fold_wdl(acc.wdl_vs_maia)  # noqa: SLF001 -- shared fold helper
-    wins_sf, games_sf = anchor_fit._fold_wdl(acc.wdl_vs_sf)  # noqa: SLF001
-    rating_vs_maia = anchor_fit.fit_bot_cell_rating(wins_maia, games_maia, fixed_ratings)
-    rating_vs_sf = anchor_fit.fit_bot_cell_rating(wins_sf, games_sf, fixed_ratings)
-    approx_blitz = rating_vs_maia - g_preset_combined[preset] + bot_curves.BLITZ_OFFSET_C
+    # Games against other bots count like games against Maia: those bots were rated on Maia's scale.
+    wins, games = anchor_fit._fold_wdl({**acc.wdl_vs_maia, **acc.wdl_vs_personas})  # noqa: SLF001 -- shared fold helper
+    rating_vs_maia = anchor_fit.fit_bot_cell_rating(wins, games, fixed_ratings)
+    rating_vs_sf = None
+    if acc.wdl_vs_sf:
+        wins_sf, games_sf = anchor_fit._fold_wdl(acc.wdl_vs_sf)  # noqa: SLF001
+        rating_vs_sf = anchor_fit.fit_bot_cell_rating(wins_sf, games_sf, fixed_ratings)
+    approx_blitz = rating_vs_maia + HUMAN_GAMES_SHIFT
 
     return PersonaCellFit(
         preset=preset,
@@ -257,12 +253,18 @@ def fit_persona_cell(
 def fit_all_personas(
     accum: dict[str, _PersonaAccum],
     fixed_ratings: dict[str, float],
-    g_preset_combined: dict[str, float],
 ) -> dict[str, PersonaCellFit]:
-    return {
-        persona_id: fit_persona_cell(persona_id, acc, fixed_ratings, g_preset_combined)
-        for persona_id, acc in sorted(accum.items())
+    """Fits the bots that met engine anchors first: they are the anchors of the others."""
+    fits = {
+        persona_id: fit_persona_cell(acc, fixed_ratings)
+        for persona_id, acc in accum.items()
+        if not acc.wdl_vs_personas
     }
+    persona_ratings = {persona_id: fit["rating_vs_maia"] for persona_id, fit in fits.items()}
+    for persona_id, acc in accum.items():
+        if acc.wdl_vs_personas:
+            fits[persona_id] = fit_persona_cell(acc, {**fixed_ratings, **persona_ratings})
+    return dict(sorted(fits.items()))
 
 
 def _write_persona_json(path: str, fits: dict[str, PersonaCellFit]) -> None:
@@ -285,7 +287,7 @@ def _write_placeholder_cells_tsv(path: str) -> None:
 
 
 def _dump_persona_cells_via_node() -> list[PersonaScheduleCell]:
-    """Invokes Node to dump the 24 `ALL_PERSONA_CELLS` entries as JSON — the
+    """Invokes Node to dump the 36 `ALL_PERSONA_CELLS` entries as JSON — the
     JS source of truth (`personaRegistry.ts` via
     `calibration-persona-cell-schedule.mjs`) is read directly rather than
     duplicated/hardcoded here (avoids drift, WR-02)."""
@@ -359,7 +361,6 @@ def _self_test_fixture() -> tuple[dict[str, float], str]:
 
 def run_self_test() -> None:
     fixed_ratings, preset = _self_test_fixture()
-    g_preset_combined = {preset: 40.0}
 
     # A persona that beats the weak anchors and loses to the strong ones both
     # families — its fitted rating should land clearly BETWEEN the two anchor
@@ -372,17 +373,14 @@ def run_self_test() -> None:
         wdl_vs_maia={"maia1100": (8.0, 0.0, 2.0), "maia1900": (2.0, 0.0, 8.0)},
         wdl_vs_sf={"sf3": (7.0, 0.0, 3.0), "sf8": (1.0, 0.0, 9.0)},
     )
-    fit = fit_persona_cell("attacker-1200", acc, fixed_ratings, g_preset_combined)
+    fit = fit_persona_cell(acc, fixed_ratings)
     assert 1100.0 < fit["rating_vs_maia"] < 1900.0, (
         f"rating_vs_maia out of expected band: {fit['rating_vs_maia']}"
     )
-    assert 1100.0 < fit["rating_vs_sf"] < 1900.0, (
+    assert fit["rating_vs_sf"] is not None and 1100.0 < fit["rating_vs_sf"] < 1900.0, (
         f"rating_vs_sf out of expected band: {fit['rating_vs_sf']}"
     )
-    expected_approx_blitz = (
-        fit["rating_vs_maia"] - g_preset_combined[preset] + bot_curves.BLITZ_OFFSET_C
-    )
-    assert fit["approx_blitz"] == expected_approx_blitz, (
+    assert fit["approx_blitz"] == fit["rating_vs_maia"] + HUMAN_GAMES_SHIFT, (
         "approx_blitz must use rating_vs_maia, never rating_vs_sf"
     )
     assert fit["preset"] == preset
@@ -395,7 +393,7 @@ def run_self_test() -> None:
     else:
         raise AssertionError("_preset_for_blend(0.37) should have raised ValueError")
 
-    # A <24-persona TSV must fail loud (T-184-02-01 guard) — build a fixture
+    # A <36-persona TSV must fail loud (T-184-02-01 guard) — build a fixture
     # with only 2 persona_id rows and confirm load_persona_cells refuses it.
     import tempfile
 
@@ -410,7 +408,7 @@ def run_self_test() -> None:
     try:
         load_persona_cells(tmp_path)
     except ValueError as exc:
-        assert "24" in str(exc), f"expected the 24-count guard message, got: {exc}"
+        assert "36" in str(exc), f"expected the 36-count guard message, got: {exc}"
     else:
         raise AssertionError(
             "load_persona_cells with only 2 personas should have raised ValueError"
@@ -435,11 +433,6 @@ def main(argv: list[str] | None = None) -> None:
         help="Output path for the --bootstrap placeholder TSV",
     )
     parser.add_argument(
-        "--lookup-json",
-        default=DEFAULT_LOOKUP_JSON,
-        help="Path to bot-strength-lookup.json (g_preset_combined source)",
-    )
-    parser.add_argument(
         "--internal-scale-json",
         default=DEFAULT_INTERNAL_SCALE_JSON,
         help="Path to the 10 fixed anchor INTERNAL_RATING values",
@@ -461,9 +454,8 @@ def main(argv: list[str] | None = None) -> None:
         return
 
     fixed_ratings = anchor_fit.load_fixed_ratings(args.internal_scale_json)
-    g_preset_combined = load_g_preset_combined(args.lookup_json)
     accum = load_persona_cells(args.input)
-    fits = fit_all_personas(accum, fixed_ratings, g_preset_combined)
+    fits = fit_all_personas(accum, fixed_ratings)
     _write_persona_json(args.out_json, fits)
     print(f"Wrote {args.out_json} ({len(fits)} personas)")
 

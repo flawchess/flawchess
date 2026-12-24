@@ -28,8 +28,9 @@ import {
   CHIP_INACTIVE_CLASS,
 } from '@/components/bots/chipStyles';
 import { placeholderAvatarFor, resolveAvatarSrc } from '@/lib/personas/personaAvatars';
+import { personaBotSettings } from '@/lib/personas/personaBotSettings';
 import { useThemedPersona } from '@/lib/personas/themedPersona';
-import type { Persona } from '@/lib/personas/personaRegistry';
+import { personaRatingIsLowerLimit, type Persona } from '@/lib/personas/personaRegistry';
 import {
   readPersonaSetupSettings,
   writePersonaSetupSettings,
@@ -42,10 +43,11 @@ import {
   findPresetByLabel,
   type TimeControlPreset,
 } from '@/lib/botTimeControlPresets';
-import { BOT_STYLE_BUNDLES } from '@/lib/engine/botStyleBundles';
 import { PersonaEloDisclosurePopover } from '@/components/bots/PersonaEloDisclosurePopover';
 import type { BotGameSettings } from '@/hooks/useBotGame';
 import type { MoverColor } from '@/lib/liveFlaw';
+import { DEFAULT_BOT_MAY_RESIGN } from '@/lib/botDrawGate';
+import { BotResignSwitch } from '@/components/bots/BotResignSwitch';
 import { trackFeature } from '@/lib/analytics';
 import { cn } from '@/lib/utils';
 
@@ -135,20 +137,24 @@ function usePersonaDetailState(
   tcLabel: string;
   setColorPreference: (pref: ColorPreference) => void;
   setTcLabel: (label: string) => void;
+  botMayResign: boolean;
+  setBotMayResign: (mayResign: boolean) => void;
 } {
   const [colorPreference, setColorPreference] = useState<ColorPreference>(
     DEFAULT_PERSONA_SETUP_SETTINGS.colorPreference,
   );
   const [tcLabel, setTcLabel] = useState<string>(DEFAULT_PERSONA_SETUP_SETTINGS.tcLabel);
+  const [botMayResign, setBotMayResign] = useState(DEFAULT_BOT_MAY_RESIGN);
 
   useEffect(() => {
     if (!open) return;
     const saved = readPersonaSetupSettings(ownerKey) ?? DEFAULT_PERSONA_SETUP_SETTINGS;
     setColorPreference(saved.colorPreference);
     setTcLabel(saved.tcLabel);
+    setBotMayResign(saved.botMayResign ?? DEFAULT_BOT_MAY_RESIGN);
   }, [open, ownerKey]);
 
-  return { colorPreference, tcLabel, setColorPreference, setTcLabel };
+  return { colorPreference, tcLabel, setColorPreference, setTcLabel, botMayResign, setBotMayResign };
 }
 
 export interface PersonaDetailSurfaceProps {
@@ -167,10 +173,8 @@ export function PersonaDetailSurface({
   onStart,
 }: PersonaDetailSurfaceProps): ReactElement | null {
   const persona = useThemedPersona(registryPersona);
-  const { colorPreference, tcLabel, setColorPreference, setTcLabel } = usePersonaDetailState(
-    ownerKey,
-    open,
-  );
+  const { colorPreference, tcLabel, setColorPreference, setTcLabel, botMayResign, setBotMayResign } =
+    usePersonaDetailState(ownerKey, open);
 
   // Hooks above run unconditionally on every render; this early return keeps
   // the JSX below persona-non-null without an outer conditional wrapper.
@@ -191,23 +195,26 @@ export function PersonaDetailSurface({
       colorPreference === 'random' ? (Math.random() < 0.5 ? 'white' : 'black') : colorPreference;
 
     // Persist the UNRESOLVED preference, mirroring SetupScreen's own choice.
-    writePersonaSetupSettings(ownerKey, { colorPreference, tcLabel });
+    writePersonaSetupSettings(ownerKey, { colorPreference, tcLabel, botMayResign });
 
     onStart({
-      botElo: persona.botElo,
-      blend: persona.blend,
-      style: BOT_STYLE_BUNDLES[persona.style],
+      ...personaBotSettings(persona),
       userColor,
       baseSeconds,
       incrementSeconds,
-      personaId: persona.id,
+      botMayResign,
     });
     onOpenChange(false);
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-testid="persona-detail-surface" data-rarity={persona.rarity}>
+      {/* On short phones the dialog is taller than the screen: it scrolls, so Play stays reachable. */}
+      <DialogContent
+        data-testid="persona-detail-surface"
+        data-rarity={persona.rarity}
+        className="max-h-[calc(100dvh-1rem)] overflow-y-auto short:gap-1.5 short:p-3"
+      >
         <DialogHeader className="item-plate">
           <div className="flex items-center gap-3">
             <span
@@ -233,7 +240,7 @@ export function PersonaDetailSurface({
                   {`${persona.style} · ${persona.calibratedLabel}`}
                 </p>
                 <PersonaEloDisclosurePopover
-                  isFloorRung={persona.rung === 800}
+                  isLowerLimit={personaRatingIsLowerLimit(persona)}
                   ariaLabel={`About ${persona.name}'s ELO measurement`}
                 />
               </div>
@@ -290,6 +297,8 @@ export function PersonaDetailSurface({
             />
           ))}
         </div>
+
+        <BotResignSwitch checked={botMayResign} onChange={setBotMayResign} />
 
         <Button
           variant="default"
