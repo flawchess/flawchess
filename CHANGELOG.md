@@ -21,6 +21,10 @@ in `YYYY-MM-DD` (Europe/Zurich).
 - Frozen Lake: the ice knight beside the page is now carved like a standard Staunton knight, and the trees on the shore stand on the snow instead of ending in a straight line.
 - The Old Library theme is now called Steampunk Library, and looks it. Copper pipes, gears, a boiler, an orrery and a glowing bulb stand among the books, and the candle sits on a brass burner with a gauge and a valve. The hourglass hangs in a toothed wheel: its sand runs through grain by grain, and when it is empty, the gears turn it over and it starts again.
 
+### Fixed
+
+- Two daily background jobs, the search for games with missing engine evals and the cleanup of guest accounts after 30 days of inactivity, now run one hour after a server start and then once a day. Before, they waited a full day after every start, so on days with several releases they did not run.
+
 ## [v2.37] Train for New Players & App Themes — 2026-12-23
 
 ### Added

@@ -87,7 +87,7 @@ def captured_sentry_events() -> Any:
 
 
 async def _noop_sleep(_seconds: float) -> None:
-    """Replaces the 5-minute / 24-hour / idle sleeps so ticks fire immediately."""
+    """Replaces the 5-minute / 1-hour / 24-hour / idle sleeps so ticks fire immediately."""
 
 
 @dataclass

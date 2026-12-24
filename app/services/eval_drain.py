@@ -146,6 +146,12 @@ _RESWEEP_UPDATE_CHUNK_SIZE = 1000
 # (_GUEST_CLEANUP_INTERVAL_SECONDS, app/services/guest_cleanup_service.py).
 _RESWEEP_INTERVAL_SECONDS = 24 * 60 * 60
 
+# Bug fix (2026-12-24): the loop slept the full interval before its first run, and every
+# restart begins that wait again. With several releases a day prod is rarely up for 24 hours,
+# so the daily sweep was skipped for days. One hour keeps it clear of app boot. A game that
+# keeps failing in the engine can now be re-armed after each restart, not only once a day.
+_RESWEEP_FIRST_DELAY_SECONDS = 60 * 60
+
 # A burst guard on the drain and the volunteer fleet, NOT a correctness
 # device — the daily cadence above picks up any remainder next tick. Chosen well
 # above _RESWEEP_UPDATE_CHUNK_SIZE so a single day's sweep is rarely chunked.
@@ -1989,6 +1995,9 @@ async def resweep_holed_games(
 async def run_periodic_holed_game_resweep() -> None:
     """Automates resweep_holed_games: re-arm holed games once a day, in-process.
 
+    The first run comes `_RESWEEP_FIRST_DELAY_SECONDS` after the start, then one every
+    `_RESWEEP_INTERVAL_SECONDS`.
+
     This is the automation of the manual chore (`scripts/resweep_holed_
     games.py`, still available for an ad-hoc or cross-database run — see that
     module and resweep_holed_games' own docstring). Every tick calls
@@ -2014,8 +2023,10 @@ async def run_periodic_holed_game_resweep() -> None:
     full-eval-drain, guest-cleanup, train-reminders). No ordering dependency
     with stop_engine/stop_maia — this loop never touches the engine.
     """
+    delay_seconds = _RESWEEP_FIRST_DELAY_SECONDS
     while True:
-        await asyncio.sleep(_RESWEEP_INTERVAL_SECONDS)
+        await asyncio.sleep(delay_seconds)
+        delay_seconds = _RESWEEP_INTERVAL_SECONDS
         # Per-tick isolation scope -- a background loop must never
         # write to the shared lifespan scope (AsyncioIntegration is not
         # enabled; see app/main.py's create_task comment for why).
