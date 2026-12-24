@@ -16,6 +16,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 ### Changed
 
 - The Classic theme got a polish, to stand beside the new ones. Its grays are now warm like the board, light falls from above on the cards, card headers have a bronze line, and the large board a wooden rim. On wide screens the app and the homepage show Classic's own board at night behind the page, with a white king and a black knight at the sides. The board and the pieces are the same as before.
+- Frozen Lake: highlighted squares (last move, selected piece) are now a round glow, as in Pawn of Exile.
 - Frozen Lake: the ice knight beside the page is now carved like a standard Staunton knight, and the trees on the shore stand on the snow instead of ending in a straight line.
 - The Old Library theme is now called Steampunk Library, and looks it. Copper pipes, gears, a boiler, an orrery and a glowing bulb stand among the books, and the candle sits on a brass burner with a gauge and a valve. The hourglass hangs in a toothed wheel: its sand runs through grain by grain, and when it is empty, the gears turn it over and it starts again.
 

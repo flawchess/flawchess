@@ -924,14 +924,6 @@
       0 0 34px rgb(58 82 224 / 0.45);
   }
   .board-coordinates { text-shadow: 0 0 3px #000, 0 1px 2px #000, 0 0 1px #000; }
-  /* Square highlights (squareHighlightStyle in lib/theme.ts). A flat square shows its straight edges
-     beside the torn slab, so this is a round glow that ends inside the square. The second layer
-     brightens the rim, the part a piece leaves visible. !important beats the inline fill. */
-  [data-square] > [style*='--square-highlight'] {
-    background:
-      radial-gradient(circle closest-side, var(--square-highlight) 60%, transparent 100%),
-      radial-gradient(circle closest-side, transparent 20%, var(--square-highlight) 70%, transparent 100%) !important;
-  }
   /* Child selector: the active theme must not paint the other themes' swatches. */
   > .theme-swatch-board { background: url('./assets/themes/exile/board-mini.webp') 0 0 / 96px; }
   [data-slot='dialog-content'] {
@@ -1379,6 +1371,16 @@ html:is([data-theme='classic'], :not([data-theme])) {
   48% { opacity: 0.98; }
   53% { opacity: 0.88; }
   80% { opacity: 0.95; }
+}
+
+/* Square highlights (squareHighlightStyle in lib/theme.ts) as a round glow that ends inside the
+   square: a flat square shows its straight edges beside Pawn of Exile's torn slab and Frozen Lake's
+   cracked ice. The second layer brightens the rim, the part a piece leaves visible. !important beats
+   the inline fill. */
+:is([data-theme='exile'], [data-theme='frozen-lake']) [data-square] > [style*='--square-highlight'] {
+  background:
+    radial-gradient(circle closest-side, var(--square-highlight) 60%, transparent 100%),
+    radial-gradient(circle closest-side, transparent 20%, var(--square-highlight) 70%, transparent 100%) !important;
 }
 
 /* ---- The Frozen Lake theme's layers. Art: scripts/gen_frozen_lake_theme_art.py. */

@@ -31,8 +31,8 @@ export const SELECTED_SQUARE_HIGHLIGHT = 'rgba(255, 255, 0, 0.5)';
 export type SquareHighlightStyle = { backgroundColor: string; '--square-highlight': string };
 
 /**
- * Tints a whole square. Every board highlight goes through here: Exile's squares have torn edges,
- * so index.css finds the variable and draws a round glow in that color instead of the flat square.
+ * Tints a whole square. Every board highlight goes through here: in Exile and Frozen Lake
+ * index.css finds the variable and draws a round glow in that color instead of the flat square.
  */
 export function squareHighlightStyle(color: string): SquareHighlightStyle {
   return { backgroundColor: color, '--square-highlight': color };
