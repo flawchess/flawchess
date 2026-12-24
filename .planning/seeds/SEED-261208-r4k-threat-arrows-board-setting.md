@@ -4,7 +4,7 @@ status: dormant
 promoted_to: Phase 273 (stage 1 only, shipped; admins only since Phase 282 D-50)
 planted: 2026-12-08
 planted_during: explore session on branch phase/273-threat-check-mvp (Threat Check owner UAT)
-trigger_when: stage 1 is done. Stage 2 when Threat Check's grader rules freeze (its phase 2) or with the routine game (SEED-261204-eji), whichever brings the TypeScript port first
+trigger_when: stage 1 is done. Stage 2 when Threat Check's grader rules freeze and the arrows are wanted for everyone. It brings the TypeScript port itself: the routine game (SEED-261204-eji) grades on the server since 2026-12-24
 scope: stage 1 small (one beta endpoint around the existing grader, one Board setting, one arrow layer on the analysis page). Stage 2 medium to large (TypeScript port of the grader core and the material search, a second browser Stockfish on the position after the pass); its unknown is whether the material search fits a browser budget
 ---
 
