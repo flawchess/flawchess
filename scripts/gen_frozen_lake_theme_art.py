@@ -9,12 +9,13 @@ needs Chrome). Outputs are committed, because the build has no Python step:
     frontend/src/assets/themes/frozen-lake/carving.webp     chessmen of ice, lower right page corner
     frontend/src/assets/themes/frozen-lake/board.webp       the board: snow squares on black ice
     frontend/src/assets/themes/frozen-lake/board-mini.webp  the same for mini boards
+    frontend/src/assets/themes/frozen-lake/gauge.webp       its snow and ice, for the evaluation bars
     frontend/src/assets/themes/frozen-lake/snowcap.webp     snow on a panel's top edge, a border image
     frontend/src/assets/themes/frozen-lake/icicles.webp     icicles under the navigation, tileable
     frontend/src/assets/themes/frozen-lake/flakes.webp      tileable falling snow, beside the page
     frontend/src/assets/themes/frozen-lake/pieces/*.svg     pieces of white and of black ice
 
-    uv run python -m scripts.gen_frozen_lake_theme_art [lake|corners|board|snow|flakes|pieces ...]
+    uv run python -m scripts.gen_frozen_lake_theme_art [lake|corners|board|gauge|snow|flakes|pieces ...]
 """
 
 from __future__ import annotations
@@ -49,6 +50,8 @@ LAKE_W, LAKE_H = 2560, 1600
 CORNER_PX = 960
 BOARD_PX = 1440
 MINI_PX = 480
+# One strip of gauge.webp, and how far it stays from the edge of its square.
+GAUGE_W, GAUGE_H, GAUGE_EDGE = 48, 130, 25
 FLAKES_PX = 720
 
 # Which part of the shaders to draw.
@@ -233,7 +236,7 @@ def build_lake() -> None:
         trees = (
             np.concatenate(list(pool.map(_paint_spruce, range(1, TREE_KINDS + 1))), axis=1) / 255
         )
-    color, _ = _scene("frozen_lake.glsl", SCENE_LAKE, (LAKE_W, LAKE_H), 90, [trees])
+    color, _ = _scene("frozen_lake.glsl", SCENE_LAKE, (LAKE_W, LAKE_H), 140, [trees])
     _save(color, _THEME_DIR / "lake.webp", quality=64)
 
 
@@ -249,6 +252,20 @@ def build_board() -> None:
     _save(color, _THEME_DIR / "board.webp", quality=72)
     color, _ = _scene("frozen_lake.glsl", SCENE_MINI, (MINI_PX, MINI_PX), 200, [])
     _save(color, _THEME_DIR / "board-mini.webp", quality=78)
+    build_gauge()
+
+
+def build_gauge() -> None:
+    """A strip of a snow square and one of an ice square, side by side, mirrored so that they tile."""
+    with Image.open(_THEME_DIR / "board.webp") as file:
+        board = np.asarray(file.convert("RGB"), dtype=float) / 255
+    square = BOARD_PX // 8
+    top, left = square - GAUGE_H - GAUGE_EDGE, (square - GAUGE_W) // 2
+    snow, ice = (
+        board[top : top + GAUGE_H, left + column * square :][:, :GAUGE_W] for column in (0, 1)
+    )
+    strip = np.hstack([snow, ice])
+    _save(np.vstack([strip, strip[::-1]]), _THEME_DIR / "gauge.webp", quality=80)
 
 
 # ---------------------------------------------------------------- snow and ice on the panels
@@ -406,6 +423,7 @@ _PARTS: dict[str, Callable[[], None]] = {
     "lake": build_lake,
     "corners": build_corners,
     "board": build_board,
+    "gauge": build_gauge,
     "snow": build_snow,
     "flakes": build_flakes,
     "pieces": build_pieces,

@@ -19,6 +19,7 @@ const render = (ui: ReactElement, options?: RenderOptions) =>
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const BOARD_PX = 400;
 const SQ = BOARD_PX / 8;
+const RIM_PX = 9;
 
 beforeEach(() => {
   // jsdom has no pointer capture.
@@ -95,6 +96,18 @@ describe('ChessBoard with the grip (AC-3, AC-8, AC-9)', () => {
     expect(screen.getByTestId('board-resize-grip')).toBeTruthy();
   });
 
+  // Bug fix (UAT, foldable): the frame was drawn outside the board's box, over the buttons beside
+  // it. The box holds both now: the squares are what the frame leaves of the width and maxWidth.
+  it.each([
+    { maxWidth: 800, squaresPx: BOARD_PX - 2 * RIM_PX },
+    { maxWidth: 300, squaresPx: 300 - 2 * RIM_PX },
+  ])('keeps the theme frame inside the board box (maxWidth $maxWidth)', ({ maxWidth, squaresPx }) => {
+    vi.spyOn(window, 'getComputedStyle').mockReturnValue({ paddingLeft: `${RIM_PX}px` } as CSSStyleDeclaration);
+    const { container } = render(<ChessBoard position={START_FEN} onPieceDrop={() => false} maxWidth={maxWidth} />);
+    expect(screen.getByTestId('chessboard').className).toContain('p-(--board-rim)');
+    expect(container.querySelector<HTMLElement>('.board-frame')?.style.width).toBe(`${squaresPx}px`);
+  });
+
   it('a press on the grip never selects a square or moves a piece (AC-9)', () => {
     const onPieceDrop = vi.fn(() => true);
     render(<ChessBoard position={START_FEN} onPieceDrop={onPieceDrop} resize={makeHandle()} />);
@@ -133,10 +146,10 @@ describe('BoardResizeGrip drag (AC-4)', () => {
     });
   }
 
-  function renderGrip(handle: BoardResizeHandle): HTMLElement {
+  function renderGrip(handle: BoardResizeHandle, rimPx = 0): HTMLElement {
     render(
       <div>
-        <BoardResizeGrip handle={handle} />
+        <BoardResizeGrip handle={handle} rimPx={rimPx} />
       </div>,
     );
     return screen.getByTestId('board-resize-grip');
@@ -160,6 +173,22 @@ describe('BoardResizeGrip drag (AC-4)', () => {
     flushFrames();
     expect(handle.onResizeEnd).toHaveBeenCalledTimes(1);
     expect(handle.onResizeEnd).toHaveBeenCalledWith(480);
+  });
+
+  // The pages size the box around the frame: without it, every drag shrank the board by the frame.
+  it('counts the theme frame into the sizes it reports', () => {
+    const onResize = vi.fn((px: number) => {
+      boardWidth = px - 2 * RIM_PX;
+    });
+    const handle = makeHandle({ onResize });
+    const grip = renderGrip(handle, RIM_PX);
+    fireEvent.pointerDown(grip, { button: 0, pointerId: 1, clientX: 500, clientY: 450 });
+    fireEvent.pointerMove(grip, { pointerId: 1, clientX: 540, clientY: 490, buttons: 1 });
+    fireEvent.pointerUp(grip, { pointerId: 1, clientX: 540, clientY: 490 });
+    flushFrames();
+    const framedPx = 400 + 40 + 2 * RIM_PX;
+    expect(onResize).toHaveBeenLastCalledWith(framedPx);
+    expect(handle.onResizeEnd).toHaveBeenCalledWith(framedPx);
   });
 
   it('settles on a centred board, whose left edge moves as it grows', () => {

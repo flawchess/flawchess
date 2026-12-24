@@ -4,11 +4,12 @@ Everything is procedural or derived from the persona masters in the repo: no net
 key, and no third-party game assets. Fixed seeds, so a rerun gives the same pictures. Outputs
 are committed, because the build has no Python step:
 
-    frontend/src/assets/themes/exile/cosmos.webp      the void (board layer, page backdrop)
+    frontend/src/assets/themes/exile/nave.webp        a ruined nave adrift in the void (page backdrop)
+    frontend/src/assets/themes/exile/cosmos.webp      the void (board layer, portal)
     frontend/src/assets/themes/exile/stars.webp       tileable near stars (transparent)
     frontend/src/assets/themes/exile/slab.webp        the floor: torn parchment on the light squares
     frontend/src/assets/themes/exile/*-mist.webp      what swirls in the globes, a round layer that turns
-    frontend/src/assets/themes/exile/scraps.webp      tileable loose scraps of it (page backdrop)
+    frontend/src/assets/themes/exile/embers.webp      tileable sparks that rise beside the page
     frontend/src/assets/themes/exile/life|mana.webp   the two globes in the page corners
     frontend/src/assets/themes/exile/board-mini.webp  floor over void in one picture, for mini boards
     frontend/src/assets/themes/exile/plate.webp       9-slice frame of the card headers (item nameplate)
@@ -17,9 +18,10 @@ are committed, because the build has no Python step:
     frontend/src/assets/personas-exile/*.webp         bot portraits with glowing eyes (192px)
 
 Operator script like gen_persona_avatars.py. After adding a persona or redoing a master, add its
-eyes to `_EYES` and rerun:
+eyes to `_EYES` and rerun. The nave is path traced on the graphics card (scripts/theme_shader.py, about
+20 minutes); the rest is numpy:
 
-    uv run python scripts/gen_exile_theme_art.py [cosmos|board|plate|pieces|avatars ...]
+    uv run python -m scripts.gen_exile_theme_art [nave|cosmos|board|plate|pieces|avatars ...]
 """
 
 from __future__ import annotations
@@ -31,15 +33,19 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
+from scripts.theme_shader import bloom, denoise, render, shader, tonemap
+
 _ASSETS = Path(__file__).resolve().parent.parent / "frontend" / "src" / "assets"
 _THEME_DIR = _ASSETS / "themes" / "exile"
 _PIECES_DIR = _THEME_DIR / "pieces"
 _MASTERS_DIR = _ASSETS / "personas-source"
 _AVATARS_DIR = _ASSETS / "personas-exile"
 
+NAVE_W, NAVE_H = 2560, 1600
+NAVE_SAMPLES = 90
 COSMOS_PX = 1400
 STARS_PX = 640
-SCRAPS_PX = 1500
+EMBERS_PX = 640
 GLOBE_PX = 640
 MIST_PX = 384
 SLAB_PX = 1024
@@ -130,6 +136,16 @@ def specks(
     return cover
 
 
+# ---------------------------------------------------------------- the nave
+
+
+def build_nave() -> None:
+    light = render(shader("exile_nave.glsl"), NAVE_W, NAVE_H, NAVE_SAMPLES)[..., :3]
+    # The fire and the rim of the eclipse bleed into the air.
+    light = bloom(denoise(light), 0.9, [(5, 0.10), (26, 0.10), (90, 0.09)])
+    _save(tonemap(light, exposure=1.0, saturation=1.08), _THEME_DIR / "nave.webp", quality=66)
+
+
 # ---------------------------------------------------------------- cosmos
 
 
@@ -198,7 +214,7 @@ def build_cosmos() -> None:
     light, intensity = _stars(STARS_PX, 190, 91, 5, wrap=True)
     tint = light / np.maximum(intensity, 1e-3)[..., None]
     _save(tint, _THEME_DIR / "stars.webp", quality=60, alpha=intensity)
-    build_scraps()
+    build_embers()
     build_globes()
 
 
@@ -300,29 +316,11 @@ def make_slab(size: int = SLAB_PX) -> tuple[Array, Array]:
     return color, np.maximum(alpha, shadow * (1 - alpha))
 
 
-def build_scraps() -> None:
-    """Loose scraps of the floor, adrift in the void: a tile for the page backdrop."""
-    size = SCRAPS_PX
-    top, under = _parchment(size, seed=105, folds=700)
-    rng = np.random.default_rng(12)
-    px, py = np.meshgrid(np.arange(size) + 0.5, np.arange(size) + 0.5)
-    tear = (_noise(size, 2.9, 107) - 0.5) * 70 + (_noise(size, 1.9, 109) - 0.5) * 12
-    color, alpha = np.zeros((size, size, 3)), np.zeros((size, size))
-    for _ in range(120):
-        cx, cy = rng.uniform(0, size, 2)
-        half = rng.uniform(14, 60) * rng.uniform(0.6, 1.0)
-        a, tilt = rng.uniform(0, np.pi), rng.uniform(0.45, 1.0)
-        dx = (px - cx + size / 2) % size - size / 2
-        dy = (py - cy + size / 2) % size - size / 2
-        u, v = dx * np.cos(a) + dy * np.sin(a), (-dx * np.sin(a) + dy * np.cos(a)) / tilt
-        depth = half - np.maximum(np.abs(u), np.abs(v)) + tear * half / 52
-        mask = _smooth(-0.7, 0.9, depth) * (np.maximum(np.abs(u), np.abs(v)) < half * 1.8)
-        paper = under if rng.random() < 0.35 else top
-        near = 0.35 + 0.65 * (half - 7) / 45
-        lit = paper * (near * (0.75 + 0.25 * _smooth(0, 8, depth)))[..., None]
-        color = lit * mask[..., None] + color * (1 - mask[..., None])
-        alpha = np.maximum(alpha, mask)
-    _save(color, _THEME_DIR / "scraps.webp", quality=62, alpha=alpha)
+def build_embers() -> None:
+    """Sparks from the fire bowls, as a tile that rises beside the page."""
+    sparks = specks(EMBERS_PX, 30, 12, radius=(0.7, 2.0), strength=(0.45, 1.0))
+    tint = np.broadcast_to(_rgb("#ff9a3c"), (EMBERS_PX, EMBERS_PX, 3))
+    _save(tint, _THEME_DIR / "embers.webp", quality=60, alpha=sparks)
 
 
 # The globes: a glass sphere in a ring of rune stones, watched over by a marble horse in gold
@@ -1374,6 +1372,7 @@ def build_avatars() -> None:
 
 
 _PARTS: dict[str, Callable[[], None]] = {
+    "nave": build_nave,
     "cosmos": build_cosmos,
     "board": build_board,
     "plate": build_plate,

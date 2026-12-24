@@ -14,8 +14,8 @@ gives the same pictures. Outputs are committed, because the build has no Python 
     frontend/src/assets/themes/chess-clock/pieces/*.svg     moulded plastic pieces
     frontend/src/assets/themes/chess-clock/lcd.woff2        seven-segment digits
 
-The hall and the clocks are 3D: signed distance fields, ray marched on most cores (some minutes
-in all). The font needs fontTools, which the project does not depend on:
+The hall is path traced on the graphics card (scripts/theme_shader.py, needs Chrome). The clocks are
+signed distance fields too, ray marched on most cores (some minutes in all). The font needs fontTools, which the project does not depend on:
 
     uv run --with fonttools --with brotli python -m scripts.gen_chess_clock_theme_art [hall|turns|clocks|housing|vinyl|pieces|font ...]
 """
@@ -49,12 +49,16 @@ from scripts.gen_exile_theme_art import (
     _smooth,
 )
 from scripts.gen_old_library_theme_art import _wood
+from scripts.theme_knight import knight_field
+from scripts.theme_shader import bloom, denoise, render, shader, tonemap
 
 _THEME_DIR = _ASSETS / "themes" / "chess-clock"
 _PIECES_DIR = _THEME_DIR / "pieces"
 
-HALL_W, HALL_H = 1600, 1000
-HALL_PASSES = 32
+HALL_W, HALL_H = 2560, 1600
+HALL_SAMPLES = 200
+TURN_SAMPLES = 8
+TURN_SCALE = 2
 CLOCK_W, CLOCK_H = 640, 480
 CLOCK_PASSES = 40
 HOUSING_PX = 256
@@ -385,239 +389,36 @@ def _linear(hex_color: str) -> Array:
     return (_rgb(hex_color) ** 2.2).astype(F)
 
 
-# ---------------------------------------------------------------- the hall (meters)
-
-ROW_X, ROW_STEP = 1.42, 2.65  # first row beside the aisle, and the next ones
-PLACE_Z = 1.45  # from board to board along a row
-TABLE_Y, TABLE_HALF = 0.74, 0.42
-SQUARE = 0.0575
-KING = 0.095
-LAMP_Y = 3.4
-_CLEAR_Y = 0.93  # nothing is higher
-_START = "RNBQKBNR"
-_START_KINDS = np.array([_KINDS.index(k) for k in _START], np.int32)
+# ---------------------------------------------------------------- the hall
 
 
-def _place(p: Array) -> tuple[Array, Array, Array]:
-    """Which table row, and the position relative to the nearest board (mirrored across the aisle)."""
-    x = np.abs(p[:, 0]) - F(ROW_X)
-    row = np.maximum(np.round(x / F(ROW_STEP)), 0)
-    z = p[:, 2] - F(0.9)
-    return x - row * F(ROW_STEP), z - np.round(z / F(PLACE_Z)) * F(PLACE_Z), row
-
-
-def _hall_parts(p: Array) -> list[Array]:
-    x, z, row = _place(p)
-    y = p[:, 1]
-    # A ray may not step past the border of the repeated cell. On the aisle the mirrored row is next.
-    edge = F(ROW_STEP / 2) - np.abs(x)
-    edge = np.where((row == 0) & (x < 0), F(ROW_X * 2 - 0.95) + x, edge)
-    guard = np.minimum(edge, F(PLACE_Z / 2) - np.abs(z)) + F(0.06)
-    table = _length(
-        np.maximum(np.abs(x) - F(TABLE_HALF - 0.02), 0),
-        np.maximum(np.abs(y - F(0.45)) - F(0.27), 0),
-    ) - F(0.02)
-    top = y - F(TABLE_Y)
-    board = _box(x, top - F(0.002), z, (0.27, 0.004, 0.27), 0.002)
-
-    # Ranks run away from the aisle: White on one side of each table, Black on the other.
-    rank = np.clip(np.floor(x / F(SQUARE)) + 4, 0, 7)
-    file = np.clip(np.floor(z / F(SQUARE)) + 4, 0, 7)
-    home = (rank <= 1) | (rank >= 6)
-    kind = np.where((rank == 0) | (rank == 7), _START_KINDS[file.astype(np.int32)], 0).astype(
-        np.int32
-    )
-    px = (x - (rank - F(3.5)) * F(SQUARE)) / F(KING)
-    pz = (z - (file - F(3.5)) * F(SQUARE)) / F(KING)
-    py = (top - F(0.006)) / F(KING)
-    pieces = np.full(len(p), FAR, F)
-    close = (top < 0.16) & (np.abs(x) < 0.3) & (np.abs(z) < 0.3)
-    if close.any():
-        d = _piece(
-            kind[close], pz[close], py[close], px[close], np.where(rank[close] < 4, F(1), F(-1))
-        )
-        # The neighbor squares' pieces are not in this lookup: never step past the square's border.
-        border = (F(0.5 * SQUARE / KING) - np.maximum(np.abs(px[close]), np.abs(pz[close]))) + F(
-            0.08
-        )
-        pieces[close] = np.where(
-            home[close], np.minimum(d, np.maximum(border, F(0.05))), np.maximum(border, F(0.05))
-        ) * F(KING * 0.85)
-    pieces = np.where(
-        close,
-        pieces,
-        np.maximum(np.maximum(top - F(0.12), np.maximum(np.abs(x), np.abs(z)) - F(0.27)), F(0.03)),
-    )
-
-    # The clock stands beside the board with its display to the aisle's entrance, as arbiters want it.
-    cy, cz = top - F(0.035), z - F(0.40)
-    clock = _box(x, cy, cz + cy * F(0.35), (0.10, 0.035, 0.038), 0.012) * F(0.9)
-    # Chairs on both sides.
-    cx = np.abs(x) - F(0.74)
-    chair = np.minimum(
-        _box(cx + F(0.02), y - F(0.46), z, (0.2, 0.025, 0.21), 0.02),
-        _box(cx - F(0.19) - (y - F(0.7)) * F(0.12), y - F(0.74), z, (0.018, 0.17, 0.2), 0.016),
-    )
-    legs = _box(cx, y - F(0.22), np.abs(z) - F(0.18), (0.012, 0.22, 0.012))
-    return [y, table, board, pieces, clock, np.minimum(chair, legs), np.maximum(guard, F(0.03))]
-
-
-def _hall_sdf(p: Array) -> Array:
-    # Nothing is higher than the chairs, so most of a ray's way needs no closer look.
-    d = p[:, 1] - F(_CLEAR_Y)
-    low = np.flatnonzero(d < 0.05)
-    if len(low):
-        d[low] = np.minimum.reduce(_hall_parts(p[low]))
-    return d
-
-
-def _lamps(origin: Array, ray: Array) -> Array:
-    """Light of the ceiling's panels along a ray: one long panel above every place."""
-    up = np.maximum(ray[:, 1], 1e-4)
-    t = (F(LAMP_Y) - origin[:, 1]) / up
-    hit = origin + ray * t[:, None]
-    x, z, _ = _place(hit)
-    on = (np.abs(x) < 0.16) & (np.abs(z) < 0.52) & (ray[:, 1] > 0.01)
-    return np.where(on, F(1), F(0)) * np.exp(-t * F(0.035))
-
-
-def _hall_pass(index: int) -> Array:
-    rng = np.random.default_rng(4000 + index)
-    eye = np.array([0.0, 1.36, -0.9], F)
-    focus, aperture = 3.0, 0.009
-    pitch = math.radians(-8.0)
-    u, v = np.meshgrid(np.arange(HALL_W), np.arange(HALL_H))
-    span = math.tan(math.radians(74) / 2)
-    sx = ((u + rng.random(u.shape)) / HALL_W * 2 - 1) * span
-    sy = (1 - (v + rng.random(v.shape)) / HALL_H * 2) * span * HALL_H / HALL_W
-    ray = np.stack([sx.ravel(), sy.ravel(), np.ones(sx.size)], axis=1)
-    angle, radius = rng.random(len(ray)) * 2 * np.pi, np.sqrt(rng.random(len(ray))) * aperture
-    lens = np.stack([np.cos(angle) * radius, np.sin(angle) * radius, np.zeros(len(ray))], axis=1)
-    ray = ray * focus - lens
-    c, s = math.cos(pitch), math.sin(pitch)
-    turn = np.array([[1, 0, 0], [0, c, -s], [0, s, c]])  # rows act on row vectors below
-    ray, lens = ray @ turn, lens @ turn
-    ray = (ray / np.linalg.norm(ray, axis=1, keepdims=True)).astype(F)
-    origin = (eye + lens).astype(F)
-
-    reach = 34.0
-    t = _march(_hall_sdf, origin, ray, reach, 150, 0.0006)
-    haze = _linear("#1b424a") * F(0.62)
-    light = np.zeros((len(ray), 3), F)
-    ceiling = np.where(
-        ray[:, 1] > 0.01, (F(LAMP_Y) - origin[:, 1]) / np.maximum(ray[:, 1], 1e-4), FAR
-    )
-    sky = (t >= reach) | (ceiling < t)
-    light[sky] = _lamps(origin[sky], ray[sky])[:, None] * _linear("#dff2ea") * F(2.6)
-    t = np.where(sky, np.minimum(ceiling, F(reach)), t)
-
-    hit = np.flatnonzero(~sky)
-    p = origin[hit] + ray[hit] * t[hit, None]
-    n = _normal(_hall_sdf, p, 0.0012)
-    parts = np.stack(_hall_parts(p)[:-1])
-    what = np.argmin(parts, axis=0)
-    x, z, row = _place(p)
-
-    rank, file = np.floor(x / F(SQUARE)) + 4, np.floor(z / F(SQUARE)) + 4
-    on_board = (np.abs(x) < 4 * SQUARE) & (np.abs(z) < 4 * SQUARE)
-    dark = (rank + file) % 2 == 0
-    squares = np.where(on_board & dark, 1, 0)
-    albedo = np.empty((len(hit), 3), F)
-    gloss = np.zeros(len(hit), F)
-    glow = np.zeros((len(hit), 3), F)
-    white = x < 0
-    lcd = (what == 4) & (n[:, 2] < -0.7) & (np.abs(x) < 0.084)
-    looks: list[tuple[Array, Array, float]] = [
-        (what == 0, _linear("#1b2d31"), 0.22),
-        (what == 1, _linear("#34565b"), 0.03),
-        ((what == 2) & (squares == 0), _linear("#a9b5a6"), 0.05),
-        ((what == 2) & (squares == 1), _linear("#3f6c72"), 0.05),
-        ((what == 3) & white, _linear("#efe6cf"), 0.5),
-        ((what == 3) & ~white, _linear("#14201f"), 0.5),
-        (what == 4, _linear("#173a41"), 0.3),
-        (what == 5, _linear("#10191b"), 0.12),
-    ]
-    for where, color, shine in looks:
-        albedo[where], gloss[where] = color, shine
-    # Two dark numbers on the lit display.
-    digits = (np.abs(np.abs(x) - 0.042) < 0.028) & (np.abs(p[:, 1] - TABLE_Y - 0.036) < 0.014)
-    glow[lcd] = _linear("#cfe3bd") * F(1.15)
-    glow[lcd & digits] *= F(0.35)
-
-    # Lamp light: one random point of the panel above, so shadows come out soft.
-    column = np.sign(p[:, 0]) * (F(ROW_X) + row * F(ROW_STEP))
-    center = p[:, 2] - z
-    target = np.stack([
-        column + (rng.random(len(p)) - 0.5) * 0.5,
-        np.full(len(p), LAMP_Y - 0.1),
-        center + (rng.random(len(p)) - 0.5) * 1.2,
-    ], axis=1)  # fmt: skip
-    to_lamp = target - p
-    distance = np.linalg.norm(to_lamp, axis=1, keepdims=True)
-    to_lamp = (to_lamp / distance).astype(F)
-    start = (p + n * F(0.004)).astype(F)
-    facing = np.maximum(np.sum(n * to_lamp, axis=1), 0)
-    lit = np.zeros(len(p), F)
-    front = np.flatnonzero(facing > 0)
-    lit[front] = (_march(_hall_sdf, start[front], to_lamp[front], 1.3, 40, 0.0006) >= 1.29).astype(
-        F
-    )
-    cone = np.clip(to_lamp[:, 1], 0, 1) ** 5
-    direct = facing * lit * cone * F(1.9) / (distance[:, 0] / F(2.6)) ** 2
-    ambient = _occlusion(_hall_sdf, p, n, 0.12) * (F(0.15) + F(0.18) * (n[:, 1] * F(0.5) + F(0.5)))
-    mirror = (
-        _reflect(ray[hit], n)
-        + rng.standard_normal((len(p), 3)).astype(F)
-        * np.where(what == 0, F(0.07), F(0.03))[:, None]
-    )
-    fresnel = gloss * (F(0.12) + F(0.88) * np.clip(1 + np.sum(ray[hit] * n, axis=1), 0, 1) ** 4)
-    light[hit] = (
-        albedo * (direct[:, None] * _linear("#fff4dc") + ambient[:, None] * _linear("#8fc6cc"))
-        + (fresnel * _lamps(p, mirror) * F(3))[:, None] * _linear("#eaf6ee")
-        + glow
-    )
-    fog = np.exp(-t * F(0.075))[:, None]
-    return (np.minimum(light, 6) * fog + haze * (1 - fog)).reshape(HALL_H, HALL_W, 3)
+def _hall(samples: int, turn: int | None = None) -> Array:
+    source = shader("playing_hall.glsl")
+    if turn is not None:
+        source = f"#define TURN {turn}\n{source}"
+    # The knight is read from the second texture; the first slot is not used here.
+    return render(source, HALL_W, HALL_H, samples, [np.zeros((1, 1, 4)), knight_field()])
 
 
 def build_hall() -> None:
-    light = _passes(_hall_pass, HALL_PASSES)
-    # Bright things bleed into the haze.
-    peak = np.clip(light - 0.55, 0, 2) / 2
-    bloom = sum(
-        np.dstack([_blur(peak[..., c], r) for c in range(3)]) * w
-        for r, w in ((6, 0.5), (28, 0.8), (90, 1.0))
-    )
-    _save(_tonemap((light + bloom) * 0.95), _THEME_DIR / "hall.webp", quality=66)
+    light = denoise(_hall(HALL_SAMPLES)[..., :3])
+    # The lamps, the displays and the windows bleed into the haze.
+    light = bloom(light, 0.8, [(6, 0.12), (30, 0.12), (110, 0.10)])
+    _save(tonemap(light, exposure=1.0, saturation=1.08), _THEME_DIR / "hall.webp", quality=64)
 
 
-# The displays of the two clocks nearest to the viewer on the left, in pixels of hall.webp: top left,
-# top right, bottom right, bottom left. The right half of the hall is its mirror image.
-_DISPLAYS = {
-    "near": [(76.5, 617.0), (159.5, 617.0), (165.5, 647.0), (84.5, 647.0)],
-    "far": [(360.5, 512.0), (412.5, 512.0), (416.0, 531.8), (364.5, 531.8)],
-}
+# TURN in playing_hall.glsl: one display of the nearest table on each side of the hall, or of the next.
+_TURNS = {"near-left": 1, "near-right": 2, "far-left": 3, "far-right": 4}
 
 
 def build_turns() -> None:
     """Covers for hall.webp, in its frame: a clock with the display of the side not to move dark."""
-    hall = np.asarray(Image.open(_THEME_DIR / "hall.webp").convert("RGB"), dtype=float) / 255
-    # The displays are the only greenish thing there, so pieces in front of one stay as they are.
-    display = np.clip((hall[..., 1] - hall[..., 0]) / 0.05, 0, 1)
-    display *= np.clip((hall[..., 0] - 0.35) / 0.15, 0, 1)
-    for name, corners in _DISPLAYS.items():
-        a, b, c, d = (np.array(corner) for corner in corners)
-        halves = {
-            "left": [a, (a + b) / 2, (c + d) / 2, d],
-            "right": [(a + b) / 2, b, c, (c + d) / 2],
-        }
-        for side, quad in halves.items():
-            mask = Image.new("L", (HALL_W, HALL_H), 0)
-            ImageDraw.Draw(mask).polygon([tuple(p) for p in quad], fill=255)
-            cover = np.asarray(mask, dtype=float) / 255 * display * 0.68
-            cover = np.maximum(cover, cover[:, ::-1])
-            ink = np.broadcast_to(_rgb("#1a3a33"), (HALL_H, HALL_W, 3))
-            _save(ink, _THEME_DIR / f"turn-{name}-{side}.webp", quality=60, alpha=cover)
+    size = (HALL_W // TURN_SCALE, HALL_H // TURN_SCALE)
+    ink = np.broadcast_to(_rgb("#12302a"), (size[1], size[0], 3))
+    for name, turn in _TURNS.items():
+        cover = np.clip(_hall(TURN_SAMPLES, turn)[..., 3], 0, 1) * 0.74
+        small = Image.fromarray(cover.astype(np.float32)).resize(size, Image.Resampling.BOX)
+        _save(ink, _THEME_DIR / f"turn-{name}.webp", quality=60, alpha=np.asarray(small))
 
 
 # ---------------------------------------------------------------- the two clocks (centimeters)

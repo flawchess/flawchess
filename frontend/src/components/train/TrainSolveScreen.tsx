@@ -2006,7 +2006,7 @@ export function TrainSolveScreen({
           {!showEvalBar && (
             <div
               aria-hidden="true"
-              className="h-full w-full rounded border border-border bg-muted"
+              className="eval-bar relative h-full w-full overflow-hidden rounded border border-border bg-muted"
               data-testid="train-eval-bar-placeholder"
             />
           )}

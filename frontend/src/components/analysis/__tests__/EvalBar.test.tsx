@@ -119,6 +119,20 @@ describe('EvalBar', () => {
     expect(whiteFill.style.top).toBe('0px');
   });
 
+  // The themes draw a mark on the boundary (index.css): on the wrong end of the dark fill, or at
+  // the rim of a full bar, it would show an evaluation that is not there.
+  it('tells the themes which end is White, and when there is no boundary', () => {
+    const bar = (): DOMStringMap => screen.getByTestId('analysis-eval-bar').dataset;
+    const { rerender } = render(<EvalBar evalCp={100} evalMate={null} depth={12} />);
+    expect(bar()).toMatchObject({ whiteEnd: 'bottom', full: 'false' });
+    rerender(<EvalBar evalCp={100} evalMate={null} depth={12} flipped />);
+    expect(bar()).toMatchObject({ whiteEnd: 'top', full: 'false' });
+    for (const whiteFraction of [0, 1]) {
+      rerender(<EvalBar evalCp={null} evalMate={null} depth={12} whiteFraction={whiteFraction} />);
+      expect(bar().full).toBe('true');
+    }
+  });
+
   describe('whiteFraction override (Maia expected-score bar)', () => {
     it('whiteFraction=0.75 drives ~75% white fill regardless of evalCp', () => {
       // evalCp is a strongly negative eval — without the override this would yield

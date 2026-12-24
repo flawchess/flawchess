@@ -136,7 +136,7 @@ function RangeCell({
           {value === null ? NO_VALUE : format(value)}
         </span>
         <span
-          className="relative block h-2 w-full rounded-sm md:w-24"
+          className="meter-track relative block h-2 w-full rounded-sm md:w-24"
           style={{ backgroundColor: PERCENTILE_TRACK }}
           aria-hidden="true"
         >
@@ -153,7 +153,7 @@ function RangeCell({
           )}
           {value !== null && (
             <span
-              className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background"
+              className="meter-dot absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background"
               style={{
                 left: `${trackPosition(value, domain)}%`,
                 backgroundColor: rangeDotColor(value, band, significant),

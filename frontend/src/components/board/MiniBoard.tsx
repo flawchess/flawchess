@@ -10,8 +10,8 @@ import {
 import { BoardBackdrop } from './BoardBackdrop';
 import { DepthLabel, SquareMarkerGroup } from './boardMarkers';
 import type { SquareMarker } from './boardMarkers';
-import { useTheme } from '@/lib/appTheme';
-import { BeamArrow } from './BeamArrow';
+import { useArrowLook } from './arrowLooks';
+import { ThemedArrow } from './ThemedArrow';
 import { squareToCoords, buildArrowPath } from './arrowGeometry';
 import { useBoardPieces } from './useBoardPieces';
 
@@ -133,7 +133,7 @@ function MiniArrowOverlay({
   size: number;
   flipped: boolean;
 }) {
-  const isBeam = useTheme() === 'exile';
+  const look = useArrowLook();
   if (arrows.length === 0) return null;
   const sqSize = size / 8;
   return (
@@ -162,9 +162,10 @@ function MiniArrowOverlay({
         const headWidth = MINI_HEAD_WIDTH * sqSize;
         const headLen = headWidth * MINI_HEAD_LENGTH_RATIO;
 
-        if (isBeam) {
+        if (look !== null) {
           return (
-            <BeamArrow
+            <ThemedArrow
+              look={look}
               key={`${a.from}-${a.to}`}
               x1={x1 * sqSize}
               y1={y1 * sqSize}

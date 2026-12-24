@@ -33,7 +33,7 @@ const GRIP_Z_INDEX = 5;
 
 interface DragState {
   pointerId: number;
-  /** The board box (the grip's parent), re-measured every frame. */
+  /** The box of the squares (the grip's parent), re-measured every frame. */
   board: HTMLElement;
   /** Pointer projection minus the board width at pointer down: where on the grip it was taken. */
   grabOffsetPx: number;
@@ -54,7 +54,13 @@ function clamp(px: number, minPx: number, maxPx: number): number {
   return Math.max(minPx, Math.min(maxPx, px));
 }
 
-export function BoardResizeGrip({ handle }: { handle: BoardResizeHandle }): ReactElement {
+interface BoardResizeGripProps {
+  handle: BoardResizeHandle;
+  /** The theme's frame around the squares. The handle's sizes include it on both sides. */
+  rimPx: number;
+}
+
+export function BoardResizeGrip({ handle, rimPx }: BoardResizeGripProps): ReactElement {
   const dragRef = useRef<DragState | null>(null);
   // Keeps the hover circle on while the pointer is outside the grip during a drag.
   const [isDragging, setIsDragging] = useState(false);
@@ -114,8 +120,9 @@ export function BoardResizeGrip({ handle }: { handle: BoardResizeHandle }): Reac
     handleRef.current.onResize(commitPx);
     const frame = requestAnimationFrame(() => {
       commitRef.current = null;
-      const renderedPx = Math.round(drag.board.getBoundingClientRect().width);
-      handleRef.current.onResizeEnd(renderedPx > 0 ? Math.min(commitPx, renderedPx) : commitPx);
+      const squaresPx = drag.board.getBoundingClientRect().width;
+      const renderedPx = Math.round(squaresPx + 2 * rimPx);
+      handleRef.current.onResizeEnd(squaresPx > 0 ? Math.min(commitPx, renderedPx) : commitPx);
     });
     commitRef.current = { frame, px: commitPx };
   }
@@ -132,7 +139,7 @@ export function BoardResizeGrip({ handle }: { handle: BoardResizeHandle }): Reac
     } catch {
       // A synthetic or already-released pointer: the drag still works while over the grip.
     }
-    const widthPx = board.getBoundingClientRect().width;
+    const widthPx = board.getBoundingClientRect().width + 2 * rimPx;
     setIsDragging(true);
     dragRef.current = {
       pointerId: e.pointerId,

@@ -1,10 +1,9 @@
 // Brass, copper and iron for the Steampunk Library. One object per SCENE, seen by a parallel camera that
 // looks along +y; pixels beside the object are transparent. One unit is 100 units of the still lifes'
-// drawing. What stands on a shelf is seen straight from the front, like the shelves (PITCH 0), and valve
-// wheels face the viewer; only the candle and the hourglass's stand are seen a little from above, like
-// the books under them. The hourglass's wheel and gears are seen straight from the front, so CSS can turn them.
+// drawing. The candle and the hourglass's stand are seen a little from above, like the books under them;
+// the hourglass's wheel and gears straight from the front (PITCH 0), so CSS can turn them.
 #include "common.glsl"
-const int BRASS = 0, COPPER = 1, IRON = 2, WOOD = 3, DIAL = 4, GLOW = 5, OLD = 6, RED = 7, BULB = 8, STONE = 9;
+const int BRASS = 0, COPPER = 1, IRON = 2, WOOD = 3, DIAL = 4, OLD = 5, RED = 6;
 const vec3 KEY = normalize(vec3(-.52, -.55, .66));
 vec3 dialAt = vec3(0); float dialR = .1, needle = .7;
 
@@ -148,100 +147,13 @@ vec2 map(vec3 p) {
   res = best(res, rodY(p, .052, .062, .01), OLD);
   return best(res, rodY(p, .024, .078, .006), COPPER);
 }
-#elif SCENE == 5  // on the shelf: a gear train
-const vec3 AT = vec3(0, 0, .65); const vec2 SIZE = vec2(1.9, 1.3); const float PITCH = 0.;
-float wheel(vec3 p, float n, float R, float arms) {
-  float l = length(p.xz), s = 2. * PI / arms, a = atan(p.z, p.x); a -= s * round(a / s);
-  float d = max(gear(p.xz, n, R, .024), R * .78 - l); d = min(d, max(abs(l * sin(a)) - .030, l - R * .8)); d = min(d, l - R * .22);
-  return slab(d, p.y, .035);
-}
-vec2 map(vec3 p) {
-  vec2 res = vec2(9, 0);
-  res = best(res, sdBox(p - vec3(0, 0, .055), vec3(.88, .22, .055), .02), WOOD);
-  res = best(res, sdBox(p - vec3(0, 0, .118), vec3(.90, .23, .012), .006), BRASS);
-  vec3 a = vec3(-.36, 0, .70), b = vec3(.36, -.0, .52), c = vec3(.73, -.0, .80);
-  res = best(res, wheel(p - a, 36., .485, 6.), BRASS);
-  res = best(res, wheel(p - b, 19., .256, 5.), COPPER);
-  vec3 q = p - c; q.xz *= rot(.2); res = best(res, wheel(q, 14., .19, 4.), OLD);
-  q = p - a + vec3(0, .09, 0); res = best(res, wheel(q, 14., .19, 4.), OLD);
-  float d = 9.;
-  d = min(d, max(sdSeg(vec3(p.x, 0, p.z), vec3(a.x, 0, a.z), vec3(a.x, 0, .1), .045), abs(p.y - .10) - .03));
-  d = min(d, max(sdSeg(vec3(p.x, 0, p.z), vec3(b.x, 0, b.z), vec3(b.x, 0, .1), .040), abs(p.y - .10) - .03));
-  d = min(d, max(sdSeg(vec3(p.x, 0, p.z), vec3(c.x, 0, c.z), vec3(c.x, 0, .1), .035), abs(p.y - .10) - .03));
-  res = best(res, d, IRON);
-  d = min(rodY(p - a, .035, .19, .01), min(rodY(p - b, .03, .1, .01), rodY(p - c, .03, .1, .01)));
-  return best(res, d, BRASS);
-}
-#elif SCENE == 6  // a small boiler
-const vec3 AT = vec3(.08, 0, .65); const vec2 SIZE = vec2(1.5, 1.3); const float PITCH = 0.;
-vec2 map(vec3 p) {
-  vec2 res = vec2(9, 0); float l = length(p.xy);
-  res = best(res, rodZ(p - vec3(0, 0, .46), .36, .32, .03), COPPER);
-  res = best(res, max(length((p - vec3(0, 0, .77)) / vec3(1, 1, .62)) - .345, .77 - p.z) * .8, COPPER);
-  float d = 9.; float z = p.z - .46; z -= .30 * clamp(round(z / .30), -1., 1.);
-  res = best(res, sdRod(vec2(l, z), .374, .024, .006), BRASS); res = best(res, studs(vec3(p.xy, z), 26., .374, .013), OLD);
-  vec3 f = vec3(abs(p.x) - .24, abs(p.y) - .16, p.z - .07); res = best(res, sdRod(vec2(length(f.xy), f.z), .035, .07, .01), IRON);
-  d = min(rodZ(p - vec3(0, 0, 1.03), .07, .07, .01), rodZ(p - vec3(0, 0, 1.10), .10, .015, .005)); res = best(res, d, BRASS);
-  res = best(res, length(p - vec3(0, 0, 1.15)) - .05, BRASS);
-  dialAt = vec3(-.03, -.37, .50); dialR = .165; needle = .9; res = gauge(res, p - dialAt, dialR);
-  d = rodX(p - vec3(.47, 0, .62), .036, .14, .004); d = min(d, length(p - vec3(.61, 0, .62)) - .040); d = min(d, rodZ(p - vec3(.61, 0, .31), .036, .31, .004)); res = best(res, d, COPPER);
-  d = min(rodX(p - vec3(.40, 0, .62), .062, .016, .005), rodZ(p - vec3(.61, 0, .52), .055, .018, .005)); d = min(d, rodZ(p - vec3(.61, 0, .02), .07, .02, .005)); d = min(d, rodZ(p - vec3(.61, 0, .67), .045, .03, .008)); res = best(res, d, BRASS);
-  res = best(res, length(p - vec3(.61, 0, .70)) - .042, BRASS);
-  vec3 v = p - vec3(.61, -.13, .37); v.yz *= rot(PI / 2.); return valve(res, v, .13);
-}
-#elif SCENE == 7  // an orrery
-const vec3 AT = vec3(0, 0, .65); const vec2 SIZE = vec2(1.9, 1.3); const float PITCH = 0.;
-vec2 planet(vec2 res, vec3 p, float turn, float z, float R, float r, int m) {
-  p.xy *= rot(turn);
-  res = best(res, rodX(p - vec3(R * .5, 0, z), .010, R * .5, .003), BRASS); res = best(res, rodX(p + vec3(.10, 0, -z), .018, .05, .006), OLD);
-  res = best(res, rodZ(p - vec3(R, 0, z + .06), .008, .07, .002), BRASS);
-  return best(res, length(p - vec3(R, 0, z + .12 + r)) - r, m);
-}
-vec2 map(vec3 p) {
-  vec2 res = vec2(9, 0);
-  res = best(res, slab(gear(p.xy, 40., .33, .016), p.z - .06, .03), BRASS); res = best(res, rodZ(p - vec3(0, 0, .02), .36, .02, .008), WOOD);
-  res = best(res, slab(gear(p.xy, 24., .20, .014), p.z - .13, .025), OLD);
-  res = best(res, sdRod(vec2(length(p.xy), p.z - .38), .022 + .02 * smoothstep(.10, .0, abs(p.z - .28)), .28, .004) * .7, BRASS);
-  res = best(res, slab(gear(p.xy, 20., .11, .010), p.z - .47, .018), OLD); res = best(res, slab(gear(p.xy, 16., .085, .010), p.z - .56, .018), BRASS);
-  res = best(res, length(p - vec3(0, 0, .84)) - .125, GLOW); res = best(res, rodZ(p - vec3(0, 0, .69), .035, .035, .01), BRASS);
-  res = planet(res, p, .5, .47, .80, .062, RED); res = planet(res, p, 2.75, .53, .62, .048, STONE); res = planet(res, p, -1.0, .59, .42, .034, COPPER);
-  res = planet(res, p, 3.5, .42, .83, .075, STONE);
-  vec3 q = p; q.xy *= rot(3.5); q -= vec3(.83, 0, .615); q.xz *= rot(.35); q.yz *= rot(.35);
-  return best(res, max(abs(length(q.xy) - .125) - .020, abs(q.z) - .004), BRASS);
-}
-#elif SCENE == 8  // a lamp of pipes with a carbon filament bulb
-const vec3 AT = vec3(.0, 0, .65); const vec2 SIZE = vec2(1.0, 1.3); const float PITCH = 0.;
-const vec3 LAMP = vec3(.17, 0, .62);
-vec2 map(vec3 p) {
-  vec2 res = vec2(9, 0);
-  res = best(res, rodZ(p - vec3(-.12, 0, .035), .22, .035, .012), IRON); res = best(res, studs(p - vec3(-.12, 0, .072), 8., .17, .016), BRASS);
-  float d = rodZ(p - vec3(-.20, 0, .56), .034, .50, .004); d = min(d, rodX(p - vec3(-.015, 0, 1.08), .034, .16, .004)); d = min(d, rodZ(p - vec3(.17, 0, 1.0), .034, .06, .004)); res = best(res, d, COPPER);
-  d = length(p - vec3(-.20, 0, 1.08)) - .056; d = min(d, length(p - vec3(.17, 0, 1.08)) - .056); d = min(d, rodZ(p - vec3(-.20, 0, .10), .055, .035, .008)); d = min(d, rodZ(p - vec3(-.20, 0, .58), .052, .025, .006));
-  d = min(d, rodZ(p - vec3(.17, 0, .90), .075, .055, .015)); d = min(d, rodZ(p - vec3(.17, 0, .95), .055, .02, .006)); res = best(res, d, BRASS);
-  vec3 v = p - vec3(-.20, -.10, .58); v.yz *= rot(PI / 2.); res = valve(res, v, .075);
-  vec3 q = p - LAMP; float w = .155 * sqrt(max(1. - pow(clamp((q.z + .02) / .19, -1., 1.), 2.), 0.)); w = max(w, .055 * step(0., q.z));
-  float bulb = max(length(q.xy) - mix(w, .055, smoothstep(.10, .20, q.z)), abs(q.z - .02) - .21) * .55; res = best(res, abs(bulb) - .002, BULB);
-  float a = atan(q.y, q.x) * 3., wire = length(vec2(length(q.xy) - .05 - .020 * sin(q.z * 45.), .022 * sin(a))) - .007;
-  return best(res, max(wire, abs(q.z) - .115) * .5, GLOW);
-}
-#else  // a pipe from floor to ceiling, one shelf high, repeated
-const vec3 AT = vec3(0, 0, 0); const vec2 SIZE = vec2(.40, 3.2); const float PITCH = 0.;
-vec2 map(vec3 p) {
-  vec2 res = vec2(9, 0);
-  res = best(res, rodZ(p - vec3(.05, 0, 0), .066, 3., .004), COPPER); res = best(res, rodZ(p - vec3(-.10, .02, 0), .034, 3., .004), OLD);
-  vec3 q = p; q.z -= 1.6 * round(q.z / 1.6);
-  float d = min(rodZ(q - vec3(.05, 0, -.62), .098, .035, .008), rodZ(q - vec3(.05, 0, -.54), .098, .035, .008)); d = min(d, rodZ(q - vec3(-.10, .02, .30), .052, .03, .006)); res = best(res, d, BRASS);
-  res = best(res, studs(q - vec3(.05, 0, -.58), 8., .085, .017), OLD);
-  dialAt = vec3(.05, -.10, .8 * 0. + .22 + 1.6 * round((p.z - .22) / 1.6)); dialR = .098; needle = .2;
-  return p.z < 0. ? gauge(res, p - dialAt, dialR) : res;
-}
 #endif
 
-float march(vec3 o, vec3 d, out int mat, bool noGlass) {
+float march(vec3 o, vec3 d, out int mat) {
   float t = 0.; mat = -1;
   for (int i = 0; i < 240; i++) {
     vec2 r = map(o + d * t); float s = abs(r.x) * .85;
-    if (s < .0006) { if (noGlass && int(r.y + .5) == BULB) { t += .012; continue; } mat = int(r.y + .5); return t; }
+    if (s < .0006) { mat = int(r.y + .5); return t; }
     t += min(s, .5); if (t > 9.) return -1.;
   }
   return -1.;
@@ -275,22 +187,10 @@ vec4 render(vec2 px) {
   vec3 o = AT + vec3(uv.x, 0, 0) + up * uv.y - f * 4., d = f, sum = vec3(0), thr = vec3(1); bool seen = false;
   float alpha = 1.;
   for (int b = 0; b < 7; b++) {
-    int mat; float t = march(o, d, mat, false);
+    int mat; float t = march(o, d, mat);
     if (t < 0.) { if (!seen) return vec4(sum, alpha < 1. ? 1. - alpha : 0.); sum += thr * room(d); break; }
     vec3 p = o + d * t, n = normalAt(p); if (dot(n, d) > 0.) n = -n;
-    if (mat == BULB) {
-      float F = .06 + .94 * pow(1. - abs(dot(d, n)), 4.);
-      if (rnd() < F) { seen = true; d = reflect(d, n); o = p + n * .006; continue; }
-      thr *= vec3(1., .93, .80); o = p + d * .012; continue;
-    }
     seen = true;
-    if (mat == GLOW) {
-#if SCENE == 7
-      sum += thr * mix(vec3(1.9, .85, .22), vec3(3.4, 2.0, .75), max(dot(n, -d), 0.)); break;
-#else
-      sum += thr * vec3(9., 4.2, 1.1); break;
-#endif
-    }
     map(p);  // sets the dial
     vec3 al; float rough = .16; bool metal = true; float wear = fbm(p * 9. + float(SCENE) * 7., 4), fine = noise(p * 90.);
     if (mat == BRASS) { al = mix(vec3(.93, .64, .26), vec3(.50, .27, .085), smoothstep(.45, .75, wear)); rough = .11 + .18 * wear; }
@@ -298,7 +198,6 @@ vec4 render(vec2 px) {
     else if (mat == COPPER) { al = mix(vec3(.93, .44, .25), vec3(.42, .15, .07), smoothstep(.45, .75, wear)); if (hash31(floor(p * 40.)) > 2.) al = vec3(0); al = mix(al, vec3(.22, .42, .34), .45 * smoothstep(.66, .80, fbm(p * 7. + 3., 4))); rough = .14 + .16 * wear; }
     else if (mat == IRON) { al = mix(vec3(.20, .17, .15), vec3(.26, .12, .06), smoothstep(.55, .75, wear)); rough = .30; }
     else if (mat == RED) { al = mix(vec3(.50, .045, .025), vec3(.26, .03, .02), wear); metal = false; rough = .12; }
-    else if (mat == STONE) { al = mix(hex(0x2f6f78), hex(0xb89a62), smoothstep(.4, .65, wear)); metal = false; rough = .10; }
     else if (mat == DIAL) { al = dialPaint(p); metal = false; rough = .03; }
     else { float g = fbm(vec3(p.x * 2., p.y * 24., p.z * 24.), 4); al = mix(hex(0x2c1409), hex(0x8a4c25), g); metal = false; rough = .14; }
     vec3 q = p + n * .0025;
@@ -307,7 +206,7 @@ vec4 render(vec2 px) {
       if (metal) thr *= al; o = q; d = r;
     } else {
       vec3 l = coneDir(KEY, .28); int m; float nl = dot(n, l);
-      if (nl > 0. && march(q, l, m, true) < 0.) sum += thr * al * vec3(1., .82, .56) * 1.9 * nl;
+      if (nl > 0. && march(q, l, m) < 0.) sum += thr * al * vec3(1., .82, .56) * 1.9 * nl;
       thr *= al; o = q; d = cosineDir(n);
     }
   }

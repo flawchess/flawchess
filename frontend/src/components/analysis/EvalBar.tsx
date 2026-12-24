@@ -5,6 +5,9 @@
  * board occupies the bottom of the bar. In White's view (not flipped) White is at
  * the bottom; flipped to Black's view, Black is at the bottom. The numeric eval is
  * shown in the engine lines, not on the bar itself.
+ *
+ * The themes make an instrument of it (a vial, a brass gauge, a bamboo cane): the `.eval-bar*`
+ * rules in index.css draw the material over the two fills, and what marks their boundary.
  */
 
 import { cn } from '@/lib/utils';
@@ -110,6 +113,8 @@ export function EvalBar({
   return (
     <div
       data-testid={testId}
+      data-white-end={whiteAtBottom ? 'bottom' : 'top'}
+      data-full={whiteFraction <= 0 || whiteFraction >= 1}
       role="img"
       aria-label={ariaLabel}
       className={cn(
@@ -125,13 +130,13 @@ export function EvalBar({
     >
       {/* White (advantage-share) fill — always the light grey so the white area reads. */}
       <div
-        className="absolute inset-x-0 transition-[height] duration-150"
+        className="eval-bar-white absolute inset-x-0 transition-[height] duration-150"
         style={{ background: EVAL_BAR_WHITE, height: whitePercent, ...whiteEnd }}
       />
 
       {/* Black fill */}
       <div
-        className="absolute inset-x-0"
+        className="eval-bar-black absolute inset-x-0"
         style={{ background: EVAL_BAR_BLACK, height: blackPercent, ...blackEnd }}
       />
     </div>

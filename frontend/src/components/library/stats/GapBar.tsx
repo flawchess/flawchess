@@ -117,7 +117,7 @@ export function GapBar({ cell, testId, trailing, layout = 'responsive', leading 
       </span>
       {trailing && <div className={cn('flex', classes.trailing)}>{trailing}</div>}
       <div
-        className={cn('relative h-2.5 rounded-full', classes.track)}
+        className={cn('meter-track relative h-2.5 rounded-full', classes.track)}
         style={{ backgroundColor: PERCENTILE_TRACK }}
         role="img"
         aria-label={ariaLabel}
@@ -140,7 +140,7 @@ export function GapBar({ cell, testId, trailing, layout = 'responsive', leading 
           data-testid={`${testId}-zero`}
         />
         <div
-          className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background"
+          className="meter-dot absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background"
           style={{ left: `${cellPosition(cell)}%`, backgroundColor: color }}
           data-testid={`${testId}-dot`}
         />

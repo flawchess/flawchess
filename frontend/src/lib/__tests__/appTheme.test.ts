@@ -186,10 +186,37 @@ describe('Classic', () => {
   });
 });
 
+describe('instruments', () => {
+  const layer = css.slice(css.indexOf('/* ---- Instruments'), css.indexOf("The Frozen Lake theme's layers"));
+
+  // White and Black are what the bar is about: a theme's material must not swap or drop one.
+  it.each(['exile', 'old-library', 'frozen-lake', 'zen-garden'])('gives both sides of the evaluation bar a material in %s', (id) => {
+    const block = layer.slice(layer.indexOf(`\n[data-theme='${id}'] {`)).split('\n}\n')[0] ?? '';
+    for (const part of ['.eval-bar-white::before', '.eval-bar-black::before', '.eval-bar-black::after', '.eval-bar::after']) expect(block).toContain(part);
+  });
+});
+
+describe('board frames', () => {
+  // ChessBoard reserves --board-rim around the squares. A frame drawn wider than that covers the
+  // buttons and eval bars beside the board.
+  it('reach exactly as far as the room kept for them, in every theme', () => {
+    const frames = [...css.matchAll(/^ {2}\.board-frame \{([^}]*)\}/gm)].map(([, body = '']) => body);
+    expect(frames).toHaveLength(THEME_IDS.length);
+    for (const body of frames) {
+      const rings = [...body.matchAll(/0 0 0 (var\(--board-rim\)|calc\([^;]*?px\)|\d+px) #/g)].map((m) => m[1]);
+      expect(rings.at(-1), body).toBe('var(--board-rim)');
+    }
+    for (const id of THEME_IDS) {
+      const selector = id === 'classic' ? ":root, [data-theme='classic'] {" : `[data-theme='${id}'] {`;
+      expect(declaredIn(selector).has('--board-rim'), id).toBe(true);
+    }
+  });
+});
+
 describe('themed shadows', () => {
   // Unlayered rules beat Tailwind's utilities: without its ring variables a themed box-shadow
   // removed the keyboard focus ring and the active-filter ring.
-  it.each(["[data-slot='button'][data-variant='default']", '.loot-label', '.charcoal-texture', '.item-plate'])(
+  it.each(["[data-slot='button'][data-variant='default']", "[data-slot='slider-thumb']", "[data-slot='switch']", '.loot-label', '.charcoal-texture', '.item-plate'])(
     'keep the focus and filter ring on %s',
     (selector) => {
       const unlayered = css

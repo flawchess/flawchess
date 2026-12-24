@@ -3,8 +3,9 @@
 // runs away from the viewer.
 #include "common.glsl"
 
-const vec3 SUN = normalize(vec3(-.66, -.42, .62));
-const vec3 SUN_COLOR = vec3(1.0, .83, .62) * 3.35;
+// Late in the afternoon: long shadows across the gravel, gold on everything that faces the sun.
+const vec3 SUN = normalize(vec3(-.72, -.36, .43));
+const vec3 SUN_COLOR = vec3(1.0, .74, .45) * 4.6;
 // The sky is painted brighter than the light it casts, or the gravel would lose its relief.
 const float SKYLIGHT = .55;
 const float EYE = 2.35;
@@ -13,10 +14,10 @@ const float PITCH = .27, RINGS = PITCH * 5.5;
 
 vec3 sky(vec3 d) {
   float h = max(d.z, 0.);
-  vec3 c = mix(vec3(3.1, 2.45, 1.66), vec3(2.9, 2.62, 2.12), smoothstep(.0, .20, h));
-  c = mix(c, vec3(1.75, 2.12, 2.20), smoothstep(.12, .52, h));
+  vec3 c = mix(vec3(3.3, 2.18, 1.20), vec3(2.9, 2.30, 1.62), smoothstep(.0, .20, h));
+  c = mix(c, vec3(1.45, 1.86, 1.98), smoothstep(.10, .50, h));
   float s = max(dot(normalize(vec3(d.xy, h)), normalize(vec3(-.55, .8, .30))), 0.);
-  c += vec3(1., .72, .42) * .40 * pow(s, 7.);
+  c += vec3(1., .60, .26) * .95 * pow(s, 6.);
   // Long veils of cloud, like strokes of a wet brush.
   vec2 q = vec2(d.x / (d.y + .2), h);
   float cl = fbm(vec2(q.x * 1.5 + 3., q.y * 13.) + .8 * fbm(q * vec2(2.5, 9.), 3), 5);
@@ -24,7 +25,7 @@ vec3 sky(vec3 d) {
 }
 vec3 mist(vec3 c, float t, float z) {
   float k = 1. - exp(-t * .0021 * exp(-max(z, 0.) * .010));
-  return mix(c, vec3(2.0, 1.74, 1.36), k);
+  return mix(c, vec3(2.15, 1.62, 1.08), k);
 }
 
 // ---- the garden
@@ -391,11 +392,11 @@ vec4 render(vec2 px) {
     }
     vec3 p = o + d * t, n = normalAt(p, max(.004, .0004 * t)), al; float gloss; if (dot(n, d) > 0.) n = -n;
     surface(p, n, mat, al, gloss);
-    float veil = b == 0 ? 1. - exp(-t * .0018) : 0.; sum += thr * veil * vec3(1.60, 1.46, 1.22); thr *= 1. - veil;
+    float veil = b == 0 ? 1. - exp(-t * .0018) : 0.; sum += thr * veil * vec3(1.75, 1.36, .94); thr *= 1. - veil;
     if (mat == SAND) n = normalize(n + (vec3(noise(p * 60.), noise(p * 60. + 9.), .5) - .5) * .35);
     vec3 q = p + n * (.006 + .0004 * t);
     if (gloss > 0. && rnd() < gloss * .5 + .5 * pow(1. - max(dot(-d, n), 0.), 5.)) { o = q; d = normalize(reflect(d, n) + .25 * cosineDir(n)); continue; }
-    if (mat == SHOJI && al.g > .5) sum += thr * vec3(1.0, .66, .34) * .34;
+    if (mat == SHOJI && al.g > .5) sum += thr * vec3(1.0, .60, .26) * .62;
     vec3 l = coneDir(SUN, .02); float nl = dot(n, l); if (mat == MOSS || mat == BUSH) nl = max(nl, 0.) * .75 + .2;
     if (nl > 0.) sum += thr * al * SUN_COLOR * nl * sunAt(q, l);
     thr *= al; if (b == 2) { sum += thr * vec3(.9, .9, .85) * .5; break; }

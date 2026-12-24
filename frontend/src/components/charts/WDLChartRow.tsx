@@ -130,7 +130,7 @@ export function WDLChartRow({
 
       {/* Stacked WDL bar with glass overlay and inline labels — dimmed for low sample size */}
       <div
-        className={cn('flex w-full overflow-hidden rounded mb-0', barHeight)}
+        className={cn('result-bar flex w-full overflow-hidden rounded mb-0', barHeight)}
         style={dimStyle}
       >
         {data.win_pct > 0 && (

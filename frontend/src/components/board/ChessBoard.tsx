@@ -1,6 +1,5 @@
 import { useRef, useLayoutEffect, useState, useCallback, useMemo, useId, type RefObject } from 'react';
 import { Chessboard } from 'react-chessboard';
-import { useTheme } from '../../lib/appTheme';
 import { arrowSortKey, NEUTRAL_ARROW_COLOR } from '../../lib/arrowColor';
 import {
   darkSquareStyle,
@@ -13,7 +12,8 @@ import {
 import { HIGHLIGHT_PULSE_DURATION_MS, HIGHLIGHT_PULSE_ITERATIONS } from '../../lib/highlightPulse';
 import { DepthLabel, SquareMarkerGroup } from './boardMarkers';
 import type { SquareMarker } from './boardMarkers';
-import { BeamArrow } from './BeamArrow';
+import { useArrowLook } from './arrowLooks';
+import { ThemedArrow } from './ThemedArrow';
 import { squareToCoords, buildArrowPath, arrowMoveKey, dedupeArrowsByMove } from './arrowGeometry';
 import { computeBoardSize } from './boardSize';
 import { BoardBackdrop } from './BoardBackdrop';
@@ -269,7 +269,7 @@ function ArrowOverlay({
   boardWidth: number;
   flipped: boolean;
 }) {
-  const isBeam = useTheme() === 'exile';
+  const look = useArrowLook();
   // Pattern ids are document-global, and several boards can be on one page.
   const hatchIdPrefix = `arrow-hatch-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   if (arrows.length === 0 && markers.length === 0) return null;
@@ -347,9 +347,10 @@ function ArrowOverlay({
         // highlighted arrow to a new slot — React would unmount/remount its
         // <path>, restarting the CSS pulse animation. Move-keyed elements are
         // stable across hover-driven re-sorts.
-        if (isBeam) {
+        if (look !== null) {
           return (
-            <BeamArrow
+            <ThemedArrow
+              look={look}
               key={arrowMoveKey(arrow)}
               x1={x1 * sqSize}
               y1={y1 * sqSize}
@@ -414,6 +415,8 @@ export function ChessBoard({ position, onPieceDrop, flipped = false, lastMove, l
   // hidden via Tailwind `hidden lg:flex` / `lg:hidden`) causes react-chessboard's
   // passive effect to throw "Square width not found" when it measures squares at 0.
   const [boardWidth, setBoardWidth] = useState(0);
+  // Thickness of the theme's frame around the squares (`--board-rim`, the container's padding).
+  const [rimPx, setRimPx] = useState(0);
   const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
   const [prevPosition, setPrevPosition] = useState<string>(position);
   const lastTouchTapRef = useRef<TouchTap | null>(null);
@@ -425,12 +428,19 @@ export function ChessBoard({ position, onPieceDrop, flipped = false, lastMove, l
   useLayoutEffect(() => {
     const updateWidth = () => {
       if (containerRef.current) {
+        // Bug fix (UAT, foldable): the frame was drawn outside the board's box and covered the
+        // buttons and eval bars beside it. The box now holds both, so the squares get what the
+        // frame leaves: of the width, of the height and of the caller's maxWidth. A theme
+        // switch changes the padding, which the observer below reports.
+        const rim = parseFloat(window.getComputedStyle(containerRef.current).paddingLeft) || 0;
+        const frame = 2 * rim;
         const containerWidth = containerRef.current.clientWidth;
         // heightRef points at a wrapper the caller sizes via flex-1 min-h-0 (the
         // /analysis board row gives the board this treatment); when unset (e.g.
         // the Openings board), heightBudget is Infinity and sizing is width-driven.
         const heightBudget = heightRef?.current?.clientHeight ?? Infinity;
-        setBoardWidth(computeBoardSize(containerWidth, heightBudget, maxWidth));
+        setRimPx(rim);
+        setBoardWidth(computeBoardSize(containerWidth - frame, heightBudget - frame, maxWidth - frame));
       }
     };
 
@@ -624,18 +634,22 @@ export function ChessBoard({ position, onPieceDrop, flipped = false, lastMove, l
   const libraryBoard = useMemo(() => <Chessboard options={options} />, [options]);
 
   return (
-    <div ref={containerRef} className="w-full" data-testid="chessboard">
+    <div ref={containerRef} className="w-full p-(--board-rim)" data-testid="chessboard">
       {boardWidth > 0 && (
-      // The grip sits outside the clipped board box: its hover circle is centred on the board's
-      // corner and reaches past the board's edge, as on lichess.
-      <div className="board-frame" style={{ position: 'relative', width: boardWidth, height: boardWidth }}>
+      // The frame itself is not positioned: a positioned one would lay its drop shadow over the
+      // buttons and eval bars beside the board instead of behind them.
+      <div className="board-frame" style={{ width: boardWidth, height: boardWidth }}>
+      {/* The grip sits outside the clipped board box: its hover circle is centred on the board's
+          corner and reaches past the board's edge, as on lichess. */}
+      <div style={{ position: 'relative', width: boardWidth, height: boardWidth }}>
         <div style={{ position: 'relative', width: boardWidth, height: boardWidth, touchAction: 'none', borderRadius: '0.5rem', overflow: 'hidden' }}>
           <BoardBackdrop />
           {libraryBoard}
           <BoardCoordinates boardWidth={boardWidth} flipped={flipped} />
           <ArrowOverlay arrows={arrows} markers={squareMarkers} boardWidth={boardWidth} flipped={flipped} />
         </div>
-        {resize !== undefined && <BoardResizeGrip handle={resize} />}
+        {resize !== undefined && <BoardResizeGrip handle={resize} rimPx={rimPx} />}
+      </div>
       </div>
       )}
     </div>

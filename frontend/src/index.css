@@ -105,11 +105,14 @@
     --board-light-fill: var(--board-light);
     --board-grip: #5C3A21;
     --board-grip-hover: rgba(191, 87, 0, 0.7);
+    /* How far the board's frame (.board-frame) reaches: ChessBoard keeps this much room for it. */
+    --board-rim: 6px;
     /* The two sides: eval bar, eval chart, clock badges, accuracy pills. */
     --side-white: #d9cfc2;
     --side-black: #3a322c;
     --side-white-ink: #000000;
     --side-black-ink: #ffffff;
+    --bar-sheen: linear-gradient(to bottom, rgba(255,255,255,0.35) 0%, rgba(255,255,255,0.05) 60%, rgba(0,0,0,0.05) 100%);
     --side-badge-shadow: none;
     --eval-line: #efe5d6;
     --eval-phase-label: #a3978b;
@@ -231,10 +234,12 @@
     --board-light-fill: transparent;
     --board-grip: #1c3034;
     --board-grip-hover: rgba(188, 203, 176, 0.7);
+    --board-rim: 5px;
     --side-white: #bccbb0;
     --side-black: #0a1513;
     --side-white-ink: #13201d;
     --side-black-ink: #bccbb0;
+    --bar-sheen: repeating-linear-gradient(to right, transparent 0 5px, rgb(8 18 16 / 0.3) 5px 6px), linear-gradient(to bottom, rgb(255 255 255 / 0.14), transparent 45%, rgb(0 0 0 / 0.18));
     --side-badge-shadow: 0 0 0 1px #0a1416, 0 1px 0 1px rgb(188 219 214 / 0.18), inset 0 2px 4px rgb(8 18 16 / 0.55);
     --eval-line: #dfe9d6;
     --eval-phase-label: #7d948b;
@@ -315,10 +320,12 @@
     --board-light-fill: transparent;
     --board-grip: #14283c;
     --board-grip-hover: rgba(220, 170, 88, 0.75);
+    --board-rim: 3px;
     --side-white: #e2d2ad;
     --side-black: #10222e;
     --side-white-ink: #1a1008;
     --side-black-ink: #d5e6ee;
+    --bar-sheen: linear-gradient(to bottom, rgb(0 0 0 / 0.2), rgb(255 255 255 / 0.28) 8% 16%, rgb(255 255 255 / 0.03) 32%, transparent 55%, rgb(0 0 0 / 0.5));
     --side-badge-shadow: inset 0 0 0 1px rgb(220 170 88 / 0.45);
     --eval-line: #ffe2a4;
     --eval-phase-label: #a08f78;
@@ -336,7 +343,7 @@
     --metric-veil: rgb(12 10 9 / 0.6);
 }
 
-/* Steampunk Library: a diagram page of an old chess book, read by candlelight between walnut shelves.
+/* Steampunk Library: a diagram page of an old chess book, read by candlelight in the long room of a library.
    Paper is what is active or yours to press, wood is everything that holds it. Meanings keep their
    hues (flaws, results, engines). Layers and ornaments are after the Exile ones. */
 [data-theme='old-library'] {
@@ -398,10 +405,12 @@
     --board-light-fill: transparent;
     --board-grip: #4a2a14;
     --board-grip-hover: rgba(214, 169, 90, 0.75);
+    --board-rim: 5px;
     --side-white: #e8d3a2;
     --side-black: #140904;
     --side-white-ink: #26140a;
     --side-black-ink: #f0dfbd;
+    --bar-sheen: repeating-linear-gradient(-52deg, rgb(20 9 4 / 0.3) 0 1px, transparent 1px 3.5px), linear-gradient(to bottom, rgb(255 236 190 / 0.22), transparent 40%, rgb(20 9 4 / 0.28));
     --side-badge-shadow: inset 0 0 0 1px rgb(214 169 90 / 0.5);
     --eval-line: #fbeac4;
     --eval-phase-label: #94713f;
@@ -480,10 +489,12 @@
     --board-light-fill: transparent;
     --board-grip: #7fb1c6;
     --board-grip-hover: rgba(20, 80, 106, 0.8);
+    --board-rim: 6px;
     --side-white: #ffffff;
     --side-black: #245b71;
     --side-white-ink: #0f3346;
     --side-black-ink: #ffffff;
+    --bar-sheen: linear-gradient(112deg, transparent 18%, rgb(255 255 255 / 0.2) 18.5% 30%, transparent 30.5% 62%, rgb(255 255 255 / 0.13) 62.5% 70%, transparent 70.5%), linear-gradient(to bottom, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.05) 28%, transparent 75%, rgb(4 32 47 / 0.22));
     --side-badge-shadow: inset 0 0 0 1px #8fb9cb;
     --eval-line: #0a2a3a;
     --eval-phase-label: #41606f;
@@ -561,10 +572,12 @@
     --board-light-fill: transparent;
     --board-grip: #8d7355;
     --board-grip-hover: rgba(70, 52, 41, 0.8);
+    --board-rim: 9px;
     --side-white: #ffffff;
     --side-black: #3f4543;
     --side-white-ink: #2a2622;
     --side-black-ink: #ffffff;
+    --bar-sheen: linear-gradient(to bottom, rgb(255 255 255 / 0.3) 0 5%, transparent 6% 18%, rgb(255 255 255 / 0.2) 19% 22%, transparent 23% 66%, rgb(255 255 255 / 0.11) 67% 71%, transparent 72% 84%, rgb(255 255 255 / 0.28) 85%);
     --side-badge-shadow: inset 0 0 0 1px #a89777;
     --eval-line: #17130f;
     --eval-phase-label: #5f574c;
@@ -681,6 +694,12 @@
     --sidebar-primary-foreground: #ffffff;
 }
 
+/* On a phone every pixel of the frame comes off the squares: thinner ones. */
+@media (max-width: 639px) {
+  :root:not([data-theme]), [data-theme='classic'], [data-theme='chess-clock'], [data-theme='old-library'], [data-theme='frozen-lake'] { --board-rim: 4px; }
+  [data-theme='zen-garden'] { --board-rim: 6px; }
+}
+
 
 @theme inline {
     --font-sans: var(--app-font);
@@ -755,6 +774,8 @@
   * {
     @apply border-border outline-ring/50;
     }
+  /* The page's scrollbar in the colors of the theme: the browser's own was white beside a dark page. */
+  html { scrollbar-color: color-mix(in oklab, var(--brand-brown) 60%, var(--background)) var(--background); }
   body {
     @apply bg-background text-foreground;
     overflow-x: hidden;
@@ -884,18 +905,23 @@
   font-size-adjust: 0.485;
   .font-brand, .font-mono { font-size-adjust: none; }
 
-  /* The page itself floats in the same void, among loose scraps of the floor, dimmed so text and
-     charts stay in front. */
+  /* The nave of a ruined cathedral, adrift in the void: dim behind the page's content (text and charts
+     stay in front), lit by its fires and the eclipse beside it. */
+  body:has(.leaves-side-room)::before { --page-half: 460px; }
   body::before {
+    --page-half: 620px;
+    --dusk: rgb(5 7 10 / 0.8);
+    --lit: rgb(5 7 10 / 0.14);
     content: '';
     position: fixed;
     inset: 0;
     z-index: -2;
     pointer-events: none;
     background:
-      radial-gradient(ellipse 90% 85% at 50% 40%, rgb(5 8 9 / 0.58), rgb(5 8 9 / 0.74) 100%),
-      url('./assets/themes/exile/scraps.webp') 50% 0 / 1500px,
-      url('./assets/themes/exile/cosmos.webp') center / cover #07090a;
+      linear-gradient(to right,
+        var(--lit) calc(50% - var(--page-half) - 260px), var(--dusk) calc(50% - var(--page-half)),
+        var(--dusk) calc(50% + var(--page-half)), var(--lit) calc(50% + var(--page-half) + 260px)),
+      url('./assets/themes/exile/nave.webp') center / cover #07090a;
   }
 
   .board-backdrop, .board-backdrop-mini {
@@ -931,7 +957,7 @@
     box-shadow:
       0 0 0 1px #1a0f06,
       0 0 0 2px #dcaa58,
-      0 0 0 3px #4a3215,
+      0 0 0 var(--board-rim) #4a3215,
       0 0 34px rgb(58 82 224 / 0.45);
   }
   .board-coordinates { text-shadow: 0 0 3px #000, 0 1px 2px #000, 0 0 1px #000; }
@@ -1170,21 +1196,68 @@
 /* One tile of stars.webp, so the loop has no jump. */
 @keyframes exile-drift { to { transform: translate3d(-400px, -400px, 0); } }
 
-/* The portal into Exile (lib/themePortal.ts). */
-@property --portal-r {
-  syntax: '<length>';
+/* How a theme comes in when it is picked in the settings (lib/themePortal.ts). One number runs from 0 to 1;
+   every theme makes a different shape of it, around the tapped button or over the whole screen. */
+@property --portal {
+  syntax: '<number>';
   inherits: true;
-  initial-value: 0px;
+  initial-value: 0;
+}
+@keyframes theme-portal {
+  from { --portal: 0; }
+  to { --portal: 1; }
 }
 html[data-portal]::view-transition-old(root) { animation: none; }
 html[data-portal]::view-transition-new(root) {
   mix-blend-mode: normal;
-  mask-image: radial-gradient(circle at var(--portal-x) var(--portal-y), #000 calc(var(--portal-r) * 0.8), transparent var(--portal-r));
-  animation: exile-portal 1.1s cubic-bezier(0.6, 0, 0.3, 1) both;
+  animation: theme-portal 1.1s cubic-bezier(0.6, 0, 0.3, 1) both;
 }
-@keyframes exile-portal {
-  from { --portal-r: 0px; }
-  to { --portal-r: 260vmax; }
+html[data-portal='exile']::view-transition-new(root) {
+  mask-image: radial-gradient(circle at var(--portal-x) var(--portal-y), #000 calc(var(--portal) * 208vmax), transparent calc(var(--portal) * 260vmax));
+}
+/* A lamp over the page is switched on. */
+html[data-portal='classic']::view-transition-new(root) {
+  animation-duration: 0.8s;
+  mask-image: radial-gradient(circle at 50% 0, #000 calc(var(--portal) * 130vmax), transparent calc(var(--portal) * 260vmax));
+}
+/* Once around the dial, with a soft edge before the hand. */
+html[data-portal='chess-clock']::view-transition-new(root) {
+  mask-image: conic-gradient(#000 calc(var(--portal) * 384deg - 24deg), transparent calc(var(--portal) * 384deg));
+}
+/* The blades of an iris: an octagon that turns while it opens. */
+html[data-portal='old-library']::view-transition-new(root) {
+  --r: calc(var(--portal) * 160vmax);
+  --a: calc(var(--portal) * 120deg);
+  clip-path: polygon(
+    calc(var(--portal-x) + var(--r) * cos(var(--a))) calc(var(--portal-y) + var(--r) * sin(var(--a))),
+    calc(var(--portal-x) + var(--r) * cos(var(--a) + 45deg)) calc(var(--portal-y) + var(--r) * sin(var(--a) + 45deg)),
+    calc(var(--portal-x) + var(--r) * cos(var(--a) + 90deg)) calc(var(--portal-y) + var(--r) * sin(var(--a) + 90deg)),
+    calc(var(--portal-x) + var(--r) * cos(var(--a) + 135deg)) calc(var(--portal-y) + var(--r) * sin(var(--a) + 135deg)),
+    calc(var(--portal-x) + var(--r) * cos(var(--a) + 180deg)) calc(var(--portal-y) + var(--r) * sin(var(--a) + 180deg)),
+    calc(var(--portal-x) + var(--r) * cos(var(--a) + 225deg)) calc(var(--portal-y) + var(--r) * sin(var(--a) + 225deg)),
+    calc(var(--portal-x) + var(--r) * cos(var(--a) + 270deg)) calc(var(--portal-y) + var(--r) * sin(var(--a) + 270deg)),
+    calc(var(--portal-x) + var(--r) * cos(var(--a) + 315deg)) calc(var(--portal-y) + var(--r) * sin(var(--a) + 315deg)));
+}
+/* Frost grows in from the edges of the screen. */
+html[data-portal='frozen-lake']::view-transition-new(root) {
+  mask-image: radial-gradient(ellipse 75% 75% at center, transparent calc(100% - var(--portal) * 135%), #000 calc(135% - var(--portal) * 135%));
+}
+/* Five strokes of a wide brush, one after the other, there and back. */
+html[data-portal='zen-garden']::view-transition-new(root) {
+  --there: linear-gradient(to right, #000 calc(100% - 120px), transparent);
+  --back: linear-gradient(to left, #000 calc(100% - 120px), transparent);
+  --stroke: calc((100% + 120px) * 2.2);
+  animation-duration: 1.3s;
+  animation-timing-function: linear;
+  mask-image: var(--there), var(--back), var(--there), var(--back), var(--there);
+  mask-repeat: no-repeat;
+  mask-position: 0 0, 100% 25%, 0 50%, 100% 75%, 0 100%;
+  mask-size:
+    clamp(0px, var(--stroke) * var(--portal), 100% + 120px) 20.4%,
+    clamp(0px, var(--stroke) * (var(--portal) - 0.13), 100% + 120px) 20.4%,
+    clamp(0px, var(--stroke) * (var(--portal) - 0.26), 100% + 120px) 20.4%,
+    clamp(0px, var(--stroke) * (var(--portal) - 0.39), 100% + 120px) 20.4%,
+    clamp(0px, var(--stroke) * (var(--portal) - 0.52), 100% + 120px) 20.4%;
 }
 
 /* ---- The Classic theme's layers: warm charcoal under one lamp, and in the app its own board at night.
@@ -1247,9 +1320,9 @@ html:is([data-theme='classic'], :not([data-theme])) {
   .board-frame {
     box-shadow:
       0 0 0 1px #1a0f08,
-      0 0 0 4px #5c3a21,
-      0 0 0 5px #b07a4a,
-      0 0 0 6px #140d08,
+      0 0 0 calc(var(--board-rim) - 2px) #5c3a21,
+      0 0 0 calc(var(--board-rim) - 1px) #b07a4a,
+      0 0 0 var(--board-rim) #140d08,
       0 14px 40px rgb(0 0 0 / 0.65);
   }
 
@@ -1276,13 +1349,15 @@ html:is([data-theme='classic'], :not([data-theme])) {
   font-size-adjust: 0.48;
   .font-brand, .font-mono { font-size-adjust: none; }
 
-  /* The bookcase, dark behind the page's content (text can stand on it without a panel) and
-     candlelit beside it. */
+  /* The long room, dark behind the page's content (text can stand on it without a panel) and lamplit
+     beside it. The veil multiplies: a see-through one turned the lamps under its edge grey, as if they
+     were off. */
   body:has(.leaves-side-room)::before { --page-half: 460px; }
   body::before {
     --page-half: 620px;
-    --dusk: rgb(16 8 3 / 0.84);
-    --lit: rgb(16 8 3 / 0.2);
+    --dusk: rgb(56 36 24);
+    --amber: rgb(196 134 74);
+    --lit: rgb(236 218 200);
     content: '';
     position: fixed;
     inset: 0;
@@ -1290,9 +1365,11 @@ html:is([data-theme='classic'], :not([data-theme])) {
     pointer-events: none;
     background:
       linear-gradient(to right,
-        var(--lit) calc(50% - var(--page-half) - 260px), var(--dusk) calc(50% - var(--page-half)),
-        var(--dusk) calc(50% + var(--page-half)), var(--lit) calc(50% + var(--page-half) + 260px)),
-      url('./assets/themes/old-library/shelves.webp') center bottom / cover #140a05;
+        var(--lit) calc(50% - var(--page-half) - 260px), var(--amber) calc(50% - var(--page-half) - 90px),
+        var(--dusk) calc(50% - var(--page-half)), var(--dusk) calc(50% + var(--page-half)),
+        var(--amber) calc(50% + var(--page-half) + 90px), var(--lit) calc(50% + var(--page-half) + 260px)),
+      url('./assets/themes/old-library/long-room.webp') center bottom / cover #140a05;
+    background-blend-mode: multiply, normal;
   }
 
   .board-backdrop, .board-backdrop-mini {
@@ -1307,9 +1384,9 @@ html:is([data-theme='classic'], :not([data-theme])) {
   .board-frame {
     box-shadow:
       0 0 0 1px #26140a,
-      0 0 0 3px #7a4a24,
-      0 0 0 4px #d6a95a,
-      0 0 0 5px #26140a,
+      0 0 0 calc(var(--board-rim) - 2px) #7a4a24,
+      0 0 0 calc(var(--board-rim) - 1px) #d6a95a,
+      0 0 0 var(--board-rim) #26140a,
       0 10px 40px rgb(0 0 0 / 0.7),
       0 0 70px rgb(255 160 60 / 0.16);
   }
@@ -1394,6 +1471,232 @@ html:is([data-theme='classic'], :not([data-theme])) {
     radial-gradient(circle closest-side, transparent 20%, var(--square-highlight) 70%, transparent 100%) !important;
 }
 
+/* Chess Clock: the four corner marks of a cursor on a display. Shares, so that they fit a mini board too. */
+[data-theme='chess-clock'] [data-square] > [style*='--square-highlight'] {
+  --mark: linear-gradient(var(--square-highlight), var(--square-highlight));
+  background-image: var(--mark), var(--mark), var(--mark), var(--mark), var(--mark), var(--mark), var(--mark), var(--mark);
+  background-position: 0 0, 0 0, 100% 0, 100% 0, 0 100%, 0 100%, 100% 100%, 100% 100%;
+  background-size: 32% 8%, 8% 32%;
+  background-repeat: no-repeat;
+}
+/* Steampunk Library: a wash of watercolor on the printed page, which dries darker toward its edge. */
+[data-theme='old-library'] [data-square] > [style*='--square-highlight'] {
+  background-image: radial-gradient(closest-corner, transparent 42%, var(--square-highlight) 92%);
+}
+/* Zen Garden: an enso, drawn around the piece in the color of the highlight. Three layers of it, because
+   the highlights are see-through. */
+[data-theme='zen-garden'] [data-square] > [style*='--square-highlight'] {
+  --wash: linear-gradient(var(--square-highlight), var(--square-highlight));
+  position: relative;
+  isolation: isolate;
+  background: radial-gradient(circle closest-side, var(--square-highlight) 72%, transparent 96%) !important;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 1%;
+    z-index: -1;
+    background: var(--wash), var(--wash), var(--wash);
+    mask: url('./assets/themes/zen-garden/ring.webp?no-inline') center / 100% 100% no-repeat;
+  }
+}
+
+/* ---- The board arrows of the themes (ThemedArrow.tsx; Exile's beams are in its own block). --arrow is the
+   arrow's color, --arrow-line thins the outlines on mini boards. Every look has an outline that stands out
+   from both its board's colors. */
+[data-arrow] {
+  stroke-linejoin: round;
+  .arrow-casing, .arrow-rim, .arrow-second, .arrow-shine, .arrow-dry { fill: none; }
+  .arrow-fill { fill: var(--arrow); }
+  .arrow-fill-second { fill: var(--arrow-second); }
+  .arrow-second { stroke: var(--arrow-second); }
+}
+[data-arrow='lcd'] .arrow-casing { stroke: #0a1513; stroke-width: calc(3.4px * var(--arrow-line)); stroke-linejoin: miter; fill: #0a1513; }
+[data-arrow='clock-hand'] {
+  .arrow-casing { stroke: #1e0f06; stroke-width: calc(5px * var(--arrow-line)); }
+  .arrow-rim { stroke: #e9c176; stroke-width: calc(2.8px * var(--arrow-line)); }
+  .arrow-shine { stroke: color-mix(in oklab, var(--arrow) 35%, #fff4d8); stroke-width: 1px; }
+}
+[data-arrow='ice'] {
+  .arrow-casing { stroke: #0f3f57; stroke-width: calc(4.4px * var(--arrow-line)); }
+  .arrow-rim { stroke: #ffffff; stroke-width: calc(2.4px * var(--arrow-line)); }
+  .arrow-lit { fill: #ffffff; opacity: 0.34; }
+  .arrow-shade { fill: #04202f; opacity: 0.24; }
+  .arrow-shine { fill: none; stroke: #ffffff; stroke-width: 0.9px; opacity: 0.8; }
+}
+[data-arrow='brush'] {
+  .arrow-casing { stroke: #faf5e8; stroke-width: calc(3.6px * var(--arrow-line)); opacity: 0.75; }
+  .arrow-fill { stroke: color-mix(in oklab, var(--arrow) 60%, black); stroke-width: calc(1.1px * var(--arrow-line)); }
+  .arrow-dry { stroke: #faf5e8; stroke-linecap: round; opacity: 0.7; }
+}
+
+/* ---- Instruments: the evaluation bars (EvalBar.tsx), result bars, meters (a track with a dot), sliders, switches, progress bars and
+   the drill's countdown ring. Their colors say something (the two sides, the engine in the frame, win, draw,
+   loss, the time left), so a theme only lays its material over them; result bars get theirs from --bar-sheen.
+   The import's progress bar (no role) also turns green or red, so only the other ones are colored here.
+   A drill shows an empty .eval-bar until the solution. Classic only gets the gloss of its result bars. Chess Clock's evaluation bar is in its own block. */
+.eval-bar-white::before, .eval-bar-black::before { position: absolute; inset: 0; }
+/* What marks the boundary, across the inner end of the dark fill. */
+.eval-bar-black::after { position: absolute; inset-inline: 0; height: var(--mark); bottom: calc(var(--mark) / -2); }
+.eval-bar[data-white-end='top'] .eval-bar-black::after { bottom: auto; top: calc(var(--mark) / -2); }
+.eval-bar[data-full='true'] .eval-bar-black::after { display: none; }
+.eval-bar::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to right, rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.03) 60%, rgb(0 0 0 / 0.1)); }
+html:not([data-theme='classic'])[data-theme] {
+  /* A bead with a highlight; its color is the verdict. */
+  .meter-dot { background-image: radial-gradient(circle at 34% 28%, rgb(255 255 255 / 0.75), rgb(255 255 255 / 0.12) 34%, transparent 55%, rgb(0 0 0 / 0.35)); }
+  .quality-bar > * { background-image: var(--bar-sheen); }
+  [data-slot='progress-indicator'], [data-slot='slider-range'] { background-image: var(--bar-sheen); }
+}
+
+/* Pawn of Exile: a vial. Light like that of the bone pieces floats in the void of the board. */
+[data-theme='exile'] {
+  .eval-bar { border-radius: 9px; background: #0c0a0c; box-shadow: 0 0 0 1px #160d05, 0 0 9px rgb(0 0 0 / 0.8); }
+  .eval-bar-white::before { content: ''; background: linear-gradient(to right, #7d6238, #ead7ab 30%, #fff6da 46%, #dcc691 70%, #6f5630); }
+  .eval-bar-black::before { content: ''; background: linear-gradient(to right, rgb(2 8 14 / 0.75), transparent 45%, rgb(2 8 14 / 0.6)), url('./assets/themes/exile/cosmos.webp') center / 460px; }
+  .eval-bar-black::after { --mark: 16px; content: ''; background: radial-gradient(75% 50% at 50% 50%, #fff6d0, #ffc053 28%, rgb(255 140 40 / 0.5) 58%, transparent); }
+  /* The glass. */
+  .eval-bar::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to right, rgb(255 255 255 / 0.1), transparent 14%, rgb(255 255 255 / 0.42) 20% 27%, transparent 38% 80%, rgb(255 255 255 / 0.2) 90%, transparent);
+  }
+  .result-bar { box-shadow: 0 0 0 1px #58432a; }
+  [data-slot='slider-track'], [data-slot='progress'] { background-color: #050303; box-shadow: 0 0 0 1px #58432a; }
+  .meter-track { box-shadow: 0 0 0 1px #58432a, inset 0 1px 3px rgb(0 0 0 / 0.8); }
+  .meter-dot { border-color: #dcaa58; box-shadow: 0 0 0 1px #1a0f06, 0 1px 4px #000; }
+  /* A ruby in a gold setting. */
+  [data-slot='slider-thumb'] {
+    border-color: #dcaa58;
+    background: radial-gradient(circle at 34% 28%, #ffd2b8 0 8%, #e0503a 24%, #8d1a14 58%, #3d0706);
+    box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), 0 0 0 1px #1a0f06, 0 2px 6px #000;
+  }
+  [data-slot='switch'] { box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), 0 0 0 1px #58432a, inset 0 2px 4px rgb(0 0 0 / 0.65); }
+  [data-slot='switch-thumb'] { background: radial-gradient(circle at 34% 28%, #6d6355, #2b241d 60%, #120e0a); }
+  [data-slot='switch-thumb'][data-state='checked'] { background: radial-gradient(circle at 34% 28%, #ffffff, #ffe9b8 38%, #a8691e); box-shadow: 0 0 7px rgb(255 214 130 / 0.85); }
+  .timer-ring { border-radius: 9999px; background: radial-gradient(circle, #15100c 40%, #050303 66%); box-shadow: 0 0 0 1px #160d05, 0 0 0 3px #8a6a3c, 0 0 0 4px #160d05; }
+}
+
+/* Steampunk Library: a brass gauge with a printed scale and a pointer that slides on it. */
+[data-theme='old-library'] {
+  .eval-bar { border-radius: 4px; box-shadow: 0 0 0 1px #2c1707, 0 0 0 2px #a5742f, 0 0 0 3px #2c1707; }
+  .eval-bar-white::before { content: ''; background: linear-gradient(to right, #a08047, #f0dcab 26%, #fff3d2 44%, #e6cf9b 74%, #96753d); }
+  .eval-bar-black::before { content: ''; background: linear-gradient(to right, #080301, #3b2112 28%, #5a3820 42%, #27130a 74%, #080301); }
+  /* Eight marks along the bar, a long one in the middle. */
+  .eval-bar::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(#a5742f, #a5742f) center / 100% 2px no-repeat,
+      repeating-linear-gradient(to bottom, transparent 0 calc(12.5% - 1px), #a5742f calc(12.5% - 1px) calc(12.5% + 0.5px), transparent calc(12.5% + 0.5px) 12.5%) right / 50% 100% no-repeat;
+  }
+  .eval-bar-black::after {
+    --mark: 9px;
+    content: '';
+    z-index: 1;
+    border-block: 1px solid #1e0f06;
+    background: linear-gradient(to right, rgb(44 23 7 / 0.55), transparent 30% 65%, rgb(44 23 7 / 0.6)), linear-gradient(to bottom, #8a5a20, #ffe9b0 30%, #d29a45 58%, #6b4319);
+  }
+  .result-bar { box-shadow: 0 0 0 1px #7a5432; }
+  [data-slot='slider-track'], [data-slot='progress'] { background-color: #160a04; box-shadow: 0 0 0 1px #7a5432; }
+  [data-slot='slider-range'], [role='progressbar'] > [data-slot='progress-indicator'] { background-color: #c08d42; }
+  .meter-track { border-radius: 2px; box-shadow: 0 0 0 1px #7a5432, inset 0 1px 3px rgb(0 0 0 / 0.6); }
+  .meter-dot { border-color: #d6a24e; box-shadow: 0 0 0 1px #2c1707, 0 1px 3px rgb(0 0 0 / 0.7); }
+  /* A turned brass knob. */
+  [data-slot='slider-thumb'], [data-slot='switch-thumb'] {
+    background: radial-gradient(circle, #7a4c16 0 14%, #ffe9b0 16% 20%, transparent 22%), conic-gradient(from 25deg, #ffedbd, #a56d26, #f0c674, #7a4c16, #e9bb66, #8f5c1f, #ffedbd);
+  }
+  [data-slot='slider-thumb'] { border-color: #3a200b; box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), 0 2px 5px rgb(0 0 0 / 0.65); }
+  [data-slot='switch'] { box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), 0 0 0 1px #7a5432, inset 0 2px 4px rgb(0 0 0 / 0.6); }
+  [data-slot='switch-thumb'] { box-shadow: 0 0 0 1px #3a200b, 0 1px 3px rgb(0 0 0 / 0.7); }
+  /* A pocket watch: the time runs along the inside of its case. */
+  .timer-ring { border-radius: 9999px; background: radial-gradient(circle, #2b190e 45%, #160a04 68%); box-shadow: 0 0 0 1px #2c1707, 0 0 0 3px #d6a24e, 0 0 0 4px #7a4c16, 0 0 0 5px #2c1707; }
+}
+
+/* Frozen Lake: snow lies on clear ice, or hangs from the upper end when White is there. The two halves of
+   gauge.webp are cut out of the board's squares. */
+[data-theme='frozen-lake'] {
+  .eval-bar { border-radius: 7px; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.9), 0 1px 5px rgb(10 52 74 / 0.35); }
+  .eval-bar-white::before, .eval-bar-black::before { content: ''; background: url('./assets/themes/frozen-lake/gauge.webp?no-inline') 0 0 / 200% auto; }
+  /* Deep ice, clearly the dark side beside the snow. */
+  .eval-bar-black::before { background: linear-gradient(rgb(13 62 86 / 0.55), rgb(13 62 86 / 0.55)), url('./assets/themes/frozen-lake/gauge.webp?no-inline') 100% 0 / 200% auto; }
+  .eval-bar-black::after {
+    --mark: 10px;
+    content: '';
+    background:
+      radial-gradient(circle at 16% 62%, #ffffff 4.5px, transparent 5px), radial-gradient(circle at 50% 70%, #ffffff 5px, transparent 5.5px),
+      radial-gradient(circle at 84% 58%, #f1f9fc 4.5px, transparent 5px);
+  }
+  .eval-bar[data-white-end='top'] .eval-bar-black::after { scale: 1 -1; }
+  .eval-bar::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to right, rgb(255 255 255 / 0.45), transparent 22% 74%, rgb(10 52 74 / 0.25));
+  }
+  .result-bar { box-shadow: 0 0 0 1px #a9cddd; }
+  [data-slot='slider-track'], [data-slot='progress'] { box-shadow: 0 0 0 1px #a9cddd, inset 0 1px 2px rgb(10 52 74 / 0.25); }
+  .meter-track { box-shadow: 0 0 0 1px #a9cddd, inset 0 1px 2px rgb(10 52 74 / 0.2); }
+  .meter-dot { border-color: #ffffff; box-shadow: 0 0 0 1px rgb(10 52 74 / 0.35), 0 1px 3px rgb(10 52 74 / 0.45); }
+  /* Snowballs. */
+  [data-slot='slider-thumb'] { background: radial-gradient(circle at 36% 28%, #ffffff 30%, #d9edf6 68%, #a9d2e3); }
+  [data-slot='switch'] { box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), inset 0 1px 3px rgb(10 52 74 / 0.45); }
+  [data-slot='switch-thumb'] { background: radial-gradient(circle at 36% 28%, #ffffff 35%, #dceff7 70%, #a9d2e3); box-shadow: 0 1px 2px rgb(10 52 74 / 0.5); }
+  .timer-ring { border-radius: 9999px; background: radial-gradient(circle, #ffffff 40%, #e2f1f7 66%); box-shadow: 0 0 0 1px #a9cddd, 0 0 0 4px #ffffff, 0 2px 8px 4px rgb(10 52 74 / 0.25); }
+}
+
+/* Zen Garden: a bamboo cane, pale and smoked, tied where the two meet. */
+[data-theme='zen-garden'] {
+  .eval-bar { border-radius: 3px; background: linear-gradient(to right, #c4b99a, #efe8d2 30%, #f4eedc 45%, #cfc4a4); }
+  .eval-bar-white::before { content: ''; background: linear-gradient(to right, #b3a066, #efe5b8 26%, #fdf8de 42%, #e6d9a2 72%, #a4905a); }
+  .eval-bar-black::before { content: ''; background: linear-gradient(to right, #181b19, #4d5650 26%, #67716a 42%, #363d39 72%, #121513); }
+  .eval-bar::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(to bottom, rgb(255 255 255 / 0.5) 0 1px, transparent 2px calc(12.5% - 6px), rgb(30 22 8 / 0.28) calc(12.5% - 2px), rgb(30 22 8 / 0.75) calc(12.5% - 1.5px) 12.5%);
+  }
+  .eval-bar-black::after {
+    --mark: 8px;
+    content: '';
+    z-index: 1;
+    background: linear-gradient(to right, rgb(40 24 8 / 0.5), transparent 30% 65%, rgb(40 24 8 / 0.55)), repeating-linear-gradient(-12deg, #d8b071 0 1.6px, #7a5426 1.6px 2.6px);
+  }
+  /* Gravel with one raked line, filled with ink. */
+  [data-slot='slider-track'], [data-slot='progress'] { border-radius: 2px; background-image: repeating-linear-gradient(to bottom, #cdbfa3 0 1px, transparent 1px 2.5px); }
+  .meter-track { border-radius: 2px; }
+  .meter-dot { border-width: 1px; border-color: rgb(42 38 34 / 0.55); box-shadow: 0 1px 3px rgb(50 36 22 / 0.5); }
+  /* The stones of a game of go: slate, and clam shell for what is on. */
+  [data-slot='slider-thumb'] { background: radial-gradient(circle at 36% 28%, #8b938d, #474e49 42%, #232725); box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), 0 2px 5px rgb(50 36 22 / 0.5); }
+  [data-slot='switch'] { box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), inset 0 1px 3px rgb(50 36 22 / 0.5); }
+  [data-slot='switch-thumb'] { background: radial-gradient(circle at 36% 28%, #8b938d, #474e49 45%, #232725); }
+  [data-slot='switch-thumb'][data-state='checked'] { background: radial-gradient(circle at 36% 28%, #ffffff 30%, #f3ecdc 66%, #cfc2a6); }
+  [role='progressbar'] > [data-slot='progress-indicator'] { background-color: #2a2622; }
+  /* The time left is an enso, drawn with a brush from twelve o'clock on. */
+  .timer-ring-dial { mask: url('./assets/themes/zen-garden/dial.webp?no-inline') center / 104% 104% no-repeat; }
+}
+
+/* Chess Clock: keys and displays of the clock's housing. */
+[data-theme='chess-clock'] {
+  .result-bar { border-radius: 3px; box-shadow: 0 0 0 1px #0a1416, 0 1px 0 1px rgb(188 219 214 / 0.18); }
+  [data-slot='slider-track'], [data-slot='progress'] { border-radius: 2px; background-color: #0a1513; box-shadow: 0 0 0 1px #0a1416, 0 1px 0 1px rgb(188 219 214 / 0.18); }
+  [data-slot='slider-range'], [data-slot='progress-indicator'] { border-radius: 0; }
+  [data-slot='slider-range'], [role='progressbar'] > [data-slot='progress-indicator'] { background-color: #bccbb0; }
+  .meter-track { border-radius: 2px; box-shadow: 0 0 0 1px #0a1416, 0 1px 0 1px rgb(188 219 214 / 0.18); }
+  /* A lit indicator lamp. */
+  .meter-dot { border-radius: 4px; border-color: #0a1416; box-shadow: 0 1px 0 rgb(188 219 214 / 0.25); }
+  /* A ribbed key. */
+  [data-slot='slider-thumb'], [data-slot='switch-thumb'] {
+    background: repeating-linear-gradient(to right, transparent 0 2px, rgb(12 28 24 / 0.28) 2px 3px) center / 9px 50% no-repeat, linear-gradient(to bottom, #ffffff, #e3e9dc 45%, #b4c0ab);
+  }
+  [data-slot='slider-thumb'] { border-radius: 6px; border: 1px solid #0a1416; box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), 0 2px 0 #7f8c78, 0 3px 6px rgb(0 0 0 / 0.6); }
+  [data-slot='switch'] { border-radius: 6px; box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), 0 0 0 1px #0a1416, inset 0 2px 3px rgb(0 0 0 / 0.5); }
+  [data-slot='switch-thumb'] { border-radius: 4px; box-shadow: 0 1px 2px rgb(0 0 0 / 0.6); }
+  /* The countdown in cells of a display. */
+  .timer-ring-dial { mask: repeating-conic-gradient(#000 0 9deg, transparent 9deg 12deg); }
+  .timer-ring-number { font-family: 'FlawChess LCD', var(--app-font); font-size: 2.4rem; font-weight: 400; }
+}
+
 /* ---- The Frozen Lake theme's layers. Art: scripts/gen_frozen_lake_theme_art.py. */
 [data-theme='frozen-lake'] {
   font-size-adjust: 0.49;
@@ -1431,8 +1734,8 @@ html:is([data-theme='classic'], :not([data-theme])) {
     border-radius: 3px;
     box-shadow:
       0 0 0 1px #8fbccf,
-      0 0 0 5px #f8fcfd,
-      0 0 0 6px #a9cddd,
+      0 0 0 calc(var(--board-rim) - 1px) #f8fcfd,
+      0 0 0 var(--board-rim) #a9cddd,
       0 12px 34px rgb(16 62 84 / 0.38);
   }
   .board-coordinates { font-weight: 600; text-shadow: 0 0 2px rgb(255 255 255 / 0.55); }
@@ -1545,8 +1848,8 @@ html:is([data-theme='classic'], :not([data-theme])) {
   .board-frame {
     border-radius: 0;
     border: 0 solid;
-    border-image: url('./assets/themes/zen-garden/frame.webp') 24 / 9px / 9px stretch;
-    box-shadow: 0 0 0 1px #2f2119, 0 0 0 9px #5a4030, 0 12px 30px 6px rgb(50 36 22 / 0.42);
+    border-image: url('./assets/themes/zen-garden/frame.webp') 24 / var(--board-rim) / var(--board-rim) stretch;
+    box-shadow: 0 0 0 1px #2f2119, 0 0 0 var(--board-rim) #5a4030, 0 12px 30px 6px rgb(50 36 22 / 0.42);
   }
   /* Sand around the coordinate, or it drowns in the rake's lines. */
   .board-coordinates { font-weight: 700; text-shadow: 0 0 2px #e6dcc6, 0 0 3px #e6dcc6, 0 0 4px #e6dcc6; }
@@ -1711,8 +2014,8 @@ html:is([data-theme='classic'], :not([data-theme])) {
   .board-frame {
     box-shadow:
       0 0 0 1px #26454a,
-      0 0 0 4px #4b757a,
-      0 0 0 5px #0a1416,
+      0 0 0 calc(var(--board-rim) - 1px) #4b757a,
+      0 0 0 var(--board-rim) #0a1416,
       0 14px 40px rgb(0 0 0 / 0.65);
   }
   > .theme-swatch-board { background: url('./assets/themes/chess-clock/vinyl-mini.webp') 0 0 / 96px; }
@@ -1894,17 +2197,23 @@ html:is([data-theme='classic'], :not([data-theme])) {
     .theme-motion-near { --tile: 860px; --loop: 260s; --swing: 27s; opacity: 0.5; }
   }
 
-  /* Exile: the scraps leave the page's still picture and drift past it. */
+  /* Exile: sparks rise from the fire bowls, and the light of the fires wavers. The bowls' places are shares
+     of nave.webp (2560 x 1600, as wide as in body::before) from its middle. */
   [data-theme='exile'] {
-    body::before {
+    .theme-motion { --motes: url('./assets/themes/exile/embers.webp?no-inline'); --sway: 30px; --picture: max(100cqw, 160cqh); }
+    .theme-motion i { animation-direction: reverse, alternate; }
+    .theme-motion-far { --tile: 480px; --loop: 46s; --swing: 11s; opacity: 0.6; }
+    .theme-motion-near { --tile: 820px; --loop: 38s; --swing: 8s; opacity: 0.85; }
+    .theme-motion::before {
+      --fire: rgb(255 150 60 / 0.3), rgb(255 120 40 / 0.1) 45%, transparent;
+      content: '';
+      position: absolute;
+      inset: 0;
       background:
-        radial-gradient(ellipse 90% 85% at 50% 40%, rgb(5 8 9 / 0.58), rgb(5 8 9 / 0.74) 100%),
-        url('./assets/themes/exile/cosmos.webp') center / cover #07090a;
+        radial-gradient(circle calc(var(--picture) * 0.13) at calc(50% - var(--picture) * 0.44) calc(50% - var(--picture) * 0.015), var(--fire)),
+        radial-gradient(circle calc(var(--picture) * 0.13) at calc(50% + var(--picture) * 0.43) calc(50% - var(--picture) * 0.015), var(--fire));
+      animation: candle-glow 5s ease-in-out infinite;
     }
-    .theme-motion { --motes: url('./assets/themes/exile/scraps.webp'); --sway: 40px; }
-    /* One layer: two see-through ones shine through each other. */
-    .theme-motion-far { display: none; }
-    .theme-motion-near { --tile: 1500px; --loop: 560s; --swing: 83s; opacity: 0.42; }
   }
 
   /* Frozen Lake: sparse snow. White on white over the shore, so it shows against the firs. */

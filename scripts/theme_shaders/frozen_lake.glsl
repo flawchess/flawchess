@@ -2,20 +2,21 @@
 // ice, 4 the board of the mini boards. The still lifes are in frozen_lake_corners.glsl. Meters.
 #include "common.glsl"
 
-const vec3 SUN = normalize(vec3(-.74, .36, .34));
-const vec3 SUN_COLOR = vec3(1.0, .82, .62) * 4.0;
+// Half an hour after sunrise: the peaks and the snow on the boughs glow, the shade is blue.
+const vec3 SUN = normalize(vec3(-.74, .40, .27));
+const vec3 SUN_COLOR = vec3(1.0, .70, .47) * 4.7;
 
 vec3 sky(vec3 d) {
   float h = max(d.z, 0.);
-  vec3 c = mix(vec3(1.24, 1.02, .84), vec3(.66, .90, 1.12), smoothstep(.0, .24, h));
-  c = mix(c, vec3(.34, .64, 1.02), smoothstep(.15, .75, h));
+  vec3 c = mix(vec3(1.62, 1.02, .70), vec3(1.14, .88, .96), smoothstep(.0, .13, h));
+  c = mix(c, vec3(.56, .78, 1.12), smoothstep(.08, .34, h)); c = mix(c, vec3(.22, .48, .98), smoothstep(.26, .85, h));
   float s = max(dot(normalize(vec3(d.xy, max(d.z, 0.))), SUN), 0.);
-  c += vec3(1., .74, .46) * (.42 * pow(s, 9.) + .25 * pow(s, 40.));
+  c += vec3(1., .62, .30) * (.75 * pow(s, 7.) + .35 * pow(s, 40.));
   // High, thin cloud, drawn out by the wind.
   vec2 q = d.xy / (h + .10);
   float cl = fbm(vec2(q.x * .55 + .25 * q.y, q.y * 1.5) + 4. + .5 * fbm(q * 1.3, 3), 6);
   c *= 1.35;
-  return mix(c, vec3(1.75, 1.68, 1.60), .62 * smoothstep(.47, .74, cl) * smoothstep(.02, .22, h));
+  return mix(c, mix(vec3(2.25, 1.46, 1.10), vec3(1.80, 1.62, 1.62), smoothstep(.05, .45, h)), .74 * smoothstep(.47, .74, cl) * smoothstep(.02, .22, h));
 }
 
 #if SCENE == 0
@@ -33,13 +34,14 @@ float hills(vec2 p, int n) {
   vec2 q = p * .00125 + HILL_AT, dd = vec2(0); float a = 0., b = 1.;
   for (int i = 0; i < n; i++) {
     vec3 v = noised(q); dd += v.yz;
-    a += b * (1. - abs(2. * v.x - 1.) * .55) * v.x / (1. + dot(dd, dd) * .62);
+    float ridge = 1. - abs(2. * v.x - 1.);
+    a += b * mix(v.x, ridge * ridge, .42) / (1. + dot(dd, dd) * .50);
     b *= .50; q = mat2(1.6, 1.2, -1.2, 1.6) * q;
   }
   float far = smoothstep(420., 2300., p.y);
   // The valley: low in the middle, so that the sky stays open behind the page's title.
   float side = smoothstep(0., .62, abs(p.x / max(p.y, 1.) + .02));
-  return far * (a * 980. * (.40 + .55 * side) - 120.) + 24. * smoothstep(380., 700., p.y) - 3.;
+  return far * (a * 930. * (.36 + .62 * side) - 120.) + 24. * smoothstep(380., 700., p.y) - 3.;
 }
 float marchHills(vec3 o, vec3 d, float t, float tmax, int n) {
   for (int i = 0; i < 170; i++) {
@@ -69,6 +71,10 @@ float bank(vec2 p) {
 
 // The trees are pictures (iTex1: four spruces side by side, needles and snow drawn one by one),
 // standing upright and facing the viewer. Color is stored as sqrt(radiance / 4).
+vec3 glow(vec3 c) {  // the painted trees, in the light of this morning
+  float v = dot(c, vec3(.3, .5, .2));
+  return c * mix(vec3(.74, .88, 1.16), vec3(1.30, .96, .74), smoothstep(.45, 1.9, v));
+}
 bool spruce(vec2 uv, float kind, out vec3 col) {
   if (abs(uv.x) > .2187 || uv.y < 0. || uv.y > 1.) return false;
   vec4 c = texture(iTex1, vec2((uv.x / .4375 + .5 + kind) / 4., uv.y));
@@ -123,7 +129,7 @@ bool forest(vec3 o, vec3 d, float t0, float t1, out float t, out vec3 col) {
   return false;
 }
 vec3 haze(vec3 c, float t, vec3 d) {
-  vec3 air = mix(vec3(1.02, 1.22, 1.42), vec3(1.55, 1.34, 1.12), pow(max(dot(normalize(vec3(d.xy, 0)), normalize(vec3(SUN.xy, 0))), 0.), 3.) * .8);
+  vec3 air = mix(vec3(1.02, 1.08, 1.36), vec3(1.85, 1.28, .95), pow(max(dot(normalize(vec3(d.xy, 0)), normalize(vec3(SUN.xy, 0))), 0.), 3.) * .8);
   return mix(c, air, 1. - exp(-t * .00021));
 }
 
@@ -131,15 +137,15 @@ vec3 hillColor(vec3 p, float t, vec3 d) {
   float e = .0016 * t + .3;
   vec2 k = vec2(e, 0);
   vec3 n = normalize(vec3(hills(p.xy - k, 10) - hills(p.xy + k, 10), hills(p.xy - k.yx, 10) - hills(p.xy + k.yx, 10), 2. * e));
-  float lit = marchHills(p + n * 3. + vec3(0, 0, 2), SUN, 6., 3200., 6) < 0. ? 1. : 0.;
+  float lit = marchHills(p + n * 3. + vec3(0, 0, 2), normalize(SUN + vec3(0, 0, .17)), 6., 2400., 6) < 0. ? 1. : 0.;  // a little higher, or only the summits would see it
   float rough = fbm(p.xy * .035, 4);
-  float rock = smoothstep(.70, .56, n.z + .20 * (rough - .5));
+  float rock = smoothstep(.64, .47, n.z + .20 * (rough - .5));
   vec3 al = mix(vec3(.90, .93, .97), mix(vec3(.17, .19, .23), vec3(.33, .33, .35), fbm(p * .05, 3)), rock);
   // Forest up to the tree line.
   float wood = smoothstep(230., 90., p.z + 130. * (fbm(p.xy * .006, 4) - .5)) * smoothstep(.30, .62, n.z);
   float tips = noise(p.xy * vec2(.32, .12)) * .6 + .4 * noise(p.xy * .55);
   al = mix(al, mix(vec3(.09, .15, .17), vec3(.62, .70, .76), smoothstep(.50, .72, tips)), wood * .88);
-  vec3 c = al * (SUN_COLOR * max(dot(n, SUN), 0.) * lit + vec3(.50, .70, 1.0) * (.62 + .45 * n.z) + vec3(.16, .14, .12) * max(-dot(n.xy, SUN.xy), 0.));
+  vec3 c = al * (SUN_COLOR * vec3(1.30, .96, .80) * max(dot(n, SUN), 0.) * lit + vec3(.50, .70, 1.0) * (.62 + .45 * n.z) + vec3(.16, .14, .12) * max(-dot(n.xy, SUN.xy), 0.));
   return haze(c, t, d);
 }
 
@@ -148,7 +154,11 @@ vec3 beyond(vec3 o, vec3 d) {
   float tl = d.z < 0. ? -o.z / d.z : -1.;
   float th = marchHills(o, d, 150., 6500., 8);
   float tf; vec3 fc;
-  if (forest(o, d, 60., th, tf, fc)) return haze(fc, tf * 2.2, d);
+  if (forest(o, d, 60., th, tf, fc)) {
+    // Mist lies on the ice before the far shore and drifts up between the trees.
+    vec3 p = o + d * tf; float low = exp(-max(p.z + 5. * (fbm(vec2(p.x * .012, p.z * .05), 3) - .5), 0.) * .10);
+    return mix(haze(glow(fc), tf * 2.2, d), vec3(1.90, 1.52, 1.34), .72 * low);
+  }
   if (th > 0.) return hillColor(o + d * th, th, d);
   return sky(d);
 }
@@ -191,7 +201,7 @@ vec4 render(vec2 px) {
       break;
     }
     if (t < 0.) { sum += thr * (b < 2 ? beyond(o, d) : sky(d)); break; }
-    if (mat == TREE) { sum += thr * painted; break; }
+    if (mat == TREE) { sum += thr * glow(painted); break; }
     vec3 p = o + d * t, n = nearNormal(p, max(.006, .0012 * t));
     vec2 g = p.xy * 5.; n = normalize(n + vec3(fbm(g + .4, 3) - fbm(g, 3), fbm(g + vec2(0, .4), 3) - fbm(g, 3), 0) * .5);
     vec3 al = vec3(.94, .955, .975);

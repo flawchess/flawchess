@@ -13,6 +13,8 @@ network). Outputs are committed, because the build has no Python step:
     frontend/src/assets/themes/zen-garden/arm.webp         the arm and the hook it hangs from, same frame
     frontend/src/assets/themes/zen-garden/post.webp        the post that carries the arm, tileable
     frontend/src/assets/themes/zen-garden/enso.webp        the circle drawn in one breath (dialogs)
+    frontend/src/assets/themes/zen-garden/ring.webp        the same, small: mask of a highlighted square
+    frontend/src/assets/themes/zen-garden/dial.webp        and turned: mask of the drill's countdown ring
     frontend/src/assets/themes/zen-garden/board.webp       the board: stone slabs in raked gravel
     frontend/src/assets/themes/zen-garden/board-mini.webp  the same for mini boards, coarser rake
     frontend/src/assets/themes/zen-garden/washi.webp       tileable handmade paper (panels)
@@ -75,6 +77,9 @@ SCROLL_W, SCROLL_H = 420, 1240
 # Beside the scroll: room above it for the arm it hangs from, to its right for the post.
 SCROLL_DROP, SCROLL_MARGIN, POST_PX = 94, 194, 64
 ENSO_PX = 720
+RING_PX = 160
+# Turns the start of the ring's stroke (seven o'clock) to where the countdown starts.
+DIAL_TURN = 115
 
 # Which part of zen_garden.glsl to draw.
 SCENE_BASIN, SCENE_BOARD, SCENE_MINI = 2, 3, 4
@@ -108,7 +113,7 @@ def _garden_textures() -> list[Array]:
 
 def build_garden() -> None:
     textures = _garden_textures()
-    color, _ = picture(render(shader("zen_temple.glsl"), GARDEN_W, GARDEN_H, 48, textures))
+    color, _ = picture(render(shader("zen_temple.glsl"), GARDEN_W, GARDEN_H, 90, textures))
     _save(color, _THEME_DIR / "garden.webp", quality=72)
 
 
@@ -314,6 +319,15 @@ def build_enso() -> None:
     alpha = np.asarray(small, dtype=float) / 255
     color = np.ones((ENSO_PX, ENSO_PX, 3)) * _rgb(INK)
     _save(color, _THEME_DIR / "enso.webp", quality=60, alpha=alpha)
+    # The same ring, small and trimmed: the mask of a highlighted square (index.css).
+    lines = np.flatnonzero(alpha.max(axis=1) > 0.1)
+    rows = np.flatnonzero(alpha.max(axis=0) > 0.1)
+    box = (int(rows[0]), int(lines[0]), int(rows[-1]) + 1, int(lines[-1]) + 1)
+    ring = small.crop(box).resize((RING_PX, RING_PX), Image.Resampling.LANCZOS)
+    ink = np.broadcast_to(_rgb(INK), (RING_PX, RING_PX, 3))
+    dial = ring.rotate(DIAL_TURN, Image.Resampling.BICUBIC)
+    for name, mask in (("ring.webp", ring), ("dial.webp", dial)):
+        _save(ink, _THEME_DIR / name, quality=60, alpha=np.asarray(mask, dtype=float) / 255)
 
 
 def build_board() -> None:

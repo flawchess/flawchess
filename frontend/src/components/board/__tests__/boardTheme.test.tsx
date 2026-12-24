@@ -31,7 +31,7 @@ describe('board pieces by theme', () => {
     expect(container.querySelectorAll('[data-piece] svg')).toHaveLength(32);
   });
 
-  it('draws arrows as beams in the arrow\'s own color, and as plain arrows elsewhere', () => {
+  it('draws arrows as beams in the arrow\'s own color, and as plain arrows in Classic', () => {
     const arrows = [{ from: 'e2', to: 'e4', color: 'rgb(1, 2, 3)' }];
     const { container } = render(<MiniBoard fen={START} arrows={arrows} />);
     const overlay = container.querySelector('[data-testid="mini-board-arrow-overlay"]')!;
@@ -44,7 +44,37 @@ describe('board pieces by theme', () => {
     expect(overlay.querySelectorAll(':scope > path')).toHaveLength(0);
   });
 
-  it('gives a two-color arrow both colors', () => {
+  // The color says what an arrow means, so every look has to be filled with it.
+  it.each([
+    ['chess-clock', 'lcd'],
+    ['old-library', 'clock-hand'],
+    ['frozen-lake', 'ice'],
+    ['zen-garden', 'brush'],
+  ] as const)('draws the %s arrows in their own look and color, one color or two', (theme, look) => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400);
+    act(() => setTheme(theme));
+    const { container } = render(
+      <>
+        <MiniBoard fen={START} arrows={[{ from: 'e2', to: 'e4', color: 'red' }]} />
+        <ChessBoard
+          position={START}
+          onPieceDrop={() => false}
+          arrows={[
+            { startSquare: 'g1', endSquare: 'f3', color: 'green', width: 0 },
+            { startSquare: 'e2', endSquare: 'e4', color: 'red', hatchColor: 'blue', width: 1 },
+          ]}
+        />
+      </>,
+    );
+    const drawn = [...container.querySelectorAll<SVGGElement>('[data-arrow]')];
+    expect(drawn.map((arrow) => arrow.dataset.arrow)).toEqual([look, look, look]);
+    expect(drawn.map((arrow) => arrow.style.getPropertyValue('--arrow')).sort()).toEqual(['green', 'red', 'red']);
+    expect(drawn.every((arrow) => arrow.querySelectorAll('.arrow-fill').length === 1)).toBe(true);
+    expect(drawn.map((arrow) => arrow.querySelectorAll('.arrow-second, .arrow-fill-second').length).sort()).toEqual([0, 0, 1]);
+    expect(drawn.some((arrow) => arrow.innerHTML.includes('NaN'))).toBe(false);
+  });
+
+  it('gives a two-color beam both colors', () => {
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400);
     act(() => setTheme('exile'));
     const { container } = render(

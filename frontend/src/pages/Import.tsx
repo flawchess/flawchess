@@ -260,13 +260,13 @@ function ImportProgressBar({ jobId, onDismiss, platformFilter, onProgress }: { j
           </Tooltip>
         )}
       </div>
-      <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+      <div data-slot="progress" className="h-2 w-full overflow-hidden rounded-full bg-muted">
         {isActive ? (
-          <div className="h-full w-full origin-left animate-progress-indeterminate rounded-full bg-primary" />
+          <div data-slot="progress-indicator" className="h-full w-full origin-left animate-progress-indeterminate rounded-full bg-primary" />
         ) : isDone ? (
-          <div className="h-full w-full rounded-full bg-green-600 dark:bg-green-500 transition-all duration-500" />
+          <div data-slot="progress-indicator" className="h-full w-full rounded-full bg-green-600 dark:bg-green-500 transition-all duration-500" />
         ) : (
-          <div className="h-full w-full rounded-full bg-destructive" />
+          <div data-slot="progress-indicator" className="h-full w-full rounded-full bg-destructive" />
         )}
       </div>
       {data.other_importers > 0 && (

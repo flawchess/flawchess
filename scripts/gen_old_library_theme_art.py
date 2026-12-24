@@ -1,10 +1,10 @@
 """Generate the art of the "Steampunk Library" app theme (a diagram page of an old chess book by candlelight).
 
 Everything is procedural: no network, no API key, no third-party pictures. Fixed seeds, so a rerun
-gives the same pictures. The brass and copper things are path traced on the graphics card
+gives the same pictures. The room and the brass and copper things are path traced on the graphics card
 (scripts/theme_shader.py, needs Chrome). Outputs are committed, because the build has no Python step:
 
-    frontend/src/assets/themes/old-library/shelves.webp    bookcase with brass machinery (page backdrop)
+    frontend/src/assets/themes/old-library/long-room.webp  bookcases, lamps and the great clock (page backdrop)
     frontend/src/assets/themes/old-library/walnut.webp     tileable wood grain, see-through (panels)
     frontend/src/assets/themes/old-library/page.webp       the board: aged paper, hatched dark squares
     frontend/src/assets/themes/old-library/page-mini.webp  the same for mini boards, coarser hatching
@@ -15,7 +15,7 @@ gives the same pictures. The brass and copper things are path traced on the grap
     frontend/src/assets/themes/old-library/wheel.webp      the toothed ring with the glass, turned by script
     frontend/src/assets/themes/old-library/cog.webp        the gears that drive it
 
-    uv run python -m scripts.gen_old_library_theme_art [shelves|walnut|page|pieces|corners ...]
+    uv run python -m scripts.gen_old_library_theme_art [room|walnut|page|pieces|corners ...]
 """
 
 from __future__ import annotations
@@ -44,30 +44,30 @@ from scripts.gen_exile_theme_art import (
     _save,
     _smooth,
 )
-from scripts.theme_shader import picture, render, shader
+from scripts.theme_knight import knight_field
+from scripts.theme_shader import bloom, denoise, picture, render, shader, tonemap
 
 _THEME_DIR = _ASSETS / "themes" / "old-library"
 _PIECES_DIR = _THEME_DIR / "pieces"
 
-SHELVES_W, SHELVES_H = 2560, 1600
-SHELF_ROWS = 5
-PLANK_PX = 26
+ROOM_W, ROOM_H = 2560, 1600
+ROOM_SAMPLES = 130
 WALNUT_PX = 720
 PAGE_PX = 1600
 MINI_PX = 480
 
 INK = "#26140a"
 PAPER = "#ecd8ab"
-GILT = "#d6a95a"
 
 # Scenes of theme_shaders/steampunk.glsl, and their size in its units (100 units of the still lifes).
-CANDLE_HOLDER, STAND, WHEEL, COG, GEARS, BOILER, ORRERY, LAMP, PIPE = range(1, 10)
+CANDLE_HOLDER, STAND, WHEEL, COG = range(1, 5)
 _SCENE_SIZE = {
-    CANDLE_HOLDER: (3.2, 4.0), STAND: (3.2, 4.0), WHEEL: (2.0, 2.0), COG: (0.46, 0.46), GEARS: (1.9, 1.3),
-    BOILER: (1.5, 1.3), ORRERY: (1.9, 1.3), LAMP: (1.0, 1.3), PIPE: (0.4, 3.2),
-}  # fmt: skip
+    CANDLE_HOLDER: (3.2, 4.0),
+    STAND: (3.2, 4.0),
+    WHEEL: (2.0, 2.0),
+    COG: (0.46, 0.46),
+}
 METAL_SAMPLES = 220
-SHELF_SCALE = 200  # pixels of the bookcase per unit
 
 
 def _metal(scene: int, scale: float, exposure: float = 0.9) -> tuple[Array, Array]:
@@ -121,188 +121,16 @@ def build_walnut() -> None:
     print(f"{path.relative_to(_ASSETS)}  {path.stat().st_size / 1024:.0f} KB")
 
 
-# ---------------------------------------------------------------- bookcase
-
-# Leathers: how often, then the color in full light.
-_LEATHERS = [
-    (5, "#7a4a26"),
-    (4, "#5e3418"),
-    (4, "#7c2a1e"),
-    (2, "#93622f"),
-    (2, "#3f4a2a"),
-    (2, "#33241b"),
-    (1, "#2c3f49"),
-    (1, "#c7a878"),
-]
+# ---------------------------------------------------------------- the long room
 
 
-def _book(width: int, height: int, rng: np.random.Generator, grain: Array) -> tuple[Array, Array]:
-    """One spine, evenly lit: (color, mask)."""
-    weights = np.array([w for w, _ in _LEATHERS], float)
-    base = _rgb(_LEATHERS[rng.choice(len(_LEATHERS), p=weights / weights.sum())][1])
-    base = base * rng.uniform(0.75, 1.12) * rng.uniform(0.94, 1.06, 3)
-    ox, oy = rng.integers(0, grain.shape[1] - width), rng.integers(0, grain.shape[0] - height)
-    skin = grain[oy : oy + height, ox : ox + width]
-    u = (np.arange(width) + 0.5) / width * 2 - 1
-    v = np.arange(height) + 0.5
-
-    light = np.ones(height)
-    gilt = np.zeros(height)
-    ornate = rng.random() < 0.75
-    bands = np.linspace(0, height, rng.integers(5, 7) + 1)[1:-1] + rng.uniform(-3, 3)
-    for band in bands:
-        d = v - band
-        light += 0.55 * np.exp(-((d + 2.5) ** 2) / 5) - 0.5 * np.exp(-((d - 3.5) ** 2) / 7)
-        if ornate:
-            gilt = np.maximum(gilt, np.exp(-((np.abs(d) - 9) ** 2) / 1.3))
-    for edge in (7.0, 12.0, height - 8.0, height - 13.0):
-        if ornate:
-            gilt = np.maximum(gilt, np.exp(-((v - edge) ** 2) / 1.3))
-    gold = np.repeat(gilt[:, None], width, axis=1)
-
-    color = np.repeat(np.repeat(base[None, None, :], height, 0), width, 1)
-    # Title label between the first two bands, with lines that only look like letters.
-    if len(bands) > 2 and rng.random() < 0.7:
-        top, bottom = int(bands[0]) + 5, int(bands[1]) - 5
-        color[top:bottom, 2:-2] = _rgb(str(rng.choice(["#4a120d", "#1d120c", "#26301c"])))
-        for line in range(top + 6, bottom - 5, 7):
-            half = width * rng.uniform(0.16, 0.34)
-            on = np.abs(np.arange(width) - width / 2) < half
-            letters = on & (rng.random(width) > 0.28)
-            gold[line : line + 3, letters] = 0.85
-    # A small tool stamped into the other panels: a lozenge with a dot.
-    if ornate and width > 24:
-        for a, b in zip(bands[1:], [*bands[2:], height], strict=False):
-            du, dv = np.abs(np.arange(width) - width / 2), np.abs(v - (a + b) / 2)
-            shape = du[None, :] + dv[:, None] * 0.7
-            gold = np.maximum(gold, np.exp(-((shape - 6.5) ** 2) / 1.6) + (shape < 2))
-
-    worn = _smooth(0.40, 0.72, skin)
-    color = color + (gold * (0.35 + 0.65 * worn))[..., None] * (_rgb(GILT) * 1.15 - color)
-    round_ = np.clip(1 - np.abs(u) ** 2.6, 0, 1) ** 0.55 * (1 - 0.22 * u)
-    shade = (0.16 + 0.84 * round_)[None, :] * light[:, None] * (0.68 + 0.62 * skin)
-    # Rubbed corners at head and tail, where a hand pulls the book out.
-    rubbed = np.exp(-v / 7)[:, None] * _smooth(0.45, 0.7, skin)
-    color = color + rubbed[..., None] * 0.5 * (_rgb("#c49a66") - color)
-    cap = 5 * np.abs(u) ** 3
-    mask = np.clip(v[:, None] - cap[None, :], 0, 1)
-    return np.clip(color * shade[..., None], 0, 1), mask
-
-
-def _paste(canvas: Image.Image, color: Array, mask: Array, x: int, foot: int, lean: float) -> None:
-    pixels = (np.dstack([color, mask]) * 255).round().astype(np.uint8)
-    book = Image.fromarray(pixels, "RGBA")
-    if lean:
-        book = book.rotate(lean, Image.Resampling.BICUBIC, expand=True)
-    canvas.alpha_composite(book, (x, max(0, foot - book.height)))
-
-
-def _fill_shelf(
-    canvas: Image.Image,
-    foot: int,
-    room: int,
-    rng: np.random.Generator,
-    grain: Array,
-    taken: list[tuple[int, int]],
-) -> None:
-    def free(x: int, width: int) -> int:
-        """`x`, or the end of the taken stretch that something `width` wide would run into."""
-        return next((end for start, end in taken if x < end and x + width > start), x)
-
-    x = -10
-    while x < SHELVES_W - 90:
-        kind = rng.random()
-        if kind < 0.055:  # a gap, sometimes with a few books lying down
-            span = int(rng.integers(150, 215))
-            x = free(x, span)
-            top = foot
-            for _ in range(int(rng.integers(0, 4))):
-                thick, length = int(rng.integers(34, 52)), span - int(rng.integers(0, 40))
-                color, mask = _book(thick, length, rng, grain)
-                _paste(canvas, np.rot90(color).copy(), np.rot90(mask).copy(), x + 6, top, 0)
-                top -= thick
-            x += span + 14
-            continue
-        # A set of volumes in one binding, or a single book.
-        volumes = int(rng.integers(3, 7)) if kind < 0.20 else 1
-        width, height = int(rng.integers(26, 66)), int(room * rng.uniform(0.66, 0.95))
-        seed = int(rng.integers(1 << 30))
-        for _ in range(volumes):
-            x = free(x, width + 10)
-            if x > SHELVES_W - 80:
-                return
-            source = np.random.default_rng(seed) if volumes > 1 else rng
-            color, mask = _book(width, height, source, grain)
-            lean = float(rng.uniform(3, 8)) if volumes == 1 and kind > 0.955 else 0.0
-            _paste(canvas, color, mask, x, foot, lean)
-            x += width + int(rng.integers(0, 3)) + round(height * np.sin(np.radians(lean)))
-
-
-# What stands between the books, where the page leaves the bookcase in sight: shelf, left edge, scene.
-_CURIOS = [(1, 180, LAMP), (2, 100, GEARS), (1, 2076, ORRERY), (2, 2160, BOILER)]
-
-
-def build_shelves() -> None:
-    rng = np.random.default_rng(1851)
-    canvas = Image.new("RGBA", (SHELVES_W, SHELVES_H), (20, 10, 5, 255))
-    grain = _noise(1024, 1.7, 311)
-    pitch = SHELVES_H // SHELF_ROWS
-    with ThreadPoolExecutor(3) as pool:
-        scenes = [scene for _, _, scene in _CURIOS] + [PIPE]
-        art = dict(
-            zip(scenes, pool.map(lambda scene: _metal(scene, SHELF_SCALE), scenes), strict=True)
-        )
-    for row in range(SHELF_ROWS):
-        foot = (row + 1) * pitch - PLANK_PX
-        things = [(left, scene) for shelf, left, scene in _CURIOS if shelf == row]
-        taken = [(left, left + art[scene][1].shape[1]) for left, scene in things]
-        _fill_shelf(canvas, foot, pitch - PLANK_PX - 14, rng, grain, taken)
-        for left, scene in things:
-            thing, mask = art[scene]
-            # A soft shadow on the back wall, and the thing itself.
-            _paste(canvas, np.zeros_like(thing), _blur(mask, 7) * 0.7, left + 10, foot, 0)
-            _paste(canvas, thing, mask, left, foot, 0)
-    color = np.asarray(canvas.convert("RGB"), dtype=float) / 255
-
-    y, x = np.mgrid[0:SHELVES_H, 0:SHELVES_W].astype(float)
-    wood = np.tile(_wood(WALNUT_PX, 331), (3, 4))[:SHELVES_H, :SHELVES_W]
-    planks = _ramp(wood, [(0.0, "#2a1408"), (0.5, "#6b3d1e"), (1.0, "#a9703c")])
-    inside = y % pitch
-    on_plank = inside >= pitch - PLANK_PX
-    nose = inside - (pitch - PLANK_PX)
-    relief = 1.25 * np.exp(-nose / 3) + 0.75 - 0.5 * _smooth(PLANK_PX - 8, PLANK_PX, nose)
-    color = np.where(on_plank[..., None], planks * np.clip(relief, 0, 2)[..., None], color)
-    # The shelf above throws its shade on the books, and each book stands in a little of it.
-    color *= np.where(on_plank, 1, 0.22 + 0.78 * _smooth(0, 105, inside))[..., None]
-
-    # Pipes run up both sides of the case, in front of the shelves.
-    thing, mask = art[PIPE]
-    tall = -(-SHELVES_H // mask.shape[0])
-    thing, mask = (np.concatenate([part] * tall)[:SHELVES_H] for part in (thing, mask))
-    for left, flip in ((2, 1), (SHELVES_W - mask.shape[1] - 2, -1)):
-        area = np.s_[:, left : left + mask.shape[1]]
-        cover = mask[:, ::flip, None]
-        shade = np.roll(_blur(mask[:, ::flip], 8), 7 * flip, axis=1)[..., None]
-        color[area] = color[area] * (1 - 0.7 * shade)
-        color[area] = thing[:, ::flip] * cover + color[area] * (1 - cover)
-
-    # Candles in both lower corners, a dim lamp high in the middle; the rest is dusk.
-    light = np.full((SHELVES_H, SHELVES_W), 0.10)
-    for cx, cy, reach, power in (
-        (0.06, 0.80, 0.36, 1.35),
-        (0.94, 0.80, 0.36, 1.35),
-        (0.5, 0.0, 0.42, 0.55),
-        # The lamp and the orrery's sun on the second shelf.
-        ((180 + 134) / SHELVES_W, (2 * pitch - PLANK_PX - 124) / SHELVES_H, 0.085, 1.0),
-        ((2076 + 190) / SHELVES_W, (2 * pitch - PLANK_PX - 168) / SHELVES_H, 0.085, 0.7),
-    ):
-        far = np.hypot(x / SHELVES_W - cx, (y - cy * SHELVES_H) / SHELVES_W) / reach
-        light += power * np.exp(-(far**2) * 2.2) * (0.85 + 0.3 * _noise(2560, 3.4, 341)[:SHELVES_H])
-    warm = np.stack([light, light**1.12 * 0.80, light**1.35 * 0.52], axis=-1)
-    # Centuries of dust and smoke: the dyes have faded toward brown.
-    grey = color.mean(axis=-1, keepdims=True)
-    color = grey * _rgb("#ffe0bc") * 0.34 + color * 0.66
-    _save(np.clip(color * warm * 1.25, 0, 1), _THEME_DIR / "shelves.webp", quality=62)
+def build_room() -> None:
+    # The knight is read from the second texture; the first slot is not used here.
+    textures = [np.zeros((1, 1, 4)), knight_field()]
+    light = render(shader("long_room.glsl"), ROOM_W, ROOM_H, ROOM_SAMPLES, textures)[..., :3]
+    # The lamps bleed into the dusty air.
+    light = bloom(denoise(light, tolerance=0.12), 1.0, [(8, 0.10), (40, 0.10), (120, 0.08)])
+    _save(tonemap(light, exposure=1.0, saturation=1.04), _THEME_DIR / "long-room.webp", quality=62)
 
 
 # ---------------------------------------------------------------- the diagram page
@@ -714,7 +542,8 @@ def _candle_svg(holder: tuple[Array, Array]) -> str:
         foot=(146, 62, 303),
     )
     return _corner(
-        '<circle cx="146" cy="104" r="146" fill="url(#glow)"/>'
+        # The halo ends inside the picture: a larger one was cut off along its upper edge.
+        '<circle cx="146" cy="104" r="104" fill="url(#glow)"/>'
         '<ellipse cx="150" cy="398" rx="150" ry="12" fill="#000" opacity=".6" filter="url(#shade)"/>'
         f"{books}"
         f"{_embed(*holder)}"
@@ -808,7 +637,7 @@ def build_corners() -> None:
 
 
 _PARTS: dict[str, Callable[[], None]] = {
-    "shelves": build_shelves,
+    "room": build_room,
     "walnut": build_walnut,
     "page": build_page,
     "pieces": build_pieces,
