@@ -135,6 +135,20 @@ def _bank_reason(turns: Sequence[SparringTurn], turn: SparringTurn) -> BankReaso
     return None
 
 
+def _bank(game: SparringGame, turns: Sequence[SparringTurn], turn: SparringTurn) -> None:
+    """D10: bank the points if this turn's grade says so.
+
+    Bug fix (review): the grade can arrive after those of later turns, whose points are then past
+    the bank too. The boards add up what is stored, so every turn is settled again.
+    """
+    reason = _bank_reason(turns, turn)
+    if reason is None:
+        return
+    game.banked_at_ply, game.bank_reason = turn.ply, reason
+    for other in turns:
+        settle(game, other)
+
+
 def _is_recapture(board: chess.Board, best: chess.Move) -> bool:
     """A capture right after a capture: too obvious for the critical question (D4)."""
     if not board.move_stack or not board.is_capture(best):
@@ -179,14 +193,7 @@ async def _write_position(
             if grade.threat is not None:
                 _store_threat(turn, grade.threat)
             if game.banked_at_ply is None:
-                turns = await repo.turns_of(session, sparring_game_id=game.id)
-                reason = _bank_reason(turns, turn)
-                if reason is not None:
-                    game.banked_at_ply, game.bank_reason = turn.ply, reason
-                    # Bug fix (review): a grade can arrive after those of later turns, whose points
-                    # are then past the bank too. The boards add up what is stored.
-                    for later in turns:
-                        settle(game, later)
+                _bank(game, await repo.turns_of(session, sparring_game_id=game.id), turn)
             if not is_banked(game, turn.ply):
                 board = board_at(game.moves.split()[: turn.ply])
                 turn.critical_asked = _asks_critical(game, board, position)
