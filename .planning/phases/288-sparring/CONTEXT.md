@@ -127,7 +127,11 @@ threshold on expected score; a complete day stays complete). Further ones:
   the blitz scale and more recent; the player's row in the game shows the same one. To have one number before a time control is
   chosen, D-21 no longer looks at the time control: the rapid rating, else the one with the most games. Only 30+20 was ever
   different, for the 12 of 755 rated players on prod with a classical rating. Without a rating no bot is muted, and the coach
-  says that no game counts.
+  says that no game counts. **Not a Lichess blitz equivalent** (asked by the owner the same day): the labels are not blitz ratings.
+  Checked on the stored rapid games, they fit the players' rapid ratings (+26) and are 154 points off their blitz equivalents;
+  see "Blitz or rapid?" in `reports/bots/bot-strength-2026-12-24.md`.
+- **D-54 The top row ("2400+") counts for every rated player** (owner, 2026-12-24). Its label is a lower limit, and nobody can pick a
+  stronger bot. Before, no bot counted for a player above 2600 (5 of 755 on prod). A player without a rating stays off the boards (D8).
 
 ## Deferred
 

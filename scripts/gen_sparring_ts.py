@@ -30,6 +30,7 @@ _CONSTANTS: tuple[tuple[str, str], ...] = (
     ("MAX_SCORED_TURNS", "D10: scored moves a game at most"),
     ("GOAL_MIN_RESIGN_MOVE", "D7: a game resigned before this move does not count to the goal"),
     ("BOARD_MAX_RATING_DEFICIT", "D8: a bot weaker than the player by more does not count"),
+    ("BOARD_ALWAYS_COUNTS_FROM", "D-54: bots from this rating up always count"),
     ("SCORE_QUALIFY_MIN_GAMES", "D-23: games a week from which the Score % is ranked"),
     ("MIN_BASE_SECONDS", "D6: base time of the fastest time control"),
     ("ANSWER_WAIT_LIMIT_MS", "D2: after this long a question stays unscored"),

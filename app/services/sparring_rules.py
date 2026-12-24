@@ -78,6 +78,9 @@ MAX_SCORED_TURNS: Final[int] = 40
 GOAL_MIN_RESIGN_MOVE: Final[int] = 10
 # A game counts on the boards when the bot is at most this much weaker than the player.
 BOARD_MAX_RATING_DEFICIT: Final[int] = 200
+# D-54: bots from this rating up always count. It is the label of the top row ("2400+"), a lower
+# limit: how strong those bots are is not known, and nobody can pick a stronger one.
+BOARD_ALWAYS_COUNTS_FROM: Final[int] = 2400
 # Games a week from which the Score % is ranked.
 SCORE_QUALIFY_MIN_GAMES: Final[int] = 3
 # D-47: a game counts there in full from this many possible points; shorter ones add up to full

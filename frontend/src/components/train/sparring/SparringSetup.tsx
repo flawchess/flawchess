@@ -9,7 +9,7 @@ import { SparringSetupDialog } from '@/components/train/sparring/SparringSetupDi
 import { TrainBotBubble } from '@/components/train/TrainBotBubble';
 import { Button } from '@/components/ui/button';
 import { InfoPopover } from '@/components/ui/info-popover';
-import { BOARD_MAX_RATING_DEFICIT } from '@/generated/sparring';
+import { BOARD_ALWAYS_COUNTS_FROM, BOARD_MAX_RATING_DEFICIT } from '@/generated/sparring';
 import { useBotPersonaWins } from '@/hooks/useBotPersonaWins';
 import type { StartRefusal } from '@/hooks/useSparring';
 import type { Persona } from '@/lib/personas/personaRegistry';
@@ -42,12 +42,13 @@ function RatingInfo(): ReactElement {
     <InfoPopover ariaLabel="About your estimated rating" testId="sparring-rating-info">
       <div className="max-w-xs space-y-2">
         <p>
-          Estimated from your imported games, on the Lichess scale like the bots&apos; ratings.
-          Chess.com ratings are usually lower and get converted.
+          Estimated from your imported rapid games, or else the time control you play most, on the
+          Lichess scale like the bots&apos; ratings. Chess.com ratings are usually lower and get
+          converted.
         </p>
         <p>
           A game counts for the leaderboards if the bot is at most {BOARD_MAX_RATING_DEFICIT} points
-          below you.
+          below you. The {BOARD_ALWAYS_COUNTS_FROM}+ bots always count.
         </p>
       </div>
     </InfoPopover>

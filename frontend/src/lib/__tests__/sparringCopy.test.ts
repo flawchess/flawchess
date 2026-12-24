@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { PERSONA_REGISTRY } from '@/lib/personas/personaRegistry';
+import {
+  PERSONA_REGISTRY,
+  personaCalibratedElo,
+  personaRatingIsLowerLimit,
+} from '@/lib/personas/personaRegistry';
 import { noteCopy, notRankedReason, promptCopy, rosterCopy } from '@/lib/sparringCopy';
+import { BOARD_ALWAYS_COUNTS_FROM } from '@/generated/sparring';
 import { INITIAL_ROUTINE } from '@/lib/sparringRoutine';
 import type { RoutineNote, RoutineState, SkipReason } from '@/lib/sparringRoutine';
 import type { SparringMoveTier, SparringThreatResult } from '@/types/sparring';
@@ -98,10 +103,19 @@ describe('the rating rule of the leaderboards', () => {
     expect(notRankedReason(bot, null)).toBe('no_rating');
   });
 
-  it('is said with the player’s rating, for some, none and all of the bots', () => {
+  it('lets exactly the bots with a lower limit for a rating ("2400+") always count', () => {
+    const all = Object.values(PERSONA_REGISTRY);
+    const always = all.filter((persona) => personaCalibratedElo(persona) >= BOARD_ALWAYS_COUNTS_FROM);
+    // Fails after a relabelling that moves the top row: change BOARD_ALWAYS_COUNTS_FROM with it.
+    expect(always).toEqual(all.filter(personaRatingIsLowerLimit));
+    expect(always).toHaveLength(4);
+    expect(all.filter((persona) => notRankedReason(persona, 3000) === null)).toEqual(always);
+  });
+
+  it('is said with the player’s rating', () => {
     expect(rosterCopy(1778, true)).toMatch(/~1778\. The faded bots are too weak/);
     expect(rosterCopy(800, true)).toMatch(/~800\. All of these bots count/);
-    expect(rosterCopy(3000, true)).toMatch(/~3000\. All of these bots are too weak/);
+    expect(rosterCopy(3000, true)).toMatch(/~3000\. The faded bots are too weak/);
   });
 
   it('without a rating asks for an import only from players who have not imported', () => {

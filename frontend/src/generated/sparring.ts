@@ -22,6 +22,8 @@ export const MAX_SCORED_TURNS = 40;
 export const GOAL_MIN_RESIGN_MOVE = 10;
 // D8: a bot weaker than the player by more does not count
 export const BOARD_MAX_RATING_DEFICIT = 200;
+// D-54: bots from this rating up always count
+export const BOARD_ALWAYS_COUNTS_FROM = 2400;
 // D-23: games a week from which the Score % is ranked
 export const SCORE_QUALIFY_MIN_GAMES = 3;
 // D6: base time of the fastest time control

@@ -9,7 +9,12 @@
  * characters) and a line without buttons two rows.
  */
 
-import { BOARD_MAX_RATING_DEFICIT, MAX_SCORED_TURNS, ROUTINE_FROM_PLY } from '@/generated/sparring';
+import {
+  BOARD_ALWAYS_COUNTS_FROM,
+  BOARD_MAX_RATING_DEFICIT,
+  MAX_SCORED_TURNS,
+  ROUTINE_FROM_PLY,
+} from '@/generated/sparring';
 import type { RoutineNote, RoutinePhase, RoutineState, SkipReason } from '@/lib/sparringRoutine';
 import { resultTone } from '@/lib/threatCheckDrill';
 import type { ResultTone } from '@/lib/threatCheckDrill';
@@ -137,7 +142,9 @@ function idleCopy(state: RoutineState): string {
  * `app/services/sparring_service.py`; the server has the last word when the game starts. */
 export function notRankedReason(persona: Persona, playerRating: number | null): SparringNotRankedReason | null {
   if (playerRating === null) return 'no_rating';
-  return personaCalibratedElo(persona) < playerRating - BOARD_MAX_RATING_DEFICIT ? 'bot_too_weak' : null;
+  const botRating = personaCalibratedElo(persona);
+  if (botRating >= BOARD_ALWAYS_COUNTS_FROM) return null;
+  return botRating < playerRating - BOARD_MAX_RATING_DEFICIT ? 'bot_too_weak' : null;
 }
 
 /** The coach's line above the roster: the player's rating, and what it means for the choice. */
@@ -147,15 +154,13 @@ export function rosterCopy(playerRating: number | null, hasGames: boolean): stri
       ? "Pick your sparring partner. I can't work out your rating from your imported games yet, so your games won't count for the leaderboards."
       : "Pick your sparring partner. I don't know your rating yet: import your games if you want to be on the leaderboards.";
   }
-  const bots = RUNGS.flatMap((rung) => personasForRung(rung));
-  const tooWeak = bots.filter((persona) => notRankedReason(persona, playerRating) !== null).length;
-  return `Pick your sparring partner. Your estimated rating is ~${playerRating}. ${leaderboardCopy(tooWeak, bots.length)}`;
-}
-
-function leaderboardCopy(tooWeak: number, all: number): string {
-  if (tooWeak === 0) return 'All of these bots count for the leaderboards.';
-  if (tooWeak === all) return "All of these bots are too weak for you, so your games don't count for the leaderboards.";
-  return "The faded bots are too weak for you: you can play them, but they don't count for the leaderboards.";
+  const isAnyTooWeak = RUNGS.flatMap((rung) => personasForRung(rung)).some(
+    (persona) => notRankedReason(persona, playerRating) !== null,
+  );
+  const leaderboards = isAnyTooWeak
+    ? "The faded bots are too weak for you: you can play them, but they don't count for the leaderboards."
+    : 'All of these bots count for the leaderboards.';
+  return `Pick your sparring partner. Your estimated rating is ~${playerRating}. ${leaderboards}`;
 }
 
 /** The same in the setup dialog, in the place of the hint about the checks. */

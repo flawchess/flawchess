@@ -375,6 +375,13 @@ async def test_the_rating_rule() -> None:
     assert not_ranked_reason(1200, 1400) is None
 
 
+async def test_the_top_row_counts_for_every_rated_player() -> None:
+    """D-54: above 2600 no bot at all counted before, because "2400+" was compared as 2400."""
+    assert not_ranked_reason(2850, 2400) is None
+    assert not_ranked_reason(2850, 2350) == "bot_too_weak"
+    assert not_ranked_reason(None, 2400) == "no_rating"
+
+
 async def test_the_players_rating_is_the_rapid_one_else_the_one_with_the_most_games(
     new_player: NewPlayer, clock: Clock
 ) -> None:

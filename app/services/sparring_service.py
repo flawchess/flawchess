@@ -57,6 +57,7 @@ from app.services.sparring_live import board_at, facts_of, is_banked, position_o
 from app.services.sparring_rules import (
     ANSWER_WAIT_LIMIT_MS,
     ANSWER_WAIT_NETWORK_MARGIN_MS,
+    BOARD_ALWAYS_COUNTS_FROM,
     BOARD_MAX_RATING_DEFICIT,
     GOAL_MIN_RESIGN_MOVE,
     RESERVATION_SECONDS,
@@ -110,6 +111,8 @@ def not_ranked_reason(player_rating: int | None, bot_rating: int) -> NotRankedRe
     """D8: why the game does not count on the boards; None when it does."""
     if player_rating is None:
         return "no_rating"
+    if bot_rating >= BOARD_ALWAYS_COUNTS_FROM:
+        return None
     if bot_rating < player_rating - BOARD_MAX_RATING_DEFICIT:
         return "bot_too_weak"
     return None
@@ -117,7 +120,10 @@ def not_ranked_reason(player_rating: int | None, bot_rating: int) -> NotRankedRe
 
 def sparring_rating(anchors: Mapping[TimeControlBucket, RatingAnchorRow]) -> int | None:
     """D-53: the player's rating for the rule above, the same for every Sparring game: the rapid
-    anchor, else the one with the most games. The setup shows it before a time control is chosen."""
+    anchor, else the one with the most games. The setup shows it before a time control is chosen.
+
+    Not a blitz equivalent: in rapid games, and Sparring has no faster ones, the bots' labels fit the
+    players' rapid ratings (`reports/bots/bot-strength-2026-12-24.md`, "Blitz or rapid?")."""
     if not anchors:
         return None
     rapid = anchors.get("rapid")

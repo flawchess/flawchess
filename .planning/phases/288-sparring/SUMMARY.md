@@ -1,6 +1,6 @@
 # Phase 288 Summary: Sparring
 
-Built autonomously on 2026-12-24 on `phase/288-sparring`, not merged. Decisions D-11 to D-53 and AC-1 to AC-23 in
+Built autonomously on 2026-12-24 on `phase/288-sparring`, not merged. Decisions D-11 to D-54 and AC-1 to AC-23 in
 `CONTEXT.md`, the step log in `PLAN.md`, what the owner has to check in `UAT.md`. The bot resignation switch went to `main`
 before the phase (`e2b6734bc`).
 
@@ -88,6 +88,9 @@ them after the review fixes.
   `PersonaCard.test.tsx`; browser with a rating of 1778 at 1280x800, 816x528, 375x647 and 375x553 in Classic, Exile, Frozen Lake
   and Zen Garden (14 bots muted, up to ~1550; no overflow, the dialog does not scroll), with 900, 2850 and no rating, and a game started
   against a muted bot (server: `bot_too_weak`, row "You ~1778").
+
+- **The top row always counts** (D-54). Evidence: `test_the_top_row_counts_for_every_rated_player`, `sparringCopy.test.ts` (also fails
+  when a relabelling moves the row); browser with a rating of 2850: 20 bots muted, the four "2400+" not.
 
 ## Deviations from the seed
 
