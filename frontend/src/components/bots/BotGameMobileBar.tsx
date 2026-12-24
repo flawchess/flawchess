@@ -19,6 +19,7 @@ export interface BotGameMobileBarProps {
   onForward: () => void;
   onFlip: () => void;
   onLeave: () => void;
+  leaveLabel?: string;
   canGoBack: boolean;
   canGoForward: boolean;
 }
@@ -54,6 +55,7 @@ export function BotGameMobileBar({
   onForward,
   onFlip,
   onLeave,
+  leaveLabel,
   canGoBack,
   canGoForward,
 }: BotGameMobileBarProps): ReactElement {
@@ -124,7 +126,7 @@ export function BotGameMobileBar({
         <ChevronRight className="size-5" aria-hidden="true" />
         <span className="text-sm">Next</span>
       </Button>
-      <BotGameMoreMenu onLeave={onLeave} onFlip={onFlip} />
+      <BotGameMoreMenu onLeave={onLeave} leaveLabel={leaveLabel} onFlip={onFlip} />
     </div>
   );
 }

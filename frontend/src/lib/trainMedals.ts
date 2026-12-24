@@ -39,6 +39,8 @@ export const BOARD_LABEL: Record<LeaderboardBoardKind, string> = {
   blunder_check_score: 'Blunder check Score %',
   threat_check_points: 'Threat Check Points',
   threat_check_score: 'Threat Check Score %',
+  sparring_points: 'Sparring Points',
+  sparring_score: 'Sparring Score %',
 };
 
 /** Non-zero medal counts in gold, silver, bronze order; empty when the user has no medals. */

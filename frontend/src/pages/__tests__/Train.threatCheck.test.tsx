@@ -18,6 +18,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { PublishedRulesBar } from '@/components/train/__tests__/PublishedRulesBar';
 import {
   PHASE_251_PROGRESS_FIELDS,
+  SPARRING_MODE_OFF,
   THREAT_CHECK_MODE,
 } from '@/components/train/__tests__/trainProgressFixtures';
 import { MODE_RULES } from '@/lib/trainRules';
@@ -139,6 +140,7 @@ const SETTINGS: TrainSettingsResponse = {
   blunder_check_per_session: 6,
   blunder_check_level: null,
   threat_check_per_session: 3,
+  sparring_games_per_day: 0,
 };
 
 interface ModeStates {
@@ -176,6 +178,7 @@ function progressWith({
       // Past Bruno's rules, so a hand-off to Blunder Check composes at once.
       blunder_check: { ...modes.blunder_check, state: blunderCheck, first_session_done: true, needs_level: needsLevel },
       threat_check: { ...THREAT_CHECK_MODE, state: threatCheck, first_session_done: threatFirstSessionDone },
+      sparring: SPARRING_MODE_OFF,
     },
   };
 }
@@ -390,7 +393,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-describe('Train: the landing has three live mode cards and one teaser (D-27)', () => {
+describe('Train: the landing has four live mode cards (282 D-27, 288)', () => {
   it('shows Threat Check as the third card, live, with no beta flag and no Threats tab', async () => {
     renderTrainPage();
 
@@ -401,9 +404,9 @@ describe('Train: the landing has three live mode cards and one teaser (D-27)', (
       'train-mode-settings-puzzles',
       'train-mode-settings-blunder-check',
       'train-mode-settings-threat-check',
+      'train-mode-settings-sparring',
     ]);
-    expect(screen.queryByTestId('train-teaser-threat-check')).toBeNull();
-    expect(screen.getByTestId('train-teaser-routine')).not.toBeNull();
+    expect(screen.queryByTestId('train-teaser-routine')).toBeNull();
     expect(screen.queryByTestId('tab-train-threat-check')).toBeNull();
     // Opening Train starts nothing.
     await act(async () => {});

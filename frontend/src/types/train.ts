@@ -427,6 +427,8 @@ export interface TrainSettingsResponse {
   blunder_check_level: BlunderCheckLevel | null;
   /** Threat Check sequences per session, 0 to 18 in steps of 3; 0 turns the mode off (Phase 282). */
   threat_check_per_session: number;
+  /** Sparring games a day, 0 to 3: the daily goal and the limit; 0 turns the mode off (Phase 288). */
+  sparring_games_per_day: number;
 }
 
 /** The self-declared blunder-check level (D-17). Mirrors the backend `BlunderCheckLevel`. */
@@ -452,6 +454,8 @@ export interface TrainSettingsUpdate {
   blunder_check_level?: BlunderCheckLevel | null;
   /** Optional like the blunder-check size: omitted keeps the stored value (Phase 282). */
   threat_check_per_session?: number;
+  /** Optional too: omitted keeps the stored value (Phase 288). */
+  sparring_games_per_day?: number;
 }
 
 /**
@@ -490,11 +494,25 @@ export interface TrainThreatCheckModeProgress extends TrainModeProgress {
   points_today: number;
 }
 
-/** The three Train modes' rows. */
+/**
+ * The Sparring row (Phase 288): `size` is games a day, the goal and the limit. `state` is `done`
+ * once the day's goal was reached, also when it is raised afterwards: `games_started` below `size`
+ * then means another game can be played.
+ */
+export interface TrainSparringModeProgress extends TrainModeProgress {
+  points_today: number;
+  /** Games of the day that count to the goal. */
+  games_counted: number;
+  /** Games started today; each used a slot. */
+  games_started: number;
+}
+
+/** The four Train modes' rows. */
 export interface TrainModesProgress {
   puzzles: TrainModeProgress;
   blunder_check: TrainBlunderCheckModeProgress;
   threat_check: TrainThreatCheckModeProgress;
+  sparring: TrainSparringModeProgress;
 }
 
 /** The Train modes, in page order (the order of the cards and of the score screens' hand-off). */
@@ -533,12 +551,14 @@ export interface TrainProgressResponse {
   /** True once one finished mode has completed the day (282 D-30). On an unscheduled day: the last
    * scheduled one. */
   day_complete: boolean;
-  /** Sum of the three modes' badge counts (251 D-13, 282 D-20). */
+  /** Sum of the modes' badge counts (251 D-13, 282 D-20). */
   pending_count: number;
   /** True while the one-time blunder-check launch notice shows (D-21). */
   blunder_check_notice: boolean;
   /** True while the one-time Threat Check launch notice shows (Phase 282 D-19). */
   threat_check_notice: boolean;
+  /** True while the one-time Sparring launch notice shows (Phase 288). */
+  sparring_notice: boolean;
   session_streak_count: number;
   shield_level: number;
   current_week_completed: number;
@@ -564,7 +584,9 @@ export type LeaderboardBoardKind =
   | 'blunder_check_points'
   | 'blunder_check_score'
   | 'threat_check_points'
-  | 'threat_check_score';
+  | 'threat_check_score'
+  | 'sparring_points'
+  | 'sparring_score';
 
 /**
  * Row visibility. `'public'` for every row except the viewer's own private
@@ -671,6 +693,10 @@ export interface TrainLeaderboardResponse {
   threat_check_points: LeaderboardBoard;
   /** Threat Check Score %: tentative (rank null) below 18 sequences, as blunder check. */
   threat_check_score: LeaderboardBoard;
+  /** Sparring points (Phase 288); `puzzles` on its rows is the game count. */
+  sparring_points: LeaderboardBoard;
+  /** Sparring Score %: only games with all three checks on; tentative (rank null) below 3 games. */
+  sparring_score: LeaderboardBoard;
 }
 
 // ─── Medal claim ─────────────────────────────────────────────────

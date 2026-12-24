@@ -8,37 +8,17 @@
  * controls here.
  */
 
-import { useRef } from 'react';
 import type { ReactElement } from 'react';
 import { format } from 'date-fns';
-import { PersonaCard } from '@/components/bots/PersonaCard';
+import { PersonaRoster } from '@/components/bots/PersonaRoster';
 import { FeedbackAskBubble } from '@/components/feedback/FeedbackAskBubble';
 import { TrainBotBubble } from '@/components/train/TrainBotBubble';
 import { Button } from '@/components/ui/button';
 import { InfoPopover } from '@/components/ui/info-popover';
-import { useIsStuck } from '@/hooks/useIsStuck';
 import { trackFeature } from '@/lib/analytics';
 import { rosterHost, ROSTER_HUMAN_LIKE_LINE } from '@/lib/botGameCopy';
 import { devClockNow, readDevClockOffsetMinutes } from '@/lib/devClock';
-import {
-  STYLE_SECTION_ORDER,
-  RUNGS,
-  personasForRung,
-  type Persona,
-} from '@/lib/personas/personaRegistry';
-import type { Style } from '@/lib/engine/styleOpeningLines';
-import { ATTACKER_ACCENT, TRICKSTER_ACCENT, GRINDER_ACCENT, WALL_ACCENT } from '@/lib/theme';
-import { cn } from '@/lib/utils';
-
-/** Per-style section-heading accent (the heading text is the style's
- * own display name — "Wall", never "Solid Wall"/"Great Wall"). Mirrors
- * `personaAvatars.ts`'s `PERSONA_STYLE_TINT` exhaustiveness convention. */
-const STYLE_ACCENT: Record<Style, string> = {
-  Attacker: ATTACKER_ACCENT,
-  Trickster: TRICKSTER_ACCENT,
-  Grinder: GRINDER_ACCENT,
-  Wall: WALL_ACCENT,
-};
+import type { Persona } from '@/lib/personas/personaRegistry';
 
 export interface PersonaGridProps {
   onSelectPersona: (persona: Persona) => void;
@@ -139,36 +119,6 @@ function BotWelcomeBubble({ feedbackAskDays }: { feedbackAskDays: number | null 
   );
 }
 
-/** The playing styles above the columns. They stay at the top of the screen while the cards scroll under them. */
-function StyleHeaderRow(): ReactElement {
-  const ref = useRef<HTMLDivElement>(null);
-  const isStuck = useIsStuck(ref);
-  return (
-    <div
-      ref={ref}
-      // The margins take the padding back, so the page looks the same until the row sticks.
-      className={cn(
-        'sticky top-0 z-20 col-span-4 -mx-4 -my-2 grid grid-cols-4 gap-2 px-4 py-2 sm:rounded-b-2xl',
-        // Only while it covers cards: over a theme's picture it would be a box.
-        isStuck && 'bg-background/80 backdrop-blur-sm',
-      )}
-      data-stuck={isStuck}
-      data-testid="bots-persona-header"
-    >
-      {STYLE_SECTION_ORDER.map((style) => (
-        <div
-          key={style}
-          data-testid={`bots-persona-header-${style.toLowerCase()}`}
-          className="text-center text-sm font-semibold tracking-wide"
-          style={{ color: STYLE_ACCENT[style] }}
-        >
-          {style}
-        </div>
-      ))}
-    </div>
-  );
-}
-
 export function PersonaGrid({
   onSelectPersona,
   onSelectCustom,
@@ -184,23 +134,7 @@ export function PersonaGrid({
     >
       <BotWelcomeBubble feedbackAskDays={feedbackAskDays ?? null} />
 
-      {/* Single grid-cols-4 container for the header row + all 9 rung body
-          rows, so columns align exactly and row/column gaps stay uniform
-          (8px) — separate from the outer flex column's gap-6.
-          The header spans row 1; RUNGS.flatMap(personasForRung)
-          fills the remaining rows rung-major (600 top -> 1800 bottom), no
-          row labels. */}
-      <div className="grid grid-cols-4 gap-2">
-        <StyleHeaderRow />
-        {RUNGS.flatMap((rung) => personasForRung(rung)).map((persona) => (
-          <PersonaCard
-            key={persona.id}
-            persona={persona}
-            onSelect={onSelectPersona}
-            winsForPersona={winsByPersona?.[persona.id]}
-          />
-        ))}
-      </div>
+      <PersonaRoster onSelectPersona={onSelectPersona} winsByPersona={winsByPersona} />
 
       <Button
         variant="brand-outline"

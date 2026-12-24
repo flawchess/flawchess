@@ -5,8 +5,12 @@
  * bot-game hooks debit moves against.
  *
  * Its reads and writes are confined to its own refs and state
- * (`clockBaseRef`, `turnStartedAtRef`, `pausedAtRef`,
+ * (`clockBaseRef`, `turnStartedAtRef`, `pausedAtRef`, `pauseReasonsRef`,
  * `whiteClockMs`/`blackClockMs`).
+ *
+ * Two things pause the clock: a hidden tab and a hold (`holdClock`, Sparring: the player waits
+ * for a grade, Phase 288 D2). They can overlap, so a pause runs from its first reason to the end
+ * of its last one, and its time is given back once.
  *
  * The refs stay private and every access goes through a named function
  * (`applyMoveDebit`, `resetClock`, `getClockBase`, `resetTurnAnchor`,
@@ -39,6 +43,9 @@ import type { BotGameSnapshot } from '@/lib/botGameSnapshot';
  * the displayed value is always recomputed from a wall-clock anchor, never
  * accumulated from this interval's tick count. */
 const CLOCK_TICK_INTERVAL_MS = 100;
+
+/** Why the clock stands still: the tab is hidden, or the game waits for something (`holdClock`). */
+type PauseReason = 'hidden' | 'hold';
 
 /** Fresh clock bases for a new/resumed-without-snapshot game, in
  * milliseconds. Private to this module: called by the `clockBaseRef`
@@ -98,6 +105,9 @@ export interface UseBotGameClockResult {
    * both of which need the raw `{ white, black }` pair rather than a
    * single mover's value. */
   getClockBase: () => { white: number; black: number };
+  /** Stops the running clock until `releaseClock`. Both are idempotent. */
+  holdClock: () => void;
+  releaseClock: () => void;
 }
 
 /**
@@ -126,6 +136,7 @@ export function useBotGameClock(options: UseBotGameClockOptions): UseBotGameCloc
    * instead. */
   const turnStartedAtRef = useRef<number>(0);
   const pausedAtRef = useRef<number | null>(null);
+  const pauseReasonsRef = useRef<Set<PauseReason>>(new Set());
 
   const [whiteClockMs, setWhiteClockMs] = useState(resume?.whiteClockMs ?? baseSeconds * 1000);
   const [blackClockMs, setBlackClockMs] = useState(resume?.blackClockMs ?? baseSeconds * 1000);
@@ -145,6 +156,28 @@ export function useBotGameClock(options: UseBotGameClockOptions): UseBotGameCloc
     turnStartedAtRef.current = now;
     if (pausedAtRef.current !== null) pausedAtRef.current = now;
   }, []);
+
+  /**
+   * Starts a pause for `reason`. Idempotent per reason: a duplicate 'hidden' event (Safari fires
+   * visibilitychange alongside pagehide, and again on bfcache restore) must not re-baseline an
+   * in-progress pause forward, which would silently charge the interval between the two events.
+   */
+  const beginPause = useCallback((reason: PauseReason): void => {
+    pauseReasonsRef.current.add(reason);
+    if (pausedAtRef.current === null) pausedAtRef.current = Date.now();
+  }, []);
+
+  /** Ends the pause for `reason`; the clock runs on when no other reason is left. */
+  const endPause = useCallback((reason: PauseReason): void => {
+    if (!pauseReasonsRef.current.delete(reason) || pauseReasonsRef.current.size > 0) return;
+    if (pausedAtRef.current === null) return;
+    const pausedForMs = Date.now() - pausedAtRef.current;
+    turnStartedAtRef.current = shiftAnchorForPause(turnStartedAtRef.current, pausedForMs);
+    pausedAtRef.current = null;
+  }, []);
+
+  const holdClock = useCallback((): void => beginPause('hold'), [beginPause]);
+  const releaseClock = useCallback((): void => endPause('hold'), [endPause]);
 
   /**
    * The SINGLE pause-aware elapsed-time source for this hook. The resume
@@ -201,6 +234,7 @@ export function useBotGameClock(options: UseBotGameClockOptions): UseBotGameCloc
   const resetClock = useCallback((): void => {
     clockBaseRef.current = freshClockBase(baseSeconds);
     pausedAtRef.current = null;
+    pauseReasonsRef.current.clear();
     resetTurnAnchor();
     setWhiteClockMs(clockBaseRef.current.white);
     setBlackClockMs(clockBaseRef.current.black);
@@ -235,7 +269,10 @@ export function useBotGameClock(options: UseBotGameClockOptions): UseBotGameCloc
     // handler could not undo it either: its `!== null` guard fails, so the anchor
     // shift never runs and the overcharge is permanent. Seed the pause from the
     // INITIAL visibility state.
-    if (document.visibilityState === 'hidden') pausedAtRef.current = now;
+    if (document.visibilityState === 'hidden') {
+      pauseReasonsRef.current.add('hidden');
+      pausedAtRef.current = now;
+    }
   }, [live]);
 
   // ─── Clock tick (wall-clock delta, never accumulated ticks) ────────────────
@@ -294,21 +331,13 @@ export function useBotGameClock(options: UseBotGameClockOptions): UseBotGameCloc
 
   useEffect(() => {
     const handleVisibility = (): void => {
-      if (document.visibilityState === 'hidden') {
-        // Idempotent: a duplicate 'hidden' event (Safari fires visibilitychange
-        // alongside pagehide, and again on bfcache restore) must not re-baseline
-        // an in-progress pause forward — that would silently charge the interval
-        // between the two events.
-        if (pausedAtRef.current === null) pausedAtRef.current = Date.now();
-      } else if (pausedAtRef.current !== null) {
-        const pausedForMs = Date.now() - pausedAtRef.current;
-        turnStartedAtRef.current = shiftAnchorForPause(turnStartedAtRef.current, pausedForMs);
-        pausedAtRef.current = null;
-      }
+      if (document.visibilityState === 'hidden') beginPause('hidden');
+      else endPause('hidden');
     };
     document.addEventListener('visibilitychange', handleVisibility);
     return () => document.removeEventListener('visibilitychange', handleVisibility);
-  }, []);
+    // Both are stable, so the listener is registered once, before useBotGame's own (see there).
+  }, [beginPause, endPause]);
 
   return {
     whiteClockMs,
@@ -319,5 +348,7 @@ export function useBotGameClock(options: UseBotGameClockOptions): UseBotGameCloc
     applyMoveDebit,
     resetClock,
     getClockBase,
+    holdClock,
+    releaseClock,
   };
 }

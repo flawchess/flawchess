@@ -21,6 +21,7 @@ export type RouteControlSlot =
   | 'openings-filters'
   | 'train-start'
   | 'train-threat-check-start'
+  | 'train-sparring-start'
   | 'settings';
 export type RouteDotSlot = `nav:${RouteNav}` | `subtab:${RouteSubtabSlot}` | `control:${RouteControlSlot}`;
 
@@ -172,6 +173,16 @@ export const FEATURE_ROUTE: readonly RouteStepDef[] = [
     id: 'themes',
     nav: null,
     control: 'settings',
+    completion: 'used',
+    requiresGames: false,
+  },
+  // Phase 288: Sparring, the fourth Train mode, launched as Threat Check was. Done when its
+  // Start is pressed.
+  {
+    id: 'sparring',
+    nav: '/train',
+    subtab: { slot: 'train-today', isOn: (p) => parseTrainRoute(p)?.tab === 'today' },
+    control: 'train-sparring-start',
     completion: 'used',
     requiresGames: false,
   },

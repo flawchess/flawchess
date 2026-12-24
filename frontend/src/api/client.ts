@@ -66,6 +66,16 @@ import type {
   ThreatWindowStartResponse,
 } from '@/types/threatCheck';
 import type {
+  SparringAnswerRequest,
+  SparringGameResponse,
+  SparringMoveRequest,
+  SparringSummaryResponse,
+  SparringThreatsResponse,
+  SparringTurnRequest,
+  SparringTurnResponse,
+  StartSparringRequest,
+} from '@/types/sparring';
+import type {
   DevTriggerReminderResponse,
   PushSubscribeRequest,
   PushSubscribeResponse,
@@ -361,6 +371,9 @@ export const trainApi = {
   /** Dismisses the Threat Check launch notice (204, idempotent, caller-scoped; Phase 282). */
   dismissThreatCheckNotice: () =>
     apiClient.post<void>('/train/threat-check-notice/dismiss').then(() => undefined),
+  /** Dismisses the Sparring launch notice (204, idempotent, caller-scoped; Phase 288). */
+  dismissSparringNotice: () =>
+    apiClient.post<void>('/train/sparring-notice/dismiss').then(() => undefined),
   /** Weekly Points + Accuracy boards. `sessionId` (score screen only)
    * asks the server to fill `rank_without_session`; omitted for the landing card. */
   getLeaderboard: (sessionId?: number) =>
@@ -482,6 +495,57 @@ export const threatCheckApi = {
     apiClient
       .get<PositionThreatsResponse>('/threat-check/position-threats', { params: { fen }, signal })
       .then(r => r.data),
+};
+
+// ─── Sparring API (Phase 288) ─────────────────────────────────────────────────
+
+/** Start and summary are ordinary requests; the summary waits up to 6 s for the last grades. */
+const SPARRING_REQUEST_TIMEOUT_MS = 15_000;
+/** A turn and a move answer when their grade is there, after 20 s at the latest. */
+const SPARRING_GRADE_TIMEOUT_MS = 25_000;
+
+/**
+ * A scored game against a bot. The game itself runs in the browser and is stored by `botsApi.storeGame`, which
+ * also closes the Sparring game. Every call may fail: the game goes on without it.
+ */
+export const sparringApi = {
+  /** Uses a slot of the day. 409 `daily_limit` or `mode_off`; the same uuid returns the same game. */
+  startGame: (data: StartSparringRequest) =>
+    apiClient
+      .post<SparringGameResponse>('/sparring/games', data, { timeout: SPARRING_REQUEST_TIMEOUT_MS })
+      .then(r => r.data),
+  /** The position in front of the player, sent when the bot has chosen its move. */
+  openTurn: (gameUuid: string, data: SparringTurnRequest, signal?: AbortSignal) =>
+    apiClient
+      .post<SparringTurnResponse>(`/sparring/games/${gameUuid}/turn`, data, {
+        timeout: SPARRING_GRADE_TIMEOUT_MS,
+        signal,
+      })
+      .then(r => r.data),
+  /** The threat answer; with live feedback on, the verdict or `late`. */
+  answer: (gameUuid: string, data: SparringAnswerRequest) =>
+    apiClient
+      .post<SparringTurnResponse>(`/sparring/games/${gameUuid}/answer`, data, {
+        timeout: SPARRING_GRADE_TIMEOUT_MS,
+      })
+      .then(r => r.data),
+  /** The confirmed move; with live feedback on, its grade. */
+  move: (gameUuid: string, data: SparringMoveRequest) =>
+    apiClient
+      .post<SparringTurnResponse>(`/sparring/games/${gameUuid}/move`, data, {
+        timeout: SPARRING_GRADE_TIMEOUT_MS,
+      })
+      .then(r => r.data),
+  /** The score of a game that is over (409 `not_finished` before that). */
+  getSummary: (gameUuid: string) =>
+    apiClient
+      .get<SparringSummaryResponse>(`/sparring/games/${gameUuid}/summary`, {
+        timeout: SPARRING_REQUEST_TIMEOUT_MS,
+      })
+      .then(r => r.data),
+  /** The stored threats of a finished Sparring game, by Library game id (D9). Empty for others. */
+  getThreats: (gameId: number) =>
+    apiClient.get<SparringThreatsResponse>(`/sparring/threats/${gameId}`).then(r => r.data),
 };
 
 /**

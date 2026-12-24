@@ -19,6 +19,8 @@ export interface TrainTodayActions {
   startBlunderCheck: () => void;
   /** Start or resume a Threat Check drill on its own route (Phase 282). */
   startThreatCheck: () => void;
+  /** Open Sparring on its own route: the game in progress on this device, or the setup (Phase 288). */
+  startSparring: () => void;
   /** Open a mode's rules on their own page (Phase 282 D-35). */
   openRules: (mode: RulesMode) => void;
 }
@@ -42,6 +44,8 @@ export function startActionOf(actions: TrainTodayActions, mode: TrainModeKey): (
       return actions.startBlunderCheck;
     case 'threat_check':
       return actions.startThreatCheck;
+    case 'sparring':
+      return actions.startSparring;
   }
 }
 
@@ -53,7 +57,12 @@ export interface ContinueAction {
 }
 
 /** The modes in page order: the order of the cards and of the hand-off (282 D-27). */
-export const TRAIN_MODE_ORDER: readonly TrainModeKey[] = ['puzzles', 'blunder_check', 'threat_check'];
+export const TRAIN_MODE_ORDER: readonly TrainModeKey[] = [
+  'puzzles',
+  'blunder_check',
+  'threat_check',
+  'sparring',
+];
 
 /** A mode is still owed today when it is pending or in progress (D-12). */
 const OWED_STATES: readonly TrainModeState[] = ['pending', 'in_progress'];
@@ -62,6 +71,7 @@ const CONTINUE_COPY: Record<TrainModeKey, { label: string; testId: string }> = {
   puzzles: { label: 'Continue with Puzzles', testId: 'btn-train-continue-puzzles' },
   blunder_check: { label: 'Continue with Blunder Check', testId: 'btn-train-continue-blunder-check' },
   threat_check: { label: 'Continue with Threat Check', testId: 'btn-train-continue-threat-check' },
+  sparring: { label: 'Continue with Sparring', testId: 'btn-train-continue-sparring' },
 };
 
 /**
@@ -76,7 +86,11 @@ export function useContinueAction(finished: TrainModeKey): ContinueAction | unde
   const { data: progress } = useTrainProgress();
   if (actions === null || progress === undefined) return undefined;
   const next = TRAIN_MODE_ORDER.find(
-    (mode) => mode !== finished && OWED_STATES.includes(progress.modes[mode].state),
+    (mode) =>
+      mode !== finished &&
+      OWED_STATES.includes(progress.modes[mode].state) &&
+      // A Sparring day whose games are used up can still be short of its goal: nothing to start.
+      (mode !== 'sparring' || progress.modes[mode].remaining > 0),
   );
   if (next === undefined) return undefined;
   return { ...CONTINUE_COPY[next], onClick: startActionOf(actions, next) };

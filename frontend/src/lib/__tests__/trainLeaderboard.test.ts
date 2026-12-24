@@ -168,6 +168,8 @@ function response(points: Partial<LeaderboardBoard>, accuracy: Partial<Leaderboa
     blunder_check_score: EMPTY_BOARD,
     threat_check_points: EMPTY_BOARD,
     threat_check_score: EMPTY_BOARD,
+    sparring_points: EMPTY_BOARD,
+    sparring_score: EMPTY_BOARD,
   };
 }
 
@@ -408,9 +410,21 @@ describe('Blunder check board helpers (Phase 251)', () => {
   });
 });
 
+describe('Sparring board helpers (Phase 288)', () => {
+  it('has its two boards, counted in games and ranked from three', () => {
+    expect(boardKindFor('sparring', 'points')).toBe('sparring_points');
+    expect(boardKindFor('sparring', 'accuracy')).toBe('sparring_score');
+    expect(boardValueLabel('sparring_points', 120)).toBe('120 pts');
+    expect(boardValueLabel('sparring_score', 66)).toBe('66%');
+    expect(boardCountLabel('sparring_points', 1)).toBe('1 game');
+    expect(boardCountLabel('sparring_score', 4)).toBe('4 games');
+    expect(qualifyDividerCopy('sparring_score')).toBe('Not yet qualified (3+ games)');
+  });
+});
+
 describe('Threat Check board helpers (Phase 282)', () => {
-  it('the mode switch lists the three modes in page order', () => {
-    expect(LEADERBOARD_MODES).toEqual(['puzzles', 'blunder_check', 'threat_check']);
+  it('the mode switch lists the four modes in page order', () => {
+    expect(LEADERBOARD_MODES).toEqual(['puzzles', 'blunder_check', 'threat_check', 'sparring']);
     expect(MODE_LABEL.threat_check).toBe('Threat Check');
   });
 

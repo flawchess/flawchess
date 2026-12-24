@@ -8,12 +8,12 @@
  * not scattered inline ternaries — the states are mutually exclusive and
  * exactly one always matches.
  *
- * Every state renders the same four blocks (`LandingGrid`): the streak card
+ * Every state renders the same blocks (`LandingGrid`): the streak card
  * (`TrainStreakCard`), the schedule card, one card per mode (`TrainModeSettings`: launcher
- * row, the coach's bubble and a collapsed settings footer) and the "coming soon" teaser.
+ * row, the coach's bubble and a collapsed settings footer).
  * Desktop is rows of two: streak beside schedule, Puzzles beside Blunder Check, Threat Check
- * beside the teaser (Phase 282 D-27), with a launch notice on a row of its own above the cards.
- * Phones stack streak, modes, schedule, teaser, so Start stays above the schedule. All of
+ * beside Sparring (Phase 288), with a launch notice on a row of its own above the cards.
+ * Phones stack streak, modes, schedule, so Start stays above the schedule. All of
  * them edit ONE settings draft (`useTrainSettingsDraft`) owned here, which a mode card's
  * "Turn on" writes to as well. The session state drives the puzzles card's launcher row
  * (Start, Resume or done with today's Points). The weekly leaderboard lives on its own tab,
@@ -46,6 +46,7 @@ import { TrainBotBubble } from '@/components/train/TrainBotBubble';
 import { TrainReminderResurfaceBanner } from '@/components/train/TrainReminderResurfaceBanner';
 import {
   DEFAULT_MODE_SIZE,
+  DEFAULT_SPARRING_GAMES_PER_DAY,
   DEFAULT_THREAT_CHECK_SIZE,
   TrainModeSettings,
 } from '@/components/train/TrainModeSettings';
@@ -53,7 +54,6 @@ import type { TrainLauncherMode } from '@/components/train/TrainModeLauncherRow'
 import type { PuzzlesLanding } from '@/components/train/puzzlesLanding';
 import { TrainScheduleSettings } from '@/components/train/TrainScheduleSettings';
 import { TrainStreakCard } from '@/components/train/TrainStreakCard';
-import { TrainTeaserCards } from '@/components/train/TrainTeaserCards';
 import { PERSONA_REGISTRY } from '@/lib/personas/personaRegistry';
 import { useTrainProgress } from '@/hooks/useTrainProgress';
 import { useTrainSettings } from '@/hooks/useTrainSettings';
@@ -120,6 +120,10 @@ export interface TrainStartScreenProps {
   showRouteDot: boolean;
   /** Whether the Threat Check step's feature-route dot sits on that mode's Start (282 D-27). */
   showThreatCheckRouteDot?: boolean;
+  /** Whether the Sparring step's feature-route dot sits on that mode's Start (Phase 288). */
+  showSparringRouteDot?: boolean;
+  /** A Sparring game is in progress on this device. */
+  hasOpenSparringGame?: boolean;
 }
 
 /**
@@ -138,11 +142,11 @@ export interface TrainStartScreenProps {
 const LANDING_CONTAINER_CLASS =
   'leaves-side-room mx-auto flex w-full max-w-2xl flex-col items-start gap-4 pb-6 text-left md:pb-8 lg:max-w-4xl';
 
-/** One column on phones, in DOM order: streak card, launch notices, mode cards, schedule card,
- * teaser (Start stays above the schedule). From lg rows of two (owner, 2026-12-06; three mode
- * cards since Phase 282 D-27): the streak card beside the schedule card, a launch notice on a
- * full row, Puzzles beside Blunder Check, Threat Check beside the teaser. Only the first row is
- * placed by hand; the notices, the mode cards and the teaser are grid items in DOM order
+/** One column on phones, in DOM order: streak card, launch notice, mode cards, schedule card
+ * (Start stays above the schedule). From lg rows of two (owner, 2026-12-06): the streak card
+ * beside the schedule card, a launch notice on a full row, Puzzles beside Blunder Check, Threat
+ * Check beside Sparring (Phase 288). Only the first row is
+ * placed by hand; the notice and the mode cards are grid items in DOM order
  * (`TrainModeSettings` renders with `display: contents`) and fill the rows below, skipping the
  * schedule cell, which sits in the first row. The first row stretches (the grid default), so
  * the streak card and the schedule card end level. */
@@ -150,7 +154,7 @@ const LANDING_GRID_CLASS = 'grid w-full grid-cols-1 gap-4 lg:grid-cols-2';
 const LANDING_STREAK_CELL_CLASS = 'flex min-w-0 lg:col-start-1 lg:row-start-1';
 const LANDING_SCHEDULE_CELL_CLASS = 'flex min-w-0 lg:col-start-2 lg:row-start-1';
 
-/** The landing's four blocks. The cells are always rendered (the streak cell stays empty while
+/** The landing's three blocks. The cells are always rendered (the streak cell stays empty while
  * the panel is hidden), so the schedule card keeps its tree position and its pending debounced
  * save across a tab switch. */
 function LandingGrid({
@@ -167,7 +171,6 @@ function LandingGrid({
       <div className={LANDING_STREAK_CELL_CLASS}>{todayCard}</div>
       {modes}
       <div className={LANDING_SCHEDULE_CELL_CLASS}>{schedule}</div>
-      <TrainTeaserCards />
     </div>
   );
 }
@@ -415,6 +418,8 @@ export function TrainStartScreen({
   isVisible,
   showRouteDot,
   showThreatCheckRouteDot = false,
+  showSparringRouteDot = false,
+  hasOpenSparringGame = false,
 }: TrainStartScreenProps): ReactElement {
   const state = resolveLandingState(session, today, isLoading, isError, sessionScore);
   const progress = useTrainProgress();
@@ -447,6 +452,11 @@ export function TrainStartScreen({
     if (mode === 'threat_check') {
       trackFeature('action', { target: 'train-mode-turn-on-threat-check' });
       settingsDraft.update({ threatCheckPerSession: DEFAULT_THREAT_CHECK_SIZE });
+      return;
+    }
+    if (mode === 'sparring') {
+      trackFeature('action', { target: 'train-mode-turn-on-sparring' });
+      settingsDraft.update({ sparringGamesPerDay: DEFAULT_SPARRING_GAMES_PER_DAY });
       return;
     }
     trackFeature('action', { target: 'train-mode-turn-on-blunder-check' });
@@ -484,7 +494,6 @@ export function TrainStartScreen({
   // is disabled while loading, while Start is composing, and when the composition came back
   // empty.
   const todayCard = isVisible && <TrainStreakCard />;
-  // The "coming soon" teaser is the grid's last item (`LandingGrid`, SEED-261204-eji).
   const modeCards = (
     <TrainModeSettings
       settingsDraft={settingsDraft}
@@ -494,6 +503,8 @@ export function TrainStartScreen({
       puzzlesStartError={isStartError && !isStarting}
       showRouteDot={showRouteDot}
       showThreatCheckRouteDot={showThreatCheckRouteDot}
+      showSparringRouteDot={showSparringRouteDot}
+      hasOpenSparringGame={hasOpenSparringGame}
       onTurnOn={handleTurnOn}
       hasGames={hasGames}
       highlightPuzzles={highlightPuzzles}

@@ -40,6 +40,8 @@ interface ResumeGateProps {
   plyCount: number;
   onResume: () => void;
   onDiscard: () => void;
+  /** What discarding costs, when it is more than the game itself (Sparring: a game of the day). */
+  discardNote?: string;
 }
 
 /**
@@ -97,6 +99,7 @@ export function ResumeGate({
   plyCount,
   onResume,
   onDiscard,
+  discardNote,
 }: ResumeGateProps): ReactElement {
   const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
   // react-hooks/purity: Date.now() is impure — read it once via a lazy
@@ -158,6 +161,7 @@ export function ResumeGate({
             <DialogTitle>Discard this game?</DialogTitle>
             <DialogDescription>
               This game will be lost — unfinished games are never saved.
+              {discardNote !== undefined && ` ${discardNote}`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

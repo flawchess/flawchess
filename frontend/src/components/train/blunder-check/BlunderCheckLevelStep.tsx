@@ -9,7 +9,7 @@
  * the option-change event from its confirm handler).
  *
  * Threat Check shows the same step before its first start when no level is stored yet (Phase
- * 282 D-21), and so do the Personalized Puzzles: one level for all modes, with that mode's
+ * 282 D-21), and so do the Personalized Puzzles: one level for all three drills, with that mode's
  * lines of copy (`mode`).
  *
  * Bug fix: the puzzles never asked, so a user without rated games who started there got
@@ -45,7 +45,10 @@ interface LevelStepCopy {
   drill: readonly string[];
 }
 
-const LEVEL_STEP_COPY: Record<TrainModeKey, LevelStepCopy> = {
+/** The modes whose difficulty follows the level. Sparring's is the bot the player picks. */
+type LevelMode = Exclude<TrainModeKey, 'sparring'>;
+
+const LEVEL_STEP_COPY: Record<LevelMode, LevelStepCopy> = {
   puzzles: {
     effect:
       'Until your own games are imported, your puzzles come from games of players at this level. You can change it later in the Personalized Puzzles settings.',
@@ -69,7 +72,7 @@ const LEVEL_STEP_COPY: Record<TrainModeKey, LevelStepCopy> = {
 
 export interface BlunderCheckLevelStepProps {
   /** The drill that asks; chooses the copy. Defaults to Blunder Check. */
-  mode?: TrainModeKey;
+  mode?: LevelMode;
   /** The preselected level (Intermediate). */
   initialLevel: BlunderCheckLevel;
   /** The level save (or the settings fetch it needs) is in flight: Start is disabled. */

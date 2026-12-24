@@ -14,6 +14,7 @@ import { TrainTodayActionsContext } from '@/components/train/trainTodayActions';
 import {
   BLUNDER_CHECK_MODE,
   PUZZLES_MODE,
+  SPARRING_MODE,
   THREAT_CHECK_MODE,
 } from '@/components/train/__tests__/trainProgressFixtures';
 import type { TrainModeProgress } from '@/types/train';
@@ -21,15 +22,18 @@ import type { TrainModeProgress } from '@/types/train';
 const startPuzzles = vi.fn();
 const startBlunderCheck = vi.fn();
 const startThreatCheck = vi.fn();
+const startSparring = vi.fn();
 const START_ACTIONS = {
   puzzles: startPuzzles,
   blunder_check: startBlunderCheck,
   threat_check: startThreatCheck,
+  sparring: startSparring,
 } as const;
 const BASE_PROGRESS: Record<TrainLauncherMode, TrainModeProgress> = {
   puzzles: PUZZLES_MODE,
   blunder_check: BLUNDER_CHECK_MODE,
   threat_check: THREAT_CHECK_MODE,
+  sparring: SPARRING_MODE,
 };
 
 afterEach(() => {
@@ -37,11 +41,14 @@ afterEach(() => {
   startPuzzles.mockReset();
   startBlunderCheck.mockReset();
   startThreatCheck.mockReset();
+  startSparring.mockReset();
 });
 
 function Wrapper({ children }: { children: ReactNode }): ReactNode {
   return (
-    <TrainTodayActionsContext.Provider value={{ startPuzzles, startBlunderCheck, startThreatCheck, openRules: vi.fn() }}>
+    <TrainTodayActionsContext.Provider
+      value={{ startPuzzles, startBlunderCheck, startThreatCheck, startSparring, openRules: vi.fn() }}
+    >
       {children}
     </TrainTodayActionsContext.Provider>
   );

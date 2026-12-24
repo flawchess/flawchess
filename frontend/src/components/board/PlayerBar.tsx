@@ -98,6 +98,8 @@ interface PlayerBarProps {
    * Omitted means no material display.
    */
   fen?: string;
+  /** A small readout left of the material display (Sparring: the player's points). */
+  badge?: ReactNode;
   testId?: string;
 }
 
@@ -119,6 +121,7 @@ export function PlayerBar({
   clockUrgent = false,
   rightSlotContent,
   fen,
+  badge,
   testId,
 }: PlayerBarProps): ReactElement {
   // The badge carries the side identity, so the ■/□ glyph
@@ -147,6 +150,7 @@ export function PlayerBar({
           of the clock badge, so both of the row's live readouts share one edge
           instead of the material hanging off the end of the name. */}
       <span className="flex shrink-0 items-center gap-2">
+        {badge}
         {fen !== undefined && (
           <MaterialDisplay fen={fen} side={isWhite ? 'white' : 'black'} className="shrink-0" />
         )}

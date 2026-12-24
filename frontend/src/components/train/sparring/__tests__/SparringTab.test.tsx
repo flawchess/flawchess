@@ -1,0 +1,211 @@
+// @vitest-environment jsdom
+/**
+ * SparringTab: a visit never starts a game by itself; the rules come once, the setup's Start sends
+ * exactly the chosen settings, a refusal says why, and a game on this device comes back.
+ * The game screen has its own test, so it is a stub here.
+ */
+import type { ReactElement } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AxiosError, AxiosHeaders } from 'axios';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { botsApi, sparringApi, trainApi } from '@/api/client';
+import {
+  PHASE_251_PROGRESS_FIELDS,
+  SPARRING_MODE,
+} from '@/components/train/__tests__/trainProgressFixtures';
+import type { SparringGameProps } from '@/components/train/sparring/SparringGame';
+import { SparringTab } from '@/components/train/sparring/SparringTab';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { enqueuePendingStore } from '@/lib/botPendingStore';
+import type { ResumableSparringGame } from '@/lib/sparringSnapshot';
+import type { TrainProgressResponse, TrainSparringModeProgress } from '@/types/train';
+import type { UserProfile } from '@/types/users';
+
+vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
+vi.mock('@/lib/sounds', () => ({ playSound: vi.fn(), unlockAudio: vi.fn() }));
+vi.mock('@/api/client', () => ({
+  sparringApi: { startGame: vi.fn() },
+  trainApi: { getProgress: vi.fn() },
+  botsApi: { getPersonaWins: vi.fn(), storeGame: vi.fn() },
+}));
+const resumable = vi.hoisted(() => ({ game: null as unknown }));
+vi.mock('@/lib/sparringSnapshot', async (original) => ({
+  ...(await original<typeof import('@/lib/sparringSnapshot')>()),
+  readResumableGame: () => resumable.game,
+}));
+const shown = vi.hoisted(() => ({ game: null as unknown }));
+vi.mock('@/components/train/sparring/SparringGame', () => ({
+  SparringGame: (props: SparringGameProps): ReactElement => {
+    shown.game = props;
+    return (
+      <div data-testid="game-stub">
+        <button type="button" data-testid="stub-again" onClick={props.onPlayAgain} />
+        <button type="button" data-testid="stub-discard" onClick={props.onDiscard} />
+      </div>
+    );
+  },
+}));
+
+const OWNER = 'trainer@example.com';
+const PROFILE = { email: OWNER, lichess_username: 'trainer' } as unknown as UserProfile;
+const GAME = { game_uuid: 'x', day: {}, counts_points: true, counts_score: true, not_ranked: null };
+
+function progress(mode: Partial<TrainSparringModeProgress>): TrainProgressResponse {
+  return {
+    ...PHASE_251_PROGRESS_FIELDS,
+    modes: { ...PHASE_251_PROGRESS_FIELDS.modes, sparring: { ...SPARRING_MODE, first_session_done: true, ...mode } },
+  } as TrainProgressResponse;
+}
+
+function conflict(detail: string): AxiosError {
+  const config = { headers: new AxiosHeaders() };
+  return new AxiosError('refused', undefined, config, undefined, {
+    status: 409,
+    statusText: '',
+    headers: {},
+    config,
+    data: { detail },
+  });
+}
+
+async function mount(mode: Partial<TrainSparringModeProgress> = {}) {
+  vi.mocked(trainApi.getProgress).mockResolvedValue(progress(mode));
+  const spies = { onViewChange: vi.fn(), onExit: vi.fn(), onStarted: vi.fn() };
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <MemoryRouter>
+          <SparringTab profile={PROFILE} {...spies} />
+        </MemoryRouter>
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(screen.queryByTestId('sparring-loading')).toBeNull());
+  return spies;
+}
+
+async function click(testId: string): Promise<void> {
+  await act(async () => {
+    fireEvent.click(screen.getByTestId(testId));
+  });
+}
+
+beforeEach(() => {
+  resumable.game = null;
+  shown.game = null;
+  vi.mocked(botsApi.getPersonaWins).mockResolvedValue({} as never);
+  vi.mocked(sparringApi.startGame).mockResolvedValue(GAME as never);
+});
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  localStorage.clear();
+});
+
+describe('SparringTab', () => {
+  it('shows the setup, starts nothing by itself, and Start sends the chosen settings', async () => {
+    const { onStarted, onViewChange } = await mount();
+    expect(onViewChange).toHaveBeenLastCalledWith('setup');
+    expect(sparringApi.startGame).not.toHaveBeenCalled();
+
+    await click('bots-persona-card-wall-1200');
+    await click('sparring-color-black');
+    await click('sparring-tc-15-10');
+    await click('sparring-check-critical');
+    await click('switch-sparring-live-feedback');
+    await click('btn-sparring-start');
+
+    const request = vi.mocked(sparringApi.startGame).mock.calls[0]?.[0];
+    expect(request).toMatchObject({
+      user_color: 'black',
+      persona_id: 'wall-1200',
+      tc_preset: '900+10',
+      check_threat: true,
+      check_critical: false,
+      check_blunder: true,
+      live_feedback: false,
+    });
+    const game = shown.game as SparringGameProps;
+    expect(game.gameUuid).toBe(request?.game_uuid);
+    expect(game.settings).toMatchObject({ userColor: 'black', baseSeconds: 900, incrementSeconds: 10, personaId: 'wall-1200' });
+    expect(game.config).toEqual({ threat: true, critical: false, blunder: true, liveFeedback: false });
+    expect(game.resume).toBeNull();
+    expect(onStarted).toHaveBeenCalledTimes(1);
+    expect(onViewChange).toHaveBeenLastCalledWith('game');
+  });
+
+  it('offers no blitz, keeps the last check on, and remembers the last setup', async () => {
+    await mount();
+    await click('bots-persona-card-wall-1200');
+    expect(screen.queryByTestId('sparring-tc-5-0')).toBeNull();
+    await click('sparring-check-threat');
+    await click('sparring-check-critical');
+    await click('sparring-check-blunder');
+    expect(screen.getByTestId('sparring-check-blunder').getAttribute('aria-pressed')).toBe('true');
+    await click('btn-sparring-start');
+    await click('stub-again');
+    await click('bots-persona-card-grinder-1600');
+    expect(screen.getByTestId('sparring-check-threat').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('shows the rules before the first game only', async () => {
+    const { onViewChange } = await mount({ first_session_done: false });
+    expect(onViewChange).toHaveBeenLastCalledWith('rules');
+    expect(screen.queryByTestId('sparring-setup')).toBeNull();
+  });
+
+  it.each([
+    [{ games_started: 1 }, /all your Sparring for today/],
+    [{ size: 0, state: 'off' }, /switched off/],
+  ] as const)('says why no game can start: %o', async (mode, copy) => {
+    await mount(mode);
+    expect(screen.getByTestId('sparring-setup-copy').textContent).toMatch(copy);
+    expect(screen.queryByTestId('bots-persona-card-wall-1200')).toBeNull();
+  });
+
+  it('a refusal of the server replaces a stale card, any other failure can be tried again', async () => {
+    vi.mocked(sparringApi.startGame).mockRejectedValueOnce(new AxiosError('Network Error', 'ERR_NETWORK'));
+    await mount();
+    await click('bots-persona-card-wall-1200');
+    await click('btn-sparring-start');
+    const error = await screen.findByTestId('sparring-start-error');
+    expect(error.textContent).toContain('Failed to start the game');
+
+    vi.mocked(sparringApi.startGame).mockRejectedValueOnce(conflict('daily_limit'));
+    await click('btn-sparring-start');
+    await waitFor(() => expect(screen.queryByTestId('sparring-setup-dialog')).toBeNull());
+    expect(screen.getByTestId('sparring-setup-copy').textContent).toMatch(/for today/);
+    expect(screen.queryByTestId('game-stub')).toBeNull();
+  });
+
+  it('brings back the game of this device, and discarding it leads to the setup', async () => {
+    const settings = { userColor: 'white', personaId: 'wall-1200' };
+    const resume = {
+      game: { gameUuid: 'uuid-9', settings },
+      sparring: { gameUuid: 'uuid-9', config: { threat: true, critical: true, blunder: true, liveFeedback: true } },
+    } as unknown as ResumableSparringGame;
+    resumable.game = resume;
+    // Its slot is used, which must not get in the way of the resume.
+    const { onViewChange } = await mount({ size: 2, state: 'in_progress', games_started: 1 });
+    expect(shown.game).toMatchObject({ gameUuid: 'uuid-9', settings, resume });
+    expect(sparringApi.startGame).not.toHaveBeenCalled();
+    expect(onViewChange).toHaveBeenLastCalledWith('game');
+    await click('stub-discard');
+    expect(screen.getByTestId('sparring-setup')).not.toBeNull();
+  });
+
+  it('sends a finished game that could not be stored before', async () => {
+    vi.mocked(botsApi.storeGame).mockResolvedValue({ game_id: 7 } as never);
+    enqueuePendingStore(OWNER, {
+      gameUuid: 'uuid-old',
+      pgn: '1. e4 e5 *',
+      settings: { userColor: 'white', botElo: 1200, blend: 0, baseSeconds: 600, incrementSeconds: 0 },
+      enqueuedAt: 1,
+    });
+    await mount();
+    expect(botsApi.storeGame).toHaveBeenCalledTimes(1);
+  });
+});

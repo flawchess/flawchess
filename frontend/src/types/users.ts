@@ -44,7 +44,8 @@ export type FeatureRouteStepId =
   | 'endgames'
   | 'library-stats'
   | 'threat-check'
-  | 'themes';
+  | 'themes'
+  | 'sparring';
 
 /** Body action of POST /users/me/feature-route. */
 export type FeatureRouteAction = 'current' | 'done' | 'skip';

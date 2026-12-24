@@ -1,8 +1,7 @@
 /**
- * TrainModeSettings: one card per Train mode (Personalized Puzzles, Blunder Check and, since
- * Phase 282, Threat Check) on the Train landing (D-08, merged with the launcher rows after
- * Phase 251). On desktop the cards sit two to a row in the landing grid, with the remaining
- * teaser beside the third (282 D-27); they stack on phones. The component renders no box of
+ * TrainModeSettings: one card per Train mode (Personalized Puzzles, Blunder Check, Threat Check
+ * and, since Phase 288, Sparring) on the Train landing (D-08, merged with the launcher rows after
+ * Phase 251). On desktop the cards sit two to a row in the landing grid; they stack on phones. The component renders no box of
  * its own: its wrappers are `display: contents`, so the notices and the cards are items of the
  * landing grid (`TrainStartScreen`'s `LandingGrid`).
  *
@@ -11,24 +10,27 @@
  * (always visible), and a collapsed "Settings" footer with the summary ("N per session" or
  * "Off"). Opening it reveals the session-size slider, the level picker (see D-17 below), then
  * the rationale and the rules under one "Why and how it works" heading (Phase 251 UAT: the
- * rules are no longer a collapsible). Blunder Check and Threat Check add a "Rules" entry there
+ * rules are no longer a collapsible). All but the puzzles add a "Rules" entry there
  * that opens the mode's rules stepper on its own page (282 D-26, D-35). The launch notices
- * (`BlunderCheckNotice`, `ThreatCheckNotice`) sit above the cards. Until the progress has
+ * (`BlunderCheckNotice`, `ThreatCheckNotice`, `SparringNotice`) sit above the cards, one at a
+ * time, the newest first. Until the progress has
  * loaded a card shows the mode name in place of the launcher row.
  *
  * The coach (owner, 2026-12-06) is a fixed persona per mode: Hilda the Hippo for the puzzles
  * (she hosts their onboarding too; Riko the Raccoon until 2026-12-21),
- * Bruno the Badger for Blunder Check, Spike the Hedgehog for Threat Check. The face sits inside the bubble with no name and no tail
- * (`TrainBotBubble`'s `avatarInside`), the same compact bubble as the teasers below, so the
- * playable cards have as much personality as the locked ones. The coach is on the card only:
- * the sessions keep their randomly drawn hosts.
+ * Bruno the Badger for Blunder Check, Spike the Hedgehog for Threat Check, Sly the Coyote for
+ * Sparring. The face sits inside the bubble with no name and no tail
+ * (`TrainBotBubble`'s `avatarInside`). The coach is on the card only: the drills keep
+ * their randomly drawn hosts, while Sly also coaches the Sparring game.
  *
- * - D-04: each slider runs from 0 (shown as Off) in steps of 3.
- * - D-05: the slider of the last active mode stops at 3 and shows a hint to untick days for a
+ * - D-04: each drill's slider runs from 0 (shown as Off) in steps of 3; Sparring's counts games a
+ *   day, 0 to 3 (288 D7).
+ * - D-05: the slider of the last active mode stops at its first step above 0 and shows a hint to untick days for a
  *   break; the shared draft also refuses a patch that would set every size to 0.
- * - 282 D-06: there is one level, not one per mode. A user without rated games plays all three
- *   modes at it, so every card's settings show the same picker over the one stored
- *   `blunder_check_level` (owner, 2026-12-21; the label says it applies to all three).
+ * - 282 D-06: there is one level, not one per mode. A user without rated games plays the three
+ *   drills at it, so their cards' settings show the same picker over the one stored
+ *   `blunder_check_level` (owner, 2026-12-21; the label says it applies to all three). Sparring
+ *   has none: the player picks the bot.
  * - D-17: the level picker shows only to users without rated games; the stored level is
  *   preselected (Intermediate while none is stored).
  *
@@ -45,6 +47,8 @@ import { ChevronDown } from 'lucide-react';
 import { BlunderCheckNotice } from '@/components/train/BlunderCheckNotice';
 import { TRAIN_BUTTON_CLASS } from '@/components/train/buttonStyles';
 import { TRAIN_LANDING_CARD_MIN_H_CLASS } from '@/components/train/landingStyles';
+import { SparringNotice } from '@/components/train/SparringNotice';
+import { sparringRow } from '@/components/train/sparringRow';
 import { ThreatCheckNotice } from '@/components/train/ThreatCheckNotice';
 import { TrainBotBubble } from '@/components/train/TrainBotBubble';
 import { TrainModeLauncherRow } from '@/components/train/TrainModeLauncherRow';
@@ -62,7 +66,7 @@ import { useTrainProgress } from '@/hooks/useTrainProgress';
 import { PERSONA_REGISTRY } from '@/lib/personas/personaRegistry';
 import type { PersonaId } from '@/lib/personas/personaRegistry';
 import { BLUNDER_CHECK_RULES, HILDA_ID } from '@/lib/trainBotCopy';
-import { MODE_RULES, THREAT_CHECK_RULES } from '@/lib/trainRules';
+import { MODE_RULES, SPARRING_RULES, THREAT_CHECK_RULES } from '@/lib/trainRules';
 import type { RulesMode } from '@/lib/trainRules';
 import type { EditableTrainSettings, TrainSettingsDraftApi } from '@/hooks/useTrainSettingsDraft';
 import {
@@ -70,6 +74,7 @@ import {
   trackFeature,
   TRAIN_BLUNDER_CHECK_PER_SESSION_VALUES,
   TRAIN_PUZZLES_PER_SESSION_VALUES,
+  TRAIN_SPARRING_GAMES_PER_DAY_VALUES,
   TRAIN_THREAT_CHECK_PER_SESSION_VALUES,
 } from '@/lib/analytics';
 import { TOUR_SPOTLIGHT_CLASS, TRAIN_NEW_MODE_CARD_CLASS } from '@/lib/theme';
@@ -92,13 +97,22 @@ export const BLUNDER_CHECK_PER_SESSION_STEP = 3;
 export const THREAT_CHECK_PER_SESSION_MIN = 0;
 export const THREAT_CHECK_PER_SESSION_MAX = 18;
 export const THREAT_CHECK_PER_SESSION_STEP = 3;
-/** The slider floor of the last active mode: at least one mode must stay on (D-05). */
+/** Sparring games a day: 0 (Off) to 3 (288 D7). Mirrors SPARRING_GAMES_PER_DAY_MAX in
+ * `app/schemas/train.py`. */
+export const SPARRING_GAMES_PER_DAY_MIN = 0;
+export const SPARRING_GAMES_PER_DAY_MAX = 3;
+export const SPARRING_GAMES_PER_DAY_STEP = 1;
+/** The slider floor of the last active mode: at least one mode must stay on (D-05). Sparring's
+ * is one game. */
 export const MODE_SIZE_MIN_ACTIVE = 3;
 /** The size a launcher row's "Turn on" sets (the product default, 6). */
 export const DEFAULT_MODE_SIZE = 6;
 /** The size Threat Check's "Turn on" sets: its own default (282 D-02), mirroring
  * DEFAULT_THREAT_CHECK_PER_SESSION in `app/services/train_scheduler.py`. */
 export const DEFAULT_THREAT_CHECK_SIZE = 6;
+/** The games a day Sparring's "Turn on" sets, mirroring DEFAULT_SPARRING_GAMES_PER_DAY in
+ * `app/services/train_scheduler.py`. */
+export const DEFAULT_SPARRING_GAMES_PER_DAY = 1;
 
 /** Mirror `CORRECT_RETRY_DAYS` / `FAIL_RETRY_DAYS` in `app/services/train_scheduler.py`. */
 const PUZZLE_CORRECT_RETRY_DAYS = 10;
@@ -114,10 +128,10 @@ const THREAT_CHECK_VIDEO_URL = 'https://www.youtube.com/watch?v=mYXvzukRaMY';
 /** One heading over a mode's rationale paragraph and its rules. */
 const RATIONALE_TITLE = 'Why and how it works';
 const SETTINGS_TOGGLE_LABEL = 'Settings';
-const LEVEL_LABEL = 'Your level (sets the difficulty in all three modes)';
+const LEVEL_LABEL = 'Your level (sets the difficulty in all three drills)';
 const RULES_BUTTON_LABEL = 'Rules, step by step';
 
-type ModeSlug = 'puzzles' | 'blunder-check' | 'threat-check';
+type ModeSlug = 'puzzles' | 'blunder-check' | 'threat-check' | 'sparring';
 
 interface ModeConfig {
   slug: ModeSlug;
@@ -131,14 +145,31 @@ interface ModeConfig {
   howItWorks: readonly string[];
   /** The mode whose rules stepper the "Rules" entry opens; the puzzles have none. */
   rulesMode?: RulesMode;
-  sizeKey: 'puzzlesPerSession' | 'blunderCheckPerSession' | 'threatCheckPerSession';
+  sizeKey:
+    | 'puzzlesPerSession'
+    | 'blunderCheckPerSession'
+    | 'threatCheckPerSession'
+    | 'sparringGamesPerDay';
+  /** Over the slider. */
+  sizeLabel: string;
+  /** The footer's summary of a size above 0. */
+  sizeSummary: (size: number) => string;
   sliderTestId: string;
   valueTestId: string;
   thumbLabel: string;
   min: number;
+  /** The slider's floor while this is the only active mode (D-05). */
+  minActive: number;
   max: number;
   step: number;
 }
+
+/** What the three drills share: a size per session. */
+const DRILL_SIZE = {
+  sizeLabel: 'Per session',
+  sizeSummary: (size: number): string => `${size} per session`,
+  minActive: MODE_SIZE_MIN_ACTIVE,
+};
 
 const PUZZLES_CONFIG: ModeConfig = {
   slug: 'puzzles',
@@ -158,6 +189,7 @@ const PUZZLES_CONFIG: ModeConfig = {
   sliderTestId: 'filter-puzzles-per-session',
   valueTestId: 'train-puzzles-per-session-value',
   thumbLabel: 'Puzzles per session',
+  ...DRILL_SIZE,
   min: PUZZLES_PER_SESSION_MIN,
   max: PUZZLES_PER_SESSION_MAX,
   step: PUZZLES_PER_SESSION_STEP,
@@ -208,6 +240,7 @@ const BLUNDER_CHECK_CONFIG: ModeConfig = {
   sliderTestId: 'filter-blunder-check-per-session',
   valueTestId: 'train-blunder-check-per-session-value',
   thumbLabel: 'Blunder check sequences per session',
+  ...DRILL_SIZE,
   min: BLUNDER_CHECK_PER_SESSION_MIN,
   max: BLUNDER_CHECK_PER_SESSION_MAX,
   step: BLUNDER_CHECK_PER_SESSION_STEP,
@@ -245,9 +278,33 @@ const THREAT_CHECK_CONFIG: ModeConfig = {
   sliderTestId: 'filter-threat-check-per-session',
   valueTestId: 'train-threat-check-per-session-value',
   thumbLabel: 'Threat Check sequences per session',
+  ...DRILL_SIZE,
   min: THREAT_CHECK_PER_SESSION_MIN,
   max: THREAT_CHECK_PER_SESSION_MAX,
   step: THREAT_CHECK_PER_SESSION_STEP,
+};
+
+const SPARRING_CONFIG: ModeConfig = {
+  slug: 'sparring',
+  title: 'Sparring',
+  // Sly the Coyote, who also coaches the game.
+  coachId: 'trickster-1600',
+  pitch:
+    'Every drill was getting you ready for this: a real game against a bot, and I ask the questions while you play.',
+  motivation:
+    'The drills train one question at a time, on positions from other games. Sparring makes them one routine in a slow game of your own: what is the threat, is this a critical moment, is my move safe? Asked on every move, it becomes a habit you take into your next real game.',
+  howItWorks: SPARRING_RULES,
+  rulesMode: 'sparring',
+  sizeKey: 'sparringGamesPerDay',
+  sizeLabel: 'Games a day',
+  sizeSummary: (size) => (size === 1 ? '1 game a day' : `${size} games a day`),
+  sliderTestId: 'filter-sparring-games-per-day',
+  valueTestId: 'train-sparring-games-per-day-value',
+  thumbLabel: 'Sparring games a day',
+  min: SPARRING_GAMES_PER_DAY_MIN,
+  minActive: SPARRING_GAMES_PER_DAY_STEP,
+  max: SPARRING_GAMES_PER_DAY_MAX,
+  step: SPARRING_GAMES_PER_DAY_STEP,
 };
 
 interface LevelOption {
@@ -278,6 +335,11 @@ function useTrackSizeCommit(slug: ModeSlug): (committed: number) => void {
       if (value !== null) track({ target: 'train-threat-check-per-session', value });
       return;
     }
+    if (slug === 'sparring') {
+      const value = enumeratedValue(TRAIN_SPARRING_GAMES_PER_DAY_VALUES, committed);
+      if (value !== null) track({ target: 'train-sparring-games-per-day', value });
+      return;
+    }
     const value = enumeratedValue(TRAIN_BLUNDER_CHECK_PER_SESSION_VALUES, committed);
     if (value !== null) track({ target: 'train-blunder-check-per-session', value });
   };
@@ -295,7 +357,7 @@ interface SizeSliderProps {
 
 function SizeSlider({ config, size, isLastActive, disabled, onSizeChange }: SizeSliderProps): ReactElement {
   const trackCommit = useTrackSizeCommit(config.slug);
-  const min = isLastActive ? MODE_SIZE_MIN_ACTIVE : config.min;
+  const min = isLastActive ? config.minActive : config.min;
   // WR-03: the drag position lives here and only reaches the shared draft on commit (pointer
   // release or a keyboard step). Writing every onValueChange position into the draft let the
   // 600 ms debounced save persist an intermediate size, and a resize to <= ended windows
@@ -315,7 +377,7 @@ function SizeSlider({ config, size, isLastActive, disabled, onSizeChange }: Size
   return (
     <div className="w-full">
       <div className="flex items-center justify-between text-sm text-muted-foreground">
-        <p>Per session</p>
+        <p>{config.sizeLabel}</p>
         {shownSize !== null && (
           <span className="font-medium tabular-nums text-foreground" data-testid={config.valueTestId}>
             {shownSize === 0 ? 'Off' : shownSize}
@@ -437,9 +499,9 @@ interface ModeRowProps {
   highlight?: boolean;
 }
 
-function summaryText(size: number | null): string | null {
+function summaryText(config: ModeConfig, size: number | null): string | null {
   if (size === null) return null;
-  return size === 0 ? 'Off' : `${size} per session`;
+  return size === 0 ? 'Off' : config.sizeSummary(size);
 }
 
 function ModeRow({
@@ -456,7 +518,7 @@ function ModeRow({
   const [open, setOpen] = useTrackedOpen(() =>
     trackFeature('panel-open', { target: `train-mode-settings-${config.slug}` }),
   );
-  const summary = summaryText(size);
+  const summary = summaryText(config, size);
   return (
     // Same desktop minimum as the streak card; the spare height goes above the settings footer.
     // Top-aligned in the landing grid, so opening one card's settings grows that card only.
@@ -522,6 +584,10 @@ export interface TrainModeSettingsProps {
   showRouteDot?: boolean;
   /** Puts the feature-route dot on the Threat Check Start / Resume button (its own step). */
   showThreatCheckRouteDot?: boolean;
+  /** Puts the feature-route dot on the Sparring Start / Resume button (its own step). */
+  showSparringRouteDot?: boolean;
+  /** A Sparring game is in progress on this device: its button says Resume. */
+  hasOpenSparringGame?: boolean;
   /** Called by an off mode's Turn on button; no button renders without it. */
   onTurnOn?: (mode: TrainLauncherMode) => void;
   /** The user has imported games; without them the puzzles card says they come from others. */
@@ -547,6 +613,8 @@ export function TrainModeSettings({
   puzzlesStartError = false,
   showRouteDot = false,
   showThreatCheckRouteDot = false,
+  showSparringRouteDot = false,
+  hasOpenSparringGame = false,
   onTurnOn,
   hasGames = true,
   highlightPuzzles = false,
@@ -559,12 +627,21 @@ export function TrainModeSettings({
   const dayComplete = progress.data?.day_complete ?? false;
   // 282 D-38: the pill and the glow live exactly as long as the launch notice, so a dismissal, a
   // size change, a first finished session or the 14 days end all three. New accounts never see them.
-  const threatCheckIsNew = progress.data?.threat_check_notice ?? false;
+  const sparringIsNew = progress.data?.sparring_notice ?? false;
+  // One launch at a time (Phase 288): the newest notice hides the ones before it, and their pill
+  // and glow with them. They come back once it is dismissed, if their own 14 days are not over.
+  const threatCheckIsNew = !sparringIsNew && (progress.data?.threat_check_notice ?? false);
   const disabled = isPending || draft === null;
   const puzzlesSize = sizeOf(draft, PUZZLES_CONFIG);
   const blunderCheckSize = sizeOf(draft, BLUNDER_CHECK_CONFIG);
   const threatCheckSize = sizeOf(draft, THREAT_CHECK_CONFIG);
+  const sparringSize = sizeOf(draft, SPARRING_CONFIG);
   const blunderCheckProgress = modes?.blunder_check;
+  const activeSizes = [puzzlesSize, blunderCheckSize, threatCheckSize, sparringSize].filter(
+    (size) => !isOff(size),
+  );
+  // While the settings load every size is null, so none counts as the last one.
+  const isLastActive = (size: number | null): boolean => !isOff(size) && activeSizes.length === 1;
 
   const handleLevelChange = (level: BlunderCheckLevel): void => {
     // Compare with the STORED level, not the displayed one: while none is stored
@@ -623,19 +700,37 @@ export function TrainModeSettings({
       isNew={threatCheckIsNew}
     />
   );
+  const sparringLauncher = modes && (
+    <TrainModeLauncherRow
+      mode="sparring"
+      progress={modes.sparring}
+      pointsToday={modes.sparring.points_today}
+      // As for the drills: no second mode starts while the puzzles Start composes.
+      disabled={puzzlesStarting}
+      showRouteDot={showSparringRouteDot}
+      onTurnOn={onTurnOn}
+      dayComplete={dayComplete}
+      isNew={sparringIsNew}
+      override={sparringRow(modes.sparring, hasOpenSparringGame)}
+    />
+  );
 
   return (
-    // `contents`: the notices and the cards are items of the landing grid, so the remaining
-    // teaser can sit beside the third card on desktop (282 D-27).
+    // `contents`: the notices and the cards are items of the landing grid.
     <div className="contents" data-testid="train-mode-settings">
-      <BlunderCheckNotice />
-      <ThreatCheckNotice />
+      <SparringNotice />
+      {!sparringIsNew && (
+        <>
+          <ThreatCheckNotice />
+          {!threatCheckIsNew && <BlunderCheckNotice />}
+        </>
+      )}
       <div className="contents" data-testid="train-mode-cards">
         <ModeRow
           config={puzzlesConfig}
           launcher={puzzlesLauncher}
           size={puzzlesSize}
-          isLastActive={isOff(blunderCheckSize) && isOff(threatCheckSize)}
+          isLastActive={isLastActive(puzzlesSize)}
           disabled={disabled}
           onSizeChange={(size) => update({ puzzlesPerSession: size })}
           extra={levelPicker(PUZZLES_CONFIG.slug)}
@@ -644,7 +739,7 @@ export function TrainModeSettings({
         <ModeRow
           config={BLUNDER_CHECK_CONFIG}
           size={blunderCheckSize}
-          isLastActive={isOff(puzzlesSize) && isOff(threatCheckSize)}
+          isLastActive={isLastActive(blunderCheckSize)}
           disabled={disabled}
           onSizeChange={(size) => update({ blunderCheckPerSession: size })}
           extra={levelPicker(BLUNDER_CHECK_CONFIG.slug)}
@@ -653,12 +748,21 @@ export function TrainModeSettings({
         <ModeRow
           config={THREAT_CHECK_CONFIG}
           size={threatCheckSize}
-          isLastActive={isOff(puzzlesSize) && isOff(blunderCheckSize)}
+          isLastActive={isLastActive(threatCheckSize)}
           disabled={disabled}
           onSizeChange={(size) => update({ threatCheckPerSession: size })}
           extra={levelPicker(THREAT_CHECK_CONFIG.slug)}
           launcher={threatCheckLauncher}
           isNew={threatCheckIsNew}
+        />
+        <ModeRow
+          config={SPARRING_CONFIG}
+          size={sparringSize}
+          isLastActive={isLastActive(sparringSize)}
+          disabled={disabled}
+          onSizeChange={(size) => update({ sparringGamesPerDay: size })}
+          launcher={sparringLauncher}
+          isNew={sparringIsNew}
         />
       </div>
     </div>

@@ -489,8 +489,9 @@ export default function ActivityPage() {
         title="Train sessions"
         intro={
           <>
-            Train has three modes, Personalized Puzzles, Blunder Check and Threat Check, each with
-            its own sessions. A session is Completed, Open (still inside its window) or Abandoned
+            Train has three drills, Personalized Puzzles, Blunder Check and Threat Check, each with
+            its own sessions, and Sparring, whose finished games count as sessions in the first
+            chart only. A session is Completed, Open (still inside its window) or Abandoned
             (started, not finished, window passed). Puzzle sessions nobody started are not
             counted, because opening the Train page composes one.
           </>
@@ -499,7 +500,7 @@ export default function ActivityPage() {
 
         <ActivityCard title="Completed sessions per day by account age" data-testid="activity-card-train-tenure">
           <Note>
-            Completed sessions of all three modes, split by how old the account was on the day of the
+            Completed sessions of all three drills and finished Sparring games, split by how old the account was on the day of the
             session. A steady line carried by 30+ day accounts is a loyal core; one fed by
             accounts under 7 days old depends on new signups.
           </Note>

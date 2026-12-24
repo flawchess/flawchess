@@ -279,7 +279,7 @@ export const ANALYSIS_TAB_IDS = ['moves', 'eval', 'human', 'flawchess', 'stats']
 export type AnalysisTabId = (typeof ANALYSIS_TAB_IDS)[number];
 
 /**
- * Train weekly leaderboard tabs and the Puzzles / Blunder check / Threat Check mode switch, sent as
+ * Train weekly leaderboard tabs and the switch between the four modes, sent as
  * `tab-switch` targets. Append-only: the first two keep their names so Umami history stays joined.
  */
 export const LEADERBOARD_TAB_IDS = [
@@ -292,6 +292,9 @@ export const LEADERBOARD_TAB_IDS = [
   'leaderboard-mode-threat-check',
   'leaderboard-threat-check-points',
   'leaderboard-threat-check-score',
+  'leaderboard-mode-sparring',
+  'leaderboard-sparring-points',
+  'leaderboard-sparring-score',
 ] as const;
 export type LeaderboardTabId = (typeof LEADERBOARD_TAB_IDS)[number];
 
@@ -357,6 +360,8 @@ export const TRAIN_PUZZLES_PER_SESSION_VALUES = [
 export const TRAIN_BLUNDER_CHECK_PER_SESSION_VALUES = ['0', '3', '6', '9', '12', '15', '18'] as const;
 /** The Threat Check sequences-per-session grid as strings: 0 (the mode off) to 18 in steps of 3. */
 export const TRAIN_THREAT_CHECK_PER_SESSION_VALUES = ['0', '3', '6', '9', '12', '15', '18'] as const;
+/** The Sparring games-a-day grid as strings: 0 (the mode off) to 3. */
+export const TRAIN_SPARRING_GAMES_PER_DAY_VALUES = ['0', '1', '2', '3'] as const;
 /**
  * Exact reminder hour, kept rather than coarse buckets: 24 bounded literals carry
  * no PII and the exact hour is the useful scheduling signal. A test in
@@ -388,6 +393,11 @@ export const TOGGLE_TARGETS = [
   'train-reminder',
   // The "Bot may resign" switch of the bot dialog and the custom bot setup.
   'bot-may-resign',
+  // Phase 288: Sparring's setup, the three checks and the live feedback.
+  'sparring-check-threat',
+  'sparring-check-critical',
+  'sparring-check-blunder',
+  'sparring-live-feedback',
 ] as const;
 type ToggleTarget = (typeof TOGGLE_TARGETS)[number];
 
@@ -425,6 +435,7 @@ export const PANEL_TARGETS = [
   'train-mode-settings-puzzles',
   'train-mode-settings-blunder-check',
   'train-mode-settings-threat-check',
+  'train-mode-settings-sparring',
   'opening-insights-more',
   'opening-insights-played-before',
   'opening-stats-more',
@@ -463,6 +474,10 @@ export const ACTION_TARGETS = [
   // Phase 273: Threat Check's solution (answers and sessions are DB-known, these are not).
   'threat-check-analyze',
   'threat-check-line',
+  // Phase 288: Sparring. A move taken back at its confirmation is never sent to the server.
+  'train-mode-turn-on-sparring',
+  'train-sparring-notice-dismiss',
+  'sparring-take-back',
 ] as const;
 type ActionTarget = (typeof ACTION_TARGETS)[number];
 
@@ -514,6 +529,7 @@ export const OPTION_TARGETS = [
   'train-blunder-check-per-session',
   'train-blunder-check-level',
   'train-threat-check-per-session',
+  'train-sparring-games-per-day',
   'train-reminder-hour',
   'endgame-stats-tc',
   'library-stats-tc',
@@ -555,6 +571,7 @@ export type OptionChangeProps =
   // The three self-declared level literals (D-17).
   | { target: 'train-blunder-check-level'; value: BlunderCheckLevel }
   | { target: 'train-threat-check-per-session'; value: (typeof TRAIN_THREAT_CHECK_PER_SESSION_VALUES)[number] }
+  | { target: 'train-sparring-games-per-day'; value: (typeof TRAIN_SPARRING_GAMES_PER_DAY_VALUES)[number] }
   | { target: 'train-reminder-hour'; value: (typeof REMINDER_HOUR_VALUES)[number] }
   // The synced time-control switch on the Endgame Stats tab.
   | { target: 'endgame-stats-tc'; value: TimeControlBucket }

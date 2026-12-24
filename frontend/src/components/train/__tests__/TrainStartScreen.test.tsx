@@ -96,6 +96,7 @@ let mockTrainSettingsData:
   blunder_check_per_session: number;
   blunder_check_level: 'beginner' | 'intermediate' | 'advanced' | null;
   threat_check_per_session: number;
+  sparring_games_per_day: number;
   intro_seen_at: string | null;
   reveal_tour_stage: 0 | 1 | 2 | 3;
   sr_explained_at: string | null;
@@ -107,6 +108,7 @@ let mockTrainSettingsData:
   blunder_check_per_session: 6,
   blunder_check_level: null,
   threat_check_per_session: 0,
+  sparring_games_per_day: 0,
   intro_seen_at: null,
   reveal_tour_stage: 0,
   sr_explained_at: null,
@@ -128,6 +130,7 @@ const saveMock = vi.fn(
       puzzlesPerSession: number;
       blunderCheckPerSession: number;
       threatCheckPerSession: number;
+      sparringGamesPerDay: number;
     },
     opts?: { onSuccess?: () => void },
   ) => {
@@ -139,6 +142,7 @@ const saveMock = vi.fn(
       puzzles_per_session: body.puzzlesPerSession,
       blunder_check_per_session: body.blunderCheckPerSession,
       threat_check_per_session: body.threatCheckPerSession,
+      sparring_games_per_day: body.sparringGamesPerDay,
     };
     opts?.onSuccess?.();
   },
@@ -238,6 +242,7 @@ afterEach(() => {
     blunder_check_level: null,
     // Off by default, like the shared progress fixture; the Phase 282 tests switch it on.
     threat_check_per_session: 0,
+    sparring_games_per_day: 0,
     intro_seen_at: null,
     reveal_tour_stage: 0,
     sr_explained_at: null,
@@ -294,7 +299,7 @@ const startThreatCheck = vi.fn();
 function TestWrapper({ children }: { children: ReactNode }) {
   return (
     <MemoryRouter>
-      <TrainTodayActionsContext.Provider value={{ startPuzzles, startBlunderCheck, startThreatCheck, openRules: vi.fn() }}>
+      <TrainTodayActionsContext.Provider value={{ startPuzzles, startBlunderCheck, startThreatCheck, startSparring: vi.fn(), openRules: vi.fn() }}>
         {children}
       </TrainTodayActionsContext.Provider>
     </MemoryRouter>
@@ -543,7 +548,7 @@ describe('TrainStartScreen — six landing states', () => {
     expect(screen.queryByTestId('btn-train-resume')).toBeNull();
   });
 
-  /** The top bubble's own `TrainBotBubble`: the mode and teaser cards hold bubbles too. */
+  /** The top bubble's own `TrainBotBubble`: the mode cards hold bubbles too. */
   const hostBubble = (): HTMLElement =>
     within(screen.getByTestId('train-landing-host')).getByTestId('train-bot-bubble');
 
@@ -1275,7 +1280,7 @@ describe('TrainStartScreen: mode settings rows, Turn on and the two-column layou
     expect(body?.weekdayMask).toBe(127 ^ (1 << 4));
   });
 
-  it('lays the landing out as a grid: streak, modes, schedule, teaser on phones; from lg rows of two (282 D-27)', () => {
+  it('lays the landing out as a grid: streak, modes, schedule on phones; from lg rows of two (282 D-27, 288)', () => {
     renderScreen();
     const grid = screen.getByTestId('train-landing-grid');
     expect(grid.className).toContain('grid-cols-1');
@@ -1290,9 +1295,9 @@ describe('TrainStartScreen: mode settings rows, Turn on and the two-column layou
     expect(streakCell.className).toContain('lg:row-start-1');
     expect(scheduleCell.className).toContain('lg:col-start-2');
     expect(scheduleCell.className).toContain('lg:row-start-1');
-    // The mode wrappers render no box (`contents`), so the three cards and the teaser are grid
-    // items themselves and fill the rows below two by two: Puzzles beside Blunder Check, Threat
-    // Check beside the teaser.
+    // The mode wrappers render no box (`contents`), so the four cards are grid items themselves
+    // and fill the rows below two by two: Puzzles beside Blunder Check, Threat Check beside
+    // Sparring.
     const modes = screen.getByTestId('train-mode-settings');
     const cards = screen.getByTestId('train-mode-cards');
     expect(modes.className).toBe('contents');
@@ -1301,18 +1306,29 @@ describe('TrainStartScreen: mode settings rows, Turn on and the two-column layou
       'train-mode-settings-puzzles',
       'train-mode-settings-blunder-check',
       'train-mode-settings-threat-check',
+      'train-mode-settings-sparring',
     ]);
-    const teaser = screen.getByTestId('train-teaser-routine');
-    // Phone order is DOM order: Start stays above the schedule, the teaser comes last.
-    expect([...grid.children]).toEqual([streakCell, modes, scheduleCell, teaser]);
-    // No hand-placed row for the cards or the teaser: auto-placement skips the schedule cell.
-    for (const item of [...cards.children, teaser]) {
+    // Phone order is DOM order: Start stays above the schedule.
+    expect([...grid.children]).toEqual([streakCell, modes, scheduleCell]);
+    // No hand-placed row for the cards: auto-placement skips the schedule cell.
+    for (const item of cards.children) {
       expect(item.className).not.toContain('row-start');
       expect(item.className).not.toContain('col-span');
     }
-    expect(screen.queryByTestId('train-teaser-threat-check')).toBeNull();
     // The host bubble stays above the grid, full width.
     expect(grid.contains(screen.getByTestId('train-landing-host'))).toBe(false);
+  });
+
+  it('Turn on in an off Sparring row sets one game a day and sends the action event', async () => {
+    renderScreen();
+
+    fireEvent.click(screen.getByTestId('btn-train-launcher-turn-on-sparring'));
+    expect(track.mock.calls).toEqual([
+      ['action', { page: 'train', target: 'train-mode-turn-on-sparring' }],
+    ]);
+    await waitPastDebounce();
+    expect(saveMock).toHaveBeenCalledTimes(1);
+    expect(saveMock.mock.calls[0]?.[0]?.sparringGamesPerDay).toBe(1);
   });
 
   it('Turn on in an off Threat Check row sets that mode to its default 6 and sends the action event', async () => {

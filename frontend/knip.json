@@ -17,7 +17,8 @@
     "src/components/ui/input-group.tsx",
     "src/generated/endgameZones.ts",
     "src/generated/botStrengthCurves.ts",
-    "src/generated/threatCheck.ts"
+    "src/generated/threatCheck.ts",
+    "src/generated/sparring.ts"
   ],
   "ignoreBinaries": ["cloudflared"],
   "rules": {

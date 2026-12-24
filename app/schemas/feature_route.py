@@ -33,6 +33,8 @@ FeatureRouteStepId = Literal[
     "threat-check",
     # The theme picker in the settings.
     "themes",
+    # Phase 288: the Sparring mode on the Train landing.
+    "sparring",
 ]
 
 FeatureRouteAction = Literal["current", "done", "skip"]

@@ -29,6 +29,7 @@ import { TrainTodayActionsContext } from '@/components/train/trainTodayActions';
 import {
   BLUNDER_CHECK_MODE,
   PHASE_251_PROGRESS_FIELDS,
+  SPARRING_MODE_OFF,
   THREAT_CHECK_MODE,
 } from '@/components/train/__tests__/trainProgressFixtures';
 import type { TrainSessionScore } from '@/lib/trainScore';
@@ -857,6 +858,7 @@ describe('TrainScoreScreen continue with Blunder Check (D-12)', () => {
             ...PHASE_251_PROGRESS_FIELDS.modes,
             blunder_check: { ...BLUNDER_CHECK_MODE, state: blunderCheck },
             threat_check: { ...THREAT_CHECK_MODE, state: threatCheck },
+            sparring: SPARRING_MODE_OFF,
           },
         } as TrainProgressResponse,
       };
@@ -864,7 +866,7 @@ describe('TrainScoreScreen continue with Blunder Check (D-12)', () => {
 
     function renderWithThreeActions() {
       return render(
-        <TrainTodayActionsContext.Provider value={{ startPuzzles, startBlunderCheck, startThreatCheck, openRules: vi.fn() }}>
+        <TrainTodayActionsContext.Provider value={{ startPuzzles, startBlunderCheck, startThreatCheck, startSparring: vi.fn(), openRules: vi.fn() }}>
           <TrainScoreScreen
             score={{ total: 12, max: 20 }}
             nextSessionDate={NEXT_SESSION_DATE}

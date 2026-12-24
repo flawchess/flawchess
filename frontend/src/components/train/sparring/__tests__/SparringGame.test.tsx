@@ -1,0 +1,343 @@
+// @vitest-environment jsdom
+/**
+ * SparringGame: one turn from the bot's move to the player's, on the real routine and preview
+ * logic, with the bot game and the server scripted (AC-12, AC-14, AC-15).
+ */
+import { useEffect, useState } from 'react';
+import type { ReactElement } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Chess } from 'chess.js';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { botsApi, sparringApi, trainApi } from '@/api/client';
+import type { ChessBoardProps } from '@/components/board/ChessBoard';
+import { PHASE_251_PROGRESS_FIELDS } from '@/components/train/__tests__/trainProgressFixtures';
+import { SparringGame } from '@/components/train/sparring/SparringGame';
+import type { SparringGameProps } from '@/components/train/sparring/SparringGame';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import type { BotGameSettings, UseBotGameState } from '@/hooks/useBotGame';
+import type { BotGameOutcome } from '@/lib/botGameEnd';
+import type { SparringConfig } from '@/lib/sparringRoutine';
+import type { SparringSummaryResponse, SparringTurnResponse } from '@/types/sparring';
+
+vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
+vi.mock('@/lib/sounds', () => ({ playSound: vi.fn(), unlockAudio: vi.fn(), useSoundSettings: vi.fn() }));
+vi.mock('@/api/client', () => ({
+  sparringApi: { openTurn: vi.fn(), answer: vi.fn(), move: vi.fn(), getSummary: vi.fn() },
+  trainApi: { getProgress: vi.fn() },
+  botsApi: { storeGame: vi.fn() },
+  apiClient: { post: vi.fn() },
+}));
+const boardProps = vi.hoisted(() => ({ current: null as unknown }));
+vi.mock('@/components/board/ChessBoard', () => ({
+  ChessBoard: (props: ChessBoardProps): ReactElement => {
+    boardProps.current = props;
+    return <div data-testid="board-stub">{props.position}</div>;
+  },
+}));
+
+// 8 moves each, White to move: 1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5 4.c3 Nf6 5.d3 d6 6.O-O O-O 7.Re1 a6 8.Bb3 Ba7.
+const OPENING = 'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O O-O Re1 a6 Bb3 Ba7'.split(' ');
+const PLY = OPENING.length;
+
+interface FakeGame {
+  end: (outcome: BotGameOutcome) => void;
+  offerDraw: () => void;
+  calls: Record<'resign' | 'holdClock' | 'releaseClock' | 'declineBotDraw', ReturnType<typeof vi.fn>>;
+}
+const fake: { current: FakeGame } = { current: null as unknown as FakeGame };
+
+/** The bot game: the player's moves are played, the bot never answers. */
+function useFakeBotGame(settings: BotGameSettings): Partial<UseBotGameState> {
+  const [moves, setMoves] = useState<string[]>(OPENING);
+  const [viewedPly, setViewedPly] = useState(PLY);
+  const [outcome, setOutcome] = useState<BotGameOutcome | null>(null);
+  const [drawOffer, setDrawOffer] = useState(false);
+  const [calls] = useState(() => ({
+    resign: vi.fn(),
+    holdClock: vi.fn(),
+    releaseClock: vi.fn(),
+    declineBotDraw: vi.fn(),
+  }));
+  useEffect(() => {
+    fake.current = { end: setOutcome, offerDraw: () => setDrawOffer(true), calls };
+  }, [calls]);
+  const live = new Chess();
+  for (const san of moves) live.move(san);
+  const viewed = new Chess();
+  for (const san of moves.slice(0, viewedPly)) viewed.move(san);
+  return {
+    ...calls,
+    settings,
+    position: viewed.fen(),
+    moveHistory: moves,
+    liveGamePly: moves.length,
+    viewedPly,
+    viewPly: setViewedPly,
+    returnToLive: () => setViewedPly(moves.length),
+    lastMove: null,
+    activeColor: live.turn() === 'w' ? 'white' : 'black',
+    whiteClockMs: 600_000,
+    blackClockMs: 600_000,
+    live: true,
+    outcome,
+    pgn: outcome === null ? null : live.pgn(),
+    gameUuid: 'uuid-1',
+    botLine: null,
+    botDrawOfferPending: drawOffer,
+    acceptBotDraw: vi.fn(),
+    attemptMove: (from: string, to: string) => {
+      const move = live.move({ from, to, promotion: 'q' });
+      setMoves([...moves, move.san]);
+      setViewedPly(moves.length + 1);
+      return true;
+    },
+  } as Partial<UseBotGameState>;
+}
+vi.mock('@/hooks/useBotGame', () => ({
+  useBotGame: (settings: BotGameSettings) => useFakeBotGame(settings),
+}));
+
+const ALL: SparringConfig = { threat: true, critical: true, blunder: true, liveFeedback: true };
+const SETTINGS = {
+  botElo: 1200,
+  blend: 0,
+  baseSeconds: 600,
+  incrementSeconds: 0,
+  userColor: 'white',
+  personaId: 'wall-1200',
+} as BotGameSettings;
+
+function turn(patch: Partial<SparringTurnResponse> = {}): SparringTurnResponse {
+  return {
+    ply: PLY,
+    routine: true,
+    asks_threat: true,
+    graded: true,
+    ask_critical: false,
+    banked: null,
+    answered: false,
+    late: false,
+    moved: false,
+    threat: null,
+    critical: null,
+    move: null,
+    points: null,
+    ...patch,
+  };
+}
+const CAUGHT = { result: 'caught', correct: true, points: { scored: 3, possible: 3 } } as const;
+const MISSED = { result: 'wrong_arrow', correct: false, points: { scored: 0, possible: 3 } } as const;
+
+const SUMMARY: SparringSummaryResponse = {
+  points: { scored: 41, possible: 60 },
+  threat: { right: 9, count: 12, points: { scored: 25, possible: 36 } },
+  critical_guess: { right: 2, count: 4, points: { scored: 2, possible: 4 } },
+  critical_move: null,
+  safe_move: { right: 14, count: 15, points: { scored: 14, possible: 15 } },
+  pending: 0,
+  counts_to_goal: true,
+  counts_points: false,
+  counts_score: false,
+  not_ranked: 'bot_too_weak',
+  day: { goal: 2, counted: 1, started: 1, completed: false },
+} as unknown as SparringSummaryResponse;
+
+async function mount(config: Partial<SparringConfig> = {}) {
+  const spies = { onLeave: vi.fn(), onDiscard: vi.fn(), onDone: vi.fn(), onPlayAgain: vi.fn() };
+  const props: SparringGameProps = {
+    gameUuid: 'uuid-1',
+    settings: SETTINGS,
+    config: { ...ALL, ...config },
+    ownerKey: 'trainer@example.com',
+    resume: null,
+    playerName: 'trainer',
+    currentStrength: null,
+    ...spies,
+  };
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <MemoryRouter>
+          <SparringGame {...props} />
+        </MemoryRouter>
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+  await act(async () => {});
+  return spies;
+}
+
+function board(): ChessBoardProps {
+  return boardProps.current as ChessBoardProps;
+}
+async function drop(from: string, to: string): Promise<boolean> {
+  let accepted = false;
+  await act(async () => {
+    accepted = board().onPieceDrop?.(from, to) ?? false;
+  });
+  return accepted;
+}
+async function click(testId: string): Promise<void> {
+  await act(async () => {
+    fireEvent.click(screen.getByTestId(testId));
+  });
+}
+const phase = (): string | null => screen.getByTestId('sparring-board').getAttribute('data-phase');
+const coach = (): string => screen.getByTestId('sparring-coach').textContent ?? '';
+
+beforeEach(() => {
+  // jsdom has neither.
+  Element.prototype.scrollIntoView = vi.fn();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  );
+  vi.mocked(sparringApi.openTurn).mockResolvedValue(turn());
+  vi.mocked(sparringApi.answer).mockResolvedValue(turn({ answered: true, threat: CAUGHT, points: CAUGHT.points }));
+  vi.mocked(sparringApi.move).mockResolvedValue(turn({ answered: true, moved: true }));
+  vi.mocked(sparringApi.getSummary).mockResolvedValue(SUMMARY);
+  vi.mocked(botsApi.storeGame).mockResolvedValue({ game_id: 7 } as never);
+  vi.mocked(trainApi.getProgress).mockResolvedValue(PHASE_251_PROGRESS_FIELDS as never);
+});
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
+
+describe('SparringGame: a turn', () => {
+  it('threat as an arrow, then a previewed move that can be taken back, then the move', async () => {
+    await mount();
+    expect(phase()).toBe('threat');
+    // The bot's piece is drawn, not moved.
+    expect(await drop('c6', 'd4')).toBe(false);
+    expect(vi.mocked(sparringApi.answer).mock.calls[0]?.[1].answer).toEqual({ kind: 'arrow', arrow_uci: 'c6d4' });
+    expect(board().arrows).toHaveLength(1);
+    expect(phase()).toBe('move');
+
+    const before = screen.getByTestId('board-stub').textContent;
+    expect(await drop('b1', 'd2')).toBe(true);
+    expect(phase()).toBe('confirm');
+    expect(coach()).toContain('Nbd2');
+    expect(screen.getByTestId('board-stub').textContent).not.toBe(before);
+    expect(sparringApi.move).not.toHaveBeenCalled();
+
+    await click('sparring-btn-take-back');
+    expect(screen.getByTestId('board-stub').textContent).toBe(before);
+    expect(phase()).toBe('move');
+    expect(sparringApi.move).not.toHaveBeenCalled();
+
+    await drop('h2', 'h3');
+    await click('sparring-btn-confirm');
+    expect(vi.mocked(sparringApi.move).mock.calls[0]?.[1]).toMatchObject({ move: 'h2h3', guessed_critical: null, gave_up: false });
+    expect(phase()).toBe('idle');
+  });
+
+  it('No threat, and the critical question before the move', async () => {
+    vi.mocked(sparringApi.answer).mockResolvedValue(turn({ answered: true, ask_critical: true, threat: CAUGHT }));
+    await mount();
+    await click('sparring-btn-no-threat');
+    expect(vi.mocked(sparringApi.answer).mock.calls[0]?.[1].answer).toEqual({ kind: 'none' });
+    expect(phase()).toBe('critical');
+    expect(await drop('b1', 'd2')).toBe(false);
+    await click('sparring-btn-several');
+    expect(phase()).toBe('move');
+    await drop('b1', 'd2');
+    await click('sparring-btn-confirm');
+    expect(vi.mocked(sparringApi.move).mock.calls[0]?.[1]).toMatchObject({ guessed_critical: false });
+  });
+
+  it('a wrong answer is called wrong without naming the threat, and the player goes on', async () => {
+    vi.mocked(sparringApi.answer).mockResolvedValue(turn({ answered: true, threat: MISSED }));
+    await mount();
+    await drop('c6', 'd4');
+    expect(coach()).toMatch(/look again/i);
+    expect(phase()).toBe('move');
+  });
+
+  it('with the blunder check off the move is played without a confirmation (AC-12)', async () => {
+    await mount({ blunder: false });
+    await click('sparring-btn-no-threat');
+    expect(await drop('b1', 'd2')).toBe(true);
+    expect(screen.queryByTestId('sparring-btn-confirm')).toBeNull();
+    expect(sparringApi.move).toHaveBeenCalledTimes(1);
+  });
+
+  it('with live feedback off nothing of a grade shows, points included', async () => {
+    vi.mocked(sparringApi.answer).mockResolvedValue(turn({ answered: true }));
+    await mount({ liveFeedback: false });
+    await drop('c6', 'd4');
+    expect(phase()).toBe('move');
+    expect(screen.queryByTestId('train-session-score')).toBeNull();
+    expect(coach()).not.toMatch(/look again|right|wrong/i);
+  });
+
+  it('scrolling back takes a preview back and offers the way to the game', async () => {
+    // The desktop layout, which has the board controls in the page.
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    await mount();
+    await click('sparring-btn-no-threat');
+    await drop('b1', 'd2');
+    await click('board-btn-back');
+    expect(phase()).toBe('move');
+    await click('sparring-btn-return');
+    expect(screen.queryByTestId('sparring-btn-confirm')).toBeNull();
+  });
+
+  it('a draw offer waits until no question is open', async () => {
+    await mount();
+    act(() => fake.current.offerDraw());
+    expect(coach()).not.toContain('offers a draw');
+    await click('sparring-btn-no-threat');
+    expect(coach()).toContain('offers a draw');
+  });
+});
+
+describe('SparringGame: the end', () => {
+  const LOST: BotGameOutcome = { reason: 'resignation', winner: 'black' };
+
+  it('stores the game after the last move, then shows result, score and a line per check', async () => {
+    const { onDone, onPlayAgain } = await mount();
+    let arrived: (value: SparringTurnResponse) => void = () => {};
+    vi.mocked(sparringApi.move).mockReturnValue(new Promise((resolve) => (arrived = resolve)));
+    await click('sparring-btn-no-threat');
+    await drop('b1', 'd2');
+    await click('sparring-btn-confirm');
+    await act(async () => fake.current.end(LOST));
+    // The store request closes the game on the server, so the last move goes first (D-17).
+    expect(botsApi.storeGame).not.toHaveBeenCalled();
+    await act(async () => arrived(turn({ moved: true })));
+    await waitFor(() => expect(botsApi.storeGame).toHaveBeenCalledTimes(1));
+
+    await screen.findByTestId('sparring-result-checks');
+    expect(screen.getByTestId('sparring-result-game').textContent).toBe('Lost');
+    expect(screen.getByTestId('sparring-result-points').textContent).toBe('41 / 60');
+    expect(screen.getByTestId('sparring-result-threat').textContent).toContain('9 of 12');
+    // A check that was off has no line.
+    expect(screen.queryByTestId('sparring-result-critical_move')).toBeNull();
+    expect(screen.getByTestId('sparring-result-notes').textContent).toContain('1 of 2 games today');
+    await click('btn-sparring-play-again');
+    await click('btn-sparring-done');
+    expect(onPlayAgain).toHaveBeenCalledTimes(1);
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('says that the game is kept on the device when it cannot be stored', async () => {
+    vi.mocked(botsApi.storeGame).mockRejectedValue(new Error('offline'));
+    await mount();
+    await act(async () => fake.current.end(LOST));
+    await waitFor(
+      () => expect(screen.getByTestId('sparring-result-status').getAttribute('data-status')).toBe('offline'),
+      { timeout: 10_000 },
+    );
+    expect(screen.queryByTestId('btn-sparring-play-again')).toBeNull();
+  });
+});

@@ -14,7 +14,8 @@
  * (`THREAT_CHECK_DRILL_PATH`), so a reload stays in the drill: the card's Start
  * navigates there with the page's `threatStartRequested` flag set, and the exit
  * returns to Today. Without the flag (a reload, a deep link) the host only
- * resumes an open session. A mode's rules (D-35) are a page of the same kind
+ * resumes an open session. Sparring (Phase 288, `SPARRING_PATH`) works the same way, without a
+ * flag: its host never starts a game by itself. A mode's rules (D-35) are a page of the same kind
  * (`TRAIN_RULES_PATHS`), opened from the mode card. A first puzzles Start by a user without rated
  * games and without a stored level shows the level step under Today before it composes. The session, the grading Worker and the loop flags
  * live in `useTrainLoop` (see its docstring for the session and loop rules
@@ -51,6 +52,8 @@ import { TrainSubnav } from '@/components/train/TrainSubnav';
 import { TrainArchiveTab } from '@/components/train/TrainArchiveTab';
 import { BlunderCheckLevelStep } from '@/components/train/blunder-check/BlunderCheckLevelStep';
 import { BlunderCheckTab } from '@/components/train/blunder-check/BlunderCheckTab';
+import { SparringTab } from '@/components/train/sparring/SparringTab';
+import type { SparringView } from '@/components/train/sparring/SparringTab';
 import { ThreatCheckTab } from '@/components/train/threat-check/ThreatCheckTab';
 import { TrainTodayActionsContext } from '@/components/train/trainTodayActions';
 import type { TrainTodayActions } from '@/components/train/trainTodayActions';
@@ -62,7 +65,13 @@ import {
 import { DEV_CLOCK_ENABLED } from '@/lib/devClock';
 import { feedbackAskDays } from '@/lib/feedbackAsk';
 import { unlockAudio } from '@/lib/sounds';
-import { parseTrainRoute, THREAT_CHECK_DRILL_PATH, TRAIN_TAB_PATHS } from '@/lib/trainRoute';
+import { hasOpenSparringGame } from '@/lib/sparringSnapshot';
+import {
+  parseTrainRoute,
+  SPARRING_PATH,
+  THREAT_CHECK_DRILL_PATH,
+  TRAIN_TAB_PATHS,
+} from '@/lib/trainRoute';
 import { MODE_RULES } from '@/lib/trainRules';
 import { TRAIN_POINTS_PER_PUZZLE } from '@/lib/trainScore';
 import { cn } from '@/lib/utils';
@@ -94,6 +103,9 @@ function trainPageClass(showLoop: boolean, restoredActive: boolean): string {
     isSession && TRAIN_SIDE_PAGE_BOTTOM_CLASS,
   );
 }
+
+/** The modes that run under Today; the other two have a route of their own. */
+type TodayMode = Extract<TrainModeKey, 'puzzles' | 'blunder_check'>;
 
 /** The level preselected on the puzzles' level step (the same as on the drills' step). */
 const DEFAULT_LEVEL: BlunderCheckLevel = 'intermediate';
@@ -203,6 +215,8 @@ export default function TrainPage(): ReactElement {
     if (!isThreatCheck) setThreatStartRequested(false);
   }
   const [threatImmersive, setThreatImmersive] = useState(false);
+  const isSparring = route?.tab === 'sparring';
+  const [sparringView, setSparringView] = useState<SparringView>('setup');
   // Bug fix: the puzzles never asked for a level, so a user without rated games who started
   // there (every guest landing on Train) got puzzles from 1500-rated players while the copy
   // said "players at your level". Their first Start now shows the level step the two drills
@@ -211,9 +225,9 @@ export default function TrainPage(): ReactElement {
   const [puzzlesLevelStep, setPuzzlesLevelStep] = useState(false);
   // Leaving Today drops the step, as it ends a blunder-check drill: nothing is saved yet.
   if (!isToday && puzzlesLevelStep) setPuzzlesLevelStep(false);
-  // The mode a Threat Check score screen handed off to (D-27). Its start has to wait until
+  // The mode a Threat Check or a Sparring score handed off to (D-27). Its start has to wait until
   // Today is on screen: the solve loop and the blunder-check host render only there.
-  const pendingHandOff = useRef<Exclude<TrainModeKey, 'threat_check'> | null>(null);
+  const pendingHandOff = useRef<TodayMode | null>(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const exitBlunderCheck = useCallback((): void => {
@@ -221,7 +235,7 @@ export default function TrainPage(): ReactElement {
     // The Today card reads the drill's new state (remaining, points, done) on return.
     void queryClient.invalidateQueries({ queryKey: TRAIN_PROGRESS_QUERY_KEY });
   }, [queryClient]);
-  const exitThreatCheck = useCallback((): void => {
+  const exitDrillRoute = useCallback((): void => {
     setThreatStartRequested(false);
     // The Today card reads the drill's new state (remaining, points, done) on return.
     void queryClient.invalidateQueries({ queryKey: TRAIN_PROGRESS_QUERY_KEY });
@@ -243,6 +257,7 @@ export default function TrainPage(): ReactElement {
   const recordRouteStep = useRecordFeatureRoute();
   const showStartRouteDot = useRouteDot('control:train-start');
   const showThreatCheckRouteDot = useRouteDot('control:train-threat-check-start');
+  const showSparringRouteDot = useRouteDot('control:train-sparring-start');
   const showTodayRouteDot = useRouteDot('subtab:train-today');
   const rulesMode = route?.tab === 'rules' ? route.mode : null;
   const { openRules, closeRules } = useTrainRulesPage(isToday);
@@ -250,6 +265,7 @@ export default function TrainPage(): ReactElement {
     loop.immersive ||
     (blunderCheckActive && blunderImmersive) ||
     (isThreatCheck && threatImmersive) ||
+    (isSparring && sparringView !== 'setup') ||
     rulesMode !== null;
 
   // D-21: the Train step completes on Start or Resume (fresh and resume
@@ -310,16 +326,16 @@ export default function TrainPage(): ReactElement {
     setBlunderCheckActive(true);
   }
 
-  /** A Threat Check score screen's "Continue with ..." (D-27): back to Today first, where the
-   * effect below starts the mode. */
-  function handOffToToday(mode: Exclude<TrainModeKey, 'threat_check'>): void {
+  /** "Continue with ..." on a score of a mode with a route of its own (D-27): back to Today first,
+   * where the effect below starts the mode. */
+  function handOffToToday(mode: TodayMode): void {
     // Inside the tap: the start itself runs from an effect, where audio could not be unlocked.
     unlockAudio();
     pendingHandOff.current = mode;
-    exitThreatCheck();
+    exitDrillRoute();
   }
 
-  // Starts the mode a Threat Check score screen handed off to, once Today is on screen.
+  // Starts the mode a score on another route handed off to, once Today is on screen.
   // react-router's navigate is a transition, so the tap itself still renders the drill route.
   useEffect(() => {
     if (!isToday || pendingHandOff.current === null) return;
@@ -342,6 +358,14 @@ export default function TrainPage(): ReactElement {
     // Replace: Back from the drill leaves Train, as it does from a blunder-check drill, and the
     // Today entry is not left behind twice once the exit returns to it.
     void navigate(THREAT_CHECK_DRILL_PATH, { replace: true });
+  }
+
+  function handleStartSparring(): void {
+    if (trainSession.isStarting) return;
+    unlockAudio();
+    setBlunderCheckActive(false);
+    // Replace: as for Threat Check.
+    void navigate(SPARRING_PATH, { replace: true });
   }
 
   // All hooks are above: an unknown /train/* path lands on Today.
@@ -369,6 +393,7 @@ export default function TrainPage(): ReactElement {
     startPuzzles: handleEnterLoop,
     startBlunderCheck: handleStartBlunderCheck,
     startThreatCheck: handleStartThreatCheck,
+    startSparring: handleStartSparring,
     openRules,
   };
 
@@ -380,6 +405,21 @@ export default function TrainPage(): ReactElement {
     puzzlesLevelStep
   );
 
+  let pageClass = TRAIN_TAB_PAGE_CLASS;
+  if (isSparring && sparringView === 'game') {
+    // The game brings the bot game's own frame, so the page adds none around it.
+    pageClass = '';
+  } else if (pageImmersive) {
+    pageClass = trainPageClass(
+      showLoop ||
+        blunderImmersive ||
+        threatImmersive ||
+        rulesMode !== null ||
+        (isSparring && sparringView === 'rules'),
+      restoredActive,
+    );
+  }
+
   return (
     // While a puzzle is on screen the phone header is suppressed
     // (`useMarkPlayActive`), so the top padding would only push the pinned
@@ -387,21 +427,14 @@ export default function TrainPage(): ReactElement {
     // breakpoint. Otherwise the tab views share one max-w-7xl wrapper.
     <TrainTodayActionsContext.Provider value={todayActions}>
     <div
-      className={
-        pageImmersive
-          ? trainPageClass(
-              showLoop || blunderImmersive || threatImmersive || rulesMode !== null,
-              restoredActive,
-            )
-          : TRAIN_TAB_PAGE_CLASS
-      }
+      className={pageClass}
       data-testid="train-page"
     >
       {!pageImmersive && (
         <TrainSubnav
-          // The Threat Check drill belongs to Today: its score screen shows under that tab. (The
-          // rules pages are always immersive, so they never get here.)
-          active={route.tab === 'threat-check' || route.tab === 'rules' ? 'today' : route.tab}
+          // The routes without a tab belong to Today: the Threat Check score screen and Sparring's
+          // setup show under that tab. (The rules pages are always immersive.)
+          active={route.tab === 'leaderboard' || route.tab === 'archive' ? route.tab : 'today'}
           showTodayRouteDot={showTodayRouteDot}
         />
       )}
@@ -453,6 +486,9 @@ export default function TrainPage(): ReactElement {
             isVisible={isToday}
             showRouteDot={showStartRouteDot}
             showThreatCheckRouteDot={showThreatCheckRouteDot}
+            showSparringRouteDot={showSparringRouteDot}
+            // Read on every render: leaving or ending a game always comes with one.
+            hasOpenSparringGame={hasOpenSparringGame(profile.email)}
           />
         </div>
       )}
@@ -491,9 +527,19 @@ export default function TrainPage(): ReactElement {
         <div className={cn(!threatImmersive && 'mt-4')} data-testid="train-threat-check-panel">
           <ThreatCheckTab
             onImmersiveChange={setThreatImmersive}
-            onExit={exitThreatCheck}
+            onExit={exitDrillRoute}
             startRequested={threatStartRequested}
             onStarted={() => recordRouteStep({ action: 'done', step: 'threat-check' })}
+          />
+        </div>
+      )}
+      {isSparring && (
+        <div className={cn(sparringView === 'setup' && 'mt-4')} data-testid="train-sparring-panel">
+          <SparringTab
+            profile={profile}
+            onViewChange={setSparringView}
+            onExit={exitDrillRoute}
+            onStarted={() => recordRouteStep({ action: 'done', step: 'sparring' })}
           />
         </div>
       )}

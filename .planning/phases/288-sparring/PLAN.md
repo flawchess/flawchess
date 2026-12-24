@@ -32,9 +32,9 @@ turns.
 5. [x] **Backend A** (AC-3 to AC-9, AC-20): models and migration, rules registry and its TypeScript mirror,
        scoring, turn service, router, end of the game, guest purge
 6. [x] **Backend B** (AC-10, AC-11): settings, daily goal, streak, progress row, notice, reminder, boards, medals
-7. [ ] **Frontend A** (AC-6 to AC-9, AC-12 to AC-14): API client, routine state, the game screen, clock pause,
+7. [x] **Frontend A** (AC-6 to AC-9, AC-12 to AC-14): API client, routine state, the game screen, clock pause,
        confirmation, snapshot
-8. [ ] **Frontend B** (AC-15 to AC-17, AC-21): setup, result dialog, analysis arrows, Train card, rules, settings,
+8. [x] **Frontend B** (AC-15 to AC-17, AC-21): setup, result dialog, analysis arrows, Train card, rules, settings,
        boards, medals, notice, hand-off, events
 9. [ ] **App check** (AC-6 to AC-9, AC-12 to AC-19): complete games, desktop and mobile, the owner's list
 10. [ ] **Review and close** (AC-23): independent review, fixes, SUMMARY, UAT, STATE, changelog, gate
@@ -70,3 +70,7 @@ turns.
   replaced bot move left the new position without a turn. A game with the real graders ran over the dev API.
   The helper processes took 84 MB each, not the 13 MB noted first; with the grader preloaded in the fork
   server all three processes together take about 104 MB (measured, dev).
+- 2026-12-24, packages 7 and 8 (frontend). Everything written; `tsc -b`, eslint, knip and the full Vitest suite
+  clean. New tests: routine logic and snapshot, `useSparringRoutine` against a scripted server, the clock hold,
+  `SparringGame` (a turn, the end), `SparringTab` (setup, rules, refusals, resume), `useSparringThreats`, card,
+  boards, routes. The teaser cards are gone, their place is the live card. Not yet opened in a browser.

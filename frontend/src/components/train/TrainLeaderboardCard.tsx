@@ -1,6 +1,6 @@
 /**
  * TrainLeaderboardCard — the one "This week" card on the Train Leaderboard tab
- * under a Puzzles | Blunder check | Threat Check mode switch (D-14, underline tabs above the card)
+ * under a Puzzles | Blunder check | Threat Check | Sparring mode switch (D-14, underline tabs above the card)
  * with that mode's two boards (Points | Accuracy, or Points | Score %) as a segmented
  * control in the card header. Both choices are remembered in
  * localStorage only (D-24). Shows the top 5 plus the viewer's own row (highlighted) and its
@@ -26,7 +26,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
-import { Crosshair, Puzzle, Settings as SettingsIcon, ShieldCheck } from 'lucide-react';
+import { Crosshair, Puzzle, Settings as SettingsIcon, ShieldCheck, Swords } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { InfoPopover } from '@/components/ui/info-popover';
@@ -80,6 +80,8 @@ const LEADERBOARD_TAB_TARGET: Record<LeaderboardBoardKind, LeaderboardTabId> = {
   blunder_check_score: 'leaderboard-blunder-check-score',
   threat_check_points: 'leaderboard-threat-check-points',
   threat_check_score: 'leaderboard-threat-check-score',
+  sparring_points: 'leaderboard-sparring-points',
+  sparring_score: 'leaderboard-sparring-score',
 };
 
 /** Umami `tab-switch` target per mode. */
@@ -87,6 +89,7 @@ const LEADERBOARD_MODE_TARGET: Record<LeaderboardMode, LeaderboardTabId> = {
   puzzles: 'leaderboard-mode-puzzles',
   blunder_check: 'leaderboard-mode-blunder-check',
   threat_check: 'leaderboard-mode-threat-check',
+  sparring: 'leaderboard-mode-sparring',
 };
 
 /** Slug used in the testid of each board tab; the mode switch items carry their full testid. */
@@ -97,15 +100,18 @@ const BOARD_TESTID_SLUG: Record<LeaderboardBoardKind, string> = {
   blunder_check_score: 'blunder-check-score',
   threat_check_points: 'threat-check-points',
   threat_check_score: 'threat-check-score',
+  sparring_points: 'sparring-points',
+  sparring_score: 'sparring-score',
 };
 const MODE_TESTID: Record<LeaderboardMode, string> = {
   puzzles: 'train-leaderboard-mode-puzzles',
   blunder_check: 'train-leaderboard-mode-blunder-check',
   threat_check: 'train-leaderboard-mode-threat-check',
+  sparring: 'train-leaderboard-mode-sparring',
 };
 
 /** Row count icon: a puzzle piece for puzzles, the shield for Blunder check sequences, the
- * crosshair for Threat Check sequences. */
+ * crosshair for Threat Check sequences, crossed swords for Sparring games. */
 const BOARD_COUNT_ICON: Record<LeaderboardBoardKind, LucideIcon> = {
   points: Puzzle,
   accuracy: Puzzle,
@@ -113,6 +119,8 @@ const BOARD_COUNT_ICON: Record<LeaderboardBoardKind, LucideIcon> = {
   blunder_check_score: ShieldCheck,
   threat_check_points: Crosshair,
   threat_check_score: Crosshair,
+  sparring_points: Swords,
+  sparring_score: Swords,
 };
 
 export interface TrainLeaderboardCardProps {
@@ -238,7 +246,7 @@ interface LeaderboardModeSwitchProps {
   onChange: (next: string) => void;
 }
 
-/** Puzzles | Blunder Check | Threat Check as underline tabs: which game's boards the card shows
+/** The four modes as underline tabs: which game's boards the card shows
  * (251 D-14, 282 D-05). */
 function LeaderboardModeSwitch({ mode, onChange }: LeaderboardModeSwitchProps): ReactElement {
   return (

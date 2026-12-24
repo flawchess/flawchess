@@ -21,8 +21,8 @@
  * - `onSaved` is called after a save actually persists (see `TrainStartScreen`'s
  *   `onSettingsSaved`); it is held in a ref so a parent re-render with a new callback
  *   identity can never re-fire an in-flight save.
- * - The UI can never produce a draft with every session size at 0 (251 D-05, three modes since
- *   Phase 282); `update` drops such a patch, and the server and the DB CHECK back it up.
+ * - The UI can never produce a draft with every mode's size at 0 (251 D-05, four modes since
+ *   Phase 288); `update` drops such a patch, and the server and the DB CHECK back it up.
  *
  * The reminder toggle's "write the draft only after a successful subscribe" exception
  * lives in `TrainScheduleSettings`; it still goes through `update`.
@@ -46,6 +46,8 @@ export interface EditableTrainSettings {
   blunderCheckLevel: BlunderCheckLevel | null;
   /** 0 turns the mode off. */
   threatCheckPerSession: number;
+  /** 0 turns the mode off. */
+  sparringGamesPerDay: number;
   /** Edited by ReminderControls; toggle-ON is written only after a successful subscribe. */
   reminderEnabled: boolean;
   reminderHour: number;
@@ -76,7 +78,10 @@ export interface TrainSettingsDraftApi {
 /** Every mode off is rejected server-side (422), so the UI never builds that draft. */
 function allModesOff(next: EditableTrainSettings): boolean {
   return (
-    next.puzzlesPerSession === 0 && next.blunderCheckPerSession === 0 && next.threatCheckPerSession === 0
+    next.puzzlesPerSession === 0 &&
+    next.blunderCheckPerSession === 0 &&
+    next.threatCheckPerSession === 0 &&
+    next.sparringGamesPerDay === 0
   );
 }
 
@@ -87,6 +92,7 @@ function matchesServer(draft: EditableTrainSettings, data: TrainSettingsResponse
     draft.blunderCheckPerSession === data.blunder_check_per_session &&
     draft.blunderCheckLevel === (data.blunder_check_level ?? null) &&
     draft.threatCheckPerSession === data.threat_check_per_session &&
+    draft.sparringGamesPerDay === data.sparring_games_per_day &&
     draft.reminderEnabled === data.reminder_enabled &&
     draft.reminderHour === data.reminder_hour
   );
@@ -99,6 +105,7 @@ function fromServer(data: TrainSettingsResponse): EditableTrainSettings {
     blunderCheckPerSession: data.blunder_check_per_session,
     blunderCheckLevel: data.blunder_check_level ?? null,
     threatCheckPerSession: data.threat_check_per_session,
+    sparringGamesPerDay: data.sparring_games_per_day,
     reminderEnabled: data.reminder_enabled,
     reminderHour: data.reminder_hour,
   };
@@ -130,6 +137,7 @@ function rebaseDraft(
     blunderCheckPerSession: rebaseField('blunderCheckPerSession', draft, base, server),
     blunderCheckLevel: rebaseField('blunderCheckLevel', draft, base, server),
     threatCheckPerSession: rebaseField('threatCheckPerSession', draft, base, server),
+    sparringGamesPerDay: rebaseField('sparringGamesPerDay', draft, base, server),
     reminderEnabled: rebaseField('reminderEnabled', draft, base, server),
     reminderHour: rebaseField('reminderHour', draft, base, server),
   };
@@ -141,6 +149,7 @@ function rebaseDraft(
     next.blunderCheckPerSession === draft.blunderCheckPerSession &&
     next.blunderCheckLevel === draft.blunderCheckLevel &&
     next.threatCheckPerSession === draft.threatCheckPerSession &&
+    next.sparringGamesPerDay === draft.sparringGamesPerDay &&
     next.reminderEnabled === draft.reminderEnabled &&
     next.reminderHour === draft.reminderHour;
   return unchanged ? draft : next;
@@ -193,6 +202,7 @@ export function useTrainSettingsDraft({ onSaved }: { onSaved?: () => void } = {}
         blunderCheckPerSession: debouncedDraft.blunderCheckPerSession,
         blunderCheckLevel: debouncedDraft.blunderCheckLevel ?? undefined,
         threatCheckPerSession: debouncedDraft.threatCheckPerSession,
+        sparringGamesPerDay: debouncedDraft.sparringGamesPerDay,
         reminderEnabled: debouncedDraft.reminderEnabled,
         reminderHour: debouncedDraft.reminderHour,
         // Echo the current server value: this debounced save never writes a new intent;

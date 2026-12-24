@@ -28,6 +28,11 @@ import { BlunderCheckStage, BlunderCheckStageMessage } from '@/components/train/
 import { BlunderCheckTimerRing } from '@/components/train/blunder-check/BlunderCheckTimerRing';
 import { ThreatCheckBetterMove } from '@/components/train/threat-check/ThreatCheckBetterMove';
 import { ThreatArrowBoard } from '@/components/train/threat-check/ThreatArrowBoard';
+import {
+  THREAT_RESULT_SOUND,
+  THREAT_TONE_COLOR,
+  threatArrow,
+} from '@/components/train/threat-check/threatResultStyle';
 import { TrainBotBubble } from '@/components/train/TrainBotBubble';
 import { TrainPointsFlash } from '@/components/train/TrainPointsFlash';
 import { TRAIN_BUTTON_CLASS } from '@/components/train/buttonStyles';
@@ -44,17 +49,8 @@ import type { TrainGradingEngine } from '@/hooks/useTrainGradingEngine';
 import type { DrillProgress } from '@/lib/blunderCheckDrill';
 import { FEEDBACK_DISPLAY_MS, moveSoundFor, timerZone } from '@/lib/blunderCheckDrill';
 import type { Persona } from '@/lib/personas/personaRegistry';
-import { uciToSquares } from '@/lib/sanToSquares';
 import { playSound, unlockAudio } from '@/lib/sounds';
-import type { SoundEvent } from '@/lib/sounds';
-import {
-  THREAT_CHECK_ARROW_CORRECT,
-  THREAT_CHECK_ARROW_PARTIAL,
-  THREAT_CHECK_ARROW_PENDING,
-  THREAT_CHECK_ARROW_WRONG,
-  qualityInk,
-} from '@/lib/theme';
-import { TRAIN_PLAYED_MOVE_ARROW_WIDTH } from '@/lib/trainArrows';
+import { THREAT_CHECK_ARROW_PENDING, qualityInk } from '@/lib/theme';
 import { THREAT_CHECK_RESUME_COPY, threatCheckReadyCopy } from '@/lib/trainBotCopy';
 import {
   THREAT_CLOSING_MS,
@@ -64,8 +60,8 @@ import {
   windowFen,
   windowReducer,
 } from '@/lib/threatCheckDrill';
-import type { GradeFlash, ResultTone, WindowEvent, WindowState } from '@/lib/threatCheckDrill';
-import type { ThreatAnswerKind, ThreatResult } from '@/types/threatCheck';
+import type { GradeFlash, WindowEvent, WindowState } from '@/lib/threatCheckDrill';
+import type { ThreatAnswerKind } from '@/types/threatCheck';
 
 const MS_PER_SECOND = 1_000;
 const QUESTION_MS = QUESTION_SECONDS * MS_PER_SECOND;
@@ -243,29 +239,6 @@ function useClosing(
   }, [ended, host]);
 }
 
-// A grade by its tone (D-70: a smaller threat is partial, neither right nor wrong).
-const TONE_COLOR: Record<ResultTone, string> = {
-  correct: THREAT_CHECK_ARROW_CORRECT,
-  partial: THREAT_CHECK_ARROW_PARTIAL,
-  wrong: THREAT_CHECK_ARROW_WRONG,
-};
-/**
- * The grade as a sound, Blunder Check's rule (Phase 283 D-19): a spotted threat gets the
- * full-score sound, a smaller one the partial sound, every answer that earned nothing the
- * 0-points sound. A correct "No threat" (or an accepted answer) is silent here: its sound is the
- * coin, played as its point lands in the session score (TrainSessionScore), like every gain's.
- */
-const RESULT_SOUND: Record<ThreatResult, SoundEvent | null> = {
-  caught: 'score-full',
-  smaller_threat: 'score-partial',
-  correct_none: null,
-  accepted_unclear: null,
-  missed: 'game-loss',
-  wrong_arrow: 'game-loss',
-  false_alarm: 'game-loss',
-  timeout: 'game-loss',
-};
-
 /**
  * The header's total adds a gain up as its badge lands, as in Blunder Check. The grade stays in
  * the state while the next question is asked, and so does its landing: dropping it earlier would
@@ -276,16 +249,10 @@ function withLanding(progress: DrillProgress, flash: GradeFlash | null): DrillPr
   return { ...progress, landing: { points: flash.points, id: `${progress.position}:${flash.id}` } };
 }
 
-function arrowOf(uci: string | null, color: string): BoardArrow[] {
-  const squares = uciToSquares(uci);
-  if (squares === null) return [];
-  return [{ startSquare: squares.from, endSquare: squares.to, color, width: TRAIN_PLAYED_MOVE_ARROW_WIDTH }];
-}
-
 function boardArrows(state: WindowState): BoardArrow[] {
-  if (state.phase === 'grading') return arrowOf(state.arrow, THREAT_CHECK_ARROW_PENDING);
+  if (state.phase === 'grading') return threatArrow(state.arrow, THREAT_CHECK_ARROW_PENDING);
   if (state.phase === 'holding' || state.phase === 'closing') {
-    return arrowOf(state.flash.arrow, TONE_COLOR[resultTone(state.flash.result)]);
+    return threatArrow(state.flash.arrow, THREAT_TONE_COLOR[resultTone(state.flash.result)]);
   }
   return [];
 }
@@ -307,7 +274,7 @@ function GradeLine({ flash }: { flash: GradeFlash | null }): ReactElement | null
   return (
     <span
       className="min-w-0 truncate font-semibold"
-      style={{ color: qualityInk(TONE_COLOR[resultTone(flash.result)]) }}
+      style={{ color: qualityInk(THREAT_TONE_COLOR[resultTone(flash.result)]) }}
       data-testid="threat-check-grade"
       data-result={flash.result}
     >
@@ -455,7 +422,7 @@ export function ThreatCheckDrill(props: ThreatCheckDrillProps): ReactElement {
       }).then(
         (response) => {
           onPoints(response.session_points);
-          const sound = RESULT_SOUND[response.result];
+          const sound = THREAT_RESULT_SOUND[response.result];
           if (sound !== null) playSound(sound);
           dispatch({ type: 'GRADED', response, now: performance.now() });
         },

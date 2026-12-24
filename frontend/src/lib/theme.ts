@@ -301,13 +301,6 @@ export const ANALYSIS_PENDING_TINT_CLASS = 'border border-amber-500/30 bg-amber-
 export const TRAIN_NAV_BADGE_DUE_CLASS = 'bg-red-500 text-white';
 export const TRAIN_NAV_BADGE_DONE_CLASS = 'bg-(--badge-done) text-white';
 
-// "Coming soon" teaser cards on the Train landing (`TrainTeaserCards`): a dashed, muted outline
-// that sets them apart from the playable mode cards. Also used on their "Coming soon" chip.
-export const TRAIN_TEASER_BORDER_CLASS = 'border border-dashed border-muted-foreground/40';
-// The teaser card's dark vignette: the edges fade toward black, so the card reads as half in shadow.
-export const TRAIN_TEASER_VIGNETTE_CLASS =
-  'bg-[radial-gradient(ellipse_at_center,transparent_30%,var(--vignette)_100%)]';
-
 export const ANALYSIS_PENDING_ICON_CLASS = 'text-warning-ink';
 
 // One-time "what changed" notice on the Train Today card (the blunder-check launch notice,

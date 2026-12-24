@@ -1,0 +1,81 @@
+/**
+ * SparringCoach: the coach's panel in a Sparring game, in the place of the bot's bubble: the last
+ * result, the current question and its buttons.
+ *
+ * The panel has a fixed height per layout, so the height-fitted board keeps its size while
+ * questions come and go. Without buttons the text may use their room. On a short screen the last
+ * result shrinks to its mark in front of the question.
+ */
+
+import type { ReactElement, ReactNode } from 'react';
+import { Check, Minus, X } from 'lucide-react';
+import { TrainBotAvatar } from '@/components/train/TrainBotBubble';
+import { SPARRING_COACH } from '@/components/train/sparring/sparringCoachPersona';
+import { THREAT_TONE_COLOR } from '@/components/train/threat-check/threatResultStyle';
+import type { CoachNote, CoachTone } from '@/lib/sparringCopy';
+import { TRAIN_BUBBLE_BORDER, qualityInk } from '@/lib/theme';
+import { cn } from '@/lib/utils';
+
+const PANEL_HEIGHT_CLASS = 'h-30 short:h-24 trainside:h-40 trainside:short:h-36 lg:h-34 lg:trainside:h-34';
+
+const TONE_ICON = { correct: Check, partial: Minus, wrong: X, neutral: Minus } as const;
+
+function toneInk(tone: CoachTone): string | undefined {
+  return tone === 'neutral' ? undefined : qualityInk(THREAT_TONE_COLOR[tone]);
+}
+
+function NoteMark({ tone }: { tone: CoachTone }): ReactElement {
+  const Icon = TONE_ICON[tone];
+  return <Icon className="mr-1 inline size-4 align-text-bottom" aria-hidden="true" />;
+}
+
+export interface SparringCoachProps {
+  prompt: string;
+  note: CoachNote | null;
+  /** The question's buttons. */
+  actions?: ReactNode;
+}
+
+export function SparringCoach({ prompt, note, actions }: SparringCoachProps): ReactElement {
+  const hasActions = actions !== undefined;
+  return (
+    <div className="flex w-full items-center gap-2" data-testid="sparring-coach">
+      <TrainBotAvatar persona={SPARRING_COACH} className="size-14 shrink-0 text-3xl lg:size-18" />
+      <div
+        className={cn(
+          'relative flex min-w-0 flex-1 flex-col justify-center gap-1 rounded-2xl border-2 bg-background px-3 py-1.5',
+          PANEL_HEIGHT_CLASS,
+        )}
+        style={{ borderColor: TRAIN_BUBBLE_BORDER }}
+      >
+        <div
+          aria-hidden="true"
+          className="absolute top-1/2 -left-[7px] h-3 w-3 -translate-y-1/2 rotate-45 border-b-2 border-l-2 bg-background"
+          style={{ borderColor: TRAIN_BUBBLE_BORDER }}
+        />
+        <div aria-live="polite" className="text-sm" data-testid="sparring-coach-copy">
+          {note !== null && (
+            <p
+              className={cn('font-medium', hasActions && 'short:hidden')}
+              style={{ color: toneInk(note.tone) }}
+              data-testid="sparring-coach-note"
+              data-tone={note.tone}
+            >
+              <NoteMark tone={note.tone} />
+              {note.text}
+            </p>
+          )}
+          <p data-testid="sparring-coach-prompt">
+            {note !== null && hasActions && (
+              <span className="hidden short:inline" style={{ color: toneInk(note.tone) }}>
+                <NoteMark tone={note.tone} />
+              </span>
+            )}
+            {prompt}
+          </p>
+        </div>
+        {hasActions && <div className="flex gap-2">{actions}</div>}
+      </div>
+    </div>
+  );
+}

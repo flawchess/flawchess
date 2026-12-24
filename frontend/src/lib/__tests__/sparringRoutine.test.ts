@@ -1,0 +1,275 @@
+import { describe, expect, it } from 'vitest';
+import { Chess } from 'chess.js';
+import {
+  INITIAL_ROUTINE,
+  hasRoutine,
+  moveRequestFor,
+  phaseOf,
+  planTurn,
+  previewAfterDrop,
+  restoredRoutine,
+  routineReducer,
+  uciMoves,
+} from '@/lib/sparringRoutine';
+import type { RoutineEvent, RoutineState, SparringConfig } from '@/lib/sparringRoutine';
+import type { SparringTurnResponse } from '@/types/sparring';
+
+const ALL_ON: SparringConfig = { threat: true, critical: true, blunder: true, liveFeedback: true };
+
+/** 16 plies of a quiet Italian, White to move. */
+const OPENING =
+  'e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 c2c3 g8f6 d2d3 d7d6 e1g1 e8g8 f1e1 a7a6 c4b3 c5a7'.split(' ');
+const PLY = OPENING.length;
+
+function response(patch: Partial<SparringTurnResponse> = {}): SparringTurnResponse {
+  return {
+    ply: PLY,
+    routine: true,
+    asks_threat: true,
+    graded: false,
+    ask_critical: false,
+    banked: null,
+    answered: false,
+    late: false,
+    moved: false,
+    threat: null,
+    critical: null,
+    move: null,
+    points: null,
+    ...patch,
+  };
+}
+
+const CAUGHT = { result: 'caught', correct: true, points: { scored: 3, possible: 3 } } as const;
+const MISSED = { result: 'missed', correct: false, points: { scored: 0, possible: 3 } } as const;
+
+function run(events: RoutineEvent[], from: RoutineState = INITIAL_ROUTINE): RoutineState {
+  return events.reduce(routineReducer, from);
+}
+
+const OPEN: RoutineEvent = { type: 'OPEN_TURN', plan: planTurn(OPENING, ALL_ON) };
+const NONE_ANSWERED: RoutineEvent = { type: 'ANSWER', answer: { kind: 'none' }, wait: true };
+
+describe('planTurn', () => {
+  it('asks nothing in the opening and the threat question from ply 16 on', () => {
+    expect(planTurn(OPENING.slice(0, -2), ALL_ON)).toEqual({ ply: PLY - 2, skip: 'opening', asksThreat: false });
+    expect(planTurn(OPENING, ALL_ON)).toEqual({ ply: PLY, skip: null, asksThreat: true });
+  });
+
+  it('keeps the routine but not the threat question when that check is off', () => {
+    expect(planTurn(OPENING, { ...ALL_ON, threat: false })).toEqual({ ply: PLY, skip: null, asksThreat: false });
+  });
+
+  it('asks nothing in a position that was on the board before', () => {
+    const shuffled = [...OPENING, 'b3c2', 'a7b8', 'c2b3', 'b8a7'];
+    expect(planTurn(shuffled, ALL_ON).skip).toBe('repeated');
+  });
+
+  it('leaves out the threat question in check, and everything with a single legal move', () => {
+    const check = [...OPENING, 'h2h3', 'a7f2'];
+    expect(planTurn(check, ALL_ON)).toEqual({ ply: check.length, skip: null, asksThreat: false });
+    // Nf2+ against the king on h1: Kg1 is the only move.
+    const oneMove = [...OPENING, 'b3c4', 'f6g4', 'g1h1', 'g4f2'];
+    expect(planTurn(oneMove, ALL_ON).skip).toBe('single_move');
+  });
+});
+
+describe('routineReducer', () => {
+  it('holds the player until the verdict, then lets them move', () => {
+    const asked = run([OPEN]);
+    expect(phaseOf(asked, false)).toBe('threat');
+    const waiting = run([NONE_ANSWERED], asked);
+    expect(phaseOf(waiting, false)).toBe('waiting');
+    const judged = run(
+      [{ type: 'SERVER', source: 'answer', response: response({ graded: true, answered: true, threat: CAUGHT, points: { scored: 3, possible: 3 } }) }],
+      waiting,
+    );
+    expect(phaseOf(judged, false)).toBe('move');
+    expect(judged.points).toEqual({ scored: 3, possible: 3 });
+    expect(judged.gain).toEqual({ points: 3, id: `threat-${PLY}` });
+    expect(judged.note).toEqual({ kind: 'threat', feedback: CAUGHT });
+  });
+
+  it('asks the critical question after the verdict and lets the preview win over it', () => {
+    const state = run([
+      OPEN,
+      NONE_ANSWERED,
+      { type: 'SERVER', source: 'answer', response: response({ graded: true, answered: true, ask_critical: true, threat: MISSED }) },
+    ]);
+    expect(phaseOf(state, false)).toBe('critical');
+    expect(phaseOf(state, true)).toBe('confirm');
+    expect(phaseOf(run([{ type: 'GUESS', oneCritical: true }], state), false)).toBe('move');
+  });
+
+  it('keeps a grade that arrives before the bot move is on the board', () => {
+    const early = run([
+      { type: 'SERVER', source: 'turn', response: response({ graded: true, ask_critical: true }) },
+    ]);
+    expect(early.turn).toBeNull();
+    expect(run([OPEN], early).turn?.askCritical).toBe(true);
+    // One for another position is dropped.
+    const stale = run([{ type: 'SERVER', source: 'turn', response: response({ ply: PLY - 2, ask_critical: true }) }]);
+    expect(run([OPEN], stale).turn?.askCritical).toBe(false);
+  });
+
+  it('lets the player go when no verdict comes, and ignores one that comes later', () => {
+    const gone = run([OPEN, NONE_ANSWERED, { type: 'GIVE_UP', ply: PLY }]);
+    expect(phaseOf(gone, false)).toBe('move');
+    expect(gone.note).toEqual({ kind: 'unscored' });
+    const late = run([{ type: 'SERVER', source: 'answer', response: response({ answered: true, threat: CAUGHT }) }], gone);
+    expect(late.note).toEqual({ kind: 'unscored' });
+    expect(late.gain).toBeNull();
+    // A give-up of another turn changes nothing.
+    const waiting = run([OPEN, NONE_ANSWERED]);
+    expect(run([{ type: 'GIVE_UP', ply: PLY - 2 }], waiting)).toBe(waiting);
+  });
+
+  it('does not end the wait on the answer to the turn request, only on the answer itself', () => {
+    const waiting = run([OPEN, NONE_ANSWERED]);
+    const turnRead = run([{ type: 'SERVER', source: 'turn', response: response({ graded: true }) }], waiting);
+    expect(phaseOf(turnRead, false)).toBe('waiting');
+    const answered = run([{ type: 'SERVER', source: 'answer', response: response({ answered: true }) }], waiting);
+    expect(answered.turn?.unscored).toBe(true);
+  });
+
+  it('shows the feedback of a move once, also when it arrives on the next turn', () => {
+    const move = { is_blunder: false, tier: null, points: { scored: 1, possible: 1 } };
+    const event: RoutineEvent = {
+      type: 'SERVER',
+      source: 'move',
+      response: response({ moved: true, move, points: { scored: 4, possible: 4 } }),
+    };
+    const next: RoutineEvent = { type: 'OPEN_TURN', plan: planTurn([...OPENING, 'b1d2', 'c8e6'], ALL_ON) };
+    const state = run([OPEN, { type: 'PLAY' }, next, event]);
+    expect(state.turn?.ply).toBe(PLY + 2);
+    expect(state.note).toEqual({ kind: 'move', critical: null, move });
+    expect(state.points).toEqual({ scored: 4, possible: 4 });
+    const answered = run([NONE_ANSWERED], state);
+    expect(answered.note).toBeNull();
+    expect(run([event], answered).note).toBeNull();
+  });
+
+  it('shows no points badge for a move that does not score', () => {
+    const move = { is_blunder: false, tier: null, points: null };
+    const state = run([OPEN, { type: 'PLAY' }, { type: 'SERVER', source: 'move', response: response({ moved: true, move }) }]);
+    expect(state.gain).toBeNull();
+    expect(state.note).toEqual({ kind: 'move', critical: null, move });
+  });
+
+  it('never lets the points run backwards when answers overtake each other', () => {
+    const state = run([
+      { type: 'SERVER', source: 'turn', response: response({ ply: PLY + 2, points: { scored: 7, possible: 9 } }) },
+      { type: 'SERVER', source: 'move', response: response({ ply: PLY, moved: true, points: { scored: 4, possible: 4 } }) },
+    ]);
+    expect(state.points).toEqual({ scored: 7, possible: 9 });
+  });
+
+  it('stops asking once the points are banked, and frees a waiting player', () => {
+    const state = run([
+      OPEN,
+      NONE_ANSWERED,
+      { type: 'SERVER', source: 'answer', response: response({ routine: false, banked: 'decided' }) },
+    ]);
+    expect(state.banked).toBe('decided');
+    expect(state.turn?.waiting).toBe(false);
+    expect(hasRoutine(state)).toBe(false);
+    expect(phaseOf(state, false)).toBe('move');
+    expect(phaseOf(run([OPEN], { ...state, turn: null }), false)).toBe('move');
+  });
+
+  it('plays on without questions when the server has dropped the game', () => {
+    const state = run([OPEN, NONE_ANSWERED, { type: 'DETACH', reason: 'game_over' }]);
+    expect(state.turn?.waiting).toBe(false);
+    expect(phaseOf(state, false)).toBe('move');
+    expect(moveRequestFor(state, OPENING, 'b1d2', ALL_ON)).toBeNull();
+  });
+});
+
+describe('moveRequestFor', () => {
+  it('repeats the answer only while the server has not confirmed it', () => {
+    const given = run([OPEN, NONE_ANSWERED, { type: 'GIVE_UP', ply: PLY }]);
+    expect(moveRequestFor(given, OPENING, 'b1d2', ALL_ON)).toEqual({
+      moves: OPENING,
+      move: 'b1d2',
+      guessed_critical: null,
+      gave_up: true,
+      answer: { kind: 'none' },
+    });
+    const confirmed = run([
+      OPEN,
+      NONE_ANSWERED,
+      { type: 'SERVER', source: 'answer', response: response({ answered: true, threat: CAUGHT }) },
+    ]);
+    const sent = moveRequestFor(confirmed, OPENING, 'b1d2', ALL_ON);
+    expect(sent?.answer).toBeNull();
+    expect(sent?.gave_up).toBe(false);
+  });
+
+  it('never says "gave up" with live feedback off, where nobody waits (D-27)', () => {
+    const state = run([OPEN, { type: 'ANSWER', answer: { kind: 'none' }, wait: false }, { type: 'SERVER', source: 'answer', response: response({ answered: true, late: true }) }]);
+    expect(moveRequestFor(state, OPENING, 'b1d2', { ...ALL_ON, liveFeedback: false })?.gave_up).toBe(false);
+  });
+
+  it('sends nothing for a turn without a routine', () => {
+    const early = OPENING.slice(0, 4);
+    const state = run([{ type: 'OPEN_TURN', plan: planTurn(early, ALL_ON) }]);
+    expect(moveRequestFor(state, early, 'f1c4', ALL_ON)).toBeNull();
+  });
+});
+
+describe('restoredRoutine', () => {
+  it('asks again for an answer whose verdict was awaited at the reload', () => {
+    const restored = restoredRoutine(run([OPEN, NONE_ANSWERED]));
+    expect(phaseOf(restored, false)).toBe('threat');
+    // Unless the server has it.
+    const known = run([{ type: 'SERVER', source: 'turn', response: response({ answered: true, graded: true, threat: CAUGHT }) }], restored);
+    expect(phaseOf(known, false)).toBe('move');
+  });
+
+  it('keeps a finished answer, the guess and the points', () => {
+    const state = run([
+      OPEN,
+      NONE_ANSWERED,
+      { type: 'SERVER', source: 'answer', response: response({ answered: true, ask_critical: true, threat: CAUGHT, points: { scored: 3, possible: 3 } }) },
+      { type: 'GUESS', oneCritical: false },
+    ]);
+    const restored = restoredRoutine(state);
+    expect(restored.turn).toEqual(state.turn);
+    expect(restored.points).toEqual({ scored: 3, possible: 3 });
+    expect(restored.gain).toBeNull();
+  });
+});
+
+describe('previewAfterDrop', () => {
+  const fen = (() => {
+    const chess = new Chess();
+    for (const uci of OPENING) chess.move(uci);
+    return chess.fen();
+  })();
+
+  it('shows a legal move and refuses an illegal one', () => {
+    expect(previewAfterDrop(fen, null, 'b1', 'd2')).toMatchObject({ uci: 'b1d2', san: 'Nbd2' });
+    expect(previewAfterDrop(fen, null, 'b1', 'b5')).toBeNull();
+  });
+
+  it('moves the previewed piece on from where it stood, and back takes the move back', () => {
+    const first = previewAfterDrop(fen, null, 'b1', 'd2');
+    expect(previewAfterDrop(fen, first, 'd2', 'a3')).toMatchObject({ uci: 'b1a3' });
+    expect(previewAfterDrop(fen, first, 'd2', 'b1')).toBeNull();
+    expect(previewAfterDrop(fen, first, 'd2', 'd8')).toBe(first);
+  });
+
+  it('tries another piece from the live position', () => {
+    const first = previewAfterDrop(fen, null, 'b1', 'd2');
+    expect(previewAfterDrop(fen, first, 'd3', 'd4')).toMatchObject({ uci: 'd3d4' });
+    expect(previewAfterDrop(fen, first, 'e8', 'e7')).toBe(first);
+  });
+});
+
+describe('uciMoves', () => {
+  it('reads the SAN history, promotions included', () => {
+    expect(uciMoves(['e4', 'd5', 'exd5', 'c6', 'dxc6', 'Nf6', 'cxb7', 'Nbd7', 'bxa8=Q'])).toEqual([
+      'e2e4', 'd7d5', 'e4d5', 'c7c6', 'd5c6', 'g8f6', 'c6b7', 'b8d7', 'b7a8q',
+    ]);
+  });
+});

@@ -99,6 +99,8 @@ function response(
     blunder_check_score: blunderCheckScore,
     threat_check_points: emptyBoard(),
     threat_check_score: emptyBoard(),
+    sparring_points: emptyBoard(),
+    sparring_score: emptyBoard(),
   };
 }
 

@@ -6,6 +6,7 @@ import type {
   TrainBlunderCheckModeProgress,
   TrainModeProgress,
   TrainProgressResponse,
+  TrainSparringModeProgress,
   TrainThreatCheckModeProgress,
 } from '@/types/train';
 
@@ -53,15 +54,47 @@ export const THREAT_CHECK_MODE: TrainThreatCheckModeProgress = {
   points_today: 0,
 };
 
+/** Sparring switched off (Phase 288): the default in the shared fixture, as for Threat Check. */
+export const SPARRING_MODE_OFF: TrainSparringModeProgress = {
+  size: 0,
+  state: 'off',
+  remaining: 0,
+  pending: 0,
+  first_session_done: false,
+  points_today: 0,
+  games_counted: 0,
+  games_started: 0,
+};
+
+/** One Sparring game owed today, the default goal (Phase 288). */
+export const SPARRING_MODE: TrainSparringModeProgress = {
+  ...SPARRING_MODE_OFF,
+  size: 1,
+  state: 'pending',
+  remaining: 1,
+  pending: 1,
+};
+
 /** The per-mode `TrainProgressResponse` fields (plan 06 of Phase 251, Phase 282), spread into
  * a fixture. */
 export const PHASE_251_PROGRESS_FIELDS: Pick<
   TrainProgressResponse,
-  'modes' | 'day_complete' | 'pending_count' | 'blunder_check_notice' | 'threat_check_notice'
+  | 'modes'
+  | 'day_complete'
+  | 'pending_count'
+  | 'blunder_check_notice'
+  | 'threat_check_notice'
+  | 'sparring_notice'
 > = {
-  modes: { puzzles: PUZZLES_MODE, blunder_check: BLUNDER_CHECK_MODE, threat_check: THREAT_CHECK_MODE_OFF },
+  modes: {
+    puzzles: PUZZLES_MODE,
+    blunder_check: BLUNDER_CHECK_MODE,
+    threat_check: THREAT_CHECK_MODE_OFF,
+    sparring: SPARRING_MODE_OFF,
+  },
   day_complete: false,
   pending_count: PUZZLES_MODE.pending + BLUNDER_CHECK_MODE.pending,
   blunder_check_notice: false,
   threat_check_notice: false,
+  sparring_notice: false,
 };

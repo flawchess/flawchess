@@ -1,8 +1,12 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { PlayerBar } from '@/components/board/PlayerBar';
 import { BotGameBubble } from '@/components/bots/BotGameBubble';
 import { BotDrawOfferActions } from '@/components/bots/BotDrawOfferActions';
-import { resolvePlayerRow, type BotPlayerRowInputs } from '@/components/bots/botPlayerRow';
+import {
+  resolvePlayerRow,
+  type BotPlayerRowInputs,
+  type ResolvedPlayerRow,
+} from '@/components/bots/botPlayerRow';
 import type { BotLineKey } from '@/lib/botGameCopy';
 
 /** Grid columns of the board and the side column. The board takes its height-fitted width
@@ -36,6 +40,10 @@ export interface BotGameDesktopLayoutProps extends BotPlayerRowInputs {
    * bottom bar carries those actions. */
   inPageControls: { boardControls: ReactElement; resign: ReactElement } | null;
   boardPx: number;
+  /** Takes the place of the bot's bubble over the move list (Sparring's coach). */
+  bubble?: ReactElement;
+  /** Shown in the player's own row (Sparring's points). */
+  userBadge?: ReactNode;
 }
 
 /**
@@ -73,6 +81,8 @@ export function BotGameDesktopLayout({
   moveList,
   inPageControls,
   boardPx,
+  bubble,
+  userBadge,
 }: BotGameDesktopLayoutProps): ReactElement {
   const rowInputs: BotPlayerRowInputs = {
     persona,
@@ -87,6 +97,8 @@ export function BotGameDesktopLayout({
   // = black at the bottom. The TOP row is always the side NOT at the bottom.
   const topRow = resolvePlayerRow(flipped ? 'white' : 'black', rowInputs);
   const bottomRow = resolvePlayerRow(flipped ? 'black' : 'white', rowInputs);
+  const badgeOf = (row: ResolvedPlayerRow): ReactNode =>
+    row.testId === 'clock-user' ? userBadge : undefined;
 
   const drawOfferActions = drawOfferLive ? (
     <BotDrawOfferActions offerLive onAccept={onAcceptDraw} onDecline={onDeclineDraw} />
@@ -98,17 +110,17 @@ export function BotGameDesktopLayout({
       style={{ gridTemplateColumns: gridColumns(boardPx, inPageControls !== null) }}
     >
       <div className="col-start-1 row-start-1 min-w-0">
-        <PlayerBar {...topRow} rating={null} fen={fen} />
+        <PlayerBar {...topRow} rating={null} fen={fen} badge={badgeOf(topRow)} />
       </div>
       <div className="col-start-1 row-start-2 min-w-0">{board}</div>
       <div className="relative col-start-2 row-start-2 min-w-0" data-testid="bot-game-side-column">
         <div className="absolute inset-0 flex flex-col gap-3">
-          <BotGameBubble persona={persona} line={botLine} actions={drawOfferActions} />
+          {bubble ?? <BotGameBubble persona={persona} line={botLine} actions={drawOfferActions} />}
           {moveList}
         </div>
       </div>
       <div className="col-start-1 row-start-3 min-w-0">
-        <PlayerBar {...bottomRow} rating={null} fen={fen} />
+        <PlayerBar {...bottomRow} rating={null} fen={fen} badge={badgeOf(bottomRow)} />
       </div>
       {inPageControls !== null && (
         <>

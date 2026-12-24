@@ -52,6 +52,8 @@ import {
   BLUNDER_CHECK_MODE,
   PHASE_251_PROGRESS_FIELDS,
   PUZZLES_MODE,
+  SPARRING_MODE,
+  SPARRING_MODE_OFF,
   THREAT_CHECK_MODE,
   THREAT_CHECK_MODE_OFF,
 } from '@/components/train/__tests__/trainProgressFixtures';
@@ -69,6 +71,7 @@ import {
 import {
   TRAIN_BLUNDER_CHECK_PER_SESSION_VALUES,
   TRAIN_PUZZLES_PER_SESSION_VALUES,
+  TRAIN_SPARRING_GAMES_PER_DAY_VALUES,
   TRAIN_THREAT_CHECK_PER_SESSION_VALUES,
 } from '@/lib/analytics';
 import { TOUR_SPOTLIGHT_CLASS, TRAIN_NEW_MODE_CARD_CLASS } from '@/lib/theme';
@@ -78,6 +81,7 @@ import type {
   TrainProgressResponse,
   TrainSettingsResponse,
   TrainSettingsUpdate,
+  TrainSparringModeProgress,
   TrainThreatCheckModeProgress,
 } from '@/types/train';
 
@@ -93,12 +97,14 @@ const BASE_SETTINGS: TrainSettingsResponse = {
   // Threat Check is off in the base settings, so the two-mode tests keep their meaning; the
   // Phase 282 tests switch it on.
   threat_check_per_session: 0,
+  sparring_games_per_day: 0,
 };
 
 function progressData(
   puzzles: Partial<TrainModeProgress> = {},
   blunderCheck: Partial<TrainBlunderCheckModeProgress> = {},
   threatCheck: TrainThreatCheckModeProgress = THREAT_CHECK_MODE_OFF,
+  sparring: TrainSparringModeProgress = SPARRING_MODE_OFF,
 ): TrainProgressResponse {
   return {
     session_streak_count: 0,
@@ -117,6 +123,7 @@ function progressData(
       puzzles: { ...PUZZLES_MODE, ...puzzles },
       blunder_check: { ...BLUNDER_CHECK_MODE, ...blunderCheck },
       threat_check: threatCheck,
+      sparring,
     },
   };
 }
@@ -146,6 +153,7 @@ const TURN_ON_SIZE = 6;
 const startPuzzles = vi.fn();
 const startBlunderCheck = vi.fn();
 const startThreatCheck = vi.fn();
+const startSparring = vi.fn();
 const openRules = vi.fn();
 
 function renderHarness(props: LauncherProps = {}): void {
@@ -156,7 +164,7 @@ function renderHarness(props: LauncherProps = {}): void {
     return (
       <QueryClientProvider client={client}>
         <MemoryRouter>
-          <TrainTodayActionsContext.Provider value={{ startPuzzles, startBlunderCheck, startThreatCheck, openRules }}>
+          <TrainTodayActionsContext.Provider value={{ startPuzzles, startBlunderCheck, startThreatCheck, startSparring, openRules }}>
             {children}
           </TrainTodayActionsContext.Provider>
         </MemoryRouter>
@@ -172,7 +180,7 @@ async function advanceDebounce(): Promise<void> {
   });
 }
 
-type Slug = 'puzzles' | 'blunder-check' | 'threat-check';
+type Slug = 'puzzles' | 'blunder-check' | 'threat-check' | 'sparring';
 
 async function openRow(slug: Slug): Promise<void> {
   await waitFor(() => {
@@ -202,6 +210,7 @@ afterEach(() => {
   startPuzzles.mockReset();
   startBlunderCheck.mockReset();
   startThreatCheck.mockReset();
+  startSparring.mockReset();
   openRules.mockReset();
   vi.mocked(trainApi.getSettings).mockReset();
   vi.mocked(trainApi.updateSettings).mockReset();
@@ -276,6 +285,7 @@ const THUMB_NAME: Record<Slug, string> = {
   puzzles: 'Puzzles per session',
   'blunder-check': 'Blunder check sequences per session',
   'threat-check': 'Threat Check sequences per session',
+  sparring: 'Sparring games a day',
 };
 
 function sizeThumb(slug: Slug): HTMLElement {
@@ -515,7 +525,7 @@ describe('level picker (D-17)', () => {
     expect(screen.getByTestId('btn-train-level-blunder-check-intermediate').getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByTestId('btn-train-level-blunder-check-beginner').getAttribute('aria-pressed')).toBe('false');
     expect(screen.getByTestId('btn-train-level-blunder-check-advanced').getAttribute('aria-pressed')).toBe('false');
-    expect(screen.getByText('Your level (sets the difficulty in all three modes)')).not.toBeNull();
+    expect(screen.getByText('Your level (sets the difficulty in all three drills)')).not.toBeNull();
   });
 
   it('is absent for a user with rated games', async () => {
@@ -524,7 +534,7 @@ describe('level picker (D-17)', () => {
     await openRow('blunder-check');
 
     expect(screen.queryByTestId('btn-train-level-blunder-check-beginner')).toBeNull();
-    expect(screen.queryByText('Your level (sets the difficulty in all three modes)')).toBeNull();
+    expect(screen.queryByText('Your level (sets the difficulty in all three drills)')).toBeNull();
   });
 
   it('every card shows the picker over the one stored level: a pick in one moves the others', async () => {
@@ -745,7 +755,7 @@ describe('mode cards: launcher row and pitch (D-08, D-09)', () => {
 
   it('renders no box of its own, so the cards are items of the landing grid, top-aligned (282 D-27)', () => {
     renderHarness();
-    // `display: contents`: the landing grid places the notices, the three cards and the teaser.
+    // `display: contents`: the landing grid places the notice and the four cards.
     expect(screen.getByTestId('train-mode-settings').className).toBe('contents');
     expect(screen.getByTestId('train-mode-cards').className).toBe('contents');
     // Top-aligned, so opening one card's settings grows that card only.
@@ -1027,6 +1037,122 @@ describe('Threat Check, the third mode card (Phase 282 D-06, D-26, D-27)', () =>
   });
 });
 
+describe('Sparring, the fourth mode card (Phase 288 AC-17)', () => {
+  let track: ReturnType<typeof vi.fn>;
+  const show = (mode: Partial<TrainSparringModeProgress> = {}, notices: Partial<TrainProgressResponse> = {}): void => {
+    progressMock = {
+      data: { ...progressData({}, {}, THREAT_CHECK_MODE, { ...SPARRING_MODE, ...mode }), ...notices },
+      isPending: false,
+      isError: false,
+    };
+  };
+
+  beforeEach(() => {
+    track = vi.fn();
+    window.umami = { track, identify: vi.fn() };
+    window.history.pushState({}, '', '/train');
+    show();
+    mockSettings({ threat_check_per_session: 3, sparring_games_per_day: 1 });
+  });
+
+  afterEach(() => {
+    delete window.umami;
+    window.history.pushState({}, '', '/');
+  });
+
+  it("is the fourth card with Sly's pitch, and Start opens Sparring only", async () => {
+    renderHarness();
+    const card = screen.getByTestId('train-mode-settings-sparring');
+    expect(within(card).getByTestId('train-bot-bubble').getAttribute('aria-label')).toBe('Sly the Coyote');
+    await waitFor(() => expect(card.textContent).toContain('1 game a day'));
+    fireEvent.click(within(card).getByTestId('btn-train-sparring-start'));
+    expect(startSparring).toHaveBeenCalledTimes(1);
+    expect(startThreatCheck).not.toHaveBeenCalled();
+  });
+
+  it('offers Resume while a game is in progress on this device, also without a slot left', () => {
+    show({ state: 'in_progress', games_started: 1, remaining: 0, pending: 0 });
+    renderHarness({ hasOpenSparringGame: true });
+    expect(screen.getByTestId('btn-train-sparring-start').textContent).toBe('Resume');
+    expect(screen.getByTestId('train-launcher-status-sparring').textContent).toBe('Game in progress');
+  });
+
+  it('says so when the games are used up without the goal', () => {
+    show({ state: 'in_progress', games_started: 1, remaining: 0, pending: 0 });
+    renderHarness();
+    expect(screen.queryByTestId('btn-train-sparring-start')).toBeNull();
+    expect(screen.getByTestId('train-launcher-status-sparring').textContent).toBe('No games left today');
+  });
+
+  it('a done day shows its points, and Start again once the goal was raised', () => {
+    show({ state: 'done', games_started: 1, games_counted: 1, remaining: 0, pending: 0, points_today: 41 });
+    renderHarness();
+    expect(screen.getByTestId('train-launcher-done-sparring').textContent).toBe('Done today, 41 points');
+    expect(screen.queryByTestId('btn-train-sparring-start')).toBeNull();
+    cleanup();
+
+    show({ size: 3, state: 'done', games_started: 1, games_counted: 1, remaining: 0, pending: 0, points_today: 41 });
+    renderHarness();
+    expect(screen.getByTestId('train-launcher-check-sparring')).not.toBeNull();
+    expect(screen.getByTestId('btn-train-sparring-start').textContent).toBe('Start');
+  });
+
+  it('the slider runs 0 to 3 in steps of 1, saves games a day and tracks the final value', async () => {
+    vi.mocked(trainApi.updateSettings).mockResolvedValue({ ...BASE_SETTINGS, sparring_games_per_day: 2 });
+    renderHarness();
+    await openRow('sparring');
+    track.mockClear();
+    const thumb = sizeThumb('sparring');
+    expect([thumb.getAttribute('aria-valuemin'), thumb.getAttribute('aria-valuemax')]).toEqual(['0', '3']);
+    fireEvent.keyDown(thumb, { key: 'ArrowRight' });
+    expect(screen.getByTestId('train-sparring-games-per-day-value').textContent).toBe('2');
+    await advanceDebounce();
+    expect(vi.mocked(trainApi.updateSettings).mock.calls[0]?.[0]?.sparring_games_per_day).toBe(2);
+    cleanup();
+    expect(track.mock.calls).toEqual([
+      ['option-change', { page: 'train', target: 'train-sparring-games-per-day', value: '2' }],
+    ]);
+    expect([...TRAIN_SPARRING_GAMES_PER_DAY_VALUES]).toEqual(['0', '1', '2', '3']);
+  });
+
+  it('as the only active mode it cannot go below one game (D-05)', async () => {
+    mockSettings({ puzzles_per_session: 0, blunder_check_per_session: 0, sparring_games_per_day: 1 });
+    renderHarness();
+    await openRow('sparring');
+    expect(sizeThumb('sparring').getAttribute('aria-valuemin')).toBe('1');
+    expect(screen.getByTestId('train-mode-break-hint-sparring')).not.toBeNull();
+  });
+
+  it('shows one launch notice at a time, the newest first, with the pill and glow of that mode only', () => {
+    show({}, { sparring_notice: true, threat_check_notice: true, blunder_check_notice: true });
+    renderHarness();
+    expect(screen.getByTestId('train-sparring-notice')).not.toBeNull();
+    expect(screen.queryByTestId('train-threat-check-notice')).toBeNull();
+    expect(screen.queryByTestId('train-blunder-check-notice')).toBeNull();
+    expect(screen.getByTestId('train-launcher-new-sparring').textContent).toBe('New');
+    expect(screen.queryByTestId('train-launcher-new-threat-check')).toBeNull();
+    fireEvent.click(screen.getByTestId('btn-train-sparring-notice-dismiss'));
+    expect(track.mock.calls).toEqual([['action', { page: 'train', target: 'train-sparring-notice-dismiss' }]]);
+    cleanup();
+
+    show({}, { threat_check_notice: true, blunder_check_notice: true });
+    renderHarness();
+    expect(screen.getByTestId('train-threat-check-notice')).not.toBeNull();
+    expect(screen.queryByTestId('train-blunder-check-notice')).toBeNull();
+  });
+
+  it('has no level picker: the player picks the bot', async () => {
+    progressMock = {
+      data: progressData({}, { has_rated_games: false }, THREAT_CHECK_MODE, SPARRING_MODE),
+      isPending: false,
+      isError: false,
+    };
+    renderHarness();
+    await openRow('sparring');
+    expect(screen.queryByTestId('train-mode-level-picker-sparring')).toBeNull();
+  });
+});
+
 describe('the "New" pill and glow on the Threat Check card (Phase 282 D-38)', () => {
   const showNotice = (threat_check_notice: boolean): void => {
     progressMock = {
@@ -1065,6 +1191,7 @@ describe('the Rules entry (Phase 282 D-26, D-35, AC-13)', () => {
   it.each([
     ['blunder-check', 'blunder_check'],
     ['threat-check', 'threat_check'],
+    ['sparring', 'sparring'],
   ] as const)('%s: opens the mode\'s rules page and starts nothing', async (slug, mode) => {
     renderHarness();
     await openRow(slug);

@@ -51,6 +51,7 @@ import { AnalysisPendingPill } from '@/components/library/AnalysisPendingPill';
 import { resolveMoveInfo } from '@/lib/moveInfo';
 import { useAnalysisBoardArrows } from '@/hooks/analysis/useAnalysisBoardArrows';
 import { usePositionThreats } from '@/hooks/analysis/usePositionThreats';
+import { useSparringThreats } from '@/hooks/analysis/useSparringThreats';
 import { useStockfishEngine } from '@/hooks/useStockfishEngine';
 import type { StockfishEngineState } from '@/hooks/useStockfishEngine';
 import { useStockfishGradingEngine } from '@/hooks/useStockfishGradingEngine';
@@ -77,7 +78,7 @@ import { useLiveFacepalm, withFacepalmMarker } from '@/hooks/analysis/useLiveFac
 import { bestLineCandidate } from '@/lib/liveFacepalm';
 import { useTacticLines, useLibraryGame } from '@/hooks/useLibrary';
 import { buildGameAnalysisUrl, buildPositionShareUrl } from '@/lib/analysisUrl';
-import { platformPositionUrl } from '@/lib/platformLinks';
+import { isSelfHostedPlatform, platformPositionUrl } from '@/lib/platformLinks';
 import type { PasteParseResult, PastedGameHeaders } from '@/lib/pastedGame';
 import { buildAnalysisPgn, gamePgnHeaders } from '@/lib/pgn';
 import { takePastedGameHandoff } from '@/lib/pastedGameHandoff';
@@ -1720,10 +1721,15 @@ export default function Analysis() {
   // Red threat arrows (Phase 273 D-68): admins only (282 D-50), behind the Settings > Board switch. The
   // server runs the Threat Check grader on the position (up to ~2 s), so nothing is asked for
   // while fast-forward runs through positions.
-  const positionThreats = usePositionThreats(
-    position,
-    userProfile?.is_superuser === true && boardArrowSettings.threatArrows && !fastForwardRunning,
+  const liveThreatArrows = userProfile?.is_superuser === true && boardArrowSettings.threatArrows;
+  const positionThreats = usePositionThreats(position, liveThreatArrows && !fastForwardRunning);
+  // The stored threats of a Sparring game, for everyone (Phase 288 D9).
+  const sparringThreats = useSparringThreats(
+    gameId,
+    isSelfHostedPlatform(gameData?.platform),
+    currentMainlinePly,
   );
+  const shownThreats = liveThreatArrows ? positionThreats : sparringThreats;
 
   // Board-overlay derivation (arrows + square markers, sideline move-list coloring,
   // last-move tier tint) lives in useAnalysisBoardArrows; see its file header.
@@ -1749,8 +1755,8 @@ export default function Analysis() {
       flawMarkers: gameData?.flaw_markers,
       nextMoveArrowEnabled: boardArrowSettings.nextMoveArrow,
       bestMoveArrowEnabled: boardArrowSettings.bestMoveArrow,
-      threatUcis: positionThreats.threats,
-      smallerThreatUcis: positionThreats.smaller,
+      threatUcis: shownThreats.threats,
+      smallerThreatUcis: shownThreats.smaller,
       hoveredQualityMoves,
       flawChessEnabled,
       flawChessRankedLines: flawChessEngine.rankedLines,

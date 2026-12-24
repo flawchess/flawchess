@@ -523,6 +523,7 @@ function renderBoardControlsBar(boardControls: MobileBoardControls): ReactElemen
         onForward={boardControls.onForward}
         onFlip={boardControls.onFlip}
         onLeave={boardControls.onLeave ?? (() => {})}
+        leaveLabel={boardControls.leaveLabel}
         canGoBack={boardControls.canGoBack}
         canGoForward={boardControls.canGoForward}
       />

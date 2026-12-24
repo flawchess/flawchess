@@ -325,8 +325,9 @@ export interface UseAnalysisBoardArrowsOptions {
   bestMoveArrowEnabled: boolean;
   /**
    * The Threat Check grader's threats at this position (Phase 273 D-68, the admin-only "Threat arrows"
-   * setting): UCI moves of the side that just moved, unranked. Empty when the setting
-   * is off, the result is pending, or there is no threat.
+   * setting; stored ones on the moves of a Sparring game, Phase 288 D9): UCI moves of the side that
+   * just moved, unranked. Empty when there is no such source, the result is pending, or there is
+   * no threat.
    */
   threatUcis: readonly string[];
   /**

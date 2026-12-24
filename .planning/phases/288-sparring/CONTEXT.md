@@ -77,7 +77,32 @@ threshold on expected score; a complete day stays complete). Further ones:
 - **D-29 A reload may replace the bot's last move** while the player has not acted on that turn: the bot's move is
   chosen on the device and may not have been saved there yet. The turn is graded again. Any other difference
   between the client's moves and the server's is refused, and the game goes on without the server.
-- **D-30 A mode switched off (goal 0) starts no Sparring game.** The start screen offers to switch it on instead.
+- **D-30 A mode switched off (goal 0) starts no Sparring game.** The setup says so and points to Turn on, on the
+  mode's card in Train.
+- **D-31 Named bots only,** no custom bots: their strength is not measured, so their games could not be ranked.
+- **D-32 Confirmation belongs to the blunder check:** with that check off, before move 9 and after banking, a move
+  is played at once, as in a normal bot game. A move under confirmation can be taken back as often as wanted.
+- **D-33 The coach takes the bubble slot.** The bot is silent during the game, except for a draw offer (shown only
+  when no question is open) and its parting line in the result dialog.
+- **D-34 Copy and sounds:** a wrong threat answer says "look again" and names nothing (D-28). Buttons: "No
+  threat", "One critical" / "Several", "Take back" / "Play it". Sounds as in Threat Check; a safe move is its
+  coin only.
+- **D-35 Scrolling back** takes back a previewed move and shows "Back to the game"; the clock runs on.
+- **D-36 A reload while a verdict was awaited** asks the question again, unless the server already has the answer.
+- **D-37 Promotions are queens,** as in the other Train boards and the bot game.
+- **D-38 Discarding an unfinished game keeps its slot of the day used,** otherwise a bad game could be thrown away.
+- **D-39 One launch notice at a time, the newest first.** It hides the older ones, with their "New" pill and glow,
+  until it is dismissed. Three notices above the cards would push Start off a phone screen.
+- **D-40 No level setting:** the bot is the difficulty.
+- **D-41 The card says Resume only for a game in progress on this device** (the board lives in the browser). A done
+  day whose goal was raised still offers Start; otherwise "No games left today". The nav badge does not count a
+  game in progress whose slot is used.
+- **D-42 "Next Sparring game" leads back to the setup,** not straight into a rematch.
+- **D-43 Feature route:** a last step `sparring`, as Threat Check had one.
+- **D-44 The 200-point rule is explained by the label** ("at most 200 points below your own rating"). By D-26 a bot
+  labelled somewhat lower counts too, so the copy is stricter than the rule, never looser.
+- **D-45 Stored threat arrows on the analysis board need no setting** and show for every player, on the moves of
+  the game only. An admin who switched the live threat arrows on sees those instead.
 
 ## Deferred
 

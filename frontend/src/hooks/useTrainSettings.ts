@@ -36,6 +36,8 @@ export interface TrainSettingsDraft {
   blunderCheckLevel?: BlunderCheckLevel;
   /** Optional Threat Check size (Phase 282): omitted keeps the stored value. */
   threatCheckPerSession?: number;
+  /** Optional Sparring games a day (Phase 288): omitted keeps the stored value. */
+  sparringGamesPerDay?: number;
 }
 
 /**
@@ -65,6 +67,7 @@ export function useTrainSettings(options?: { enabled?: boolean }) {
       blunderCheckPerSession,
       blunderCheckLevel,
       threatCheckPerSession,
+      sparringGamesPerDay,
     }: TrainSettingsDraft) => {
       const body: TrainSettingsUpdate = {
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -77,6 +80,7 @@ export function useTrainSettings(options?: { enabled?: boolean }) {
         ...(blunderCheckPerSession !== undefined && { blunder_check_per_session: blunderCheckPerSession }),
         ...(blunderCheckLevel !== undefined && { blunder_check_level: blunderCheckLevel }),
         ...(threatCheckPerSession !== undefined && { threat_check_per_session: threatCheckPerSession }),
+        ...(sparringGamesPerDay !== undefined && { sparring_games_per_day: sparringGamesPerDay }),
       };
       return trainApi.updateSettings(body);
     },

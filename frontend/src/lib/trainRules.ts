@@ -1,5 +1,5 @@
 /**
- * trainRules: the steps of the two rules steppers (Phase 282 D-07, D-26).
+ * trainRules: the steps of the rules steppers (Phase 282 D-07, D-26; Sparring in Phase 288).
  *
  * One stepper component (`TrainRulesStepper`) shows a mode's rules, spoken by the mode's coach,
  * before the first sequence of a user who never finished a session in that mode and again from
@@ -30,6 +30,14 @@ import {
   SMALLER_THREAT_POINTS,
   THREAT_POINTS,
 } from '@/generated/threatCheck';
+import {
+  CRITICAL_GUESS_POINTS,
+  CRITICAL_MOVE_MAX_POINTS,
+  SAFE_MOVE_POINTS,
+  SPARRING_NO_THREAT_POINTS,
+  SPARRING_SMALLER_THREAT_POINTS,
+  SPARRING_THREAT_POINTS,
+} from '@/generated/sparring';
 import type { SquareMarker } from '@/components/board/boardMarkers';
 import type { PersonaId } from '@/lib/personas/personaRegistry';
 import {
@@ -40,10 +48,11 @@ import {
   THREAT_CHECK_ARROW_DRAWN_WRONG,
   THREAT_CHECK_ARROW_KEY,
 } from '@/lib/theme';
+import { FIRST_ROUTINE_MOVE } from '@/lib/sparringCopy';
 import { BLUNDER_CHECK_MOVE_TIMER_SECONDS, blunderCheckIntroSteps } from '@/lib/trainBotCopy';
 
 /** The modes that have a rules stepper. */
-export type RulesMode = 'blunder_check' | 'threat_check';
+export type RulesMode = 'blunder_check' | 'threat_check' | 'sparring';
 
 export interface RulesArrow {
   from: string;
@@ -74,8 +83,8 @@ export interface RulesStep {
 
 export interface ModeRules {
   /** testid segment (kebab-case). */
-  slug: 'blunder-check' | 'threat-check';
-  /** The mode's coach on the landing card: Bruno the Badger, Spike the Hedgehog. */
+  slug: 'blunder-check' | 'threat-check' | 'sparring';
+  /** The mode's coach on the landing card: Bruno the Badger, Spike the Hedgehog, Sly the Coyote. */
   coachId: PersonaId;
   steps: readonly RulesStep[];
 }
@@ -194,6 +203,61 @@ const BLUNDER_CHECK_BOARDS: readonly RulesBoard[] = [
   },
 ];
 
+const SPARRING_STEPS: readonly RulesStep[] = [
+  {
+    text: `The drills ask one question at a time. Here you play a whole game against a bot and use them all. The game starts as usual, and from move ${FIRST_ROUTINE_MOVE} I ask you to think out loud.`,
+    // 1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5 4.c3 Nf6 5.d3 d6 6.O-O O-O 7.Re1 a6 8.a4 Ba7.
+    board: {
+      fen: 'r1bq1rk1/bpp2ppp/p1np1n2/4p3/P1B1P3/2PP1N2/1P3PPP/RNBQR1K1 w - - 1 9',
+      flipped: false,
+      arrows: [],
+      lastMove: { from: 'c5', to: 'a7' },
+      caption: `Move ${FIRST_ROUTINE_MOVE}: from here on I ask.`,
+    },
+  },
+  {
+    text: 'After each move of the bot: what is the threat? Draw it as an arrow, or press No threat. I only tell you whether you were right, so you can look again.',
+    board: {
+      fen: 'rnbq1rk1/pppp1ppp/4pn2/8/1bPP4/P1N5/1PQ1PPPP/R1B1KBNR b KQ - 0 5',
+      flipped: true,
+      arrows: [{ from: 'a3', to: 'b4', color: THREAT_CHECK_ARROW_KEY }],
+      lastMove: { from: 'a2', to: 'a3' },
+      caption: 'The threat: the pawn takes the bishop.',
+    },
+  },
+  {
+    text: 'On some moves: is there one critical move, or are there several good ones? One critical move means that the best move is clearly better than all others. You hear the answer after your move.',
+    board: {
+      // The blunder check's trap after 3...Nf6, from the other side.
+      fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4',
+      flipped: false,
+      arrows: [{ from: 'h5', to: 'f7', color: MOVE_QUALITY_GOOD }],
+      lastMove: { from: 'g8', to: 'f6' },
+      caption: 'One critical move: Qxf7 is mate.',
+    },
+  },
+  {
+    text: 'Then your move. It shows as a preview first: is it safe? Play it, or take it back for free. Your clock runs all the time, so budget it.',
+    board: {
+      fen: BLUNDER_CHECK_TRAP_FEN,
+      flipped: true,
+      arrows: [{ from: 'g8', to: 'f6', color: MOVE_QUALITY_PENDING }],
+      lastMove: BLUNDER_CHECK_TRAP_LAST_MOVE,
+      caption: 'Nf6 would allow Qxf7 mate. Take it back.',
+    },
+  },
+  {
+    text: `A threat earns ${SPARRING_THREAT_POINTS} points (a smaller one ${SPARRING_SMALLER_THREAT_POINTS}, a correct No threat ${SPARRING_NO_THREAT_POINTS}), the critical question ${CRITICAL_GUESS_POINTS} and the move after it up to ${CRITICAL_MOVE_MAX_POINTS}, a safe move ${SAFE_MOVE_POINTS}. Winning earns none. Once the game is decided I bank your points, and you play on without questions.`,
+    board: {
+      fen: 'rnbq1rk1/pppp1ppp/4pn2/8/1bPP4/P1N5/1PQ1PPPP/R1B1KBNR b KQ - 0 5',
+      flipped: true,
+      arrows: [{ from: 'a3', to: 'b4', color: THREAT_CHECK_ARROW_CORRECT }],
+      lastMove: { from: 'a2', to: 'a3' },
+      caption: `The biggest threat: ${SPARRING_THREAT_POINTS} points.`,
+    },
+  },
+];
+
 export const MODE_RULES: Record<RulesMode, ModeRules> = {
   blunder_check: {
     slug: 'blunder-check',
@@ -211,7 +275,22 @@ export const MODE_RULES: Record<RulesMode, ModeRules> = {
     coachId: 'wall-1000',
     steps: THREAT_CHECK_STEPS,
   },
+  sparring: {
+    slug: 'sparring',
+    // Sly the Coyote.
+    coachId: 'trickster-1600',
+    steps: SPARRING_STEPS,
+  },
 };
+
+/** The rules lines under "Why and how it works" on the Sparring card. */
+export const SPARRING_RULES: readonly string[] = [
+  `You play a normal game against a bot of your choice, 10+0 or slower. The questions start at move ${FIRST_ROUTINE_MOVE}.`,
+  'After each move of the bot you draw its threat as an arrow, or press No threat.',
+  'On some moves you say whether there is one critical move or several.',
+  'You see your own move as a preview and confirm it, or take it back for free.',
+  'When the game is decided, your points are banked and the questions stop.',
+];
 
 /** The rules lines under "Why and how it works" on the Threat Check card. */
 export const THREAT_CHECK_RULES: readonly string[] = [

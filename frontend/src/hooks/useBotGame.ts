@@ -188,6 +188,18 @@ export interface BotGameSettings {
   botMayResign?: boolean;
 }
 
+/** What a mode built on the bot game needs beyond a regular game (Sparring, Phase 288). A regular
+ * bot game passes none of it. */
+export interface BotGameExtras {
+  /** The id of a new game, minted by the caller (Sparring registers the game before it starts). */
+  gameUuid?: string;
+  /** localStorage scope of the game in progress, so it does not share the regular bot game's
+   * snapshot. The queue of finished games stays under `ownerKey`. */
+  snapshotOwnerKey?: string;
+  /** The bot has chosen its move, up to a reveal delay before it is on the board. Must be stable. */
+  onBotMoveChosen?: (uci: string) => void;
+}
+
 /** The full state + callback contract this hook exposes. Serializable aside
  * from callback identities — the snapshot writers read the state fields
  * directly. */
@@ -267,6 +279,9 @@ export interface UseBotGameState {
   viewPly: (ply: number) => void;
   /** Snap the viewed ply back to the live game position. */
   returnToLive: () => void;
+  /** Stops the running clock until `releaseClock` (see `useBotGameClock`). */
+  holdClock: () => void;
+  releaseClock: () => void;
   /** Confirmed resignation — ends the game with the user losing. */
   resign: () => void;
   /** Offer a draw to the bot, subject to the cooldown throttle. */
@@ -332,12 +347,15 @@ function initFromResume(resume: BotGameSnapshot | undefined): { chess: Chess; hi
  *   persistence call site: the every-move snapshot write, the
  *   tab-hide/pagehide fold write, the finished-game enqueue, and the
  *   new-game snapshot clear.
+ * @param extras See `BotGameExtras`.
  */
 export function useBotGame(
   settings: BotGameSettings,
   resume?: BotGameSnapshot,
   ownerKey?: string | null,
+  extras?: BotGameExtras,
 ): UseBotGameState {
+  const snapshotOwnerKey = extras?.snapshotOwnerKey ?? ownerKey;
   // ─── Resume seam: replay the snapshot's PGN exactly ONCE per mount ───────
   //
   // `initFromResume` builds a Chess board (and its history()) from the
@@ -412,7 +430,9 @@ export function useBotGame(
    * re-minted ONLY by `newGame()` — see `UseBotGameState.gameUuid`.
    * State (not a ref) because it is read in the render-phase return value
    * below (react-hooks/refs forbids reading `.current` during render). */
-  const [gameUuid, setGameUuid] = useState<string>(() => resume?.gameUuid ?? crypto.randomUUID());
+  const [gameUuid, setGameUuid] = useState<string>(
+    () => resume?.gameUuid ?? extras?.gameUuid ?? crypto.randomUUID(),
+  );
 
   // ─── Snapshot/finalization sub-hook ───────────────────────────────────────
   //
@@ -434,6 +454,7 @@ export function useBotGame(
       setPgn,
       gameUuid,
       ownerKey,
+      snapshotOwnerKey,
       settings,
     });
 
@@ -480,6 +501,8 @@ export function useBotGame(
     applyMoveDebit,
     resetClock,
     getClockBase,
+    holdClock,
+    releaseClock,
   } = useBotGameClock({
     resume,
     baseSeconds: settings.baseSeconds,
@@ -564,7 +587,7 @@ export function useBotGame(
     live,
     userColor: settings.userColor,
     incrementSeconds: settings.incrementSeconds,
-    ownerKey,
+    ownerKey: snapshotOwnerKey,
     setViewedPly,
     setMoveHistory,
     setActiveColor,
@@ -619,7 +642,7 @@ export function useBotGame(
     // must survive starting a new one — if a new game could drop a queued
     // entry, a failed store followed by `newGame()` would silently destroy
     // that finished game forever.
-    clearSnapshot(ownerKey);
+    clearSnapshot(snapshotOwnerKey);
     // lastRootPracticalScoreRef/hasLeftBookRef/hasFiredLowTimeRef are stable
     // props from useBotGameSnapshot (ref identity never changes) — listing
     // them changes nothing about when newGame is recreated.
@@ -627,7 +650,7 @@ export function useBotGame(
     resetClock,
     resetDrawOfferState,
     updateViewedPly,
-    ownerKey,
+    snapshotOwnerKey,
     lastRootPracticalScoreRef,
     hasLeftBookRef,
     hasFiredLowTimeRef,
@@ -660,7 +683,7 @@ export function useBotGame(
         settings.userColor,
         chargeableElapsedMs(),
       );
-      writeSnapshot(ownerKey, buildSnapshot(folded, movesSinceLastDeclineRef.current));
+      writeSnapshot(snapshotOwnerKey, buildSnapshot(folded, movesSinceLastDeclineRef.current));
     };
     const handleVisibilityHide = (): void => {
       if (document.visibilityState === 'hidden') writeHideTimeSnapshot();
@@ -683,7 +706,7 @@ export function useBotGame(
     live,
     activeColor,
     settings.userColor,
-    ownerKey,
+    snapshotOwnerKey,
     chargeableElapsedMs,
     buildSnapshot,
     getClockBase,
@@ -721,6 +744,7 @@ export function useBotGame(
     bumpConsecutiveLowScoreTurns,
     applyDrawOfferUpdate,
     onBotMoveGraded,
+    onBotMoveChosen: extras?.onBotMoveChosen,
   });
 
   // ─── Bot-turn trigger ────────────────────────────────────────────────────────
@@ -769,6 +793,8 @@ export function useBotGame(
     attemptMove,
     viewPly,
     returnToLive,
+    holdClock,
+    releaseClock,
     resign,
     offerDraw,
     acceptBotDraw,

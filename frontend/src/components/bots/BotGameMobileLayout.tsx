@@ -1,6 +1,10 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { PlayerBar } from '@/components/board/PlayerBar';
-import { resolvePlayerRow, type BotPlayerRowInputs } from '@/components/bots/botPlayerRow';
+import {
+  resolvePlayerRow,
+  type BotPlayerRowInputs,
+  type ResolvedPlayerRow,
+} from '@/components/bots/botPlayerRow';
 
 export interface BotGameMobileLayoutProps extends BotPlayerRowInputs {
   bubble: ReactElement;
@@ -13,6 +17,8 @@ export interface BotGameMobileLayoutProps extends BotPlayerRowInputs {
   fen: string;
   /** Caps the stack at the board's width and centers it. */
   boardPx: number;
+  /** Shown in the player's own row (Sparring's points). */
+  userBadge?: ReactNode;
 }
 
 /**
@@ -39,6 +45,7 @@ export function BotGameMobileLayout({
   flipped,
   fen,
   boardPx,
+  userBadge,
 }: BotGameMobileLayoutProps): ReactElement {
   const rowInputs: BotPlayerRowInputs = {
     persona,
@@ -51,14 +58,16 @@ export function BotGameMobileLayout({
   };
   const topRow = resolvePlayerRow(flipped ? 'white' : 'black', rowInputs);
   const bottomRow = resolvePlayerRow(flipped ? 'black' : 'white', rowInputs);
+  const badgeOf = (row: ResolvedPlayerRow): ReactNode =>
+    row.testId === 'clock-user' ? userBadge : undefined;
 
   return (
     <div className="mx-auto flex w-full flex-col gap-2" style={{ maxWidth: boardPx }}>
       {bubble}
       <div className="flex flex-col gap-1">
-        <PlayerBar {...topRow} rating={null} fen={fen} />
+        <PlayerBar {...topRow} rating={null} fen={fen} badge={badgeOf(topRow)} />
         {board}
-        <PlayerBar {...bottomRow} rating={null} fen={fen} />
+        <PlayerBar {...bottomRow} rating={null} fen={fen} badge={badgeOf(bottomRow)} />
       </div>
     </div>
   );

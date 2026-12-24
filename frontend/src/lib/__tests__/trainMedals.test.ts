@@ -57,6 +57,8 @@ describe('BOARD_LABEL', () => {
       blunder_check_score: 'Blunder check Score %',
       threat_check_points: 'Threat Check Points',
       threat_check_score: 'Threat Check Score %',
+      sparring_points: 'Sparring Points',
+      sparring_score: 'Sparring Score %',
     });
   });
 });
