@@ -150,6 +150,7 @@ threshold on expected score; a complete day stays complete). Further ones:
   "Too weak for the leaderboards.", in place of the grey hint beside the checks. Without a rating the hint stays, as it is the same for every bot.
 - **D-60 The host stays on top while the bot list scrolls** (owner's UAT, 2026-12-24), in Sparring's setup and on the regular Bots page: avatar and
   bubble together, since the avatar alone would lie over the cards. Hilda's feedback ask on the Bots page scrolls away as before.
+  Since the rebase onto Phase 289 the names of the playing styles are part of the same sticky block (two of them would slide over each other).
 - **D-61 A move instead of an answer shakes the question box** (owner's UAT, 2026-12-24), with the drills' animation and golden border, at the threat and
   the critical question. Only a legal move of the player's own does it; a move of the bot's piece is still the answer to the threat question.
 - **D-62 A threat found by a capped search is a threat** (owner's UAT, 2026-12-24; amends D-24). "Unclear" came up with a rook on the queen, since the

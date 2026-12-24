@@ -83,7 +83,7 @@ turns.
   and title on phones, "0 of 0" lines, the analysis opening at move 1, four mode tabs too wide at 375 px.
   Grading time in those games: 157 turns, median 0.49 s, p95 1.65, max 4.42; no answer without a grade.
 - 2026-12-24, package 10. Two independent reviews (backend; frontend), 32 findings, states in `REVIEW.md`; fixes in
-  `6e8c3d770`, `f3d7a92aa` and `971da46fc`, tests first. Checked again in the app: a game left during the engine download and before
+  `d06c5a32e`, `5a2e320c7` and `f308acf40`, tests first. Checked again in the app: a game left during the engine download and before
   its first move, a game ended offline on the last slot, two whole games (desktop; landscape fold, black, feedback off).
   Not done on purpose: merge, push, deploy.
 - 2026-12-24, after the report: the owner decided the three open rules. Only B8 needed code (D-51): `slots_used` in place of
