@@ -622,6 +622,12 @@
     --heatmap-veil: transparent;
     --swatch-black: var(--charcoal);
     --hover-brightness: 1.25;
+    /* Series of the Activity Pulse charts (ACTIVITY_CHART_COLORS in lib/theme.ts). */
+    --activity-1: #d0703c;
+    --activity-2: #189382;
+    --activity-3: #6684de;
+    --activity-4: #b08722;
+    --activity-5: #ce6ba4;
 }
 [data-theme='frozen-lake'], [data-theme='zen-garden'] {
     --tint: 0.28 0.03 230;
@@ -659,6 +665,11 @@
     --heatmap-veil: rgb(255 255 255 / 0.5);
     --swatch-black: #12181c;
     --hover-brightness: 0.93;
+    --activity-1: #b25a28;
+    --activity-2: #0f8a7a;
+    --activity-3: #3c63d8;
+    --activity-4: #a8790e;
+    --activity-5: #b44a8e;
     /* .dark sets these too, so a light theme has to answer. */
     --destructive: #b8283a;
     --chart-1: #6fa6d8;
@@ -924,14 +935,6 @@
       0 0 34px rgb(58 82 224 / 0.45);
   }
   .board-coordinates { text-shadow: 0 0 3px #000, 0 1px 2px #000, 0 0 1px #000; }
-  /* Square highlights (squareHighlightStyle in lib/theme.ts). A flat square shows its straight edges
-     beside the torn slab, so this is a round glow that ends inside the square. The second layer
-     brightens the rim, the part a piece leaves visible. !important beats the inline fill. */
-  [data-square] > [style*='--square-highlight'] {
-    background:
-      radial-gradient(circle closest-side, var(--square-highlight) 60%, transparent 100%),
-      radial-gradient(circle closest-side, transparent 20%, var(--square-highlight) 70%, transparent 100%) !important;
-  }
   /* Child selector: the active theme must not paint the other themes' swatches. */
   > .theme-swatch-board { background: url('./assets/themes/exile/board-mini.webp') 0 0 / 96px; }
   [data-slot='dialog-content'] {
@@ -1379,6 +1382,16 @@ html:is([data-theme='classic'], :not([data-theme])) {
   48% { opacity: 0.98; }
   53% { opacity: 0.88; }
   80% { opacity: 0.95; }
+}
+
+/* Square highlights (squareHighlightStyle in lib/theme.ts) as a round glow that ends inside the
+   square: a flat square shows its straight edges beside Pawn of Exile's torn slab and Frozen Lake's
+   cracked ice. The second layer brightens the rim, the part a piece leaves visible. !important beats
+   the inline fill. */
+:is([data-theme='exile'], [data-theme='frozen-lake']) [data-square] > [style*='--square-highlight'] {
+  background:
+    radial-gradient(circle closest-side, var(--square-highlight) 60%, transparent 100%),
+    radial-gradient(circle closest-side, transparent 20%, var(--square-highlight) 70%, transparent 100%) !important;
 }
 
 /* ---- The Frozen Lake theme's layers. Art: scripts/gen_frozen_lake_theme_art.py. */

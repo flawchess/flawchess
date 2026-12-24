@@ -10,8 +10,10 @@ import { Link } from 'react-router';
 import type { FeedbackRow } from '@/types/activity';
 import { MAX_RATING, type FeedbackSource } from '@/types/feedback';
 
+import { Note } from './ActivityLayout';
 import { ReportAuthor } from './ReportAuthor';
 import { ReportList } from './ReportList';
+import { REPORT_FACTS_CLASS, REPORT_ITEM_CLASS, REPORT_LINK_CLASS } from './reportStyles';
 
 const SOURCE_LABEL: Record<FeedbackSource, string> = {
   floating_button: 'Feedback button',
@@ -30,19 +32,19 @@ function appPath(pageUrl: string): string | null {
 function FeedbackItem({ feedback }: { feedback: FeedbackRow }): ReactElement {
   const pagePath = appPath(feedback.page_url);
   return (
-    <li data-testid={`activity-feedback-${feedback.id}`}>
-      <div className="report-head">
+    <li className={REPORT_ITEM_CLASS} data-testid={`activity-feedback-${feedback.id}`}>
+      <div className="flex justify-between gap-3 text-sm">
         <b>{feedback.rating === null ? 'No rating' : `${feedback.rating} of ${MAX_RATING} stars`}</b>
-        <span className="mono">{feedback.day}</span>
+        <span className="whitespace-nowrap text-muted-foreground tabular-nums">{feedback.day}</span>
       </div>
       <ReportAuthor author={feedback} />
-      <p className="report-comment">{feedback.text}</p>
-      <p className="report-facts">{SOURCE_LABEL[feedback.source]}</p>
-      <div className="report-links">
+      <p className="mt-1.5 text-sm whitespace-pre-line wrap-anywhere">{feedback.text}</p>
+      <Note className={REPORT_FACTS_CLASS}>{SOURCE_LABEL[feedback.source]}</Note>
+      <div className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-sm wrap-anywhere">
         {pagePath === null ? (
           <span>{feedback.page_url}</span>
         ) : (
-          <Link to={pagePath} target="_blank" data-testid={`activity-feedback-${feedback.id}-page`}>
+          <Link className={REPORT_LINK_CLASS} to={pagePath} target="_blank" data-testid={`activity-feedback-${feedback.id}-page`}>
             {feedback.page_url}
           </Link>
         )}
@@ -52,7 +54,7 @@ function FeedbackItem({ feedback }: { feedback: FeedbackRow }): ReactElement {
 }
 
 export function FeedbackList({ feedback }: { feedback: FeedbackRow[] }): ReactElement {
-  if (feedback.length === 0) return <p className="note">No feedback in the selected range.</p>;
+  if (feedback.length === 0) return <Note>No feedback in the selected range.</Note>;
   return (
     <ReportList
       entries={feedback}

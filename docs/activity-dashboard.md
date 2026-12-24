@@ -16,29 +16,31 @@ It ships with the SPA and reads the production database in-process.
 | `app/services/activity_queries.py` | Every SQL query, returning JSON-able rows, plus the `Payload` TypedDict |
 | `app/services/activity_stats.py` | `build_readonly_engine()`, `build_payload()`, `StatsCache`, and the two tuning constants (`CACHE_TTL_SECONDS`, `PROMOTED_AT_SINCE`) |
 | `app/routers/admin_activity.py` | `GET /api/admin/activity/stats`, gated on `current_superuser` |
-| `frontend/src/pages/activity/ActivityPage.tsx` | React host: page shell, data fetch, Refresh button |
+| `frontend/src/pages/activity/ActivityPage.tsx` | React host: page shell, data fetch, range and audience controls |
 | `frontend/src/pages/activity/charts.js` | Chart toolkit: line, bar, diverging flow bar, grouped bar, horizontal bar, 100% stacked rows, funnel, sparkline. Classic script, not an ES module — the layout harness loads it via `vm.runInContext` |
 | `frontend/src/pages/activity/render.js` | Render layer. Exposes `window.__fcApp.mount() → {update, destroy}` |
-| `frontend/src/pages/activity/styles.css` | Stylesheet, every rule scoped under `.activity-dash` so it cannot leak into the SPA |
+| `frontend/src/pages/activity/ActivityLayout.tsx` | Section, card and the empty elements `render.js` fills, built on the app's `Card` |
 | `frontend/src/types/activity.ts` | TypeScript mirror of the `Payload` TypedDict |
 | `frontend/scripts/check-activity-layout.mjs` | Headless layout harness — asserts chart geometry fits phone widths |
 
 ### The React / imperative seam
 
-React owns the static shell, the fetch, and the Refresh button. `render.js` owns
+React owns the static shell, the fetch and all controls. `render.js` owns
 the charts, and addresses the DOM by id (`#c-actives`, `#t-funnel`, `#conv-big`,
 `#tip`, …) — renaming an id in the JSX silently drops a chart.
 
-The audience segmented control is the one place the two meet: `render.js` binds
-its own click listeners and owns `aria-pressed`. React's `onClick` there is a
-deliberate no-op so the element is still a real `<button>` with a testid. Do not
-lift that state into React — dual ownership of one attribute is the bug the seam
-exists to avoid.
+The audience toggle is React state, passed on with `handle.setAudience()`.
 
-`ActivityPage.tsx` also injects the dashboard's three Google faces on mount and
-removes them on unmount. That is load-bearing, not cosmetic: the layout harness
-estimates text width from ratios calibrated against IBM Plex Mono and Source
-Sans 3.
+### Look
+
+The page has no stylesheet or fonts of its own. It uses the app's components (`Card`,
+`ToggleGroup`, `Button`, `Input`, `ChartTooltipBox`), and the markup that `render.js` and `charts.js`
+write uses Tailwind classes, so it follows the selected theme. The chart colors are
+`ACTIVITY_CHART_COLORS` in `lib/theme.ts`: the WDL colors plus five series colors
+(`--activity-1` to `--activity-5` in `index.css`, one set for the dark themes and one for the light
+ones). They are `var(--…)` strings, so a theme switch repaints the charts without a redraw.
+
+The charts keep their own SVG toolkit instead of Recharts.
 
 ## Checking mobile layout
 
@@ -51,7 +53,8 @@ with synthetic worst-case fixture data at 320/360/390/414px CSS-pixel viewports.
 It asserts that every chart's `<svg>` fits within its container width (no
 horizontal scrolling), that no text is clipped outside the chart, and that no
 two same-baseline labels (x-axis ticks, category labels) overlap — then exits 0,
-or prints the concrete violations and exits 1. It needs no server, no database
+or prints the concrete violations and exits 1. Text widths are estimates (`textPx` in `charts.js`),
+upper bounds measured over the fonts of all six themes; measure again when a theme gets a new font. It needs no server, no database
 and no browser. Pass `-- --checks fit` or `-- --checks labels` to run one
 assertion group at a time; the default is `all`.
 

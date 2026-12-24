@@ -1,6 +1,7 @@
 ---
 id: SEED-261220-e4v
-status: implemented
+status: closed
+closed: 2026-12-24
 planted: 2026-12-20
 planted_during: the deploy of rules version 7 (the pin fix of SEED-261220-d5g), the second full rebuild of the prod pool on one day
 trigger_when: Now (owner, 2026-12-20: "capture it as a seed and then implement it")
@@ -13,6 +14,9 @@ scope: Threat Check preparation and operator tooling. One nullable column on `th
 folder: the owner asked for the implementation, not for a phase). Decisions, acceptance criteria,
 the dev measurements and the review's outcome are below and are the record. Full pre-merge gate
 green on the branch (8,474 backend and 7,749 frontend tests).
+
+**Closed 2026-12-24:** released 2026-12-20 (#565) and used for the rule round of version 8 on
+2026-12-21. The one follow-up, sequences held by prepared sessions, is SEED-261221-k4r.
 
 ## Why This Matters
 

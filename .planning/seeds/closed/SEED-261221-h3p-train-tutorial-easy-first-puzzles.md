@@ -1,6 +1,7 @@
 ---
 id: SEED-261221-h3p
-status: promoted
+status: closed
+closed: 2026-12-24
 promoted_to: Phase 284
 promoted: 2026-12-21
 planted: 2026-12-21
@@ -15,6 +16,10 @@ Promoted: 2026-12-21 to Phase 284 (`phases/284-puzzle-difficulty/`, branch `phas
 
 **Status 2026-12-21:** promoted to Phase 284 on the owner's word. The decisions below and the ones
 taken at promotion are locked in `phases/284-puzzle-difficulty/CONTEXT.md`; read that file first.
+
+**Closed 2026-12-24:** shipped with Phase 284, released 2026-12-21 in #571. The open reads (first-session
+request time, completion and puzzle-1 solve rate) are Phase 284 UAT L-2 and L-3; what was deferred is in that
+phase's `SUMMARY.md`.
 
 ## Decided (owner, 2026-12-21)
 

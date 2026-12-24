@@ -70,7 +70,7 @@ function trimLeadIn(labels,...arrays){
 /* Write a short empty-state note into a chart or table host and skip
    rendering into it. One helper so the pattern is written once. */
 function emptyNote(host,message){
-  $(host).innerHTML=`<p class="note">${message}</p>`;
+  $(host).innerHTML=`<p class="text-sm text-muted-foreground">${message}</p>`;
 }
 
 /* fill a sparse [date, ...] list into a dense day range. `width` is passed
@@ -203,10 +203,15 @@ function tiles(dau,wau,mau,days,last){
     {k:"Bot games",v:T.botGames,m:`${pctText(T.botWins+T.botDraws/2,T.botGames)} human score · ${D.bot_players} players`},
     {k:"Puzzle sessions",v:T.sessions,m:`${pctText(T.done,T.done+T.abandoned)} completed, rest abandoned`},
   ];
-  $("#tiles").innerHTML=t.map((x,i)=>
-    `<div class="tile"><span class="k">${x.k}</span><span class="v">${typeof x.v==="number"?num(x.v):x.v}</span>
-     <span class="m">${x.m}</span>${x.spark?`<div class="sp" data-i="${i}"></div>`:""}</div>`).join("");
-  document.querySelectorAll("#tiles .sp").forEach(h=>sparkline(h,t[+h.dataset.i].spark,t[+h.dataset.i].color));
+  // One card per entry, in this order: TILE_IDS in ActivityPage.tsx.
+  document.querySelectorAll("#tiles [data-tile]").forEach((card,i)=>{
+    const x=t[i]; if(!x) return;
+    card.innerHTML=`<span class="text-sm font-medium">${x.k}</span>
+      <span class="text-3xl font-bold tabular-nums">${typeof x.v==="number"?num(x.v):x.v}</span>
+      <span class="text-sm text-muted-foreground">${x.m}</span>${x.spark?'<div data-spark class="mt-1"></div>':""}`;
+    const host=card.querySelector("[data-spark]");
+    if(host) sparkline(host,x.spark,x.color);
+  });
 }
 
 function chrome(){
@@ -721,27 +726,11 @@ function render(){
    error banner belong to the React host (./ActivityPage.tsx). Keeping them out
    of here is what makes "the page never polls on a timer" structural rather
    than a convention someone can undo by accident. */
-function mount(){
+function mount(colors){
   bindCharts();
+  window.__fc.setPalette(colors);
   let destroyed=false;
   const draw=()=>{ if(!destroyed) render(); };
-
-  // The audience segmented control owns its own aria-pressed attributes
-  // imperatively. Do NOT lift this into React state — dual ownership of one
-  // attribute is exactly the bug this seam exists to avoid.
-  // Narrowed to [data-aud] buttons: ActivityPage.tsx adds a second `.seg`
-  // group for the range filter, and an unnarrowed ".seg button" selector
-  // would bind those buttons too and set the audience to undefined on click.
-  const segButtons=Array.from(document.querySelectorAll(".seg button[data-aud]"));
-  const segBound=segButtons.map(b=>{
-    const h=()=>{
-      AUD=b.dataset.aud;
-      segButtons.forEach(x=>x.setAttribute("aria-pressed",String(x===b)));
-      draw();
-    };
-    b.addEventListener("click",h);
-    return [b,h];
-  });
 
   // Width only: mobile browsers fire `resize` when the URL bar collapses on
   // scroll, and that redraw would drop a tooltip the user just tapped open.
@@ -753,26 +742,16 @@ function mount(){
   };
   addEventListener("resize",onResize);
 
-  const mq=matchMedia("(prefers-color-scheme: dark)");
-  mq.addEventListener("change",draw);
-
-  const obs=new MutationObserver(draw);
-  obs.observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
-
-  if(document.fonts) document.fonts.ready.then(draw);
-
   return {
     update(payload){ apply(payload); draw(); },
+    setAudience(audience){ AUD=audience; draw(); },
     // destroy() is not optional: React 19 StrictMode mounts effects twice in
     // dev, so without it the second mount leaves the first mount's resize
     // listener re-rendering into a detached DOM.
     destroy(){
       destroyed=true;
-      segBound.forEach(([b,h])=>b.removeEventListener("click",h));
       removeEventListener("resize",onResize);
       clearTimeout(rt);
-      mq.removeEventListener("change",draw);
-      obs.disconnect();
     },
   };
 }

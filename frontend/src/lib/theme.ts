@@ -31,8 +31,8 @@ export const SELECTED_SQUARE_HIGHLIGHT = 'rgba(255, 255, 0, 0.5)';
 export type SquareHighlightStyle = { backgroundColor: string; '--square-highlight': string };
 
 /**
- * Tints a whole square. Every board highlight goes through here: Exile's squares have torn edges,
- * so index.css finds the variable and draws a round glow in that color instead of the flat square.
+ * Tints a whole square. Every board highlight goes through here: in Exile and Frozen Lake
+ * index.css finds the variable and draws a round glow in that color instead of the flat square.
  */
 export function squareHighlightStyle(color: string): SquareHighlightStyle {
   return { backgroundColor: color, '--square-highlight': color };
@@ -354,6 +354,24 @@ export const PERCENTILE_MEDIAN_TICK = 'oklch(var(--tint) / 0.35)';
 // Faint dashed "0 = equal" tick on baseline-centred eval verdict bars (Openings): the bar is
 // centred on the colour's average eval, so equal (0) sits off-centre and gets its own marker.
 export const VERDICT_ZERO_TICK = 'oklch(var(--tint) / 0.22)';
+
+// Activity Pulse charts (pages/activity): five series hues without a meaning of their own, plus the
+// WDL colors where a bar means won, open or lost. The page hands them to its chart scripts.
+export const ACTIVITY_CHART_COLORS = {
+  ink: 'var(--foreground)',
+  ink3: 'var(--muted-foreground)',
+  grid: 'var(--border)',
+  rule: 'var(--input)',
+  surface: 'var(--charcoal)',
+  s1: 'var(--activity-1)',
+  s2: 'var(--activity-2)',
+  s3: 'var(--activity-3)',
+  s4: 'var(--activity-4)',
+  s5: 'var(--activity-5)',
+  win: WDL_WIN,
+  draw: WDL_DRAW,
+  loss: WDL_LOSS,
+} as const;
 
 // Library Stats tempo x phase heatmap: a cell is tinted
 // WDL_WIN / WDL_LOSS by color-mix with transparent, only like the gap bars (gap

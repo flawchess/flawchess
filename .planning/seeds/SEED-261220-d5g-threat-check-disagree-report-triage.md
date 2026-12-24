@@ -3,7 +3,7 @@ id: SEED-261220-d5g
 status: dormant
 planted: 2026-12-20
 planted_during: first read of the Disagree reports in prod, three days after the Threat Check launch (12 reports on 12 questions, 11 of them the owner's, all on keys of rules version 5)
-trigger_when: Once more Disagree reports have come in (owner, 2026-12-20: twelve reports, eleven of them his own, are too few to settle candidates 2 to 4). Then triage the new reports, re-read the candidates against them, and take them as one rule round together with SEED-261220-s7t. Candidate 1 is done
+trigger_when: Once more Disagree reports have come in (owner, 2026-12-20: twelve reports, eleven of them his own, are too few to settle candidates 2 to 4). Then triage the new reports, re-read the candidates against them, and take them as one rule round. Candidate 1 is done, candidate 2 is covered by Phase 285 (rules version 8)
 scope: Grader rules only (`threat_grader.py`, `threat_material.py`, `threat_check_rules.py`), each change a `GraderRules` switch measured with `scripts/threat_check/measure_rules.py`, a rules version bump and a pool refill. One copy change on the solution screen (report 11)
 ---
 
@@ -13,6 +13,10 @@ scope: Grader rules only (`threat_grader.py`, `threat_material.py`, `threat_chec
 open. The owner's call: collect more Disagree reports first. `scripts/threat_check/triage_reports.py
 --db prod` regrades every reported position under the current rules and writes the open ones as a
 label sheet.
+
+**Status 2026-12-24:** SEED-261220-s7t is closed (Phase 285, rules version 8, released in #571). Its rule D2
+no longer asks a threat question whose key is engine-only, which covers candidate 2. Candidates 3 and 4 and the
+copy of report 11 are open, plus what s7t left behind, see "Taken Over From SEED-261220-s7t".
 
 ## Why This Matters
 
@@ -296,6 +300,18 @@ check `anchor-2230789-37-lead2`, the case D-73 was made for.
   threats, two have a gap between best and second-best as large as reports 12 to 14 (0.24, 0.21).
 - **Dropping the engine test altogether.** Six of seven engine-only keys on the first sheet are
   labelled threats.
+
+## Taken Over From SEED-261220-s7t (closed 2026-12-24)
+
+Read these together with the next rule round. The data and tables are in the closed seed.
+
+- **One-pawn wins.** They stay asked and are the weakest question type: caught 19% after the Maia cut (74
+  answers), not rising with the level. Re-read them at about 200 answers, with the stored Maia probability and
+  the engine cost: does the part with a cost of 0.30 or more (35% on 17 answers) hold up as teachable, and
+  should the rest be excluded? Candidate 3 bears on the same keys.
+- **The Maia cut value (15%).** No new answers arrive below it. The 15 to 30% bucket (27% caught on 49 answers)
+  is the one to watch.
+- **"No threat" questions** have no difficulty measure. Not looked at.
 
 ## Open questions
 

@@ -33,11 +33,11 @@ const axisNum=n=>n>=1e6?(n/1e6).toFixed(n>=1e7?0:1).replace(/\.0$/,"")+"M"
    named here rather than inlined at the call site. Widths marked "narrow"
    apply once frame() reports the container is below NARROW_CHART_WIDTH; that
    threshold is measured in CHART pixels and is deliberately independent of
-   the CSS breakpoint in styles.css — CSS buys width, this adapts to whatever
+   the page's CSS breakpoints — CSS buys width, this adapts to whatever
    width it is actually handed. */
 const MIN_CHART_WIDTH=200;        // degenerate-container guard; never binds on a real phone
 const NARROW_CHART_WIDTH=420;
-const AXIS_LEFT=52, AXIS_LEFT_NARROW=40;
+const AXIS_LEFT=52, AXIS_LEFT_NARROW=44;
 const AXIS_RIGHT=14, AXIS_RIGHT_NARROW=10;
 const HBAR_LEFT=94, HBAR_RIGHT=58; // wide layout only
 const HBAR_ROW_H=46, HBAR_ROW_H_NARROW=64;
@@ -45,7 +45,9 @@ const FUNNEL_PAD=2;
 const STACK_ROW_H=58, STACK_DIM_OPACITY=.45;
 const FUNNEL_INDEX_W=26, FUNNEL_INDEX_W_NARROW=20;
 const FUNNEL_LABEL_PX=14.5, FUNNEL_LABEL_PX_NARROW=13.5;
-const MONO_CHAR_RATIO=0.6, SANS_CHAR_RATIO=0.55; // advance / font-size for IBM Plex Mono, Source Sans 3
+// Advance / font-size per kind of character: an upper estimate over the fonts of all six themes
+// (measured at weight 600; Frozen Lake's Jost is the widest).
+const DIGIT_RATIO=0.65, PERCENT_RATIO=0.95, CAPITAL_RATIO=0.8, OTHER_CHAR_RATIO=0.5;
 const MIN_TICK_GAP_PX=8; // whitespace required between two tick labels
 // Tooltip placement: the touch offsets are larger so the finger does not cover it.
 const TIP_EDGE_PX=10, TIP_ABOVE_PX=14, TIP_BELOW_PX=18, TIP_ABOVE_TOUCH_PX=24, TIP_BELOW_TOUCH_PX=40;
@@ -61,22 +63,14 @@ const GBAR_LABEL_LINE_H=15, GBAR_LABEL_MAX_LINES=3, GBAR_LABEL_BASE=10;
 // Estimated text-box width. Not a real measurement — but it's the SAME
 // estimate every layout decision below is made with, so the harness in
 // check-activity-layout.mjs and this renderer agree by construction.
-function textPx(text,fontPx,mono){ return String(text).length*fontPx*(mono?MONO_CHAR_RATIO:SANS_CHAR_RATIO); }
+const charRatio=ch=>/[0-9]/.test(ch)?DIGIT_RATIO:ch==="%"?PERCENT_RATIO:/[A-Z]/.test(ch)?CAPITAL_RATIO:OTHER_CHAR_RATIO;
+function textPx(text,fontPx){ return [...String(text)].reduce((sum,ch)=>sum+charRatio(ch),0)*fontPx; }
 
-function C(){
-  // Read the palette off the SCOPED wrapper, not documentElement. styles.css
-  // defines --ink/--s1/... on .activity-dash rather than :root so the
-  // the dashboard's generic token names cannot collide with the app's theme; a
-  // getComputedStyle(documentElement) here returns "" for every one of them,
-  // which SVG renders as black — every bar and line silently loses its colour.
-  // Falling back to documentElement keeps check-activity-layout.mjs (which renders
-  // without the wrapper) working.
-  const host=document.querySelector(".activity-dash")||document.documentElement;
-  const s=getComputedStyle(host), g=k=>s.getPropertyValue(k).trim();
-  return {ink:g("--ink"),ink2:g("--ink-2"),ink3:g("--ink-3"),grid:g("--grid"),rule:g("--rule"),
-    surface:g("--surface"),brand:g("--brand"),s1:g("--s1"),s2:g("--s2"),s3:g("--s3"),s4:g("--s4"),s5:g("--s5"),
-    win:g("--win"),draw:g("--draw"),loss:g("--loss")};
-}
+// ACTIVITY_CHART_COLORS from lib/theme.ts, handed over by render.js's mount(). The values are CSS
+// `var(--…)` strings, so a theme switch repaints every chart without a redraw.
+let palette={};
+const setPalette=colors=>{ palette=colors; };
+const C=()=>palette;
 const el=(t,a={})=>{const n=document.createElementNS(NS,t);for(const k in a)n.setAttribute(k,a[k]);return n;};
 // The single place chart width is decided. resolveFrame() is split out so a
 // chart that needs to know narrow-ness before it knows its own height (hbar)
@@ -91,7 +85,7 @@ function frame(host,h){
   host.innerHTML="";
   const {w,narrow}=resolveFrame(host);
   let name="Chart";
-  try{ const t=host.closest(".card").querySelector("h3").textContent; if(t) name=t; }catch(e){}
+  try{ const t=host.closest("[data-chart-card]").querySelector("h3").textContent; if(t) name=t; }catch(e){}
   const svg=el("svg",{width:w,height:h,viewBox:`0 0 ${w} ${h}`,role:"img","aria-label":name});
   host.appendChild(svg); return {svg,w,h,narrow};
 }
@@ -101,14 +95,14 @@ function yAxis(svg,x0,x1,yTop,yBot,max,fmt,c,ticks=4){
   for(let i=0;i<=ticks;i++){
     const v=max*i/ticks, y=yBot-(yBot-yTop)*(i/ticks);
     svg.appendChild(el("line",{x1:x0,x2:x1,y1:y,y2:y,stroke:i?c.grid:c.rule,"stroke-width":1}));
-    const t=el("text",{x:x0-8,y:y+4,"text-anchor":"end",fill:c.ink3,"font-size":12,"font-family":"IBM Plex Mono, monospace"});
+    const t=el("text",{x:x0-8,y:y+4,"text-anchor":"end",fill:c.ink3,"font-size":12});
     t.textContent=fmt(v); svg.appendChild(t);
   }
 }
-// The widest formatted label, at the axis tick font size (12px, mono).
+// The widest formatted label, at the axis tick font size (12px).
 function widestLabelPx(labels,fmt){
   const f=fmt||short;
-  return Math.max(...labels.map((lb,i)=>textPx(f(lb,i),12,true)));
+  return Math.max(...labels.map((lb,i)=>textPx(f(lb,i),12)));
 }
 // `every` is a LOWER bound, not the answer — this adapts it upward so
 // intermediate ticks never collide at the width they're actually given.
@@ -130,7 +124,7 @@ function xAxis(svg,labels,x,yBot,c,every,xfmt){
     if(i%step && i!==last) return;
     if(i!==last && endX-x(i)<guard) return;   // keep the final tick from colliding
     const t=el("text",{x:x(i),y:yBot+20,"text-anchor":i===last?"end":"middle",
-      fill:c.ink3,"font-size":12,"font-family":"IBM Plex Mono, monospace"});
+      fill:c.ink3,"font-size":12});
     t.textContent=f(lb,i); svg.appendChild(t); });
 }
 function hover(svg,x0,x1,yTop,yBot,n,xAt,onIdx,c){
@@ -214,7 +208,7 @@ function onTapOutside(svg,hide){
   events.forEach(([t,h])=>document.addEventListener(t,h));
   return ()=>events.forEach(([t,h])=>document.removeEventListener(t,h));
 }
-// Positioned in page flow (absolute inside .activity-dash), not fixed to the
+// Positioned in page flow (absolute inside the page root), not fixed to the
 // viewport, so a pinned tooltip scrolls along with its chart.
 function placeTip(html,ev){
   const tip=tipEl(); if(!tip) return;
@@ -226,8 +220,9 @@ function placeTip(html,ev){
   const left=Math.min(window.innerWidth-tw-TIP_EDGE_PX,Math.max(TIP_EDGE_PX,ev.clientX-tw/2));
   tip.style.left=(left-o.left)+"px"; tip.style.top=(top-o.top)+"px";
 }
-const tipRows=(title,rows)=>`<div class="th">${title}</div>`+rows.map(r=>
-  `<div class="r"><span class="lab">${r.c?`<i style="background:${r.c}"></i>`:""}${r.k}</span><b>${r.v}</b></div>`).join("");
+const swatch=(color,line)=>`<span class="shrink-0 rounded-[2px] ${line?"h-0.5 w-4":"size-2"}" style="background:${color}"></span>`;
+const tipRows=(title,rows)=>`<div class="font-medium">${title}</div>`+rows.map(r=>
+  `<div class="flex items-center justify-between gap-3"><span class="flex items-center gap-1.5">${r.c?swatch(r.c):""}${r.k}</span><span class="font-medium tabular-nums">${r.v}</span></div>`).join("");
 
 /* ---------- line chart ---------- */
 function lineChart(host,{labels,series,h=280,fmt=num,every=7,yMax=null,pctAxis=false,xfmt=null,xcap=null}){
@@ -318,7 +313,7 @@ function flowChart(host,{labels,up,down,h=280,fmt=num,every=1,title=long,extra=n
   for(let t=-downTicks;t<=upTicks;t++){
     const v=t*step, y=Y(v);
     svg.appendChild(el("line",{x1:x0,x2:x1,y1:y,y2:y,stroke:t?c.grid:c.rule,"stroke-width":1}));
-    const lb=el("text",{x:x0-8,y:y+4,"text-anchor":"end",fill:c.ink3,"font-size":12,"font-family":"IBM Plex Mono, monospace"});
+    const lb=el("text",{x:x0-8,y:y+4,"text-anchor":"end",fill:c.ink3,"font-size":12});
     // Magnitudes on both sides: the below-zero bars are counts too, and a
     // minus sign pushes a "2.5k" tick out of the narrow-phone gutter.
     lb.textContent=axisNum(Math.abs(v)); svg.appendChild(lb);
@@ -354,14 +349,14 @@ function drawHbarRowWide(svg,r,y,w,max,fmt,c){
   const lb=el("text",{x:x0-12,y:y+16,"text-anchor":"end",fill:c.ink,"font-size":14,"font-weight":600}); lb.textContent=r.label;
   svg.appendChild(lb);
   svg.appendChild(el("rect",{x:x0,y:y,width:Math.max(2,bw),height:20,rx:5,fill:r.color}));
-  const vt=el("text",{x:x0+bw+9,y:y+16,fill:c.ink2,"font-size":13.5,"font-family":"IBM Plex Mono, monospace"});
+  const vt=el("text",{x:x0+bw+9,y:y+16,fill:c.ink3,"font-size":13.5});
   vt.textContent=fmt(r.value); svg.appendChild(vt);
   const sub=el("text",{x:x0,y:y+36,fill:c.ink3,"font-size":13}); sub.textContent=r.sub; svg.appendChild(sub);
 }
 function drawHbarRowNarrow(svg,r,y,w,max,fmt,c){
   const lb=el("text",{x:0,y:y+14,fill:c.ink,"font-size":14,"font-weight":600}); lb.textContent=r.label;
   svg.appendChild(lb);
-  const vt=el("text",{x:w,y:y+14,"text-anchor":"end",fill:c.ink2,"font-size":13.5,"font-family":"IBM Plex Mono, monospace"});
+  const vt=el("text",{x:w,y:y+14,"text-anchor":"end",fill:c.ink3,"font-size":13.5});
   vt.textContent=fmt(r.value); svg.appendChild(vt);
   const bw=Math.max(2,w*r.value/max);
   svg.appendChild(el("rect",{x:0,y:y+22,width:bw,height:18,rx:5,fill:r.color}));
@@ -392,7 +387,7 @@ function stackRows(host,{rows}){
     const lb=el("text",{x:x0,y:y+13,fill:c.ink,"font-size":FUNNEL_LABEL_PX_NARROW,"font-weight":600});
     lb.textContent=r.label; g.appendChild(lb);
     const vt=el("text",{x:x1,y:y+13,"text-anchor":"end",fill:c.ink,"font-size":FUNNEL_LABEL_PX_NARROW,
-      "font-weight":600,"font-family":"IBM Plex Mono, monospace"}); vt.textContent=r.value; g.appendChild(vt);
+      "font-weight":600}); vt.textContent=r.value; g.appendChild(vt);
     g.appendChild(el("rect",{x:x0,y:y+22,width:x1-x0,height:14,rx:4,fill:c.ink3,opacity:.13}));
     let x=x0;
     r.segments.forEach(s=>{
@@ -413,12 +408,11 @@ function funnel(host,{rows,color,unit}){
     // Guarded: a funnel whose first stage is 0 (empty window) renders 0%
     // bars instead of NaN geometry and "NaN%" text.
     const y=i*58+6, share=top?r.value/top:0;
-    const n=el("text",{x:x0,y:y+13,fill:c.ink3,"font-size":12.5,"font-family":"IBM Plex Mono, monospace"});
+    const n=el("text",{x:x0,y:y+13,fill:c.ink3,"font-size":12.5});
     n.textContent=String(i+1).padStart(2,"0"); svg.appendChild(n);
     const lb=el("text",{x:x0+indexW,y:y+13,fill:c.ink,"font-size":labelPx,"font-weight":600}); lb.textContent=r.label;
     svg.appendChild(lb);
-    const vt=el("text",{x:x1,y:y+13,"text-anchor":"end",fill:c.ink,"font-size":labelPx,"font-weight":600,
-      "font-family":"IBM Plex Mono, monospace"}); vt.textContent=r.value; svg.appendChild(vt);
+    const vt=el("text",{x:x1,y:y+13,"text-anchor":"end",fill:c.ink,"font-size":labelPx,"font-weight":600}); vt.textContent=r.value; svg.appendChild(vt);
     svg.appendChild(el("rect",{x:x0,y:y+22,width:x1-x0,height:14,rx:4,fill:c.ink3,opacity:.13}));
     svg.appendChild(el("rect",{x:x0,y:y+22,width:Math.max(3,(x1-x0)*share),height:14,rx:4,fill:color}));
     const meta=el("text",{x:x0,y:y+51,fill:c.ink3,"font-size":13});
@@ -439,7 +433,7 @@ function wrapLabel(text,maxPx,fontPx){
   const lines=[]; let line="";
   for(const word of words){
     const candidate=line?line+" "+word:word;
-    if(!line || textPx(candidate,fontPx,false)<=maxPx) line=candidate;
+    if(!line || textPx(candidate,fontPx)<=maxPx) line=candidate;
     else { lines.push(line); line=word; }
   }
   if(line) lines.push(line);
@@ -466,7 +460,7 @@ function gbar(host,{labels,series,h=230,fmt=num,yFmt=null,max=null}){
       svg.appendChild(el("rect",{x:bx,y:Y(v),width:bw,height:Math.max(1,yBot-Y(v)),rx:4,fill:s.color}));
     });
     wrapped[i].forEach((line,li)=>{
-      const t=el("text",{x:X(i),y:yBot+(li+1)*GBAR_LABEL_LINE_H-lineGap,"text-anchor":"middle",fill:c.ink2,"font-size":labelPx});
+      const t=el("text",{x:X(i),y:yBot+(li+1)*GBAR_LABEL_LINE_H-lineGap,"text-anchor":"middle",fill:c.ink3,"font-size":labelPx});
       t.textContent=line; svg.appendChild(t);
     });
   });
@@ -486,10 +480,13 @@ function sparkline(host,values,color,h=34){
   host.appendChild(svg);
 }
 const legend=(host,items)=>{ $(host).innerHTML=items.map(i=>
-  `<span><i class="${i.line?"line":""}" style="background:${i.color}"></i>${i.name}</span>`).join(""); };
+  `<span class="flex items-center gap-1.5">${swatch(i.color,i.line)}${i.name}</span>`).join(""); };
+const CELL="border-b border-border py-1.5 pr-4 text-right whitespace-nowrap first:text-left";
 function table(host,head,rows){
-  $(host).innerHTML='<table><thead><tr>'+head.map(h=>`<th>${h}</th>`).join("")+
-    '</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map((v,i)=>`<td${i?' class="mono"':''}>${v}</td>`).join("")+'</tr>').join("")+'</tbody></table>';
+  $(host).innerHTML='<table class="w-full border-collapse text-sm"><thead><tr class="text-muted-foreground">'+
+    head.map(h=>`<th class="${CELL} font-medium">${h}</th>`).join("")+
+    '</tr></thead><tbody class="tabular-nums">'+
+    rows.map(r=>'<tr>'+r.map(v=>`<td class="${CELL}">${v}</td>`).join("")+'</tr>').join("")+'</tbody></table>';
 }
-window.__fc={lineChart,barChart,flowChart,hbar,stackRows,funnel,gbar,sparkline,legend,table,C,num,pct,short,long,niceMax,textPx};
+window.__fc={lineChart,barChart,flowChart,hbar,stackRows,funnel,gbar,sparkline,legend,table,setPalette,C,num,pct,short,long,niceMax,textPx};
 })();

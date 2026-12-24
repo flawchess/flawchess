@@ -1,6 +1,7 @@
 ---
 id: SEED-261220-s7t
-status: implemented
+status: closed
+closed: 2026-12-24
 promoted_to: Phase 285
 promoted: 2026-12-21
 planted: 2026-12-20
@@ -17,6 +18,11 @@ Promoted: 2026-12-21 to Phase 285 (`phases/285-threat-check-question-exclusions/
 session before that (see "Decided"). The seed started on 2026-12-20 as "subtle threats that nobody draws" with a regrade
 as the leading idea; the owner chose exclusion instead and added a Maia cut. Later the same day the
 exclusion was narrowed from the whole class to its engine-only half (D2).
+
+**Closed 2026-12-24:** released 2026-12-21 in #571, prod pool regraded and refilled the same day (Phase 285
+UAT L-1). What is left moved out of this seed: the one-pawn wins, the 15 to 30% Maia bucket and the missing
+difficulty measure for "No threat" questions to SEED-261220-d5g; the Score % read (on or after 2026-12-28) is
+Phase 285 UAT L-3.
 
 See also SEED-261220-d5g: the first twelve Disagree reports read position by position. It shows
 that the class below is a mix of wrong keys and keys that are right and only hard.

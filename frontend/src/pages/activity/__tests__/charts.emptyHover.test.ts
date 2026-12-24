@@ -15,7 +15,7 @@ interface ChartToolkit {
 }
 
 function mountHost(): HTMLElement {
-  document.body.innerHTML = '<div id="tip"></div><div class="card"><h3>T</h3><div id="host"></div></div>';
+  document.body.innerHTML = '<div id="tip"></div><div data-chart-card><h3>T</h3><div id="host"></div></div>';
   const host = document.getElementById('host') as HTMLElement;
   Object.defineProperty(host, 'clientWidth', { value: 600, configurable: true });
   return host;

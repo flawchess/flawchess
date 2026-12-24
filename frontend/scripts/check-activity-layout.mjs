@@ -8,7 +8,7 @@
 // itself — every geometric decision comes from charts.js; this file only
 // measures and asserts.
 //
-// Usage: npm run check:activity-layout -- [--checks fit|labels|palette|all]
+// Usage: npm run check:activity-layout -- [--checks fit|labels|all]
 //   fit    - SVG width fits its container; no preserveAspectRatio scale-down;
 //            no text clipped outside the chart's own width.
 //   labels - no two same-baseline text nodes overlap.
@@ -24,66 +24,42 @@ import vm from "node:vm";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ACTIVITY_DIR = path.join(__dirname, "..", "src", "pages", "activity");
 const CHARTS_PATH = path.join(ACTIVITY_DIR, "charts.js");
-const STYLES_PATH = path.join(ACTIVITY_DIR, "styles.css");
 
 const VIEWPORTS = [320, 360, 390, 414];
 const EPS = 0.5; // float slack for box-overlap/edge comparisons
 
 /* ---------------------------------------------------------------------- *
- * Width chain — mirrored from src/pages/activity/styles.css. If these ever
- * drift from the stylesheet, assertNoDrift() below fails loudly rather than
- * silently measuring a fiction (see PLAN 260824-dsj must_haves.key_links).
- *
- * Below NARROW_BREAKPOINT, styles.css's @media(max-width:560px) block
- * reduces .wrap/.card padding — mirrored here so a viewport at or under that
- * breakpoint uses the reduced chain.
+ * Width chain: the page's padding (ActivityPage.tsx) and the card's (CardBody in
+ * components/ui/card.tsx), Tailwind classes that hold for every phone width.
+ * assertNoDrift() fails loudly when one of the classes changes.
  * ---------------------------------------------------------------------- */
-const WRAP_MAX_WIDTH = 1140; // .wrap{max-width:1140px ...}
-const WRAP_PADDING_X = 24; // .wrap{padding:0 24px 96px}
-const CARD_PADDING_X = 18; // .card{padding:18px 18px 10px}
-const WRAP_PADDING_DECL = "padding:0 24px 96px";
-const CARD_PADDING_DECL = "padding:18px 18px 10px";
-const NARROW_BREAKPOINT = 560; // @media(max-width:560px)
-const WRAP_PADDING_X_NARROW = 12; // .wrap{padding:0 12px 64px} inside the breakpoint
-const CARD_PADDING_X_NARROW = 12; // .card{padding:14px 12px 10px} inside the breakpoint
-const WRAP_PADDING_DECL_NARROW = "padding:0 12px 64px";
-const CARD_PADDING_DECL_NARROW = "padding:14px 12px 10px";
+const PAGE_PADDING_X = 16; // px-4
+const CARD_PADDING_X = 16; // p-4
+const CARD_BORDER_X = 1; // .charcoal-texture
+const WIDTH_CHAIN_SOURCES = [
+  { file: path.join(ACTIVITY_DIR, "ActivityPage.tsx"), text: "max-w-7xl flex-1 space-y-8 px-4 " },
+  { file: path.join(ACTIVITY_DIR, "..", "..", "components", "ui", "card.tsx"), text: "cn('p-4', className)" },
+];
 
 function assertNoDrift() {
-  const css = readFileSync(STYLES_PATH, "utf8");
-  const decls = [WRAP_PADDING_DECL, CARD_PADDING_DECL, WRAP_PADDING_DECL_NARROW, CARD_PADDING_DECL_NARROW];
-  for (const decl of decls) {
-    if (css.includes(decl)) continue;
-    console.error(`DRIFT: expected "${decl}" in ${STYLES_PATH} but it was not found.`);
-    console.error("The harness width-chain constants and styles.css have diverged — update both together.");
+  for (const { file, text } of WIDTH_CHAIN_SOURCES) {
+    if (readFileSync(file, "utf8").includes(text)) continue;
+    console.error(`DRIFT: expected "${text}" in ${file} but it was not found.`);
+    console.error("The harness width-chain constants and the page have diverged — update both together.");
     process.exit(1);
   }
 }
 
-function paddingFor(viewport) {
-  return viewport <= NARROW_BREAKPOINT
-    ? { wrap: WRAP_PADDING_X_NARROW, card: CARD_PADDING_X_NARROW }
-    : { wrap: WRAP_PADDING_X, card: CARD_PADDING_X };
-}
-
-function containerWidth(viewport) {
-  const { wrap, card } = paddingFor(viewport);
-  const wrapW = Math.min(viewport, WRAP_MAX_WIDTH);
-  const cardW = wrapW - 2 * wrap;
-  return cardW - 2 * card;
-}
+const cardWidth = (viewport) => viewport - 2 * PAGE_PADDING_X;
+const containerWidth = (viewport) => cardWidth(viewport) - 2 * (CARD_PADDING_X + CARD_BORDER_X);
 
 function describeChain(viewport) {
-  const { wrap, card } = paddingFor(viewport);
-  const wrapW = Math.min(viewport, WRAP_MAX_WIDTH);
-  const cardW = wrapW - 2 * wrap;
-  const chartW = cardW - 2 * card;
-  return `${viewport} -> wrap ${wrapW} -> card ${cardW} -> chart ${chartW}`;
+  return `${viewport} -> card ${cardWidth(viewport)} -> chart ${containerWidth(viewport)}`;
 }
 
 /* ---------------------------------------------------------------------- *
  * Minimal DOM shim. Covers exactly the surface charts.js touches:
- * document.querySelector/documentElement/createElementNS, getComputedStyle,
+ * document.querySelector/createElementNS,
  * and per-node setAttribute/appendChild/innerHTML/textContent/closest/
  * clientWidth/parentElement/style/addEventListener.
  * ---------------------------------------------------------------------- */
@@ -120,39 +96,22 @@ function makeNode(tag) {
   };
 }
 
-function makeDom({ scopedWrapperPresent = true } = {}) {
+function makeDom() {
   const tipNode = makeNode("div");
-  const wrapperNode = makeNode("main");
-  const htmlNode = makeNode("html");
   const doc = {
     querySelector(sel) {
-      if (sel === "#tip") return tipNode;
-      // styles.css defines the palette on .activity-dash, NOT on :root, so a
-      // renderer that reads it off documentElement gets nothing. Modelling the
-      // wrapper as a distinct node is what lets checkPalette() catch that.
-      if (sel === ".activity-dash") return scopedWrapperPresent ? wrapperNode : null;
-      return makeNode("div");
+      return sel === "#tip" ? tipNode : makeNode("div");
     },
-    documentElement: htmlNode,
     createElementNS(_ns, tag) {
       return makeNode(tag);
     },
   };
-  // Element-AWARE on purpose. The palette resolves only on the scoped wrapper;
-  // every other element (documentElement included) returns "" exactly as a real
-  // browser does for an undefined custom property. An SVG fill of "" renders
-  // black, which is how this failure reaches a user: every bar and line loses
-  // its colour while the layout stays perfect, so the fit/label checks below
-  // pass happily. Do NOT "simplify" this back to a constant.
-  const getComputedStyle = (el) => ({
-    getPropertyValue: () => (el === wrapperNode ? "#B25A28" : ""),
-  });
-  return { document: doc, getComputedStyle, makeNode, wrapperNode, htmlNode };
+  return { document: doc, makeNode };
 }
 
 function loadCharts(dom) {
   const code = readFileSync(CHARTS_PATH, "utf8");
-  const sandbox = { document: dom.document, getComputedStyle: dom.getComputedStyle, console };
+  const sandbox = { document: dom.document, console };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(code, sandbox, { filename: CHARTS_PATH });
@@ -636,9 +595,7 @@ function findAttr(node, key) {
 function textBox(fc, node) {
   const text = node.textContent || "";
   const fontPx = parseFloat(node.attrs["font-size"] || "12");
-  const family = node.attrs["font-family"] || "";
-  const mono = /mono/i.test(family);
-  const width = fc.textPx(text, fontPx, mono);
+  const width = fc.textPx(text, fontPx);
   const x = parseFloat(node.attrs.x || "0");
   const anchor = node.attrs["text-anchor"] || "start";
   if (anchor === "end") return { lo: x - width, hi: x };
@@ -708,40 +665,11 @@ function checkLabels(fc, result, violations) {
 /* ---------------------------------------------------------------------- *
  * Main.
  * ---------------------------------------------------------------------- */
-// C() must read the palette off the .activity-dash wrapper. If it reads
-// documentElement (the pre-scoping behaviour) every token comes back "" and
-// every chart renders black — invisible to the geometry checks above.
-function checkPalette(violations) {
-  const dom = makeDom();
-  const fc = loadCharts(dom);
-  if (typeof fc.C !== "function") {
-    violations.push("__fc.C is not exported by charts.js");
-    return;
-  }
-  const empty = Object.entries(fc.C())
-    .filter(([, v]) => !v)
-    .map(([k]) => k);
-  if (empty.length) {
-    violations.push(
-      `C() resolved no colour for ${empty.length} token(s) (${empty.join(", ")}) — ` +
-        "it must read the palette from the .activity-dash wrapper, not documentElement",
-    );
-  }
-  // And it must degrade rather than throw when the wrapper is absent (the
-  // standalone page mounts charts before the body class is meaningful).
-  const bare = makeDom({ scopedWrapperPresent: false });
-  try {
-    loadCharts(bare).C();
-  } catch (err) {
-    violations.push(`C() threw with no .activity-dash wrapper present: ${err.message}`);
-  }
-}
-
 function parseArgs(argv) {
   const idx = argv.indexOf("--checks");
   const val = idx >= 0 ? argv[idx + 1] : "all";
-  if (!["fit", "labels", "palette", "all"].includes(val)) {
-    console.error(`Unknown --checks value "${val}"; expected fit, labels, palette or all.`);
+  if (!["fit", "labels", "all"].includes(val)) {
+    console.error(`Unknown --checks value "${val}"; expected fit, labels or all.`);
     process.exit(1);
   }
   return val;
@@ -757,7 +685,6 @@ function run(checks) {
     console.error("Text-box and label-overlap checks cannot run without it — this is expected RED before Task 2.");
     violations.push("__fc.textPx is not exported by charts.js");
   }
-  if (checks === "palette" || checks === "all") checkPalette(violations);
   const cases = buildCases(fc);
   for (const viewport of VIEWPORTS) {
     console.log(describeChain(viewport));

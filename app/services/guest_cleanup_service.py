@@ -43,8 +43,13 @@ from app.repositories import game_repository, user_import_settings_repository, u
 logger = logging.getLogger(__name__)
 
 # Daily tick interval, kept next to the eligibility threshold so they are
-# this module's two named constants (no magic numbers, CLAUDE.md).
+# this module's named constants (no magic numbers, CLAUDE.md).
 _GUEST_CLEANUP_INTERVAL_SECONDS = 24 * 60 * 60  # 24 hours
+
+# Bug fix (2026-12-24): the loop slept the full interval before its first run, and every
+# restart begins that wait again. With several releases a day prod is rarely up for 24 hours,
+# so the daily cleanup was skipped for days. One hour keeps it clear of app boot.
+_GUEST_CLEANUP_FIRST_DELAY_SECONDS = 60 * 60
 
 # The advertised 30-day threshold (welcome/import copy), not a tunable.
 _GUEST_INACTIVITY_THRESHOLD = timedelta(days=30)
@@ -226,10 +231,9 @@ async def cleanup_inactive_guests() -> None:
 async def run_periodic_guest_cleanup() -> None:
     """Periodically purge game data for guests inactive >= 30 days.
 
-    Sleeps BEFORE the first tick — mirrors run_periodic_reaper's T=0 vs
-    T+interval split (there is no startup-time equivalent call for guest
-    cleanup, but the sleep-first shape is kept identical for consistency and
-    to avoid a cold-start cleanup racing app boot).
+    Sleeps `_GUEST_CLEANUP_FIRST_DELAY_SECONDS` before the first tick (so a
+    cold-start cleanup does not race app boot), then
+    `_GUEST_CLEANUP_INTERVAL_SECONDS` between ticks.
 
     A cleanup_inactive_guests exception is caught here (per-tick, not
     per-guest — per-guest isolation already happens inside
@@ -239,8 +243,10 @@ async def run_periodic_guest_cleanup() -> None:
     Wired in app/main.py lifespan — started on startup, cancelled and awaited on
     shutdown alongside the other background loops.
     """
+    delay_seconds = _GUEST_CLEANUP_FIRST_DELAY_SECONDS
     while True:
-        await asyncio.sleep(_GUEST_CLEANUP_INTERVAL_SECONDS)
+        await asyncio.sleep(delay_seconds)
+        delay_seconds = _GUEST_CLEANUP_INTERVAL_SECONDS
         # Per-tick isolation scope -- a background loop must never
         # write to the shared lifespan scope (AsyncioIntegration is not
         # enabled; see app/main.py's create_task comment for why).
