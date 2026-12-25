@@ -51,6 +51,7 @@ from app.services.sparring_scoring import TurnFacts, TurnScore, score_turn
 from app.services.sparring_workers import BrokenProcessPool
 from app.services.threat_check_asking import question_elo
 from app.services.threat_check_grading import grade_answer
+from app.services.threat_check_rules import THREAT_RULES_VERSION
 from app.services.threat_grader import LineKind, Verdict
 
 logger = logging.getLogger(__name__)
@@ -175,6 +176,7 @@ def _store_threat(turn: SparringTurn, threat: ThreatGrade) -> None:
     turn.smaller_ucis = " ".join(threat.smaller)
     turn.graded_ucis = " ".join(threat.graded)
     turn.unclear_reason = threat.unclear_reason
+    turn.threat_rules_version = THREAT_RULES_VERSION
 
 
 async def _write_position(

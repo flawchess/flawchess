@@ -15,7 +15,7 @@ import type { RoutineState, SparringConfig } from '@/lib/sparringRoutine';
 import type { SparringMoveRequest } from '@/types/sparring';
 
 /** Bumping this drops every stored routine, and with it the game: a hard drop, no migration. */
-const SPARRING_SNAPSHOT_VERSION = 1;
+const SPARRING_SNAPSHOT_VERSION = 2;
 const SPARRING_SNAPSHOT_KEY_PREFIX = 'flawchess_sparring_game:';
 const BOT_SNAPSHOT_SCOPE = 'sparring:';
 

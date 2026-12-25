@@ -16,6 +16,8 @@ export const CRITICAL_GUESS_POINTS = 1;
 export const CRITICAL_MOVE_MAX_POINTS = 2;
 // D5: a move that is no blunder
 export const SAFE_MOVE_POINTS = 1;
+// D-67: moves taken back that are stored for one turn
+export const MAX_TAKEN_BACK = 20;
 // D10: scored moves a game at most
 export const MAX_SCORED_TURNS = 50;
 // D7: a game resigned before this move does not count to the goal

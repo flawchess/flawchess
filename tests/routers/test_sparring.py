@@ -18,7 +18,8 @@ from app.models.game import Game
 from app.models.sparring import SparringGame
 from app.services import engine, sparring_live, sparring_service
 from app.services.sparring_grading import MoveGrade, PositionGrade, UnclearReason
-from app.services.sparring_rules import ROUTINE_FROM_PLY
+from app.services.sparring_rules import MAX_TAKEN_BACK, ROUTINE_FROM_PLY
+from app.services.threat_check_rules import THREAT_RULES_VERSION
 from tests.blunder_check_seed import register_user
 from tests.sparring_api import (
     BASE,
@@ -296,6 +297,46 @@ async def test_the_first_answer_and_the_first_move_count(player: Player) -> None
     )
     assert late.status_code == 200
     assert (await player.turns(game))[0].move_uci == GAME[_FIRST]
+
+
+async def test_a_turn_keeps_what_was_tried_and_how_long_it_took(player: Player) -> None:
+    """D-67: for the record, so it changes no points. The first request counts here too."""
+    game = await player.new_game()
+    record: dict[str, Any] = {
+        "taken_back": ["b2b4", "a2a4"],
+        "answer_ms": 4200,
+        "guess_ms": None,
+        "move_ms": 9100,
+    }
+    state = await player.play_turn(game, _FIRST, **record)
+    await player.move(game, _FIRST, taken_back=[], answer_ms=1, move_ms=1)
+    (turn,) = await player.turns(game)
+    assert (turn.taken_back, turn.answer_ms, turn.guess_ms, turn.move_ms) == (
+        "b2b4 a2a4",
+        4200,
+        None,
+        9100,
+    )
+    assert turn.threat_rules_version == THREAT_RULES_VERSION
+    assert state["points"] == {"scored": 4, "possible": 4}
+
+
+async def test_a_client_that_keeps_no_record_can_play(player: Player) -> None:
+    game = await player.new_game()
+    await player.play_turn(game, _FIRST)
+    (turn,) = await player.turns(game)
+    assert (turn.taken_back, turn.move_ms, turn.move_uci) == ("", None, GAME[_FIRST])
+
+
+@pytest.mark.parametrize(
+    "record",
+    [{"taken_back": ["h2h3"] * (MAX_TAKEN_BACK + 1)}, {"taken_back": ["Nf3"]}, {"move_ms": -1}],
+)
+async def test_a_record_out_of_bounds_is_refused(player: Player, record: dict[str, Any]) -> None:
+    game = await player.new_game()
+    body = {"moves": GAME[:_FIRST], "move": GAME[_FIRST], **record}
+    response = await player.call("POST", f"{BASE}/games/{game}/move", body)
+    assert response.status_code == 422
 
 
 async def test_without_live_feedback_nothing_shows_before_the_end(

@@ -27,6 +27,9 @@ const api = vi.mocked(sparringApi);
 const MOVES = 'e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 c2c3 g8f6 d2d3 d7d6 e1g1 e8g8 f1e1 a7a6 c4b3 c5a7'.split(' ');
 const PLY = MOVES.length;
 const REPLIED = [...MOVES, 'b1d2', 'c8e6'];
+/** The parts of a played move that are only for the record (D-67). */
+const RECORD = { taken_back: [], answer_ms: null, guess_ms: null, move_ms: 0 };
+const CLOCK = 600_000;
 const CONFIG: SparringConfig = { threat: true, critical: true, blunder: true, liveFeedback: true };
 
 function response(patch: Partial<SparringTurnResponse> = {}): SparringTurnResponse {
@@ -67,6 +70,7 @@ function mount(patch: Partial<UseSparringRoutineOptions> = {}) {
     config: CONFIG,
     moves: MOVES,
     isPlayersTurn: true,
+    playerClockMs: CLOCK,
     holdClock: vi.fn(),
     releaseClock: vi.fn(),
     resume: null,
@@ -141,6 +145,28 @@ describe('useSparringRoutine', () => {
       guessed_critical: null,
       gave_up: true,
       answer: { kind: 'none' },
+      ...RECORD,
+      answer_ms: 0,
+    });
+  });
+
+  it('times the steps on the clock of the player, from the turn on (D-67)', async () => {
+    api.answer.mockResolvedValue(response({ answered: true, ask_critical: true, threat: CAUGHT }));
+    const { routine, show } = mount();
+    show({ playerClockMs: CLOCK - 5_000 });
+    act(() => routine.current.answerThreat({ kind: 'arrow', arrow_uci: 'c8g4' }));
+    await tick();
+    show({ playerClockMs: CLOCK - 8_000 });
+    act(() => routine.current.guessCritical(true));
+    act(() => routine.current.noteTakenBack('h2h3'));
+    show({ playerClockMs: CLOCK - 20_000 });
+    act(() => void routine.current.play('b1d2', () => true));
+    expect(api.move.mock.calls[0]?.[1]).toMatchObject({
+      move: 'b1d2',
+      taken_back: ['h2h3'],
+      answer_ms: 5_000,
+      guess_ms: 8_000,
+      move_ms: 20_000,
     });
   });
 
@@ -183,7 +209,7 @@ describe('useSparringRoutine', () => {
   it('sends the moves of a reloaded game that never arrived', async () => {
     api.move.mockResolvedValue(response({ moved: true }));
     const first = mount();
-    const lost = { moves: MOVES, move: 'b1d2', guessed_critical: null, gave_up: false, answer: null };
+    const lost = { moves: MOVES, move: 'b1d2', guessed_critical: null, gave_up: false, answer: null, ...RECORD };
     const saved: SparringSnapshot = {
       version: 1,
       gameUuid: 'uuid-1',
@@ -206,6 +232,7 @@ describe('useSparringRoutine', () => {
       guessed_critical: null,
       gave_up: false,
       answer: null,
+      ...RECORD,
     }));
     const saved: SparringSnapshot = {
       version: 1,

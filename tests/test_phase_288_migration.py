@@ -23,6 +23,7 @@ from app.models.user import User
 _VERSIONS = Path(__file__).resolve().parents[1] / "alembic" / "versions"
 _SPARRING = "20261224_120000_b7d9f1a3c5e8_phase_288_sparring.py"
 _GOAL_AT_START = "20261224_134500_c4a8e2f6b1d3_phase_288_sparring_goal_at_start.py"
+_TURN_RECORD = "20261225_150000_d5b9f3a7c2e4_phase_288_sparring_turn_record.py"
 # A Monday no other test finalizes.
 _WEEK = datetime.date(2001, 1, 8)
 
@@ -75,6 +76,8 @@ def test_migration_chain() -> None:
     assert (migration.revision, migration.down_revision) == ("b7d9f1a3c5e8", "e8b0c2d4f6a1")
     migration = _load_migration(_GOAL_AT_START)
     assert (migration.revision, migration.down_revision) == ("c4a8e2f6b1d3", "b7d9f1a3c5e8")
+    migration = _load_migration(_TURN_RECORD)
+    assert (migration.revision, migration.down_revision) == ("d5b9f3a7c2e4", "c4a8e2f6b1d3")
 
 
 @pytest.mark.asyncio
@@ -121,6 +124,38 @@ async def test_games_from_before_the_goal_was_kept(db_session: AsyncSession) -> 
     with pytest.raises(IntegrityError):
         async with db_session.begin_nested():
             await db_session.execute(sa.text(insert), {"uid": user_id, "uuid": str(uuid.uuid4())})
+
+
+@pytest.mark.asyncio
+async def test_turns_from_before_the_record_was_kept(db_session: AsyncSession) -> None:
+    """D-67: they say that nothing is known, not that the player took no time."""
+    migration = _load_migration(_TURN_RECORD)
+    user_id = await _user(db_session)
+    await _run(db_session, migration.DOWNGRADE_STATEMENTS)
+    game_id = await _scalar(
+        db_session,
+        "INSERT INTO sparring_games (user_id, game_uuid, status, session_date, goal_at_start, "
+        "user_is_white, bot_rating, tc_preset, check_threat, check_critical, check_blunder, "
+        "live_feedback, counts_points, counts_score, started_at) VALUES (:uid, :uuid, 'abandoned', "
+        "'2001-01-08', 1, true, 800, '10+0', true, true, true, true, false, false, now()) RETURNING id",
+        uid=user_id,
+        uuid=str(uuid.uuid4()),
+    )
+    turn = (
+        "INSERT INTO sparring_turns (sparring_game_id, ply, asks_threat) VALUES (:game, 10, true)"
+    )
+    await db_session.execute(sa.text(turn), {"game": game_id})
+
+    await _run(db_session, migration.UPGRADE_STATEMENTS)
+
+    row = await db_session.execute(
+        sa.text(
+            "SELECT taken_back, answer_ms, guess_ms, move_ms, threat_rules_version "
+            "FROM sparring_turns WHERE sparring_game_id = :game"
+        ),
+        {"game": game_id},
+    )
+    assert tuple(row.one()) == ("", None, None, None, None)
 
 
 @pytest.mark.asyncio

@@ -1,6 +1,6 @@
 # Phase 288 Summary: Sparring
 
-Built autonomously on 2026-12-24 on `phase/288-sparring`, not merged. Decisions D-11 to D-61 and AC-1 to AC-23 in
+Built autonomously on 2026-12-24 on `phase/288-sparring`, not merged. Decisions D-11 to D-67 and AC-1 to AC-23 in
 `CONTEXT.md`, the step log in `PLAN.md`, what the owner has to check in `UAT.md`. The bot resignation switch went to `main`
 before the phase (`e2b6734bc`).
 
@@ -18,7 +18,8 @@ before the phase (`e2b6734bc`).
 - **The server decides** what is asked, what scores and when points are banked. The browser only works out whether a
   turn has a threat question, so that it appears at once. No answer key reaches the browser before the answer.
 - **Data:** `sparring_games`, `sparring_turns`, the goal in `train_settings` (migration `b7d9f1a3c5e8`), the goal
-  at the start of each game (`c4a8e2f6b1d3`, added for D-51 when the first one was already on the dev DB).
+  at the start of each game (`c4a8e2f6b1d3`, added for D-51 when the first one was already on the dev DB), and the record of a turn
+  (`d5b9f3a7c2e4`, D-67).
 - **Train:** daily goal 0 to 3 games (default 1), streak, reminder, nav badge, hand-off from the other modes, weekly
   Points and Score % boards with medals, rules pages, launch notice.
 - **Analysis board:** the stored threats of a Sparring game as red arrows, for every player.
@@ -118,6 +119,14 @@ them after the review fixes.
 - **A threat whose loss is forced is asked for** (D-66, on `main` for the drill). Evidence: `test_sparring_grading.py` (fails without the fix); the owner's
   game replayed over HTTP on the dev server: after 11...Nb4 and 12...Be7 "No threat" is missed (0 of 3) and Rb8 caught (3 of 3), graded in 0.9 to 2.5 s.
   Cost on positions that need the search, 6 workers under load: 0.6 s more (at most 1.25 s), the whole grade at most 2.1 s. About 1% of the turns need it.
+- **Moves taken back, times and the rules version are recorded** (D-67). Evidence: `test_a_turn_keeps_what_was_tried_and_how_long_it_took`,
+  `test_turns_from_before_the_record_was_kept`, `sparringRoutine.test.ts`, `useSparringRoutine.test.ts`, `SparringGame.test.tsx`; browser: four games, two
+  moves tried and taken back at every turn, the stored rows match what was on the board.
+- **"Review game" and the Analyzing badge.** The result dialog has one label for every game (was "Review the threats" or "Analyze this game"). While a
+  game is analyzed, the analysis board keeps the eval chart's space free, with the badge in it (in the phones' Eval tab at its top: the middle is
+  below the fold at 375x553). The badge has the amber look of the other "Stockfish is working" places, also in the Library, and only its icon pulses.
+  Evidence: `Analysis.test.tsx`; browser: the slot is as high with the badge as with the chart at 1280x800, 933x617, 816x528, 704x845, 375x647 and
+  375x553, in four themes.
 
 ## Deviations from the seed
 

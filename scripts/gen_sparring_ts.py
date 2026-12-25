@@ -27,6 +27,7 @@ _CONSTANTS: tuple[tuple[str, str], ...] = (
     ("CRITICAL_GUESS_POINTS", "D4: the guess, one critical move or several"),
     ("CRITICAL_MOVE_MAX_POINTS", "D4: the best move after the question"),
     ("SAFE_MOVE_POINTS", "D5: a move that is no blunder"),
+    ("MAX_TAKEN_BACK", "D-67: moves taken back that are stored for one turn"),
     ("MAX_SCORED_TURNS", "D10: scored moves a game at most"),
     ("GOAL_MIN_RESIGN_MOVE", "D7: a game resigned before this move does not count to the goal"),
     ("BOARD_MAX_RATING_DEFICIT", "D8: a bot weaker than the player by more does not count"),

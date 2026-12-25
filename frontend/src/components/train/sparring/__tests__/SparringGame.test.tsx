@@ -265,8 +265,31 @@ describe('SparringGame: a turn', () => {
 
     await drop('h2', 'h3');
     await click('sparring-btn-confirm');
-    expect(vi.mocked(sparringApi.move).mock.calls[0]?.[1]).toMatchObject({ move: 'h2h3', guessed_critical: null, gave_up: false });
+    expect(vi.mocked(sparringApi.move).mock.calls[0]?.[1]).toMatchObject({
+      move: 'h2h3',
+      guessed_critical: null,
+      gave_up: false,
+      taken_back: ['b1d2'],
+    });
     expect(phase()).toBe('idle');
+  });
+
+  it('keeps every move that was tried and not played: replaced, taken back, scrolled away (D-67)', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    await mount();
+    await click('sparring-btn-no-threat');
+    await drop('b1', 'd2');
+    // The previewed piece moves on, then another one is tried.
+    await drop('d2', 'a3');
+    await drop('h2', 'h3');
+    await click('board-btn-back');
+    await click('sparring-btn-return');
+    await drop('b1', 'd2');
+    await click('sparring-btn-confirm');
+    expect(vi.mocked(sparringApi.move).mock.calls[0]?.[1]).toMatchObject({
+      move: 'b1d2',
+      taken_back: ['b1d2', 'b1a3', 'h2h3'],
+    });
   });
 
   it('No threat, and the critical question before the move', async () => {
@@ -392,6 +415,7 @@ describe('SparringGame: the end', () => {
 
     await screen.findByTestId('sparring-result-checks');
     expect(screen.getByTestId('sparring-result-game').textContent).toBe('Lost');
+    expect(screen.getByTestId('btn-sparring-analyze').textContent).toBe('Review game');
     expect(screen.getByTestId('sparring-result-points').textContent).toBe('41 / 60');
     expect(screen.getByTestId('sparring-result-threat').textContent).toContain('9 of 12');
     // A check that was off, or asked nothing, has no line.

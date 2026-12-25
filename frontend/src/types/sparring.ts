@@ -69,6 +69,12 @@ export interface SparringMoveRequest extends SparringTurnRequest {
   gave_up: boolean;
   /** The threat answer once more, for a server that never got it. */
   answer: SparringAnswer | null;
+  /** For the record only (D-67): the moves tried under confirmation and not played, in order. */
+  taken_back: string[];
+  /** Time on the player's clock since the bot's move appeared, at each step; null without the step. */
+  answer_ms: number | null;
+  guess_ms: number | null;
+  move_ms: number;
 }
 
 export interface SparringPoints {

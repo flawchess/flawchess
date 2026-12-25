@@ -41,6 +41,9 @@ CRITICAL_GUESS_POINTS: Final[int] = GUESS_POINTS
 CRITICAL_MOVE_MAX_POINTS: Final[int] = MOVE_TIER_POINTS["good"]
 # D5: a move that is no blunder.
 SAFE_MOVE_POINTS: Final[int] = 1
+# D-67: moves taken back that are stored for one turn, the first ones. Nobody needs more; the cap keeps
+# a player who tries out everything from sending an endless list.
+MAX_TAKEN_BACK: Final[int] = 20
 
 # ---------------------------------------------------------------------------
 # The critical question (D4)

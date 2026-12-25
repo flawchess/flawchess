@@ -34,7 +34,19 @@ const SPARRING: Omit<SparringSnapshot, 'version'> = {
   gameUuid: 'uuid-1',
   config: { threat: true, critical: false, blunder: true, liveFeedback: false },
   routine: { ...INITIAL_ROUTINE, points: { scored: 5, possible: 8 }, banked: 'decided' },
-  outbox: [{ moves: ['e2e4'], move: 'e7e5', guessed_critical: null, gave_up: false, answer: null }],
+  outbox: [
+    {
+      moves: ['e2e4'],
+      move: 'e7e5',
+      guessed_critical: null,
+      gave_up: false,
+      answer: null,
+      taken_back: ['d7d5'],
+      answer_ms: null,
+      guess_ms: null,
+      move_ms: 4_000,
+    },
+  ],
 };
 
 describe('sparringSnapshot', () => {
@@ -84,7 +96,7 @@ describe('sparringSnapshot', () => {
 
   it('drops a broken routine once, with a report', () => {
     writeSnapshot(sparringSnapshotOwner(OWNER), GAME);
-    localStorage.setItem('flawchess_sparring_game:' + OWNER, '{"version":1,"gameUuid":3}');
+    localStorage.setItem('flawchess_sparring_game:' + OWNER, '{"version":2,"gameUuid":3}');
     expect(readResumableGame(OWNER)).toBeNull();
     expect(readResumableGame(OWNER)).toBeNull();
     expect(Sentry.captureException).toHaveBeenCalledTimes(1);

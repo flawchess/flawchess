@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Chess } from 'chess.js';
+import { MAX_TAKEN_BACK } from '@/generated/sparring';
 import {
   INITIAL_ROUTINE,
   hasRoutine,
@@ -47,8 +48,10 @@ function run(events: RoutineEvent[], from: RoutineState = INITIAL_ROUTINE): Rout
   return events.reduce(routineReducer, from);
 }
 
-const OPEN: RoutineEvent = { type: 'OPEN_TURN', plan: planTurn(OPENING, ALL_ON) };
-const NONE_ANSWERED: RoutineEvent = { type: 'ANSWER', answer: { kind: 'none' }, wait: true };
+/** The player's clock when the turn begins, and what it shows at the steps after it. */
+const CLOCK = 300_000;
+const OPEN: RoutineEvent = { type: 'OPEN_TURN', plan: planTurn(OPENING, ALL_ON), clockMs: CLOCK };
+const NONE_ANSWERED: RoutineEvent = { type: 'ANSWER', answer: { kind: 'none' }, wait: true, clockMs: CLOCK - 9_000 };
 
 describe('planTurn', () => {
   it('asks nothing in the opening and the threat question from move 6 on', () => {
@@ -103,7 +106,7 @@ describe('routineReducer', () => {
     ]);
     expect(phaseOf(state, false)).toBe('critical');
     expect(phaseOf(state, true)).toBe('confirm');
-    expect(phaseOf(run([{ type: 'GUESS', oneCritical: true }], state), false)).toBe('move');
+    expect(phaseOf(run([{ type: 'GUESS', oneCritical: true, clockMs: CLOCK }], state), false)).toBe('move');
   });
 
   it('keeps a grade that arrives before the bot move is on the board', () => {
@@ -144,7 +147,7 @@ describe('routineReducer', () => {
       source: 'move',
       response: response({ moved: true, move, points: { scored: 4, possible: 4 } }),
     };
-    const next: RoutineEvent = { type: 'OPEN_TURN', plan: planTurn([...OPENING, 'b1d2', 'c8e6'], ALL_ON) };
+    const next: RoutineEvent = { type: 'OPEN_TURN', plan: planTurn([...OPENING, 'b1d2', 'c8e6'], ALL_ON), clockMs: CLOCK };
     const state = run([OPEN, { type: 'PLAY' }, next, event]);
     expect(state.turn?.ply).toBe(PLY + 2);
     expect(state.note).toEqual({ kind: 'move', critical: null, move });
@@ -161,7 +164,7 @@ describe('routineReducer', () => {
     const state = run([
       OPEN,
       { type: 'PLAY' },
-      { type: 'OPEN_TURN', plan: planTurn(line, ALL_ON) },
+      { type: 'OPEN_TURN', plan: planTurn(line, ALL_ON), clockMs: CLOCK },
       { type: 'PLAY' },
       { type: 'SERVER', source: 'move', response: response({ moved: true, move, points: { scored: 3, possible: 4 } }) },
     ]);
@@ -175,7 +178,7 @@ describe('routineReducer', () => {
     const state = run([
       OPEN,
       { type: 'PLAY' },
-      { type: 'OPEN_TURN', plan: planTurn([...OPENING, 'b1d2', 'c8e6'], ALL_ON) },
+      { type: 'OPEN_TURN', plan: planTurn([...OPENING, 'b1d2', 'c8e6'], ALL_ON), clockMs: CLOCK },
       NONE_ANSWERED,
       { type: 'SERVER', source: 'answer', response: response({ ply: PLY + 2, answered: true, threat: MISSED }) },
       { type: 'SERVER', source: 'move', response: response({ moved: true, move }) },
@@ -233,39 +236,83 @@ describe('routineReducer', () => {
     const state = run([OPEN, NONE_ANSWERED, { type: 'DETACH', reason: 'game_over' }]);
     expect(state.turn?.waiting).toBe(false);
     expect(phaseOf(state, false)).toBe('move');
-    expect(moveRequestFor(state, OPENING, 'b1d2', ALL_ON)).toBeNull();
+    expect(moveRequestFor(state, OPENING, 'b1d2', ALL_ON, CLOCK)).toBeNull();
   });
 });
 
 describe('moveRequestFor', () => {
   it('repeats the answer only while the server has not confirmed it', () => {
     const given = run([OPEN, NONE_ANSWERED, { type: 'GIVE_UP', ply: PLY }]);
-    expect(moveRequestFor(given, OPENING, 'b1d2', ALL_ON)).toEqual({
+    expect(moveRequestFor(given, OPENING, 'b1d2', ALL_ON, CLOCK - 20_000)).toEqual({
       moves: OPENING,
       move: 'b1d2',
       guessed_critical: null,
       gave_up: true,
       answer: { kind: 'none' },
+      taken_back: [],
+      answer_ms: 9_000,
+      guess_ms: null,
+      move_ms: 20_000,
     });
     const confirmed = run([
       OPEN,
       NONE_ANSWERED,
       { type: 'SERVER', source: 'answer', response: response({ answered: true, threat: CAUGHT }) },
     ]);
-    const sent = moveRequestFor(confirmed, OPENING, 'b1d2', ALL_ON);
+    const sent = moveRequestFor(confirmed, OPENING, 'b1d2', ALL_ON, CLOCK);
     expect(sent?.answer).toBeNull();
     expect(sent?.gave_up).toBe(false);
   });
 
   it('never says "gave up" with live feedback off, where nobody waits (D-27)', () => {
-    const state = run([OPEN, { type: 'ANSWER', answer: { kind: 'none' }, wait: false }, { type: 'SERVER', source: 'answer', response: response({ answered: true, late: true }) }]);
-    expect(moveRequestFor(state, OPENING, 'b1d2', { ...ALL_ON, liveFeedback: false })?.gave_up).toBe(false);
+    const state = run([OPEN, { type: 'ANSWER', answer: { kind: 'none' }, wait: false, clockMs: CLOCK }, { type: 'SERVER', source: 'answer', response: response({ answered: true, late: true }) }]);
+    expect(moveRequestFor(state, OPENING, 'b1d2', { ...ALL_ON, liveFeedback: false }, CLOCK)?.gave_up).toBe(false);
   });
 
   it('sends nothing for a turn without a routine', () => {
     const early = OPENING.slice(0, 4);
-    const state = run([{ type: 'OPEN_TURN', plan: planTurn(early, ALL_ON) }]);
-    expect(moveRequestFor(state, early, 'f1c4', ALL_ON)).toBeNull();
+    const state = run([{ type: 'OPEN_TURN', plan: planTurn(early, ALL_ON), clockMs: CLOCK }]);
+    expect(moveRequestFor(state, early, 'f1c4', ALL_ON, CLOCK)).toBeNull();
+  });
+});
+
+describe('the record of a turn (D-67)', () => {
+  const taken = (uci: string): RoutineEvent => ({ type: 'TAKE_BACK', uci });
+
+  it('goes out with the move: what was tried and taken back, and when each step was taken', () => {
+    const state = run([
+      OPEN,
+      NONE_ANSWERED,
+      { type: 'SERVER', source: 'answer', response: response({ answered: true, ask_critical: true, threat: CAUGHT }) },
+      { type: 'GUESS', oneCritical: false, clockMs: CLOCK - 12_400 },
+      taken('h2h3'),
+      taken('b1d2'),
+      taken('h2h3'),
+    ]);
+    expect(moveRequestFor(state, OPENING, 'b1d2', ALL_ON, CLOCK - 31_000)).toMatchObject({
+      taken_back: ['h2h3', 'b1d2', 'h2h3'],
+      answer_ms: 9_000,
+      guess_ms: 12_400,
+      move_ms: 31_000,
+    });
+  });
+
+  it('starts anew with every turn and survives a reload', () => {
+    const state = run([OPEN, taken('h2h3')]);
+    expect(restoredRoutine(state).turn).toEqual(state.turn);
+    const next = run([{ type: 'PLAY' }, OPEN], state);
+    expect(moveRequestFor(next, OPENING, 'b1d2', ALL_ON, CLOCK)?.taken_back).toEqual([]);
+  });
+
+  it('never sends more than the server takes, and no negative time', () => {
+    const state = run([OPEN, ...Array.from({ length: MAX_TAKEN_BACK + 5 }, () => taken('h2h3'))]);
+    const sent = moveRequestFor(state, OPENING, 'b1d2', ALL_ON, CLOCK + 50);
+    expect(sent?.taken_back).toHaveLength(MAX_TAKEN_BACK);
+    expect(sent?.move_ms).toBe(0);
+  });
+
+  it('drops the time of an answer that is asked again after a reload', () => {
+    expect(restoredRoutine(run([OPEN, NONE_ANSWERED])).turn?.answerMs).toBeNull();
   });
 });
 
@@ -283,7 +330,7 @@ describe('restoredRoutine', () => {
       OPEN,
       NONE_ANSWERED,
       { type: 'SERVER', source: 'answer', response: response({ answered: true, ask_critical: true, threat: CAUGHT, points: { scored: 3, possible: 3 } }) },
-      { type: 'GUESS', oneCritical: false },
+      { type: 'GUESS', oneCritical: false, clockMs: CLOCK },
     ]);
     const restored = restoredRoutine(state);
     expect(restored.turn).toEqual(state.turn);

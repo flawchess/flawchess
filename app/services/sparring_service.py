@@ -509,6 +509,12 @@ def _take_move(
     if turn.critical_asked:
         turn.guessed_critical = request.guessed_critical
     turn.move_uci, turn.moved_at = request.move, now_utc
+    turn.taken_back = " ".join(request.taken_back)
+    turn.answer_ms, turn.guess_ms, turn.move_ms = (
+        request.answer_ms,
+        request.guess_ms,
+        request.move_ms,
+    )
     settle(game, turn)
 
 

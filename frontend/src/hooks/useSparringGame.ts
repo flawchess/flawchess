@@ -100,12 +100,13 @@ export function useSparringGame({
     config,
     moves,
     isPlayersTurn,
+    playerClockMs: settings.userColor === 'white' ? game.whiteClockMs : game.blackClockMs,
     holdClock: game.holdClock,
     releaseClock: game.releaseClock,
     resume: resume?.sparring ?? null,
     onSave,
   });
-  const { onBotMoveChosen: announce, play, answerThreat } = routine;
+  const { onBotMoveChosen: announce, play, answerThreat, noteTakenBack } = routine;
   useEffect(() => {
     announceRef.current = announce;
   }, [announce]);
@@ -129,7 +130,15 @@ export function useSparringGame({
   const confirmMove = useCallback((): void => {
     if (preview !== null) commit(preview);
   }, [preview, commit]);
-  const takeBack = useCallback((): void => setPreview(null), []);
+  /** Another move on the board under confirmation, or none: the one before it was taken back. */
+  const replacePreview = useCallback(
+    (next: MovePreview | null): void => {
+      if (preview !== null && preview !== next) noteTakenBack(preview.uci);
+      setPreview(next);
+    },
+    [preview, noteTakenBack],
+  );
+  const takeBack = useCallback((): void => replacePreview(null), [replacePreview]);
 
   // ─── A move instead of an answer (D-61) ───────────────────────────────────
 
@@ -154,23 +163,23 @@ export function useSparringGame({
       if (phase !== 'move' && phase !== 'confirm') return false;
       const next = previewAfterDrop(position, preview, from, to);
       if (preview !== null || confirms) {
-        setPreview(next);
+        replacePreview(next);
         return next !== null && next !== preview;
       }
       return next !== null && commit(next);
     },
-    [isAtLive, phase, question, position, preview, confirms, answerThreat, commit],
+    [isAtLive, phase, question, position, preview, confirms, answerThreat, commit, replacePreview],
   );
 
   const { viewPly: gameViewPly } = game;
   const viewPly = useCallback(
     (ply: number): void => {
-      setPreview(null);
+      replacePreview(null);
       // Or the question would shake again on the way back to the game.
       setPassedOver(NO_NUDGE);
       gameViewPly(ply);
     },
-    [gameViewPly],
+    [gameViewPly, replacePreview],
   );
 
   return {

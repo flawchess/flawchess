@@ -217,6 +217,8 @@ class SparringTurn(Base):
     # Why the question counts as unclear: the drill would not ask for the threat, or the search was
     # capped before it found one (`sparring_grading.UnclearReason`).
     unclear_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The Threat Check rules the grade was made under (THREAT_RULES_VERSION).
+    threat_rules_version: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     is_critical: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     critical_asked: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("false")
@@ -239,6 +241,13 @@ class SparringTurn(Base):
     moved_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # D-67: the moves the player had on the board under confirmation and did not play, in order.
+    taken_back: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    # D-67: time on the player's clock since the bot's move appeared, at each step. The clock stands
+    # still while a verdict is awaited and in a hidden tab. NULL: no such step, or not reported.
+    answer_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    guess_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    move_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Expected score the move cost against the best one.
     move_drop: Mapped[float | None] = mapped_column(REAL, nullable=True)
 

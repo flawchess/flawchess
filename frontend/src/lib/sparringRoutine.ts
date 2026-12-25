@@ -11,7 +11,7 @@
  */
 
 import { Chess } from 'chess.js';
-import { ROUTINE_FROM_PLY } from '@/generated/sparring';
+import { MAX_TAKEN_BACK, ROUTINE_FROM_PLY } from '@/generated/sparring';
 import type {
   SparringAnswer,
   SparringBankReason,
@@ -58,6 +58,13 @@ export interface RoutineTurn extends TurnPlan {
   askCritical: boolean;
   /** "One critical move" (true) or "several"; null while unanswered. */
   guess: boolean | null;
+  /** The player's clock when the turn began. The times below count from here, so they leave out what
+   * the clock leaves out: the wait for a verdict and a hidden tab. */
+  openedClockMs: number;
+  answerMs: number | null;
+  guessMs: number | null;
+  /** Moves tried under confirmation and not played (UCI, in order, the first MAX_TAKEN_BACK). */
+  takenBack: string[];
 }
 
 /** The last result, as the coach's feedback line shows it. */
@@ -110,12 +117,15 @@ const SOURCE_ORDER: Record<ResponseSource, number> = { turn: 0, answer: 1, move:
 const SOURCES = Object.keys(SOURCE_ORDER).length;
 
 export type RoutineEvent =
-  | { type: 'OPEN_TURN'; plan: TurnPlan }
-  | { type: 'ANSWER'; answer: SparringAnswer; wait: boolean }
+  /** `clockMs`: the player's clock at that moment. */
+  | { type: 'OPEN_TURN'; plan: TurnPlan; clockMs: number }
+  | { type: 'ANSWER'; answer: SparringAnswer; wait: boolean; clockMs: number }
   | { type: 'SERVER'; source: ResponseSource; response: SparringTurnResponse }
   /** The wait for the verdict of this turn is over without one. */
   | { type: 'GIVE_UP'; ply: number }
-  | { type: 'GUESS'; oneCritical: boolean }
+  | { type: 'GUESS'; oneCritical: boolean; clockMs: number }
+  /** A previewed move is off the board again, for another one or for none. */
+  | { type: 'TAKE_BACK'; uci: string }
   /** The player's move is on the board. */
   | { type: 'PLAY' }
   | { type: 'DETACH'; reason: DetachReason };
@@ -175,7 +185,12 @@ export function planTurn(moves: readonly string[], config: SparringConfig): Turn
 // Reducer
 // ---------------------------------------------------------------------------
 
-function openedTurn(plan: TurnPlan): RoutineTurn {
+/** Never negative: a reload can bring back a clock that is a little ahead. */
+function turnMs(turn: RoutineTurn, clockMs: number): number {
+  return Math.max(0, Math.round(turn.openedClockMs - clockMs));
+}
+
+function openedTurn(plan: TurnPlan, clockMs: number): RoutineTurn {
   return {
     ...plan,
     answered: false,
@@ -186,6 +201,10 @@ function openedTurn(plan: TurnPlan): RoutineTurn {
     threat: null,
     askCritical: false,
     guess: null,
+    openedClockMs: clockMs,
+    answerMs: null,
+    guessMs: null,
+    takenBack: [],
   };
 }
 
@@ -279,13 +298,19 @@ function applyResponse(
 export function routineReducer(state: RoutineState, event: RoutineEvent): RoutineState {
   switch (event.type) {
     case 'OPEN_TURN': {
-      const opened: RoutineState = { ...state, turn: openedTurn(event.plan), early: null };
+      const opened: RoutineState = { ...state, turn: openedTurn(event.plan, event.clockMs), early: null };
       const { early } = state;
       return early?.ply === event.plan.ply ? applyResponse(opened, early, 'turn') : opened;
     }
     case 'ANSWER': {
       if (state.turn === null || state.turn.answered) return state;
-      const turn = { ...state.turn, answered: true, answer: event.answer, waiting: event.wait };
+      const turn = {
+        ...state.turn,
+        answered: true,
+        answer: event.answer,
+        waiting: event.wait,
+        answerMs: turnMs(state.turn, event.clockMs),
+      };
       return { ...state, turn, note: null };
     }
     case 'SERVER':
@@ -299,7 +324,17 @@ export function routineReducer(state: RoutineState, event: RoutineEvent): Routin
       };
     case 'GUESS':
       if (state.turn === null) return state;
-      return { ...state, turn: { ...state.turn, guess: event.oneCritical }, note: null };
+      return {
+        ...state,
+        turn: { ...state.turn, guess: event.oneCritical, guessMs: turnMs(state.turn, event.clockMs) },
+        note: null,
+      };
+    case 'TAKE_BACK':
+      if (state.turn === null || state.turn.takenBack.length >= MAX_TAKEN_BACK) return state;
+      return {
+        ...state,
+        turn: { ...state.turn, takenBack: [...state.turn.takenBack, event.uci] },
+      };
     case 'PLAY':
       return {
         ...state,
@@ -330,7 +365,7 @@ export function restoredRoutine(saved: RoutineState): RoutineState {
     gain: null,
     turn:
       turn !== null && turn.waiting
-        ? { ...turn, waiting: false, answered: false, answer: null }
+        ? { ...turn, waiting: false, answered: false, answer: null, answerMs: null }
         : turn,
   };
 }
@@ -370,6 +405,7 @@ export function moveRequestFor(
   moves: string[],
   move: string,
   config: SparringConfig,
+  clockMs: number,
 ): SparringMoveRequest | null {
   const { turn } = state;
   if (turn === null || !hasRoutine(state)) return null;
@@ -379,6 +415,10 @@ export function moveRequestFor(
     guessed_critical: turn.guess,
     gave_up: config.liveFeedback && turn.unscored,
     answer: turn.answerReceived ? null : turn.answer,
+    taken_back: turn.takenBack,
+    answer_ms: turn.answerMs,
+    guess_ms: turn.guessMs,
+    move_ms: turnMs(turn, clockMs),
   };
 }
 

@@ -175,6 +175,12 @@ threshold on expected score; a complete day stays complete). Further ones:
   and color. "No, one critical. Good move." read as a contradiction. The panel is 124px high on phones (was 120), rows are tighter with two results.
 - **D-65 The points stand in the row above the board** (owner's UAT, 2026-12-25), in its middle, since next to the bot's clock they would read as the bot's.
   Before, they were in the player's row below the board. With live feedback off there are none, as before.
+- **D-67 A turn also records what was tried and how long it took** (owner's UAT, 2026-12-25: the record is what Sparring is improved from).
+  Before, a turn held the position's grade, the question, the answer, the guess, the move with its cost, and the points. New, for the record only,
+  nothing of it is scored: the moves taken back under confirmation (`taken_back`, the first 20), the time on the player's clock at the answer,
+  the guess and the move (`answer_ms`, `guess_ms`, `move_ms`; the wait for a verdict and a hidden tab are not in it), and the Threat Check rules
+  version of the grade. They go out with the move, so a last turn without a move (resigned, out of time) has none of them. Not stored: the
+  engine's lines and Maia's policy behind a grade, which can be computed again from the game.
 
 ## Deferred
 

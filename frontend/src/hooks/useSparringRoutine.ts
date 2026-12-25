@@ -69,6 +69,8 @@ export interface UseSparringRoutineOptions {
   moves: string[];
   /** The player is to move in a running game. */
   isPlayersTurn: boolean;
+  /** The player's clock as shown. */
+  playerClockMs: number;
   holdClock: () => void;
   releaseClock: () => void;
   /** The routine of a resumed game. */
@@ -83,6 +85,8 @@ export interface SparringRoutine {
   isServerReachable: boolean;
   answerThreat: (answer: SparringAnswer) => void;
   guessCritical: (oneCritical: boolean) => void;
+  /** A previewed move was taken off the board without being played. */
+  noteTakenBack: (uci: string) => void;
   /** The bot has chosen its move, which is not on the board yet. Stable. */
   onBotMoveChosen: (uci: string) => void;
   /**
@@ -225,6 +229,7 @@ export function useSparringRoutine({
   config,
   moves,
   isPlayersTurn,
+  playerClockMs,
   holdClock,
   releaseClock,
   resume,
@@ -235,6 +240,7 @@ export function useSparringRoutine({
   );
   const stateRef = useLatest(state);
   const movesRef = useLatest(moves);
+  const clockRef = useLatest(playerClockMs);
   useVerdictWait(state, dispatch, holdClock, releaseClock);
 
   const [isServerReachable, setIsServerReachable] = useState(true);
@@ -305,10 +311,11 @@ export function useSparringRoutine({
   useEffect(() => {
     if (!isPlayersTurn) return;
     if (stateRef.current.turn?.ply !== moves.length) {
-      dispatch({ type: 'OPEN_TURN', plan: planTurn(moves, config) });
+      const clockMs = clockRef.current;
+      dispatch({ type: 'OPEN_TURN', plan: planTurn(moves, config), clockMs });
     }
     requestTurn(moves);
-  }, [isPlayersTurn, moves, config, requestTurn, stateRef]);
+  }, [isPlayersTurn, moves, config, requestTurn, stateRef, clockRef]);
 
   // ─── The player's side ────────────────────────────────────────────────────
 
@@ -317,7 +324,8 @@ export function useSparringRoutine({
       const { turn } = stateRef.current;
       if (turn === null || turn.answered) return;
       const { ply } = turn;
-      dispatch({ type: 'ANSWER', answer, wait: config.liveFeedback });
+      const clockMs = clockRef.current;
+      dispatch({ type: 'ANSWER', answer, wait: config.liveFeedback, clockMs });
       sparringApi.answer(gameUuid, { moves: movesRef.current, answer }).then(
         (response) => onResponse('answer', response),
         (error: unknown) => {
@@ -326,23 +334,37 @@ export function useSparringRoutine({
         },
       );
     },
-    [config.liveFeedback, gameUuid, movesRef, onFailure, onResponse, stateRef],
+    [clockRef, config.liveFeedback, gameUuid, movesRef, onFailure, onResponse, stateRef],
   );
 
-  const guessCritical = useCallback((oneCritical: boolean): void => {
-    dispatch({ type: 'GUESS', oneCritical });
-  }, []);
+  const guessCritical = useCallback(
+    (oneCritical: boolean): void => {
+      dispatch({ type: 'GUESS', oneCritical, clockMs: clockRef.current });
+    },
+    [clockRef],
+  );
+
+  const noteTakenBack = useCallback(
+    (uci: string): void => dispatch({ type: 'TAKE_BACK', uci }),
+    [],
+  );
 
   const play = useCallback(
     (uci: string, commit: () => boolean): boolean => {
-      const request = moveRequestFor(stateRef.current, movesRef.current, uci, config);
+      const request = moveRequestFor(
+        stateRef.current,
+        movesRef.current,
+        uci,
+        config,
+        clockRef.current,
+      );
       if (!commit()) return false;
       turnAbortRef.current?.abort();
       dispatch({ type: 'PLAY' });
       if (request !== null) outbox.add(request);
       return true;
     },
-    [config, movesRef, outbox, stateRef],
+    [clockRef, config, movesRef, outbox, stateRef],
   );
 
   return {
@@ -350,6 +372,7 @@ export function useSparringRoutine({
     isServerReachable,
     answerThreat,
     guessCritical,
+    noteTakenBack,
     onBotMoveChosen,
     play,
     settled: outbox.settled,

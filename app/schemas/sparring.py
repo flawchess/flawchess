@@ -16,13 +16,17 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator, model
 
 from app.schemas.bots import _MAX_BOT_ELO, _MAX_PERSONA_ID_LENGTH, _MIN_BOT_ELO
 from app.schemas.normalization import Color
-from app.services.sparring_rules import MIN_BASE_SECONDS
+from app.services.sparring_rules import MAX_TAKEN_BACK, MIN_BASE_SECONDS
 from app.services.train_score import MoveTier
 
 # Longer than any real game; keeps junk out before the moves are replayed.
 MAX_GAME_PLIES: Final = 600
+# The limit of an INTEGER column.
+_MAX_MS: Final = 2**31 - 1
 
 UciMove = Annotated[str, StringConstraints(pattern=r"^[a-h][1-8][a-h][1-8][qrbn]?$")]
+# Time on the player's clock since the bot's move appeared.
+TurnMs = Annotated[int, Field(ge=0, le=_MAX_MS)]
 AnswerKindWire = Literal["arrow", "none"]
 ThreatResultWire = Literal[
     "caught",
@@ -128,6 +132,12 @@ class MoveRequest(TurnRequest):
     gave_up: bool = False
     # The threat answer once more, for a server that never got it.
     answer: AnswerWire | None = None
+    # D-67, for the record only: nothing of it is scored. The moves tried under confirmation and not
+    # played, and when each step was taken. None: the step was not asked, or the client does not know.
+    taken_back: list[UciMove] = Field(default_factory=list, max_length=MAX_TAKEN_BACK)
+    answer_ms: TurnMs | None = None
+    guess_ms: TurnMs | None = None
+    move_ms: TurnMs | None = None
 
 
 class Points(BaseModel):
