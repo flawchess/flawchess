@@ -28,7 +28,7 @@ self.addEventListener('push', (event) => {
     body: data.body || '',
     tag: 'train-reminder', // D-14: fixed tag, must match REMINDER_NOTIFICATION_TAG
     renotify: false, // D-14: a backlog replaces the stale notification without re-buzzing
-    icon: '/icons/icon-192.png',
+    icon: '/icons/icon-192-v2.png',
     // Bug fix (Phase 201 UAT, mobile): `badge` was icon-192.png, the full-colour
     // app logo. Desktop ignores `badge` entirely, so this only ever showed up on
     // Android -- which masks the badge to a silhouette by ALPHA and renders it at

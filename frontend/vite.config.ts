@@ -220,21 +220,24 @@ export default defineConfig({
         // picks it up; the app ignores the query string.
         start_url: '/?utm_source=pwa',
         scope: '/',
+        // Chrome treats icon URLs as immutable: an installed Android app only gets a
+        // new icon when its URL changes. Bump the -v<n> suffix whenever the image
+        // changes, here, in index.html (apple-touch-icon) and in public/push-sw.js.
         icons: [
           {
-            src: '/icons/icon-192.png',
+            src: '/icons/icon-192-v2.png',
             sizes: '192x192',
             type: 'image/png',
             purpose: 'any',
           },
           {
-            src: '/icons/icon-512.png',
+            src: '/icons/icon-512-v2.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any',
           },
           {
-            src: '/icons/icon-maskable-512.png',
+            src: '/icons/icon-maskable-512-v2.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',
