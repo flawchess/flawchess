@@ -67,13 +67,13 @@ If `npm audit fix` proposes a `--force` resolution that introduces a breaking ma
 Symptom: CI step "ruff format --check" fails with "Would reformat: ...".
 
 ```bash
-uv run ruff format app/ tests/ scripts/
+uv run ruff format app/ tests/ scripts/ analysis/
 git add -u
 git commit -m "style: apply ruff format"
 git push origin main
 ```
 
-This is the single most common preventable CI failure on this project — see `bin/pre_merge_gate.sh`. The pre-push hook should catch it; if it didn't, the hook isn't installed (`bin/install_pre_push_hook.sh`).
+This is the single most common preventable CI failure on this project — see `bin/pre_merge_gate.sh`. The pre-push hook should catch it; if it didn't, either the hook isn't installed (`bin/install_pre_push_hook.sh`), or `core.hooksPath` points somewhere else and git skips it silently (`git config --show-origin --get-all core.hooksPath` should print nothing; if it prints a stale path, `git config --unset core.hooksPath`).
 
 ## CI: ruff lint errors
 
@@ -236,23 +236,24 @@ git rebase --abort
 
 Then report exactly which files conflicted and what each side wanted.
 
-## Git: stale local main vs. origin after pre-push hook reformatted
+## Git: pre-push hook failing on ruff format
 
-The pre-push hook runs `ruff format --check`. If it modified files, your push was rejected but you have a clean local state again. Just commit the reformat and push:
+The pre-push hook runs `ruff format --check`: it rejects the push and changes no files. Run the formatter yourself, commit and push:
 
 ```bash
-git status            # should show modified files
+uv run ruff format app/ tests/ scripts/ analysis/
 git add -u
-git commit -m "style: apply ruff format from pre-push hook"
+git commit -m "style: apply ruff format"
 git push origin main
 ```
 
 ## Git: pre-push hook failing on ty check
 
-If the hook blocks the push because of a ty error, fix the error (don't `--no-verify`). The hook exists to catch the most common preventable CI failure.
+If the hook blocks the push because of a ty error, fix the error (don't `--no-verify`). The hook exists to catch the most common preventable CI failure. Unresolved `numpy` / `onnxruntime` imports in a fresh worktree are not a code error: run `uv sync --locked --group maia-inference` there.
 
 ```bash
 uv run ty check app/ tests/ scripts/    # see the exact error
+uv run --project analysis --with ty ty check analysis/
 # fix
 git add -u
 git commit -m "fix(types): <description>"
