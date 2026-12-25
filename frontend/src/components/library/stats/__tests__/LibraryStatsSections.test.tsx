@@ -152,7 +152,7 @@ describe('Flaw Stats section (default selection)', () => {
     expect(trend.getAttribute('data-window')).toBe(String(TREND_WINDOW));
   });
 
-  it('uses the Fredoka brand font on the three section titles', async () => {
+  it('uses the brand font on the three section titles', async () => {
     await renderLoaded();
     const headings = screen.getAllByRole('heading', { level: 2 });
     expect(headings.map((h) => h.textContent)).toEqual([

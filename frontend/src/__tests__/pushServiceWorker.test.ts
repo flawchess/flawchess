@@ -12,7 +12,7 @@
  * of these, not quietly regress to duplicate tabs.
  */
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -123,6 +123,23 @@ describe('push-sw.js push handler', () => {
     expect(sw.showNotification).toHaveBeenCalledTimes(1);
     const [title] = sw.showNotification.mock.calls[0] as [string, Record<string, unknown>];
     expect(title).toBe('Time to train');
+  });
+});
+
+describe('push-sw.js notification pictures', () => {
+  // The names carry a -v<n> suffix that is bumped by hand, and a missing file only shows
+  // on a phone, as a notification without its icon.
+  it('points icon and badge at versioned files that exist', async () => {
+    const sw = loadPushServiceWorker();
+    const { event, waitUntil } = makePushEvent(null);
+    sw.listeners['push']?.(event);
+    await waitUntil();
+
+    const [, options] = sw.showNotification.mock.calls[0] as [string, { icon: string; badge: string }];
+    for (const path of [options.icon, options.badge]) {
+      expect(path).toMatch(/-v\d+\.png$/);
+      expect(existsSync(fileURLToPath(new URL(`../../public${path}`, import.meta.url)))).toBe(true);
+    }
   });
 });
 

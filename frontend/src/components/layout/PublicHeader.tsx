@@ -1,3 +1,4 @@
+import logoSmallUrl from '@/assets/logo-source/logo-small.svg';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { trackEvent } from '@/lib/analytics';
@@ -10,9 +11,9 @@ export function PublicHeader() {
     >
       <div className="mx-auto flex max-w-7xl items-center justify-between py-2">
         {/* Logo + brand name */}
-        <Link to="/" className="flex items-end gap-1.5 self-end">
-          <img src="/icons/logo-128.png" alt="" className="h-11 w-11 -mb-2" aria-hidden="true" />
-          <span className="self-center text-lg tracking-tight font-brand">FlawChess</span>
+        <Link to="/" className="flex items-center gap-1.5">
+          <img src={logoSmallUrl} alt="" className="h-9 w-9" aria-hidden="true" />
+          <span className="text-lg tracking-tight font-brand">FlawChess</span>
         </Link>
 
         {/* Navigation + auth */}

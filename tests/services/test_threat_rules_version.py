@@ -91,6 +91,9 @@ _PINNED: dict[int, str] = {
     # Maia cut (THREAT_KEY_MIN_MAIA_PROB, THREAT_MAIA_DEFAULT_ELO) and engine-only keys
     # (ENGINE_ONLY_KEYS_ASKED). They change which questions exist, not a key.
     8: "57e86291fa927990",
+    # Rule round 9 (2026-12-25): an engine-only key is asked when its loss is forced
+    # (FORCED_LOSS_MIN_MATERIAL, FORCED_LOSS_DEFENCES, FORCED_LOSS_ES_MARGIN).
+    9: "67968d4a35462f5a",
 }
 
 

@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import * as Sentry from '@sentry/react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import rookUrl from '@/assets/rook-3d.webp';
 import { useAuth } from '@/hooks/useAuth';
 import { apiClient } from '@/api/client';
 import type { UserProfile } from '@/types/users';
@@ -20,8 +21,9 @@ import { trackEvent } from '@/lib/analytics';
 import { hasImportedGames } from '@/hooks/useUserProfile';
 import { peekReturnTo } from '@/lib/returnTo';
 import { lastSectionLandingPath } from '@/lib/lastSection';
-import { Search, Bot, Puzzle, TrophyIcon, Timer, Compass, Loader2, UserPlus, DoorOpen, ChessKnight } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import { Search, Bot, Puzzle, TrophyIcon, Timer, Compass, Loader2, UserPlus, DoorOpen } from 'lucide-react';
+import type { ComponentType } from 'react';
+import { FlawChessIcon } from '@/components/icons/FlawChessIcon';
 
 // A feature bullet: plain text, or a bold lead term ("Blunder Check:") followed by text.
 type FeatureBullet = string | { term: string; text: string };
@@ -33,7 +35,7 @@ type FeatureBullet = string | { term: string; text: string };
 // feeds it, then the engine and the bots it drives, then the statistics pages.
 const FEATURES: {
   slug: string;
-  icon: LucideIcon;
+  icon: ComponentType<{ className?: string; strokeWidth?: number }>;
   heading: string;
   desc: string | FeatureBullet[];
   screenshot: { src: string; alt: string };
@@ -76,7 +78,7 @@ const FEATURES: {
   },
   {
     slug: 'flawchess-engine',
-    icon: ChessKnight,
+    icon: FlawChessIcon,
     heading: 'Your Best Practical Move',
     desc: [
         'The FlawChess Engine shows your best practical move, not just the objective one: every move is scored by how likely you are to find and execute it, including the follow-ups.',
@@ -342,9 +344,9 @@ export function HomePageContent() {
           {/* Left column: existing hero content — centered at all breakpoints. */}
           <div className="text-center" data-testid="hero-left-column">
             <img
-              src="/icons/logo-384.png"
+              src={rookUrl}
               alt="FlawChess logo"
-              className="mx-auto mb-2 h-32 w-32 lg:h-36 lg:w-36"
+              className="mx-auto mb-4 h-40 w-40 lg:h-52 lg:w-52"
             />
             <h1 className="text-3xl lg:text-4xl font-bold leading-tight font-brand">
               Engines are flawless, humans play{' '}

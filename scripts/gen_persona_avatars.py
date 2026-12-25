@@ -76,7 +76,8 @@ _SOURCE_DIR = _REPO_ROOT / "frontend" / "src" / "assets" / "personas-source"
 # The 128x128 shipped variants (213-02, D-18) — the ONLY directory
 # `personaAvatars.ts`'s `import.meta.glob` scans.
 _BUNDLE_DIR = _REPO_ROOT / "frontend" / "src" / "assets" / "personas"
-_LOGO_REF_PATH = _REPO_ROOT / "frontend" / "public" / "icons" / "logo-256.png"
+# The horse that was the FlawChess logo until December 2026: the portraits are drawn in its style.
+_LOGO_REF_PATH = _SOURCE_DIR / "style-reference-horse.png"
 
 # The 4 style names the doc's demeanor bullets and persona ids both key off —
 # mirrors personaRegistry.ts's STYLE_SECTION_ORDER (Attacker/Trickster/Grinder/Wall).
@@ -458,7 +459,7 @@ def parse_args() -> argparse.Namespace:
         "--logo-ref",
         action="store_true",
         dest="logo_ref",
-        help="Pass frontend/public/icons/logo-256.png as a style-reference image.",
+        help="Pass the horse (personas-source/style-reference-horse.png) as a style-reference image.",
     )
     parser.add_argument(
         "--column-refs",

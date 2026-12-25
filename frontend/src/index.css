@@ -82,7 +82,8 @@
     /* Theme variables used by lib/theme.ts and the utilities below. These are the classic
        theme's values; the other themes override them in their [data-theme] block. */
     --app-font: 'Nunito Sans', sans-serif;
-    --app-font-brand: 'Fredoka', sans-serif;
+    /* Only the bold cut is loaded (index.html), so every weight set on .font-brand shows it. */
+    --app-font-brand: 'Aleo', serif;
     /* The browser toolbar color (lib/appTheme.ts): the color of the header below it. Also in
        index.html and the manifest in vite.config.ts. */
     --browser-chrome: #1a1613;

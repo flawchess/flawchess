@@ -65,7 +65,11 @@ uv run --project analysis --with ty ty check analysis/
 npm --prefix frontend run lint
 ```
 
-**`analysis/` is not optional, and the pre-push hook does NOT cover it.** The hook runs ruff format, ruff check and ty over `app/ tests/ scripts/` only, so a clean "✓ pre-push gates passed" says nothing about `analysis/` — while CI gates it in two separate steps ("Format check (ruff)" over `analysis/`, and "Type check (ty, analysis project)" in `analysis/`'s own venv). Treating the hook as a substitute for this block cost two full CI round-trips on 2026-09-02: first a ruff format drift in `analysis/game_review_study/`, then a `not-iterable` ty error on an unguarded `fetchone()` in `analysis/tilt_study/`. Note the analysis ty check uses `--project analysis` because that directory has its own venv; running plain `ty check analysis/` from the root venv gives phantom unresolved-import errors.
+**Run this block even though the pre-push hook repeats most of it.** The hook (`bin/install_pre_push_hook.sh`) checks ruff format, ruff check and both ty runs, `analysis/` included, but not the frontend lint, and it only checks: it never fixes or reformats a file. It can also be off without any sign: on 2026-12-25 `core.hooksPath` still pointed to the repo's old location, so git skipped the hook on every push. A push that doesn't print "✓ pre-push gates passed" ran no hook. Then look at `git config --show-origin --get-all core.hooksPath` (should print nothing) and reinstall the hook.
+
+**`analysis/` is not optional.** CI gates it in two separate steps ("Format check (ruff)" over `analysis/`, and "Type check (ty, analysis project)" in `analysis/`'s own venv), and leaving it out cost two full CI round-trips on 2026-09-02. Its ty check uses `--project analysis` because that directory has its own venv; running plain `ty check analysis/` from the root venv gives phantom unresolved-import errors.
+
+**In a fresh worktree, run `uv sync --locked --group maia-inference` first**, as CI does. Without that group the root ty check, and with it the hook, fails with "Cannot resolve imported module `numpy`" / `onnxruntime`. That is the venv, not the code.
 
 Use `npm --prefix frontend ...` for every frontend command in this skill, never `cd frontend && ...`. The Bash tool's working directory persists across calls, so a bare `cd frontend` leaks into the next step (it once landed `bin/deploy.sh` in `frontend/` → "no such file or directory"). `--prefix` runs the npm script against `frontend/` without ever changing directory, so cwd can't leak even if the line is run on its own. If you ever do need a `cd`, wrap it in a subshell — `( cd frontend && ... )` — so the change is scoped to that one command.
 
@@ -238,7 +242,7 @@ This skill is set-and-forget. The default is: keep going, stream status, recover
 - Branch behind `origin/main` — `git pull --ff-only`.
 - Branch diverged but conflict is only in `package-lock.json` / `uv.lock` / `CHANGELOG.md` / generated files — resolve mechanically (see `references/ci-fixes.md`).
 - Frontend test that's a known flake — retry once via `gh run rerun --failed`.
-- Pre-push hook reformatting files — accept the reformat, commit, push again.
+- Pre-push hook rejecting the push over formatting — run the formatter, commit, push again (the hook only checks, it changes no files).
 - `bin/deploy.sh` `scp` fails on a network blip — retry once.
 
 When in doubt: prefer continuing with a noted caveat over halting. Halting wastes the "set and forget" property the user explicitly asked for.

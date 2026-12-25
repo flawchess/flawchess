@@ -18,6 +18,11 @@ label sheet.
 no longer asks a threat question whose key is engine-only, which covers candidate 2. Candidates 3 and 4 and the
 copy of report 11 are open, plus what s7t left behind, see "Taken Over From SEED-261220-s7t".
 
+**Status 2026-12-25:** rule round 9 (rules version 9) narrows that rule on the owner's word: "If it's hard to
+find but clearly forced, I want to keep it in." An engine-only key is asked again when every good defence
+loses at least 2 points of material or gets mated (`FORCED_LOSS_MIN_MATERIAL` in `threat_check_rules.py`,
+with the measurement). Reports 12 to 14 stay out. The Maia cut stays as it is (owner).
+
 ## Why This Matters
 
 The Disagree button exists to feed rule fixes. The first twelve reports are read here position by

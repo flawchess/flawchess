@@ -34,12 +34,14 @@ from app.core.database import async_session_maker  # noqa: E402
 from app.services.engine import EnginePool  # noqa: E402
 from app.services.threat_grader import (  # noqa: E402
     capture_targets,
+    is_engine_only,
     null_move_board,
 )
 from app.services.threat_material import forced_wins_or_shallower  # noqa: E402
 from app.services.threat_search import (  # noqa: E402
     grade_with_veto,
     pool_search,
+    prove_forced_losses,
     search_null_lines,
     search_player_es,
 )
@@ -112,6 +114,8 @@ async def grade_once(board: chess.Board, pool: EnginePool, run: int) -> None:
         return
     material = forced_wins_or_shallower(null_board)
     verdict = await grade_with_veto(board, es_before, lines, material, search)
+    # Rule round 9: the drill also asks for a threat only the engine sees, when the loss is forced.
+    verdict = None if verdict is None else await prove_forced_losses(board, verdict, search)
     if verdict is None:
         print(f"run {run}: engine failed")
         return
@@ -127,6 +131,8 @@ async def grade_once(board: chess.Board, pool: EnginePool, run: int) -> None:
             else " (material search hit its node cap: graded on a shallower one, as the board does)"
         )
     )
+    if verdict.verdict == "threat" and is_engine_only(verdict):
+        print("  engine-only key without a forced loss: the drill does not ask for it")
     for line in verdict.lines:
         flags = [
             name

@@ -21,13 +21,19 @@ from app.services import threat_check_asking as asking
 from app.services.threat_check_asking import (
     MaiaAsker,
     MaiaPolicy,
-    is_engine_only,
     key_probability,
     policy_from_json,
     policy_json,
 )
 from app.services.threat_check_rules import THREAT_KEY_MIN_MAIA_PROB, THREAT_MAIA_DEFAULT_ELO
-from app.services.threat_grader import GradedLine, LineKind, ThreatVerdict, Verdict, null_move_board
+from app.services.threat_grader import (
+    GradedLine,
+    LineKind,
+    ThreatVerdict,
+    Verdict,
+    is_engine_only,
+    null_move_board,
+)
 from app.services.threat_search import GradedQuestion
 from tests.threat_check_stubs import FixedPolicy
 

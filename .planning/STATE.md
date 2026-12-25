@@ -23,6 +23,8 @@ Last activity: 2026-12-24 - Phase 289 merged to `main`, ahead of Phase 288
 
 Open threads carried forward (not blockers):
 
+- **After the next release:** Threat Check is at rules version 9 (2026-12-25, forced losses behind engine-only keys). Run `scripts/threat_check/regrade_windows.py --db prod --execute`, then `fill_pool.py`. Until the regrade the pool's version 8 windows are not served. Dry run on dev: 122 of 126 windows regrade from stored evidence, no key changes.
+
 - Phase 282 (`phases/282-threat-check-train-mode/UAT.md`): released 2026-12-17 (#557), prod pool filled the same day (L-3, 1,200 windows; run it again after every rules bump). Q-83 (one streak day for user 975) closed without a write, owner's call. Open: on 2026-12-31: re-check Score % against real trainers (query and decision rule in L-4). Not seeded: dead rows A2 (Q-64). Rule round 7: the candidate is in the closed seed (`seeds/closed/SEED-261204-z0n-...md`, "Carried over from Phase 282"), plus the trainers' reports (7 by 2026-12-19); do it before the TypeScript port of SEED-261204-eji. Also open: whether the mode's coach hosts its own drill (Q-54).
 
 - DATA-GAPS #31: the 22 games with a partial eval gap are repaired (2026-12-19). 13 more listed games lack only the eval of the last move, not looked into.

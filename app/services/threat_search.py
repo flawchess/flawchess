@@ -16,7 +16,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from concurrent.futures import Executor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 from typing import Any, Final, Protocol
 
@@ -25,6 +25,7 @@ import chess
 from app.services import engine
 from app.services.engine import PvLine
 from app.services.threat_check_rules import (
+    FORCED_LOSS_DEFENCES,
     THREAT_SEARCH_MULTIPV,
     THREAT_SEARCH_NODES,
     THREAT_VETO_NODES,
@@ -35,9 +36,11 @@ from app.services.threat_grader import (
     ThreatVerdict,
     classify_threat,
     grade_line,
+    is_engine_only,
     null_move_board,
     player_es,
     question_eligible,
+    with_forced_loss,
 )
 from app.services.threat_material import MaterialSearch, forced_wins
 
@@ -328,6 +331,47 @@ async def grade_with_veto(
         scores += kept
 
 
+async def prove_forced_losses(
+    board: chess.Board, verdict: ThreatVerdict, search: SearchFn
+) -> ThreatVerdict | None:
+    """The verdict of a threat by the engine test alone, with the loss behind it where that loss is
+    forced (rule round 9); any other verdict as it is.
+
+    One search per key move, of the player's best replies to it, at the veto's budget. A key line
+    whose loss is forced gets that material (or mate) and the best reply (`with_forced_loss`), so
+    the key is no longer engine-only and is asked for (`threat_check_asking.py`). The verdict and
+    the key stay the same. None when a search failed: the question must not be stored as engine-only
+    then."""
+    if verdict.verdict != "threat" or not is_engine_only(verdict):
+        return verdict
+    null_board = null_move_board(board)
+    slots = asyncio.Semaphore(VETO_SEARCH_CONCURRENCY)
+
+    async def _replies(move: str) -> tuple[EngineLine, ...] | None:
+        after = null_board.copy(stack=False)
+        after.push(chess.Move.from_uci(move))
+        if after.is_game_over():
+            return ()
+        async with slots:
+            lines = await search(after, FORCED_LOSS_DEFENCES, deep=True)
+        return to_engine_lines(lines) if lines else None
+
+    moves = tuple(line.move for line in verdict.lines if line.kind == "threat")
+    replies = dict(
+        zip(moves, await asyncio.gather(*(_replies(move) for move in moves)), strict=True)
+    )
+    graded: list[GradedLine] = []
+    for line in verdict.lines:
+        if line.kind != "threat":
+            graded.append(line)
+            continue
+        found = replies[line.move]
+        if found is None:
+            return None
+        graded.append(with_forced_loss(null_board, line, found) or line)
+    return replace(verdict, lines=tuple(graded))
+
+
 @dataclass(frozen=True, slots=True)
 class GradedQuestion:
     """A graded question: the player's ES before it (stored or searched), the verdict, and the
@@ -366,6 +410,9 @@ async def grade_question(
     )
     # The node cap ended the material search: the key could miss a threat, so no question.
     if verdict is None or not verdict.complete:
+        return None
+    verdict = await prove_forced_losses(board, verdict, recorded)
+    if verdict is None:
         return None
     return GradedQuestion(
         es_before=es_before, verdict=verdict, evidence=tuple(recorded.records.values())
