@@ -3,8 +3,10 @@
 The grader (`threat_grader.py`) says what the key of a position is. This module says whether a
 sequence asks for it. Two rules, both on questions with the verdict "threat":
 
-- Engine-only keys (`is_engine_only`): the key holds no capture that pays on its own square, no
-  mate and no forced material win. It is there by the engine test alone.
+- Engine-only keys (`threat_grader.is_engine_only`): the key holds no capture that pays on its own
+  square, no mate and no forced material win. It is there by the engine test alone. A key whose
+  loss is forced further on than the material search sees is none of these: the grading proves it
+  with a search of its own (`threat_search.prove_forced_losses`, rule round 9).
 - The Maia cut (`key_probability`): Maia gives the key less than THREAT_KEY_MIN_MAIA_PROB, summed
   over the accepted moves, on the null-move board, at the game player's pinned Elo.
 
@@ -40,7 +42,7 @@ from app.services.threat_check_rules import (
     THREAT_KEY_MIN_MAIA_PROB,
     THREAT_MAIA_DEFAULT_ELO,
 )
-from app.services.threat_grader import ThreatVerdict, null_move_board
+from app.services.threat_grader import is_engine_only, null_move_board
 from app.services.threat_search import GradedQuestion
 
 logger = logging.getLogger(__name__)
@@ -78,16 +80,6 @@ async def maia_policy(fen: str, elo: float) -> Mapping[str, float] | None:
     """The process-wide Maia session (`maia_engine`), off the event loop: an inference takes about
     80 ms on its one thread."""
     return await asyncio.to_thread(maia_engine.full_policy, fen, elo)
-
-
-def is_engine_only(verdict: ThreatVerdict) -> bool:
-    """D-02: no key line holds a capture that pays on its own square, a mate or a forced material
-    win. The key lines are the verdict's lines of kind "threat" (the accepted first moves)."""
-    return not any(
-        line.pays > 0 or line.mate_ply is not None or (line.material or 0) > 0
-        for line in verdict.lines
-        if line.kind == "threat"
-    )
 
 
 def key_probability(probs: Mapping[str, float], moves: Sequence[str]) -> float:

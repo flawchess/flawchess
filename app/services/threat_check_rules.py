@@ -52,7 +52,11 @@ from app.services.eval_utils import eval_cp_to_expected_score
 #     (ENGINE_ONLY_KEYS_ASKED). No key or verdict changes: the rules sit in the preparation, after
 #     the grader (`threat_check_asking.py`). The regrade needs Maia for the windows of version 7,
 #     which hold no stored policy (`regrade_windows.py` starts it).
-THREAT_RULES_VERSION: Final[int] = 8
+# 9 = rule round 9 (owner, 2026-12-25): an engine-only key is asked after all when the loss behind it
+#     is forced (FORCED_LOSS_MIN_MATERIAL). No key or verdict changes. No stored window of version
+#     8 holds an engine-only key, so the regrade confirms those from their evidence, and the
+#     anchors version 8 turned down are candidates again for the fill.
+THREAT_RULES_VERSION: Final[int] = 9
 
 # SEED-261220-e4v: the oldest rules version whose unserved windows are kept for a regrade. The app
 # deletes unserved windows below it (the rebuild of before). Raise it to the new version in a round
@@ -62,6 +66,8 @@ THREAT_RULES_VERSION: Final[int] = 8
 # with a question that is no longer asked, and searches again where a budget changed.
 # Phase 285 (owner, D-13): rule round 8 leaves it at 7. Its two exclusions are "a question that is
 # no longer asked", so the regrade drops such a window and the fill builds it anew.
+# Rule round 9 leaves it at 7 too: it only asks more. A stored window may play a forced engine-only
+# threat in its lead through, as it did before.
 THREAT_REGRADE_FROM_VERSION: Final[int] = 7
 
 # ---------------------------------------------------------------------------
@@ -175,6 +181,22 @@ THREAT_KEY_MIN_MAIA_PROB: Final[float] = 0.15
 # reports on such keys were justified. A one-pawn win found by the material search stays asked
 # ("clean pawn wins are threats", THREAT_MIN_MATERIAL).
 ENGINE_ONLY_KEYS_ASKED: Final[bool] = False
+# The exception (rule round 9; owner, 2026-12-25: "if it's hard to find but clearly forced, I want
+# to keep it in"). The material search sees THREAT_LINE_DEPTH plies past the threat, so a queen
+# trapped now and taken three moves later was engine-only and left out. One more search of the
+# position after the threat reads the defender's best FORCED_LOSS_DEFENCES moves. The loss is
+# forced when every defence within FORCED_LOSS_ES_MARGIN of the best one ends at least
+# FORCED_LOSS_MIN_MATERIAL down, or mated. Only the main line is not enough: there the defender
+# may give material up although they need not. The line then carries that material and the best
+# defence, so its key is no longer engine-only (`threat_grader.with_forced_loss`).
+# Measured on 125 engine-only questions (recordings, answered prod questions, reports): two queen
+# traps stay in, the three disputed keys (reports 12 to 14) and the owner's one "no threat" label
+# stay out, and 11 of 51 recorded ones come back. At 1 instead of 2 points vague one-pawn endings
+# came back too. The search has the veto's budget (THREAT_VETO_NODES), about 1.3 s on the dev box,
+# and 2.5% of the questions need it.
+FORCED_LOSS_MIN_MATERIAL: Final[int] = 2
+FORCED_LOSS_DEFENCES: Final[int] = 6
+FORCED_LOSS_ES_MARGIN: Final[float] = 0.10
 # The Elo Maia reads a question at when the game has no rating to pin (10 of 326 own windows on
 # prod, never a pool window): Blunder Check's default level.
 THREAT_MAIA_DEFAULT_ELO: Final[float] = DEFAULT_USER_LEVEL_ELO

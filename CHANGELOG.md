@@ -28,6 +28,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 - Bots: Finn the Shark, Vlad the Bat and Gunnar the Moose play stronger than in their first days, to close the gap to the strongest row. They are rated about 2250, 2300 and 2200 now, up from 2100.
 - Bots: the names of the playing styles stay at the top while you scroll through the list.
 - Bots: on an unfolded foldable in landscape, the dialog of a bot is wider and has two columns, so the Play button is in sight without scrolling.
+- Threat Check: it now also asks for threats that win material a few moves later, such as trapping a queen. They were left out before, together with threats nobody could explain. Only those where every good defence loses at least two points of material come back.
 - Activity dashboard: it now looks like the rest of the app and follows the theme picked in Settings. Before, it had its own colors, fonts and buttons, whatever the theme.
 - Frozen Lake: the ice knight beside the page is now carved like a standard Staunton knight, and the trees on the shore stand on the snow instead of ending in a straight line.
 - The Old Library theme is now called Steampunk Library, and looks it. The candle sits on a brass burner with a gauge and a valve. The hourglass hangs in a toothed wheel: its sand runs through grain by grain, and when it is empty, the gears turn it over and it starts again.

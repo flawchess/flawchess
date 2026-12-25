@@ -55,6 +55,11 @@ what the opponent can force. It is blind past its horizon (a mating attack, a pr
 there the engine test takes over; its comparison with the fourth-best line keeps out the positions
 where every opponent move is good because the player needed their own move.
 
+A key by step 3 alone shows no material and no mate, so the drill leaves it out
+(`threat_check_asking.py`), unless the loss behind it is forced further on than step 2 sees: the
+player's best replies to the threat get a search of their own, and every good one must lose
+material (rule round 9, `with_forced_loss`). That changes the line, not the verdict or the key.
+
 Line kinds: ``threat`` (passes step 2 or 3), ``near`` (an engine line costing THREAT_ES_DROP that
 does not stand out, or that rides on a heavier forced win or delays another one), ``quiet`` (the
 rest, a parry at any cost included). A forced win outside the engine's lines is a line of its own, with the material
@@ -70,7 +75,10 @@ from typing import Literal
 import chess
 
 from app.services.eval_utils import eval_cp_to_expected_score, eval_mate_to_expected_score
+from app.services.line_material import LINE_LOSS_DEPTHS, quiet_best_line_facts
 from app.services.threat_check_rules import (
+    FORCED_LOSS_ES_MARGIN,
+    FORCED_LOSS_MIN_MATERIAL,
     MATERIAL_SEARCH_NODE_CAP,
     QUESTION_ES_HIGH,
     QUESTION_ES_LOW,
@@ -284,6 +292,17 @@ class ThreatVerdict:
     # line scores yet, as UCI. The caller searches them and grades again with `scores`; until then
     # they count.
     unscored: tuple[str, ...] = ()
+
+
+def is_engine_only(verdict: ThreatVerdict) -> bool:
+    """Phase 285 D-02: no key line holds a capture that pays on its own square, a mate or a forced
+    material win. The key lines are the verdict's lines of kind "threat" (the accepted first
+    moves)."""
+    return not any(
+        line.pays > 0 or line.mate_ply is not None or (line.material or 0) > 0
+        for line in verdict.lines
+        if line.kind == "threat"
+    )
 
 
 def player_es(cp: int | None, mate: int | None, player: chess.Color) -> float | None:
@@ -1363,3 +1382,60 @@ def classify_threat(
     if near:
         return ThreatVerdict("unclear", near, graded, material.complete)
     return ThreatVerdict("none", (), graded, material.complete)
+
+
+# ---------------------------------------------------------------------------
+# Forced losses behind an engine-only key (rule round 9)
+# ---------------------------------------------------------------------------
+
+
+def _lost_material(null_board: chess.Board, pv: Sequence[str]) -> int | None:
+    """What the opponent is up at the deepest quiet point of `pv`, a line from `null_board` on;
+    None when the line is too short to tell. Every capture counts, as in the rest of the grader
+    (D-31)."""
+    facts = quiet_best_line_facts(null_board, " ".join(pv), desperado_exclusion=False)
+    settled = (facts.material_at(depth) for depth in reversed(LINE_LOSS_DEPTHS))
+    return next((material for material in settled if material is not None), None)
+
+
+def _mated_ply(null_board: chess.Board, reply: EngineLine) -> int | None:
+    """The line ply (the threat is ply 0) at which `reply`, a line from the position after the
+    threat, ends in the opponent's mate; None when it does not."""
+    from_null_board = _engine_mate_ply(reply, null_board)
+    # That count starts with the opponent to move. Here the threat and the reply come first.
+    return None if from_null_board is None else from_null_board + 2
+
+
+def with_forced_loss(
+    null_board: chess.Board, line: GradedLine, replies: Sequence[EngineLine]
+) -> GradedLine | None:
+    """`line`, a key line by the engine test alone, with the loss behind it when that loss is
+    forced; None when it is not.
+
+    `replies` are the engine's lines of the player's best moves after the threat. The loss is forced
+    when every reply within FORCED_LOSS_ES_MARGIN of the best one ends FORCED_LOSS_MIN_MATERIAL
+    down or mated. One reply that keeps the material is enough against it, and so is one whose line
+    is too short to tell. The line then shows the best reply, and the least the player loses."""
+    scored = [
+        (es, reply)
+        for reply in replies
+        if (es := player_es(reply.cp, reply.mate, not null_board.turn)) is not None
+    ]
+    if not scored:
+        return None
+    best_es, best = max(scored, key=lambda entry: entry[0])
+    losses: list[int] = []
+    for es, reply in scored:
+        if es < best_es - FORCED_LOSS_ES_MARGIN or _mated_ply(null_board, reply) is not None:
+            continue
+        lost = _lost_material(null_board, (line.move, *reply.pv))
+        if lost is None or lost < FORCED_LOSS_MIN_MATERIAL:
+            return None
+        losses.append(lost)
+    return replace(
+        line,
+        pv=(line.move, *best.pv),
+        material=min(losses) if losses else line.material,
+        mate_ply=_mated_ply(null_board, best),
+        forced=True,
+    )

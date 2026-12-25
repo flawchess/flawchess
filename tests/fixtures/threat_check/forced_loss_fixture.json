@@ -1,0 +1,1592 @@
+{
+ "description": "Threat questions whose key passes only the engine test, with the engine answers of their grading (rule round 9). `forced`: whether the loss behind the key is forced, so that the question is asked. Recorded 2026-12-25 with grade_question on the app's engine pool.",
+ "entries": [
+  {
+   "name": "queen trapped on b7 after 11...Nb4 (owner, Sparring game)",
+   "fen": "r2qkb1r/1Q3pp1/p4n1p/3p1p2/1n1P4/2N1PN2/PP3PPP/R1B2RK1 w kq - 1 12",
+   "key": [
+    "a8b8"
+   ],
+   "forced": true,
+   "evidence": [
+    {
+     "fen": "r2qkb1r/1Q3pp1/p4n1p/3p1p2/1n1P4/2N1PN2/PP3PPP/R1B2RK1 w kq - 1 12",
+     "multipv": 1,
+     "nodes": 400000,
+     "lines": [
+      {
+       "cp": 147,
+       "mate": null,
+       "pv": [
+        "f3e5",
+        "f8e7",
+        "e5c6",
+        "b4c6",
+        "b7c6",
+        "e8f8",
+        "c3a4",
+        "g7g6",
+        "c6b6",
+        "d8e8",
+        "a4c5",
+        "h6h5"
+       ]
+      }
+     ]
+    },
+    {
+     "fen": "r2qkb1r/1Q3pp1/p4n1p/3p1p2/1n1P4/2N1PN2/PP3PPP/R1B2RK1 b kq - 2 12",
+     "multipv": 4,
+     "nodes": 400000,
+     "lines": [
+      {
+       "cp": -354,
+       "mate": null,
+       "pv": [
+        "a8b8",
+        "b7a7",
+        "d8c8",
+        "f3e5",
+        "b8b7",
+        "a7b7",
+        "c8b7",
+        "c1d2",
+        "f8e7",
+        "a2a3",
+        "b4c6",
+        "a1c1"
+       ]
+      },
+      {
+       "cp": 0,
+       "mate": null,
+       "pv": [
+        "f8d6",
+        "a2a3",
+        "a8b8",
+        "b7a7",
+        "b8a8",
+        "a7b7"
+       ]
+      },
+      {
+       "cp": 0,
+       "mate": null,
+       "pv": [
+        "f8e7",
+        "a2a3",
+        "a8b8",
+        "b7a7",
+        "b8a8",
+        "a7b7"
+       ]
+      },
+      {
+       "cp": 0,
+       "mate": null,
+       "pv": [
+        "f6g4",
+        "c3a4",
+        "a8b8",
+        "b7a7",
+        "d8c8",
+        "a4b6",
+        "c8d8",
+        "b6a4"
+       ]
+      }
+     ]
+    },
+    {
+     "fen": "1r1qkb1r/1Q3pp1/p4n1p/3p1p2/1n1P4/2N1PN2/PP3PPP/R1B2RK1 w k - 3 13",
+     "multipv": 6,
+     "nodes": 1500000,
+     "lines": [
+      {
+       "cp": -326,
+       "mate": null,
+       "pv": [
+        "b7a7",
+        "d8c8",
+        "f3e5",
+        "b8b7",
+        "c3b5",
+        "b7a7",
+        "b5a7",
+        "c8b7",
+        "c1d2",
+        "f8d6",
+        "a2a3",
+        "b4d3"
+       ]
+      },
+      {
+       "cp": -387,
+       "mate": null,
+       "pv": [
+        "b7b8",
+        "d8b8",
+        "f3e5",
+        "f8d6",
+        "c1d2",
+        "d6e5",
+        "d4e5",
+        "b8e5",
+        "c3a4",
+        "b4c6",
+        "f1c1",
+        "e5e6"
+       ]
+      },
+      {
+       "cp": -477,
+       "mate": null,
+       "pv": [
+        "a2a3",
+        "b8b7",
+        "a3b4",
+        "f8b4",
+        "a1a6",
+        "b7b6",
+        "a6b6",
+        "d8b6",
+        "c3a4",
+        "b6b8",
+        "c1d2",
+        "b4d2"
+       ]
+      },
+      {
+       "cp": -550,
+       "mate": null,
+       "pv": [
+        "b7b4",
+        "f8b4",
+        "f3e5",
+        "d8c8",
+        "e3e4",
+        "f5e4",
+        "c1f4",
+        "g7g5",
+        "a2a3",
+        "g5f4",
+        "a3b4"
+       ]
+      },
+      {
+       "cp": -559,
+       "mate": null,
+       "pv": [
+        "c3d5",
+        "b8b7",
+        "d5f6",
+        "g7f6",
+        "c1d2",
+        "a6a5",
+        "d2b4",
+        "f8b4",
+        "f1c1",
+        "h6h5",
+        "c1c6",
+        "e8g8"
+       ]
+      },
+      {
+       "cp": -586,
+       "mate": null,
+       "pv": [
+        "c1d2",
+        "b8b7",
+        "c3a4",
+        "f6e4",
+        "f1c1",
+        "b7b8",
+        "f3e5",
+        "e4d2",
+        "a2a3",
+        "f8d6",
+        "a3b4",
+        "d6e5"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "the same queen a move later, after 12...Be7",
+   "fen": "r2qk2r/1Q2bpp1/p4n1p/3pNp2/1n1P4/2N1P3/PP3PPP/R1B2RK1 w kq - 3 13",
+   "key": [
+    "a8b8"
+   ],
+   "forced": true,
+   "evidence": [
+    {
+     "fen": "r2qk2r/1Q2bpp1/p4n1p/3pNp2/1n1P4/2N1P3/PP3PPP/R1B2RK1 w kq - 3 13",
+     "multipv": 1,
+     "nodes": 400000,
+     "lines": [
+      {
+       "cp": 137,
+       "mate": null,
+       "pv": [
+        "e5c6",
+        "b4c6",
+        "b7c6",
+        "e8f8",
+        "c1d2",
+        "g7g6",
+        "c3a4",
+        "f8g7",
+        "c6b6",
+        "d8e8",
+        "a4c5",
+        "f6e4"
+       ]
+      }
+     ]
+    },
+    {
+     "fen": "r2qk2r/1Q2bpp1/p4n1p/3pNp2/1n1P4/2N1P3/PP3PPP/R1B2RK1 b kq - 4 13",
+     "multipv": 4,
+     "nodes": 400000,
+     "lines": [
+      {
+       "cp": -152,
+       "mate": null,
+       "pv": [
+        "a8b8",
+        "b7a7",
+        "d8c8",
+        "a2a3",
+        "b8b7",
+        "a7b7",
+        "c8b7",
+        "a3b4",
+        "e7b4",
+        "f1d1",
+        "b4d6",
+        "c1d2"
+       ]
+      },
+      {
+       "cp": 17,
+       "mate": null,
+       "pv": [
+        "e8g8",
+        "c3a4",
+        "a8b8",
+        "b7a7",
+        "e7d6",
+        "c1d2",
+        "d8e8",
+        "b2b3",
+        "d6e5",
+        "d4e5",
+        "e8e5",
+        "a1c1"
+       ]
+      },
+      {
+       "cp": 88,
+       "mate": null,
+       "pv": [
+        "a8c8",
+        "a2a3",
+        "c8b8",
+        "e5c6",
+        "b8b7",
+        "c6d8",
+        "e8d8",
+        "a3b4",
+        "e7b4",
+        "a1a6",
+        "d8e7",
+        "f2f3"
+       ]
+      },
+      {
+       "cp": 88,
+       "mate": null,
+       "pv": [
+        "h6h5",
+        "e5c6",
+        "b4c6",
+        "b7c6",
+        "e8f8",
+        "c1d2",
+        "g7g6",
+        "c3a4",
+        "f8g7",
+        "c6b6",
+        "d8e8",
+        "a4c5"
+       ]
+      }
+     ]
+    },
+    {
+     "fen": "1r1qk2r/1Q2bpp1/p4n1p/3pNp2/1n1P4/2N1P3/PP3PPP/R1B2RK1 w k - 5 14",
+     "multipv": 6,
+     "nodes": 1500000,
+     "lines": [
+      {
+       "cp": -156,
+       "mate": null,
+       "pv": [
+        "b7a7",
+        "d8c8",
+        "a2a3",
+        "b8b7",
+        "a7b7",
+        "c8b7",
+        "a3b4",
+        "e7b4",
+        "c1d2",
+        "e8g8",
+        "f1d1",
+        "b4d6"
+       ]
+      },
+      {
+       "cp": -340,
+       "mate": null,
+       "pv": [
+        "b7b8",
+        "d8b8",
+        "a2a3",
+        "b4c2",
+        "a1a2",
+        "b8b3",
+        "e5c6",
+        "e7d6",
+        "c6a5",
+        "b3b8",
+        "b2b4",
+        "d6h2"
+       ]
+      },
+      {
+       "cp": -345,
+       "mate": null,
+       "pv": [
+        "e5c6",
+        "b8b7",
+        "c6d8",
+        "e8d8",
+        "c3a4",
+        "d8d7",
+        "c1d2",
+        "h8b8",
+        "f1c1",
+        "f6e4",
+        "d2e1",
+        "b4d3"
+       ]
+      },
+      {
+       "cp": -416,
+       "mate": null,
+       "pv": [
+        "b7e7",
+        "d8e7",
+        "a2a3",
+        "b4c2",
+        "a1a2",
+        "e7c7",
+        "c3a4",
+        "f6g4",
+        "e5g4",
+        "c7c4",
+        "a4c5",
+        "c4a2"
+       ]
+      },
+      {
+       "cp": -422,
+       "mate": null,
+       "pv": [
+        "a2a3",
+        "b8b7",
+        "a3b4",
+        "e8g8",
+        "a1a6",
+        "b7b6",
+        "b4b5",
+        "b6a6",
+        "b5a6",
+        "d8b6",
+        "b2b4",
+        "b6a6"
+       ]
+      },
+      {
+       "cp": -469,
+       "mate": null,
+       "pv": [
+        "b7c6",
+        "b4c6",
+        "e5c6",
+        "d8c7",
+        "c6b8",
+        "c7b8",
+        "c1d2",
+        "e8g8",
+        "f1c1",
+        "e7d6",
+        "g2g3",
+        "g8h8"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Rxg3+, labelled a threat by the owner",
+   "fen": "rn2k1n1/ppp2pp1/3p2q1/2b1p3/2B1P3/3P2Br/PPP2P1P/RN1Q1RK1 w q - 0 11",
+   "key": [
+    "h3g3"
+   ],
+   "forced": true,
+   "evidence": [
+    {
+     "fen": "rn2k1n1/ppp2pp1/3p2q1/2b1p3/2B1P3/3P2Br/PPP2P1P/RN1Q1RK1 w q - 0 11",
+     "multipv": 1,
+     "nodes": 400000,
+     "lines": [
+      {
+       "cp": -103,
+       "mate": null,
+       "pv": [
+        "g1g2",
+        "h3h5",
+        "c2c3",
+        "b8c6",
+        "a2a4",
+        "c5b6",
+        "b1d2",
+        "e8c8",
+        "f1g1",
+        "g8h6",
+        "b2b4",
+        "a7a5"
+       ]
+      }
+     ]
+    },
+    {
+     "fen": "rn2k1n1/ppp2pp1/3p2q1/2b1p3/2B1P3/3P2Br/PPP2P1P/RN1Q1RK1 b q - 1 11",
+     "multipv": 4,
+     "nodes": 400000,
+     "lines": [
+      {
+       "cp": -463,
+       "mate": null,
+       "pv": [
+        "h3g3",
+        "g1h1",
+        "g3h3",
+        "f1g1",
+        "g6h6",
+        "g1g2",
+        "g8f6",
+        "b1d2",
+        "a7a5",
+        "d2f3",
+        "e8e7",
+        "f3g5"
+       ]
+      },
+      {
+       "cp": -238,
+       "mate": null,
+       "pv": [
+        "d6d5",
+        "c4b5",
+        "c7c6",
+        "g1g2",
+        "h3h6",
+        "b5a4",
+        "d5e4",
+        "b1d2",
+        "b8d7",
+        "d2e4",
+        "f7f5",
+        "e4c5"
+       ]
+      },
+      {
+       "cp": -170,
+       "mate": null,
+       "pv": [
+        "b8d7",
+        "g1g2",
+        "h3h5",
+        "c2c3",
+        "g8f6",
+        "b2b4",
+        "d6d5",
+        "e4d5",
+        "c5d6",
+        "f1g1"
+       ]
+      },
+      {
+       "cp": -163,
+       "mate": null,
+       "pv": [
+        "b8c6",
+        "g1g2",
+        "h3h5",
+        "b1d2",
+        "e8c8",
+        "c2c3",
+        "c5b6",
+        "a2a4",
+        "g8e7",
+        "d1f3",
+        "f7f5",
+        "e4f5"
+       ]
+      }
+     ]
+    },
+    {
+     "fen": "rn2k1n1/ppp2pp1/3p2q1/2b1p3/2B1P3/3P2r1/PPP2P1P/RN1Q1RK1 w q - 0 12",
+     "multipv": 6,
+     "nodes": 1500000,
+     "lines": [
+      {
+       "cp": -486,
+       "mate": null,
+       "pv": [
+        "g1h1",
+        "g3h3",
+        "b1c3",
+        "b8c6",
+        "c3d5",
+        "g6h6",
+        "d1g4",
+        "h3h2",
+        "h1g1",
+        "c6d4"
+       ]
+      },
+      {
+       "cp": -742,
+       "mate": null,
+       "pv": [
+        "h2g3",
+        "g6g3",
+        "g1h1",
+        "g3h3",
+        "h1g1",
+        "g8f6",
+        "d3d4",
+        "f6g4",
+        "d1g4",
+        "h3g4",
+        "g1h1",
+        "b8c6"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "g2, labelled a threat by the owner: the pawn queens",
+   "fen": "1k6/8/8/6K1/8/5Rpr/8/8 w - - 0 46",
+   "key": [
+    "g3g2"
+   ],
+   "forced": true,
+   "evidence": [
+    {
+     "fen": "1k6/8/8/6K1/8/5Rpr/8/8 w - - 0 46",
+     "multipv": 1,
+     "nodes": 400000,
+     "lines": [
+      {
+       "cp": 5,
+       "mate": null,
+       "pv": [
+        "f3f1",
+        "g3g2",
+        "f1g1",
+        "h3g3",
+        "g5f4",
+        "g3g6",
+        "f4f3",
+        "g6f6",
+        "f3g2",
+        "f6f8",
+        "g2h2",
+        "f8h8"
+       ]
+      }
+     ]
+    },
+    {
+     "fen": "1k6/8/8/6K1/8/5Rpr/8/8 b - - 1 46",
+     "multipv": 4,
+     "nodes": 400000,
+     "lines": [
+      {
+       "cp": -236,
+       "mate": null,
+       "pv": [
+        "g3g2",
+        "f3h3",
+        "g2g1q",
+        "g5h4",
+        "b8c7",
+        "h3g3",
+        "g1d4",
+        "h4g5",
+        "c7d6",
+        "g3g4",
+        "d4h8",
+        "g4g3"
+       ]
+      },
+      {
+       "cp": -7,
+       "mate": null,
+       "pv": [
+        "b8c8",
+        "f3f8",
+        "c8b7",
+        "f8f1",
+        "g3g2",
+        "f1b1",
+        "b7c8",
+        "b1g1",
+        "h3h8",
+        "g5g4",
+        "h8f8",
+        "g1g2"
+       ]
+      },
+      {
+       "cp": 0,
+       "mate": null,
+       "pv": [
+        "b8b7",
+        "f3f7",
+        "b7b8",
+        "f7g7",
+        "g3g2",
+        "g5f4",
+        "g2g1q",
+        "g7g1",
+        "b8c7",
+        "g1g7",
+        "c7d6",
+        "g7g6"
+       ]
+      },
+      {
+       "cp": 0,
+       "mate": null,
+       "pv": [
+        "b8a7",
+        "f3f7",
+        "a7b8",
+        "g5f4",
+        "h3h1",
+        "f7f8",
+        "b8a7",
+        "f8f7",
+        "a7b8"
+       ]
+      }
+     ]
+    },
+    {
+     "fen": "1k6/8/8/6K1/8/5R1r/6p1/8 w - - 0 47",
+     "multipv": 6,
+     "nodes": 1500000,
+     "lines": [
+      {
+       "cp": -227,
+       "mate": null,
+       "pv": [
+        "f3h3",
+        "g2g1q",
+        "g5h4",
+        "b8c7",
+        "h3g3",
+        "g1h2",
+        "h4g4",
+        "c7d6",
+        "g3e3",
+        "d6c5",
+        "e3c3",
+        "c5d5"
+       ]
+      },
+      {
+       "cp": -497,
+       "mate": null,
+       "pv": [
+        "g5g4",
+        "h3f3",
+        "g4f3",
+        "g2g1q",
+        "f3e4",
+        "b8c8",
+        "e4e5",
+        "c8d7",
+        "e5e4",
+        "d7e6",
+        "e4f4",
+        "g1f2"
+       ]
+      },
+      {
+       "cp": -497,
+       "mate": null,
+       "pv": [
+        "g5f4",
+        "h3f3",
+        "f4f3",
+        "g2g1q",
+        "f3e4",
+        "b8c7",
+        "e4e5",
+        "c7d7",
+        "e5f4",
+        "d7e6",
+        "f4f3",
+        "e6f5"
+       ]
+      },
+      {
+       "cp": -710,
+       "mate": null,
+       "pv": [
+        "f3f8",
+        "b8c7",
+        "g5g4",
+        "h3h1",
+        "f8f7",
+        "c7d6",
+        "f7f6",
+        "d6d7",
+        "f6f7",
+        "d7e8",
+        "f7c7",
+        "g2g1q"
+       ]
+      },
+      {
+       "cp": -998,
+       "mate": null,
+       "pv": [
+        "f3f5",
+        "g2g1q",
+        "g5f6",
+        "h3h6",
+        "f6e5",
+        "g1e3",
+        "e5d5",
+        "e3e6",
+        "d5d4",
+        "e6f5",
+        "d4e3",
+        "f5f7"
+       ]
+      },
+      {
+       "cp": null,
+       "mate": -13,
+       "pv": [
+        "f3f7",
+        "g2g1q",
+        "g5f6",
+        "g1d4",
+        "f6f5",
+        "h3f3",
+        "f5e6",
+        "d4c4",
+        "e6d6",
+        "c4f7",
+        "d6c5",
+        "f3h3"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Disagree report 13, justified: material given up freely in the main line",
+   "fen": "8/7p/6p1/pppk4/3p1PP1/1P1K4/1B5P/8 w - - 1 38",
+   "key": [
+    "c5c4",
+    "a5a4"
+   ],
+   "forced": false,
+   "evidence": [
+    {
+     "fen": "8/7p/6p1/pppk4/3p1PP1/1P1K4/1B5P/8 w - - 1 38",
+     "multipv": 1,
+     "nodes": 400000,
+     "lines": [
+      {
+       "cp": 229,
+       "mate": null,
+       "pv": [
+        "f4f5",
+        "g6f5",
+        "g4f5",
+        "d5e5",
+        "b2a3",
+        "e5d5",
+        "d3c2",
+        "c5c4",
+        "b3c4",
+        "b5c4",
+        "a3b2",
+        "d4d3"
+       ]
+      }
+     ]
+    },
+    {
+     "fen": "8/7p/6p1/pppk4/3p1PP1/1P1K4/1B5P/8 b - - 2 38",
+     "multipv": 4,
+     "nodes": 400000,
+     "lines": [
+      {
+       "cp": 0,
+       "mate": null,
+       "pv": [
+        "c5c4",
+        "d3c2",
+        "d5e4",
+        "b3c4",
+        "b5c4",
+        "f4f5",
+        "g6f5",
+        "g4f5",
+        "d4d3",
+        "c2c3",
+        "e4f5",
+        "b2c1"
+       ]
+      },
+      {
+       "cp": 17,
+       "mate": null,
+       "pv": [
+        "a5a4",
+        "b3a4",
+        "c5c4",
+        "d3e2",
+        "b5a4",
+        "f4f5",
+        "g6f5",
+        "g4f5",
+        "d5e5",
+        "b2d4",
+        "e5f5",
+        "e2d2"
+       ]
+      },
+      {
+       "cp": 197,
+       "mate": null,
+       "pv": [
+        "h7h6",
+        "f4f5",
+        "g6f5",
+        "g4f5",
+        "h6h5",
+        "f5f6",
+        "c5c4",
+        "b3c4",
+        "b5c4",
+        "d3c2",
+        "d4d3",
+        "c2d2"
+       ]
+      },
+      {
+       "cp": 202,
+       "mate": null,
+       "pv": [
+        "h7h5",
+        "f4f5",
+        "c5c4",
+        "b3c4",
+        "b5c4",
+        "d3c2",
+        "h5g4",
+        "f5g6",
+        "d4d3",
+        "c2c1",
+        "d5e6",
+        "b2c3"
+       ]
+      }
+     ]
+    },
+    {
+     "fen": "8/7p/6p1/pp1k4/2pp1PP1/1P1K4/1B5P/8 w - - 0 39",
+     "multipv": 6,
+     "nodes": 1500000,
+     "lines": [
+      {
+       "cp": -41,
+       "mate": null,
+       "pv": [
+        "d3c2",
+        "d5e4",
+        "b3c4",
+        "b5c4",
+        "f4f5",
+        "g6f5",
+        "g4f5",
+        "d4d3",
+        "c2c3",
+        "e4f5",
+        "b2c1",
+        "f5g4"
+       ]
+      },
+      {
+       "cp": -43,
+       "mate": null,
+       "pv": [
+        "b3c4",
+        "b5c4",
+        "d3c2",
+        "d5e4",
+        "f4f5",
+        "g6f5",
+        "g4f5",
+        "d4d3",
+        "c2c3",
+        "e4f5",
+        "b2c1",
+        "f5g4"
+       ]
+      },
+      {
+       "cp": -350,
+       "mate": null,
+       "pv": [
+        "d3e2",
+        "c4c3",
+        "b2c1",
+        "d5e4",
+        "f4f5",
+        "g6f5",
+        "g4f5",
+        "d4d3",
+        "e2d1",
+        "e4f5",
+        "c1h6",
+        "b5b4"
+       ]
+      },
+      {
+       "cp": -504,
+       "mate": null,
+       "pv": [
+        "d3d2",
+        "c4c3",
+        "b2c3",
+        "d4c3",
+        "d2c3",
+        "d5e4",
+        "g4g5",
+        "e4f4",
+        "c3d4",
+        "f4g5",
+        "d4d3",
+        "a5a4"
+       ]
+      }
+     ]
+    },
+    {
+     "fen": "8/7p/6p1/1ppk4/p2p1PP1/1P1K4/1B5P/8 w - - 0 39",
+     "multipv": 6,
+     "nodes": 1500000,
+     "lines": [
+      {
+       "cp": 0,
+       "mate": null,
+       "pv": [
+        "b3a4",
+        "b5a4",
+        "f4f5",
+        "c5c4",
+        "d3c2",
+        "g6f5",
+        "g4f5",
+        "a4a3",
+        "b2d4",
+        "d5d4",
+        "f5f6",
+        "c4c3"
+       ]
+      },
+      {
+       "cp": -35,
+       "mate": null,
+       "pv": [
+        "d3c2",
+        "d5e4",
+        "b3a4",
+        "b5a4",
+        "b2c1",
+        "c5c4",
+        "c2b2",
+        "d4d3",
+        "b2c3",
+        "a4a3",
+        "c1a3",
+        "e4f4"
+       ]
+      },
+      {
+       "cp": -102,
+       "mate": null,
+       "pv": [
+        "f4f5",
+        "g6f5",
+        "b3a4",
+        "c5c4",
+        "d3c2",
+        "d4d3",
+        "c2d2",
+        "f5g4",
+        "a4b5",
+        "d5c5",
+        "b2a3",
+        "c5b5"
+       ]
+      },
+      {
+       "cp": -423,
+       "mate": null,
+       "pv": [
+        "b3b4",
+        "c5c4",
+        "d3c2",
+        "c4c3",
+        "b2a1",
+        "d5e4",
+        "h2h3",
+        "e4f4",
+        "c2d3",
+        "f4e5",
+        "h3h4",
+        "h7h5"
+       ]
+      },
+      {
+       "cp": -494,
+       "mate": null,
+       "pv": [
+        "b2a3",
+        "a4b3",
+        "a3c5",
+        "d5c5",
+        "h2h4",
+        "c5d5",
+        "f4f5",
+        "b3b2",
+        "d3c2",
+        "g6f5",
+        "g4g5",
+        "f5f4"
+       ]
+      },
+      {
+       "cp": -505,
+       "mate": null,
+       "pv": [
+        "d3d2",
+        "a4b3",
+        "h2h4",
+        "c5c4",
+        "g4g5",
+        "c4c3",
+        "b2c3",
+        "d4c3",
+        "d2c3",
+        "d5e4",
+        "c3b3",
+        "e4f4"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Disagree report 14, justified: nothing is lost",
+   "fen": "2r3k1/5pbp/b2p2p1/p2Pp3/4P3/1P3PPP/PB2NK2/4R3 b - - 1 26",
+   "key": [
+    "e1c1"
+   ],
+   "forced": false,
+   "evidence": [
+    {
+     "fen": "2r3k1/5pbp/b2p2p1/p2Pp3/4P3/1P3PPP/PB2NK2/4R3 b - - 1 26",
+     "multipv": 1,
+     "nodes": 400000,
+     "lines": [
+      {
+       "cp": -280,
+       "mate": null,
+       "pv": [
+        "c8c2",
+        "b2a1",
+        "c2a2",
+        "a1c3",
+        "f7f5",
+        "e4f5",
+        "g6f5",
+        "h3h4",
+        "h7h5",
+        "f3f4",
+        "g8f7",
+        "f4e5"
+       ]
+      }
+     ]
+    },
+    {
+     "fen": "2r3k1/5pbp/b2p2p1/p2Pp3/4P3/1P3PPP/PB2NK2/4R3 w - - 2 27",
+     "multipv": 4,
+     "nodes": 400000,
+     "lines": [
+      {
+       "cp": 161,
+       "mate": null,
+       "pv": [
+        "e1c1",
+        "c8c1",
+        "b2c1",
+        "g7f6",
+        "c1a3",
+        "f6e7",
+        "e2c3",
+        "a6d3",
+        "f2e3",
+        "d3f1",
+        "h3h4",
+        "f7f5"
+       ]
+      },
+      {
+       "cp": 11,
+       "mate": null,
+       "pv": [
+        "b2a3",
+        "c8c2",
+        "a3d6",
+        "c2a2",
+        "f2e3",
+        "a2b2",
+        "e2c1",
+        "a6b5",
+        "d6c7",
+        "f7f5",
+        "e1d1",
+        "g8f7"
+       ]
+      },
+      {
+       "cp": -1,
+       "mate": null,
+       "pv": [
+        "e2c3",
+        "f7f5",
+        "a2a4",
+        "f5e4",
+        "f3e4",
+        "g7h6",
+        "c3b5",
+        "h6d2",
+        "e1e2",
+        "d2b4",
+        "f2e3",
+        "c8c5"
+       ]
+      },
+      {
+       "cp": -142,
+       "mate": null,
+       "pv": [
+        "b2a1",
+        "c8c2",
+        "a2a4",
+        "f7f5",
+        "e4f5",
+        "g6f5",
+        "f3f4",
+        "g8f7",
+        "f2e3",
+        "g7f6",
+        "h3h4",
+        "c2e2"
+       ]
+      }
+     ]
+    },
+    {
+     "fen": "2r3k1/5pbp/b2p2p1/p2Pp3/4P3/1P3PPP/PB2NK2/2R5 b - - 3 27",
+     "multipv": 6,
+     "nodes": 1500000,
+     "lines": [
+      {
+       "cp": 163,
+       "mate": null,
+       "pv": [
+        "c8c1",
+        "b2c1",
+        "g7f6",
+        "e2c3",
+        "f6d8",
+        "c3a4",
+        "a6d3",
+        "c1a3",
+        "d8c7",
+        "f2e3",
+        "d3f1",
+        "a4b2"
+       ]
+      },
+      {
+       "cp": 222,
+       "mate": null,
+       "pv": [
+        "g7f6",
+        "c1c6",
+        "c8c6",
+        "d5c6",
+        "f6d8",
+        "e2c3",
+        "d8b6",
+        "f2e1",
+        "b6d4",
+        "c3a4",
+        "d4b2",
+        "a4b2"
+       ]
+      },
+      {
+       "cp": 246,
+       "mate": null,
+       "pv": [
+        "c8d8",
+        "c1c6",
+        "a6d3",
+        "e2c3",
+        "f7f5",
+        "h3h4",
+        "d8f8",
+        "f2e3",
+        "d3f1",
+        "c6d6",
+        "a5a4",
+        "b3a4"
+       ]
+      },
+      {
+       "cp": 259,
+       "mate": null,
+       "pv": [
+        "f7f5",
+        "c1c6",
+        "c8a8",
+        "e2c3",
+        "a5a4",
+        "b3a4",
+        "a6d3",
+        "c6d6",
+        "f5e4",
+        "c3e4",
+        "a8a4",
+        "f2e3"
+       ]
+      },
+      {
+       "cp": 267,
+       "mate": null,
+       "pv": [
+        "a5a4",
+        "c1c8",
+        "a6c8",
+        "b3a4",
+        "g7f6",
+        "b2a3",
+        "f6e7",
+        "e2c3",
+        "c8h3",
+        "a4a5",
+        "e7d8",
+        "a3d6"
+       ]
+      },
+      {
+       "cp": 269,
+       "mate": null,
+       "pv": [
+        "a6b7",
+        "c1c8",
+        "b7c8",
+        "b2c3",
+        "c8h3",
+        "a2a4",
+        "g8f8",
+        "c3a5",
+        "f8e7",
+        "b3b4",
+        "g7h6",
+        "b4b5"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Ne4, labelled \"none\" by the owner",
+   "fen": "r2q2k1/ppp1p2p/2n1brp1/3n4/2B5/1P3N1P/P1PN1PP1/R2Q1RK1 b - - 1 13",
+   "key": [
+    "d2e4"
+   ],
+   "forced": false,
+   "evidence": [
+    {
+     "fen": "r2q2k1/ppp1p2p/2n1brp1/3n4/2B5/1P3N1P/P1PN1PP1/R2Q1RK1 b - - 1 13",
+     "multipv": 1,
+     "nodes": 400000,
+     "lines": [
+      {
+       "cp": -6,
+       "mate": null,
+       "pv": [
+        "d5c3",
+        "d1e1",
+        "e6c4",
+        "b3c4",
+        "c6d4",
+        "f3d4",
+        "d8d4",
+        "e1e7",
+        "f6f7",
+        "e7e1",
+        "g8f8",
+        "d2f3"
+       ]
+      }
+     ]
+    },
+    {
+     "fen": "r2q2k1/ppp1p2p/2n1brp1/3n4/2B5/1P3N1P/P1PN1PP1/R2Q1RK1 w - - 2 14",
+     "multipv": 4,
+     "nodes": 400000,
+     "lines": [
+      {
+       "cp": 393,
+       "mate": null,
+       "pv": [
+        "d2e4",
+        "f6f5",
+        "e4g3",
+        "b7b5",
+        "c4b5",
+        "d5c3",
+        "d1d8",
+        "c6d8",
+        "g3f5",
+        "g6f5",
+        "b5c4",
+        "e6c4"
+       ]
+      },
+      {
+       "cp": 351,
+       "mate": null,
+       "pv": [
+        "f3g5",
+        "e6f5",
+        "d2e4",
+        "f5e4",
+        "g5e4",
+        "f6f5",
+        "e4g3",
+        "f5e5",
+        "f2f4",
+        "b7b5",
+        "f4e5",
+        "b5c4"
+       ]
+      },
+      {
+       "cp": 266,
+       "mate": null,
+       "pv": [
+        "f1e1",
+        "d5f4",
+        "e1e6",
+        "f4e6",
+        "d1e2",
+        "c6d4",
+        "f3d4",
+        "d8d4",
+        "a1e1",
+        "g8g7",
+        "c4e6",
+        "f6e6"
+       ]
+      },
+      {
+       "cp": 153,
+       "mate": null,
+       "pv": [
+        "d1e1",
+        "d5f4",
+        "d2e4",
+        "f6f5",
+        "c4e6",
+        "f4e6",
+        "e4g3",
+        "f5f6",
+        "a1d1",
+        "d8e8",
+        "e1e3",
+        "e6f4"
+       ]
+      }
+     ]
+    },
+    {
+     "fen": "r2q2k1/ppp1p2p/2n1brp1/3n4/2B1N3/1P3N1P/P1P2PP1/R2Q1RK1 b - - 3 14",
+     "multipv": 6,
+     "nodes": 1500000,
+     "lines": [
+      {
+       "cp": 400,
+       "mate": null,
+       "pv": [
+        "d5f4",
+        "e4f6",
+        "e7f6",
+        "c4e6",
+        "f4e6",
+        "d1e2",
+        "d8d5",
+        "a1d1",
+        "e6f4",
+        "e2e3",
+        "d5f5",
+        "f1e1"
+       ]
+      },
+      {
+       "cp": 407,
+       "mate": null,
+       "pv": [
+        "f6f3",
+        "d1f3",
+        "c6d4",
+        "f3d1",
+        "d5f4",
+        "c4e6",
+        "f4e6",
+        "f1e1",
+        "e6f4",
+        "g1h2",
+        "f4h3",
+        "h2h3"
+       ]
+      },
+      {
+       "cp": 409,
+       "mate": null,
+       "pv": [
+        "f6f5",
+        "f3g5",
+        "d8c8",
+        "d1d2",
+        "b7b5",
+        "c4b5",
+        "d5b4",
+        "c2c4",
+        "h7h6",
+        "a2a3",
+        "h6g5",
+        "a3b4"
+       ]
+      },
+      {
+       "cp": 412,
+       "mate": null,
+       "pv": [
+        "e6f7",
+        "f3g5",
+        "e7e6",
+        "c4d5",
+        "e6d5",
+        "e4f6",
+        "d8f6",
+        "g5f7",
+        "f6f7",
+        "d1d2",
+        "c6e7",
+        "a1d1"
+       ]
+      },
+      {
+       "cp": 417,
+       "mate": null,
+       "pv": [
+        "g8g7",
+        "e4f6",
+        "e7f6",
+        "d1d2",
+        "d8d6",
+        "f1e1",
+        "a8d8",
+        "a1d1",
+        "e6g8",
+        "c4d5",
+        "g8d5",
+        "d2e3"
+       ]
+      },
+      {
+       "cp": 433,
+       "mate": null,
+       "pv": [
+        "c6b4",
+        "e4f6",
+        "e7f6",
+        "a2a3",
+        "b4c6",
+        "f3d4",
+        "e6f7",
+        "d4c6",
+        "b7c6",
+        "f1e1",
+        "d8d6",
+        "b3b4"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
