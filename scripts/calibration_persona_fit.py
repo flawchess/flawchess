@@ -82,6 +82,11 @@ HUMAN_GAMES_SHIFT = 225
 # plays the row above it (`scripts/persona-match.mjs`). Such an anchor is worth its own `rating_vs_maia`.
 _PERSONA_ANCHOR_RE = re.compile(r"^(attacker|trickster|grinder|wall)-\d+$")
 
+# The blends the bots play with. All bots with "deep" run the same search; 0.6 and 0.7 (`GRINDER_UPPER_DEEP_BLEND`
+# and `UPPER_DEEP_BLEND` in `personaRegistry.ts`) pick the best candidate more often and have no curve in
+# `gen_bot_strength_curves.py`.
+_PERSONA_PRESETS = {**bot_curves.PRESETS, 0.6: "deep", 0.7: "deep"}
+
 # Node one-liner used ONLY by --bootstrap (no sweep data exists yet): dumps the
 # 36 persona identities + D-01 retargeted botElo straight from the JS source of
 # truth (personaRegistry.ts via calibration-persona-cell-schedule.mjs) — Python
@@ -206,15 +211,14 @@ def load_persona_cells(path: str) -> dict[str, _PersonaAccum]:
 
 
 def _preset_for_blend(blend: float) -> str:
-    """Maps a persona's raw blend value to its preset name, reusing the SAME
-    blend->preset dict `gen_bot_strength_curves.py` uses (never re-derived).
+    """Maps a persona's raw blend value to its preset name (`_PERSONA_PRESETS`).
     Fail-loud on an unrecognized blend — a persona-cell schedule has no
     legitimate "unknown preset" case."""
-    preset = bot_curves.PRESETS.get(blend)
+    preset = _PERSONA_PRESETS.get(blend)
     if preset is None:
         raise ValueError(
             f"_preset_for_blend: blend={blend!r} does not match any of the named presets "
-            f"{sorted(bot_curves.PRESETS)!r}"
+            f"{sorted(_PERSONA_PRESETS)!r}"
         )
     return preset
 

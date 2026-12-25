@@ -1,6 +1,6 @@
 # Phase 289 Summary: 12 new bots for the gaps
 
-Built on 2026-12-24 on `phase/289-new-bots`, stacked on Phase 288, and merged to `main` the same day ahead of it (owner's decision). **Not deployed.** Decisions D-1 to
+Built on 2026-12-24 on `phase/289-new-bots`, stacked on Phase 288, and merged to `main` the same day ahead of it (owner's decision). Released the same day (#584, `e2b308584` on `production`). Decisions D-1 to
 D-13 and criteria AC-1 to AC-16 are in `CONTEXT.md`, the cast in `CAST.md`, every measurement in `CALIBRATION.md`, what is left for
 the owner in `UAT.md`.
 
@@ -39,6 +39,9 @@ Rating on the label's scale (Lichess), label rounded to 50. Error of one bot's r
 | Boris the Bear | wall-1700 | same | 101 | 2171 | ~2150 |
 
 Vlad is the one bot whose setting had to change: at 1900 he shared the label ~2050 with the Trickster below him (`CALIBRATION.md`).
+
+**Changed after the phase, 2026-12-25:** Finn and Vlad play with `blend` 0.7 and Gunnar with 0.6 instead of 0.5, and are labelled ~2250, ~2300
+and ~2200. Boris is unchanged. Measurements in `CALIBRATION.md`, "Second pass".
 
 ## Acceptance criteria
 

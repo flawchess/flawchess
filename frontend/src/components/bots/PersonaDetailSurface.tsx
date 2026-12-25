@@ -67,6 +67,13 @@ const COLOR_OPTIONS: ReadonlyArray<{ key: ColorPreference; label: string }> = [
   { key: 'random', label: 'Random' },
 ];
 
+/** An unfolded foldable in landscape is too low for one column with Play in sight (the Exile
+ * theme's quotes make it taller still), so there the dialog is wider and its body has two. */
+const SIDE_BY_SIDE_DIALOG_CLASS = 'trainside:max-lg:max-w-2xl trainside:max-lg:px-4';
+const BODY_CLASS =
+  'grid gap-4 short:gap-1.5 trainside:max-lg:grid-cols-2 trainside:max-lg:gap-x-6';
+const BODY_COLUMN_CLASS = 'flex min-w-0 flex-col gap-4 short:gap-1.5';
+
 /** `data-testid` for a color chip, e.g. `persona-color-white`. */
 function personaColorTestId(key: ColorPreference): string {
   return `persona-color-${key}`;
@@ -213,7 +220,10 @@ export function PersonaDetailSurface({
       <DialogContent
         data-testid="persona-detail-surface"
         data-rarity={persona.rarity}
-        className="max-h-[calc(100dvh-1rem)] overflow-y-auto short:gap-1.5 short:p-3"
+        className={cn(
+          'max-h-[calc(100dvh-1rem)] overflow-y-auto short:gap-1.5 short:p-3',
+          SIDE_BY_SIDE_DIALOG_CLASS,
+        )}
       >
         <DialogHeader className="item-plate">
           <div className="flex items-center gap-3">
@@ -247,58 +257,64 @@ export function PersonaDetailSurface({
             </div>
           </div>
         </DialogHeader>
-        <p className="text-sm text-foreground" data-testid="persona-detail-bio">
-          {persona.bio}
-        </p>
-        {persona.flavor !== undefined && (
-          <p className="flavor-text text-sm italic" data-testid="persona-detail-flavor">
-            {persona.flavor}
-          </p>
-        )}
-        {/* The strongest bots are beyond saving. Rarity exists only in the Exile theme. */}
-        {persona.rarity === 'unique' && (
-          <p className="corrupted text-sm" data-testid="persona-detail-corrupted">
-            Corrupted
-          </p>
-        )}
+        <div className={BODY_CLASS}>
+          <div className={BODY_COLUMN_CLASS}>
+            <p className="text-sm text-foreground" data-testid="persona-detail-bio">
+              {persona.bio}
+            </p>
+            {persona.flavor !== undefined && (
+              <p className="flavor-text text-sm italic" data-testid="persona-detail-flavor">
+                {persona.flavor}
+              </p>
+            )}
+            {/* The strongest bots are beyond saving. Rarity exists only in the Exile theme. */}
+            {persona.rarity === 'unique' && (
+              <p className="corrupted text-sm" data-testid="persona-detail-corrupted">
+                Corrupted
+              </p>
+            )}
 
-        <div data-testid="persona-detail-color">
-          <p className="mb-1 text-sm text-muted-foreground">Play as</p>
-          <div className="grid grid-cols-3 gap-1">
-            {COLOR_OPTIONS.map((option) => {
-              const isActive = colorPreference === option.key;
-              return (
-                <button
-                  key={option.key}
-                  type="button"
-                  data-testid={personaColorTestId(option.key)}
-                  aria-pressed={isActive}
-                  onClick={() => {
-                    if (!isActive) trackFeature('option-change', { target: 'bot-color', value: option.key });
-                    setColorPreference(option.key);
-                  }}
-                  className={cn(CHIP_BASE_CLASS, isActive ? CHIP_ACTIVE_CLASS : CHIP_INACTIVE_CLASS)}
-                >
-                  {option.label}
-                </button>
-              );
-            })}
+            <div data-testid="persona-detail-color">
+              <p className="mb-1 text-sm text-muted-foreground">Play as</p>
+              <div className="grid grid-cols-3 gap-1">
+                {COLOR_OPTIONS.map((option) => {
+                  const isActive = colorPreference === option.key;
+                  return (
+                    <button
+                      key={option.key}
+                      type="button"
+                      data-testid={personaColorTestId(option.key)}
+                      aria-pressed={isActive}
+                      onClick={() => {
+                        if (!isActive) trackFeature('option-change', { target: 'bot-color', value: option.key });
+                        setColorPreference(option.key);
+                      }}
+                      className={cn(CHIP_BASE_CLASS, isActive ? CHIP_ACTIVE_CLASS : CHIP_INACTIVE_CLASS)}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          <div className={BODY_COLUMN_CLASS}>
+            <div data-testid="persona-detail-tc">
+              <p className="mb-1 text-sm text-muted-foreground">Time control</p>
+              {TC_BUCKET_ORDER.map((bucket) => (
+                <PersonaTcBucketGroup
+                  key={bucket}
+                  bucket={bucket}
+                  activeLabel={tcLabel}
+                  onSelect={setTcLabel}
+                />
+              ))}
+            </div>
+
+            <BotResignSwitch checked={botMayResign} onChange={setBotMayResign} />
           </div>
         </div>
-
-        <div data-testid="persona-detail-tc">
-          <p className="mb-1 text-sm text-muted-foreground">Time control</p>
-          {TC_BUCKET_ORDER.map((bucket) => (
-            <PersonaTcBucketGroup
-              key={bucket}
-              bucket={bucket}
-              activeLabel={tcLabel}
-              onSelect={setTcLabel}
-            />
-          ))}
-        </div>
-
-        <BotResignSwitch checked={botMayResign} onChange={setBotMayResign} />
 
         <Button
           variant="default"

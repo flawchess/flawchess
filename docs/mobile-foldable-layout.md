@@ -51,6 +51,7 @@ Last updated: 2026-11-29
 - [x] Header removed below 1024px (2026-11-26), the page starts 45px higher
 - [x] Bot dialog with the "Bot may resign" switch (2026-12-24): scrolls when taller than the screen, tighter below 560px height. Play fits at 375x553 and 375x647; at 816x528 the last 16px scroll
 - [x] The row with the playing styles stays at the top while the cards scroll (owner, 2026-12-24): 40px high on phones, a backdrop only while it covers cards. Checked at 375x647, 375x553 and 704 wide in Frozen Lake and Exile, desktop in Classic.
+- [x] Bot dialog in landscape (owner, 2026-12-25): 42rem wide with two columns in the Train side layout below lg (bio, quote and color left, time control and resign switch right, Play below both). Before, Play was cut off for nearly every bot, in Pawn of Exile by up to 161px. All 36 bots in all six themes fit without a scroll at 933x617 and 816x528. Portrait and desktop are unchanged: at 375x647 the longer bios scroll up to 35px, in Pawn of Exile up to 155px
 
 ## Openings
 

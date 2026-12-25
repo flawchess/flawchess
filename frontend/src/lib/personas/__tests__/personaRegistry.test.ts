@@ -5,14 +5,18 @@
  * mirrors `botStyleBundles.test.ts`'s cross-entry data-shape assertion
  * style. Also encodes the invariant that every persona slot is a total
  * function to a playable opponent (botElo in ladder, blend in
- * {HUMAN,LIGHT,DEEP}, style === a BOT_STYLE_BUNDLES singleton by reference).
+ * {HUMAN,LIGHT,DEEP,UPPER_DEEP,GRINDER_UPPER_DEEP}, style === a BOT_STYLE_BUNDLES singleton by reference).
  */
 
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import {
+  GRINDER_UPPER_DEEP_BLEND,
   PERSONA_REGISTRY,
   RUNG_BLEND,
   STYLE_SECTION_ORDER,
+  UPPER_DEEP_BLEND,
   personasForSection,
   personaForId,
   personaCalibratedElo,
@@ -36,6 +40,11 @@ const STYLE_SINGLETONS: Record<Style, unknown> = {
   Grinder: GRINDER_STYLE,
   Wall: WALL_STYLE,
 };
+
+/** The measurements behind the labels, with the settings the bots were measured with. */
+const measuredCalibration = JSON.parse(
+  readFileSync(resolve(process.cwd(), '../reports/data/persona-calibration.json'), 'utf8'),
+) as { personas: Record<PersonaId, { blend: number }> };
 
 describe('PERSONA_REGISTRY', () => {
   it('has exactly 36 keys', () => {
@@ -68,9 +77,10 @@ describe('PERSONA_REGISTRY', () => {
       expect(RUNG_BLEND[1400]).toBe(HUMAN_BLEND);
     });
 
-    it('1700 and 1800 map to DEEP_BLEND', () => {
-      expect(RUNG_BLEND[1700]).toBe(DEEP_BLEND);
+    it('1700 maps to UPPER_DEEP_BLEND, sharper than the DEEP_BLEND of 1800', () => {
+      expect(RUNG_BLEND[1700]).toBe(UPPER_DEEP_BLEND);
       expect(RUNG_BLEND[1800]).toBe(DEEP_BLEND);
+      expect(UPPER_DEEP_BLEND).toBeGreaterThan(DEEP_BLEND);
     });
 
     it('1600 is defined and equals LIGHT_BLEND or DEEP_BLEND', () => {
@@ -98,9 +108,20 @@ describe('PERSONA_REGISTRY', () => {
     }
   });
 
-  it('every persona.blend is one of HUMAN_BLEND/LIGHT_BLEND/DEEP_BLEND (assumption_delta_decision invariant)', () => {
+  it('every persona.blend is a named one, and only three bots play with one of the row below the top', () => {
+    const named = [HUMAN_BLEND, LIGHT_BLEND, DEEP_BLEND, UPPER_DEEP_BLEND, GRINDER_UPPER_DEEP_BLEND];
     for (const persona of Object.values(PERSONA_REGISTRY)) {
-      expect([HUMAN_BLEND, LIGHT_BLEND, DEEP_BLEND], persona.id).toContain(persona.blend);
+      expect(named, persona.id).toContain(persona.blend);
+    }
+    const withBlend = (blend: number) =>
+      Object.values(PERSONA_REGISTRY).filter((p) => p.blend === blend).map((p) => p.id).sort();
+    expect(withBlend(UPPER_DEEP_BLEND)).toEqual(['attacker-1700', 'trickster-1700']);
+    expect(withBlend(GRINDER_UPPER_DEEP_BLEND)).toEqual(['grinder-1700']);
+  });
+
+  it('every persona plays with the blend its label was measured with', () => {
+    for (const persona of Object.values(PERSONA_REGISTRY)) {
+      expect(persona.blend, persona.id).toBe(measuredCalibration.personas[persona.id].blend);
     }
   });
 
