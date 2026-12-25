@@ -337,18 +337,23 @@ export function HomePageContent() {
 
       {/* Hero — radial bronze glow is centered on just the hero content (not the
           stacked mobile hero-feature section below, which has its own charcoal section).
-          home-page: hook for the Classic theme's page picture (index.css). */}
+          home-page, home-hero: hooks for the Classic theme's page picture (index.css). */}
       <div className="home-page bg-[radial-gradient(ellipse_at_center,rgb(var(--brand-glow)/0.12),transparent_65%)]">
       <section data-testid="hero-section" className="max-w-6xl mx-auto px-4 py-8 lg:py-12">
         <div className="grid grid-cols-1 lg:grid-cols-[2fr_3fr] gap-8 lg:gap-12 items-center">
-          {/* Left column: existing hero content — centered at all breakpoints. */}
-          <div className="text-center" data-testid="hero-left-column">
-            <img
-              src={rookUrl}
-              alt="FlawChess logo"
-              className="mx-auto mb-4 h-40 w-40 lg:h-52 lg:w-52"
-            />
-            <h1 className="text-3xl lg:text-4xl font-bold leading-tight font-brand">
+          {/* Left column: existing hero content — centered at all breakpoints. In one column the slogan
+              comes first (the header right above already shows the logo), and the logo shrinks on a low
+              screen so that both buttons stay in sight (.home-hero in index.css: text or spacing that
+              changes here changes the heights there). */}
+          <div className="flex flex-col text-center" data-testid="hero-left-column">
+            <div className="home-hero max-lg:my-4 lg:mb-4">
+              <img
+                src={rookUrl}
+                alt="FlawChess logo"
+                className="mx-auto size-(--logo-size)"
+              />
+            </div>
+            <h1 className="max-lg:order-first text-3xl lg:text-4xl font-bold leading-tight font-brand">
               Engines are flawless, humans play{' '}
               <span className="bg-gradient-to-r from-slogan-from to-slogan-to bg-clip-text text-transparent">
                 FlawChess
@@ -368,7 +373,7 @@ export function HomePageContent() {
             <p className="mt-4 text-base leading-relaxed text-muted-foreground">
               Find and fix your chess flaws. Analyze your chess.com and lichess games for free, train on puzzles built from your own blunders, learn to spot threats, and play human-like bots.
             </p>
-            <div className="mt-8 flex flex-row items-center justify-center gap-3">
+            <div className="mt-6 lg:mt-8 flex flex-row items-center justify-center gap-3">
               <Button
                 size="lg"
                 asChild

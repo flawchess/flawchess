@@ -11,8 +11,18 @@ const vec3 KEY = vec3(-6.5, -7., 8.5), KEY_COLOR = vec3(1., .80, .58) * 74.;
 const vec3 LAMP = vec3(6.35, 7.9, 4.25), LAMP_COLOR = vec3(1., .49, .21);
 const vec3 SUN = normalize(vec3(-1., -.25, .34)), SUN_COLOR = vec3(1., .49, .23) * 1.45;
 const float SQUARE = 1.5, BOARD_END = 7.05, BENCH_Z = -.45, WALL_Y = 14., WINDOW_X = -15.;
+#ifdef HERO
+// Small screens: the scene is seen from higher up and further back. The king and the knight stand close
+// together, with room for the homepage's logo between them, and the board runs on below, under the text.
+// index.css lays the picture out around the logo: move the camera, and those numbers have to follow.
+const vec3 KING_AT = vec3(-1.86, -.5, 0), KNIGHT_AT = vec3(1.86, -.5, 0);
+const vec3 PAWN_AT = vec3(3.95, -.6, 0), HEAD_AT = vec3(4.75, -1.3, .245), DISH_AT = vec3(-4.2, -1.0, 0);
+const vec3 EYE = vec3(0, -12., 3.);
+const float ZOOM = 1., LENS = .125, FOCUS = 11.6, HORIZON = .379;
+#else
 const vec3 KING_AT = vec3(-3.36, -.5, 0), KNIGHT_AT = vec3(3.40, -.5, 0);
 const vec3 PAWN_AT = vec3(1.10, -.75, 0), HEAD_AT = vec3(1.88, -1.50, .245), DISH_AT = vec3(-2.02, -1.50, 0);
+#endif
 
 vec2 best(vec2 a, float d, float m) { return d < a.x ? vec2(d, m) : a; }
 // Where the pawn broke: a crooked plane through its neck.
@@ -184,10 +194,17 @@ vec3 wood(vec2 p) {
 
 vec4 render(vec2 px) {
   vec2 uv = (px - .5 * iResolution) / iResolution.y;
+#ifdef HERO
+  // Looks straight ahead with the picture shifted, not tilted: the pieces stay upright.
+  vec3 o = EYE, rgt = vec3(1, 0, 0), up = vec3(0, 0, 1);
+  vec3 d = normalize(vec3(0, 1, 0) + (rgt * uv.x + up * (uv.y - HORIZON)) * ZOOM);
+  float a = 2. * PI * rnd(), lens = LENS * sqrt(rnd()); vec3 focus = o + d * FOCUS;
+#else
   vec3 o = vec3(0, -9.2, 2.15), at = vec3(0, .5, 1.78);
   vec3 f = normalize(at - o), rgt = normalize(cross(f, vec3(0, 0, 1))), up = cross(rgt, f);
   vec3 d = normalize(f + (rgt * uv.x + up * uv.y) * .60);
   float a = 2. * PI * rnd(), lens = .105 * sqrt(rnd()); vec3 focus = o + d * 9.0;
+#endif
   o += (rgt * cos(a) + up * sin(a)) * lens; d = normalize(focus - o);
   vec3 sum = vec3(0), thr = vec3(1); bool mirror = true;
   for (int b = 0; b < 5; b++) {

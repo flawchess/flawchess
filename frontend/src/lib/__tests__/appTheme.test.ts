@@ -171,11 +171,21 @@ describe('Classic', () => {
     for (const root of roots) expect(root).toMatch(/^html:is\(\[data-theme='classic'\], :not\(\[data-theme\]\)\)/);
   });
 
-  // It is the default theme: the login and phones must not download the picture.
+  // It is the default theme: the login, and the app on phones, must not download a picture.
   it('loads the page picture in the app and on the homepage, on wide screens only', () => {
-    expect(classic.match(/url\(/g)).toHaveLength(1);
+    expect(classic.match(/url\([^)]*menders\.webp/g)).toHaveLength(1);
     const wide = classic.slice(classic.indexOf('@media (min-width: 1024px) {')).split('\n  }\n')[0] ?? '';
     expect(wide).toMatch(/body:has\(\.app-page, \.home-page\)::before \{[^}]*menders\.webp/);
+  });
+
+  // The same small picture around the hero's logo and behind the see-through sections: one download.
+  it('has a picture of its own for the homepage on phones and tablets', () => {
+    const rules = [...classic.matchAll(/([^{}]*)\{[^{}]*url\([^)]*menders-hero\.webp/g)].map((m) => m[1] ?? '');
+    expect(rules).toHaveLength(2);
+    for (const rule of rules) expect(rule).toMatch(/\.home-(page|hero)\)?::before $/);
+    const small = classic.slice(classic.indexOf('@media (max-width: 1239.98px) {')).split('\n  }\n')[0] ?? '';
+    expect(small.match(/menders-hero\.webp/g)).toHaveLength(2);
+    expect(classic.match(/url\(/g)).toHaveLength(3);
   });
 
   // The toolbar color exists three times: before the bundle runs, in the theme, and in the manifest.
