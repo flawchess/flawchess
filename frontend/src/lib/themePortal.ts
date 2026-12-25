@@ -9,7 +9,7 @@
 
 import valleyUrl from '@/assets/themes/flawchess-valley/valley.webp';
 import hallUrl from '@/assets/themes/chess-clock/hall.webp';
-import nightBoardUrl from '@/assets/themes/classic/night-board.webp';
+import mendersUrl from '@/assets/themes/classic/menders.webp';
 import naveUrl from '@/assets/themes/exile/nave.webp';
 import lakeUrl from '@/assets/themes/frozen-lake/lake.webp';
 import longRoomUrl from '@/assets/themes/old-library/long-room.webp';
@@ -19,7 +19,7 @@ import { prefersReducedMotion } from '@/lib/confetti';
 
 /** The picture behind the page, which has to be there before the new theme comes in. */
 const PAGE_ART: Record<ThemeId, string> = {
-  classic: nightBoardUrl,
+  classic: mendersUrl,
   'chess-clock': hallUrl,
   exile: naveUrl,
   'old-library': longRoomUrl,

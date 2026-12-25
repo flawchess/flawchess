@@ -1,18 +1,27 @@
-"""Generate the page art of the "Classic" app theme (its own board at night, under one lamp, in a room over a city).
+"""Generate the page art of the "Classic" app theme (a workshop where broken chess pieces are mended with gold).
 
 Everything is procedural: no network, no API key, no third-party pictures. Fixed seeds, so a rerun
 gives the same picture. The scene is path traced on the graphics card (scripts/theme_shader.py,
 needs Chrome). The output is committed, because the build has no Python step:
 
-    frontend/src/assets/themes/classic/night-board.webp    page backdrop of the app and the homepage, wide screens
-    frontend/src/assets/themes/classic/dust.webp           tileable dust in the lamplight, drifts beside the page
+    frontend/src/assets/themes/classic/menders.webp    page backdrop of the app and the homepage, wide screens
+    frontend/src/assets/themes/classic/dust.webp       tileable dust in the lamplight, drifts beside the page
 
 Classic is the default theme, so everyone on a wide screen downloads this: keep it small.
 
     uv run python -m scripts.gen_classic_theme_art
+
+A second page picture is kept as a backup: the board as a landscape of wooden blocks at sunset. Nothing
+imports it, so it is not in the build. To use it, name it in index.css and themePortal.ts.
+
+    frontend/src/assets/themes/classic/terraces.webp
+
+    uv run python -m scripts.gen_classic_theme_art --terraces
 """
 
 from __future__ import annotations
+
+import argparse
 
 import numpy as np
 
@@ -20,24 +29,36 @@ from scripts.gen_exile_theme_art import _ASSETS, _rgb, _save, specks
 from scripts.theme_knight import knight_field
 from scripts.theme_shader import bloom, denoise, render, shader, tonemap
 
-NIGHT_W, NIGHT_H = 2560, 1600
-SAMPLES = 200
+PAGE_W, PAGE_H = 2560, 1600
+# Samples per pixel: what each scene needs to be free of grain.
+MENDERS_SAMPLES = 110
+TERRACES_SAMPLES = 84
+# denoise() reads across the picture's edge to the other side: these pixels are cut off again.
+MARGIN_PX = 8
 WEBP_QUALITY = 60
 DUST_PX = 640
 
 
 def main() -> None:
-    build_night()
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument("--terraces", action="store_true", help="only the backup picture")
+    if parser.parse_args().terraces:
+        build_page("terraces", TERRACES_SAMPLES)
+        return
+    build_page("menders", MENDERS_SAMPLES)
     build_dust()
 
 
-def build_night() -> None:
+def build_page(scene: str, samples: int) -> None:
     # The knight is read from the second texture; the first slot is not used here.
     textures = [np.zeros((1, 1, 4)), knight_field()]
-    pixels = render(shader("night_board.glsl"), NIGHT_W, NIGHT_H, SAMPLES, textures)
-    light = bloom(denoise(pixels[..., :3]), 0.35, [(12, 0.10), (60, 0.10)])
+    pixels = render(shader(f"{scene}.glsl"), PAGE_W, PAGE_H, samples, textures)
+    rim = ((MARGIN_PX, MARGIN_PX), (MARGIN_PX, MARGIN_PX), (0, 0))
+    light = denoise(np.pad(pixels[..., :3], rim, mode="edge"))
+    light = light[MARGIN_PX:-MARGIN_PX, MARGIN_PX:-MARGIN_PX]
+    light = bloom(light, 0.35, [(12, 0.10), (60, 0.10)])
     color = tonemap(light, exposure=1.0, saturation=1.04)
-    _save(color, _ASSETS / "themes" / "classic" / "night-board.webp", quality=WEBP_QUALITY)
+    _save(color, _ASSETS / "themes" / "classic" / f"{scene}.webp", quality=WEBP_QUALITY)
 
 
 def build_dust() -> None:

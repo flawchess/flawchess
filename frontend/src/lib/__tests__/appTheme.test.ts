@@ -175,7 +175,7 @@ describe('Classic', () => {
   it('loads the page picture in the app and on the homepage, on wide screens only', () => {
     expect(classic.match(/url\(/g)).toHaveLength(1);
     const wide = classic.slice(classic.indexOf('@media (min-width: 1024px) {')).split('\n  }\n')[0] ?? '';
-    expect(wide).toMatch(/body:has\(\.app-page, \.home-page\)::before \{[^}]*night-board\.webp/);
+    expect(wide).toMatch(/body:has\(\.app-page, \.home-page\)::before \{[^}]*menders\.webp/);
   });
 
   // The toolbar color exists three times: before the bundle runs, in the theme, and in the manifest.
