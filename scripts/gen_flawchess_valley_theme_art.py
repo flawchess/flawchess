@@ -13,6 +13,7 @@ needs exact squares. Outputs are committed, because the build has no Python step
     frontend/src/assets/themes/flawchess-valley/*-blink.webp      their closed eyes, laid over them for a moment
     frontend/src/assets/themes/flawchess-valley/balloon.webp      Mira's balloon, hovers before the mountain
     frontend/src/assets/themes/flawchess-valley/coco.webp         Coco on the swing under the tree house
+    frontend/src/assets/themes/flawchess-valley/swing-loops.svg   what ties her ropes to the branch
     frontend/src/assets/themes/flawchess-valley/ziggy.webp        Ziggy, comes buzzing by
     frontend/src/assets/themes/flawchess-valley/board.webp        the painted board
     frontend/src/assets/themes/flawchess-valley/board-mini.webp   the same for mini boards, without the fine lines
@@ -117,9 +118,22 @@ def _cropped(color: Array, alpha: Array, box: Box) -> tuple[Array, Array]:
 # ---- The page ---------------------------------------------------------------------------------------
 
 
+SHELDON_AT = (1860, 1025)
+"""Where the redrawn front of the snail shell house goes in the valley (its upper left corner)."""
+SHELDON_FEATHER_PX = 12
+
+
 def build_page() -> None:
     valley = _master("valley")
     assert valley.shape[:2] == PAGE_SIZE[::-1]
+    house = _master("sheldon")
+    height, width = house.shape[:2]
+    y, x = np.mgrid[0:height, 0:width]
+    edge = np.minimum(np.minimum(x, width - 1 - x), np.minimum(y, height - 1 - y))
+    cover = _smooth(0, SHELDON_FEATHER_PX, edge)[..., None]
+    left, top = SHELDON_AT
+    place = valley[top : top + height, left : left + width]
+    place[:] = place * (1 - cover) + house * cover
     _save(valley, _THEME_DIR / "valley.webp", quality=80)
 
 
@@ -158,9 +172,12 @@ def build_corners() -> None:
 
 # ---- Moving figures ---------------------------------------------------------------------------------
 
-SPRITE_HEIGHTS = {"balloon": 420, "coco": 610, "ziggy": 150}
-COCO_MORE_ROPE = 0.326
-"""The ropes reach over the branch in the picture: their upper part again, as a share of the drawing."""
+SPRITE_HEIGHTS = {"balloon": 420, "coco": 553, "ziggy": 150}
+COCO_MORE_ROPE = 0.202
+"""The ropes reach up to the branch in the picture: their upper part again, as a share of the drawing."""
+COCO_LEFT_ROPE = (0.35, 0.052)
+"""The branch hangs lower at the left rope, which ends sooner: columns up to the first share of the
+width are empty above the second share of the height. The ends are hidden by the knots."""
 
 
 def build_sprites() -> None:
@@ -171,6 +188,8 @@ def build_sprites() -> None:
             color, alpha = color[:, ::-1], alpha[:, ::-1]
             more = round(alpha.shape[0] * COCO_MORE_ROPE)
             color, alpha = np.concatenate([color[:more], color]), np.concatenate([alpha[:more], alpha])  # fmt: skip
+            columns, rows = COCO_LEFT_ROPE
+            alpha[: round(alpha.shape[0] * rows), : round(alpha.shape[1] * columns)] = 0
         width = round(alpha.shape[1] * height / alpha.shape[0])
         print(name, width, height)
         color, alpha = _resized(color, alpha, (width, height))
@@ -346,7 +365,54 @@ def _wave() -> None:
     _svg("wave", 24, 12, f'<path d="{line}V-1H-1Z" fill="#56455f"/><path d="{line}V13H-1Z" fill="#fff6e2"/><path d="{line}" fill="none" stroke="{INK}" stroke-width="2"/>', ' preserveAspectRatio="none"')  # fmt: skip
 
 
+ROPE = {"fill": "#c99d66", "twist": "#8d6337"}
+LOOPS_VIEW = (460, 250, 440, 330)
+"""The part of the branch that swing-loops.svg covers: left, top, width and height in quarter pixels of
+valley.webp from (280, 700). index.css puts it back in its place by the same numbers."""
+# Per rope, in the same units: where its middle turn crosses the upper and the lower edge of the branch.
+LOOPS = [((532, 290), (560, 512)), ((792, 278), (802, 462))]
+LOOP_PITCH, LOOP_BULGE, ROPE_WIDTH, ROPE_INK = 21, 13, 19, 5
+
+
+def _swing_loops() -> None:
+    """Three turns of rope around the branch for each side of Coco's swing, and the knot it hangs from."""
+    parts = []
+    for (x0, y0), (x1, y1) in LOOPS:
+        turns, shades = [], []
+        for turn in (-1, 0, 1):
+            # The underside slopes: the outer turns end where the branch does there.
+            left, right = x0 + turn * LOOP_PITCH, x1 + turn * LOOP_PITCH
+            low = y1 - turn * LOOP_PITCH * (0.33 if x0 < 700 else 0.03)
+            bend = (left + right) / 2 + LOOP_BULGE * 2
+            curve = f"M{left} {y0}Q{bend:g} {(y0 + low) / 2:g} {right} {low:g}"
+            shades.append(f'<path d="{curve}"/>')
+            turns.append(
+                f'<path d="{curve}" stroke="{INK}" stroke-width="{ROPE_WIDTH + ROPE_INK * 2}"/>'
+                f'<path d="{curve}" stroke="{ROPE["fill"]}" stroke-width="{ROPE_WIDTH}"/>'
+            )
+            for step in np.linspace(0.06, 0.94, 9):
+                a, b, c = (1 - step) ** 2, 2 * step * (1 - step), step**2
+                x, y = a * left + b * bend + c * right, a * y0 + b * (y0 + low) / 2 + c * low
+                half = ROPE_WIDTH / 2
+                turns.append(f'<path d="M{x - half:.1f} {y + 5:.1f}L{x + half:.1f} {y - 5:.1f}" stroke="{ROPE["twist"]}" stroke-width="3.5"/>')  # fmt: skip
+        parts.append(f'<g transform="translate(13 3)" stroke="{INK}" stroke-width="{ROPE_WIDTH + 6}" stroke-linecap="butt" opacity=".3">{"".join(shades)}</g>')  # fmt: skip
+        parts.extend(turns)
+        # The knot: the loose end sticks out behind it.
+        knot = f"translate({x1} {y1 + 17})"
+        parts.append(
+            f'<g transform="{knot}"><path d="M10 4Q30 8 34 26" stroke="{INK}" stroke-width="{ROPE_WIDTH + ROPE_INK * 2 - 4}"/>'
+            f'<path d="M10 4Q30 8 34 26" stroke="{ROPE["fill"]}" stroke-width="{ROPE_WIDTH - 4}"/>'
+            f'<rect x="-25" y="-18" width="50" height="37" rx="16" fill="{ROPE["fill"]}" stroke="{INK}" stroke-width="{ROPE_INK}"/>'
+            f'<path d="M-22 6Q-4 6 12 -15M-10 16Q12 12 22 -6" stroke="{INK}" stroke-width="4"/>'
+            f'<path d="M-15 -8L-5 -12M4 9L13 3" stroke="{ROPE["twist"]}" stroke-width="3.5"/></g>'
+        )
+    left, top, width, height = LOOPS_VIEW
+    body = f'<g transform="translate({-left} {-top})" fill="none" stroke-linecap="round">{"".join(parts)}</g>'
+    _svg("swing-loops", width, height, body)
+
+
 def build_ornaments() -> None:
+    _swing_loops()
     _bunting()
     _halftone()
     _burst()

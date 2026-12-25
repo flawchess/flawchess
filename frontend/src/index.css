@@ -2608,7 +2608,8 @@ html:not([data-theme='classic'])[data-theme] {
 
   /* FlawChess Valley: Mira's balloon hovers before the mountain and Ziggy comes buzzing by. Coco swings on the
      branch under the tree house, a place in valley.webp (2560 x 1440, its bottom at the window's), so she
-     shows only where the page leaves that branch free. */
+     shows only where the page leaves that branch free. The loops that tie her ropes to the branch lie over
+     their upper ends and stay still (::after, its place is LOOPS_VIEW of the art script). */
   [data-theme='flawchess-valley'] {
     .theme-motion { --picture: max(100cqw, 177.78cqh); --strip: calc(50cqw - var(--page-half)); }
     .theme-motion i { display: none; }
@@ -2635,12 +2636,20 @@ html:not([data-theme='classic'])[data-theme] {
     }
     .theme-motion-left .theme-motion-far {
       --figure: url('./assets/themes/flawchess-valley/coco.webp?no-inline');
-      left: calc(50cqw - var(--picture) * 0.383);
+      left: calc(50cqw - var(--picture) * 0.3453);
       bottom: calc(var(--picture) * 0.1395);
-      height: calc(var(--picture) * 0.1167);
-      aspect-ratio: 282 / 610;
-      transform-origin: 40% 0;
-      animation: coco-swing 2.6s ease-in-out infinite alternate;
+      height: calc(var(--picture) * 0.1059);
+      aspect-ratio: 281 / 553;
+      &::before { transform-origin: 39% 3%; animation: coco-swing 2.6s ease-in-out infinite alternate; }
+      &::after {
+        content: '';
+        position: absolute;
+        left: calc(var(--picture) * -0.0004);
+        top: calc(var(--picture) * -0.0193);
+        width: calc(var(--picture) * 0.043);
+        aspect-ratio: 440 / 330;
+        background: url('./assets/themes/flawchess-valley/swing-loops.svg?no-inline') center / 100% 100% no-repeat;
+      }
     }
   }
   @media (min-width: 1800px) and (min-aspect-ratio: 3 / 2) {

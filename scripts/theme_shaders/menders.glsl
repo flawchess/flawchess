@@ -1,6 +1,6 @@
 // The Classic theme's page: a workshop where broken chess pieces are mended with gold, the way Japanese
-// potters mend a bowl. A white king and a black knight stand beside the page's content, whole again; the
-// same seams run through the board. A pawn is still in two parts beside a bowl of gold. Out of focus
+// potters mend a bowl. A white king and a black knight stand beside the page's content, whole again. The
+// board they stand on is unbroken. A pawn is still in two parts beside a bowl of gold. Out of focus
 // behind them: a lathe with a half-turned king, blocks and tools on the bench, finished sets on a shelf,
 // late sun from the left, one lamp.
 #include "common.glsl"
@@ -150,12 +150,6 @@ vec2 shards(vec3 p) {
 }
 vec3 crooked(vec3 p, float much) { return p + much * (vec3(fbm(p * 2.3, 3), fbm(p * 2.3 + 40., 3), fbm(p * 2.3 + 80., 3)) - .5); }
 vec2 seam(vec3 p, float m) {
-  if (m == BOARD) {
-    vec2 s = shards(crooked(vec3(p.xy * .40 + 3.6, .5), .40)) / vec2(.40, 1);
-    // Whole squares are left: the cracks fade out in places.
-    s.x += .06 * smoothstep(.60, .72, noise(p.xy * .42 + 5.));
-    return s;
-  }
   float k = m == WHITE ? 1.25 : 1.12;
   vec2 s = shards(crooked(p * k + (m == WHITE ? 2.45 : 9.3), .30)) / vec2(k, 1);
   return s;
@@ -224,9 +218,9 @@ vec4 render(vec2 px) {
     else if (m == IRON) { al = hex(0x33251b); gloss = .06; blur = .22; }
     else if (m == GLAZE) { al = p.y < 5. ? hex(0x9a3418) : hex(0x33241a); gloss = .07; blur = .03; }
     else { metal = true; al = m == GOLD ? vec3(1., .60, .20) : m == BRASS ? vec3(.92, .62, .28) : vec3(.38, .29, .21); blur = m == GOLD ? .16 : .18; }
-    if (m == BOARD || m == WHITE || m == BLACK) {
+    if (m == WHITE || m == BLACK) {
       // Gold stands a little proud of the wood, so its edges catch the light.
-      float wide = m == BOARD ? .027 : m == WHITE ? .023 : .019; vec2 s = seam(p, m);
+      float wide = m == WHITE ? .023 : .019; vec2 s = seam(p, m);
       wide *= .7 + .9 * noise(p * 3.1);
       al *= .86 + .28 * s.y;
       if (s.x < wide * 1.7) {

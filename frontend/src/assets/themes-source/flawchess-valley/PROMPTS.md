@@ -36,6 +36,14 @@ The pictures in this folder were drawn by the image model of the bot portraits (
 > 3. The snail with the nightcap and its snail shell house are a little smaller and stand a little higher up, so that the meadow below them is wider and empty; the stepping stones and the grass around them move along.
 > The picture fills the whole frame. No text, no letters.
 
+## `sheldon.webp`
+
+**sheldon** (1:1, 1K; references: the square of `valley.webp` from (1780, 800) to (2420, 1440), wall-800.webp on magenta)
+
+> Edit the first attached picture, a detail of a larger illustration. Keep everything that is not mentioned exactly as it is: the drawing style, outlines, colors, light, positions and sizes. The snail shell is a house, but its owner wrongly sticks out of the ground beside it. Remove the snail's body completely: the head and neck to the left of the door, and the beige foot and tail that run along the bottom of the shell. There is only bush and meadow there now, and the shell house stands directly on the grass. Instead, the round-topped wooden door is wide open, swung outward to the left on its hinges, and Sheldon the Snail (second attached picture: same face, same lavender nightcap) looks out of the dark doorway from inside his house: only his head with the nightcap and a bit of his neck, sleepy and content, clearly inside the door frame. The spiral shell, the bushes, the meadow, the river, the stepping stones and the tufts of grass stay exactly where they are. No text, no letters.
+
+The front of the house was cut out of the result at the scale of `valley.webp`; the art script lays it over the valley (`SHELDON_AT`). A last bit of the beige foot between door frame and shell was painted green by hand.
+
 ## `vix.webp, vix-blink.webp`
 
 **vix** (1:1, 2K; references: trickster-1200.webp, bots-sheet.png)
