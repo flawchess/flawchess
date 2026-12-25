@@ -718,7 +718,9 @@ class TestGetImportSettings:
 
 class TestImportSettingsImportedCounts:
     @pytest.mark.asyncio
-    async def test_imported_counts_include_all_games_for_own_user_only(self):
+    async def test_imported_counts_include_all_games_for_own_user_only(
+        self, games_cleanup: list[int]
+    ):
         """GET returns imported_counts matching ALL of the authenticated user's
         games -- including post-signup ones -- not just the pre-anchor backlog.
 
@@ -772,6 +774,7 @@ class TestImportSettingsImportedCounts:
             transport=httpx.ASGITransport(app=app), base_url="http://test"
         ) as client:
             user_id_a, token_a = await _register_login_and_get_id(client, email_a, password)
+            games_cleanup.append(user_id_a)
             token_b = await _register_and_login(client, email_b, password)
 
             async with async_session_maker() as session:

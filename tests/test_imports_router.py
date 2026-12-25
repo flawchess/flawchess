@@ -892,10 +892,13 @@ class TestDeleteAllGamesDrillCascade:
         )
 
     @pytest.mark.asyncio
-    async def test_delete_single_game_leaves_sibling_drill_rows(self, test_engine) -> None:
+    async def test_delete_single_game_leaves_sibling_drill_rows(
+        self, test_engine, games_cleanup: list[int]
+    ) -> None:
         """Deleting one game cascades only that game's drill_items; a sibling
         game's drill_items for the same user survive untouched (edge probe)."""
         user_id, _headers = await _register_and_login()
+        games_cleanup.append(user_id)
         session_maker = async_sessionmaker(test_engine, expire_on_commit=False)
 
         async with session_maker() as seed_session:

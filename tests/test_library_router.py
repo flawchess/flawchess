@@ -21,7 +21,7 @@ import datetime
 import gzip
 import json
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import AsyncGenerator, Callable, Iterator
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -36,6 +36,7 @@ from app.core.dev_clock import dev_now_utc
 from app.main import app
 from app.schemas.library import LibraryFlawsResponse, LibraryGamesResponse
 from app.services.blunder_check_rules import FACEPALM_LIBRARY_LAMBDA, FACEPALM_STATS_MIN
+from tests.seed_fixtures import delete_games_of_users
 from tests.facepalm_seed import (
     SEED_FACEPALM_MARGIN,
     SEED_FACEPALM_TOLERANCE,
@@ -675,7 +676,7 @@ async def _seed_flaw_committed(
 
 
 @pytest_asyncio.fixture(scope="module")
-async def flaws_test_state(test_engine: Any) -> dict[str, Any]:
+async def flaws_test_state(test_engine: Any) -> AsyncGenerator[dict[str, Any], None]:
     """Seed two users with committed game_flaws rows for GET /library/flaws tests.
 
     User A has 3 games (with distinct played_at) and several flaws per game.
@@ -781,7 +782,7 @@ async def flaws_test_state(test_engine: Any) -> dict[str, Any]:
         severity=2,
     )
 
-    return {
+    yield {
         "headers_a": headers_a,
         "headers_b": headers_b,
         "user_a_id": user_a_id,
@@ -791,10 +792,11 @@ async def flaws_test_state(test_engine: Any) -> dict[str, Any]:
         "game_a3": game_a3,
         "game_b1": game_b1,
     }
+    await delete_games_of_users([user_a_id, user_b_id])
 
 
 @pytest_asyncio.fixture(scope="module")
-async def facepalm_test_state(test_engine: Any) -> dict[str, Any]:
+async def facepalm_test_state(test_engine: Any) -> AsyncGenerator[dict[str, Any], None]:
     """Seed one user with scored and unscored flaws for the Facepalm range tests (Phase 253).
 
     All three games are white-user games, so even plies are the user's moves and odd
@@ -852,7 +854,8 @@ async def facepalm_test_state(test_engine: Any) -> dict[str, Any]:
             facepalm_target=score,
         )
 
-    return {"headers": headers, "user_id": user_id, "game1": game1, "game2": game2, "game3": game3}
+    yield {"headers": headers, "user_id": user_id, "game1": game1, "game2": game2, "game3": game3}
+    await delete_games_of_users([user_id])
 
 
 @pytest_asyncio.fixture(scope="module")
@@ -1478,7 +1481,7 @@ def _make_analyzed_positions(n_plies: int = 10) -> list[dict[str, Any]]:
 
 
 @pytest_asyncio.fixture(scope="module")
-async def eval_series_test_state(test_engine: Any) -> dict[str, Any]:
+async def eval_series_test_state(test_engine: Any) -> AsyncGenerator[dict[str, Any], None]:
     """Seed two users for eval-series integration tests.
 
     User A:
@@ -1545,7 +1548,7 @@ async def eval_series_test_state(test_engine: Any) -> dict[str, Any]:
         positions=_make_analyzed_positions(n_plies=10),
     )
 
-    return {
+    yield {
         "headers_a": headers_a,
         "headers_b": headers_b,
         "user_a_id": user_a_id,
@@ -1554,6 +1557,7 @@ async def eval_series_test_state(test_engine: Any) -> dict[str, Any]:
         "game_unanalyzed": game_unanalyzed,
         "game_b_analyzed": game_b_analyzed,
     }
+    await delete_games_of_users([user_a_id, user_b_id])
 
 
 # ---------------------------------------------------------------------------
@@ -1895,7 +1899,10 @@ class TestEvalSeriesPayload:
 
     @pytest.mark.asyncio
     async def test_no_n_plus_1_query_count(
-        self, eval_series_test_state: dict[str, Any], test_engine: Any
+        self,
+        eval_series_test_state: dict[str, Any],
+        test_engine: Any,
+        games_cleanup: list[int],
     ) -> None:
         """fetch_page_eval_positions is a single batched query — query count does not scale.
 
@@ -1914,6 +1921,7 @@ class TestEvalSeriesPayload:
 
         # Seed a fresh user with 1 analyzed game and capture positions query count
         _, user_c_id = await _register_and_login(f"eval_c_{suffix}@example.com")
+        games_cleanup.append(user_c_id)
         game_1 = await _seed_game_committed(
             session_maker,
             user_id=user_c_id,
@@ -2060,7 +2068,7 @@ class TestEvalSeriesPayload:
 
 
 @pytest_asyncio.fixture(scope="module")
-async def game_by_id_test_state(test_engine: Any) -> dict[str, Any]:
+async def game_by_id_test_state(test_engine: Any) -> AsyncGenerator[dict[str, Any], None]:
     """Seed two users for GET /library/games/{game_id} IDOR + happy-path tests.
 
     User A: one analyzed game (10 positions, >=90% eval coverage, one flaw row).
@@ -2109,7 +2117,7 @@ async def game_by_id_test_state(test_engine: Any) -> dict[str, Any]:
         user_color="black",
     )
 
-    return {
+    yield {
         "headers_a": headers_a,
         "headers_b": headers_b,
         "user_a_id": user_a_id,
@@ -2117,6 +2125,7 @@ async def game_by_id_test_state(test_engine: Any) -> dict[str, Any]:
         "game_a": game_a,
         "game_b": game_b,
     }
+    await delete_games_of_users([user_a_id, user_b_id])
 
 
 class TestLibraryGameById:
@@ -2234,7 +2243,7 @@ async def _seed_best_move_committed(
 
 
 @pytest_asyncio.fixture(scope="module")
-async def best_move_filter_test_state(test_engine: Any) -> dict[str, Any]:
+async def best_move_filter_test_state(test_engine: Any) -> AsyncGenerator[dict[str, Any], None]:
     """Seed two users for GET /library/games?has_gem=/has_great= tests.
 
     User A: 3 own-gem games (game1-3, pagination fixture), 1 own-great game
@@ -2299,7 +2308,7 @@ async def best_move_filter_test_state(test_engine: Any) -> dict[str, Any]:
     )
     await _seed_best_move_committed(session_maker, game_id=game_b_gem, ply=2, maia_prob=0.10)
 
-    return {
+    yield {
         "headers_a": headers_a,
         "headers_b": headers_b,
         "gem_game_ids": gem_game_ids,
@@ -2309,6 +2318,7 @@ async def best_move_filter_test_state(test_engine: Any) -> dict[str, Any]:
         "game7_gem_black": game7_gem_black,
         "game_b_gem": game_b_gem,
     }
+    await delete_games_of_users([user_a_id, user_b_id])
 
 
 class TestGetLibraryGamesBestMoveFilter:
@@ -2469,7 +2479,7 @@ class TestGetLibraryGamesBestMoveFilter:
 
 
 @pytest_asyncio.fixture(scope="module")
-async def best_move_tier_test_state(test_engine: Any) -> dict[str, Any]:
+async def best_move_tier_test_state(test_engine: Any) -> AsyncGenerator[dict[str, Any], None]:
     """Seed one analyzed game with a stored gem-tier game_best_moves row at ply 0
     (white mover, even ply -> player) for the EvalPoint.best_move_tier/maia_prob
     HTTP round-trip test.
@@ -2498,7 +2508,8 @@ async def best_move_tier_test_state(test_engine: Any) -> dict[str, Any]:
         session_maker, game_id=game_id, ply=0, maia_prob=0.10, best_cp=169, second_cp=0
     )
 
-    return {"headers": headers, "user_id": user_id, "game_id": game_id}
+    yield {"headers": headers, "user_id": user_id, "game_id": game_id}
+    await delete_games_of_users([user_id])
 
 
 class TestEvalPointBestMoveTierRoundTrip:
@@ -2605,7 +2616,7 @@ async def _seed_tactic_flaw_committed(
 
 
 @pytest_asyncio.fixture(scope="module")
-async def tactic_comparison_state(test_engine: Any) -> dict[str, Any]:
+async def tactic_comparison_state(test_engine: Any) -> AsyncGenerator[dict[str, Any], None]:
     """Seed a user with >=20 analyzed games + tactic flaws for dual-orientation comparison.
 
     Creates TACTIC_COMPARISON_GATE=20 analyzed games (full_evals_completed_at set).
@@ -2684,11 +2695,12 @@ async def tactic_comparison_state(test_engine: Any) -> dict[str, Any]:
         missed_tactic_depth=3,
     )
 
-    return {
+    yield {
         "headers": headers,
         "user_id": user_id,
         "game_ids": game_ids,
     }
+    await delete_games_of_users([user_id])
 
 
 class TestTacticComparisonDualOrientation:
