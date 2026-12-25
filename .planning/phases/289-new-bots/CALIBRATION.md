@@ -58,6 +58,26 @@ label: 2100, halfway to the top row's 2300, fixed before the games and measured 
 small (25 points) and the bot stands only 39 points above its neighbour, with an error of about 39 on it alone. The order of these two is
 likely, not certain.
 
+### Second pass, 2026-12-25: a sharper choice instead of more engine Elo
+
+The row left a gap to the top row's 2400+, so three of its bots play with a higher `blend` now. A searching bot draws its move from its
+candidates at a temperature of 0.1 × (1 − blend); a higher blend picks the best one more often, and the search and its time stay the same.
+More engine Elo was no way up: it gave the Trickster 25 points, and 2300 is the top row's own setting. Boris (`wall-1700`) was at ~2150
+already and stays at 0.5.
+
+Same 96 openings, colors and random numbers against maia2300 as above. Fixed before the first game: 0.7 for all three; take a bot when the
+generator accepts it with a label of ~2150 or more; if the generator refuses it, 0.6 and 96 new games; if the label is lower, 0.85.
+
+| Bot | Engine Elo | blend | vs maia2300 | Rating | ± | On the label's scale | Below | Above | Label |
+|---|---|---|---|---|---|---|---|---|---|
+| attacker-1700 | 1900 | 0.7 | 83.5 of 96 | 2036 | 53 | 2261 | 2008 | 2312 | ~2250 |
+| trickster-1700 | 2100 | 0.7 | 84.5 of 96 | 2053 | 55 | 2278 | 2038 | 2468 | ~2300 |
+| grinder-1700 | 1900 | 0.7 | 87.5 of 96 | 2112 | 62 | 2337 | 1951 | 2250 | refused |
+| grinder-1700 | 1900 | 0.6 | 79.5 of 96 | 1980 | 47 | 2205 | 1951 | 2250 | ~2200 |
+
+The row's mean is 2229 with Boris (2171). The Trickster is no longer close to the one below it. The distance to the top row is less certain:
+the Attacker is 51 and the Grinder 45 points below the bot above it, about as much as the error of one rating.
+
 ## The 24 old bots
 
 Their rows in `persona-calibration-cells.tsv`, their fitted ratings and their lines in `personaCalibration.ts` are the same as before the

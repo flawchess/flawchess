@@ -31,7 +31,7 @@
  * automation enforces this; it is a documented operator policy only.
  *
  * The rungs are ids, not ratings: they are stored with every bot game, so they stay as they are while the
- * labels move. The rows of about 800, 1800 and 2100 joined in Phase 289 under the free numbers 600, 1500
+ * labels move. The rows of about 800, 1800 and 2200 joined in Phase 289 under the free numbers 600, 1500
  * and 1700.
  *
  * Rung -> preset mapping (`RUNG_BLEND`, per `reports/data/bot-strength-lookup.json`'s
@@ -47,8 +47,9 @@
  *                          (justified per-style in the
  *                          persona's own doc comment) — RUNG_BLEND[1600]
  *                          alone is not read by every 1600-rung entry.
- *   1700/1800           -> DEEP_BLEND (Deep's measured ceiling, per the
- *                          milestone's strength-honesty constraint)
+ *   1700                -> UPPER_DEEP_BLEND, but GRINDER_UPPER_DEEP_BLEND for the Grinder and
+ *                          DEEP_BLEND for the Wall
+ *   1800                -> DEEP_BLEND
  */
 
 import type { Style } from '@/lib/engine/styleOpeningLines';
@@ -102,8 +103,8 @@ export interface Persona {
    * read from `PERSONA_CALIBRATION[id].label`. This is
    * what `PersonaCard`/`PersonaDetailSurface` render — never `~${rung}`. */
   calibratedLabel: string;
-  /** The search-preset blend (`HUMAN_BLEND` / `LIGHT_BLEND` / `DEEP_BLEND` —
-   * see `playStyle.ts`). Always one of those 3 named constants, never a raw
+  /** The search-preset blend (`HUMAN_BLEND` / `LIGHT_BLEND` / `DEEP_BLEND`,
+   * see `playStyle.ts`, or one of the two `UPPER_DEEP_BLEND`s below). Always one of those named constants, never a raw
    * literal, so a persona's preset is traceable back to its named regime. */
   blend: number;
   /** Set for the bottom row only, see `BEGINNER_SAMPLING_TEMPERATURE`. */
@@ -134,6 +135,17 @@ export interface Persona {
 }
 
 /**
+ * The Deep search, but the bot picks the best of its candidate moves more often. It lifts the row below the
+ * top from about 2100 to 2200 and more; more engine Elo hardly helps there, and at 2300 they would be the top
+ * row's bots. No button on the custom bot screen, so it is not in `playStyle.ts`. The labels were measured with
+ * it (`.planning/phases/289-new-bots/CALIBRATION.md`).
+ */
+export const UPPER_DEEP_BLEND = 0.7;
+
+/** At 0.7 the Grinder of this row measured stronger than the one of the top row. */
+export const GRINDER_UPPER_DEEP_BLEND = 0.6;
+
+/**
  * Rung -> preset blend lookup. `Record<Rung, number>` enforces every rung
  * resolves to SOME defined blend even though, per the header note,
  * `RUNG_BLEND[1600]` is a canonical default rather than a value every
@@ -148,7 +160,7 @@ export const RUNG_BLEND: Record<Rung, number> = {
   1400: HUMAN_BLEND,
   1500: LIGHT_BLEND,
   1600: LIGHT_BLEND,
-  1700: DEEP_BLEND,
+  1700: UPPER_DEEP_BLEND,
   1800: DEEP_BLEND,
 };
 
@@ -530,7 +542,7 @@ const GRINDER_PERSONAS: Record<`grinder-${Rung}`, Persona> = {
     rung: 1700,
     botElo: PERSONA_CALIBRATION['grinder-1700'].botElo,
     calibratedLabel: PERSONA_CALIBRATION['grinder-1700'].label,
-    blend: RUNG_BLEND[1700],
+    blend: GRINDER_UPPER_DEEP_BLEND,
     name: 'Gunnar the Moose',
     species: 'Moose',
     bio: 'Gunnar walks through a sixty-move endgame as if it were fresh snow, slowly and without a break. He works out which endgames are good for him, trades into one of them, and his lantern burns longer than your patience.',
@@ -653,13 +665,14 @@ const WALL_PERSONAS: Record<`wall-${Rung}`, Persona> = {
     avatarEmoji: '🐢',
     temperament: 'smart',
   },
+  // Not `RUNG_BLEND[1700]`: with the plain Deep search he is already close to the Wall of the top row.
   'wall-1700': {
     id: personaId('Wall', 1700),
     style: 'Wall',
     rung: 1700,
     botElo: PERSONA_CALIBRATION['wall-1700'].botElo,
     calibratedLabel: PERSONA_CALIBRATION['wall-1700'].label,
-    blend: RUNG_BLEND[1700],
+    blend: DEEP_BLEND,
     name: 'Boris the Bear',
     species: 'Bear',
     bio: 'Boris sits down on the best square and opens the honey. He calculates just enough to be sure that nobody can move him, and he does not mind sharing the point at all.',

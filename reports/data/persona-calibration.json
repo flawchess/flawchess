@@ -57,13 +57,13 @@
       "rung": 1600
     },
     "attacker-1700": {
-      "approx_blitz": 2107.514977429532,
+      "approx_blitz": 2261.401759849138,
       "beyond_ladder": false,
-      "blend": 0.5,
+      "blend": 0.7,
       "bot_elo": 1900,
-      "label": "~2100",
+      "label": "~2250",
       "preset": "deep",
-      "rating_vs_maia": 1882.5149774295319,
+      "rating_vs_maia": 2036.4017598491382,
       "rating_vs_sf": null,
       "rung": 1700
     },
@@ -156,13 +156,13 @@
       "rung": 1600
     },
     "grinder-1700": {
-      "approx_blitz": 2094.4853062097295,
+      "approx_blitz": 2204.644449018018,
       "beyond_ladder": false,
-      "blend": 0.5,
+      "blend": 0.6,
       "bot_elo": 1900,
-      "label": "~2100",
+      "label": "~2200",
       "preset": "deep",
-      "rating_vs_maia": 1869.4853062097295,
+      "rating_vs_maia": 1979.644449018018,
       "rating_vs_sf": null,
       "rung": 1700
     },
@@ -255,13 +255,13 @@
       "rung": 1600
     },
     "trickster-1700": {
-      "approx_blitz": 2076.961897619147,
+      "approx_blitz": 2277.9547222065,
       "beyond_ladder": false,
-      "blend": 0.5,
+      "blend": 0.7,
       "bot_elo": 2100,
-      "label": "~2100",
+      "label": "~2300",
       "preset": "deep",
-      "rating_vs_maia": 1851.9618976191466,
+      "rating_vs_maia": 2052.9547222065,
       "rating_vs_sf": null,
       "rung": 1700
     },

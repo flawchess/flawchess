@@ -40,6 +40,9 @@ Rating on the label's scale (Lichess), label rounded to 50. Error of one bot's r
 
 Vlad is the one bot whose setting had to change: at 1900 he shared the label ~2050 with the Trickster below him (`CALIBRATION.md`).
 
+**Changed after the phase, 2026-12-25:** Finn and Vlad play with `blend` 0.7 and Gunnar with 0.6 instead of 0.5, and are labelled ~2250, ~2300
+and ~2200. Boris is unchanged. Measurements in `CALIBRATION.md`, "Second pass".
+
 ## Acceptance criteria
 
 Tests are in `frontend/src` unless a path says otherwise. Browser checks ran on 2026-12-24 on the dev server of this branch against the
