@@ -88,7 +88,7 @@ The front of the house was cut out of the result at the scale of `valley.webp`; 
 
 ## `pieces.webp`
 
-**pieces** (3:2, 2K; references: bots-sheet.png, logo-256.png)
+**pieces** (3:2, 2K; references: bots-sheet.png, personas-source/style-reference-horse.png)
 
 > A set of six white chess pieces for a chess app, in one row with equal gaps on one common base line, in this order from left to right: king, queen, rook, bishop, knight, pawn. Strictly flat side view like the diagram pieces of a chess app, instantly readable when very small: the king with a cross, the queen with a crown of five points with balls, the rook with three battlements, the bishop with a slit in its mitre, the knight a horse's head that looks to the LEFT with a mane and one big expressive cartoon eye with a determined brow, the pawn with a round head. Chunky, plump, slightly exaggerated cartoon proportions, wide sturdy bases. Color: warm ivory. It must look drawn by the very same artist as the attached portraits: clean bold black outlines with slightly varying line weight, warm flat cel-shading with soft gradient highlights, rounded chunky friendly shapes, rich natural colors. Thick black outlines. The king is only slightly taller than the others, the pawn is three quarters of his height. The background is a single flat solid magenta (#FF00FF) without gradients, shadows or props; it gets cut out. No magenta or pink reflections on the drawing. No text, no letters, no watermark.
 

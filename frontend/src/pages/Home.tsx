@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import * as Sentry from '@sentry/react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import rookUrl from '@/assets/rook-3d.webp';
 import { useAuth } from '@/hooks/useAuth';
 import { apiClient } from '@/api/client';
 import type { UserProfile } from '@/types/users';
@@ -342,9 +343,9 @@ export function HomePageContent() {
           {/* Left column: existing hero content — centered at all breakpoints. */}
           <div className="text-center" data-testid="hero-left-column">
             <img
-              src="/icons/logo-384.png"
+              src={rookUrl}
               alt="FlawChess logo"
-              className="mx-auto mb-2 h-32 w-32 lg:h-36 lg:w-36"
+              className="mx-auto mb-4 h-40 w-40 lg:h-52 lg:w-52"
             />
             <h1 className="text-3xl lg:text-4xl font-bold leading-tight font-brand">
               Engines are flawless, humans play{' '}

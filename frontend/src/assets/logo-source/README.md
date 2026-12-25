@@ -1,0 +1,19 @@
+# Logo masters
+
+A rook, mended with gold: the broken corner of its crown is replaced by a gold shard, glued on with a gold seam.
+The app bundles `logo-small.svg` as it is. The other shipped files are rendered from these masters.
+
+| Master | Use | Shipped as |
+|---|---|---|
+| `logo.svg` | the logo, from about 40 px up | `public/icons/logo-256.png` (login pages), `logo-128.png` (GitHub README), `stories/logo.png` |
+| `logo-small.svg` | the logo below that size: flat seam, no fine shadows | the three headers |
+| `app-icon.svg` | app icon with rounded corners and a rim | `public/icons/icon-192.png`, `icon-512.png` |
+| `app-icon-small.svg` | app icon below about 48 px | |
+| `app-icon-bleed.svg` | app icon that fills its square, iOS rounds it | `public/icons/apple-touch-icon.png` |
+| `app-icon-maskable.svg` | the same with room for Android's masks | `public/icons/icon-maskable-512.png` |
+| `favicon.svg` | upper half of the rook, for browser tabs | `public/favicon.ico`, `stories/favicon.ico` (16, 32 and 48 px) |
+| `logo-mono.svg` | one color, the crack is cut out | `public/icons/badge-96.png` (notification badge) |
+| `rook-3d.png` | path traced rook for large pictures | `src/assets/rook-3d.webp` (homepage), `public/og-image.jpg` (link preview) |
+
+The horse, the logo until December 2026, lives on as the style reference of the bot portraits:
+`src/assets/personas-source/style-reference-horse.png`.

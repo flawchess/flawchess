@@ -19,8 +19,8 @@ editing its descriptor line below, delete the stale webp, rerun the script
 
 ## Master Style Prompt
 
-Match `frontend/public/icons/logo-256.png` — FlawChess's cel-shaded cartoon
-detective-horse logo — exactly in rendering style:
+Match `frontend/src/assets/personas-source/style-reference-horse.png`
+— FlawChess's former logo, a cel-shaded cartoon detective horse — exactly in rendering style:
 
 > A cel-shaded, friendly cartoon animal portrait in the exact visual style of
 > the FlawChess logo: clean bold black outlines, warm flat cel-shading with

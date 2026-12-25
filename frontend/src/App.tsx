@@ -5,6 +5,7 @@ import * as Sentry from "@sentry/react";
 import { Link } from 'react-router';
 import { QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { queryClient } from '@/lib/queryClient';
+import logoSmallUrl from '@/assets/logo-source/logo-small.svg';
 import { Toaster } from '@/components/ui/sonner';
 import { toast } from 'sonner';
 import { Tooltip, TooltipProvider } from '@/components/ui/tooltip';
@@ -333,7 +334,7 @@ export function NavHeader() {
       <div className="mx-auto flex max-w-7xl items-stretch justify-between">
         <div className="flex items-center">
           <Link to="/openings" className="flex items-center gap-1 mr-3" data-testid="nav-home">
-            <img src="/icons/logo-128.png" alt="" className="h-11 w-11 self-end -mb-1" aria-hidden="true" />
+            <img src={logoSmallUrl} alt="" className="my-1 h-8 w-8" aria-hidden="true" />
             <span className="text-lg tracking-tight text-foreground font-brand">FlawChess</span>
           </Link>
           <nav aria-label="Main navigation" className="nav-caps flex items-stretch h-full">
@@ -396,7 +397,7 @@ export function MobileHeader() {
         data-testid="nav-home-mobile"
         className="flex items-center gap-1.5 text-xl tracking-tight text-foreground font-brand"
       >
-        <img src="/icons/logo-128.png" alt="" className="h-11 w-11 self-end -mb-1" aria-hidden="true" />
+        <img src={logoSmallUrl} alt="" className="my-1 h-8 w-8" aria-hidden="true" />
         FlawChess
       </Link>
       <div className="flex items-center gap-2 min-w-0">

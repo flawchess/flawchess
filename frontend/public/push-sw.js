@@ -33,7 +33,7 @@ self.addEventListener('push', (event) => {
     // app logo. Desktop ignores `badge` entirely, so this only ever showed up on
     // Android -- which masks the badge to a silhouette by ALPHA and renders it at
     // status-bar size, turning the detailed logo into an illegible smudge.
-    // badge-96.png is the lucide `chess-knight` outline (same icon the site uses),
+    // badge-96.png is the one-color version of the logo (assets/logo-source/logo-mono.svg),
     // white on transparent, so the silhouette survives the mask.
     badge: '/icons/badge-96.png',
     data: { url: data.url || '/train' },
