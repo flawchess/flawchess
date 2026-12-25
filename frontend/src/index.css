@@ -98,6 +98,10 @@
     /* RGB channels of the bronze glow: homepage frames and "Flaw fixed". */
     --brand-glow: 205 127 50;
     --brand-glow-core: #FFE9B8;
+    /* "FlawChess" in the homepage slogan, left to right: the gold of the mended crack in the logo.
+       The brand slot's brown was the dimmest part of the line, and nothing on the rook has it. */
+    --slogan-from: #f3d68a;
+    --slogan-to: #d09a3e;
     --texture-opacity: 0.08;
     --board-dark: #B68965;
     --board-light: #F0DAB7;
@@ -227,6 +231,8 @@
     --brand-tab-sheen: linear-gradient(to bottom, rgb(12 28 24 / 0.38), rgb(12 28 24 / 0.08) 22%, rgb(255 255 255 / 0.12) 70%, rgb(255 255 255 / 0.04));
     --brand-glow: 188 203 176;
     --brand-glow-core: #eef4e8;
+    --slogan-from: var(--brand-brown-light);
+    --slogan-to: var(--brand-brown);
     --texture-opacity: 0;
     /* Coordinate ink only: the mat is one picture behind see-through squares. */
     --board-dark: #456c71;
@@ -313,6 +319,8 @@
     --brand-tab-sheen: linear-gradient(to bottom, rgb(255 236 184 / 0.55), rgb(255 236 184 / 0) 55%, rgb(60 26 0 / 0.35));
     --brand-glow: 220 170 88;
     --brand-glow-core: #fff0c4;
+    --slogan-from: var(--brand-brown-light);
+    --slogan-to: var(--brand-brown);
     --texture-opacity: 0.09;
     /* Coordinate ink only: light on both, with a shadow (.board-coordinates). */
     --board-dark: #ffe9bd;
@@ -398,6 +406,8 @@
     --brand-tab-sheen: linear-gradient(to bottom, rgb(255 246 220 / 0.4), rgb(255 246 220 / 0) 60%, rgb(90 48 14 / 0.3));
     --brand-glow: 222 160 78;
     --brand-glow-core: #fff0c8;
+    --slogan-from: var(--brand-brown-light);
+    --slogan-to: var(--brand-brown);
     --texture-opacity: 0;
     /* Coordinate ink only: the page is one picture behind see-through squares. */
     --board-dark: #26140a;
@@ -483,6 +493,8 @@
     --brand-tab-sheen: linear-gradient(to bottom, rgb(255 255 255 / 0.38), rgb(255 255 255 / 0.06) 48%, rgb(0 20 32 / 0.12) 50%, rgb(255 255 255 / 0.10));
     --brand-glow: 46 130 164;
     --brand-glow-core: #14506a;
+    --slogan-from: var(--brand-brown-light);
+    --slogan-to: var(--brand-brown);
     --texture-opacity: 0;
     --board-dark: #0f4a62;
     --board-light: #ffffff;
@@ -566,6 +578,8 @@
     --brand-tab-sheen: none;
     --brand-glow: 120 92 58;
     --brand-glow-core: #463429;
+    --slogan-from: var(--brand-brown-light);
+    --slogan-to: var(--brand-brown);
     --texture-opacity: 0;
     --board-dark: #37413a;
     --board-light: #4f4538;
@@ -650,6 +664,8 @@
     --brand-tab-sheen: linear-gradient(to bottom, rgb(255 255 255 / 0.3) 0 16%, transparent 16% 84%, rgb(43 26 18 / 0.22) 84%);
     --brand-glow: 224 120 30;
     --brand-glow-core: #c2440c;
+    --slogan-from: var(--brand-brown-light);
+    --slogan-to: var(--brand-brown);
     --texture-opacity: 0;
     --board-dark: #47661f;
     --board-light: #23370f;
@@ -841,6 +857,8 @@
     --color-nav: var(--nav);
     --color-page: var(--page);
     --color-brand-foreground: var(--brand-foreground);
+    --color-slogan-from: var(--slogan-from);
+    --color-slogan-to: var(--slogan-to);
     --color-card-edge: var(--card-edge);
     --color-card-band: var(--card-band);
     --color-card-band-hover: var(--card-band-hover);
