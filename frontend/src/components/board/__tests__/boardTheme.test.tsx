@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 describe('board pieces by theme', () => {
-  it.each(['chess-clock', 'exile', 'old-library', 'frozen-lake', 'zen-garden'] as const)('swaps in the %s set for all 12 pieces and back, on a mounted board', (theme) => {
+  it.each(['chess-clock', 'exile', 'old-library', 'frozen-lake', 'zen-garden', 'flawchess-valley'] as const)('swaps in the %s set for all 12 pieces and back, on a mounted board', (theme) => {
     const { container } = render(<MiniBoard fen={START} />);
     expect(container.querySelectorAll('[data-piece] svg')).toHaveLength(32);
 
@@ -50,6 +50,7 @@ describe('board pieces by theme', () => {
     ['old-library', 'clock-hand'],
     ['frozen-lake', 'ice'],
     ['zen-garden', 'brush'],
+    ['flawchess-valley', 'comic'],
   ] as const)('draws the %s arrows in their own look and color, one color or two', (theme, look) => {
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400);
     act(() => setTheme(theme));

@@ -68,6 +68,46 @@ const EXILE_SKINS: Record<PersonaId, PersonaSkin> = {
   'wall-1800': { name: 'Hilda, Still Abyss', flavor: 'The deepest water makes no sound at all.' },
 };
 
+/** FlawChess Valley: where each bot lives. Names and portraits stay, because this is their home. */
+const VALLEY_HOMES: Record<PersonaId, string> = {
+  'attacker-600': 'Rules the duck pond from under an old bucket. The ducks have stopped arguing.',
+  'attacker-800': 'Lives everywhere in the valley at once, but mostly near your ear.',
+  'attacker-1000': 'Guards the valley gate. The valley has no gate. Nobody has told him.',
+  'attacker-1200': 'Has the highest branch of the old oak. Nobody goes up to ask for the rent.',
+  'attacker-1400': 'Lives behind the waterfall. It falls around her now.',
+  'attacker-1500': 'Trains on the barn roof at dawn. The sun gets up because of the noise.',
+  'attacker-1600': 'His meadow gets a new gate every week.',
+  'attacker-1700': 'The pirate ship on the river is his. So is the river, he says.',
+  'attacker-1800': 'Has a whole hill to himself. There used to be two.',
+  'trickster-600': 'Her swing hangs under the tree house. Gus has stopped asking for quiet.',
+  'trickster-800': 'The nest in the old mill glitters at night. Three doorbells are in there.',
+  'trickster-1000': "Has no house of his own, but keys to everybody else's.",
+  'trickster-1200': 'Plays for acorns at the tree stump. You brought the acorns.',
+  'trickster-1400': 'Lives behind the witch house and checks that every lid still opens.',
+  'trickster-1500': 'The house with the pointed hat is hers. The door opens before you knock.',
+  'trickster-1600': 'Sells maps of the valley. None of them shows where she lives.',
+  'trickster-1700': 'Top floor of the crooked tower, upside down. Visitors welcome after sunset.',
+  'trickster-1800': 'Lives behind the last hill. On quiet evenings you can hear that something is funny.',
+  'grinder-600': 'His wheel turns the little mill on the brook. The flour is an accident.',
+  'grinder-800': 'Sets up the big chess lawn every morning, one pawn at a time, on her back.',
+  'grinder-1000': 'One small hill above, eleven rooms below. The beret is for visits upstairs.',
+  'grinder-1200': 'Floats past every house in the valley once a day. That is the whole plan.',
+  'grinder-1400': 'Has the igloo below the peak. One visitor a year is plenty.',
+  'grinder-1500': 'Built the log cabin, the dock and the ship. There used to be a forest.',
+  'grinder-1600': 'Plows the long field behind the hill. He could stop at any time. He never has.',
+  'grinder-1700': 'Walks the mountain pass with his lantern every night. The path is there because of him.',
+  'grinder-1800': 'Built the tree house around himself. The door came later and is too small.',
+  'wall-600': 'Small tin can by the river, quiet area, no visitors. He would not change a thing.',
+  'wall-800': 'It took his house nine years to get here. He is very happy with the view.',
+  'wall-1000': 'The hedge by the brook is his. Balloons fly around it.',
+  'wall-1200': 'Crossed the valley once to see the other side. It was much the same, she says.',
+  'wall-1400': 'Three doors, five locks, one armchair. Tea is served after the fourth lock.',
+  'wall-1500': 'Watches the valley from her balloon. She saw you coming, and waved.',
+  'wall-1600': 'Rolls down the hill to work and walks home. Nobody knows what the work is.',
+  'wall-1700': 'Sits at the edge of the chess lawn with a pot of honey. It is his edge now.',
+  'wall-1800': 'Serves tea in the meadow at four. The board on the table is always set up.',
+};
+
 const EXILE_AVATARS = import.meta.glob('../../assets/personas-exile/*.webp', {
   eager: true,
   query: '?url',
@@ -87,9 +127,18 @@ const EXILE_PERSONAS = Object.fromEntries(
   ]),
 ) as Record<PersonaId, Persona>;
 
+const VALLEY_PERSONAS = Object.fromEntries(
+  Object.values(PERSONA_REGISTRY).map((persona) => [persona.id, { ...persona, flavor: VALLEY_HOMES[persona.id] }]),
+) as Record<PersonaId, Persona>;
+
+const PERSONAS_BY_THEME: Partial<Record<ThemeId, Record<PersonaId, Persona>>> = {
+  exile: EXILE_PERSONAS,
+  'flawchess-valley': VALLEY_PERSONAS,
+};
+
 export function themedPersona<T extends Persona | null | undefined>(persona: T, theme: ThemeId): T | Persona {
-  if (!persona || theme !== 'exile') return persona;
-  return EXILE_PERSONAS[persona.id];
+  if (!persona) return persona;
+  return PERSONAS_BY_THEME[theme]?.[persona.id] ?? persona;
 }
 
 /** The persona to render: call it where a component shows a bot's name or picture. */

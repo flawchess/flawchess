@@ -192,6 +192,27 @@ function BrushArrow({ length, half, headHalf, headLen, isTwoColor, simple }: Loo
   );
 }
 
+// ---- FlawChess Valley: a fat arrow out of a comic, inked, with one hard shade below and a glint above.
+function ComicArrow({ length, half, headHalf, headLen, isTwoColor, simple }: LookProps): ReactElement {
+  const base = length - headLen;
+  // Swept back, so that the head reads as one on a short diagonal too.
+  const barb = base - headLen * 0.22;
+  const tail = half * 0.78;
+  const outline = `M0,${-tail}L${base},${-half}L${barb},${-headHalf}L${length},0L${barb},${headHalf}L${base},${half}L0,${tail}L${half * 0.7},0Z`;
+  const shade = `M${half * 0.35},${tail * 0.5}L${base + headLen * 0.12},${half * 0.42}L${length},0L${barb},${headHalf}L${base},${half}L0,${tail}Z`;
+  const glint = `M${half * 1.3},${-half * 0.42}H${base * 0.62}M${base * 0.62 + half * 1.3},${-half * 0.44}h0.01`;
+  return (
+    <>
+      <path d={outline} className="arrow-casing" />
+      <path d={outline} className="arrow-paper" />
+      <path d={outline} className="arrow-fill" />
+      {isTwoColor && <SecondColor from={half} to={base} half={half} />}
+      <path d={shade} className="arrow-shade" />
+      {!simple && <path d={glint} strokeWidth={Math.max(half * 0.3, 0.8)} className="arrow-shine" />}
+    </>
+  );
+}
+
 /** The second color of a two-source arrow: broad dashes along the shaft. */
 const SECOND_DASH_SCALE = 1.8;
 const SECOND_WIDTH_SCALE = 1.5;
@@ -211,6 +232,7 @@ const LOOKS: Record<Exclude<ArrowLook, 'beam'>, (props: LookProps) => ReactEleme
   'clock-hand': ClockHandArrow,
   ice: IceArrow,
   brush: BrushArrow,
+  comic: ComicArrow,
 };
 
 export function ThemedArrow({ look, ...arrow }: ThemedArrowProps & { look: ArrowLook }): ReactElement {

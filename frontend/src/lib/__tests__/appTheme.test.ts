@@ -74,7 +74,7 @@ function declaredIn(selector: string): Set<string> {
 
 describe('theme variables', () => {
   const DARK_MODE = ':root, [data-theme] {';
-  const LIGHT_MODE = "[data-theme='frozen-lake'], [data-theme='zen-garden'] {";
+  const LIGHT_MODE = "[data-theme='frozen-lake'], [data-theme='zen-garden'], [data-theme='flawchess-valley'] {";
 
   // The two mode blocks hold what only depends on dark or light, once instead of per theme.
   it('answers every dark-mode color for the light themes', () => {
@@ -84,7 +84,7 @@ describe('theme variables', () => {
   });
 
   // `.dark` stays on <html>: what a light theme does not set itself is a dark theme's color.
-  it.each(['frozen-lake', 'zen-garden'])('leaves none of the .dark values in place in %s', (id) => {
+  it.each(['frozen-lake', 'zen-garden', 'flawchess-valley'])('leaves none of the .dark values in place in %s', (id) => {
     const answered = new Set([...declaredIn(`\n[data-theme='${id}'] {`), ...declaredIn(LIGHT_MODE)]);
     expect([...declaredIn(".dark, [data-theme='classic'] {")].filter((name) => !answered.has(name))).toEqual([]);
   });
@@ -120,9 +120,9 @@ describe('text on the light themes', () => {
   };
 
   // The colors come from dark themes, where orange, yellow and light green are the readable ones.
-  it.each(['frozen-lake', 'zen-garden'])('reads at 4.5:1 or better on the panels and header bands of %s', (id) => {
+  it.each(['frozen-lake', 'zen-garden', 'flawchess-valley'])('reads at 4.5:1 or better on the panels and header bands of %s', (id) => {
     const theme = `\n[data-theme='${id}'] {`;
-    const mode = "[data-theme='frozen-lake'], [data-theme='zen-garden'] {";
+    const mode = "[data-theme='frozen-lake'], [data-theme='zen-garden'], [data-theme='flawchess-valley'] {";
     const inks: [string, string][] = [
       ...['--foreground', '--primary', '--muted-foreground', '--brand-brown-light', '--stockfish-accent', '--maia-accent', '--sev-blunder'].map((n): [string, string] => [n, valueIn(theme, n)]),
       ...['--win-ink', '--draw-ink', '--loss-ink', '--warning-ink', '--train-yellow-ink', '--quality-good-ink', '--sev-mistake-ink', '--sev-inaccuracy-ink', '--flawchess-accent', '--below-ink', '--above-ink', '--destructive'].map((n): [string, string] => [n, valueIn(mode, n)]),
@@ -133,14 +133,15 @@ describe('text on the light themes', () => {
   });
 });
 
-describe('Zen Garden and Frozen Lake ornaments', () => {
+describe('ornaments of the light themes', () => {
   const layers = (from: string, to: string): string => css.slice(css.indexOf(from), css.indexOf(to));
-  const zen = layers("The Zen Garden theme's layers", "The Chess Clock theme's layers");
+  const zen = layers("The Zen Garden theme's layers", "The FlawChess Valley theme's layers");
+  const valley = layers("The FlawChess Valley theme's layers", "The Chess Clock theme's layers");
   const lake = layers("The Frozen Lake theme's layers", "The Zen Garden theme's layers");
 
   // The unlayered panel rule gave every bot the same border and removed the glow.
   it('leave the frame of a bot card to its style', () => {
-    for (const layer of [zen, lake]) {
+    for (const layer of [zen, lake, valley]) {
       const panels = [...layer.matchAll(/^ {2}(\.charcoal-texture[^\n{]*)\{([^{}]*)\}/gm)].filter(([, , body = '']) => /box-shadow:/.test(body));
       expect(panels.length).toBeGreaterThan(0);
       for (const [, selector = ''] of panels) expect(selector).toMatch(/:not\(\.persona-accent-frame\)|\.rounded-md/);
@@ -174,7 +175,7 @@ describe('Classic', () => {
   it('loads the page picture in the app and on the homepage, on wide screens only', () => {
     expect(classic.match(/url\(/g)).toHaveLength(1);
     const wide = classic.slice(classic.indexOf('@media (min-width: 1024px) {')).split('\n  }\n')[0] ?? '';
-    expect(wide).toMatch(/body:has\(\.app-page, \.home-page\)::before \{[^}]*night-board\.webp/);
+    expect(wide).toMatch(/body:has\(\.app-page, \.home-page\)::before \{[^}]*menders\.webp/);
   });
 
   // The toolbar color exists three times: before the bundle runs, in the theme, and in the manifest.
@@ -190,7 +191,7 @@ describe('instruments', () => {
   const layer = css.slice(css.indexOf('/* ---- Instruments'), css.indexOf("The Frozen Lake theme's layers"));
 
   // White and Black are what the bar is about: a theme's material must not swap or drop one.
-  it.each(['exile', 'old-library', 'frozen-lake', 'zen-garden'])('gives both sides of the evaluation bar a material in %s', (id) => {
+  it.each(['exile', 'old-library', 'frozen-lake', 'zen-garden', 'flawchess-valley'])('gives both sides of the evaluation bar a material in %s', (id) => {
     const block = layer.slice(layer.indexOf(`\n[data-theme='${id}'] {`)).split('\n}\n')[0] ?? '';
     for (const part of ['.eval-bar-white::before', '.eval-bar-black::before', '.eval-bar-black::after', '.eval-bar::after']) expect(block).toContain(part);
   });
@@ -203,7 +204,7 @@ describe('board frames', () => {
     const frames = [...css.matchAll(/^ {2}\.board-frame \{([^}]*)\}/gm)].map(([, body = '']) => body);
     expect(frames).toHaveLength(THEME_IDS.length);
     for (const body of frames) {
-      const rings = [...body.matchAll(/0 0 0 (var\(--board-rim\)|calc\([^;]*?px\)|\d+px) #/g)].map((m) => m[1]);
+      const rings = [...body.matchAll(/0 0 0 (var\(--board-rim\)|calc\([^;]*?px\)|\d+px) (?:#|var\(--ink\))/g)].map((m) => m[1]);
       expect(rings.at(-1), body).toBe('var(--board-rim)');
     }
     for (const id of THEME_IDS) {

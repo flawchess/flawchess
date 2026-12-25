@@ -17,6 +17,7 @@ const THEME_LABELS: Record<ThemeId, string> = {
   'old-library': 'Steampunk Library',
   'frozen-lake': 'Frozen Lake',
   'zen-garden': 'Zen Garden',
+  'flawchess-valley': 'FlawChess Valley',
 };
 
 function themeTestId(id: ThemeId): string {

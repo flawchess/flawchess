@@ -2,12 +2,14 @@
  * A theme picked in the settings makes an entrance (View Transitions API; the looks are the
  * `data-portal` rules in index.css): Exile opens as a ragged portal out of the tapped button, the
  * Steampunk Library as the blades of an iris, Chess Clock sweeps in like a hand, frost creeps over the
- * screen from its edges, the Zen Garden is painted in broad strokes, and Classic switches its lamp on.
+ * screen from its edges, the Zen Garden is painted in broad strokes, FlawChess Valley bursts out
+ * of the button like a comic's POW, and Classic switches its lamp on.
  * Browsers without the API, and prefers-reduced-motion, switch at once.
  */
 
+import valleyUrl from '@/assets/themes/flawchess-valley/valley.webp';
 import hallUrl from '@/assets/themes/chess-clock/hall.webp';
-import nightBoardUrl from '@/assets/themes/classic/night-board.webp';
+import mendersUrl from '@/assets/themes/classic/menders.webp';
 import naveUrl from '@/assets/themes/exile/nave.webp';
 import lakeUrl from '@/assets/themes/frozen-lake/lake.webp';
 import longRoomUrl from '@/assets/themes/old-library/long-room.webp';
@@ -17,12 +19,13 @@ import { prefersReducedMotion } from '@/lib/confetti';
 
 /** The picture behind the page, which has to be there before the new theme comes in. */
 const PAGE_ART: Record<ThemeId, string> = {
-  classic: nightBoardUrl,
+  classic: mendersUrl,
   'chess-clock': hallUrl,
   exile: naveUrl,
   'old-library': longRoomUrl,
   'frozen-lake': lakeUrl,
   'zen-garden': gardenUrl,
+  'flawchess-valley': valleyUrl,
 };
 
 /** How long to wait for the picture before the theme comes in without it. */

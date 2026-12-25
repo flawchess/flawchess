@@ -4,19 +4,20 @@
  * A theme is a set of CSS variables in `index.css`, selected by `data-theme` on <html>.
  * Colors that differ between themes are `var(--…)` references in `lib/theme.ts`, so a switch
  * repaints everything without a React re-render. `class="dark"` always stays on <html>; the light
- * themes (Frozen Lake, Zen Garden) are named in the `dark` variant and the light block of `index.css`.
+ * themes (Frozen Lake, Zen Garden, FlawChess Valley) are named in the `dark` variant and the light block of `index.css`.
  *
  * Same shape as `lib/engineSettings.ts`: a flat, non-email-scoped key, so guests keep their
  * choice, and a listener set for `useSyncExternalStore`.
  *
  * Adding a theme: an id here, a `[data-theme='…']` block in `index.css`, a label in
  * `ThemeCard.tsx`, a piece set in `useBoardPieces.tsx`, art from `scripts/gen_<theme>_theme_art.py`.
- * Exile also has its own bot names and portraits (`personas/themedPersona.ts`).
+ * Exile also has its own bot names and portraits, FlawChess Valley a line on where each bot lives
+ * (`personas/themedPersona.ts`).
  */
 
 import { useSyncExternalStore } from 'react';
 
-export const THEME_IDS = ['classic', 'chess-clock', 'exile', 'old-library', 'frozen-lake', 'zen-garden'] as const;
+export const THEME_IDS = ['classic', 'chess-clock', 'exile', 'old-library', 'frozen-lake', 'zen-garden', 'flawchess-valley'] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 
 export const DEFAULT_THEME_ID: ThemeId = 'classic';

@@ -31,6 +31,11 @@ const ZEN_GARDEN_PIECE_URLS = import.meta.glob('../../assets/themes/zen-garden/p
   query: '?url&no-inline',
   import: 'default',
 }) as Record<string, string>;
+const FLAWCHESS_VALLEY_PIECE_URLS = import.meta.glob('../../assets/themes/flawchess-valley/pieces/*.webp', {
+  eager: true,
+  query: '?url&no-inline',
+  import: 'default',
+}) as Record<string, string>;
 
 // Pictures, not inline SVG: their lighting filters are rasterized once per size and then reused
 // for all 32 pieces. `draggable={false}` keeps the browser's own image drag out of dnd-kit's way.
@@ -43,7 +48,7 @@ function pictureOf(src: string): () => ReactElement {
 function pieceSet(urls: Record<string, string>): PieceRenderObject {
   return Object.fromEntries(
     Object.entries(urls).map(([path, src]) => [
-      path.split('/').pop()?.replace(/\.svg$/, '') ?? path,
+      path.split('/').pop()?.replace(/\.(svg|webp)$/, '') ?? path,
       pictureOf(src),
     ]),
   );
@@ -59,6 +64,7 @@ const PIECES_BY_THEME: Record<ThemeId, PieceOptions> = {
   'old-library': { pieces: pieceSet(OLD_LIBRARY_PIECE_URLS) },
   'frozen-lake': { pieces: pieceSet(FROZEN_LAKE_PIECE_URLS) },
   'zen-garden': { pieces: pieceSet(ZEN_GARDEN_PIECE_URLS) },
+  'flawchess-valley': { pieces: pieceSet(FLAWCHESS_VALLEY_PIECE_URLS) },
 };
 
 /**
