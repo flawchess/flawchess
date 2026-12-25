@@ -11,7 +11,7 @@ The app bundles `logo-small.svg` as it is. The other shipped files are rendered 
 | `app-icon-small.svg` | app icon below about 48 px | |
 | `app-icon-bleed.svg` | app icon that fills its square, iOS rounds it | `public/icons/apple-touch-icon-v2.png` |
 | `app-icon-maskable.svg` | the same with room for Android's masks | `public/icons/icon-maskable-512-v2.png` |
-| `favicon.svg` | upper half of the rook, for browser tabs | `public/favicon.ico`, `stories/favicon.ico` (16, 32 and 48 px) |
+| `favicon.svg` | upper half of `logo-small.svg` with a thicker outline, for browser tabs | `public/favicon.ico`, `stories/favicon.ico` (16, 32 and 48 px) |
 | `logo-mono.svg` | one color, the crack is cut out | `public/icons/badge-96-v2.png` (notification badge); redrawn without the crack's branch in `components/icons/FlawChessIcon.tsx` (FlawChess Engine) |
 | `rook-3d.png` | path traced rook for large pictures | `src/assets/rook-3d.webp` (homepage) |
 
