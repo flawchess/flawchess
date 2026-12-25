@@ -15,7 +15,7 @@ function keyframes(name: string): string {
 }
 
 describe('theme motion', () => {
-  it.each(['motion-drift', 'motion-sway', 'candle-flicker', 'candle-glow', 'candle-flame', 'candle-core', 'leaf-fall', 'leaf-turn', 'crane-flight', 'crane-flight-back', 'crane-wings', 'turn-white', 'turn-black', 'clock-hand', 'globe-swirl', 'scroll-sway', 'lantern-glow', 'lantern-flame'])(
+  it.each(['motion-drift', 'motion-sway', 'candle-flicker', 'candle-glow', 'candle-flame', 'candle-core', 'leaf-fall', 'leaf-turn', 'crane-flight', 'crane-flight-back', 'crane-wings', 'turn-white', 'turn-black', 'clock-hand', 'globe-swirl', 'scroll-sway', 'lantern-glow', 'lantern-flame', 'balloon-drift', 'balloon-bob', 'ziggy-flight', 'ziggy-buzz', 'coco-swing', 'blink'])(
     '%s runs without repainting the page',
     (name) => {
       const properties = [...keyframes(name).matchAll(/[{;]\s*([a-z-]+):/g)].map((match) => match[1]);
@@ -45,6 +45,24 @@ describe('theme motion', () => {
     expect(css).toMatch(/--room: calc\(\(100vh/);
     expect(css).toMatch(/--still-life: clamp\(min\(165px, var\(--room\)\), [^;]+, min\(300px, var\(--room\)\)\);/);
     expect(css).toContain('.theme-corner { --corner: var(--still-life); }');
+  });
+
+  // The numbers in index.css repeat a box of the art script. If one of them moves, the closed eyes sit beside the open ones.
+  it('lays the closed eyes of Vix and Hilda exactly over the open ones', () => {
+    const script = readFileSync(resolve(process.cwd(), '../scripts/gen_flawchess_valley_theme_art.py'), 'utf8');
+    const pad = Number(/BLINK_PAD_PX = (\d+)/.exec(script)?.[1]);
+    const master = 1024;
+    for (const [name, side] of [['vix', 'left'], ['hilda', 'right']] as const) {
+      const box = new RegExp(`"${name}": \\((\\d+), (\\d+), (\\d+), (\\d+)\\)`).exec(script)?.slice(1).map(Number) ?? [];
+      const [x0, y0, x1, y1] = [box[0]! - pad, box[1]! - pad, box[2]! + pad, box[3]! + pad];
+      const end = css.indexOf(`flawchess-valley/${name}-blink.webp`);
+      const rule = css.slice(css.lastIndexOf('{', end), end);
+      const share = (property: string): number => Number(new RegExp(`\\b${property}: calc\\(var\\(--corner\\) \\* ([\\d.]+)\\)`).exec(rule)?.[1]);
+      expect(share(side), name).toBeCloseTo((side === 'left' ? x0 : master - x1) / master, 3);
+      expect(share('bottom'), name).toBeCloseTo((master - y1) / master, 3);
+      expect(share('width'), name).toBeCloseTo((x1 - x0) / master, 3);
+      expect(share('height'), name).toBeCloseTo((y1 - y0) / master, 3);
+    }
   });
 
   it('only the flame and its light flicker: candle and hourglass stand in a layer that does not', () => {

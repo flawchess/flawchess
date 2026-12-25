@@ -6,7 +6,7 @@
 
 /* <html class="dark"> never changes. The light themes switch these utilities off instead; :where()
    keeps the specificity the variant always had. */
-@custom-variant dark (&:is(.dark *):not(:where([data-theme='frozen-lake'] *, [data-theme='zen-garden'] *)));
+@custom-variant dark (&:is(.dark *):not(:where([data-theme='frozen-lake'] *, [data-theme='zen-garden'] *, [data-theme='flawchess-valley'] *)));
 
 /* short releases the /analysis page's 100dvh lock below ~560px viewport
    height (App.tsx scopes it to landscape), so the whole page scrolls instead of
@@ -428,7 +428,7 @@
     --metric-veil: rgb(51 30 16 / 0.6);
 }
 
-/* Frozen Lake: a clear winter morning in the mountains. The first of the two light themes: panels are
+/* Frozen Lake: a clear winter morning in the mountains. The first of the three light themes: panels are
    snow, what is active or yours to press is lake ice. Meanings keep their hues, a step darker where
    they are text. Layers and ornaments are after the Steampunk Library ones. */
 [data-theme='frozen-lake'] {
@@ -595,6 +595,90 @@
     --metric-veil: rgb(248 244 234 / 0.42);
 }
 
+/* FlawChess Valley: the summer valley where the bots live, drawn like their portraits: ink outlines, flat color,
+   one hard shade. Panels are cards of a comic. Layers and ornaments are after the Zen Garden ones. */
+[data-theme='flawchess-valley'] {
+    --ink: #2b1a12;
+    --background: #fffefa;
+    --foreground: #2b1a12;
+    --card: #fffaf0;
+    --card-foreground: #2b1a12;
+    --popover: #fffaf0;
+    --popover-foreground: #2b1a12;
+    --primary: #b63c08;
+    --primary-foreground: #ffffff;
+    --secondary: #ffe2a3;
+    --secondary-foreground: #2b1a12;
+    --muted: #f5e8cc;
+    --muted-foreground: #64493a;
+    --accent: #ffe2a3;
+    --accent-foreground: #2b1a12;
+    --border: #e6d3ac;
+    --input: #b3946a;
+    --ring: #b63c08;
+    --radius: 0.875rem;
+    --sidebar: #fffaf0;
+    --sidebar-foreground: #2b1a12;
+    --sidebar-accent: #ffe2a3;
+    --sidebar-accent-foreground: #2b1a12;
+    --sidebar-border: #e6d3ac;
+    --sidebar-ring: #b63c08;
+    --brand-brown: #c2440c;
+    --brand-brown-light: #a63a0a;
+    --brand-brown-hover: #a83a09;
+    --brand-brown-active: #c2440c;
+    --brand-brown-highlight: #2b1a12;
+    --charcoal: #fffaf0;
+    --charcoal-hover: #fff0d2;
+    --surface-dark: rgb(255 250 240 / 0.7);
+    --inactive-bg: #fdf1d8;
+    --inactive-bg-hover: #ffe2a3;
+    --sidebar-bg: #fffaf0;
+    --card-edge: #2b1a12;
+    --card-band: #ffe7b0;
+    --card-band-hover: #ffdc8e;
+    --toggle-active: #ffc94d;
+    --toggle-active-hover: #ffbc2b;
+    --toggle-active-foreground: #2b1a12;
+    --app-font: 'Nunito', sans-serif;
+    --app-font-brand: 'Grandstander', 'Nunito', sans-serif;
+    --browser-chrome: #fffaf0;
+    --page: transparent;
+    --nav: #fffaf0;
+    --brand-foreground: #ffffff;
+    --brand-tab-sheen: linear-gradient(to bottom, rgb(255 255 255 / 0.3) 0 16%, transparent 16% 84%, rgb(43 26 18 / 0.22) 84%);
+    --brand-glow: 224 120 30;
+    --brand-glow-core: #c2440c;
+    --texture-opacity: 0;
+    --board-dark: #47661f;
+    --board-light: #23370f;
+    --board-dark-fill: transparent;
+    --board-light-fill: transparent;
+    --board-grip: #b3946a;
+    --board-grip-hover: rgba(194, 68, 12, 0.8);
+    --board-rim: 7px;
+    --side-white: #fffdf6;
+    --side-black: #56455f;
+    --side-white-ink: #2b1a12;
+    --side-black-ink: #ffffff;
+    --bar-sheen: linear-gradient(to bottom, transparent 0 12%, rgb(255 255 255 / 0.42) 12% 32%, transparent 32% 74%, rgb(43 26 18 / 0.18) 74%);
+    --side-badge-shadow: inset 0 0 0 1.5px #2b1a12;
+    --eval-line: #2b1a12;
+    --eval-phase-label: #64493a;
+    --eval-cursor: #2b1a12;
+    --stockfish-accent: #1f5fd0;
+    --maia-accent: #7a35c9;
+    --great-accent: #0f7aa6;
+    --sev-blunder: #c22833;
+    --facepalm-number: oklch(0.42 0.17 25);
+    --zone-danger: oklch(0.54 0.18 25);
+    --zone-neutral: oklch(0.54 0.14 258);
+    --zone-success: oklch(0.52 0.13 150);
+    --gauge-neutral: oklch(0.58 0.15 258);
+    --bubble-border: #2b1a12;
+    --metric-veil: rgb(255 250 240 / 0.42);
+}
+
 /* Colors that depend only on whether a theme is dark or light: once for the dark themes, once for
    the light ones, instead of in every theme. A name ending in -ink is text, and --tint, --tag-ink,
    --tactic-ink, --missed-ink and --allowed-ink are channels, because lib/theme.ts adds an alpha. */
@@ -642,7 +726,7 @@
     --activity-4: #b08722;
     --activity-5: #ce6ba4;
 }
-[data-theme='frozen-lake'], [data-theme='zen-garden'] {
+[data-theme='frozen-lake'], [data-theme='zen-garden'], [data-theme='flawchess-valley'] {
     --tint: 0.28 0.03 230;
     --tile-ink: var(--foreground);
     --win-ink: #1f7543;
@@ -698,6 +782,7 @@
 @media (max-width: 639px) {
   :root:not([data-theme]), [data-theme='classic'], [data-theme='chess-clock'], [data-theme='old-library'], [data-theme='frozen-lake'] { --board-rim: 4px; }
   [data-theme='zen-garden'] { --board-rim: 6px; }
+  [data-theme='flawchess-valley'] { --board-rim: 5px; }
 }
 
 
@@ -1260,6 +1345,34 @@ html[data-portal='zen-garden']::view-transition-new(root) {
     clamp(0px, var(--stroke) * (var(--portal) - 0.52), 100% + 120px) 20.4%;
 }
 
+/* POW: the jagged star of a comic bursts out of the tapped button. */
+html[data-portal='flawchess-valley']::view-transition-new(root) {
+  --r: calc(var(--portal) * 215vmax);
+  --a: calc(var(--portal) * 24deg - 90deg);
+  animation-duration: 0.9s;
+  clip-path: polygon(
+    calc(var(--portal-x) + var(--r) * cos(var(--a) + 0deg)) calc(var(--portal-y) + var(--r) * sin(var(--a) + 0deg)),
+    calc(var(--portal-x) + var(--r) * 0.72 * cos(var(--a) + 18deg)) calc(var(--portal-y) + var(--r) * 0.72 * sin(var(--a) + 18deg)),
+    calc(var(--portal-x) + var(--r) * cos(var(--a) + 36deg)) calc(var(--portal-y) + var(--r) * sin(var(--a) + 36deg)),
+    calc(var(--portal-x) + var(--r) * 0.72 * cos(var(--a) + 54deg)) calc(var(--portal-y) + var(--r) * 0.72 * sin(var(--a) + 54deg)),
+    calc(var(--portal-x) + var(--r) * cos(var(--a) + 72deg)) calc(var(--portal-y) + var(--r) * sin(var(--a) + 72deg)),
+    calc(var(--portal-x) + var(--r) * 0.72 * cos(var(--a) + 90deg)) calc(var(--portal-y) + var(--r) * 0.72 * sin(var(--a) + 90deg)),
+    calc(var(--portal-x) + var(--r) * cos(var(--a) + 108deg)) calc(var(--portal-y) + var(--r) * sin(var(--a) + 108deg)),
+    calc(var(--portal-x) + var(--r) * 0.72 * cos(var(--a) + 126deg)) calc(var(--portal-y) + var(--r) * 0.72 * sin(var(--a) + 126deg)),
+    calc(var(--portal-x) + var(--r) * cos(var(--a) + 144deg)) calc(var(--portal-y) + var(--r) * sin(var(--a) + 144deg)),
+    calc(var(--portal-x) + var(--r) * 0.72 * cos(var(--a) + 162deg)) calc(var(--portal-y) + var(--r) * 0.72 * sin(var(--a) + 162deg)),
+    calc(var(--portal-x) + var(--r) * cos(var(--a) + 180deg)) calc(var(--portal-y) + var(--r) * sin(var(--a) + 180deg)),
+    calc(var(--portal-x) + var(--r) * 0.72 * cos(var(--a) + 198deg)) calc(var(--portal-y) + var(--r) * 0.72 * sin(var(--a) + 198deg)),
+    calc(var(--portal-x) + var(--r) * cos(var(--a) + 216deg)) calc(var(--portal-y) + var(--r) * sin(var(--a) + 216deg)),
+    calc(var(--portal-x) + var(--r) * 0.72 * cos(var(--a) + 234deg)) calc(var(--portal-y) + var(--r) * 0.72 * sin(var(--a) + 234deg)),
+    calc(var(--portal-x) + var(--r) * cos(var(--a) + 252deg)) calc(var(--portal-y) + var(--r) * sin(var(--a) + 252deg)),
+    calc(var(--portal-x) + var(--r) * 0.72 * cos(var(--a) + 270deg)) calc(var(--portal-y) + var(--r) * 0.72 * sin(var(--a) + 270deg)),
+    calc(var(--portal-x) + var(--r) * cos(var(--a) + 288deg)) calc(var(--portal-y) + var(--r) * sin(var(--a) + 288deg)),
+    calc(var(--portal-x) + var(--r) * 0.72 * cos(var(--a) + 306deg)) calc(var(--portal-y) + var(--r) * 0.72 * sin(var(--a) + 306deg)),
+    calc(var(--portal-x) + var(--r) * cos(var(--a) + 324deg)) calc(var(--portal-y) + var(--r) * sin(var(--a) + 324deg)),
+    calc(var(--portal-x) + var(--r) * 0.72 * cos(var(--a) + 342deg)) calc(var(--portal-y) + var(--r) * 0.72 * sin(var(--a) + 342deg)));
+}
+
 /* ---- The Classic theme's layers: warm charcoal under one lamp, and in the app its own board at night.
    Art: scripts/gen_classic_theme_art.py.
 
@@ -1500,6 +1613,24 @@ html:is([data-theme='classic'], :not([data-theme])) {
   }
 }
 
+/* FlawChess Valley: the POW of a comic behind the piece, inked, in the color of the highlight (three layers of
+   it again). */
+[data-theme='flawchess-valley'] [data-square] > [style*='--square-highlight'] {
+  --wash: linear-gradient(var(--square-highlight), var(--square-highlight));
+  position: relative;
+  isolation: isolate;
+  background: none !important;
+  &::before, &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--wash), var(--wash), var(--wash);
+    mask: url('./assets/themes/flawchess-valley/burst.svg?no-inline') center / 100% 100% no-repeat;
+  }
+  &::after { background: var(--ink); mask-image: url('./assets/themes/flawchess-valley/burst-line.svg?no-inline'); opacity: 0.75; }
+}
+
 /* ---- The board arrows of the themes (ThemedArrow.tsx; Exile's beams are in its own block). --arrow is the
    arrow's color, --arrow-line thins the outlines on mini boards. Every look has an outline that stands out
    from both its board's colors. */
@@ -1527,6 +1658,13 @@ html:is([data-theme='classic'], :not([data-theme])) {
   .arrow-casing { stroke: #faf5e8; stroke-width: calc(3.6px * var(--arrow-line)); opacity: 0.75; }
   .arrow-fill { stroke: color-mix(in oklab, var(--arrow) 60%, black); stroke-width: calc(1.1px * var(--arrow-line)); }
   .arrow-dry { stroke: #faf5e8; stroke-linecap: round; opacity: 0.7; }
+}
+[data-arrow='comic'] {
+  .arrow-casing { stroke: #1d1310; stroke-width: calc(4.6px * var(--arrow-line)); }
+  /* Paper under the color: the paler arrows are see-through and turned grey on the green squares. */
+  .arrow-paper { fill: #ffffff; }
+  .arrow-shade { fill: #1d1310; opacity: 0.2; }
+  .arrow-shine { stroke: #ffffff; stroke-linecap: round; opacity: 0.75; }
 }
 
 /* ---- Instruments: the evaluation bars (EvalBar.tsx), result bars, meters (a track with a dot), sliders, switches, progress bars and
@@ -1674,6 +1812,43 @@ html:not([data-theme='classic'])[data-theme] {
   [role='progressbar'] > [data-slot='progress-indicator'] { background-color: #2a2622; }
   /* The time left is an enso, drawn with a brush from twelve o'clock on. */
   .timer-ring-dial { mask: url('./assets/themes/zen-garden/dial.webp?no-inline') center / 104% 104% no-repeat; }
+}
+
+/* FlawChess Valley: a glass tube with milk and blackberry juice, a wave where they meet, all in ink outlines. */
+[data-theme='flawchess-valley'] {
+  .eval-bar { border-radius: 9px; box-shadow: 0 0 0 2px var(--ink); }
+  .eval-bar-white::before { content: ''; background: linear-gradient(to right, #ffffff 0 24%, #fff6e2 24% 74%, #eccf9f 74%); }
+  .eval-bar-black::before { content: ''; background: linear-gradient(to right, #7d688a 0 24%, #56455f 24% 74%, #3b2c42 74%); }
+  .eval-bar-black::after { --mark: 10px; content: ''; z-index: 1; background: url('./assets/themes/flawchess-valley/wave.svg?no-inline') center / 100% 100% no-repeat; }
+  .eval-bar[data-white-end='top'] .eval-bar-black::after { scale: 1 -1; }
+  /* One hard glint in the glass. */
+  .eval-bar::after { content: ''; position: absolute; inset: 5px auto 5px 22%; width: 12%; border-radius: 9px; background: linear-gradient(to bottom, rgb(255 255 255 / 0.6) 0 22%, transparent 22% 25%, rgb(255 255 255 / 0.6) 25% 29%, transparent 29%); }
+  .result-bar { box-shadow: 0 0 0 1.5px var(--ink); }
+  [data-slot='slider-track'], [data-slot='progress'] { box-shadow: 0 0 0 1.5px var(--ink); }
+  .meter-track { box-shadow: 0 0 0 1.5px var(--ink); }
+  .meter-dot { border-color: var(--ink); box-shadow: 0 2px 0 rgb(43 26 18 / 0.35); }
+  [data-slot='slider-thumb'] {
+    border: 2px solid var(--ink);
+    background: radial-gradient(circle at 34% 30%, #ffffff 0 16%, transparent 17%), radial-gradient(circle at 42% 38%, #ff8b3d 0 56%, #d95d14 57%);
+    box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), 0 2px 0 rgb(43 26 18 / 0.45);
+  }
+  [data-slot='switch'] { box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), 0 0 0 1.5px var(--ink); }
+  [data-slot='switch-thumb'] { background: radial-gradient(circle at 34% 30%, #ffffff 0 58%, #e9d9b8 59%); box-shadow: 0 0 0 1.5px var(--ink); }
+  [data-slot='switch-thumb'][data-state='checked'] { background: radial-gradient(circle at 34% 30%, #fff3c4 0 18%, #ffd045 19% 60%, #f0a91c 61%); }
+  /* A stopwatch, with its button on top. */
+  .timer-ring { border-radius: 9999px; background: #fffdf6; box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 5px #ffc83a, 0 0 0 7px var(--ink), 0 4px 0 7px rgb(43 26 18 / 0.3); }
+  .timer-ring::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    left: calc(50% - 8px);
+    top: -14px;
+    width: 16px;
+    height: 12px;
+    border: 2px solid var(--ink);
+    border-radius: 3px;
+    background: #e2503c;
+  }
 }
 
 /* Chess Clock: keys and displays of the clock's housing. */
@@ -1960,6 +2135,118 @@ html:not([data-theme='classic'])[data-theme] {
     body { --veranda: url('./assets/themes/zen-garden/veranda.webp?no-inline'); }
     body::after { content: ''; }
   }
+}
+
+/* ---- The FlawChess Valley theme's layers. Art: scripts/gen_flawchess_valley_theme_art.py. */
+[data-theme='flawchess-valley'] {
+  /* The valley, veiled in warm light behind the page's content and clear beside it. */
+  body:has(.leaves-side-room)::before { --page-half: 460px; }
+  body::before {
+    --page-half: 620px;
+    --haze: rgb(255 246 221 / 0.88);
+    --clear: rgb(255 246 221 / 0);
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -2;
+    pointer-events: none;
+    background:
+      linear-gradient(to right,
+        var(--clear) calc(50% - var(--page-half) - 220px), var(--haze) calc(50% - var(--page-half)),
+        var(--haze) calc(50% + var(--page-half)), var(--clear) calc(50% + var(--page-half) + 220px)),
+      url('./assets/themes/flawchess-valley/valley.webp') center bottom / cover #f6ebcd;
+  }
+
+  .board-backdrop, .board-backdrop-mini {
+    display: block;
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: url('./assets/themes/flawchess-valley/board.webp') center / 100% 100% #c9d89d;
+  }
+  .board-backdrop-mini { background-image: url('./assets/themes/flawchess-valley/board-mini.webp'); }
+  .board-backdrop-stars { display: none; }
+  .board-frame {
+    border-radius: 4px;
+    box-shadow:
+      0 0 0 1.5px var(--ink),
+      0 0 0 calc(var(--board-rim) - 2px) #ffb93b,
+      0 0 0 var(--board-rim) var(--ink),
+      0 14px 26px 2px rgb(43 26 18 / 0.35);
+  }
+  .board-coordinates { font-weight: 800; }
+  > .theme-swatch-board { background: url('./assets/themes/flawchess-valley/board-mini.webp') 0 0 / 96px; }
+  /* The picker's swatch shows the sky: --background is the white of the speech bubbles here. */
+  &:has(> .theme-swatch-board) { background-color: #a9dcf5; }
+
+  /* Panels are inked, and cast a hard shade downward. The bots' cards keep the frame of their style. */
+  .charcoal-texture:not(.persona-accent-frame) {
+    border-color: var(--ink);
+    box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow), 0 0 0 1px var(--ink), 0 5px 0 1px rgb(43 26 18 / 0.32);
+  }
+
+  [data-slot='card'] { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink), 0 5px 0 1px rgb(43 26 18 / 0.32); }
+
+  /* The engine's name over an evaluation bar can stand on the oak: a rim of paper, like a sticker. */
+  .eval-bar-cap { text-shadow: 0 0 2px #fff6dd, 0 0 2px #fff6dd, 0 0 3px #fff6dd, 0 0 4px #fff6dd, 0 0 5px #fff6dd; }
+
+  header.bg-nav nav a[class*='bg-tint/10'] { border-radius: 0.875rem; background-color: #ffc94d; box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), inset 0 0 0 2px var(--ink); }
+  /* A garland under the navigation. */
+  header.bg-nav {
+    position: relative;
+    border-image: url('./assets/themes/flawchess-valley/bunting.svg?no-inline') 0 0 120 0 / 0 0 30px 0 / 0 0 28px 0 round;
+    box-shadow: 0 2px 0 var(--ink);
+  }
+  header.bg-nav.sticky { position: sticky; }
+
+  /* Card headers: a band of sunshine with printed dots. */
+  .item-plate { background-image: url('./assets/themes/flawchess-valley/halftone.svg?no-inline'); background-repeat: repeat-y; background-position: right 0; }
+  /* A bot's name and portrait stand on the dialog's rays. */
+  [data-slot='dialog-header'].item-plate { background: none; }
+  [data-slot='slider-range'] { background-color: #f08a24; }
+  .item-title, .item-title-text { color: var(--ink); }
+  h1, h2, .item-title, .item-title-text, [data-slot='dialog-title'] { font-family: var(--app-font-brand); font-weight: 700; }
+  /* Captions, chess moves, and player names with a rating stay in the text face. */
+  .item-title :is(.font-normal, .keep-case, .text-foreground) { font-family: var(--app-font); }
+  .flavor-text { color: var(--brand-brown-light); font-weight: 600; }
+
+  /* A button is a fat key in ink, and it goes down when pressed. */
+  [data-slot='button'][data-variant='default'] {
+    border-color: var(--ink);
+    background-image: var(--brand-tab-sheen);
+    box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), 0 0 0 1px var(--ink), 0 4px 0 1px var(--ink);
+    font-weight: 800;
+  }
+  [data-slot='button'][data-variant='default']:active {
+    transform: translateY(3px);
+    box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), 0 0 0 1px var(--ink), 0 1px 0 1px var(--ink);
+  }
+  [data-slot='dialog-content'], [data-slot='drawer-content'] {
+    /* The rays of a comic panel. */
+    background-image: repeating-conic-gradient(from 4deg at 100% 112%, rgb(255 200 58 / 0.15) 0 5deg, transparent 5deg 10deg);
+    box-shadow: 0 0 0 3px var(--ink), 0 9px 0 3px rgb(43 26 18 / 0.4), 0 24px 60px rgb(43 26 18 / 0.4);
+  }
+  [data-slot='popover-content'] { box-shadow: 0 0 0 2px var(--ink), 0 5px 0 2px rgb(43 26 18 / 0.3); }
+
+  /* Vix and Hilda at their boards in the lower corners, where the page leaves them room (the same rule
+     as for the Exile globes). */
+  @media (min-width: 1240px) {
+    body::after {
+      position: fixed;
+      inset: 0;
+      z-index: -2;
+      pointer-events: none;
+      --page-width: 1450px;
+      --still-life: clamp(165px, calc((100vw - var(--page-width)) / 2), 300px);
+      background:
+        url('./assets/themes/flawchess-valley/vix.webp') 0 100% / var(--still-life) no-repeat,
+        url('./assets/themes/flawchess-valley/hilda.webp') 100% 100% / var(--still-life) no-repeat;
+    }
+    body:has(.leaves-side-room)::after { content: ''; --page-width: 910px; }
+    /* Beside the analysis page they are smaller, or its evaluation bar cuts Vix's board in two. */
+    body:has(.wide-page)::after, body:has(.wide-page) .theme-corner { --page-width: 1600px; }
+  }
+  @media (min-width: 1780px) { body::after { content: ''; } }
 }
 
 /* ---- The Chess Clock theme's layers. Art: scripts/gen_chess_clock_theme_art.py. */
@@ -2319,6 +2606,50 @@ html:not([data-theme='classic'])[data-theme] {
     .theme-cranes b :nth-child(4) { --x: 0.7; --y: 0.62; --beat: 1.27s; }
   }
 
+  /* FlawChess Valley: Mira's balloon hovers before the mountain and Ziggy comes buzzing by. Coco swings on the
+     branch under the tree house, a place in valley.webp (2560 x 1440, its bottom at the window's), so she
+     shows only where the page leaves that branch free. */
+  [data-theme='flawchess-valley'] {
+    .theme-motion { --picture: max(100cqw, 177.78cqh); --strip: calc(50cqw - var(--page-half)); }
+    .theme-motion i { display: none; }
+    .theme-motion i::before { content: ''; position: absolute; inset: 0; background: var(--figure) center / contain no-repeat; }
+    .theme-motion-right .theme-motion-far {
+      --figure: url('./assets/themes/flawchess-valley/balloon.webp?no-inline');
+      display: block;
+      left: 32%;
+      top: 7%;
+      height: calc(var(--picture) * 0.1);
+      aspect-ratio: 259 / 420;
+      animation: balloon-drift 75s ease-in-out infinite alternate;
+      &::before { animation: balloon-bob 6s ease-in-out infinite alternate; }
+    }
+    .theme-motion-right .theme-motion-near {
+      --figure: url('./assets/themes/flawchess-valley/ziggy.webp?no-inline');
+      display: block;
+      left: 100%;
+      top: 46%;
+      width: 66px;
+      height: 66px;
+      animation: ziggy-flight 67s linear 9s infinite backwards;
+      &::before { animation: ziggy-buzz 0.35s ease-in-out infinite alternate; }
+    }
+    .theme-motion-left .theme-motion-far {
+      --figure: url('./assets/themes/flawchess-valley/coco.webp?no-inline');
+      left: calc(50cqw - var(--picture) * 0.383);
+      bottom: calc(var(--picture) * 0.1395);
+      height: calc(var(--picture) * 0.1167);
+      aspect-ratio: 282 / 610;
+      transform-origin: 40% 0;
+      animation: coco-swing 2.6s ease-in-out infinite alternate;
+    }
+  }
+  @media (min-width: 1800px) and (min-aspect-ratio: 3 / 2) {
+    [data-theme='flawchess-valley'] body:has(.leaves-side-room):not(:has(.wide-page)) .theme-motion-left .theme-motion-far { display: block; }
+  }
+  @media (min-width: 2400px) and (min-aspect-ratio: 3 / 2) {
+    [data-theme='flawchess-valley'] body:not(:has(.wide-page)) .theme-motion-left .theme-motion-far { display: block; }
+  }
+
   /* Chess Clock: on the two nearest tables of each side a player moves now and then: the display of
      the side not to move is dark. The covers have the frame of hall.webp, so they fit at any window size. */
   [data-theme='chess-clock'] {
@@ -2449,6 +2780,27 @@ html:not([data-theme='classic'])[data-theme] {
   [data-theme='chess-clock'] .theme-corner-a::after { animation: clock-hand 3600s steps(360) infinite; }
 
   [data-theme='zen-garden'] .theme-corner-a { animation: scroll-sway 11s ease-in-out infinite alternate; }
+
+  /* FlawChess Valley: Vix and Hilda blink. The closed eyes are cut out of a second drawing, the numbers are
+     their boxes in the frame of the figure (EYES in the art script). */
+  [data-theme='flawchess-valley'] {
+    .theme-corner i { display: block; opacity: 0; animation: blink 6.7s step-end infinite; }
+    .theme-corner-a {
+      left: calc(var(--corner) * 0.457);
+      bottom: calc(var(--corner) * 0.6661);
+      width: calc(var(--corner) * 0.2578);
+      height: calc(var(--corner) * 0.1357);
+      background: url('./assets/themes/flawchess-valley/vix-blink.webp?no-inline') 0 0 / 100% 100% no-repeat;
+    }
+    .theme-corner-b {
+      right: calc(var(--corner) * 0.2852);
+      bottom: calc(var(--corner) * 0.793);
+      width: calc(var(--corner) * 0.2383);
+      height: calc(var(--corner) * 0.0918);
+      background: url('./assets/themes/flawchess-valley/hilda-blink.webp?no-inline') 0 0 / 100% 100% no-repeat;
+    }
+    .theme-corner .theme-corner-b { animation-duration: 9.1s; animation-delay: 2.3s; }
+  }
 
   /* Exile: two sheets of cloud in each globe, turning against each other. */
   [data-theme='exile'] {
@@ -2594,6 +2946,32 @@ html:not([data-theme='classic'])[data-theme] {
 /* crane.webp has the 14 frames of a wingbeat, and the first one again. */
 @keyframes crane-wings { to { transform: translateX(-93.3333%); } }
 /* Uneven, like thinking times. The two are each other's opposite. */
+@keyframes balloon-drift { to { transform: translate3d(calc(var(--strip) * 0.36), 5cqh, 0); } }
+@keyframes balloon-bob {
+  from { transform: translateY(-5px) rotate(-1.5deg); }
+  to { transform: translateY(5px) rotate(1.5deg); }
+}
+@keyframes ziggy-flight {
+  0% { transform: translate3d(30px, 0, 0) scaleX(-1); }
+  4% { transform: translate3d(-130px, 70px, 0) scaleX(-1); }
+  6.5% { transform: translate3d(-200px, 30px, 0) scaleX(-1); }
+  8.5% { transform: translate3d(-170px, -30px, 0) scaleX(-1); }
+  8.6% { transform: translate3d(-170px, -30px, 0) scaleX(1); }
+  12% { transform: translate3d(-110px, 24px, 0) scaleX(1); }
+  16%, 100% { transform: translate3d(30px, -80px, 0) scaleX(1); }
+}
+@keyframes ziggy-buzz {
+  from { transform: translateY(-3px) rotate(-3deg); }
+  to { transform: translateY(3px) rotate(3deg); }
+}
+@keyframes coco-swing {
+  from { transform: rotate(-6deg); }
+  to { transform: rotate(6deg); }
+}
+@keyframes blink {
+  0%, 53%, 56%, 100% { opacity: 0; }
+  50%, 54.5% { opacity: 1; }
+}
 @keyframes turn-white {
   0%, 21%, 52%, 83%, 100% { opacity: 1; }
   13%, 34%, 61%, 92% { opacity: 0; }

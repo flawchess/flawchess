@@ -11,8 +11,8 @@ const PERSONAS = Object.values(PERSONA_REGISTRY);
 const MAX_WORD_LETTERS = 9;
 
 describe('themedPersona', () => {
-  it('returns the registry persona itself in every theme but Exile', () => {
-    for (const theme of THEME_IDS.filter((id) => id !== 'exile')) {
+  it('returns the registry persona itself in every theme but Exile and FlawChess Valley', () => {
+    for (const theme of THEME_IDS.filter((id) => id !== 'exile' && id !== 'flawchess-valley')) {
       expect(PERSONAS.every((p) => themedPersona(p, theme) === p)).toBe(true);
     }
   });
@@ -31,6 +31,13 @@ describe('themedPersona', () => {
       expect(name.split(',')[0]).toBe(original.name.split(' ')[0]);
       expect(Math.max(...name.split(/[ ,]+/).map((word) => word.length)), name).toBeLessThanOrEqual(MAX_WORD_LETTERS);
     });
+  });
+
+  it('says where every bot lives in FlawChess Valley, and changes nothing else', () => {
+    const themed = PERSONAS.map((p) => themedPersona(p, 'flawchess-valley'));
+    expect(new Set(themed.map((p) => p.flavor)).size).toBe(PERSONAS.length);
+    themed.forEach((skin, i) => expect({ ...skin, flavor: undefined }).toEqual({ ...PERSONAS[i]!, flavor: undefined }));
+    expect(themedPersona(PERSONAS[0], 'flawchess-valley')).toBe(themed[0]);
   });
 
   it('ranks the bots as loot by strength', () => {

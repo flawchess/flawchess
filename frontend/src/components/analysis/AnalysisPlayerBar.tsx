@@ -37,7 +37,7 @@ export function EvalBarCap({ text, color }: EvalBarCapProps): ReactElement {
   // text-xs (below the usual text-sm floor) — a tiny bar cap acting as a visual
   // aside, kept small on purpose. leading-none keeps the row compact.
   return (
-    <span className="whitespace-nowrap text-xs font-medium leading-none" style={{ color }}>
+    <span className="eval-bar-cap whitespace-nowrap text-xs font-medium leading-none" style={{ color }}>
       {text}
     </span>
   );
