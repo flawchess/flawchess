@@ -33,7 +33,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 - Activity dashboard: it now looks like the rest of the app and follows the theme picked in Settings. Before, it had its own colors, fonts and buttons, whatever the theme.
 - Frozen Lake: the ice knight beside the page is now carved like a standard Staunton knight, and the trees on the shore stand on the snow instead of ending in a straight line.
 - The Old Library theme is now called Steampunk Library, and looks it. The candle sits on a brass burner with a gauge and a valve. The hourglass hangs in a toothed wheel: its sand runs through grain by grain, and when it is empty, the gears turn it over and it starts again.
-- The homepage has its workshop picture on phones and tablets too. The mended king and knight stand left and right of the logo, and the picture shows again behind every other section further down, as on a computer.
+- The homepage has its workshop picture on phones and tablets too. The mended king and knight stand left and right of the logo, and the picture shows again behind every other section further down, as on a computer. Where the page has one column, the slogan now comes first and the logo below it.
 
 ### Fixed
 
