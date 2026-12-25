@@ -20,7 +20,7 @@ import { TemperatureSelector } from '@/components/analysis/TemperatureSelector';
 import type { HoveredQualityMove } from '@/components/analysis/MaiaMoveQualityBar';
 import type { MoveQualityEval, EngineLine } from '@/components/analysis/MovesByRatingChart';
 import { AnalysisTagsPanel } from '@/components/analysis/AnalysisTagsPanel';
-import { EvalChart } from '@/components/library/EvalChart';
+import { EVAL_CHART_SLIDER_HEIGHT_CLASS, EvalChart } from '@/components/library/EvalChart';
 import { AnalysisPendingPill } from '@/components/library/AnalysisPendingPill';
 import { FlawChessIcon } from '@/components/icons/FlawChessIcon';
 import { STOCKFISH_ACCENT, MAIA_ACCENT, FLAWCHESS_ENGINE_ACCENT } from '@/lib/theme';
@@ -236,7 +236,17 @@ export function EvalChartPanel({
     );
   }
   if (evalPending && gameId != null) {
-    return <AnalysisPendingPill gameId={gameId} leased={gameData?.active_eval_status === 'leased'} />;
+    // The chart's height (plot and slider) from the start, so nothing moves when it lands. In the
+    // phones' Eval tab the badge is at the top: on a short screen the middle of the slot is below the fold.
+    return (
+      <div data-testid="analysis-eval-chart-pending" className="relative">
+        <div className={heightClass} />
+        <div className={EVAL_CHART_SLIDER_HEIGHT_CLASS} />
+        <div className="absolute inset-0 flex items-start justify-center trainside:items-center">
+          <AnalysisPendingPill gameId={gameId} leased={gameData?.active_eval_status === 'leased'} />
+        </div>
+      </div>
+    );
   }
   return null;
 }

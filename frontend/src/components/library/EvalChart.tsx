@@ -248,6 +248,8 @@ const TOOLTIP_SIDE_FLIP_PCT = 50;
  * so the thumb center, rather than its edge, spans the chart's full width.
  */
 const SLIDER_THUMB_PX = 16;
+/** Height of the scrub slider under the plot; the analysis board reserves it while a game is analyzed. */
+export const EVAL_CHART_SLIDER_HEIGHT_CLASS = 'h-5';
 
 /**
  * Max finger travel (px) for a chart touch to count as a tap (commit the slider)
@@ -1340,7 +1342,7 @@ export function EvalChart({
           // descender space below it — that 7px gap inflated the eval-chart container
           // past the slider's true bottom and made the analysis board controls (which
           // bottom-align to the container) hang ~7px below the slider.
-          className={`block w-full h-5 appearance-none bg-transparent cursor-pointer
+          className={`block w-full ${EVAL_CHART_SLIDER_HEIGHT_CLASS} appearance-none bg-transparent cursor-pointer
             [&::-webkit-slider-runnable-track]:h-1.5
             [&::-webkit-slider-runnable-track]:rounded-full
             [&::-webkit-slider-runnable-track]:bg-border/40

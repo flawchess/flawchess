@@ -14,6 +14,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { EVAL_CHART_SLIDER_HEIGHT_CLASS } from '@/components/library/EvalChart';
 import { PIECE_SLIDE_QUIET_MS } from '@/hooks/analysis/useSlideSettledValue';
 import { Profiler } from 'react';
 import { MemoryRouter, useNavigate } from 'react-router';
@@ -1646,7 +1647,11 @@ describe('Analysis two-column layout (Phase 267)', () => {
 
     libraryGameState.data = buildGame({ ...unanalyzed, active_eval_status: 'pending' });
     renderAnalysis('/analysis?game_id=1');
-    expect(within(screen.getByTestId('analysis-eval-chart')).getByTestId('analyzing-1')).toBeTruthy();
+    const slot = within(screen.getByTestId('analysis-eval-chart')).getByTestId('analysis-eval-chart-pending');
+    expect(within(slot).getByTestId('analyzing-1')).toBeTruthy();
+    // The heights of the chart's plot and slider, so nothing moves when the chart lands.
+    const reserved = Array.from(slot.children).map((el) => el.className);
+    expect(reserved.slice(0, 2)).toEqual(['h-[64px]', EVAL_CHART_SLIDER_HEIGHT_CLASS]);
   });
 
   it('D-11: the Stats tab holds the accuracy table and the Missed/Allowed/Context chips', () => {

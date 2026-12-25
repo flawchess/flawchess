@@ -53,7 +53,6 @@ export type SparringScore =
 
 export interface FinishedSparringGame {
   score: SparringScore;
-  isStored: boolean;
   analyzeBusy: boolean;
   analyze: () => void;
 }
@@ -144,7 +143,6 @@ export function useFinishedSparringGame(
 
   return {
     score,
-    isStored: store.isSuccess,
     analyzeBusy: (isStorable && !store.isSuccess && !store.isError) || enqueueTier1.isPending,
     analyze,
   };

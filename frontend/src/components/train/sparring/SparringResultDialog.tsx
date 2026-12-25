@@ -39,7 +39,6 @@ export interface SparringResultDialogProps {
   score: SparringScore;
   /** The points counted on screen during the game, shown until the server's score is there. */
   livePoints: SparringPoints | null;
-  isStored: boolean;
   /** The player has imported games. */
   hasGames: boolean;
   analyzeBusy: boolean;
@@ -109,7 +108,6 @@ export function SparringResultDialog({
   botLine,
   score,
   livePoints,
-  isStored,
   hasGames,
   analyzeBusy,
   onAnalyze,
@@ -119,8 +117,6 @@ export function SparringResultDialog({
   const summary = score.status === 'ready' ? score.summary : null;
   const points = summary?.points ?? livePoints;
   const percent = points === null ? null : scorePercent(points);
-  // The analysis board shows the threats of every graded turn, so only a game that had some.
-  const hasThreats = (summary?.threat?.count ?? 0) > 0;
   const continueAction = useContinueAction('sparring');
   return (
     <Dialog
@@ -180,7 +176,7 @@ export function SparringResultDialog({
             data-testid="btn-sparring-analyze"
           >
             {analyzeBusy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-            {isStored && hasThreats ? 'Review the threats' : 'Analyze this game'}
+            Review game
           </Button>
           {summary !== null && canPlayAgain(summary.day) && (
             <Button

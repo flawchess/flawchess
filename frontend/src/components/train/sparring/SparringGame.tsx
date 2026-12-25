@@ -404,7 +404,6 @@ export function SparringGame({
           botLine={game.botLine}
           score={finished.score}
           livePoints={config.liveFeedback ? state.points : null}
-          isStored={finished.isStored}
           hasGames={hasGames}
           analyzeBusy={finished.analyzeBusy}
           onAnalyze={finished.analyze}
