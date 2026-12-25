@@ -1442,6 +1442,47 @@ html:is([data-theme='classic'], :not([data-theme])) {
     }
   }
 
+  /* The homepage on phones and tablets has a picture of its own, once around the hero's logo and once
+     behind the sections further down that let the page show through. */
+  @media (max-width: 1239.98px) {
+    /* lvh: the picture must not jump when the browser's toolbar slides away. */
+    body:has(.home-page)::before {
+      inset: 0 0 auto;
+      height: 100lvh;
+      background:
+        linear-gradient(rgb(16 12 10 / 0.76), rgb(16 12 10 / 0.76)),
+        url('./assets/themes/classic/menders-hero.webp') center / cover #14110f;
+    }
+
+    /* The king and the knight stand left and right of the logo, so the picture has a fixed size, like the
+       logo, and a wider screen only shows more of the room. Bright beside the logo, dark from the headline
+       down. It scrolls with the page. */
+    .home-page { position: relative; isolation: isolate; overflow: clip; background-color: #14110f; }
+    .home-hero { position: relative; }
+    .home-hero::before {
+      /* How much larger than on phones the logo is (Home.tsx: h-40, lg:h-52). */
+      --logo-scale: 1;
+      content: '';
+      position: absolute;
+      z-index: -1;
+      pointer-events: none;
+      width: calc(1024px * var(--logo-scale));
+      height: calc(800px * var(--logo-scale));
+      top: calc(-112px * var(--logo-scale));
+      left: calc(50% - 512px * var(--logo-scale));
+      background:
+        linear-gradient(to bottom, rgb(16 12 10 / 0.38) 26%, rgb(16 12 10 / 0.8) 37%, rgb(16 12 10 / 0.88) 62%, #14110f 98%),
+        url('./assets/themes/classic/menders-hero.webp') center / 100% 100%;
+    }
+  }
+  /* Two columns: the picture fades out behind the second one. */
+  @media (min-width: 1024px) and (max-width: 1239.98px) {
+    .home-hero::before {
+      --logo-scale: 1.3;
+      mask-image: linear-gradient(to right, #000 62%, transparent 92%);
+    }
+  }
+
   .bg-nav {
     background-image: linear-gradient(to bottom, rgb(255 220 180 / 0.05), transparent);
     border-color: rgb(205 140 80 / 0.28);
