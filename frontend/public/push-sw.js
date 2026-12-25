@@ -33,9 +33,11 @@ self.addEventListener('push', (event) => {
     // app logo. Desktop ignores `badge` entirely, so this only ever showed up on
     // Android -- which masks the badge to a silhouette by ALPHA and renders it at
     // status-bar size, turning the detailed logo into an illegible smudge.
-    // badge-96.png is the one-color version of the logo (assets/logo-source/logo-mono.svg),
+    // badge-96-v2.png is the one-color version of the logo (assets/logo-source/logo-mono.svg),
     // white on transparent, so the silhouette survives the mask.
-    badge: '/icons/badge-96.png',
+    // Both files are cached by the browser and by Cloudflare: a new picture needs a new
+    // -v<n> name, or phones keep showing the old one (the knight, when the rook came).
+    badge: '/icons/badge-96-v2.png',
     data: { url: data.url || '/train' },
   };
 

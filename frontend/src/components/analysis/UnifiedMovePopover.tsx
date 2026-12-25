@@ -22,8 +22,9 @@
  * info tooltip — so `text-xs` here is within the CLAUDE.md font-size exception.
  */
 
-import { ChessKnight, Cpu, Gem, User } from 'lucide-react';
+import { Cpu, Gem, User } from 'lucide-react';
 
+import { FlawChessIcon } from '@/components/icons/FlawChessIcon';
 import { GreatMoveIcon } from '@/components/icons/GreatMoveIcon';
 import { FLAWCHESS_ENGINE_ARROW, qualityInk, STOCKFISH_ACCENT, MAIA_ACCENT, GREAT_ACCENT } from '@/lib/theme';
 
@@ -98,7 +99,7 @@ export function UnifiedMovePopover({
           <tr style={{ color: FLAWCHESS_LINE_COLOR }}>
             <td className="py-0.5">
               <span className="flex items-center gap-1.5">
-                <ChessKnight className={ICON_CLASS} aria-hidden="true" />
+                <FlawChessIcon className={ICON_CLASS} aria-hidden="true" />
                 FlawChess (practical)
               </span>
             </td>

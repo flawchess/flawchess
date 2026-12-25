@@ -21,8 +21,9 @@ import { trackEvent } from '@/lib/analytics';
 import { hasImportedGames } from '@/hooks/useUserProfile';
 import { peekReturnTo } from '@/lib/returnTo';
 import { lastSectionLandingPath } from '@/lib/lastSection';
-import { Search, Bot, Puzzle, TrophyIcon, Timer, Compass, Loader2, UserPlus, DoorOpen, ChessKnight } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import { Search, Bot, Puzzle, TrophyIcon, Timer, Compass, Loader2, UserPlus, DoorOpen } from 'lucide-react';
+import type { ComponentType } from 'react';
+import { FlawChessIcon } from '@/components/icons/FlawChessIcon';
 
 // A feature bullet: plain text, or a bold lead term ("Blunder Check:") followed by text.
 type FeatureBullet = string | { term: string; text: string };
@@ -34,7 +35,7 @@ type FeatureBullet = string | { term: string; text: string };
 // feeds it, then the engine and the bots it drives, then the statistics pages.
 const FEATURES: {
   slug: string;
-  icon: LucideIcon;
+  icon: ComponentType<{ className?: string; strokeWidth?: number }>;
   heading: string;
   desc: string | FeatureBullet[];
   screenshot: { src: string; alt: string };
@@ -77,7 +78,7 @@ const FEATURES: {
   },
   {
     slug: 'flawchess-engine',
-    icon: ChessKnight,
+    icon: FlawChessIcon,
     heading: 'Your Best Practical Move',
     desc: [
         'The FlawChess Engine shows your best practical move, not just the objective one: every move is scored by how likely you are to find and execute it, including the follow-ups.',

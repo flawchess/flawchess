@@ -1,5 +1,5 @@
 import type { Dispatch, ReactElement, ReactNode, SetStateAction } from 'react';
-import { ArrowLeftRight, ChartNoAxesColumn, ChessKnight, ClipboardPaste, Copy, Cpu, Link, Share2, User } from 'lucide-react';
+import { ArrowLeftRight, ChartNoAxesColumn, ClipboardPaste, Copy, Cpu, Link, Share2, User } from 'lucide-react';
 import { toast } from 'sonner';
 import { Card, CardHeader, CardBody } from '@/components/ui/card';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
@@ -22,6 +22,7 @@ import type { MoveQualityEval, EngineLine } from '@/components/analysis/MovesByR
 import { AnalysisTagsPanel } from '@/components/analysis/AnalysisTagsPanel';
 import { EvalChart } from '@/components/library/EvalChart';
 import { AnalysisPendingPill } from '@/components/library/AnalysisPendingPill';
+import { FlawChessIcon } from '@/components/icons/FlawChessIcon';
 import { STOCKFISH_ACCENT, MAIA_ACCENT, FLAWCHESS_ENGINE_ACCENT } from '@/lib/theme';
 import { isAnalysisTabId, trackFeature } from '@/lib/analytics';
 import { sideToMoveFromFen, type MoverColor } from '@/lib/liveFlaw';
@@ -981,7 +982,7 @@ export function AnalysisTabs({
           className={triggerClass}
           style={{ color: FLAWCHESS_ENGINE_ACCENT }}
         >
-          <ChessKnight aria-hidden="true" />
+          <FlawChessIcon aria-hidden="true" />
           FlawChess
         </TabsTrigger>
         {hasStatsTab && (
