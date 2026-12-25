@@ -350,7 +350,7 @@ export function HomePageContent() {
             />
             <h1 className="text-3xl lg:text-4xl font-bold leading-tight font-brand">
               Engines are flawless, humans play{' '}
-              <span className="bg-gradient-to-r from-brand-brown-light to-brand-brown bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-slogan-from to-slogan-to bg-clip-text text-transparent">
                 FlawChess
               </span>
             </h1>
