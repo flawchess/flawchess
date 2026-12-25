@@ -1060,10 +1060,10 @@ describe('Sparring, the fourth mode card (Phase 288 AC-17)', () => {
     window.history.pushState({}, '', '/');
   });
 
-  it("is the fourth card with Sly's pitch, and Start opens Sparring only", async () => {
+  it("is the fourth card with Onyx's pitch, and Start opens Sparring only", async () => {
     renderHarness();
     const card = screen.getByTestId('train-mode-settings-sparring');
-    expect(within(card).getByTestId('train-bot-bubble').getAttribute('aria-label')).toBe('Sly the Coyote');
+    expect(within(card).getByTestId('train-bot-bubble').getAttribute('aria-label')).toBe('Onyx the Cat');
     await waitFor(() => expect(card.textContent).toContain('1 game a day'));
     fireEvent.click(within(card).getByTestId('btn-train-sparring-start'));
     expect(startSparring).toHaveBeenCalledTimes(1);

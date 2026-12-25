@@ -1,6 +1,6 @@
 # Phase 288 Summary: Sparring
 
-Built autonomously on 2026-12-24 on `phase/288-sparring`, not merged. Decisions D-11 to D-67 and AC-1 to AC-23 in
+Built autonomously on 2026-12-24 on `phase/288-sparring`, not merged. Decisions D-11 to D-68 and AC-1 to AC-23 in
 `CONTEXT.md`, the step log in `PLAN.md`, what the owner has to check in `UAT.md`. The bot resignation switch went to `main`
 before the phase (`e2b6734bc`).
 
@@ -9,7 +9,7 @@ before the phase (`e2b6734bc`).
 - **The mode.** Train, fourth card: a full game against one of the 36 named bots with the bot game's own engine, board and
   clocks. From move 6 on each turn asks for the bot's threat (an arrow or "No threat"), at critical positions and
   some decoys whether one move or several are good, and shows the player's move as a preview to play or take back. Points as in
-  D4 and D5 of the seed, coins and sounds as in Threat Check. The chosen bot asks, Sly the Coyote explains the rules and the setup. Three checks and the live feedback
+  D4 and D5 of the seed, coins and sounds as in Threat Check. The chosen bot asks, Onyx the Cat explains the rules and the setup. Three checks and the live feedback
   can be switched off. A decided game banks its points.
 - **Live grading** (`sparring_grading.py`, `sparring_live.py`, `sparring_workers.py`). The grade starts when the bot has
   chosen its move, before it is on the board. The search for material runs in two helper processes; two workers of the

@@ -84,7 +84,7 @@ export interface RulesStep {
 export interface ModeRules {
   /** testid segment (kebab-case). */
   slug: 'blunder-check' | 'threat-check' | 'sparring';
-  /** The mode's coach on the landing card: Bruno the Badger, Spike the Hedgehog, Sly the Coyote. */
+  /** The mode's coach on the landing card: Bruno the Badger, Spike the Hedgehog, Onyx the Cat. */
   coachId: PersonaId;
   steps: readonly RulesStep[];
 }
@@ -277,8 +277,8 @@ export const MODE_RULES: Record<RulesMode, ModeRules> = {
   },
   sparring: {
     slug: 'sparring',
-    // Sly the Coyote.
-    coachId: 'trickster-1600',
+    // Onyx the Cat.
+    coachId: 'trickster-1500',
     steps: SPARRING_STEPS,
   },
 };

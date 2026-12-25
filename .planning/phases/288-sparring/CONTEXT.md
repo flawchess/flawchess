@@ -56,7 +56,7 @@ threshold on expected score; a complete day stays complete). Further ones:
 - **D-19 Day and streak:** a game belongs to the local day on which it started. Any one finished mode completes
   the day (282 D-30).
 - **D-20 Coach:** Sly the Coyote, who has announced the mode on the teaser card. Rules stepper as in the other
-  modes. **Amended by D-57:** rules and setup only.
+  modes. **Amended by D-57:** rules and setup only. **Amended by D-68:** Onyx the Cat.
 - **D-21 The player's rating for D8** is the stored rating anchor (lichess scale): the one of the game's time control
   if there is one, else the one with the most games. Fixed at the start of the game. **Amended by D-53:** the same rating for
   every time control.
@@ -181,6 +181,8 @@ threshold on expected score; a complete day stays complete). Further ones:
   the guess and the move (`answer_ms`, `guess_ms`, `move_ms`; the wait for a verdict and a hidden tab are not in it), and the Threat Check rules
   version of the grade. They go out with the move, so a last turn without a move (resigned, out of time) has none of them. Not stored: the
   engine's lines and Maia's policy behind a grade, which can be computed again from the game.
+- **D-68 Onyx the Cat presents the mode, not Sly the Coyote** (owner, 2026-12-25; amends D-20, D-57): the card, the rules and the setup.
+  In the game the chosen bot still asks, so the card's pitch now says "we ask you the questions", not "I". The other copy stays.
 
 ## Deferred
 

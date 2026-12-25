@@ -18,10 +18,10 @@
  *
  * The coach (owner, 2026-12-06) is a fixed persona per mode: Hilda the Hippo for the puzzles
  * (she hosts their onboarding too; Riko the Raccoon until 2026-12-21),
- * Bruno the Badger for Blunder Check, Spike the Hedgehog for Threat Check, Sly the Coyote for
+ * Bruno the Badger for Blunder Check, Spike the Hedgehog for Threat Check, Onyx the Cat for
  * Sparring. The face sits inside the bubble with no name and no tail
  * (`TrainBotBubble`'s `avatarInside`). The coach is on the card only: the drills keep
- * their randomly drawn hosts, while Sly also coaches the Sparring game.
+ * their randomly drawn hosts, while Onyx also presents Sparring's rules and setup (the chosen bot asks in the game).
  *
  * - D-04: each drill's slider runs from 0 (shown as Off) in steps of 3; Sparring's counts games a
  *   day, 0 to 3 (288 D7).
@@ -287,10 +287,10 @@ const THREAT_CHECK_CONFIG: ModeConfig = {
 const SPARRING_CONFIG: ModeConfig = {
   slug: 'sparring',
   title: 'Sparring',
-  // Sly the Coyote, who also coaches the game.
-  coachId: 'trickster-1600',
+  // Onyx the Cat, who also presents the rules and the setup.
+  coachId: 'trickster-1500',
   pitch:
-    'Every drill was getting you ready for this: a real game against a bot, and I ask the questions while you play.',
+    'I saw this coming: every drill was getting you ready for a real game against one of us, and we ask you the questions while you play.',
   motivation:
     'The drills train one question at a time, on positions from other games. Sparring makes them one routine in a slow game of your own: what is the threat, is this a critical moment, is my move safe? Asked on every move, it becomes a habit you take into your next real game.',
   howItWorks: SPARRING_RULES,

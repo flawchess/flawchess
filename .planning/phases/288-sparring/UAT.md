@@ -27,7 +27,7 @@ The dev DB already has the migration, the servers run on this branch. Train, Spa
 
 ## U-3 Copy
 
-- [ ] The bot's lines during the game (your feedback, D-57), Sly's in the setup, the five rules pages (`/train/rules/sparring`), the card's pitch and "Why and how it works".
+- [ ] The bot's lines during the game (your feedback, D-57), Onyx's in the setup, the five rules pages (`/train/rules/sparring`), the card's pitch and "Why and how it works".
 
 ## U-4 Bot labels (decided and done 2026-12-24)
 
@@ -43,8 +43,8 @@ The pre-merge gate has to run again after this merge.
 
 ## U-4c The setup (your feedback of 2026-12-24)
 
-- [ ] Sly names your estimated rating, the bots that do not count for the leaderboards are faded and can still be played (D-53);
-      the top row counts for everyone (D-54). Their dialog shows a warning (D-59), and Sly stays on top while you scroll (D-60).
+- [ ] Onyx names your estimated rating, the bots that do not count for the leaderboards are faded and can still be played (D-53);
+      the top row counts for everyone (D-54). Their dialog shows a warning (D-59), and Onyx stays on top while you scroll (D-60).
 
 ## U-5 On a real phone
 
