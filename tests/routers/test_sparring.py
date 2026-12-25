@@ -248,11 +248,12 @@ async def test_an_unclear_key_accepts_both_answers(
         assert state["threat"]["hidden"] == hidden
 
 
-@pytest.mark.parametrize("reason", ["node_cap", None])
+@pytest.mark.parametrize("reason", ["node_cap", "engine_only", None])
 async def test_an_unclear_question_without_a_sure_threat_claims_none(
     player: Player, graders: Graders, reason: UnclearReason | None
 ) -> None:
-    """D-63: only a threat the grader has found is called hidden; a capped search leaves it open."""
+    """D-63, D-66: only a threat the grader is sure of is called hidden. A capped search leaves it
+    open, and behind an engine-only key no loss is forced."""
     graders.default = grade(verdict="unclear", unclear_reason=reason)
     state = await player.answer(await player.new_game(), _FIRST, None)
     assert state["threat"]["result"] == "accepted_unclear"

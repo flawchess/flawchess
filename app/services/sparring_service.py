@@ -86,8 +86,8 @@ _RESULT_WIRE: Final[dict[AnswerResult, ThreatResultWire]] = {
     AnswerResult.WRONG_ARROW: "wrong_arrow",
     AnswerResult.FALSE_ALARM: "false_alarm",
 }
-# The reasons that hide a threat the grader has found (D-63).
-_HIDDEN_THREAT_REASONS: Final = frozenset({"engine_only", "maia_cut"})
+# The reason that hides a threat the grader is sure of (D-63, D-66).
+_HIDDEN_THREAT_REASON: Final = "maia_cut"
 
 
 class SparringNotFoundError(Exception):
@@ -353,11 +353,12 @@ def _points(part: Part) -> Points:
 
 
 def _hidden_threat(turn: SparringTurn) -> HiddenThreatWire | None:
-    """D-63: what the player's answer was to a threat that is there but too hard to ask for. A capped
-    search (`node_cap`) is left out: whether there is a threat is what it leaves open."""
+    """D-63: what the player's answer was to a threat that is there but too hard to ask for. Left out
+    are a capped search (`node_cap`), since whether there is a threat is what it leaves open, and
+    since D-66 a key by the engine test alone (`engine_only`): no loss behind it is forced."""
     if turn.threat_result != AnswerResult.ACCEPTED_UNCLEAR:
         return None
-    if turn.unclear_reason not in _HIDDEN_THREAT_REASONS:
+    if turn.unclear_reason != _HIDDEN_THREAT_REASON:
         return None
     if turn.arrow_uci is None:
         return "missed"

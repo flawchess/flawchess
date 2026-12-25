@@ -56,8 +56,8 @@ const THREAT_NOTE: Record<SparringThreatResult, string> = {
   false_alarm: 'False alarm.',
 };
 
-/** Every answer was accepted, because the threat is too hard to ask for (D-63). It used to say
- * "unclear", also about a queen that was being trapped. */
+/** Every answer was accepted, because the threat is there but too hard to ask for: players of this
+ * level hardly ever see it (D-63, D-66). */
 const HIDDEN_THREAT_NOTE: Record<'spotted' | 'missed', CoachNote> = {
   spotted: { text: 'You spotted my hidden threat.', tone: 'correct' },
   missed: { text: 'I have a well-hidden threat.', tone: 'partial' },

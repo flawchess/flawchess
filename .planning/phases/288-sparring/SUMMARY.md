@@ -115,6 +115,9 @@ them after the review fixes.
 - **"Unclear" for a trapped queen, the feedback's wording, the points above the board** (D-63 to D-65). Evidence: `test_sparring.py` (hidden: spotted,
   missed, none after a capped search), `sparringCopy.test.ts`, `SparringGame.test.tsx`; browser: real games at 1280x800 and 375x647 in four themes;
   every result with every line below it measured at eight sizes in Classic, Zen Garden and Exile, none overflows, no page scroll.
+- **A threat whose loss is forced is asked for** (D-66, on `main` for the drill). Evidence: `test_sparring_grading.py` (fails without the fix); the owner's
+  game replayed over HTTP on the dev server: after 11...Nb4 and 12...Be7 "No threat" is missed (0 of 3) and Rb8 caught (3 of 3), graded in 0.9 to 2.5 s.
+  Cost on positions that need the search, 6 workers under load: 0.6 s more (at most 1.25 s), the whole grade at most 2.1 s. About 1% of the turns need it.
 
 ## Deviations from the seed
 

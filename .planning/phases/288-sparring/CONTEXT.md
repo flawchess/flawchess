@@ -165,6 +165,12 @@ threshold on expected score; a complete day stays complete). Further ones:
   49 on the others, and 285 found few caught even where Maia plays the move often. New is only what the bot says, for `engine_only` and `maia_cut`: "I have
   a well-hidden threat." after "No threat", "You spotted my hidden threat." for the right arrow. "Unclear, so accepted." stays where it is true. The
   hint does not name the threat (D-28), and the move after it still scores. In a sample of 205 turns 2 were `engine_only`, 8 `maia_cut`.
+  **Amended by D-66:** a threat with a forced loss is asked for, and only `maia_cut` is still called hidden.
+- **D-66 A threat whose loss is forced is asked for, however late it falls** (owner, 2026-12-25; Threat Check rules version 9, on `main`). "If it's hard to
+  find but clearly forced, I want to keep it in." An engine-only key gets one more search, of the defender's six best replies: when every one within 0.10
+  expected score of the best loses 2 points of material or gets mated, it is a threat like any other (3 points, "No threat" is wrong). It is the drill's
+  own check (`prove_forced_losses`), at the live budget of 600k nodes, which agreed with the drill's 1.5M on 120 of 125 questions. What stays `engine_only`
+  has no forced loss, so the bot no longer claims a hidden threat there: "Unclear, so accepted." The Maia cut stays (owner).
 - **D-64 The guess and the move are two lines** (owner's UAT, 2026-12-25): "Wrong, only one was good." and "Your move was good.", each with its own mark
   and color. "No, one critical. Good move." read as a contradiction. The panel is 124px high on phones (was 120), rows are tighter with two results.
 - **D-65 The points stand in the row above the board** (owner's UAT, 2026-12-25), in its middle, since next to the bot's clock they would read as the bot's.

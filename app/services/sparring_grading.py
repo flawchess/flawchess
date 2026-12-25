@@ -9,7 +9,7 @@ database session:
 
 The threat grading differs from the drill's (`threat_search.grade_question`) in what it does with a
 position the drill would not ask about, since a game asks on every move (D3): a key by the engine
-test alone, a key Maia gives less than 15%, and a material search that found no threat before it hit
+test alone without a forced loss behind it (D-66), a key Maia gives less than 15%, and a material search that found no threat before it hit
 its node cap count as unclear, so that both answers are accepted. A threat it did find is asked for
 (D-62). Its veto is bounded, because somebody waits.
 
@@ -38,13 +38,14 @@ from app.services.sparring_rules import (
     POSITION_SEARCH_MULTIPV,
     POSITION_SEARCH_NODES,
 )
-from app.services.threat_check_asking import PolicyFn, is_engine_only, key_probability, maia_policy
+from app.services.threat_check_asking import PolicyFn, key_probability, maia_policy
 from app.services.threat_check_rules import THREAT_KEY_MIN_MAIA_PROB
 from app.services.threat_grader import (
     GradedLine,
     ThreatVerdict,
     Verdict,
     grade_line,
+    is_engine_only,
     null_move_board,
     player_es,
 )
@@ -53,6 +54,7 @@ from app.services.threat_search import (
     SearchFn,
     grade_with_veto,
     off_loop,
+    prove_forced_losses,
     search_move,
     search_null_lines,
 )
@@ -252,7 +254,10 @@ async def grade_turn(
     )
     if verdict is None:
         return TurnGrade(position, None)
-    return TurnGrade(position, await _threat_key(verdict, board, elo, policy))
+    # D-66: a trapped queen falls after the material search's horizon, and it is a threat all the
+    # same. A search that failed proves nothing: the key stays engine-only, so both answers count.
+    proven = await prove_forced_losses(board, verdict, search)
+    return TurnGrade(position, await _threat_key(proven or verdict, board, elo, policy))
 
 
 @dataclass(frozen=True, slots=True)

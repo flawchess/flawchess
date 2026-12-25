@@ -1,12 +1,15 @@
-"""Sparring's threat key when the live material search runs out of nodes (Phase 288 D-24, D-62).
+"""Sparring's threat key where the live material search does not see the threat (Phase 288).
 
-The real grader and material search on positions of the owner's game (UAT, 2026-12-24), with recorded
-engine lines and a node cap that small that the search is capped at once.
+It runs out of nodes (D-24, D-62): the real grader and material search on positions of the owner's
+game (UAT, 2026-12-24), with recorded engine lines and a node cap that small that the search is
+capped at once. Or the loss lies past its horizon (D-66).
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 
 import chess
 import pytest
@@ -16,6 +19,7 @@ from app.services.engine import PvLine
 from app.services.sparring_grading import ThreatGrade, grade_turn
 from app.services.threat_grader import GradedLine, LineKind, ThreatVerdict, null_move_board
 from app.services.threat_material import forced_wins_or_shallower
+from app.services.threat_search import EvidenceSearch, evidence_from_json
 
 _ELO = 1500.0
 # Enough for the search of depth 0 on these positions, not for any deeper one.
@@ -160,3 +164,46 @@ async def test_another_costly_line_next_to_an_unclear_key_gets_its_own_search() 
     hidden = await sparring_grading._threat_key(_verdict(), board, _ELO, _sees_no_threat)
     assert (hidden.verdict, hidden.unclear_reason) == ("unclear", "maia_cut")
     assert hidden.graded == ("d2e2", "a7a6")
+
+
+# ---------------------------------------------------------------------------
+# D-66: threats past the material search's horizon
+# ---------------------------------------------------------------------------
+
+_FORCED_LOSS_FIXTURE = (
+    Path(__file__).parents[1] / "fixtures" / "threat_check" / "forced_loss_fixture.json"
+)
+# After 11...Nb4 of the owner's game (UAT, 2026-12-25): ...Rb8 traps the queen.
+_TRAPPED_QUEEN = json.loads(_FORCED_LOSS_FIXTURE.read_text())["entries"][0]
+
+
+async def _trapped_queen(*, extra_search_works: bool) -> ThreatGrade:
+    question = chess.Board(_TRAPPED_QUEEN["fen"])
+    recorded = EvidenceSearch(evidence_from_json(_TRAPPED_QUEEN["evidence"]))
+
+    async def search(
+        board: chess.Board, multipv: int, *, deep: bool = False
+    ) -> Sequence[PvLine] | None:
+        if board.fen() == question.fen():
+            return await recorded(board, 1)
+        return (
+            None if deep and not extra_search_works else await recorded(board, multipv, deep=deep)
+        )
+
+    grade = await grade_turn(
+        question, search, with_threat=True, elo=_ELO, policy=_sees_every_threat
+    )
+    assert grade is not None and grade.threat is not None
+    return grade.threat
+
+
+async def test_a_trapped_queen_is_a_threat_although_it_falls_later() -> None:
+    """It was "unclear": the queen falls after the material search's four plies."""
+    threat = await _trapped_queen(extra_search_works=True)
+    assert (threat.verdict, threat.unclear_reason) == ("threat", None)
+    assert threat.moves == ("a8b8",)
+
+
+async def test_without_the_extra_search_the_key_stays_unclear() -> None:
+    threat = await _trapped_queen(extra_search_works=False)
+    assert (threat.verdict, threat.unclear_reason) == ("unclear", "engine_only")

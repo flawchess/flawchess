@@ -13,7 +13,8 @@ The dev DB already has the migration, the servers run on this branch. Train, Spa
       or with the critical question off.
 - [ ] Do the questions come at the right moments: from move 6 (your feedback, D-56), none once the game is decided?
 - [ ] Is "Look again" without naming the threat right (D-28), or should it show the arrow?
-- [ ] Is it right that the bot says it has a well-hidden threat (D-63) and the move after that still scores?
+- [ ] Is it right that the bot says it has a well-hidden threat (D-63; since D-66 only where players of your level hardly ever see it) and the move
+      after that still scores?
 - [ ] Does the confirmation help or annoy ("Is Nf3 safe?", Take back / Play it)?
 - [ ] Is a bot at your level the right opponent? They play stronger than their labels (U-4).
 
