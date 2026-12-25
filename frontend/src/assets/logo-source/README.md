@@ -13,7 +13,11 @@ The app bundles `logo-small.svg` as it is. The other shipped files are rendered 
 | `app-icon-maskable.svg` | the same with room for Android's masks | `public/icons/icon-maskable-512-v2.png` |
 | `favicon.svg` | upper half of the rook, for browser tabs | `public/favicon.ico`, `stories/favicon.ico` (16, 32 and 48 px) |
 | `logo-mono.svg` | one color, the crack is cut out | `public/icons/badge-96.png` (notification badge) |
-| `rook-3d.png` | path traced rook for large pictures | `src/assets/rook-3d.webp` (homepage), `public/og-image.jpg` (link preview) |
+| `rook-3d.png` | path traced rook for large pictures | `src/assets/rook-3d.webp` (homepage) |
+
+The link preview, `public/og-image.jpg`, is a close-up of the same 3D rook, path traced on its own, with the claim set over it.
+Its scene and layout are in `temp/og-card/`, which is not committed.
+`og-image-workbench.jpg` is a backup, not in use: the rook on the board of the Classic workshop. To use it, copy it over `public/og-image.jpg`.
 
 The horse, the logo until December 2026, lives on as the style reference of the bot portraits:
 `src/assets/personas-source/style-reference-horse.png`.
