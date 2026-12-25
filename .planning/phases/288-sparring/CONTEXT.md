@@ -158,6 +158,17 @@ threshold on expected score; a complete day stays complete). Further ones:
   the dev DB) against the finished search: where the capped one found a threat (41), the finished one does too, 36 times with the same key. Where it found none (9), it missed one twice, so those stay
   unclear. The key moves it misses (4) are material wins among the engine's lines: after a capped search such a win counts as a smaller threat (1 of
   3 points, not wrong). Also: next to a threat that is too hard to ask for, an arrow on another line that costs the threat bar is accepted.
+- **D-63 A threat that is too hard to ask for is called hidden, not "unclear"** (owner's UAT, 2026-12-25). After 11...Nb4 and 12...Be7 the bot did
+  threaten ...Rb8, trapping the queen (expected score 0.62 to 0.20, and to 0.32). The grader found it; the drill's rule for keys by the engine test
+  alone (285 D-02) made it "unclear", since the queen falls after the material search's 4 plies. **The scoring stays:** no way found to tell the
+  fair ones apart. On prod (64 drill answers on such keys) 3 of 15 were caught where the engine's line wins 2 points of material or more, 6 of
+  49 on the others, and 285 found few caught even where Maia plays the move often. New is only what the bot says, for `engine_only` and `maia_cut`: "I have
+  a well-hidden threat." after "No threat", "You spotted my hidden threat." for the right arrow. "Unclear, so accepted." stays where it is true. The
+  hint does not name the threat (D-28), and the move after it still scores. In a sample of 205 turns 2 were `engine_only`, 8 `maia_cut`.
+- **D-64 The guess and the move are two lines** (owner's UAT, 2026-12-25): "Wrong, only one was good." and "Your move was good.", each with its own mark
+  and color. "No, one critical. Good move." read as a contradiction. The panel is 124px high on phones (was 120), rows are tighter with two results.
+- **D-65 The points stand in the row above the board** (owner's UAT, 2026-12-25), in its middle, since next to the bot's clock they would read as the bot's.
+  Before, they were in the player's row below the board. With live feedback off there are none, as before.
 
 ## Deferred
 

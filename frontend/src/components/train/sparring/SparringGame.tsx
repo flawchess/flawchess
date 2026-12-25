@@ -1,6 +1,6 @@
 /**
  * SparringGame: the game screen of Sparring (Phase 288): the bot game's own layout with the coach's
- * panel in place of the bot's bubble, the points in the player's row, and one board whose meaning
+ * panel in place of the bot's bubble, the points in the row above the board, and one board whose meaning
  * follows the routine (draw the threat, then preview and confirm the move).
  *
  * The opponent itself asks the questions (D-57). Its usual chat lines stay out of the game, since
@@ -105,13 +105,12 @@ function CoachPanel({
 }): ReactElement {
   const { game, routine, phase, preview, isAtLive, nudge } = sparring;
   const { state } = routine;
-  if (game.outcome !== null) return <SparringCoach persona={persona} prompt="Game over." note={null} />;
+  if (game.outcome !== null) return <SparringCoach persona={persona} prompt="Game over." />;
   if (!isAtLive) {
     return (
       <SparringCoach
         persona={persona}
         prompt="An earlier position."
-        note={null}
         actions={
           <Button className={COACH_BUTTON_CLASS} onClick={game.returnToLive} data-testid="sparring-btn-return">
             Back to the game
@@ -120,13 +119,13 @@ function CoachPanel({
       />
     );
   }
-  const note = state.note === null ? null : noteCopy(state.note);
+  const notes = state.note === null ? [] : noteCopy(state.note);
   if (phase === 'move' && game.botDrawOfferPending) {
     return (
       <SparringCoach
         persona={persona}
         prompt="I offer a draw."
-        note={note}
+        notes={notes}
         actions={
           <BotDrawOfferActions offerLive onAccept={game.acceptBotDraw} onDecline={game.declineBotDraw} />
         }
@@ -137,7 +136,7 @@ function CoachPanel({
     <SparringCoach
       persona={persona}
       prompt={promptCopy(state, phase, preview?.san ?? null)}
-      note={note}
+      notes={notes}
       actions={phaseActions(sparring)}
       nudge={nudge}
     />
@@ -311,7 +310,7 @@ export function SparringGame({
       {gain !== null && <TrainPointsFlash key={gain.id} points={gain.points} pace="blunder-check" />}
     </div>
   );
-  const userBadge = config.liveFeedback ? (
+  const pointsBadge = config.liveFeedback ? (
     <TrainSessionScore
       score={state.points.scored}
       landing={gain !== null && gain.points > 0 ? gain : null}
@@ -332,7 +331,7 @@ export function SparringGame({
     board,
     boardPx,
     bubble: coach,
-    userBadge,
+    topBadge: pointsBadge,
   };
 
   return (

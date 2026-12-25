@@ -112,6 +112,9 @@ them after the review fixes.
 - **Bug: "Unclear" on plain threats** (D-62). Half of the unclear questions in the dev DB (15 of 30) came from the node cap alone. Evidence:
   `test_sparring_grading.py` (three of its tests fail without the fix); the live grader with engine and Maia on 50 capped positions: 41 are asked
   as threats now, none of them wrongly, 9 stay unclear.
+- **"Unclear" for a trapped queen, the feedback's wording, the points above the board** (D-63 to D-65). Evidence: `test_sparring.py` (hidden: spotted,
+  missed, none after a capped search), `sparringCopy.test.ts`, `SparringGame.test.tsx`; browser: real games at 1280x800 and 375x647 in four themes;
+  every result with every line below it measured at eight sizes in Classic, Zen Garden and Exile, none overflows, no page scroll.
 
 ## Deviations from the seed
 

@@ -5,8 +5,8 @@
  * The missed threat is never named during the game (D-28), so a wrong answer only says "look
  * again".
  *
- * The coach's panel has a fixed height, so a result has to fit one row of a 375 px phone (about 33
- * characters) and a line without buttons two rows.
+ * The coach's panel has a fixed height, so each line of a result has to fit one row of a 375 px phone
+ * (about 33 characters) and a line without buttons two rows.
  */
 
 import {
@@ -31,6 +31,7 @@ import type {
   SparringNotRankedReason,
   SparringPoints,
   SparringSummaryResponse,
+  SparringThreatFeedback,
   SparringThreatResult,
 } from '@/types/sparring';
 
@@ -55,42 +56,67 @@ const THREAT_NOTE: Record<SparringThreatResult, string> = {
   false_alarm: 'False alarm.',
 };
 
-const MOVE_TIER_NOTE: Record<SparringMoveTier, string> = {
-  good: 'Good move.',
-  inaccuracy: 'Inaccurate.',
-  wrong: 'Weak move.',
+/** Every answer was accepted, because the threat is too hard to ask for (D-63). It used to say
+ * "unclear", also about a queen that was being trapped. */
+const HIDDEN_THREAT_NOTE: Record<'spotted' | 'missed', CoachNote> = {
+  spotted: { text: 'You spotted my hidden threat.', tone: 'correct' },
+  missed: { text: 'I have a well-hidden threat.', tone: 'partial' },
 };
 
-/** In the words of the question's buttons. */
-function guessNote({ one_critical, correct }: SparringCriticalFeedback): string {
-  return `${correct ? 'Right' : 'No'}, ${one_critical ? 'one critical' : 'several'}.`;
+function threatNote({ result, hidden }: SparringThreatFeedback): CoachNote {
+  if (hidden != null) return HIDDEN_THREAT_NOTE[hidden];
+  return { text: THREAT_NOTE[result], tone: resultTone(result) };
 }
 
-function moveNote(critical: SparringCriticalFeedback | null, move: SparringMoveFeedback | null): CoachNote {
-  const parts: string[] = [];
-  if (critical !== null) parts.push(guessNote(critical));
-  if (move !== null) {
-    if (move.is_blunder) parts.push(critical === null ? 'That was a blunder.' : 'Blunder.');
-    else parts.push(move.tier === null ? 'Safe move.' : MOVE_TIER_NOTE[move.tier]);
-  }
-  return { text: parts.join(' '), tone: moveTone(critical, move) };
+const TIER_TONE: Record<SparringMoveTier, ResultTone> = {
+  good: 'correct',
+  inaccuracy: 'partial',
+  wrong: 'wrong',
+};
+
+/** The move after "How many good moves?". */
+const MOVE_TIER_NOTE: Record<SparringMoveTier, string> = {
+  good: 'Your move was good.',
+  inaccuracy: 'Your move was inaccurate.',
+  wrong: 'Your move was weak.',
+};
+
+/** It shows after the move, when the question is gone, so it says what it is about. */
+function guessNote({ one_critical, correct }: SparringCriticalFeedback): CoachNote {
+  return {
+    text: `${correct ? 'Right' : 'Wrong'}, ${one_critical ? 'only one was' : 'several were'} good.`,
+    tone: correct ? 'correct' : 'wrong',
+  };
 }
 
+function playedNote({ is_blunder, tier }: SparringMoveFeedback): CoachNote {
+  if (is_blunder) return { text: 'Your move was a blunder.', tone: 'wrong' };
+  if (tier === null) return { text: 'Safe move.', tone: 'correct' };
+  return { text: MOVE_TIER_NOTE[tier], tone: TIER_TONE[tier] };
+}
+
+/** The guess and the move are two results: in one line, "No, several. Good move." read as a
+ * contradiction (owner's UAT). */
+function moveNotes(critical: SparringCriticalFeedback | null, move: SparringMoveFeedback | null): CoachNote[] {
+  return [...(critical === null ? [] : [guessNote(critical)]), ...(move === null ? [] : [playedNote(move)])];
+}
+
+/** Guess and move together, for the sound. */
 export function moveTone(critical: SparringCriticalFeedback | null, move: SparringMoveFeedback | null): ResultTone {
   if (move?.is_blunder === true || move?.tier === 'wrong') return 'wrong';
   const isPartial = critical?.correct === false || move?.tier === 'inaccuracy';
   return isPartial ? 'partial' : 'correct';
 }
 
-/** The last result in one line. */
-export function noteCopy(note: RoutineNote): CoachNote {
+/** The last result, a line for each thing it is about. */
+export function noteCopy(note: RoutineNote): CoachNote[] {
   switch (note.kind) {
     case 'threat':
-      return { text: THREAT_NOTE[note.feedback.result], tone: resultTone(note.feedback.result) };
+      return [threatNote(note.feedback)];
     case 'unscored':
-      return { text: 'Graded too late, not counted.', tone: 'neutral' };
+      return [{ text: 'Graded too late, not counted.', tone: 'neutral' }];
     case 'move':
-      return moveNote(note.critical, note.move);
+      return moveNotes(note.critical, note.move);
   }
 }
 

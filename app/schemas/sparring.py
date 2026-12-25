@@ -33,6 +33,7 @@ ThreatResultWire = Literal[
     "wrong_arrow",
     "false_alarm",
 ]
+HiddenThreatWire = Literal["spotted", "missed"]
 BankReason = Literal["decided", "limit"]
 GameStatusWire = Literal["open", "finished", "abandoned"]
 GameOutcomeWire = Literal["win", "loss", "draw"]
@@ -138,6 +139,9 @@ class ThreatFeedback(BaseModel):
     result: ThreatResultWire
     correct: bool
     points: Points
+    # D-63: the bot does have a threat, but one too hard to ask for, so every answer was accepted.
+    # Whether the player's arrow was that threat. None: no such threat, or another accepted arrow.
+    hidden: HiddenThreatWire | None = None
 
 
 class CriticalFeedback(BaseModel):

@@ -29,6 +29,12 @@ const TIERS: SparringMoveTier[] = ['good', 'inaccuracy', 'wrong'];
 
 const NOTES: RoutineNote[] = [
   { kind: 'unscored' },
+  ...(['spotted', 'missed'] as const).map(
+    (hidden): RoutineNote => ({
+      kind: 'threat',
+      feedback: { result: 'accepted_unclear', correct: true, points, hidden },
+    }),
+  ),
   ...THREATS.map((result): RoutineNote => ({ kind: 'threat', feedback: { result, correct: true, points } })),
   ...[true, false].flatMap((is_blunder): RoutineNote[] => [
     { kind: 'move', critical: null, move: { is_blunder, tier: null, points } },
@@ -64,11 +70,27 @@ function stateWith(patch: Partial<RoutineState>, skip: SkipReason | null = null)
 }
 
 describe('the coach’s copy fits the panel', () => {
-  it('says every result in one row', () => {
-    const texts = NOTES.map((note) => noteCopy(note).text);
-    expect(texts.filter((text) => text.length > ONE_ROW)).toEqual([]);
-    expect(new Set(texts)).toContain('Right, one critical. Good move.');
-    expect(new Set(texts)).toContain('No, several. Blunder.');
+  it('says every result in one row, and the guess and the move in one each', () => {
+    const lines = NOTES.map(noteCopy);
+    expect(lines.flat().filter(({ text }) => text.length > ONE_ROW)).toEqual([]);
+    expect(Math.max(...lines.map((notes) => notes.length))).toBe(2);
+  });
+
+  it('keeps a wrong guess apart from the good move after it', () => {
+    const critical = { one_critical: true, correct: false, points };
+    const move = { is_blunder: false, tier: 'good', points } as const;
+    expect(noteCopy({ kind: 'move', critical, move })).toEqual([
+      { text: 'Wrong, only one was good.', tone: 'wrong' },
+      { text: 'Your move was good.', tone: 'correct' },
+    ]);
+  });
+
+  it('calls a threat that was too hard to ask for hidden, not unclear', () => {
+    const say = (hidden: 'spotted' | 'missed' | null) =>
+      noteCopy({ kind: 'threat', feedback: { result: 'accepted_unclear', correct: true, points, hidden } });
+    expect(say('spotted')).toEqual([{ text: 'You spotted my hidden threat.', tone: 'correct' }]);
+    expect(say('missed')).toEqual([{ text: 'I have a well-hidden threat.', tone: 'partial' }]);
+    expect(say(null)).toEqual([{ text: 'Unclear, so accepted.', tone: 'correct' }]);
   });
 
   it('asks every question in one row and says the rest in two', () => {

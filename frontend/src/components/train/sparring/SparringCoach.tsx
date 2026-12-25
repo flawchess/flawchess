@@ -18,7 +18,8 @@ import type { CoachNote, CoachTone } from '@/lib/sparringCopy';
 import { TRAIN_BUBBLE_BORDER, TRAIN_BUBBLE_NUDGE_BORDER, qualityInk } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
-const PANEL_HEIGHT_CLASS = 'h-30 short:h-24 trainside:h-40 trainside:short:h-36 lg:h-34 lg:trainside:h-34';
+/** On phones the height holds two results, the question and its buttons, to the pixel. */
+const PANEL_HEIGHT_CLASS = 'h-31 short:h-24 trainside:h-40 trainside:short:h-36 lg:h-34 lg:trainside:h-34';
 
 /** Above the board the panel is at least as wide as the board, and uses the screen's width where a
  * short screen makes the board small (285 of 375 px at 375x553), so the text needs fewer rows. */
@@ -33,7 +34,8 @@ function toneInk(tone: CoachTone): string | undefined {
 
 function NoteMark({ tone }: { tone: CoachTone }): ReactElement {
   const Icon = TONE_ICON[tone];
-  return <Icon className="mr-1 inline size-4 align-text-bottom" aria-hidden="true" />;
+  // Placed from the baseline: `align-text-bottom` sticks out of the tight rows and stretches them.
+  return <Icon className="mr-1 inline size-4 align-[-3px]" aria-hidden="true" />;
 }
 
 export interface SparringCoachProps {
@@ -41,14 +43,15 @@ export interface SparringCoachProps {
   persona: Persona | null;
   /** One line next to `actions` (about 33 characters): the panel has no room for two. */
   prompt: string;
-  note: CoachNote | null;
+  /** The last results, one row each: two at most, after the critical question. */
+  notes?: readonly CoachNote[];
   /** The question's buttons. */
   actions?: ReactNode;
   /** Shakes the box with a golden border, as the drills do (`TrainBotBubble`). */
   nudge?: QuestionNudge;
 }
 
-export function SparringCoach({ persona, prompt, note, actions, nudge }: SparringCoachProps): ReactElement {
+export function SparringCoach({ persona, prompt, notes = [], actions, nudge }: SparringCoachProps): ReactElement {
   const hasActions = actions !== undefined;
   const isNudged = nudge?.isActive === true;
   const borderColor = isNudged ? TRAIN_BUBBLE_NUDGE_BORDER : TRAIN_BUBBLE_BORDER;
@@ -74,9 +77,16 @@ export function SparringCoach({ persona, prompt, note, actions, nudge }: Sparrin
           className="absolute top-1/2 -left-[7px] h-3 w-3 -translate-y-1/2 rotate-45 border-b-2 border-l-2 bg-background"
           style={{ borderColor }}
         />
-        <div aria-live="polite" className="text-sm" data-testid="sparring-coach-copy">
-          {note !== null && (
+        <div
+          aria-live="polite"
+          // A phone's 24px rows do not fit two results and what comes below them. `!`: the phone's
+          // text sizes in index.css are unlayered.
+          className={cn('text-sm', notes.length > 1 && 'leading-5!')}
+          data-testid="sparring-coach-copy"
+        >
+          {notes.map((note) => (
             <p
+              key={note.text}
               className={cn('font-medium', hasActions && 'short:hidden')}
               style={{ color: toneInk(note.tone) }}
               data-testid="sparring-coach-note"
@@ -85,13 +95,14 @@ export function SparringCoach({ persona, prompt, note, actions, nudge }: Sparrin
               <NoteMark tone={note.tone} />
               {note.text}
             </p>
-          )}
+          ))}
           <p data-testid="sparring-coach-prompt">
-            {note !== null && hasActions && (
-              <span className="hidden short:inline" style={{ color: toneInk(note.tone) }}>
-                <NoteMark tone={note.tone} />
-              </span>
-            )}
+            {hasActions &&
+              notes.map((note) => (
+                <span key={note.text} className="hidden short:inline" style={{ color: toneInk(note.tone) }}>
+                  <NoteMark tone={note.tone} />
+                </span>
+              ))}
             {prompt}
           </p>
         </div>

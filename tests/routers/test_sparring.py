@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.models.game import Game
 from app.models.sparring import SparringGame
 from app.services import engine, sparring_live, sparring_service
-from app.services.sparring_grading import MoveGrade, PositionGrade
+from app.services.sparring_grading import MoveGrade, PositionGrade, UnclearReason
 from app.services.sparring_rules import ROUTINE_FROM_PLY
 from tests.blunder_check_seed import register_user
 from tests.sparring_api import (
@@ -168,6 +168,7 @@ async def test_a_right_answer_and_a_safe_move(player: Player) -> None:
         "result": "caught",
         "correct": True,
         "points": {"scored": 3, "possible": 3},
+        "hidden": None,
     }
     assert answered["move"] is None
     moved = await player.move(game, _FIRST)
@@ -239,11 +240,23 @@ async def test_an_unclear_key_accepts_both_answers(
 ) -> None:
     await _allow_games(test_engine, player.user_id, 2)
     graders.default = grade(verdict="unclear", unclear_reason="maia_cut")
-    for arrow in (None, KEY):
+    for arrow, hidden in ((None, "missed"), (KEY, "spotted")):
         game = await player.new_game()
         state = await player.answer(game, _FIRST, arrow)
         assert state["threat"]["result"] == "accepted_unclear"
         assert state["threat"]["points"] == {"scored": 1, "possible": 1}
+        assert state["threat"]["hidden"] == hidden
+
+
+@pytest.mark.parametrize("reason", ["node_cap", None])
+async def test_an_unclear_question_without_a_sure_threat_claims_none(
+    player: Player, graders: Graders, reason: UnclearReason | None
+) -> None:
+    """D-63: only a threat the grader has found is called hidden; a capped search leaves it open."""
+    graders.default = grade(verdict="unclear", unclear_reason=reason)
+    state = await player.answer(await player.new_game(), _FIRST, None)
+    assert state["threat"]["result"] == "accepted_unclear"
+    assert state["threat"]["hidden"] is None
 
 
 async def test_a_smaller_threat_next_to_an_unclear_key_is_accepted(
@@ -254,6 +267,7 @@ async def test_a_smaller_threat_next_to_an_unclear_key_is_accepted(
     game = await player.new_game()
     state = await player.answer(game, _FIRST, SMALLER)
     assert state["threat"]["result"] == "accepted_unclear"
+    assert state["threat"]["hidden"] is None
     assert (await player.move(game, _FIRST))["points"] == {"scored": 2, "possible": 2}
 
 

@@ -327,6 +327,12 @@ describe('SparringGame: a turn', () => {
     expect(sparringApi.move).toHaveBeenCalledTimes(1);
   });
 
+  it('shows the points in the row above the board', async () => {
+    await mount();
+    expect(within(screen.getByTestId('clock-bot')).getByTestId('train-session-score')).toBeDefined();
+    expect(within(screen.getByTestId('clock-user')).queryByTestId('train-session-score')).toBeNull();
+  });
+
   it('with live feedback off nothing of a grade shows, points included', async () => {
     vi.mocked(sparringApi.answer).mockResolvedValue(turn({ answered: true }));
     await mount({ liveFeedback: false });

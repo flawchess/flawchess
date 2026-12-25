@@ -37,6 +37,7 @@ from app.schemas.sparring import (
     CriticalFeedback,
     GameOutcomeWire,
     GameStatusWire,
+    HiddenThreatWire,
     MoveFeedback,
     MoveRequest,
     NotRankedReason,
@@ -85,6 +86,8 @@ _RESULT_WIRE: Final[dict[AnswerResult, ThreatResultWire]] = {
     AnswerResult.WRONG_ARROW: "wrong_arrow",
     AnswerResult.FALSE_ALARM: "false_alarm",
 }
+# The reasons that hide a threat the grader has found (D-63).
+_HIDDEN_THREAT_REASONS: Final = frozenset({"engine_only", "maia_cut"})
 
 
 class SparringNotFoundError(Exception):
@@ -349,6 +352,19 @@ def _points(part: Part) -> Points:
     return Points(scored=part.scored, possible=part.possible)
 
 
+def _hidden_threat(turn: SparringTurn) -> HiddenThreatWire | None:
+    """D-63: what the player's answer was to a threat that is there but too hard to ask for. A capped
+    search (`node_cap`) is left out: whether there is a threat is what it leaves open."""
+    if turn.threat_result != AnswerResult.ACCEPTED_UNCLEAR:
+        return None
+    if turn.unclear_reason not in _HIDDEN_THREAT_REASONS:
+        return None
+    if turn.arrow_uci is None:
+        return "missed"
+    key = {uci[:_SQUARES] for uci in turn.key_ucis.split()}
+    return "spotted" if turn.arrow_uci[:_SQUARES] in key else None
+
+
 def _add_feedback(state: TurnState, game: SparringGame, turn: SparringTurn) -> None:
     """D2, D4, D5: right or wrong after the threat answer, the rest after the move. Never which move
     the threat was."""
@@ -359,6 +375,7 @@ def _add_feedback(state: TurnState, game: SparringGame, turn: SparringTurn) -> N
             result=_RESULT_WIRE[result],
             correct=result in CORRECT_RESULTS,
             points=_points(score.threat),
+            hidden=_hidden_threat(turn),
         )
     if turn.move_uci is None:
         return
