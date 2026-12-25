@@ -299,7 +299,7 @@ export const ANALYSIS_PENDING_TINT_CLASS = 'border border-amber-500/30 bg-amber-
 // grey once it is met (Phase 282 D-30: one finished mode completes the day), so the count of the
 // other modes' items stays visible without reading as overdue.
 export const TRAIN_NAV_BADGE_DUE_CLASS = 'bg-red-500 text-white';
-export const TRAIN_NAV_BADGE_DONE_CLASS = 'bg-zinc-500 text-white';
+export const TRAIN_NAV_BADGE_DONE_CLASS = 'bg-(--badge-done) text-white';
 
 // "Coming soon" teaser cards on the Train landing (`TrainTeaserCards`): a dashed, muted outline
 // that sets them apart from the playable mode cards. Also used on their "Coming soon" chip.
@@ -851,7 +851,7 @@ export const TRAIN_FLAME_CORE = 'oklch(0.90 0.15 95)'; // yellow
 export const TRAIN_FLAME_NUMBER = 'white';
 export const TRAIN_FLAME_NUMBER_OUTLINE = 'black';
 // Streak 0: an unlit grey outline flame with a grey number.
-export const TRAIN_FLAME_UNLIT = 'oklch(0.55 0 0)';
+export const TRAIN_FLAME_UNLIT = 'var(--flame-unlit)';
 export const TRAIN_FREEZE_COLOR = 'var(--freeze)'; // icy blue
 
 // Weekly leaderboard medals, drawn after the 🥇 emoji: a two-strap

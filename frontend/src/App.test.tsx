@@ -737,7 +737,7 @@ describe('Train waiting badge', () => {
     tier1State = true;
     for (const [dayComplete, state, tone] of [
       [false, 'due', 'bg-red-500'],
-      [true, 'done', 'bg-zinc-500'],
+      [true, 'done', 'bg-(--badge-done)'],
     ] as const) {
       trainProgressData = { pending_count: 12, day_complete: dayComplete };
       const header = renderNavHeader();

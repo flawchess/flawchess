@@ -294,36 +294,40 @@ async def _seed_one_game(user_id: int, played_at: datetime.datetime) -> None:
 
 
 @pytest_asyncio.fixture
-async def _from_date_inclusive_user() -> tuple[dict[str, str], int]:
+async def _from_date_inclusive_user(games_cleanup: list[int]) -> tuple[dict[str, str], int]:
     """User with one game played at 2026-03-01 00:00 UTC (from_date boundary)."""
     user_id, headers = await _register_date_filter_user()
+    games_cleanup.append(user_id)
     played_at = datetime.datetime(2026, 3, 1, 0, 0, tzinfo=datetime.timezone.utc)
     await _seed_one_game(user_id, played_at)
     return headers, user_id
 
 
 @pytest_asyncio.fixture
-async def _to_date_end_of_day_user() -> tuple[dict[str, str], int]:
+async def _to_date_end_of_day_user(games_cleanup: list[int]) -> tuple[dict[str, str], int]:
     """User with one game played at 2026-04-01 23:59 UTC (to_date late in day)."""
     user_id, headers = await _register_date_filter_user()
+    games_cleanup.append(user_id)
     played_at = datetime.datetime(2026, 4, 1, 23, 59, tzinfo=datetime.timezone.utc)
     await _seed_one_game(user_id, played_at)
     return headers, user_id
 
 
 @pytest_asyncio.fixture
-async def _after_to_date_user() -> tuple[dict[str, str], int]:
+async def _after_to_date_user(games_cleanup: list[int]) -> tuple[dict[str, str], int]:
     """User with one game played at 2026-04-02 00:00 UTC (one day past to_date)."""
     user_id, headers = await _register_date_filter_user()
+    games_cleanup.append(user_id)
     played_at = datetime.datetime(2026, 4, 2, 0, 0, tzinfo=datetime.timezone.utc)
     await _seed_one_game(user_id, played_at)
     return headers, user_id
 
 
 @pytest_asyncio.fixture
-async def _no_filter_user() -> tuple[dict[str, str], int]:
+async def _no_filter_user(games_cleanup: list[int]) -> tuple[dict[str, str], int]:
     """User with one game at an arbitrary past date for the no-filter test."""
     user_id, headers = await _register_date_filter_user()
+    games_cleanup.append(user_id)
     played_at = datetime.datetime(2025, 6, 15, 10, 0, tzinfo=datetime.timezone.utc)
     await _seed_one_game(user_id, played_at)
     return headers, user_id

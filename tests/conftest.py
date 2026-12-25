@@ -34,7 +34,7 @@ from alembic.config import Config as AlembicConfig
 from alembic.script import ScriptDirectory
 from collections.abc import AsyncGenerator
 from pwdlib.hashers.argon2 import Argon2Hasher
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import settings
@@ -570,6 +570,29 @@ def override_get_async_session(test_engine):
     llm_log_repo_module.async_session_maker = original_llm_log_repo_session_maker
     eval_queue_module.async_session_maker = original_eval_queue_session_maker
     auth_router_module.async_session_maker = original_auth_router_session_maker
+
+
+@pytest_asyncio.fixture(autouse=True, scope="module")
+async def _no_committed_games_left_behind(
+    override_get_async_session: None, test_engine
+) -> AsyncGenerator[None, None]:
+    """Fail the module that leaves committed games behind.
+
+    Bug fix: the eval lanes (entry backlog, tier-3 and tier-4 lotteries) read the whole games
+    table, so a leftover game made an unrelated test on the same xdist worker fail, only for
+    some splits (test_entry_lease_gate_below_threshold got 200 instead of 204). Autouse at
+    module scope: set up before the module's own fixtures, so it checks after their teardown.
+    """
+    yield
+    async with test_engine.connect() as conn:
+        rows = await conn.execute(
+            text(
+                "SELECT u.email, count(*) FROM games g JOIN users u ON u.id = g.user_id "
+                "GROUP BY u.email ORDER BY u.email"
+            )
+        )
+        left = {email: count for email, count in rows}
+    assert not left, f"committed games left behind (use the games_cleanup fixture): {left}"
 
 
 @pytest.fixture(autouse=True)

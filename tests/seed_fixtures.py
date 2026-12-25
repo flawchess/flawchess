@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import datetime
 import uuid
+from collections.abc import AsyncGenerator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -412,17 +413,38 @@ async def _seed_portfolio(user_id: int) -> None:
         await session.commit()
 
 
+async def delete_games_of_users(user_ids: Sequence[int]) -> None:
+    """Delete every committed game of these users (cascades to positions, flaws and drills)."""
+    from sqlalchemy import delete
+
+    from app.core.database import async_session_maker
+    from app.models.game import Game
+
+    async with async_session_maker() as session:
+        await session.execute(delete(Game).where(Game.user_id.in_(user_ids)))
+        await session.commit()
+
+
+@pytest_asyncio.fixture
+async def games_cleanup() -> AsyncGenerator[list[int], None]:
+    """Append a user id before seeding: that user's committed games are deleted after the test."""
+    user_ids: list[int] = []
+    yield user_ids
+    await delete_games_of_users(user_ids)
+
+
 @pytest_asyncio.fixture(scope="module")
-async def seeded_user() -> SeededUser:
-    """Register one user + commit the deterministic portfolio; return handle."""
+async def seeded_user() -> AsyncGenerator[SeededUser, None]:
+    """Register one user + commit the deterministic portfolio; yield a handle, then delete the games."""
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
     ) as client:
         user_id, email, auth_headers = await _register_and_login(client)
     await _seed_portfolio(user_id)
-    return SeededUser(
+    yield SeededUser(
         id=user_id,
         email=email,
         auth_headers=auth_headers,
         expected=dict(EXPECTED),
     )
+    await delete_games_of_users([user_id])
