@@ -62,10 +62,10 @@
     --sidebar-border: oklch(0.922 0 0);
     --sidebar-ring: oklch(0.708 0 0);
     --brand-brown: #93633d;
-    --brand-brown-light: #b48a60;
+    --brand-brown-light: #dcb068;
     --brand-brown-hover: #7a4f30;
     --brand-brown-active: #74492b;
-    --brand-brown-highlight: #F0DBB9;
+    --brand-brown-highlight: #fbe6b8;
     --charcoal: #1c1815;
     --charcoal-hover: #29221e;
     --surface-dark: #1c1815;
@@ -113,13 +113,13 @@
     /* How far the board's frame (.board-frame) reaches: ChessBoard keeps this much room for it. */
     --board-rim: 6px;
     /* The two sides: eval bar, eval chart, clock badges, accuracy pills. */
-    --side-white: #d9cfc2;
+    --side-white: #efe3cb;
     --side-black: #3a322c;
     --side-white-ink: #000000;
     --side-black-ink: #ffffff;
     --bar-sheen: linear-gradient(to bottom, rgba(255,255,255,0.35) 0%, rgba(255,255,255,0.05) 60%, rgba(0,0,0,0.05) 100%);
     --side-badge-shadow: none;
-    --eval-line: #efe5d6;
+    --eval-line: #fbf2df;
     --eval-phase-label: #a3978b;
     --eval-cursor: oklch(0.985 0 0);
     --stockfish-accent: oklch(0.595 0.16 255);
@@ -736,6 +736,9 @@
     --heatmap-veil: transparent;
     --swatch-black: var(--charcoal);
     --hover-brightness: 1.25;
+    /* Train: the count badge of a finished day, and the flame of a streak at 0. */
+    --badge-done: #71717a;
+    --flame-unlit: oklch(0.55 0 0);
     /* Series of the Activity Pulse charts (ACTIVITY_CHART_COLORS in lib/theme.ts). */
     --activity-1: #d0703c;
     --activity-2: #189382;
@@ -779,6 +782,8 @@
     --heatmap-veil: rgb(255 255 255 / 0.5);
     --swatch-black: #12181c;
     --hover-brightness: 0.93;
+    --badge-done: #71717a;
+    --flame-unlit: oklch(0.55 0 0);
     --activity-1: #b25a28;
     --activity-2: #0f8a7a;
     --activity-3: #3c63d8;
@@ -1424,6 +1429,12 @@ html[data-portal='flawchess-valley']::view-transition-new(root) {
 }
 
 html:is([data-theme='classic'], :not([data-theme])) {
+  /* Bronze for the few cold greys. Here and not in Classic's own block, because the dark mode block
+     comes after that one with the same specificity. The surfaces stay near-neutral on purpose: on
+     brown cards the board, the buttons and the gold lost their effect. */
+  --badge-done: #8a6334;
+  --flame-unlit: #a08158;
+
   /* Light from above. All that phones and the login get: no download. */
   body::before {
     content: '';
@@ -1516,6 +1527,8 @@ html:is([data-theme='classic'], :not([data-theme])) {
     border-color: rgb(205 140 80 / 0.28);
     box-shadow: 0 0 16px rgb(0 0 0 / 0.4);
   }
+  /* The page you are on: a line in the gold of the logo's mended crack. */
+  header.bg-nav nav a[class*='bg-tint/10'] { box-shadow: inset 0 -2px 0 var(--slogan-to); }
 
   /* A wooden rim with a bronze line. */
   .board-frame {

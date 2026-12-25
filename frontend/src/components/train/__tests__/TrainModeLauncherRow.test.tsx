@@ -115,7 +115,7 @@ describe.each(MODES)('TrainModeLauncherRow: $mode', ({ mode, slug, startId, resu
     const done = screen.getByTestId(`train-launcher-badge-${slug}`);
     expect(done.textContent).toBe('5');
     expect(done.dataset.state).toBe('done');
-    expect(done.className).toContain('bg-zinc-500');
+    expect(done.className).toContain('bg-(--badge-done)');
     // The mode stays playable: Start is still there.
     expect(screen.getByTestId(startId)).not.toBeNull();
   });
