@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.models.game import Game
 from app.models.game_flaw import GameFlaw
 from app.models.game_position import GamePosition
+from app.models.train_settings import TrainSettings
 from app.models.user import User
 from app.repositories.game_flaws_repository import (
     FACEPALM_COLUMNS,
@@ -40,8 +41,10 @@ from app.repositories.game_flaws_repository import (
 from app.services.eval_apply import _classify_and_fill_oracle
 from app.services import maia_engine, maia_flaw_scoring
 from app.services.best_move_candidates import pinned_elo_for_mover
+from app.repositories import train_repository
 from app.repositories.library_repository import fetch_page_facepalm_scores
 from app.services.blunder_check_rules import FACEPALM_DRILL_LAMBDA, FACEPALM_LIBRARY_LAMBDA
+from app.services.blunder_check_selection import DEFAULT_USER_LEVEL_ELO, LEVEL_ELO
 from app.services.facepalm_inputs import facepalm_material_inputs
 from app.services.facepalm_score import (
     FacepalmFacts,
@@ -159,12 +162,13 @@ async def make_game(
         severities: dict[int, int] | None = None,
         pv: dict[int, str] | None = None,
         best_moves: dict[int, str] | None = None,
+        platform: str = "lichess",
     ) -> int:
         replayed = _replayed(pgn)
         async with session_factory() as session:
             game = Game(
                 user_id=_TEST_USER_ID,
-                platform="lichess",
+                platform=platform,
                 platform_game_id=f"maia-flaw-{uuid.uuid4().hex}",
                 pgn=pgn,
                 result="1-0",
@@ -640,6 +644,7 @@ def test_target_boards_are_never_mutated() -> None:
         time_control_bucket="blitz",
         is_correspondence=False,
         user_color="white",
+        user_fallback_elo=None,
         flaws=tuple(
             maia_flaw_scoring.FlawMaiaInput(
                 ply=ply,
@@ -844,19 +849,93 @@ async def test_facepalm_scope_mistake_rows_null_blunders_of_both_sides_scored(
         assert rows[4][column] == value, column
 
 
-async def test_facepalm_no_rating_keeps_line_facts_only(
+@pytest.mark.parametrize(
+    ("user_color", "flaw_ply", "best_move"), [("white", 2, "d2d4"), ("black", 3, "g8f6")]
+)
+async def test_unrated_user_is_scored_at_the_default_level(
+    session_factory: async_sessionmaker[AsyncSession],
+    make_game: MakeGame,
+    monkeypatch: pytest.MonkeyPatch,
+    user_color: Literal["white", "black"],
+    flaw_ply: int,
+    best_move: str,
+) -> None:
+    """A user without any rating or stored level (a FlawChess bot game): their blunder gets every
+    Maia value, both inferences at the 1500 default, and a facepalm score."""
+    unrated: dict[str, Any] = {f"{user_color}_rating": None}
+    line = _mainline_line(_PGN, flaw_ply, _PGN_LAST_PLY - flaw_ply)
+    game_id = await make_game(
+        flaw_plies=(flaw_ply,),
+        user_color=user_color,
+        pv={flaw_ply + 1: line},
+        best_moves={flaw_ply: best_move},
+        **unrated,
+    )
+    calls = _recording_policy(monkeypatch)
+
+    assert await _score(session_factory, game_id)
+
+    assert [elo for _, elo in calls] == [DEFAULT_USER_LEVEL_ELO] * 2
+    row = await _flaw_row_full(session_factory, game_id, flaw_ply)
+    assert row.maia_played_prob is not None
+    assert row.maia_reply_spread is not None
+    assert row.maia_best_reply_prob is not None
+    # What the user sees: the library's own reader now has a score for the blunder.
+    async with session_factory() as session:
+        markers = await fetch_page_facepalm_scores(session, _TEST_USER_ID, [game_id])
+    assert markers[game_id][flaw_ply] is not None
+
+
+async def test_level_never_stands_in_for_an_unrated_opponent(
     session_factory: async_sessionmaker[AsyncSession], make_game: MakeGame
 ) -> None:
-    """A user blunder whose mover has no rating: line facts from the board, spread and score NULL."""
-    game_id, pv = await _scotch_user_blunder(make_game, white_rating=None)
+    """Neither side has a rating: only the user's flaw (ply 2) is scored, the opponent's is not."""
+    game_id = await make_game(flaw_plies=(2, 5), white_rating=None, black_rating=None)
     assert await _score(session_factory, game_id)
-    row = (await _facepalm_rows(session_factory, game_id))[_SCOTCH_FLAW_PLY]
-    pre, played = _replayed(_SCOTCH_PGN)[_SCOTCH_FLAW_PLY]
-    expected = _fact_columns(pre, played, pv)
-    assert any(v is not None for v in expected.values())
-    assert {c: row[c] for c in expected} == expected
-    assert row["maia_reply_spread"] is None
-    assert (await _stamps(session_factory, game_id))["facepalm_line_completed_at"] is not None
+    rows = await _flaw_rows(session_factory, game_id)
+    assert not _all_null(rows[2])
+    assert _all_null(rows[5])
+
+
+async def test_pasted_game_without_ratings_stays_unscored(
+    session_factory: async_sessionmaker[AsyncSession], make_game: MakeGame
+) -> None:
+    """A pasted PGN is often somebody else's game, so the user's level must not score it."""
+    game_id = await make_game(
+        flaw_plies=(2, 5), white_rating=None, black_rating=None, platform="pgn"
+    )
+    assert (await _inputs(session_factory, game_id)).user_fallback_elo is None
+    assert await _score(session_factory, game_id)
+    rows = await _flaw_rows(session_factory, game_id)
+    assert _all_null(rows[2]) and _all_null(rows[5])
+
+
+async def test_unrated_user_is_scored_at_their_stored_level(
+    session_factory: async_sessionmaker[AsyncSession], make_game: MakeGame
+) -> None:
+    """Without a rated game, the level the user chose in Train decides."""
+    game_id = await make_game(flaw_plies=(2,), white_rating=None)
+    async with session_factory() as session:
+        await train_repository.get_or_create_settings(session, user_id=_TEST_USER_ID)
+        await session.execute(
+            sa.update(TrainSettings)
+            .where(TrainSettings.user_id == _TEST_USER_ID)
+            .values(blunder_check_level="beginner")
+        )
+        await session.commit()
+    assert (await _inputs(session_factory, game_id)).user_fallback_elo == LEVEL_ELO["beginner"]
+
+
+async def test_unrated_game_uses_the_rating_of_the_users_rated_games(
+    session_factory: async_sessionmaker[AsyncSession], make_game: MakeGame
+) -> None:
+    """A rated game against a human gives the level; that game itself never needs the fallback."""
+    rated_id = await make_game(flaw_plies=(2,), white_rating=_WHITE_RATING)
+    unrated_id = await make_game(flaw_plies=(2,), white_rating=None)
+    async with session_factory() as session:
+        inputs = await load_game_maia_inputs(session, [rated_id, unrated_id])
+    assert inputs[unrated_id].user_fallback_elo == _pinned_elo(_WHITE_RATING)
+    assert inputs[rated_id].user_fallback_elo is None
 
 
 async def test_facepalm_missing_line_leaves_score_null(
@@ -1031,12 +1110,12 @@ def _expected_score_without_spread(pre: chess.Board, played: str, pv: str | None
     return score
 
 
-async def test_spread_mode_no_rating_keeps_line_facts_and_skips_inference(
+async def test_spread_mode_without_rating_uses_the_level(
     session_factory: async_sessionmaker[AsyncSession],
     make_game: MakeGame,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A user blunder whose mover has no rating: line facts written, spread NULL, no inference."""
+    """A user blunder without a rating: the spread's inference runs at the user's level."""
     pv = _mainline_line(_SCOTCH_PGN, _SCOTCH_FLAW_PLY, _STORED_LINE_PLIES)
     game_id = await make_game(
         pgn=_SCOTCH_PGN,
@@ -1056,14 +1135,11 @@ async def test_spread_mode_no_rating_keeps_line_facts_and_skips_inference(
     score = score_game(await _inputs(session_factory, game_id), None, "spread")
 
     row = score.rows[0]
-    assert calls == []
-    assert row["maia_reply_spread"] is None
-    pre, played = _replayed(_SCOTCH_PGN)[_SCOTCH_FLAW_PLY]
-    # The facts still score in memory without a spread (the line loses no material).
-    assert _expected_score_without_spread(pre, played, pv) is not None
+    assert [elo for _, elo in calls] == [DEFAULT_USER_LEVEL_ELO]
+    assert row["maia_reply_spread"] is not None
     assert score.scores_set == 1
     assert row["material_loss"] is not None
-    assert score.reasons["no_rating"] == 1
+    assert not score.reasons
 
 
 # Line mode (250 D-18): the line fact keys, no Maia, no rating.
@@ -1317,12 +1393,12 @@ async def test_pre_mode_rows_carry_only_pre_keys(
     assert not score.reasons
 
 
-async def test_pre_mode_no_rating_skips_inference(
+async def test_pre_mode_without_rating_uses_the_level(
     session_factory: async_sessionmaker[AsyncSession],
     make_game: MakeGame,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A user blunder whose mover has no rating: both pre keys NULL, no inference, reason counted."""
+    """A user blunder without a rating: both pre keys come from one inference at the user's level."""
     game_id = await make_game(
         pgn=_SCOTCH_PGN,
         flaw_plies=(_SCOTCH_FLAW_PLY,),
@@ -1333,11 +1409,11 @@ async def test_pre_mode_no_rating_skips_inference(
 
     score = score_game(await _inputs(session_factory, game_id), None, "pre")
 
-    assert calls == []
-    assert score.rows[0]["maia_best_prob"] is None
-    assert score.rows[0]["maia_pre_spread"] is None
-    assert score.reasons["no_rating"] == 1
-    assert score.pre_scored == 0
+    assert [elo for _, elo in calls] == [DEFAULT_USER_LEVEL_ELO]
+    assert score.rows[0]["maia_best_prob"] is not None
+    assert score.rows[0]["maia_pre_spread"] is not None
+    assert not score.reasons
+    assert score.pre_scored == 1
 
 
 async def test_pre_mode_best_move_missing_keeps_the_spread(
@@ -1649,8 +1725,11 @@ async def test_stamp_zero_flaw_game(
 async def test_no_rating_flaw_null_game_stamped(
     session_factory: async_sessionmaker[AsyncSession], make_game: MakeGame
 ) -> None:
-    """White's rating is NULL: the white-to-move flaw is all-NULL (no_rating), Black's scores."""
-    game_id = await make_game(flaw_plies=(2, 5), white_rating=None)
+    """The opponent (White) has no rating: their flaw is all-NULL (no_rating), the user's scores.
+
+    The user's level says nothing about an opponent, so it never stands in for their rating.
+    """
+    game_id = await make_game(flaw_plies=(2, 5), white_rating=None, user_color="black")
     score = score_game(await _inputs(session_factory, game_id), None)
     assert score.reasons["no_rating"] == 1
     assert await score_game_flaws_after_apply(
@@ -1746,11 +1825,14 @@ async def test_one_full_policy_call_per_flaw(
 ) -> None:
     """D-04: one call per scorable flaw, zero for fen_mismatch / no_rating flaws.
 
-    White has no rating, so plies 2 and 8 are no_rating; ply 7 (black) has a wrong stored
-    fen; only ply 5 is scorable, and as an opponent blunder it adds its post-blunder call.
+    The opponent (White) has no rating, so plies 2 and 8 are no_rating; ply 7 (black) has a wrong
+    stored fen; only ply 5 is scorable, and as a blunder it adds its post-blunder call.
     """
     game_id = await make_game(
-        flaw_plies=(2, 5, 7, 8), white_rating=None, fen_override={7: "8/8/8/8/8/8/8/8"}
+        flaw_plies=(2, 5, 7, 8),
+        white_rating=None,
+        user_color="black",
+        fen_override={7: "8/8/8/8/8/8/8/8"},
     )
     calls: list[str] = []
 

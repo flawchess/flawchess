@@ -29,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core import database
 from app.models.threat_check import QuestionVerdict
-from app.repositories import blunder_check_repository, train_repository
+from app.repositories import train_repository
 from app.repositories import threat_check_repository as repo
 from app.repositories.threat_check_repository import (
     AnchorRow,
@@ -42,11 +42,6 @@ from app.repositories.threat_check_repository import (
 from app.schemas.normalization import Platform, TimeControlBucket
 from app.services.best_move_candidates import pinned_elo_for_mover
 from app.services.blunder_check_feedback import mainline
-from app.services.blunder_check_selection import (
-    USER_LEVEL_SCAN_GAMES,
-    level_fallback_elo,
-    user_level_elo,
-)
 from app.services.normalization import is_correspondence_time_control
 from app.services.threat_check_asking import Asker, MaiaAsker, policy_json
 from app.services.threat_check_rules import (
@@ -76,6 +71,7 @@ from app.services.threat_check_windows import (
 )
 from app.services.threat_grader import GradedLine, player_es
 from app.services.threat_search import evidence_json
+from app.services.trainer_level import trainer_level
 
 logger = logging.getLogger(__name__)
 
@@ -171,16 +167,6 @@ class PrepStats:
 # ---------------------------------------------------------------------------
 # Inputs
 # ---------------------------------------------------------------------------
-
-
-async def trainer_level(session: AsyncSession, *, user_id: int) -> float:
-    """Blunder Check's level: median pinned Elo of recent rated games, else the stored level."""
-    settings = await train_repository.get_settings(session, user_id=user_id)
-    fallback = level_fallback_elo(None if settings is None else settings.blunder_check_level)
-    rows = await blunder_check_repository.recent_rated_games(
-        session, user_id=user_id, limit=USER_LEVEL_SCAN_GAMES
-    )
-    return user_level_elo(rows, fallback=fallback)
 
 
 def pinned_responder_elo(

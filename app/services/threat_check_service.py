@@ -95,6 +95,7 @@ from app.services.threat_check_windows import SlotPlan, draw_slot_plan
 from app.services.train_pool import ServerGradedMove
 from app.services.train_scheduler import DEFAULT_TIMEZONE, local_today, session_window
 from app.services.train_score import MOVE_QUALITY_TIER
+from app.services.trainer_level import trainer_level
 
 VerdictWire = Literal["threat", "unclear", "none"]
 ResultWire = Literal[
@@ -273,7 +274,7 @@ async def _replace_gone_windows(
     gone = await repo.gone_game_slots(session, session_id=header.id)
     if not gone:
         return True
-    level = await prep.trainer_level(session, user_id=user_id)
+    level = await trainer_level(session, user_id=user_id)
     plan = [SlotPlan("own" if slot.is_own else "foreign", slot.kind) for slot in gone]
     picked = await prep.compose_windows(session, user_id=user_id, plan=plan, level=level)
     if not picked and len(gone) == header.window_count:
@@ -306,7 +307,7 @@ async def _extend(
     session: AsyncSession, header: ThreatCheckSession, *, user_id: int, size: int
 ) -> None:
     """Append the windows the session lacks to reach `size`, from the own stock and the pool."""
-    level = await prep.trainer_level(session, user_id=user_id)
+    level = await trainer_level(session, user_id=user_id)
     plan = await prep.plan_for_trainer(
         session, user_id=user_id, plan=draw_slot_plan(prep.new_rng(), size - header.window_count)
     )
@@ -468,7 +469,7 @@ async def start_or_resume(
             session, header=prepared, now_utc=now_utc, session_date=today, expires_on=expires_on
         )
         return await _progress(session, prepared)
-    level = await prep.trainer_level(session, user_id=user_id)
+    level = await trainer_level(session, user_id=user_id)
     plan = await prep.plan_for_trainer(
         session, user_id=user_id, plan=draw_slot_plan(prep.new_rng(), size)
     )

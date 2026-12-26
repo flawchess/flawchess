@@ -6,7 +6,8 @@ committed, so the ~1 s of CPU per game never runs inside an eval write transacti
 
 Pipeline for one game, with no AsyncSession open during inference:
 
-1. ``load_game_maia_inputs``: short read session (game rating metadata plus every flaw's
+1. ``load_game_maia_inputs``: short read session (game rating metadata, the user's level when
+   their side of the game has no rating (a FlawChess bot game without a rating anchor), plus every flaw's
    fen, severity, the stored line ``game_positions.pv`` at ply + 1 and, from a second join at the
    flaw ply, the best line ``game_positions.pv`` and ``game_positions.best_move``).
 2. ``score_game`` (sync, CPU, run in ``asyncio.to_thread``): one ``full_policy`` call per
@@ -97,7 +98,7 @@ from app.repositories.game_flaws_repository import (
     mark_facepalm_spread_completed,
     mark_maia_flaws_completed,
 )
-from app.repositories.query_utils import mover_is_white_at_ply
+from app.repositories.query_utils import DEFAULT_EXCLUDED_PLATFORMS, mover_is_white_at_ply
 from app.schemas.normalization import Platform, TimeControlBucket
 from app.services import maia_engine
 from app.services.best_move_candidates import pinned_elo_for_mover
@@ -122,6 +123,7 @@ from app.services.maia_flaw_stats import (
     reply_spread,
 )
 from app.services.normalization import is_correspondence_time_control
+from app.services.trainer_level import trainer_level
 
 logger = logging.getLogger(__name__)
 
@@ -212,6 +214,10 @@ class GameMaiaInputs:
     time_control_bucket: TimeControlBucket | None
     is_correspondence: bool
     user_color: Literal["white", "black"]
+    # The user's level (`trainer_level`, already pinned) when their side of the game has no rating,
+    # else None (`_needs_level`). It stands in for the user's rating only: an unrated opponent stays
+    # unscored, because nothing says how strong they are. Never stored or shown as a rating.
+    user_fallback_elo: float | None
     flaws: tuple[FlawMaiaInput, ...]
 
     def fingerprint(self) -> frozenset[FlawFingerprint]:
@@ -335,6 +341,17 @@ async def _read_flaw_inputs(
     return by_game
 
 
+def _needs_level(platform: str, user_color: str, white: int | None, black: int | None) -> bool:
+    """True when the user played this game and their side carries no rating.
+
+    Never for a pasted PGN: it is often somebody else's game (`DEFAULT_EXCLUDED_PLATFORMS`), its
+    `user_color` is only the side being studied, and the user's level says nothing about that player.
+    """
+    if platform in DEFAULT_EXCLUDED_PLATFORMS:
+        return False
+    return (white if user_color == "white" else black) is None
+
+
 async def load_game_maia_inputs(
     session: AsyncSession, game_ids: Sequence[int]
 ) -> dict[int, GameMaiaInputs]:
@@ -357,6 +374,13 @@ async def load_game_maia_inputs(
         )
     ).all()
     flaws_by_game = await _read_flaw_inputs(session, [row[0] for row in game_rows])
+    unrated_users = {
+        uid
+        for _, uid, _, white, black, platform, _, _, user_color in game_rows
+        if _needs_level(platform, user_color, white, black)
+    }
+    # Sequential: one AsyncSession, one connection.
+    level_by_user = {uid: await trainer_level(session, user_id=uid) for uid in unrated_users}
     inputs: dict[int, GameMaiaInputs] = {}
     for gid, uid, pgn, white, black, platform, bucket, tc_str, user_color in game_rows:
         inputs[gid] = GameMaiaInputs(
@@ -369,6 +393,9 @@ async def load_game_maia_inputs(
             time_control_bucket=cast("TimeControlBucket | None", bucket),
             is_correspondence=is_correspondence_time_control(tc_str),
             user_color=cast("Literal['white', 'black']", user_color),
+            user_fallback_elo=(
+                level_by_user[uid] if _needs_level(platform, user_color, white, black) else None
+            ),
             flaws=tuple(flaws_by_game.get(gid, [])),
         )
     return inputs
@@ -433,11 +460,18 @@ def replay_flaw_boards(
 
 
 def _mover_elo(inputs: GameMaiaInputs, board: chess.Board) -> float | None:
-    """The pinned Elo of the side to move on `board`, or None when its rating is unknown."""
+    """The pinned Elo of the side to move on `board`, or None when its rating is unknown.
+
+    The user's side falls back to their level (`user_fallback_elo`), so their flaws in a game
+    without a player rating are scored. The score depends little on it: between 957 and 1327 it
+    moved by 0.05 on average over 80 real blunders. An opponent without a rating gives None.
+    """
     # board.turn, not ply parity: a custom-FEN game may start with Black to move.
-    raw_rating = inputs.white_rating if board.turn == chess.WHITE else inputs.black_rating
+    mover_is_white = board.turn == chess.WHITE
+    raw_rating = inputs.white_rating if mover_is_white else inputs.black_rating
     if raw_rating is None:
-        return None
+        mover_is_user = mover_is_white == (inputs.user_color == "white")
+        return inputs.user_fallback_elo if mover_is_user else None
     return pinned_elo_for_mover(
         raw_rating=raw_rating,
         platform=inputs.platform,
@@ -735,8 +769,7 @@ def _spread_row(
 
     The same values the hook writes (`_facepalm_values`), but the base inference is not re-run:
     the played probability is the stored `maia_played_prob`. One post-blunder inference yields
-    the spread. The line facts need no rating, so a missing rating keeps them and leaves the
-    spread and score NULL, exactly as the hook does. The base value is never touched.
+    the spread. The line facts need no rating. The base value is never touched.
     """
     values = null_facepalm_stats()
     entry: tuple[chess.Board, str] | MaiaReason

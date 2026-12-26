@@ -116,17 +116,19 @@ async def make_game(
         base_stamped: bool = False,
         seed_base: bool = False,
         pv: dict[int, str] | None = None,
+        white_rating: int | None = 1500,
+        platform: str = "lichess",
     ) -> int:
         fens = _board_fens(_PGN)
         async with session_factory() as session:
             game = Game(
                 user_id=_TEST_USER_ID,
-                platform="lichess",
+                platform=platform,
                 platform_game_id=f"backfill-maia-{uuid.uuid4().hex}",
                 pgn=_PGN,
                 result="1-0",
                 user_color=user_color,
-                white_rating=1500,
+                white_rating=white_rating,
                 black_rating=1600,
                 time_control_str="300+0",
                 time_control_bucket="blitz",
@@ -2248,3 +2250,58 @@ async def test_line_status_prints_material_input_counts(
     line = capsys.readouterr().out.strip().splitlines()[-1]
     assert "user_blunders_with_material_inputs=1" in line
     assert "opponent_blunders_with_material_inputs=1" in line
+
+
+# ---------------------------------------------------------------------------
+# Unrated mode: stamped games without a player rating, re-scored at the user's level
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_unrated_mode_rescores_only_played_games_without_a_player_rating(
+    session_factory: async_sessionmaker[AsyncSession], make_game: MakeGame, tmp_path: Path
+) -> None:
+    """The pass fills unrated games the user played, stamped or not, and leaves every other alone."""
+    unrated = await make_game(base_stamped=True, white_rating=None)
+    rated = await make_game(base_stamped=True)
+    unrated_opponent = await make_game(base_stamped=True, white_rating=None, user_color="black")
+    unstamped = await make_game(white_rating=None)
+    pasted = await make_game(base_stamped=True, white_rating=None, platform="pgn")
+    stamp_before = await _stamp(session_factory, unrated)
+    status_before = await backfill.fetch_status(session_factory, _TEST_USER_ID, "unrated")
+
+    report = await _run(session_factory, tmp_path, mode="unrated")
+
+    # Plies 2 and 8 are the user's, ply 5 the opponent's.
+    assert status_before == {"unrated_pending_games": 2, "unrated_pending_flaws": 4}
+    assert report.games_selected == report.games_stamped == 2
+    assert report.flaws_scored == 2 * len(_FLAW_PLIES)
+    for game_id in (unrated, unstamped):
+        values = await _flaw_values(session_factory, game_id)
+        assert all(v["maia_played_prob"] is not None for v in values.values())
+    assert await _stamp(session_factory, unrated) > stamp_before
+    assert await _stamp(session_factory, unstamped) is not None
+    for other in (rated, unrated_opponent, pasted):
+        untouched = await _flaw_values(session_factory, other)
+        assert all(v["maia_played_prob"] is None for v in untouched.values())
+    status_after = await backfill.fetch_status(session_factory, _TEST_USER_ID, "unrated")
+    assert status_after == {"unrated_pending_games": 0, "unrated_pending_flaws": 0}
+
+
+@pytest.mark.asyncio
+async def test_unrated_mode_rerun_and_dry_run_write_nothing(
+    session_factory: async_sessionmaker[AsyncSession], make_game: MakeGame, tmp_path: Path
+) -> None:
+    game_id = await make_game(base_stamped=True, white_rating=None)
+
+    dry = await _run(session_factory, tmp_path, mode="unrated", dry_run=True)
+    assert dry.games_selected == 1
+    assert dry.flaws_scored == len(_FLAW_PLIES)
+    unwritten = await _flaw_values(session_factory, game_id)
+    assert all(v["maia_played_prob"] is None for v in unwritten.values())
+
+    await _run(session_factory, tmp_path, mode="unrated")
+    stamp = await _stamp(session_factory, game_id)
+    second = await _run(session_factory, tmp_path, mode="unrated")
+    assert second.games_selected == 0
+    assert await _stamp(session_factory, game_id) == stamp

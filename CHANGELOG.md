@@ -35,6 +35,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 - The Old Library theme is now called Steampunk Library, and looks it. The candle sits on a brass burner with a gauge and a valve. The hourglass hangs in a toothed wheel: its sand runs through grain by grain, and when it is empty, the gears turn it over and it starts again.
 - The homepage has its workshop picture on phones and tablets too. The mended king and knight stand left and right of the logo, and the picture shows again behind every other section further down, as on a computer. Where the page has one column, the slogan now comes first and the logo below it.
 - Endgames: the Stats tab now follows the setting "Include bot games in statistics" too. With the setting on, its numbers and charts also cover your bot games from the last 36 months, whatever the bot's rating. Percentiles, the Endgame ELO chart and the insights still use your ranked games only, and turning the setting off brings the ranked stats back.
+- Your blunders in FlawChess bot games now get a facepalm score even if you have no rating. FlawChess then uses the median rating of your recent rated games, or the level you chose in Train, or 1500. Games already analyzed get their scores too.
 
 ### Fixed
 

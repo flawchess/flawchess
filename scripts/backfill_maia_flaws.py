@@ -66,6 +66,16 @@ Modes (Phase 250 D-08, D-18; Phase 254 D-08, D-09; the Phase 248 refutation mode
                        shows the residue as opponent_blunders_pending. Guests are handled like the
                        other modes (no filter). Needs Maia (exit 3 without it).
 
+    --mode unrated     selection BY ROW, stamped or not: games the user played (never a pasted PGN) in
+                       which their side has no rating and at least one of their flaws has no
+                       maia_played_prob. They were scored before the hook fell back to the user's
+                       level (app/services/trainer_level.py) and are re-scored with full mode's own
+                       scorer, which rewrites every column and the five stamps. The level is today's, not the one at game time. The row
+                       predicate is the checkpoint, as in opponent mode; flaws Maia cannot score for
+                       another reason (fen_mismatch, ...) stay selected by later runs. Run it only
+                       after the deploy of the fallback: an older hook would write NULL again. Needs
+                       Maia (exit 3 without it).
+
 Two-pass design for the facepalm columns (250 D-08, D-18): the spread pass needs Maia and is run
 once (about 2.3M user blunders on prod); the line pass needs only the DB, so it can be re-run
 whenever the stored lines change (e.g. after the Phase 252 pv repair). The line pass writes the two
@@ -113,6 +123,8 @@ Usage:
     (opponent mode: row predicate is the checkpoint, re-run to resume; run after the hook deploy)
     PYTHONUNBUFFERED=1 uv run --group maia-inference python scripts/backfill_maia_flaws.py --db prod --mode reply --workers 12 --throttle-ms 50
     uv run python scripts/backfill_maia_flaws.py --db prod --status --mode reply
+    PYTHONUNBUFFERED=1 uv run --group maia-inference python scripts/backfill_maia_flaws.py --db prod --mode unrated --workers 4
+    uv run python scripts/backfill_maia_flaws.py --db prod --status --mode unrated
     (reply mode, 259 D-07: 12 workers is the ceiling, one connection each: prod max_connections is 50,
      the app pool takes up to 20 and operator connections must stay under about 25. No other
      operator run may overlap. The stamp is the checkpoint, re-run to resume after the 02:15 UTC reboot)
@@ -152,7 +164,10 @@ from app.models.game_flaw import GameFlaw  # noqa: E402
 from app.models.oauth_account import OAuthAccount  # noqa: E402, F401
 from app.models.user import User  # noqa: E402, F401
 from app.repositories.game_flaws_repository import _SEVERITY_INT  # noqa: E402
-from app.repositories.query_utils import is_opponent_expr  # noqa: E402
+from app.repositories.query_utils import (  # noqa: E402
+    DEFAULT_EXCLUDED_PLATFORMS,
+    is_opponent_expr,
+)
 from app.services import maia_engine  # noqa: E402
 from app.services.blunder_check_rules import (  # noqa: E402
     FACEPALM_DRILL_LAMBDA,
@@ -187,8 +202,17 @@ MS_PER_SECOND: int = 1000
 BackfillDb = Literal["dev", "benchmark", "prod"]
 BACKFILL_DB_CHOICES: tuple[str, ...] = ("dev", "benchmark", "prod")
 AbortReason = Literal["maia_unavailable", "too_many_batch_failures"]
-BackfillMode = ScoringMode
-BACKFILL_MODE_CHOICES: tuple[str, ...] = ("full", "spread", "line", "pre", "opponent", "reply")
+# "unrated" only differs from "full" in which games it selects (see `_scoring_mode`).
+BackfillMode = ScoringMode | Literal["unrated"]
+BACKFILL_MODE_CHOICES: tuple[str, ...] = (
+    "full",
+    "spread",
+    "line",
+    "pre",
+    "opponent",
+    "reply",
+    "unrated",
+)
 DEFAULT_MODE: BackfillMode = "full"
 
 # Top 8 hex digits of md5(game id) as an unsigned 32-bit integer. Unseeded and pure, so a
@@ -256,16 +280,37 @@ _OPPONENT_PENDING_CLAUSE: str = (
     f" AND {_OPPONENT_IS_MOVER_SQL})"
 )
 
+# Games the unrated pass still has to do, selected BY ROW: played by the user (the scorer's
+# `_needs_level` rule: never a pasted PGN), no rating on their side, and a flaw of theirs without a
+# played probability. The stamp does not matter: a repair clears it, and the re-score is the same. Shared by the selector and the status
+# counts, built only from constants (never a CLI value).
+_UNRATED_FLAW_PREDICATE: str = f"ob.maia_played_prob IS NULL AND NOT {_OPPONENT_IS_MOVER_SQL}"
+_UNRATED_GAME_PREDICATE: str = (
+    f"g.platform NOT IN ({', '.join(repr(p) for p in DEFAULT_EXCLUDED_PLATFORMS)})"
+    " AND (CASE WHEN g.user_color = 'white' THEN g.white_rating ELSE g.black_rating END) IS NULL"
+)
+_UNRATED_PENDING_CLAUSE: str = (
+    f"{_UNRATED_GAME_PREDICATE} AND EXISTS"
+    f" (SELECT 1 FROM game_flaws ob WHERE ob.game_id = g.id AND {_UNRATED_FLAW_PREDICATE})"
+)
+
 # The only mode-dependent part of the selector: one of these constants, never user input. The
-# "opponent" slot holds a row predicate rather than a stamp predicate.
+# "opponent" and "unrated" slots hold a row predicate rather than a stamp predicate.
 _STAMP_CLAUSE_BY_MODE: dict[BackfillMode, str] = {
     "full": "g.maia_flaws_completed_at IS NULL",
     "spread": _SPREAD_PENDING_CLAUSE,
     "pre": _PRE_PENDING_CLAUSE,
     "reply": _REPLY_PENDING_CLAUSE,
     "opponent": _OPPONENT_PENDING_CLAUSE,
+    "unrated": _UNRATED_PENDING_CLAUSE,
     "line": f"{_LINE_STALE_CLAUSE} AND g.facepalm_spread_completed_at IS NOT NULL",
 }
+
+
+def _scoring_mode(mode: BackfillMode) -> ScoringMode:
+    """The scorer's mode for a backfill mode: the unrated pass is full mode on other games."""
+    return "full" if mode == "unrated" else mode
+
 
 # Set by the SIGTERM/SIGINT handler; run_shard stops after the current batch.
 _stop_requested: bool = False
@@ -450,7 +495,7 @@ def _score_batch(
             report.games_missing += 1
             continue
         try:
-            scores.append(score_game(inputs, None, mode))
+            scores.append(score_game(inputs, None, _scoring_mode(mode)))
         except MaiaInferenceUnavailableError:
             raise
         except Exception:
@@ -481,12 +526,13 @@ async def _write_scores(
     session_maker: async_sessionmaker[AsyncSession],
     scores: list[GameMaiaScore],
     cutoff: datetime | None,
+    require_unstamped: bool,
 ) -> dict[int, str]:
     # The mode rides on the scores; write_game_maia_scores checks that mode's own stamp (line
     # mode against the cutoff).
     async with session_maker() as session:
         outcomes = await write_game_maia_scores(
-            session, scores, require_unstamped=True, line_cutoff=cutoff
+            session, scores, require_unstamped=require_unstamped, line_cutoff=cutoff
         )
         await session.commit()
     return dict(outcomes)
@@ -498,12 +544,13 @@ async def _write_one_by_one(
     report: ShardReport,
     shard: int,
     cutoff: datetime | None,
+    require_unstamped: bool,
 ) -> dict[int, str]:
     """Retry a failed batch game by game so one poison game cannot sink the other 49."""
     outcomes: dict[int, str] = {}
     for score in scores:
         try:
-            outcomes.update(await _write_scores(session_maker, [score], cutoff))
+            outcomes.update(await _write_scores(session_maker, [score], cutoff, require_unstamped))
         except Exception:
             sentry_sdk.set_context(
                 "maia_flaws_backfill", {"game_id": score.game_id, "shard": shard}
@@ -519,12 +566,15 @@ async def _write_batch(
     report: ShardReport,
     shard: int,
     cutoff: datetime | None,
+    require_unstamped: bool,
 ) -> dict[int, str]:
     try:
-        return await _write_scores(session_maker, scores, cutoff)
+        return await _write_scores(session_maker, scores, cutoff, require_unstamped)
     except Exception:
         # The failed transaction rolled back with its session; nothing of it is stamped.
-        return await _write_one_by_one(session_maker, scores, report, shard, cutoff)
+        return await _write_one_by_one(
+            session_maker, scores, report, shard, cutoff, require_unstamped
+        )
 
 
 async def _process_batch(
@@ -547,7 +597,11 @@ async def _process_batch(
         return
     if not scores:
         return
-    outcomes = await _write_batch(session_maker, scores, report, shard, cutoff)
+    # The unrated pass writes stamped games on purpose; every other mode skips a game that a
+    # live lane stamped since the selection.
+    outcomes = await _write_batch(
+        session_maker, scores, report, shard, cutoff, require_unstamped=mode != "unrated"
+    )
     _tally_outcomes(report, scores, outcomes)
 
 
@@ -800,7 +854,8 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--cutoff). pre: the two pre-blunder Maia inputs of user-side blunders, on "
         "base-stamped games (Phase 254). opponent: the three Maia columns of opponent blunders, "
         "selected by row, no stamp (SEED-261114-iuv Part A). reply: the best-reply probability "
-        "of blunders of both sides, on base-stamped games (Phase 259).",
+        "of blunders of both sides, on base-stamped games (Phase 259). unrated: full re-score of "
+        "games without a player rating, at the user's level.",
     )
     parser.add_argument(
         "--cutoff",
@@ -1161,6 +1216,16 @@ async def _fetch_opponent_status(session: AsyncSession, user_id: int | None) -> 
     return counts
 
 
+# Unrated pass progress: the games the selector would pick and the user's flaws behind them.
+_UNRATED_STATUS_QUERIES: dict[str, str] = {
+    "unrated_pending_games": f"SELECT count(*) FROM games g WHERE {_UNRATED_PENDING_CLAUSE}{{u}}",
+    "unrated_pending_flaws": (
+        "SELECT count(*) FROM games g JOIN game_flaws ob ON ob.game_id = g.id"
+        f" WHERE {_UNRATED_GAME_PREDICATE} AND {_UNRATED_FLAW_PREDICATE}{{u}}"
+    ),
+}
+
+
 async def _fetch_opponent_line_counts(session: AsyncSession, user_id: int | None) -> dict[str, int]:
     """Line pass progress on the opponent side: operator counts of opponent blunders in total, with
     stored material inputs and with a drill score (SEED-261114-iuv Part A step 4). Never user-facing."""
@@ -1190,7 +1255,8 @@ async def fetch_status(
     returns the Phase 250 stamp and value counts; pre mode the 254 stamp and pre-input counts;
     opponent mode (SEED-261114-iuv Part A) the pending games, the opponent-blunder counts per
     filled column and the residue (`opponent_blunders_pending`); reply mode (259 D-07) the stamp
-    counts, the both-sides blunder counts and the readiness residues; line mode (needs `cutoff`)
+    counts, the both-sides blunder counts and the readiness residues; unrated mode the games and
+    user flaws still to re-score; line mode (needs `cutoff`)
     the games done / pending against it plus the user score counts, then the opponent line counts
     and the material-input counts of both sides.
     """
@@ -1208,6 +1274,9 @@ async def fetch_status(
     if mode == "reply":
         async with session_maker() as session:
             return await _fetch_reply_status(session, user_id)
+    if mode == "unrated":
+        async with session_maker() as session:
+            return await _stamp_counts(session, user_id, _UNRATED_STATUS_QUERIES)
     if mode == "line":
         if cutoff is None:
             raise ValueError("line mode status needs a cutoff")
