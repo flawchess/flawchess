@@ -1,7 +1,13 @@
 # Logo masters
 
 A rook, mended with gold: the broken corner of its crown is replaced by a gold shard, glued on with a gold seam.
-The app bundles `logo-small.svg` as it is. The other shipped files are rendered from these masters.
+The app bundles `logo-small.svg` as it is. The other shipped files are rendered from these masters, and so are the files for uploads in `logo/` (see its README).
+
+Don't edit the SVG files by hand. The scripts, from the repo root:
+
+- `uv run python -m scripts.logo.draw` draws the SVG masters, byte for byte the same each time.
+- `uv run python -m scripts.logo.render_rook` path traces `rook-3d.png`.
+- `uv run python -m scripts.logo.export` renders all PNG, ICO and WebP files. Another Chrome version can move a few pixels by one level: if the logo didn't change, don't commit those.
 
 | Master | Use | Shipped as |
 |---|---|---|
@@ -20,4 +26,4 @@ Its scene and layout are in `temp/og-card/`, which is not committed.
 `og-image-workbench.jpg` is a backup, not in use: the rook on the board of the Classic workshop. To use it, copy it over `public/og-image.jpg`.
 
 The horse, the logo until December 2026, lives on as the style reference of the bot portraits:
-`src/assets/personas-source/style-reference-horse.png`.
+`src/assets/personas-source/style-reference-horse.png`, and in high resolution `style-reference-horse-1280.png`.
