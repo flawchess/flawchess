@@ -16,6 +16,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { NodeId } from '@/hooks/useAnalysisBoard';
 
 /**
@@ -93,8 +94,9 @@ export const FAST_FORWARD_SETTLE_MS = FAST_FORWARD_STEP_MS;
 export interface UseFastForwardOptions {
   enabled: boolean;
   mainLine: readonly NodeId[];
+  /** The node on the board, live: a deferred copy lags behind the run and cancels it. */
   currentNodeId: NodeId | null;
-  /** The board's current main-line ply, or null at the root (one ply before ply 0). */
+  /** In a sideline, the main-line ply it forks from (null: the root). Not used on the main line. */
   currentPly: number | null;
   stopPlies: ReadonlySet<number>;
   /**
@@ -181,11 +183,15 @@ export function useFastForward(options: UseFastForwardOptions): UseFastForwardRe
     onRunningChangeRef.current = onRunningChange;
   });
 
-  // currentPly is null at the root, which is one ply BEFORE ply 0 — the ?? -1
-  // is load-bearing so the root can still fast-forward (disabled only
-  // at the very end).
-  const canFastForward =
-    enabled && mainLine.length > 0 && (currentPly ?? -1) < mainLine.length - 1;
+  // The ply a run starts from. The root is one ply BEFORE ply 0, hence -1, so
+  // it can still fast-forward (disabled only at the very end).
+  // Bug fix: taken from the live node; `currentPly` comes from the caller's
+  // deferred state, and a press while that lagged ran to the move already on
+  // the board. It only decides in a sideline, where it is the fork point.
+  const nodePly = currentNodeId === null ? -1 : mainLine.indexOf(currentNodeId);
+  const isInSideline = currentNodeId !== null && nodePly === -1;
+  const cursor = isInSideline ? (currentPly ?? -1) : nodePly;
+  const canFastForward = enabled && mainLine.length > 0 && cursor < mainLine.length - 1;
 
   // Pending deferred onRunningChange(false) after a landing. Held separately
   // from timerRef because it outlives the run itself: `runningRef` is already
@@ -261,7 +267,14 @@ export function useFastForward(options: UseFastForwardOptions): UseFastForwardRe
     // Every step — intermediate and landing — plays the normal move sound, so
     // the replay sounds like actually playing through the moves, not just the
     // arrival.
-    goToNode(nodeId);
+    //
+    // Bug fix: flushSync, so that the step is on the board and the cancellation
+    // effect has seen it before the next tick is armed. Without it, on a slow
+    // render the next tick fired first and moved `expectedNodeIdRef` on; the
+    // run then took its own late step for a foreign navigation and stopped
+    // after a few moves. Accepting late steps instead is no way out: Back on a
+    // board that lags one ply commits no change, so it would not cancel.
+    flushSync(() => goToNode(nodeId));
     if (landed) {
       // `true`: the arrival slide starts on the commit this goToNode triggers,
       // so the run must stay REPORTED as running until it finishes — otherwise
@@ -283,7 +296,6 @@ export function useFastForward(options: UseFastForwardOptions): UseFastForwardRe
     if (runningRef.current) return;
     if (!enabled || mainLine.length === 0) return;
     const lastPly = mainLine.length - 1;
-    const cursor = currentPly ?? -1;
     if (cursor >= lastPly) return;
     const target = nextStopPly(cursor, stopPlies, lastPly);
     if (target === null) return;
@@ -304,9 +316,8 @@ export function useFastForward(options: UseFastForwardOptions): UseFastForwardRe
     //  - `planRef` is assigned before tick() reads it, so the snapshot
     //    semantics documented on RunPlan are unchanged.
     //  - tick's `landed` check still stops on arrival, which for a one-ply
-    //    target now happens inside start() itself (start's `true` and stop's
-    //    `false` then batch to a net no-op, which is correct — such a run is
-    //    behaviourally identical to pressing Forward once).
+    //    target now happens inside start() itself (such a run looks like
+    //    pressing Forward once).
     // Pressing fast-forward again inside the previous run's settle window is
     // legal (see settleTimerRef); disarming its pending `false` here is what
     // stops it from landing in the middle of THIS run. The consumer is still
@@ -319,7 +330,7 @@ export function useFastForward(options: UseFastForwardOptions): UseFastForwardRe
     expectedNodeIdRef.current = currentNodeId;
     planRef.current = { mainLine, target, cursor };
     tick();
-  }, [enabled, mainLine, currentPly, stopPlies, currentNodeId, tick, clearSettleTimer]);
+  }, [enabled, mainLine, cursor, stopPlies, currentNodeId, tick, clearSettleTimer]);
 
   // Cancellation: fires on every committed navigation. A run in
   // flight stops the instant the committed node differs from the node the

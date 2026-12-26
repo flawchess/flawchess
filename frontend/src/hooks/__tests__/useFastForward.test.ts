@@ -8,6 +8,7 @@
  * ceiling is a known flake source in this repo (see useGemSweep.test.ts precedent).
  */
 
+import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import {
@@ -317,6 +318,71 @@ describe('useFastForward', () => {
     });
     expect(goToNode).toHaveBeenNthCalledWith(3, 13);
     expect(result.current.isRunning).toBe(false);
+  });
+
+  // Regression: on a slow page the next step was commanded before the last one was committed, and
+  // the run took its own late step for a foreign navigation. Deliberately outside act(), which
+  // would commit every step by itself.
+  it('commits each step before the next one is scheduled, and a step back still cancels', () => {
+    const mainLine: NodeId[] = [10, 11, 12, 13, 14];
+    const { result } = renderHook(() => {
+      const [ply, setPly] = useState(0);
+      const run = useFastForward(
+        baseOptions({
+          mainLine,
+          currentPly: ply,
+          currentNodeId: mainLine[ply],
+          stopPlies: new Set([4]),
+          goToNode: (id) => setPly(mainLine.indexOf(id)),
+        }),
+      );
+      return { ply, setPly, run };
+    });
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
+    try {
+      result.current.run.start();
+      expect(result.current.ply).toBe(1);
+      vi.advanceTimersByTime(FAST_FORWARD_STEP_MS);
+      expect(result.current.ply).toBe(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    act(() => result.current.setPly(1));
+    expect(result.current.run.isRunning).toBe(false);
+    act(() => {
+      vi.advanceTimersByTime(FAST_FORWARD_STEP_MS * 5);
+    });
+    expect(result.current.ply).toBe(1);
+  });
+
+  // Regression: a second press right after a landing ran to the ply the board was already on.
+  it('starts from the live node when currentPly lags behind it', () => {
+    const goToNode = vi.fn();
+    const { result } = renderHook(() =>
+      useFastForward(
+        baseOptions({
+          mainLine: [10, 11, 12, 13, 14],
+          currentPly: 1,
+          currentNodeId: 12,
+          stopPlies: new Set([2, 3]),
+          goToNode,
+        }),
+      ),
+    );
+    act(() => result.current.start());
+    expect(goToNode.mock.calls).toEqual([[13]]);
+  });
+
+  it('starts from the fork point in a sideline', () => {
+    const goToNode = vi.fn();
+    const { result } = renderHook(() =>
+      useFastForward(
+        baseOptions({ mainLine: [10, 11, 12], currentPly: 0, currentNodeId: 99, stopPlies: new Set([1]), goToNode }),
+      ),
+    );
+    act(() => result.current.start());
+    expect(goToNode.mock.calls).toEqual([[11]]);
   });
 
   it('no stop ahead: with empty stopPlies on a five-ply main line, the run animates through every remaining ply and lands on the last one', () => {

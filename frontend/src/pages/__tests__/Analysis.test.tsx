@@ -17,6 +17,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { EVAL_CHART_SLIDER_HEIGHT_CLASS } from '@/components/library/EvalChart';
 import { PIECE_SLIDE_QUIET_MS } from '@/hooks/analysis/useSlideSettledValue';
 import { Profiler } from 'react';
+import { flushSync } from 'react-dom';
 import { MemoryRouter, useNavigate } from 'react-router';
 import {
   BEST_MOVE_ARROW,
@@ -324,6 +325,19 @@ vi.mock('@/hooks/analysis/usePositionThreats', () => {
   };
 });
 
+// The real fast forward, with every node the page passed to it, in call order.
+const fastForwardNodeCalls: (number | null)[] = [];
+vi.mock('@/hooks/useFastForward', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/hooks/useFastForward')>();
+  return {
+    ...original,
+    useFastForward: (options: Parameters<typeof original.useFastForward>[0]) => {
+      fastForwardNodeCalls.push(options.currentNodeId);
+      return original.useFastForward(options);
+    },
+  };
+});
+
 // Mock useTacticLines and useLibraryGame: free-play shell tests have no tactic/game
 // params, so both default to empty stubs — no real network needed. The
 // tags-relocation test opts into game mode by setting libraryGameState.data before
@@ -447,6 +461,7 @@ afterEach(() => {
   flawChessCalls.length = 0;
   stockfishMultiPvCalls.length = 0;
   threatArrowsEnabledCalls.length = 0;
+  fastForwardNodeCalls.length = 0;
   profileState.data = undefined;
   for (const key of Object.values(BOARD_ARROW_STORAGE_KEYS)) localStorage.removeItem(key);
   for (const key of Object.values(SETTINGS_STORAGE_KEYS)) localStorage.removeItem(key);
@@ -3464,6 +3479,25 @@ describe('Analysis same-page game switch', () => {
 // chess.com thematic / custom-position game (or a pasted [SetUp] PGN) those SANs
 // are illegal from the standard start, so chess.js 1.4 threw and the whole
 // /analysis page unmounted through the ErrorBoundary (Sentry FLAWCHESS-96).
+// Regression: fast forward watched the page's deferred copy of the board, which lags behind on a slow
+// page, so a run took its own late step for a click elsewhere and stopped after a few moves.
+describe('Fast forward follows the live board', () => {
+  it('gets the new node with the urgent render, before the deferred page catches up', () => {
+    libraryGameState.data = buildGame({ moves: ['e4', 'e5', 'Nf3'] });
+    renderAnalysis('/analysis?game_id=1&ply=0');
+    const before = fastForwardNodeCalls.at(-1);
+    // Outside act(), which would also run the deferred render.
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
+    try {
+      flushSync(() => screen.getByTestId('board-btn-forward').click());
+      expect(before).toBe(0);
+      expect(fastForwardNodeCalls.at(-1)).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe('Custom-start games in game mode', () => {
   // Evans Gambit thematic position after 4. b4 — Black to move. This is the
   // family of positions behind the production reports.

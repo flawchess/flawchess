@@ -46,6 +46,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ### Fixed
 
+- Analysis: the fast forward button no longer stops after a few moves for no reason. When the page was slow to draw, it took its own moves for a click of yours and broke off before the next key moment. Stepping back while it runs now always stops it.
 - The frame that a theme puts around the board no longer covers the buttons and evaluation bars beside it, most visible in Zen Garden on a foldable. The board is a few pixels smaller to make room, and on phones the frames are thinner.
 - Two daily background jobs, the search for games with missing engine evals and the cleanup of guest accounts after 30 days of inactivity, now run one hour after a server start and then once a day. Before, they waited a full day after every start, so on days with several releases they did not run.
 - Settings: right after you changed a bot games setting, the statistics on the page could still show the previous selection.

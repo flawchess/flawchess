@@ -1198,7 +1198,10 @@ export default function Analysis() {
   const fastForward = useFastForward({
     enabled: isGameMode,
     mainLine,
-    currentNodeId,
+    // Bug fix: the LIVE node, not the page's deferred one. A run stops when the node is not the
+    // one it just commanded. The deferred copy often lags a step, so the run stopped by itself
+    // after a few moves, and missed a step back that landed on the lagging node.
+    currentNodeId: liveBoardState.currentNodeId,
     currentPly: evalChartPly,
     stopPlies: fastForwardStopPlies,
     goToNode,
