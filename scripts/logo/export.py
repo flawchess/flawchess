@@ -7,14 +7,12 @@ Needs Chrome, and a network connection for the brand font (Aleo, from Google Fon
 
 from __future__ import annotations
 
-import subprocess
-import tempfile
 from pathlib import Path
 
 from PIL import Image
 
 from scripts.logo.draw import MASTERS_DIR
-from scripts.theme_shader import chrome_path
+from scripts.logo.page import branded_screenshot, screenshot
 
 REPO = Path(__file__).resolve().parents[2]
 ICONS_DIR = REPO / "frontend/public/icons"
@@ -33,50 +31,15 @@ KIT_ROOK_SIZES = (2048, 512)
 
 WORDMARK_SCALE = 4
 WORDMARK_COLORS = {"on-dark": "#f3eee8", "on-light": "#22303a"}
-WORDMARK_MIN_ASPECT = 3.0  # width / height; the rook alone has less than 1
-# The name shows up only if its font has loaded, so an export without a network fails.
-WORDMARK_PAGE = """<!doctype html>
-<link href="https://fonts.googleapis.com/css2?family=Aleo:wght@700&display=block" rel="stylesheet">
-<body style="margin:0;display:flex;align-items:center;gap:22px;height:160px;width:760px">
+WORDMARK_PAGE = """<div style="display:flex;align-items:center;gap:22px;height:160px;width:760px">
 <img src="{logo}" width="152" height="152">
-<span id="name" style="font:700 92px Aleo;color:{color};letter-spacing:-.5px;visibility:hidden">FlawChess</span>
-<script>
-document.fonts.load("700 92px Aleo").then((fonts) => {{
-  if (fonts.length) document.getElementById("name").style.visibility = "visible";
-}});
-</script></body>"""
-
-
-def _screenshot(html: str, width: int, height: int, scale: int = 1) -> Image.Image:
-    """The page on a transparent ground."""
-    with tempfile.TemporaryDirectory() as folder:
-        page, picture = Path(folder, "page.html"), Path(folder, "page.png")
-        page.write_text(html)
-        subprocess.run(
-            [
-                chrome_path(),
-                "--headless=new",
-                "--disable-gpu",
-                "--hide-scrollbars",
-                "--no-first-run",
-                f"--user-data-dir={folder}/profile",
-                "--default-background-color=00000000",
-                "--virtual-time-budget=6000",
-                f"--force-device-scale-factor={scale}",
-                f"--window-size={width},{height}",
-                f"--screenshot={picture}",
-                page.as_uri(),
-            ],
-            check=True,
-            capture_output=True,
-        )
-        return Image.open(picture).convert("RGBA")
+<span class="brand" style="font-size:92px;color:{color};letter-spacing:-.5px">FlawChess</span></div>"""
 
 
 def _master(name: str) -> Image.Image:
     source = (MASTERS_DIR / f"{name}.svg").as_uri()
     html = f'<body style="margin:0"><img src="{source}" width="{MASTER_PX}" height="{MASTER_PX}" style="display:block">'
-    return _screenshot(html, MASTER_PX, MASTER_PX)
+    return screenshot(html, MASTER_PX, MASTER_PX)
 
 
 def _resized(image: Image.Image, px: int) -> Image.Image:
@@ -136,10 +99,8 @@ def _export_kit(logo: Image.Image, mono: Image.Image) -> None:
 
     for ground, color in WORDMARK_COLORS.items():
         html = WORDMARK_PAGE.format(logo=(MASTERS_DIR / "logo.svg").as_uri(), color=color)
-        page = _screenshot(html, 760, 160, scale=WORDMARK_SCALE)
+        page = branded_screenshot(html, 760, 160, scale=WORDMARK_SCALE)
         wordmark = page.crop(page.getchannel("A").getbbox())
-        if wordmark.width < WORDMARK_MIN_ASPECT * wordmark.height:
-            raise RuntimeError("The wordmark has no name: could not load Aleo from Google Fonts")
         _save_png(wordmark, KIT_DIR / f"flawchess-wordmark-{ground}.png")
 
 

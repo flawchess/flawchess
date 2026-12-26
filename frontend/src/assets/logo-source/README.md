@@ -6,7 +6,8 @@ The app bundles `logo-small.svg` as it is. The other shipped files are rendered 
 Don't edit the SVG files by hand. The scripts, from the repo root:
 
 - `uv run python -m scripts.logo.draw` draws the SVG masters, byte for byte the same each time.
-- `uv run python -m scripts.logo.render_rook` path traces `rook-3d.png`.
+- `uv run python -m scripts.logo.render homepage` path traces `rook-3d.png`; `close-up` and `workbench` path trace the pictures of the link preview.
+- `uv run python -m scripts.logo.link_preview` sets the claim over those pictures. Change the words there.
 - `uv run python -m scripts.logo.export` renders all PNG, ICO and WebP files. Another Chrome version can move a few pixels by one level: if the logo didn't change, don't commit those.
 
 | Master | Use | Shipped as |
@@ -21,9 +22,12 @@ Don't edit the SVG files by hand. The scripts, from the repo root:
 | `logo-mono.svg` | one color, the crack is cut out | `public/icons/badge-96-v2.png` (notification badge); redrawn without the crack's branch in `components/icons/FlawChessIcon.tsx` (FlawChess Engine) |
 | `rook-3d.png` | path traced rook for large pictures | `src/assets/rook-3d.webp` (homepage) |
 
-The link preview, `public/og-image.jpg`, is a close-up of the same 3D rook, path traced on its own, with the claim set over it.
-Its scene and layout are in `temp/og-card/`, which is not committed.
-`og-image-workbench.jpg` is a backup, not in use: the rook on the board of the Classic workshop. To use it, copy it over `public/og-image.jpg`.
+The link preview (social card, 1200 x 630):
+
+| Card | Picture below the words | Use |
+|---|---|---|
+| `public/og-image.jpg` | `link-preview-close-up.jpg` | the card in use: a close-up of the rook's crown |
+| `og-image-workbench.jpg` | `link-preview-workbench.jpg` | a backup, not in use: the rook on the board of the Classic workshop. To use it, copy it over `public/og-image.jpg` |
 
 The horse, the logo until December 2026, lives on as the style reference of the bot portraits:
 `src/assets/personas-source/style-reference-horse.png`, and in high resolution `style-reference-horse-1280.png`.
