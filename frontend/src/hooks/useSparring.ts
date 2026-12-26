@@ -9,9 +9,9 @@ import { TRAIN_PROGRESS_QUERY_KEY } from '@/hooks/useTrainProgress';
 import type { SparringGameResponse, SparringSummaryResponse, StartSparringRequest } from '@/types/sparring';
 
 const STATUS_CONFLICT = 409;
-/** The score is read again while grades are on their way, this often and this many times at most. */
-const SUMMARY_REFETCH_MS = 2_000;
-const SUMMARY_MAX_REFETCHES = 10;
+/** The score and the review are read again while grades are on their way, this often and this many times at most. */
+const PENDING_REFETCH_MS = 2_000;
+const PENDING_MAX_REFETCHES = 10;
 
 /** Why the server starts no game: the day's games are used up, or the mode is switched off. */
 const START_REFUSALS = ['daily_limit', 'mode_off'] as const;
@@ -36,6 +36,16 @@ export function useStartSparring(): UseMutationResult<SparringGameResponse, Erro
   });
 }
 
+/** `refetchInterval` of a query whose answer counts the turns still being graded. */
+export function refetchWhilePending({
+  state,
+}: {
+  state: { data: { pending: number } | undefined; dataUpdateCount: number };
+}): number | false {
+  const isPending = (state.data?.pending ?? 0) > 0;
+  return isPending && state.dataUpdateCount < PENDING_MAX_REFETCHES ? PENDING_REFETCH_MS : false;
+}
+
 /** The score of a finished game, once the game is stored (`isStored`). */
 export function useSparringSummary(
   gameUuid: string,
@@ -45,9 +55,6 @@ export function useSparringSummary(
     queryKey: ['sparring', 'summary', gameUuid],
     queryFn: () => sparringApi.getSummary(gameUuid),
     enabled: isStored,
-    refetchInterval: ({ state }) =>
-      (state.data?.pending ?? 0) > 0 && state.dataUpdateCount < SUMMARY_MAX_REFETCHES
-        ? SUMMARY_REFETCH_MS
-        : false,
+    refetchInterval: refetchWhilePending,
   });
 }

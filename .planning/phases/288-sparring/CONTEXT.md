@@ -187,9 +187,31 @@ threshold on expected score; a complete day stays complete). Further ones:
   6.N1f3 a pass costs 0.16 to 0.22 expected score against Ne5, Bc4 or Bd3, and none stands out by 0.15 over the fourth line. The grade stays; the
   bot now says "No clear threat, only plans." The feedback has `no_clear_threat` for it, set only for the grader's own "unclear". A capped
   search and an engine-only key keep "Unclear, so accepted."
+- **D-70 The game review shows where points were scored and lost** (owner's UAT and explore session, 2026-12-26; built the same day). After a
+  game the analysis board only had the red threat arrows: not the player's answer, not whether it was right, no points. In the 33 finished games on dev
+  108 of 346 turns lost points, about 80% of those points at the threat question, and in 91 of the 108 the move cost less than a mistake, so the
+  usual badges never point there. Everything needed is stored in `sparring_turns`: no migration, and past games get it too. The drills' solution pages
+  are not reused: they are built around a drill sequence, and the analysis board does the review (seed).
+- **D-71 One points chip per scored turn, on the player's move in the move list,** "scored/possible" of the turn, e.g. `2/4`. Grey for 0, yellow for
+  partial, green for full, by the share, so 1 of 1 is green (owner). Right-aligned in the move's column (owner). When the game ended between the answer and the move, the chip is on the bot's last move (overridable). Set aside: a chip each on the bot's and the player's move (twice the clutter),
+  and one on the bot's move (reads as the bot's score, and sits a row too high when the player is White). No chip on a turn without scored parts
+  (graded too late, hinted by "look again", after banking). Only the player sees the chips, as with the threat arrows.
+- **D-72 A click or tap on the chip opens the position before the player's move,** where the questions were asked and where the threat arrows apply. The
+  chip gets a selected ring, since the board then marks the bot's move. Hovering changes the strip only, not the board. The strip keeps the Sparring text
+  until the player goes to another move; stepping through the game shows the usual strip, so Best and Punish stay reachable.
+- **D-73 The move info strip breaks the turn down:** the player's move first ("10. Nf3"), then at most three parts, each with its own "+N" chip in the
+  colours of D-71: the threat (up to +3), the guess (up to +1), and the move (up to +3). The move part adds the points after the critical question and the
+  safe-move point, since both judge the same move. Neutral wording, not the bot's voice: "Threat missed +0", "No threat, right +1", "Safe move +1".
+  Only scored parts show. On a phone the "Analyzing" badge stays at the end of the breakdown (owner, 2026-12-26). The guess names the player's answer in the words of the buttons, "Guessed one critical" or "Guessed several", and the chip says whether it was right (owner, 2026-12-26: "One good, wrong" could be the truth or the answer).
+- **D-74 The player's own arrow shows on that position too** when it was wrong, in the drill's neutral colour. A caught threat is the red arrow itself;
+  smaller threats stay thin. On a graded turn the stored threats also replace an admin's live threat arrows: the answer was graded by them. The arrows show whenever that position is on the board, not only after a click on the chip.
+- **D-75 "Review game" opens at the first turn that lost points,** with its breakdown in the strip. Without one it opens as before, at the first turn that
+  can have questions.
 
 ## Deferred
 
+- The threat's follow-up line in the review (owner, 2026-12-26: not for now, the arrow is enough). The live grader computes it and does not store it, so games
+  played until then would not have it.
 - The TypeScript port of the grader (fallback of D2, and SEED-261208-r4k stage 2).
 - New bot labels: this phase only writes a recommendation. Done the same day and merged into this branch.
 - Sparring charts on the admin Activity page (the tenure counts include finished Sparring games).
@@ -223,3 +245,9 @@ threshold on expected score; a complete day stays complete). Further ones:
 | AC-21 | Feature events go through `trackFeature` | test |
 | AC-22 | Bot strength: an analysis of the stored games against humans, used for D8, and a written recommendation; no label changed | report |
 | AC-23 | Independent review done, findings fixed or listed; pre-merge gate green | log |
+| AC-24 | A finished Sparring game shows one chip per scored turn with the turn's points, coloured by share, and none on unscored turns; no chips for other viewers or in regular bot games; nothing is sent while the game is open (D-71) | test, app |
+| AC-25 | A click on a chip opens the position before the move with the turn's breakdown in the strip; hovering leaves the board alone; stepping brings back the usual strip with Best and Punish (D-72, D-73) | test, app |
+| AC-26 | The parts in the strip add up to the chip, for every combination of scored parts (D-73) | test |
+| AC-27 | A wrong arrow of the player is drawn in the neutral colour next to the red threat, a caught threat only once (D-74) | test, app |
+| AC-28 | "Review game" opens at the first turn that lost points, else as before (D-75) | test, app |
+| AC-29 | Move, severity badge and chip fit side by side, and the breakdown fits two lines, at 375x647 and in the two-column layout (a third line only on foldables in landscape, for some turns with all three parts) | app |

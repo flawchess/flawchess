@@ -38,6 +38,17 @@ export function trainPointsColors(points: number): PointsColors {
   return TRAIN_POINTS_FLASH_COLORS[points] ?? TRAIN_POINTS_FLASH_COLORS[0]!;
 }
 
+/**
+ * Colors of points out of a maximum that varies, as on a Sparring turn (Phase 288 D-71): gray for
+ * none, yellow for a part, green for all, so 1 of 1 is green.
+ */
+export function pointsShareColors({ scored, possible }: { scored: number; possible: number }): PointsColors {
+  if (scored === 0) return trainPointsColors(0);
+  return trainPointsColors(scored < possible ? PUZZLE_PARTIAL_POINTS : PUZZLE_FULL_POINTS);
+}
+
+/** The puzzle score whose yellow stands for a partial score. */
+const PUZZLE_PARTIAL_POINTS = 2;
 /** The full puzzle score, whose green a blunder-check gain badge takes. */
 const PUZZLE_FULL_POINTS = 3;
 

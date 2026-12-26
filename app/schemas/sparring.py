@@ -3,7 +3,7 @@
 `TurnState` is the one answer to every request about a turn: what the player may know of it right now
 (AC-5). The answer key never leaves the server during a game: with live feedback on, the state says
 right or wrong, never which move the threat was (D2, live feedback); with it off, nothing of a grade
-shows before the game is over. After the game, `SparringThreatsResponse` gives the analysis board the
+shows before the game is over. After the game, `SparringReviewResponse` gives the analysis board the
 threats.
 """
 
@@ -173,7 +173,17 @@ class MoveFeedback(BaseModel):
     points: Points | None
 
 
-class TurnState(BaseModel):
+class TurnFeedback(BaseModel):
+    """What a turn's answers and move were worth. A part that was not asked or not scored is None."""
+
+    threat: ThreatFeedback | None = None
+    critical: CriticalFeedback | None = None
+    move: MoveFeedback | None = None
+
+
+class TurnState(TurnFeedback):
+    """The feedback fields are filled with live feedback only."""
+
     ply: int
     # False: nothing is asked, confirmed or scored at this turn (D-11, D-12), or the points are banked.
     routine: bool
@@ -186,10 +196,6 @@ class TurnState(BaseModel):
     # The grade came too late, the threat question is unscored.
     late: bool = False
     moved: bool = False
-    # Live feedback only.
-    threat: ThreatFeedback | None = None
-    critical: CriticalFeedback | None = None
-    move: MoveFeedback | None = None
     # The points of the game so far; live feedback only.
     points: Points | None = None
 
@@ -214,6 +220,8 @@ class SparringSummaryResponse(BaseModel):
     critical_guess: CheckSummary | None
     critical_move: CheckSummary | None
     safe_move: CheckSummary | None
+    # D-75: the first turn that lost points, where the review opens. None: no turn did.
+    first_lost_ply: int | None
     counts_points: bool
     counts_score: bool
     not_ranked: NotRankedReason | None
@@ -221,13 +229,20 @@ class SparringSummaryResponse(BaseModel):
     day: SparringDay
 
 
-class TurnThreats(BaseModel):
-    """The threats in the position after `ply` moves, drawn on the analysis board (D9)."""
+class TurnReview(TurnFeedback):
+    """One turn on the analysis board (D9, D-70): the position after `ply` moves, with the player to
+    move."""
 
     ply: int
     threats: list[str]
     smaller: list[str]
+    # D-74: the player's arrow when it was wrong. A right one is among the threats.
+    wrong_arrow: str | None
+    # 0 of 0: nothing of the turn was scored.
+    points: Points
 
 
-class SparringThreatsResponse(BaseModel):
-    turns: list[TurnThreats]
+class SparringReviewResponse(BaseModel):
+    # Turns whose grade is still on its way, right after the game.
+    pending: int
+    turns: list[TurnReview]

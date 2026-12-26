@@ -74,6 +74,7 @@ import {
   BEST_MOVE_ARROW,
   NEXT_MOVE_ARROW,
   ANALYSIS_THREAT_ARROW,
+  THREAT_CHECK_ARROW_DRAWN_WRONG,
   MOVE_HIGHLIGHT_GEM,
   MOVE_HIGHLIGHT_GREAT,
 } from '@/lib/theme';
@@ -97,6 +98,7 @@ const THREAT_ARROW_WIDTH = 0.5;
 // layerKeys of the threat arrows: the drill's key and the smaller threats beside it (D-70).
 const THREAT_LAYER_KEY = 'threat';
 const SMALLER_THREAT_LAYER_KEY = 'threat-smaller';
+const WRONG_THREAT_LAYER_KEY = 'threat-wrong';
 
 interface EngineArrowStyle {
   /** Solid color of the rank-1 (primary) arrow. */
@@ -335,6 +337,9 @@ export interface UseAnalysisBoardArrowsOptions {
    * the same red, thinner (D-29). Empty whenever `threatUcis` is.
    */
   smallerThreatUcis: readonly string[];
+  /** The player's arrow at this position of a Sparring game when it was no threat (Phase 288
+   * D-74), as UCI: drawn in the drill's neutral colour beside the threats. */
+  wrongThreatUci: string | null;
 
   // ── Move-quality bar hover preview ────────────────────────────────────
   hoveredQualityMoves: HoveredQualityMove[] | null;
@@ -423,6 +428,7 @@ export function useAnalysisBoardArrows(
     bestMoveArrowEnabled,
     threatUcis,
     smallerThreatUcis,
+    wrongThreatUci,
     hoveredQualityMoves,
     flawChessEnabled,
     flawChessRankedLines,
@@ -597,17 +603,28 @@ export function useAnalysisBoardArrows(
   // (Phase 282 D-29: it was translucent; width now carries the size, as on the Threat Check
   // solution). They join every layer but the hover preview, like the next-move arrow.
   const threatArrows = useMemo<BoardArrow[]>(() => {
-    const arrowsOf = (ucis: readonly string[], layerKey: string, width: number): BoardArrow[] =>
+    const arrowsOf = (
+      ucis: readonly string[],
+      layerKey: string,
+      width: number,
+      color: string = ANALYSIS_THREAT_ARROW,
+    ): BoardArrow[] =>
       ucis.flatMap((uci) => {
         const squares = uciToSquares(uci);
         if (squares === null) return [];
-        return [{ startSquare: squares.from, endSquare: squares.to, color: ANALYSIS_THREAT_ARROW, width, layerKey }];
+        return [{ startSquare: squares.from, endSquare: squares.to, color, width, layerKey }];
       });
     return [
+      ...arrowsOf(
+        wrongThreatUci === null ? [] : [wrongThreatUci],
+        WRONG_THREAT_LAYER_KEY,
+        THREAT_ARROW_WIDTH,
+        THREAT_CHECK_ARROW_DRAWN_WRONG,
+      ),
       ...arrowsOf(smallerThreatUcis, SMALLER_THREAT_LAYER_KEY, SMALLER_THREAT_ARROW_WIDTH),
       ...arrowsOf(threatUcis, THREAT_LAYER_KEY, THREAT_ARROW_WIDTH),
     ];
-  }, [threatUcis, smallerThreatUcis]);
+  }, [threatUcis, smallerThreatUcis, wrongThreatUci]);
 
   // Green "should have been played" arrow (Phase 276 D-01): on a main-line move the game
   // stored as an inaccuracy, a mistake or a blunder, the engine's best move from the

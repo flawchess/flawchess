@@ -19,6 +19,7 @@ import type { SparringGameProps } from '@/components/train/sparring/SparringGame
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { BotGameSettings, UseBotGameState } from '@/hooks/useBotGame';
 import { TRAIN_PROGRESS_QUERY_KEY } from '@/hooks/useTrainProgress';
+import { REVIEW_WAIT_MS } from '@/hooks/useFinishedSparringGame';
 import type { BotGameOutcome } from '@/lib/botGameEnd';
 import { enqueuePendingStore, listPendingStore } from '@/lib/botPendingStore';
 import { resolveAvatarSrc } from '@/lib/personas/personaAvatars';
@@ -149,6 +150,7 @@ const SUMMARY: SparringSummaryResponse = {
   critical_move: null,
   safe_move: { right: 14, count: 15, points: { scored: 14, possible: 15 } },
   pending: 0,
+  first_lost_ply: null,
   counts_to_goal: true,
   counts_points: false,
   counts_score: false,
@@ -431,6 +433,33 @@ describe('SparringGame: the end', () => {
     await click('btn-sparring-done');
     expect(onPlayAgain).toHaveBeenCalledTimes(1);
     expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('the review opens at the first turn that lost points (D-75)', async () => {
+    vi.mocked(sparringApi.getSummary).mockResolvedValue({ ...SUMMARY, first_lost_ply: 18 });
+    await mount();
+    await act(async () => fake.current.end(LOST));
+    await screen.findByTestId('sparring-result-checks');
+    await click('btn-sparring-analyze');
+    await waitFor(() =>
+      expect(screen.getByTestId('location').textContent).toBe('/analysis?game_id=7&ply=17&sparring_turn=1'),
+    );
+  });
+
+  it('"Review game" does not wait long for a slow score', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.mocked(sparringApi.getSummary).mockReturnValue(new Promise(() => {}));
+      await mount();
+      await act(async () => fake.current.end(LOST));
+      const button = await screen.findByTestId<HTMLButtonElement>('btn-sparring-analyze');
+      await waitFor(() => expect(sparringApi.getSummary).toHaveBeenCalled());
+      expect(button.disabled).toBe(true);
+      await act(() => vi.advanceTimersByTimeAsync(REVIEW_WAIT_MS));
+      expect(button.disabled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a grade that arrives after the end does not bring the game back', async () => {

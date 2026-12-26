@@ -1,7 +1,7 @@
 # Phase 288 UAT: what the owner has to check
 
 Built autonomously on 2026-12-24 on `phase/288-sparring`; not merged, not pushed, not deployed. Decisions taken
-for you are D-11 to D-67 in `CONTEXT.md`, evidence per criterion is in `SUMMARY.md`. Every one of them can
+for you are D-11 to D-75 in `CONTEXT.md`, evidence per criterion is in `SUMMARY.md`. Every one of them can
 still change.
 
 ## U-1 Play it (desktop, dev)
@@ -20,6 +20,8 @@ The dev DB already has the migration, the servers run on this branch. Train, Spa
 
 ## U-2 Judgement: threats and critical questions
 
+- [ ] "Review game" after a game (D-70 to D-75): do the chips lead you to the turns worth looking at, is the text in the strip clear
+      ("Guessed several +0"), and is a chip on every scored turn too much?
 - [ ] After a game press "Review game" and step through your turns: is every red arrow a threat you would
       want to have seen? The rules are Threat Check's (version 6), with a lighter search (D-24, D-25).
 - [ ] "How many good moves?" is asked at every critical position and at some others as decoys. Too often, too rarely?

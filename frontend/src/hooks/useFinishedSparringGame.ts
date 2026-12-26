@@ -8,7 +8,7 @@
  * Points of moves that had not arrived by then are lost (D-46).
  */
 
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
@@ -25,6 +25,7 @@ import { ROUTINE_FROM_PLY } from '@/generated/sparring';
 import {
   buildAnalysisLineUrl,
   buildGameAnalysisUrl,
+  buildSparringTurnAnalysisUrl,
   buildTrainPuzzleAnalysisUrl,
 } from '@/lib/analysisUrl';
 import { isStorableBotGame } from '@/lib/botGamePgn';
@@ -35,6 +36,9 @@ import type { SparringSummaryResponse } from '@/types/sparring';
 
 /** How long the end of the game waits for the last move's request. */
 export const LAST_MOVE_WAIT_MS = 3_000;
+
+/** How long "Review game" waits for the score, which says where it opens. */
+export const REVIEW_WAIT_MS = 3_000;
 
 const STATUS_UNPROCESSABLE = 422;
 
@@ -57,8 +61,15 @@ export interface FinishedSparringGame {
   analyze: () => void;
 }
 
-/** The stored game, opened where the questions began: the threats show from there on. */
-function sparringAnalysisUrl(gameId: number, plyCount: number, userColor: MoverColor): string {
+/** The stored game, opened at the first turn that lost points (D-75), else where the questions
+ * began: the threats show from there on. */
+function sparringAnalysisUrl(
+  gameId: number,
+  firstLostPly: number | null,
+  plyCount: number,
+  userColor: MoverColor,
+): string {
+  if (firstLostPly !== null) return buildSparringTurnAnalysisUrl(gameId, firstLostPly);
   const firstTurn = ROUTINE_FROM_PLY + (userColor === 'white' ? 0 : 1);
   return plyCount < firstTurn
     ? buildGameAnalysisUrl(gameId)
@@ -122,8 +133,16 @@ export function useFinishedSparringGame(
   }, [outcome, pgn, gameUuid, isStorable, settings, settled, mutate]);
 
   const summary = useSparringSummary(gameUuid, store.isSuccess);
+  const [isScoreLate, setIsScoreLate] = useState(false);
+  const isStored = store.isSuccess;
+  useEffect(() => {
+    if (!isStored) return;
+    const timer = setTimeout(() => setIsScoreLate(true), REVIEW_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [isStored]);
   const enqueueTier1 = useTier1EnqueueForGame();
   const gameId = store.data?.game_id ?? null;
+  const firstLostPly = summary.data?.first_lost_ply ?? null;
   const analyze = useCallback((): void => {
     if (gameId === null) {
       void navigate(buildAnalysisLineUrl(moveHistory, settings.userColor));
@@ -131,9 +150,10 @@ export function useFinishedSparringGame(
     }
     // onSettled: a failed enqueue still opens the game (as on the bots page).
     enqueueTier1.mutate(gameId, {
-      onSettled: () => void navigate(sparringAnalysisUrl(gameId, moveHistory.length, settings.userColor)),
+      onSettled: () =>
+        void navigate(sparringAnalysisUrl(gameId, firstLostPly, moveHistory.length, settings.userColor)),
     });
-  }, [gameId, enqueueTier1, navigate, moveHistory, settings.userColor]);
+  }, [gameId, firstLostPly, enqueueTier1, navigate, moveHistory, settings.userColor]);
 
   let score: SparringScore = { status: 'saving' };
   if (!isStorable) score = { status: 'none' };
@@ -143,7 +163,11 @@ export function useFinishedSparringGame(
 
   return {
     score,
-    analyzeBusy: (isStorable && !store.isSuccess && !store.isError) || enqueueTier1.isPending,
+    // Also while the score loads, for a moment: it says where the review opens.
+    analyzeBusy:
+      (isStorable && !store.isSuccess && !store.isError) ||
+      (summary.isLoading && !isScoreLate) ||
+      enqueueTier1.isPending,
     analyze,
   };
 }

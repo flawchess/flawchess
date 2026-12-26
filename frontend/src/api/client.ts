@@ -70,7 +70,7 @@ import type {
   SparringGameResponse,
   SparringMoveRequest,
   SparringSummaryResponse,
-  SparringThreatsResponse,
+  SparringReviewResponse,
   SparringTurnRequest,
   SparringTurnResponse,
   StartSparringRequest,
@@ -543,9 +543,9 @@ export const sparringApi = {
         timeout: SPARRING_REQUEST_TIMEOUT_MS,
       })
       .then(r => r.data),
-  /** The stored threats of a finished Sparring game, by Library game id (D9). Empty for others. */
-  getThreats: (gameId: number) =>
-    apiClient.get<SparringThreatsResponse>(`/sparring/threats/${gameId}`).then(r => r.data),
+  /** The turns of a finished Sparring game, by Library game id (D9, D-70). Empty for others. */
+  getReview: (gameId: number) =>
+    apiClient.get<SparringReviewResponse>(`/sparring/review/${gameId}`).then(r => r.data),
 };
 
 /**

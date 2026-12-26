@@ -131,19 +131,13 @@ async def has_finished_game(
     return (await session.execute(select(stmt.exists()))).scalar_one()
 
 
-async def threat_turns(
+async def finished_game_of(
     session: AsyncSession, *, user_id: int, game_id: int
-) -> Sequence[SparringTurn]:
-    """The graded turns of a stored Library game with a threat question, in playing order."""
-    stmt = (
-        select(SparringTurn)
-        .join(SparringGame, SparringGame.id == SparringTurn.sparring_game_id)
-        .where(
-            SparringGame.user_id == user_id,
-            SparringGame.game_id == game_id,
-            SparringGame.status == "finished",
-            SparringTurn.verdict.is_not(None),
-        )
-        .order_by(SparringTurn.ply)
+) -> SparringGame | None:
+    """The finished Sparring game behind a Library game; None for every other game."""
+    stmt = select(SparringGame).where(
+        SparringGame.user_id == user_id,
+        SparringGame.game_id == game_id,
+        SparringGame.status == "finished",
     )
-    return (await session.execute(stmt)).scalars().all()
+    return (await session.execute(stmt)).scalar_one_or_none()

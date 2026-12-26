@@ -48,3 +48,19 @@ owner).
 
 Every `fixed` row has a test that failed before the fix, except F9 and F14 (one option of a query each, read in the code
 only). The test of F13 covers the switch in the drill loop, not the memory of a phone.
+
+## Game review (D-70 to D-75), 2026-12-26
+
+A fresh reviewer read the uncommitted change: no scoring error, no leak, no wrong ply.
+
+| # | Finding | State |
+|---|---|---|
+| R1 | After a mouse click on a chip, stepping with the arrow keys kept the turn's text in the strip (AC-25) | fixed |
+| R2 | Opened while the last answers are being graded, the review stayed incomplete | fixed: `pending`, read again as the summary is |
+| R3 | "Review game" could stay disabled for up to 31 s when the score request hangs | fixed: 3 s at most, then it opens at the first turn with questions |
+| R4 | On a phone the breakdown hides the "Analyzing" badge until the next step | fixed (owner's decision): the badge ends the breakdown's last line, or takes its own when that is full |
+| R5 | A PGN pasted over a Sparring game got its chips and arrows | fixed, read in the code only |
+| R6 | A breakdown of three lines under the mouse could make the strip flicker | fixed: two lines at most while hovering, read in the code only |
+| R7 | AC-26 was tested on five turns only | fixed: a test over every combination of parts |
+
+The tests of R1 to R3 fail without their fixes.

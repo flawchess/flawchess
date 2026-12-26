@@ -146,6 +146,8 @@ export interface SparringSummaryResponse {
   critical_guess: SparringCheckSummary | null;
   critical_move: SparringCheckSummary | null;
   safe_move: SparringCheckSummary | null;
+  /** The first turn that lost points (D-75), as moves played before it; null when none did. */
+  first_lost_ply: number | null;
   counts_points: boolean;
   counts_score: boolean;
   not_ranked: SparringNotRankedReason | null;
@@ -153,13 +155,23 @@ export interface SparringSummaryResponse {
   day: SparringDay;
 }
 
-/** The threats in the position after `ply` moves, for the analysis board (D9). */
-export interface SparringTurnThreats {
+/** One turn on the analysis board (D9, D-70): the position after `ply` moves, the player to move. */
+export interface SparringTurnReview {
   ply: number;
   threats: string[];
   smaller: string[];
+  /** The player's arrow when it was no threat (D-74). */
+  wrong_arrow: string | null;
+  /** 0 of 0: nothing of the turn was scored. */
+  points: SparringPoints;
+  /** null for a part that was not asked or not scored. */
+  threat: SparringThreatFeedback | null;
+  critical: SparringCriticalFeedback | null;
+  move: SparringMoveFeedback | null;
 }
 
-export interface SparringThreatsResponse {
-  turns: SparringTurnThreats[];
+export interface SparringReviewResponse {
+  /** Turns whose grade is still on its way, right after the game. */
+  pending: number;
+  turns: SparringTurnReview[];
 }

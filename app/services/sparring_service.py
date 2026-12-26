@@ -44,14 +44,15 @@ from app.schemas.sparring import (
     Points,
     SparringDay,
     SparringGameResponse,
+    SparringReviewResponse,
     SparringSummaryResponse,
-    SparringThreatsResponse,
     StartSparringRequest,
     ThreatFeedback,
     ThreatResultWire,
+    TurnFeedback,
     TurnRequest,
+    TurnReview,
     TurnState,
-    TurnThreats,
 )
 from app.services import engine, sparring_live, sparring_workers
 from app.services.chesscom_to_lichess import lichess_rapid_equivalent
@@ -86,6 +87,8 @@ _RESULT_WIRE: Final[dict[AnswerResult, ThreatResultWire]] = {
     AnswerResult.WRONG_ARROW: "wrong_arrow",
     AnswerResult.FALSE_ALARM: "false_alarm",
 }
+# D-74: arrows on no threat at all. A smaller threat is drawn as one.
+_WRONG_ARROW_RESULTS: Final = frozenset({AnswerResult.WRONG_ARROW, AnswerResult.FALSE_ALARM})
 # The reason that hides a threat the grader is sure of (D-63, D-66).
 _HIDDEN_THREAT_REASON: Final = "maia_cut"
 
@@ -376,9 +379,9 @@ def _no_clear_threat(turn: SparringTurn) -> bool:
     )
 
 
-def _add_feedback(state: TurnState, game: SparringGame, turn: SparringTurn) -> None:
+def _add_feedback(state: TurnFeedback, game: SparringGame, turn: SparringTurn) -> None:
     """D2, D4, D5: right or wrong after the threat answer, the rest after the move. Never which move
-    the threat was."""
+    the threat was: that is for the review (`review_of_game`)."""
     score = score_of(game, turn)
     if score.threat is not None and turn.threat_result is not None:
         result = AnswerResult(turn.threat_result)
@@ -700,6 +703,9 @@ async def summary(
         )
         if game.check_critical
         else None,
+        first_lost_ply=next(
+            (turn.ply for turn, s in zip(turns, scores, strict=True) if s.scored < s.possible), None
+        ),
         safe_move=_check_summary([s.safe_move for s in scores]) if game.check_blunder else None,
         counts_points=game.counts_points,
         counts_score=game.counts_score,
@@ -709,17 +715,34 @@ async def summary(
     )
 
 
-async def threats_of_game(
+def _review_of_turn(game: SparringGame, turn: SparringTurn) -> TurnReview:
+    has_threats = turn.verdict == QuestionVerdict.THREAT or turn.unclear_reason is not None
+    score = score_of(game, turn)
+    review = TurnReview(
+        ply=turn.ply,
+        threats=turn.key_ucis.split() if has_threats else [],
+        smaller=turn.smaller_ucis.split() if has_threats else [],
+        # Only an answer that was scored: next to one that was not, nothing would explain the arrow.
+        wrong_arrow=turn.arrow_uci
+        if score.threat is not None and turn.threat_result in _WRONG_ARROW_RESULTS
+        else None,
+        points=Points(scored=score.scored, possible=score.possible),
+    )
+    _add_feedback(review, game, turn)
+    return review
+
+
+async def review_of_game(
     session: AsyncSession, *, user_id: int, game_id: int
-) -> SparringThreatsResponse:
-    """D9: the stored threats of a finished game, for its moves on the analysis board."""
-    turns = await repo.threat_turns(session, user_id=user_id, game_id=game_id)
-    return SparringThreatsResponse(
-        turns=[
-            TurnThreats(
-                ply=turn.ply, threats=turn.key_ucis.split(), smaller=turn.smaller_ucis.split()
-            )
-            for turn in turns
-            if turn.verdict == QuestionVerdict.THREAT or turn.unclear_reason is not None
-        ]
+) -> SparringReviewResponse:
+    """D9, D-70: the turns of a finished game, for its moves on the analysis board. A turn with
+    neither threats nor points is left out."""
+    game = await repo.finished_game_of(session, user_id=user_id, game_id=game_id)
+    if game is None:
+        return SparringReviewResponse(pending=0, turns=[])
+    turns = await repo.turns_of(session, sparring_game_id=game.id)
+    reviews = [_review_of_turn(game, turn) for turn in turns]
+    return SparringReviewResponse(
+        pending=sum(_is_pending(game, turn) for turn in turns),
+        turns=[r for r in reviews if r.points.possible or r.threats or r.smaller],
     )

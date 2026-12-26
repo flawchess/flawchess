@@ -23,7 +23,7 @@ from app.schemas.sparring import (
     MoveRequest,
     SparringGameResponse,
     SparringSummaryResponse,
-    SparringThreatsResponse,
+    SparringReviewResponse,
     StartSparringRequest,
     TurnRequest,
     TurnState,
@@ -148,15 +148,15 @@ async def get_summary(
     )
 
 
-@router.get("/threats/{game_id}", response_model=SparringThreatsResponse)
-async def get_threats(
+@router.get("/review/{game_id}", response_model=SparringReviewResponse)
+async def get_review(
     game_id: Annotated[int, Path(ge=1, le=_GAME_ID_MAX)], session: Db, user: Trainer
-) -> SparringThreatsResponse:
-    """The stored threats of a finished Sparring game, for the analysis board (D9). Empty for every
-    other game."""
+) -> SparringReviewResponse:
+    """The turns of a finished Sparring game, for the analysis board (D9, D-70): the threats, the
+    answers and the points. Empty for every other game."""
     user_id = user.id
     return await _guarded(
         session,
-        service.threats_of_game(session, user_id=user_id, game_id=game_id),
+        service.review_of_game(session, user_id=user_id, game_id=game_id),
         user_id=user_id,
     )

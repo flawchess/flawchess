@@ -41,6 +41,8 @@ import type {
   ExplainTactic,
 } from '@/lib/explainBar';
 import type { ExplainLineStepper } from '@/hooks/analysis/useExplainBar';
+import { SparringBreakdown } from '@/components/analysis/SparringReviewChips';
+import type { TurnBreakdown } from '@/lib/sparringReview';
 
 /** The footer row of the move list card. One layout since Phase 267 (D-04): the strip used to
  *  sit in its own card under the board controls (768-1199px) and above the phone footer. */
@@ -101,6 +103,14 @@ type ExplainBarProps = {
    * is unanalyzed, so the other states don't take it.
    */
   pendingBadge?: ReactNode;
+  /** A Sparring turn's points (Phase 288 D-73), in the place of everything else. */
+  sparringTurn?: TurnBreakdown | null;
+  /**
+   * The turn is only the chip under the mouse. The strip then keeps its height: a strip that
+   * lost its button row would let the move list grow, and at its lower end the list would scroll
+   * the chip away from under the mouse, over and over.
+   */
+  isSparringPreview?: boolean;
 };
 
 /**
@@ -196,7 +206,7 @@ function LineStepper({
 }
 
 type BarShellProps = {
-  state: 'explain' | 'got-it' | 'info';
+  state: 'explain' | 'got-it' | 'info' | 'sparring';
   orientation?: ExplainOrientation;
   children: ReactNode;
 };
@@ -419,14 +429,28 @@ function MoveInfoContent({ info }: { info: MoveInfo }): ReactElement {
   );
 }
 
-export function ExplainBar({
+export function ExplainBar({ sparringTurn = null, isSparringPreview = false, ...props }: ExplainBarProps): ReactElement | null {
+  if (sparringTurn === null) return <MoveStrip {...props} />;
+  const hasButtonRow = isSparringPreview && props.state.kind !== 'hidden';
+  return (
+    <BarShell state="sparring">
+      <HeadlineRow>
+        <SparringBreakdown turn={sparringTurn} isPreview={isSparringPreview} pendingBadge={props.pendingBadge} />
+      </HeadlineRow>
+      {hasButtonRow && <div aria-hidden="true" className="h-9" data-testid="analysis-explain-buttons-room" />}
+    </BarShell>
+  );
+}
+
+/** The strip of the move on the board. */
+function MoveStrip({
   state,
   onOpenLine,
   onGotIt,
   stepper,
   moveInfo = null,
   pendingBadge,
-}: ExplainBarProps): ReactElement | null {
+}: Omit<ExplainBarProps, 'sparringTurn' | 'isSparringPreview'>): ReactElement | null {
   if (state.kind === 'hidden') {
     if (moveInfo === null) return null;
     return (

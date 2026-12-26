@@ -415,6 +415,8 @@ export const BOARD_TOOL_TARGETS = [
   'explain-best',
   'explain-punish',
   'explain-close',
+  // Phase 288: a turn's points chip in the move list of a Sparring game.
+  'sparring-turn',
 ] as const;
 type BoardToolTarget = (typeof BOARD_TOOL_TARGETS)[number];
 

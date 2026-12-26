@@ -1,6 +1,6 @@
 # Phase 288 Summary: Sparring
 
-Built autonomously on 2026-12-24 on `phase/288-sparring`, not merged. Decisions D-11 to D-69 and AC-1 to AC-23 in
+Built autonomously on 2026-12-24 on `phase/288-sparring`, not merged. Decisions D-11 to D-75 and AC-1 to AC-29 in
 `CONTEXT.md`, the step log in `PLAN.md`, what the owner has to check in `UAT.md`. The bot resignation switch went to `main`
 before the phase (`e2b6734bc`).
 
@@ -22,7 +22,9 @@ before the phase (`e2b6734bc`).
   (`d5b9f3a7c2e4`, D-67).
 - **Train:** daily goal 0 to 3 games (default 1), streak, reminder, nav badge, hand-off from the other modes, weekly
   Points and Score % boards with medals, rules pages, launch notice.
-- **Analysis board:** the stored threats of a Sparring game as red arrows, for every player.
+- **Analysis board:** the stored threats of a Sparring game as red arrows, for every player. Since D-70 also the points: a chip
+  per scored turn in the move list, the turn's breakdown in the move info strip, the player's wrong arrow in gray, and "Review
+  game" opens at the first turn that lost points (`GET /sparring/review/{game_id}`, no migration).
 - **Bot strength:** `reports/bots/bot-strength-2026-12-24.md`. The bots play about 200 points above their labels below
   1500 and far more above. New labels on 2026-12-24, merged into this branch: engine rating plus 225, the top row "2400+".
   The boards compare with the label, the correction of D-26 is gone.
@@ -50,14 +52,20 @@ them after the review fixes.
 | AC-13 | passed | `test_a_reload_gets_the_turn_back_as_it_was`, snapshot tests; browser: reload while waiting, at the threat, critical, confirm and move phases, feedback on and off |
 | AC-14 | passed | `SparringGame.test.tsx`; browser: take back and confirm in every game, clock running; the flag falls under an open confirmation |
 | AC-15 | passed | `SparringGame.test.tsx`; browser, every game |
-| AC-16 | passed | `useSparringThreats.test.tsx`; browser as a normal user: arrows at the turn, none on the move between, none in a variation |
+| AC-16 | passed | `useSparringReview.test.tsx`; browser as a normal user: arrows at the turn, none on the move between, none in a variation |
 | AC-17 | passed | `TrainModeSettings.test.tsx`, `TrainStartScreen.test.tsx`, `SparringTab.test.tsx`; browser: card new, in progress, done and with the notice; rules before the first game; leave, resume, discard |
 | AC-18 | passed in headless Chrome | the five sizes plus 475x663 and 704x845, Classic and two light themes, no page scroll and no overflow in a game; every line of the coach measured in its panel. **Real phone: open, U-5** |
 | AC-19 | passed | full suites; browser: a regular bot game with leave, resume and resign, and the resignation switch |
 | AC-20 | passed | `test_a_guest_plays_and_the_purge_takes_the_rows` |
 | AC-21 | passed | take back, check and feedback toggles, slider, turn on, notice asserted in the component tests; the registry is typed |
 | AC-22 | done | the report, 1,330 games of 103 players |
-| AC-23 | passed | two reviewers with a fresh context, 32 findings, all in `REVIEW.md`: 22 fixed (B8 after the owner's decision), 1 fixed in part (B13), 9 accepted with the reason. `bin/pre_merge_gate.sh` green on `0835fab9b`: 8,732 backend tests passed, 8 skipped; 8,016 frontend tests passed; lint, types, build and knip clean |
+| AC-23 | passed | two reviewers with a fresh context, 32 findings, all in `REVIEW.md`: 22 fixed (B8 after the owner's decision), 1 fixed in part (B13), 9 accepted with the reason. `bin/pre_merge_gate.sh` green on `0835fab9b`: 8,732 backend tests passed, 8 skipped; 8,016 frontend tests passed; lint, types, build and knip clean. The game review (D-70 to D-75) had its own reviewer, 7 findings, all fixed; the gate has to run again before the merge |
+| AC-24 | passed | `test_sparring.py` (`test_the_review_*`), `useSparringReview.test.tsx`; browser: the owner's last game (18 turns) and two games played for it |
+| AC-25 | passed | `useSparringReview.test.tsx`, `SparringReviewChips.test.tsx`; browser, mouse and touch |
+| AC-26 | passed | `test_the_parts_of_a_review_add_up_to_its_points`; in both played games the chips add up to the result (9 of 13, 9 of 10) |
+| AC-27 | passed | `useAnalysisBoardArrows.test.ts`, `test_sparring.py`; browser: Kxh2 gray beside Qxh2 red |
+| AC-28 | passed | `SparringGame.test.tsx`; browser: both played games opened at the wrong arrow of move 7 |
+| AC-29 | passed | browser: room left beside every chip at 375x647, 375x553, 816x528 and 933x617; two lines, except for some turns with all three parts on foldables in landscape: three |
 
 ## Found by playing it, fixed
 

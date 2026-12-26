@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import uuid
 from collections.abc import AsyncIterator, Callable
 from typing import Any
 
@@ -15,7 +16,8 @@ from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.models.game import Game
-from app.models.sparring import SparringGame
+from app.models.sparring import SparringGame, SparringTurn
+from app.models.threat_check import AnswerResult
 from app.services import engine, sparring_live, sparring_service
 from app.services.sparring_grading import MoveGrade, PositionGrade, UnclearReason
 from app.services.sparring_rules import MAX_TAKEN_BACK, ROUTINE_FROM_PLY
@@ -664,7 +666,13 @@ async def test_the_summary_has_a_line_per_check(player: Player, graders: Graders
     assert (over.status_code, over.json()["detail"]) == (409, "game_over")
 
 
-async def test_the_analysis_board_gets_the_stored_threats(player: Player, graders: Graders) -> None:
+async def _review(player: Player, game_id: int) -> list[dict[str, Any]]:
+    response = await player.call("GET", f"{BASE}/review/{game_id}")
+    assert response.status_code == 200, response.text
+    return response.json()["turns"]
+
+
+async def test_the_review_has_the_stored_threats(player: Player, graders: Graders) -> None:
     """AC-16, server side: also a threat that was too hard to ask for; none without a key."""
     graders.by_ply = {
         18: grade(verdict="none"),
@@ -674,17 +682,136 @@ async def test_the_analysis_board_gets_the_stored_threats(player: Player, grader
     game = await player.new_game()
     for ply in (16, 18, 20, 22):
         await player.play_turn(game, ply)
+    turns = await _review(player, await player.finish(game))
+    assert [(t["ply"], t["threats"], t["smaller"]) for t in turns] == [
+        (16, [KEY], [SMALLER]),
+        (18, [], []),
+        (20, [KEY], []),
+        (22, [], []),
+    ]
+
+
+async def test_the_review_shows_the_answers_and_where_points_were_lost(
+    player: Player, graders: Graders
+) -> None:
+    """D-70 to D-75, AC-24, AC-26, server side. Without live feedback, so every move scores."""
+    graders.by_ply = {18: grade(critical=True), 20: grade(verdict="none")}
+    # 0.07: an inaccuracy. 0.3: a blunder.
+    graders.drops = {GAME[18]: 0.07, GAME[22]: 0.3}
+    game = await player.new_game(live_feedback=False)
+    await player.play_turn(game, 14)
+    await player.play_turn(game, 16, SMALLER)
+    await player.play_turn(game, 18, ELSEWHERE, guessed_critical=False)
+    await player.play_turn(game, 20, ELSEWHERE)
+    await player.play_turn(game, 22)
+    # Nothing is told before the game is over (AC-5).
+    assert (await player.row(game)).game_id is None
     game_id = await player.finish(game)
-    response = await player.call("GET", f"{BASE}/threats/{game_id}")
-    assert response.json() == {
-        "turns": [
-            {"ply": 16, "threats": [KEY], "smaller": [SMALLER]},
-            {"ply": 20, "threats": [KEY], "smaller": []},
-        ]
+    turns = await _review(player, game_id)
+
+    points = [(t["points"]["scored"], t["points"]["possible"]) for t in turns]
+    assert points == [(4, 4), (2, 4), (2, 7), (1, 2), (3, 4)]
+    assert [t["threat"]["result"] for t in turns] == [
+        "caught",
+        "smaller_threat",
+        "wrong_arrow",
+        "false_alarm",
+        "caught",
+    ]
+    # An arrow on a threat, also on a smaller one, is drawn as that threat.
+    assert [t["wrong_arrow"] for t in turns] == [None, None, ELSEWHERE, ELSEWHERE, None]
+    assert turns[2]["critical"] == {
+        "one_critical": True,
+        "correct": False,
+        "points": {"scored": 0, "possible": 1},
     }
-    assert (await player.call("GET", f"{BASE}/threats/{game_id + 1_000_000}")).json() == {
-        "turns": []
+    assert turns[2]["move"] == {
+        "is_blunder": False,
+        "tier": "inaccuracy",
+        "points": {"scored": 2, "possible": 3},
     }
+    assert turns[4]["move"]["is_blunder"] is True
+    for turn in turns:
+        parts = [turn[part] for part in ("threat", "critical", "move") if turn[part] is not None]
+        for value in ("scored", "possible"):
+            assert sum(part["points"][value] for part in parts) == turn["points"][value]
+
+    summary = await player.summary(game)
+    assert summary["first_lost_ply"] == 16
+    assert summary["points"]["scored"] == sum(scored for scored, _ in points)
+
+
+@pytest.mark.parametrize("live_feedback", [True, False])
+@pytest.mark.parametrize("check_blunder", [True, False])
+@pytest.mark.parametrize("guessed", [None, True, False])
+@pytest.mark.parametrize("result", [None, *(r for r in AnswerResult if r != AnswerResult.TIMEOUT)])
+async def test_the_parts_of_a_review_add_up_to_its_points(
+    result: AnswerResult | None, guessed: bool | None, check_blunder: bool, live_feedback: bool
+) -> None:
+    """AC-26, for every combination of parts, also with a late grade and without a played move."""
+    unclear = result == AnswerResult.ACCEPTED_UNCLEAR
+    game = SparringGame(live_feedback=live_feedback, check_blunder=check_blunder)
+    for drop in (None, 0.0, 0.07, 0.12, 0.3):
+        for void in (False, True):
+            turn = SparringTurn(
+                ply=16,
+                verdict=None if result is None else 1 if unclear else 2,
+                threat_result=result,
+                arrow_uci=None,
+                key_ucis="",
+                smaller_ucis="",
+                answer_void=void,
+                is_critical=True,
+                guessed_critical=guessed,
+                move_uci=None if drop is None else "a2a3",
+                move_drop=drop,
+            )
+            if drop is None:
+                # The guess is sent with the move.
+                turn.guessed_critical = None
+            review = sparring_service._review_of_turn(game, turn)
+            parts = [part for part in (review.threat, review.critical, review.move) if part]
+            points = [part.points for part in parts if part.points is not None]
+            assert sum(p.scored for p in points) == review.points.scored
+            assert sum(p.possible for p in points) == review.points.possible
+
+
+async def test_the_review_leaves_out_what_did_not_score(player: Player, graders: Graders) -> None:
+    """D-71: the move after "look again" scores nothing, nor does anything after banking."""
+    graders.by_ply = {18: grade(cp=900), 20: grade(cp=900), 22: grade(verdict="none", cp=900)}
+    game = await player.new_game()
+    await player.play_turn(game, 16, None)
+    for ply in (18, 20, 22):
+        await player.play_turn(game, ply)
+    turns = {t["ply"]: t for t in await _review(player, await player.finish(game))}
+    assert turns[16]["points"] == {"scored": 0, "possible": 3}
+    assert turns[16]["move"]["points"] is None
+    assert turns[18]["points"] == {"scored": 4, "possible": 4}
+    # Banked: the threat still shows, without points.
+    assert turns[20]["points"] == {"scored": 0, "possible": 0}
+    assert (turns[20]["threats"], turns[20]["threat"]) == ([KEY], None)
+    assert 22 not in turns
+
+
+async def test_the_review_is_for_the_player_of_a_finished_sparring_game(
+    player: Player, test_engine
+) -> None:
+    """AC-24: no other viewer, no other game. A regular bot game has no `sparring_games` row."""
+    game = await player.new_game()
+    await player.play_turn(game, 16)
+    game_id = await player.finish(game)
+    regular_id = await player.finish(str(uuid.uuid4()))
+    assert len(await _review(player, game_id)) == 1
+    assert await _review(player, regular_id) == []
+    user_id, token = await register_user("sparring-peek", beta=False, test_engine=test_engine)
+    assert await _review(Player(test_engine, user_id, token), game_id) == []
+
+
+async def test_a_game_without_lost_points_has_no_first_lost_turn(player: Player) -> None:
+    game = await player.new_game()
+    await player.play_turn(game, 16)
+    await player.finish(game)
+    assert (await player.summary(game))["first_lost_ply"] is None
 
 
 async def _allow_games(test_engine, user_id: int, games: int) -> None:
