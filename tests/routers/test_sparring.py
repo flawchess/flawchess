@@ -745,6 +745,24 @@ async def test_the_review_shows_the_answers_and_where_points_were_lost(
     assert summary["points"]["scored"] == sum(scored for scored, _ in points)
 
 
+async def test_the_review_has_the_score_of_the_result_dialog(
+    player: Player, graders: Graders
+) -> None:
+    """D-78, AC-30: the same numbers in both places, and none for a check that was off."""
+    graders.by_ply = {18: grade(critical=True)}
+    game = await player.new_game(check_blunder=False)
+    await player.play_turn(game, 16, SMALLER)
+    await player.play_turn(game, 18)
+    game_id = await player.finish(game, result="0-1", how="checkmate")
+    response = await player.call("GET", f"{BASE}/review/{game_id}")
+    score = response.json()["score"]
+    summary = await player.summary(game)
+    assert score == {key: summary[key] for key in score}
+    assert score["threat"] == {"count": 2, "right": 2, "points": {"scored": 4, "possible": 6}}
+    assert score["critical_guess"]["count"] == 1
+    assert score["safe_move"] is None
+
+
 @pytest.mark.parametrize("live_feedback", [True, False])
 @pytest.mark.parametrize("check_blunder", [True, False])
 @pytest.mark.parametrize("guessed", [None, True, False])
@@ -807,6 +825,8 @@ async def test_the_review_is_for_the_player_of_a_finished_sparring_game(
     regular_id = await player.finish(str(uuid.uuid4()))
     assert len(await _review(player, game_id)) == 1
     assert await _review(player, regular_id) == []
+    regular = await player.call("GET", f"{BASE}/review/{regular_id}")
+    assert regular.json()["score"] is None
     user_id, token = await register_user("sparring-peek", beta=False, test_engine=test_engine)
     assert await _review(Player(test_engine, user_id, token), game_id) == []
 

@@ -52,6 +52,7 @@ import { resolveMoveInfo } from '@/lib/moveInfo';
 import { useAnalysisBoardArrows } from '@/hooks/analysis/useAnalysisBoardArrows';
 import { usePositionThreats } from '@/hooks/analysis/usePositionThreats';
 import { useSparringReview } from '@/hooks/analysis/useSparringReview';
+import { SparringStatsCard } from '@/components/analysis/SparringStatsCard';
 import { SparringTurnChip } from '@/components/analysis/SparringReviewChips';
 import { useStockfishEngine } from '@/hooks/useStockfishEngine';
 import type { StockfishEngineState } from '@/hooks/useStockfishEngine';
@@ -2433,6 +2434,7 @@ export default function Analysis() {
       pinnedFooter={hasPhoneFooter ? undefined : desktopBoardControls}
       evalChartReady={evalChartReady}
       evalPending={evalPending}
+      hasGameStats={sparringReview.score !== null}
       movesTab={
         <MovesTab
           moveListKey={moveListKey}
@@ -2545,6 +2547,11 @@ export default function Analysis() {
           evalPending={evalPending}
           gameId={gameId}
           leased={gameData?.active_eval_status === 'leased'}
+          sparringCard={
+            sparringReview.score && (
+              <SparringStatsCard score={sparringReview.score} isPending={sparringReview.isPending} />
+            )
+          }
         />
       }
     />

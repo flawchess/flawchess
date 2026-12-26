@@ -16,10 +16,10 @@ import {
   ROUTINE_FROM_PLY,
 } from '@/generated/sparring';
 import type { RoutineNote, RoutinePhase, RoutineState, SkipReason } from '@/lib/sparringRoutine';
+import { displaySessionPercentage, resolveRatingBand } from '@/lib/trainScore';
+import type { TrainRatingBand } from '@/lib/trainScore';
 import { resultTone } from '@/lib/threatCheckDrill';
 import type { ResultTone } from '@/lib/threatCheckDrill';
-import type { BotGameOutcome } from '@/lib/botGameEnd';
-import type { MoverColor } from '@/lib/liveFlaw';
 import { RUNGS, personaCalibratedElo, personasForRung } from '@/lib/personas/personaRegistry';
 import type { Persona } from '@/lib/personas/personaRegistry';
 import type {
@@ -30,7 +30,7 @@ import type {
   SparringMoveTier,
   SparringNotRankedReason,
   SparringPoints,
-  SparringSummaryResponse,
+  SparringScoreSheet,
   SparringThreatFeedback,
   SparringThreatResult,
 } from '@/types/sparring';
@@ -217,25 +217,26 @@ export function notRankedCopy(reason: SparringNotRankedReason, hasGames: boolean
 // The result
 // ---------------------------------------------------------------------------
 
-const PERCENT = 100;
-
-/** The Score %, or null when nothing was scored. */
-export function scorePercent({ scored, possible }: SparringPoints): number | null {
-  return possible === 0 ? null : Math.round((PERCENT * scored) / possible);
+export interface ScoreRating {
+  percentage: number;
+  band: TrainRatingBand;
 }
 
-export function resultTileCopy(outcome: BotGameOutcome, userColor: MoverColor): string {
-  if (outcome.reason === 'draw') return 'Draw';
-  return outcome.winner === userColor ? 'Won' : 'Lost';
+/** The Score % and its color band, by the rules of the other Train modes; null when nothing was scored. */
+export function scoreRating({ scored, possible }: SparringPoints): ScoreRating | null {
+  const percentage = displaySessionPercentage({ total: scored, max: possible });
+  return percentage === null ? null : { percentage, band: resolveRatingBand(scored / possible) };
 }
+
+export const PENDING_GRADES_COPY = 'The last answers are still being graded.';
 
 type SummaryLineKey = 'threat' | 'critical_guess' | 'critical_move' | 'safe_move';
 
 const SUMMARY_LABELS: Record<SummaryLineKey, string> = {
-  threat: 'Threats',
-  critical_guess: 'One critical or several',
-  critical_move: 'Moves after that question',
-  safe_move: 'Safe moves',
+  threat: 'Threat check',
+  critical_guess: 'Critical guess',
+  critical_move: 'Critical moves',
+  safe_move: 'Blunder check',
 };
 
 const SUMMARY_ORDER: readonly SummaryLineKey[] = ['threat', 'critical_guess', 'critical_move', 'safe_move'];
@@ -246,7 +247,7 @@ export interface SummaryLine extends SparringCheckSummary {
 }
 
 /** The result's lines: only the checks that were on and asked something. */
-export function summaryLines(summary: SparringSummaryResponse): SummaryLine[] {
+export function summaryLines(summary: SparringScoreSheet): SummaryLine[] {
   return SUMMARY_ORDER.flatMap((key) => {
     const check = summary[key];
     return check === null || check.count === 0 ? [] : [{ key, label: SUMMARY_LABELS[key], ...check }];

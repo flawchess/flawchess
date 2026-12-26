@@ -416,10 +416,10 @@ describe('SparringGame: the end', () => {
     await waitFor(() => expect(botsApi.storeGame).toHaveBeenCalledTimes(1));
 
     await screen.findByTestId('sparring-result-checks');
-    expect(screen.getByTestId('sparring-result-game').textContent).toBe('Lost');
+    expect(screen.getByTestId('train-score-badge').getAttribute('aria-label')).toBe('68%');
     expect(screen.getByTestId('btn-sparring-analyze').textContent).toBe('Review game');
-    expect(screen.getByTestId('sparring-result-points').textContent).toBe('41 / 60');
-    expect(screen.getByTestId('sparring-result-threat').textContent).toContain('9 of 12');
+    expect(screen.getByTestId('sparring-result-points').textContent).toBe('41/60 pts');
+    expect(screen.getByTestId('sparring-result-threat').textContent).toBe('Threat check25/3669%');
     // A check that was off, or asked nothing, has no line.
     expect(screen.queryByTestId('sparring-result-critical_guess')).toBeNull();
     expect(screen.queryByTestId('sparring-result-critical_move')).toBeNull();

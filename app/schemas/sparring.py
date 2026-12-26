@@ -208,18 +208,23 @@ class CheckSummary(BaseModel):
     points: Points
 
 
-class SparringSummaryResponse(BaseModel):
-    status: GameStatusWire
-    outcome: GameOutcomeWire | None
-    banked: BankReason | None
-    # Turns whose grade is still on its way.
-    pending: int
+class SparringScoreSheet(BaseModel):
+    """The statistics of a game that is over: in the result dialog and on the analysis board (D-78)."""
+
     points: Points
     # None for a check that was off.
     threat: CheckSummary | None
     critical_guess: CheckSummary | None
     critical_move: CheckSummary | None
     safe_move: CheckSummary | None
+
+
+class SparringSummaryResponse(SparringScoreSheet):
+    status: GameStatusWire
+    outcome: GameOutcomeWire | None
+    banked: BankReason | None
+    # Turns whose grade is still on its way.
+    pending: int
     # D-75: the first turn that lost points, where the review opens. None: no turn did.
     first_lost_ply: int | None
     counts_points: bool
@@ -246,3 +251,5 @@ class SparringReviewResponse(BaseModel):
     # Turns whose grade is still on its way, right after the game.
     pending: int
     turns: list[TurnReview]
+    # None: not a finished Sparring game of this player.
+    score: SparringScoreSheet | None

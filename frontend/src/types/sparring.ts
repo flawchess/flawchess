@@ -134,18 +134,22 @@ export interface SparringCheckSummary {
   points: SparringPoints;
 }
 
-export interface SparringSummaryResponse {
-  status: 'open' | 'finished' | 'abandoned';
-  outcome: 'win' | 'loss' | 'draw' | null;
-  banked: SparringBankReason | null;
-  /** Turns whose grade is still on its way. */
-  pending: number;
+/** The statistics of a game that is over: in the result dialog and on the analysis board (D-78). */
+export interface SparringScoreSheet {
   points: SparringPoints;
   /** null for a check that was off. */
   threat: SparringCheckSummary | null;
   critical_guess: SparringCheckSummary | null;
   critical_move: SparringCheckSummary | null;
   safe_move: SparringCheckSummary | null;
+}
+
+export interface SparringSummaryResponse extends SparringScoreSheet {
+  status: 'open' | 'finished' | 'abandoned';
+  outcome: 'win' | 'loss' | 'draw' | null;
+  banked: SparringBankReason | null;
+  /** Turns whose grade is still on its way. */
+  pending: number;
   /** The first turn that lost points (D-75), as moves played before it; null when none did. */
   first_lost_ply: number | null;
   counts_points: boolean;
@@ -174,4 +178,6 @@ export interface SparringReviewResponse {
   /** Turns whose grade is still on its way, right after the game. */
   pending: number;
   turns: SparringTurnReview[];
+  /** null: not a finished Sparring game of this player. */
+  score: SparringScoreSheet | null;
 }

@@ -9,7 +9,7 @@ import { sparringApi } from '@/api/client';
 import type { MoveNode, NodeId } from '@/hooks/useAnalysisBoard';
 import { useSparringReview } from '@/hooks/analysis/useSparringReview';
 import type { UseSparringReviewOptions } from '@/hooks/analysis/useSparringReview';
-import type { SparringTurnReview } from '@/types/sparring';
+import type { SparringScoreSheet, SparringTurnReview } from '@/types/sparring';
 
 vi.mock('@/api/client', () => ({ sparringApi: { getReview: vi.fn() } }));
 
@@ -47,6 +47,14 @@ const FULL = turn({
 });
 const UNSCORED = turn({ ply: 14, threats: ['f6e4'] });
 
+const SCORE: SparringScoreSheet = {
+  points: { scored: 2, possible: 5 },
+  threat: { count: 2, right: 1, points: { scored: 1, possible: 4 } },
+  critical_guess: null,
+  critical_move: null,
+  safe_move: { count: 1, right: 1, points: { scored: 1, possible: 1 } },
+};
+
 const goToNode = vi.fn();
 
 function wrap(): (props: { children: ReactNode }) => ReactElement {
@@ -57,7 +65,7 @@ function wrap(): (props: { children: ReactNode }) => ReactElement {
 }
 
 async function mount(patch: Partial<UseSparringReviewOptions> = {}, turns = [UNSCORED, FULL, LOST]) {
-  vi.mocked(sparringApi.getReview).mockResolvedValue({ pending: 0, turns });
+  vi.mocked(sparringApi.getReview).mockResolvedValue({ pending: 0, turns, score: SCORE });
   const options: UseSparringReviewOptions = {
     gameId: 5,
     isBotGame: true,
@@ -100,6 +108,12 @@ describe('useSparringReview', () => {
     goTo(15);
     expect(result.current.threats).toMatchObject({ threats: [], smaller: [] });
     expect(sparringApi.getReview).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes the score of the game on, and none for another game', async () => {
+    const { result } = await mount();
+    expect(result.current.score).toEqual(SCORE);
+    expect((await mount({ isBotGame: false })).result.current.score).toBeNull();
   });
 
   it('asks only for bot games', async () => {
@@ -173,8 +187,8 @@ describe('useSparringReview', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       vi.mocked(sparringApi.getReview)
-        .mockResolvedValueOnce({ pending: 1, turns: [FULL] })
-        .mockResolvedValue({ pending: 0, turns: [FULL, LOST] });
+        .mockResolvedValueOnce({ pending: 1, turns: [FULL], score: SCORE })
+        .mockResolvedValue({ pending: 0, turns: [FULL, LOST], score: SCORE });
       const { result } = renderHook(
         () =>
           useSparringReview({
@@ -189,8 +203,10 @@ describe('useSparringReview', () => {
         { wrapper: wrap() },
       );
       await waitFor(() => expect(result.current.chips.size).toBe(1));
+      expect(result.current.isPending).toBe(true);
       await act(() => vi.advanceTimersByTimeAsync(2_500));
       expect(result.current.chips.size).toBe(2);
+      expect(result.current.isPending).toBe(false);
       await act(() => vi.advanceTimersByTimeAsync(10_000));
       expect(sparringApi.getReview).toHaveBeenCalledTimes(2);
     } finally {

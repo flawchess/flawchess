@@ -137,6 +137,15 @@ them after the review fixes.
   below the fold at 375x553). The badge has the amber look of the other "Stockfish is working" places, also in the Library, and only its icon pulses.
   Evidence: `Analysis.test.tsx`; browser: the slot is as high with the badge as with the chart at 1280x800, 933x617, 816x528, 704x845, 375x647 and
   375x553, in four themes.
+- **The result's statistics on the analysis board** (D-78, AC-30). Evidence: `test_sparring.py` (the review's score equals the summary's; none for a
+  regular bot game), `useSparringReview.test.tsx`, `SparringStatsCard.test.tsx`; browser: Classic (1280x800, 375x647, 375x553) and Frozen Lake (1280x800,
+  933x617, 816x528) on an analyzed game, Classic (1280x800) on one never analyzed: card on top, no horizontal page overflow, no console errors. Not
+  looked at in the browser: the line shown while the last answers are still being graded (component test only).
+- **The score ring and Score % per check** (D-79, AC-15, AC-30), in the dialog and on the card. Evidence: `SparringGame.test.tsx`,
+  `SparringStatsCard.test.tsx`; browser: a real game, resigned, showed the same numbers in both places. The dialog after a usual game, with a stubbed
+  score, in Classic, Frozen Lake and Zen Garden at six sizes: no scrolling. With every note at once (resigned before move 10, no rating, grades pending,
+  another game left) it scrolls 31px at 933x617 and 4px at 816x528 (Frozen Lake). The card at 375x647 is fully in sight; labels wrap at 816x528 from two-digit
+  points on, and on a phone in a very long game (112/147); nothing overflows, in the same three themes.
 
 ## Deviations from the seed
 
@@ -163,6 +172,6 @@ them after the review fixes.
   only).
 - Regular bot games still give the thinking time back when they are left inside the app, as before this phase (D-48).
 - Small: the resume dialog names the bot "FlawChess Bot (700)" and says "1 moves", as on the Bots page; the result dialog
-  scrolls a few pixels at 816x528 in Zen Garden.
+  scrolls a little on foldables in landscape with every note at once (D-79).
 - The dev DB is on this phase's migration, which `main` does not know. Its test users are `uat288-*@example.com`.
 - Deferred, as in `CONTEXT.md`: the TypeScript port of the grader, new bot labels, Sparring charts on the Activity page.

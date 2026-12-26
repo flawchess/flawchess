@@ -44,6 +44,7 @@ from app.schemas.sparring import (
     SparringDay,
     SparringGameResponse,
     SparringReviewResponse,
+    SparringScoreSheet,
     SparringSummaryResponse,
     StartSparringRequest,
     ThreatFeedback,
@@ -74,7 +75,7 @@ from app.services.sparring_rules import (
     RESERVED_WORKERS,
     ROUTINE_FROM_PLY,
 )
-from app.services.sparring_scoring import Part, is_blunder, move_tier, total
+from app.services.sparring_scoring import Part, TurnScore, is_blunder, move_tier, total
 from app.services.threat_grader import null_move_board
 from app.services.train_scheduler import local_today
 
@@ -643,6 +644,21 @@ def _check_summary(
     )
 
 
+def _score_sheet(game: SparringGame, scores: Sequence[TurnScore]) -> SparringScoreSheet:
+    """The one place that adds up a game by check, for the result dialog and the review (D-78)."""
+    return SparringScoreSheet(
+        points=_points(total(part for score in scores for part in score.parts)),
+        threat=_check_summary([s.threat for s in scores]) if game.check_threat else None,
+        critical_guess=_check_summary([s.guess for s in scores]) if game.check_critical else None,
+        critical_move=_check_summary(
+            [s.critical_move for s in scores], lambda part: part.scored == part.possible
+        )
+        if game.check_critical
+        else None,
+        safe_move=_check_summary([s.safe_move for s in scores]) if game.check_blunder else None,
+    )
+
+
 async def _finished_game(session: AsyncSession, *, user_id: int, game_uuid: str) -> SparringGame:
     game = await repo.game_by_uuid(session, user_id=user_id, game_uuid=game_uuid)
     if game is None:
@@ -680,24 +696,15 @@ async def summary(
         await sparring_live.wait_for_turns(pending, SUMMARY_WAIT_SECONDS)
         turns = await repo.turns_of(session, sparring_game_id=game.id)
     scores = [score_of(game, turn) for turn in turns]
-    every = total(part for score in scores for part in score.parts)
     return SparringSummaryResponse(
+        **dict(_score_sheet(game, scores)),
         status=cast(GameStatusWire, game.status),
         outcome=cast(GameOutcomeWire | None, game.outcome),
         banked=cast(BankReason | None, game.bank_reason),
         pending=sum(_is_pending(game, turn) for turn in turns),
-        points=_points(every),
-        threat=_check_summary([s.threat for s in scores]) if game.check_threat else None,
-        critical_guess=_check_summary([s.guess for s in scores]) if game.check_critical else None,
-        critical_move=_check_summary(
-            [s.critical_move for s in scores], lambda part: part.scored == part.possible
-        )
-        if game.check_critical
-        else None,
         first_lost_ply=next(
             (turn.ply for turn, s in zip(turns, scores, strict=True) if s.scored < s.possible), None
         ),
-        safe_move=_check_summary([s.safe_move for s in scores]) if game.check_blunder else None,
         counts_points=game.counts_points,
         counts_score=game.counts_score,
         not_ranked=not_ranked_reason(game.player_rating, game.bot_rating),
@@ -726,14 +733,15 @@ def _review_of_turn(game: SparringGame, turn: SparringTurn) -> TurnReview:
 async def review_of_game(
     session: AsyncSession, *, user_id: int, game_id: int
 ) -> SparringReviewResponse:
-    """D9, D-70: the turns of a finished game, for its moves on the analysis board. A turn with
-    neither threats nor points is left out."""
+    """D9, D-70, D-78: the turns of a finished game, for its moves on the analysis board, and its
+    score. A turn with neither threats nor points is left out."""
     game = await repo.finished_game_of(session, user_id=user_id, game_id=game_id)
     if game is None:
-        return SparringReviewResponse(pending=0, turns=[])
+        return SparringReviewResponse(pending=0, turns=[], score=None)
     turns = await repo.turns_of(session, sparring_game_id=game.id)
     reviews = [_review_of_turn(game, turn) for turn in turns]
     return SparringReviewResponse(
         pending=sum(_is_pending(game, turn) for turn in turns),
         turns=[r for r in reviews if r.points.possible or r.threats or r.smaller],
+        score=_score_sheet(game, [score_of(game, turn) for turn in turns]),
     )

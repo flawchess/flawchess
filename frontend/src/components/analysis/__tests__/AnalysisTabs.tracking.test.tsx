@@ -124,6 +124,7 @@ function renderTabs() {
     <AnalysisTabs
       evalChartReady={false}
       evalPending={false}
+      hasGameStats={false}
       movesTab={<div data-testid="moves-content" />}
       evalTab={<div data-testid="eval-content" />}
       humanTab={<div data-testid="human-content" />}
@@ -154,6 +155,7 @@ function renderTwoColumnTabs() {
     <AnalysisTabs
       evalChartReady
       evalPending={false}
+      hasGameStats={false}
       pinnedStrip={<div data-testid="strip-content" />}
       movesTab={<TabsContent value="moves" data-testid="moves-content" />}
       evalTab={null}

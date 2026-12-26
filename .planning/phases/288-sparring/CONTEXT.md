@@ -216,6 +216,15 @@ threshold on expected score; a complete day stays complete). Further ones:
   stay as they were on the weekly boards; the review and the summary work them out anew.
 - **D-77 A spotted hidden threat earns 3 of 3** (owner, 2026-12-26), like a plain one; it earned 1 of 1 (D-63), so the hardest finds paid the least.
   Every other answer there stays 1 of 1, so missing a hidden threat costs no Score %.
+- **D-78 The statistics of the result dialog are also on the analysis board,** in a Sparring card on top of the Stats tab (owner, 2026-12-26): points
+  with Score %, and the line per check. Both places use the same components and the same server code; the score comes with the review
+  request, so there is no second one. Left out: the dialog's notes on the daily goal and the leaderboards, which are about the day the game was played
+  (overridable). The Stats tab shows for a Sparring game even without an engine analysis, since these numbers need none.
+- **D-79 The score looks as in the other Train modes** (owner, 2026-12-26), in the dialog and on the card: the Score % ring in green, yellow or red on
+  the left with the points below it, the lines per check on the right, at every width. The tile with the game's result is gone; the dialog's title says it. The lines
+  are called "Threat check" (was "Threats") and "Blunder check" (was "Safe moves"), also "Critical guess" (was "One critical or several") and "Critical moves" (was "Moves after that question"),
+  so that each fits one line on a phone (overridable). They show points and Score %, in the ring's colours. They no longer show
+  "3 of 5" right answers: 60% next to a Score % of 42% would contradict it (overridable). Score % is floored, as in the other modes (was rounded).
 
 ## Deferred
 
@@ -245,7 +254,7 @@ threshold on expected score; a complete day stays complete). Further ones:
 | AC-12 | Each check can be switched off, and then nothing of it is asked or scored | test, app |
 | AC-13 | A reload during the game brings back position, clocks, settings, points and the routine's state | test, app |
 | AC-14 | Move confirmation: preview, take back without cost, confirm; the clock runs on | test, app |
-| AC-15 | Result dialog: chess result and Sparring score side by side, with a line per check | test, app |
+| AC-15 | Result dialog: chess result as the title, the Score % ring with the points below it and a line per check with its Score % (D-79) | test, app |
 | AC-16 | The analysis board draws the stored threats of a Sparring game for a player who is not an admin, and no arrows in variations | test, app |
 | AC-17 | The Train page has the Sparring card in place of the teaser: goal slider, rules by the coach, state of the day, launch notice, hand-off from the other modes | test, app |
 | AC-18 | Desktop and phone: every screen fits at 1280x800, 375x647, 375x553, 933x617 and 816x528, no horizontal overflow, nothing under the bottom bar | app |
@@ -260,3 +269,4 @@ threshold on expected score; a complete day stays complete). Further ones:
 | AC-27 | A wrong arrow of the player is drawn in the neutral colour next to the red threat, a caught threat only once (D-74) | test, app |
 | AC-28 | "Review game" opens at the first turn that lost points, else as before (D-75) | test, app |
 | AC-29 | Move, severity badge and chip fit side by side, and the breakdown fits two lines, at 375x647 and in the two-column layout (a third line only on foldables in landscape, for some turns with all three parts, and on a phone when a long threat label, "Unclear, accepted" or "Hidden threat spotted", in Frozen Lake also "No threat, right", meets the guess) | app |
+| AC-30 | The Stats tab of a finished Sparring game starts with the numbers of the result dialog, also when the game was never analyzed; no card for other games or viewers (D-78) | test, app |

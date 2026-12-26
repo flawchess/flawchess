@@ -9,6 +9,8 @@
  * - A points chip per scored turn, on the player's move in the move list. Hovering it shows the
  *   turn's breakdown in the move info strip, a click also opens the position before the move.
  *
+ * - The score of the whole game, for the Stats tab (D-78).
+ *
  * For a regular bot game the server answers with an empty list.
  */
 
@@ -22,7 +24,7 @@ import { trackFeature } from '@/lib/analytics';
 import { moveLabel } from '@/lib/moveNumberLabel';
 import { reviewParts } from '@/lib/sparringReview';
 import type { TurnBreakdown } from '@/lib/sparringReview';
-import type { SparringPoints, SparringTurnReview } from '@/types/sparring';
+import type { SparringPoints, SparringScoreSheet, SparringTurnReview } from '@/types/sparring';
 
 export interface UseSparringReviewOptions {
   gameId: number | null;
@@ -46,6 +48,10 @@ export interface SparringMoveChip {
 }
 
 export interface SparringReview {
+  /** The game's statistics; null when it is no finished Sparring game of the player. */
+  score: SparringScoreSheet | null;
+  /** Some turns are still being graded, right after the game. */
+  isPending: boolean;
   /** The threats the answer on this position was graded by, or null without a graded question. */
   threats: PositionThreats | null;
   /** The player's arrow on this position when it was no threat, as UCI (D-74). */
@@ -145,6 +151,8 @@ export function useSparringReview({
   const turnOnBoard = boardPly === null ? undefined : byPly.get(boardPly);
   const isThreatGraded = turnOnBoard !== undefined && (turnOnBoard.threat !== null || turnOnBoard.threats.length > 0);
   return {
+    score: data?.score ?? null,
+    isPending: (data?.pending ?? 0) > 0,
     threats: isThreatGraded ? turnOnBoard : null,
     wrongArrow: turnOnBoard?.wrong_arrow ?? null,
     chips,
