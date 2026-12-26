@@ -47,6 +47,7 @@ import { useExplainBar } from '@/hooks/analysis/useExplainBar';
 import { useExplainLineEntry } from '@/hooks/analysis/useExplainLineEntry';
 import { AnalysisMoreMenu, type AnalysisPlatformLink } from '@/components/analysis/AnalysisMoreMenu';
 import { ExplainBar } from '@/components/analysis/ExplainBar';
+import { AnalysisPendingPill } from '@/components/library/AnalysisPendingPill';
 import { resolveMoveInfo } from '@/lib/moveInfo';
 import { useAnalysisBoardArrows } from '@/hooks/analysis/useAnalysisBoardArrows';
 import { usePositionThreats } from '@/hooks/analysis/usePositionThreats';
@@ -2443,7 +2444,17 @@ export default function Analysis() {
               : null
           }
           // The move-info strip, the card footer in every layout (D-04, D-16).
-          footer={<ExplainBar {...explainBarControls} moveInfo={moveInfo} />}
+          footer={
+            <ExplainBar
+              {...explainBarControls}
+              moveInfo={moveInfo}
+              pendingBadge={
+                isMobile && evalPending && gameId != null ? (
+                  <AnalysisPendingPill gameId={gameId} leased={gameData.active_eval_status === 'leased'} />
+                ) : null
+              }
+            />
+          }
         />
       }
       evalTab={
