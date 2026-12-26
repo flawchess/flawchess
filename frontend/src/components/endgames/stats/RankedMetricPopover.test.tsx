@@ -74,6 +74,24 @@ describe('RankedMetricPopover body', () => {
     expect(openPopover(buildMetric('score_gap')).textContent).not.toContain('ranked games only');
   });
 
+  it.each(['clock_gap', 'net_flag_rate'] as const)('says that %s leaves bot games out', (id) => {
+    render(
+      <RankedMetricPopover
+        metric={buildMetric(id)}
+        tcStats={buildRankedTc('rapid', { bot_games: 81 })}
+        testId={TRIGGER_ID}
+      />,
+    );
+    fireEvent.click(byId(TRIGGER_ID));
+    const text = byId(`${TRIGGER_ID}-popover`).textContent ?? '';
+    expect(text).toContain('Bot games are left out, because bots barely use their clock.');
+    expect(text).not.toContain('plus bot games');
+    cleanup();
+
+    // Without bot games in the numbers there is nothing to leave out.
+    expect(openPopover(buildMetric(id)).textContent).not.toContain('Bot games');
+  });
+
   it('clamps the percentile sentence into 1..99', () => {
     const popover = openPopover(buildMetric('score_gap', { percentile: 99.8 }));
     expect(popover.textContent).toContain('Better than 99% of');

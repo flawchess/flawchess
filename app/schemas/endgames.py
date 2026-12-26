@@ -509,7 +509,8 @@ class RankedTcStats(BaseModel):
 
     ranked_games: games in the ranked sample (includes chess.com Daily).
     bot_games: bot games the displayed values also cover; 0 unless the user turned on
-        "Include bot games in statistics". They never count toward a floor or percentile.
+        "Include bot games in statistics". They never count toward a floor or percentile,
+        nor toward the Clock Gap (value and timeline) and the Net Flag Rate.
     anchor_games: games counted toward the rating anchor (excludes chess.com Daily,
         mirroring the anchor CTE); anchor_min_games is the 30-game floor.
     eval_pending_games: shown games whose entry evals are not completed yet.

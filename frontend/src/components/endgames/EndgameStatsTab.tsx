@@ -7,6 +7,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { LoadError } from '@/components/ui/load-error';
 import { EndgameInsightsBlock } from '@/components/insights/EndgameInsightsBlock';
 import { ShellyQuote } from '@/components/insights/ShellyQuote';
+import { findThinRankedSample } from '@/components/insights/thinRankedSample';
 import { useEndgameRankedStats } from '@/hooks/useEndgames';
 import type { EndgameClass } from '@/types/endgames';
 import type { SectionId } from '@/types/insights';
@@ -56,7 +57,8 @@ function EndgameConceptsAccordion() {
           <p>
             <strong>Bot games:</strong> with "Include bot games in statistics" turned on in Settings,
             the numbers and charts also cover your bot games from the last 36 months, at any rating.
-            Percentiles, the Endgame ELO chart and the insights still use your ranked games only.
+            Percentiles, the Endgame ELO chart, the Clock Gap, the Net Flag Rate and the insights
+            still use your ranked games only.
           </p>
           <p>
             <strong>FlawChess Benchmark:</strong> a stratified sample of Lichess players across rating
@@ -314,10 +316,15 @@ interface EndgameStatsTabProps {
 export function EndgameStatsTab({ tier2, onCategorySelect }: EndgameStatsTabProps) {
   const ranked = useEndgameRankedStats({ enabled: tier2 });
   const tcs = ranked.data?.tcs ?? [];
-  // Auto-generate only once the ranked sample has games to narrate: a time control can be
-  // listed for its bot games alone, and the insights never cover those.
+  // Known only once the sample has loaded: until then an existing report shows as before
+  // and nothing is generated.
+  const sampleLoaded = Boolean(ranked.data);
+  const thinSample = sampleLoaded ? findThinRankedSample(tcs) : null;
   const { generateState, insights, handleGenerateInsights, insightBySection } =
-    useEndgameInsightsState({ autoGenerate: tcs.some((t) => t.ranked_games > 0) });
+    useEndgameInsightsState({
+      autoGenerate: sampleLoaded && thinSample === null,
+      hideReport: thinSample !== null,
+    });
 
   let body: ReactNode;
   if (ranked.isLoading) {
@@ -379,6 +386,7 @@ export function EndgameStatsTab({ tier2, onCategorySelect }: EndgameStatsTabProp
         insights={insights}
         generateState={generateState}
         onGenerate={handleGenerateInsights}
+        thinSample={thinSample}
       />
       {body}
     </div>

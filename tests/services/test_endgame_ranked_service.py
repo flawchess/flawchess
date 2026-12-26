@@ -757,7 +757,7 @@ def test_bot_games_count_in_the_values() -> None:
     assert both.overall.endgame_wdl.total == _ENDGAME_GAMES + _BOT_ENDGAMES
     assert both.overall.non_endgame_wdl.total == _NON_ENDGAME_GAMES + _BOT_NON_ENDGAMES
     assert both.metrics["score_gap"].n == _ENDGAME_GAMES + _BOT_ENDGAMES
-    assert both.metrics["clock_gap"].n == _ENDGAME_GAMES + _BOT_ENDGAMES
+    assert both.metrics["achievable_score_gap"].n == _ENDGAME_GAMES + _BOT_ENDGAMES
     assert sum(b.games for b in both.buckets) == _ENDGAME_GAMES + _BOT_ENDGAMES
 
 
@@ -778,10 +778,29 @@ def test_bot_games_leave_rank_status_and_percentiles_alone() -> None:
             before.percentile,
         )
     # 22 ranked games stay below the 30-game floor although 82 games feed the value.
-    clock_gap = both.metrics["clock_gap"]
-    assert clock_gap.status == "below_floor"
-    assert clock_gap.floor_n == _METRIC_FLOOR_SHORT_GAMES
-    assert clock_gap.n == _METRIC_FLOOR_SHORT_GAMES + _BOT_ENDGAMES
+    score_gap = both.metrics["score_gap"]
+    assert score_gap.status == "below_floor"
+    assert score_gap.floor_n == _METRIC_FLOOR_SHORT_GAMES
+    assert score_gap.n == _METRIC_FLOOR_SHORT_GAMES + _BOT_ENDGAMES
+
+
+def test_bot_games_never_feed_the_clock_metrics() -> None:
+    """Clock Gap and Net Flag Rate stay the ranked ones: bots barely use their clock."""
+    ranked = _full_inputs(percentile_rows=_percentiles())
+    plain = _tc(build_ranked_stats(ranked))
+    bots = _bot_inputs()
+    # The bot keeps its full clock while the user spends theirs (white's clock comes first).
+    clocks = [
+        r._replace(clock_array=[30.0, 180.0] if r.user_color == "white" else [180.0, 30.0])
+        for r in bots.clock_rows
+    ]
+    clocks = [r._replace(termination="timeout") for r in clocks]
+    both = _tc(build_ranked_stats(ranked, bot_games=replace(bots, clock_rows=clocks)))
+    assert plain.metrics["clock_gap"].n == _ENDGAME_GAMES
+    assert plain.clock_diff_timeline
+    assert both.metrics["clock_gap"] == plain.metrics["clock_gap"]
+    assert both.metrics["net_flag_rate"] == plain.metrics["net_flag_rate"]
+    assert both.clock_diff_timeline == plain.clock_diff_timeline
 
 
 def test_bot_games_never_feed_the_elo_timeline() -> None:
@@ -805,6 +824,9 @@ def test_tc_with_bot_games_only_is_listed() -> None:
     classical = _tc(response, "classical")
     assert (classical.ranked_games, classical.anchor_games) == (0, 0)
     assert classical.metrics["conversion_rate"].value is not None
+    assert classical.metrics["clock_gap"].value is None
+    assert classical.metrics["net_flag_rate"].value is None
+    assert classical.clock_diff_timeline == []
     for metric in classical.metrics.values():
         assert metric.status == "below_floor"
         assert metric.floor_n == 0
