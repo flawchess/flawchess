@@ -9,13 +9,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import type { EndgameRankedStatsResponse } from '@/types/endgames';
+import type { EndgameInsightsResponse } from '@/types/insights';
+import type { ThinRankedSample } from '@/components/insights/thinRankedSample';
 import { buildRankedResponse, buildRankedTc, buildWdl } from './stats/rankedFixtures';
 
 const { insightsState, rankedHook, rankedState } = vi.hoisted(() => {
   const state: { data: EndgameRankedStatsResponse | null } = { data: null };
   return {
     // cacheIsEmpty: the server has no report yet, the state that auto-generates one.
-    insightsState: { cacheIsEmpty: false, generate: vi.fn(async () => undefined) },
+    insightsState: {
+      cacheIsEmpty: false,
+      report: null as EndgameInsightsResponse | null,
+      generate: vi.fn(async () => undefined),
+    },
     rankedState: state,
     rankedHook: vi.fn<
       (options?: { enabled?: boolean }) => {
@@ -38,7 +44,7 @@ vi.mock('@/hooks/useEndgames', () => ({
 vi.mock('@/hooks/useEndgameInsights', () => ({
   useEndgameInsightsGenerating: () => false,
   useCachedEndgameInsights: () => ({
-    data: null,
+    data: insightsState.report,
     isLoading: false,
     isError: false,
     isSuccess: insightsState.cacheIsEmpty,
@@ -57,7 +63,19 @@ vi.mock('@/hooks/useImport', () => ({
 }));
 
 vi.mock('@/components/insights/EndgameInsightsBlock', () => ({
-  EndgameInsightsBlock: () => <div data-testid="mock-endgame-insights-block" />,
+  EndgameInsightsBlock: ({
+    insights,
+    thinSample,
+  }: {
+    insights: EndgameInsightsResponse | null;
+    thinSample: ThinRankedSample | null;
+  }) => (
+    <div
+      data-testid="mock-endgame-insights-block"
+      data-has-report={insights !== null}
+      data-thin={thinSample === null ? 'no' : `${thinSample.rankedGames} ${thinSample.tc}`}
+    />
+  ),
 }));
 
 // The charts keep their own tests; here they only expose the series they were given.
@@ -99,6 +117,7 @@ beforeEach(async () => {
   localStorage.clear();
   rankedHook.mockClear();
   insightsState.cacheIsEmpty = false;
+  insightsState.report = null;
   insightsState.generate.mockClear();
   ({ EndgameStatsTab } = await import('./EndgameStatsTab'));
 });
@@ -248,17 +267,60 @@ describe('EndgameStatsTab with bot games included', () => {
     expect(byId('endgame-overall-score-card').textContent).not.toContain('bot game');
   });
 
-  it('auto-generates insights for ranked games, never for bot games alone', async () => {
+  it('auto-generates insights for enough ranked games, never for bot games', async () => {
     insightsState.cacheIsEmpty = true;
     rankedState.data = buildRankedResponse([
-      buildRankedTc('blitz', { ranked_games: 0, bot_games: 5, anchor_games: 0 }),
+      buildRankedTc('blitz', { ranked_games: 29, bot_games: 176 }),
     ]);
     const { unmount } = renderTab();
     expect(insightsState.generate).not.toHaveBeenCalled();
     unmount();
 
-    rankedState.data = buildRankedResponse([buildRankedTc('blitz', { ranked_games: 4, bot_games: 5 })]);
+    rankedState.data = buildRankedResponse([
+      buildRankedTc('blitz', { ranked_games: 30, bot_games: 5 }),
+    ]);
     renderTab();
     await waitFor(() => expect(insightsState.generate).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('EndgameStatsTab with too few ranked games for insights', () => {
+  const REPORT = {
+    report: { sections: [{ section_id: 'overall', headline: 'Too small to tell', bullets: [] }] },
+    status: 'cache_hit',
+  } as unknown as EndgameInsightsResponse;
+
+  it('hides an old report and its section notes, and names the largest sample', () => {
+    insightsState.report = REPORT;
+    rankedState.data = buildRankedResponse([
+      buildRankedTc('rapid', { ranked_games: 3 }),
+      buildRankedTc('classical', { ranked_games: 1, bot_games: 176 }),
+    ]);
+    renderTab();
+    const block = byId('mock-endgame-insights-block');
+    expect(block.getAttribute('data-thin')).toBe('3 rapid');
+    expect(block.getAttribute('data-has-report')).toBe('false');
+    expect(screen.queryByTestId('insights-section-overall')).toBeNull();
+  });
+
+  it('keeps the report when one time control has enough', () => {
+    insightsState.report = REPORT;
+    rankedState.data = buildRankedResponse([
+      buildRankedTc('rapid', { ranked_games: 3 }),
+      buildRankedTc('blitz', { ranked_games: 30 }),
+    ]);
+    renderTab();
+    const block = byId('mock-endgame-insights-block');
+    expect(block.getAttribute('data-thin')).toBe('no');
+    expect(block.getAttribute('data-has-report')).toBe('true');
+    byId('insights-section-overall');
+  });
+
+  it('claims nothing about the sample before it has loaded', () => {
+    insightsState.cacheIsEmpty = true;
+    rankedState.data = null;
+    renderTab();
+    expect(byId('mock-endgame-insights-block').getAttribute('data-thin')).toBe('no');
+    expect(insightsState.generate).not.toHaveBeenCalled();
   });
 });

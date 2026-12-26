@@ -7,8 +7,10 @@ import { useActiveJobs } from '@/hooks/useImport';
 import type { EndgameInsightsResponse, InsightsGenerateState } from '@/types/insights';
 import {
   EndgameInsightsBubble,
+  ThinSampleBubble,
   type InsightsBubbleStatus,
 } from '@/components/insights/EndgameInsightsBubble';
+import type { ThinRankedSample } from '@/components/insights/thinRankedSample';
 import {
   BLOCKED_REASON_TOOLTIP,
   type BlockedReason,
@@ -38,6 +40,9 @@ const ENDGAME_PUZZLES_URL = 'https://lichess.org/training/endgame';
  * card only renders once a report exists. Error still outranks a rendered
  * report, so a failed regenerate falls back to the bubble.
  *
+ * With too few ranked games (`thinSample`) Shelly says what is missing and offers no
+ * action. That outranks everything else, an older report from such a sample included.
+ *
  * Button gating: Generate / Update / Try again are disabled only while an
  * import is running. Page filters never block and are never touched.
  *
@@ -51,6 +56,8 @@ export interface EndgameInsightsBlockProps {
   /** Pending / error of the Generate mutation (a full mutation result also fits). */
   generateState: InsightsGenerateState;
   onGenerate: () => void;
+  /** Set while the ranked sample is too small for a report. */
+  thinSample?: ThinRankedSample | null;
 }
 
 /**
@@ -71,6 +78,7 @@ export function EndgameInsightsBlock({
   insights,
   generateState,
   onGenerate,
+  thinSample = null,
 }: EndgameInsightsBlockProps) {
   const { data: activeJobs } = useActiveJobs(true);
 
@@ -80,6 +88,8 @@ export function EndgameInsightsBlock({
 
   const hasActiveImport = (activeJobs?.length ?? 0) > 0;
   const blockedReason = getBlockedReason(hasActiveImport);
+
+  if (thinSample !== null) return <ThinSampleBubble sample={thinSample} />;
 
   if (isError || !hasInsights) {
     return (

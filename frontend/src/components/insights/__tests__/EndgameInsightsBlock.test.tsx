@@ -10,6 +10,7 @@ import { EndgameInsightsBlock } from '../EndgameInsightsBlock';
 import {
   BLOCKED_REASON_BUBBLE_COPY,
   INSIGHTS_BUBBLE_COPY,
+  thinSampleCopy,
 } from '../endgameInsightsCopy';
 import { useActiveJobs } from '@/hooks/useImport';
 
@@ -127,6 +128,24 @@ describe('EndgameInsightsBlock', () => {
     const generate = screen.getByTestId<HTMLButtonElement>('btn-generate-insights');
     expect(generate.disabled).toBe(true);
     expect(generate.getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('too few ranked games: Shelly says what is missing and offers no action', () => {
+    render(
+      <EndgameInsightsBlock
+        insights={RESPONSE_FRESH}
+        generateState={makeMutation({ isError: true, error: PROVIDER_ERROR })}
+        onGenerate={vi.fn()}
+        thinSample={{ rankedGames: 4, tc: 'rapid' }}
+      />,
+    );
+    expect(screen.getByTestId('insights-bubble').getAttribute('data-status')).toBe('thin-sample');
+    const copy = screen.getByTestId('insights-bubble-copy').textContent;
+    expect(copy).toContain('at least 30 in one time control. So far you have 4 in rapid.');
+    expect(screen.queryByTestId('btn-generate-insights')).toBeNull();
+    expect(screen.queryByTestId('btn-insights-retry')).toBeNull();
+    expect(screen.queryByTestId('insights-block')).toBeNull();
+    expect(thinSampleCopy({ rankedGames: 0, tc: null })).toContain('You have none so far.');
   });
 
   it('blocked by a running import: Shelly asks to wait', () => {

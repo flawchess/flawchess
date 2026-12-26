@@ -94,6 +94,13 @@ type ExplainBarProps = {
    * the move and its badge, no buttons. Every layout passes it, phones included (Phase 267 D-16).
    */
   moveInfo?: MoveInfo | null;
+  /**
+   * The Pending / Analyzing badge, at the right end of the button-less strip. Phones only: their
+   * eval chart slot, with its own badge, is on the Eval tab, so on the Moves tab (the default)
+   * nothing said that the move verdicts are still to come. The strip has no buttons while a game
+   * is unanalyzed, so the other states don't take it.
+   */
+  pendingBadge?: ReactNode;
 };
 
 /**
@@ -418,6 +425,7 @@ export function ExplainBar({
   onGotIt,
   stepper,
   moveInfo = null,
+  pendingBadge,
 }: ExplainBarProps): ReactElement | null {
   if (state.kind === 'hidden') {
     if (moveInfo === null) return null;
@@ -425,6 +433,7 @@ export function ExplainBar({
       <BarShell state="info">
         <HeadlineRow>
           <MoveInfoContent info={moveInfo} />
+          {pendingBadge != null && <span className="ml-2 flex shrink-0">{pendingBadge}</span>}
         </HeadlineRow>
       </BarShell>
     );

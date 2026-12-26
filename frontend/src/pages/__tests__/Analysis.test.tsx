@@ -2784,6 +2784,34 @@ describe('Mobile Stats tab: present during analysis, then the MoveStats panel', 
     expect(screen.queryByTestId('analysis-tab-stats')).toBeNull();
   });
 
+  // The Moves tab is the default, and the eval chart slot with its badge is on the Eval tab here:
+  // without the badge in the move-info strip nothing says that the game is still being analyzed.
+  it('shows the Pending / Analyzing badge in the move-info strip until the analysis lands', () => {
+    const unanalyzed = {
+      analysis_state: 'no_engine_analysis' as const,
+      severity_counts: null,
+      chips: [],
+      eval_series: null,
+      flaw_markers: null,
+      phase_transitions: null,
+      moves: ['e4', 'e5'],
+    };
+    const stripBadge = () => within(screen.getByTestId('analysis-explain-bar')).queryByTestId('analyzing-1');
+
+    libraryGameState.data = buildGame({ ...unanalyzed, active_eval_status: 'pending' });
+    renderAnalysis('/analysis?game_id=1');
+    expect(stripBadge()?.textContent).toContain('Pending');
+
+    libraryGameState.data = buildGame({ ...unanalyzed, active_eval_status: 'leased' });
+    forceRerender();
+    expect(stripBadge()?.textContent).toContain('Analyzing');
+
+    libraryGameState.data = buildGame({ analysis_state: 'analyzed', moves: ['e4', 'e5'], active_eval_status: null });
+    forceRerender();
+    expect(screen.getByTestId('analysis-explain-bar')).toBeTruthy();
+    expect(stripBadge()).toBeNull();
+  });
+
   // Regression: when the live poll lands analysis while the user is on the mobile Moves
   // tab, the move-quality icons must appear in place (no manual tab switch). The Moves
   // subtree is keyed on the analysis-ready transition so it remounts exactly when

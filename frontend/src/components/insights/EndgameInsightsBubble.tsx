@@ -7,8 +7,10 @@ import {
   BLOCKED_REASON_BUBBLE_COPY,
   INSIGHTS_BUBBLE_COPY,
   INSIGHTS_HOST_ID,
+  thinSampleCopy,
   type BlockedReason,
 } from '@/components/insights/endgameInsightsCopy';
+import type { ThinRankedSample } from '@/components/insights/thinRankedSample';
 
 export type InsightsBubbleStatus = 'idle' | 'pending' | 'error';
 
@@ -63,6 +65,21 @@ export function EndgameInsightsBubble({
           <p data-testid="insights-bubble-copy">{INSIGHTS_BUBBLE_COPY[status]}</p>
           {blockedLine !== null && <p data-testid="insights-blocked-reason">{blockedLine}</p>}
         </div>
+      </TrainBotBubble>
+    </div>
+  );
+}
+
+/** Shelly without an action: too few ranked games, so there is nothing to generate yet. */
+export function ThinSampleBubble({ sample }: { sample: ThinRankedSample }): ReactElement {
+  return (
+    <div data-testid="insights-bubble" data-status="thin-sample">
+      <TrainBotBubble
+        persona={PERSONA_REGISTRY[INSIGHTS_HOST_ID]}
+        state="prompt"
+        avatarSize="large"
+      >
+        <p data-testid="insights-bubble-copy">{thinSampleCopy(sample)}</p>
       </TrainBotBubble>
     </div>
   );

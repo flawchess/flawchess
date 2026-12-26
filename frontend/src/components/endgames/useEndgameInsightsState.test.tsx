@@ -2,7 +2,7 @@
 /**
  * The Stats tab auto-generates a missing insights report. One empty
  * cache result buys exactly one LLM call, even with the tab mounted twice
- * (desktop + mobile), and never while an import runs or without ranked games.
+ * (desktop + mobile), and never while an import runs or without enough ranked games.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -46,35 +46,35 @@ afterEach(() => {
 
 describe('useEndgameInsightsState auto-generate', () => {
   it('generates once for an empty cache, even with two mounted instances', () => {
-    renderHook(() => useEndgameInsightsState({ autoGenerate: true }));
-    renderHook(() => useEndgameInsightsState({ autoGenerate: true }));
+    renderHook(() => useEndgameInsightsState({ autoGenerate: true, hideReport: false }));
+    renderHook(() => useEndgameInsightsState({ autoGenerate: true, hideReport: false }));
     expect(mutateAsync).toHaveBeenCalledTimes(1);
   });
 
   it('does not generate again on remount for the same cache result', () => {
-    const first = renderHook(() => useEndgameInsightsState({ autoGenerate: true }));
+    const first = renderHook(() => useEndgameInsightsState({ autoGenerate: true, hideReport: false }));
     first.unmount();
-    renderHook(() => useEndgameInsightsState({ autoGenerate: true }));
+    renderHook(() => useEndgameInsightsState({ autoGenerate: true, hideReport: false }));
     expect(mutateAsync).toHaveBeenCalledTimes(1);
   });
 
   it('does not generate when a cached report exists', () => {
     cacheState.data = { report: { sections: [] }, status: 'cache_hit' };
-    renderHook(() => useEndgameInsightsState({ autoGenerate: true }));
+    renderHook(() => useEndgameInsightsState({ autoGenerate: true, hideReport: false }));
     expect(mutateAsync).not.toHaveBeenCalled();
   });
 
   it('does not generate while an import runs or without ranked games', () => {
     jobsState.data = [{ job_id: 'j1' }];
-    renderHook(() => useEndgameInsightsState({ autoGenerate: true }));
+    renderHook(() => useEndgameInsightsState({ autoGenerate: true, hideReport: false }));
     jobsState.data = [];
-    renderHook(() => useEndgameInsightsState({ autoGenerate: false }));
+    renderHook(() => useEndgameInsightsState({ autoGenerate: false, hideReport: false }));
     expect(mutateAsync).not.toHaveBeenCalled();
   });
 
   it('does not generate while a Generate request is already in flight', () => {
     generatingState.value = true;
-    renderHook(() => useEndgameInsightsState({ autoGenerate: true }));
+    renderHook(() => useEndgameInsightsState({ autoGenerate: true, hideReport: false }));
     expect(mutateAsync).not.toHaveBeenCalled();
   });
 });

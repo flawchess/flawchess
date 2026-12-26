@@ -169,7 +169,7 @@ describe('OutOfOpeningPopover', () => {
       }),
     );
     const text = popover.textContent ?? '';
-    expect(text).toContain('Not enough ranked games yet (18 of 30)');
+    expect(text).toContain('No percentile yet (18 of 30 ranked games)');
     expect(text).not.toContain('similarly rated peers');
     expect(screen.getByTestId(`${TRIGGER_ID}-footer`).textContent).toBe('5 of 18 games');
     expect(screen.getByTestId(`${TRIGGER_ID}-tcs`)).not.toBeNull();

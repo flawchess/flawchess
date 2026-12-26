@@ -17,7 +17,9 @@ Shape (pipeline seams, nesting depth <= 4):
 * ``get_ranked_stats``: the two composed.
 
 Bot games: a user who turned on "Include bot games in statistics" also gets their bot
-games on the tab (``fetch_bot_game_inputs``). Only the displayed VALUES include them.
+games on the tab (``fetch_bot_game_inputs``). Only the displayed VALUES include them,
+except the Clock Gap and the Net Flag Rate (``RANKED_ONLY_METRICS``), which mean nothing
+against a bot.
 Rank status, floors, percentiles, the rating anchor and the Endgame Elo timeline always
 come from the ranked sample alone, and the insights path never passes bot games, so
 turning the setting off gives back exactly the ranked payload.
@@ -984,6 +986,14 @@ class _StatusContext:
     eval_pending: int
 
 
+# Metrics whose VALUE also stays on the ranked sample when bot games are included.
+# Bug fix: both clock metrics covered bot games and read as poor time management. Bots
+# barely use their clock: FlawChess bots reach the endgame with ~108% of the base time
+# (the increment adds up), their opponents with ~75%, and over all bot games on prod the
+# players lost on time 327 times, the bots 8 times (2026-12-26).
+RANKED_ONLY_METRICS: Final[frozenset[CdfMetricId]] = frozenset({"clock_gap", "net_flag_rate"})
+
+
 def _metric_significant(
     metric: CdfMetricId,
     core: _MetricCore,
@@ -1053,8 +1063,9 @@ def _build_tc_stats(
     """Assemble one TC's payload.
 
     ``shown`` drives every displayed value. ``ranked`` drives what must describe the
-    ranked sample alone: rank status, percentiles, the anchor and the Endgame Elo
-    timeline. They are the same object unless bot games are included.
+    ranked sample alone: rank status, percentiles, the anchor, the Endgame Elo timeline,
+    the Clock Gap timeline and the ``RANKED_ONLY_METRICS``. They are the same object
+    unless bot games are included.
     """
     inputs = shown.window
     full_endgame = _rows_for_tc(shown.full.endgame_rows, tc)
@@ -1072,7 +1083,7 @@ def _build_tc_stats(
     metrics = {
         metric: _metric_out(
             metric,
-            core,
+            ranked_cores[metric] if metric in RANKED_ONLY_METRICS else core,
             ranked_cores[metric],
             inputs.percentile_rows.get(metric, {}).get(tc),
             ctx,
@@ -1098,7 +1109,7 @@ def _build_tc_stats(
         time_pressure=_time_pressure_out(tc, _rows_for_tc(inputs.clock_rows, tc)),
         score_gap_timeline=_score_gap_timeline_points(full_endgame, full_non_endgame, since),
         score_gap_timeline_window=SCORE_GAP_TIMELINE_WINDOW,
-        clock_diff_timeline=_clock_diff_points(_rows_for_tc(shown.full.clock_rows, tc), since),
+        clock_diff_timeline=_clock_diff_points(_rows_for_tc(ranked.full.clock_rows, tc), since),
         # Ranked games only: the series spreads the score gap around the player's rating,
         # which holds only against opponents near that rating. Bots can be far off it.
         elo_timeline=_elo_timeline_combos(
@@ -1124,7 +1135,7 @@ def build_ranked_stats(
     Only time controls with at least one ranked game (or bot game, when included) are
     listed, in bullet, blitz, rapid, classical order; an empty sample yields
     ``tcs == []``. ``bot_games`` adds the user's bot games to the displayed values, never
-    to rank status or percentiles; None gives the plain ranked payload. ``since``
+    to rank status, percentiles or ``RANKED_ONLY_METRICS``; None gives the ranked payload. ``since``
     restricts the scalar metrics to games played at or after it and drops persisted
     percentiles (insights ``last_3mo`` window); the timelines still pre-fill their rolling
     windows from the full rows and only trim emitted points before ``since``.

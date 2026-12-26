@@ -87,6 +87,15 @@ export const METRIC_WHAT: Record<CdfMetricId, string> = {
     "your score minus your opponents' score when you were the one under time pressure.",
 };
 
+/**
+ * Metrics that never cover bot games, whatever the setting (backend RANKED_ONLY_METRICS):
+ * bots barely use their clock.
+ */
+export const RANKED_ONLY_METRICS: ReadonlySet<CdfMetricId> = new Set<CdfMetricId>([
+  'clock_gap',
+  'net_flag_rate',
+]);
+
 // Rates are plain percents; every other metric is a gap and carries its sign.
 const RATE_METRICS: ReadonlySet<CdfMetricId> = new Set<CdfMetricId>([
   'conversion_rate',

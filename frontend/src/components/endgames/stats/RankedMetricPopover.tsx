@@ -18,6 +18,7 @@ import {
   METRIC_WHAT,
   PERCENTILE_TYPICAL_HIGH,
   PERCENTILE_TYPICAL_LOW,
+  RANKED_ONLY_METRICS,
   COPY_CHANCE,
   displayPercentile,
   formatCiBound,
@@ -61,7 +62,7 @@ interface PopoverBodyProps {
 /** Percentile statement plus its disclosures; ranked cells only. */
 function RankedDisclosures({ metric, tcStats }: Omit<PopoverBodyProps, 'testId'>) {
   const { tc, anchor } = tcStats;
-  const withBotGames = tcStats.bot_games > 0;
+  const withBotGames = tcStats.bot_games > 0 && !RANKED_ONLY_METRICS.has(metric.metric);
   const percentile = displayPercentile(metric.percentile ?? 0);
   const outOfRange = percentile < PERCENTILE_TYPICAL_LOW || percentile > PERCENTILE_TYPICAL_HIGH;
   const peers = anchor ? `~${anchor.anchor_rating}-rated ${tc} players` : `similarly-rated ${tc} players`;
@@ -86,11 +87,13 @@ function RankedDisclosures({ metric, tcStats }: Omit<PopoverBodyProps, 'testId'>
 
 function RankedMetricPopoverBody({ metric, tcStats, testId }: PopoverBodyProps) {
   const ranked = metric.status === 'ranked' && metric.percentile !== null;
+  const leavesOutBotGames = tcStats.bot_games > 0 && RANKED_ONLY_METRICS.has(metric.metric);
   return (
     <div className="space-y-1.5">
       <p>
         <strong>{METRIC_LABELS[metric.metric]}:</strong> {METRIC_WHAT[metric.metric]}
       </p>
+      {leavesOutBotGames && <p>Bot games are left out, because bots barely use their clock.</p>}
       {ranked ? (
         <RankedDisclosures metric={metric} tcStats={tcStats} />
       ) : (

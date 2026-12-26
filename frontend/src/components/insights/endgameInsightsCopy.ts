@@ -8,6 +8,10 @@
  */
 
 import type { PersonaId } from '@/lib/personas/personaRegistry';
+import {
+  MIN_RANKED_GAMES_FOR_INSIGHTS,
+  type ThinRankedSample,
+} from '@/components/insights/thinRankedSample';
 
 export const INSIGHTS_HOST_ID: PersonaId = 'wall-1200';
 
@@ -21,6 +25,16 @@ export const INSIGHTS_BUBBLE_COPY = {
   pending: 'Reading through your endgames now, slow and steady. This takes around 30 seconds.',
   error: "Something went wrong on my end and I couldn't finish your report. Try again in a moment.",
 } as const;
+
+/** Shelly's answer instead of a report while the ranked sample is too small for one. */
+export function thinSampleCopy({ rankedGames, tc }: ThinRankedSample): string {
+  const soFar = tc === null ? 'You have none so far.' : `So far you have ${rankedGames} in ${tc}.`;
+  return (
+    'I only read your ranked games: rated games against human opponents within ±100 Elo of ' +
+    'your rating, from the last 36 months. For a useful report I need at least ' +
+    `${MIN_RANKED_GAMES_FOR_INSIGHTS} in one time control. ${soFar}`
+  );
+}
 
 /** Shelly's explanation for a blocked action, shown inside the bubble. */
 export const BLOCKED_REASON_BUBBLE_COPY: Record<BlockedReason, string> = {
