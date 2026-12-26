@@ -147,6 +147,8 @@ class Payload(TypedDict):
     activity: list[list[int]]
     growth: list[list[Any]]
     cohort_retention: list[list[Any]]
+    guest_registration: list[list[Any]]
+    returning_users: list[list[Any]]
     signups: list[list[Any]]
     bot: list[list[Any]]
     train: list[list[Any]]
@@ -310,7 +312,7 @@ async def fetch_activity(
     window_start: datetime.date,
     window_end: datetime.date,
 ) -> list[list[int]]:
-    """One row per (user, day): [dense_user_index, day_index, is_guest, active_hours, is_entrant].
+    """One row per (user, day): [dense_user_index, day_index, is_guest, active_hours, is_entrant, from_guest].
 
     ``is_entrant`` is 1 when the user's global first tracked day -- computed
     over the WHOLE `user_activity` table, not just the rows scanned here -- is
@@ -319,12 +321,16 @@ async def fetch_activity(
     it is 1 for every row when the range is all-time, since `window_start`
     then equals `data_start`.
 
+    ``from_guest`` is 1 when the user STARTED as a guest, promoted since or
+    not. `retention()` splits by it, never by ``is_guest``: see
+    `fetch_cohort_retention`.
+
     The real user id is replaced by a per-request dense index (used only for
     distinct-user counting), so no account identifier leaves the database.
     """
     rows = await _rows(
         conn,
-        """
+        f"""
         WITH first_seen AS (
             SELECT user_id, min(activity_date) AS first_day
             FROM user_activity
@@ -333,7 +339,8 @@ async def fetch_activity(
         SELECT a.user_id, (a.activity_date - CAST(:lead_in AS date)) AS day_index,
                CASE WHEN u.is_guest THEN 1 ELSE 0 END AS is_guest,
                a.activity_count,
-               CASE WHEN f.first_day >= CAST(:window_start AS date) THEN 1 ELSE 0 END AS is_entrant
+               CASE WHEN f.first_day >= CAST(:window_start AS date) THEN 1 ELSE 0 END AS is_entrant,
+               CASE WHEN {_GUEST_COHORT} THEN 1 ELSE 0 END AS from_guest
         FROM user_activity a
         JOIN users u ON u.id = a.user_id
         JOIN first_seen f ON f.user_id = a.user_id
@@ -349,9 +356,18 @@ async def fetch_activity(
     # it is renumbered densely so no real account id reaches the browser.
     dense: dict[int, int] = {}
     out: list[list[int]] = []
-    for user_id, day_index, is_guest, hours, is_entrant in rows:
+    for user_id, day_index, is_guest, hours, is_entrant, from_guest in rows:
         dense.setdefault(user_id, len(dense))
-        out.append([dense[user_id], int(day_index), int(is_guest), int(hours), int(is_entrant)])
+        out.append(
+            [
+                dense[user_id],
+                int(day_index),
+                int(is_guest),
+                int(hours),
+                int(is_entrant),
+                int(from_guest),
+            ]
+        )
     return out
 
 
@@ -434,7 +450,7 @@ async def fetch_cohort_retention(
     *,
     today: datetime.date,
 ) -> list[list[Any]]:
-    """Week-N retention by entry month: [cohort 'YYYY-MM', is_guest, week_n, eligible, active].
+    """Week-N retention by entry month: [cohort 'YYYY-MM', from_guest, week_n, eligible, active].
 
     A user is in the cohort of the month of their first tracked day, and is
     `active` in week N when seen on any of days 7(N-1)+1 .. 7N after it. Unlike
@@ -443,6 +459,12 @@ async def fetch_cohort_retention(
     `eligible` for week N only once that whole week lies before `today`, so a
     young cohort is never deflated by recency; (cohort, week) pairs nobody is
     eligible for are absent.
+
+    Bug fix: the split used the CURRENT ``is_guest`` flag, which moved every
+    promoted guest to the registered side. Those are the guests most likely to
+    return, so guest retention read too low (prod, 2026-12: 17% back within 14
+    days instead of 23%) and would have dropped further with every rise in the
+    registration rate. ``_GUEST_COHORT`` splits by how the user started.
 
     Cohort card: windowed on the first tracked day (entry) only, bounded on
     both sides; entrants are followed forward to `today`, not to `window_end`.
@@ -455,11 +477,12 @@ async def fetch_cohort_retention(
                 SELECT user_id, min(activity_date) AS first_day FROM user_activity GROUP BY 1
             ),
             cohort AS (
-                SELECT f.user_id, f.first_day, CASE WHEN u.is_guest THEN 1 ELSE 0 END AS is_guest
+                SELECT f.user_id, f.first_day,
+                       CASE WHEN {_GUEST_COHORT} THEN 1 ELSE 0 END AS from_guest
                 FROM first_seen f JOIN users u ON u.id = f.user_id
                 WHERE f.first_day >= CAST(:first AS date) AND f.first_day < CAST(:last AS date)
             )
-            SELECT to_char(c.first_day, 'YYYY-MM') AS cohort, c.is_guest, w.n AS week_n,
+            SELECT to_char(c.first_day, 'YYYY-MM') AS cohort, c.from_guest, w.n AS week_n,
                    count(*) AS eligible,
                    count(*) FILTER (WHERE EXISTS (
                        SELECT 1 FROM user_activity a

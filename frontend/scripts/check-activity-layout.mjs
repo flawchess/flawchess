@@ -546,6 +546,28 @@ function buildCases(fc) {
         }),
     },
     {
+      chart: "lineChart",
+      name: "lineChart trend with band and marks (guest registration)",
+      invoke: (host) =>
+        fc.lineChart(host, {
+          labels: generateDateLabels("2026-07-23", 26 * 14).filter((_, i) => i % 14 === 0),
+          h: 260,
+          every: 1,
+          pctAxis: true,
+          yMax: 1,
+          fmt: (v) => Math.round(v * 100) + "%",
+          marks: [1.8, 8.4, 25],
+          series: [
+            {
+              name: "Registered within a day",
+              values: waveFrac(26, 0.3, 0.1),
+              band: waveFrac(26, 0.3, 0.1).map((v) => [v - 0.1, v + 0.1]),
+              color: "#B25A28",
+            },
+          ],
+        }),
+    },
+    {
       chart: "barChart",
       name: "barChart every=5 stacked (Train completions by account age)",
       invoke: (host) =>

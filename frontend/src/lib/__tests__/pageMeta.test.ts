@@ -22,6 +22,8 @@ describe('applyPageMeta', () => {
     expect(html).toContain(`<title>${PRIVACY_META.title}</title>`);
     expect(html).not.toContain(HOME_TITLE);
     expect(html).not.toContain('Find and fix your chess flaws');
+    expect(html).not.toContain('humans play FlawChess');
+    expect(html).not.toContain('Analyze your chess.com and lichess games');
     expect(html.split(`content="${PRIVACY_META.description}"`)).toHaveLength(4);
     expect(html.match(/<meta name="description"/g)).toHaveLength(1);
     expect(html).toContain(`<meta property="og:url" content="${PRIVACY_META.url}" />`);

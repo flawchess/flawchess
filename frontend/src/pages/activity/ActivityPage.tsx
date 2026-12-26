@@ -11,7 +11,7 @@ import { LoadError } from '@/components/ui/load-error';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { ACTIVITY_CHART_COLORS } from '@/lib/theme';
 import { cn } from '@/lib/utils';
-import type { ActivityRangeKey, ActivityStatsPayload } from '@/types/activity';
+import type { ActivityGuestSource, ActivityRangeKey, ActivityStatsPayload } from '@/types/activity';
 
 import {
   ActivityCard,
@@ -55,6 +55,7 @@ declare global {
       mount(colors: typeof ACTIVITY_CHART_COLORS): {
         update(payload: ActivityStatsPayload): void;
         setAudience(audience: Audience): void;
+        setGuestSource(source: ActivityGuestSource): void;
         destroy(): void;
       };
     };
@@ -75,6 +76,13 @@ const AUDIENCE_OPTIONS: { value: Audience; label: string }[] = [
   { value: 'all', label: 'All users' },
   { value: 'reg', label: 'Registered' },
   { value: 'guest', label: 'Guests' },
+];
+
+const GUEST_SOURCE_OPTIONS: { value: ActivityGuestSource; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'search', label: 'Search' },
+  { value: 'direct', label: 'Direct' },
+  { value: 'other', label: 'Other' },
 ];
 
 /** Summary cards above the charts; tiles() in render.js fills them in this order. */
@@ -131,6 +139,7 @@ export default function ActivityPage() {
   // constant single-element array), so each range gets its own cache entry.
   const [range, setRange] = useState<ActivityRangeKey>('d30');
   const [audience, setAudience] = useState<Audience>('all');
+  const [guestSource, setGuestSource] = useState<ActivityGuestSource>('all');
 
   // The two date inputs are uncommitted, edited freely; the
   // fetch only reacts to `applied`, set by the Apply button. Starting both on
@@ -180,6 +189,10 @@ export default function ActivityPage() {
     handleRef.current?.setAudience(audience);
   }, [audience]);
 
+  useEffect(() => {
+    handleRef.current?.setGuestSource(guestSource);
+  }, [guestSource]);
+
   const handleRefresh = () => {
     forceRefreshRef.current = true;
     void refetch();
@@ -200,6 +213,10 @@ export default function ActivityPage() {
 
   const handleAudienceChange = (value: string) => {
     if (value) setAudience(value as Audience);
+  };
+
+  const handleGuestSourceChange = (value: string) => {
+    if (value) setGuestSource(value as ActivityGuestSource);
   };
 
   return (
@@ -317,7 +334,8 @@ export default function ActivityPage() {
             </div>
           </div>
           <Note>
-            Applies to every card on the page. Set both dates the same to view a single day.
+            Applies to every card except the two trends below, which always show the whole
+            history. Set both dates the same to view a single day.
           </Note>
         </div>
 
@@ -342,7 +360,8 @@ export default function ActivityPage() {
             ))}
           </ToggleGroup>
           <Note>
-            Filters the active-user chart. The retention chart always compares both cohorts.
+            Filters the active-user charts. In &quot;Retention by entry month&quot; it goes by how a
+            user started: a guest who registered later still counts as a guest.
           </Note>
         </div>
 
@@ -352,6 +371,56 @@ export default function ActivityPage() {
           ))}
         </div>
       </div>
+
+      <ActivitySection
+        title="Are we getting better?"
+        intro={
+          <>
+            Two rates that should rise when FlawChess becomes more useful. The shaded band is the
+            likely range (95% confidence): a change counts only when it clearly leaves the band.
+            The lines show when something changed, not why.
+          </>
+        }
+      >
+        <ActivityCard title="New guests who register" data-testid="activity-card-guest-registration">
+          <Note>
+            Share of new guests who register within a day, by the two weeks they arrived in. Most
+            who register do so in the first minutes, so this measures the first impression. The
+            newest group is still filling.
+          </Note>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            aria-label="Guest source filter"
+            data-testid="filter-guest-source"
+            value={guestSource}
+            onValueChange={handleGuestSourceChange}
+          >
+            {GUEST_SOURCE_OPTIONS.map(({ value, label }) => (
+              <ToggleGroupItem
+                key={value}
+                value={value}
+                data-testid={`filter-guest-source-${value}`}
+                className={CONTROL_HEIGHT_CLASS}
+              >
+                {label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          <ChartHost id="c-guestreg" />
+          <Note id="guestreg-releases" />
+          <NumbersDetails id="t-guestreg" testId="activity-details-guest-registration" />
+        </ActivityCard>
+        <ActivityCard title="Registered users who come back" data-testid="activity-card-returning">
+          <Note>
+            Of the registered users active in one week, the share active again in the next. Only
+            accounts at least 30 days old count, so a wave of new signups does not move the line.
+          </Note>
+          <ChartHost id="c-returning" />
+          <Note id="returning-releases" />
+          <NumbersDetails id="t-returning" testId="activity-details-returning" />
+        </ActivityCard>
+      </ActivitySection>
 
       <ActivitySection
         title="Active users"
@@ -388,7 +457,8 @@ export default function ActivityPage() {
         </ActivityCard>
         <ActivityCard title="Do they come back?">
           <Note>
-            Share of users seen again within N days of their first tracked day. Only users whose
+            Share of users seen again within N days of their first tracked day, split by how they
+            started. A guest who registered later stays on the guest line. Only users whose
             first day leaves room for the full window are counted, so the tail is not deflated by
             recency.
           </Note>

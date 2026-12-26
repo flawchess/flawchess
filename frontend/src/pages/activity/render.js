@@ -9,7 +9,7 @@ const bindCharts=()=>{
   ({lineChart,barChart,flowChart,hbar,stackRows,funnel,gbar,sparkline,legend,table,C,num,short,long,niceMax}=window.__fc);
 };
 const $=s=>document.querySelector(s);
-let AUD="all";
+let AUD="all", GUEST_SOURCE="all";
 
 // Degrade to the em-dash placeholder rather than a NaN/undefined string when
 // a share has no denominator (an empty window, or a metric with zero rows).
@@ -28,14 +28,16 @@ const pctText=(n,d)=>d?Math.round(100*n/d)+"%":DASH;
    ActivityPage.tsx owns the fetching and calls update(). */
 let D=null, DAYS=[], NDAYS=0, ACT=[], SIGNUPS=[], BOT=[], TRAIN=[], TRAINFUN={}, SOLVES=[],
     IMPORTS=[], PERSONA=[], ELO=[], FUNNEL=[], CONV=null, PURGED=null,
-    BCSESS=[], BCWIN=[], BCDIFF=[], TCSESS=[], TCWIN=[], TCDIFF=[], PZDIFF=[], GROWTH=[], COHORT=[], TENURE=[];
+    BCSESS=[], BCWIN=[], BCDIFF=[], TCSESS=[], TCWIN=[], TCDIFF=[], PZDIFF=[], GROWTH=[], COHORT=[], TENURE=[],
+    GUESTREG=[], RETURNING=[];
 
 function apply(payload){
   D=payload;
   DAYS=payload.days; NDAYS=DAYS.length;
   // Fifth field `e` is the entrant flag: 1 when this user's global first
   // tracked day falls on or after the selected window's start (the entrant cohort).
-  ACT=payload.activity.map(([u,d,g,h,e])=>({u,d,g,h,e}));
+  // Sixth field `o` (origin): 1 when the user STARTED as a guest, registered since or not.
+  ACT=payload.activity.map(([u,d,g,h,e,o=g])=>({u,d,g,h,e,o}));
   SIGNUPS=payload.signups; BOT=payload.bot; TRAIN=payload.train; SOLVES=payload.solves;
   IMPORTS=payload.imports; PERSONA=payload.persona; ELO=payload.elo;
   TRAINFUN=payload.train_funnel;
@@ -47,12 +49,16 @@ function apply(payload){
   // `||[]`: a long-running server process keeps serving the payload shape it
   // was started with, so these keys can be missing until it restarts.
   GROWTH=payload.growth||[]; COHORT=payload.cohort_retention||[]; TENURE=payload.train_tenure||[];
+  GUESTREG=payload.guest_registration||[]; RETURNING=payload.returning_users||[];
   TCSESS=payload.threat_check_sessions||[]; TCWIN=payload.threat_check_windows||[];
   TCDIFF=payload.threat_check_difficulty||[];
 }
 const keepGuestFlag=g=>AUD==="all"?true:AUD==="reg"?g===0:g===1;
 const keep=a=>keepGuestFlag(a.g);
 const audienceLabel=()=>AUD==="all"?"all users":AUD==="reg"?"registered accounts":"guest sessions";
+
+// For the cards that split by how a user started, not by the current account type.
+const originLabel=()=>AUD==="all"?"all users":AUD==="reg"?"started with an account":"started as guests";
 
 /* Drop every leading entry of `labels` (plus each parallel array in
    `arrays`) whose label sorts before the selected window's start. ISO dates
@@ -100,11 +106,14 @@ const hoursPerDay=()=>{ const h=new Array(NDAYS).fill(0); ACT.forEach(a=>{if(kee
 
 /* return-within-N-days curve, per cohort. Only ENTRANTS (first tracked day
    inside the selected window) are counted, so the cohort follows
-   forward to today rather than being windowed on the return-visit date. */
-function retention(g){
+   forward to today rather than being windowed on the return-visit date.
+   Split by how the user STARTED (`o`), so that a guest who registers stays on
+   the guest side: with the current flag, the guests most likely to return left
+   the guest curve. */
+function retention(origin){
   const byUser=new Map();
   ACT.forEach(a=>{
-    if(a.g!==g||!a.e) return;
+    if(a.o!==origin||!a.e) return;
     if(!byUser.has(a.u)) byUser.set(a.u,[]);
     byUser.get(a.u).push(a.d);
   });
@@ -282,12 +291,12 @@ function renderRetentionCard(){
     return;
   }
   const rl=Array.from({length:longest},(_,i)=>"day-"+(i+1));
-  legend("#ret-legend",[{name:"Registered accounts",color:c.s1,line:1},{name:"Guest sessions",color:c.s5,line:1}]);
+  legend("#ret-legend",[{name:"Started with an account",color:c.s1,line:1},{name:"Started as a guest",color:c.s5,line:1}]);
   lineChart($("#c-retention"),{labels:rl,h:250,every:1,pctAxis:true,yMax:1,
     xfmt:(lb,i)=>String(i+1), xcap:"days since first visit",
     fmt:v=>Math.round(v*100)+"%",
-    series:[{name:"Registered accounts",values:rr,color:c.s1,area:true},
-            {name:"Guest sessions",values:rg,color:c.s5}]});
+    series:[{name:"Started with an account",values:rr,color:c.s1,area:true},
+            {name:"Started as a guest",values:rg,color:c.s5}]});
 }
 
 function renderGrowthCard(){
@@ -316,9 +325,74 @@ function renderGrowthCard(){
       signed(w.fresh+w.back-w.churned)]).reverse());
 }
 
+// Releases that could move the trends, drawn as dashed lines. Add one line per
+// release that changes what users can do; both trend cards read this list.
+const RELEASES=[
+  ["2026-09-18","Train open to guests"],
+  ["2026-10-04","weekly leaderboards"],
+  ["2026-11-19","Blunder Check"],
+  ["2026-12-17","Threat Check"],
+  ["2026-12-21","guests start on Train"],
+];
+// Fixed axis tops whose quarters are round percentages.
+const TREND_AXIS_TOPS=[.2,.4,.6,.8,1];
+const DAY_MS=86400000;
+const daysBetween=(from,to)=>Math.round((Date.parse(to)-Date.parse(from))/DAY_MS);
+const addDays=(day,n)=>new Date(Date.parse(day)+n*DAY_MS).toISOString().slice(0,10);
+
+/* One trend card. `points` are [{start, end, total, hits, low, high}], evenly
+   spaced and oldest first, each covering the days start..end. A point with
+   fewer than MIN_COHORT_USERS users is left out, and so are those before the
+   first point that has enough. */
+function trendCard({chart,numbers,releases,points,color,name,totalName,hitsName,emptyText}){
+  const enough=p=>p.total>=MIN_COHORT_USERS;
+  const from=points.findIndex(enough), shown=from<0?[]:points.slice(from);
+  if(!shown.length){
+    emptyNote(chart,emptyText); emptyNote(numbers,emptyText);
+    $(releases).textContent="";
+    return;
+  }
+  const first=shown[0], width=daysBetween(first.start,first.end)+1;
+  // A point stands for its whole period, so it sits at the period's middle.
+  const visible=RELEASES.map(([day,label])=>({day,label,at:(daysBetween(first.start,day)+.5)/width-.5}))
+    .filter(r=>r.at>=0&&daysBetween(first.start,r.day)<width*shown.length);
+  const fmt=v=>Math.round(v*100)+"%";
+  const range=p=>enough(p)?fmt(p.low)+"\u2013"+fmt(p.high):DASH;
+  const period=p=>short(p.start)+" \u2013 "+long(p.end);
+  const top=Math.max(...shown.filter(enough).map(p=>p.high));
+  lineChart($(chart),{labels:shown.map(p=>p.start),h:260,every:1,pctAxis:true,fmt,
+    yMax:TREND_AXIS_TOPS.find(t=>t>=top)||1,
+    marks:visible.map(r=>Math.min(r.at,shown.length-1)),
+    series:[{name,color,values:shown.map(p=>enough(p)?p.hits/p.total:null),
+      band:shown.map(p=>[p.low,p.high])}],
+    title:(_,i)=>period(shown[i]),
+    extra:i=>[{k:"Likely range",v:range(shown[i])},{k:totalName,v:num(shown[i].total)},
+      ...visible.filter(r=>r.day>=shown[i].start&&r.day<=shown[i].end).map(r=>({k:short(r.day),v:r.label}))]});
+  $(releases).textContent=visible.length
+    ?"Dashed lines: "+visible.map(r=>short(r.day)+" "+r.label).join(" \u00b7 "):"";
+  table(numbers,["Period",totalName,hitsName,"Share","Likely range"],
+    shown.map(p=>[period(p),num(p.total),num(p.hits),pctText(p.hits,p.total),range(p)]).reverse());
+}
+// Mirror GUEST_GROUP_DAYS and DAYS_PER_WEEK in the backend.
+const GUEST_GROUP_DAYS=14, WEEK_DAYS=7;
+function renderGuestRegistrationCard(){
+  trendCard({chart:"#c-guestreg",numbers:"#t-guestreg",releases:"#guestreg-releases",color:C().s5,name:"Registered within a day",
+    points:GUESTREG.filter(r=>r[1]===GUEST_SOURCE).map(([start,,total,hits,low,high])=>
+      ({start,end:addDays(start,GUEST_GROUP_DAYS-1),total,hits,low,high})),
+    totalName:"New guests",hitsName:"Registered",
+    emptyText:`No two-week group has ${MIN_COHORT_USERS} guests from this source yet.`});
+}
+function renderReturningCard(){
+  trendCard({chart:"#c-returning",numbers:"#t-returning",releases:"#returning-releases",color:C().s1,name:"Came back",
+    points:RETURNING.map(([end,total,hits,low,high])=>
+      ({start:addDays(end,1-WEEK_DAYS),end,total,hits,low,high})),
+    totalName:"Active the week before",hitsName:"Came back",
+    emptyText:`No week has ${MIN_COHORT_USERS} established users yet.`});
+}
+
 function renderCohortRetentionCard(){
   const c=C(), curves=cohortCurves();
-  $("#cohort-title").textContent="Retention by entry month \u2014 "+audienceLabel();
+  $("#cohort-title").textContent="Retention by entry month \u2014 "+originLabel();
   if(!curves.length){
     const note=`No entry month in the selected range has ${MIN_COHORT_USERS} users with a full week behind them yet.`;
     emptyNote("#c-cohort",note); emptyNote("#t-cohort",note);
@@ -699,6 +773,8 @@ function renderImportsCard(){
 function render(){
   if(!D) return;
   chrome();
+  renderGuestRegistrationCard();
+  renderReturningCard();
   renderActivesCard();
   renderGrowthCard();
   renderSignupsCard();
@@ -745,6 +821,7 @@ function mount(colors){
   return {
     update(payload){ apply(payload); draw(); },
     setAudience(audience){ AUD=audience; draw(); },
+    setGuestSource(source){ GUEST_SOURCE=source; if(!destroyed&&D) renderGuestRegistrationCard(); },
     // destroy() is not optional: React 19 StrictMode mounts effects twice in
     // dev, so without it the second mount leaves the first mount's resize
     // listener re-rendering into a detached DOM.

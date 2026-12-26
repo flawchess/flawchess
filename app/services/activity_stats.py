@@ -16,6 +16,7 @@ from typing import Final
 from app.services import activity_queries as queries
 from app.services.activity_feedback import fetch_feedback
 from app.services.activity_threat_reports import fetch_threat_check_reports
+from app.services.activity_trends import fetch_guest_registration, fetch_returning_users
 
 # The date users.promoted_at started recording (see the migration in
 # alembic/versions/). Production only begins stamping rows at the first deploy
@@ -23,6 +24,11 @@ from app.services.activity_threat_reports import fetch_threat_check_reports
 # (Google-only, recovered by the migration backfill with the row's signup date
 # standing in for the unrecoverable true promotion date), not the true rate.
 PROMOTED_AT_SINCE: Final[str] = "2026-08-23"
+
+# First day of the guest registration trend: the first full day of recording.
+_GUEST_TREND_START: Final[datetime.date] = datetime.date.fromisoformat(
+    PROMOTED_AT_SINCE
+) + datetime.timedelta(days=1)
 
 # The /activity page is manual-refresh only, but build_payload runs about 30
 # SQL statements sequentially against production. This
@@ -98,6 +104,12 @@ async def build_payload(
             growth=await queries.fetch_growth_accounting(conn, window.window_start, last_complete),
             cohort_retention=await queries.fetch_cohort_retention(
                 conn, window.window_start, end, today=today
+            ),
+            guest_registration=await fetch_guest_registration(
+                conn, _GUEST_TREND_START, today=today
+            ),
+            returning_users=await fetch_returning_users(
+                conn, window.data_start, today - datetime.timedelta(days=1)
             ),
             signups=await queries.fetch_signups(conn, window.window_start, end),
             bot=await queries.fetch_bot_games(conn, window.window_start, end),

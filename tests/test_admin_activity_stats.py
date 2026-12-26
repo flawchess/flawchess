@@ -50,6 +50,7 @@ from app.models.threat_check import WindowOutcome as ThreatWindowOutcome
 from app.models.user import User
 from app.routers import admin_activity
 from app.services import activity_queries as queries
+from app.services import activity_trends as trends
 from app.services.activity_stats import StatsCache, build_payload, build_readonly_engine
 from app.services.activity_feedback import fetch_feedback
 from app.services.activity_threat_reports import fetch_threat_check_reports
@@ -140,6 +141,8 @@ def fake_payload(range_key: queries.SelectedRange = "all") -> queries.Payload:
         activity=[],
         growth=[],
         cohort_retention=[],
+        guest_registration=[],
+        returning_users=[],
         signups=[],
         bot=[],
         train=[],
@@ -2635,6 +2638,151 @@ async def test_fetch_cohort_retention_buckets_weeks_and_respects_eligibility(tes
     assert _retention_cells(rows, "2003-03", 0) == {1: (3, 2), 2: (2, 2), 3: (2, 0)}
     assert _retention_cells(rows, "2003-03", 1) == {}
     assert _retention_cells(late, "2003-03", 0) == {1: (1, 1)}
+
+
+@pytest.mark.asyncio
+async def test_retention_keeps_a_promoted_guest_on_the_guest_side(test_engine):
+    """Regression: the retention split read the current `is_guest` flag, so a guest who
+    registered (the kind most likely to return) counted as a registered account."""
+    promoted, registered = await _fresh_users(test_engine, 2, "origin")
+    await _stamp_user(test_engine, promoted, promoted_at=_utc(2003, 4, 1))
+    first, back = datetime.date(2003, 4, 1), datetime.date(2003, 4, 3)
+    seeds = [(user, day) for user in (promoted, registered) for day in (first, back)]
+    async with _seeded_activity(test_engine, seeds):
+        async with test_engine.connect() as conn:
+            cohort = await queries.fetch_cohort_retention(
+                conn, first, back, today=datetime.date(2003, 4, 10)
+            )
+            activity = await queries.fetch_activity(conn, first, first, back)
+
+    assert _retention_cells(cohort, "2003-04", 1) == {1: (1, 1)}
+    assert _retention_cells(cohort, "2003-04", 0) == {1: (1, 1)}
+    # [user, day, is_guest, hours, is_entrant, from_guest]: a registered account today,
+    # but one that started as a guest.
+    assert sorted((row[2], row[5]) for row in activity) == [(0, 0), (0, 0), (0, 1), (0, 1)]
+
+
+# ---------------------------------------------------------------------------
+# "Are we getting better?" trends
+# ---------------------------------------------------------------------------
+
+
+def _utc(year: int, month: int, day: int, hour: int = 12) -> datetime.datetime:
+    return datetime.datetime(year, month, day, hour, tzinfo=datetime.timezone.utc)
+
+
+@pytest.mark.asyncio
+async def test_fetch_guest_registration_groups_guests_by_entry_and_source(test_engine):
+    """Groups start 2003-05-01 and 2003-05-15, `today` 2003-05-20.
+
+    Group 1: search guest promoted after 5 minutes; direct guest promoted on day 3 (too
+    late); a gemini.google.com guest (other, not search); one without attribution.
+    Group 2: search guest, never promoted; one created on 05-19, whose day is not over.
+    A registered account that never was a guest belongs to no group.
+    """
+    first, today = datetime.date(2003, 5, 1), datetime.date(2003, 5, 20)
+    ids = await _fresh_users(test_engine, 7, "guest-trend")
+    quick, late, gemini, unknown, second, too_new, account = ids
+    created = _utc(2003, 5, 2)
+
+    def touch(host: str | None) -> dict[str, str | None]:
+        return {"referrer_host": host, "utm_source": None, "landing_path": "/"}
+
+    await _stamp_user(
+        test_engine,
+        quick,
+        created_at=created,
+        promoted_at=created + datetime.timedelta(minutes=5),
+        first_touch=touch("www.google.com"),
+    )
+    await _stamp_user(
+        test_engine,
+        late,
+        created_at=created,
+        promoted_at=created + datetime.timedelta(days=3),
+        first_touch=touch(None),
+    )
+    await _stamp_user(
+        test_engine,
+        gemini,
+        created_at=created,
+        is_guest=True,
+        first_touch=touch("gemini.google.com"),
+    )
+    await _stamp_user(test_engine, unknown, created_at=created, is_guest=True)
+    await _stamp_user(
+        test_engine,
+        second,
+        created_at=_utc(2003, 5, 15, 0),
+        is_guest=True,
+        first_touch=touch("uk.search.yahoo.com"),
+    )
+    await _stamp_user(test_engine, too_new, created_at=_utc(2003, 5, 19), is_guest=True)
+    await _stamp_user(test_engine, account, created_at=created)
+    try:
+        async with test_engine.connect() as conn:
+            rows = await trends.fetch_guest_registration(conn, first, today=today)
+            empty = await trends.fetch_guest_registration(conn, first, today=first)
+    finally:
+        # Back to "now", so these users stay out of every other test's old windows.
+        now = datetime.datetime.now(datetime.timezone.utc)
+        for user_id in ids:
+            await _stamp_user(test_engine, user_id, created_at=now)
+
+    assert {(r[0], r[1]): (r[2], r[3]) for r in rows} == {
+        ("2003-05-01", "all"): (4, 1),
+        ("2003-05-01", "search"): (1, 1),
+        ("2003-05-01", "direct"): (1, 0),
+        ("2003-05-01", "other"): (1, 0),
+        ("2003-05-15", "all"): (1, 0),
+        ("2003-05-15", "search"): (1, 0),
+        ("2003-05-15", "direct"): (0, 0),
+        ("2003-05-15", "other"): (0, 0),
+    }
+    group = {(r[0], r[1]): r[4:] for r in rows}
+    low, high = group[("2003-05-01", "all")]
+    assert low < 0.25 < high
+    assert group[("2003-05-15", "direct")] == [None, None]
+    assert empty == []
+
+
+@pytest.mark.asyncio
+async def test_fetch_returning_users_counts_established_accounts_only(test_engine):
+    """Two weeks up to the anchor 2003-06-28: 06-15..06-21 is the base, 06-22..06-28 the week.
+
+    stays: active in both. leaves: base only. young: 29 days old when the base week began.
+    guest: still a guest. promoted: registered in the middle of the base week. joins: active
+    in the later week only, so not in the base.
+    """
+    anchor = _FLOW_ANCHOR
+    base_start = anchor - datetime.timedelta(days=13)
+    old, limit = _utc(2003, 1, 1), _utc(2003, 5, 16)
+    assert (base_start - limit.date()).days == queries.TENURE_ESTABLISHED_DAYS
+    ids = await _fresh_users(test_engine, 6, "returning")
+    stays, leaves, young, guest, promoted, joins = ids
+    await _stamp_user(test_engine, stays, created_at=limit)
+    await _stamp_user(test_engine, leaves, created_at=old)
+    await _stamp_user(test_engine, young, created_at=limit + datetime.timedelta(days=1))
+    await _stamp_user(test_engine, guest, created_at=old, is_guest=True)
+    await _stamp_user(test_engine, promoted, created_at=old, promoted_at=_utc(2003, 6, 18))
+    await _stamp_user(test_engine, joins, created_at=old)
+    seeds = [(user, base_start) for user in (stays, leaves, young, guest, promoted)]
+    seeds += [(user, anchor) for user in (stays, young, guest, promoted, joins)]
+    try:
+        async with _seeded_activity(test_engine, seeds):
+            async with test_engine.connect() as conn:
+                rows = await trends.fetch_returning_users(conn, base_start, anchor)
+                too_short = await trends.fetch_returning_users(
+                    conn, base_start + datetime.timedelta(days=1), anchor
+                )
+    finally:
+        now = datetime.datetime.now(datetime.timezone.utc)
+        for user_id in ids:
+            await _stamp_user(test_engine, user_id, created_at=now)
+
+    assert [r[:3] for r in rows] == [[anchor.isoformat(), 2, 1]]
+    assert rows[0][3] < 0.5 < rows[0][4]
+    assert too_short == []
 
 
 def _tenure_row(rows: list[list[typing.Any]], day: datetime.date) -> list[int]:
