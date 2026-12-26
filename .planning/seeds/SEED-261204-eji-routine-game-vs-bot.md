@@ -94,7 +94,8 @@ Set aside:
   0 for the move). Built so that it can be removed again.
 - **D5 Move confirmation.** Preview, then confirm or take back; taking back before the confirmation is
   free. A safe move scores 1, a blunder 0. With live feedback on, the move after a wrong threat answer
-  does not score (neither points nor possible points), because the feedback was a hint.
+  does not score (neither points nor possible points), because the feedback was a hint. **Reversed on
+  2026-12-26 (D-76 of Phase 288):** it scores.
 - **D6 Time and time controls.** No drill timers: the game clock runs during the questions, and the
   player budgets it as in a real game. 10+0 and slower, no blitz.
 - **D7 Daily goal:** a slider from 0 to 3 games, default 1, which is also the most games a day. It can

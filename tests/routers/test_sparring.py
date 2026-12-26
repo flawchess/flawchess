@@ -184,17 +184,21 @@ async def test_a_right_answer_and_a_safe_move(player: Player) -> None:
     assert moved["points"] == {"scored": 4, "possible": 4}
 
 
-async def test_a_wrong_answer_never_names_the_threat_and_the_move_does_not_score(
+async def test_a_wrong_answer_never_names_the_threat_and_the_move_scores(
     player: Player,
 ) -> None:
-    """AC-5, D5."""
+    """AC-5, D-76."""
     game = await player.new_game()
     answered = await player.answer(game, _FIRST)
     assert (answered["threat"]["result"], answered["threat"]["correct"]) == ("missed", False)
     assert KEY not in json.dumps(answered)
     moved = await player.move(game, _FIRST)
-    assert moved["move"] == {"is_blunder": False, "tier": None, "points": None}
-    assert moved["points"] == {"scored": 0, "possible": 3}
+    assert moved["move"] == {
+        "is_blunder": False,
+        "tier": None,
+        "points": {"scored": 1, "possible": 1},
+    }
+    assert moved["points"] == {"scored": 1, "possible": 4}
 
 
 async def test_the_critical_question_is_revealed_after_the_move(
@@ -363,7 +367,7 @@ async def test_without_live_feedback_nothing_shows_before_the_end(
     assert (early.status_code, early.json()["detail"]) == (409, "not_finished")
     await player.finish(game)
     summary = await player.summary(game)
-    # Missed (0 of 3), guess right (1), best move (2) and safe (1): no hint was given, so it scores.
+    # Missed (0 of 3), guess right (1), best move (2) and safe (1).
     assert summary["points"] == {"scored": 4, "possible": 7}
     assert summary["threat"] == {"count": 1, "right": 0, "points": {"scored": 0, "possible": 3}}
 
@@ -694,7 +698,7 @@ async def test_the_review_has_the_stored_threats(player: Player, graders: Grader
 async def test_the_review_shows_the_answers_and_where_points_were_lost(
     player: Player, graders: Graders
 ) -> None:
-    """D-70 to D-75, AC-24, AC-26, server side. Without live feedback, so every move scores."""
+    """D-70 to D-75, AC-24, AC-26, server side."""
     graders.by_ply = {18: grade(critical=True), 20: grade(verdict="none")}
     # 0.07: an inaccuracy. 0.3: a blunder.
     graders.drops = {GAME[18]: 0.07, GAME[22]: 0.3}
@@ -777,15 +781,15 @@ async def test_the_parts_of_a_review_add_up_to_its_points(
 
 
 async def test_the_review_leaves_out_what_did_not_score(player: Player, graders: Graders) -> None:
-    """D-71: the move after "look again" scores nothing, nor does anything after banking."""
+    """D-71: nothing after banking scores. The move after a wrong answer does (D-76)."""
     graders.by_ply = {18: grade(cp=900), 20: grade(cp=900), 22: grade(verdict="none", cp=900)}
     game = await player.new_game()
     await player.play_turn(game, 16, None)
     for ply in (18, 20, 22):
         await player.play_turn(game, ply)
     turns = {t["ply"]: t for t in await _review(player, await player.finish(game))}
-    assert turns[16]["points"] == {"scored": 0, "possible": 3}
-    assert turns[16]["move"]["points"] is None
+    assert turns[16]["points"] == {"scored": 1, "possible": 4}
+    assert turns[16]["move"]["points"] == {"scored": 1, "possible": 1}
     assert turns[18]["points"] == {"scored": 4, "possible": 4}
     # Banked: the threat still shows, without points.
     assert turns[20]["points"] == {"scored": 0, "possible": 0}

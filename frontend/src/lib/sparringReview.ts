@@ -72,7 +72,7 @@ export function reviewParts({ threat, critical, move }: SparringTurnReview): Rev
   const parts: ReviewPart[] = [];
   if (threat !== null) parts.push({ key: 'threat', text: threatText(threat), points: threat.points });
   if (critical !== null) parts.push({ key: 'guess', text: guessText(critical), points: critical.points });
-  // Without points the move was not scored: "look again" had given it away (D5).
+  // Without points the move was not scored: the points were banked before it (D10).
   if (move !== null && move.points !== null) {
     parts.push({ key: 'move', text: moveText(move), points: move.points });
   }

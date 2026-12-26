@@ -27,7 +27,7 @@ _WRONG = (AnswerResult.MISSED, AnswerResult.WRONG_ARROW, AnswerResult.FALSE_ALAR
     ],
 )
 def test_threat_answers(verdict: QuestionVerdict, result: AnswerResult, part: Part) -> None:
-    facts = TurnFacts(True, True, verdict=verdict, threat_result=result)
+    facts = TurnFacts(True, verdict=verdict, threat_result=result)
     assert score_turn(facts) == TurnScore(threat=part)
 
 
@@ -45,24 +45,21 @@ def test_threat_answers(verdict: QuestionVerdict, result: AnswerResult, part: Pa
     ],
 )
 def test_the_move_by_its_cost(drop: float, critical: Part, safe: Part) -> None:
-    facts = TurnFacts(True, True, is_critical=True, guessed_critical=True, move_drop=drop)
+    facts = TurnFacts(True, is_critical=True, guessed_critical=True, move_drop=drop)
     assert score_turn(facts) == TurnScore(guess=Part(1, 1), critical_move=critical, safe_move=safe)
 
 
 @pytest.mark.parametrize(("critical", "guess"), itertools.product((True, False), repeat=2))
 def test_the_guess(critical: bool, guess: bool) -> None:
-    facts = TurnFacts(True, False, is_critical=critical, guessed_critical=guess)
+    facts = TurnFacts(False, is_critical=critical, guessed_critical=guess)
     assert score_turn(facts).guess == Part(int(critical == guess), 1)
 
 
 @pytest.mark.parametrize("result", _WRONG)
-def test_a_wrong_answer_with_live_feedback_voids_the_move_but_not_the_guess(
-    result: AnswerResult,
-) -> None:
-    """D5, D-13: neither points nor possible points for the move."""
+def test_the_guess_and_the_move_score_after_a_wrong_answer(result: AnswerResult) -> None:
+    """D-13, D-76: a wrong threat answer costs its own points and nothing else."""
     verdict = _NONE if result == AnswerResult.FALSE_ALARM else _THREAT
     facts = TurnFacts(
-        live_feedback=True,
         check_blunder=True,
         verdict=verdict,
         threat_result=result,
@@ -70,29 +67,24 @@ def test_a_wrong_answer_with_live_feedback_voids_the_move_but_not_the_guess(
         guessed_critical=True,
         move_drop=0.0,
     )
-    score = score_turn(facts)
-    assert (score.critical_move, score.safe_move) == (None, None)
-    assert score.guess == Part(1, 1)
-    assert score.scored == 1
-
-
-@pytest.mark.parametrize("result", _WRONG)
-def test_without_live_feedback_the_move_scores_after_a_wrong_answer(result: AnswerResult) -> None:
-    facts = TurnFacts(False, True, verdict=_THREAT, threat_result=result, move_drop=0.0)
-    assert score_turn(facts).safe_move == Part(1, 1)
+    assert score_turn(facts) == TurnScore(
+        threat=Part(0, 1 if verdict == _NONE else 3),
+        guess=Part(1, 1),
+        critical_move=Part(2, 2),
+        safe_move=Part(1, 1),
+    )
 
 
 def test_a_smaller_threat_is_no_wrong_answer() -> None:
     facts = TurnFacts(
-        True, True, verdict=_THREAT, threat_result=AnswerResult.SMALLER_THREAT, move_drop=0.0
+        True, verdict=_THREAT, threat_result=AnswerResult.SMALLER_THREAT, move_drop=0.0
     )
     assert score_turn(facts) == TurnScore(threat=Part(1, 3), safe_move=Part(1, 1))
 
 
-def test_an_answer_that_was_graded_too_late_is_unscored_and_gives_no_hint() -> None:
-    """D2: the player never saw the verdict, so the move scores."""
+def test_an_answer_that_was_graded_too_late_is_unscored_and_the_move_scores() -> None:
+    """D2: the player never saw the verdict."""
     facts = TurnFacts(
-        True,
         True,
         verdict=_THREAT,
         threat_result=AnswerResult.MISSED,
@@ -103,18 +95,17 @@ def test_an_answer_that_was_graded_too_late_is_unscored_and_gives_no_hint() -> N
 
 
 def test_nothing_answered_or_graded_scores_nothing() -> None:
-    assert score_turn(TurnFacts(True, True)) == TurnScore()
+    assert score_turn(TurnFacts(True)) == TurnScore()
     # Answered, but the threat grading failed.
-    ungraded = TurnFacts(True, True, threat_result=AnswerResult.CAUGHT)
+    ungraded = TurnFacts(True, threat_result=AnswerResult.CAUGHT)
     assert score_turn(ungraded) == TurnScore()
     # The critical question was asked and the player moved without answering it.
-    unasked = TurnFacts(True, True, is_critical=True, move_drop=0.3)
+    unasked = TurnFacts(True, is_critical=True, move_drop=0.3)
     assert score_turn(unasked) == TurnScore(safe_move=Part(0, 1))
 
 
 def test_no_combination_scores_more_than_possible() -> None:
     options = itertools.product(
-        (True, False),
         (True, False),
         (None, *QuestionVerdict),
         (None, *(r for r in AnswerResult if r != AnswerResult.TIMEOUT)),
@@ -124,7 +115,7 @@ def test_no_combination_scores_more_than_possible() -> None:
         (None, 0.0, 0.07, 0.12, 0.5),
     )
     for values in options:
-        verdict, result = values[2], values[3]
+        verdict, result = values[1], values[2]
         if verdict in (_NONE, _UNCLEAR) and result in (
             AnswerResult.CAUGHT,
             AnswerResult.SMALLER_THREAT,

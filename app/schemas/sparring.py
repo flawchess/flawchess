@@ -169,7 +169,7 @@ class MoveFeedback(BaseModel):
     is_blunder: bool
     # The tier after a critical question, else None.
     tier: MoveTier | None
-    # None when the move does not score: after a wrong threat answer, or with nothing to score.
+    # None when the move does not score: the points were banked before it (D10).
     points: Points | None
 
 

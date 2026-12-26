@@ -457,7 +457,7 @@ async def test_points_and_score_boards(new_player: NewPlayer, clock: Clock) -> N
     partial = await player.new_game(check_critical=False)
     await player.play_turn(partial, 16)
     await player.finish(partial)
-    assert [_own(board) for board in await _boards(player)] == [(8, 2, False), (57, 1, True)]
+    assert [_own(board) for board in await _boards(player)] == [(9, 2, False), (62, 1, True)]
 
 
 async def test_games_that_do_not_count_stay_off_both_boards(

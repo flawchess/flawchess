@@ -9,8 +9,8 @@ never costs anybody Score %.
 - **Critical move** (2 / 1 / 0): the move after the critical question, as in Personalized Puzzles.
 - **Safe move** (1 / 0): the move is no blunder.
 
-D5: with live feedback on, the move after a wrong threat answer scores nothing, because "wrong" was a
-hint. A smaller threat is not wrong (D-13).
+D-76: the move scores after a wrong threat answer too, although "look again" was a hint. The wrong
+answer has already cost its points.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Final
 
-from app.models.threat_check import CORRECT_RESULTS, AnswerResult, QuestionVerdict
+from app.models.threat_check import AnswerResult, QuestionVerdict
 from app.services.sparring_rules import (
     CRITICAL_GUESS_POINTS,
     CRITICAL_MOVE_MAX_POINTS,
@@ -57,7 +57,6 @@ class Part:
 class TurnFacts:
     """What scoring needs to know of a turn. None: not asked, not answered, or not graded."""
 
-    live_feedback: bool
     check_blunder: bool
     verdict: QuestionVerdict | None = None
     threat_result: AnswerResult | None = None
@@ -107,16 +106,6 @@ def is_blunder(drop: float) -> bool:
     return drop >= MOVE_BLUNDER_DROP
 
 
-def move_was_hinted(facts: TurnFacts) -> bool:
-    """D5: the player was told that the threat answer was wrong before the move."""
-    return (
-        facts.live_feedback
-        and not facts.answer_void
-        and facts.threat_result is not None
-        and facts.threat_result not in CORRECT_RESULTS
-    )
-
-
 def _threat(facts: TurnFacts) -> Part | None:
     if facts.verdict is None or facts.threat_result is None or facts.answer_void:
         return None
@@ -132,7 +121,7 @@ def _guess(facts: TurnFacts) -> Part | None:
 
 def score_turn(facts: TurnFacts) -> TurnScore:
     threat, guess = _threat(facts), _guess(facts)
-    if facts.move_drop is None or move_was_hinted(facts):
+    if facts.move_drop is None:
         return TurnScore(threat=threat, guess=guess)
     return TurnScore(
         threat=threat,

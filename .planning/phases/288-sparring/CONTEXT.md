@@ -24,7 +24,7 @@ on.
 | D2 | The server grades. Grading starts when the bot has chosen its move, before it is shown. The game clock pauses when the player answers before the grade is there; after 3 s the question is unscored and the game goes on. An unreachable server never blocks the game. Live games get reserved engine capacity |
 | D3 | Threat question on every move after the opening, also outside the drill's eval band; not in check; ends when the game is decided |
 | D4 | "One critical move or several?" at critical positions plus decoys; the answer is revealed after the move. 1 point for the guess, 2 / 1 / 0 for the move. Removable |
-| D5 | Move preview, then confirm or take back. Safe 1, blunder 0. With live feedback on, the move after a wrong threat answer does not score |
+| D5 | Move preview, then confirm or take back. Safe 1, blunder 0. With live feedback on, the move after a wrong threat answer does not score (reversed by D-76: it scores) |
 | D6 | No drill timers; 10+0 and slower |
 | D7 | Daily goal 0 to 3 games, default 1, also the most games a day. A game resigned before move 10 uses a slot and does not count to the goal (amended by D-51) |
 | D8 | Weekly Points and Score %. A game counts when the bot's rating is at most 200 below the player's; players without imported games are left out; Score % only with all three checks on |
@@ -41,7 +41,7 @@ threshold on expected score; a complete day stays complete). Further ones:
   points. **Amended by D-56:** move 6.
 - **D-12 Turns without a routine:** a position that occurred before in the game, and a position with one legal move. Nothing is asked, confirmed or scored. In check only the threat question is left out.
 - **D-13 A smaller threat is not a wrong answer** (1 of 3 points, as in the drill), so the move after it scores.
-  The guess of D4 also scores after a wrong threat answer: D5 speaks of the move.
+  The guess of D4 also scores after a wrong threat answer: D5 speaks of the move. **Amended by D-76:** the move scores after a wrong answer too.
 - **D-14 Decided is read at the player's turns.** The first turn past 8 still scores, the second one banks and
   does not. A turn without a grade (server away) neither counts nor breaks the row.
 - **D-15 Points belong to the week the turn was scored in,** and count at once. A game that is left unfinished
@@ -195,7 +195,7 @@ threshold on expected score; a complete day stays complete). Further ones:
 - **D-71 One points chip per scored turn, on the player's move in the move list,** "scored/possible" of the turn, e.g. `2/4`. Grey for 0, yellow for
   partial, green for full, by the share, so 1 of 1 is green (owner). Right-aligned in the move's column (owner). When the game ended between the answer and the move, the chip is on the bot's last move (overridable). Set aside: a chip each on the bot's and the player's move (twice the clutter),
   and one on the bot's move (reads as the bot's score, and sits a row too high when the player is White). No chip on a turn without scored parts
-  (graded too late, hinted by "look again", after banking). Only the player sees the chips, as with the threat arrows.
+  (graded too late, after banking). Only the player sees the chips, as with the threat arrows.
 - **D-72 A click or tap on the chip opens the position before the player's move,** where the questions were asked and where the threat arrows apply. The
   chip gets a selected ring, since the board then marks the bot's move. Hovering changes the strip only, not the board. The strip keeps the Sparring text
   until the player goes to another move; stepping through the game shows the usual strip, so Best and Punish stay reachable.
@@ -210,6 +210,10 @@ threshold on expected score; a complete day stays complete). Further ones:
   smaller threats stay thin. On a graded turn the stored threats also replace an admin's live threat arrows: the answer was graded by them. The arrows show whenever that position is on the board, not only after a click on the chip.
 - **D-75 "Review game" opens at the first turn that lost points,** with its breakdown in the strip. Without one it opens as before, at the first turn that
   can have questions.
+- **D-76 The move scores after a wrong threat answer too** (owner's UAT, 2026-12-26), with live feedback on or off. Reverses D5. "Look again" is a hint,
+  but some help is fine in a training game, and the wrong answer has already cost its points. In the review the move's missing points looked like
+  an error ("18... Bxf7", the best move, without a chip). Scoring no longer depends on the live feedback. Points stored for dev games before this change
+  stay as they were on the weekly boards; the review and the summary work them out anew.
 
 ## Deferred
 
@@ -228,7 +232,7 @@ threshold on expected score; a complete day stays complete). Further ones:
 | AC-1 | Dev measurement of the grading time, one game and eight at once, with background eval load: at least 95% of the answers given 2 s after the bot's move appears have their grade within 3 s | script, numbers in SUMMARY |
 | AC-2 | While a live game runs, background searches leave the reserved workers free; without one they use the whole pool | test |
 | AC-3 | Migration applies to and rolls back from a database with old rows; `alembic check` is clean | test |
-| AC-4 | Scoring follows D4, D5 and D-13 for every combination of answers; unscored parts count neither as points nor as possible points | test |
+| AC-4 | Scoring follows D4, D5, D-13 and D-76 for every combination of answers; unscored parts count neither as points nor as possible points | test |
 | AC-5 | The answer key never leaves the server before the player has answered; with live feedback off no verdict or points before the game is over | test |
 | AC-6 | A question whose grade takes longer than 3 s is unscored, on the server and on the screen, and the game goes on | test, app |
 | AC-7 | With the server unreachable during a game, the game can be played to its end; nothing blocks for longer than 3 s | test, app |

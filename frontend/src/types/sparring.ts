@@ -103,7 +103,7 @@ export interface SparringCriticalFeedback {
 export interface SparringMoveFeedback {
   is_blunder: boolean;
   tier: SparringMoveTier | null;
-  /** null when the move does not score. */
+  /** null when the move does not score: the points were banked before it (D10). */
   points: SparringPoints | null;
 }
 

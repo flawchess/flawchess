@@ -88,7 +88,6 @@ def position_of(turn: SparringTurn) -> PositionGrade | None:
 
 def facts_of(game: SparringGame, turn: SparringTurn) -> TurnFacts:
     return TurnFacts(
-        live_feedback=game.live_feedback,
         check_blunder=game.check_blunder,
         verdict=None if turn.verdict is None else QuestionVerdict(turn.verdict),
         threat_result=None if turn.threat_result is None else AnswerResult(turn.threat_result),
