@@ -183,6 +183,10 @@ threshold on expected score; a complete day stays complete). Further ones:
   engine's lines and Maia's policy behind a grade, which can be computed again from the game.
 - **D-68 Onyx the Cat presents the mode, not Sly the Coyote** (owner, 2026-12-25; amends D-20, D-57): the card, the rules and the setup.
   In the game the chosen bot still asks, so the card's pitch now says "we ask you the questions", not "I". The other copy stays.
+- **D-69 "Unclear" says why when no single move is the threat** (owner's UAT, 2026-12-26). After 1.e4 c6 2.d4 d5 3.Nc3 dxe4 4.Nxe4 Bf5 5.Ng5 Nf6
+  6.N1f3 a pass costs 0.16 to 0.22 expected score against Ne5, Bc4 or Bd3, and none stands out by 0.15 over the fourth line. The grade stays; the
+  bot now says "No clear threat, only plans." The feedback has `no_clear_threat` for it, set only for the grader's own "unclear". A capped
+  search and an engine-only key keep "Unclear, so accepted."
 
 ## Deferred
 

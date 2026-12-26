@@ -1,6 +1,6 @@
 # Phase 288 Summary: Sparring
 
-Built autonomously on 2026-12-24 on `phase/288-sparring`, not merged. Decisions D-11 to D-68 and AC-1 to AC-23 in
+Built autonomously on 2026-12-24 on `phase/288-sparring`, not merged. Decisions D-11 to D-69 and AC-1 to AC-23 in
 `CONTEXT.md`, the step log in `PLAN.md`, what the owner has to check in `UAT.md`. The bot resignation switch went to `main`
 before the phase (`e2b6734bc`).
 
@@ -122,6 +122,8 @@ them after the review fixes.
 - **Moves taken back, times and the rules version are recorded** (D-67). Evidence: `test_a_turn_keeps_what_was_tried_and_how_long_it_took`,
   `test_turns_from_before_the_record_was_kept`, `sparringRoutine.test.ts`, `useSparringRoutine.test.ts`, `SparringGame.test.tsx`; browser: four games, two
   moves tried and taken back at every turn, the stored rows match what was on the board.
+- **"No clear threat, only plans."** (D-69) in place of "Unclear, so accepted." where the grader itself says unclear. Evidence: `test_sparring.py`
+  (set without an unclear reason, not with one), `sparringCopy.test.ts` (wording); one row at 375 px in all themes, measured in Chrome (a longer wording wrapped in Frozen Lake).
 - **"Review game" and the Analyzing badge.** The result dialog has one label for every game (was "Review the threats" or "Analyze this game"). While a
   game is analyzed, the analysis board keeps the eval chart's space free, with the badge in it (in the phones' Eval tab at its top: the middle is
   below the fold at 375x553). The badge has the amber look of the other "Stockfish is working" places, also in the Library, and only its icon pulses.

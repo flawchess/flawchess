@@ -89,6 +89,9 @@ export interface SparringThreatFeedback {
   /** The bot has a threat that is too hard to ask for, so every answer was accepted (D-63): whether
    * the player's arrow was it. Absent in a game saved before this field existed. */
   hidden?: 'spotted' | 'missed' | null;
+  /** Accepted because the bot has good moves and none of them stands out as the threat (D-69).
+   * Absent in a game saved before this field existed. */
+  no_clear_threat?: boolean;
 }
 
 export interface SparringCriticalFeedback {

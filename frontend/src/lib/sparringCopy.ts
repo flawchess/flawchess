@@ -63,8 +63,12 @@ const HIDDEN_THREAT_NOTE: Record<'spotted' | 'missed', CoachNote> = {
   missed: { text: 'I have a well-hidden threat.', tone: 'partial' },
 };
 
-function threatNote({ result, hidden }: SparringThreatFeedback): CoachNote {
+/** Says why every answer was accepted: "Unclear" alone left the player looking for a threat (D-69). */
+const NO_CLEAR_THREAT_NOTE = 'No clear threat, only plans.';
+
+function threatNote({ result, hidden, no_clear_threat }: SparringThreatFeedback): CoachNote {
   if (hidden != null) return HIDDEN_THREAT_NOTE[hidden];
+  if (no_clear_threat === true) return { text: NO_CLEAR_THREAT_NOTE, tone: resultTone(result) };
   return { text: THREAT_NOTE[result], tone: resultTone(result) };
 }
 

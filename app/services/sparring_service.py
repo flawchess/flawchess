@@ -366,6 +366,16 @@ def _hidden_threat(turn: SparringTurn) -> HiddenThreatWire | None:
     return "spotted" if turn.arrow_uci[:_SQUARES] in key else None
 
 
+def _no_clear_threat(turn: SparringTurn) -> bool:
+    """D-69: unclear by the grader's own verdict: passing is expensive, but no single move is the
+    threat. With an `unclear_reason` it is unclear for another cause, which this must not claim."""
+    return (
+        turn.threat_result == AnswerResult.ACCEPTED_UNCLEAR
+        and turn.verdict == QuestionVerdict.UNCLEAR
+        and turn.unclear_reason is None
+    )
+
+
 def _add_feedback(state: TurnState, game: SparringGame, turn: SparringTurn) -> None:
     """D2, D4, D5: right or wrong after the threat answer, the rest after the move. Never which move
     the threat was."""
@@ -377,6 +387,7 @@ def _add_feedback(state: TurnState, game: SparringGame, turn: SparringTurn) -> N
             correct=result in CORRECT_RESULTS,
             points=_points(score.threat),
             hidden=_hidden_threat(turn),
+            no_clear_threat=_no_clear_threat(turn),
         )
     if turn.move_uci is None:
         return

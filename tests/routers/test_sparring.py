@@ -170,6 +170,7 @@ async def test_a_right_answer_and_a_safe_move(player: Player) -> None:
         "correct": True,
         "points": {"scored": 3, "possible": 3},
         "hidden": None,
+        "no_clear_threat": False,
     }
     assert answered["move"] is None
     moved = await player.move(game, _FIRST)
@@ -247,6 +248,7 @@ async def test_an_unclear_key_accepts_both_answers(
         assert state["threat"]["result"] == "accepted_unclear"
         assert state["threat"]["points"] == {"scored": 1, "possible": 1}
         assert state["threat"]["hidden"] == hidden
+        assert state["threat"]["no_clear_threat"] is False
 
 
 @pytest.mark.parametrize("reason", ["node_cap", "engine_only", None])
@@ -254,11 +256,13 @@ async def test_an_unclear_question_without_a_sure_threat_claims_none(
     player: Player, graders: Graders, reason: UnclearReason | None
 ) -> None:
     """D-63, D-66: only a threat the grader is sure of is called hidden. A capped search leaves it
-    open, and behind an engine-only key no loss is forced."""
+    open, and behind an engine-only key no loss is forced. D-69: only without such a reason does the
+    bot say that no single move is the threat."""
     graders.default = grade(verdict="unclear", unclear_reason=reason)
     state = await player.answer(await player.new_game(), _FIRST, None)
     assert state["threat"]["result"] == "accepted_unclear"
     assert state["threat"]["hidden"] is None
+    assert state["threat"]["no_clear_threat"] is (reason is None)
 
 
 async def test_a_smaller_threat_next_to_an_unclear_key_is_accepted(

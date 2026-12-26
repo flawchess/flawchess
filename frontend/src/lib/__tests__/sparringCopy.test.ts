@@ -35,6 +35,10 @@ const NOTES: RoutineNote[] = [
       feedback: { result: 'accepted_unclear', correct: true, points, hidden },
     }),
   ),
+  {
+    kind: 'threat',
+    feedback: { result: 'accepted_unclear', correct: true, points, no_clear_threat: true },
+  },
   ...THREATS.map((result): RoutineNote => ({ kind: 'threat', feedback: { result, correct: true, points } })),
   ...[true, false].flatMap((is_blunder): RoutineNote[] => [
     { kind: 'move', critical: null, move: { is_blunder, tier: null, points } },
@@ -91,6 +95,16 @@ describe('the coach’s copy fits the panel', () => {
     expect(say('spotted')).toEqual([{ text: 'You spotted my hidden threat.', tone: 'correct' }]);
     expect(say('missed')).toEqual([{ text: 'I have a well-hidden threat.', tone: 'partial' }]);
     expect(say(null)).toEqual([{ text: 'Unclear, so accepted.', tone: 'correct' }]);
+  });
+
+  it('says why it accepted the answer when no single move is the threat', () => {
+    const feedback = { result: 'accepted_unclear', correct: true, points, hidden: null } as const;
+    expect(noteCopy({ kind: 'threat', feedback: { ...feedback, no_clear_threat: true } })).toEqual([
+      { text: 'No clear threat, only plans.', tone: 'correct' },
+    ]);
+    expect(noteCopy({ kind: 'threat', feedback: { ...feedback, no_clear_threat: false } })).toEqual([
+      { text: 'Unclear, so accepted.', tone: 'correct' },
+    ]);
   });
 
   it('asks every question in one row and says the rest in two', () => {
