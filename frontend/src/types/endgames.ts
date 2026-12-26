@@ -253,6 +253,8 @@ export interface EndgameEloTimelineResponse {
 // payload takes no filters: every number describes the ranked sample
 // (rated games vs human opponents within 100 Elo, last 36 months, <= 1000 games
 // per time control), so a value and its percentile always describe the same games.
+// With "Include bot games in statistics" on, the values also cover the bot games
+// (`bot_games` > 0), while percentiles still rank the ranked sample alone.
 
 export type TimeControlBucket = 'bullet' | 'blitz' | 'rapid' | 'classical';
 
@@ -323,6 +325,8 @@ export interface RankedTimePressureOut {
 export interface RankedTcStats {
   tc: TimeControlBucket;
   ranked_games: number;
+  /** Bot games the values also cover; 0 unless the user includes them in statistics. */
+  bot_games: number;
   anchor_games: number;
   anchor_min_games: number;
   anchor: RatingAnchorOut | null;
@@ -339,8 +343,8 @@ export interface RankedTcStats {
   type_categories: EndgameCategoryStats[];
 }
 
-/** `tcs` lists only time controls with at least one ranked-sample game, ordered
- *  bullet, blitz, rapid, classical. An empty ranked sample returns []. */
+/** `tcs` lists only time controls with at least one ranked-sample game (or bot game,
+ *  when included), ordered bullet, blitz, rapid, classical. No game returns []. */
 export interface EndgameRankedStatsResponse {
   tcs: RankedTcStats[];
 }

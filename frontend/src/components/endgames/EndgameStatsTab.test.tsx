@@ -6,14 +6,16 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import type { EndgameRankedStatsResponse } from '@/types/endgames';
 import { buildRankedResponse, buildRankedTc, buildWdl } from './stats/rankedFixtures';
 
-const { rankedHook, rankedState } = vi.hoisted(() => {
+const { insightsState, rankedHook, rankedState } = vi.hoisted(() => {
   const state: { data: EndgameRankedStatsResponse | null } = { data: null };
   return {
+    // cacheIsEmpty: the server has no report yet, the state that auto-generates one.
+    insightsState: { cacheIsEmpty: false, generate: vi.fn(async () => undefined) },
     rankedState: state,
     rankedHook: vi.fn<
       (options?: { enabled?: boolean }) => {
@@ -35,9 +37,15 @@ vi.mock('@/hooks/useEndgames', () => ({
 
 vi.mock('@/hooks/useEndgameInsights', () => ({
   useEndgameInsightsGenerating: () => false,
-  useCachedEndgameInsights: () => ({ data: null, isLoading: false, isError: false }),
+  useCachedEndgameInsights: () => ({
+    data: null,
+    isLoading: false,
+    isError: false,
+    isSuccess: insightsState.cacheIsEmpty,
+    dataUpdatedAt: 1,
+  }),
   useEndgameInsights: () => ({
-    mutateAsync: vi.fn(),
+    mutateAsync: insightsState.generate,
     isPending: false,
     isError: false,
     error: null,
@@ -90,6 +98,8 @@ beforeEach(async () => {
   vi.resetModules();
   localStorage.clear();
   rankedHook.mockClear();
+  insightsState.cacheIsEmpty = false;
+  insightsState.generate.mockClear();
   ({ EndgameStatsTab } = await import('./EndgameStatsTab'));
 });
 
@@ -218,5 +228,37 @@ describe('EndgameStatsTab with a ranked payload', () => {
     expect(byId('mock-score-chart').getAttribute('data-points')).toBe('1');
     expect(byId('mock-score-chart').getAttribute('data-window')).toBe('100');
     expect(byId('mock-elo-timeline').getAttribute('data-window')).toBe('80');
+  });
+});
+
+describe('EndgameStatsTab with bot games included', () => {
+  it('names the bot games next to the numbers they are part of', () => {
+    rankedState.data = buildRankedResponse([
+      buildRankedTc('classical', { ranked_games: 1, bot_games: 176, anchor_games: 1 }),
+    ]);
+    renderTab();
+    const line = 'Your classical games from the last 36 months vs. opponents within ±100 Elo, plus 176 bot games.';
+    expect(byId('endgame-overall-score-card').textContent).toContain(line);
+    expect(byId('endgame-overall-entry-card').textContent).toContain(line);
+  });
+
+  it('does not mention bot games without any', () => {
+    rankedState.data = buildRankedResponse([buildRankedTc('rapid')]);
+    renderTab();
+    expect(byId('endgame-overall-score-card').textContent).not.toContain('bot game');
+  });
+
+  it('auto-generates insights for ranked games, never for bot games alone', async () => {
+    insightsState.cacheIsEmpty = true;
+    rankedState.data = buildRankedResponse([
+      buildRankedTc('blitz', { ranked_games: 0, bot_games: 5, anchor_games: 0 }),
+    ]);
+    const { unmount } = renderTab();
+    expect(insightsState.generate).not.toHaveBeenCalled();
+    unmount();
+
+    rankedState.data = buildRankedResponse([buildRankedTc('blitz', { ranked_games: 4, bot_games: 5 })]);
+    renderTab();
+    await waitFor(() => expect(insightsState.generate).toHaveBeenCalledTimes(1));
   });
 });

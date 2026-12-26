@@ -9,6 +9,7 @@ statistics shapes. Numeric parity with the Stage A/B CTEs lives in
 from __future__ import annotations
 
 import datetime
+from dataclasses import replace
 from types import SimpleNamespace
 from typing import NamedTuple
 
@@ -709,3 +710,111 @@ def test_quintile_bullets_carry_the_99_percent_gate() -> None:
     assert lopsided[0].significant is True
     even = build_quintile_bullets("blitz", {key: (10, 0, 10)}, {key: (10, 0, 10)}, {})
     assert even[0].significant is False
+
+
+# ── Bot games (user setting "Include bot games in statistics") ───────────────
+
+_BOT_FIRST_INDEX = 1000  # index offset, so bot game ids never collide with ranked ones
+_BOT_ENDGAMES = 60
+_BOT_NON_ENDGAMES = 12
+
+
+def _bot_inputs(
+    *, tc: TimeControlBucket = "blitz", user_elo: int | None = None, n_endgame: int = _BOT_ENDGAMES
+) -> RankedInputs:
+    """Bot games as ``fetch_bot_game_inputs`` returns them: rows only, nothing persisted."""
+    endgames = range(_BOT_FIRST_INDEX, _BOT_FIRST_INDEX + n_endgame)
+    others = range(endgames.stop, endgames.stop + _BOT_NON_ENDGAMES)
+    games = [
+        RankedGameRow(
+            game_id=i + 1,
+            played_at=_NOW,
+            platform="flawchess",
+            time_control_str="180+0",
+            user_elo=user_elo,
+            eval_pending=False,
+        )
+        for i in [*endgames, *others]
+    ]
+    return RankedInputs(
+        games_by_tc={tc: games},
+        endgame_rows=_perf_rows(endgames, tc),
+        non_endgame_rows=_perf_rows(others, tc),
+        entry_rows=_entry_rows(endgames, tc),
+        bucket_rows=_bucket_rows(endgames, tc),
+        clock_rows=_clock_rows(endgames, tc),
+    )
+
+
+def test_bot_games_count_in_the_values() -> None:
+    """Every displayed count covers ranked plus bot games; the two are reported apart."""
+    ranked = _full_inputs(percentile_rows=_percentiles())
+    plain = _tc(build_ranked_stats(ranked))
+    both = _tc(build_ranked_stats(ranked, bot_games=_bot_inputs()))
+    assert plain.bot_games == 0
+    assert both.bot_games == _BOT_ENDGAMES + _BOT_NON_ENDGAMES
+    assert both.ranked_games == plain.ranked_games
+    assert both.overall.endgame_wdl.total == _ENDGAME_GAMES + _BOT_ENDGAMES
+    assert both.overall.non_endgame_wdl.total == _NON_ENDGAME_GAMES + _BOT_NON_ENDGAMES
+    assert both.metrics["score_gap"].n == _ENDGAME_GAMES + _BOT_ENDGAMES
+    assert both.metrics["clock_gap"].n == _ENDGAME_GAMES + _BOT_ENDGAMES
+    assert sum(b.games for b in both.buckets) == _ENDGAME_GAMES + _BOT_ENDGAMES
+
+
+def test_bot_games_leave_rank_status_and_percentiles_alone() -> None:
+    """Status, floor count, percentile and anchor count describe the ranked sample only."""
+    ranked = _full_inputs(
+        n_endgame=_METRIC_FLOOR_SHORT_GAMES, percentile_rows=_percentiles(("conversion_rate",))
+    )
+    plain = _tc(build_ranked_stats(ranked))
+    both = _tc(build_ranked_stats(ranked, bot_games=_bot_inputs()))
+    assert both.anchor_games == plain.anchor_games
+    for metric_id in _ALL_METRICS:
+        before, after = plain.metrics[metric_id], both.metrics[metric_id]
+        assert (after.status, after.floor_n, after.floor_required, after.percentile) == (
+            before.status,
+            before.floor_n,
+            before.floor_required,
+            before.percentile,
+        )
+    # 22 ranked games stay below the 30-game floor although 82 games feed the value.
+    clock_gap = both.metrics["clock_gap"]
+    assert clock_gap.status == "below_floor"
+    assert clock_gap.floor_n == _METRIC_FLOOR_SHORT_GAMES
+    assert clock_gap.n == _METRIC_FLOOR_SHORT_GAMES + _BOT_ENDGAMES
+
+
+def test_bot_games_never_feed_the_elo_timeline() -> None:
+    """The Endgame Elo series stays the ranked one; the score gap timeline moves."""
+    ranked = _timeline_inputs()
+    plain = _tc(build_ranked_stats(ranked))
+    bots = _bot_inputs()
+    # Same platform and dates as the ranked rows, so only the split keeps them out.
+    dated = [r._replace(played_at=_TIMELINE_SINCE, result="1-0") for r in bots.endgame_rows]
+    both = _tc(build_ranked_stats(ranked, bot_games=replace(bots, endgame_rows=dated)))
+    assert plain.elo_timeline
+    assert both.elo_timeline == plain.elo_timeline
+    assert both.score_gap_timeline != plain.score_gap_timeline
+
+
+def test_tc_with_bot_games_only_is_listed() -> None:
+    """A time control without a ranked game shows up, unranked, with bot-game values."""
+    inputs = RankedInputs(games_by_tc={"rapid": _games(4)})
+    response = build_ranked_stats(inputs, bot_games=_bot_inputs(tc="classical"))
+    assert [t.tc for t in response.tcs] == ["rapid", "classical"]
+    classical = _tc(response, "classical")
+    assert (classical.ranked_games, classical.anchor_games) == (0, 0)
+    assert classical.metrics["conversion_rate"].value is not None
+    for metric in classical.metrics.values():
+        assert metric.status == "below_floor"
+        assert metric.floor_n == 0
+
+
+@pytest.mark.parametrize(
+    ("user_elo", "counted"), [(None, _BOT_ENDGAMES), (1500, _BOT_ENDGAMES), (750, 0)]
+)
+def test_unknown_rating_is_not_below_800(user_elo: int | None, counted: int) -> None:
+    """The sub-800 floor drops a known low rating, not a missing one (FlawChess bot games)."""
+    inputs = RankedInputs(games_by_tc={})
+    tc_stats = _tc(build_ranked_stats(inputs, bot_games=_bot_inputs(user_elo=user_elo)))
+    assert sum(b.games for b in tc_stats.buckets) == counted

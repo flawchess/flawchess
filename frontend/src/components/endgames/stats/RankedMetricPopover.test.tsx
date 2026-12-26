@@ -57,6 +57,23 @@ describe('RankedMetricPopover body', () => {
     expect(text).not.toContain('Filters');
   });
 
+  it('names the bot games in the value and keeps them out of the percentile', () => {
+    render(
+      <RankedMetricPopover
+        metric={buildMetric('score_gap')}
+        tcStats={buildRankedTc('rapid', { bot_games: 81 })}
+        testId={TRIGGER_ID}
+      />,
+    );
+    fireEvent.click(byId(TRIGGER_ID));
+    const text = byId(`${TRIGGER_ID}-popover`).textContent ?? '';
+    expect(text).toContain('opponents within ±100 Elo, plus bot games.');
+    expect(text).toContain('The percentile is based on your ranked games only.');
+    cleanup();
+
+    expect(openPopover(buildMetric('score_gap')).textContent).not.toContain('ranked games only');
+  });
+
   it('clamps the percentile sentence into 1..99', () => {
     const popover = openPopover(buildMetric('score_gap', { percentile: 99.8 }));
     expect(popover.textContent).toContain('Better than 99% of');
@@ -150,7 +167,7 @@ describe('RankedMetricPopover for unranked cells', () => {
     );
     const text = popover.textContent ?? '';
     expect(text).toContain('Endgame Score Gap:');
-    expect(text).toContain('Not enough games to rank yet (18 of 30)');
+    expect(text).toContain('Not enough ranked games yet (18 of 30)');
     expect(text).not.toContain('Better than');
     expect(text).not.toContain('Compared against benchmarked');
     expect(byId(`${TRIGGER_ID}-footer`).textContent).toContain('n = 18');
@@ -196,7 +213,7 @@ describe('RankedMetricRow status slots', () => {
       }),
     );
     expect(byId('row-value').textContent).toBe('+5%');
-    expect(byId('row-bar').textContent).toBe('Not enough games to rank yet (18 of 30)');
+    expect(byId('row-bar').textContent).toBe('Not enough ranked games yet (18 of 30)');
     expect(screen.queryByTestId('row-bar-dot')).toBeNull();
   });
 

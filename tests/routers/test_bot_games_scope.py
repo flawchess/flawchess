@@ -79,6 +79,7 @@ _ENDPOINTS: list[tuple[str, str, dict[str, Any], dict[str, Any] | None, Any, Bot
         stats_router,
         "statistics",
     ),
+    ("GET", "/api/endgames/ranked-stats", {}, None, endgames_router, "statistics"),
     ("GET", "/api/endgames/stats", {}, None, endgames_router, "statistics"),
     ("GET", "/api/endgames/games", {"endgame_class": "rook"}, None, endgames_router, "statistics"),
     ("POST", "/api/openings/positions", {}, {}, openings_router, "statistics"),
@@ -161,6 +162,10 @@ def _global_total(body: dict[str, Any]) -> int:
     return sum(row["total"] for row in body["by_time_control"])
 
 
+def _endgame_tab_bot_games(body: dict[str, Any]) -> int:
+    return sum(tc["bot_games"] for tc in body["tcs"])
+
+
 @pytest.mark.asyncio
 async def test_settings_move_a_flawchess_game_between_surfaces(test_engine: Any) -> None:
     session_maker = async_sessionmaker(test_engine, expire_on_commit=False)
@@ -192,6 +197,8 @@ async def test_settings_move_a_flawchess_game_between_surfaces(test_engine: Any)
             stats = await client.get("/api/stats/global", headers=headers)
             assert {g["game_id"] for g in games.json()["games"]} == {human_id, bot_id}
             assert _global_total(stats.json()) == 1
+            endgames = await client.get("/api/endgames/ranked-stats", headers=headers)
+            assert endgames.json() == {"tcs": []}
 
             put = await client.put(
                 "/api/users/me/profile",
@@ -206,6 +213,15 @@ async def test_settings_move_a_flawchess_game_between_surfaces(test_engine: Any)
             stats = await client.get("/api/stats/global", headers=headers)
             assert {g["game_id"] for g in games.json()["games"]} == {human_id}
             assert _global_total(stats.json()) == 2
+            # The Endgames Stats tab shows the bot game too, and drops it again when the
+            # setting goes off.
+            endgames = await client.get("/api/endgames/ranked-stats", headers=headers)
+            assert _endgame_tab_bot_games(endgames.json()) == 1
+            await client.put(
+                "/api/users/me/profile", json={"bot_games_in_statistics": False}, headers=headers
+            )
+            endgames = await client.get("/api/endgames/ranked-stats", headers=headers)
+            assert endgames.json() == {"tcs": []}
         finally:
             async with session_maker() as session:
                 await session.execute(delete(Game).where(Game.user_id == user_id))

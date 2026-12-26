@@ -247,6 +247,13 @@ class TestComputeHash:
         )
         assert _compute_hash(a) != _compute_hash(b)
 
+    def test_hash_ignores_the_bot_games_field(self) -> None:
+        """`bot_games` is always 0 in findings; hashing it would miss every cached report."""
+        a = self._base_findings().model_copy(update={"ranked_tcs": [make_ranked_tc("blitz")]})
+        with_bots = a.ranked_tcs[0].model_copy(update={"bot_games": 7})
+        b = a.model_copy(update={"ranked_tcs": [with_bots]})
+        assert _compute_hash(a) == _compute_hash(b)
+
     def test_hash_differs_on_ranked_payload_change(self) -> None:
         """A different ranked payload -> different hash (cache discrimination)."""
         a = self._base_findings().model_copy(update={"ranked_tcs": [make_ranked_tc("blitz")]})

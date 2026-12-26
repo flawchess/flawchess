@@ -12,15 +12,15 @@ import type { RankedTcStats, TimeControlBucket } from '@/types/endgames';
 export const ENDGAME_STATS_TC_STORAGE_KEY = 'endgame_stats_tc';
 
 /**
- * Default TC: the TC with the most ranked games among TCs at or above the
- * anchor floor (any TC when none is). Ties go to the faster TC. Null when the
- * ranked sample is empty.
+ * Default TC: the TC with the most games shown (ranked, plus bot games when
+ * included) among TCs at or above the anchor floor (any TC when none is). Ties go
+ * to the faster TC. Null when there is no game.
  */
 export function pickDefaultTc(tcs: readonly RankedTcStats[]): TimeControlBucket | null {
   return pickMostPopulatedTc(
     tcs,
     (t) => t.anchor_games >= t.anchor_min_games,
-    (t) => t.ranked_games,
+    (t) => t.ranked_games + t.bot_games,
   );
 }
 

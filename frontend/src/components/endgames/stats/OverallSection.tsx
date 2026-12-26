@@ -55,16 +55,26 @@ function ScoreColumn({ label, wdl, testId }: ScoreColumnProps) {
   );
 }
 
+/** Which games the card's numbers cover; names the bot games when they are included. */
+function SampleLine({ tcStats }: { tcStats: RankedTcStats }) {
+  const { tc, bot_games: botGames } = tcStats;
+  const plusBots =
+    botGames > 0 ? `, plus ${botGames.toLocaleString()} bot ${botGames === 1 ? 'game' : 'games'}` : '';
+  return (
+    <p className="text-sm text-muted-foreground">
+      Your {tc} games from the last 36 months vs. opponents within ±100 Elo{plusBots}.
+    </p>
+  );
+}
+
 /** Card 1: score with vs. without an endgame, then the Endgame Score Gap verdict. */
 function ScoreCard({ tcStats }: { tcStats: RankedTcStats }) {
-  const { overall, tc } = tcStats;
+  const { overall } = tcStats;
   return (
     <Card className="flex flex-col" data-testid="endgame-overall-score-card">
       <CardHeader>Score with vs. without endgame</CardHeader>
       <CardBody className="flex flex-1 flex-col gap-4">
-        <p className="text-sm text-muted-foreground">
-          Your {tc} games from the last 36 months vs. opponents within ±100 Elo.
-        </p>
+        <SampleLine tcStats={tcStats} />
         <div className="flex items-end gap-4">
           <ScoreColumn
             label="No endgame"
@@ -121,9 +131,7 @@ function EntryCard({ tcStats }: { tcStats: RankedTcStats }) {
     <Card className="flex flex-col" data-testid="endgame-overall-entry-card">
       <CardHeader>Do you keep your entry advantage?</CardHeader>
       <CardBody className="flex flex-1 flex-col gap-4">
-        <p className="text-sm text-muted-foreground">
-          Your {tcStats.tc} games from the last 36 months vs. opponents within ±100 Elo.
-        </p>
+        <SampleLine tcStats={tcStats} />
         <div className="flex items-center gap-2">
           <FlowBox
             label="Entry eval"

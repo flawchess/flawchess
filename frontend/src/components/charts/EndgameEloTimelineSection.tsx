@@ -378,8 +378,8 @@ export function EndgameEloTimelineSection({
             className="text-center text-muted-foreground py-8"
             data-testid="endgame-elo-timeline-empty"
           >
-            <p className="font-medium">Not enough endgame games yet for a timeline.</p>
-            <p className="text-sm mt-1">Import more games or loosen the recency filter.</p>
+            <p className="font-medium">Not enough ranked endgame games yet for a timeline.</p>
+            <p className="text-sm mt-1">Import more games to fill it.</p>
           </div>
         </div>
       </div>

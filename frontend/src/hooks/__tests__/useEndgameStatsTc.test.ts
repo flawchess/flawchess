@@ -34,6 +34,15 @@ describe('pickDefaultTc', () => {
     expect(store.pickDefaultTc(tcs)).toBe('rapid');
   });
 
+  it('counts included bot games', () => {
+    const belowFloor = { anchor_games: 4, anchor_min_games: 30 };
+    const tcs = [
+      buildRankedTc('rapid', { ranked_games: 4, bot_games: 17, ...belowFloor }),
+      buildRankedTc('classical', { ranked_games: 1, bot_games: 176, ...belowFloor }),
+    ];
+    expect(store.pickDefaultTc(tcs)).toBe('classical');
+  });
+
   it('breaks ties toward the faster TC', () => {
     const tcs = [
       buildRankedTc('rapid', { ranked_games: 200 }),
