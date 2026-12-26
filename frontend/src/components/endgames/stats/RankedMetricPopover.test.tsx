@@ -185,7 +185,7 @@ describe('RankedMetricPopover for unranked cells', () => {
     );
     const text = popover.textContent ?? '';
     expect(text).toContain('Endgame Score Gap:');
-    expect(text).toContain('Not enough ranked games yet (18 of 30)');
+    expect(text).toContain('No percentile yet (18 of 30 ranked games)');
     expect(text).not.toContain('Better than');
     expect(text).not.toContain('Compared against benchmarked');
     expect(byId(`${TRIGGER_ID}-footer`).textContent).toContain('n = 18');
@@ -231,7 +231,7 @@ describe('RankedMetricRow status slots', () => {
       }),
     );
     expect(byId('row-value').textContent).toBe('+5%');
-    expect(byId('row-bar').textContent).toBe('Not enough ranked games yet (18 of 30)');
+    expect(byId('row-bar').textContent).toBe('No percentile yet (18 of 30 ranked games)');
     expect(screen.queryByTestId('row-bar-dot')).toBeNull();
   });
 

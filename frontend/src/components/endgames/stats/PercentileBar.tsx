@@ -26,7 +26,8 @@ function rankStatusText(
 ): string | null {
   switch (status) {
     case 'below_floor':
-      return `Not enough ranked games yet (${floorN} of ${floorRequired})`;
+      // Names the percentile: the value beside this line can cover bot games and be fine.
+      return `No percentile yet (${floorN} of ${floorRequired} ranked games)`;
     case 'pending':
       return COPY_PENDING;
     case 'unranked':

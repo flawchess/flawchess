@@ -130,7 +130,7 @@ describe('OutOfOpeningSection', () => {
     queryState.data = stats();
     const { rerender } = render(<OutOfOpeningSection color="black" />);
     expect(screen.getByTestId('out-of-opening-card-worse-bar').textContent).toBe(
-      'Not enough ranked games yet (12 of 30)',
+      'No percentile yet (12 of 30 ranked games)',
     );
     expect(screen.queryByTestId('out-of-opening-card-worse-hint')).toBeNull();
 
