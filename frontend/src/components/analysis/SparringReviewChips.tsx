@@ -65,7 +65,8 @@ function Part({ part: { key, text, points } }: { part: ReviewPart }): ReactEleme
   );
 }
 
-/** The strip's text: the move, then what each part of the turn was worth. */
+/** The strip's text: what each part of the turn was worth, in the order they were asked. The move stands
+ * right before its own part and never first: "Bxf7 False alarm" read as a verdict on Bxf7 (D-73). */
 export function SparringBreakdown({
   turn: { moveText, parts },
   isPreview,
@@ -77,6 +78,7 @@ export function SparringBreakdown({
   /** "Analyzing" on a phone: at the end of the last line, on its own line only when that is full. */
   pendingBadge?: ReactNode;
 }): ReactElement {
+  const movePart = parts.find((part) => part.key === 'move');
   return (
     <span
       className={cn(
@@ -85,10 +87,16 @@ export function SparringBreakdown({
       )}
       data-testid="sparring-turn-breakdown"
     >
-      {moveText !== null && <span className="font-mono font-bold whitespace-nowrap">{moveText}</span>}
-      {parts.map((part) => (
-        <Part key={part.key} part={part} />
-      ))}
+      {parts
+        .filter((part) => part !== movePart)
+        .map((part) => (
+          <Part key={part.key} part={part} />
+        ))}
+      {/* One item, so that a line break never parts the move from its verdict. */}
+      <span className="flex items-center gap-x-2 empty:hidden">
+        {moveText !== null && <span className="font-mono font-bold whitespace-nowrap">{moveText}</span>}
+        {movePart !== undefined && <Part part={movePart} />}
+      </span>
       {!isPreview && pendingBadge != null && <span className="ml-auto flex shrink-0">{pendingBadge}</span>}
     </span>
   );

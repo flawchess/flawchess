@@ -14,6 +14,7 @@ const TURN: TurnBreakdown = {
   moveText: '10. Nf3',
   parts: [
     { key: 'threat', text: 'Threat missed', points: { scored: 0, possible: 3 } },
+    { key: 'guess', text: 'Guessed several', points: { scored: 1, possible: 1 } },
     { key: 'move', text: 'Safe move', points: { scored: 1, possible: 1 } },
   ],
 };
@@ -67,11 +68,17 @@ describe('SparringTurnChip', () => {
 });
 
 describe('ExplainBar with a Sparring turn', () => {
-  it('shows the move and the points of each part in the place of the usual strip', () => {
+  it('shows the points of each part, the move next to its own, in the place of the usual strip', () => {
     render(<ExplainBar state={EXPLAIN} {...HANDLERS} sparringTurn={TURN} />);
-    expect(screen.getByTestId('sparring-turn-breakdown').textContent).toBe('10. Nf3Threat missed +0Safe move +1');
+    expect(screen.getByTestId('sparring-turn-breakdown').textContent).toBe('Threat missed +0Guessed several +110. Nf3Safe move +1');
     expect(screen.queryByTestId('btn-analysis-explain-best')).toBeNull();
     expect(screen.queryByTestId('analysis-explain-buttons-room')).toBeNull();
+  });
+
+  it('ends with the bare move when the move was not scored', () => {
+    const turn = { ...TURN, parts: TURN.parts.filter(({ key }) => key !== 'move') };
+    render(<ExplainBar state={EXPLAIN} {...HANDLERS} sparringTurn={turn} />);
+    expect(screen.getByTestId('sparring-turn-breakdown').textContent).toBe('Threat missed +0Guessed several +110. Nf3');
   });
 
   it('keeps the "Analyzing" badge beside the breakdown, but not in a preview of two lines', () => {

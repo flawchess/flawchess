@@ -33,7 +33,8 @@ const THREAT_TEXT: Record<SparringThreatResult, string> = {
   correct_none: 'No threat, right',
   accepted_unclear: 'Unclear, accepted',
   missed: 'Threat missed',
-  wrong_arrow: 'Not the threat',
+  // Not "Not the threat", which can mean that there was none, nor "Wrong arrow": the board shows several (D-73).
+  wrong_arrow: 'Wrong threat',
   false_alarm: 'False alarm',
 };
 

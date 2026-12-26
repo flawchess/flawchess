@@ -133,7 +133,7 @@ describe('useSparringReview', () => {
     expect(result.current.breakdown).toEqual({
       moveText: '10. m18',
       parts: [
-        { key: 'threat', text: 'Not the threat', points: { scored: 0, possible: 3 } },
+        { key: 'threat', text: 'Wrong threat', points: { scored: 0, possible: 3 } },
         { key: 'move', text: 'Safe move', points: { scored: 1, possible: 1 } },
       ],
     });

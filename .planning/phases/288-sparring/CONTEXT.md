@@ -199,10 +199,13 @@ threshold on expected score; a complete day stays complete). Further ones:
 - **D-72 A click or tap on the chip opens the position before the player's move,** where the questions were asked and where the threat arrows apply. The
   chip gets a selected ring, since the board then marks the bot's move. Hovering changes the strip only, not the board. The strip keeps the Sparring text
   until the player goes to another move; stepping through the game shows the usual strip, so Best and Punish stay reachable.
-- **D-73 The move info strip breaks the turn down:** the player's move first ("10. Nf3"), then at most three parts, each with its own "+N" chip in the
+- **D-73 The move info strip breaks the turn down:** at most three parts, each with its own "+N" chip in the
   colours of D-71: the threat (up to +3), the guess (up to +1), and the move (up to +3). The move part adds the points after the critical question and the
   safe-move point, since both judge the same move. Neutral wording, not the bot's voice: "Threat missed +0", "No threat, right +1", "Safe move +1".
   Only scored parts show. On a phone the "Analyzing" badge stays at the end of the breakdown (owner, 2026-12-26). The guess names the player's answer in the words of the buttons, "Guessed one critical" or "Guessed several", and the chip says whether it was right (owner, 2026-12-26: "One good, wrong" could be the truth or the answer).
+  The parts stand in the order they were asked, and the player's move ("10. Nf3") right before its own verdict, or bare at the end when it was
+  not scored. Changed the same day (owner): with the move first, "18... Bxf7 Not the threat +0" read as a verdict on Bxf7. That label
+  is now "Wrong threat": "Not the threat" can also mean that there was none, and "Wrong arrow" leaves open which of the arrows on the board (owner).
 - **D-74 The player's own arrow shows on that position too** when it was wrong, in the drill's neutral colour. A caught threat is the red arrow itself;
   smaller threats stay thin. On a graded turn the stored threats also replace an admin's live threat arrows: the answer was graded by them. The arrows show whenever that position is on the board, not only after a click on the chip.
 - **D-75 "Review game" opens at the first turn that lost points,** with its breakdown in the strip. Without one it opens as before, at the first turn that
@@ -250,4 +253,4 @@ threshold on expected score; a complete day stays complete). Further ones:
 | AC-26 | The parts in the strip add up to the chip, for every combination of scored parts (D-73) | test |
 | AC-27 | A wrong arrow of the player is drawn in the neutral colour next to the red threat, a caught threat only once (D-74) | test, app |
 | AC-28 | "Review game" opens at the first turn that lost points, else as before (D-75) | test, app |
-| AC-29 | Move, severity badge and chip fit side by side, and the breakdown fits two lines, at 375x647 and in the two-column layout (a third line only on foldables in landscape, for some turns with all three parts) | app |
+| AC-29 | Move, severity badge and chip fit side by side, and the breakdown fits two lines, at 375x647 and in the two-column layout (a third line only on foldables in landscape, for some turns with all three parts, and on a phone when a long threat label, "Unclear, accepted" or "Hidden threat spotted", in Frozen Lake also "No threat, right", meets the guess) | app |

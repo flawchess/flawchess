@@ -65,7 +65,7 @@ them after the review fixes.
 | AC-26 | passed | `test_the_parts_of_a_review_add_up_to_its_points`; in both played games the chips add up to the result (9 of 13, 9 of 10) |
 | AC-27 | passed | `useAnalysisBoardArrows.test.ts`, `test_sparring.py`; browser: Kxh2 gray beside Qxh2 red |
 | AC-28 | passed | `SparringGame.test.tsx`; browser: both played games opened at the wrong arrow of move 7 |
-| AC-29 | passed | browser: room left beside every chip at 375x647, 375x553, 816x528 and 933x617; two lines, except for some turns with all three parts on foldables in landscape: three |
+| AC-29 | passed | browser: room left beside every chip at 375x647, 375x553, 816x528 and 933x617; two lines, except for some turns with all three parts on foldables in landscape: three. After the reorder of D-73, measured at 375x647 in all seven themes: three lines only for "Unclear, accepted" or "Hidden threat spotted" (Frozen Lake also "No threat, right") with the guess; before it, Frozen Lake and Chess Clock took three for every threat label with "Guessed one critical" |
 
 ## Found by playing it, fixed
 
