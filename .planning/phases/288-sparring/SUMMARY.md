@@ -1,6 +1,6 @@
 # Phase 288 Summary: Sparring
 
-Built autonomously on 2026-12-24 on `phase/288-sparring`, not merged. Decisions D-11 to D-76 and AC-1 to AC-29 in
+Built autonomously on 2026-12-24 on `phase/288-sparring`, not merged. Decisions D-11 to D-77 and AC-1 to AC-29 in
 `CONTEXT.md`, the step log in `PLAN.md`, what the owner has to check in `UAT.md`. The bot resignation switch went to `main`
 before the phase (`e2b6734bc`).
 
@@ -40,7 +40,7 @@ them after the review fixes.
 | AC-1 | passed on dev | `measure_latency.py`: 100% in time in every run with one game and with eight at once, under background load. On the final code: median 0.71 s and 0.58 s, max 2.78 s and 2.04 s (slowest grade of an earlier run: 4.92 s). All browser games: 237 graded turns, median 0.49 s, p95 1.52 s, max 4.42 s. 14 of 182 answers got no grade in time, all in the two games whose connection was slowed or cut on purpose. **Prod: open, U-6** |
 | AC-2 | passed | engine tests on the reservation; `test_every_request_of_a_game_reserves_engine_workers` |
 | AC-3 | passed | `tests/test_phase_288_migration.py` (round trip with old rows, downgrade with rows the old schema cannot hold), `alembic check` clean |
-| AC-4 | passed | `tests/services/test_sparring_scoring.py`, every combination; the move after a wrong threat answer scores since D-76 |
+| AC-4 | passed | `tests/services/test_sparring_scoring.py`, every combination; the move after a wrong threat answer scores since D-76, a spotted hidden threat 3 of 3 since D-77 |
 | AC-5 | passed | `test_a_wrong_answer_never_names_the_threat...`, `test_without_live_feedback_nothing_shows_before_the_end` |
 | AC-6 | passed | `test_a_grade_after_the_limit_leaves_the_question_unscored`; browser with every request 7 s late: five waits of 2.7 to 2.9 s, then "not counted", and the game went on |
 | AC-7 | passed | browser, server unreachable from ply 20 to the end (43 moves, checkmate, stored on the device and sent on the next visit) and from ply 18 to 36 |

@@ -28,7 +28,7 @@ from app.core import database as db
 from app.models.sparring import SparringGame, SparringTurn
 from app.models.threat_check import AnswerKind, AnswerResult, QuestionVerdict
 from app.repositories import sparring_repository as repo
-from app.schemas.sparring import BankReason
+from app.schemas.sparring import BankReason, HiddenThreatWire
 from app.services import sparring_workers
 from app.services.best_move_candidates import pinned_elo_for_mover
 from app.services.sparring_grading import (
@@ -57,6 +57,8 @@ from app.services.threat_grader import LineKind, Verdict
 logger = logging.getLogger(__name__)
 
 _SQUARES: Final = 4
+# The reason that hides a threat the grader is sure of (D-63, D-66).
+_HIDDEN_THREAT_REASON: Final = "maia_cut"
 _VERDICTS: Final[dict[Verdict, QuestionVerdict]] = {
     "none": QuestionVerdict.NONE,
     "unclear": QuestionVerdict.UNCLEAR,
@@ -86,11 +88,26 @@ def position_of(turn: SparringTurn) -> PositionGrade | None:
     return PositionGrade(turn.es, turn.eval_cp, turn.eval_mate, top_from_json(turn.top_moves))
 
 
+def hidden_threat(turn: SparringTurn) -> HiddenThreatWire | None:
+    """D-63: what the player's answer was to a threat that is there but too hard to ask for. Left out
+    are a capped search (`node_cap`), since whether there is a threat is what it leaves open, and
+    since D-66 a key by the engine test alone (`engine_only`): no loss behind it is forced."""
+    if turn.threat_result != AnswerResult.ACCEPTED_UNCLEAR:
+        return None
+    if turn.unclear_reason != _HIDDEN_THREAT_REASON:
+        return None
+    if turn.arrow_uci is None:
+        return "missed"
+    key = {uci[:_SQUARES] for uci in turn.key_ucis.split()}
+    return "spotted" if turn.arrow_uci[:_SQUARES] in key else None
+
+
 def facts_of(game: SparringGame, turn: SparringTurn) -> TurnFacts:
     return TurnFacts(
         check_blunder=game.check_blunder,
         verdict=None if turn.verdict is None else QuestionVerdict(turn.verdict),
         threat_result=None if turn.threat_result is None else AnswerResult(turn.threat_result),
+        spotted_hidden_threat=hidden_threat(turn) == "spotted",
         answer_void=turn.answer_void,
         is_critical=turn.is_critical,
         guessed_critical=turn.guessed_critical,

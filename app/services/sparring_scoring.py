@@ -4,7 +4,7 @@ Pure: what was asked, answered and graded in, the points out. A part that was no
 or not graded in time is None: it counts neither as points nor as possible points, so a slow server
 never costs anybody Score %.
 
-- **Threat** (3 / 1): as in the Threat Check drill.
+- **Threat** (3 / 1): as in the Threat Check drill. A hidden threat that was spotted earns the 3 too (D-77).
 - **Guess** (1): one critical move or several. It scores after a wrong threat answer too (D-13).
 - **Critical move** (2 / 1 / 0): the move after the critical question, as in Personalized Puzzles.
 - **Safe move** (1 / 0): the move is no blunder.
@@ -60,6 +60,8 @@ class TurnFacts:
     check_blunder: bool
     verdict: QuestionVerdict | None = None
     threat_result: AnswerResult | None = None
+    # D-77: the arrow is a real threat that was too hard to ask for. The verdict is then "unclear".
+    spotted_hidden_threat: bool = False
     # D2: the grade came after the wait limit.
     answer_void: bool = False
     is_critical: bool | None = None
@@ -109,6 +111,9 @@ def is_blunder(drop: float) -> bool:
 def _threat(facts: TurnFacts) -> Part | None:
     if facts.verdict is None or facts.threat_result is None or facts.answer_void:
         return None
+    if facts.spotted_hidden_threat:
+        # The hardest find must not pay less than a plain one. Everybody else keeps 1 of 1.
+        return Part(SPARRING_THREAT_POINTS, SPARRING_THREAT_POINTS)
     return Part(_THREAT_POINTS.get(facts.threat_result, 0), _THREAT_POSSIBLE[facts.verdict])
 
 

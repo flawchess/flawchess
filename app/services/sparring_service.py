@@ -37,7 +37,6 @@ from app.schemas.sparring import (
     CriticalFeedback,
     GameOutcomeWire,
     GameStatusWire,
-    HiddenThreatWire,
     MoveFeedback,
     MoveRequest,
     NotRankedReason,
@@ -56,7 +55,15 @@ from app.schemas.sparring import (
 )
 from app.services import engine, sparring_live, sparring_workers
 from app.services.chesscom_to_lichess import lichess_rapid_equivalent
-from app.services.sparring_live import board_at, facts_of, is_banked, position_of, score_of, settle
+from app.services.sparring_live import (
+    board_at,
+    facts_of,
+    hidden_threat,
+    is_banked,
+    position_of,
+    score_of,
+    settle,
+)
 from app.services.sparring_rules import (
     ANSWER_WAIT_LIMIT_MS,
     ANSWER_WAIT_NETWORK_MARGIN_MS,
@@ -89,8 +96,6 @@ _RESULT_WIRE: Final[dict[AnswerResult, ThreatResultWire]] = {
 }
 # D-74: arrows on no threat at all. A smaller threat is drawn as one.
 _WRONG_ARROW_RESULTS: Final = frozenset({AnswerResult.WRONG_ARROW, AnswerResult.FALSE_ALARM})
-# The reason that hides a threat the grader is sure of (D-63, D-66).
-_HIDDEN_THREAT_REASON: Final = "maia_cut"
 
 
 class SparringNotFoundError(Exception):
@@ -355,20 +360,6 @@ def _points(part: Part) -> Points:
     return Points(scored=part.scored, possible=part.possible)
 
 
-def _hidden_threat(turn: SparringTurn) -> HiddenThreatWire | None:
-    """D-63: what the player's answer was to a threat that is there but too hard to ask for. Left out
-    are a capped search (`node_cap`), since whether there is a threat is what it leaves open, and
-    since D-66 a key by the engine test alone (`engine_only`): no loss behind it is forced."""
-    if turn.threat_result != AnswerResult.ACCEPTED_UNCLEAR:
-        return None
-    if turn.unclear_reason != _HIDDEN_THREAT_REASON:
-        return None
-    if turn.arrow_uci is None:
-        return "missed"
-    key = {uci[:_SQUARES] for uci in turn.key_ucis.split()}
-    return "spotted" if turn.arrow_uci[:_SQUARES] in key else None
-
-
 def _no_clear_threat(turn: SparringTurn) -> bool:
     """D-69: unclear by the grader's own verdict: passing is expensive, but no single move is the
     threat. With an `unclear_reason` it is unclear for another cause, which this must not claim."""
@@ -389,7 +380,7 @@ def _add_feedback(state: TurnFeedback, game: SparringGame, turn: SparringTurn) -
             result=_RESULT_WIRE[result],
             correct=result in CORRECT_RESULTS,
             points=_points(score.threat),
-            hidden=_hidden_threat(turn),
+            hidden=hidden_threat(turn),
             no_clear_threat=_no_clear_threat(turn),
         )
     if turn.move_uci is None:

@@ -248,11 +248,11 @@ async def test_an_unclear_key_accepts_both_answers(
 ) -> None:
     await _allow_games(test_engine, player.user_id, 2)
     graders.default = grade(verdict="unclear", unclear_reason="maia_cut")
-    for arrow, hidden in ((None, "missed"), (KEY, "spotted")):
+    for arrow, hidden, points in ((None, "missed", 1), (KEY, "spotted", 3)):
         game = await player.new_game()
         state = await player.answer(game, _FIRST, arrow)
         assert state["threat"]["result"] == "accepted_unclear"
-        assert state["threat"]["points"] == {"scored": 1, "possible": 1}
+        assert state["threat"]["points"] == {"scored": points, "possible": points}
         assert state["threat"]["hidden"] == hidden
         assert state["threat"]["no_clear_threat"] is False
 

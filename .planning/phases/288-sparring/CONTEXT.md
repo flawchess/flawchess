@@ -214,6 +214,8 @@ threshold on expected score; a complete day stays complete). Further ones:
   but some help is fine in a training game, and the wrong answer has already cost its points. In the review the move's missing points looked like
   an error ("18... Bxf7", the best move, without a chip). Scoring no longer depends on the live feedback. Points stored for dev games before this change
   stay as they were on the weekly boards; the review and the summary work them out anew.
+- **D-77 A spotted hidden threat earns 3 of 3** (owner, 2026-12-26), like a plain one; it earned 1 of 1 (D-63), so the hardest finds paid the least.
+  Every other answer there stays 1 of 1, so missing a hidden threat costs no Score %.
 
 ## Deferred
 
@@ -232,7 +234,7 @@ threshold on expected score; a complete day stays complete). Further ones:
 | AC-1 | Dev measurement of the grading time, one game and eight at once, with background eval load: at least 95% of the answers given 2 s after the bot's move appears have their grade within 3 s | script, numbers in SUMMARY |
 | AC-2 | While a live game runs, background searches leave the reserved workers free; without one they use the whole pool | test |
 | AC-3 | Migration applies to and rolls back from a database with old rows; `alembic check` is clean | test |
-| AC-4 | Scoring follows D4, D5, D-13 and D-76 for every combination of answers; unscored parts count neither as points nor as possible points | test |
+| AC-4 | Scoring follows D4, D5, D-13, D-76 and D-77 for every combination of answers; unscored parts count neither as points nor as possible points | test |
 | AC-5 | The answer key never leaves the server before the player has answered; with live feedback off no verdict or points before the game is over | test |
 | AC-6 | A question whose grade takes longer than 3 s is unscored, on the server and on the screen, and the game goes on | test, app |
 | AC-7 | With the server unreachable during a game, the game can be played to its end; nothing blocks for longer than 3 s | test, app |

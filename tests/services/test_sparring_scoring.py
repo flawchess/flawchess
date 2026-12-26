@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import itertools
+from dataclasses import replace
 
 import pytest
 
@@ -82,6 +83,15 @@ def test_a_smaller_threat_is_no_wrong_answer() -> None:
     assert score_turn(facts) == TurnScore(threat=Part(1, 3), safe_move=Part(1, 1))
 
 
+def test_a_spotted_hidden_threat_earns_as_much_as_a_plain_one() -> None:
+    """D-77: the verdict is unclear, since every answer was accepted."""
+    accepted = TurnFacts(True, verdict=_UNCLEAR, threat_result=AnswerResult.ACCEPTED_UNCLEAR)
+    assert score_turn(accepted) == TurnScore(threat=Part(1, 1))
+    spotted = replace(accepted, spotted_hidden_threat=True)
+    assert score_turn(spotted) == TurnScore(threat=Part(3, 3))
+    assert score_turn(replace(spotted, answer_void=True)) == TurnScore()
+
+
 def test_an_answer_that_was_graded_too_late_is_unscored_and_the_move_scores() -> None:
     """D2: the player never saw the verdict."""
     facts = TurnFacts(
@@ -109,6 +119,7 @@ def test_no_combination_scores_more_than_possible() -> None:
         (True, False),
         (None, *QuestionVerdict),
         (None, *(r for r in AnswerResult if r != AnswerResult.TIMEOUT)),
+        (True, False),
         (True, False),
         (None, True, False),
         (None, True, False),
