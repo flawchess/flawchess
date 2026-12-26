@@ -110,7 +110,8 @@ export type DeviceSubscribeResult =
 
 /** The `DOMException` name `PushManager.subscribe()` rejects with when it
  * cannot register with its push service (Chrome: "Registration failed - push
- * service not available", Firefox: "Error retrieving push subscription"). */
+ * service not available", Firefox: "Error retrieving push subscription").
+ * Firefox can reject `getSubscription()` with it as well. */
 const PUSH_SERVICE_UNREACHABLE_ERROR_NAME = 'AbortError';
 
 /** Duck-typed on `name` rather than `instanceof DOMException`, which is not
@@ -118,6 +119,27 @@ const PUSH_SERVICE_UNREACHABLE_ERROR_NAME = 'AbortError';
 function isPushServiceUnreachable(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false;
   return (error as { name?: unknown }).name === PUSH_SERVICE_UNREACHABLE_ERROR_NAME;
+}
+
+/**
+ * Reads this device's current subscription, or `null` when there is none.
+ *
+ * FLAWCHESS-EJ: Firefox for Android rejected with `AbortError` ("Error
+ * retrieving push subscription") before `subscribe()` was reached, so the
+ * FLAWCHESS-DW handling below never saw it: the user got the retryable error
+ * and Sentry an issue. It now reads as "no subscription", and the
+ * `subscribe()` that follows decides: it either works or reports
+ * `'unavailable'`. Any other rejection propagates and is captured.
+ */
+async function readExistingSubscription(
+  registration: ServiceWorkerRegistration,
+): Promise<PushSubscription | null> {
+  try {
+    return await registration.pushManager.getSubscription();
+  } catch (error) {
+    if (isPushServiceUnreachable(error)) return null;
+    throw error;
+  }
 }
 
 /**
@@ -134,9 +156,9 @@ function isPushServiceUnreachable(error: unknown): boolean {
  * maps to `{ status: 'unavailable' }`, which callers render as its own message
  * and which reaches analytics as its own `reminder-enable` outcome.
  *
- * Scoped to this one call on purpose. An `AbortError` from
- * `requestPermission()`, `unsubscribe()` or the POST is not this condition and
- * keeps reporting; so does every other rejection of `subscribe()` itself (e.g.
+ * Scoped to this call and `readExistingSubscription` on purpose. An
+ * `AbortError` from `requestPermission()`, `unsubscribe()` or the POST is not
+ * this condition and keeps reporting; so does every other rejection of `subscribe()` itself (e.g.
  * `InvalidStateError` after a VAPID rotation, `NotAllowedError`).
  */
 async function subscribeToPushService(
@@ -175,8 +197,9 @@ async function subscribeToPushService(
  * `save()` mutation *after* a successful subscribe), so the global
  * `MutationCache.onError` never sees a subscribe failure. A manual capture in
  * the catch block of a hand-rolled async call is required. The one failure
- * deliberately not captured is `subscribe()`'s `AbortError` (no reachable push
- * service, e.g. Brave), handled in `subscribeToPushService`.
+ * deliberately not captured is an `AbortError` from `getSubscription()` or
+ * `subscribe()` (no reachable push service, e.g. Brave), handled in
+ * `readExistingSubscription` and `subscribeToPushService`.
  *
  * Don't reuse `existing` without comparing its key: after a VAPID rotation a
  * device would hold a subscription the push service 403s forever — and the
@@ -207,7 +230,7 @@ export async function ensureDeviceSubscribed(
       if (result !== 'granted') return { status: 'dismissed' };
     }
     const registration = await navigator.serviceWorker.ready;
-    const existing = await registration.pushManager.getSubscription();
+    const existing = await readExistingSubscription(registration);
     let subscription: PushSubscription;
     if (existing !== null && subscriptionKeyMatches(existing, vapidPublicKey)) {
       subscription = existing;

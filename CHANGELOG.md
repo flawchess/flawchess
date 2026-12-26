@@ -41,6 +41,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 - The frame that a theme puts around the board no longer covers the buttons and evaluation bars beside it, most visible in Zen Garden on a foldable. The board is a few pixels smaller to make room, and on phones the frames are thinner.
 - Two daily background jobs, the search for games with missing engine evals and the cleanup of guest accounts after 30 days of inactivity, now run one hour after a server start and then once a day. Before, they waited a full day after every start, so on days with several releases they did not run.
 - Settings: right after you changed a bot games setting, the statistics on the page could still show the previous selection.
+- Train reminders: Firefox on Android could answer the reminder switch with an error and "try again" when the browser cannot reach its push service. It now says that reminders are unavailable in this browser, and switches them on where only the first check fails.
 
 ## [v2.37] Train for New Players & App Themes — 2026-12-23
 

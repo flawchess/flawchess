@@ -187,7 +187,52 @@ describe('ensureDeviceSubscribed — never rejects and reports', () => {
     expect(Sentry.captureException).not.toHaveBeenCalled();
   });
 
-  // The 'unavailable' mapping is scoped to the subscribe() call alone: an
+  // FLAWCHESS-EJ: Firefox for Android rejects getSubscription() itself with the
+  // same AbortError, before subscribe() is ever reached.
+  it('resolves to unavailable when getSubscription() and subscribe() both reject with AbortError, and does not report it', async () => {
+    const boom = new DOMException('Error retrieving push subscription.', 'AbortError');
+    const { subscribe } = stubBrowserGlobals({
+      permission: 'granted',
+      getSubscription: vi.fn().mockRejectedValue(boom),
+      subscribe: vi.fn().mockRejectedValue(boom),
+    });
+
+    await expect(ensureDeviceSubscribed(VAPID_KEY)).resolves.toEqual({ status: 'unavailable' });
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    expect(pushApi.subscribe).not.toHaveBeenCalled();
+    expect(Sentry.captureException).not.toHaveBeenCalled();
+  });
+
+  it('still subscribes when only getSubscription() rejects with AbortError', async () => {
+    vi.mocked(pushApi.subscribe).mockResolvedValue({ subscription_id: 1 });
+    stubBrowserGlobals({
+      permission: 'granted',
+      getSubscription: vi
+        .fn()
+        .mockRejectedValue(new DOMException('Error retrieving push subscription.', 'AbortError')),
+    });
+
+    await expect(ensureDeviceSubscribed(VAPID_KEY)).resolves.toEqual({ status: 'subscribed' });
+    expect(pushApi.subscribe).toHaveBeenCalledTimes(1);
+    expect(Sentry.captureException).not.toHaveBeenCalled();
+  });
+
+  it('any other getSubscription() rejection is still an error, and is reported', async () => {
+    const boom = new DOMException('denied', 'NotAllowedError');
+    const { subscribe } = stubBrowserGlobals({
+      permission: 'granted',
+      getSubscription: vi.fn().mockRejectedValue(boom),
+    });
+
+    await expect(ensureDeviceSubscribed(VAPID_KEY)).resolves.toEqual({
+      status: 'error',
+      error: boom,
+    });
+    expect(subscribe).not.toHaveBeenCalled();
+    expect(Sentry.captureException).toHaveBeenCalledWith(boom, { tags: { source: 'push' } });
+  });
+
+  // The 'unavailable' mapping is scoped to getSubscription() and subscribe(): an
   // AbortError from any other step is not "no push service" and must report.
   it('an AbortError from Notification.requestPermission() is still an error, and is reported', async () => {
     const boom = new DOMException('aborted', 'AbortError');
