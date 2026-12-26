@@ -61,6 +61,7 @@ interface PopoverBodyProps {
 /** Percentile statement plus its disclosures; ranked cells only. */
 function RankedDisclosures({ metric, tcStats }: Omit<PopoverBodyProps, 'testId'>) {
   const { tc, anchor } = tcStats;
+  const withBotGames = tcStats.bot_games > 0;
   const percentile = displayPercentile(metric.percentile ?? 0);
   const outOfRange = percentile < PERCENTILE_TYPICAL_LOW || percentile > PERCENTILE_TYPICAL_HIGH;
   const peers = anchor ? `~${anchor.anchor_rating}-rated ${tc} players` : `similarly-rated ${tc} players`;
@@ -74,8 +75,9 @@ function RankedDisclosures({ metric, tcStats }: Omit<PopoverBodyProps, 'testId'>
         <li>Compared against benchmarked Lichess players at your rating.</li>
         <li>
           Based on {metric.n} of your {tc} games from the last 36 months, opponents within ±100
-          Elo.
+          Elo{withBotGames && ', plus bot games'}.
         </li>
+        {withBotGames && <li>The percentile is based on your ranked games only.</li>}
         {anchor && <li>{anchorCompositionCopy(anchor)}</li>}
       </ul>
     </>

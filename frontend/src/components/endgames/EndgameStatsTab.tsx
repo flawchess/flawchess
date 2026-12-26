@@ -54,6 +54,11 @@ function EndgameConceptsAccordion() {
             only apply on the Games tab.
           </p>
           <p>
+            <strong>Bot games:</strong> with "Include bot games in statistics" turned on in Settings,
+            the numbers and charts also cover your bot games from the last 36 months, at any rating.
+            Percentiles, the Endgame ELO chart and the insights still use your ranked games only.
+          </p>
+          <p>
             <strong>FlawChess Benchmark:</strong> a stratified sample of Lichess players across rating
             and time control buckets, used to rank each metric. The latest run is published as the
             {' '}
@@ -309,9 +314,10 @@ interface EndgameStatsTabProps {
 export function EndgameStatsTab({ tier2, onCategorySelect }: EndgameStatsTabProps) {
   const ranked = useEndgameRankedStats({ enabled: tier2 });
   const tcs = ranked.data?.tcs ?? [];
-  // Auto-generate only once the ranked sample has games to narrate.
+  // Auto-generate only once the ranked sample has games to narrate: a time control can be
+  // listed for its bot games alone, and the insights never cover those.
   const { generateState, insights, handleGenerateInsights, insightBySection } =
-    useEndgameInsightsState({ autoGenerate: tcs.length > 0 });
+    useEndgameInsightsState({ autoGenerate: tcs.some((t) => t.ranked_games > 0) });
 
   let body: ReactNode;
   if (ranked.isLoading) {

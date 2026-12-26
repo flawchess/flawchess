@@ -34,11 +34,15 @@ in `YYYY-MM-DD` (Europe/Zurich).
 - Frozen Lake: the ice knight beside the page is now carved like a standard Staunton knight, and the trees on the shore stand on the snow instead of ending in a straight line.
 - The Old Library theme is now called Steampunk Library, and looks it. The candle sits on a brass burner with a gauge and a valve. The hourglass hangs in a toothed wheel: its sand runs through grain by grain, and when it is empty, the gears turn it over and it starts again.
 - The homepage has its workshop picture on phones and tablets too. The mended king and knight stand left and right of the logo, and the picture shows again behind every other section further down, as on a computer. Where the page has one column, the slogan now comes first and the logo below it.
+- Endgames: the Stats tab now follows the setting "Include bot games in statistics" too. With the setting on, its numbers and charts also cover your bot games from the last 36 months, whatever the bot's rating. Percentiles, the Endgame ELO chart and the insights still use your ranked games only, and turning the setting off brings the ranked stats back.
+- Your blunders in FlawChess bot games now get a facepalm score even if you have no rating. FlawChess then uses the median rating of your recent rated games, or the level you chose in Train, or 1500. Games already analyzed get their scores too.
 
 ### Fixed
 
 - The frame that a theme puts around the board no longer covers the buttons and evaluation bars beside it, most visible in Zen Garden on a foldable. The board is a few pixels smaller to make room, and on phones the frames are thinner.
 - Two daily background jobs, the search for games with missing engine evals and the cleanup of guest accounts after 30 days of inactivity, now run one hour after a server start and then once a day. Before, they waited a full day after every start, so on days with several releases they did not run.
+- Settings: right after you changed a bot games setting, the statistics on the page could still show the previous selection.
+- Train reminders: Firefox on Android could answer the reminder switch with an error and "try again" when the browser cannot reach its push service. It now says that reminders are unavailable in this browser, and switches them on where only the first check fails.
 
 ## [v2.37] Train for New Players & App Themes — 2026-12-23
 

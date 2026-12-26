@@ -82,6 +82,7 @@ export function buildRankedTc(
   return {
     tc,
     ranked_games: 300,
+    bot_games: 0,
     anchor_games: 300,
     anchor_min_games: 30,
     anchor: MIXED_ANCHOR,

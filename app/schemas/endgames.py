@@ -508,9 +508,11 @@ class RankedTcStats(BaseModel):
     """Everything the Stats tab shows for one time control, from the ranked sample.
 
     ranked_games: games in the ranked sample (includes chess.com Daily).
+    bot_games: bot games the displayed values also cover; 0 unless the user turned on
+        "Include bot games in statistics". They never count toward a floor or percentile.
     anchor_games: games counted toward the rating anchor (excludes chess.com Daily,
         mirroring the anchor CTE); anchor_min_games is the 30-game floor.
-    eval_pending_games: ranked games whose entry evals are not completed yet.
+    eval_pending_games: shown games whose entry evals are not completed yet.
     metrics: all 11 CdfMetricId keys, always present for a listed TC.
     buckets: three entries in conversion, parity, recovery order.
     The timelines, time_pressure curve and type_categories are empty for a TC
@@ -519,6 +521,7 @@ class RankedTcStats(BaseModel):
 
     tc: TimeControlBucket
     ranked_games: int
+    bot_games: int = 0
     anchor_games: int
     anchor_min_games: int
     anchor: RatingAnchorOut | None
@@ -538,8 +541,8 @@ class RankedTcStats(BaseModel):
 class EndgameRankedStatsResponse(BaseModel):
     """GET /api/endgames/ranked-stats.
 
-    tcs lists only time controls with at least one ranked-sample game, ordered
-    bullet, blitz, rapid, classical. An empty ranked sample returns [].
+    tcs lists only time controls with at least one ranked-sample game (or bot game, when
+    the user includes them), ordered bullet, blitz, rapid, classical. No game returns [].
     """
 
     tcs: list[RankedTcStats]

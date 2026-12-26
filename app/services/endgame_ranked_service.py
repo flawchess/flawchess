@@ -16,6 +16,12 @@ Shape (pipeline seams, nesting depth <= 4):
   rank status, response models.
 * ``get_ranked_stats``: the two composed.
 
+Bot games: a user who turned on "Include bot games in statistics" also gets their bot
+games on the tab (``fetch_bot_game_inputs``). Only the displayed VALUES include them.
+Rank status, floors, percentiles, the rating anchor and the Endgame Elo timeline always
+come from the ranked sample alone, and the insights path never passes bot games, so
+turning the setting off gives back exactly the ranked payload.
+
 Definition drift is the real risk: the older Python aggregators in
 ``endgame_service`` differ from the Stage A/B CTEs (NULL-eval routing, sub-800
 floor, 2x clock clamp, per-span vs per-game gaps). Every helper here mirrors its
@@ -27,12 +33,16 @@ from __future__ import annotations
 
 import datetime
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Final, Literal, TypedDict, cast
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.repositories.endgame_ranked_repository import RankedGameRow, fetch_ranked_games
+from app.repositories.endgame_ranked_repository import (
+    RankedGameRow,
+    fetch_bot_games,
+    fetch_ranked_games,
+)
 from app.repositories.endgame_repository import (
     query_clock_stats_rows,
     query_endgame_bucket_rows,
@@ -195,10 +205,39 @@ async def fetch_ranked_inputs(session: AsyncSession, *, user_id: int) -> RankedI
     games_by_tc: dict[TimeControlBucket, list[RankedGameRow]] = {}
     for tc in RANKED_TC_ORDER:
         games_by_tc[tc] = await fetch_ranked_games(session, user_id=user_id, tc=tc)
+    sample = await _fetch_sample_rows(session, user_id=user_id, games_by_tc=games_by_tc)
+    percentile_rows = await fetch_for_user(session, user_id=user_id)
+    anchors = await fetch_anchors_for_user(session, user_id=user_id)
+    cohort_medians = await _fetch_rate_cohort_medians(session, anchors)
+    return replace(
+        sample,
+        percentile_rows=percentile_rows,
+        anchors=anchors,
+        cohort_medians=cohort_medians,
+    )
+
+
+async def fetch_bot_game_inputs(session: AsyncSession, *, user_id: int) -> RankedInputs:
+    """Read the user's bot games and their rows, sequentially like the ranked sample.
+
+    No percentiles, anchors or cohort medians: bot games are never ranked.
+    """
+    games_by_tc: dict[TimeControlBucket, list[RankedGameRow]] = {}
+    for tc in RANKED_TC_ORDER:
+        games_by_tc[tc] = await fetch_bot_games(session, user_id=user_id, tc=tc)
+    return await _fetch_sample_rows(session, user_id=user_id, games_by_tc=games_by_tc)
+
+
+async def _fetch_sample_rows(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    games_by_tc: dict[TimeControlBucket, list[RankedGameRow]],
+) -> RankedInputs:
+    """The endgame, entry, bucket and clock rows of the given games."""
     union_ids = [g.game_id for games in games_by_tc.values() for g in games]
 
-    # Neutral filters: the id set alone defines the population. The ranked
-    # games are rated and human by construction, so no filter is needed on those axes.
+    # Neutral filters: the id set alone defines the population.
     row_kwargs = _RowQueryKwargs(
         user_id=user_id,
         time_control=None,
@@ -219,9 +258,6 @@ async def fetch_ranked_inputs(session: AsyncSession, *, user_id: int) -> RankedI
         entry_rows = await query_endgame_entry_rows(session, **row_kwargs)
         bucket_rows = await query_endgame_bucket_rows(session, **row_kwargs)
         clock_rows = await query_clock_stats_rows(session, **row_kwargs)
-    percentile_rows = await fetch_for_user(session, user_id=user_id)
-    anchors = await fetch_anchors_for_user(session, user_id=user_id)
-    cohort_medians = await _fetch_rate_cohort_medians(session, anchors)
     return RankedInputs(
         games_by_tc=games_by_tc,
         endgame_rows=endgame_rows,
@@ -229,9 +265,6 @@ async def fetch_ranked_inputs(session: AsyncSession, *, user_id: int) -> RankedI
         entry_rows=entry_rows,
         bucket_rows=bucket_rows,
         clock_rows=clock_rows,
-        percentile_rows=percentile_rows,
-        anchors=anchors,
-        cohort_medians=cohort_medians,
     )
 
 
@@ -361,6 +394,41 @@ def _restrict_to_since(inputs: RankedInputs, since: datetime.datetime) -> Ranked
         anchors=inputs.anchors,
         cohort_medians=inputs.cohort_medians,
     )
+
+
+def _with_bot_games(ranked: RankedInputs, bots: RankedInputs) -> RankedInputs:
+    """The ranked sample plus the bot games, for the displayed values.
+
+    Row order does not matter: the timeline builders sort by date themselves and every
+    other consumer counts or averages.
+    """
+    games_by_tc = {
+        tc: [*ranked.games_by_tc.get(tc, []), *bots.games_by_tc.get(tc, [])]
+        for tc in RANKED_TC_ORDER
+    }
+    return replace(
+        ranked,
+        games_by_tc=games_by_tc,
+        endgame_rows=[*ranked.endgame_rows, *bots.endgame_rows],
+        non_endgame_rows=[*ranked.non_endgame_rows, *bots.non_endgame_rows],
+        entry_rows=[*ranked.entry_rows, *bots.entry_rows],
+        bucket_rows=[*ranked.bucket_rows, *bots.bucket_rows],
+        clock_rows=[*ranked.clock_rows, *bots.clock_rows],
+    )
+
+
+@dataclass(frozen=True)
+class _Sample:
+    """One game population: ``window`` drives the scalar metrics, ``full`` is the
+    unrestricted sample the timelines pre-fill from (the same object without ``since``)."""
+
+    window: RankedInputs
+    full: RankedInputs
+
+
+def _sample(inputs: RankedInputs, since: datetime.datetime | None) -> _Sample:
+    window = inputs if since is None else _restrict_to_since(inputs, since)
+    return _Sample(window=window, full=inputs)
 
 
 def is_anchor_game(game: RankedGameRow) -> bool:
@@ -494,11 +562,15 @@ def _achievable_metric(bucket_rows: Sequence[Any]) -> tuple[_MetricCore, RankedE
     return core, flow
 
 
-def _eligible_for_eval_buckets(row: Any, elo_by_game: dict[int, int]) -> bool:
-    """CTE gate shared by the rates and bucket gaps: an entry eval exists, user >= 800."""
+def _eligible_for_eval_buckets(row: Any, elo_by_game: dict[int, int | None]) -> bool:
+    """CTE gate shared by the rates and bucket gaps: an entry eval exists, user >= 800.
+
+    An unknown rating (None, bot games only) is not a rating below 800, so it passes.
+    """
     if row.eval_cp is None and row.eval_mate is None:
         return False
-    return elo_by_game.get(row.game_id, 0) >= SUB_800_FLOOR
+    user_elo = elo_by_game.get(row.game_id, 0)
+    return user_elo is None or user_elo >= SUB_800_FLOOR
 
 
 def _rate_of(bucket: MaterialBucket, wins: int, draws: int, n: int) -> float | None:
@@ -521,7 +593,7 @@ def _wilson_interval(value: float | None, n: int) -> tuple[float | None, float |
 
 
 def _rate_metrics(
-    bucket_rows: Sequence[Any], elo_by_game: dict[int, int]
+    bucket_rows: Sequence[Any], elo_by_game: dict[int, int | None]
 ) -> tuple[dict[CdfMetricId, _MetricCore], list[RankedBucketOut]]:
     """Conversion / parity / recovery rates and their W/D/L counts from the same games.
 
@@ -564,7 +636,7 @@ def _rate_metrics(
 
 
 def _bucket_gap_metrics(
-    entry_rows: Sequence[Any], elo_by_game: dict[int, int]
+    entry_rows: Sequence[Any], elo_by_game: dict[int, int | None]
 ) -> dict[CdfMetricId, _MetricCore]:
     """Per-bucket mean span score gap (``per_user_cte_score_gap_bucket_tc``).
 
@@ -707,13 +779,14 @@ def _asof_by_platform(
     Built from the TC's ranked games only, so Actual ELO comes from the same games
     that feed the Endgame Score Gap series. Sorted chronologically (bisect needs it).
     """
-    by_platform: dict[str, list[RankedGameRow]] = {}
+    by_platform: dict[str, list[tuple[datetime.datetime, int]]] = {}
     for game in games:
-        by_platform.setdefault(game.platform, []).append(game)
+        if game.user_elo is not None:  # always set for a ranked game
+            by_platform.setdefault(game.platform, []).append((game.played_at, game.user_elo))
     asof: dict[tuple[str, str], tuple[list[datetime.datetime], list[int]]] = {}
-    for platform, platform_games in by_platform.items():
-        ordered = sorted(platform_games, key=lambda g: g.played_at)
-        asof[(platform, tc)] = ([g.played_at for g in ordered], [g.user_elo for g in ordered])
+    for platform, rated_games in by_platform.items():
+        ordered = sorted(rated_games, key=lambda dated: dated[0])
+        asof[(platform, tc)] = ([played for played, _ in ordered], [elo for _, elo in ordered])
     return asof
 
 
@@ -843,14 +916,10 @@ class _TcCanonical:
     entry_flow: RankedEntryFlowOut
 
 
-def _tc_canonical(
-    tc: TimeControlBucket,
-    games: Sequence[RankedGameRow],
-    inputs: RankedInputs,
-    endgame_rows: Sequence[Any],
-    non_endgame_rows: Sequence[Any],
-) -> _TcCanonical:
-    elo_by_game = {g.game_id: g.user_elo for g in games}
+def _tc_canonical(tc: TimeControlBucket, inputs: RankedInputs) -> _TcCanonical:
+    elo_by_game = {g.game_id: g.user_elo for g in inputs.games_by_tc.get(tc, [])}
+    endgame_rows = _rows_for_tc(inputs.endgame_rows, tc)
+    non_endgame_rows = _rows_for_tc(inputs.non_endgame_rows, tc)
     bucket_rows = _rows_for_tc(inputs.bucket_rows, tc)
     clock_rows = _rows_for_tc(inputs.clock_rows, tc)
     achievable, entry_flow = _achievable_metric(bucket_rows)
@@ -938,18 +1007,24 @@ def _metric_significant(
 def _metric_out(
     metric: CdfMetricId,
     core: _MetricCore,
+    ranked_core: _MetricCore,
     row: PercentileRow | None,
     ctx: _StatusContext,
     cohort_median: float | None,
 ) -> RankedMetricOut:
+    """One metric cell: value, n and CI from ``core``, rank status from ``ranked_core``.
+
+    The two are the same object unless bot games are included. The percentile ranks the
+    ranked sample only, so its status and floor must not count bot games.
+    """
     status, floor_n, floor_required = rank_status(
         has_anchor=ctx.has_anchor,
         anchor_games=ctx.anchor_games,
         eval_dependent=metric in EVAL_DEPENDENT_METRICS,
-        value=core.value,
+        value=ranked_core.value,
         eval_pending=ctx.eval_pending,
-        floor_n=core.floor_n,
-        floor_required=core.floor_required,
+        floor_n=ranked_core.floor_n,
+        floor_required=ranked_core.floor_required,
         row=row,
     )
     # The percentile is only meaningful (and only shown) for a ranked cell.
@@ -971,33 +1046,34 @@ def _metric_out(
 
 def _build_tc_stats(
     tc: TimeControlBucket,
-    games: Sequence[RankedGameRow],
-    inputs: RankedInputs,
-    full: RankedInputs,
+    ranked: _Sample,
+    shown: _Sample,
     since: datetime.datetime | None,
 ) -> RankedTcStats:
     """Assemble one TC's payload.
 
-    ``inputs`` is the (possibly ``since``-restricted) sample driving every scalar metric;
-    ``full`` is the unrestricted sample the timelines pre-fill from (``full is inputs``
-    when ``since`` is None).
+    ``shown`` drives every displayed value. ``ranked`` drives what must describe the
+    ranked sample alone: rank status, percentiles, the anchor and the Endgame Elo
+    timeline. They are the same object unless bot games are included.
     """
-    endgame_rows = _rows_for_tc(inputs.endgame_rows, tc)
-    non_endgame_rows = _rows_for_tc(inputs.non_endgame_rows, tc)
-    full_endgame = _rows_for_tc(full.endgame_rows, tc)
-    full_non_endgame = _rows_for_tc(full.non_endgame_rows, tc)
-    canonical = _tc_canonical(tc, games, inputs, endgame_rows, non_endgame_rows)
-    anchor_games = sum(1 for g in games if is_anchor_game(g))
-    eval_pending_games = sum(1 for g in games if g.eval_pending)
+    inputs = shown.window
+    full_endgame = _rows_for_tc(shown.full.endgame_rows, tc)
+    full_non_endgame = _rows_for_tc(shown.full.non_endgame_rows, tc)
+    canonical = _tc_canonical(tc, inputs)
+    ranked_cores = (canonical if shown is ranked else _tc_canonical(tc, ranked.window)).cores
+    ranked_games = ranked.window.games_by_tc.get(tc, [])
+    shown_games = inputs.games_by_tc.get(tc, [])
+    anchor_games = sum(1 for g in ranked_games if is_anchor_game(g))
     ctx = _StatusContext(
         has_anchor=tc in inputs.anchors,
         anchor_games=anchor_games,
-        eval_pending=eval_pending_games,
+        eval_pending=sum(1 for g in ranked_games if g.eval_pending),
     )
     metrics = {
         metric: _metric_out(
             metric,
             core,
+            ranked_cores[metric],
             inputs.percentile_rows.get(metric, {}).get(tc),
             ctx,
             inputs.cohort_medians.get((metric, tc)),
@@ -1006,24 +1082,31 @@ def _build_tc_stats(
     }
     return RankedTcStats(
         tc=tc,
-        ranked_games=len(games),
+        ranked_games=len(ranked_games),
+        bot_games=len(shown_games) - len(ranked_games),
         anchor_games=anchor_games,
         anchor_min_games=MEDIAN_ANCHOR_MIN_GAMES,
         anchor=_anchor_out(inputs.anchors.get(tc)),
-        eval_pending_games=eval_pending_games,
+        eval_pending_games=sum(1 for g in shown_games if g.eval_pending),
         metrics=metrics,
         overall=RankedOverallOut(
-            endgame_wdl=build_wdl_summary(endgame_rows),
-            non_endgame_wdl=build_wdl_summary(non_endgame_rows),
+            endgame_wdl=build_wdl_summary(_rows_for_tc(inputs.endgame_rows, tc)),
+            non_endgame_wdl=build_wdl_summary(_rows_for_tc(inputs.non_endgame_rows, tc)),
             entry_flow=canonical.entry_flow,
         ),
         buckets=canonical.buckets,
         time_pressure=_time_pressure_out(tc, _rows_for_tc(inputs.clock_rows, tc)),
         score_gap_timeline=_score_gap_timeline_points(full_endgame, full_non_endgame, since),
         score_gap_timeline_window=SCORE_GAP_TIMELINE_WINDOW,
-        clock_diff_timeline=_clock_diff_points(_rows_for_tc(full.clock_rows, tc), since),
+        clock_diff_timeline=_clock_diff_points(_rows_for_tc(shown.full.clock_rows, tc), since),
+        # Ranked games only: the series spreads the score gap around the player's rating,
+        # which holds only against opponents near that rating. Bots can be far off it.
         elo_timeline=_elo_timeline_combos(
-            tc, full.games_by_tc.get(tc, []), full_endgame, full_non_endgame, since
+            tc,
+            ranked.full.games_by_tc.get(tc, []),
+            _rows_for_tc(ranked.full.endgame_rows, tc),
+            _rows_for_tc(ranked.full.non_endgame_rows, tc),
+            since,
         ),
         elo_timeline_window=ENDGAME_ELO_TIMELINE_WINDOW,
         type_categories=_type_categories(tc, _rows_for_tc(inputs.entry_rows, tc)),
@@ -1034,27 +1117,36 @@ def build_ranked_stats(
     inputs: RankedInputs,
     *,
     since: datetime.datetime | None = None,
+    bot_games: RankedInputs | None = None,
 ) -> EndgameRankedStatsResponse:
     """Assemble the response from fetched inputs (pure, no DB).
 
-    Only time controls with at least one ranked game are listed, in
-    bullet, blitz, rapid, classical order; an empty ranked sample yields
-    ``tcs == []``. ``since`` restricts the scalar metrics to games played at or
-    after it and drops persisted percentiles (insights ``last_3mo`` window); the
-    timelines still pre-fill their rolling windows from the full ranked rows and only
-    trim emitted points before ``since``.
+    Only time controls with at least one ranked game (or bot game, when included) are
+    listed, in bullet, blitz, rapid, classical order; an empty sample yields
+    ``tcs == []``. ``bot_games`` adds the user's bot games to the displayed values, never
+    to rank status or percentiles; None gives the plain ranked payload. ``since``
+    restricts the scalar metrics to games played at or after it and drops persisted
+    percentiles (insights ``last_3mo`` window); the timelines still pre-fill their rolling
+    windows from the full rows and only trim emitted points before ``since``.
     """
-    full = inputs
-    if since is not None:
-        inputs = _restrict_to_since(inputs, since)
+    ranked = _sample(inputs, since)
+    shown = ranked if bot_games is None else _sample(_with_bot_games(inputs, bot_games), since)
     tcs = [
-        _build_tc_stats(tc, inputs.games_by_tc[tc], inputs, full, since)
+        _build_tc_stats(tc, ranked, shown, since)
         for tc in RANKED_TC_ORDER
-        if inputs.games_by_tc.get(tc)
+        if shown.window.games_by_tc.get(tc)
     ]
     return EndgameRankedStatsResponse(tcs=tcs)
 
 
-async def get_ranked_stats(session: AsyncSession, *, user_id: int) -> EndgameRankedStatsResponse:
-    """Ranked-sample Endgame Stats for the authenticated user (no filters)."""
-    return build_ranked_stats(await fetch_ranked_inputs(session, user_id=user_id))
+async def get_ranked_stats(
+    session: AsyncSession, *, user_id: int, include_bot_games: bool = False
+) -> EndgameRankedStatsResponse:
+    """Endgame Stats for the authenticated user (no filters).
+
+    ``include_bot_games`` is the user's "Include bot games in statistics" setting,
+    resolved by the router (``app/services/bot_games_scope.py``).
+    """
+    ranked = await fetch_ranked_inputs(session, user_id=user_id)
+    bots = await fetch_bot_game_inputs(session, user_id=user_id) if include_bot_games else None
+    return build_ranked_stats(ranked, bot_games=bots)

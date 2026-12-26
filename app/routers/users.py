@@ -162,9 +162,14 @@ async def update_profile(
     `bot_games_in_statistics` are the Phase 278 bot-games settings.
     """
     updated = await user_repository.update_profile(session, user.id, body.model_dump())
-    return await _build_profile_response(
+    response = await _build_profile_response(
         session, user=user, profile_row=updated, now_utc=now_utc, impersonation=impersonation
     )
+    # Bug fix: get_async_session commits only after the response is sent. The frontend
+    # refetches every statistic as soon as this response arrives, so without a commit here
+    # a fast refetch still read the old bot-games setting and kept showing it.
+    await session.commit()
+    return response
 
 
 @router.get("/me/import-settings", response_model=ImportSettingsResponse)

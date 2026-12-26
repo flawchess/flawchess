@@ -26,14 +26,14 @@ from dataclasses import dataclass, field
 
 import httpx
 import pytest
-from sqlalchemy import delete, text
+from sqlalchemy import delete, text, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.main import app
 from app.models.game import Game
 from app.models.game_position import GamePosition
 from app.models.user import User
-from app.repositories.endgame_ranked_repository import fetch_ranked_games
+from app.repositories.endgame_ranked_repository import fetch_bot_games, fetch_ranked_games
 from app.repositories.user_benchmark_percentiles_repository import upsert_percentile
 from app.schemas.endgames import EndgameRankedStatsResponse, RankedBucketOut, RankedTcStats
 from app.services.canonical_slice_sql import TimeControlBucket
@@ -652,3 +652,49 @@ async def test_ranked_stats_two_user_isolation(test_engine) -> None:
         assert service_a.model_dump(mode="json") == bodies[id_a]
     finally:
         await _delete_users(session_maker, user_ids)
+
+
+# ── Bot games ────────────────────────────────────────────────────────────────
+
+
+async def test_bot_games_join_the_values_only_when_included(ranked_parity_user) -> None:
+    """Off = the ranked payload; on = plus the recent bot game, whatever its ratings.
+
+    The seed holds one recent bot game (an endgame win). A second bot game gets the
+    shape of a stored FlawChess game (no player rating, opponent far off), a third is
+    older than 36 months.
+    """
+    user_id, session_maker = ranked_parity_user
+    bot = _endgame_game(0, dominant="win", spans=_one_span(250))
+    bot.is_computer_game, bot.rated, bot.opp_rating = True, False, 2400
+    stale = _endgame_game(1, dominant="win", spans=_one_span(250))
+    stale.is_computer_game, stale.days_ago = True, _STALE_DAYS_AGO
+    flawchess_id, stale_id = await _seed_specs(session_maker, user_id, [bot, stale], "bots")
+
+    async with session_maker() as session:
+        await session.execute(
+            update(Game)
+            .where(Game.id == flawchess_id)
+            .values(platform="flawchess", white_rating=None)
+        )
+        await session.commit()
+        bots = await fetch_bot_games(session, user_id=user_id, tc=_TC)
+        other_tc = await fetch_bot_games(session, user_id=user_id, tc="rapid")
+        ranked_ids = {g.game_id for g in await fetch_ranked_games(session, user_id=user_id, tc=_TC)}
+        off = _tc_stats(await get_ranked_stats(session, user_id=user_id), _TC)
+        on = _tc_stats(
+            await get_ranked_stats(session, user_id=user_id, include_bot_games=True), _TC
+        )
+
+    bot_ids = [g.game_id for g in bots]
+    assert len(bot_ids) == 2 and flawchess_id in bot_ids and stale_id not in bot_ids
+    assert next(g.user_elo for g in bots if g.game_id == flawchess_id) is None
+    assert [g.played_at for g in bots] == sorted(g.played_at for g in bots)
+    assert ranked_ids.isdisjoint(bot_ids)
+    assert other_tc == []
+
+    assert (off.bot_games, on.bot_games) == (0, 2)
+    assert on.ranked_games == off.ranked_games
+    assert on.overall.endgame_wdl.total == off.overall.endgame_wdl.total + 2
+    assert on.metrics["conversion_rate"].n == off.metrics["conversion_rate"].n + 2
+    assert on.elo_timeline == off.elo_timeline

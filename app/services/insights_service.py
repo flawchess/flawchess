@@ -1351,10 +1351,17 @@ def _compute_hash(findings: EndgameTabFindings) -> str:
       3. `json.dumps(..., sort_keys=True, separators=(",", ":"))`
       4. `hashlib.sha256(...).hexdigest()`
 
-    Excludes `as_of` (so daily recomputes cache-hit) and `findings_hash`
-    itself (so the field never hashes its own placeholder).
+    Excludes `as_of` (so daily recomputes cache-hit), `findings_hash` itself (so the
+    field never hashes its own placeholder) and `ranked_tcs[].bot_games` (always 0 here,
+    the findings never include bot games; hashing it would miss every cached report).
     """
-    json_str = findings.model_dump_json(exclude={"findings_hash", "as_of"})
+    json_str = findings.model_dump_json(
+        exclude={
+            "findings_hash": True,
+            "as_of": True,
+            "ranked_tcs": {"__all__": {"bot_games"}},
+        }
+    )
     parsed = json.loads(json_str)
     canonical = json.dumps(parsed, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode()).hexdigest()

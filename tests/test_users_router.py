@@ -5,11 +5,14 @@ Each test class uses a module-scoped user so registration only happens once per 
 """
 
 import uuid
+from collections.abc import AsyncIterator
 
 import httpx
 import pytest
 import pytest_asyncio
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.database import get_async_session
 from app.main import app
 from app.models.user import User
 
@@ -423,6 +426,33 @@ class TestProfileBotGamesSettings:
         assert put_resp.json()[field] is value
         assert get_resp.json()[field] is value
         assert get_resp.json()[other] is before.json()[other]
+
+    @pytest.mark.asyncio
+    async def test_put_commits_before_it_answers(self, monkeypatch, test_engine):
+        """The refetch after a save must not depend on the commit that follows the response.
+
+        ASGITransport hides that order, so the session dependency here never commits: only
+        a commit inside the route makes the new value visible to the next request.
+        """
+        session_maker = async_sessionmaker(test_engine, expire_on_commit=False)
+
+        async def _session_without_commit() -> AsyncIterator[AsyncSession]:
+            async with session_maker() as session:
+                yield session
+
+        email = unique_email("bg_commit")
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            token = await _register_and_login(client, email, "testpassword123")
+            headers = {"Authorization": f"Bearer {token}"}
+            with monkeypatch.context() as patch:
+                patch.setitem(app.dependency_overrides, get_async_session, _session_without_commit)
+                await client.put(
+                    "/api/users/me/profile", json={"bot_games_in_statistics": True}, headers=headers
+                )
+            resp = await client.get("/api/users/me/profile", headers=headers)
+        assert resp.json()["bot_games_in_statistics"] is True
 
     @pytest.mark.asyncio
     async def test_put_non_boolean_is_422(self):

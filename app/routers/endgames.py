@@ -35,9 +35,11 @@ async def get_endgame_ranked_stats(
 ) -> EndgameRankedStatsResponse:
     """Return the per-time-control ranked-sample Endgame Stats.
 
-    Takes NO filter parameters: the Stats tab always describes the canonical
-    ranked sample (rated, human opponents, within 100 Elo, last 36 months, at most
-    1000 games per time control), so any query string produces the same body.
+    Takes NO filter parameters: the Stats tab describes the canonical ranked sample
+    (rated, human opponents, within 100 Elo, last 36 months, at most 1000 games per
+    time control), so any query string produces the same body. With the user's "Include
+    bot games in statistics" setting on, the displayed values also cover their bot games;
+    percentiles always rank the ranked sample alone.
     ``user_id`` comes only from the authenticated user, never from the request.
 
     Dev-clock exception: the ranked window uses SQL ``NOW()`` rather than the
@@ -46,10 +48,11 @@ async def get_endgame_ranked_stats(
     the 36-month bound to ``NOW()``. The 36-month edge therefore cannot be dev-clock
     tested; this is a deliberate trade-off.
 
-    Time controls with no ranked game are omitted; an empty ranked sample returns
-    ``{"tcs": []}``. All internal queries run sequentially on one AsyncSession.
+    Time controls without a game are omitted; an empty sample returns ``{"tcs": []}``. All internal queries run sequentially on one AsyncSession.
     """
-    return await endgame_ranked_service.get_ranked_stats(session, user_id=user.id)
+    return await endgame_ranked_service.get_ranked_stats(
+        session, user_id=user.id, include_bot_games=include_bot_games_for(user, "statistics")
+    )
 
 
 @router.get("/stats", response_model=EndgameStatsResponse)

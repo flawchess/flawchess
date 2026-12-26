@@ -26,7 +26,7 @@ function rankStatusText(
 ): string | null {
   switch (status) {
     case 'below_floor':
-      return `Not enough games to rank yet (${floorN} of ${floorRequired})`;
+      return `Not enough ranked games yet (${floorN} of ${floorRequired})`;
     case 'pending':
       return COPY_PENDING;
     case 'unranked':
