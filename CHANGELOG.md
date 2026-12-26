@@ -10,6 +10,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ### Added
 
+- Activity dashboard: a new section, "Are we getting better?", shows over the whole history what share of new guests register, filterable by where they came from, and what share of registered users come back the week after. A shaded band shows how much of a change could be chance, and dashed lines mark the major releases.
 - Bots: 12 new opponents, 36 in all, in three new rows. Gwen the Gosling, Coco the Monkey, Bean the Hamster and Tuck the Hermit Crab play at about 800, for everybody who found the weakest bots too strong. Knox the Rooster, Onyx the Cat, Timber the Beaver and Mira the Meerkat (about 1800), and Finn the Shark, Vlad the Bat, Gunnar the Moose and Boris the Bear (about 2200) fill the gaps between the stronger rows. They talk, have their own look in Pawn of Exile, and take their turns as hosts and in Train.
 - Bots: a "Bot may resign a lost game" switch in the bot dialog and on the custom bot screen, on by default. Turn it off to always play a won game to its end. Custom bots, which never resigned before, now give up a lost game too when it is on.
 - Settings: the first two light themes. Frozen Lake is a clear winter morning in the mountains: a board of snow squares on cracked ice with pieces carved from white and black ice, snow on the panels, icicles under the menu, and a lantern beside the page. Zen Garden is a temple with a raked gravel garden in autumn: a board of stone slabs set in the gravel in a cedar frame, clam shell and slate pieces, panels of handmade paper, and brush calligraphy, from the hanging scroll beside the page to buttons that are strokes of ink. On wide screens you look at the garden from a wooden veranda, with a water basin and a writing table on its floor.
@@ -43,6 +44,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ### Fixed
 
+- Activity dashboard: the two retention charts counted a guest who registered later as a registered account, so guests looked less likely to come back than they are. They now stay with the guests.
 - The frame that a theme puts around the board no longer covers the buttons and evaluation bars beside it, most visible in Zen Garden on a foldable. The board is a few pixels smaller to make room, and on phones the frames are thinner.
 - Two daily background jobs, the search for games with missing engine evals and the cleanup of guest accounts after 30 days of inactivity, now run one hour after a server start and then once a day. Before, they waited a full day after every start, so on days with several releases they did not run.
 - Settings: right after you changed a bot games setting, the statistics on the page could still show the previous selection.

@@ -225,7 +225,11 @@ const tipRows=(title,rows)=>`<div class="font-medium">${title}</div>`+rows.map(r
   `<div class="flex items-center justify-between gap-3"><span class="flex items-center gap-1.5">${r.c?swatch(r.c):""}${r.k}</span><span class="font-medium tabular-nums">${r.v}</span></div>`).join("");
 
 /* ---------- line chart ---------- */
-function lineChart(host,{labels,series,h=280,fmt=num,every=7,yMax=null,pctAxis=false,xfmt=null,xcap=null}){
+// Optional: `series[].band` is a [low, high] pair (or null) per label, shaded behind the line.
+// `marks` are x positions in label units (fractions allowed), each a dashed vertical line.
+// `title(label, i)` and `extra(i)` set the tooltip's heading and add rows to it.
+function lineChart(host,{labels,series,h=280,fmt=num,every=7,yMax=null,pctAxis=false,xfmt=null,xcap=null,
+    marks=[],title=null,extra=null}){
   const c=C(), {svg,w,narrow}=frame(host,h);
   const x0=narrow?AXIS_LEFT_NARROW:AXIS_LEFT, x1=w-(narrow?AXIS_RIGHT_NARROW:AXIS_RIGHT), yTop=18,yBot=h-30;
   // Only finite values feed the auto max — a series shorter than the label
@@ -238,12 +242,18 @@ function lineChart(host,{labels,series,h=280,fmt=num,every=7,yMax=null,pctAxis=f
   yAxis(svg,x0,x1,yTop,yBot,max,pctAxis?(v=>Math.round(v*100)+"%"):axisNum,c);
   xAxis(svg,labels,X,yBot,c,every,xfmt);
   if(xcap){const t=el('text',{x:x1,y:14,'text-anchor':'end',fill:c.ink3,'font-size':12.5});t.textContent=xcap;svg.appendChild(t);}
+  marks.forEach(at=>svg.appendChild(el("line",{x1:X(at),x2:X(at),y1:yTop,y2:yBot,stroke:c.ink3,
+    "stroke-width":1,"stroke-dasharray":"3 4",opacity:.7})));
   series.forEach(s=>{
     // Build the path/area/end-dot from only this series' finite points, so a
     // series shorter than the label axis simply ends early instead of
     // emitting a NaN path segment out to the axis's end.
     const pts=s.values.map((v,i)=>[i,v]).filter(([,v])=>Number.isFinite(v));
     if(!pts.length) return;
+    if(s.band){
+      const edge=side=>pts.map(([i])=>X(i)+","+Y(s.band[i][side]));
+      svg.appendChild(el("path",{d:"M"+[...edge(1),...edge(0).reverse()].join(" L")+"Z",fill:s.color,opacity:.14}));
+    }
     if(s.area){
       const d="M"+X(pts[0][0])+","+yBot+" "+pts.map(([i,v])=>"L"+X(i)+","+Y(v)).join(" ")+" L"+X(pts[pts.length-1][0])+","+yBot+"Z";
       svg.appendChild(el("path",{d,fill:s.color,opacity:.12}));
@@ -259,8 +269,9 @@ function lineChart(host,{labels,series,h=280,fmt=num,every=7,yMax=null,pctAxis=f
     series.forEach(s=>{
       if(Number.isFinite(s.values[i])) dots.appendChild(el("circle",{cx:px,cy:Y(s.values[i]),r:4.5,fill:s.color,stroke:c.surface,"stroke-width":2}));
     });
-    return tipRows(xfmt?xfmt(labels[i],i):long(labels[i]),
-      series.map(s=>({c:s.color,k:s.name,v:Number.isFinite(s.values[i])?fmt(s.values[i]):DASH})));
+    const rows=series.map(s=>({c:s.color,k:s.name,v:Number.isFinite(s.values[i])?fmt(s.values[i]):DASH}));
+    if(extra) rows.push(...extra(i));
+    return tipRows(title?title(labels[i],i):xfmt?xfmt(labels[i],i):long(labels[i]),rows);
   },c);
 }
 /* ---------- stacked / plain bars ---------- */

@@ -1,7 +1,7 @@
 # Activity Pulse
 
 The superuser-only activity dashboard at **https://flawchess.com/activity**:
-rolling DAU/WAU/MAU, weekly user flow, retention, the signup → import funnel, guest conversion,
+the two long-term trends, rolling DAU/WAU/MAU, weekly user flow, retention, the signup → import funnel, guest conversion,
 bot games, Train sessions (Personalized Puzzles and Blunder Check; Threat Check in the account-age chart) and
 imports. An internal analytics page, not a product
 feature.
@@ -15,6 +15,7 @@ It ships with the SPA and reads the production database in-process.
 |---|---|
 | `app/services/activity_queries.py` | Every SQL query, returning JSON-able rows, plus the `Payload` TypedDict |
 | `app/services/activity_stats.py` | `build_readonly_engine()`, `build_payload()`, `StatsCache`, and the two tuning constants (`CACHE_TTL_SECONDS`, `PROMOTED_AT_SINCE`) |
+| `app/services/activity_trends.py` | The two trend queries of "Are we getting better?" |
 | `app/routers/admin_activity.py` | `GET /api/admin/activity/stats`, gated on `current_superuser` |
 | `frontend/src/pages/activity/ActivityPage.tsx` | React host: page shell, data fetch, range and audience controls |
 | `frontend/src/pages/activity/charts.js` | Chart toolkit: line, bar, diverging flow bar, grouped bar, horizontal bar, 100% stacked rows, funnel, sparkline. Classic script, not an ES module — the layout harness loads it via `vm.runInContext` |
@@ -84,6 +85,10 @@ assertion group at a time; the default is `all`.
 - Activity tracking starts at the first row in `user_activity`; there is no
   history before it, so MAU fills its first window at the left edge.
 - The current day is always partial.
+- **Both retention cards split by how a user started.** A guest who registered
+  later stays on the guest side (`_GUEST_COHORT`). Until 2026-12 they used the
+  current `is_guest` flag, which moved the guests most likely to return to the
+  registered side: 17% of guests back within 14 days instead of 23%.
 - **Weekly user flow** counts full 7-day weeks back from the last complete day.
   New + retained + resurrected is that week's active users, and new +
   resurrected − churned is the change against the week before. "New" means the
@@ -114,7 +119,8 @@ assertion group at a time; the default is `all`.
   active users, weekly flow and retention keep their history.
 - A guest promoted to a registered account keeps its original row and
   `created_at` (`app/services/guest_service.py`). The funnel keeps it in the
-  guest column (`_GUEST_COHORT`); the signups chart and the audience switch
+  guest column (`_GUEST_COHORT`), and so do the retention cards and the guest
+  registration trend; the signups chart and the active-user charts
   read the current `is_guest` flag and show it as registered. Both promotion paths (Google and email/password) stamp
   `users.promoted_at` on that same row (a nullable timestamp, not a boolean, so
   it also supports a promotion-date time series and time-to-conversion), and the
@@ -126,6 +132,33 @@ assertion group at a time; the default is `all`.
   (`PROMOTED_AT_SINCE` in `activity_stats.py`) remains a floor, not the true
   rate, and any promotion-timing metric is only meaningful for rows promoted on
   or after that date.
+
+### Are we getting better?
+
+Two rates over the whole history (`app/services/activity_trends.py`). They
+ignore the selected range, because a trend over 30 days would be two points.
+Each has a 95% Wilson interval as a shaded band, and a point needs
+`MIN_COHORT_USERS` (20) users.
+
+- **New guests who register** (`fetch_guest_registration`): share of guests
+  promoted within a day of their first visit, in fixed two-week entry groups
+  from the first full day of `promoted_at` recording (2026-08-24). A guest
+  counts once that day is over, so the newest group is still filling. Prod,
+  2026-12: 91% of those who register do so within an hour, median under 3
+  minutes, so this measures the first impression, not lasting value. The source
+  filter reads `users.first_touch`; guests from before 2026-09-27 have none and
+  show only under "All".
+- **Registered users who come back** (`fetch_returning_users`): of the
+  registered accounts active in one week, the share active again in the next.
+  Only accounts at least `TENURE_ESTABLISHED_DAYS` (30) old when the first of
+  the two weeks began, so a wave of signups does not move the line. Weeks count
+  back from yesterday, as in the weekly user flow.
+- **Dashed lines** are the `RELEASES` list in `render.js`. Add a line there when
+  a release changes what users can do. They show when, not why: traffic sources
+  and seasons change too.
+- **Size of a visible change:** at about 40 guests a week, a rise of 10 points
+  needs roughly two months of new guests to stand out from chance, 5 points more
+  than half a year.
 
 ### Train session outcomes
 
@@ -294,7 +327,7 @@ deliberately not hardcoded anywhere on the card itself.
 
 ## Query cost
 
-`build_payload()` runs about 30 SQL statements one after the other on a single
+`build_payload()` runs more than 30 SQL statements one after the other on a single
 connection. Measured on production through `pg_stat_statements` (2026-12-21:
 1,885 users, 6,471 `user_activity` rows, 1.28M games), an uncached load takes
 about 0.2 s of query time. The slowest statements are the daily bot games

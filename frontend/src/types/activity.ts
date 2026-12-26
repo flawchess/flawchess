@@ -81,6 +81,9 @@ export interface ThreatCheckReportRow extends ActivityAuthor {
     | null;
 }
 
+/** Where a new guest came from. Mirrors `GuestSource` in app/services/activity_trends.py. */
+export type ActivityGuestSource = 'all' | 'search' | 'direct' | 'other';
+
 export interface ActivityStatsPayload {
   generated_at: string;
   promoted_since: string;
@@ -95,6 +98,7 @@ export interface ActivityStatsPayload {
   days: string[];
   window_start_index: number;
   last_complete_index: number;
+  /** One row per user and day, `fetch_activity`: [user, day_index, is_guest, hours, is_entrant, from_guest]. */
   activity: number[][];
   /**
    * Weekly user flow, `fetch_growth_accounting`: [week_end, is_guest 0/1, new, retained,
@@ -103,10 +107,22 @@ export interface ActivityStatsPayload {
    */
   growth: (string | number)[][];
   /**
-   * Week-N retention by entry month, `fetch_cohort_retention`: [cohort 'YYYY-MM', is_guest 0/1,
+   * Week-N retention by entry month, `fetch_cohort_retention`: [cohort 'YYYY-MM', from_guest 0/1,
    * week_n, eligible, active]. Weeks nobody is eligible for yet are absent.
    */
   cohort_retention: (string | number)[][];
+  /**
+   * Guests who register within a day, by two-week entry group, `fetch_guest_registration`:
+   * [group_start, source, guests, registered, ci_low, ci_high]. Ignores the selected range. A
+   * server older than this key omits it.
+   */
+  guest_registration?: (string | number | null)[][];
+  /**
+   * Established registered users who came back a week later, `fetch_returning_users`:
+   * [week_end, active the week before, returned, ci_low, ci_high]. Ignores the selected range. A
+   * server older than this key omits it.
+   */
+  returning_users?: (string | number | null)[][];
   signups: (string | number | null)[][];
   bot: (string | number | null)[][];
   /**
