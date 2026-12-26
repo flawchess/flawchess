@@ -112,7 +112,9 @@ export STOCKFISH_PATH="${STOCKFISH_PATH:-$HOME/.local/stockfish/sf}"
 
 # Start backend
 echo "Starting backend..."
-uv run uvicorn app.main:app --reload --port 8000 &
+# Bug fix: without --reload-dir it watches the whole repo, so a commit in a worktree under
+# .claude/worktrees restarted this server in the middle of a Sparring game ("Graded too late").
+uv run uvicorn app.main:app --reload --reload-dir app --port 8000 &
 BACKEND_PID=$!
 
 # Start frontend
