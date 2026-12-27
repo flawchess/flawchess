@@ -22,7 +22,7 @@ with a known remainder), **not repaired** (fixed going forward only).
 
 | # | Incident | Discovered | One-ply? | DBs | Fix ran on | Phase / quick | Seed | Daily canary | State |
 |---|---|---|---|---|---|---|---|---|---|
-| 34 | [Facepalm scores not re-done after two repairs](#34-facepalm-scores-not-re-done-after-two-repairs) | 2026-12-06 (counted), 2026-12-26 (measured) | no | both | single machine (ai-slim) | 271, #26 | none | none | **prod done** 2026-12-27 (228,853 games re-scored, 1,186 blunders got a score); benchmark **not repaired** (117 blunders) |
+| 34 | [Facepalm scores not re-done after two repairs](#34-facepalm-scores-not-re-done-after-two-repairs) | 2026-12-06 (counted), 2026-12-26 (measured) | no | both | single machine (ai-slim) | 271, #26 | none | none | **done** 2026-12-27 (prod: 228,853 games re-scored, 1,186 blunders got a score; benchmark: 35,544 and 7,791) |
 | 33 | [Insufficient-material claims stored as unknown](#33-insufficient-material-claims-stored-as-unknown) | 2026-12-23 | no | prod, dev (benchmark not checked) | none | none (direct fix) | none | none | **done** 2026-12-23 (58 prod games, 2 dev) |
 | 32 | [Flaw lines of a fat game written off](#32-flaw-lines-of-a-fat-game-written-off) | 2026-12-16 | no | prod (benchmark not checked) | none (1 game) | none (direct fix) | [073](seeds/closed/SEED-073-fat-game-flaw-blob-lease-500.md) | i (`[]` blobs, only when the day is small) | **fixed and repaired** 2026-12-16 (#556) |
 | 31 | [Long lichess-eval games without evals past ply 200](#31-long-lichess-eval-games-without-evals-past-ply-200) | 2026-12-10 | no | prod (benchmark 0) | none | none | [t2h](seeds/closed/SEED-261210-t2h-lichess-eval-tail-past-ply-200.md) | k (lichess-eval, only when coverage < 0.90) | **fixed going forward** (#555); repaired 2026-12-15 (15 games) and 2026-12-19 (22), residue of last-move rows |
@@ -88,23 +88,26 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
   re-scored afterwards. Moves the repair upgraded to a blunder had no facepalm score, moves it downgraded to a
   mistake kept their old blunder values. All other values were still right.
 - **Size:** prod, 228,853 games without the stamp (1,253 analysed in June, 227,600 later, all but 8 of those in the
-  window of #20). In them 1,186 of 862,563 blunders lacked a score they could have (591 by the user, 595 by the opponent, 989 games)
-  and 551 mistakes in 443 games kept blunder values. One stored score was off (by 0.006).
+  window of #20). In them 1,186 of 862,563 blunders lacked a score they could have (591 by the user, 595 by the
+  opponent, 989 games) and 551 mistakes in 443 games kept blunder values. One stored score was off (by 0.006).
+  Benchmark, 35,544 of 740,452 analysed games with flaws: 7,791 of 137,539 blunders lacked a score they could have
+  (4,251 games) and 1 mistake kept blunder values. Most had no line facts and no best-reply value. The number is
+  close to the 7,986 lines #20 handed to tier 4 there; that they are the same blunders was not checked.
 - **Cause:** Phase 271 D-04 says "the Maia backfill re-scores on its own". It does not: `backfill_maia_flaws.py`
   is an operator script. `repair_lease_skips.py` prints no reminder for it, `backfill_flaws.py` does.
   **Not one-ply.**
 - **Prevention:** a repair that re-classifies flaws ends with a `backfill_maia_flaws.py` run, as a step of its
   plan; `--status` shows the games that wait.
-- **DBs:** both. Benchmark, 2026-12-27: 35,544 of 740,452 analysed games with flaws have no stamp; in them 117 of
-  137,539 blunders have no complete score and 1 mistake kept blunder values.
+- **DBs:** both.
 - **Fix:** `scripts/backfill_maia_flaws.py --db prod --workers 12` (full mode), released code, from ai-slim: pilot
   of 499 games 2026-12-26, full run 22:35 to 06:17 UTC (7 h 43 min, about 52 flaws a second), no failed write.
-- **Check:** every value of the 1,461,308 flaws compared with a copy taken before the run: no score lost, and
-  apart from the one score above no existing value of a blunder changed. Copy, logs and compare script: `temp/maia-rescore/` on ai-slim.
+  Then the same with `--db benchmark`: 2026-12-27 08:59 to 10:25 UTC, no failed write.
+- **Check:** every value of the 1,461,308 prod and 234,853 benchmark flaws compared with a copy taken before the
+  run: no score lost, and apart from the one score above no existing value of a blunder changed. Copies, logs and
+  compare script: `temp/maia-rescore/` on ai-slim.
 - **Canary:** none.
-- **State: prod done** 2026-12-27, 0 games without the stamp. Still without a score by design or for lack of data:
-  2,833 blunders in these games, nearly all by opponents without a rating. **Benchmark not repaired:** the same
-  command with `--db benchmark`, before facepalm work that reads the benchmark games.
+- **State: done** 2026-12-27, 0 games without the stamp on both. Still without a score by design or for lack of
+  data: 2,833 blunders in the prod games, nearly all by opponents without a rating, and 31 in the benchmark games.
 
 ### 33. Insufficient-material claims stored as unknown
 
