@@ -20,10 +20,10 @@ This chapter is **read from the generator artifact** (`chapters["5-flaw-delta-zo
 
 | Basis | Metrics | Games |
 |---|---|---|
-| `whole_cohort` | 12 flaw metrics (5.1 to 5.12) and 9 tempo x phase cells (5.16) | every game of a selected user passing `sql.BASE_GAME_FILTER` with `g.evals_completed_at IS NOT NULL`, all four TCs, up to 1000 per user per TC (1,338,092 games at the 2026-10-14 run) |
+| `whole_cohort` | 12 flaw metrics (5.1 to 5.12) and 9 tempo x phase cells (5.16) | every game of a selected user passing `sql.BASE_GAME_FILTER` with `g.full_evals_completed_at IS NOT NULL` (the app's own comparison gate), all four TCs, up to 1000 per user per TC (565,742 games at the 2026-12-27 run) |
 | `lane` | 38 tactic metrics (5.13) | the full-analysis lane below (138,104 games) |
 
-**Why two bases.** Severity and the context tags (tempo, phase, miss, lucky, reversed, squandered) are plain `game_flaws` columns set at classification, so every eval'd game carries them. Tactic motifs (and PV lines) only exist where the flaw blob ran, i.e. on the lane (outside it `game_flaws` has no `pv_lines` at all). The lane's 100-games-per-user cap makes per-user means noisier and it has no bullet or blitz, so flaw metrics use the whole cohort.
+**Why two bases.** Severity and the context tags (tempo, phase, miss, lucky, reversed, squandered) are plain `game_flaws` columns set at classification, so every fully analysed game carries them. **Never gate on `g.evals_completed_at`**: it also stamps games where only the entry positions were evaluated, which have no flaws by construction. Runs before 2026-12-27 did, counted 53% of the games as false zero gaps, and gave bands up to 7x too narrow (bullet worst). Tactic motifs (and PV lines) only exist where the flaw blob ran, i.e. on the lane (outside it `game_flaws` has no `pv_lines` at all). The lane's 100-games-per-user cap makes per-user means noisier and its usable tranches have no bullet or blitz, so flaw metrics use the whole cohort.
 
 ### Lane basis (tactics; Phase 239 D-07, D-08)
 
@@ -33,7 +33,7 @@ Constant `FULL_ANALYSIS_TRANCHES = ("classical", "rapid")` in `chapter5.py`. A l
 |---|---|
 | `FROM benchmark_selection bs JOIN games g ON g.id = bs.game_id` | The lane is a capped (100 games per user per TC, `GAMES_PER_USER_PER_TC_CAP`), md5-seeded random, equal-footing draw per TC tranche; BOTH arms (lichess-analyzed and never-analyzed) were re-evaluated by our engine, so the eval source is homogeneous. |
 | `bs.armed` | Unarmed rows are invisible to every claim lane, so they cannot have been analyzed. |
-| `bs.tc_tranche IN ('classical', 'rapid')` | D-08: only finished tranches. Blitz is partly finished and bullet is empty; neither is ever computed here. |
+| `bs.tc_tranche IN ('classical', 'rapid')` | D-08: only finished and repaired tranches. Blitz (since October 2026) and bullet (since December 2026) are analysed too, but the Phase 252 short-line repair covered classical and rapid only: every blitz game and the bullet games analysed before 2026-11-13 still carry short engine lines. |
 | `sql.BASE_GAME_FILTER` | Rated, human opponent, equal-footing (`abs(opp − user) ≤ 100`), and the TC anchor `g.time_control_bucket::text = su.tc_bucket` that keeps exactly ONE `selected_users` row per game. |
 | `g.full_evals_completed_at`, `g.full_pv_completed_at` NOT NULL | The engine finished the game (evals and PVs). |
 | `g.blobs_completed_at IS NOT NULL` | A detected tactic motif is suppressed to NULL while a flaw's PV blob is pending, so a game without blobs would contribute false zero tactic counts. |
@@ -44,7 +44,7 @@ Before a run, confirm the lane state: `uv run python scripts/benchmark_lane.py s
 
 ### Blitz and bullet stopgap (tactics only; D-08, D-09)
 
-Blitz and bullet have no finished full-analysis sample, so the **tactic** registry (`app/services/tactic_delta_zones.py`) maps them to the **rapid** zones through `ZONE_TC_FOR` (`bullet → rapid`, `blitz → rapid`, `rapid → rapid`, `classical → classical`). The flaw and tempo x phase registries (`flaw_delta_zones.py`) are keyed by all four TCs and index the TC directly. The stopgap is **silent in the UI** (popover copy minimalism). **Refresh**: once the blitz (and bullet) tranches finish, add them to `FULL_ANALYSIS_TRANCHES`, re-run §5, and give the tactic registry its own blitz/bullet entries.
+Blitz and bullet have no repaired full-analysis sample, so the **tactic** registry (`app/services/tactic_delta_zones.py`) maps them to the **rapid** zones through `ZONE_TC_FOR` (`bullet → rapid`, `blitz → rapid`, `rapid → rapid`, `classical → classical`). The flaw and tempo x phase registries (`flaw_delta_zones.py`) are keyed by all four TCs and index the TC directly. The stopgap is **silent in the UI** (popover copy minimalism). **Refresh**: once the blitz and bullet tranches got the short-line repair (`scripts/repair_short_lines.py`), add them to `FULL_ANALYSIS_TRANCHES`, re-run §5, and give the tactic registry its own blitz/bullet entries.
 
 ### D-01 unified estimator for the 12 flaw metrics and the 9 crossed cells
 
@@ -99,13 +99,13 @@ Each band is the IQR of per-user means, so part of every band is pure sampling n
 
 It is the IQR the per-user values would show if every user had the same true gap. A noise share (noise-only ÷ observed) near or above 100% means the band is mostly noise. It is **reported, not applied**: no shrinkage or other correction is made to the zones (a methodology change is an owner call). Narrate the noise share for the owner before the registry values are locked.
 
-**The closed form overstates noise when per-cell game counts vary a lot.** It assumes one common variance; on the whole cohort cells run from 20 to 1000 games, so a few small cells dominate the mean variance (closed-form shares of 93% to 198% on 2026-10-14). A like-for-like estimate draws each user-cell's noise from its own variance and takes the IQR (`temp/261014-rux/noise_compare.py`, gitignored scratch): 40% to 98% per TC on the whole cohort (median about 70%), 45% to 92% on the lane (median about 83%). Never compare a closed-form share on one basis with a median-SE or simulated share on another (that mistake is how the whole cohort was first oversold as "signal/noise 1.1 to 2.4").
+**The closed form overstates noise when per-cell game counts vary a lot.** It assumes one common variance; on the whole cohort cells run from 20 to 1000 games, so a few small cells dominate the mean variance (closed-form shares of up to 130% on 2026-12-27). A like-for-like estimate draws each user-cell's noise from its own variance and takes the IQR (`temp/bullet-flaw-zones/noise_compare.py`, gitignored scratch): 39% to 90% per TC on the whole cohort (median about 70%), 46% to 92% on the lane (median about 80%). Never compare a closed-form share on one basis with a median-SE or simulated share on another (that mistake is how the whole cohort was first oversold as "signal/noise 1.1 to 2.4").
 
 ### Viability and `zone_viable`
 
 The viability table (`values["viability"]`, 59 rows: 12 flaw + 9 crossed on the whole cohort, 38 tactic on the lane, each with its basis's `users_total`) carries `users_contributing`, `users_total`, `pct_nonzero`, `median_events_per_user` (a RAW unscaled player event count totalled over the user's games, NOT a rate), `degenerate_iqr` (pooled p25 == p75) and `zone_viable`. **`zone_viable` = pooled IQR not degenerate (p25 < p75) AND `pct_nonzero ≥ 50`** (`VIABILITY_MIN_PCT_NONZERO`). `zone_viable` decides the registry's `has_zone` for a tactic metric and a crossed cell: `False` means no band at all (the UI renders band-less: no grey band, and the cell turns green/red only when the 99% CI on the gap excludes 0, Phase 239 D-16), because a zero-width band at 0 would paint any non-zero gap as better or worse than typical. The owner confirms the resulting `has_zone` set from this table. `users_total` counts user×(ELO,TC) cells, not distinct users.
 
-Interpretation: `squandered` and `lucky` should be ~97–100% non-zero. `low_clock` is ~76% non-zero on the whole cohort. Crossed cells: `low_clock__opening` (~2%, degenerate) and `low_clock__middlegame` (~47%) are not viable. Rare tactic families (x-ray, en passant, under-promotion, double check) sit far below 50% and get `has_zone = false`.
+Interpretation: `squandered` and `lucky` should be ~97–100% non-zero. `low_clock` is ~82% non-zero on the whole cohort. Crossed cells: `low_clock__opening` (~3%, degenerate) is not viable; `low_clock__middlegame` (~54%) is, just above the floor. Rare tactic families (x-ray, en passant, under-promotion, double check) sit far below 50% and get `has_zone = false`.
 
 ### Mixed eval provenance in `game_flaws` (Phase 212)
 
@@ -115,7 +115,7 @@ Before Phase 212, every `game_flaws` row in the benchmark DB was classified from
 - **`bs.lichess_arm IS TRUE`** — this game had lichess evals at import time and was re-evaluated by our engine anyway (homogenized). Its `game_flaws` rows now derive from our Stockfish, not lichess.
 - **No `benchmark_selection` row for this game at all** — untouched, still lichess-classified data, exactly as before Phase 212.
 
-**§5 tactics read only lane games**, so their eval source is homogeneous. **§5 flaw metrics read every eval'd game** (since 261014-rux), so their `game_flaws` rows mix lichess-classified and engine-homogenized games; disclosed, not excluded.
+**§5 tactics read only lane games**, so their eval source is homogeneous. **§5 flaw metrics read every fully analysed game** (gate fixed 2026-12-27), so their `game_flaws` rows mix lichess-classified and engine-homogenized games; disclosed, not excluded.
 
 **Deliberate non-choices, so a future reader does not "fix" them:**
 - **No anti-join is applied outside the lane and no frozen basis is kept.** Disclosure was chosen over exclusion for this phase — see `[[feedback_benchmark_source_of_truth]]` and 212-CONTEXT.md D-06.
@@ -135,7 +135,7 @@ Report each metric's verdict for both TC and ELO axes. The generator's `chapters
 ### Verdict to registry rule (D-10)
 
 How a verdict becomes a registry value in `app/services/flaw_delta_zones.py` / `app/services/tactic_delta_zones.py`:
-- **Flaw metrics and crossed cells: per-TC everywhere (owner rule B, 2026-10-14).** Each of bullet, blitz, rapid and classical gets `symmetric_band` of its own TC marginal p25/p75 (×100, 3 dp), regardless of the TC verdict. Reason: the Cohen's-d verdict tests a shift of the per-user MEAN between TCs (every flaw metric stays below 0.5), while a band is an IQR, a SPREAD, and the per-TC IQRs differ 3x to 15x. A thin TC level (in `thin_levels`) or a degenerate one (p25 = p75) falls back to the pooled band.
+- **Flaw metrics and crossed cells: per-TC everywhere (owner rule B, 2026-10-14).** Each of bullet, blitz, rapid and classical gets `symmetric_band` of its own TC marginal p25/p75 (×100, 3 dp), regardless of the TC verdict. Reason: the Cohen's-d verdict tests a shift of the per-user MEAN between TCs (every flaw metric stays below 0.5), while a band is an IQR, a SPREAD, and the per-TC IQRs differ (about 5x for low_clock, 2.6x for hasty, 1.3x to 1.6x for the rest; the 3x to 15x of the 2026-10-14 run came from counting entry-only games). A thin TC level (in `thin_levels`) or a degenerate one (p25 = p75) falls back to the pooled band.
 - **Tactic metrics (zone TCs `rapid` and `classical`; `ZONE_TC_FOR` maps blitz/bullet to rapid)**: TC axis `collapse` or `review` gives ONE band for both zone TCs = the **pooled** p25/p75; `keep separate` gives the per-TC marginal p25/p75 for each zone TC.
 - **ELO axis**: the **only** trigger for Elo-keyed bands is an ELO verdict of `keep separate` on a metric. Then key that metric by the 400-wide Elo bucket and look up the user's Elo from `user_rating_anchors.anchor_rating` (Lichess-equivalent, filter-independent); fall back to the TC/pooled band when the user has no anchor row. Otherwise (`collapse`/`review`) ship no Elo keying.
 - **`zone_viable = False`** (tactic metrics, crossed cells): registry value `None` in every TC, i.e. `has_zone = false`. A non-viable flaw metric has no fallback (the flaw registry is non-optional): escalate to the owner.
@@ -160,15 +160,15 @@ For each of the 12 flaw metrics (splice from the artifact; the 38 tactic metrics
 
 ### Fast path (§5 only)
 
-`uv run python -m scripts.benchmarks.chapter5 --db benchmark --out <dir>` runs §5 alone in a READ ONLY transaction and writes `<dir>/chapter5.md` (the rendered chapter) and `<dir>/chapter5.json` (the values). It takes about 4 minutes (the whole-cohort scan dominates) and prints `chapter5: <F> flaw + <P> tempo x phase + <T> tactic metrics; flaw TC levels: ...; games: whole_cohort <N>, lane <M>; flaw pooled n: <n>`. Use it when only `chapter5.py` changed or when only the §5 zones need refreshing; the full `scripts/gen_benchmarks.py` run takes ~33 minutes for every chapter. Run it in the foreground, one benchmark-DB scan at a time. The numeric diff gate is `uv run pytest tests/scripts/benchmarks/test_chapter5_diff.py -q`; the DB-free SQL-shape test `tests/scripts/test_chapter5_sql.py` runs in the normal suite.
+`uv run python -m scripts.benchmarks.chapter5 --db benchmark --out <dir>` runs §5 alone in a READ ONLY transaction and writes `<dir>/chapter5.md` (the rendered chapter) and `<dir>/chapter5.json` (the values). It takes about 2 minutes and prints `chapter5: <F> flaw + <P> tempo x phase + <T> tactic metrics; flaw TC levels: ...; games: whole_cohort <N>, lane <M>; flaw pooled n: <n>`. Use it when only `chapter5.py` changed or when only the §5 zones need refreshing; the full `scripts/gen_benchmarks.py` run takes ~33 minutes for every chapter. Run it in the foreground, one benchmark-DB scan at a time. The numeric diff gate is `uv run pytest tests/scripts/benchmarks/test_chapter5_diff.py -q`; the DB-free SQL-shape test `tests/scripts/test_chapter5_sql.py` runs in the normal suite.
 
 ### Report section structure
 
 ```markdown
 ## 5. Flaw-Delta Zones
 
-> **Basis**: flaw metrics and tempo x phase cells on the whole cohort (every eval'd game of a
-> selected user, all four TCs); tactic metrics on the full-analysis lane (classical + rapid
+> **Basis**: flaw metrics and tempo x phase cells on the whole cohort (every fully analysed
+> game of a selected user, all four TCs); tactic metrics on the full-analysis lane (classical + rapid
 > tranches of `benchmark_selection`, armed, full evals + PVs + blobs; blitz/bullet tactics read
 > the rapid zones, D-09 stopgap). Snapshot: <timestamp>, games per basis.
 >

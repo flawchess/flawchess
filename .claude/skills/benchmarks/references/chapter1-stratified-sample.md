@@ -229,7 +229,7 @@ Distinct from the eval-coverage check above. That one asks "is there a Stockfish
 our own backfill fills it). This one asks how many games carry **whole-game move-quality
 analysis** — the Lichess server-side Stockfish pass that produces per-ply evals plus the
 per-color inaccuracy/mistake/blunder counts. It is the ceiling on every all-ply analysis built
-on this DB (the ad-hoc story reports under `stories/`; §5 tactic zones read the full-analysis lane instead; §5 flaw zones read every eval'd game), and it is
+on this DB (the ad-hoc story reports under `stories/`; §5 tactic zones read the full-analysis lane instead; §5 flaw zones read every fully analysed game), and it is
 strongly non-uniform across cells, so it belongs in the methodology preamble rather than
 buried in a caveat.
 
@@ -307,7 +307,7 @@ Narrate that no outcome rate computed on the analyzed subset is a population rat
 estimator's own scope limit (it excludes users at either coverage extreme) and that §5's tactic
 basis is the Phase 212 full-analysis lane (both arms re-evaluated by our engine on an equal-footing
 draw), not the lichess-analyzed subset, so this finding does not transfer to §5 tactics. §5's flaw
-basis is every eval'd game (it includes the analyzed subset); its paired you-minus-opponent delta is
+basis is every fully analysed game (it includes the analyzed subset); its paired you-minus-opponent delta is
 not obviously biased by the loss tilt, but say it has not been checked separately.
 If a future snapshot changes the sign or collapses the classical gap, that belongs in the report
 header, not just here.

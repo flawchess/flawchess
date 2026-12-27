@@ -12,9 +12,10 @@ A registry value of None means the (family, side) has no viable benchmark zone (
 IQR or too few non-zero users): the bullet gets has_zone False, zone_lo == zone_hi ==
 0.0, and the UI draws no band; the cell is coloured only on its 99% significance.
 
-Blitz and bullet have no finished full-analysis benchmark sample, so they read the
-rapid zones via ZONE_TC_FOR (defined in flaw_delta_zones.py, used only by this registry)
-until /benchmarks section 5 is re-run with those tranches. The stopgap is silent in the UI
+Blitz and bullet have no repaired full-analysis benchmark sample (their games analysed before
+2026-11-13 still carry short engine lines), so they read the rapid zones via ZONE_TC_FOR
+(defined in flaw_delta_zones.py, used only by this registry) until /benchmarks section 5 is
+re-run with those tranches. The stopgap is silent in the UI
 and documented in reports/benchmark/benchmarks-latest.md.
 
 Basis: each band is symmetric_band() applied to the section 5 full-analysis-lane Q1/Q3

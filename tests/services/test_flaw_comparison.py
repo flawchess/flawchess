@@ -784,9 +784,9 @@ async def test_two_user_isolation(db_session: AsyncSession) -> None:
 _TEMPO_LOW_CLOCK, _TEMPO_HASTY, _TEMPO_UNRUSHED = 0, 1, 2
 _PHASE_OPENING, _PHASE_MIDDLEGAME, _PHASE_ENDGAME = 0, 1, 2
 _CELL_COUNT = 9
-_BANDED_CELL_COUNT = 7
-# Crossed cells without a band in the 2026-10-14 section 5 run (not zone_viable).
-_ZONELESS_CELLS = {("low_clock", "opening"), ("low_clock", "middlegame")}
+_BANDED_CELL_COUNT = 8
+# Crossed cells without a band in the 2026-12-27 section 5 run (not zone_viable).
+_ZONELESS_CELLS = {("low_clock", "opening")}
 
 
 def _cell(tc_entry: Any, tempo: str, phase: str) -> Any:
@@ -795,11 +795,10 @@ def _cell(tc_entry: Any, tempo: str, phase: str) -> Any:
 
 @pytest.mark.asyncio
 async def test_tempo_phase_cells_shape_and_order(db_session: AsyncSession) -> None:
-    """Exactly 9 cells, phase-major, tempo order inside each phase; 7 carry the registry band.
+    """Exactly 9 cells, phase-major, tempo order inside each phase; 8 carry the registry band.
 
     Every cell is a zero-event cell here, so this also proves the zero-event return path
-    carries the band. low_clock x opening and low_clock x middlegame have
-    none (has_zone False).
+    carries the band. low_clock x opening has none (has_zone False).
     """
     for _ in range(FLAW_COMPARISON_GATE):
         g = await _seed_game(db_session, user_id=_TEST_USER)

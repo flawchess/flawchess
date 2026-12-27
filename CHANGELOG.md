@@ -44,6 +44,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ### Fixed
 
+- Library, Stats tab: the typical ranges for your flaws against your opponents' (mistakes, blunders, the clock and game phase rows, and the "Clock by game phase" card) were too narrow, most of all in bullet. They had been measured on games that were only partly analyzed and counted as free of flaws. They now come from fully analyzed games: for blunders in bullet about ±0.7 per 100 moves instead of ±0.13, in blitz ±0.5 instead of ±0.25. Few green and red verdicts change, because those also need a clear difference. Low-clock flaws in the middlegame now have a typical range too.
 - Activity dashboard: the two retention charts counted a guest who registered later as a registered account, so guests looked less likely to come back than they are. They now stay with the guests.
 - The frame that a theme puts around the board no longer covers the buttons and evaluation bars beside it, most visible in Zen Garden on a foldable. The board is a few pixels smaller to make room, and on phones the frames are thinner.
 - Two daily background jobs, the search for games with missing engine evals and the cleanup of guest accounts after 30 days of inactivity, now run one hour after a server start and then once a day. Before, they waited a full day after every start, so on days with several releases they did not run.

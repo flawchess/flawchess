@@ -41,7 +41,7 @@ Open threads carried forward (not blockers):
 
 - Phase 277 follow-ups: the labelled reply arrow is `best_move` while the Punish line starts with the stored line's first move, which differ on about 0.3% of flaw rows (all three surfaces); `fetch_tactic_lines` has no allowed line for a castling or en-passant flaw (`replay_flaw_move` could serve it).
 
-- Phase 252 follow-up (the refit tactic registry shipped with #551): a flaw-zone refresh once the benchmark bullet tranche is complete (bullet bands would widen, low_clock x middlegame viable again, then regenerate the §5 diff gate).
+- Phase 252 follow-up done 2026-12-27 (`phases/252-*/252-11-SUMMARY.md`): bullet tranche complete, §5 game gate fixed (entry-only games counted as flawless), all flaw and tempo x phase bands and the diff gate refit; reaches users with the next release. Open, not seeded: tactic bands of their own for blitz and bullet need the short-line repair first (all lane blitz games and the bullet games analysed before 2026-11-13).
 
 - Phase 271 follow-ups: the retag race (a line tier 4 rebuilds while its retag page is in flight can keep old tags; a handful of rows, not measured); SEED-261204-d7q (a stale Analyze job applied over a completed game); SEED-261202-e4n done as Phase 281.
 

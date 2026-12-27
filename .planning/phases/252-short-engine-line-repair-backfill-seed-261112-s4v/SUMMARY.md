@@ -92,7 +92,7 @@ with its evidence. All pass.
 
 ## Deferred
 
-- **Flaw-zone refresh** once the benchmark bullet tranche is complete: under rule B every bullet flaw band would
+- **Flaw-zone refresh** (done 2026-12-27, see 252-11-SUMMARY.md) once the benchmark bullet tranche is complete: under rule B every bullet flaw band would
   widen (by up to 0.10 per 100 moves), blitz, rapid and classical stay within 0.03, and low_clock x middlegame is
   viable again but band-less. Then regenerate the diff gate.
 - **Entry-eval chapters** (§2.1, §3) of the benchmark report, after the DATA-GAPS #20 repair: a Phase 271 item.

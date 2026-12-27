@@ -651,7 +651,8 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 - **Canary:** d (short lines among lines that can be longer, since 2026-12-04; reading 0.16%).
 - **State:** prod **done** (1-element missed blobs 15.8% to 0.53%). Benchmark **done** 2026-12-08 (re-walk drained,
   node-0 pass empty, retag run); §5 tactic zones refit 2026-12-09 (Phase 252 plan 09). Phase 252 closed
-  2026-12-09. Left: a flaw-zone refresh once the benchmark bullet tranche is complete (see the phase SUMMARY).
+  2026-12-09. The flaw-zone refresh after the bullet tranche is done 2026-12-27 (252-11-SUMMARY). Not repaired: the
+  lane games of blitz (all 98k) and of bullet analysed before 2026-11-13 (about 43k); later ones ran on the fix.
 
 ### 17. Platform accuracy and ACPL in the computed columns
 
