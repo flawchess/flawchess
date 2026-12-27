@@ -23,8 +23,10 @@ Merged and released on 2026-12-27. Details and reasons: `CONTEXT.md`, "Steps on 
     visibility map before.
   - **Open, a few days later:** the mean times of the Train queries. Before, on JSONB (`pg_stat_statements`): own pool 139 ms
     (41,042 calls), the two other `missed_pv_lines` queries 54 and 45 ms, flaw filter 306 ms.
-- **L-1, dev and benchmark:** both still have the old columns, because 288's checkout runs on dev. After
-  288 is rebased: `check_pv_line_packing.py` on each, then 290's statements by hand (Alembic would
-  skip them, both DBs are past this migration). Until then this branch's code cannot run on them.
-- **L-2, clean-up:** the containers `flawchess-290-lab` (volume `flawchess-290-lab`) and
-  `flawchess-290-test`, and the worktree `../flawchess-290`, once 288 is adjusted.
+- **L-1 done 2026-12-27 (owner's go):** 288 took `main` in as a merge (not a rebase, the branch was pushed), `b7d9f1a3c5e8`
+  follows `d3a7c5e9f1b2`. Both DBs were converted by hand with the migration's own code after a clean check run
+  and a dump (main checkout, `temp/290/dump/`), `alembic_version` stayed at `d5b9f3a7c2e4`; checksums over all lines are the
+  same before and after. Dev: 92,015 flaws, 119 MB to 19 MB. Benchmark: 5,948,736 flaws (4,813,220 lines,
+  0 different), 6,149 MB to 1,011 MB, 87 s.
+- **L-2, clean-up:** the containers `flawchess-290-lab` (volume `flawchess-290-lab`) and `flawchess-290-test`, and the
+  worktree `../flawchess-290`.
