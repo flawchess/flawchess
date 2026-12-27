@@ -68,4 +68,6 @@ Fix the gate and refit the flaw bands of all four time controls instead of refre
 
 - Own tactic bands for blitz and bullet: both lane tranches are analysed, but all 98k blitz games and the about 43k
   bullet games analysed before the forward fix (2026-11-13) still carry short lines. Repair those, then add the
-  tranches to `FULL_ANALYSIS_TRANCHES`.
+  tranches to `FULL_ANALYSIS_TRANCHES`. Captured in SEED-261227-t3b.
+- Found after the merge, same seed: the lease-skip repair (DATA-GAPS #20) also skipped both tranches, so 74k blitz and
+  51k bullet games lack flaws on game-phase entry moves. The refit ranges count them; expected effect a few percent.

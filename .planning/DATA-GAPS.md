@@ -36,9 +36,9 @@ with a known remainder), **not repaired** (fixed going forward only).
 | 23 | [Last-move flaws of lichess-eval games have no refutation line](#23-last-move-flaws-of-lichess-eval-games-have-no-refutation-line) | 2026-12-05 | no | prod (benchmark not affected) | single machine (ai-slim) + fleet (tier 4) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i (lichess-eval) | **done** (2026-12-09 reading: 0 NULL, 2 `[]` with a final-row pv, both game-over skips) |
 | 22 | [Duplicate analysis written over a completed game](#22-duplicate-analysis-written-over-a-completed-game) | 2026-12-04 | no | prod | none (1 line) | (271 follow-up) | [d7q](seeds/SEED-261204-d7q-reanalysis-of-completed-games.md) (open case) | b | fixed going forward, 1 line **not repaired** |
 | 21 | [Truncated forced mates got the wrong depth](#21-truncated-forced-mates-got-the-wrong-depth) | 2026-12-03 | no | both | single machine | none | none | l (since Phase 275) | **done**: prod 2026-12-04, benchmark retag 2026-12-07 |
-| 20 | [Lease skips: lost flaw lines and entry-ply flaws](#20-lease-skips-lost-flaw-lines-and-entry-ply-flaws) | 2026-12-02 | yes (defect 2) | both | single machine + fleet (tier 4) | 271 | [k8r](seeds/closed/SEED-261202-k8r-incremental-lease-skips-lose-lines-and-entry-flaws.md) | a, b, c (q for the endgame entry: shown, not judged) | **done**: prod and benchmark repaired and retagged 2026-12-07, benchmark report regenerated 2026-12-09, Phase 271 closed |
+| 20 | [Lease skips: lost flaw lines and entry-ply flaws](#20-lease-skips-lost-flaw-lines-and-entry-ply-flaws) | 2026-12-02 | yes (defect 2) | both | single machine + fleet (tier 4) | 271 | [k8r](seeds/closed/SEED-261202-k8r-incremental-lease-skips-lose-lines-and-entry-flaws.md) | a, b, c (q for the endgame entry: shown, not judged) | **open for benchmark blitz and bullet** ([t3b](seeds/SEED-261227-t3b-blitz-bullet-lane-repair-and-ranges.md)); prod and benchmark classical and rapid repaired and retagged 2026-12-07, benchmark report regenerated 2026-12-09, Phase 271 closed |
 | 19 | [Forced-mate flag read the wrong eval row](#19-forced-mate-flag-read-the-wrong-eval-row) | 2026-11-22 | **yes** | both | single machine | quick 261122-kos | none | l (since Phase 275) | **done**: prod 2026-12-02, benchmark retag 2026-12-07 |
-| 18 | [Short stored engine lines (1-2 plies)](#18-short-stored-engine-lines) | 2026-11-12 | no | both | single machine + fleet (tier 4) | 252 | [s4v](seeds/closed/SEED-261112-s4v-short-stored-engine-lines.md) | d | **done**: prod 2026-12-02, benchmark 2026-12-08, §5 tactic zones refit 2026-12-09 |
+| 18 | [Short stored engine lines (1-2 plies)](#18-short-stored-engine-lines) | 2026-11-12 | no | both | single machine + fleet (tier 4) | 252 | [s4v](seeds/closed/SEED-261112-s4v-short-stored-engine-lines.md) | d | **open for benchmark blitz and bullet** ([t3b](seeds/SEED-261227-t3b-blitz-bullet-lane-repair-and-ranges.md)); prod done 2026-12-02, benchmark classical and rapid 2026-12-08, §5 tactic zones refit 2026-12-09 |
 | 17 | [Platform accuracy in the computed columns](#17-platform-accuracy-and-acpl-in-the-computed-columns) | 2026-10-17 | no | prod | single machine (one UPDATE) | (SEED-202 fix) | [202](seeds/closed/SEED-202-phase-241-suspected-bugs.md) | i (partly), n (since Phase 275) | **done, residue** |
 | 16 | [Lichess evals overwritten by the tier-4 claim](#16-lichess-evals-overwritten-by-the-tier-4-claim) | 2026-10-17 | no | prod | single machine | (SEED-202 fix, #427) | [202](seeds/closed/SEED-202-phase-241-suspected-bugs.md) | m (since Phase 275) | **done, residue** (lichess evals not restored) |
 | 15 | [Short checkmates never classified](#15-short-checkmates-never-classified) | 2026-09-27 | partly | prod | single machine + fleet (tier 4) | quick 260927-ajg | none | f, k | **done, residue** (54 custom-start; 7 flaws of 6 lichess checkmates without lines; **open**) |
@@ -582,7 +582,12 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 - **Canary:** a (non-last rows without a best move), b (empty flaw lines without a node-0 pv), c (flaw rate at the
   middlegame entry vs the plies around it), plus e, i and the ground-truth test. Week-later threshold reset due
   about 2026-12-10.
-- **State: done** (Phase 271 closed 2026-12-09). Prod repair done 2026-12-07. The 8 games the census still counts are all #25 games
+- **State: done for prod and the classical and rapid lane** (Phase 271 closed 2026-12-09). **Open: the blitz and bullet
+  lane** (found 2026-12-27). `--scope lane` reads `FULL_ANALYSIS_TRANCHES`, which is classical and rapid only, so 74,494
+  blitz and 51,060 bullet games of the window were never in the work list; 92% and 95% of them have an unsearched move and
+  none has a flaw on the middlegame entry (1-in-100 sample). They count in the §5 flaw ranges. Planned in
+  [SEED-261227-t3b](seeds/SEED-261227-t3b-blitz-bullet-lane-repair-and-ranges.md).
+  Prod repair done 2026-12-07. The 8 games the census still counts are all #25 games
   (impossible start position, cleaned on purpose, no evals), so nothing is left that the census can see; about
   1,350 games it cannot see (Phase 252 had filled their marker) are #28 (prod repaired 2026-12-08). D-19 check after the run
   PASS (2,000 control games unchanged). Tier 4 is rebuilding the nulled lines (12,776 NULL lines on prod at 09:40
@@ -652,7 +657,8 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 - **State:** prod **done** (1-element missed blobs 15.8% to 0.53%). Benchmark **done** 2026-12-08 (re-walk drained,
   node-0 pass empty, retag run); §5 tactic zones refit 2026-12-09 (Phase 252 plan 09). Phase 252 closed
   2026-12-09. The flaw-zone refresh after the bullet tranche is done 2026-12-27 (252-11-SUMMARY). Not repaired: the
-  lane games of blitz (all 98k) and of bullet analysed before 2026-11-13 (about 43k); later ones ran on the fix.
+  lane games of blitz (all 98k) and of bullet analysed before 2026-11-13 (about 43k); later ones ran on the fix. Planned in
+  [SEED-261227-t3b](seeds/SEED-261227-t3b-blitz-bullet-lane-repair-and-ranges.md).
 
 ### 17. Platform accuracy and ACPL in the computed columns
 

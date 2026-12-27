@@ -1,0 +1,113 @@
+---
+id: SEED-261227-t3b
+status: dormant
+planted: 2026-12-27
+planted_during: the flaw-zone refresh after the bullet tranche (Phase 252 follow-up, 252-11-SUMMARY)
+trigger_when: the owner promotes it. Best at a time when the worker fleet is idle on prod for about a week
+scope: one small phase, benchmark DB only, no prod data. A tranche option for two repair scripts, about a week of unattended machine time, then a refit of the tactic ranges (blitz and bullet get their own) and of the flaw ranges
+---
+
+# SEED-261227-t3b: Repair the blitz and bullet benchmark games, then give them their own tactic ranges
+
+## Why
+
+- **Blitz and bullet players are judged against rapid.** The "typical range" of a tactic in Library Stats comes from
+  classical and rapid games only (`ZONE_TC_FOR` in `flaw_delta_zones.py`). For bullet that range looks too narrow, see
+  the preview.
+- **The data to fix it exists, but has two known defects.** Both benchmark tranches are fully analysed (bullet since
+  2026-12-27). The repairs of DATA-GAPS #18 and #20 read their lane from `FULL_ANALYSIS_TRANCHES`, which lists
+  classical and rapid only, so they never touched blitz or bullet.
+
+## The two defects (measured on the benchmark DB, 2026-12-27)
+
+| | Blitz | Bullet | Rapid, classical (repaired) |
+|---|---|---|---|
+| Lane games fully analysed | 98,422 | 99,325 | 95,537 and 50,682 |
+| **#18 short lines**: games analysed before 2026-11-13 | 98,422 (all) | 42,718 | 0 left |
+| ... flaws whose missed line has one node | 20.6% | 18.0% (newer games 0.5%) | 0.6% to 0.7% |
+| ... games with at least one such line | 80% | 78% (newer games 12%) | 11% to 12% |
+| **#20 lease skips**: engine games from 2026-07-03 to 2026-12-02 | 74,494 | 51,060 | 0 left |
+| ... of those, games with a move that was never searched | 92% | 95% | 0% |
+| ... of those, games with a flaw on the middlegame entry move | 0.0% | 0.0% (newer games 14%) | 15% to 17% |
+
+Samples: 1 in 25 games for the line shares, 1 in 100 for the lease rows.
+
+**#20 also reaches the flaw ranges** refit on 2026-12-27, because they count these games. In classical and rapid the
+repair added 0.28 flaws per affected game net (about 7 per game), for both players alike. So the blitz and bullet flaw
+ranges should move by a few percent. That is an estimate, not measured: refit them after the repair.
+
+## Preview: what own ranges would look like
+
+Half-widths per 100 games (IQR/2), read-only run of 2026-12-27, the 9 tactics that have a range today:
+
+| Tactic | Bullet, all | Blitz, all | Rapid, all | Bullet, healthy games | Rapid, thinned |
+|---|---|---|---|---|---|
+| Fork, missed | 2.82 | 2.28 | 2.26 | 3.50 | 2.90 |
+| Fork, allowed | 4.50 | 3.57 | 3.63 | 4.88 | 4.72 |
+| Pin, missed | 1.71 | 1.43 | 1.59 | 2.02 | 1.93 |
+| Pin, allowed | 2.18 | 2.14 | 2.50 | 2.99 | 2.83 |
+| Discovered attack, allowed | 1.15 | 1.08 | 1.29 | 1.79 | 1.82 |
+| **Hanging piece, missed** | 3.00 | 2.00 | 1.44 | **3.75** | **1.93** |
+| **Hanging piece, allowed** | 6.12 | 4.09 | 4.01 | **7.11** | **4.94** |
+| **Mate, missed** | 5.00 | 3.63 | 3.50 | **5.82** | **4.06** |
+| **Mate, allowed** | 12.00 | 9.31 | 9.53 | **12.88** | **10.20** |
+
+- Compare the last two columns with each other: both have about 57 games per player, and fewer games alone widen a
+  range. "Healthy" are bullet games analysed from 2026-11-13 on; "all" is up to 100 games per player.
+- **Bullet differs where it should:** hanging pieces and mates are 1.3 to 1.9 times as wide as in rapid. Forks, pins
+  and discovered attacks are about the same.
+- **Blitz is close to rapid**, except missed hanging pieces (2.00 against 1.44).
+- The "all" values of bullet and blitz still carry the short lines, which hide tactics. Expect them to grow somewhat.
+- More tactics may pass the 50% floor in blitz or bullet (skewer, trapped piece, attraction), so the list of 9 can change.
+- Expect few changed verdicts: a coloured gap also needs statistical significance. In the flaw refit 55 of 58 coloured
+  gaps stayed.
+
+Scripts: `temp/bullet-flaw-zones/tactic_preview.py` and `tactic_preview_thin.py` (gitignored, main checkout).
+
+## Work
+
+1. **Tranche option for both scripts.** `repair_lease_skips.py` and `repair_short_lines.py` take the lane from
+   `FULL_ANALYSIS_TRANCHES`. Give them their own `--tranche` option. Do NOT add the tranches to the constant first: §5
+   reads it too and would count unrepaired games.
+   The option must also be part of the state file names. The finished `benchmark-lane` work lists and cursors in
+   `temp/line-repair/` and `temp/lease-repair/` would otherwise be reused, and a run would stop at once with nothing done.
+2. **Lease repair first** (`repair_lease_skips.py census`, `repair`, `check`). It adds and removes flaws, and new flaws
+   can start on a short line that step 3 then finds. The other order hides games from the census: that is how
+   DATA-GAPS #28 arose.
+3. **Line repair** (`repair_short_lines.py repair`, pilot first), then `feed` for the fleet, then the `node0` dry run.
+4. **Full retag** of the benchmark DB (`retag_flaws.py`).
+5. **Refit §5**: add blitz and bullet to `FULL_ANALYSIS_TRANCHES`, one run, then the tactic ranges, the flaw ranges
+   again, the test pins, the diff gate, the report and the skill reference. Remove `ZONE_TC_FOR` if every time control has its own
+   entry. `temp/bullet-flaw-zones/` has the scripts of the last refit (`run.sh`, `apply_refit.py`, `build_report.py`).
+6. Close the open benchmark part in DATA-GAPS #18 and #20, and take a new dump afterwards (one from before the repair:
+   `temp/benchmark-dump/`).
+
+## Expected machine time (scaled from the classical and rapid runs)
+
+| Step | Then | Now |
+|---|---|---|
+| Lease repair, one machine, 8 engines | 84,422 games in 10 h | 125,554 games, about 15 h |
+| Line repair, one machine, 8 engines | 146,219 games in 36 h | 141,140 games, about 35 h |
+| Feed, worker fleet | 124,823 games in 155 h | about 112,000 games, about 6 days |
+
+The fleet only takes benchmark work when prod is idle: the last feed did 7 games in 6 hours while a prod pass held the
+fleet. The benchmark backend on :8001 must run current code during the feed.
+
+## Decisions for the owner
+
+1. **Which games to repair.** Recommendation: both tranches. Nearly all of it is unattended, and it also cleans the flaw
+   ranges.
+   - *Bullet only*: about a third of the machine time and most of the visible gain. Blitz keeps reading rapid.
+   - *No repair*: fit bullet on the games analysed since 2026-12-03 only (no defect, 43,331 games). Free, but
+     fewer games per player make the ranges wider than they should be.
+2. **One tactic range per time control, or a shared one.** Today classical and rapid share one, because their averages do
+   not differ. Recommendation: one each, like the flaw ranges (rule B, 2026-10-14). A shared range would hide the bullet
+   difference above.
+
+## Acceptance ideas
+
+- After the repair: one-node missed lines under 1% in every tranche, no unsearched moves in blitz and bullet, and a
+  middlegame-entry flaw share in line with the moves around it.
+- `check` of the lease repair passes with its control group unchanged; the feed gates pass.
+- `test_chapter5_diff.py` green on the refit data; `tactic_delta_zone()` returns an own range for blitz and bullet.
+- Library Stats checked in the running app with a bullet account; the owner sees the final ranges before the merge.
