@@ -74,7 +74,6 @@ from app.services.blunder_check_grading import (
     resolve_better_move_tier,
     score_pct,
 )
-from app.services.blunder_check_rules import BETTER_MOVE_TIER_POINTS
 from app.services.threat_check_grading import (
     OUTCOME_FOR_RESULT,
     Grade,
@@ -84,7 +83,6 @@ from app.services.threat_check_grading import (
 )
 from app.services.threat_check_rules import (
     ANSWER_GRACE_MS,
-    BETTER_MOVE_POINTS,
     FEEDBACK_HOLD_MS,
     MOVE_ANIMATION_MS,
     QUESTION_SECONDS,
@@ -1301,6 +1299,20 @@ async def _better_move_grades(
     return tuple(entry for entry in graded if entry.uci != blunder_uci)
 
 
+def _better_move_worth(loaded: _Loaded) -> int:
+    """What the served window's better move can earn: its frozen possible points without the
+    questions'. Not `BETTER_MOVE_POINTS`: that went from 1 to 3 on 2026-12-27, and a window composed
+    before it would show 3 points where 1 was awarded, or score above 100%."""
+    return loaded.served.points_possible - sum(
+        question_points(QuestionVerdict(question.verdict)) for question in loaded.questions
+    )
+
+
+def _better_move_points(loaded: _Loaded, tier: MoveTierName) -> int:
+    """All of the step's points for a good or decent move, none for a wrong one (D-33)."""
+    return 0 if tier == "wrong" else _better_move_worth(loaded)
+
+
 def _threats_to_draw(question: ThreatCheckQuestion, row: ThreatCheckAnswer) -> list[str]:
     """The question's accepted threats as the solution names them; none on an unclear position or
     one without a threat (the last question of a sequence is always a threat today)."""
@@ -1364,7 +1376,7 @@ async def submit_better_move(
         graded_moves=await _better_move_grades(session, window, fen=fen),
         client_tier=client_tier,
     )
-    points = BETTER_MOVE_TIER_POINTS[tier]
+    points = _better_move_points(loaded, tier)
     claimed = await repo.claim_better_move(
         session,
         served=loaded.served,
@@ -1641,8 +1653,8 @@ def _better_move_solution(loaded: _Loaded, *, reached_end: bool) -> BetterMoveSo
         best_uci=best_move,
         played_uci=loaded.served.better_move_uci,
         tier=tier,
-        points_awarded=0 if tier is None else BETTER_MOVE_TIER_POINTS[tier],
-        points_possible=BETTER_MOVE_POINTS,
+        points_awarded=0 if tier is None else _better_move_points(loaded, tier),
+        points_possible=_better_move_worth(loaded),
     )
 
 

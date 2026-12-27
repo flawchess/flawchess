@@ -59,7 +59,7 @@ function promptOf(step: BetterMoveStepView): ReactNode {
   );
 }
 
-/** The header's total adds the point up as its badge lands, as in Blunder Check. */
+/** The header's total adds the points up as their badge lands, as in Blunder Check. */
 function withLanding(progress: DrillProgress, state: BetterMoveState): DrillProgress {
   if (state.phase !== 'better_move_feedback' || state.response.points_awarded === 0) return progress;
   return {

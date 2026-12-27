@@ -244,7 +244,7 @@ async def query_endgame_entry_rows(
     over (game_id, span_min_ply). For the LAST span in a game (terminal span), both
     fields are NULL — the service layer falls back to `(result, user_color)` for the
     exit score. The min(ply) used for ordering is computed during the existing GROUP
-    BY at no extra scan cost, since ply is the sort key of the ix_gp_user_endgame_game
+    BY at no extra scan cost, since ply is the sort key of the ix_gp_user_endgame_span
     index covering this query.
 
     NO color filter is applied — stats cover both white and black games.
@@ -253,7 +253,7 @@ async def query_endgame_entry_rows(
     per-span aggregation, to the on-read ranked-sample game ids.
     """
     # Group by (game_id, endgame_class), count plies per span (index-only scan over
-    # ix_gp_user_endgame_game). span_min_ply is the entry position; its eval is joined in
+    # ix_gp_user_endgame_span). span_min_ply is the entry position; its eval is joined in
     # by _with_entry_eval_and_next, which also orders the LEAD() next-span lookup by it.
     span_stmt = select(
         GamePosition.game_id.label("game_id"),
@@ -380,7 +380,7 @@ async def query_endgame_bucket_rows(
     per-game aggregation, to the on-read ranked-sample game ids.
     """
     # Single per-game aggregation: the class of the first endgame position (array_agg
-    # trick, index-only scan over ix_gp_user_endgame_game) and its ply. The entry eval is
+    # trick, index-only scan over ix_gp_user_endgame_span) and its ply. The entry eval is
     # joined in by _with_entry_eval_and_next from the row before span_min_ply.
     entry_endgame_class_agg = type_coerce(
         func.array_agg(aggregate_order_by(GamePosition.endgame_class, GamePosition.ply.asc())),

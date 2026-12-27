@@ -22,6 +22,7 @@ with a known remainder), **not repaired** (fixed going forward only).
 
 | # | Incident | Discovered | One-ply? | DBs | Fix ran on | Phase / quick | Seed | Daily canary | State |
 |---|---|---|---|---|---|---|---|---|---|
+| 34 | [Facepalm scores not re-done after two repairs](#34-facepalm-scores-not-re-done-after-two-repairs) | 2026-12-06 (counted), 2026-12-26 (measured) | no | both | single machine (ai-slim) | 271, #26 | none | none | **done** 2026-12-27 (prod: 228,853 games re-scored, 1,186 blunders got a score; benchmark: 35,544 and 7,791) |
 | 33 | [Insufficient-material claims stored as unknown](#33-insufficient-material-claims-stored-as-unknown) | 2026-12-23 | no | prod, dev (benchmark not checked) | none | none (direct fix) | none | none | **done** 2026-12-23 (58 prod games, 2 dev) |
 | 32 | [Flaw lines of a fat game written off](#32-flaw-lines-of-a-fat-game-written-off) | 2026-12-16 | no | prod (benchmark not checked) | none (1 game) | none (direct fix) | [073](seeds/closed/SEED-073-fat-game-flaw-blob-lease-500.md) | i (`[]` blobs, only when the day is small) | **fixed and repaired** 2026-12-16 (#556) |
 | 31 | [Long lichess-eval games without evals past ply 200](#31-long-lichess-eval-games-without-evals-past-ply-200) | 2026-12-10 | no | prod (benchmark 0) | none | none | [t2h](seeds/closed/SEED-261210-t2h-lichess-eval-tail-past-ply-200.md) | k (lichess-eval, only when coverage < 0.90) | **fixed going forward** (#555); repaired 2026-12-15 (15 games) and 2026-12-19 (22), residue of last-move rows |
@@ -29,15 +30,15 @@ with a known remainder), **not repaired** (fixed going forward only).
 | 29 | [Entry readers one move late (two stored eval conventions)](#29-entry-readers-one-move-late-two-stored-eval-conventions) | 2026-12-02 (measured), 2026-12-09 (registered) | **yes** | both | single machine (Phase 281 move script) | 281 | [e4n](seeds/closed/SEED-261202-e4n-strict-entry-eval-readers.md) | s (old layout back) | **done** (prod 2026-12-10, canary s 0) |
 | 28 | [Lease skips the #20 repair could not see](#28-lease-skips-the-20-repair-could-not-see) | 2026-12-08 | **yes** | both | single machine (ai-slim) | 271 | none | none (needs an engine to see) | **done**: prod 2026-12-08, benchmark 2026-12-09; retag 2026-12-09 |
 | 27 | [Mate lines on a centipawn eval in June-2026 games](#27-mate-lines-on-a-centipawn-eval-in-june-2026-games) | 2026-12-08 | no (June class); the October case is #28 | prod (benchmark not checked) | none | none | none | l (older lines, 1% tolerance) | **not repaired** |
-| 26 | [Flaw rows of an earlier analysis left on June-2026 games](#26-flaw-rows-of-an-earlier-analysis-left-on-june-2026-games) | 2026-09-27 (counts), 2026-12-06 (cause) | no | prod (benchmark not checked) | single machine (ai-slim) | none (direct fix) | none | k (older lines) | **done, residue**: 1,258 games re-derived 2026-12-06; 22 new flaws without lines, Maia re-score of 1,249 games open |
+| 26 | [Flaw rows of an earlier analysis left on June-2026 games](#26-flaw-rows-of-an-earlier-analysis-left-on-june-2026-games) | 2026-09-27 (counts), 2026-12-06 (cause) | no | prod (benchmark not checked) | single machine (ai-slim) | none (direct fix) | none | k (older lines) | **done, residue**: 1,258 games re-derived 2026-12-06; 22 new flaws without lines; Maia re-score done 2026-12-27 (#34) |
 | 25 | [Analysis data on games from an impossible start position](#25-analysis-data-on-games-from-an-impossible-start-position) | 2026-12-06 | no | prod (benchmark not checked) | none | none (direct fix) | none | e, f, b (on the day of a stamp) | **closed**: resweep fixed (deployed in #542), cleanup run 2026-12-06 |
 | 24 | [Tier 4 cannot walk a line that starts at the final row](#24-tier-4-cannot-walk-a-line-that-starts-at-the-final-row) | 2026-12-05 | no | both | single machine (ai-slim) + fleet (tier 4) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i | **done**: prod repair 2026-12-05, benchmark relink and tier-4 rebuild 2026-12-09 |
 | 23 | [Last-move flaws of lichess-eval games have no refutation line](#23-last-move-flaws-of-lichess-eval-games-have-no-refutation-line) | 2026-12-05 | no | prod (benchmark not affected) | single machine (ai-slim) + fleet (tier 4) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i (lichess-eval) | **done** (2026-12-09 reading: 0 NULL, 2 `[]` with a final-row pv, both game-over skips) |
 | 22 | [Duplicate analysis written over a completed game](#22-duplicate-analysis-written-over-a-completed-game) | 2026-12-04 | no | prod | none (1 line) | (271 follow-up) | [d7q](seeds/SEED-261204-d7q-reanalysis-of-completed-games.md) (open case) | b | fixed going forward, 1 line **not repaired** |
 | 21 | [Truncated forced mates got the wrong depth](#21-truncated-forced-mates-got-the-wrong-depth) | 2026-12-03 | no | both | single machine | none | none | l (since Phase 275) | **done**: prod 2026-12-04, benchmark retag 2026-12-07 |
-| 20 | [Lease skips: lost flaw lines and entry-ply flaws](#20-lease-skips-lost-flaw-lines-and-entry-ply-flaws) | 2026-12-02 | yes (defect 2) | both | single machine + fleet (tier 4) | 271 | [k8r](seeds/closed/SEED-261202-k8r-incremental-lease-skips-lose-lines-and-entry-flaws.md) | a, b, c (q for the endgame entry: shown, not judged) | **done**: prod and benchmark repaired and retagged 2026-12-07, benchmark report regenerated 2026-12-09, Phase 271 closed |
+| 20 | [Lease skips: lost flaw lines and entry-ply flaws](#20-lease-skips-lost-flaw-lines-and-entry-ply-flaws) | 2026-12-02 | yes (defect 2) | both | single machine + fleet (tier 4) | 271 | [k8r](seeds/closed/SEED-261202-k8r-incremental-lease-skips-lose-lines-and-entry-flaws.md) | a, b, c (q for the endgame entry: shown, not judged) | **open for benchmark blitz and bullet** ([t3b](seeds/SEED-261227-t3b-blitz-bullet-lane-repair-and-ranges.md)); prod and benchmark classical and rapid repaired and retagged 2026-12-07, benchmark report regenerated 2026-12-09, Phase 271 closed |
 | 19 | [Forced-mate flag read the wrong eval row](#19-forced-mate-flag-read-the-wrong-eval-row) | 2026-11-22 | **yes** | both | single machine | quick 261122-kos | none | l (since Phase 275) | **done**: prod 2026-12-02, benchmark retag 2026-12-07 |
-| 18 | [Short stored engine lines (1-2 plies)](#18-short-stored-engine-lines) | 2026-11-12 | no | both | single machine + fleet (tier 4) | 252 | [s4v](seeds/closed/SEED-261112-s4v-short-stored-engine-lines.md) | d | **done**: prod 2026-12-02, benchmark 2026-12-08, §5 tactic zones refit 2026-12-09 |
+| 18 | [Short stored engine lines (1-2 plies)](#18-short-stored-engine-lines) | 2026-11-12 | no | both | single machine + fleet (tier 4) | 252 | [s4v](seeds/closed/SEED-261112-s4v-short-stored-engine-lines.md) | d | **open for benchmark blitz and bullet** ([t3b](seeds/SEED-261227-t3b-blitz-bullet-lane-repair-and-ranges.md)); prod done 2026-12-02, benchmark classical and rapid 2026-12-08, §5 tactic zones refit 2026-12-09 |
 | 17 | [Platform accuracy in the computed columns](#17-platform-accuracy-and-acpl-in-the-computed-columns) | 2026-10-17 | no | prod | single machine (one UPDATE) | (SEED-202 fix) | [202](seeds/closed/SEED-202-phase-241-suspected-bugs.md) | i (partly), n (since Phase 275) | **done, residue** |
 | 16 | [Lichess evals overwritten by the tier-4 claim](#16-lichess-evals-overwritten-by-the-tier-4-claim) | 2026-10-17 | no | prod | single machine | (SEED-202 fix, #427) | [202](seeds/closed/SEED-202-phase-241-suspected-bugs.md) | m (since Phase 275) | **done, residue** (lichess evals not restored) |
 | 15 | [Short checkmates never classified](#15-short-checkmates-never-classified) | 2026-09-27 | partly | prod | single machine + fleet (tier 4) | quick 260927-ajg | none | f, k | **done, residue** (54 custom-start; 7 flaws of 6 lichess checkmates without lines; **open**) |
@@ -76,6 +77,37 @@ samplers (SEED-145, SEED-153 ledgers; no stored data). Guards in place now:
 Still missing: one accessor for "eval of position Q" that every reader uses (SEED-261202-e4n).
 
 ## Incidents
+
+### 34. Facepalm scores not re-done after two repairs
+
+- **Seed / phase:** follow-up of [#20](#20-lease-skips-lost-flaw-lines-and-entry-ply-flaws) (Phase 271) and
+  [#26](#26-flaw-rows-of-an-earlier-analysis-left-on-june-2026-games).
+- **Discovered:** counted 2026-12-06 while closing #26 (211,808 games), left as a backlog; measured 2026-12-26 on
+  an owner question.
+- **Gap:** a re-classification clears a game's Maia and facepalm stamps, and the affected games were not
+  re-scored afterwards. Moves the repair upgraded to a blunder had no facepalm score, moves it downgraded to a
+  mistake kept their old blunder values. All other values were still right.
+- **Size:** prod, 228,853 games without the stamp (1,253 analysed in June, 227,600 later, all but 8 of those in the
+  window of #20). In them 1,186 of 862,563 blunders lacked a score they could have (591 by the user, 595 by the
+  opponent, 989 games) and 551 mistakes in 443 games kept blunder values. One stored score was off (by 0.006).
+  Benchmark, 35,544 of 740,452 analysed games with flaws: 7,791 of 137,539 blunders lacked a score they could have
+  (4,251 games) and 1 mistake kept blunder values. Most had no line facts and no best-reply value. The number is
+  close to the 7,986 lines #20 handed to tier 4 there; that they are the same blunders was not checked.
+- **Cause:** Phase 271 D-04 says "the Maia backfill re-scores on its own". It does not: `backfill_maia_flaws.py`
+  is an operator script. `repair_lease_skips.py` prints no reminder for it, `backfill_flaws.py` does.
+  **Not one-ply.**
+- **Prevention:** a repair that re-classifies flaws ends with a `backfill_maia_flaws.py` run, as a step of its
+  plan; `--status` shows the games that wait.
+- **DBs:** both.
+- **Fix:** `scripts/backfill_maia_flaws.py --db prod --workers 12` (full mode), released code, from ai-slim: pilot
+  of 499 games 2026-12-26, full run 22:35 to 06:17 UTC (7 h 43 min, about 52 flaws a second), no failed write.
+  Then the same with `--db benchmark`: 2026-12-27 08:59 to 10:25 UTC, no failed write.
+- **Check:** every value of the 1,461,308 prod and 234,853 benchmark flaws compared with a copy taken before the
+  run: no score lost, and apart from the one score above no existing value of a blunder changed. Copies, logs and
+  compare script: `temp/maia-rescore/` on ai-slim.
+- **Canary:** none.
+- **State: done** 2026-12-27, 0 games without the stamp on both. Still without a score by design or for lack of
+  data: 2,833 blunders in the prod games, nearly all by opponents without a rating, and 31 in the benchmark games.
 
 ### 33. Insufficient-material claims stored as unknown
 
@@ -347,9 +379,9 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
      all on plies 1 to 15) have no line: their rows hold no pv, so tier 4 wrote the `[]` sentinel on both lines
      within seconds (21 of 22 on 2026-12-06, the last still NULL). They need a search, for example a re-analysis
      of the 9 games. No daily canary reads them (b and i read the games of the last 24 h).
-  2. The re-derive cleared the Maia and facepalm stamps of 1,249 games; `scripts/backfill_maia_flaws.py --db
-     prod` has not run for them. They join a backlog that was there before: 211,808 analysed games with flaws
-     had no Maia stamp on prod that day.
+  2. The re-derive cleared the Maia and facepalm stamps of 1,249 games. Re-scored 2026-12-27 together with the
+     backlog of the #20 repair (211,808 analysed games with flaws had no Maia stamp on prod on 2026-12-06), see
+     [#34](#34-facepalm-scores-not-re-done-after-two-repairs).
 
 ### 25. Analysis data on games from an impossible start position
 
@@ -550,7 +582,12 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 - **Canary:** a (non-last rows without a best move), b (empty flaw lines without a node-0 pv), c (flaw rate at the
   middlegame entry vs the plies around it), plus e, i and the ground-truth test. Week-later threshold reset due
   about 2026-12-10.
-- **State: done** (Phase 271 closed 2026-12-09). Prod repair done 2026-12-07. The 8 games the census still counts are all #25 games
+- **State: done for prod and the classical and rapid lane** (Phase 271 closed 2026-12-09). **Open: the blitz and bullet
+  lane** (found 2026-12-27). `--scope lane` reads `FULL_ANALYSIS_TRANCHES`, which is classical and rapid only, so 74,494
+  blitz and 51,060 bullet games of the window were never in the work list; 92% and 95% of them have an unsearched move and
+  none has a flaw on the middlegame entry (1-in-100 sample). They count in the §5 flaw ranges. Planned in
+  [SEED-261227-t3b](seeds/SEED-261227-t3b-blitz-bullet-lane-repair-and-ranges.md).
+  Prod repair done 2026-12-07. The 8 games the census still counts are all #25 games
   (impossible start position, cleaned on purpose, no evals), so nothing is left that the census can see; about
   1,350 games it cannot see (Phase 252 had filled their marker) are #28 (prod repaired 2026-12-08). D-19 check after the run
   PASS (2,000 control games unchanged). Tier 4 is rebuilding the nulled lines (12,776 NULL lines on prod at 09:40
@@ -619,7 +656,9 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
 - **Canary:** d (short lines among lines that can be longer, since 2026-12-04; reading 0.16%).
 - **State:** prod **done** (1-element missed blobs 15.8% to 0.53%). Benchmark **done** 2026-12-08 (re-walk drained,
   node-0 pass empty, retag run); §5 tactic zones refit 2026-12-09 (Phase 252 plan 09). Phase 252 closed
-  2026-12-09. Left: a flaw-zone refresh once the benchmark bullet tranche is complete (see the phase SUMMARY).
+  2026-12-09. The flaw-zone refresh after the bullet tranche is done 2026-12-27 (252-11-SUMMARY). Not repaired: the
+  lane games of blitz (all 98k) and of bullet analysed before 2026-11-13 (about 43k); later ones ran on the fix. Planned in
+  [SEED-261227-t3b](seeds/SEED-261227-t3b-blitz-bullet-lane-repair-and-ranges.md).
 
 ### 17. Platform accuracy and ACPL in the computed columns
 

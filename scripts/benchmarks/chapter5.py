@@ -2,12 +2,12 @@
 
 Two bases (2026-10-14, quick 261014-rux):
 
-- **Whole cohort** (the 12 flaw metrics and the 9 tempo x phase crossed cells): every eval'd
-  game (`evals_completed_at`) of a selected user in all four TCs, up to 1000 games per user per
-  TC. Severity and the context tags (tempo, phase, miss, lucky, reversed, squandered) are plain
-  game_flaws columns set at classification, so they exist for every eval'd game. This is the
-  pre-Phase-239 basis; at the lane's 100-game cap the per-user means were 70 to 140% sampling
-  noise (lane report §5.15), so the flaw bands moved back here.
+- **Whole cohort** (the 12 flaw metrics and the 9 tempo x phase crossed cells): every fully
+  analysed game (`full_evals_completed_at`, the gate of the app's own comparison) of a selected
+  user in all four TCs, up to 1000 games per user per TC. Severity and the context tags (tempo,
+  phase, miss, lucky, reversed, squandered) are plain game_flaws columns set at classification,
+  so they exist for every fully analysed game. Runs before 2026-12-27 gated on
+  `evals_completed_at` and counted entry-only games as flawless (see `_base_games_cte`).
 - **Full-analysis lane** (the 38 tactic metrics, Phase 239 D-07/D-08): armed
   `benchmark_selection` rows in the classical and rapid tranches with full evals, full PVs and
   tactic blobs. Tactic motifs only exist where the flaw blob ran (outside the lane game_flaws
@@ -74,9 +74,11 @@ SECTION = (
 Basis = Literal["whole_cohort", "lane"]
 BASES: Final[tuple[Basis, ...]] = ("whole_cohort", "lane")
 
-# Phase 239 D-08: the only benchmark_selection tranches whose full-analysis lane has
-# finished (tactic metrics only). Blitz and bullet tactic zones read the rapid ones in the app
-# registry (ZONE_TC_FOR). Refresh = add a tranche here once it finishes and re-run §5.
+# Phase 239 D-08: the only benchmark_selection tranches whose tactic lines are finished and
+# repaired (tactic metrics only). Blitz and bullet are analysed too, but games analysed before
+# 2026-11-13 (all of blitz, part of bullet) still carry the short engine lines Phase 252
+# repaired in classical and rapid. Their tactic zones read the rapid ones in the app registry
+# (ZONE_TC_FOR). Refresh = repair a tranche, add it here and re-run §5.
 FULL_ANALYSIS_TRANCHES: Final[tuple[sql.TcBucket, ...]] = ("classical", "rapid")
 
 # Per-user analyzed-games floor for flaw-delta metrics (Phase 114 D-08).
@@ -301,13 +303,18 @@ def _base_games_cte(basis: Basis) -> str:
     whole_cohort (flaw metrics + crossed cells): every game of a selected user passing
     BASE_GAME_FILTER (rated, human opponent, equal footing, and the TC anchor
     `g.time_control_bucket::text = su.tc_bucket` that keeps ONE selected_users row per game)
-    with `evals_completed_at` set, in all four TCs. game_flaws severity and context-tag columns
-    exist for every such game; no lane, full-eval, full-PV or blob gate.
+    with `full_evals_completed_at` set, in all four TCs: the same gate as the app's comparison
+    (library_repository._analyzed_game_ids_subquery). No lane, full-PV or blob gate.
+    BUG FIX (2026-12-27): runs before this date gated on `evals_completed_at`, which also stamps
+    games where only the entry positions were evaluated. Those have no game_flaws rows by
+    construction, so 53% of the games entered as a false zero delta and shrank every per-user
+    mean, bullet most (it had the smallest analysed share). The bands came out up to 7x too narrow.
 
     lane (tactic metrics), each predicate has a reason:
       - `bs.armed`: unarmed rows are invisible to every claim lane, so they cannot have been
         analyzed.
-      - `bs.tc_tranche IN (...)`: D-08, only the finished tranches (FULL_ANALYSIS_TRANCHES).
+      - `bs.tc_tranche IN (...)`: D-08, only the finished and repaired tranches
+        (FULL_ANALYSIS_TRANCHES).
       - `full_evals_completed_at` / `full_pv_completed_at`: the engine finished the game.
       - `blobs_completed_at`: tactic motifs are suppressed to NULL while a flaw blob is
         pending, so a game without it would contribute false zero tactic counts.
@@ -326,7 +333,7 @@ def _base_games_cte(basis: Basis) -> str:
             select + "  FROM games g\n"
             "  JOIN selected_users su ON su.user_id = g.user_id\n"
             f"  WHERE {sql.BASE_GAME_FILTER}\n"
-            "    AND g.evals_completed_at IS NOT NULL\n"
+            "    AND g.full_evals_completed_at IS NOT NULL\n"
             ")"
         )
     tranches = ", ".join(f"'{t}'" for t in FULL_ANALYSIS_TRANCHES)
@@ -698,15 +705,17 @@ def render(values: Chapter5Values) -> str:
     parts: list[str] = ["## 5. Flaw-Delta Zones", ""]
     parts += [
         "> **Basis, flaw metrics (5.1 to 5.12) and tempo x phase cells (5.16)**: the whole",
-        "> cohort, every eval'd game (`evals_completed_at`) of a selected user in all four TCs,",
-        "> up to 1000 games per user per TC. Severity and context tags are game_flaws columns set",
-        "> at classification, so every eval'd game carries them. Eval provenance is mixed",
+        "> cohort, every fully analysed game (`full_evals_completed_at`, the app's own gate) of a",
+        "> selected user in all four TCs, up to 1000 games per user per TC. Severity and context",
+        "> tags are game_flaws columns set at classification, so every fully analysed game carries",
+        "> them. Runs before 2026-12-27 also counted entry-only games, which have no flaws, as",
+        "> zero gaps; their flaw bands were too narrow. Eval provenance is mixed",
         "> (Lichess-imported and our engine), disclosed, not excluded (Phase 212 D-06).",
         ">",
         f"> **Basis, tactic metrics (5.13)**: the full-analysis lane ({tranches} tranches of",
         "> `benchmark_selection`: armed games with full evals, full PVs and tactic blobs done).",
         "> Tactic motifs only exist where the flaw blob ran. Blitz and bullet tactic zones read",
-        "> the rapid ones in the app (ZONE_TC_FOR) until their lane tranches finish.",
+        "> the rapid ones in the app (ZONE_TC_FOR): their older lane games still carry short lines.",
         ">",
         "> **D-01 unified estimator**: per game, delta = (player_tag_count − opp_tag_count)",
         "> / user_moves_in_game (proportion); displayed as per-100-moves via ×100 at the",

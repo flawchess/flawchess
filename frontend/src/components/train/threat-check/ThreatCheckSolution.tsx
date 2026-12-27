@@ -116,7 +116,7 @@ export interface ThreatCheckSolutionProps {
 // A question chip's mark by its grade (D-70: a smaller threat is partial).
 const TONE_MARK: Record<ResultTone, string> = { correct: '✓', partial: '~', wrong: '✗' };
 
-// Reply's mark by the better move's grade. An inaccuracy scores the point too, but is no full hit.
+// Reply's mark by the better move's grade. An inaccuracy scores the points too, but is no full hit.
 const TIER_MARK: Record<BetterMoveTier, string> = {
   good: TONE_MARK.correct,
   inaccuracy: TONE_MARK.partial,

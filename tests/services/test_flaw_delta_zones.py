@@ -24,38 +24,38 @@ from app.services.flaw_delta_zones import (
 _ALL_TCS: tuple[TimeControlBucket, ...] = ("bullet", "blitz", "rapid", "classical")
 _GRID = 0.01
 # Served half-widths per (bullet, blitz, rapid, classical), per 100 user moves: symmetric_band
-# of each TC's own Q1/Q3 from the 2026-10-14 section 5 whole-cohort run.
+# of each TC's own Q1/Q3 from the 2026-12-27 section 5 whole-cohort run.
 # Generated from that run's chapter5.json; pinned literally so registry drift fails here.
 _HALF_WIDTHS: dict[FlawDeltaMetric, tuple[float, float, float, float]] = {
-    "mistake": (0.1, 0.21, 0.29, 0.48),
-    "blunder": (0.13, 0.25, 0.34, 0.53),
-    "low_clock": (0.03, 0.1, 0.07, 0.04),
-    "hasty": (0.08, 0.19, 0.43, 0.91),
-    "unrushed": (0.17, 0.36, 0.52, 0.89),
-    "opening": (0.07, 0.15, 0.2, 0.41),
-    "middlegame": (0.12, 0.23, 0.3, 0.42),
-    "endgame_phase": (0.05, 0.11, 0.14, 0.19),
-    "miss": (0.06, 0.12, 0.15, 0.25),
-    "lucky": (0.05, 0.1, 0.12, 0.2),
-    "reversed": (0.03, 0.05, 0.06, 0.09),
-    "squandered": (0.04, 0.08, 0.1, 0.16),
+    "mistake": (0.55, 0.42, 0.45, 0.54),
+    "blunder": (0.68, 0.47, 0.53, 0.61),
+    "low_clock": (0.22, 0.21, 0.11, 0.05),
+    "hasty": (0.49, 0.41, 0.66, 1.06),
+    "unrushed": (0.96, 0.67, 0.8, 1.0),
+    "opening": (0.43, 0.32, 0.31, 0.5),
+    "middlegame": (0.56, 0.43, 0.47, 0.51),
+    "endgame_phase": (0.25, 0.19, 0.21, 0.21),
+    "miss": (0.29, 0.24, 0.24, 0.3),
+    "lucky": (0.25, 0.19, 0.19, 0.23),
+    "reversed": (0.12, 0.09, 0.09, 0.11),
+    "squandered": (0.21, 0.16, 0.15, 0.18),
 }
-# The 7 viable crossed cells, same run (chapter5 section 5.16) and rule.
+# The 8 viable crossed cells, same run (chapter5 section 5.16) and rule.
 _TEMPO_PHASE_HALF_WIDTHS: dict[
     tuple[FlawTempoMetric, FlawPhaseMetric], tuple[float, float, float, float]
 ] = {
-    ("hasty", "opening"): (0.04, 0.08, 0.16, 0.42),
-    ("unrushed", "opening"): (0.06, 0.12, 0.18, 0.36),
-    ("hasty", "middlegame"): (0.04, 0.1, 0.22, 0.48),
-    ("unrushed", "middlegame"): (0.11, 0.22, 0.3, 0.55),
-    ("low_clock", "endgame_phase"): (0.02, 0.07, 0.06, 0.03),
-    ("hasty", "endgame_phase"): (0.03, 0.06, 0.12, 0.17),
-    ("unrushed", "endgame_phase"): (0.05, 0.1, 0.12, 0.16),
+    ("hasty", "opening"): (0.28, 0.18, 0.24, 0.49),
+    ("unrushed", "opening"): (0.34, 0.25, 0.28, 0.39),
+    ("low_clock", "middlegame"): (0.08, 0.06, 0.03, 0.02),
+    ("hasty", "middlegame"): (0.2, 0.19, 0.34, 0.54),
+    ("unrushed", "middlegame"): (0.54, 0.43, 0.48, 0.61),
+    ("low_clock", "endgame_phase"): (0.16, 0.16, 0.09, 0.03),
+    ("hasty", "endgame_phase"): (0.14, 0.12, 0.17, 0.21),
+    ("unrushed", "endgame_phase"): (0.25, 0.2, 0.19, 0.19),
 }
-# Not zone_viable in the run: low_clock x opening is degenerate (1.7% nonzero) and
-# low_clock x middlegame is below the 50% nonzero floor (46.5%).
+# Not zone_viable in the run: low_clock x opening is degenerate (2.6% nonzero).
 _ZONELESS_CELLS: frozenset[tuple[FlawTempoMetric, FlawPhaseMetric]] = frozenset(
-    {("low_clock", "opening"), ("low_clock", "middlegame")}
+    {("low_clock", "opening")}
 )
 # Retired metrics that must never reappear in the registry.
 _RETIRED_METRICS = ("flaw_rate", "hasty_miss", "low_clock_miss")

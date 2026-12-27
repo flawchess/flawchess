@@ -19,6 +19,11 @@ The --db target is REQUIRED so this never silently runs against the wrong
 database. dev=localhost:5432, benchmark=localhost:5433, prod=localhost:15432
 (via bin/prod_db_tunnel.sh).
 
+The stages that look positions up by hash across users relied on the partial index
+ix_gp_full_hash_opening, dropped on 2026-12-27 (SEED-261227-p6d) after the repair was done.
+Before another run on a large database, build it again:
+CREATE INDEX CONCURRENTLY ix_gp_full_hash_opening ON game_positions (full_hash) WHERE ply <= 20
+
 Usage:
     uv run python scripts/opening_cache_repair.py seed --db dev
     uv run python scripts/opening_cache_repair.py seed --db prod --dry-run

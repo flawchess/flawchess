@@ -451,9 +451,9 @@ class TempoPhaseCell(BaseModel):
 
     Counts only flaws carrying BOTH the tempo tag and the phase tag, on the same
     paired per-100-user-moves basis as FlawBullet (same CI, p-value, significance).
-    7 of the 9 cells carry a per-TC benchmark band from
-    TEMPO_PHASE_ZONES (has_zone True, symmetric zone bounds). low_clock x opening and
-    low_clock x middlegame are not zone-viable and have none (has_zone False, zone bounds 0). Flaws with NULL tempo (no
+    8 of the 9 cells carry a per-TC benchmark band from
+    TEMPO_PHASE_ZONES (has_zone True, symmetric zone bounds). low_clock x opening is not
+    zone-viable and has none (has_zone False, zone bounds 0). Flaws with NULL tempo (no
     clock data) are in no cell. Deliberately NOT part of FLAW_DELTA_METRICS, which drives
     the 12-bullet zone registry.
     """

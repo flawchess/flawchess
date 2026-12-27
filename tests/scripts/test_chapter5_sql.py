@@ -43,14 +43,17 @@ EXPECTED_TEMPO_PHASE_KEYS = [
 # Removed metric keys must not appear in any §5 SQL string.
 REMOVED_METRIC_KEYS = ("hasty_miss", "low_clock_miss", "flaw_rate")
 
-# The whole-cohort basis (flaw metrics + crossed cells): every eval'd game of a selected user.
-WHOLE_COHORT_PREDICATE = "g.evals_completed_at IS NOT NULL"
+# The whole-cohort basis (flaw metrics + crossed cells): every fully analysed game of a
+# selected user, the gate of the app's own comparison.
+WHOLE_COHORT_PREDICATE = "g.full_evals_completed_at IS NOT NULL"
+# The entry-ply stamp also covers games where only the entry positions were evaluated. They
+# never carry flaws, so no basis may gate on it.
+ENTRY_ONLY_PREDICATE = "g.evals_completed_at"
 # Lane-only fragments that must never reach the whole-cohort base CTE.
 LANE_ONLY_FRAGMENTS = (
     "benchmark_selection",
     "bs.armed",
     "tc_tranche",
-    "full_evals_completed_at",
     "full_pv_completed_at",
     "blobs_completed_at",
 )
@@ -68,7 +71,7 @@ def _marginal(label: str, n: int, mean: float = 0.0, var: float = 1e-6) -> dist.
 
 
 class TestWholeCohortBasis:
-    def test_base_cte_is_every_evald_game_of_a_selected_user(self) -> None:
+    def test_base_cte_is_every_fully_analysed_game_of_a_selected_user(self) -> None:
         cte = chapter5._base_games_cte("whole_cohort")
         assert "FROM games g" in cte
         assert "JOIN selected_users su ON su.user_id = g.user_id" in cte
@@ -115,9 +118,6 @@ class TestLaneBasis:
         assert "'blitz'" not in cte
         assert "'bullet'" not in cte
 
-    def test_lane_does_not_use_the_whole_cohort_predicate(self) -> None:
-        assert WHOLE_COHORT_PREDICATE not in chapter5._base_games_cte("lane")
-
     def test_zone_sql_carries_tactic_metrics_but_no_flaw(self) -> None:
         cte = chapter5._per_user_cte("lane")
         for key, _ in chapter5.TACTIC_METRICS:
@@ -127,6 +127,14 @@ class TestLaneBasis:
 
 
 class TestBothBases:
+    @pytest.mark.parametrize("basis", BASES)
+    def test_entry_only_games_never_enter_a_basis(self, basis: Basis) -> None:
+        # Regression (2026-12-27): the whole cohort gated on evals_completed_at, so games with
+        # only their entry positions evaluated counted as flawless and narrowed every flaw band.
+        cte = chapter5._base_games_cte(basis)
+        assert ENTRY_ONLY_PREDICATE not in cte
+        assert "g.full_evals_completed_at IS NOT NULL" in cte
+
     @pytest.mark.parametrize("basis", BASES)
     def test_per_user_and_viability_sql_embed_the_same_base_cte(self, basis: Basis) -> None:
         cte = chapter5._base_games_cte(basis)

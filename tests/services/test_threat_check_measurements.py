@@ -136,9 +136,9 @@ class TestPlay:
             [window], score_gaming.always_no_threat, reading="strict"
         )
         assert (silent.right, silent.better_moves) == (1, 1)
-        # One row, both bounds: the point never earned and always earned.
+        # One row, both bounds: the points never earned and always earned.
         assert silent.window_row("x") == (
-            "| x | 1 of 2 (50.0%) | 1 | 1 of 5 (20.0%) | 2 of 5 (40.0%) |"
+            "| x | 1 of 2 (50.0%) | 1 | 1 of 7 (14.3%) | 4 of 7 (57.1%) |"
         )
 
     def test_generous_accepts_an_arrow_outside_the_lines_only_without_a_threat(self) -> None:

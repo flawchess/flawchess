@@ -31,6 +31,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 - Bots: Finn the Shark, Vlad the Bat and Gunnar the Moose play stronger than in their first days, to close the gap to the strongest row. They are rated about 2250, 2300 and 2200 now, up from 2100.
 - Bots: the names of the playing styles stay at the top while you scroll through the list.
 - Bots: on an unfolded foldable in landscape, the dialog of a bot is wider and has two columns, so the Play button is in sight without scrolling.
+- Threat Check: the good move you play at the end of a sequence now earns 3 points, as much as the biggest threat (it was 1), and a mistake or blunder there still earns nothing. Seeing a threat is only half of it, the move has to meet it too. Sequences you have already played keep their points.
 - Threat Check: it now also asks for threats that win material a few moves later, such as trapping a queen. They were left out before, together with threats nobody could explain. Only those where every good defence loses at least two points of material come back.
 - Activity dashboard: it now looks like the rest of the app and follows the theme picked in Settings. Before, it had its own colors, fonts and buttons, whatever the theme.
 - Frozen Lake: the ice knight beside the page is now carved like a standard Staunton knight, and the trees on the shore stand on the snow instead of ending in a straight line.
@@ -41,9 +42,11 @@ in `YYYY-MM-DD` (Europe/Zurich).
 - Endgames and Openings: where a percentile is still missing, the Stats tab now says so, for example "No percentile yet (18 of 30 ranked games)". The old line, "Not enough ranked games yet", sounded as if the number above it did not count either.
 - Your blunders in FlawChess bot games now get a facepalm score even if you have no rating. FlawChess then uses the median rating of your recent rated games, or the level you chose in Train, or 1500. Games already analyzed get their scores too.
 - Analysis on phones: while a game is still being analyzed, the Moves tab now says so, with the "Analyzing…" badge beside the current move under the move list. Before, only the Eval and Stats tabs showed it.
+- Maintenance: a slimmer database index for the endgame statistics, and an index that nothing used any more is gone. This saves about 1.7 GB on the server.
 
 ### Fixed
 
+- Library, Stats tab: the typical ranges for your flaws against your opponents' (mistakes, blunders, the clock and game phase rows, and the "Clock by game phase" card) were too narrow, most of all in bullet. They had been measured on games that were only partly analyzed and counted as free of flaws. They now come from fully analyzed games: for blunders in bullet about ±0.7 per 100 moves instead of ±0.13, in blitz ±0.5 instead of ±0.25. Few green and red verdicts change, because those also need a clear difference. Low-clock flaws in the middlegame now have a typical range too.
 - Activity dashboard: the two retention charts counted a guest who registered later as a registered account, so guests looked less likely to come back than they are. They now stay with the guests.
 - The frame that a theme puts around the board no longer covers the buttons and evaluation bars beside it, most visible in Zen Garden on a foldable. The board is a few pixels smaller to make room, and on phones the frames are thinner.
 - Two daily background jobs, the search for games with missing engine evals and the cleanup of guest accounts after 30 days of inactivity, now run one hour after a server start and then once a day. Before, they waited a full day after every start, so on days with several releases they did not run.

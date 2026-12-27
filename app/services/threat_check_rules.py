@@ -14,7 +14,6 @@ from __future__ import annotations
 from typing import Final
 
 from app.services.blunder_check_rules import (
-    BETTER_MOVE_TIER_POINTS,
     BLUNDER_CHECK_SESSION_WINDOWS,
     BLUNDER_ES_LOW,
     FOREIGN_RATING_BAND,
@@ -213,9 +212,13 @@ THREAT_POINTS: Final[int] = 3
 SMALLER_THREAT_POINTS: Final[int] = 1
 NO_THREAT_POINTS: Final[int] = 1
 UNCLEAR_POINTS: Final[int] = 1
-# D-33: the move played after a sequence's last question. Blunder Check's grading and points: one for
-# a good or decent move, none otherwise.
-BETTER_MOVE_POINTS: Final[int] = BETTER_MOVE_TIER_POINTS["good"]
+# D-33: the move played after a sequence's last question, graded as in Blunder Check: all points for
+# a good or decent move, none otherwise. As much as the biggest threat since 2026-12-27 (owner; was
+# 1, as in Blunder Check): a threat that is seen and not met has not been understood. On prod 37% of
+# these moves were a mistake or worse, and of 77 such moves after a caught threat about half ran
+# into that very threat. A served window keeps the worth it was composed with
+# (`threat_check_service._better_move_worth`).
+BETTER_MOVE_POINTS: Final[int] = THREAT_POINTS
 # D-09: the client animates each game move toward a question at this pace; the question's clock
 # starts once the moves have played (the server adds the same allowance to the prompt time).
 MOVE_ANIMATION_MS: Final[int] = 400
