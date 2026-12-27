@@ -93,6 +93,38 @@ Scripts: `temp/bullet-flaw-zones/tactic_preview.py` and `tactic_preview_thin.py`
 The fleet only takes benchmark work when prod is idle: the last feed did 7 games in 6 hours while a prod pass held the
 fleet. The benchmark backend on :8001 must run current code during the feed.
 
+**Order and overlap.** A game must be through steps 2 and 3 before the fleet rebuilds its lines, but the tranche need not
+be:
+
+- **Line repair and feed can overlap.** `feed` never passes the repair cursor (`_feed_fence`) and waits when it catches up.
+  The line repair did about 4,000 games an hour, the fleet about 800.
+- **Lease repair before line repair, per tranche.** No code enforces this order per game, so finish the lease repair of a
+  tranche before its line repair starts.
+- **Bullet first**, then blitz: the fleet can start after about 6 hours, and bullet, where the visible gain is, is done
+  first.
+
+| | One after another | Overlapping |
+|---|---|---|
+| Both tranches | 8 to 9 days | about 7 days |
+| Bullet only | about 3 days | 2 to 2.5 days |
+
+This includes about 2 hours for the retag and about 2 hours of work. The fleet worker on the script's machine stays stopped while
+the script runs. The script resumes from its cursor, so it can also run only at night.
+
+**Considered: the fleet alone.** Workers can only analyse whole games, so the affected games would have to be stamped
+unanalysed and done again in full. Not recommended:
+
+| | Script, then fleet | Fleet only |
+|---|---|---|
+| Engine searches in steps 2 and 3 | about 0.7M | about 10M |
+| Both tranches | about 7 days | about 2 months (153,197 games) |
+| Bullet only | 2 to 2.5 days | 3 to 4 weeks (54,775 games) |
+
+- Fleet-only times use the average of 2026-12-08 to 12-26, about 2,270 benchmark games a day.
+- Games waiting for re-analysis drop out of §5, so no clean refit until the end.
+- Re-analysis is meant to keep stored line blobs, so the short ones would have to be cleared first (read in the code, not tested).
+- A worker lane for single positions would need a server change and a worker release, too much for about 50 hours of script.
+
 ## Decisions for the owner
 
 1. **Which games to repair.** Recommendation: both tranches. Nearly all of it is unattended, and it also cleans the flaw
