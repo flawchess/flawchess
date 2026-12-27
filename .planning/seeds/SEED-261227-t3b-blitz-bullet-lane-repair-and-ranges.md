@@ -1,6 +1,6 @@
 ---
 id: SEED-261227-t3b
-status: dormant
+status: in progress (owner's word 2026-12-28, bullet first)
 planted: 2026-12-27
 planted_during: the flaw-zone refresh after the bullet tranche (Phase 252 follow-up, 252-11-SUMMARY)
 trigger_when: the owner promotes it. Best at a time when the worker fleet is idle on prod for about a week
@@ -33,8 +33,11 @@ scope: one small phase, benchmark DB only, no prod data. A tranche option for tw
 Samples: 1 in 25 games for the line shares, 1 in 100 for the lease rows.
 
 **#20 also reaches the flaw ranges** refit on 2026-12-27, because they count these games. In classical and rapid the
-repair added 0.28 flaws per affected game net (about 7 per game), for both players alike. So the blitz and bullet flaw
-ranges should move by a few percent. That is an estimate, not measured: refit them after the repair.
+repair added 0.28 flaws per affected game net (about 7 per game), for both players alike. **The effect on the
+flaw ranges is small** (measured 2026-12-27): with all entry-move flaws removed from 970 healthy bullet player cells, as if
+every game had the defect, the main half-widths change by -5.7% to +3.4%. Only about a third of the blitz and bullet games in
+the ranges have it, so the real shift is about 2% at most (about 0.01 on a bullet blunder range of 0.68). Not covered: flaws the
+defect booked on the next move, and blitz itself. Refit after the repair anyway.
 
 ## Preview: what own ranges would look like
 
@@ -66,11 +69,14 @@ Scripts: `temp/bullet-flaw-zones/tactic_preview.py` and `tactic_preview_thin.py`
 
 ## Work
 
-1. **Tranche option for both scripts.** `repair_lease_skips.py` and `repair_short_lines.py` take the lane from
-   `FULL_ANALYSIS_TRANCHES`. Give them their own `--tranche` option. Do NOT add the tranches to the constant first: §5
+0. **First: the benchmark DB in Phase 290's packed line format** (290 `UAT.md` L-1). The scripts on `main` do not run on the
+   JSONB columns.
+1. **Tranche option for both scripts. Done 2026-12-28** as scope values: `--scope lane-bullet` and `--scope lane-blitz`. The
+   scope was already part of every state file name, so nothing else had to change. Reasons, as planned: `repair_lease_skips.py` and `repair_short_lines.py` take the lane from
+   `FULL_ANALYSIS_TRANCHES`. Do NOT add the tranches to the constant first: §5
    reads it too and would count unrepaired games.
-   The option must also be part of the state file names. The finished `benchmark-lane` work lists and cursors in
-   `temp/line-repair/` and `temp/lease-repair/` would otherwise be reused, and a run would stop at once with nothing done.
+   The finished `benchmark-lane` work lists and cursors in `temp/line-repair/` and `temp/lease-repair/` must not be reused, or
+   a run would stop at once with nothing done.
 2. **Lease repair first** (`repair_lease_skips.py census`, `repair`, `check`). It adds and removes flaws, and new flaws
    can start on a short line that step 3 then finds. The other order hides games from the census: that is how
    DATA-GAPS #28 arose.
@@ -127,8 +133,10 @@ unanalysed and done again in full. Not recommended:
 
 ## Decisions for the owner
 
-1. **Which games to repair.** Recommendation: both tranches. Nearly all of it is unattended, and it also cleans the flaw
-   ranges.
+1. **Which games to repair.** Recommendation since 2026-12-28: bullet only. Cleaning the flaw ranges was the reason for blitz,
+   and the measured effect there is about 2% at most. Blitz tactics are close to rapid. Bullet runs first in any case, so
+   blitz can still be decided when bullet is done.
+   - *Both tranches*: about 7 days instead of 2 to 2.5.
    - *Bullet only*: about a third of the machine time and most of the visible gain. Blitz keeps reading rapid.
    - *No repair*: fit bullet on the games analysed since 2026-12-03 only (no defect, 43,331 games). Free, but
      fewer games per player make the ranges wider than they should be.

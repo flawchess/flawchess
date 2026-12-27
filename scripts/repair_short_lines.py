@@ -42,7 +42,7 @@ run without --pilot continues from the cursor. The work list is frozen at the FI
 (db, scope), dry runs included; delete temp/line-repair/<db>-<scope>-worklist.json to refreeze.
 A failed batch, a row-count mismatch, a connection rise or a commit-latency climb stops a
 writing run at once with exit 3. `--scope lane` (benchmark DB only) restricts the work list
-to the armed classical + rapid full-analysis lane.
+to the armed classical + rapid full-analysis lane, `lane-blitz` and `lane-bullet` to that tranche.
 
 Long runs are launched by the orchestrator with `setsid nohup ... &` and watched with
 Monitor, never from an executor subagent (the run dies with it).
@@ -77,7 +77,7 @@ from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, 
 from dataclasses import dataclass, field, fields
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Literal, Protocol, TypedDict
+from typing import Any, Literal, Protocol, TypedDict, get_args
 
 import chess
 import chess.pgn
@@ -114,12 +114,24 @@ from scripts.benchmarks.chapter5 import FULL_ANALYSIS_TRANCHES  # noqa: E402
 # ─── Types ────────────────────────────────────────────────────────────────────
 
 DbTarget = Literal["dev", "benchmark", "prod"]
-Scope = Literal["all", "lane"]
+# lane = classical + rapid, the tranches §5 reads its tactic ranges from; lane-<tranche> = one
+# more tranche on its own (SEED-261227-t3b). The scope is part of every state file and report
+# name, so a new tranche never picks up the finished work list or cursor of another.
+Scope = Literal["all", "lane", "lane-blitz", "lane-bullet"]
 # Which lines `feed` NULLs: `short` = the D-03 short-line re-walk, `node0` = the D-16 pass over
 # opening lines whose node 0 lost its second-best move.
 FeedPass = Literal["short", "node0"]
 
 # ─── Constants (CLAUDE.md: no magic numbers) ──────────────────────────────────
+
+SCOPES: tuple[Scope, ...] = get_args(Scope)
+# Tranches of each benchmark-only scope. Blitz and bullet are not in FULL_ANALYSIS_TRANCHES
+# before their repair is done: §5 reads that constant too and would count unrepaired games.
+LANE_TRANCHES: dict[Scope, tuple[str, ...]] = {
+    "lane": FULL_ANALYSIS_TRANCHES,
+    "lane-blitz": ("blitz",),
+    "lane-bullet": ("bullet",),
+}
 
 REPO_ROOT: Path = Path(__file__).resolve().parent.parent
 STATE_DIR: Path = REPO_ROOT / "temp" / "line-repair"
@@ -406,7 +418,7 @@ _WORK_LIST_SQL = (
     "{lane_filter}"
     " ORDER BY g.played_at DESC NULLS LAST, g.id DESC"
 )
-# --scope lane (benchmark DB only): the armed classical + rapid full-analysis lane. EXISTS rather
+# Lane scopes (benchmark DB only): the armed games of LANE_TRANCHES[scope]. EXISTS rather
 # than a JOIN so a game selected under two tranches is listed once.
 _LANE_FILTER_SQL = (
     " AND EXISTS (SELECT 1 FROM benchmark_selection bs WHERE bs.game_id = g.id"
@@ -502,9 +514,9 @@ _REREAD_SQL = sa.text(
 
 async def build_work_list(session: AsyncSession, scope: Scope) -> list[int]:
     """Every non-guest analysed game id, newest first (D-04, D-13); lane scope narrows it."""
-    lane = scope == "lane"
-    sql = sa.text(_WORK_LIST_SQL.format(lane_filter=_LANE_FILTER_SQL if lane else ""))
-    result = await session.execute(sql, {"tranches": list(FULL_ANALYSIS_TRANCHES)} if lane else {})
+    tranches = LANE_TRANCHES.get(scope)
+    sql = sa.text(_WORK_LIST_SQL.format(lane_filter=_LANE_FILTER_SQL if tranches else ""))
+    result = await session.execute(sql, {"tranches": list(tranches)} if tranches else {})
     return [int(row[0]) for row in result]
 
 
@@ -1087,8 +1099,8 @@ async def run_repair(
 ) -> int:
     """Re-search and write short lines for the frozen work list. Returns the exit code
     (EXIT_OK, or EXIT_GATE_TRIPPED when a D-10 gate tripped or a batch failed)."""
-    if scope == "lane" and db != "benchmark":
-        raise ValueError("--scope lane is only valid with --db benchmark")
+    if scope in LANE_TRANCHES and db != "benchmark":
+        raise ValueError(f"--scope {scope} is only valid with --db benchmark")
     if settings.SENTRY_DSN:
         sentry_sdk.init(dsn=settings.SENTRY_DSN, environment=settings.ENVIRONMENT)
     options = RunOptions(
@@ -1987,8 +1999,8 @@ async def run_feed(
     `clock` is wall-clock seconds (not monotonic): fed_at is persisted and compared across
     feeder restarts. `_after_poll_hook` and `_max_polls` are test seams.
     """
-    if scope == "lane" and db != "benchmark":
-        raise ValueError("--scope lane is only valid with --db benchmark")
+    if scope in LANE_TRANCHES and db != "benchmark":
+        raise ValueError(f"--scope {scope} is only valid with --db benchmark")
     if settings.SENTRY_DSN:
         sentry_sdk.init(dsn=settings.SENTRY_DSN, environment=settings.ENVIRONMENT)
     options = FeedOptions(
@@ -2445,7 +2457,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     sub = parser.add_subparsers(dest="command", required=True)
     repair = sub.add_parser("repair", help="re-search short stored lines and write the pv")
     repair.add_argument("--db", required=True, choices=["dev", "benchmark", "prod"])
-    repair.add_argument("--scope", choices=["all", "lane"], default="all")
+    repair.add_argument("--scope", choices=SCOPES, default="all")
     repair.add_argument(
         "--pilot",
         action="store_true",
@@ -2462,7 +2474,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     repair.add_argument("--report-dir", type=Path, default=None, dest="report_dir")
     feed = sub.add_parser("feed", help="NULL repaired lines newest-first for the tier-4 re-walk")
     feed.add_argument("--db", required=True, choices=["dev", "benchmark", "prod"])
-    feed.add_argument("--scope", choices=["all", "lane"], default="all")
+    feed.add_argument("--scope", choices=SCOPES, default="all")
     feed.add_argument(
         "--pilot",
         action="store_true",
@@ -2489,12 +2501,13 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     flips.add_argument("--report-dir", type=Path, default=None, dest="report_dir")
     status = sub.add_parser("status", help="print repair and feed progress (read-only)")
     status.add_argument("--db", required=True, choices=["dev", "benchmark", "prod"])
-    status.add_argument("--scope", choices=["all", "lane"], default="all")
+    status.add_argument("--scope", choices=SCOPES, default="all")
     status.add_argument("--pass", choices=["short", "node0"], default="short", dest="feed_pass")
     args = parser.parse_args(argv)
     # measure-flips has no --scope (it samples the whole DB), so read it defensively.
-    if getattr(args, "scope", "all") == "lane" and args.db != "benchmark":
-        parser.error("--scope lane is only valid with --db benchmark")
+    scope = getattr(args, "scope", "all")
+    if scope in LANE_TRANCHES and args.db != "benchmark":
+        parser.error(f"--scope {scope} is only valid with --db benchmark")
     return args
 
 
