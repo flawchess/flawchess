@@ -1,7 +1,7 @@
 # Logo masters
 
 A rook, mended with gold: the broken corner of its crown is replaced by a gold shard, glued on with a gold seam.
-The app bundles `logo-small.svg` as it is. The other shipped files are rendered from these masters, and so are the files for uploads in `logo/` (see its README).
+The app bundles `logo.svg` as it is for its headers. The other shipped files are rendered from these masters, and so are the files for uploads in `logo/` (see its README).
 
 Don't edit the SVG files by hand. The scripts, from the repo root:
 
@@ -12,14 +12,12 @@ Don't edit the SVG files by hand. The scripts, from the repo root:
 
 | Master | Use | Shipped as |
 |---|---|---|
-| `logo.svg` | the logo, from about 40 px up | `public/icons/logo-256.png` (login pages), `logo-128.png` (GitHub README), `stories/logo.png` |
-| `logo-small.svg` | the logo below that size: flat seam, no fine shadows | the three headers |
-| `app-icon.svg` | app icon with rounded corners and a rim | `public/icons/icon-192-v2.png`, `icon-512-v2.png` |
-| `app-icon-small.svg` | app icon below about 48 px | |
-| `app-icon-bleed.svg` | app icon that fills its square, iOS rounds it | `public/icons/apple-touch-icon-v2.png` |
-| `app-icon-maskable.svg` | the same with room for Android's masks | `public/icons/icon-maskable-512-v2.png` |
-| `favicon.svg` | upper half of `logo-small.svg` with a thicker outline, for browser tabs | `public/favicon.ico`, `stories/favicon.ico` (16, 32 and 48 px); bump `?v=` in `index.html` with every change |
-| `logo-mono.svg` | one color, the crack is cut out | `public/icons/badge-96-v2.png` (notification badge); redrawn without the crack's branch in `components/icons/FlawChessIcon.tsx` (FlawChess Engine) |
+| `logo.svg` | the logo, one drawing for all sizes from about 32 px up | the three headers, `public/icons/logo-256.png` (login pages), `logo-128.png` (GitHub README), `stories/logo.png` |
+| `app-icon.svg` | app icon with rounded corners and a rim | `public/icons/icon-192-v3.png`, `icon-512-v3.png` |
+| `app-icon-bleed.svg` | app icon that fills its square, iOS rounds it | `public/icons/apple-touch-icon-v3.png` |
+| `app-icon-maskable.svg` | the same with room for Android's masks | `public/icons/icon-maskable-512-v3.png` |
+| `favicon.svg` | upper half of the rook for browser tabs, simplified for 16 px: a flat gold seam and a thicker outline | `public/favicon.ico`, `stories/favicon.ico` (16, 32 and 48 px); bump `?v=` in `index.html` with every change |
+| `logo-mono.svg` | one color, the crack is cut out | `public/icons/badge-96-v3.png` (notification badge); redrawn without the crack's branch in `components/icons/FlawChessIcon.tsx` (FlawChess Engine) |
 | `rook-3d.png` | path traced rook for large pictures | `src/assets/rook-3d.webp` (homepage) |
 
 The link preview (social card, 1200 x 630):
