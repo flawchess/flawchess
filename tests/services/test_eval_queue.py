@@ -24,6 +24,8 @@ from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from typing import TYPE_CHECKING
 
+from app.core.pv_lines import PvNode
+
 if TYPE_CHECKING:
     from app.models.user import User
 
@@ -1743,22 +1745,16 @@ async def _insert_game_flaw(
     game_id: int,
     *,
     ply: int = 2,
-    allowed_pv_lines: list[dict[str, object]] | None = None,
-    missed_pv_lines: list[dict[str, object]] | None = None,
+    allowed_pv_lines: list[PvNode] | None = None,
+    missed_pv_lines: list[PvNode] | None = None,
 ) -> None:
     """Insert a GameFlaw row and commit via the ORM.
 
     missed_pv_lines behaves like allowed_pv_lines; since SEED-261112-s4v D-03 a flaw counts
     as blobbed only when BOTH lines are non-NULL.
 
-    allowed_pv_lines=None  → column NOT set → PostgreSQL stores SQL NULL → IS NULL matches.
-    allowed_pv_lines=[...] → JSONB blob via asyncpg codec → IS NULL does NOT match.
-
-    IMPORTANT: do NOT do `flaw.allowed_pv_lines = None` — asyncpg's JSONB codec serializes
-    Python None as JSON null ('null'::jsonb), not as SQL NULL. The _claim_tier4_blob predicate
-    `gf.allowed_pv_lines IS NULL` only matches SQL NULL (which is what production rows have
-    after the ALTER TABLE ADD COLUMN migration sets all existing rows to NULL by default).
-    Omitting the attribute entirely lets PostgreSQL insert SQL NULL via the column default.
+    allowed_pv_lines=None  → SQL NULL → IS NULL matches.
+    allowed_pv_lines=[...] → packed line → IS NULL does NOT match.
     """
     from app.models.game_flaw import GameFlaw
 
@@ -1775,12 +1771,8 @@ async def _insert_game_flaw(
             is_squandered=False,
             fen="rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR",
         )
-        # Only explicitly set when non-NULL — asyncpg sends Python None through the JSONB
-        # codec, which stores the JSONB null atom, not SQL NULL (see comment above).
-        if allowed_pv_lines is not None:
-            flaw.allowed_pv_lines = allowed_pv_lines
-        if missed_pv_lines is not None:
-            flaw.missed_pv_lines = missed_pv_lines
+        flaw.allowed_pv_lines = allowed_pv_lines
+        flaw.missed_pv_lines = missed_pv_lines
         session.add(flaw)
         await session.commit()
 
@@ -1862,9 +1854,7 @@ class TestTier4BlobBackfill:
         now = datetime.now(timezone.utc)
 
         # Game with all blobs already written (non-NULL allowed_pv_lines) — no NULL rows.
-        written_blob: list[dict[str, object]] = [
-            {"b": 10, "bm": None, "s": 5, "sm": None, "su": "e2e4"}
-        ]
+        written_blob: list[PvNode] = [{"b": 10, "bm": None, "s": 5, "sm": None, "su": "e2e4"}]
         game_id = await _insert_game(
             queue_session_maker,
             user_id,
@@ -1994,9 +1984,7 @@ class TestTier4BlobBackfill:
 
             # Phase 2: write the blob and refresh the stamp (simulate the
             # handler completing the write + the _refresh_blobs_completed call).
-            written_blob: list[dict[str, object]] = [
-                {"b": 50, "bm": None, "s": 20, "sm": None, "su": "d2d4"}
-            ]
+            written_blob: list[PvNode] = [{"b": 50, "bm": None, "s": 20, "sm": None, "su": "d2d4"}]
             async with queue_session_maker() as session:
                 await session.execute(
                     sa_update2(GameFlaw)

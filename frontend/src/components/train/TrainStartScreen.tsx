@@ -32,12 +32,13 @@
  * switch.
  */
 
-import type { ReactElement, ReactNode } from 'react';
+import { useEffect, type ReactElement, type ReactNode } from 'react';
 import { format, parseISO } from 'date-fns';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { FeedbackAskBubble } from '@/components/feedback/FeedbackAskBubble';
 import { EmptyState } from '@/components/ui/empty-state';
+import { subscribeToApiRecovery } from '@/lib/apiOutage';
 import { LoadError } from '@/components/ui/load-error';
 import { TRAIN_BUTTON_CLASS, TRAIN_CTA_BUTTON_CLASS } from '@/components/train/buttonStyles';
 import { ImportAskActions } from '@/components/train/ImportAskActions';
@@ -417,6 +418,12 @@ export function TrainStartScreen({
   showThreatCheckRouteDot = false,
 }: TrainStartScreenProps): ReactElement {
   const state = resolveLandingState(session, today, isLoading, isError, sessionScore);
+  // The session is loaded by a POST, so the refresh after an API outage does not repeat it.
+  const failedToLoad = state.kind === 'error';
+  useEffect(
+    () => (failedToLoad ? subscribeToApiRecovery(onRetry) : undefined),
+    [failedToLoad, onRetry],
+  );
   const progress = useTrainProgress();
   // Until the first session (the same gate as Tank's welcome, which says to start with the
   // puzzles) the puzzles card pulses. Loaded settings only, so a returning user sees no flash.

@@ -29,7 +29,7 @@ import math
 import random
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from typing import Any, Literal, TypeVar
+from typing import Any, Literal, NamedTuple, TypeVar
 
 import chess
 import chess.pgn
@@ -37,6 +37,7 @@ from sqlalchemy import (
     Float,
     Integer,
     Select,
+    SmallInteger,
     and_,
     case,
     cast,
@@ -44,16 +45,19 @@ from sqlalchemy import (
     exists,
     func,
     literal,
+    not_,
     or_,
     select,
     tablesample,
     true,
+    type_coerce,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import undefer
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.sql.selectable import CTE, LateralFromClause
 
+from app.core.pv_lines import PACKED_MATE_BASE
 from app.models.drill_solve import DrillSolve, DrillSource
 from app.models.game import Game
 from app.models.game_flaw import GameFlaw
@@ -501,8 +505,8 @@ def vetted_moves_from_pv_node(
 
     A pure-Python reader of an ALREADY-LOADED blob node — no SQL, and in
     particular no `jsonb_typeof` shape guard paired with an array function
-    (the documented live crash `answer_key_present`'s docstring describes);
-    shape tolerance is handled with plain `isinstance`/`get` below.
+    (Postgres may evaluate the array function first, which then raises on a
+    scalar); shape tolerance is handled with plain `isinstance`/`get` below.
 
     Asymmetry with the ladder path (`vetted_moves_from_ladder`):
     `PvNode` stores no UCI for the BEST move (only `b`/`bm` evals) — which is
@@ -714,43 +718,70 @@ def legal_server_graded_moves(
 
 
 def answer_key_present(col: Any) -> ColumnElement[bool]:
-    """True when `col` (a `missed_pv_lines`-shaped JSONB column) holds a
-    genuinely usable answer key.
+    """True when `col` (a packed `missed_pv_lines` column) holds a genuinely
+    usable answer key.
 
     Bug-fix comment (CLAUDE.md): the eval pipeline's sentinel write
     (`app/services/eval_apply.py`'s `_assemble_one_line_blob` /
-    `_batch_update_flaw_pv_lines`) stores a non-NULL, EMPTY `[]` JSONB array
-    for an answer-key line it could not fill (NULL prior-ply PV, or a PV walk
+    `_batch_update_flaw_pv_lines`) stores a non-NULL, EMPTY array for an
+    answer-key line it could not fill (NULL prior-ply PV, or a PV walk
     shorter than 2 nodes). A bare `col.isnot(None)` test therefore admits a
     flaw with no usable answer key, though the pool requires a NON-EMPTY
-    `missed_pv_lines` blob. This predicate closes that gap by requiring the
-    value to be a JSON array AND not the empty-array literal.
-
-    The `jsonb_typeof(col) == "array"` clause does double duty: it rejects
-    the empty-array sentinel's siblings (a `null::jsonb` scalar, which can
-    land in this column instead of true SQL NULL via the documented asyncpg
-    None-binding gotcha — `project_asyncpg_jsonb_null_vs_sql_null`) as well
-    as any other non-array JSONB shape.
-
-    Every clause here is a TOTAL operator (`IS NOT NULL`, `jsonb_typeof`,
-    `<>`) — deliberately NOT an array-element-count check gated by a
-    preceding `jsonb_typeof` test. Verified directly against the dev DB:
-    Postgres does not guarantee AND-clause evaluation order, so pairing
-    `jsonb_typeof(...) = 'array'` with an array-count guard can still raise
-    `cannot get array length of a scalar` when the planner evaluates the
-    count function before the type guard. Do NOT "simplify"
-    this back to a count-based form — it is a live crash, not a style
-    preference.
+    `missed_pv_lines` blob.
 
     Args:
-        col: A JSONB column/expression, typically `GameFlaw.missed_pv_lines`.
+        col: A `PackedPvLines` column/expression, typically `GameFlaw.missed_pv_lines`.
 
     Returns:
-        A boolean SQLAlchemy expression: non-NULL, a JSON array, and not the
-        empty-array literal.
+        A boolean SQLAlchemy expression: non-NULL and not empty.
     """
-    empty_array = cast(literal("[]"), JSONB)
-    return and_(col.isnot(None), func.jsonb_typeof(col) == "array", col != empty_array)
+    return and_(col.isnot(None), func.cardinality(col) > 0)
+
+
+class _Node0Sql(NamedTuple):
+    """Node 0 of a packed pv line as SQL expressions, evals white-perspective."""
+
+    best_cp: ColumnElement[Any]
+    best_mate: ColumnElement[Any]
+    second_cp: ColumnElement[Any]
+    second_mate: ColumnElement[Any]
+    has_second_move: ColumnElement[bool]
+
+
+def _packed_cp_sql(value: Any) -> ColumnElement[Any]:
+    """Centipawns of a packed score, NULL for a mate or no value.
+
+    Cast to float: with an integer the caller's sigmoid multiplies it by a `numeric` constant, and
+    Postgres then computes `exp()` in `numeric`, which made the pool filter three times slower
+    than the JSONB version (Phase 290 measurement).
+    """
+    return cast(case((func.abs(value) < PACKED_MATE_BASE, value)), Float)
+
+
+def _packed_mate_sql(value: Any) -> ColumnElement[Any]:
+    """Mate distance of a packed score, NULL for centipawns or no value."""
+    return case(
+        (value >= PACKED_MATE_BASE, value - PACKED_MATE_BASE),
+        (value <= -PACKED_MATE_BASE, value + PACKED_MATE_BASE),
+    )
+
+
+def _node0_sql(col: Any) -> _Node0Sql:
+    """Decode node 0 of a packed line (format: `app/core/pv_lines.py`).
+
+    The array has three values per node and Postgres counts from 1. A subscript beyond the end is
+    NULL, never an error, so an empty line gives five empty values. `type_coerce` because
+    `PackedPvLines` would bind the subscript as a whole line.
+    """
+    packed = type_coerce(col, ARRAY(SmallInteger))
+    best, second, move = packed[1], packed[2], packed[3]
+    return _Node0Sql(
+        best_cp=_packed_cp_sql(best),
+        best_mate=_packed_mate_sql(best),
+        second_cp=_packed_cp_sql(second),
+        second_mate=_packed_mate_sql(second),
+        has_second_move=move.isnot(None),
+    )
 
 
 def dead_band_admissible(missed_pv_lines_col: Any, ply_col: Any) -> ColumnElement[bool]:
@@ -768,13 +799,12 @@ def dead_band_admissible(missed_pv_lines_col: Any, ply_col: Any) -> ColumnElemen
     BOTH degenerate node-0 shapes are excluded HERE, at the
     selection predicate, rather than in `classify_puzzle_type` — that
     function keeps its current return contract (it is a classifier, never an
-    entry gate): the no-legal-second-move sentinel (`su == ""`) and an
-    unreadable blob (a non-object node 0, or either expected score
-    resolving to NULL).
+    entry gate): the no-legal-second-move sentinel (`su == ""`, stored as a
+    NULL move) and an unreadable node (either expected score resolving to NULL).
 
     Callers MUST also apply `answer_key_present(missed_pv_lines_col)` in the
     same WHERE — this predicate assumes an already-validated non-NULL,
-    non-empty JSON array (mirroring how `answer_key_pending`'s docstring
+    non-empty line (mirroring how `answer_key_pending`'s docstring
     cross-references its own sibling below).
 
     Mover color is derived from ply parity (`mover_color_expr`), never
@@ -784,21 +814,8 @@ def dead_band_admissible(missed_pv_lines_col: Any, ply_col: Any) -> ColumnElemen
     rows. This let the SAME predicate serve a `Game`-join-free COUNT
     statement (`get_waiting_puzzle_count`'s due count, removed in Phase 269).
 
-    The total-operator hazard `answer_key_present`'s docstring documents was
-    checked and does not apply here: this predicate pairs a JSONB type test
-    with plain index/field extraction, never with an array function, and
-    every operator here returns NULL rather than raising on wrong-shaped
-    input (verified against the dev DB during research).
-
-    `b`/`s` are cast to a float type, not an integer type: the boundary tests
-    construct `b` via the exact sigmoid inverse, which is a non-integer, and
-    an integer cast of a non-integer text value raises in Postgres — exactly
-    the crash `answer_key_present`'s total-operator discipline forbids.
-    `bm`/`sm` (mate distances) stay integer-cast — they are whole numbers,
-    only null-checked and sign-compared by `expected_score_sql`.
-
     Args:
-        missed_pv_lines_col: A JSONB column/expression, typically
+        missed_pv_lines_col: A `PackedPvLines` column/expression, typically
             `GameFlaw.missed_pv_lines` — already validated non-NULL/non-empty
             by `answer_key_present` in the same WHERE.
         ply_col: A column/expression resolving to the ply integer, typically
@@ -808,20 +825,13 @@ def dead_band_admissible(missed_pv_lines_col: Any, ply_col: Any) -> ColumnElemen
         A SQLAlchemy ColumnElement[bool]: True when node 0 is fully readable
         AND its best-vs-second gap is outside `[INACCURACY_DROP, BLUNDER_DROP)`.
     """
-    node0 = missed_pv_lines_col[0]
-    second_uci = node0["su"].astext
+    node0 = _node0_sql(missed_pv_lines_col)
     mover_color = mover_color_expr(ply_col)
-    best_es = expected_score_sql(
-        cast(node0["b"].astext, Float), cast(node0["bm"].astext, Integer), mover_color
-    )
-    second_es = expected_score_sql(
-        cast(node0["s"].astext, Float), cast(node0["sm"].astext, Integer), mover_color
-    )
+    best_es = expected_score_sql(node0.best_cp, node0.best_mate, mover_color)
+    second_es = expected_score_sql(node0.second_cp, node0.second_mate, mover_color)
     gap = best_es - second_es
     return and_(
-        func.jsonb_typeof(node0) == "object",
-        second_uci.isnot(None),
-        second_uci != "",
+        node0.has_second_move,
         best_es.isnot(None),
         second_es.isnot(None),
         or_(gap >= BLUNDER_DROP, gap < INACCURACY_DROP),
@@ -861,11 +871,8 @@ def second_best_not_winning_admissible(
        ply-parity-sign-flipped value, computed the same way `expected_score_sql`
        flips cp. A mate FOR the mover (mover-POV mate > 0) is the degenerate
        "still winning" case this predicate exists to catch and is EXCLUDED;
-       a mate AGAINST the mover (mover-POV mate < 0) is KEPT. Mate takes
-       priority over cp — checked as an independent OR branch, matching
-       `expected_score_sql`'s branch order, so a node carrying both `sm` and
-       `s` (mate takes priority even when `s` also happens to be populated)
-       resolves on the mate branch regardless of `s`'s value.
+       a mate AGAINST the mover (mover-POV mate < 0) is KEPT. A packed score is
+       either centipawns or a mate, never both.
     4. NULL. See the predicate contract below.
 
     Predicate contract — written in POSITIVE (admissible) form with explicit
@@ -873,7 +880,7 @@ def second_best_not_winning_admissible(
     seed's warning: a bare `s_mover_cp >= threshold` under a `NOT` yields NULL
     for the sentinel/unreadable rows and silently drops every one of them).
     Admissible is TRUE when:
-    - `su` is the empty-string sentinel (no legal second move -> nothing can
+    - there is no second move (`su == ""`, stored as NULL -> nothing can
       "still be winning" -> unconditionally admissible), OR
     - mover-POV mate is present AND is a mate AGAINST the mover, OR
     - mover-POV mate is absent AND (mover-POV `s` is NULL, i.e. unreadable
@@ -889,16 +896,11 @@ def second_best_not_winning_admissible(
 
     Callers MUST also apply `answer_key_present(missed_pv_lines_col)` (and,
     in practice, `dead_band_admissible`) in the same WHERE — this predicate
-    assumes an already-validated non-NULL, non-empty JSON array, mirroring
+    assumes an already-validated non-NULL, non-empty line, mirroring
     `dead_band_admissible`'s own cross-reference to `answer_key_present`.
 
-    `s` is cast to Float, not Integer — same reasoning as
-    `dead_band_admissible`'s `b`/`s` cast: an integer cast of a non-integer
-    text value raises in Postgres. `sm` stays Integer-cast (a whole number,
-    only null-checked and sign-compared).
-
     Args:
-        missed_pv_lines_col: A JSONB column/expression, typically
+        missed_pv_lines_col: A `PackedPvLines` column/expression, typically
             `GameFlaw.missed_pv_lines` — already validated non-NULL/non-empty
             by `answer_key_present` in the same WHERE.
         ply_col: A column/expression resolving to the ply integer, typically
@@ -909,21 +911,18 @@ def second_best_not_winning_admissible(
         NOT leave the mover clearly winning (>= SECOND_BEST_WINNING_FLOOR_CP
         cp, or an outright mate for the mover).
     """
-    node0 = missed_pv_lines_col[0]
-    second_uci = node0["su"].astext
+    node0 = _node0_sql(missed_pv_lines_col)
     mover_color = mover_color_expr(ply_col)
-    second_cp = cast(node0["s"].astext, Float)
-    second_mate = cast(node0["sm"].astext, Integer)
     cp_sign = case((mover_color == "white", 1.0), else_=-1.0)
     mate_sign = case((mover_color == "white", 1), else_=-1)
-    second_cp_mover = cp_sign * second_cp
-    second_mate_mover = mate_sign * second_mate
+    second_cp_mover = cp_sign * node0.second_cp
+    second_mate_mover = mate_sign * node0.second_mate
     return or_(
-        second_uci == "",
-        and_(second_mate.isnot(None), second_mate_mover < 0),
+        not_(node0.has_second_move),
+        and_(node0.second_mate.isnot(None), second_mate_mover < 0),
         and_(
-            second_mate.is_(None),
-            or_(second_cp.is_(None), second_cp_mover < SECOND_BEST_WINNING_FLOOR_CP),
+            node0.second_mate.is_(None),
+            or_(node0.second_cp.is_(None), second_cp_mover < SECOND_BEST_WINNING_FLOOR_CP),
         ),
     )
 
@@ -958,30 +957,26 @@ def difficulty_floor_admissible(
     Callers MUST also apply `answer_key_present(missed_pv_lines_col)` in the same WHERE.
 
     Args:
-        missed_pv_lines_col: A JSONB column/expression, typically `GameFlaw.missed_pv_lines`.
+        missed_pv_lines_col: A `PackedPvLines` column/expression, typically
+            `GameFlaw.missed_pv_lines`.
         ply_col: A column/expression resolving to the ply integer, typically `GameFlaw.ply`.
         best_prob_col: The stored Maia best-move probability, typically
             `GameFlaw.maia_best_prob`.
     """
-    node0 = missed_pv_lines_col[0]
-    second_uci = node0["su"].astext
+    node0 = _node0_sql(missed_pv_lines_col)
     mover_color = mover_color_expr(ply_col)
-    best_es = expected_score_sql(
-        cast(node0["b"].astext, Float), cast(node0["bm"].astext, Integer), mover_color
-    )
-    second_es = expected_score_sql(
-        cast(node0["s"].astext, Float), cast(node0["sm"].astext, Integer), mover_color
-    )
+    best_es = expected_score_sql(node0.best_cp, node0.best_mate, mover_color)
+    second_es = expected_score_sql(node0.second_cp, node0.second_mate, mover_color)
     gap = best_es - second_es
     return or_(
         best_prob_col.is_(None),
         best_prob_col >= HARD_SHARP_BEST_PROB_MIN,
-        and_(second_uci != "", gap.isnot(None), gap < SHARP_GAP_ES),
+        and_(node0.has_second_move, gap.isnot(None), gap < SHARP_GAP_ES),
     )
 
 
 def answer_key_pending(col: Any) -> ColumnElement[bool]:
-    """True when `col` (a `missed_pv_lines`-shaped JSONB column) has not yet
+    """True when `col` (a `missed_pv_lines` column) has not yet
     been processed by the eval pipeline — i.e. true SQL NULL.
 
     DELIBERATELY NOT the boolean negation of `answer_key_present`. A NULL
@@ -992,7 +987,7 @@ def answer_key_pending(col: Any) -> ColumnElement[bool]:
     lottery's `IS NULL` predicate "so the game is never re-picked" — it is
     terminal, not transient, and never self-heals.
 
-    Counting the terminal `[]` case as "pending" would pin
+    Counting the terminal empty case as "pending" would pin
     `TrainSessionResponse.blob_pending_count` (the "still analyzing" signal,
     see `blob_pending_stmt`) at a permanently non-zero floor that never
     resolves — exactly the dishonest signal that field exists to prevent.
@@ -1000,7 +995,7 @@ def answer_key_pending(col: Any) -> ColumnElement[bool]:
     predicate: it is excluded, uncounted, silent.
 
     Args:
-        col: A JSONB column/expression, typically `GameFlaw.missed_pv_lines`.
+        col: A `PackedPvLines` column/expression, typically `GameFlaw.missed_pv_lines`.
 
     Returns:
         A boolean SQLAlchemy expression: true SQL NULL only.

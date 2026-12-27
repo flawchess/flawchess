@@ -182,3 +182,29 @@ describe('useAuth admin stash hygiene', () => {
     expect(localStorage.getItem(ADMIN_RETURN_TOKEN_STORAGE_KEY)).toBe('admin-token');
   });
 });
+
+describe('useAuth loginAsGuest', () => {
+  function rejection(status: number): Error {
+    return Object.assign(new Error(`http ${status}`), {
+      isAxiosError: true,
+      response: { status, data: {} },
+    });
+  }
+
+  it.each([502, 500])('keeps the saved guest and creates no new one when the refresh fails with %i', async (status) => {
+    const post = vi.spyOn(apiClient, 'post').mockRejectedValue(rejection(status));
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await act(() => expect(result.current.loginAsGuest()).rejects.toThrow());
+    expect(localStorage.getItem('guest_token')).toBe('guest-token-value');
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('creates a new guest when the saved token is rejected', async () => {
+    vi.spyOn(apiClient, 'post')
+      .mockRejectedValueOnce(rejection(401))
+      .mockResolvedValueOnce({ data: { access_token: 'new-guest-token' } });
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await act(() => result.current.loginAsGuest());
+    expect(localStorage.getItem('guest_token')).toBe('new-guest-token');
+  });
+});

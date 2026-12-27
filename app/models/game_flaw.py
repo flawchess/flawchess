@@ -10,13 +10,15 @@ is retained: game_positions stores only Zobrist hashes (no FEN column), so fen
 is the one denormalized display column that cannot be recovered without PGN replay.
 """
 
-from typing import Any, Optional
+from typing import Optional
 
 from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Index, SmallInteger, String, text
-from sqlalchemy.dialects.postgresql import JSONB, REAL
+from sqlalchemy.dialects.postgresql import REAL
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.pv_lines import PvNode
 from app.models.base import Base
+from app.models.pv_lines_type import PackedPvLines
 
 
 class GameFlaw(Base):
@@ -188,7 +190,8 @@ class GameFlaw(Base):
     material_missed: Mapped[Optional[float]] = mapped_column(REAL, nullable=True)
     maia_best_reply_prob: Mapped[Optional[float]] = mapped_column(REAL, nullable=True)
 
-    # PV-line blob family: write-once JSONB blobs, nullable.
+    # PV-line blob family: write-once, nullable, stored packed as smallint[] (Phase 290: the JSONB
+    # before it needed twelve times the space, a third of the prod database).
     # These store the principal-variation nodes for the forcing-line tactic gate.
     # `deferred=True` is the structural leak guard: the columns are never emitted in
     # any `select(GameFlaw)` stats scan; an implicit async access would raise MissingGreenlet.
@@ -200,16 +203,13 @@ class GameFlaw(Base):
     #   missed_pv_lines  — the best-move PV starting at flaw_ply (engine's best continuation
     #                       for the flaw-maker at the decision position); pov = board_before.turn.
     #
-    # Blob shape: each element is a per-node dict with keys:
-    #   b  — best_cp (int | null): best-move eval in centipawns, WHITE-perspective.
-    #          Gate converts to side-to-move at read time (matching eval_cp convention).
-    #   bm — best_mate (int | null): best-move mate distance (positive = mating, white-pov).
-    #   s  — second_cp (int | null): second-best-move eval in centipawns, WHITE-perspective.
-    #   sm — second_mate (int | null): second-best-move mate distance, white-pov.
-    #   su — second_uci (str): second-best-move UCI string (e.g. "e2e4"),
-    #          or "" when there is no legal second move (mirrors the PvNode TypedDict sentinel).
-    #
-    # No MutableList wrapper needed — write-once blobs (mirror of llm_log.response_json).
-    # asyncpg auto-registers the JSONB codec; no manual setup required.
-    allowed_pv_lines: Mapped[list[Any] | None] = mapped_column(JSONB, nullable=True, deferred=True)
-    missed_pv_lines: Mapped[list[Any] | None] = mapped_column(JSONB, nullable=True, deferred=True)
+    # Python side: `list[PvNode]`, one dict per node with best and second-best eval (white-pov) and
+    # the second-best move. Database side: three smallint per node. Both are described in
+    # `app/core/pv_lines.py`; raw SQL that reads or writes the columns has to use that format.
+    # SQL NULL = not computed yet (the tier-4 lane fills it), `{}` = no line, never re-picked.
+    allowed_pv_lines: Mapped[list[PvNode] | None] = mapped_column(
+        PackedPvLines, nullable=True, deferred=True
+    )
+    missed_pv_lines: Mapped[list[PvNode] | None] = mapped_column(
+        PackedPvLines, nullable=True, deferred=True
+    )

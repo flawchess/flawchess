@@ -6763,8 +6763,7 @@ async def _seed_tier4_game(
 ) -> int:
     """Seed an analyzed game that is pending only for the tier-4 blob backfill.
 
-    One flaw at ply 2 (and one at `second_flaw_ply`) whose `null_lines` blob columns stay SQL NULL (never write an explicit
-    None: asyncpg would store JSON null); the other line holds _T4_KEPT_BLOB.
+    One flaw at ply 2 (and one at `second_flaw_ply`) whose `null_lines` blob columns stay SQL NULL; the other line holds _T4_KEPT_BLOB.
     """
     from app.models.game_best_move import GameBestMove
     from app.models.game_flaw import GameFlaw
@@ -6952,7 +6951,7 @@ class TestTier4BlobDrainTick:
             assert after["best_moves"] == before["best_moves"]
             # The NULL missed line is now a real blob; the allowed line is byte-identical.
             assert not after["blobs"][0]["missed_is_null"]
-            assert after["blobs"][0]["missed_text"] not in (None, "[]")
+            assert after["blobs"][0]["missed_text"] not in (None, "{}")
             assert after["blobs"][0]["allowed_text"] == before["blobs"][0]["allowed_text"]
             assert after["stamp"] is not None
             maia.assert_awaited_once()
@@ -7009,8 +7008,8 @@ class TestTier4BlobDrainTick:
             full_eval.assert_not_awaited()
             assert not after["blobs"][0]["allowed_is_null"]
             assert not after["blobs"][0]["missed_is_null"]
-            assert after["blobs"][0]["allowed_text"] != "[]"
-            assert after["blobs"][0]["missed_text"] != "[]"
+            assert after["blobs"][0]["allowed_text"] != "{}"
+            assert after["blobs"][0]["missed_text"] != "{}"
             assert after["evals"] == before["evals"]
             assert after["flaws"] == before["flaws"]
             assert after["best_moves"] == before["best_moves"]
@@ -7074,7 +7073,7 @@ class TestTier4BlobDrainTick:
             after = await _snapshot_tier4_game(full_drain_session_maker, game_id)
             full_eval.assert_not_awaited()
             assert engine.await_count == 0, "nothing leasable, so no engine search"
-            assert after["blobs"][0]["missed_text"] == "[]"
+            assert after["blobs"][0]["missed_text"] == "{}"
             assert after["blobs"][0]["allowed_text"] == before["blobs"][0]["allowed_text"]
             assert after["stamp"] is not None
             assert after["evals"] == before["evals"]
@@ -7120,8 +7119,8 @@ class TestTier4BlobDrainTick:
 
             part = await _snapshot_tier4_game(full_drain_session_maker, game_id)
             assert engine.await_count == len(first_flaw)
-            assert part["blobs"][0]["allowed_text"] not in (None, "[]")
-            assert part["blobs"][0]["missed_text"] not in (None, "[]")
+            assert part["blobs"][0]["allowed_text"] not in (None, "{}")
+            assert part["blobs"][0]["missed_text"] not in (None, "{}")
             assert part["blobs"][1]["allowed_is_null"] and part["blobs"][1]["missed_is_null"]
             assert part["stamp"] is None, "the rest is still pending"
 
@@ -7131,8 +7130,8 @@ class TestTier4BlobDrainTick:
             full_eval.assert_not_awaited()
             assert engine.await_count == len(lease), "no position is searched twice"
             assert done["blobs"][0] == part["blobs"][0]
-            assert done["blobs"][1]["missed_text"] not in (None, "[]")
-            assert (done["blobs"][1]["allowed_text"] == "[]") is not second_flaw_has_allowed_pv
+            assert done["blobs"][1]["missed_text"] not in (None, "{}")
+            assert (done["blobs"][1]["allowed_text"] == "{}") is not second_flaw_has_allowed_pv
             assert done["stamp"] is not None
         finally:
             await _delete_games(full_drain_session_maker, [game_id])

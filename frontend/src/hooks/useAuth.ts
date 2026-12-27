@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useState } from 'react';
 import * as Sentry from '@sentry/react';
 import { queryClient } from '@/lib/queryClient';
 import { apiClient } from '@/api/client';
+import { isGuestTokenRejected } from '@/api/googleAuth';
 import type { GuestCreateResponse, LoginResponse, UserResponse } from '@/types/api';
 import type { ImpersonateResponse } from '@/types/admin';
 import { ADMIN_RETURN_TOKEN_STORAGE_KEY } from '@/lib/impersonation';
@@ -161,7 +162,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           localStorage.setItem(GUEST_TOKEN_KEY, freshToken);
           loginWithToken(freshToken);
           return;
-        } catch {
+        } catch (error) {
+          // Bug fix: any failure dropped the token, so a click while the API was down orphaned the
+          // guest's games. Only a rejected token goes; anything else is for the caller to report.
+          if (!isGuestTokenRejected(error)) throw error;
           // Saved token expired or invalid — fall through to create new guest
           localStorage.removeItem(GUEST_TOKEN_KEY);
         }

@@ -7767,8 +7767,7 @@ async def _seed_per_line_game(
         )
         for line in ("allowed", "missed"):
             if line in null_lines:
-                # Do NOT set the blob column: it stays SQL NULL (asyncpg JSONB caution,
-                # an explicit None would write JSON null). The stale tag must be re-derived.
+                # The blob column stays SQL NULL. The stale tag must be re-derived.
                 setattr(flaw, f"{line}_tactic_motif", _STALE_TAG_MOTIF)
             else:
                 setattr(flaw, f"{line}_pv_lines", _KEPT_BLOB)
@@ -7916,7 +7915,7 @@ class TestFlawBlobSingleNullLine:
             after = await _fetch_per_line_flaw(eval_worker_session_maker, game_id)
             # The re-walked line is now a real, non-empty blob.
             assert not after["missed_is_null"]
-            assert after["missed_text"] not in (None, "[]")
+            assert after["missed_text"] not in (None, "{}")
             # The kept line is byte-identical (jsonb text equality) and its tags unchanged.
             assert after["allowed_text"] == before["allowed_text"]
             for suffix in _KEPT_TAGS:
@@ -7989,7 +7988,7 @@ class TestFlawBlobSingleNullLine:
                 resp = await self._lease(client)
             assert resp.status_code == 204, resp.text
             after = await _fetch_per_line_flaw(eval_worker_session_maker, game_id)
-            assert after["missed_text"] == "[]"
+            assert after["missed_text"] == "{}"
             assert after["allowed_text"] == before["allowed_text"]
             for suffix in _KEPT_TAGS:
                 assert after[f"allowed_tactic_{suffix}"] == _KEPT_TAGS[suffix]
@@ -8024,7 +8023,7 @@ class TestFlawBlobSingleNullLine:
             assert submit_resp.status_code == 200, submit_resp.text
 
             after = await _fetch_per_line_flaw(eval_worker_session_maker, game_id)
-            assert not after["allowed_is_null"] and after["allowed_text"] != "[]"
+            assert not after["allowed_is_null"] and after["allowed_text"] != "{}"
             assert after["missed_text"] == before["missed_text"]
             for suffix in _KEPT_TAGS:
                 assert after[f"missed_tactic_{suffix}"] == _KEPT_TAGS[suffix]
@@ -8084,7 +8083,7 @@ class TestFlawBlobSingleNullLine:
             assert submit_resp.status_code == 200, submit_resp.text
             after = await _fetch_per_line_flaw(eval_worker_session_maker, game_id)
             for line in ("allowed", "missed"):
-                assert not after[f"{line}_is_null"] and after[f"{line}_text"] != "[]"
+                assert not after[f"{line}_is_null"] and after[f"{line}_text"] != "{}"
                 assert after[f"{line}_tactic_motif"] != _STALE_TAG_MOTIF
             assert await _fetch_blobs_completed_at(eval_worker_session_maker, game_id) is not None
         finally:

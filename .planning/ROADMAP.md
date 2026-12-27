@@ -152,7 +152,9 @@
 
 ## Active Phases
 
-No open milestone. Standalone phases continue absolute numbering from v2.37's Phase 286 (next: 290; 288 is Sparring, built on `phase/288-sparring`, not merged).
+No open milestone. Standalone phases continue absolute numbering from v2.37's Phase 286 (next: 291; 288 is Sparring, built on `phase/288-sparring`, not merged).
+
+- [x] **Phase 290: Pack the pv lines in `game_flaws`** (JSONB to `smallint[]`, about 15 GB less on prod, no change in behaviour; also a maintenance notice while the API is down), merged 2026-12-27 ahead of Phase 288, conversion on prod open (UAT P1 to P4). SEED-261227-p6d section 1. `phases/290-pack-pv-lines/`
 
 - [x] **Phase 289: 12 new bots** (rows of about 800, 1800 and 2100, one bot per style, 36 bots at nine levels) with the bot ratings from games against humans, merged 2026-12-24 ahead of Phase 288. SEED-261224-n4r, SEED-261224-b7s. `phases/289-new-bots/`
 - [x] **Phase 287: Light themes** (Frozen Lake, Zen Garden), closed 2026-12-23. `phases/287-light-themes/`

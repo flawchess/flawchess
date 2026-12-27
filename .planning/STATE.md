@@ -5,11 +5,13 @@ with a phase's `SUMMARY.md` (see `CLAUDE.md` "Project Management"). The GSD-era 
 with its accumulated decisions, quick-task log and metrics up to the v2.32 close, is archived
 as `milestones/STATE-through-v2.32.md`.
 
-Workflow: vanilla Claude Code since 2026-11-26 (SEED-261122-v4c). Next phase number: 290.
+Workflow: vanilla Claude Code since 2026-11-26 (SEED-261122-v4c). Next phase number: 291.
 
 ## Current Position
 
 In progress: Phase 288 (Sparring, SEED-261204-eji) on `phase/288-sparring`, not merged, waits for the owner's UAT. The dev DB already has its two migrations, so a checkout of `main` does not know the DB's head. **When it takes in `main`:** the bot ratings (`cf7b61b0b`) are already there, and Sparring has to pass `personaBotSettings(persona)`, or the bottom row plays there without its sampling temperature and too strong. The finished versions of the files are on `phase/289-new-bots` (list in `phases/289-new-bots/UAT.md`, U-3).
+
+**The next release runs a long migration: read `phases/290-pack-pv-lines/UAT.md` first.** Phase 290 (the pv lines in `game_flaws` packed as `smallint[]`, SEED-261227-p6d section 1) was merged to `main` on 2026-12-27. Any deploy of `main`, also one meant for something else, converts prod's table with about 5 to 8 minutes of downtime, so P1 (check of every line) and P2 (dump) come first, each with the owner's go; an urgent fix before that goes out as a `hotfix/*` from `production`. Until the release, prod still has the JSONB columns: scripts on `main` that read or write the lines (`retag_flaws.py`, `backfill_flaws.py`, the `repair_*` scripts) do not work on it, nor on dev and benchmark, which are converted by hand after 288 is rebased (L-1). **When 288 takes it in:** point `down_revision` of `b7d9f1a3c5e8` at `d3a7c5e9f1b2`
 
 Last closed: Phase 289 (12 new bots in three rows, about 800, 1800 and 2100, SEED-261224-n4r, and the bot ratings from games against humans, SEED-261224-b7s; merged to `main` 2026-12-24 ahead of Phase 288 and released the same day, #584; frontend and scripts only, no migration). Open threads from it, in `phases/289-new-bots/UAT.md`: U-2 a look at the 12 Exile portraits and the new lines. Later: correct the labels of the new rows from games against humans (`scripts/sparring/bot_strength.py`).
 
@@ -19,7 +21,7 @@ Status: v2.37 Train for New Players & App Themes closed 2026-12-23 (phases 283 t
 
 Per-phase detail is in `MILESTONES.md`, `milestones/v2.37-ROADMAP.md` and each phase's `SUMMARY.md`. On `main` and waiting for a release: the bot resignation switch, the new page pictures and board arrows of the themes, the bot ratings from human games and the 12 new bots.
 
-Last activity: 2026-12-24 - Phase 289 merged to `main`, ahead of Phase 288
+Last activity: 2026-12-27 - Phase 290 merged to `main`, ahead of Phase 288
 
 Open threads carried forward (not blockers):
 

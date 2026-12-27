@@ -20,7 +20,6 @@ semantics with it, whichever file the code lives in.
 
 import asyncio
 import io
-import json
 from collections.abc import Awaitable, Callable, Collection, Coroutine, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -82,7 +81,7 @@ from app.services.flaws_service import (
 )
 from app.services.eval_queue_service import derived_pick_done_at
 from app.services.eval_utils import derive_is_lichess_eval_game
-from app.services.forcing_line_gate import PvNode
+from app.core.pv_lines import PvNode, pack_pv_lines
 from app.services.maia_engine import score_move
 from app.services.normalization import is_correspondence_time_control
 from app.services.opening_lookup import find_opening_ply_count
@@ -1291,12 +1290,8 @@ async def _classify_and_fill_oracle(
          EXCLUDED from the dict entirely — SQLAlchemy's ORM bulk-update-by-PK
          only SETs columns present in each row dict, so the 8 tactic-tag columns
          are simply never mentioned in the SQL SET clause (preservation-by-
-         omission). The 2 PV-line JSONB columns are handled the same way, inside
-         the blob write below —
-         never a `COALESCE(EXCLUDED.col, ...)` upsert (a bound Python None
-         serializes as a real json `null`, not SQL NULL, via asyncpg —
-         project_asyncpg_jsonb_null_vs_sql_null — which would silently wipe
-         every preserved blob on the first upsert).
+         omission). The 2 PV-line columns are handled the same way, inside the
+         blob write below.
     The PV-line write (allowed_pv_lines/missed_pv_lines) runs INSIDE this
     function immediately after the row partition, via _batch_update_flaw_pv_lines,
     filtered to exclude "preserve" plies (existing, not freshly blobbed) — such a
@@ -2150,9 +2145,8 @@ async def _null_blob_lines_by_ply(
     """Return {flaw_ply: lines whose blob column is SQL NULL} for one game.
 
     The single per-line NULL definition of the tier-4 lane (lease, sentinel branches and
-    submit all read it). Only flaws with at least one NULL line appear. SQL NULL only: a
-    JSON null literal (what an ORM None bound into a JSONB column writes, Pitfall 6) is
-    NOT picked up, which is why no tier-4 write path ever binds None.
+    submit all read it). Only flaws with at least one NULL line appear. An empty line (`{}`)
+    is not picked up: it means that no line can be built.
     """
     result = await session.execute(
         sa.select(
@@ -2180,17 +2174,18 @@ def _flaw_pv_values_clause(
 ) -> tuple[str, dict[str, Any]]:
     """Build the `(VALUES ...)` SQL and bind params shared by the two blob writers.
 
-    CAST(:param AS jsonb) syntax for asyncpg compatibility (not :: cast). Every value is
-    a JSON-serialised list, never None (a bound None would write JSON null, not SQL NULL).
+    CAST(:param AS smallint[]) syntax for asyncpg compatibility (not :: cast). Every value is
+    a packed line (`pack_pv_lines`), never None (it would put the line back into the tier-4 lane).
     """
     params: dict[str, Any] = {}
     values_parts: list[str] = []
     for i, (ply, (allowed_blobs, missed_blobs)) in enumerate(blob_map.items()):
         params[f"ply_{i}"] = ply
-        params[f"allowed_{i}"] = json.dumps(allowed_blobs)
-        params[f"missed_{i}"] = json.dumps(missed_blobs)
+        params[f"allowed_{i}"] = pack_pv_lines(allowed_blobs)
+        params[f"missed_{i}"] = pack_pv_lines(missed_blobs)
         values_parts.append(
-            f"(CAST(:ply_{i} AS smallint), CAST(:allowed_{i} AS jsonb), CAST(:missed_{i} AS jsonb))"
+            f"(CAST(:ply_{i} AS smallint), CAST(:allowed_{i} AS smallint[]),"
+            f" CAST(:missed_{i} AS smallint[]))"
         )
     return ", ".join(values_parts), params
 
@@ -2202,7 +2197,7 @@ async def _batch_update_flaw_pv_lines(
 ) -> None:
     """Write allowed_pv_lines + missed_pv_lines for each flaw ply, OVERWRITING both.
 
-    One batched UPDATE mirroring _batch_update_pv_rows: CAST(:param AS jsonb) syntax for
+    One batched UPDATE mirroring _batch_update_pv_rows: CAST(:param AS smallint[]) syntax for
     asyncpg compatibility (not :: cast). Does NOT catch exceptions — caller decides fault
     tolerance. Guard: empty blob_map is a no-op.
 
@@ -2235,9 +2230,8 @@ async def _batch_fill_null_flaw_pv_lines(
     `SET col = COALESCE(game_flaws.col, v.col)` per column: a non-NULL blob (a kept line of
     a flaw whose other line was re-walked) is never overwritten, and a SQL NULL line gets
     the new value. Callers may therefore pass a both-line map or `([], [])` sentinels
-    and the untouched line stays byte-identical. Callers always pass JSON lists, never
-    None (None would bind JSON null, which COALESCE treats as a value and IS NULL never
-    sees again). Does NOT catch exceptions; empty blob_map is a no-op.
+    and the untouched line stays byte-identical. Callers always pass lists, never None.
+    Does NOT catch exceptions; empty blob_map is a no-op.
     """
     if not blob_map:
         return

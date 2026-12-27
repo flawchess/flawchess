@@ -48,6 +48,7 @@ from sqlalchemy import delete, select, text, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.pv_lines import PvNode, pack_pv_lines
 from app.models.game import Game
 from app.models.game_flaw import GameFlaw
 from app.models.game_position import DEDUP_MAX_PLY, GamePosition
@@ -83,7 +84,7 @@ _CALM_CP = 20
 _LOST_CP = -400  # every position after white's move at the entry ply
 _PV_PLIES = 4
 _PHASE_OPENING, _PHASE_MIDDLEGAME = 0, 1
-_REAL_BLOB: list[Any] = [{"b": 10}]
+_REAL_BLOB: list[PvNode] = [PvNode(b=10, bm=None, s=None, sm=None, su="")]
 
 
 def _boards() -> list[chess.Board]:
@@ -253,15 +254,14 @@ class Seeder:
                 )
             )  # fmt: skip
             await session.flush()
-            # Raw SQL: a bound None would write a JSON null, not SQL NULL.
             for column, blob in (("missed_pv_lines", missed), ("allowed_pv_lines", allowed)):
                 if blob is not None:
                     await session.execute(
                         text(
-                            f"UPDATE game_flaws SET {column} = CAST(:blob AS jsonb)"
+                            f"UPDATE game_flaws SET {column} = CAST(:blob AS smallint[])"
                             " WHERE game_id = :game_id AND ply = :ply"
                         ),
-                        {"blob": json.dumps(blob), "game_id": game_id, "ply": ply},
+                        {"blob": pack_pv_lines(blob), "game_id": game_id, "ply": ply},
                     )
             await session.commit()
 
@@ -635,10 +635,10 @@ async def test_changed_line_state_after_the_read_is_skipped(
         async with maker() as session:
             await session.execute(
                 text(
-                    "UPDATE game_flaws SET allowed_pv_lines = CAST(:blob AS jsonb)"
+                    "UPDATE game_flaws SET allowed_pv_lines = CAST(:blob AS smallint[])"
                     " WHERE game_id = :game_id AND ply = :ply"
                 ),
-                {"blob": json.dumps(_REAL_BLOB), "game_id": game_id, "ply": _LINE_FLAW_PLY},
+                {"blob": pack_pv_lines(_REAL_BLOB), "game_id": game_id, "ply": _LINE_FLAW_PLY},
             )
             await session.commit()
 
@@ -938,8 +938,8 @@ async def test_check_passes_on_repaired_rows_and_fails_on_stale_ones(
     async with maker() as session:  # close the control game's open entry-flaw lines
         await session.execute(
             text(
-                "UPDATE game_flaws SET missed_pv_lines = CAST('[1]' AS jsonb),"
-                " allowed_pv_lines = CAST('[1]' AS jsonb) WHERE game_id = :game_id"
+                "UPDATE game_flaws SET missed_pv_lines = CAST('{1,NULL,NULL}' AS smallint[]),"
+                " allowed_pv_lines = CAST('{1,NULL,NULL}' AS smallint[]) WHERE game_id = :game_id"
             ),
             {"game_id": control_id},
         )

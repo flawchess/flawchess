@@ -43,9 +43,14 @@ in `YYYY-MM-DD` (Europe/Zurich).
 - Your blunders in FlawChess bot games now get a facepalm score even if you have no rating. FlawChess then uses the median rating of your recent rated games, or the level you chose in Train, or 1500. Games already analyzed get their scores too.
 - Analysis on phones: while a game is still being analyzed, the Moves tab now says so, with the "Analyzing…" badge beside the current move under the move list. Before, only the Eval and Stats tabs showed it.
 - Maintenance: a slimmer database index for the endgame statistics, and an index that nothing used any more is gone. This saves about 1.7 GB on the server.
+- Maintenance: the engine lines behind your flaws are stored in a much smaller format, which frees about 13 GB on the server. The update takes the site offline for a few minutes, once.
+- When the server is down for a longer update, the app now says so, and it loads your data again by itself when the server is back. Before, pages only showed errors.
 
 ### Fixed
 
+- Guests: pressing "Use as Guest" or signing up in the moment the server was restarting could lose the guest account with its imported games. The account now stays, and the app asks you to try again.
+- Bots: a running game no longer disappears when the connection to the server fails for a moment.
+- Login: the Google button now appears by itself when the server was down while the page opened.
 - Library, Stats tab: the typical ranges for your flaws against your opponents' (mistakes, blunders, the clock and game phase rows, and the "Clock by game phase" card) were too narrow, most of all in bullet. They had been measured on games that were only partly analyzed and counted as free of flaws. They now come from fully analyzed games: for blunders in bullet about ±0.7 per 100 moves instead of ±0.13, in blitz ±0.5 instead of ±0.25. Few green and red verdicts change, because those also need a clear difference. Low-clock flaws in the middlegame now have a typical range too.
 - Activity dashboard: the two retention charts counted a guest who registered later as a registered account, so guests looked less likely to come back than they are. They now stay with the guests.
 - The frame that a theme puts around the board no longer covers the buttons and evaluation bars beside it, most visible in Zen Garden on a foldable. The board is a few pixels smaller to make room, and on phones the frames are thinner.

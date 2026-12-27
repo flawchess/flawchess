@@ -1186,18 +1186,18 @@ async def test_empty_blob_not_counted_as_blob_pending(test_engine) -> None:
 # ---------------------------------------------------------------------------
 # TestDeadBandAdmissible — dead_band_admissible
 # applied at pool_entry_stmt. Both boundaries, both degenerate paths, the
-# JSON-null node, black-mover parity, and the SQL/Python twin agreement at the
+# unreadable node, black-mover parity, and the SQL/Python twin agreement at the
 # boundary.
 # ---------------------------------------------------------------------------
 
 
 def _band_node(gap: float) -> dict[str, Any]:
-    """A missed_pv_lines node-0 dict whose best-vs-second expected-score gap
-    is >= `gap`, built on `_boundary_best_cp`'s exact sigmoid-inverse
-    construction. The second move is held at cp=0 (es=0.5), with a real
-    second-move UCI so the no-second-move sentinel is never accidentally
-    hit by these fixtures."""
-    return {"b": _boundary_best_cp(gap), "bm": None, "s": 0, "sm": None, "su": "e2e4"}
+    """A missed_pv_lines node-0 dict whose best-vs-second expected-score gap is just at or above
+    `gap`: `b` is the smallest whole centipawn on that side, because the packed column stores
+    integers (one centipawn less is just below `gap`). The second move is held at cp=0 (es=0.5),
+    with a real second-move UCI so the no-second-move sentinel is never hit by accident."""
+    best_cp = math.ceil(_boundary_best_cp(gap))
+    return {"b": best_cp, "bm": None, "s": 0, "sm": None, "su": "e2e4"}
 
 
 async def _pool_contains(test_engine, user_id: int, game_id: int, ply: int) -> bool:
@@ -1212,8 +1212,8 @@ class TestDeadBandAdmissible:
     """dead_band_admissible, applied at pool_entry_stmt."""
 
     @pytest.mark.asyncio
-    async def test_drop_exactly_at_upper_edge_is_present(self, test_engine) -> None:
-        """BLUNDER_DROP itself is KEPT — the upper edge is open."""
+    async def test_drop_at_upper_edge_is_present(self, test_engine) -> None:
+        """The first whole cp that reaches BLUNDER_DROP is KEPT."""
         user_id, _ = await _register_and_login(
             f"train-band-upper-{uuid.uuid4().hex[:8]}@example.com"
         )
@@ -1232,7 +1232,7 @@ class TestDeadBandAdmissible:
             f"train-band-upperabs-{uuid.uuid4().hex[:8]}@example.com"
         )
         node = _band_node(BLUNDER_DROP)
-        node["b"] = node["b"] - 1.0
+        node["b"] = node["b"] - 1
         game_id = await _seed_blunder_game(test_engine, user_id, missed_pv_lines=[node])
         try:
             assert await _pool_contains(test_engine, user_id, game_id, 10) is False
@@ -1240,8 +1240,8 @@ class TestDeadBandAdmissible:
             await _delete_games(test_engine, [game_id])
 
     @pytest.mark.asyncio
-    async def test_drop_exactly_at_lower_edge_is_absent(self, test_engine) -> None:
-        """INACCURACY_DROP itself is EXCLUDED — the lower edge is closed."""
+    async def test_drop_at_lower_edge_is_absent(self, test_engine) -> None:
+        """The first whole cp that reaches INACCURACY_DROP is EXCLUDED."""
         user_id, _ = await _register_and_login(
             f"train-band-lower-{uuid.uuid4().hex[:8]}@example.com"
         )
@@ -1260,7 +1260,7 @@ class TestDeadBandAdmissible:
             f"train-band-lowerabs-{uuid.uuid4().hex[:8]}@example.com"
         )
         node = _band_node(INACCURACY_DROP)
-        node["b"] = node["b"] - 1.0
+        node["b"] = node["b"] - 1
         game_id = await _seed_blunder_game(test_engine, user_id, missed_pv_lines=[node])
         try:
             assert await _pool_contains(test_engine, user_id, game_id, 10) is True
@@ -1281,24 +1281,20 @@ class TestDeadBandAdmissible:
             await _delete_games(test_engine, [game_id])
 
     @pytest.mark.asyncio
-    async def test_non_dict_node_is_absent(self, test_engine) -> None:
-        """A non-object node 0 is excluded, not raising."""
+    @pytest.mark.parametrize(
+        "node",
+        [
+            {"b": 300, "bm": None, "s": None, "sm": None, "su": "e2e4"},
+            {"b": None, "bm": None, "s": 0, "sm": None, "su": "e2e4"},
+            {"b": None, "bm": None, "s": None, "sm": None, "su": ""},
+        ],
+        ids=["no second eval", "no best eval", "all empty"],
+    )
+    async def test_unreadable_node_is_absent(self, test_engine, node: dict[str, Any]) -> None:
+        """A node 0 without a best or a second eval is excluded, not raising."""
         user_id, _ = await _register_and_login(
-            f"train-band-nondict-{uuid.uuid4().hex[:8]}@example.com"
+            f"train-band-unreadable-{uuid.uuid4().hex[:8]}@example.com"
         )
-        game_id = await _seed_blunder_game(test_engine, user_id, missed_pv_lines=["not-a-dict"])
-        try:
-            assert await _pool_contains(test_engine, user_id, game_id, 10) is False
-        finally:
-            await _delete_games(test_engine, [game_id])
-
-    @pytest.mark.asyncio
-    async def test_node_with_no_second_move_keys_is_absent(self, test_engine) -> None:
-        """A node 0 missing s/sm/su entirely is excluded, not raising."""
-        user_id, _ = await _register_and_login(
-            f"train-band-nokeys-{uuid.uuid4().hex[:8]}@example.com"
-        )
-        node = {"b": 300, "bm": None}
         game_id = await _seed_blunder_game(test_engine, user_id, missed_pv_lines=[node])
         try:
             assert await _pool_contains(test_engine, user_id, game_id, 10) is False
@@ -1306,23 +1302,8 @@ class TestDeadBandAdmissible:
             await _delete_games(test_engine, [game_id])
 
     @pytest.mark.asyncio
-    async def test_json_null_node_is_absent_and_raises_nothing(self, test_engine) -> None:
-        """A blob whose single element is a JSON null (the asyncpg None-binding
-        gotcha's shape) is excluded, not raising."""
-        user_id, _ = await _register_and_login(
-            f"train-band-jsonnull-{uuid.uuid4().hex[:8]}@example.com"
-        )
-        game_id = await _seed_blunder_game(test_engine, user_id, missed_pv_lines=[None])
-        try:
-            assert await _pool_contains(test_engine, user_id, game_id, 10) is False
-        finally:
-            await _delete_games(test_engine, [game_id])
-
-    @pytest.mark.asyncio
     async def test_integer_valued_in_band_blob_is_absent(self, test_engine) -> None:
-        """An in-band blob built from plain ints (not the sigmoid-inverse
-        float construction) is still banded — the float cast on b/s does not
-        break the ordinary integer case."""
+        """A line well inside the band is banded."""
         user_id, _ = await _register_and_login(f"train-band-int-{uuid.uuid4().hex[:8]}@example.com")
         node = {"b": 40, "bm": None, "s": -30, "sm": None, "su": "g8f6"}  # gap ~0.0643, in-band
         game_id = await _seed_blunder_game(test_engine, user_id, missed_pv_lines=[node])
@@ -1338,7 +1319,7 @@ class TestDeadBandAdmissible:
         user_id, _ = await _register_and_login(
             f"train-band-node0only-{uuid.uuid4().hex[:8]}@example.com"
         )
-        banded_node = _band_node(INACCURACY_DROP)  # excluded, exactly at the lower edge
+        banded_node = _band_node(INACCURACY_DROP)  # excluded, just at the lower edge
         large_gap_node = {"b": 300, "bm": None, "s": 0, "sm": None, "su": "e2e4"}
         game_id = await _seed_blunder_game(
             test_engine, user_id, missed_pv_lines=[banded_node, large_gap_node]
@@ -1351,7 +1332,7 @@ class TestDeadBandAdmissible:
     @pytest.mark.asyncio
     async def test_twin_agreement_at_upper_edge(self, test_engine) -> None:
         """The SQL predicate and the Python classifier cannot disagree at the
-        threshold: the exact BLUNDER_DROP construction is 'sharp' under
+        threshold: the first whole cp at BLUNDER_DROP is 'sharp' under
         classify_puzzle_type AND kept by pool_entry_stmt in the same run."""
         user_id, _ = await _register_and_login(
             f"train-band-twin-{uuid.uuid4().hex[:8]}@example.com"
@@ -1556,21 +1537,6 @@ class TestSecondBestNotWinningAdmissible:
             assert await _pool_contains(test_engine, user_id, black_game_id, 11) is True
         finally:
             await _delete_games(test_engine, [white_game_id, black_game_id])
-
-    @pytest.mark.asyncio
-    async def test_mate_takes_priority_over_cp(self, test_engine) -> None:
-        """sm=-3 (mate against the mover) together with s=900 (a clearly
-        winning cp value) is still PRESENT — mate outranks cp exactly as
-        expected_score_sql's branch order does."""
-        user_id, _ = await _register_and_login(
-            f"train-swin-matepriority-{uuid.uuid4().hex[:8]}@example.com"
-        )
-        node = {"b": 50, "bm": None, "s": 900, "sm": -3, "su": "e2e4"}
-        game_id = await _seed_blunder_game(test_engine, user_id, missed_pv_lines=[node])
-        try:
-            assert await _pool_contains(test_engine, user_id, game_id, 10) is True
-        finally:
-            await _delete_games(test_engine, [game_id])
 
     @pytest.mark.asyncio
     async def test_no_second_move_sentinel_survives_in_isolation(self, test_engine) -> None:

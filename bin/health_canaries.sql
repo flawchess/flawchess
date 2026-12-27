@@ -81,8 +81,9 @@ WITH g AS MATERIALIZED (
   FROM g JOIN game_flaws f ON f.user_id = g.user_id AND f.game_id = g.id
 ), c AS (
   SELECT l.at_cap,
-         count(*) FILTER (WHERE jsonb_typeof(l.blob) = 'array' AND jsonb_array_length(l.blob) = 0
-                          AND gp.pv IS NULL) AS empty_without_pv,
+         -- '[]' before Phase 290 (jsonb), '{}' since (smallint[]): the text form reads both, because
+         -- this file runs from the local main against whatever release prod is on.
+         count(*) FILTER (WHERE l.blob::text IN ('[]', '{}') AND gp.pv IS NULL) AS empty_without_pv,
          count(*) AS flaw_lines
   FROM l JOIN game_positions gp ON gp.user_id = l.user_id AND gp.game_id = l.game_id AND gp.ply = l.node0
   GROUP BY l.at_cap
@@ -258,10 +259,10 @@ WITH g AS MATERIALIZED (
   SELECT g.kind, g.id, g.rated_both, g.blobs_done, g.maia_done, g.spread_done, g.pre_done, g.reply_done, g.line_done,
          f.ply, f.severity, f.tempo, f.allowed_tactic_motif, f.missed_tactic_motif, f.maia_played_prob,
          f.maia_reply_spread, f.maia_best_prob, f.maia_pre_spread, f.maia_best_reply_prob, f.material_loss,
-         CASE WHEN f.missed_pv_lines IS NULL OR jsonb_typeof(f.missed_pv_lines) <> 'array' THEN 'null'
-              WHEN jsonb_array_length(f.missed_pv_lines) = 0 THEN 'empty' ELSE 'line' END AS missed_blob,
-         CASE WHEN f.allowed_pv_lines IS NULL OR jsonb_typeof(f.allowed_pv_lines) <> 'array' THEN 'null'
-              WHEN jsonb_array_length(f.allowed_pv_lines) = 0 THEN 'empty' ELSE 'line' END AS allowed_blob,
+         CASE WHEN f.missed_pv_lines IS NULL OR f.missed_pv_lines::text = 'null' THEN 'null'
+              WHEN f.missed_pv_lines::text IN ('[]', '{}') THEN 'empty' ELSE 'line' END AS missed_blob,
+         CASE WHEN f.allowed_pv_lines IS NULL OR f.allowed_pv_lines::text = 'null' THEN 'null'
+              WHEN f.allowed_pv_lines::text IN ('[]', '{}') THEN 'empty' ELSE 'line' END AS allowed_blob,
          p0.clock_seconds IS NOT NULL AS has_clock,
          -- The line the mover missed starts at the flaw's own position (row ply); the eval of
          -- that position is on the row before. The refutation starts one position later.

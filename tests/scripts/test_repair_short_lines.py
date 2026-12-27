@@ -40,6 +40,7 @@ import pytest_asyncio
 from sqlalchemy import delete, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.pv_lines import PvNode
 from app.models.game import Game
 from app.models.game_flaw import GameFlaw
 from app.models.game_position import GamePosition
@@ -926,7 +927,13 @@ async def test_lane_scope_outside_the_benchmark_db_is_a_usage_error(tmp_path: Pa
 _FEED_USER_ID = 252_150
 _FED_PV_PLIES = 12
 _FULL_ALLOWED_PV = "e7e5 g1f3 b8c6 f1b5"  # four plies at row N + 1: a complete blob has 5 elements
-_FULL_ALLOWED_BLOB: list[Any] = [{"n": i} for i in range(5)]
+
+
+def _plain_node(best_cp: int) -> PvNode:
+    return PvNode(b=best_cp, bm=None, s=None, sm=None, su="")
+
+
+_FULL_ALLOWED_BLOB: list[PvNode] = [_plain_node(i) for i in range(5)]
 
 
 def _long_pv_at(ply: int, plies: int = _FED_PV_PLIES) -> str:
@@ -963,7 +970,6 @@ async def _blob_state(maker: async_sessionmaker[AsyncSession], game_id: int) -> 
             await session.execute(
                 text(
                     "SELECT f.ply, f.missed_pv_lines IS NULL AS missed_null,"
-                    " jsonb_typeof(f.missed_pv_lines) IS NULL AS missed_sql_null,"
                     " f.allowed_pv_lines IS NULL AS allowed_null,"
                     " CAST(f.allowed_pv_lines AS text) AS allowed_text,"
                     " g.blobs_completed_at IS NULL AS stamp_cleared"
@@ -991,7 +997,7 @@ async def test_feed_tracer_repaired_line_leased_alone(
         user_id=_FEED_USER_ID,
         rows=_feed_rows(),
         flaw_plies=[_FLAW_PLY],
-        missed_blob=[{"n": 0}],  # the 1-element blob a 1-2 ply pv produced
+        missed_blob=[_plain_node(0)],  # the 1-element blob a 1-2 ply pv produced
         allowed_blob=_FULL_ALLOWED_BLOB,
     )
     await _mark_claimable(session_factory, game_id)
@@ -1009,9 +1015,9 @@ async def test_feed_tracer_repaired_line_leased_alone(
 
     assert exit_code == _EXIT_OK
     fed = await _blob_state(session_factory, game_id)
-    assert fed["missed_null"] and fed["missed_sql_null"]  # SQL NULL, not JSON null
+    assert fed["missed_null"]
     assert not fed["allowed_null"] and fed["allowed_text"] == (
-        '[{"n": 0}, {"n": 1}, {"n": 2}, {"n": 3}, {"n": 4}]'
+        "{0,NULL,NULL,1,NULL,NULL,2,NULL,NULL,3,NULL,NULL,4,NULL,NULL}"
     )
     assert fed["stamp_cleared"]
 
@@ -1060,7 +1066,7 @@ async def _seed_fed_game(
         played_at=played_at,
         rows=_feed_rows(),
         flaw_plies=[_FLAW_PLY],
-        missed_blob=[{"n": 0}] if missed_blob is None else missed_blob,
+        missed_blob=[_plain_node(0)] if missed_blob is None else missed_blob,
         allowed_blob=_FULL_ALLOWED_BLOB if allowed_blob is None else allowed_blob,
     )
     await _mark_claimable(maker, game_id, **marks)
@@ -1562,7 +1568,7 @@ def _node0_blob(**node0: Any) -> list[Any]:
     """A 3-element blob whose node 0 has a best eval and, unless given, no second move."""
     first = {"b": _NODE0_BEST_CP, "bm": None, "s": None, "sm": None, "su": ""}
     first.update(node0)
-    return [first, {"n": 1}, {"n": 2}]
+    return [first, _plain_node(1), _plain_node(2)]
 
 
 async def _seed_node0_game(
@@ -1612,7 +1618,7 @@ async def test_node0_feeds_the_gap_line_and_never_a_single_legal_move_node(
     # su = '' there is the truth, not a dropped second move, so it is never fed (D-16).
     assert (result.lines_nulled_missed, result.lines_nulled_allowed) == (1, 0)
     state = await _blob_state(session_factory, game_id)
-    assert state["missed_null"] and state["missed_sql_null"]  # SQL NULL, not JSON null
+    assert state["missed_null"]
     assert not state["allowed_null"]  # D-03: the other line of the flaw stays
     assert state["stamp_cleared"]
 

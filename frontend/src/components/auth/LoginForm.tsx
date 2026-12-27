@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate, Link } from 'react-router';
 import { toast } from 'sonner';
 import axios from 'axios';
 import * as Sentry from '@sentry/react';
 
 import { useAuth } from '@/hooks/useAuth';
+import { useGoogleAvailable } from '@/hooks/useGoogleAvailable';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -15,7 +16,6 @@ import {
   FormCardHeader,
   FormCardTitle,
 } from '@/components/ui/form-card';
-import { apiClient } from '@/api/client';
 import { getGoogleAuthorizationUrl } from '@/api/googleAuth';
 import { trackEvent } from '@/lib/analytics';
 
@@ -30,14 +30,7 @@ export function LoginForm() {
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [googleAvailable, setGoogleAvailable] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    apiClient
-      .get<{ available: boolean }>('/auth/google/available')
-      .then((res) => setGoogleAvailable(res.data.available))
-      .catch(() => setGoogleAvailable(false));
-  }, []);
+  const googleAvailable = useGoogleAvailable();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -87,7 +80,7 @@ export function LoginForm() {
       </FormCardHeader>
       <FormCardContent>
         {/* Google OAuth — only shown when configured */}
-        {googleAvailable === true && (
+        {googleAvailable && (
           <>
             <Button
               type="button"

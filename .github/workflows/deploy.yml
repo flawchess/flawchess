@@ -73,19 +73,24 @@ jobs:
 
       - name: Health check
         run: |
+          # The backend container migrates before it answers, and a migration that rewrites a
+          # large table takes minutes (Phase 290: 4 to 6). A healthy deploy leaves the loop at
+          # the first success, so the long limit only delays the report of a failed one.
+          ATTEMPTS=240
+          WAIT_SECONDS=5
           SUCCESS=0
-          for i in $(seq 1 36); do
+          for i in $(seq 1 "$ATTEMPTS"); do
             if curl -sf https://flawchess.com/api/health; then
               echo "Health check passed"
               SUCCESS=1
               break
             fi
-            echo "Attempt $i/36 failed, waiting 5s..."
-            sleep 5
+            echo "Attempt $i/$ATTEMPTS failed, waiting ${WAIT_SECONDS}s..."
+            sleep "$WAIT_SECONDS"
           done
 
           if [ "$SUCCESS" -ne 1 ]; then
-            echo "Health check failed after 180s"
+            echo "Health check failed after $((ATTEMPTS * WAIT_SECONDS))s"
             exit 1
           fi
 

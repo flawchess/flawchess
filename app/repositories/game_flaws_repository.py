@@ -163,7 +163,7 @@ TACTIC_TAG_COLUMNS: tuple[str, ...] = (
 )
 
 # The 10 columns a diff/upsert must preserve-by-omission for a flaw ply that was
-# NOT freshly re-blobbed this pass — the 2 PV-line JSONB blobs plus the 8
+# NOT freshly re-blobbed this pass — the 2 PV-line blobs plus the 8
 # tactic-tag columns above. Single source of truth so a future 11th blob/tactic
 # column cannot be silently nulled by an upsert that forgets to list it.
 FLAW_BLOB_AND_TACTIC_COLUMNS: tuple[str, ...] = (
@@ -295,9 +295,8 @@ async def bulk_update_game_flaw_rows(
     Generic counterpart to bulk_update_tactic_tags: each dict must carry the full
     PK (user_id/game_id/ply) plus whichever non-PK columns should be SET. A column
     absent from a dict is left untouched by the compiled ``UPDATE ... SET`` clause
-    — this is "preservation-by-omission" (never rely on COALESCE-vs-bound-None
-    semantics for a JSONB column: a Python None binds as JSON null, not SQL NULL;
-    see FLAW_BLOB_AND_TACTIC_COLUMNS). Every dict in one call must share the SAME set
+    — this is "preservation-by-omission" (a bound None would clear the value; see
+    FLAW_BLOB_AND_TACTIC_COLUMNS). Every dict in one call must share the SAME set
     of keys (SQLAlchemy compiles one UPDATE statement, executed via executemany).
 
     No-op on an empty list.

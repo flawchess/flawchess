@@ -47,8 +47,9 @@ No I/O, no DB, stdlib + eval_utils only. The module is unit-testable in isolatio
 (zero engine, zero DB fixtures); see tests/services/test_forcing_line_gate.py.
 """
 
-from typing import Literal, Sequence, TypedDict
+from typing import Literal, Sequence
 
+from app.core.pv_lines import PvNode
 from app.services.eval_utils import (
     LICHESS_K,  # noqa: F401 -- same sigmoid coefficient; imported to document dependency
     eval_cp_to_expected_score,
@@ -89,32 +90,6 @@ ALREADY_WINNING_CP_THRESHOLD: int = 800
 # Stop extending the line at the first solver node whose best-move eval drops
 # below +200 cp from the solver's perspective (lichess-puzzler cook_advantage Cp(200)).
 STILL_WINNING_FLOOR_CP: int = 200
-
-
-class PvNode(TypedDict):
-    """Per-node blob shape for allowed_pv_lines / missed_pv_lines.
-
-    All cp values are white-perspective (matching game_positions.eval_cp).
-    The gate converts to side-to-move perspective at read time.
-
-    Keys:
-        b:  best_cp -- centipawn eval of the best move, or None if the best
-            move is a forced mate.
-        bm: best_mate -- mate-in-N for the best move (positive = white is
-            mating, negative = black is mating), or None if not a mate.
-        s:  second_cp -- centipawn eval of the second-best move, or None if
-            there is no legal second move or the second-best is a forced mate.
-        sm: second_mate -- mate-in-N for the second-best move (same sign
-            convention as bm), or None.
-        su: second-best move in UCI notation (e.g. "e2e4"), or empty string
-            if there is no legal second move.
-    """
-
-    b: int | None
-    bm: int | None
-    s: int | None
-    sm: int | None
-    su: str
 
 
 # ---------------------------------------------------------------------------

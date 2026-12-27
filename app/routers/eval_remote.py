@@ -90,7 +90,7 @@ from app.schemas.eval_remote import (
     FlawBlobSubmitResponse,
     LeasePosition,
 )
-from app.services.forcing_line_gate import PvNode
+from app.core.pv_lines import PvNode
 from app.services.eval_apply import (
     _FullPlyEvalTarget,
     _apply_bestmove_submit,

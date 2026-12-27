@@ -1,4 +1,4 @@
-"""Re-derive game_flaws tactic tags from stored MultiPV-2 JSONB blobs (engine-free).
+"""Re-derive game_flaws tactic tags from stored MultiPV-2 blobs (engine-free).
 
 This script is the offline re-tagger for Phase 143 (RETAG-01, RETAG-02). It recomputes
 the 8 tactic columns (allowed_tactic_motif/piece/confidence/depth + missed_tactic_*) for
@@ -12,7 +12,7 @@ Why this replaces the old "detector refresh" tool:
     gate-free refresh tool to keep separate — the re-tagger and the detector-refresh tool
     are the same operation. Keyset paging, the spawn-worker pool, change-only batched
     UPDATE, and all inherited CLI flags are reused verbatim; the only additions are blob
-    loading (two deferred JSONB columns + flaw-ply eval_cp) and the --margin flag.
+    loading (two deferred blob columns + flaw-ply eval_cp) and the --margin flag.
 
 Why a dedicated script instead of backfill_flaws.py:
     backfill_flaws.py rebuilds EVERY flaw row from scratch: it scans all full-eval'd
@@ -26,7 +26,7 @@ Why a dedicated script instead of backfill_flaws.py:
       * loads each page's distinct games' PGNs in one batched query and recomputes a real
         full-FEN map per game (castling rights, en-passant target — Phase 221 TAGFIX-09;
         game_flaws.fen itself is piece-placement-only and is never used to build a map),
-      * loads the stored allowed_pv_lines / missed_pv_lines JSONB blobs and flaw-ply
+      * loads the stored allowed_pv_lines / missed_pv_lines blobs and flaw-ply
         eval_cp from game_positions in the same page query,
       * recomputes the tactic tags via _classify_tactic_gated (the SAME single classify
         path the live eval drain uses — SC4 no-drift guarantee),
@@ -200,7 +200,7 @@ def _parse_args() -> argparse.Namespace:
     """Parse and validate CLI arguments."""
     parser = argparse.ArgumentParser(
         description=(
-            "Re-derive game_flaws tactic tags from stored MultiPV-2 JSONB blobs "
+            "Re-derive game_flaws tactic tags from stored MultiPV-2 blobs "
             "(engine-free, gate-gated, tunable via --margin)."
         )
     )
@@ -310,7 +310,7 @@ class _FlawWork:
     blobs for both orientations, and the margin — plus the current tactic tuple so the
     worker can return the no-op signal (None) without the parent re-reading anything.
     ORM rows and full position lists never cross the process boundary: the IPC payload
-    is a handful of scalars + small JSONB blobs + three short FEN strings per flaw, so
+    is a handful of scalars + small blobs + three short FEN strings per flaw, so
     spawn workers stay tiny and pickling stays cheap.
 
     margin rides on the work unit (not the module global) so spawn workers re-import
@@ -336,8 +336,8 @@ class _FlawWork:
     # single-entry `{ply: work.fen}` map (Phase 221 TAGFIX-09 / RESEARCH.md Pitfall 2).
     fen_map: dict[int, str]
     old_tuple: tuple[int | None, ...]
-    allowed_pv_blob: list[Any] | None  # allowed_pv_lines JSONB (list[dict] | None)
-    missed_pv_blob: list[Any] | None  # missed_pv_lines JSONB (list[dict] | None)
+    allowed_pv_blob: list[Any] | None  # allowed_pv_lines (list[PvNode] | None)
+    missed_pv_blob: list[Any] | None  # missed_pv_lines (list[PvNode] | None)
     margin: float  # forcing-line gate threshold, passed from --margin CLI flag
 
 
@@ -444,8 +444,8 @@ def _make_works(
                 nxt=pos_by_key.get((flaw.user_id, flaw.game_id, ply + 1)),
                 fen_map=flaw_fen_map,
                 old_tuple=_tactic_tuple(flaw),
-                allowed_pv_blob=flaw.allowed_pv_lines,  # JSONB list[dict] | None
-                missed_pv_blob=flaw.missed_pv_lines,  # JSONB list[dict] | None
+                allowed_pv_blob=flaw.allowed_pv_lines,
+                missed_pv_blob=flaw.missed_pv_lines,
                 margin=margin,
             )
         )
@@ -464,14 +464,14 @@ async def _fetch_flaw_page(
 ) -> list[Row[Any]]:
     """Fetch the next PK-ordered page of flaws after the `after` keyset cursor.
 
-    Selects only the columns we read (PK + fen + current tactic cols + JSONB blobs) as a
+    Selects only the columns we read (PK + fen + current tactic cols + blobs) as a
     column tuple, not full ORM entities — skips identity-map registration and attribute
     instrumentation on every row. The kernel needs no ORM objects, only scalars. Row
     attribute access (`row.ply`, `getattr(row, col)`) is identical to entity access.
 
     allowed_pv_lines and missed_pv_lines are deferred on the ORM entity (deferred=True
     is the STORE-02 leak guard), but selecting them explicitly here as column attributes
-    bypasses deferred loading entirely — asyncpg auto-deserializes JSONB to list[dict].
+    bypasses deferred loading entirely — the column type unpacks them to list[PvNode].
     """
     stmt = select(
         GameFlaw.user_id,
@@ -479,8 +479,8 @@ async def _fetch_flaw_page(
         GameFlaw.ply,
         GameFlaw.fen,
         *(getattr(GameFlaw, col) for col in TACTIC_TAG_COLUMNS),
-        GameFlaw.allowed_pv_lines,  # JSONB blob — deferred on entity but OK in explicit select
-        GameFlaw.missed_pv_lines,  # JSONB blob
+        GameFlaw.allowed_pv_lines,  # deferred on entity but OK in explicit select
+        GameFlaw.missed_pv_lines,
     )
     if user_id is not None:
         stmt = stmt.where(GameFlaw.user_id == user_id)
@@ -1009,7 +1009,7 @@ async def run_backfill(
     session_maker: async_sessionmaker[AsyncSession] | None = None,
     report_dir: Path | None = None,
 ) -> None:
-    """Re-derive the tactic-tag columns on existing game_flaws rows via stored JSONB blobs.
+    """Re-derive the tactic-tag columns on existing game_flaws rows via stored blobs.
 
     Args:
         db: DB target string ("dev", "benchmark", "prod").

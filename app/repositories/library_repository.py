@@ -1478,7 +1478,7 @@ async def query_flaws(
     # The join predicates live inside each lateral (see _flaw_position_lateral),
     # so the ON clause is a constant true.
     #
-    # defer(): pgn and the two PV-line JSONB blobs are never read by
+    # defer(): pgn and the two PV-line blobs are never read by
     # _build_flaw_item, but they are the widest columns in the row (~23 MB of
     # blobs + ~2 KB of PGN per game for a heavy user). Left in the select list
     # they get detoasted and carried through the ORDER BY sort for every matched

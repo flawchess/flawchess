@@ -377,7 +377,7 @@ function renderBots({ withBar = false }: { withBar?: boolean } = {}) {
       mutations: { retryDelay: MUTATION_RETRY_DELAY_MS },
     },
   });
-  return render(
+  const tree = () => (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={['/bots']}>
         <TooltipProvider>
@@ -385,8 +385,10 @@ function renderBots({ withBar = false }: { withBar?: boolean } = {}) {
           {withBar && <PublishedBotBar />}
         </TooltipProvider>
       </MemoryRouter>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(tree());
+  return { ...view, rerenderPage: () => view.rerender(tree()) };
 }
 
 function buildSnapshot(overrides: Partial<BotGameSnapshot> = {}): BotGameSnapshot {
@@ -514,6 +516,20 @@ describe('Bots — profile fetch failure', () => {
     // against the anon queue.
     expect(screen.queryByTestId('resume-gate')).toBeNull();
     expect(botsApi.storeGame).not.toHaveBeenCalled();
+  });
+});
+
+describe('Bots — profile refetch failure', () => {
+  it('keeps the page and a running game when a later refetch of the profile fails', async () => {
+    localStorage.setItem(snapshotKeyFor(profileState.data?.email ?? null), JSON.stringify(buildSnapshot()));
+    const { rerenderPage } = renderBots();
+    const board = await screen.findByTestId('resume-gate');
+
+    // TanStack keeps the data of the last success next to `isError`.
+    profileState.isError = true;
+    rerenderPage();
+    expect(screen.queryByTestId('bots-page-error')).toBeNull();
+    expect(screen.getByTestId('resume-gate')).toBe(board);
   });
 });
 

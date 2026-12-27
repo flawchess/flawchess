@@ -90,6 +90,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.core.config import db_url_for_target, settings  # noqa: E402
+from app.core.pv_lines import PACKED_NODE_WIDTH  # noqa: E402
 
 # Register the whole model chain (game_positions -> games -> users -> oauth_accounts) so
 # no raw-SQL-only script trips NoReferencedTableError if it ever touches the ORM.
@@ -443,11 +444,11 @@ _SELECT_SENTINEL_SQL = sa.text(
     "WITH sentinel AS ("
     " SELECT f.user_id, f.game_id, f.ply AS node0_ply FROM game_flaws f"
     "  WHERE f.game_id = ANY(CAST(:game_ids AS bigint[]))"
-    "    AND f.missed_pv_lines = CAST('[]' AS jsonb)"
+    "    AND f.missed_pv_lines = CAST('{}' AS smallint[])"
     " UNION"
     " SELECT f.user_id, f.game_id, f.ply + 1 FROM game_flaws f"
     "  WHERE f.game_id = ANY(CAST(:game_ids AS bigint[]))"
-    "    AND f.allowed_pv_lines = CAST('[]' AS jsonb)"
+    "    AND f.allowed_pv_lines = CAST('{}' AS smallint[])"
     ")"
     " SELECT s.user_id, s.game_id, s.node0_ply AS ply, gp.pv, gp.best_move,"
     "        (s.node0_ply <= CAST(:dedup_max_ply AS integer)) AS within_dedup"
@@ -1187,15 +1188,19 @@ class FeedWindowResult:
     fingerprints: dict[int, tuple[str, str]] = field(default_factory=dict)
 
 
+def _node_count_sql(blob: str) -> str:
+    """SQL: number of nodes of a packed line (three values per node, `app/core/pv_lines.py`)."""
+    return f"(cardinality({blob}) / {PACKED_NODE_WIDTH})"
+
+
 def _rewalk_predicate(blob: str, pv: str) -> str:
     """SQL predicate: this flaw line's blob is a short-pv-shaped blob shorter than its pv allows.
 
     A complete blob has 2 * floor(min(n, PV_CAP_PLIES) / 2) + 1 elements (RESEARCH Pattern 4).
     The old-shape bound (D-03) keeps a node-gap blob of a long pv out. A pv shorter than
-    CACHED_PV_MIN_PLIES is not usable, so re-walking it could only rebuild the same blob. The
-    CASE shields jsonb_array_length from a JSON-null scalar (it raises on a non-array).
+    CACHED_PV_MIN_PLIES is not usable, so re-walking it could only rebuild the same blob.
     """
-    length = f"(CASE WHEN jsonb_typeof({blob}) = 'array' THEN jsonb_array_length({blob}) END)"
+    length = _node_count_sql(blob)
     plies = f"array_length(string_to_array({pv}, ' '), 1)"
     return (
         f"{blob} IS NOT NULL AND {pv} IS NOT NULL"
@@ -1282,15 +1287,10 @@ _NODE0_OFFSET: dict[FlawBlobLine, int] = {line: offset for line, _, offset in _R
 
 def _node0_predicate(blob: str) -> str:
     """SQL predicate: a non-empty blob whose node 0 has a best eval (b or bm) but neither s nor
-    sm (D-16). `->>` yields NULL for a missing key and for a JSON null alike. The CASE shields
-    jsonb_array_length from a JSON-null scalar. The legal-move count is checked in Python."""
-    node0 = f"{blob} -> 0"
-    length = f"(CASE WHEN jsonb_typeof({blob}) = 'array' THEN jsonb_array_length({blob}) END)"
-    return (
-        f"{length} > 0"
-        f" AND ({node0} ->> 'b' IS NOT NULL OR {node0} ->> 'bm' IS NOT NULL)"
-        f" AND {node0} ->> 's' IS NULL AND {node0} ->> 'sm' IS NULL"
-    )
+    sm (D-16): the packed line's first value is set and its second is not. The legal-move count is
+    checked in Python."""
+    length = _node_count_sql(blob)
+    return f"{length} > 0 AND ({blob})[1] IS NOT NULL AND ({blob})[2] IS NULL"
 
 
 def _select_node0_sql() -> sa.TextClause:
@@ -1460,8 +1460,7 @@ async def feed_window(
 
     Per-game advisory locks (ascending id, only games that have a candidate line) are taken
     before the UPDATEs, the same key the submit path takes, so a worker submit and the
-    feeder serialise per game. Raw SQL NULL, never an ORM None (that writes `null::jsonb`,
-    which tier 4 cannot see). games.blobs_completed_at is cleared only for games that got a
+    feeder serialise per game. games.blobs_completed_at is cleared only for games that got a
     line NULLed. `dry_run` runs the selection only and writes nothing.
     """
     candidates = await _select_pass_lines(session, game_ids, feed_pass)

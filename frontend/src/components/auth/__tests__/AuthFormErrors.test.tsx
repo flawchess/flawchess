@@ -21,6 +21,15 @@ vi.mock('@/hooks/useAuth', () => ({
     loginWithToken: mockLoginWithToken,
   }),
 }));
+const recoveryListeners = new Set<() => void>();
+const recoverApi = () => recoveryListeners.forEach((listener) => listener());
+vi.mock('@/lib/apiOutage', async () => ({
+  ...(await vi.importActual<typeof import('@/lib/apiOutage')>('@/lib/apiOutage')),
+  subscribeToApiRecovery: (listener: () => void) => {
+    recoveryListeners.add(listener);
+    return () => recoveryListeners.delete(listener);
+  },
+}));
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('@/api/client', async () => {
@@ -66,6 +75,22 @@ beforeEach(() => {
   localStorage.clear();
 });
 
+describe('Google button', () => {
+  it.each([['login', LoginForm], ['register', RegisterForm]] as const)(
+    'appears on the %s form once the API is back',
+    async (_name, Form) => {
+      vi.mocked(apiClient.get).mockRejectedValueOnce(axiosError(502));
+      render(<MemoryRouter><Form /></MemoryRouter>);
+      await waitFor(() => expect(apiClient.get).toHaveBeenCalledTimes(1));
+      expect(screen.queryByText(/Google/)).toBeNull();
+
+      vi.mocked(apiClient.get).mockResolvedValueOnce({ data: { available: true } });
+      recoverApi();
+      expect(await screen.findByText(/Google/)).toBeTruthy();
+    },
+  );
+});
+
 describe('LoginForm', () => {
   it('explains the lockout on 429 without reporting to Sentry', async () => {
     mockLogin.mockRejectedValueOnce(axiosError(429, 'LOGIN_RATE_LIMITED'));
@@ -92,6 +117,25 @@ describe('RegisterForm', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(REASON));
     expect(localStorage.getItem('guest_token')).toBe('guest-jwt');
     expect(mockRegister).not.toHaveBeenCalled();
+  });
+
+  it.each([502, 500, undefined])('keeps the guest token and registers nothing when promotion fails with %s', async (status) => {
+    localStorage.setItem('guest_token', 'guest-tok');
+    vi.mocked(apiClient.post).mockRejectedValueOnce(status === undefined ? new Error('Network Error') : axiosError(status));
+    render(<MemoryRouter><RegisterForm /></MemoryRouter>);
+    submitRegister();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Registration failed. Please try again.'));
+    expect(localStorage.getItem('guest_token')).toBe('guest-tok');
+    expect(mockRegister).not.toHaveBeenCalled();
+  });
+
+  it('falls back to plain registration when the guest token itself is rejected', async () => {
+    localStorage.setItem('guest_token', 'guest-tok');
+    vi.mocked(apiClient.post).mockRejectedValueOnce(axiosError(401));
+    render(<MemoryRouter><RegisterForm /></MemoryRouter>);
+    submitRegister();
+    await waitFor(() => expect(mockRegister).toHaveBeenCalled());
+    expect(localStorage.getItem('guest_token')).toBeNull();
   });
 
   it('shows the server reason for an invalid password on plain registration', async () => {
