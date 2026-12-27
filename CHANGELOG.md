@@ -41,6 +41,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 - Endgames and Openings: where a percentile is still missing, the Stats tab now says so, for example "No percentile yet (18 of 30 ranked games)". The old line, "Not enough ranked games yet", sounded as if the number above it did not count either.
 - Your blunders in FlawChess bot games now get a facepalm score even if you have no rating. FlawChess then uses the median rating of your recent rated games, or the level you chose in Train, or 1500. Games already analyzed get their scores too.
 - Analysis on phones: while a game is still being analyzed, the Moves tab now says so, with the "Analyzing…" badge beside the current move under the move list. Before, only the Eval and Stats tabs showed it.
+- Maintenance: a slimmer database index for the endgame statistics, and an index that nothing used any more is gone. This saves about 1.7 GB on the server.
 
 ### Fixed
 

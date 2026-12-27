@@ -158,10 +158,7 @@ _RESWEEP_FIRST_DELAY_SECONDS = 60 * 60
 _RESWEEP_TICK_LIMIT = 5000
 
 # Dedup only in the opening region.
-# Aliased from the model constant (single source of truth) so this
-# boundary can never drift from the ply <= N predicate of the
-# ix_gp_full_hash_opening partial index — drifting above it would silently
-# stop dedup lookups from using the index.
+# Aliased from the model constant (single source of truth).
 _DEDUP_MAX_PLY: int = DEDUP_MAX_PLY
 
 # FLAWCHESS-5Q: the all-fail circuit breaker (see

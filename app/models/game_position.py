@@ -32,17 +32,12 @@ from app.models.base import Base
 # past the boundary silently miss the partial index.
 MAX_EXPLORER_PLY: int = 28
 
-# Opening-region boundary for the full-ply drain's cross-user full_hash dedup
-# lookup. Intentionally tighter than MAX_EXPLORER_PLY.
-#
-# COUPLING INVARIANT: this constant MUST equal:
-#   1. The partial-index WHERE predicate on ix_gp_full_hash_opening below
-#      (postgresql_where=text(f"ply <= {DEDUP_MAX_PLY}")).
-#   2. The drain-side boundary in app/services/eval_drain.py (which imports
-#      this constant — _DEDUP_MAX_PLY is an alias, never a separate literal).
-# If the drain boundary ever drifted above the index predicate, dedup lookups
-# would silently stop using the partial index — the same failure mode the
-# MAX_EXPLORER_PLY invariant above guards against.
+# Opening-region boundary for the full-ply drain's cross-user dedup lookup in
+# opening_position_eval. Intentionally tighter than MAX_EXPLORER_PLY.
+# app/services/eval_drain.py and eval_apply.py import it (_DEDUP_MAX_PLY is an alias,
+# never a separate literal). No index on this table depends on it: the partial index
+# ix_gp_full_hash_opening was dropped (SEED-261227-p6d) once the lookup had moved to
+# opening_position_eval.
 DEDUP_MAX_PLY: int = 20
 
 # --- The stored eval convention (Phase 281, D-02) ---------------------------------------
@@ -161,32 +156,19 @@ class GamePosition(Base):
         ),
         # Covering index for endgame GROUP BY queries — enables index-only scans for the
         # span aggregation: GROUP BY game_id, endgame_class HAVING COUNT(ply) >= threshold.
-        # INCLUDE(eval_cp, eval_mate) served the old entry-eval lookup
-        # (array_agg(eval ORDER BY ply)[1] over the span rows). Since Phase 281 the entry
-        # eval is on the row BEFORE the span (eval_row_on), read by a primary-key probe, so
-        # the entry readers no longer use the INCLUDE columns; whether anything else
-        # does, and dropping them (a migration), is left for later (Phase 281, Deferred).
+        # No INCLUDE(eval_cp, eval_mate): the entry eval is on the row BEFORE the span
+        # (eval_row_on), read by a primary-key probe. The predecessor
+        # ix_gp_user_endgame_game carried both columns (dropped, SEED-261210-w8n).
         Index(
-            "ix_gp_user_endgame_game",
+            "ix_gp_user_endgame_span",
             "user_id",
             "game_id",
             "endgame_class",
             "ply",
             postgresql_where=text("endgame_class IS NOT NULL"),
-            postgresql_include=["eval_cp", "eval_mate"],
         ),
         # No ix_gp_user_game_ply: its (user_id, game_id, ply) key is covered by the
         # composite PK below.
-        # Cross-user dedup index for opening-region full_hash lookups.
-        # No user_id column — the drain's dedup query is cross-user.
-        # Predicate interpolates DEDUP_MAX_PLY (coupling invariant — see the
-        # constant's comment above); intentionally tighter than MAX_EXPLORER_PLY (28)
-        # and distinct from the user-scoped indexes.
-        Index(
-            "ix_gp_full_hash_opening",
-            "full_hash",
-            postgresql_where=text(f"ply <= {DEDUP_MAX_PLY}"),
-        ),
     )
 
     # Natural composite PK: (user_id, game_id, ply), no surrogate `id` column. The key is

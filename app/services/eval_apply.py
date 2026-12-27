@@ -101,8 +101,7 @@ from app.services.opening_lookup import find_opening_ply_count
 MAX_EVAL_ATTEMPTS: int = 5
 
 # Dedup only in the opening region. Aliased from the model constant (single
-# source of truth) so this boundary can never drift from the ply <= N predicate
-# of the ix_gp_full_hash_opening partial index.
+# source of truth).
 _DEDUP_MAX_PLY: int = DEDUP_MAX_PLY
 
 # A cached opening pv shorter than this many plies is treated exactly like a NULL pv.
