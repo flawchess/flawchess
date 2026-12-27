@@ -77,8 +77,9 @@ async def test_a_user_without_the_beta_flag_plays_a_session_to_its_score(ctx: Ct
             assert solution.status_code == 200, solution.text
         finished = await client.post(f"{BASE}/{session_id}/finish")
         assert finished.status_code == 200, finished.text
-        # `play_window` answers every question right and misses the better move (D-33).
-        assert finished.json()["score_pct"] == 50
+        # `play_window` answers every question right and misses the better move (D-33):
+        # 1 of 4 points per window.
+        assert finished.json()["score_pct"] == 25
         # The analysis board's arrows are for admins only (D-50).
         assert (await client.get(_THREATS, params={"fen": _START_FEN})).status_code == 403
 

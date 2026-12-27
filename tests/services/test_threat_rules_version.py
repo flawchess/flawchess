@@ -63,7 +63,6 @@ _NOT_KEY_RELEVANT = frozenset(
 # Imported into the registry module, not defined there.
 _FOREIGN_NAMES = frozenset(
     {
-        "BETTER_MOVE_TIER_POINTS",
         "BLUNDER_CHECK_SESSION_WINDOWS",
         "BLUNDER_ES_LOW",
         "FOREIGN_RATING_BAND",

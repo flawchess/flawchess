@@ -539,20 +539,20 @@ async def test_the_session_score_is_floored_like_the_board(ctx: Ctx, clock: Cloc
     """Bug fix (Phase 282 UAT): the end screen showed 33% for 46 of 140 points while the Score %
     board showed 32% for the same session. The result rounded to one decimal and the ring
     rounded that again; the board floors (`train_leaderboard.score_percent`), as Blunder Check
-    does on both. 2 of 3 points is 66, not 67 (two questions and the better move)."""
+    does on both. 3 of 7 points is 42, not 43 (two questions and the better move)."""
     user_id, token = await ctx.user("tc-score-floor")
-    session_id = await open_session(ctx, user_id, [([20, 22], [Q_NONE, Q_NONE])])
+    session_id = await open_session(ctx, user_id, [([20, 22], [Q_NONE, Q_THREAT])])
     async with api_client(token) as client:
         await begin(client, session_id)
-        for idx in (1, 2):
-            clock.advance(anim(2) + 2)
-            assert (await answer(client, session_id, idx, "no_threat")).json()[
-                "points_awarded"
-            ] == 1
+        clock.advance(anim(2) + 2)
+        missed = (await answer(client, session_id, 1, "timeout")).json()
+        clock.advance(anim(2) + 2)
+        caught = (await answer(client, session_id, 2, "arrow", null_moves(22)[0])).json()
+        assert (missed["points_awarded"], caught["points_awarded"]) == (0, THREAT_POINTS)
         await waste_better_move(client, session_id)
         finished = (await client.post(f"{BASE}/{session_id}/finish")).json()
-    assert (finished["session_points"], finished["points_possible"]) == (2, 3)
-    assert finished["score_pct"] == score_percent(2, 3) == 66
+    assert (finished["session_points"], finished["points_possible"]) == (3, 7)
+    assert finished["score_pct"] == score_percent(3, 7) == 42
 
 
 @pytest.mark.asyncio

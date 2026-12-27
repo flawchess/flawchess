@@ -730,7 +730,7 @@ async def test_a_size_at_or_below_the_ended_windows_completes_the_session(
     # counts in the result (it used to be left out: a hard question could be dropped by a resize).
     assert result.status_code == 200, result.text
     scored = result.json()
-    assert (scored["session_points"], scored["points_possible"], scored["score_pct"]) == (3, 8, 37)
+    assert (scored["session_points"], scored["points_possible"], scored["score_pct"]) == (3, 16, 18)
     assert [w["position"] for w in scored["windows"]] == [0, 1, 2, 3]
     assert scored["windows"][3]["outcome"] == "timeout"
     assert scheduled.preparations == [user_id]
@@ -764,7 +764,7 @@ async def test_the_result_counts_ended_windows_only_on_both_sides(
         result = await client.post(f"{BASE}/{session_id}/finish")
     assert result.status_code == 200, result.text
     scored = result.json()
-    assert (scored["session_points"], scored["points_possible"], scored["score_pct"]) == (3, 6, 50)
+    assert (scored["session_points"], scored["points_possible"], scored["score_pct"]) == (3, 12, 25)
     assert [w["position"] for w in scored["windows"]] == [0, 1, 2]
 
 
@@ -859,8 +859,8 @@ async def test_switching_the_mode_off_and_on_continues_the_days_session(
     assert result.status_code == 200, result.text
     scored = result.json()
     assert [w["outcome"] for w in scored["windows"]] == ["cleared", "timeout", "cleared"]
-    # One point per no-threat question and per better move: two right answers and the timeout.
-    assert (scored["session_points"], scored["points_possible"]) == (2, 6)
+    # One point per no-threat question, three per better move: two right answers and the timeout.
+    assert (scored["session_points"], scored["points_possible"]) == (2, 12)
     assert again["session_id"] == session_id and again["completed"] is True
 
 

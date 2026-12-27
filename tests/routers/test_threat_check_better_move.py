@@ -1,7 +1,7 @@
 """Threat Check's better-move step (Phase 282 D-33, AC-19).
 
 After the last question of a sequence, whatever the answer there, the trainer plays a move on the
-board: one point for a good or decent one. Windows are seeded from the Blunder Check seed game with
+board: as many points as the biggest threat for a good or decent one. Windows are seeded from the Blunder Check seed game with
 the blunder at ply 22, so the game's own move there is the blunder and no engine runs.
 """
 
@@ -213,11 +213,11 @@ async def test_a_window_without_a_best_move_has_no_step(ctx: Ctx, clock: Clock) 
     ("played", "client_tier", "tier", "points"),
     [
         # The server's own grades beat the browser's tier.
-        (_BEST, "wrong", "good", 1),
+        (_BEST, "wrong", "good", 3),
         (_BLUNDER, "good", "wrong", 0),
         # A move the server cannot grade takes the browser engine's tier.
-        (_other_move(), "good", "good", 1),
-        (_other_move(), "inaccuracy", "inaccuracy", 1),
+        (_other_move(), "good", "good", 3),
+        (_other_move(), "inaccuracy", "inaccuracy", 3),
         (_other_move(), "wrong", "wrong", 0),
     ],
 )
@@ -252,6 +252,37 @@ async def test_grades_and_points(
     assert row.better_move_uci == played and row.better_move_at == clock.now
 
 
+async def _set_possible(ctx: Ctx, session_id: int, points_possible: int) -> None:
+    maker = async_sessionmaker(ctx.test_engine, expire_on_commit=False)
+    async with maker() as session, session.begin():
+        await session.execute(
+            update(ThreatCheckSessionWindow)
+            .where(ThreatCheckSessionWindow.session_id == session_id)
+            .values(points_possible=points_possible)
+        )
+
+
+async def test_a_window_served_before_the_points_change_keeps_its_one_point(
+    ctx: Ctx, clock: Clock
+) -> None:
+    """The better move was worth 1 until 2026-12-27. A session open across that change neither
+    scores above 100% nor shows other points in its solution than it awarded."""
+    user_id, token = await ctx.user("tc-bm-old-worth")
+    session_id = await open_session(ctx, user_id, _TWO_QUESTIONS)
+    old_possible = NO_THREAT_POINTS + THREAT_POINTS + 1
+    await _set_possible(ctx, session_id, old_possible)
+    async with api_client(token) as client:
+        await _to_last_question(client, session_id, clock)
+        await answer(client, session_id, 2, "arrow", null_moves(_LAST)[0])
+        played = (await better_move(client, session_id, _BEST)).json()
+        assert (played["points_awarded"], played["window_points"]) == (1, old_possible)
+        solution = (await _solution(client, session_id)).json()
+        step = solution["better_move"]
+        assert (step["points_awarded"], step["points_possible"]) == (1, 1)
+        finished = (await client.post(f"{BASE}/{session_id}/finish")).json()
+    assert (finished["points_possible"], finished["score_pct"]) == (old_possible, 100)
+
+
 async def test_a_stored_alternative_is_graded_by_the_server(ctx: Ctx, clock: Clock) -> None:
     user_id, token = await ctx.user("tc-bm-graded")
     session_id = await open_session(ctx, user_id, _TWO_QUESTIONS, blunder_ply=_LAST)
@@ -270,7 +301,7 @@ async def test_a_stored_alternative_is_graded_by_the_server(ctx: Ctx, clock: Clo
             alternative: "good",
         }
         body = (await better_move(client, session_id, alternative, tier="wrong")).json()
-    assert (body["tier"], body["points_awarded"]) == ("good", 1)
+    assert (body["tier"], body["points_awarded"]) == ("good", BETTER_MOVE_POINTS)
 
 
 async def test_the_games_blunder_is_not_among_the_graded_moves(ctx: Ctx, clock: Clock) -> None:
@@ -336,7 +367,7 @@ async def test_the_claim_guards_itself_without_the_trainer_lock(ctx: Ctx, clock:
                     served=served,
                     played_uci=_BEST,
                     tier=threat_check_service.MOVE_QUALITY_BY_TIER["good"],
-                    points=1,
+                    points=BETTER_MOVE_POINTS,
                     now_utc=clock.now,
                 )
             )
@@ -471,7 +502,7 @@ async def test_switching_the_mode_off_and_on_does_not_show_the_solution_first(
         await resize(3)
         assert (await client.post(BASE)).json()["session_id"] == session_id
         played = await better_move(client, session_id, _BEST)
-        assert played.json()["points_awarded"] == 1
+        assert played.json()["points_awarded"] == BETTER_MOVE_POINTS
         assert (await _solution(client, session_id)).status_code == 200
 
 

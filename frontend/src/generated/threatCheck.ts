@@ -41,4 +41,4 @@ export const NO_THREAT_POINTS = 1;
 // D-16: accepted answer on an unclear position
 export const UNCLEAR_POINTS = 1;
 // 282 D-33: a good or decent move after the last question
-export const BETTER_MOVE_POINTS = 1;
+export const BETTER_MOVE_POINTS = 3;

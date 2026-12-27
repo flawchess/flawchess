@@ -350,8 +350,8 @@ class ThreatCheckSessionWindow(Base):
     )
     # The window's game is the trainer's own (AC-12: no "your game" copy otherwise).
     is_own: Mapped[bool] = mapped_column(Boolean, nullable=False)
-    # D-12: every question's points, reached or not, plus the better move's (D-33); frozen at
-    # composition.
+    # D-12: every question's points, reached or not, plus the better move's (D-33); frozen when the
+    # session opens (a prepared one is counted again then).
     points_possible: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     points_scored: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
     outcome: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)

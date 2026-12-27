@@ -9,6 +9,7 @@ below the regrade floor, the case in which the app still deletes an unserved win
 
 from __future__ import annotations
 
+import datetime
 import random
 from collections.abc import Sequence
 from typing import Any
@@ -36,6 +37,7 @@ from tests.threat_check_api import (
     BASE,
     Q_NONE,
     Q_THREAT,
+    T0,
     Clock,
     Ctx,
     Scheduled,
@@ -206,6 +208,33 @@ async def test_preparation_drops_a_stale_prepared_session_by_itself(
         await count(ctx.test_engine, ThreatCheckSession, ThreatCheckSession.id == old_session) == 0
     )
     assert await count(ctx.test_engine, ThreatCheckWindow, ThreatCheckWindow.id == stale_id) == 0
+
+
+@pytest.mark.asyncio
+async def test_a_prepared_session_opens_under_the_current_points(ctx: Ctx) -> None:
+    """The better move went from 1 to 3 points on 2026-12-27, with 242 sessions prepared on prod."""
+    user_id, _ = await ctx.user("tc-rv-points")
+    window_ids = await _own_windows(ctx, user_id, [20, 22])
+    session_id = await _prepared_session(ctx, user_id, window_ids)
+    maker = async_sessionmaker(ctx.test_engine, expire_on_commit=False)
+    async with maker() as session, session.begin():
+        await session.execute(
+            update(ThreatCheckSessionWindow)
+            .where(ThreatCheckSessionWindow.session_id == session_id)
+            .values(points_possible=THREAT_POINTS + 1)
+        )
+    async with maker() as session, session.begin():
+        header = await session.get_one(ThreatCheckSession, session_id)
+        await repo.activate_prepared(
+            session,
+            header=header,
+            now_utc=T0,
+            session_date=T0.date(),
+            expires_on=T0.date() + datetime.timedelta(days=1),
+        )
+    async with maker() as session:
+        slots = await repo.session_windows(session, session_id=session_id)
+    assert [s.points_possible for s in slots] == [THREAT_POINTS + BETTER_MOVE_POINTS] * 2
 
 
 @pytest.mark.asyncio

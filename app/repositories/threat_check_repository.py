@@ -731,7 +731,17 @@ async def activate_prepared(
     session_date: datetime.date,
     expires_on: datetime.date,
 ) -> None:
-    """Open a prepared session: it gets its local day and its expiry here (Phase 282 D-15)."""
+    """Open a prepared session: it gets its local day and its expiry here (Phase 282 D-15).
+
+    Its possible points are counted again: a session can wait for weeks, and one prepared before a
+    points change (the better move, 2026-12-27) is played and explained under today's points."""
+    slots = await session.execute(
+        select(ThreatCheckSessionWindow, _points_possible())
+        .join(ThreatCheckWindow, ThreatCheckWindow.id == ThreatCheckSessionWindow.window_id)
+        .where(ThreatCheckSessionWindow.session_id == header.id)
+    )
+    for served, points_possible in slots.all():
+        served.points_possible = int(points_possible)
     header.status = "open"
     header.started_at = now_utc
     header.session_date = session_date
