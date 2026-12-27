@@ -1,6 +1,6 @@
 """Validate MultiPV=2 node budget: margin histogram + PV1-drift spot-check (MPV-03 / D-07).
 
-Reads stored `game_flaws.allowed_pv_lines` JSONB blobs (populated by Phase 142 eval
+Reads stored `game_flaws.allowed_pv_lines` blobs (populated by Phase 142 eval
 drain) and computes the win-prob margin (p(best) - p(second)) at each solver node.
 Produces a timestamped markdown report in `reports/multipv-validation/` with:
 
@@ -419,7 +419,7 @@ def _build_report(
     )
     lines.append("")
     lines.append(
-        "Reads `game_flaws.allowed_pv_lines` JSONB blobs (Phase 142 eval drain) and "
+        "Reads `game_flaws.allowed_pv_lines` blobs (Phase 142 eval drain) and "
         "computes the win-prob margin (p(best) - p(second)) at each solver node "
         "(even index in the blob). The fraction of solver nodes within "
         f"+/-{_MARGIN_BAND} of `ONLY_MOVE_WIN_PROB_MARGIN` ({ONLY_MOVE_WIN_PROB_MARGIN}) "

@@ -132,9 +132,9 @@ _BASE_SCOPE_SQL = (
 _PASS_SCOPE_SQL: dict[Pass, str] = {
     "search": (
         " AND g.lichess_evals_at IS NOT NULL AND COALESCE(gp.pv, '') = ''"
-        " AND (f.allowed_pv_lines IS NULL OR f.allowed_pv_lines = CAST('[]' AS jsonb))"
+        " AND (f.allowed_pv_lines IS NULL OR f.allowed_pv_lines = CAST('{}' AS smallint[]))"
     ),
-    "relink": (" AND COALESCE(gp.pv, '') <> '' AND f.allowed_pv_lines = CAST('[]' AS jsonb)"),
+    "relink": (" AND COALESCE(gp.pv, '') <> '' AND f.allowed_pv_lines = CAST('{}' AS smallint[])"),
 }
 
 
@@ -143,7 +143,7 @@ def _work_list_sql(pass_: Pass) -> sa.TextClause:
         "SELECT g.id AS game_id, g.user_id, g.pgn, gp.ply AS final_ply, gp.pv AS final_pv,"
         " array_agg(f.ply ORDER BY f.ply) AS flaw_plies,"
         " array_agg(f.ply ORDER BY f.ply)"
-        "   FILTER (WHERE f.allowed_pv_lines = CAST('[]' AS jsonb)) AS empty_plies"
+        "   FILTER (WHERE f.allowed_pv_lines = CAST('{}' AS smallint[])) AS empty_plies"
         + _BASE_SCOPE_SQL
         + _PASS_SCOPE_SQL[pass_]
         + " AND (CAST(:game_ids AS bigint[]) IS NULL OR g.id = ANY(CAST(:game_ids AS bigint[])))"
@@ -155,7 +155,7 @@ def _census_sql(pass_: Pass) -> sa.TextClause:
     return sa.text(
         "SELECT count(DISTINCT g.id) AS games, count(*) AS flaws,"
         " count(*) FILTER (WHERE g.lichess_evals_at IS NOT NULL) AS flaws_lichess_eval,"
-        " count(*) FILTER (WHERE f.allowed_pv_lines = CAST('[]' AS jsonb)) AS lines_empty,"
+        " count(*) FILTER (WHERE f.allowed_pv_lines = CAST('{}' AS smallint[])) AS lines_empty,"
         " count(*) FILTER (WHERE f.allowed_pv_lines IS NULL) AS lines_null"
         + _BASE_SCOPE_SQL
         + _PASS_SCOPE_SQL[pass_]

@@ -43,9 +43,8 @@ from tests.services.write_path_golden_scenarios import SCENARIO_NAMES, run_scena
 
 _FIXTURE_DIR: Path = Path(__file__).resolve().parent.parent / "fixtures" / "write_path_golden"
 
-# Blob columns that must be asserted with an explicit `is None` check (never
-# truthy/`==`-falsy) when the golden expects NULL -- catches the asyncpg JSONB
-# `None` -> `null::jsonb` pitfall.
+# Blob columns that must be asserted with an explicit `is None` check when the golden expects NULL:
+# an empty line would be a different state (never re-picked).
 _BLOB_COLUMNS: tuple[str, ...] = ("allowed_pv_lines", "missed_pv_lines")
 
 _TEST_USER_ID: int = 99_400  # unique to this module, avoids FK conflicts with other suites
@@ -114,11 +113,10 @@ async def test_write_path_matches_golden(
         for col, golden_val in golden_row.items():
             actual_val = actual_row[col]
             if col in _BLOB_COLUMNS and golden_val is None:
-                # Explicit is-None check -- never a truthy/`==`-falsy comparison here
-                # (a bound Python None would serialize as JSON null, not SQL NULL).
+                # Explicit is-None check -- never a truthy/`==`-falsy comparison here.
                 assert actual_val is None, (
                     f"{scenario_name} ply={ply} {col}: expected NULL (Python None), "
-                    f"got {actual_val!r} -- possible JSONB null::jsonb regression."
+                    f"got {actual_val!r} -- NULL and an empty line are different states."
                 )
             else:
                 assert actual_val == golden_val, (

@@ -382,7 +382,7 @@ _OPEN_LINES = (
     " FROM g JOIN game_flaws f ON f.user_id = g.user_id AND f.game_id = g.id"
     " CROSS JOIN LATERAL (VALUES (f.ply, f.missed_pv_lines), (f.ply + 1, f.allowed_pv_lines))"
     "   AS n(node0, blob) " + _GP_JOIN.format(a="gp", k="f", id="game_id") + " AND gp.ply = n.node0"
-    " WHERE (n.blob IS NULL OR n.blob = CAST('[]' AS jsonb))"
+    " WHERE (n.blob IS NULL OR n.blob = CAST('{}' AS smallint[]))"
     "   AND COALESCE(gp.pv, '') = '' AND gp.move_san IS NOT NULL"
 )
 
@@ -432,9 +432,9 @@ _CANDIDATE_GAMES_SQL = sa.text(
 _FLAWS_SQL = sa.text(
     "SELECT f.game_id, f.ply, f.severity,"
     " CASE WHEN f.missed_pv_lines IS NULL THEN 'null'"
-    "      WHEN f.missed_pv_lines = CAST('[]' AS jsonb) THEN 'empty' ELSE 'set' END AS missed,"
+    "      WHEN f.missed_pv_lines = CAST('{}' AS smallint[]) THEN 'empty' ELSE 'set' END AS missed,"
     " CASE WHEN f.allowed_pv_lines IS NULL THEN 'null'"
-    "      WHEN f.allowed_pv_lines = CAST('[]' AS jsonb) THEN 'empty' ELSE 'set' END AS allowed"
+    "      WHEN f.allowed_pv_lines = CAST('{}' AS smallint[]) THEN 'empty' ELSE 'set' END AS allowed"
     " FROM game_flaws f JOIN games g ON g.id = f.game_id AND g.user_id = f.user_id"
     " WHERE f.game_id = ANY(CAST(:game_ids AS bigint[]))"
 )
@@ -445,9 +445,7 @@ _ROW_FP = (
     "concat_ws(':', gp.ply, COALESCE(CAST(gp.eval_cp AS text), '-'),"
     " COALESCE(CAST(gp.eval_mate AS text), '-'), COALESCE(gp.best_move, '-')"
 )
-_BLOB_STATE = (
-    "CASE WHEN f.{c} IS NULL THEN 'n' WHEN f.{c} = CAST('[]' AS jsonb) THEN 'e' ELSE 's' END"
-)
+_BLOB_STATE = "CASE WHEN f.{c} IS NULL THEN 'n' WHEN cardinality(f.{c}) = 0 THEN 'e' ELSE 's' END"
 # md5 over everything the plan depends on: every row's eval, best move and pv, and every
 # flaw's severity and line states. Re-read under the lock before the write. Only games in
 # scope have one (see _SCOPE_SQL).
@@ -507,15 +505,15 @@ _DRILL_ORPHANS_SQL = sa.text(
 
 
 def _null_line_sql(column: str, offset: int) -> sa.TextClause:
-    """NULL one line column for explicit (user, game, flaw ply) keys. A SQL literal NULL,
-    never a bound None (that writes `null::jsonb`, which tier 4 cannot see). The predicate
-    is re-evaluated: still `[]`, and node 0 now has a pv."""
+    """NULL one line column for explicit (user, game, flaw ply) keys,
+    which puts the line back into the tier-4 lane. The predicate is re-evaluated: still empty,
+    and node 0 now has a pv."""
     return sa.text(
         f"UPDATE game_flaws f SET {column} = NULL"
         " FROM unnest(CAST(:user_ids AS integer[]), CAST(:game_ids AS bigint[]),"
         "   CAST(:plies AS integer[])) AS k(user_id, game_id, ply), game_positions gp"
         " WHERE f.user_id = k.user_id AND f.game_id = k.game_id AND f.ply = k.ply"
-        f" AND f.{column} = CAST('[]' AS jsonb)"
+        f" AND cardinality(f.{column}) = 0"
         " AND gp.user_id = f.user_id AND gp.game_id = f.game_id"
         f" AND gp.ply = f.ply + {offset} AND COALESCE(gp.pv, '') <> ''"
         " RETURNING f.game_id"

@@ -12,6 +12,7 @@ import {
 } from '@/components/train/__tests__/trainProgressFixtures';
 import { TrainTodayActionsContext } from '@/components/train/trainTodayActions';
 import { MemoryRouter } from 'react-router';
+import { OUTAGE_POLL_INTERVAL_MS, reportGatewayError } from '@/lib/apiOutage';
 import { GUEST_SIGNUP_ASK_SCORE, IMPORT_ASK_LANDING } from '@/lib/trainBotCopy';
 
 // TrainStartScreen calls useTrainProgress() directly (for the
@@ -434,6 +435,28 @@ describe('TrainStartScreen — six landing states', () => {
     expect(onRetry).not.toHaveBeenCalled();
     fireEvent.click(retry);
     expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('error: loads again by itself after an API outage, only while the error shows', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () => new Response(null, { status: 502 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { onRetry } = renderScreen({ isError: true, session: null });
+    reportGatewayError();
+    await act(() => vi.advanceTimersByTimeAsync(OUTAGE_POLL_INTERVAL_MS));
+    expect(onRetry).not.toHaveBeenCalled();
+    fetchMock.mockImplementation(async () => new Response(null, { status: 200 }));
+    await act(() => vi.advanceTimersByTimeAsync(OUTAGE_POLL_INTERVAL_MS));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+
+    cleanup();
+    const fresh = renderScreen();
+    fetchMock.mockImplementationOnce(async () => new Response(null, { status: 502 }));
+    reportGatewayError();
+    await act(() => vi.advanceTimersByTimeAsync(OUTAGE_POLL_INTERVAL_MS));
+    expect(fresh.onRetry).not.toHaveBeenCalled();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
   it('fresh state: no Retry button', () => {

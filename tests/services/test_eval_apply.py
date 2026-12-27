@@ -1345,7 +1345,7 @@ class TestCommitUnlessGameDeleted:
 # ─── SEED-261112-s4v D-03: fill-NULL-only blob writer and the OR stamp probe ───
 
 _TEST_USER_ID_252_APPLY: int = 252_250  # per-line tier-4 tests (range 252_250..252_299)
-_KEPT_NODE: dict[str, Any] = {"b": 11, "bm": None, "s": 3, "sm": None, "su": "e7e5"}
+_KEPT_NODE = PvNode(b=11, bm=None, s=3, sm=None, su="e7e5")
 
 
 @pytest_asyncio.fixture(scope="session")
@@ -1373,10 +1373,10 @@ async def _insert_blob_flaw(
     game_id: int,
     ply: int,
     *,
-    allowed: list[dict[str, Any]] | None,
-    missed: list[dict[str, Any]] | None,
+    allowed: list[PvNode] | None,
+    missed: list[PvNode] | None,
 ) -> None:
-    """Insert a flaw; a None line is left unset so it stays SQL NULL (not JSON null)."""
+    """Insert a flaw; a None line stays SQL NULL."""
     async with session_maker() as session:
         flaw = GameFlaw(
             user_id=user_id,
@@ -1390,10 +1390,8 @@ async def _insert_blob_flaw(
             is_squandered=False,
             fen="rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR",
         )
-        if allowed is not None:
-            flaw.allowed_pv_lines = allowed
-        if missed is not None:
-            flaw.missed_pv_lines = missed
+        flaw.allowed_pv_lines = allowed
+        flaw.missed_pv_lines = missed
         session.add(flaw)
         await session.commit()
 
@@ -1408,8 +1406,6 @@ async def _blob_columns(
                     text(
                         "SELECT allowed_pv_lines::text AS allowed_text,"
                         " missed_pv_lines::text AS missed_text,"
-                        " jsonb_typeof(allowed_pv_lines) AS allowed_type,"
-                        " jsonb_typeof(missed_pv_lines) AS missed_type,"
                         " allowed_pv_lines IS NULL AS allowed_is_null,"
                         " missed_pv_lines IS NULL AS missed_is_null"
                         " FROM game_flaws WHERE game_id = :g AND ply = :p"
@@ -1461,12 +1457,11 @@ class TestFillNullOnlyWriter:
             after = await _blob_columns(ea_session_maker, game_id, 2)
             assert after["allowed_text"] == before["allowed_text"]
             assert after["missed_is_null"] is False
-            # jsonb_typeof is 'array' (a JSON null literal would read 'null').
-            assert after["missed_type"] == "array"
+            assert after["missed_text"] == "{99,NULL,NULL}"
         finally:
             await _delete_game(ea_session_maker, game_id)
 
-    async def test_sentinel_fill_writes_array_not_json_null(
+    async def test_sentinel_fill_writes_an_empty_line_not_null(
         self,
         per_line_apply_user: int,
         ea_session_maker: async_sessionmaker[AsyncSession],
@@ -1480,8 +1475,7 @@ class TestFillNullOnlyWriter:
                 await _batch_fill_null_flaw_pv_lines(session, game_id, {2: ([], [])})
                 await session.commit()
             after = await _blob_columns(ea_session_maker, game_id, 2)
-            assert after["allowed_type"] == "array" and after["missed_type"] == "array"
-            assert after["allowed_text"] == "[]" and after["missed_text"] == "[]"
+            assert after["allowed_text"] == "{}" and after["missed_text"] == "{}"
         finally:
             await _delete_game(ea_session_maker, game_id)
 

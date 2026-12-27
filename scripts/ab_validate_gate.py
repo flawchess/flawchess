@@ -5,7 +5,7 @@ Engine-free: zero Stockfish calls, no chess engine instantiation of any kind.
 Scope: dev-28 only per D-01a. The 216 blob-bearing flaws are the entire A/B universe (D-01).
 
 Purpose:
-  Load user-28's stored MultiPV-2 JSONB blobs once and run tactic detection twice over the
+  Load user-28's stored MultiPV-2 blobs once and run tactic detection twice over the
   same stored inputs:
     - Ungated arm: _detect_tactic_for_flaw directly (pre-gate, the genuinely pre-143 path).
     - Gated arm:   _classify_tactic_gated at the test margin (the single SC4 classify path).
@@ -299,7 +299,7 @@ async def _load_ab_flaws(session: AsyncSession, user_id: int) -> list[Row[Any]]:
     ply-parity × user_color math — never inline ``ply % 2`` here).
 
     allowed_pv_lines / missed_pv_lines are deferred=True on the ORM entity but safe to
-    select explicitly — asyncpg auto-deserializes JSONB to list[dict].
+    select explicitly — the column type unpacks them to list[PvNode].
     """
     stmt = (
         select(

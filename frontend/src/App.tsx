@@ -28,6 +28,7 @@ import { TrainRevealActionBar } from '@/components/train/TrainRevealActionBar';
 import { TrainRulesActionBar } from '@/components/train/TrainRulesActions';
 import { AuthProvider, useAuth } from '@/hooks/useAuth';
 import { InstallPromptBanner } from '@/components/install/InstallPromptBanner';
+import { ApiOutageNotice } from '@/components/layout/ApiOutageNotice';
 import { FeedbackModal } from '@/components/feedback/FeedbackModal';
 import { FeedbackAskModalHost } from '@/components/feedback/FeedbackAskModalHost';
 import { ImpersonationPill } from '@/components/admin/ImpersonationPill';
@@ -1203,6 +1204,7 @@ function App() {
             <ThemeMotion />
             <AppRoutes />
             <Toaster richColors />
+            <ApiOutageNotice />
           </Sentry.ErrorBoundary>
           </TooltipProvider>
         </AuthProvider>

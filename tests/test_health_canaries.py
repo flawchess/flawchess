@@ -32,6 +32,7 @@ from app.models.game_flaw import GameFlaw
 from app.models.game_position import GamePosition
 from app.models.opening_position_eval import OpeningPositionEval
 from app.models.user import User
+from scripts.check_pv_line_packing import load_migration
 
 _REPO = Path(__file__).resolve().parents[1]
 _CANARY_SQL = _REPO / "bin" / "health_canaries.sql"
@@ -665,6 +666,43 @@ async def test_canary_a_warns_on_a_non_last_row_without_a_best_move(
     assert rows["a"][0]["null_best_move"] == 1
 
 
+async def test_flaw_line_canaries_read_both_storage_formats(db_session: AsyncSession) -> None:
+    """The file runs from the local main against prod, so it has to read the JSONB lines of the
+    release before Phase 290 as well as the packed ones, with the same counts (290 AC-10)."""
+    s = await _seed_healthy(db_session)
+    await _sql(
+        db_session,
+        "UPDATE game_flaws SET missed_pv_lines = '{}' WHERE game_id = :g AND ply = 2",
+        g=s.plain,
+    )
+    await _sql(
+        db_session,
+        "UPDATE game_positions SET pv = NULL WHERE game_id = :g AND ply = 2",
+        g=s.plain,
+    )
+    await _sql(
+        db_session,
+        "UPDATE game_flaws SET allowed_pv_lines = NULL WHERE game_id = :g AND ply <> 2",
+        g=s.plain,
+    )
+    blocks = frozenset({"b", "flaws"})
+    packed = await _run(db_session, only=blocks)
+    assert _warns(packed) != set()
+
+    migration = load_migration()
+    conn = await db_session.connection()
+    await conn.exec_driver_sql(migration.UNPACK_FUNCTION_SQL)
+    await conn.exec_driver_sql(migration.ALTER_TO_JSONB_SQL)
+    assert await _run(db_session, only=blocks) == packed
+
+    # Only JSONB can hold a JSON null, so the file keeps looking for it until prod is converted.
+    await conn.exec_driver_sql("UPDATE game_flaws SET allowed_pv_lines = NULL")
+    sql_null = await _run(db_session, only=blocks)
+    assert sql_null != packed
+    await conn.exec_driver_sql("UPDATE game_flaws SET allowed_pv_lines = 'null'::jsonb")
+    assert await _run(db_session, only=blocks) == sql_null
+
+
 async def test_canary_b_warns_on_an_empty_line_whose_node0_has_no_pv(
     db_session: AsyncSession,
 ) -> None:
@@ -674,7 +712,7 @@ async def test_canary_b_warns_on_an_empty_line_whose_node0_has_no_pv(
     assert _warns(before) == set()
     await _sql(
         db_session,
-        "UPDATE game_flaws SET missed_pv_lines = '[]'::jsonb WHERE game_id = :g AND ply = 2",
+        "UPDATE game_flaws SET missed_pv_lines = '{}' WHERE game_id = :g AND ply = 2",
         g=s.plain,
     )
     await _sql(
@@ -1156,17 +1194,12 @@ _FILL_MUTATIONS: list[tuple[str, str, str]] = [
         "i allowed-line blob NULL",
     ),
     (
-        "UPDATE game_flaws SET allowed_pv_lines = 'null'::jsonb WHERE " + _FLAWS_OF_MINE,
-        "flaws",
-        "i allowed-line blob NULL",
-    ),
-    (
-        "UPDATE game_flaws SET missed_pv_lines = '[]'::jsonb WHERE " + _FLAWS_OF_MINE,
+        "UPDATE game_flaws SET missed_pv_lines = '{}' WHERE " + _FLAWS_OF_MINE,
         "flaws",
         "i missed-line blob empty",
     ),
     (
-        "UPDATE game_flaws SET allowed_pv_lines = '[]'::jsonb WHERE " + _FLAWS_OF_MINE,
+        "UPDATE game_flaws SET allowed_pv_lines = '{}' WHERE " + _FLAWS_OF_MINE,
         "flaws",
         "i allowed-line blob empty",
     ),

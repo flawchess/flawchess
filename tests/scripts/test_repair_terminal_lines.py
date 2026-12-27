@@ -11,7 +11,6 @@ Every non-guest Game inserted here is deleted in a finally block (eval-lottery i
 
 from __future__ import annotations
 
-import json
 import uuid
 from collections.abc import AsyncGenerator, Sequence
 from datetime import datetime, timezone
@@ -24,6 +23,7 @@ import pytest_asyncio
 from sqlalchemy import delete, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.pv_lines import PvNode, pack_pv_lines
 from app.models.game import Game
 from app.models.game_flaw import GameFlaw
 from app.models.game_position import GamePosition
@@ -40,7 +40,7 @@ _SANS = ("e4", "e5", "Qh5", "Nc6", "Bc4", "Nf6")
 _MATE_PGN = "1. f3 e5 2. g4 Qh4# 0-1"
 _MATE_SANS = ("f3", "e5", "g4", "Qh4#")
 _EVALS: tuple[int | None, ...] = (30, 30, 20, 30, 30, None)
-_REAL_BLOB: list[Any] = [{"b": 10}]
+_REAL_BLOB: list[PvNode] = [PvNode(b=10, bm=None, s=None, sm=None, su="")]
 _PV = "h5f7"
 
 
@@ -150,15 +150,14 @@ class Seeder:
                 )
             )  # fmt: skip
             await session.flush()
-            # Raw SQL: a bound None would write a JSON null, not SQL NULL.
             for column, blob in (("missed_pv_lines", missed), ("allowed_pv_lines", allowed)):
                 if blob is not None:
                     await session.execute(
                         text(
-                            f"UPDATE game_flaws SET {column} = CAST(:blob AS jsonb)"
+                            f"UPDATE game_flaws SET {column} = CAST(:blob AS smallint[])"
                             " WHERE game_id = :game_id AND ply = :ply"
                         ),
-                        {"blob": json.dumps(blob), "game_id": game_id, "ply": flaw_ply},
+                        {"blob": pack_pv_lines(blob), "game_id": game_id, "ply": flaw_ply},
                     )
             await session.commit()
         return game_id
@@ -277,7 +276,7 @@ async def test_out_of_scope_games_are_never_listed(seeder: Seeder, tmp_path: Pat
     )
 
     assert stats.games == 0 and searcher.calls == 0
-    assert await seeder.allowed_line(engine_game) == "[]"
+    assert await seeder.allowed_line(engine_game) == "{}"
 
 
 @pytest.mark.asyncio
@@ -286,7 +285,7 @@ async def test_game_over_final_board_is_skipped(seeder: Seeder, tmp_path: Path) 
     searcher = FakeSearcher()
     _code, stats = await _repair(seeder, tmp_path, searcher, [game_id])
     assert (stats.games, stats.game_over, searcher.calls) == (1, 1, 0)
-    assert await seeder.allowed_line(game_id) == "[]"
+    assert await seeder.allowed_line(game_id) == "{}"
 
 
 @pytest.mark.asyncio
@@ -295,7 +294,7 @@ async def test_dry_run_writes_nothing(seeder: Seeder, tmp_path: Path) -> None:
     _code, stats = await _repair(seeder, tmp_path, FakeSearcher(), [game_id], dry_run=True)
     assert (stats.pvs_written, stats.lines_nulled) == (1, 1), "counted, not written"
     assert (await seeder.rows(game_id))[len(_SANS)][3] is None
-    assert await seeder.allowed_line(game_id) == "[]"
+    assert await seeder.allowed_line(game_id) == "{}"
 
 
 @pytest.mark.asyncio
@@ -308,7 +307,7 @@ async def test_failed_search_writes_nothing_and_trips_the_gate(
     assert code == EXIT_GATE_TRIPPED
     assert searcher.calls == 2, "one retry"
     assert stats.failed_searches == 1 and stats.pvs_written == 0
-    assert await seeder.allowed_line(game_id) == "[]"
+    assert await seeder.allowed_line(game_id) == "{}"
 
 
 @pytest.mark.asyncio
@@ -327,7 +326,7 @@ async def test_final_row_filled_after_the_read_is_left_alone(
 
     assert stats.concurrently_filled == 1 and stats.pvs_written == 0
     assert (await seeder.rows(game_id))[len(_SANS)][3] == "c4f7"
-    assert await seeder.allowed_line(game_id) == "[]", "not this run's line to hand over"
+    assert await seeder.allowed_line(game_id) == "{}", "not this run's line to hand over"
 
 
 # ─── Tier 4 end to end and the relink pass (#24) ──────────────────────────────
@@ -366,8 +365,8 @@ async def test_tier_4_builds_the_line_after_the_search_pass(
     game_id = await seeder.add_game(allowed=[], missed=_REAL_BLOB)
     await _repair(seeder, tmp_path, FakeSearcher(), [game_id])
     line = await _tier4_allowed_line(seeder, monkeypatch, game_id, len(_SANS) - 1)
-    assert line not in ("[]", "null"), line
-    assert json.loads(line)[0]["bm"] == 1
+    assert line not in ("{}", "null"), line
+    assert line.startswith("{20001,"), "node 0 is a mate in 1"
 
 
 @pytest.mark.asyncio
@@ -386,7 +385,7 @@ async def test_relink_nulls_empty_lines_with_a_stored_final_pv(
     assert await seeder.allowed_line(game_id) == "null"
     assert await seeder.blobs_completed_at(game_id) is None
     line = await _tier4_allowed_line(seeder, monkeypatch, game_id, len(_SANS) - 1)
-    assert line not in ("[]", "null"), line
+    assert line not in ("{}", "null"), line
 
 
 @pytest.mark.asyncio
@@ -399,14 +398,14 @@ async def test_relink_skips_unwalkable_pv_game_over_and_dry_run(
         seeder, tmp_path, FakeSearcher(), [unwalkable, mate], pass_="relink"
     )
     assert (stats.games, stats.unwalkable, stats.game_over, stats.lines_nulled) == (2, 1, 1, 0)
-    assert await seeder.allowed_line(unwalkable) == "[]"
+    assert await seeder.allowed_line(unwalkable) == "{}"
 
     walkable = await seeder.add_game(allowed=[], final_pv=_PV)
     _code, dry = await _repair(
         seeder, tmp_path, FakeSearcher(), [walkable], pass_="relink", dry_run=True
     )
     assert dry.lines_nulled == 1
-    assert await seeder.allowed_line(walkable) == "[]", "a dry run writes nothing"
+    assert await seeder.allowed_line(walkable) == "{}", "a dry run writes nothing"
 
 
 @pytest.mark.asyncio

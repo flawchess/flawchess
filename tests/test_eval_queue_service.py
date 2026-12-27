@@ -102,9 +102,7 @@ async def _insert_analyzed_game_with_flaw(
     Returns the game_id. The game matches the tier-4 predicate:
       - full_evals_completed_at IS NOT NULL
       - user is_guest = false
-      - game_flaw.allowed_pv_lines IS NULL (not set — omit the column to get true SQL NULL;
-        see MEMORY asyncpg_jsonb_null_vs_sql_null — passing Python None writes jsonb null,
-        not SQL NULL, and would NOT match `allowed_pv_lines IS NULL`).
+      - game_flaw.allowed_pv_lines IS NULL (not set)
     """
     from app.models.game import Game
     from app.models.game_flaw import GameFlaw
@@ -138,7 +136,7 @@ async def _insert_analyzed_game_with_flaw(
             is_reversed=False,
             is_squandered=False,
             fen="rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR",
-            # allowed_pv_lines intentionally omitted → SQL NULL, not jsonb null
+            # allowed_pv_lines intentionally omitted → SQL NULL
         )
         session.add(flaw)
         await session.commit()

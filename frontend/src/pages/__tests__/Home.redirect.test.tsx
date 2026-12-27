@@ -9,18 +9,20 @@
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi } from 'vitest';
+import { apiClient } from '@/api/client';
 import { HomePage } from '@/pages/Home';
 import { RETURN_TO_STORAGE_KEY, stashReturnTo } from '@/lib/returnTo';
 import { LAST_SECTION_STORAGE_KEY, rememberLastSection } from '@/lib/lastSection';
 
 // ── Auth mock — fixed token so HomePage takes the authenticated branch ────────
 
+const mockLogout = vi.fn();
 vi.mock('@/hooks/useAuth', () => ({
-  useAuth: () => ({ token: 'test-token' }),
+  useAuth: () => ({ token: 'test-token', logout: mockLogout }),
 }));
 
 // ── Location spy ──────────────────────────────────────────────────────────────
@@ -70,6 +72,33 @@ describe('HomePage redirect', () => {
   it('zero-game registered account resolves to /library/import', () => {
     renderHome({ is_guest: false, chess_com_game_count: 0, lichess_game_count: 0 });
     expect(screen.getByTestId('location').textContent).toBe('/library/import');
+  });
+
+  it('stays on / when the profile cannot be loaded, instead of sending everybody to the import page', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    vi.spyOn(apiClient, 'get').mockRejectedValue(new Error('502'));
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/']}>
+          <Routes>
+            <Route path="/" element={<HomePage />} />
+            <Route path="*" element={<LocationDisplay />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect((await screen.findByTestId('home-profile-error')).textContent).toContain('Failed to load your profile');
+    expect(screen.queryByTestId('location')).toBeNull();
+
+    // The page has no navigation, so it needs its own ways out.
+    fireEvent.click(screen.getByTestId('btn-home-profile-logout'));
+    expect(mockLogout).toHaveBeenCalledTimes(1);
+    vi.mocked(apiClient.get).mockResolvedValue({
+      data: { is_guest: false, chess_com_game_count: 10, lichess_game_count: 0 },
+    });
+    fireEvent.click(screen.getByTestId('btn-home-profile-retry'));
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/library/games'));
+    vi.restoreAllMocks();
   });
 
   it('guest with games resolves to /train', () => {

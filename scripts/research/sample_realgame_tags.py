@@ -50,6 +50,7 @@ from sqlalchemy.engine import make_url  # noqa: E402
 from sqlalchemy.ext.asyncio import create_async_engine  # noqa: E402
 
 from app.core.config import db_url_for_target  # noqa: E402
+from app.core.pv_lines import PvNode, unpack_pv_lines  # noqa: E402
 from app.services import tactic_detector as td  # noqa: E402
 from app.services.flaws_service import _recompute_fen_map, _solver_color_for  # noqa: E402
 from scripts.research.dev_probe import san_line  # noqa: E402
@@ -183,9 +184,7 @@ WHERE (am IS NOT NULL AND rn_allowed <= :max_cap)
 """
 
 
-def _eval_at_firing_str(
-    blob: list[dict[str, Any]] | None, depth: int | None, solver_white: bool
-) -> str:
+def _eval_at_firing_str(blob: list[PvNode] | None, depth: int | None, solver_white: bool) -> str:
     """Frozen solver-perspective eval at the firing node — SAME rule as the phase's
     prod acceptance instrument (RESEARCH.md 'The acceptance instrument'): round an
     odd firing depth UP to the next solver node, read `bm` (mate) before `b` (cp).
@@ -223,7 +222,8 @@ def _build_row(
     if motif is None:
         return None
     depth = r["ad"] if orientation == "allowed" else r["md"]
-    blob = r["ab"] if orientation == "allowed" else r["mb"]
+    packed = r["ab"] if orientation == "allowed" else r["mb"]
+    blob = None if packed is None else unpack_pv_lines(packed)
     pv = r["allowed_pv"] if orientation == "allowed" else r["missed_pv"]
     if not pv:
         return None

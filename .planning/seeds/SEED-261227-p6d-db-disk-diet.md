@@ -1,6 +1,6 @@
 ---
 id: SEED-261227-p6d
-status: dormant
+status: promoted
 planted: 2026-12-27
 planted_during: question about removing the import backlog cap to save disk space
 trigger_when: any time. Not urgent, prod disk was 48% full on 2026-12-27 (76 GB free, DB grows about 6 GB a month)
@@ -9,6 +9,9 @@ related: SEED-261210-w8n (drop the INCLUDE columns, closed)
 ---
 
 # SEED-261227-p6d: Shrink the prod DB from 49 GB to about 28 GB without losing data
+
+**Promoted:** section 1 is Phase 290 since 2026-12-27 (`phases/290-pack-pv-lines/`), merged the same day; the space on
+prod comes free with the next release. Section 3 stays here.
 
 All sizes are from prod on 2026-12-27 (DB 49 GB, 1.34 M games, 88.7 M positions, 9.4 M flaws).
 

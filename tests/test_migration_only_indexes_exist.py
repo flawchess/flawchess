@@ -7,10 +7,9 @@ invisible to the ORM, they are listed in `alembic/env.py::_AUTOGEN_INDEX_IGNOREL
 
 This test is the safety net: it asserts every such index actually exists in the migrated
 schema. It runs against this run's per-run test database (built via `alembic upgrade head`,
-see conftest.py), so a green run proves the migrations really create these indexes. It
-would have caught the `ix_game_flaws_blob_backfill` gap (the index existed in prod but was
-missing from the ignorelist, one `--autogenerate` away from an accidental drop of prod's
-most-scanned game_flaws index) and it surfaces dev/prod index drift going forward.
+see conftest.py), so a green run proves the migrations really create these indexes. It was
+written after `ix_game_flaws_blob_backfill` (dropped in Phase 290, no query used it any more) had
+been missing from the ignorelist, one `--autogenerate` away from an accidental drop on prod.
 """
 
 import pytest
@@ -24,7 +23,6 @@ MIGRATION_ONLY_INDEXES: tuple[str, ...] = (
     "ix_games_evals_pending",
     "ix_games_full_evals_pending",
     "ix_games_needs_engine_full_evals",
-    "ix_game_flaws_blob_backfill",
 )
 
 

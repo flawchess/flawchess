@@ -9,6 +9,7 @@ import { apiClient } from '@/api/client';
 import type { UserProfile } from '@/types/users';
 import { PublicHeader } from '@/components/layout/PublicHeader';
 import { Button } from '@/components/ui/button';
+import { LoadError } from '@/components/ui/load-error';
 import {
   Accordion,
   AccordionContent,
@@ -790,10 +791,10 @@ export function HomePageContent() {
 // ─── Public export ────────────────────────────────────────────────────────────
 
 export function HomePage() {
-  const { token } = useAuth();
+  const { token, logout } = useAuth();
   // Only fetch profile when authenticated to avoid a 401 that would trigger
   // the response interceptor's redirect-to-login on the public homepage.
-  const { data: profile, isLoading } = useQuery<UserProfile>({
+  const { data: profile, isLoading, isError, refetch } = useQuery<UserProfile>({
     queryKey: ['userProfile'],
     queryFn: async () => {
       const res = await apiClient.get<UserProfile>('/users/me/profile');
@@ -821,6 +822,27 @@ export function HomePage() {
     const returnTo = peekReturnTo();
     if (returnTo !== null) {
       return <Navigate to={returnTo} replace />;
+    }
+    // Bug fix: without a profile (the API is down) everybody looked like an account without games
+    // and was sent to the import page. Stay here: a refetch after the outage redirects. The buttons
+    // are for a failure that is not an outage, since this page has no navigation.
+    if (isError && profile === undefined) {
+      return (
+        <div
+          className="flex min-h-screen flex-col items-center justify-center px-4"
+          data-testid="home-profile-error"
+        >
+          <LoadError resource="your profile" variant="centered" className="flex-none py-6" />
+          <div className="flex gap-3">
+            <Button data-testid="btn-home-profile-retry" onClick={() => void refetch()}>
+              Try again
+            </Button>
+            <Button variant="brand-outline" data-testid="btn-home-profile-logout" onClick={logout}>
+              Logout
+            </Button>
+          </div>
+        </div>
+      );
     }
     // Guests land on Train, the hero feature, which works without an import.
     // They used to land on the import page, where a large share of guests who

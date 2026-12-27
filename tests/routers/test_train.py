@@ -284,11 +284,6 @@ async def _seed_game_with_blunder(
                 fen="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR",
             )
             if missed_pv_lines is not None:
-                # JSONB gotcha (project_asyncpg_jsonb_null_vs_sql_null): passing
-                # missed_pv_lines=None explicitly would write null::jsonb, which
-                # `IS NOT NULL` treats as present — OMIT the column entirely to
-                # get a true SQL NULL (the "no blob" state pool_entry_stmt tests
-                # for via GameFlaw.missed_pv_lines.isnot(None)).
                 flaw_kwargs["missed_pv_lines"] = missed_pv_lines
             if missed_tactic_motif is not None:
                 flaw_kwargs["missed_tactic_motif"] = missed_tactic_motif

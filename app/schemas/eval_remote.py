@@ -1,8 +1,11 @@
 """Pydantic v2 schemas for the eval remote API endpoints."""
 
 from datetime import datetime
+from typing import Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+from app.core.pv_lines import PACKED_MATE_BASE, PACKED_MATE_MAX
 
 # Upper bound on the submitted evals list. A real game has at most a few hundred
 # plies; this cap is generous insurance against a buggy/compromised worker posting
@@ -13,17 +16,21 @@ MAX_SUBMIT_EVALS: int = 1024
 # from a buggy/compromised worker would otherwise reach the DB and raise a DBAPIError →
 # 500 → an unresolvable worker retry-loop that never fills the hole. Reject it at the API
 # boundary (422) instead, and cap pv to block multi-MB payloads.
-#   - eval_cp / eval_mate: game_positions.eval_cp/eval_mate are SMALLINT columns.
+#   - eval_cp / eval_mate: SMALLINT columns, and any of these evals can become a node of the packed
+#     pv lines (`app/core/pv_lines.py`), which share one smallint between centipawns and mates:
+#     |cp| stays below the mate offset, a mate must fit above it. The engine wrapper clamps to
+#     10,000 cp and mate in 200, far inside.
 #   - best_move: stored in a String(5) column (UCI, e.g. "e7e8q").
 #   - pv: space-joined UCI "up to 12 plies" (~71 chars); 512 leaves generous headroom.
 #   - ply: game_positions.ply is SMALLINT with a real-world max of ~600 half-moves.
-EVAL_CP_MIN: int = -32768
-EVAL_CP_MAX: int = 32767
-EVAL_MATE_MIN: int = -32768
-EVAL_MATE_MAX: int = 32767
+EVAL_CP_MAX: int = PACKED_MATE_BASE - 1
+EVAL_CP_MIN: int = -EVAL_CP_MAX
+EVAL_MATE_MAX: int = PACKED_MATE_MAX
+EVAL_MATE_MIN: int = -EVAL_MATE_MAX
 MAX_BEST_MOVE_LEN: int = 5
 MAX_PV_LEN: int = 512
 MAX_PLY: int = 2048
+UCI_MOVE_OR_EMPTY_PATTERN: str = r"^([a-h][1-8][a-h][1-8][nbrq]?)?$"
 
 
 class LeasePosition(BaseModel):
@@ -103,17 +110,39 @@ class FlawBlobLeaseResponse(BaseModel):
     leased_at: datetime
 
 
-class FlawBlobSubmitEval(BaseModel):
+def _require_one_kind_of_score(name: str, cp: int | None, mate: int | None) -> None:
+    """A score is centipawns or a mate; the packed pv lines have one slot for both."""
+    if cp is not None and mate is not None:
+        raise ValueError(f"{name}: cp and mate are mutually exclusive")
+
+
+class BlobNodeEvals(BaseModel):
+    """MultiPV=2 evals of one pv-line node, bounded to what the packed column can hold.
+
+    Bug-class guard (Phase 290): the packed format stores a mate as +/-(20000 + N) in the same
+    smallint as the centipawns, so an unbounded worker value would either fail the write or read
+    back as a mate that never existed.
+    """
+
+    best_cp: int | None = Field(ge=EVAL_CP_MIN, le=EVAL_CP_MAX)
+    best_mate: int | None = Field(ge=EVAL_MATE_MIN, le=EVAL_MATE_MAX)
+    second_cp: int | None = Field(ge=EVAL_CP_MIN, le=EVAL_CP_MAX)
+    second_mate: int | None = Field(ge=EVAL_MATE_MIN, le=EVAL_MATE_MAX)
+    # Wire type is str|None: None = single-legal-move sentinel on the wire.
+    # The server maps None → "" when assembling PvNode blobs.
+    second_uci: str | None = Field(pattern=UCI_MOVE_OR_EMPTY_PATTERN)
+
+    @model_validator(mode="after")
+    def _one_kind_of_score(self) -> Self:
+        _require_one_kind_of_score("best", self.best_cp, self.best_mate)
+        _require_one_kind_of_score("second", self.second_cp, self.second_mate)
+        return self
+
+
+class FlawBlobSubmitEval(BlobNodeEvals):
     """One worker result: echoed token + MultiPV=2 best and second-best evals."""
 
     token: str  # echoed from FlawBlobLeasePosition.token unchanged
-    best_cp: int | None
-    best_mate: int | None
-    second_cp: int | None
-    second_mate: int | None
-    # Wire type is str|None: None = single-legal-move sentinel on the wire.
-    # The server maps None → "" when assembling PvNode blobs.
-    second_uci: str | None
 
 
 class FlawBlobSubmitRequest(BaseModel):
@@ -168,18 +197,16 @@ class AtomicSubmitEval(BaseModel):
     best_move: str | None = Field(max_length=MAX_BEST_MOVE_LEN)  # UCI string
     pv: str | None = Field(max_length=MAX_PV_LEN)  # space-joined UCI, up to 12 plies
 
+    @model_validator(mode="after")
+    def _one_kind_of_score(self) -> Self:
+        _require_one_kind_of_score("eval", self.eval_cp, self.eval_mate)
+        return self
 
-class AtomicBlobNode(BaseModel):
+
+class AtomicBlobNode(BlobNodeEvals):
     """One MultiPV-2 continuation-blob node for a flaw ply (mirrors FlawBlobSubmitEval)."""
 
     token: str  # "{flaw_ply}:{line}:{node_k}" — opaque to worker (same scheme as FlawBlobLeasePosition)
-    best_cp: int | None
-    best_mate: int | None
-    second_cp: int | None
-    second_mate: int | None
-    # Wire type is str|None: None = single-legal-move sentinel on the wire.
-    # The server maps None -> "" when assembling PvNode blobs.
-    second_uci: str | None
 
 
 # Distinct DoS cap from MAX_SUBMIT_EVALS — do NOT reuse or raise the
@@ -204,6 +231,11 @@ class AtomicSecondBestEval(BaseModel):
     second_cp: int | None = Field(ge=EVAL_CP_MIN, le=EVAL_CP_MAX)
     second_mate: int | None = Field(ge=EVAL_MATE_MIN, le=EVAL_MATE_MAX)
     second_uci: str | None = Field(max_length=MAX_BEST_MOVE_LEN)
+
+    @model_validator(mode="after")
+    def _one_kind_of_score(self) -> Self:
+        _require_one_kind_of_score("second", self.second_cp, self.second_mate)
+        return self
 
 
 class AtomicSubmitRequest(BaseModel):

@@ -584,7 +584,10 @@ export default function BotsPage(): ReactElement {
   // settings were written into the anon bucket where the NEXT user of the same
   // browser would find them. The ELO default also silently fell back to 1500,
   // indistinguishable from "no anchor". None of it surfaced to the user.
-  const { data: profile, isLoading, isError } = useUserProfile();
+  // Bug fix: only without data. A failed REFETCH keeps the profile, and the error view would
+  // unmount a running game, whose next move then overwrites its saved snapshot.
+  const { data: profile, isLoading, isError: isProfileError } = useUserProfile();
+  const isError = isProfileError && profile === undefined;
   const ownerKey = profile?.email ?? null;
   // ONE useBotPersonaWins() call here, prop-drilled into
   // PersonaGrid -> PersonaCard as winsByPersona/winsForPersona

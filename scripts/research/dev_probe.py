@@ -35,6 +35,7 @@ from sqlalchemy import text  # noqa: E402
 from sqlalchemy.ext.asyncio import create_async_engine  # noqa: E402
 
 from app.core.config import db_url_for_target  # noqa: E402
+from app.core.pv_lines import PvNode, unpack_pv_lines  # noqa: E402
 from app.services import tactic_detector as td  # noqa: E402
 from app.services.flaws_service import _recompute_fen_map  # noqa: E402
 
@@ -73,16 +74,17 @@ def san_line(board: chess.Board, moves: list[chess.Move], mark: int) -> str:
 
 
 def solver_eval(
-    blob: list[dict[str, Any]] | None, idx: int | None, solver_white: bool
+    blob: list[PvNode] | None, idx: int | None, solver_white: bool
 ) -> tuple[str, int] | None:
     """Read the solver-perspective eval at blob index `idx` ("M", mate) or ("cp", cp)."""
     if not blob or idx is None or idx >= len(blob):
         return None
     node = blob[idx]
-    if node.get("bm") is not None:
-        return ("M", node["bm"] if solver_white else -node["bm"])
-    if node.get("b") is not None:
-        return ("cp", node["b"] if solver_white else -node["b"])
+    mate, cp = node["bm"], node["b"]
+    if mate is not None:
+        return ("M", mate if solver_white else -mate)
+    if cp is not None:
+        return ("cp", cp if solver_white else -cp)
     return None
 
 
@@ -101,7 +103,8 @@ def _build_record(
     if motif is None:
         return None
     depth = r["ad"] if orient == "allowed" else r["md"]
-    blob = r["ab"] if orient == "allowed" else r["mb"]
+    packed = r["ab"] if orient == "allowed" else r["mb"]
+    blob = None if packed is None else unpack_pv_lines(packed)
     if orient == "allowed":
         try:
             b0 = board_before.copy()

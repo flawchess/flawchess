@@ -9,12 +9,12 @@ const HTTP_FORBIDDEN = 403;
 const NOT_A_GUEST_DETAIL = 'Not a guest user';
 
 /**
- * True when the saved guest token can no longer start a promotion: 401 = expired, invalid
+ * True when the saved guest token can no longer be resumed or promoted: 401 = expired, invalid
  * or revoked (promotion revokes it), or our own 403 saying the account is no longer a guest.
  * Any other 403 (e.g. a proxy/WAF block) must not count: dropping a valid guest_token there
  * would orphan the guest's games again.
  */
-function isGuestTokenRejected(error: unknown): boolean {
+export function isGuestTokenRejected(error: unknown): boolean {
   if (!axios.isAxiosError(error) || error.response === undefined) return false;
   const { status, data } = error.response;
   if (status === HTTP_UNAUTHORIZED) return true;
