@@ -22,6 +22,7 @@ with a known remainder), **not repaired** (fixed going forward only).
 
 | # | Incident | Discovered | One-ply? | DBs | Fix ran on | Phase / quick | Seed | Daily canary | State |
 |---|---|---|---|---|---|---|---|---|---|
+| 34 | [Facepalm scores not re-done after two repairs](#34-facepalm-scores-not-re-done-after-two-repairs) | 2026-12-06 (counted), 2026-12-26 (measured) | no | both | single machine (ai-slim) | 271, #26 | none | none | **prod done** 2026-12-27 (228,853 games re-scored, 1,186 blunders got a score); benchmark **not repaired** (117 blunders) |
 | 33 | [Insufficient-material claims stored as unknown](#33-insufficient-material-claims-stored-as-unknown) | 2026-12-23 | no | prod, dev (benchmark not checked) | none | none (direct fix) | none | none | **done** 2026-12-23 (58 prod games, 2 dev) |
 | 32 | [Flaw lines of a fat game written off](#32-flaw-lines-of-a-fat-game-written-off) | 2026-12-16 | no | prod (benchmark not checked) | none (1 game) | none (direct fix) | [073](seeds/closed/SEED-073-fat-game-flaw-blob-lease-500.md) | i (`[]` blobs, only when the day is small) | **fixed and repaired** 2026-12-16 (#556) |
 | 31 | [Long lichess-eval games without evals past ply 200](#31-long-lichess-eval-games-without-evals-past-ply-200) | 2026-12-10 | no | prod (benchmark 0) | none | none | [t2h](seeds/closed/SEED-261210-t2h-lichess-eval-tail-past-ply-200.md) | k (lichess-eval, only when coverage < 0.90) | **fixed going forward** (#555); repaired 2026-12-15 (15 games) and 2026-12-19 (22), residue of last-move rows |
@@ -29,7 +30,7 @@ with a known remainder), **not repaired** (fixed going forward only).
 | 29 | [Entry readers one move late (two stored eval conventions)](#29-entry-readers-one-move-late-two-stored-eval-conventions) | 2026-12-02 (measured), 2026-12-09 (registered) | **yes** | both | single machine (Phase 281 move script) | 281 | [e4n](seeds/closed/SEED-261202-e4n-strict-entry-eval-readers.md) | s (old layout back) | **done** (prod 2026-12-10, canary s 0) |
 | 28 | [Lease skips the #20 repair could not see](#28-lease-skips-the-20-repair-could-not-see) | 2026-12-08 | **yes** | both | single machine (ai-slim) | 271 | none | none (needs an engine to see) | **done**: prod 2026-12-08, benchmark 2026-12-09; retag 2026-12-09 |
 | 27 | [Mate lines on a centipawn eval in June-2026 games](#27-mate-lines-on-a-centipawn-eval-in-june-2026-games) | 2026-12-08 | no (June class); the October case is #28 | prod (benchmark not checked) | none | none | none | l (older lines, 1% tolerance) | **not repaired** |
-| 26 | [Flaw rows of an earlier analysis left on June-2026 games](#26-flaw-rows-of-an-earlier-analysis-left-on-june-2026-games) | 2026-09-27 (counts), 2026-12-06 (cause) | no | prod (benchmark not checked) | single machine (ai-slim) | none (direct fix) | none | k (older lines) | **done, residue**: 1,258 games re-derived 2026-12-06; 22 new flaws without lines, Maia re-score of 1,249 games open |
+| 26 | [Flaw rows of an earlier analysis left on June-2026 games](#26-flaw-rows-of-an-earlier-analysis-left-on-june-2026-games) | 2026-09-27 (counts), 2026-12-06 (cause) | no | prod (benchmark not checked) | single machine (ai-slim) | none (direct fix) | none | k (older lines) | **done, residue**: 1,258 games re-derived 2026-12-06; 22 new flaws without lines; Maia re-score done 2026-12-27 (#34) |
 | 25 | [Analysis data on games from an impossible start position](#25-analysis-data-on-games-from-an-impossible-start-position) | 2026-12-06 | no | prod (benchmark not checked) | none | none (direct fix) | none | e, f, b (on the day of a stamp) | **closed**: resweep fixed (deployed in #542), cleanup run 2026-12-06 |
 | 24 | [Tier 4 cannot walk a line that starts at the final row](#24-tier-4-cannot-walk-a-line-that-starts-at-the-final-row) | 2026-12-05 | no | both | single machine (ai-slim) + fleet (tier 4) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i | **done**: prod repair 2026-12-05, benchmark relink and tier-4 rebuild 2026-12-09 |
 | 23 | [Last-move flaws of lichess-eval games have no refutation line](#23-last-move-flaws-of-lichess-eval-games-have-no-refutation-line) | 2026-12-05 | no | prod (benchmark not affected) | single machine (ai-slim) + fleet (tier 4) | 274 | [t3l](seeds/closed/SEED-261205-t3l-lichess-eval-terminal-refutation-line.md) | i (lichess-eval) | **done** (2026-12-09 reading: 0 NULL, 2 `[]` with a final-row pv, both game-over skips) |
@@ -76,6 +77,34 @@ samplers (SEED-145, SEED-153 ledgers; no stored data). Guards in place now:
 Still missing: one accessor for "eval of position Q" that every reader uses (SEED-261202-e4n).
 
 ## Incidents
+
+### 34. Facepalm scores not re-done after two repairs
+
+- **Seed / phase:** follow-up of [#20](#20-lease-skips-lost-flaw-lines-and-entry-ply-flaws) (Phase 271) and
+  [#26](#26-flaw-rows-of-an-earlier-analysis-left-on-june-2026-games).
+- **Discovered:** counted 2026-12-06 while closing #26 (211,808 games), left as a backlog; measured 2026-12-26 on
+  an owner question.
+- **Gap:** a re-classification clears a game's Maia and facepalm stamps, and the affected games were not
+  re-scored afterwards. Moves the repair upgraded to a blunder had no facepalm score, moves it downgraded to a
+  mistake kept their old blunder values. All other values were still right.
+- **Size:** prod, 228,853 games without the stamp (1,253 analysed in June, 227,600 later, all but 8 of those in the
+  window of #20). In them 1,186 of 862,563 blunders lacked a score they could have (591 by the user, 595 by the opponent, 989 games)
+  and 551 mistakes in 443 games kept blunder values. One stored score was off (by 0.006).
+- **Cause:** Phase 271 D-04 says "the Maia backfill re-scores on its own". It does not: `backfill_maia_flaws.py`
+  is an operator script. `repair_lease_skips.py` prints no reminder for it, `backfill_flaws.py` does.
+  **Not one-ply.**
+- **Prevention:** a repair that re-classifies flaws ends with a `backfill_maia_flaws.py` run, as a step of its
+  plan; `--status` shows the games that wait.
+- **DBs:** both. Benchmark, 2026-12-27: 35,544 of 740,452 analysed games with flaws have no stamp; in them 117 of
+  137,539 blunders have no complete score and 1 mistake kept blunder values.
+- **Fix:** `scripts/backfill_maia_flaws.py --db prod --workers 12` (full mode), released code, from ai-slim: pilot
+  of 499 games 2026-12-26, full run 22:35 to 06:17 UTC (7 h 43 min, about 52 flaws a second), no failed write.
+- **Check:** every value of the 1,461,308 flaws compared with a copy taken before the run: no score lost, and
+  apart from the one score above no existing value of a blunder changed. Copy, logs and compare script: `temp/maia-rescore/` on ai-slim.
+- **Canary:** none.
+- **State: prod done** 2026-12-27, 0 games without the stamp. Still without a score by design or for lack of data:
+  2,833 blunders in these games, nearly all by opponents without a rating. **Benchmark not repaired:** the same
+  command with `--db benchmark`, before facepalm work that reads the benchmark games.
 
 ### 33. Insufficient-material claims stored as unknown
 
@@ -347,9 +376,9 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
      all on plies 1 to 15) have no line: their rows hold no pv, so tier 4 wrote the `[]` sentinel on both lines
      within seconds (21 of 22 on 2026-12-06, the last still NULL). They need a search, for example a re-analysis
      of the 9 games. No daily canary reads them (b and i read the games of the last 24 h).
-  2. The re-derive cleared the Maia and facepalm stamps of 1,249 games; `scripts/backfill_maia_flaws.py --db
-     prod` has not run for them. They join a backlog that was there before: 211,808 analysed games with flaws
-     had no Maia stamp on prod that day.
+  2. The re-derive cleared the Maia and facepalm stamps of 1,249 games. Re-scored 2026-12-27 together with the
+     backlog of the #20 repair (211,808 analysed games with flaws had no Maia stamp on prod on 2026-12-06), see
+     [#34](#34-facepalm-scores-not-re-done-after-two-repairs).
 
 ### 25. Analysis data on games from an impossible start position
 
