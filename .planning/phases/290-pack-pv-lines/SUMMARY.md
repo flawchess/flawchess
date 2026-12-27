@@ -26,7 +26,7 @@ plus 214 benchmark users, 437,187 flaws, 238,758 of them with lines. Scripts and
 
 | # | Criterion | Status | Evidence |
 |---|---|---|---|
-| AC-1 | Every prod line survives | open (P1) | Rehearsed with the same script on the 9.6 M-row lab table: all 9,626,440 flaws read, 19,252,880 lines, 0 different, 309 s with 3 connections. |
+| AC-1 | Every prod line survives | met | Prod, 2026-12-27: 9,356,967 of 9,356,967 flaws, 18,702,386 lines, 0 different, 376 s (`p1_prod.log`). Rehearsed with the same script on the 9.6 M-row lab table: all 9,626,440 flaws read, 19,252,880 lines, 0 different, 309 s with 3 connections. |
 | AC-2 | Codec | met | `tests/test_pv_lines_packing.py`; 563,418 prod lines (3% sample, 75,471 with a mate, 1,236 with mate 0, 7,378 with a promotion, 200 empty): 0 different in Python, in SQL, and between the two (`ac2.py`). |
 | AC-3 | Same tactic tags | met | 238,758 flaws through the retag kernel, 60,310 with a tag: output files identical (`ac34.py`). |
 | AC-4 | Same Train candidates | met | 233 users: 35,724 pool rows with their lines, 14,021 due items, the pending counts and 30,983 foreign candidates identical (`ac34.py`). Also 2,557 API answers (reveal, tactic lines, flaws, tactic comparison, archive, current session, progress), byte-identical (`api_diff.py`). |
@@ -45,11 +45,11 @@ files modified.
 
 ## Deviations from CONTEXT
 
-- **Downtime 5 to 8 minutes, not 4 to 6.** The estimate came from the ALTER alone (210 s). The whole
+- **Downtime about 7 minutes, not 4 to 6.** The estimate came from the ALTER alone (210 s). The whole
   migration took 351 and 358 s in the lab, times 1.24 for prod's slower CPU is 7.4 minutes. The counts
   and the ANALYZE around the ALTER are only about 15 s of it, so the rest of the difference is most
-  likely the load on the laptop, which was not isolated. P1 measures prod's own speed before the
-  release is planned.
+  likely the load on the laptop, which was not isolated. Prod's own packing speed, measured after
+  P1, gives about 7 minutes (`UAT.md`).
 - **Way back 10 to 12 minutes, not 8 to 10.**
 - **The notice waits 25 s, not a few seconds:** normal deploys give up to 17 s of errors (Sentry), and
   every one of them would have announced maintenance.
