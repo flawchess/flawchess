@@ -7,7 +7,7 @@ Don't edit the SVG files by hand. The scripts, from the repo root:
 
 - `uv run python -m scripts.logo.draw` draws the SVG masters, byte for byte the same each time.
 - `uv run python -m scripts.logo.render homepage` path traces `rook-3d.png`; `close-up` and `workbench` path trace the pictures of the link preview.
-- `uv run python -m scripts.logo.link_preview` sets the claim over those pictures. Change the words there.
+- `uv run python -m scripts.logo.link_preview` sets the claim and the logo over those pictures. Change the words there, and run it again when the logo changes.
 - `uv run python -m scripts.logo.export` renders all PNG, ICO and WebP files. Another Chrome version can move a few pixels by one level: if the logo didn't change, don't commit those.
 
 | Master | Use | Shipped as |
