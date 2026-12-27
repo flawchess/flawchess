@@ -14,13 +14,13 @@ Merged and released on 2026-12-27. Details and reasons: `CONTEXT.md`, "Steps on 
   `temp/290/dump/game_flaws_prod.dump`; delete it once nobody needs the old state.
 - **P3 done 2026-12-27, release #596, prod at `0680556ff`:** the API was down from 22:57:14 to 23:04:08 UTC, **6 min 54 s**;
   the app page stayed up except for about 2 s while Caddy was replaced (`p3_site.log`, `p3_deploy.log`).
-- **P4, done on 2026-12-27 except the vacuum:**
+- **P4 done 2026-12-27 except the query times:**
   - Every line equals the dump: checksums over (user, game, ply, both lines) in 17 groups of games, prod against the
     dump packed locally, all identical (`p4_dump_hash.txt`).
   - Size: AC-11 in `SUMMARY.md`. Health check exit 0, no WARN or FAIL (`p4_health.log`). Sentry: only 29 events of the
     502s that open pages got during the downtime, nothing from the backend. Workers write new lines.
-  - **Open, needs the owner's go:** `VACUUM (ANALYZE) game_flaws`. The rewritten table has no visibility map (0 of
-    319,552 pages), so index-only scans read the heap until a vacuum has run. The migration already did the ANALYZE.
+  - `VACUUM (ANALYZE) game_flaws` done at 23:13 UTC (owner's go), 51 s, the site stayed up. The rewritten table had no
+    visibility map before.
   - **Open, a few days later:** the mean times of the Train queries. Before, on JSONB (`pg_stat_statements`): own pool 139 ms
     (41,042 calls), the two other `missed_pv_lines` queries 54 and 45 ms, flaw filter 306 ms.
 - **L-1, dev and benchmark:** both still have the old columns, because 288's checkout runs on dev. After
