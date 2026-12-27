@@ -4,8 +4,8 @@ status: dormant
 planted: 2026-12-27
 planted_during: question about removing the import backlog cap to save disk space
 trigger_when: any time. Not urgent, prod disk was 48% full on 2026-12-27 (76 GB free, DB grows about 6 GB a month)
-scope: one phase for the pv-line format (custom type, SQL predicates, raw SQL writes, prod backfill, table rewrite); the index work is a separate small migration plus a REINDEX run and can go first
-related: SEED-261210-w8n (drop the INCLUDE columns; done with the idle index on branch chore/endgame-index-slim)
+scope: one phase for the pv-line format (custom type, SQL predicates, raw SQL writes, prod backfill, table rewrite); the index work (section 2) is done
+related: SEED-261210-w8n (drop the INCLUDE columns, closed)
 ---
 
 # SEED-261227-p6d: Shrink the prod DB from 49 GB to about 28 GB without losing data
@@ -45,24 +45,28 @@ Prod: new columns, batched backfill (the retag did 4.76 M rows in 3h17m), then d
 and rewrite the table (`pg_repack` or `VACUUM FULL`, needs roughly 5 GB free). The rewrite also
 rebuilds the table's bloated indexes, about 1.4 GB more.
 
-## 2. Bloated and idle indexes (about 4.5 GB, no app change)
+## 2. Bloated and idle indexes (done, about 4.5 GB)
 
 Bytes per entry on prod against a fresh build of the same key widths on dev:
 
-| Index | Now | Prod B/entry | Fresh B/entry | Saves |
+| Index | Before | Prod B/entry | Fresh B/entry | Saves |
 |---|---|---|---|---|
 | `game_positions_pkey` | 4,745 MB | 56.1 | 31.5 | 2.1 GB |
 | `ix_gp_user_endgame_game` (without INCLUDE) | 2,182 MB | 78.6 | 31.5 | 1.3 GB |
 | `ix_game_positions_game_id` | 1,135 MB | 13.4 | 6.9 | 0.55 GB |
 | `game_best_moves_pkey` | 332 MB | 40.2 | 22.5 | 0.15 GB |
 
-- **Prepared on branch `chore/endgame-index-slim`** (migration `b82ccfd602d7`): the endgame index
-  without INCLUDE as `ix_gp_user_endgame_span` (SEED-261210-w8n), and the drop of
-  `ix_gp_full_hash_opening` (450 MB, last scan 2026-09-11; the live dedup reads
-  `opening_position_eval`, only the finished `scripts/opening_cache_repair.py` and an archived
-  backfill used it). The operator builds the new index on prod before the release, the commands are
-  in the migration docstring.
-- Then `REINDEX INDEX CONCURRENTLY` for the other three, one at a time, at a quiet hour.
+- **Done on prod 2026-12-27**, DB 49 GB to 44 GB. Migration `b82ccfd602d7` (on `main`): the endgame
+  index without INCLUDE as `ix_gp_user_endgame_span` (876 MB, SEED-261210-w8n), and
+  `ix_gp_full_hash_opening` dropped (the live dedup reads `opening_position_eval`, only the finished
+  `scripts/opening_cache_repair.py` and an archived backfill used it). Both were run by hand on prod
+  before the release, so the migration has nothing left to do there.
+- The other three rebuilt with `REINDEX INDEX CONCURRENTLY`, under 3 minutes in all, site up:
+  `game_positions_pkey` 2,680 MB, `ix_game_positions_game_id` 599 MB, `game_best_moves_pkey` 198 MB.
+  Compare with these sizes in a few months.
+- The dev and benchmark DBs were already on the Phase 288 migrations, so Alembic skips
+  `b82ccfd602d7` there; the same statements were run by hand on both. Phase 288 has to point the
+  `down_revision` of `b7d9f1a3c5e8` at `b82ccfd602d7` when it takes in `main`.
 - **The bloat comes back with new games.** The eval pass rewrites every row of a new game once, which
   adds a second entry to every index, and the freed space is not reused because later games have
   other keys. Dropping the INCLUDE columns does not change that: on 1.5 M dev positions 0.0% of the
