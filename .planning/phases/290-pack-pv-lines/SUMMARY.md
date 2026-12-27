@@ -1,7 +1,8 @@
 # Phase 290 Summary: Pack the pv lines
 
 Built on 2026-12-27 on `phase/290-pack-pv-lines`. Decisions D-01 to D-15 and criteria AC-1 to AC-13 in
-`CONTEXT.md`. The steps on prod (P1 to P4) are open, each needs the owner's go: see `UAT.md`.
+`CONTEXT.md`. Released the same day in #596: 6 min 54 s of downtime, prod's DB went from 44 GB to 27 GB. Open
+legs: `UAT.md`.
 
 ## What shipped
 
@@ -35,9 +36,9 @@ plus 214 benchmark users, 437,187 flaws, 238,758 of them with lines. Scripts and
 | AC-7 | A failed conversion changes nothing | met | 206,066 rows, `b82ccfd602d7` pending in the same run: with a planted score of 25,000 the migration raises, killed halfway it rolls back; both times old head, old type, all indexes, no leftover functions, 0 rows different (`small_up.sh`). At full size: 5 s after the start of the ALTER the client was killed with `kill -9`, the statement and its lock were gone at once. Also `test_migration_rolls_back_when_the_counts_change`. |
 | AC-8 | Rollback | met | Same table: upgrade, three writes with the new code, downgrade: definition identical to the old one, only the three written rows differ and read as normal JSONB; `test_migration_converts_the_rows_and_back`. Full size: 9 min 41 s, all of it under the lock. |
 | AC-9 | Workers unchanged | met | No diff in `scripts/remote_eval_worker.py`; `tests/test_eval_worker_endpoints.py`; bounds in `tests/test_eval_remote_schema_bounds.py`. Prod's stored evals lie within ±10,000 (6.5 M opening cache rows, 182,311 positions), the new limit is 19,999. |
-| AC-10 | Canaries | met, live check with P4 | `test_flaw_line_canaries_read_both_storage_formats` |
-| AC-11 | Size | open (P4) | Before: heap 18 GB, indexes 2,078 MB, DB 44 GB. Lab after: heap 2,473 MB, indexes 719 MB, DB 13 GB smaller. |
-| AC-12 | Blob index unused | met on 2026-12-27, repeat on release day | 698,460,916,762 scans, last one 2026-12-09 21:32 UTC, same as at the start of the phase. |
+| AC-10 | Canaries | met | `test_flaw_line_canaries_read_both_storage_formats`; health check on prod after the release: exit 0, no WARN, NULL and empty line counts at 0 of 50,110 (engine) and 3 of 4,384 (lichess evals) (`p4_health.log`). |
+| AC-11 | Size | met | Prod before: heap 18 GB, indexes 2,078 MB, DB 44 GB. Prod after: heap 2,497 MB, indexes 701 MB, DB 27 GB. Lab after: heap 2,473 MB, indexes 719 MB, DB 13 GB smaller. |
+| AC-12 | Blob index unused | met | Release day: 698,460,916,762 scans, last one 2026-12-09 21:32 UTC, same as at the start of the phase; one more at 22:35 UTC was my own count of NULL lines. |
 | AC-13 | Downtime notice | met | `apiOutage.test.ts`, `ApiOutageNotice.test.tsx`, `TrainStartScreen.test.tsx`; headless Chrome at 375x647, 933x617 and 1280x800 (`notice_uat.mjs`): shows after 27 s, on a running page and on a fresh load, gone at most 3 s after the backend is back, data loaded, no page reload, still logged in; a short restart shows nothing. With 502, 521 and 502 again a running bot game keeps its moves and goes on, `/` waits and then opens the library, and the notice closes above an open menu without closing it (`notice_uat2.mjs`, `notice_uat3.mjs`). The build before the fixes fails the first two: the game is gone, `/` ends on the import page (`uat_final.log`). Wording approved by the owner, 2026-12-27. |
 
 `bin/pre_merge_gate.sh`: green on `1fe25a1e4` (2026-12-27): 8,742 backend tests passed, 9 skipped, 8,016 frontend tests passed, no
@@ -45,7 +46,7 @@ files modified.
 
 ## Deviations from CONTEXT
 
-- **Downtime about 7 minutes, not 4 to 6.** The estimate came from the ALTER alone (210 s). The whole
+- **Downtime 6 min 54 s, not 4 to 6 minutes.** The estimate came from the ALTER alone (210 s). The whole
   migration took 351 and 358 s in the lab, times 1.24 for prod's slower CPU is 7.4 minutes. The counts
   and the ANALYZE around the ALTER are only about 15 s of it, so the rest of the difference is most
   likely the load on the laptop, which was not isolated. Prod's own packing speed, measured after
