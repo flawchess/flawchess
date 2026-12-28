@@ -81,6 +81,12 @@ Scripts: `temp/bullet-flaw-zones/tactic_preview.py` and `tactic_preview_thin.py`
    can start on a short line that step 3 then finds. The other order hides games from the census: that is how
    DATA-GAPS #28 arose.
 3. **Line repair** (`repair_short_lines.py repair`, pilot first), then `feed` for the fleet, then the `node0` dry run.
+
+   **Bullet, 2026-12-28:** lease repair done (48,415 games, recount 0, check PASS), line repair done (148,664 lines,
+   0 failed, 6 h 47 min for both runs), feed handed over in full (36,696 games, 176,256 lines) and draining on the fleet
+   together with about 17,000 games from the lease repair. The feed runs with `--batch-games 5000 --low-water 100000`:
+   its rate gate counts fed games only, and a small window among those 17,000 would have tripped it. Small windows
+   protect prod users from missing lines, which does not matter here. `node0` dry run still open.
 4. **Full retag** of the benchmark DB (`retag_flaws.py`).
 5. **Refit §5**: add blitz and bullet to `FULL_ANALYSIS_TRANCHES`, one run, then the tactic ranges, the flaw ranges
    again, the test pins, the diff gate, the report and the skill reference. Remove `ZONE_TC_FOR` if every time control has its own
