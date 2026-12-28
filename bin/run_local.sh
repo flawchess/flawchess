@@ -65,7 +65,12 @@ free_port() {
 # shell running this script — and silently killed them. The real dev server
 # runs as `node <repo>/frontend/node_modules/.bin/vite --host`, so anchoring
 # on the absolute repo path kills exactly our own server and nothing else.
-pkill -f "uvicorn app.main:app" 2>/dev/null || true
+#
+# Bug fix: the uvicorn pattern names port 8000. The bare "uvicorn app.main:app"
+# also killed the benchmark backend on :8001 (bin/run_benchmark_backend.sh),
+# which is meant to run next to this one. A dev server started by hand without
+# --port still holds 8000 under this repo's path, so free_port stops it.
+pkill -f "uvicorn app\.main:app .*--port 8000" 2>/dev/null || true
 pkill -f "${REPO_ROOT}/frontend/node_modules/.bin/vite" 2>/dev/null || true
 free_port 8000 backend
 free_port 5173 frontend
