@@ -22,27 +22,36 @@ REPO_ROOT="$(pwd)"
 # Ownership is decided by the absolute repo path appearing in the command
 # line, which covers both `<repo>/.venv/bin/python <repo>/.venv/bin/uvicorn`
 # and `node <repo>/frontend/node_modules/.bin/vite --host`.
+#
+# Bug fix: a foreign-looking holder only counts once it outlives the grace
+# period. uvicorn's listening socket is inheritable and uvloop does not close
+# it in subprocesses, so the backend's Stockfish children hold port 8000 too.
+# After the pkill below they live on for a moment, and their command line
+# (~/.local/stockfish/sf) does not contain the repo path, so a restart failed
+# with "held by a process outside this checkout" on our own dying engines.
+PORT_FREE_GRACE_SECONDS=10
 free_port() {
-  local port="$1" label="$2" pid cmd foreign=0
-  for pid in $(lsof -ti "tcp:${port}" -sTCP:LISTEN 2>/dev/null); do
+  local port="$1" label="$2" pid pids cmd
+  local deadline=$((SECONDS + PORT_FREE_GRACE_SECONDS))
+  while true; do
+    pids="$(lsof -ti "tcp:${port}" -sTCP:LISTEN 2>/dev/null || true)"
+    [ -z "$pids" ] && return 0
+    [ "$SECONDS" -ge "$deadline" ] && break
+    for pid in $pids; do
+      cmd="$(ps -p "$pid" -o command= 2>/dev/null || true)"
+      if [[ "$cmd" == *"$REPO_ROOT"* ]]; then
+        kill "$pid" 2>/dev/null || true
+      fi
+    done
+    sleep 0.5
+  done
+  echo "Error: port ${port} (${label}) is still in use after ${PORT_FREE_GRACE_SECONDS}s:"
+  for pid in $pids; do
     cmd="$(ps -p "$pid" -o command= 2>/dev/null || true)"
-    if [[ "$cmd" == *"$REPO_ROOT"* ]]; then
-      kill "$pid" 2>/dev/null || true
-    else
-      echo "Error: port ${port} (${label}) is held by a process outside this checkout:"
-      echo "  PID ${pid}: ${cmd:-<unknown>}"
-      foreign=1
-    fi
+    echo "  PID ${pid}: ${cmd:-<unknown>}"
   done
-  if [ "$foreign" -eq 1 ]; then
-    echo "Stop that process (or free the port) before running this script."
-    exit 1
-  fi
-  # Give the kill a moment to land so the rebind below does not race it.
-  for _ in 1 2 3 4 5; do
-    [ -z "$(lsof -ti "tcp:${port}" -sTCP:LISTEN 2>/dev/null)" ] && return 0
-    sleep 1
-  done
+  echo "Stop that process (or free the port) before running this script."
+  exit 1
 }
 
 # Kill existing backend/frontend processes if running. pkill -f can miss
