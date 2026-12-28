@@ -20,7 +20,7 @@ KIT_DIR = REPO / "logo"
 
 # Raise it when an app icon changes: Chrome on Android only updates an icon with a new URL.
 # The same names are in vite.config.ts, index.html and push-sw.js.
-ICON_VERSION = "-v2"
+ICON_VERSION = "-v3"
 
 MASTER_PX = 2048
 BADGE_PX, BADGE_ROOK_PX = 96, 82

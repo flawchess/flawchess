@@ -61,6 +61,7 @@ Usage:
     uv run python scripts/repair_lease_skips.py check --db prod --verify
     uv run python scripts/repair_lease_skips.py repair --db prod --shard 0/2
     uv run python scripts/repair_lease_skips.py repair --db benchmark --scope lane --dry-run
+    uv run python scripts/repair_lease_skips.py repair --db benchmark --scope lane-bullet
     uv run python scripts/repair_lease_skips.py census --db prod --selector residue
 """
 
@@ -109,12 +110,13 @@ from app.services.eval_apply import (  # noqa: E402
     _refresh_blobs_completed,
 )
 from app.services.flaws_service import classify_game_flaws  # noqa: E402
-from scripts.benchmarks.chapter5 import FULL_ANALYSIS_TRANCHES  # noqa: E402
 from scripts.repair_short_lines import (  # noqa: E402
     EXIT_GATE_TRIPPED,
     EXIT_OK,
     GATE_CHECK_EVERY_BATCHES,
+    LANE_TRANCHES,
     PILOT_FRACTION,
+    SCOPES,
     SEARCH_TIMEOUT_S,
     SECONDS_PER_DAY,
     DbHealth,
@@ -622,19 +624,19 @@ class Target:
 async def build_work_list(session: AsyncSession, target: Target) -> list[int]:
     """Non-guest engine games completed since WINDOW_START (residue: and before
     FORWARD_FIX_AT), newest first, shard applied."""
-    lane = target.scope == "lane"
+    tranches = LANE_TRANCHES.get(target.scope)
     residue = target.selector == "residue"
     sql = sa.text(
         _WORK_LIST_SQL.format(
             window_end=_WINDOW_END_SQL if residue else "",
-            lane_filter=_LANE_FILTER_SQL if lane else "",
+            lane_filter=_LANE_FILTER_SQL if tranches else "",
         )
     )
     params: dict[str, object] = {"window_start": WINDOW_START}
     if residue:
         params["window_end"] = FORWARD_FIX_AT
-    if lane:
-        params["tranches"] = list(FULL_ANALYSIS_TRANCHES)
+    if tranches:
+        params["tranches"] = list(tranches)
     result = await session.execute(sql, params)
     return [gid for row in result if target.shard.holds(gid := int(row[0]))]
 
@@ -1557,8 +1559,8 @@ async def run_repair(
 ) -> int:
     """Run the repair over the frozen work list. Returns EXIT_OK, or EXIT_GATE_TRIPPED when
     a gate tripped or a batch failed."""
-    if scope == "lane" and db != "benchmark":
-        raise ValueError("--scope lane is only valid with --db benchmark")
+    if scope in LANE_TRANCHES and db != "benchmark":
+        raise ValueError(f"--scope {scope} is only valid with --db benchmark")
     if settings.SENTRY_DSN:
         sentry_sdk.init(dsn=settings.SENTRY_DSN, environment=settings.ENVIRONMENT)
     target = Target(db, scope, shard, state_dir if state_dir is not None else STATE_DIR, selector)
@@ -1894,7 +1896,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
     def common(p: argparse.ArgumentParser) -> None:
         p.add_argument("--db", choices=["dev", "benchmark", "prod"], required=True)
-        p.add_argument("--scope", choices=["all", "lane"], default="all")
+        p.add_argument("--scope", choices=SCOPES, default="all")
         p.add_argument("--shard", type=parse_shard, default=Shard(), metavar="K/N")
         p.add_argument(
             "--selector",

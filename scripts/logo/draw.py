@@ -26,7 +26,7 @@ TILE_BOX = "20 20 472 472"
 
 INK_GROUND = "#140a05"
 OUTLINE = "#8f5a26"
-OUTLINE_WIDTH, OUTLINE_WIDTH_SMALL, OUTLINE_WIDTH_FAVICON = 4, 6, 9
+OUTLINE_WIDTH, OUTLINE_WIDTH_FAVICON = 6, 9
 
 
 def _bar(x0: float, x1: float, y0: float, y1: float, r: float) -> str:
@@ -183,7 +183,7 @@ DEFS = {
     "shard": _gradient(
         "lathe4", DIAGONAL, [("0", "#f2b44a"), (".45", "#d68e2d"), ("1", "#bd7826")]
     ),
-    # The seam of the small versions: light beside the shard, richer on the ivory below.
+    # The seam of the favicon: light beside the shard, richer on the ivory below.
     "flat seam": _gradient(
         "goldflat",
         'gradientUnits="userSpaceOnUse" x1="0" y1="50" x2="0" y2="400"',
@@ -201,29 +201,31 @@ DEFS = {
 }
 
 
-def _rook(small: bool, outline_width: int | None = None) -> str:
-    """small: for less than about 40 px. A flat, wider seam without branches, a thicker outline."""
-    if small:
+def _rook(favicon: bool = False) -> str:
+    """One drawing for all sizes from the header's 32 px up. Its seam and outline are wide enough for
+    that size, a thinner outline fades on light themes.
+    favicon: for 16 px, a flat, wider seam without branches and a still thicker outline."""
+    if favicon:
         joint = _flat_seam(_paths([(JOINT, 28, 28)], JOINT_SEED, JITTER, 0.09))
         corners: list[Point] = [(266, 186), (288, 240), (262, 300), (276, 390)]
         crack = _flat_seam(_paths([(corners, 28, 22)], CRACK_SEED, JITTER, 0.09))
         foot = _flat_seam(_paths([(FOOT, 22, 21)], FOOT_SEED, FOOT_JITTER, 0.07))
     else:
-        joint = _concave_seam(_paths([(JOINT, 20, 20)], JOINT_SEED, JITTER, 0.09), "1", light=21)
+        joint = _concave_seam(_paths([(JOINT, 25, 25)], JOINT_SEED, JITTER, 0.09), "1", light=21)
         cracks: list[Crack] = [
-            (BODY_CRACK, 20, 14),
-            (LEFT_BRANCH, 13, 3.5),
-            (RIGHT_BRANCH, 12, 3.5),
+            (BODY_CRACK, 25, 18.75),
+            (LEFT_BRANCH, 17, 5),
+            (RIGHT_BRANCH, 16, 5),
         ]
         paths = _paths(cracks, CRACK_SEED, JITTER, 0.09) + f'<path d="{BRANCH_CORNERS}"/>'
         crack = _concave_seam(paths, "2")
         # The foot has a seam of its own, a steadier one: its short, wide pieces would fold over.
-        foot = _concave_seam(_paths([(FOOT, 14, 13.5)], FOOT_SEED, FOOT_JITTER, 0.07), "3")
+        foot = _concave_seam(_paths([(FOOT, 19, 19)], FOOT_SEED, FOOT_JITTER, 0.07), "3")
 
     # The first line of the joint has the same seed: the shard ends exactly under its middle.
     edge = _crooked(JOINT, JITTER, random.Random(JOINT_SEED))
     shard = "M" + " L".join(f"{x:.1f} {y:.1f}" for x, y in edge) + " L420 192 L420 24Z"
-    outline = _outline(outline_width or (OUTLINE_WIDTH_SMALL if small else OUTLINE_WIDTH))
+    outline = _outline(OUTLINE_WIDTH_FAVICON if favicon else OUTLINE_WIDTH)
     ivory = "".join(f'<path d="{part}" fill="url(#lathe1)"/>' for part in ROOK)
     return (
         f'{ivory}{outline}<g clip-path="url(#clipc)"><path d="{shard}" fill="url(#lathe4)"/>{joint}</g>'
@@ -231,7 +233,7 @@ def _rook(small: bool, outline_width: int | None = None) -> str:
     )
 
 
-def _app_icon(scale: float, bleed: bool, small: bool = False) -> str:
+def _app_icon(scale: float, bleed: bool) -> str:
     """The rook on plain walnut. bleed: no corners, for systems that cut their own."""
     y = 256 if bleed else 252
     shadow = (
@@ -239,8 +241,8 @@ def _app_icon(scale: float, bleed: bool, small: bool = False) -> str:
         f' ry="{22 * scale:.0f}" fill="{INK_GROUND}" opacity=".45"/>'
     )
     body = (
-        f'<rect width="512" height="512" fill="url(#tone1)"/>{"" if small else shadow}'
-        f'<g transform="translate(256 {y}) scale({scale}) translate(-256 -270)">{_rook(small)}</g>'
+        f'<rect width="512" height="512" fill="url(#tone1)"/>{shadow}'
+        f'<g transform="translate(256 {y}) scale({scale}) translate(-256 -270)">{_rook()}</g>'
     )
     if not bleed:
         body = (
@@ -283,12 +285,9 @@ def _write(name: str, body: str, box: str) -> None:
 
 
 def main() -> None:
-    _write("logo", _rook(small=False), TIGHT_BOX)
-    _write("logo-small", _rook(small=True), TIGHT_BOX)
-    # The outline is thicker, or it fades at 16 px.
-    _write("favicon", _rook(small=True, outline_width=OUTLINE_WIDTH_FAVICON), FAVICON_BOX)
+    _write("logo", _rook(), TIGHT_BOX)
+    _write("favicon", _rook(favicon=True), FAVICON_BOX)
     _write("app-icon", _app_icon(0.76, bleed=False), TILE_BOX)
-    _write("app-icon-small", _app_icon(0.82, bleed=False, small=True), TILE_BOX)
     _write("app-icon-bleed", _app_icon(0.74, bleed=True), FULL_BOX)
     _write("app-icon-maskable", _app_icon(0.69, bleed=True), FULL_BOX)
     _write("logo-mono", _mono(), TIGHT_BOX)

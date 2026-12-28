@@ -4,7 +4,7 @@
  * accent in every theme.
  *
  * The drawing is `assets/logo-source/logo-mono.svg` without the small side branch of the
- * crack, which only blurs the body at 14 to 16 px (`logo-small.svg` drops it too).
+ * crack, which only blurs the body at 14 to 16 px (`favicon.svg` drops it too).
  */
 
 import { useId, type CSSProperties } from 'react';

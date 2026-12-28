@@ -865,8 +865,11 @@ async def test_report_lists_every_gate_and_the_counters(
     assert "PASS" in report and f"- written: {stats.written}" in report
 
 
-async def test_lane_scope_selects_only_armed_classical_and_rapid_games(
-    seeder: Seeder, session_factory: async_sessionmaker[AsyncSession], test_engine: Any
+async def test_lane_scopes_select_only_the_armed_games_of_their_tranches(
+    seeder: Seeder,
+    session_factory: async_sessionmaker[AsyncSession],
+    test_engine: Any,
+    tmp_path: Path,
 ) -> None:
     from typing import cast
 
@@ -874,6 +877,8 @@ async def test_lane_scope_selects_only_armed_classical_and_rapid_games(
     from sqlalchemy.ext.asyncio import AsyncEngine
 
     from app.models.benchmark_selection import BenchmarkSelection
+    from scripts.repair_lease_skips import Shard, Target
+    from scripts.repair_lease_skips import build_work_list as build_lease_work_list
 
     async with cast(AsyncEngine, test_engine).begin() as conn:
         await conn.run_sync(
@@ -882,11 +887,11 @@ async def test_lane_scope_selects_only_armed_classical_and_rapid_games(
             )
         )
     now = datetime.now(timezone.utc)
-    armed_classical, armed_blitz, unarmed_rapid, armed_two_tranches, unselected = [
+    armed_classical, armed_blitz, unarmed_rapid, armed_two_tranches, armed_bullet, unselected = [
         await seeder.add_game(
             played_at=now - _ONE_DAY * n, rows=_short_rows(), flaw_plies=[_FLAW_PLY]
         )
-        for n in range(5)
+        for n in range(6)
     ]
     selections = [
         (armed_classical, "classical", True),
@@ -894,6 +899,7 @@ async def test_lane_scope_selects_only_armed_classical_and_rapid_games(
         (unarmed_rapid, "rapid", False),
         (armed_two_tranches, "rapid", True),
         (armed_two_tranches, "classical", True),
+        (armed_bullet, "bullet", True),
     ]
     async with session_factory() as session:
         for game_id, tranche, armed in selections:
@@ -906,20 +912,54 @@ async def test_lane_scope_selects_only_armed_classical_and_rapid_games(
                     armed=armed,
                 )
             )
+        # The lease repair lists engine-analysed games only.
+        await session.execute(
+            update(Game)
+            .where(Game.id.in_([game_id for game_id, _, _ in selections]))
+            .values(full_evals_completed_at=now)
+        )
         await session.commit()
 
+    expected: dict[repair_module.Scope, list[int]] = {
+        "lane": [armed_classical, armed_two_tranches],
+        "lane-blitz": [armed_blitz],
+        "lane-bullet": [armed_bullet],
+    }
+    assert expected.keys() == repair_module.LANE_TRANCHES.keys()
+    mine = {g for g, _, _ in selections} | {unselected}
     async with session_factory() as session:
-        lane = await build_work_list(session, "lane")
+        for scope, games in expected.items():
+            assert [g for g in await build_work_list(session, scope) if g in mine] == games
+            lease_target = Target("benchmark", scope, Shard(), tmp_path)
+            lease = await build_lease_work_list(session, lease_target)
+            assert [g for g in lease if g in mine] == games
 
-    mine = {armed_classical, armed_blitz, unarmed_rapid, armed_two_tranches, unselected}
-    assert [g for g in lane if g in mine] == [armed_classical, armed_two_tranches]
+
+def test_every_scope_has_its_own_state_files(tmp_path: Path) -> None:
+    """A finished work list and cursor of one tranche must never answer for another."""
+    from scripts.repair_lease_skips import Shard, Target
+
+    scopes = repair_module.SCOPES
+    line = {repair_module._state_path(tmp_path, "benchmark", s, "repair-cursor") for s in scopes}
+    lease = {Target("benchmark", s, Shard(), tmp_path).path("cursor") for s in scopes}
+    assert len(line) == len(lease) == len(scopes)
+    # The names of the finished 2026-11 and 2026-12 runs.
+    assert tmp_path / "benchmark-lane-repair-cursor.json" in line
+    assert tmp_path / "benchmark-lane-cursor.json" in lease
 
 
-async def test_lane_scope_outside_the_benchmark_db_is_a_usage_error(tmp_path: Path) -> None:
+@pytest.mark.parametrize("scope", ["lane", "lane-blitz", "lane-bullet"])
+async def test_lane_scope_outside_the_benchmark_db_is_a_usage_error(
+    tmp_path: Path, scope: repair_module.Scope
+) -> None:
+    from scripts.repair_lease_skips import run_repair as run_lease_repair
+
     with pytest.raises(ValueError, match="benchmark"):
-        await run_repair(db="dev", scope="lane", pool=_FakeSearcher(), state_dir=tmp_path)
+        await run_repair(db="dev", scope=scope, pool=_FakeSearcher(), state_dir=tmp_path)
+    with pytest.raises(ValueError, match="benchmark"):
+        await run_lease_repair(db="dev", scope=scope, pool=_FakeSearcher(), state_dir=tmp_path)
     with pytest.raises(SystemExit):
-        repair_module._parse_args(["repair", "--db", "prod", "--scope", "lane"])
+        repair_module._parse_args(["repair", "--db", "prod", "--scope", scope])
 
 
 # ─── Feeder (D-03, D-11): tracer ──────────────────────────────────────────────
