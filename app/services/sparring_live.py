@@ -46,6 +46,7 @@ from app.services.sparring_rules import (
     CRITICAL_DECOY_SHARE,
     DECIDED_TURNS_TO_BANK,
     MAX_SCORED_TURNS,
+    MIN_SCORED_TURNS_TO_BANK,
 )
 from app.services.sparring_scoring import TurnFacts, TurnScore, score_turn
 from app.services.sparring_workers import BrokenProcessPool
@@ -161,9 +162,12 @@ def _bank_reason(turns: Sequence[SparringTurn], turn: SparringTurn) -> BankReaso
     before = [t for t in turns if t.ply < turn.ply and t.id != turn.id]
     graded = [position for t in (*before, turn) if (position := position_of(t)) is not None]
     row = graded[-DECIDED_TURNS_TO_BANK:]
-    if len(row) == DECIDED_TURNS_TO_BANK and all(position.is_decided for position in row):
+    decided = len(row) == DECIDED_TURNS_TO_BANK and all(position.is_decided for position in row)
+    scored = sum(t.scored_at is not None for t in before)
+    # D-99: a game decided early goes on scoring until the minimum, and past it if it swings back.
+    if decided and scored >= MIN_SCORED_TURNS_TO_BANK:
         return "decided"
-    if sum(t.scored_at is not None for t in before) >= MAX_SCORED_TURNS:
+    if scored >= MAX_SCORED_TURNS:
         return "limit"
     return None
 

@@ -39,6 +39,24 @@ const THREAT_CHECK_HOSTS = [
   'tc-difficulty-legend',
 ];
 
+const SPARRING_HOSTS = [
+  'c-sp-sessions',
+  't-sp-sessions',
+  'sp-sessions-legend',
+  'sp-first-big',
+  'sp-first-exp',
+  'sp-return-big',
+  'sp-return-exp',
+  'c-sp-score',
+  't-sp-score',
+  'sp-score-legend',
+  'c-sp-types',
+  't-sp-types',
+  'sp-types-legend',
+  'c-sp-belts',
+  'c-sp-switches',
+];
+
 describe('activity page DOM ids', () => {
   const renderIds = collect(renderSource, RENDER_ID_PATTERN);
   const pageIds = collect(pageSource, PAGE_ID_PATTERN);
@@ -56,6 +74,12 @@ describe('activity page DOM ids', () => {
 
   it('render.js addresses every Threat Check host', () => {
     for (const id of THREAT_CHECK_HOSTS) {
+      expect(renderIds.has(id), id).toBe(true);
+    }
+  });
+
+  it('render.js addresses every Sparring host', () => {
+    for (const id of SPARRING_HOSTS) {
       expect(renderIds.has(id), id).toBe(true);
     }
   });

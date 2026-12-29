@@ -29,7 +29,8 @@ const pctText=(n,d)=>d?Math.round(100*n/d)+"%":DASH;
 let D=null, DAYS=[], NDAYS=0, ACT=[], SIGNUPS=[], BOT=[], TRAIN=[], TRAINFUN={}, SOLVES=[],
     IMPORTS=[], PERSONA=[], ELO=[], FUNNEL=[], CONV=null, PURGED=null,
     BCSESS=[], BCWIN=[], BCDIFF=[], TCSESS=[], TCWIN=[], TCDIFF=[], PZDIFF=[], GROWTH=[], COHORT=[], TENURE=[],
-    GUESTREG=[], RETURNING=[];
+    GUESTREG=[], RETURNING=[],
+    SPSESS=[], SPRET={}, SPCHECKS=[], SPSCORES=[], SPSWITCH=[];
 
 function apply(payload){
   D=payload;
@@ -38,7 +39,9 @@ function apply(payload){
   // tracked day falls on or after the selected window's start (the entrant cohort).
   // Sixth field `o` (origin): 1 when the user STARTED as a guest, registered since or not.
   ACT=payload.activity.map(([u,d,g,h,e,o=g])=>({u,d,g,h,e,o}));
-  SIGNUPS=payload.signups; BOT=payload.bot; TRAIN=payload.train; SOLVES=payload.solves;
+  SIGNUPS=payload.signups;
+  // `||0`: a server started before the Sparring column keeps serving without it.
+  BOT=payload.bot.map(r=>[...r.slice(0,6),r[6]||0]); TRAIN=payload.train; SOLVES=payload.solves;
   IMPORTS=payload.imports; PERSONA=payload.persona; ELO=payload.elo;
   TRAINFUN=payload.train_funnel;
   FUNNEL=payload.funnel;
@@ -52,6 +55,9 @@ function apply(payload){
   GUESTREG=payload.guest_registration||[]; RETURNING=payload.returning_users||[];
   TCSESS=payload.threat_check_sessions||[]; TCWIN=payload.threat_check_windows||[];
   TCDIFF=payload.threat_check_difficulty||[];
+  SPSESS=payload.sparring_sessions||[]; SPRET=payload.sparring_return||{};
+  SPCHECKS=payload.sparring_checks||[]; SPSCORES=payload.sparring_game_scores||[];
+  SPSWITCH=payload.sparring_switches||[];
 }
 const keepGuestFlag=g=>AUD==="all"?true:AUD==="reg"?g===0:g===1;
 const keep=a=>keepGuestFlag(a.g);
@@ -184,6 +190,7 @@ const totals=()=>({
   botGames:BOT.reduce((s,r)=>s+r[1],0),
   botWins:BOT.reduce((s,r)=>s+r[4],0),
   botDraws:BOT.reduce((s,r)=>s+r[5],0),
+  botSparring:BOT.reduce((s,r)=>s+r[6],0),
   sessions:TRAIN.reduce((s,r)=>s+r[1],0),
   done:TRAIN.reduce((s,r)=>s+r[3],0),
   abandoned:TRAIN.reduce((s,r)=>s+r[4],0),
@@ -209,7 +216,7 @@ function tiles(dau,wau,mau,days,last){
     {k:"WAU · 7-day",v:wau[last],m:span(7),spark:wau.slice(-30),color:c.s2},
     {k:"MAU · 30-day",v:mau[last],m:span(30),spark:mau.slice(-30),color:c.s1},
     netFlowTile(),
-    {k:"Bot games",v:T.botGames,m:`${pctText(T.botWins+T.botDraws/2,T.botGames)} human score · ${D.bot_players} players`},
+    {k:"Bot games",v:T.botGames,m:`${num(T.botSparring)} of them Sparring · ${pctText(T.botWins+T.botDraws/2,T.botGames-T.botSparring)} human score in regular ones · ${D.bot_players} players`},
     {k:"Puzzle sessions",v:T.sessions,m:`${pctText(T.done,T.done+T.abandoned)} completed, rest abandoned`},
   ];
   // One card per entry, in this order: TILE_IDS in ActivityPage.tsx.
@@ -333,6 +340,7 @@ const RELEASES=[
   ["2026-11-19","Blunder Check"],
   ["2026-12-17","Threat Check"],
   ["2026-12-21","guests start on Train"],
+  ["2026-12-29","Sparring"],
 ];
 // Fixed axis tops whose quarters are round percentages.
 const TREND_AXIS_TOPS=[.2,.4,.6,.8,1];
@@ -468,14 +476,16 @@ function renderBotCard(){
     emptyNote("#t-bot","No bot games in the selected range.");
     $("#bot-legend").innerHTML="";
   } else {
-    const bt=expand(BOT,5), [bg,bu,be,bw,bd]=bt.cols;
-    const bl=bg.map((g,i)=>g-bw[i]-bd[i]);
-    legend("#bot-legend",[{name:"Human win",color:c.win},{name:"Draw",color:c.draw},{name:"Bot win",color:c.loss}]);
+    const bt=expand(BOT,6), [bg,bu,be,bw,bd,bs]=bt.cols;
+    const bl=bg.map((g,i)=>g-bs[i]-bw[i]-bd[i]);
+    legend("#bot-legend",[{name:"Human win",color:c.win},{name:"Draw",color:c.draw},{name:"Bot win",color:c.loss},{name:"Sparring",color:c.s3}]);
     barChart($("#c-bot"),{labels:bt.labels,h:250,every:7,series:[
-      {name:"Human win",values:bw,color:c.win},{name:"Draw",values:bd,color:c.draw},{name:"Bot win",values:bl,color:c.loss}],
+      {name:"Human win",values:bw,color:c.win},{name:"Draw",values:bd,color:c.draw},{name:"Bot win",values:bl,color:c.loss},
+      {name:"Sparring",values:bs,color:c.s3}],
       extra:i=>[{k:"Players",v:bu[i]},{k:"Avg bot rating",v:be[i]||"—"}]});
-    table("#t-bot",["Date","Games","Players","Avg bot rating","Human score"],
-      BOT.map(r=>[long(r[0]),r[1],r[2],r[3],pctText(r[4]+r[5]/2,r[1])]).reverse());
+    table("#t-bot",["Date","Games","Regular","Sparring","Players","Avg bot rating","Human score"],
+      BOT.map(([day,games,players,elo,wins,draws,sparring])=>[long(day),games,games-sparring,sparring,players,
+        elo??DASH,pctText(wins+draws/2,games-sparring)]).reverse());
   }
 
   if(!PERSONA.length){
@@ -755,6 +765,135 @@ function renderThreatCheckDifficultyCard(){
     "False alarm","Timeout","Success"],rows.map(r=>r.cells));
 }
 
+/* ---- Sparring: is it played, and is its tuning right? ---- */
+
+function renderSparringSessionsCard(){
+  const c=C();
+  if(!SPSESS.length){
+    const note="No Sparring games in the selected range.";
+    emptyNote("#c-sp-sessions",note); emptyNote("#t-sp-sessions",note);
+    $("#sp-sessions-legend").innerHTML="";
+    return;
+  }
+  const s=expand(SPSESS,7), [,users,done,left,open,wins,draws]=s.cols;
+  legend("#sp-sessions-legend",[{name:"Completed",color:c.win},{name:"Open",color:c.draw},{name:"Abandoned",color:c.loss}]);
+  barChart($("#c-sp-sessions"),{labels:s.labels,h:240,every:5,series:[
+    {name:"Completed",values:done,color:c.win},{name:"Open",values:open,color:c.draw},
+    {name:"Abandoned",values:left,color:c.loss}],
+    extra:i=>[{k:"Users",v:users[i]},{k:"Human score",v:pctText(wins[i]+draws[i]/2,done[i])}]});
+  table("#t-sp-sessions",["Date","Games","Users","Completed","Abandoned","Open","Human score"],
+    SPSESS.map(([day,games,nUsers,nDone,nLeft,nOpen,w,d])=>
+      [long(day),games,nUsers,nDone,nLeft,nOpen,pctText(w+d/2,nDone)]).reverse());
+}
+
+function renderSparringReturnCard(){
+  const {players=0,completed_first=0,eligible=0,returned=0}=SPRET;
+  $("#sp-first-big").textContent=pctText(completed_first,players);
+  $("#sp-first-exp").innerHTML=players
+    ? `<b>${completed_first}</b> of <b>${players}</b> players completed the first game they started.`
+    : "Nobody started a first Sparring game in the selected range.";
+  $("#sp-return-big").textContent=pctText(returned,eligible);
+  $("#sp-return-exp").innerHTML=eligible
+    ? `<b>${returned}</b> of <b>${eligible}</b> players started another game on a later day.`
+    : "No player's first day is over yet.";
+}
+
+// The question types (QuestionType in activity_sparring.py) behind each line of the score chart.
+const SP_THREAT_TYPES=["threat","no_threat","unclear"];
+const SP_CRITICAL_TYPES=["one_critical","several_good","critical_move"];
+/* Totals of the rows that `match` picks: {n, full, part, scored, possible}. */
+function sparringSum(match){
+  const t={n:0,full:0,part:0,scored:0,possible:0};
+  SPCHECKS.forEach(([day,type,n,full,part,scored,possible])=>{
+    if(!match(day,type)) return;
+    t.n+=n; t.full+=full; t.part+=part; t.scored+=scored; t.possible+=possible;
+  });
+  return t;
+}
+
+function renderSparringScoreCard(){
+  const c=C();
+  const days=[...new Set(SPCHECKS.map(r=>r[0]))].filter(d=>DAYS.includes(d));
+  if(!days.length){
+    const note="No Sparring answers in the selected range.";
+    emptyNote("#c-sp-score",note); emptyNote("#t-sp-score",note);
+    $("#sp-score-legend").innerHTML="";
+    return;
+  }
+  // The blunder check has no points of its own (a blunder takes the turn's points back), so its line
+  // is the share of moves that were no blunder. Its points still count in the total.
+  const rows=days.map(day=>{
+    const of=types=>sparringSum((d,t)=>d===day&&types.includes(t));
+    const all=sparringSum(d=>d===day), threat=of(SP_THREAT_TYPES), critical=of(SP_CRITICAL_TYPES), move=of(["move"]);
+    return [day,all.scored,all.possible,threat.scored,threat.possible,critical.scored,critical.possible,move.full,move.n];
+  });
+  const {labels,cols}=expand(rows,8);
+  const series=[["Score %",c.s1],["Threats",c.s2],["Critical moves",c.s3],["No blunder",c.s4]]
+    .map(([name,color],i)=>({name,color,values:dailyRate(cols[2*i],cols[2*i+1])}));
+  legend("#sp-score-legend",series.map(s=>({name:s.name,color:s.color,line:1})));
+  lineChart($("#c-sp-score"),{labels,h:260,every:5,pctAxis:true,yMax:1,fmt:v=>Math.round(v*100)+"%",series,
+    extra:i=>[{k:"Points possible",v:num(cols[1][i])},{k:"Moves judged",v:num(cols[7][i])}]});
+  table("#t-sp-score",["Date","Points","Score %","Threats","Critical moves","Moves","No blunder"],
+    rows.map(([day,s,p,ts,tp,cs,cp,ok,n])=>[long(day),`${s} of ${p}`,pctText(s,p),pctText(ts,tp),
+      pctText(cs,cp),n,pctText(ok,n)]).reverse());
+}
+
+// Below this many answers a row's shares are too noisy to compare, so the row is drawn faded.
+const SP_MIN_ANSWERS=20;
+const SP_TYPE_ROWS=[
+  {type:"threat",label:"Threat to find"},{type:"no_threat",label:"No threat"},{type:"unclear",label:"Unclear"},
+  {type:"one_critical",label:"Guess: one critical"},{type:"several_good",label:"Guess: several good"},
+  {type:"critical_move",label:"Critical move played"},{type:"move",label:"Any move: no blunder"}];
+
+function sparringTypeRow(def,c){
+  const t=sparringSum((_,type)=>type===def.type), none=t.n-t.full-t.part;
+  const small=t.n>0&&t.n<SP_MIN_ANSWERS;
+  const score=def.type==="move"?pctText(t.full,t.n):pctText(t.scored,t.possible);
+  return {label:def.label,dim:small,value:score,
+    sub:t.n?`${num(t.n)} ${def.type==="move"||def.type==="critical_move"?"moves":"answers"}${small?" \u00b7 small sample":""}`:"None yet.",
+    segments:[{value:t.full,color:c.win},{value:t.part,color:c.draw},{value:none,color:c.loss}],
+    cells:[def.label,t.n,t.full,t.part,none,score]};
+}
+
+function renderSparringTypesCard(){
+  const c=C();
+  if(!SPCHECKS.length){
+    const note="No Sparring answers in the selected range.";
+    emptyNote("#c-sp-types",note); emptyNote("#t-sp-types",note);
+    $("#sp-types-legend").innerHTML="";
+    return;
+  }
+  const rows=SP_TYPE_ROWS.map(d=>sparringTypeRow(d,c));
+  legend("#sp-types-legend",[{name:"Full points",color:c.win},{name:"Some points",color:c.draw},{name:"None",color:c.loss}]);
+  stackRows($("#c-sp-types"),{rows});
+  table("#t-sp-types",["Question","Answers","Full","Some","None","Score %"],rows.map(r=>r.cells));
+}
+
+function renderSparringBeltsCard(){
+  const total=SPSCORES.reduce((sum,r)=>sum+r[2],0);
+  if(!total){
+    emptyNote("#c-sp-belts","No completed full-length games with all three checks in the selected range.");
+    return;
+  }
+  const c=C();
+  hbar($("#c-sp-belts"),{rows:SPSCORES.map(([belt,from,games,wins])=>({
+    label:from?`${belt[0].toUpperCase()}${belt.slice(1)} ${from}%`:`Under ${SPSCORES[1][1]}%`,
+    value:games,color:from?c.s3:c.draw,sub:`${pctText(games,total)} of games \u00b7 ${wins} won`}))});
+}
+
+const SP_SWITCH_LABELS={check_threat:"Threats",check_critical:"Critical",check_blunder:"Blunders",live_feedback:"Live feedback"};
+function renderSparringSwitchesCard(){
+  const c=C();
+  if(!SPSWITCH.some(r=>r[1])){
+    emptyNote("#c-sp-switches","No Sparring games in the selected range.");
+    return;
+  }
+  stackRows($("#c-sp-switches"),{rows:SPSWITCH.map(([key,games,off,users])=>({
+    label:SP_SWITCH_LABELS[key],value:`${pctText(off,games)} off`,
+    sub:`${num(off)} ${off===1?"game":"games"} \u00b7 ${num(users)} ${users===1?"player":"players"}`,
+    segments:[{value:off,color:c.s5},{value:games-off,color:"transparent"}]}))});
+}
+
 function renderImportsCard(){
   if(!IMPORTS.length){
     emptyNote("#c-imports","No imports in the selected range.");
@@ -794,6 +933,12 @@ function render(){
   renderThreatCheckSessionsCard();
   renderThreatCheckWindowCards();
   renderThreatCheckDifficultyCard();
+  renderSparringSessionsCard();
+  renderSparringReturnCard();
+  renderSparringScoreCard();
+  renderSparringTypesCard();
+  renderSparringBeltsCard();
+  renderSparringSwitchesCard();
   renderImportsCard();
 }
 

@@ -316,6 +316,13 @@ threshold on expected score; a complete day stays complete). Further ones:
   dropping at a "??", and a white rook attacking a black queen (simple pieces drawn for 24px, owner). `ModeBand.tsx`. Compared in the app with patterns over the whole card (tatami, puzzle pieces: they
   run behind the text), a large motif in the header (behind the title on a phone) and icons in the Start buttons (too small to tell the cards apart). The belt is earned and the bands are only decoration, so
   they carry no text and are faded to near gray (owner: in full color they took attention from Start and the size buttons). Cost: 48px a card on a phone.
+- **D-99 A decided game is banked only from 15 scored turns on** (owner, 2026-12-29; amends D10, D-88). A quick win offered fewer points, and with fewer than 6 to 7 scored turns too few for a belt.
+  The last two graded turns must still be past 5 then, so a game that swings back goes on. It holds for lost positions too: spotting threats matters there as well, and the player can resign.
+  - Worked out from the stored evals of regular rapid and classical bot games on prod, the 152 wins against bots at most 250 weaker: 16 (11%) had fewer than 7 scored turns, none would with 10 or
+    more. A minimum of 10 brings more questions in 16% of these wins, 15 in 32%, 20 in 47%. Approximate: turns without a routine (D-12) are not left out.
+  - Dragging out a won game still does not pay: the extra questions end at 15.
+  - The owner's first prod game was the occasion, but it is not changed by it: 22 scored turns before it was banked.
+  - Games banked before this change stay as they were.
 
 ## Deferred
 
@@ -339,7 +346,7 @@ threshold on expected score; a complete day stays complete). Further ones:
 | AC-6 | A question whose grade takes longer than 3 s is unscored, on the server and on the screen, and the game goes on | test, app |
 | AC-7 | With the server unreachable during a game, the game can be played to its end; nothing blocks for longer than 3 s | test, app |
 | AC-8 | The game clock pauses while the player waits for a grade, and the clock times in the stored game agree with the clocks shown | test, app |
-| AC-9 | Banking after two decided turns in a row (past 5, D-88) and after 50 scored moves (D-58); no more questions and points after it, the coach says so; repeated positions never score | test, app |
+| AC-9 | Banking after two decided turns in a row (past 5, D-88), from 15 scored turns on (D-99), and after 50 scored moves (D-58); no more questions and points after it, the coach says so; repeated positions never score | test, app |
 | AC-10 | Daily goal: the slider limits the games of a day, can be raised during the day, the goal completes the day for the streak, a game resigned before move 10 uses a slot only, a complete day stays complete | test |
 | AC-11 | Weekly Points and Score % boards with medals; the rating rule, players without imported games and switched-off checks as in D8 | test |
 | AC-12 | Each check can be switched off, and then nothing of it is asked or scored | test, app |

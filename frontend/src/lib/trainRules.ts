@@ -34,6 +34,7 @@ import {
   BELT_LADDER,
   CRITICAL_GUESS_POINTS,
   CRITICAL_MOVE_MAX_POINTS,
+  MIN_SCORED_TURNS_TO_BANK,
   SPARRING_NO_THREAT_POINTS,
   SPARRING_SMALLER_THREAT_POINTS,
   SPARRING_THREAT_POINTS,
@@ -247,7 +248,7 @@ const SPARRING_STEPS: readonly RulesStep[] = [
     },
   },
   {
-    text: `A threat earns ${SPARRING_THREAT_POINTS} points (a smaller one ${SPARRING_SMALLER_THREAT_POINTS}, a correct No threat ${SPARRING_NO_THREAT_POINTS}), the critical question ${CRITICAL_GUESS_POINTS}, and a critical move up to ${CRITICAL_MOVE_MAX_POINTS}. A blunder costs you what the turn has earned. Winning earns none. Once the game is decided, your points are banked and the questions stop.`,
+    text: `A threat earns ${SPARRING_THREAT_POINTS} points (a smaller one ${SPARRING_SMALLER_THREAT_POINTS}, a correct No threat ${SPARRING_NO_THREAT_POINTS}), the critical question ${CRITICAL_GUESS_POINTS}, and a critical move up to ${CRITICAL_MOVE_MAX_POINTS}. A blunder costs you what the turn has earned. Winning earns none. Once the game is decided and at least ${MIN_SCORED_TURNS_TO_BANK} of your moves have scored, your points are banked and the questions stop.`,
     board: {
       fen: 'rnbq1rk1/pppp1ppp/4pn2/8/1bPP4/P1N5/1PQ1PPPP/R1B1KBNR b KQ - 0 5',
       flipped: true,
@@ -291,7 +292,7 @@ export const SPARRING_RULES: readonly string[] = [
   `Missing a threat that is very hard for your level costs nothing. Finding it earns the full ${SPARRING_THREAT_POINTS} points.`,
   'On some moves, say whether there is one critical move or several good ones.',
   'Check the preview of your own move, then confirm it or take it back for free.',
-  'Once the game is decided, your points are banked and the questions stop.',
+  `Once the game is decided and at least ${MIN_SCORED_TURNS_TO_BANK} of your moves have scored, your points are banked and the questions stop.`,
   `Win a full game with all three checks on to earn the next belt of that row of bots, from yellow (Score % of ${BELT_LADDER[0][1]}) to black (${BELT_LADDER[BELT_LADDER.length - 1]?.[1]}).`,
   'This card wears your best belt at your level.',
 ];

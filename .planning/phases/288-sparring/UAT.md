@@ -19,7 +19,7 @@ Train, Sparring card, Turn on, Start.
 - [ ] After "Correct, no threat." your move is played at once (D-89). Does the game flow better, and do you still check the move yourself? Any slips of the mouse?
       Owner, 2026-12-28, on D-87 to D-89 together: "much better". Still open: slips of the mouse, over a few more games.
 - [ ] A blunder takes back what its turn earned, and a safe move earns nothing (D-90). Is the Score % now where it should be? If still too easy: stronger bots.
-- [ ] The questions stop from 5 on (D-88, was 8). Too early, too late?
+- [ ] The questions stop from 5 on (D-88, was 8), but not before 15 scored turns (D-99). Too early, too late?
 - [ ] Does the confirmation help or annoy ("Is Nf3 safe?", Take back / Play it)?
 - [ ] Is a bot at your level the right opponent? They play stronger than their labels (U-4).
 

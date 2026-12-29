@@ -124,6 +124,7 @@ export interface ActivityStatsPayload {
    */
   returning_users?: (string | number | null)[][];
   signups: (string | number | null)[][];
+  /** Bot games per day, `fetch_bot_games`: [day, games, users, avg_elo, human_wins, draws, sparring]. */
   bot: (string | number | null)[][];
   /**
    * Personalized Puzzles sessions per day, `fetch_train`: [day, sessions, users, completed,
@@ -188,6 +189,19 @@ export interface ActivityStatsPayload {
   threat_check_difficulty: number[][];
   /** The Threat Check "Disagree?" reports, newest first; a server older than this key omits it. */
   threat_check_reports?: ThreatCheckReportRow[];
+  /**
+   * Sparring, app/services/activity_sparring.py, dated by the game's day; a server older than these
+   * keys omits them. Games per day: [day, games, users, completed, abandoned, open, wins, draws].
+   */
+  sparring_sessions?: (string | number)[][];
+  /** Players whose first game is in the range; `returned` of `eligible` played again on a later day. */
+  sparring_return?: { players: number; completed_first: number; eligible: number; returned: number };
+  /** Answers by day and question type: [day, type, count, full, part, points_scored, points_possible]. */
+  sparring_checks?: (string | number)[][];
+  /** Completed games by the belt their Score % is good for: [belt, from_score, games, wins]. */
+  sparring_game_scores?: (string | number)[][];
+  /** Games with a check or the live feedback off: [switch, games, games_off, users_off]. */
+  sparring_switches?: (string | number)[][];
   /** The user feedback, newest first; a server older than this key omits it. */
   feedback?: FeedbackRow[];
   imports: (string | number | null)[][];
