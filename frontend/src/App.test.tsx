@@ -82,7 +82,8 @@ let trainProgressData:
   | undefined;
 const useTrainProgressSpy = vi.fn();
 
-vi.mock('@/hooks/useTrainProgress', () => ({
+vi.mock('@/hooks/useTrainProgress', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useTrainProgress')>()),
   useTrainProgress: (options?: { enabled?: boolean }) => {
     useTrainProgressSpy(options);
     // Mirrors real TanStack Query `enabled: false` semantics: the query never
