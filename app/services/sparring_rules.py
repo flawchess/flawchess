@@ -79,6 +79,9 @@ MOVE_BLUNDER_DROP: Final[float] = BLUNDER_DROP
 DECIDED_EVAL_CP: Final[int] = 500
 # The points are banked at the second such turn in a row.
 DECIDED_TURNS_TO_BANK: Final[int] = 2
+# D-99: but not before this many scored turns, for either side. Otherwise a quick win offers few points, or
+# too few for a belt. The median win against a bot that counts for the boards has about 18 (prod).
+MIN_SCORED_TURNS_TO_BANK: Final[int] = 15
 # D-58 (was 40). On prod 3% of the bot games of 20 moves or more have more undecided moves from
 # move 6 on.
 MAX_SCORED_TURNS: Final[int] = 50

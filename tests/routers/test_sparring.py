@@ -42,6 +42,12 @@ pytestmark = pytest.mark.asyncio
 _FIRST = 16
 
 
+@pytest.fixture
+def no_minimum(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Banks at the second decided turn, however few have scored: the test game is too short for D-99."""
+    monkeypatch.setattr(sparring_live, "MIN_SCORED_TURNS_TO_BANK", 0)
+
+
 async def _until(done: Callable[[], bool]) -> None:
     """Let the requests in the background run until `done`."""
     async with asyncio.timeout(5):
@@ -510,6 +516,7 @@ async def test_every_request_of_a_game_reserves_engine_workers(
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("no_minimum")
 async def test_two_decided_turns_in_a_row_bank_the_points(player: Player, graders: Graders) -> None:
     graders.by_ply = {18: grade(cp=-900), 20: grade(mate=4), 22: grade(cp=0)}
     game = await player.new_game()
@@ -532,6 +539,7 @@ async def test_two_decided_turns_in_a_row_bank_the_points(player: Player, grader
     assert (summary["banked"], summary["points"]) == ("decided", {"scored": 6, "possible": 6})
 
 
+@pytest.mark.usefixtures("no_minimum")
 async def test_another_bot_move_after_a_reload_lifts_the_bank_of_the_first_one(
     player: Player, graders: Graders
 ) -> None:
@@ -548,6 +556,7 @@ async def test_another_bot_move_after_a_reload_lifts_the_bank_of_the_first_one(
     assert (row.banked_at_ply, row.bank_reason) == (None, None)
 
 
+@pytest.mark.usefixtures("no_minimum")
 async def test_another_bot_move_after_a_reload_keeps_the_bank_of_an_earlier_turn(
     player: Player, graders: Graders
 ) -> None:
@@ -568,6 +577,7 @@ async def test_another_bot_move_after_a_reload_keeps_the_bank_of_an_earlier_turn
     assert (await player.row(game)).banked_at_ply == 16
 
 
+@pytest.mark.usefixtures("no_minimum")
 async def test_a_bank_that_comes_while_the_summary_waits_is_in_it(
     player: Player, graders: Graders
 ) -> None:
@@ -595,6 +605,7 @@ async def test_a_move_that_is_none_or_illegal_is_refused(player: Player, move: s
     assert (await player.call("POST", f"{BASE}/games/{game}/move", body)).status_code == 422
 
 
+@pytest.mark.usefixtures("no_minimum")
 async def test_one_decided_turn_is_not_enough_and_a_missing_grade_does_not_break_the_row(
     player: Player, graders: Graders
 ) -> None:
@@ -607,6 +618,7 @@ async def test_one_decided_turn_is_not_enough_and_a_missing_grade_does_not_break
     assert (await player.turn(game, 24))["banked"] == "decided"
 
 
+@pytest.mark.usefixtures("no_minimum")
 async def test_a_won_ending_is_decided_long_before_the_mate_is_in_sight(
     player: Player, graders: Graders
 ) -> None:
@@ -617,6 +629,32 @@ async def test_a_won_ending_is_decided_long_before_the_mate_is_in_sight(
     for ply in (16, 18):
         assert (await player.play_turn(game, ply))["banked"] is None, ply
     assert (await player.turn(game, 20))["banked"] == "decided"
+
+
+async def test_a_game_decided_early_scores_up_to_the_minimum(
+    player: Player, graders: Graders, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """D-99: a quick win offers as many points as the minimum allows, and no more."""
+    monkeypatch.setattr(sparring_live, "MIN_SCORED_TURNS_TO_BANK", 4)
+    graders.default = grade(cp=900)
+    game = await player.new_game()
+    for ply in (16, 18, 20, 22):
+        state = await player.play_turn(game, ply)
+        assert (state["banked"], state["routine"]) == (None, True), ply
+    state = await player.turn(game, 24)
+    assert (state["banked"], state["routine"]) == ("decided", False)
+    assert state["points"] == {"scored": 12, "possible": 12}
+
+
+async def test_a_game_that_swings_back_before_the_minimum_is_not_banked(
+    player: Player, graders: Graders, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """D-99: only the last two turns count, not that the game was decided once."""
+    monkeypatch.setattr(sparring_live, "MIN_SCORED_TURNS_TO_BANK", 3)
+    graders.by_ply = {16: grade(cp=900), 18: grade(cp=900), 20: grade(cp=100), 24: grade(cp=900)}
+    game = await player.new_game()
+    for ply in (16, 18, 20, 22, 24):
+        assert (await player.play_turn(game, ply))["banked"] is None, ply
 
 
 async def test_the_points_are_banked_after_the_most_scored_turns(
@@ -704,6 +742,7 @@ async def test_an_old_move_that_is_not_the_games_is_refused(player: Player) -> N
     assert (await player.turn(game, 20))["routine"] is True
 
 
+@pytest.mark.usefixtures("no_minimum")
 async def test_a_grade_that_banks_late_takes_the_later_points_back(
     player: Player, graders: Graders
 ) -> None:
@@ -926,6 +965,7 @@ async def test_the_parts_of_a_review_add_up_to_its_points(
             assert sum(p.possible for p in points) == review.points.possible
 
 
+@pytest.mark.usefixtures("no_minimum")
 async def test_the_review_leaves_out_what_did_not_score(player: Player, graders: Graders) -> None:
     """D-71: nothing after banking scores. After a wrong answer the move is still judged (D-76)."""
     graders.by_ply = {18: grade(cp=900), 20: grade(cp=900), 22: grade(verdict="none", cp=900)}
