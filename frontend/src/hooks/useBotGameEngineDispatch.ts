@@ -43,11 +43,29 @@ import { loadOpeningPrefixSet } from '@/lib/openings';
 import { createDeadlineSearch, BOT_MIN_SEARCH_NODES } from '@/lib/engine/deadlineSearch';
 import type { SearchBudget, Side } from '@/lib/engine/types';
 import type { BotGameOutcome } from '@/lib/botGameEnd';
+import { PIECE_SLIDE_QUIET_MS } from '@/hooks/analysis/useSlideSettledValue';
+
+/** The most of a think deadline that `boardSettleMs` may use up. Only a bot in deep time trouble
+ * (a deadline below 700 ms) gets there. */
+const MAX_SETTLE_SHARE_OF_DEADLINE = 0.5;
 
 /** The reveal-delay floor as a plain awaitable (run via Promise.all
  * alongside selectBotMove, never sequentially awaited). */
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * How long the engines stay idle at the start of a bot turn, so that the player's piece lands first.
+ *
+ * Bug fix (the player's piece reached its square late, in regular bot games and in Sparring): the
+ * turn starts in an effect of the player's move, which React runs before the browser paints that
+ * move. So the first Maia inference competed with the paint and the piece slide, on phones for the
+ * same GPU (see `holdMaiaDispatch`). The wait runs inside the reveal delay and is part of the think
+ * deadline, so it costs the bot no extra clock time beyond that deadline.
+ */
+function boardSettleMs(deadlineMs: number): number {
+  return Math.min(PIECE_SLIDE_QUIET_MS, deadlineMs * MAX_SETTLE_SHARE_OF_DEADLINE);
 }
 
 /**
@@ -340,7 +358,8 @@ export function useBotGameEngineDispatch(
       // SearchRunner defined for exactly this purpose.
       const incrementMs = incrementSeconds * 1000;
       const deadlineMs = computeThinkDeadlineMs(getClockBase()[mover], incrementMs);
-      const deps = buildBotMoveDeps(deadlineMs, queue, pool);
+      const settleMs = boardSettleMs(deadlineMs);
+      const deps = buildBotMoveDeps(deadlineMs - settleMs, queue, pool);
 
       // isBotThinking is derived from this real in-flight promise, never a
       // fixed-duration animation — a 12s contested think genuinely shows 12s
@@ -355,6 +374,9 @@ export function useBotGameEngineDispatch(
         // latch fires HERE, at the single decline point, and the bot searches
         // for the rest of the game.
         const resolveMove = async (): Promise<{ uci: string; fromBook: boolean }> => {
+          // See `boardSettleMs`. A cancel during the wait lands in the catch below, like any other.
+          await delay(settleMs);
+          controller.signal.throwIfAborted();
           if (!hasLeftBookRef.current) {
             const bookUci = await resolveBookMove(chess, botElo, queue.policy, style);
             if (bookUci !== null) return { uci: bookUci, fromBook: true };

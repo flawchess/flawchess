@@ -232,12 +232,14 @@ vi.mock('@sentry/react', () => ({
 import { Chess } from 'chess.js';
 import { useBotGame, type BotGameExtras, type BotGameSettings } from '../useBotGame';
 import {
+  BOT_MOVE_OVERHEAD_MS,
   computeThinkDeadlineMs,
   REVEAL_DELAY_MAX_MS,
   REVEAL_DELAY_MIN_MS,
   LOW_TIME_THRESHOLD_MS,
 } from '@/lib/chessClock';
 import { BOT_MIN_SEARCH_NODES } from '@/lib/engine/deadlineSearch';
+import { PIECE_SLIDE_QUIET_MS } from '@/hooks/analysis/useSlideSettledValue';
 import { BOOK_POLICY_FLOOR } from '@/lib/engine/openingBook';
 import type { MoveGrade } from '@/lib/moveQuality';
 import { DRAW_OFFER_COOLDOWN_MOVES } from '@/lib/botDrawGate';
@@ -616,6 +618,76 @@ describe('useBotGame', () => {
     });
   });
 
+  // Bug: the player's piece landed late, because the bot's first Maia inference started before the
+  // browser had painted the player's move.
+  describe('the engines wait for the piece slide', () => {
+    it('in the book: no Maia inference before the slide is over', async () => {
+      renderHook(() => useBotGame({ ...DEFAULT_SETTINGS, userColor: 'black' }));
+      await advance(PIECE_SLIDE_QUIET_MS - 1);
+      expect(mockPolicy).not.toHaveBeenCalled();
+      await advance(1);
+      expect(mockPolicy).toHaveBeenCalledTimes(1);
+    });
+
+    it('out of the book: no search before the slide is over', async () => {
+      const resume = buildResumeSnapshot({ hasLeftBook: true });
+      const { result } = renderHook(() => useBotGame(DEFAULT_SETTINGS, resume));
+      act(() => result.current.confirmLive());
+      act(() => {
+        result.current.attemptMove('f1', 'b5');
+      });
+      expect(result.current.isBotThinking).toBe(true);
+      await advance(PIECE_SLIDE_QUIET_MS - 1);
+      expect(mockSelectBotMove).not.toHaveBeenCalled();
+      await advance(1);
+      expect(mockSelectBotMove).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not make a quick answer later than the reveal delay', async () => {
+      mockSelectBotMove.mockResolvedValue('e7e5');
+      const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+      const { result } = renderHook(() => useBotGame(DEFAULT_SETTINGS));
+      act(() => {
+        result.current.attemptMove('e2', 'e4');
+      });
+      await advance(REVEAL_DELAY_MIN_MS);
+      random.mockRestore();
+      expect(result.current.moveHistory).toEqual(['e4', 'e5']);
+    });
+
+    it('takes at most half of the think time of a bot that is about to flag', async () => {
+      const DEADLINE_MS = 200;
+      const resume = buildResumeSnapshot({
+        hasLeftBook: true,
+        blackClockMs: BOT_MOVE_OVERHEAD_MS + DEADLINE_MS,
+      });
+      const { result } = renderHook(() => useBotGame(DEFAULT_SETTINGS, resume));
+      act(() => result.current.confirmLive());
+      act(() => {
+        result.current.attemptMove('f1', 'b5');
+      });
+      await advance(DEADLINE_MS / 2);
+      expect(mockSelectBotMove).toHaveBeenCalledTimes(1);
+      expect(mockCreateDeadlineSearch).toHaveBeenCalledWith({
+        deadlineMs: DEADLINE_MS / 2,
+        minNodes: BOT_MIN_SEARCH_NODES,
+      });
+    });
+
+    it('starts no engine when the player resigns during the slide', async () => {
+      const { result } = renderHook(() => useBotGame(DEFAULT_SETTINGS));
+      act(() => {
+        result.current.attemptMove('e2', 'e4');
+      });
+      await advance(PIECE_SLIDE_QUIET_MS / 2);
+      act(() => result.current.resign());
+      await advance(REVEAL_DELAY_MAX_MS);
+      expect(mockPolicy).not.toHaveBeenCalled();
+      expect(mockSelectBotMove).not.toHaveBeenCalled();
+      expect(mockCaptureException).not.toHaveBeenCalled();
+    });
+  });
+
   describe('end-conditions', () => {
     it('detects checkmate with the correct winner (Fool\'s mate)', async () => {
       mockSelectBotMove.mockResolvedValueOnce('e7e5').mockResolvedValueOnce('d8h4');
@@ -708,7 +780,8 @@ describe('useBotGame', () => {
 
       // DEFAULT_SETTINGS: 300s base clock, 0 increment.
       expect(mockCreateDeadlineSearch).toHaveBeenCalledWith({
-        deadlineMs: computeThinkDeadlineMs(300_000, 0),
+        // The wait for the piece slide is part of the think time.
+        deadlineMs: computeThinkDeadlineMs(300_000, 0) - PIECE_SLIDE_QUIET_MS,
         minNodes: BOT_MIN_SEARCH_NODES,
       });
 
@@ -735,7 +808,7 @@ describe('useBotGame', () => {
         deadlineMs?: number;
       };
       expect(call?.minNodes).toBe(BOT_MIN_SEARCH_NODES);
-      expect(call?.deadlineMs).toBe(computeThinkDeadlineMs(3000, 0));
+      expect(call?.deadlineMs).toBe(computeThinkDeadlineMs(3000, 0) - PIECE_SLIDE_QUIET_MS);
     });
 
     it('a bot search resolving after its clock has already run out flags the bot (timeout, winner = user) and commits NO move — the commit path is the flag detector, not the tick', async () => {
@@ -1296,7 +1369,7 @@ describe('useBotGame', () => {
         () => new Promise((resolve) => setTimeout(() => resolve('e2e4'), FAKE_SEARCH_MS)),
       );
       const second = renderHook(() => useBotGame(BOT_AS_WHITE_INC));
-      await advance(FAKE_SEARCH_MS + 100);
+      await advance(PIECE_SLIDE_QUIET_MS + FAKE_SEARCH_MS + 100);
 
       expect(second.result.current.moveHistory).toHaveLength(1);
       const searchedDebitMs = baseMs + incMs - second.result.current.whiteClockMs;

@@ -2,8 +2,8 @@ import { startTransition, useEffect, useRef, useState } from 'react';
 import { holdMaiaDispatch } from '@/lib/engine/maiaWorkerHost';
 
 /**
- * How long the analysis page keeps its engines idle after the board position
- * changed: react-chessboard's default 300ms piece slide plus a margin for the
+ * How long the analysis page and the bot games keep their engines idle after the
+ * board position changed: react-chessboard's default 300ms piece slide plus a margin for the
  * render that swaps the sliding piece onto its target square.
  */
 const PIECE_SLIDE_MS = 300;
