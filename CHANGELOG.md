@@ -58,6 +58,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ### Fixed
 
+- Bots and Sparring: your piece lands on its square right away. Before, the bot's engine started to think before your move was drawn, which could hold the piece up, most of all on phones. The engine now waits until the piece has arrived.
 - Bots: when a game ends with a mate, the result no longer flashes up for a moment before you have seen the final position.
 - Analysis: the fast forward button no longer stops after a few moves for no reason. When the page was slow to draw, it took its own moves for a click of yours and broke off before the next key moment. Stepping back while it runs now always stops it.
 - Guests: pressing "Use as Guest" or signing up in the moment the server was restarting could lose the guest account with its imported games. The account now stays, and the app asks you to try again.
