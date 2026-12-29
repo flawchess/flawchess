@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * TrainModeSettings.test.tsx — the per-mode cards on the Train landing (D-08): the launcher row,
- * the pitch and the collapsed settings footer. Rendered through a harness that owns the one shared settings draft the
+ * the pitch, the size stepper and the collapsed info part. Rendered through a harness that owns the one shared settings draft the
  * way `TrainStartScreen` does, next to the schedule card, so "one draft, one PUT" is tested
  * across the two components. Real timers (see TrainScheduleSettings.test.tsx for why).
  */
@@ -22,6 +22,7 @@ vi.mock('@/api/client', async () => {
       getSettings: vi.fn(),
       updateSettings: vi.fn(),
     },
+    sparringApi: { ...actual.sparringApi, getBelts: vi.fn(async () => ({ belts: [] })) },
     pushApi: {
       ...actual.pushApi,
       getVapidPublicKey: vi.fn(),
@@ -30,6 +31,9 @@ vi.mock('@/api/client', async () => {
   };
 });
 
+vi.mock('@/lib/sounds', () => ({ playSound: vi.fn(), unlockAudio: vi.fn() }));
+const profile = vi.hoisted(() => ({ data: { sparring_rating: null as number | null } }));
+vi.mock('@/hooks/useUserProfile', () => ({ useUserProfile: () => profile }));
 vi.mock('@/hooks/useInstallPrompt', () => ({
   useInstallPrompt: vi.fn(),
 }));
@@ -43,8 +47,9 @@ vi.mock('@/hooks/useTrainProgress', async () => {
   return { ...actual, useTrainProgress: () => progressMock };
 });
 
-import { trainApi } from '@/api/client';
+import { sparringApi, trainApi } from '@/api/client';
 import { useInstallPrompt } from '@/hooks/useInstallPrompt';
+import { playSound, unlockAudio } from '@/lib/sounds';
 import { TrainModeSettings } from '@/components/train/TrainModeSettings';
 import { TrainScheduleSettings } from '@/components/train/TrainScheduleSettings';
 import { TRAIN_SETTINGS_SAVE_DEBOUNCE_MS, useTrainSettingsDraft } from '@/hooks/useTrainSettingsDraft';
@@ -52,6 +57,8 @@ import {
   BLUNDER_CHECK_MODE,
   PHASE_251_PROGRESS_FIELDS,
   PUZZLES_MODE,
+  SPARRING_MODE,
+  SPARRING_MODE_OFF,
   THREAT_CHECK_MODE,
   THREAT_CHECK_MODE_OFF,
 } from '@/components/train/__tests__/trainProgressFixtures';
@@ -69,6 +76,7 @@ import {
 import {
   TRAIN_BLUNDER_CHECK_PER_SESSION_VALUES,
   TRAIN_PUZZLES_PER_SESSION_VALUES,
+  TRAIN_SPARRING_GAMES_PER_DAY_VALUES,
   TRAIN_THREAT_CHECK_PER_SESSION_VALUES,
 } from '@/lib/analytics';
 import { TOUR_SPOTLIGHT_CLASS, TRAIN_NEW_MODE_CARD_CLASS } from '@/lib/theme';
@@ -78,6 +86,7 @@ import type {
   TrainProgressResponse,
   TrainSettingsResponse,
   TrainSettingsUpdate,
+  TrainSparringModeProgress,
   TrainThreatCheckModeProgress,
 } from '@/types/train';
 
@@ -93,12 +102,14 @@ const BASE_SETTINGS: TrainSettingsResponse = {
   // Threat Check is off in the base settings, so the two-mode tests keep their meaning; the
   // Phase 282 tests switch it on.
   threat_check_per_session: 0,
+  sparring_games_per_day: 0,
 };
 
 function progressData(
   puzzles: Partial<TrainModeProgress> = {},
   blunderCheck: Partial<TrainBlunderCheckModeProgress> = {},
   threatCheck: TrainThreatCheckModeProgress = THREAT_CHECK_MODE_OFF,
+  sparring: TrainSparringModeProgress = SPARRING_MODE_OFF,
 ): TrainProgressResponse {
   return {
     session_streak_count: 0,
@@ -117,6 +128,7 @@ function progressData(
       puzzles: { ...PUZZLES_MODE, ...puzzles },
       blunder_check: { ...BLUNDER_CHECK_MODE, ...blunderCheck },
       threat_check: threatCheck,
+      sparring,
     },
   };
 }
@@ -146,6 +158,7 @@ const TURN_ON_SIZE = 6;
 const startPuzzles = vi.fn();
 const startBlunderCheck = vi.fn();
 const startThreatCheck = vi.fn();
+const startSparring = vi.fn();
 const openRules = vi.fn();
 
 function renderHarness(props: LauncherProps = {}): void {
@@ -156,7 +169,7 @@ function renderHarness(props: LauncherProps = {}): void {
     return (
       <QueryClientProvider client={client}>
         <MemoryRouter>
-          <TrainTodayActionsContext.Provider value={{ startPuzzles, startBlunderCheck, startThreatCheck, openRules }}>
+          <TrainTodayActionsContext.Provider value={{ startPuzzles, startBlunderCheck, startThreatCheck, startSparring, openRules }}>
             {children}
           </TrainTodayActionsContext.Provider>
         </MemoryRouter>
@@ -172,12 +185,32 @@ async function advanceDebounce(): Promise<void> {
   });
 }
 
-type Slug = 'puzzles' | 'blunder-check' | 'threat-check';
+type Slug = 'puzzles' | 'blunder-check' | 'threat-check' | 'sparring';
 
-async function openRow(slug: Slug): Promise<void> {
+async function settingsLoaded(): Promise<void> {
   await waitFor(() => {
     expect(screen.getByTestId('filter-weekday-mo').hasAttribute('disabled')).toBe(false);
   });
+}
+
+const STEPPER_ID: Record<Slug, string> = {
+  puzzles: 'puzzles-per-session',
+  'blunder-check': 'blunder-check-per-session',
+  'threat-check': 'threat-check-per-session',
+  sparring: 'sparring-games-per-day',
+};
+const minus = (slug: Slug): HTMLButtonElement => screen.getByTestId(`filter-${STEPPER_ID[slug]}-minus`);
+const plus = (slug: Slug): HTMLButtonElement => screen.getByTestId(`filter-${STEPPER_ID[slug]}-plus`);
+const sizeText = (slug: Slug): string | null => screen.getByTestId(`train-${STEPPER_ID[slug]}-value`).textContent;
+function tapPlus(slug: Slug, times = 1): void {
+  for (let i = 0; i < times; i += 1) fireEvent.click(plus(slug));
+}
+function tapMinus(slug: Slug, times = 1): void {
+  for (let i = 0; i < times; i += 1) fireEvent.click(minus(slug));
+}
+
+async function openRow(slug: Slug): Promise<void> {
+  await settingsLoaded();
   fireEvent.click(screen.getByTestId(`btn-train-mode-settings-${slug}`));
 }
 
@@ -202,33 +235,37 @@ afterEach(() => {
   startPuzzles.mockReset();
   startBlunderCheck.mockReset();
   startThreatCheck.mockReset();
+  startSparring.mockReset();
+  vi.mocked(playSound).mockReset();
+  vi.mocked(unlockAudio).mockReset();
   openRules.mockReset();
   vi.mocked(trainApi.getSettings).mockReset();
   vi.mocked(trainApi.updateSettings).mockReset();
   vi.mocked(useInstallPrompt).mockReset();
 });
 
-describe('TrainModeSettings (tracer): the size slider saves through the shared draft', () => {
-  it('renders both rows collapsed, with no slider until a row is opened (D-08)', async () => {
+describe('TrainModeSettings (tracer): the size stepper saves through the shared draft', () => {
+  it('shows the size stepper on the card itself, with the info collapsed', async () => {
     renderHarness();
-    await waitFor(() => {
-      expect(screen.getByTestId('filter-weekday-mo').hasAttribute('disabled')).toBe(false);
-    });
-    expect(screen.getByTestId('train-mode-settings-puzzles')).not.toBeNull();
-    expect(screen.getByTestId('train-mode-settings-blunder-check')).not.toBeNull();
-    expect(screen.queryByTestId('filter-puzzles-per-session')).toBeNull();
-    expect(screen.queryByTestId('filter-blunder-check-per-session')).toBeNull();
+    await settingsLoaded();
+    expect(sizeText('puzzles')).toBe('12 per session');
+    expect(sizeText('blunder-check')).toBe('6 per session');
+    expect(sizeText('threat-check')).toBe('Off');
+    for (const slug of ['puzzles', 'blunder-check']) {
+      const toggle = screen.getByTestId(`btn-train-mode-settings-${slug}`);
+      expect(toggle.textContent).toBe('Info');
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      expect(screen.queryByTestId(`train-mode-how-${slug}`)).toBeNull();
+    }
   });
 
-  it('moving the blunder-check slider to 9 sends one PUT with blunder_check_per_session 9 and the unchanged puzzles size', async () => {
+  it('moving the blunder-check size to 9 sends one PUT with blunder_check_per_session 9 and the unchanged puzzles size', async () => {
     vi.mocked(trainApi.updateSettings).mockResolvedValue({ ...BASE_SETTINGS, blunder_check_per_session: 9 });
     renderHarness();
-    await openRow('blunder-check');
+    await settingsLoaded();
 
-    const thumb = screen.getByRole('slider', { name: 'Blunder check sequences per session' });
-    expect(thumb.getAttribute('aria-valuenow')).toBe('6');
-    fireEvent.keyDown(thumb, { key: 'ArrowRight' });
-    expect(screen.getByTestId('train-blunder-check-per-session-value').textContent).toBe('9');
+    tapPlus('blunder-check');
+    expect(sizeText('blunder-check')).toBe('9 per session');
     await advanceDebounce();
 
     expect(trainApi.updateSettings).toHaveBeenCalledTimes(1);
@@ -249,9 +286,7 @@ describe('TrainModeSettings (tracer): the size slider saves through the shared d
     await openRow('blunder-check');
 
     fireEvent.click(screen.getByTestId('filter-weekday-fr'));
-    fireEvent.keyDown(screen.getByRole('slider', { name: 'Blunder check sequences per session' }), {
-      key: 'ArrowRight',
-    });
+    tapPlus('blunder-check');
     await advanceDebounce();
 
     expect(trainApi.updateSettings).toHaveBeenCalledTimes(1);
@@ -272,113 +307,131 @@ function mockSettings(overrides: Partial<TrainSettingsResponse>): void {
   vi.mocked(trainApi.getSettings).mockResolvedValue({ ...BASE_SETTINGS, ...overrides });
 }
 
-const THUMB_NAME: Record<Slug, string> = {
-  puzzles: 'Puzzles per session',
-  'blunder-check': 'Blunder check sequences per session',
-  'threat-check': 'Threat Check sequences per session',
-};
-
-function sizeThumb(slug: Slug): HTMLElement {
-  return screen.getByRole('slider', { name: THUMB_NAME[slug] });
-}
-
-/**
- * Drives a real pointer drag on the Radix slider (jsdom has no layout, so the track rect and
- * pointer capture are stubbed): the track spans 0..TRACK_WIDTH_PX, so clientX maps linearly
- * onto the slider's min..max.
- */
-const TRACK_WIDTH_PX = 1000;
-
-function stubPointerLayout(slug: 'puzzles' | 'blunder-check'): HTMLElement {
-  const slider = screen.getByTestId(
-    slug === 'puzzles' ? 'filter-puzzles-per-session' : 'filter-blunder-check-per-session',
-  );
-  slider.getBoundingClientRect = () =>
-    ({ left: 0, right: TRACK_WIDTH_PX, width: TRACK_WIDTH_PX, top: 0, bottom: 20, height: 20, x: 0, y: 0 }) as DOMRect;
-  slider.setPointerCapture = vi.fn();
-  slider.releasePointerCapture = vi.fn();
-  slider.hasPointerCapture = () => true;
-  return slider;
-}
-
-describe('size slider saves on release (WR-03, D-06)', () => {
-  let track: ReturnType<typeof vi.fn>;
-
-  beforeEach(() => {
-    track = vi.fn();
-    window.umami = { track, identify: vi.fn() };
-    window.history.pushState({}, '', '/train');
-  });
-
-  afterEach(() => {
-    delete window.umami;
-    window.history.pushState({}, '', '/');
-  });
-
-  it('an intermediate drag position never reaches the draft or the PUT; release sends one PUT with the final value', async () => {
-    vi.mocked(trainApi.updateSettings).mockResolvedValue({ ...BASE_SETTINGS, blunder_check_per_session: 18 });
+describe('a burst of taps is one edit', () => {
+  it('ten taps up and one down send one PUT with the final size', async () => {
+    vi.mocked(trainApi.updateSettings).mockResolvedValue({ ...BASE_SETTINGS, puzzles_per_session: 27 });
     renderHarness();
-    await openRow('blunder-check');
-    track.mockClear(); // The card's own panel-open event.
-    const slider = stubPointerLayout('blunder-check');
+    await settingsLoaded();
 
-    // Slider range is 0..18; clientX 500 of 1000 is 9, 1000 is 18.
-    fireEvent.pointerDown(slider, { pointerId: 1, clientX: 500, button: 0 });
-    expect(screen.getByTestId('train-blunder-check-per-session-value').textContent).toBe('9');
-    // Rest on the intermediate value well past the save debounce: nothing may be sent.
-    await advanceDebounce();
-    expect(trainApi.updateSettings).not.toHaveBeenCalled();
-    // The collapsed summary reads the draft, which still holds the stored size.
-    expect(screen.getByTestId('btn-train-mode-settings-blunder-check').textContent).toContain('6 per session');
-
-    fireEvent.pointerMove(slider, { pointerId: 1, clientX: 1000 });
-    expect(screen.getByTestId('train-blunder-check-per-session-value').textContent).toBe('18');
-    expect(track.mock.calls).toEqual([]);
-    fireEvent.pointerUp(slider, { pointerId: 1, clientX: 1000 });
+    tapPlus('puzzles', 10); // Stops at the maximum of 30.
+    expect(sizeText('puzzles')).toBe('30 per session');
+    expect(plus('puzzles').disabled).toBe(true);
+    tapMinus('puzzles');
     await advanceDebounce();
 
     expect(trainApi.updateSettings).toHaveBeenCalledTimes(1);
-    const body = vi.mocked(trainApi.updateSettings).mock.calls[0]?.[0] as TrainSettingsUpdate;
-    expect(body.blunder_check_per_session).toBe(18);
-    // Unmounting flushes the debounced option-change: exactly one event, the final value.
-    cleanup();
-    expect(track.mock.calls).toEqual([
-      ['option-change', { page: 'train', target: 'train-blunder-check-per-session', value: '18' }],
-    ]);
+    expect(vi.mocked(trainApi.updateSettings).mock.calls[0]?.[0].puzzles_per_session).toBe(27);
   });
 
-  it('after a keyboard commit to Off, an outside size change (Turn on) moves the slider back', async () => {
-    vi.mocked(trainApi.updateSettings).mockResolvedValue({ ...BASE_SETTINGS, blunder_check_per_session: 0 });
+  it('taps 700 ms apart are still one edit, so the size passed on the way is never saved', async () => {
+    // At 600 ms the save of the 3 completed an open session with 3 sequences played, for good.
+    const SLOW_TAP_MS = 700;
+    vi.mocked(trainApi.updateSettings).mockResolvedValue({ ...BASE_SETTINGS, blunder_check_per_session: 9 });
     renderHarness();
-    await openRow('blunder-check');
+    await settingsLoaded();
 
-    // Radix fires onValueCommit before onValueChange on a keyboard step; the local drag
-    // position must not stay stuck at the committed value.
-    fireEvent.keyDown(sizeThumb('blunder-check'), { key: 'Home' });
-    expect(screen.getByTestId('train-blunder-check-per-session-value').textContent).toBe('Off');
-
-    fireEvent.click(screen.getByTestId('test-outside-turn-on-blunder-check'));
-    expect(screen.getByTestId('train-blunder-check-per-session-value').textContent).toBe(String(TURN_ON_SIZE));
-    expect(sizeThumb('blunder-check').getAttribute('aria-valuenow')).toBe(String(TURN_ON_SIZE));
-  });
-
-  it('keeps the never-both-off clamp: the last active slider cannot be committed to 0', async () => {
-    mockSettings({ puzzles_per_session: 3, blunder_check_per_session: 0 });
-    renderHarness();
-    await openRow('puzzles');
-    const slider = stubPointerLayout('puzzles');
-
-    fireEvent.pointerDown(slider, { pointerId: 1, clientX: 0, button: 0 });
-    fireEvent.pointerUp(slider, { pointerId: 1, clientX: 0 });
-    await advanceDebounce();
-
-    expect(sizeThumb('puzzles').getAttribute('aria-valuenow')).toBe('3');
+    for (const tap of [tapMinus, tapPlus, tapPlus]) {
+      tap('blunder-check');
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, SLOW_TAP_MS)));
+    }
     expect(trainApi.updateSettings).not.toHaveBeenCalled();
+    await advanceDebounce();
+    expect(trainApi.updateSettings).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(trainApi.updateSettings).mock.calls[0]?.[0].blunder_check_per_session).toBe(9);
+  });
+
+  it('a stored size off the grid goes to the next step on either side', async () => {
+    mockSettings({ puzzles_per_session: 10 });
+    renderHarness();
+    await settingsLoaded();
+    tapMinus('puzzles');
+    expect(sizeText('puzzles')).toBe('9 per session');
+    cleanup();
+    renderHarness();
+    await settingsLoaded();
+    tapPlus('puzzles');
+    expect(sizeText('puzzles')).toBe('12 per session');
+  });
+
+  it('follows a size set from outside (Turn on)', async () => {
+    renderHarness();
+    await settingsLoaded();
+    tapMinus('blunder-check', 2);
+    expect(sizeText('blunder-check')).toBe('Off');
+    fireEvent.click(screen.getByTestId('test-outside-turn-on-blunder-check'));
+    expect(sizeText('blunder-check')).toBe(`${TURN_ON_SIZE} per session`);
   });
 });
 
-describe('slider grids (drift guard)', () => {
-  it('the tracked value lists match the slider grids, 0 (Off) included', () => {
+describe('Start with an unsaved edit', () => {
+  const PENDING = { state: 'pending', remaining: 6 } as const;
+  beforeEach(() => {
+    progressMock = { data: progressData({}, PENDING), isPending: false, isError: false };
+  });
+
+  it('saves the new size first and starts once it is stored, with one PUT in all', async () => {
+    let store: (row: TrainSettingsResponse) => void = () => undefined;
+    vi.mocked(trainApi.updateSettings).mockImplementation(
+      () => new Promise((resolve) => { store = resolve; }),
+    );
+    renderHarness();
+    await settingsLoaded();
+    tapPlus('blunder-check');
+    fireEvent.click(screen.getByTestId('btn-train-blunder-check-start'));
+
+    // At once, not after the debounce; and nothing starts or can be edited meanwhile.
+    await waitFor(() => expect(trainApi.updateSettings).toHaveBeenCalledTimes(1), { timeout: 300 });
+    expect(unlockAudio).toHaveBeenCalledTimes(1);
+    expect(startBlunderCheck).not.toHaveBeenCalled();
+    const card = within(screen.getByTestId('train-mode-settings-blunder-check'));
+    expect(card.getByTestId('train-start-spinner')).not.toBeNull();
+    expect(screen.getByTestId('btn-train-start').hasAttribute('disabled')).toBe(true);
+    expect(plus('blunder-check').disabled).toBe(true);
+    // The debounce settles while the save is still in flight: no second PUT.
+    await advanceDebounce();
+
+    await act(async () => store({ ...BASE_SETTINGS, blunder_check_per_session: 9 }));
+    await waitFor(() => expect(startBlunderCheck).toHaveBeenCalledTimes(1));
+    await advanceDebounce();
+    expect(trainApi.updateSettings).toHaveBeenCalledTimes(1);
+    expect(startBlunderCheck).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not start when the save fails, says so, and a second press tries again', async () => {
+    vi.mocked(trainApi.updateSettings).mockRejectedValueOnce(new Error('offline'));
+    renderHarness();
+    await settingsLoaded();
+    tapPlus('puzzles');
+    fireEvent.click(screen.getByTestId('btn-train-start'));
+    await waitFor(() =>
+      expect(screen.getByTestId('train-launcher-status-puzzles').textContent).toBe("Couldn't start. Please try again."),
+    );
+    expect(startPuzzles).not.toHaveBeenCalled();
+
+    vi.mocked(trainApi.updateSettings).mockResolvedValue({ ...BASE_SETTINGS, puzzles_per_session: 15 });
+    fireEvent.click(screen.getByTestId('btn-train-start'));
+    await waitFor(() => expect(startPuzzles).toHaveBeenCalledTimes(1));
+  });
+
+  it('starts in the tap itself when nothing is unsaved', async () => {
+    renderHarness();
+    await settingsLoaded();
+    fireEvent.click(screen.getByTestId('btn-train-start'));
+    expect(startPuzzles).toHaveBeenCalledTimes(1);
+    expect(trainApi.updateSettings).not.toHaveBeenCalled();
+  });
+
+  it('cannot start a mode that was just turned off', async () => {
+    renderHarness();
+    await settingsLoaded();
+    tapMinus('blunder-check', 2);
+    expect(screen.getByTestId('btn-train-blunder-check-start').hasAttribute('disabled')).toBe(true);
+    expect(screen.getByTestId('btn-train-start').hasAttribute('disabled')).toBe(false);
+  });
+});
+
+describe('step grids (drift guard)', () => {
+  it('the tracked value lists match the step grids, 0 (Off) included', () => {
     const puzzles: string[] = [];
     for (let n = PUZZLES_PER_SESSION_MIN; n <= PUZZLES_PER_SESSION_MAX; n += PUZZLES_PER_SESSION_STEP) {
       puzzles.push(String(n));
@@ -401,18 +454,15 @@ describe('slider grids (drift guard)', () => {
 });
 
 describe('Off at 0 and the never-both-off clamp (D-04, D-05)', () => {
-  it('dragging the puzzles slider to 0 shows Off on the value and the collapsed summary, and saves 0', async () => {
+  it('one step below 3 is Off, and saves 0', async () => {
     mockSettings({ puzzles_per_session: 3 });
     vi.mocked(trainApi.updateSettings).mockResolvedValue({ ...BASE_SETTINGS, puzzles_per_session: 0 });
     renderHarness();
-    await openRow('puzzles');
+    await settingsLoaded();
 
-    expect(sizeThumb('puzzles').getAttribute('aria-valuemin')).toBe('0');
-    fireEvent.keyDown(sizeThumb('puzzles'), { key: 'Home' });
-
-    expect(screen.getByTestId('train-puzzles-per-session-value').textContent).toBe('Off');
-    fireEvent.click(screen.getByTestId('btn-train-mode-settings-puzzles'));
-    expect(screen.getByTestId('btn-train-mode-settings-puzzles').textContent).toContain('Off');
+    tapMinus('puzzles');
+    expect(sizeText('puzzles')).toBe('Off');
+    expect(minus('puzzles').disabled).toBe(true);
     await advanceDebounce();
 
     expect(trainApi.updateSettings).toHaveBeenCalledTimes(1);
@@ -421,54 +471,35 @@ describe('Off at 0 and the never-both-off clamp (D-04, D-05)', () => {
     expect(body.blunder_check_per_session).toBe(6);
   });
 
-  it('the collapsed summary reads "N per session" when the mode is on', async () => {
+  it('the last active mode stops at 3 and shows the break hint there', async () => {
+    mockSettings({ puzzles_per_session: 6, blunder_check_per_session: 0 });
     renderHarness();
-    await waitFor(() => {
-      expect(screen.getByTestId('btn-train-mode-settings-puzzles').textContent).toContain('12 per session');
-    });
-    expect(screen.getByTestId('btn-train-mode-settings-blunder-check').textContent).toContain('6 per session');
-  });
+    await settingsLoaded();
+    // The hint is on the card for everybody to see, so only where the minus button stops.
+    expect(screen.queryByTestId('train-mode-break-hint-puzzles')).toBeNull();
 
-  it('with blunder check off, the puzzles slider stops at 3 and shows the break hint', async () => {
-    mockSettings({ blunder_check_per_session: 0 });
-    renderHarness();
-    await openRow('puzzles');
-
-    expect(sizeThumb('puzzles').getAttribute('aria-valuemin')).toBe('3');
+    tapMinus('puzzles');
+    expect(sizeText('puzzles')).toBe('3 per session');
+    expect(minus('puzzles').disabled).toBe(true);
     expect(screen.getByTestId('train-mode-break-hint-puzzles').textContent).toBe(
       'To take a break, untick days in the schedule.',
     );
-    // The other row is the one that is off: its own slider may go to 0 and has no hint.
-    fireEvent.click(screen.getByTestId('btn-train-mode-settings-blunder-check'));
-    expect(sizeThumb('blunder-check').getAttribute('aria-valuemin')).toBe('0');
+    // The mode that is off has no hint.
+    expect(sizeText('blunder-check')).toBe('Off');
     expect(screen.queryByTestId('train-mode-break-hint-blunder-check')).toBeNull();
-    expect(screen.getByTestId('train-blunder-check-per-session-value').textContent).toBe('Off');
   });
 
-  it('with puzzles off, the blunder-check slider stops at 3 and shows the break hint', async () => {
-    mockSettings({ puzzles_per_session: 0 });
+  it('with puzzles off, blunder check is the one that stops at 3', async () => {
+    mockSettings({ puzzles_per_session: 0, blunder_check_per_session: 3 });
     renderHarness();
-    await openRow('blunder-check');
-
-    expect(sizeThumb('blunder-check').getAttribute('aria-valuemin')).toBe('3');
+    await settingsLoaded();
+    expect(minus('blunder-check').disabled).toBe(true);
     expect(screen.getByTestId('train-mode-break-hint-blunder-check')).not.toBeNull();
-  });
-
-  it('Home on the last active slider never saves 0 (the UI cannot send both sizes at 0)', async () => {
-    mockSettings({ puzzles_per_session: 3, blunder_check_per_session: 0 });
-    renderHarness();
-    await openRow('puzzles');
-
-    fireEvent.keyDown(sizeThumb('puzzles'), { key: 'Home' });
-    fireEvent.keyDown(sizeThumb('puzzles'), { key: 'ArrowLeft' });
-    expect(sizeThumb('puzzles').getAttribute('aria-valuenow')).toBe('3');
-    await advanceDebounce();
-    expect(trainApi.updateSettings).not.toHaveBeenCalled();
   });
 });
 
 describe('How it works (Phase 251 UAT)', () => {
-  it('is always shown below the slider, whatever the first-session state', async () => {
+  it('is always shown in the info part, whatever the first-session state', async () => {
     progressMock = {
       data: progressData({ first_session_done: true }, { first_session_done: true }),
       isPending: false,
@@ -487,9 +518,9 @@ describe('How it works (Phase 251 UAT)', () => {
     expect(video.getAttribute('href')).toBe('https://www.youtube.com/watch?v=K9vKzNJAp3U');
     expect(video.getAttribute('data-umami-event')).toBe('outbound-blunder-check-video');
     expect(video.getAttribute('target')).toBe('_blank');
-    // The slider comes first in the opened row, How it works after it.
-    const slider = screen.getByTestId('filter-blunder-check-per-session');
-    expect(slider.compareDocumentPosition(how) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The size comes first on the card, How it works after it.
+    const stepper = screen.getByTestId('filter-blunder-check-per-session');
+    expect(stepper.compareDocumentPosition(how) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 
@@ -515,7 +546,7 @@ describe('level picker (D-17)', () => {
     expect(screen.getByTestId('btn-train-level-blunder-check-intermediate').getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByTestId('btn-train-level-blunder-check-beginner').getAttribute('aria-pressed')).toBe('false');
     expect(screen.getByTestId('btn-train-level-blunder-check-advanced').getAttribute('aria-pressed')).toBe('false');
-    expect(screen.getByText('Your level (sets the difficulty in all three modes)')).not.toBeNull();
+    expect(screen.getByText('Your level (sets the difficulty in all three drills)')).not.toBeNull();
   });
 
   it('is absent for a user with rated games', async () => {
@@ -524,7 +555,7 @@ describe('level picker (D-17)', () => {
     await openRow('blunder-check');
 
     expect(screen.queryByTestId('btn-train-level-blunder-check-beginner')).toBeNull();
-    expect(screen.queryByText('Your level (sets the difficulty in all three modes)')).toBeNull();
+    expect(screen.queryByText('Your level (sets the difficulty in all three drills)')).toBeNull();
   });
 
   it('every card shows the picker over the one stored level: a pick in one moves the others', async () => {
@@ -591,7 +622,7 @@ describe('level picker (D-17)', () => {
   });
 });
 
-describe('Umami tracking of the size sliders', () => {
+describe('Umami tracking of the size steppers', () => {
   let track: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
@@ -605,14 +636,13 @@ describe('Umami tracking of the size sliders', () => {
     window.history.pushState({}, '', '/');
   });
 
-  it('a puzzles slider burst sends exactly one debounced option-change with the final grid value', async () => {
+  it('a puzzles burst sends exactly one debounced option-change with the final grid value', async () => {
     vi.mocked(trainApi.updateSettings).mockResolvedValue({ ...BASE_SETTINGS, puzzles_per_session: 18 });
     renderHarness();
     await openRow('puzzles');
     track.mockClear(); // The card's own panel-open event.
 
-    fireEvent.keyDown(sizeThumb('puzzles'), { key: 'ArrowRight' });
-    fireEvent.keyDown(sizeThumb('puzzles'), { key: 'ArrowRight' });
+    tapPlus('puzzles', 2);
     expect(track.mock.calls).toEqual([]);
 
     // Unmounting flushes the pending event.
@@ -622,12 +652,12 @@ describe('Umami tracking of the size sliders', () => {
     ]);
   });
 
-  it('a blunder-check slider burst tracks its own target, and 0 is a registered value', async () => {
+  it('a blunder-check burst tracks its own target, and 0 is a registered value', async () => {
     renderHarness();
     await openRow('blunder-check');
     track.mockClear(); // The card's own panel-open event.
 
-    fireEvent.keyDown(sizeThumb('blunder-check'), { key: 'Home' });
+    tapMinus('blunder-check', 2);
     cleanup();
     expect(track.mock.calls).toEqual([
       ['option-change', { page: 'train', target: 'train-blunder-check-per-session', value: '0' }],
@@ -644,7 +674,7 @@ describe('Umami tracking of the size sliders', () => {
   });
 });
 
-describe('Umami tracking of the card settings toggle', () => {
+describe('Umami tracking of the card info toggle', () => {
   let track: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
@@ -724,7 +754,7 @@ describe('mode cards: launcher row and pitch (D-08, D-09)', () => {
   it('the pitch shows while the card is collapsed, spoken by the mode\'s coach', () => {
     renderHarness();
 
-    expect(screen.queryByTestId('filter-puzzles-per-session')).toBeNull();
+    expect(screen.queryByTestId('train-mode-how-puzzles')).toBeNull();
     expect(screen.getByTestId('train-mode-pitch-puzzles').textContent).toBe(
       'I turned the blunders from your games into puzzles. Take your time and find the move you missed.',
     );
@@ -745,7 +775,7 @@ describe('mode cards: launcher row and pitch (D-08, D-09)', () => {
 
   it('renders no box of its own, so the cards are items of the landing grid, top-aligned (282 D-27)', () => {
     renderHarness();
-    // `display: contents`: the landing grid places the notices, the three cards and the teaser.
+    // `display: contents`: the landing grid places the notice and the four cards.
     expect(screen.getByTestId('train-mode-settings').className).toBe('contents');
     expect(screen.getByTestId('train-mode-cards').className).toBe('contents');
     // Top-aligned, so opening one card's settings grows that card only.
@@ -925,17 +955,19 @@ describe('Threat Check, the third mode card (Phase 282 D-06, D-26, D-27)', () =>
     expect(screen.queryByTestId('train-start-notification-dot')).toBeNull();
   });
 
-  it('the slider runs 0 to 18 in steps of 3 and saves threat_check_per_session', async () => {
+  it('the size runs 0 to 18 in steps of 3 and saves threat_check_per_session', async () => {
     vi.mocked(trainApi.updateSettings).mockResolvedValue({ ...BASE_SETTINGS, threat_check_per_session: 6 });
     renderHarness();
-    await openRow('threat-check');
+    await settingsLoaded();
 
-    const thumb = sizeThumb('threat-check');
-    expect(thumb.getAttribute('aria-valuemin')).toBe('0');
-    expect(thumb.getAttribute('aria-valuemax')).toBe('18');
-    expect(thumb.getAttribute('aria-valuenow')).toBe('3');
-    fireEvent.keyDown(thumb, { key: 'ArrowRight' });
-    expect(screen.getByTestId('train-threat-check-per-session-value').textContent).toBe('6');
+    expect(sizeText('threat-check')).toBe('3 per session');
+    tapMinus('threat-check');
+    expect(minus('threat-check').disabled).toBe(true);
+    tapPlus('threat-check', 7);
+    expect(sizeText('threat-check')).toBe('18 per session');
+    expect(plus('threat-check').disabled).toBe(true);
+    tapMinus('threat-check', 4);
+    expect(sizeText('threat-check')).toBe('6 per session');
     await advanceDebounce();
 
     expect(trainApi.updateSettings).toHaveBeenCalledTimes(1);
@@ -946,12 +978,12 @@ describe('Threat Check, the third mode card (Phase 282 D-06, D-26, D-27)', () =>
     expect(body.blunder_check_per_session).toBe(6);
   });
 
-  it('a slider burst tracks its own target, and the tracked values match the grid', async () => {
+  it('a burst tracks its own target, and the tracked values match the grid', async () => {
     renderHarness();
     await openRow('threat-check');
     track.mockClear(); // The card's own panel-open event.
 
-    fireEvent.keyDown(sizeThumb('threat-check'), { key: 'Home' });
+    tapMinus('threat-check');
     cleanup();
     expect(track.mock.calls).toEqual([
       ['option-change', { page: 'train', target: 'train-threat-check-per-session', value: '0' }],
@@ -969,28 +1001,24 @@ describe('Threat Check, the third mode card (Phase 282 D-06, D-26, D-27)', () =>
     expect([...TRAIN_THREAT_CHECK_PER_SESSION_VALUES]).toEqual(grid);
   });
 
-  it('with three modes, a slider stops at 3 only when both other modes are off (D-05)', async () => {
+  it('with three modes, a size stops at 3 only when both other modes are off (D-05)', async () => {
     // Blunder Check off, Threat Check on: the puzzles are not the last active mode.
-    mockSettings({ blunder_check_per_session: 0, threat_check_per_session: 3 });
+    mockSettings({ puzzles_per_session: 3, blunder_check_per_session: 0, threat_check_per_session: 3 });
     renderHarness();
-    await openRow('puzzles');
-    expect(sizeThumb('puzzles').getAttribute('aria-valuemin')).toBe('0');
+    await settingsLoaded();
+    expect(minus('puzzles').disabled).toBe(false);
     expect(screen.queryByTestId('train-mode-break-hint-puzzles')).toBeNull();
     cleanup();
 
     // Threat Check is the only mode left on.
     mockSettings({ puzzles_per_session: 0, blunder_check_per_session: 0, threat_check_per_session: 3 });
     renderHarness();
-    await openRow('threat-check');
-    expect(sizeThumb('threat-check').getAttribute('aria-valuemin')).toBe('3');
+    await settingsLoaded();
+    expect(minus('threat-check').disabled).toBe(true);
     expect(screen.getByTestId('train-mode-break-hint-threat-check')).not.toBeNull();
-    fireEvent.keyDown(sizeThumb('threat-check'), { key: 'Home' });
-    await advanceDebounce();
-    expect(sizeThumb('threat-check').getAttribute('aria-valuenow')).toBe('3');
-    expect(trainApi.updateSettings).not.toHaveBeenCalled();
   });
 
-  it('shows the shared level picker in its own settings (one level for all three modes)', async () => {
+  it('shows the shared level picker in its info part, and the toggle says so (one level for all three modes)', async () => {
     progressMock = {
       data: progressData({}, { has_rated_games: false }, THREAT_CHECK_MODE),
       isPending: false,
@@ -1000,13 +1028,14 @@ describe('Threat Check, the third mode card (Phase 282 D-06, D-26, D-27)', () =>
     await openRow('threat-check');
 
     const card = screen.getByTestId('train-mode-settings-threat-check');
+    expect(screen.getByTestId('btn-train-mode-settings-threat-check').textContent).toBe('Level & info');
     expect(within(card).getByTestId('train-mode-level-picker-threat-check')).not.toBeNull();
     expect(
       within(card).getByTestId('btn-train-level-threat-check-intermediate').getAttribute('aria-pressed'),
     ).toBe('true');
   });
 
-  it('lists the scoring rules under the slider', async () => {
+  it('lists the scoring rules in the info part', async () => {
     renderHarness();
     await openRow('threat-check');
 
@@ -1024,6 +1053,165 @@ describe('Threat Check, the third mode card (Phase 282 D-06, D-26, D-27)', () =>
     expect(video.getAttribute('href')).toBe('https://www.youtube.com/watch?v=mYXvzukRaMY');
     expect(video.getAttribute('data-umami-event')).toBe('outbound-threat-check-video');
     expect(video.getAttribute('target')).toBe('_blank');
+  });
+});
+
+describe('Sparring, the fourth mode card (Phase 288 AC-17)', () => {
+  let track: ReturnType<typeof vi.fn>;
+  const show = (mode: Partial<TrainSparringModeProgress> = {}, notices: Partial<TrainProgressResponse> = {}): void => {
+    progressMock = {
+      data: { ...progressData({}, {}, THREAT_CHECK_MODE, { ...SPARRING_MODE, ...mode }), ...notices },
+      isPending: false,
+      isError: false,
+    };
+  };
+
+  beforeEach(() => {
+    track = vi.fn();
+    window.umami = { track, identify: vi.fn() };
+    window.history.pushState({}, '', '/train');
+    show();
+    mockSettings({ threat_check_per_session: 3, sparring_games_per_day: 1 });
+  });
+
+  afterEach(() => {
+    delete window.umami;
+    window.history.pushState({}, '', '/');
+  });
+
+  it("is the fourth card with Fury's pitch, and Start opens Sparring only", async () => {
+    renderHarness();
+    const card = screen.getByTestId('train-mode-settings-sparring');
+    expect(within(card).getByTestId('train-bot-bubble').getAttribute('aria-label')).toBe('Fury the Wolverine');
+    await waitFor(() => expect(card.textContent).toContain('1 game a day'));
+    fireEvent.click(within(card).getByTestId('btn-train-sparring-start'));
+    expect(startSparring).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(playSound).mock.calls).toEqual([['sparring-start']]);
+    expect(startThreatCheck).not.toHaveBeenCalled();
+  });
+
+  it('has its own picture on each drill card, and the belt only on the Sparring card', () => {
+    renderHarness();
+    for (const slug of ['puzzles', 'blunder-check', 'threat-check']) {
+      const card = within(screen.getByTestId(`train-mode-settings-${slug}`));
+      expect(card.getAllByTestId(/^train-mode-band-/).map((e) => e.dataset.testid)).toEqual([`train-mode-band-${slug}`]);
+      expect(card.queryByTestId('sparring-card-belt')).toBeNull();
+    }
+    expect(within(screen.getByTestId('train-mode-settings-sparring')).queryByTestId(/^train-mode-band-/)).toBeNull();
+  });
+
+  it('wears the best belt, a white one from the start, and with a rating only one at their level', async () => {
+    renderHarness();
+    const belt = (): string | null => screen.getByTestId('sparring-card-belt').textContent;
+    await waitFor(() => expect(belt()).toBe('White belt'));
+    cleanup();
+    const entry = { score: 80, celebrated: true, belt: 'orange' } as const;
+    vi.mocked(sparringApi.getBelts).mockResolvedValue({
+      belts: [{ ...entry, rung: 1400 }, { ...entry, rung: 600 }, { ...entry, rung: 1800, belt: 'yellow' }],
+    });
+    renderHarness();
+    await waitFor(() => expect(belt()).toBe('Orange belt1600 bots'));
+    cleanup();
+    profile.data = { sparring_rating: 2300 };
+    renderHarness();
+    await waitFor(() => expect(belt()).toBe('Yellow belt2400+ bots'));
+    profile.data = { sparring_rating: null };
+    vi.mocked(sparringApi.getBelts).mockResolvedValue({ belts: [] });
+  });
+
+  it('explains the belts in the info part', async () => {
+    renderHarness();
+    await openRow('sparring');
+    const how = screen.getByTestId('train-mode-how-sparring').textContent ?? '';
+    expect(how).toContain('from yellow (Score % of 60) to black (95)');
+    expect(how).toContain('This card wears your best belt at your level.');
+  });
+
+  it('offers Resume while a game is in progress on this device, also without a slot left', () => {
+    show({ state: 'in_progress', slots_used: 1, remaining: 0, pending: 0 });
+    renderHarness({ hasOpenSparringGame: true });
+    expect(screen.getByTestId('btn-train-sparring-start').textContent).toBe('Resume');
+    expect(screen.getByTestId('train-launcher-status-sparring').textContent).toBe('Game in progress');
+    fireEvent.click(screen.getByTestId('btn-train-sparring-start'));
+    expect(playSound).not.toHaveBeenCalled();
+  });
+
+  it('says so when the games are used up without the goal', () => {
+    show({ state: 'in_progress', slots_used: 1, remaining: 0, pending: 0 });
+    renderHarness();
+    expect(screen.queryByTestId('btn-train-sparring-start')).toBeNull();
+    expect(screen.getByTestId('train-launcher-status-sparring').textContent).toBe('No games left today');
+  });
+
+  it('a done day shows its points, and Start again once the goal was raised', () => {
+    show({ state: 'done', slots_used: 1, games_counted: 1, remaining: 0, pending: 0, points_today: 41 });
+    renderHarness();
+    expect(screen.getByTestId('train-launcher-done-sparring').textContent).toBe('Done today, 41 points');
+    expect(screen.queryByTestId('btn-train-sparring-start')).toBeNull();
+    cleanup();
+
+    show({ size: 3, state: 'done', slots_used: 1, games_counted: 1, remaining: 0, pending: 0, points_today: 41 });
+    renderHarness();
+    expect(screen.getByTestId('train-launcher-check-sparring')).not.toBeNull();
+    expect(screen.getByTestId('btn-train-sparring-start').textContent).toBe('Start');
+  });
+
+  it('the size runs 0 to 3 in steps of 1, saves games a day and tracks the final value', async () => {
+    vi.mocked(trainApi.updateSettings).mockResolvedValue({ ...BASE_SETTINGS, sparring_games_per_day: 2 });
+    renderHarness();
+    await openRow('sparring');
+    track.mockClear();
+    tapMinus('sparring');
+    expect(sizeText('sparring')).toBe('Off');
+    tapPlus('sparring', 3);
+    expect(sizeText('sparring')).toBe('3 games a day');
+    expect(plus('sparring').disabled).toBe(true);
+    tapMinus('sparring');
+    expect(sizeText('sparring')).toBe('2 games a day');
+    await advanceDebounce();
+    expect(vi.mocked(trainApi.updateSettings).mock.calls[0]?.[0]?.sparring_games_per_day).toBe(2);
+    cleanup();
+    expect(track.mock.calls).toEqual([
+      ['option-change', { page: 'train', target: 'train-sparring-games-per-day', value: '2' }],
+    ]);
+    expect([...TRAIN_SPARRING_GAMES_PER_DAY_VALUES]).toEqual(['0', '1', '2', '3']);
+  });
+
+  it('as the only active mode it cannot go below one game (D-05)', async () => {
+    mockSettings({ puzzles_per_session: 0, blunder_check_per_session: 0, sparring_games_per_day: 1 });
+    renderHarness();
+    await settingsLoaded();
+    expect(minus('sparring').disabled).toBe(true);
+    expect(screen.getByTestId('train-mode-break-hint-sparring')).not.toBeNull();
+  });
+
+  it('shows one launch notice at a time, the newest first, with the pill and glow of that mode only', () => {
+    show({}, { sparring_notice: true, threat_check_notice: true, blunder_check_notice: true });
+    renderHarness();
+    expect(screen.getByTestId('train-sparring-notice')).not.toBeNull();
+    expect(screen.queryByTestId('train-threat-check-notice')).toBeNull();
+    expect(screen.queryByTestId('train-blunder-check-notice')).toBeNull();
+    expect(screen.getByTestId('train-launcher-new-sparring').textContent).toBe('New');
+    expect(screen.queryByTestId('train-launcher-new-threat-check')).toBeNull();
+    fireEvent.click(screen.getByTestId('btn-train-sparring-notice-dismiss'));
+    expect(track.mock.calls).toEqual([['action', { page: 'train', target: 'train-sparring-notice-dismiss' }]]);
+    cleanup();
+
+    show({}, { threat_check_notice: true, blunder_check_notice: true });
+    renderHarness();
+    expect(screen.getByTestId('train-threat-check-notice')).not.toBeNull();
+    expect(screen.queryByTestId('train-blunder-check-notice')).toBeNull();
+  });
+
+  it('has no level picker: the player picks the bot', async () => {
+    progressMock = {
+      data: progressData({}, { has_rated_games: false }, THREAT_CHECK_MODE, SPARRING_MODE),
+      isPending: false,
+      isError: false,
+    };
+    renderHarness();
+    await openRow('sparring');
+    expect(screen.queryByTestId('train-mode-level-picker-sparring')).toBeNull();
   });
 });
 
@@ -1065,6 +1253,7 @@ describe('the Rules entry (Phase 282 D-26, D-35, AC-13)', () => {
   it.each([
     ['blunder-check', 'blunder_check'],
     ['threat-check', 'threat_check'],
+    ['sparring', 'sparring'],
   ] as const)('%s: opens the mode\'s rules page and starts nothing', async (slug, mode) => {
     renderHarness();
     await openRow(slug);

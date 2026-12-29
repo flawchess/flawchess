@@ -15,7 +15,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 /** One step of a Train mode's rules, as the bottom bar shows it (Phase 282 D-35). */
 export interface RulesBarStep {
   /** testid segment of the mode. */
-  slug: 'blunder-check' | 'threat-check';
+  slug: 'blunder-check' | 'threat-check' | 'sparring';
   /** True on the last step, whose button starts the session or closes the rules. */
   isLast: boolean;
   nextLabel: string;
@@ -46,6 +46,8 @@ export interface MobileBoardControls {
   onResign?: () => void;
   /** Bot game only: the More menu's "Back to bots". Published together with `onResign`. */
   onLeave?: () => void;
+  /** What that entry says when the game was not opened from the bots page (Sparring). */
+  leaveLabel?: string;
   /**
    * The Train reveal bar: presence of `onNext` selects
    * `TrainRevealActionBar` in `MobileBottomBar`, ahead of the bot-game branch.
@@ -129,6 +131,7 @@ export function usePublishMobileBoardControls(controls: PublishedBoardControls |
     // No default — undefined is the meaningful "not the bot bar" value.
     onResign,
     onLeave,
+    leaveLabel,
     // Same rule for the Train reveal bar's fields.
     onNext,
     analyzeTo,
@@ -152,6 +155,7 @@ export function usePublishMobileBoardControls(controls: PublishedBoardControls |
       canReset,
       onResign,
       onLeave,
+      leaveLabel,
       onNext,
       analyzeTo,
       onAnalyzeClick,
@@ -171,6 +175,7 @@ export function usePublishMobileBoardControls(controls: PublishedBoardControls |
     canReset,
     onResign,
     onLeave,
+    leaveLabel,
     onNext,
     analyzeTo,
     onAnalyzeClick,

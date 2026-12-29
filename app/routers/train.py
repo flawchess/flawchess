@@ -52,6 +52,7 @@ from app.schemas.train import (
     TrainArchiveItem,
     TrainArchiveResponse,
     TrainBlunderCheckModeProgress,
+    TrainSparringModeProgress,
     TrainThreatCheckModeProgress,
     TrainLeaderboardResponse,
     TrainModeProgress,
@@ -411,11 +412,13 @@ async def get_train_progress(
             puzzles=TrainModeProgress(**asdict(progress.modes.puzzles)),
             blunder_check=TrainBlunderCheckModeProgress(**asdict(progress.modes.blunder_check)),
             threat_check=TrainThreatCheckModeProgress(**asdict(progress.modes.threat_check)),
+            sparring=TrainSparringModeProgress(**asdict(progress.modes.sparring)),
         ),
         day_complete=progress.day_complete,
         pending_count=progress.pending_count,
         blunder_check_notice=progress.blunder_check_notice,
         threat_check_notice=progress.threat_check_notice,
+        sparring_notice=progress.sparring_notice,
     )
 
 
@@ -610,6 +613,7 @@ async def _settings_response(
         blunder_check_per_session=settings_row.blunder_check_per_session,
         blunder_check_level=settings_row.blunder_check_level,
         threat_check_per_session=settings_row.threat_check_per_session,
+        sparring_games_per_day=settings_row.sparring_games_per_day,
         reminder_enabled=settings_row.reminder_enabled,
         reminder_hour=settings_row.reminder_hour,
         reminder_intent_at=settings_row.reminder_intent_at,
@@ -678,6 +682,7 @@ async def update_train_settings(
             blunder_check_per_session=body.blunder_check_per_session,
             blunder_check_level=body.blunder_check_level,
             threat_check_per_session=body.threat_check_per_session,
+            sparring_games_per_day=body.sparring_games_per_day,
             reminder_enabled=body.reminder_enabled,
             reminder_hour=body.reminder_hour,
             reminder_intent_at=body.reminder_intent_at,
@@ -744,6 +749,22 @@ async def dismiss_blunder_check_notice(
     """
     try:
         await train_repository.dismiss_blunder_check_notice(session, user_id=user.id)
+        await session.commit()
+    except Exception:
+        await session.rollback()
+        sentry_sdk.set_context("train", {"user_id": str(user.id)})
+        sentry_sdk.capture_exception()
+        raise
+
+
+@router.post("/sparring-notice/dismiss", status_code=204)
+async def dismiss_sparring_notice(
+    session: Annotated[AsyncSession, Depends(get_async_session)],
+    user: Annotated[User, Depends(current_active_user)],
+) -> None:
+    """Dismiss the one-time Sparring launch notice (Phase 288), as the two below."""
+    try:
+        await train_repository.dismiss_sparring_notice(session, user_id=user.id)
         await session.commit()
     except Exception:
         await session.rollback()

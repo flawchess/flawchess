@@ -101,4 +101,21 @@ describe('animateScrollTop', () => {
     callbacks.shift()?.(now);
     expect(element.scrollTop).toBe(50);
   });
+
+  it('stops where it is when told to', () => {
+    let now = 0;
+    vi.stubGlobal('performance', { ...performance, now: () => now });
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
+    const element = fakeElement(0);
+    const stop = animateScrollTop(element, 100, 700);
+    now = 350;
+    frames.shift()?.(now);
+    expect(element.scrollTop).toBe(50);
+    stop();
+    now = 700;
+    frames.shift()?.(now);
+    expect(element.scrollTop).toBe(50);
+    expect(frames).toEqual([]);
+  });
 });

@@ -194,7 +194,7 @@ export function useTrainReminderSlot(): TrainReminderSlotResult {
       }
       setIosPending(true);
       // A direct, IMMEDIATE save fired on the tap — never folded into
-      // the shared settings draft's 600ms debounced path (`useTrainSettingsDraft`). The user is
+      // the shared settings draft's debounced path (`useTrainSettingsDraft`). The user is
       // about to background the tab to open the Share sheet; a debounced
       // write would be lost (mirrors the toggle-ON precedent in
       // TrainScheduleSettings).

@@ -191,7 +191,7 @@ async def grade_window(
     evidence, asking `search` for what the evidence lacks (None: nothing is asked). `asker`
     says which graded threat questions are asked (Phase 285), from the stored Maia policy where
     there is one. `executor`: where the grader's CPU-bound Python runs
-    (`threat_search._off_loop`)."""
+    (`threat_search.off_loop`)."""
     hits = misses = 0
     graded_by_idx: dict[int, NewQuestion] = {}
     for stored in _anchor_first(window):

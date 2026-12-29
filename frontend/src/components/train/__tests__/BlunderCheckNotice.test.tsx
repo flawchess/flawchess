@@ -32,7 +32,7 @@ import type { TrainProgressResponse } from '@/types/train';
 import { PHASE_251_PROGRESS_FIELDS } from '@/components/train/__tests__/trainProgressFixtures';
 
 const NOTICE_COPY =
-  'New: Blunder Check. Call each move of a real game before it is played: good or blunder? It now counts toward your streak, and you can set the amount or turn it off in the Blunder Check settings.';
+  'New: Blunder Check. Call each move of a real game before it is played: good or blunder? It now counts toward your streak, and you can set the amount or turn it off on the Blunder Check card.';
 
 const BASE: TrainProgressResponse = {
   session_streak_count: 3,

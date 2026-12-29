@@ -215,7 +215,7 @@ def evidence_from_json(raw: Sequence[dict[str, Any]] | None) -> tuple[SearchReco
     )
 
 
-async def _off_loop[T](executor: Executor | None, work: Callable[[], T]) -> T:
+async def off_loop[T](executor: Executor | None, work: Callable[[], T]) -> T:
     """The grader's CPU-bound Python off the event loop: in a thread, as the app runs it, or on a
     caller-owned executor. The material search holds the GIL for about a quarter of a second per
     question, so a regrade of the whole pool passes a process pool (SEED-261220-e4v): threads
@@ -248,16 +248,16 @@ async def search_null_lines(board: chess.Board, search: SearchFn) -> tuple[Engin
 
 
 async def search_move(
-    null_board: chess.Board, move_uci: str, search: SearchFn
+    null_board: chess.Board, move_uci: str, search: SearchFn, *, deep: bool = True
 ) -> EngineLine | None:
     """The engine's line of one opponent move (Phase 282 D-45): one search of the position after it
-    at the veto's budget, with the move put in front. A move that ends the game without mate (stalemate, bare kings) is a
+    at the veto's budget (or, with `deep` off, the plain one), with the move put in front. A move that ends the game without mate (stalemate, bare kings) is a
     draw and needs no search: the engine returns no line there. None on failure."""
     after = null_board.copy(stack=False)
     after.push(chess.Move.from_uci(move_uci))
     if after.is_game_over() and not after.is_checkmate():
         return EngineLine(pv=(move_uci,), cp=0, mate=None)
-    lines = await search(after, 1, deep=True)
+    lines = await search(after, 1, deep=deep)
     if not lines:
         return None
     line = lines[0]
@@ -304,7 +304,7 @@ async def grade_with_veto(
 
     while True:
         # Off the loop: confirming a search-only win is a material search of its own (D-72).
-        verdict = await _off_loop(
+        verdict = await off_loop(
             executor,
             partial(
                 classify_threat,
@@ -392,7 +392,7 @@ async def grade_question(
     """Grade the question at `board` (player to move). None when no question is asked (D-18, or
     the material search hit its node cap) or the engine failed. A stored `es_before` saves the
     position search (D-22). The answer carries every search it consumed (SEED-261220-e4v).
-    `executor`: where the CPU-bound Python runs (`_off_loop`); the app passes none."""
+    `executor`: where the CPU-bound Python runs (`off_loop`); the app passes none."""
     if board.is_check():
         return None
     recorded = _Recorder(search)
@@ -404,7 +404,7 @@ async def grade_question(
     if lines is None:
         return None
     # The material test is pure Python and takes about a second: off the event loop.
-    material = await _off_loop(executor, partial(forced_wins, null_move_board(board)))
+    material = await off_loop(executor, partial(forced_wins, null_move_board(board)))
     verdict = await grade_with_veto(
         board, es_before, lines, material, recorded, need_complete=True, executor=executor
     )

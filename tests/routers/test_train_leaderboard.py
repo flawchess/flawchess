@@ -282,6 +282,8 @@ async def test_response_key_set_has_no_user_ids(
             "blunder_check_score",
             "threat_check_points",
             "threat_check_score",
+            "sparring_points",
+            "sparring_score",
         }
         for board_name in ("points", "accuracy", "blunder_check_points", "blunder_check_score"):
             board = body[board_name]

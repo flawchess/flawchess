@@ -8,16 +8,15 @@
 
 import { isLowTime } from '@/lib/chessClock';
 import type { Persona } from '@/lib/personas/personaRegistry';
-import type { CurrentStrength } from '@/types/users';
 
 export interface BotPlayerRowInputs {
   /** `null` for a Custom game — no persona to source a name/label from. */
   persona: Persona | null;
   /** Resolved player display name (`BotsPage`'s single `resolvePlayerName`). */
   playerName: string;
-  /** The player's own current-strength estimate; `null` (guest / no
-   * qualifying estimate) renders NO rating label at all. */
-  currentStrength: CurrentStrength | null;
+  /** The player's own estimated rating (Sparring's is the one its leaderboards use); `null`
+   * (guest / no qualifying estimate) renders NO rating label at all. */
+  playerRating: number | null;
   /** The user's own side — the bot's side is always the other one. */
   userColor: 'white' | 'black';
   /** The side currently to move — only its row carries the clock icon. */
@@ -42,7 +41,7 @@ export function resolvePlayerRow(
   {
     persona,
     playerName,
-    currentStrength,
+    playerRating,
     userColor,
     activeColor,
     whiteClockMs,
@@ -70,10 +69,8 @@ export function resolvePlayerRow(
   return {
     ...shared,
     name: playerName,
-    // The guest gate: no currentStrength -> no rating label, never an empty
-    // parenthetical. Matches the roster row's own `~${Math.round(...)}`
-    // expression verbatim (PersonaGrid.tsx).
-    ratingLabel: currentStrength !== null ? `~${Math.round(currentStrength.rating)}` : undefined,
+    // The guest gate: no rating -> no rating label, never an empty parenthetical.
+    ratingLabel: playerRating !== null ? `~${Math.round(playerRating)}` : undefined,
     testId: 'clock-user',
   };
 }

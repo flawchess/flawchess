@@ -30,7 +30,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useNavigate } from 'react-router';
-import { useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import { ChessBoard } from '@/components/board/ChessBoard';
 import { BoardControls } from '@/components/board/BoardControls';
@@ -51,9 +51,7 @@ import { botGameEnd, withGameEndMarkers } from '@/lib/gameEnd';
 import { personaFor, type Persona } from '@/lib/personas/personaRegistry';
 import { useThemedPersona } from '@/lib/personas/themedPersona';
 import { useBotGame, type BotGameSettings } from '@/hooks/useBotGame';
-import { useFitBoardToViewport } from '@/hooks/useFitBoardToViewport';
-import { useBoardResize } from '@/hooks/useBoardResize';
-import { DESKTOP_BOARD_DEFAULT_MAX_PX, DESKTOP_BOARD_FIT_MAX_PX } from '@/lib/boardSizePreference';
+import { useBotGameBoardSize } from '@/hooks/useBotGameBoardSize';
 import { useIsDesktop, useIsTrainSideLayout } from '@/hooks/useIsDesktop';
 import { useResultDialogHold } from '@/hooks/useResultDialogHold';
 import { useUserProfile } from '@/hooks/useUserProfile';
@@ -61,6 +59,7 @@ import { feedbackAskDays } from '@/lib/feedbackAsk';
 import { useBotPersonaWins, BOT_PERSONA_WINS_QUERY_KEY } from '@/hooks/useBotPersonaWins';
 import { useDrainPendingStore, useStoreBotGame, toStoreRequest } from '@/hooks/useStoreBotGame';
 import { useTier1EnqueueForGame } from '@/hooks/useEnqueueGame';
+import { SPARRING_STORE_KEY } from '@/hooks/useSendFinishedGames';
 import { readSnapshot, clearSnapshot, type BotGameSnapshot } from '@/lib/botGameSnapshot';
 import { usePublishMobileBoardControls } from '@/lib/mobileBoardControls';
 import { useMarkPlayActive } from '@/lib/playActive';
@@ -69,29 +68,6 @@ import { isStorableBotGame } from '@/lib/botGamePgn';
 import { resolvePlayerName } from '@/lib/playerName';
 import { playSound, unlockAudio } from '@/lib/sounds';
 import { buildAnalysisLineUrl, buildGameAnalysisUrl } from '@/lib/analysisUrl';
-import type { CurrentStrength } from '@/types/users';
-
-/* Desktop: the board fits the screen height (`useFitBoardToViewport`, same measured-chrome
- * approach as the Train solve screen) up to DESKTOP_BOARD_DEFAULT_MAX_PX, or to the size the
- * user picked with the corner grip (`useBoardResize`, Phase 268). It was capped at 600px. */
-
-/** The cap below `lg`, high enough that only the screen binds the board there (the
- * stacked layout on an unfolded foldable or a tablet in portrait). */
-const BOT_BOARD_PHONE_FRAME_MAX_PX = 1000;
-
-/** Floor for the viewport-height shrink — below it the page scrolls instead of
- * shrinking the board into unusability (mirrors TRAIN_BOARD_MIN_WIDTH_PX). */
-const BOT_BOARD_MIN_WIDTH_PX = 240;
-
-/** Space kept free between the page container's bottom edge and the viewport
- * bottom on desktop. The container's own bottom padding is already
- * measured as chrome, so this is only visual breathing room. */
-const BOT_BOARD_BOTTOM_GUTTER_PX = 12;
-
-/** The same gutter below `lg`: `main`'s `pb-16` (App.tsx), which sits outside the measured
- * container and, with the container's own bottom padding, clears the fixed action bar, plus
- * 8px. Bug fix: that padding was not counted, so the page scrolled 28-52px on every phone. */
-const BOT_BOARD_PHONE_FRAME_GUTTER_PX = 64 + 8;
 
 /**
  * `personaFor` returns `undefined` for a
@@ -145,7 +121,7 @@ interface BotsGameProps {
    * the desktop `PlayerBar`'s ratingLabel is then omitted entirely rather
    * than showing a placeholder.
    */
-  currentStrength: CurrentStrength | null;
+  playerRating: number | null;
   /** Discard-confirmed: clears the snapshot and returns to the roster
    * (BotsPage's `handleDiscard`). */
   onDiscard: () => void;
@@ -176,7 +152,7 @@ function BotsGame({
   settings,
   isGuest,
   playerName,
-  currentStrength,
+  playerRating,
   onDiscard,
   onNewGame,
   onRematch,
@@ -195,20 +171,7 @@ function BotsGame({
   // bottom padding) the board has to share the viewport with.
   const pageRef = useRef<HTMLDivElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
-  const fitPx = useFitBoardToViewport({
-    columnRef: pageRef,
-    boardRef,
-    maxPx: isDesktop ? DESKTOP_BOARD_FIT_MAX_PX : BOT_BOARD_PHONE_FRAME_MAX_PX,
-    minPx: BOT_BOARD_MIN_WIDTH_PX,
-    gutterPx: isDesktop ? BOT_BOARD_BOTTOM_GUTTER_PX : BOT_BOARD_PHONE_FRAME_GUTTER_PX,
-  });
-  const { columnPx: boardPx, resize: boardResize } = useBoardResize({
-    page: 'bots',
-    fitPx,
-    defaultMaxPx: DESKTOP_BOARD_DEFAULT_MAX_PX,
-    minPx: BOT_BOARD_MIN_WIDTH_PX,
-    enabled: isDesktop,
-  });
+  const { boardPx, resize: boardResize } = useBotGameBoardSize(pageRef, boardRef);
   // Suppress the mobile app header while the game board is on screen — the
   // board + clocks need the vertical space (ProtectedLayout reads this flag).
   useMarkPlayActive();
@@ -502,7 +465,7 @@ function BotsGame({
         <BotGameDesktopLayout
           persona={personaOrNull(persona)}
           playerName={playerName}
-          currentStrength={currentStrength}
+          playerRating={playerRating}
           userColor={settings.userColor}
           activeColor={game.activeColor}
           flipped={flipped}
@@ -524,7 +487,7 @@ function BotsGame({
         <BotGameMobileLayout
           persona={personaOrNull(persona)}
           playerName={playerName}
-          currentStrength={currentStrength}
+          playerRating={playerRating}
           userColor={settings.userColor}
           activeColor={game.activeColor}
           whiteClockMs={game.whiteClockMs}
@@ -592,7 +555,7 @@ export default function BotsPage(): ReactElement {
   // ONE useBotPersonaWins() call here, prop-drilled into
   // PersonaGrid -> PersonaCard as winsByPersona/winsForPersona
   // (single-fetch-then-prop-drill, mirrors this file's existing single
-  // useUserProfile() -> currentStrength prop). Loading/error both resolve to
+  // useUserProfile() -> playerRating prop). Loading/error both resolve to
   // `undefined` data, which PersonaCard's stars row already renders as its
   // all-outline zero-state — no isError branch needed here, this is a small
   // decorative stat row degrading gracefully, not a page-blocking query.
@@ -607,7 +570,7 @@ export default function BotsPage(): ReactElement {
   // The SAME single-fetch source PersonaGrid's
   // roster row already reads — prop-drilled into BotsGame's desktop
   // PlayerBar rather than a second hook call there.
-  const currentStrength = profile?.current_strength ?? null;
+  const playerRating = profile?.current_strength?.rating ?? null;
 
   const [boot, setBoot] = useState<{ resume: BotGameSnapshot | null; nonce: number } | null>(
     null,
@@ -649,15 +612,18 @@ export default function BotsPage(): ReactElement {
   // whether a gate is shown. Silent in this phase (no UI); fire-and-forget,
   // `drain()` never rethrows.
   const { drain } = useDrainPendingStore(ownerKey);
+  // Bug fix (Phase 288 review): a Sparring game that has just ended waits for its last move before it
+  // is stored. Sent from here meanwhile, the game was closed and the points of that move were lost.
+  const isStoringSparring = useIsMutating({ mutationKey: SPARRING_STORE_KEY }) > 0;
   const hasDrainedRef = useRef(false);
   useEffect(() => {
     // Never drain under a fallback `anon` key produced by a failed
     // profile fetch — that would POST (or fail to find) the wrong user's queue.
-    if (isLoading || isError) return;
+    if (isLoading || isError || isStoringSparring) return;
     if (hasDrainedRef.current) return;
     hasDrainedRef.current = true;
     void drain();
-  }, [isLoading, isError, drain]);
+  }, [isLoading, isError, isStoringSparring, drain]);
 
   // Start (from SetupScreen's Start or PersonaDetailSurface's Play — the
   // SINGLE existing start path): remembers the chosen settings and
@@ -743,7 +709,7 @@ export default function BotsPage(): ReactElement {
         ownerKey={ownerKey}
         isGuest={isGuest}
         playerName={playerName}
-        currentStrength={currentStrength}
+        playerRating={playerRating}
         onDiscard={handleDiscard}
         onNewGame={handleNewGame}
         onRematch={handleStart}
@@ -812,7 +778,7 @@ export default function BotsPage(): ReactElement {
       ownerKey={ownerKey}
       isGuest={isGuest}
       playerName={playerName}
-      currentStrength={currentStrength}
+      playerRating={playerRating}
       onDiscard={handleDiscard}
       onNewGame={handleNewGame}
       onRematch={handleStart}

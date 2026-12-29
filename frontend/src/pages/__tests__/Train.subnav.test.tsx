@@ -20,6 +20,7 @@ import {
   within,
 } from '@testing-library/react';
 import { useEffect } from 'react';
+import type { SparringBeltsResponse } from '@/types/sparring';
 import type { ComponentType } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
@@ -30,6 +31,7 @@ import { saveTrainRevealCache } from '@/lib/trainRevealCache';
 import { readStreakLastSeen } from '@/lib/streakArrival';
 import { LANDING_INTRO_GREETING } from '@/lib/trainBotCopy';
 import type { CachedTrainReveal } from '@/lib/trainRevealCache';
+import { enqueuePendingStore, listPendingStore } from '@/lib/botPendingStore';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type {
   TrainSessionResponse,
@@ -246,6 +248,7 @@ const ARCHIVE_PAGE_SIZE_UNDER_TEST = 24;
 const getArchive = vi.fn<
   (params: { list: string; limit: number; offset: number }) => Promise<TrainArchiveResponse>
 >(async () => ({ items: [ARCHIVE_ITEM], total: 1 }));
+const getBelts = vi.fn(async (): Promise<SparringBeltsResponse> => ({ belts: [] }));
 const getUnclaimedMedals = vi.fn<() => Promise<{ medals: UnclaimedMedal[] }>>(async () => ({
   medals: [],
 }));
@@ -253,6 +256,7 @@ const TWO_MEDALS: UnclaimedMedal[] = [
   { week_start: '2032-01-05', board: 'points', medal: 'gold', value: 412, shared: false },
   { week_start: '2032-01-05', board: 'accuracy', medal: 'bronze', value: 87, shared: true },
 ];
+const storeGame = vi.fn(async (request: { game_uuid: string }) => ({ game_id: request.game_uuid.length }));
 const stampOnboarding = vi.fn<(step: string) => Promise<TrainSettingsResponse>>(
   async () => SETTINGS_RESPONSE,
 );
@@ -275,6 +279,7 @@ vi.mock('@/api/client', async () => {
       claimMedals: vi.fn(),
       stampOnboarding: (step: string) => stampOnboarding(step),
     },
+    sparringApi: { ...actual.sparringApi, getBelts: () => getBelts(), celebrateBelts: async () => undefined },
     blunderCheckApi: {
       getOpenSession: () => blunderGetOpenSession(),
       composeOrResumeSession: () => blunderComposeOrResume(),
@@ -284,6 +289,7 @@ vi.mock('@/api/client', async () => {
       finishSession: vi.fn(),
     },
     postReviewKeepalive: vi.fn(),
+    botsApi: { ...actual.botsApi, storeGame: (request: { game_uuid: string }) => storeGame(request) },
     libraryApi: {
       ...actual.libraryApi,
       getGame: vi.fn().mockRejectedValue(new Error('not exercised')),
@@ -425,6 +431,8 @@ beforeEach(() => {
   feedbackAskMutate.mockClear();
   getUnclaimedMedals.mockReset();
   getUnclaimedMedals.mockImplementation(async () => ({ medals: [] }));
+  getBelts.mockReset();
+  getBelts.mockImplementation(async () => ({ belts: [] }));
   localStorage.clear();
 });
 
@@ -455,6 +463,18 @@ describe('Train layout: tabs and D-06 session rules', () => {
     await waitFor(() => expect(screen.getByTestId('btn-train-start')).not.toBeNull());
     await waitFor(() => expect(WorkerCtor).toHaveBeenCalledTimes(1));
     expect(readSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('Today sends a bot game that could not be stored when it ended (Phase 288)', async () => {
+    enqueuePendingStore(PROFILE_EMAIL, {
+      gameUuid: 'uuid-1',
+      pgn: '1. e4 e5 *',
+      settings: { userColor: 'white', botElo: 1200, blend: 0, baseSeconds: 600, incrementSeconds: 0 },
+      enqueuedAt: 1,
+    });
+    renderTrainPage(['/train']);
+    await waitFor(() => expect(listPendingStore(PROFILE_EMAIL)).toEqual([]));
+    expect(storeGame.mock.calls[0]?.[0].game_uuid).toBe('uuid-1');
   });
 
   it('Today -> Leaderboard -> Today keeps one session read and one Worker, with no Loading flash on return', async () => {
@@ -917,6 +937,17 @@ describe('Train layout: D-06 medal dialog host', () => {
     clickTab('tab-train-leaderboard');
     await waitFor(() => expect(leaderboardPanelCard()).not.toBeNull());
     await act(async () => {});
+    expect(screen.queryByTestId('train-medal-dialog')).toBeNull();
+  });
+
+  it('celebrates new belts after the medals, one dialog at a time (Phase 291)', async () => {
+    getUnclaimedMedals.mockImplementation(async () => ({ medals: TWO_MEDALS }));
+    // The Sparring card reads the belts too, before the dialog does.
+    getBelts.mockResolvedValue({ belts: [{ rung: 600, belt: 'yellow', score: 70, celebrated: false }] });
+    renderTrainPage(['/train']);
+    fireEvent.click(await screen.findByTestId('btn-train-medal-dialog-close'));
+    expect(screen.queryByTestId('sparring-belt-dialog')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('sparring-belt-dialog')).not.toBeNull());
     expect(screen.queryByTestId('train-medal-dialog')).toBeNull();
   });
 

@@ -52,7 +52,7 @@ from tests.threat_check_api import (
 )
 from tests.threat_check_seed import SeedQuestion
 
-pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("scheduled")]
+pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("scheduled", "sparring_off")]
 
 _SETTINGS = "/api/train/settings"
 _PROGRESS = "/api/train/progress"
@@ -227,7 +227,12 @@ async def test_one_mode_on_is_enough(ctx: Ctx, clock: Clock) -> None:
 @pytest.mark.parametrize(
     "values",
     [
-        {"puzzles_per_session": 0, "blunder_check_per_session": 0, "threat_check_per_session": 0},
+        {
+            "puzzles_per_session": 0,
+            "blunder_check_per_session": 0,
+            "threat_check_per_session": 0,
+            "sparring_games_per_day": 0,
+        },
         {"threat_check_per_session": THREAT_CHECK_PER_SESSION_MAX + 1},
         {"threat_check_per_session": -1},
     ],

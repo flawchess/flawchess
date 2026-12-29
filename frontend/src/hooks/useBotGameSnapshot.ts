@@ -64,6 +64,8 @@ export interface UseBotGameSnapshotOptions {
   setPgn: Dispatch<SetStateAction<string | null>>;
   gameUuid: string;
   ownerKey?: string | null;
+  /** Scope of the game in progress; see `BotGameExtras.snapshotOwnerKey`. */
+  snapshotOwnerKey?: string | null;
   settings: BotGameSettings;
 }
 
@@ -105,6 +107,7 @@ export function useBotGameSnapshot(options: UseBotGameSnapshotOptions): UseBotGa
     setPgn,
     gameUuid,
     ownerKey,
+    snapshotOwnerKey,
     settings,
   } = options;
 
@@ -206,7 +209,7 @@ export function useBotGameSnapshot(options: UseBotGameSnapshotOptions): UseBotGa
           enqueuedAt: Date.now(),
         });
       }
-      clearSnapshot(ownerKey);
+      clearSnapshot(snapshotOwnerKey);
 
       // Outcome-specific sound + win-only confetti. This is the SINGLE
       // firing site — Bots.tsx does not also play a sound or fire
@@ -224,6 +227,7 @@ export function useBotGameSnapshot(options: UseBotGameSnapshotOptions): UseBotGa
       settings,
       gameUuid,
       ownerKey,
+      snapshotOwnerKey,
       chessRef,
       outcomeRef,
       abortControllerRef,

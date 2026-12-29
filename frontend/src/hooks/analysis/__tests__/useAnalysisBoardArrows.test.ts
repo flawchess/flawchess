@@ -38,6 +38,7 @@ import {
   FLAWCHESS_PRIMARY_ALPHA,
   STOCKFISH_SECONDARY_LINE,
   ANALYSIS_THREAT_ARROW,
+  THREAT_CHECK_ARROW_DRAWN_WRONG,
 } from '@/lib/theme';
 import {
   ENGINE_ARROW_GRADE_MIN_DEPTH,
@@ -121,6 +122,7 @@ function baseOptions(
     nextMoveArrowEnabled: true,
     bestMoveArrowEnabled: true,
     threatUcis: [],
+    wrongThreatUci: null,
     smallerThreatUcis: [],
     hoveredQualityMoves: null,
     flawChessEnabled: true,
@@ -931,6 +933,15 @@ describe('useAnalysisBoardArrows — threat arrows', () => {
     expect(arrows.every((a) => a.color === ANALYSIS_THREAT_ARROW)).toBe(true);
     expect(arrows.every((a) => a.opacity === undefined)).toBe(true);
     expect(arrows.map((a) => a.width)).toEqual([SMALLER_THREAT_ARROW_WIDTH, SMALLER_THREAT_ARROW_WIDTH, 0.5]);
+  });
+
+  it('draws the wrong arrow of a Sparring turn in the neutral colour, beside the threat (Phase 288 D-74)', () => {
+    const { result } = renderHook(() =>
+      useAnalysisBoardArrows(baseOptions({ threatUcis: ['e5d4'], wrongThreatUci: 'c8b7' })),
+    );
+    const wrong = result.current.boardArrows.filter((arrow) => arrow.layerKey === 'threat-wrong');
+    expect(wrong).toMatchObject([{ startSquare: 'c8', endSquare: 'b7', color: THREAT_CHECK_ARROW_DRAWN_WRONG }]);
+    expect(result.current.boardArrows.filter((arrow) => arrow.color === ANALYSIS_THREAT_ARROW)).toHaveLength(1);
   });
 
   it('keeps the engine arrows beside them and yields to the hover preview', () => {

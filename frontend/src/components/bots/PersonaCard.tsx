@@ -21,6 +21,7 @@ import {
 } from '@/lib/personas/personaAvatars';
 import { useThemedPersona } from '@/lib/personas/themedPersona';
 import { STAR_FILLED, STAR_EMPTY } from '@/lib/theme';
+import { cn } from '@/lib/utils';
 
 export interface PersonaCardProps {
   persona: Persona;
@@ -33,7 +34,12 @@ export interface PersonaCardProps {
    * must never display a false "0 wins" negative, so both degrade to the same
    * all-outline zero-state. */
   winsForPersona?: number;
+  /** Set: the card is muted but still opens. Says why, for the card's `aria-label`. */
+  mutedNote?: string;
 }
+
+/** Full strength again under the pointer and with keyboard focus, so a muted card reads as usable. */
+const MUTED_CLASS = 'opacity-50 pointer-fine:hover:opacity-100 focus-visible:opacity-100';
 
 /** Fixed avatar-circle size (px) — shared by the width/height so the avatar
  * always renders in a perfect circle regardless of Tailwind's responsive
@@ -102,7 +108,12 @@ function PersonaStars({ wins }: { wins: number | undefined }): ReactElement {
   );
 }
 
-export function PersonaCard({ persona: registryPersona, onSelect, winsForPersona }: PersonaCardProps): ReactElement {
+export function PersonaCard({
+  persona: registryPersona,
+  onSelect,
+  winsForPersona,
+  mutedNote,
+}: PersonaCardProps): ReactElement {
   const persona = useThemedPersona(registryPersona);
   const avatar = placeholderAvatarFor(persona);
   const avatarSrc = resolveAvatarSrc(persona);
@@ -112,7 +123,7 @@ export function PersonaCard({ persona: registryPersona, onSelect, winsForPersona
       type="button"
       data-testid={`bots-persona-card-${persona.id}`}
       data-rarity={persona.rarity}
-      aria-label={`${persona.name}, ${persona.calibratedLabel} ELO`}
+      aria-label={[`${persona.name}, ${persona.calibratedLabel} ELO`, mutedNote].filter(Boolean).join(', ')}
       onClick={() => {
         onSelect(registryPersona);
         // No persona id or name in the payload, only that a persona was opened.
@@ -128,7 +139,10 @@ export function PersonaCard({ persona: registryPersona, onSelect, winsForPersona
          surface as the intro Card above the grid — one material for the whole
          page. It is an @layer components rule, so the utility-layer hover
          background below still overrides it on pointer-fine devices. */
-      className="charcoal-texture persona-accent-frame flex flex-col items-center gap-1 rounded border px-0.5 py-2 text-center transition-colors sm:px-2 pointer-fine:hover:bg-inactive-bg-hover"
+      className={cn(
+        'charcoal-texture persona-accent-frame flex flex-col items-center gap-1 rounded border px-0.5 py-2 text-center transition-colors sm:px-2 pointer-fine:hover:bg-inactive-bg-hover',
+        mutedNote !== undefined && MUTED_CLASS,
+      )}
       style={{ [ACCENT_CSS_VAR]: PERSONA_STYLE_ACCENT[persona.style] } as CSSProperties}
     >
       <span

@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { PlayerBar } from '@/components/board/PlayerBar';
 import { resolvePlayerRow, type BotPlayerRowInputs } from '@/components/bots/botPlayerRow';
 
@@ -13,6 +13,8 @@ export interface BotGameMobileLayoutProps extends BotPlayerRowInputs {
   fen: string;
   /** Caps the stack at the board's width and centers it. */
   boardPx: number;
+  /** Shown in the row above the board, whoever's row that is (Sparring's points). */
+  topBadge?: ReactNode;
 }
 
 /**
@@ -29,7 +31,7 @@ export interface BotGameMobileLayoutProps extends BotPlayerRowInputs {
 export function BotGameMobileLayout({
   persona,
   playerName,
-  currentStrength,
+  playerRating,
   userColor,
   activeColor,
   whiteClockMs,
@@ -39,11 +41,12 @@ export function BotGameMobileLayout({
   flipped,
   fen,
   boardPx,
+  topBadge,
 }: BotGameMobileLayoutProps): ReactElement {
   const rowInputs: BotPlayerRowInputs = {
     persona,
     playerName,
-    currentStrength,
+    playerRating,
     userColor,
     activeColor,
     whiteClockMs,
@@ -56,7 +59,7 @@ export function BotGameMobileLayout({
     <div className="mx-auto flex w-full flex-col gap-2" style={{ maxWidth: boardPx }}>
       {bubble}
       <div className="flex flex-col gap-1">
-        <PlayerBar {...topRow} rating={null} fen={fen} />
+        <PlayerBar {...topRow} rating={null} fen={fen} badge={topBadge} />
         {board}
         <PlayerBar {...bottomRow} rating={null} fen={fen} />
       </div>

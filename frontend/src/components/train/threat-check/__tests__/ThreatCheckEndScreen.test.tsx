@@ -27,6 +27,7 @@ import {
   BLUNDER_CHECK_MODE,
   PHASE_251_PROGRESS_FIELDS,
   PUZZLES_MODE,
+  SPARRING_MODE_OFF,
   THREAT_CHECK_MODE,
 } from '@/components/train/__tests__/trainProgressFixtures';
 import { LEADERBOARD_MODE_STORAGE_KEY } from '@/lib/trainLeaderboard';
@@ -55,7 +56,7 @@ const startThreatCheck = vi.fn();
 
 function renderEndScreen(onDone: () => void = () => undefined, result: ThreatSessionResult = RESULT): void {
   render(
-    <TrainTodayActionsContext.Provider value={{ startPuzzles, startBlunderCheck, startThreatCheck, openRules: vi.fn() }}>
+    <TrainTodayActionsContext.Provider value={{ startPuzzles, startBlunderCheck, startThreatCheck, startSparring: vi.fn(), openRules: vi.fn() }}>
       <MemoryRouter initialEntries={['/train/threat-check']}>
         <ThreatCheckEndScreen result={result} onDone={onDone} />
         <PathProbe />
@@ -73,6 +74,7 @@ function progressWith(puzzles: TrainModeState, blunderCheck: TrainModeState): { 
         puzzles: { ...PUZZLES_MODE, state: puzzles },
         blunder_check: { ...BLUNDER_CHECK_MODE, state: blunderCheck },
         threat_check: { ...THREAT_CHECK_MODE, state: 'done' },
+        sparring: SPARRING_MODE_OFF,
       },
     } as TrainProgressResponse,
   };

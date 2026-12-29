@@ -206,9 +206,9 @@ async def test_round_trip_over_existing_rows(db_session: AsyncSession) -> None:
 @pytest.mark.parametrize(
     "statement",
     [
-        # All three modes off.
+        # All modes off (Sparring, the fourth, came in Phase 288).
         "UPDATE train_settings SET puzzles_per_session = 0, blunder_check_per_session = 0, "
-        "threat_check_per_session = 0 WHERE user_id = :uid",
+        "threat_check_per_session = 0, sparring_games_per_day = 0 WHERE user_id = :uid",
         "UPDATE train_settings SET threat_check_per_session = 19 WHERE user_id = :uid",
         "UPDATE train_settings SET threat_check_per_session = -1 WHERE user_id = :uid",
         # A prepared session with a day, an open one without, half a window, an unknown status.

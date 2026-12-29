@@ -33,6 +33,8 @@ export const ANALYSIS_PATH = '/analysis';
 const LINE_PARAM = 'line';
 const GAME_ID_PARAM = 'game_id';
 const PLY_PARAM = 'ply';
+/** With `ply`: open the strip on the Sparring turn at that position. */
+export const SPARRING_TURN_PARAM = 'sparring_turn';
 const FEN_PARAM = 'fen';
 const ORIENTATION_PARAM = 'orientation';
 
@@ -121,6 +123,14 @@ export function buildGameAnalysisUrl(gameId: number, ply?: number | null): strin
  */
 export function buildTrainPuzzleAnalysisUrl(gameId: number, ply: number): string {
   return buildGameAnalysisUrl(gameId, ply > 0 ? ply - 1 : null);
+}
+
+/**
+ * /analysis deep link on a turn of a Sparring game, with the turn's points in the move info strip
+ * (Phase 288 D-75). `ply` counts the moves played before the turn, as in the builder above.
+ */
+export function buildSparringTurnAnalysisUrl(gameId: number, ply: number): string {
+  return `${buildTrainPuzzleAnalysisUrl(gameId, ply)}&${SPARRING_TURN_PARAM}=1`;
 }
 
 /**

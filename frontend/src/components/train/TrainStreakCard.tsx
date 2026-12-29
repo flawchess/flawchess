@@ -24,7 +24,7 @@ import { InfoPopover } from '@/components/ui/info-popover';
 import { LoadError } from '@/components/ui/load-error';
 import { FreezeMeter } from '@/components/train/FreezeMeter';
 import { StreakFlame } from '@/components/train/StreakFlame';
-import { TRAIN_LANDING_CARD_MIN_H_CLASS } from '@/components/train/landingStyles';
+import { TRAIN_LANDING_STREAK_CARD_MIN_H_CLASS } from '@/components/train/landingStyles';
 import { useTrainLeaderboard } from '@/hooks/useTrainLeaderboard';
 import { useTrainProgress } from '@/hooks/useTrainProgress';
 import { useUserProfile } from '@/hooks/useUserProfile';
@@ -215,7 +215,7 @@ export function TrainStreakCard(): ReactElement {
   return (
     <Card
       as="section"
-      className={cn('flex w-full flex-col', TRAIN_LANDING_CARD_MIN_H_CLASS)}
+      className={cn('flex w-full flex-col', TRAIN_LANDING_STREAK_CARD_MIN_H_CLASS)}
       data-testid="train-streak-card"
     >
       <CardBody className="grid flex-1 grid-cols-[6rem_minmax(0,1fr)] items-center gap-x-4 lg:grid-cols-[9rem_minmax(0,1fr)]">

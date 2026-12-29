@@ -15,6 +15,7 @@
  * 7. A BOT CHECKMATE holds for BOT_CHECKMATE_VIEW_HOLD_MS so the mating
  *    position is seen before the dialog covers it, and does so even under
  *    reduced motion (it is a read window, not an animation).
+ * 8. Holds from the very render that brings the outcome.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -120,6 +121,23 @@ describe('useResultDialogHold', () => {
       vi.advanceTimersByTime(BOT_CHECKMATE_VIEW_HOLD_MS);
     });
     expect(result.current).toBe(false);
+  });
+
+  it.each([
+    ['win', WIN_OUTCOME],
+    ['bot checkmate', MATED_OUTCOME],
+  ])('holds a %s from the first render with the outcome, so the dialog never flashes', (_label, outcome) => {
+    const seen: boolean[] = [];
+    const { rerender } = renderHook(
+      ({ o }: { o: BotGameOutcome | null }) => {
+        const isHeld = useResultDialogHold(o, USER_COLOR);
+        if (o !== null) seen.push(isHeld);
+      },
+      { initialProps: { o: null as BotGameOutcome | null } },
+    );
+    rerender({ o: outcome });
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen).not.toContain(false);
   });
 
   it('does not hold a reduced-motion win', () => {

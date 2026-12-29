@@ -5,7 +5,7 @@
  *
  * Regression coverage for the prod bug of 2026-12-03: a blunder-check session shrunk from 12
  * to 6 on the phone grew back to 12 because a second open Train page still held 12 in its
- * draft and saved it back. Real timers, like the other draft tests (the debounce is 600 ms).
+ * draft and saved it back. Real timers, like the other draft tests (the debounce is a second).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
@@ -27,7 +27,11 @@ vi.mock('@/api/client', async () => {
 
 import { trainApi } from '@/api/client';
 import { TRAIN_SETTINGS_QUERY_KEY } from '@/hooks/useTrainSettings';
-import { TRAIN_SETTINGS_SAVE_DEBOUNCE_MS, useTrainSettingsDraft } from '@/hooks/useTrainSettingsDraft';
+import {
+  TRAIN_SETTINGS_SAVE_DEBOUNCE_MS,
+  TRAIN_SETTINGS_SAVED_INDICATOR_MS,
+  useTrainSettingsDraft,
+} from '@/hooks/useTrainSettingsDraft';
 import type { TrainSettingsResponse, TrainSettingsUpdate } from '@/types/train';
 
 const SIZE_BEFORE = 12;
@@ -156,5 +160,134 @@ describe('useTrainSettingsDraft: a settings change made on another page', () => 
     await pause(PAST_DEBOUNCE_MS);
 
     expect(trainApi.updateSettings).not.toHaveBeenCalled();
+  });
+});
+
+describe('useTrainSettingsDraft: leaving the page before the debounce has saved', () => {
+  it('saves the edit once instead of dropping it', async () => {
+    const { result, unmount } = renderDraft();
+    await waitFor(() => expect(result.current.draft).not.toBeNull());
+    act(() => result.current.update({ puzzlesPerSession: SIZE_LOCAL_EDIT }));
+    expect(result.current.isDirty).toBe(true);
+    unmount();
+    await waitFor(() => expect(serverRow.puzzles_per_session).toBe(SIZE_LOCAL_EDIT));
+    await pause(PAST_DEBOUNCE_MS);
+    expect(trainApi.updateSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing when nothing was edited', async () => {
+    const { result, unmount } = renderDraft();
+    await waitFor(() => expect(result.current.draft).not.toBeNull());
+    unmount();
+    await pause(0);
+    expect(trainApi.updateSettings).not.toHaveBeenCalled();
+  });
+});
+
+describe('useTrainSettingsDraft: an edit while a save is in flight', () => {
+  /** Answers of the PUTs that wait, in order. The row changes when the answer is let through. */
+  let answers: Array<{ ok: () => void; fail: () => void }>;
+
+  beforeEach(() => {
+    answers = [];
+    vi.mocked(trainApi.updateSettings).mockImplementation(
+      (body: TrainSettingsUpdate) =>
+        new Promise((resolve, reject) => {
+          answers.push({
+            ok: () => {
+              serverRow = { ...serverRow, ...body };
+              resolve(serverRow);
+            },
+            fail: () => reject(new Error('no answer')),
+          });
+        }),
+    );
+  });
+
+  async function saveInFlight() {
+    const rendered = renderDraft();
+    await waitFor(() => expect(rendered.result.current.draft).not.toBeNull());
+    act(() => rendered.result.current.update({ blunderCheckPerSession: SIZE_LOCAL_EDIT }));
+    act(() => rendered.result.current.saveNow());
+    await waitFor(() => expect(answers).toHaveLength(1));
+    return rendered;
+  }
+
+  it('back to the old value is an edit too, and is saved after it', async () => {
+    const { result } = await saveInFlight();
+    act(() => result.current.update({ blunderCheckPerSession: SIZE_BEFORE }));
+    // Start waits for it (`useSavedStartActions`).
+    expect(result.current.isDirty).toBe(true);
+
+    await act(async () => answers[0]?.ok());
+    await waitFor(() => expect(answers).toHaveLength(2), WAIT_OPTIONS);
+    expect(result.current.draft?.blunderCheckPerSession).toBe(SIZE_BEFORE);
+    expect(result.current.isDirty).toBe(true);
+    await act(async () => answers[1]?.ok());
+    await waitFor(() => expect(result.current.isDirty).toBe(false));
+    expect(serverRow.blunder_check_per_session).toBe(SIZE_BEFORE);
+    await pause(PAST_DEBOUNCE_MS);
+    expect(answers).toHaveLength(2);
+  });
+
+  it('a second save waits for the answer of the first', async () => {
+    const { result } = await saveInFlight();
+    act(() => result.current.update({ puzzlesPerSession: SIZE_ELSEWHERE + 3 }));
+    act(() => result.current.saveNow());
+    await pause(PAST_DEBOUNCE_MS);
+    expect(answers).toHaveLength(1);
+    await act(async () => answers[0]?.ok());
+    await waitFor(() => expect(answers).toHaveLength(2), WAIT_OPTIONS);
+    expect(savedBodies()[1]).toMatchObject({
+      puzzles_per_session: SIZE_ELSEWHERE + 3,
+      blunder_check_per_session: SIZE_LOCAL_EDIT,
+    });
+  });
+
+  it('leaving the page then still saves the last value, after the one in flight', async () => {
+    const { result, unmount } = await saveInFlight();
+    act(() => result.current.update({ blunderCheckPerSession: SIZE_BEFORE }));
+    unmount();
+    await pause(0);
+    expect(answers).toHaveLength(1);
+    await act(async () => answers[0]?.ok());
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(async () => answers[1]?.ok());
+    expect(serverRow.blunder_check_per_session).toBe(SIZE_BEFORE);
+  });
+
+  it('a save that fails keeps the edit, is not repeated by itself, and can be pressed again', async () => {
+    const { result } = await saveInFlight();
+    await act(async () => answers[0]?.fail());
+    await waitFor(() => expect(result.current.indicator).toBe('error'));
+    await pause(PAST_DEBOUNCE_MS);
+    expect(answers).toHaveLength(1);
+    expect(result.current.isDirty).toBe(true);
+    expect(result.current.draft?.blunderCheckPerSession).toBe(SIZE_LOCAL_EDIT);
+    act(() => result.current.saveNow());
+    await waitFor(() => expect(answers).toHaveLength(2));
+  });
+
+  it('a save whose answer was lost may be stored: an amount set back meanwhile is still sent', async () => {
+    const { result } = await saveInFlight();
+    act(() => result.current.update({ blunderCheckPerSession: SIZE_BEFORE }));
+    serverRow = { ...serverRow, blunder_check_per_session: SIZE_LOCAL_EDIT };
+    await act(async () => answers[0]?.fail());
+    expect(result.current.isDirty).toBe(true);
+    await waitFor(() => expect(answers).toHaveLength(2), WAIT_OPTIONS);
+    await act(async () => answers[1]?.ok());
+    await waitFor(() => expect(result.current.isDirty).toBe(false));
+    expect(serverRow.blunder_check_per_session).toBe(SIZE_BEFORE);
+  });
+
+  it('the error stays when the save before it had just succeeded', async () => {
+    const { result } = await saveInFlight();
+    act(() => result.current.update({ blunderCheckPerSession: SIZE_BEFORE }));
+    await act(async () => answers[0]?.ok());
+    await waitFor(() => expect(answers).toHaveLength(2), WAIT_OPTIONS);
+    await act(async () => answers[1]?.fail());
+    await waitFor(() => expect(result.current.indicator).toBe('error'));
+    await pause(TRAIN_SETTINGS_SAVED_INDICATOR_MS);
+    expect(result.current.indicator).toBe('error');
   });
 });

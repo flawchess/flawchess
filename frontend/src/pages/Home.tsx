@@ -59,6 +59,10 @@ const FEATURES: {
           term: 'Threat Check',
           text: `Always ask what your opponent is up to. After each of their moves, you have ${QUESTION_SECONDS} seconds to spot the biggest threat.`,
         },
+        {
+          term: 'Sparring',
+          text: 'Play games against human-like bots with those same checks at every move: spot the threat, judge how critical the position is, confirm your move.',
+        },
     ],
     screenshot: { src: '/screenshots/personalized-puzzle.png', alt: 'Personalized puzzle solved: the best move arrow on the board, the coach verdict with points earned, the original game blunder, and the engine line' },
     imagePosition: 'right',
@@ -164,7 +168,7 @@ const FAQ_ITEMS: {
     value: 'improve',
     question: 'How can I improve my chess with FlawChess?',
     answer:
-      'In three ways. First, analysis finds the flaws: Stockfish runs over your whole chess.com and lichess history and tags mistakes with missed and allowed tactics. Second, training helps you fix them: your own blunders come back as puzzles on a spaced-repetition schedule, mixed with quiet positions where several moves are fine, until the patterns stick. Blunder Check replays move sequences from real games and has you call each move good or blunder before it is played, building the habit that prevents easy-to-see blunders, and Threat Check has you spot your opponent\'s biggest threat after each of their moves. Third, you can practise against human-like bots powered by the FlawChess Engine: 36 named opponents with different ELO ratings and playing style. Every game you finish becomes an analyzable game in your library like any other.',
+      'In three ways. First, analysis finds the flaws: Stockfish runs over your whole chess.com and lichess history and tags mistakes with missed and allowed tactics. Second, training helps you fix them: your own blunders come back as puzzles on a spaced-repetition schedule, mixed with quiet positions where several moves are fine, until the patterns stick. Blunder Check replays move sequences from real games and has you call each move good or blunder before it is played, building the habit that prevents easy-to-see blunders, Threat Check has you spot your opponent\'s biggest threat after each of their moves, and Sparring puts both into a full game against a bot. Third, you can practise against human-like bots powered by the FlawChess Engine: 36 named opponents with different ELO ratings and playing style. Every game you finish becomes an analyzable game in your library like any other.',
   },
   {
     value: 'data',
@@ -288,7 +292,7 @@ const WEB_APP_JSON_LD = JSON.stringify({
   name: 'FlawChess',
   url: 'https://flawchess.com/',
   description:
-    'Find and fix your chess flaws. Analyze your chess.com and lichess games for free, train on your own blunders, learn to spot threats, and play human-like bots.',
+    'Find and fix your chess flaws. Analyze your chess.com and lichess games for free, train on your own blunders, spot threats, and spar with human-like bots.',
   applicationCategory: 'GameApplication',
   operatingSystem: 'Any',
   browserRequirements: 'Requires JavaScript and a modern browser.',
@@ -372,7 +376,7 @@ export function HomePageContent() {
               <div className="absolute left-1/2 top-1/2 h-10 w-72 -translate-x-1/2 -translate-y-1/2 bg-[radial-gradient(ellipse_at_center,rgb(var(--brand-glow)/0.35),transparent_70%)] blur-md" />
             </div>
             <p className="mt-4 text-base leading-relaxed text-muted-foreground">
-              Find and fix your chess flaws. Analyze your chess.com and lichess games for free, train on puzzles built from your own blunders, learn to spot threats, and play human-like bots.
+              Find and fix your chess flaws. Analyze your chess.com and lichess games for free, train on puzzles built from your own blunders, spot threats, and play or spar with human-like bots.
             </p>
             <div className="mt-6 lg:mt-8 flex flex-row items-center justify-center gap-3">
               <Button

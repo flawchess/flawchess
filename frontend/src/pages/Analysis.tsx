@@ -35,7 +35,7 @@
  */
 
 import { startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, RefObject } from 'react';
+import type { CSSProperties, ReactNode, RefObject } from 'react';
 import { useNavigate } from 'react-router';
 import { Chess } from 'chess.js';
 import { getLastMove, getPosition, useAnalysisBoard } from '@/hooks/useAnalysisBoard';
@@ -48,9 +48,13 @@ import { useExplainLineEntry } from '@/hooks/analysis/useExplainLineEntry';
 import { AnalysisMoreMenu, type AnalysisPlatformLink } from '@/components/analysis/AnalysisMoreMenu';
 import { ExplainBar } from '@/components/analysis/ExplainBar';
 import { AnalysisPendingPill } from '@/components/library/AnalysisPendingPill';
+import { eligibleExplainMarker } from '@/lib/explainBar';
 import { resolveMoveInfo } from '@/lib/moveInfo';
 import { useAnalysisBoardArrows } from '@/hooks/analysis/useAnalysisBoardArrows';
 import { usePositionThreats } from '@/hooks/analysis/usePositionThreats';
+import { useSparringReview } from '@/hooks/analysis/useSparringReview';
+import { SparringStatsCard } from '@/components/analysis/SparringStatsCard';
+import { SparringTurnChip } from '@/components/analysis/SparringReviewChips';
 import { useStockfishEngine } from '@/hooks/useStockfishEngine';
 import type { StockfishEngineState } from '@/hooks/useStockfishEngine';
 import { useStockfishGradingEngine } from '@/hooks/useStockfishGradingEngine';
@@ -77,7 +81,7 @@ import { useLiveFacepalm, withFacepalmMarker } from '@/hooks/analysis/useLiveFac
 import { bestLineCandidate } from '@/lib/liveFacepalm';
 import { useTacticLines, useLibraryGame } from '@/hooks/useLibrary';
 import { buildGameAnalysisUrl, buildPositionShareUrl } from '@/lib/analysisUrl';
-import { platformPositionUrl } from '@/lib/platformLinks';
+import { isSelfHostedPlatform, platformPositionUrl } from '@/lib/platformLinks';
 import type { PasteParseResult, PastedGameHeaders } from '@/lib/pastedGame';
 import { buildAnalysisPgn, gamePgnHeaders } from '@/lib/pgn';
 import { takePastedGameHandoff } from '@/lib/pastedGameHandoff';
@@ -331,7 +335,7 @@ export default function Analysis() {
   // Everything the page learns from the URL alone (useAnalysisRouteParams.ts).
   // autoOrientation stays local below — it needs gameData, which needs gameId
   // from THIS hook, see useAnalysisRouteParams.ts's header for the ordering reason.
-  const { lineSans, rootFenSeed, urlOrientation, gameId, initialPly, isGameMode } =
+  const { lineSans, rootFenSeed, urlOrientation, gameId, initialPly, sparringTurnPly, isGameMode } =
     useAnalysisRouteParams();
 
   const layoutMode = useAnalysisLayoutMode();
@@ -1195,7 +1199,10 @@ export default function Analysis() {
   const fastForward = useFastForward({
     enabled: isGameMode,
     mainLine,
-    currentNodeId,
+    // Bug fix: the LIVE node, not the page's deferred one. A run stops when the node is not the
+    // one it just commanded. The deferred copy often lags a step, so the run stopped by itself
+    // after a few moves, and missed a step back that landed on the lagging node.
+    currentNodeId: liveBoardState.currentNodeId,
     currentPly: evalChartPly,
     stopPlies: fastForwardStopPlies,
     goToNode,
@@ -1720,10 +1727,37 @@ export default function Analysis() {
   // Red threat arrows (Phase 273 D-68): admins only (282 D-50), behind the Settings > Board switch. The
   // server runs the Threat Check grader on the position (up to ~2 s), so nothing is asked for
   // while fast-forward runs through positions.
-  const positionThreats = usePositionThreats(
-    position,
-    userProfile?.is_superuser === true && boardArrowSettings.threatArrows && !fastForwardRunning,
+  const liveThreatArrows = userProfile?.is_superuser === true && boardArrowSettings.threatArrows;
+  const positionThreats = usePositionThreats(position, liveThreatArrows && !fastForwardRunning);
+  // The stored threats, answers and points of a Sparring game, for its player (Phase 288 D9, D-70).
+  const sparringReview = useSparringReview({
+    // A PGN pasted over the game keeps the URL's id, but the moves are another game's.
+    gameId: pastedHeaders === null ? gameId : null,
+    isBotGame: isSelfHostedPlatform(gameData?.platform),
+    nodes,
+    mainLine,
+    mainlinePly: currentMainlinePly,
+    goToNode,
+    // Best and Punish of a bot's mistake, or the stepper of an opened line.
+    isStripTaken:
+      explainBarControls.state.kind === 'got-it' ||
+      eligibleExplainMarker(gameData?.flaw_markers, currentMainlinePly) !== null,
+    initialTurnPly: sparringTurnPly,
+  });
+  const { chips: sparringChips, onChipClick: onSparringChipClick, onChipHover: onSparringChipHover } = sparringReview;
+  // Stable, a prop of the memoized VariationTree.
+  const renderSparringChip = useCallback(
+    (nodeId: NodeId): ReactNode => {
+      const chip = sparringChips.get(nodeId);
+      return chip === undefined ? null : (
+        <SparringTurnChip chip={chip} onClick={onSparringChipClick} onHover={onSparringChipHover} />
+      );
+    },
+    [sparringChips, onSparringChipClick, onSparringChipHover],
   );
+  // The stored ones first, also for an admin: the answer was graded by them, and the live search
+  // draws nothing while it runs.
+  const shownThreats = sparringReview.threats ?? positionThreats;
 
   // Board-overlay derivation (arrows + square markers, sideline move-list coloring,
   // last-move tier tint) lives in useAnalysisBoardArrows; see its file header.
@@ -1749,8 +1783,9 @@ export default function Analysis() {
       flawMarkers: gameData?.flaw_markers,
       nextMoveArrowEnabled: boardArrowSettings.nextMoveArrow,
       bestMoveArrowEnabled: boardArrowSettings.bestMoveArrow,
-      threatUcis: positionThreats.threats,
-      smallerThreatUcis: positionThreats.smaller,
+      threatUcis: shownThreats.threats,
+      smallerThreatUcis: shownThreats.smaller,
+      wrongThreatUci: sparringReview.wrongArrow,
       hoveredQualityMoves,
       flawChessEnabled,
       flawChessRankedLines: flawChessEngine.rankedLines,
@@ -2407,6 +2442,7 @@ export default function Analysis() {
       pinnedFooter={hasPhoneFooter ? undefined : desktopBoardControls}
       evalChartReady={evalChartReady}
       evalPending={evalPending}
+      hasGameStats={sparringReview.score !== null}
       movesTab={
         <MovesTab
           moveListKey={moveListKey}
@@ -2434,6 +2470,7 @@ export default function Analysis() {
               // work in free-play mode too. deleteSubtree is always safe — it recovers
               // currentNodeId to the fork parent when the current node is deleted.
               onDeleteLine={deleteSubtree}
+              renderMoveAccessory={renderSparringChip}
             />
           }
           // Two-column layout: the eval chart under the move list (D-03, D-10). Phones keep
@@ -2448,6 +2485,8 @@ export default function Analysis() {
             <ExplainBar
               {...explainBarControls}
               moveInfo={moveInfo}
+              sparringTurn={sparringReview.breakdown}
+              isSparringPreview={sparringReview.isPreview}
               pendingBadge={
                 isMobile && evalPending && gameId != null ? (
                   <AnalysisPendingPill gameId={gameId} leased={gameData.active_eval_status === 'leased'} />
@@ -2516,6 +2555,11 @@ export default function Analysis() {
           evalPending={evalPending}
           gameId={gameId}
           leased={gameData?.active_eval_status === 'leased'}
+          sparringCard={
+            sparringReview.score && (
+              <SparringStatsCard score={sparringReview.score} isPending={sparringReview.isPending} />
+            )
+          }
         />
       }
     />

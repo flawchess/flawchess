@@ -6,8 +6,7 @@
  * roughly 300-400ms for a few-hundred-pixel delta, with no way to tune it).
  * Slowing down the Train tour's step-1 scroll-into-view requires an
  * explicit, tunable animation instead. This module is that single tween; the
- * one caller today is `useTrainTour.ts`'s
- * `TOUR_SCROLL_DURATION_MS`.
+ * callers are `useTrainTour.ts` and `useScrollToRosterRow.ts`.
  */
 
 /** Ease-in-out cubic — accelerates then decelerates, approximating the native
@@ -29,21 +28,28 @@ function easeInOutCubic(progress: number): number {
  *   floating-point easing residue never leaves the scroll a pixel short.
  * - Falls back to the single-step write if `requestAnimationFrame` is not a
  *   function (keeps the module safe under any test/runtime environment).
+ *
+ * Returns a function that stops the animation where it is.
  */
-export function animateScrollTop(element: HTMLElement, deltaPx: number, durationMs: number): void {
-  if (deltaPx === 0) return;
+export function animateScrollTop(element: HTMLElement, deltaPx: number, durationMs: number): () => void {
+  if (deltaPx === 0) return () => {};
   const start = element.scrollTop;
   const destination = start + deltaPx;
   if (durationMs <= 0 || typeof requestAnimationFrame !== 'function') {
     element.scrollTop = destination;
-    return;
+    return () => {};
   }
 
   const startTime = performance.now();
+  let isStopped = false;
   const tick = (now: number): void => {
+    if (isStopped) return;
     const progress = Math.min(1, (now - startTime) / durationMs);
     element.scrollTop = progress === 1 ? destination : start + deltaPx * easeInOutCubic(progress);
     if (progress < 1) requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
+  return () => {
+    isStopped = true;
+  };
 }

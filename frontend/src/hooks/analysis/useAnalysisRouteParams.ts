@@ -32,6 +32,7 @@ import {
   parseAnalysisLineParam,
   parseAnalysisFenParam,
   parseAnalysisOrientationParam,
+  SPARRING_TURN_PARAM,
 } from '@/lib/analysisUrl';
 
 export interface UseAnalysisRouteParamsResult {
@@ -45,6 +46,11 @@ export interface UseAnalysisRouteParamsResult {
   gameId: number | null;
   /** Parsed `?ply=`; `null` when absent or NaN. */
   initialPly: number | null;
+  /**
+   * The Sparring turn to open on (Phase 288 D-75), as moves played before it: the turn at the
+   * position `ply` opens. `null` without the param.
+   */
+  sparringTurnPly: number | null;
   /** True iff `gameId` is present — the page's game-mode/free-play switch. */
   isGameMode: boolean;
 }
@@ -108,5 +114,7 @@ export function useAnalysisRouteParams(): UseAnalysisRouteParamsResult {
   // access in Analysis.tsx).
   const isGameMode = gameId != null;
 
-  return { lineSans, rootFenSeed, urlOrientation, gameId, initialPly, isGameMode };
+  const sparringTurnPly = searchParams.has(SPARRING_TURN_PARAM) && initialPly !== null ? initialPly + 1 : null;
+
+  return { lineSans, rootFenSeed, urlOrientation, gameId, initialPly, sparringTurnPly, isGameMode };
 }

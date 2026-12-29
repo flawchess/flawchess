@@ -55,6 +55,7 @@ EXPECTED_STEP_IDS = (
     "library-stats",
     "threat-check",
     "themes",
+    "sparring",
 )
 
 

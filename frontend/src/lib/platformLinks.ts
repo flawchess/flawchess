@@ -36,6 +36,11 @@ const CHESS_COM_GAME_RE = /^(https?:\/\/(?:www\.)?chess\.com)\/game\/(live|daily
  */
 const SELF_HOSTED_PLATFORM = 'flawchess';
 
+/** True for a game played on FlawChess itself, against a bot. */
+export function isSelfHostedPlatform(platform: string | undefined): boolean {
+  return platform?.toLowerCase() === SELF_HOSTED_PLATFORM;
+}
+
 export function platformPlyUrl(
   platform: string,
   platformUrl: string | null,
@@ -61,7 +66,7 @@ export function platformPositionUrl(
 ): string | null {
   if (!platformUrl) return null;
   const p = platform.toLowerCase();
-  if (p === SELF_HOSTED_PLATFORM) return null;
+  if (isSelfHostedPlatform(p)) return null;
 
   if (p === 'lichess') {
     // Default orientation is white's POV; append /black to flip to black's side.
@@ -104,7 +109,7 @@ export function gamePlatformUrl(
   userColor: string,
 ): string | null {
   if (!platformUrl) return null;
-  if (platform.toLowerCase() === SELF_HOSTED_PLATFORM) return null;
+  if (isSelfHostedPlatform(platform)) return null;
   if (platform.toLowerCase() === 'lichess' && userColor.toLowerCase() === 'black') {
     return `${platformUrl}/black`;
   }

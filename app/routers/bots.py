@@ -4,12 +4,14 @@ HTTP layer only — validation, auth, service call, response/422 mapping. All
 persistence/rating-derivation logic lives in store_bot_game_service.
 """
 
+import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_async_session
+from app.core.dev_clock import dev_now_utc
 from app.models.user import User
 from app.repositories import game_repository
 from app.schemas.bots import PersonaWinsResponse, StoreBotGameRequest, StoreBotGameResponse
@@ -28,6 +30,7 @@ async def store_game(
     data: StoreBotGameRequest,
     session: Annotated[AsyncSession, Depends(get_async_session)],
     user: Annotated[User, Depends(current_active_user)],
+    now_utc: Annotated[datetime.datetime, Depends(dev_now_utc)],
 ) -> StoreBotGameResponse:
     """Persist a finished bot game as a platform='flawchess' Library game.
 
@@ -44,7 +47,7 @@ async def store_game(
     from the code. The message stays variable-free so Sentry grouping is
     unaffected (CLAUDE.md Sentry rule).
     """
-    result = await store_bot_game_service.store_bot_game(session, user.id, data)
+    result = await store_bot_game_service.store_bot_game(session, user.id, data, now_utc=now_utc)
     if isinstance(result, str):
         raise HTTPException(
             status_code=422,

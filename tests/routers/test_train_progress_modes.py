@@ -84,6 +84,7 @@ async def _seed_settings(
         "blunder_check_notice_from": notice_from,
         # Phase 282: Threat Check off (the table's default of 3 would make it a required mode).
         "threat_check_per_session": 0,
+        "sparring_games_per_day": 0,
     }
     async with _maker(test_engine)() as session, session.begin():
         await session.execute(

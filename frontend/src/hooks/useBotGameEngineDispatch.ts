@@ -206,6 +206,8 @@ export interface UseBotGameEngineDispatchOptions {
    * `botLineTrigger.ts`'s header for why the sigmoid cannot carry this
    * signal. The voice hook keeps the previous value itself. */
   onBotMoveGraded: (cp: number, ply: number) => void;
+  /** See `BotGameExtras.onBotMoveChosen`. Must be stable. */
+  onBotMoveChosen?: (uci: string) => void;
 }
 
 export interface UseBotGameEngineDispatchResult {
@@ -246,6 +248,7 @@ export function useBotGameEngineDispatch(
     bumpConsecutiveLowScoreTurns,
     applyDrawOfferUpdate,
     onBotMoveGraded,
+    onBotMoveChosen,
   } = options;
 
   const poolRef = useRef<WorkerPool | null>(null);
@@ -369,10 +372,16 @@ export function useBotGameEngineDispatch(
           return { uci: searchedUci, fromBook: false };
         };
 
+        /** The move as soon as it is known: up to a reveal delay before it is on the board. */
+        const announceMove = (choice: { uci: string; fromBook: boolean }): { uci: string; fromBook: boolean } => {
+          if (!controller.signal.aborted) onBotMoveChosen?.(choice.uci);
+          return choice;
+        };
+
         let resolved: { uci: string; fromBook: boolean };
         try {
           [resolved] = await Promise.all([
-            resolveMove(),
+            resolveMove().then(announceMove),
             // The reveal delay is still a floor run alongside the search — but
             // clamped to the SAME deadline so it can never itself push a
             // low-clock bot past its own deadline. It is also what puts a
@@ -546,6 +555,7 @@ export function useBotGameEngineDispatch(
       // useBotGame.ts) — listing it changes nothing about when runBotTurn is
       // recreated.
       onBotMoveGraded,
+      onBotMoveChosen,
       // abortControllerRef/setIsBotThinking are stable cross-hook props passed
       // in as options (ref identity and setState setter identity never
       // change) — listing them changes nothing about when runBotTurn is

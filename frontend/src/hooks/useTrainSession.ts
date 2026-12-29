@@ -333,14 +333,36 @@ export function useTrainSession(): UseTrainSessionResult {
   useEffect(() => {
     composeFailedRef.current = composeFailed;
   }, [composeFailed]);
+  // Set in the press itself. Bug fix (Phase 288 review): a Start that waited for a settings save
+  // composes in the same commit in which that save asks for a re-read. `isStarting` was still
+  // false there, and the read took the epoch of the compose, so its answer was not dropped.
+  const isComposingRef = useRef(false);
+  // The re-read is caught up when that compose fails and the landing stays.
+  const hasSkippedReadRef = useRef(false);
   const loadSession = useCallback(() => {
+    if (isComposingRef.current) {
+      hasSkippedReadRef.current = true;
+      return;
+    }
     // A failed Start's error line clears once the landing is read again. Only a failed compose
     // is reset: resetting a pending one would hide its spinner before it lands.
     if (composeFailedRef.current) resetCompose();
     mutateRead();
   }, [mutateRead, resetCompose]);
 
-  const composeSession = useCallback(() => mutateComposeAsync(), [mutateComposeAsync]);
+  const composeSession = useCallback(async (): Promise<TrainSessionResponse> => {
+    isComposingRef.current = true;
+    hasSkippedReadRef.current = false;
+    try {
+      return await mutateComposeAsync();
+    } catch (error) {
+      // Not `loadSession`, which would clear the error line.
+      if (hasSkippedReadRef.current) mutateRead();
+      throw error;
+    } finally {
+      isComposingRef.current = false;
+    }
+  }, [mutateComposeAsync, mutateRead]);
 
   const advance = useCallback(() => {
     // Block-and-retry: never advance past a puzzle whose solve has

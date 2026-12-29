@@ -45,9 +45,14 @@ export function useDismissThreatCheckNotice() {
   return useDismissLaunchNotice(trainApi.dismissThreatCheckNotice, 'threat_check_notice');
 }
 
+/** POST /train/sparring-notice/dismiss: the Sparring launch notice (Phase 288). */
+export function useDismissSparringNotice() {
+  return useDismissLaunchNotice(trainApi.dismissSparringNotice, 'sparring_notice');
+}
+
 function useDismissLaunchNotice(
   dismiss: () => Promise<void>,
-  flag: 'blunder_check_notice' | 'threat_check_notice',
+  flag: 'blunder_check_notice' | 'threat_check_notice' | 'sparring_notice',
 ) {
   const queryClient = useQueryClient();
   return useMutation({

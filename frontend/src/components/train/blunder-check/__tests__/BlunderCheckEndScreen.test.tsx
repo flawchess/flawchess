@@ -28,6 +28,7 @@ import { TrainTodayActionsContext } from '@/components/train/trainTodayActions';
 import {
   PHASE_251_PROGRESS_FIELDS,
   PUZZLES_MODE,
+  SPARRING_MODE_OFF,
   THREAT_CHECK_MODE,
 } from '@/components/train/__tests__/trainProgressFixtures';
 import type { SessionResultResponse } from '@/types/blunderCheck';
@@ -179,6 +180,7 @@ describe('BlunderCheckEndScreen continue with Puzzles (D-12)', () => {
             ...PHASE_251_PROGRESS_FIELDS.modes,
             puzzles: { ...PUZZLES_MODE, state: puzzles },
             threat_check: { ...THREAT_CHECK_MODE, state: threatCheck },
+            sparring: SPARRING_MODE_OFF,
           },
         } as TrainProgressResponse,
       };
@@ -186,7 +188,7 @@ describe('BlunderCheckEndScreen continue with Puzzles (D-12)', () => {
 
     function renderWithThreeActions(): void {
       render(
-        <TrainTodayActionsContext.Provider value={{ startPuzzles, startBlunderCheck, startThreatCheck, openRules: vi.fn() }}>
+        <TrainTodayActionsContext.Provider value={{ startPuzzles, startBlunderCheck, startThreatCheck, startSparring: vi.fn(), openRules: vi.fn() }}>
           <MemoryRouter initialEntries={['/train']}>
             <BlunderCheckEndScreen result={RESULT} onDone={() => undefined} />
           </MemoryRouter>

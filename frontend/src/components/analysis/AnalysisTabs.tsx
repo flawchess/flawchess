@@ -20,7 +20,7 @@ import { TemperatureSelector } from '@/components/analysis/TemperatureSelector';
 import type { HoveredQualityMove } from '@/components/analysis/MaiaMoveQualityBar';
 import type { MoveQualityEval, EngineLine } from '@/components/analysis/MovesByRatingChart';
 import { AnalysisTagsPanel } from '@/components/analysis/AnalysisTagsPanel';
-import { EvalChart } from '@/components/library/EvalChart';
+import { EVAL_CHART_SLIDER_HEIGHT_CLASS, EvalChart } from '@/components/library/EvalChart';
 import { AnalysisPendingPill } from '@/components/library/AnalysisPendingPill';
 import { FlawChessIcon } from '@/components/icons/FlawChessIcon';
 import { STOCKFISH_ACCENT, MAIA_ACCENT, FLAWCHESS_ENGINE_ACCENT } from '@/lib/theme';
@@ -236,7 +236,17 @@ export function EvalChartPanel({
     );
   }
   if (evalPending && gameId != null) {
-    return <AnalysisPendingPill gameId={gameId} leased={gameData?.active_eval_status === 'leased'} />;
+    // The chart's height (plot and slider) from the start, so nothing moves when it lands. In the
+    // phones' Eval tab the badge is at the top: on a short screen the middle of the slot is below the fold.
+    return (
+      <div data-testid="analysis-eval-chart-pending" className="relative">
+        <div className={heightClass} />
+        <div className={EVAL_CHART_SLIDER_HEIGHT_CLASS} />
+        <div className="absolute inset-0 flex items-start justify-center trainside:items-center">
+          <AnalysisPendingPill gameId={gameId} leased={gameData?.active_eval_status === 'leased'} />
+        </div>
+      </div>
+    );
   }
   return null;
 }
@@ -850,18 +860,28 @@ export type StatsTabProps = {
   evalPending: boolean;
   gameId: number | null;
   leased: boolean;
+  /** The statistics of a Sparring game (Phase 288 D-78); null for every other game. */
+  sparringCard: ReactNode | null;
 };
 
-// The "Stats" tab content (game mode only): the accuracy table, plus the Missed/Allowed/Context
+// The "Stats" tab content (game mode only): a Sparring game's own statistics, the accuracy table, plus the Missed/Allowed/Context
 // chips in the two-column layout (phones keep the chips in their Eval tab).
 // While analysis is still in flight the tab shows the SAME Analyzing pill the Eval
 // tab uses, then swaps to the panel once evals land — so the tab is present the
 // whole time instead of only popping into existence once evals arrive.
-export function StatsTab({ evalChartReady, tagsPanel, evalPending, gameId, leased }: StatsTabProps): ReactElement {
+export function StatsTab({
+  evalChartReady,
+  tagsPanel,
+  evalPending,
+  gameId,
+  leased,
+  sparringCard,
+}: StatsTabProps): ReactElement {
   return (
     <TabsContent value="stats" className="min-h-0 overflow-y-auto thin-scrollbar">
       {/* No horizontal padding: full tab width, like the Moves card (Phase 267 UAT). */}
-      <div className="pt-1">
+      <div className="space-y-2 pt-1">
+        {sparringCard}
         {evalChartReady ? (
           tagsPanel
         ) : evalPending && gameId != null ? (
@@ -877,6 +897,8 @@ export function StatsTab({ evalChartReady, tagsPanel, evalPending, gameId, lease
 export type AnalysisTabsProps = {
   evalChartReady: boolean;
   evalPending: boolean;
+  /** The game has statistics of its own, which need no analysis (a Sparring game, D-78). */
+  hasGameStats: boolean;
   movesTab: ReactNode;
   /** Phones only; null in the two-column layout, which has no Eval tab (D-03). */
   evalTab: ReactNode | null;
@@ -924,13 +946,14 @@ function triggerClassFor(hasEvalTab: boolean, hasStatsTab: boolean): string {
 // The full tabbed panel — the phone takeover's whole body AND the two-column layout's right
 // column (only one layout tree renders at a time, so the Tabs mount exactly once). Needs a height-bounded flex parent so each tab's internal scroller
 // resolves. The Stats trigger/content render whenever the game is analyzed OR
-// still being analyzed (evalChartReady || evalPending) — present with an
+// still being analyzed (evalChartReady || evalPending), or has statistics of its own — present with an
 // Analyzing pill during analysis, then the panel once evals land; free play / idle
 // unanalyzed games omit them, and the Tabs subtree never remounts across the
 // transition (no cursor/variation-tree loss).
 export function AnalysisTabs({
   evalChartReady,
   evalPending,
+  hasGameStats,
   movesTab,
   evalTab,
   humanTab,
@@ -939,7 +962,7 @@ export function AnalysisTabs({
   pinnedStrip,
   pinnedFooter,
 }: AnalysisTabsProps): ReactElement {
-  const hasStatsTab = evalChartReady || evalPending;
+  const hasStatsTab = evalChartReady || evalPending || hasGameStats;
   const hasEvalTab = evalTab !== null;
   const triggerClass = triggerClassFor(hasEvalTab, hasStatsTab);
   return (

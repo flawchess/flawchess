@@ -8,37 +8,18 @@
  * controls here.
  */
 
-import { useRef } from 'react';
 import type { ReactElement } from 'react';
 import { format } from 'date-fns';
-import { PersonaCard } from '@/components/bots/PersonaCard';
+import { PersonaRoster } from '@/components/bots/PersonaRoster';
+import { StickyRosterHost } from '@/components/bots/StickyRosterHost';
 import { FeedbackAskBubble } from '@/components/feedback/FeedbackAskBubble';
 import { TrainBotBubble } from '@/components/train/TrainBotBubble';
 import { Button } from '@/components/ui/button';
 import { InfoPopover } from '@/components/ui/info-popover';
-import { useIsStuck } from '@/hooks/useIsStuck';
 import { trackFeature } from '@/lib/analytics';
 import { rosterHost, ROSTER_HUMAN_LIKE_LINE } from '@/lib/botGameCopy';
 import { devClockNow, readDevClockOffsetMinutes } from '@/lib/devClock';
-import {
-  STYLE_SECTION_ORDER,
-  RUNGS,
-  personasForRung,
-  type Persona,
-} from '@/lib/personas/personaRegistry';
-import type { Style } from '@/lib/engine/styleOpeningLines';
-import { ATTACKER_ACCENT, TRICKSTER_ACCENT, GRINDER_ACCENT, WALL_ACCENT } from '@/lib/theme';
-import { cn } from '@/lib/utils';
-
-/** Per-style section-heading accent (the heading text is the style's
- * own display name — "Wall", never "Solid Wall"/"Great Wall"). Mirrors
- * `personaAvatars.ts`'s `PERSONA_STYLE_TINT` exhaustiveness convention. */
-const STYLE_ACCENT: Record<Style, string> = {
-  Attacker: ATTACKER_ACCENT,
-  Trickster: TRICKSTER_ACCENT,
-  Grinder: GRINDER_ACCENT,
-  Wall: WALL_ACCENT,
-};
+import type { Persona } from '@/lib/personas/personaRegistry';
 
 export interface PersonaGridProps {
   onSelectPersona: (persona: Persona) => void;
@@ -77,9 +58,13 @@ export interface PersonaGridProps {
  * `varianceBonus` and `contempt` only bite on the Light/Deep rungs, while the
  * prior reweighting and opening books tilt every rung.
  *
+ * The host stays in view while the roster scrolls, together with the names of
+ * the styles (`StickyRosterHost`).
+ *
  * While the milestone feedback ask is active (`feedbackAskDays`
  * non-null) Hilda's `FeedbackAskBubble` takes this slot instead of the host
- * greeting.
+ * greeting. It scrolls away, only the names of the styles stay: an ask should
+ * not follow the player down the page.
  */
 function BotWelcomeBubble({ feedbackAskDays }: { feedbackAskDays: number | null }): ReactElement {
   if (feedbackAskDays != null) {
@@ -87,9 +72,12 @@ function BotWelcomeBubble({ feedbackAskDays }: { feedbackAskDays: number | null 
     // explainer popover is hidden for that stretch (acceptable: eligible users
     // have 5+ active days). Guests are never eligible.
     return (
-      <section data-testid="bots-intro" className="space-y-3 text-sm text-muted-foreground">
-        <FeedbackAskBubble surface="bots" activeDays={feedbackAskDays} avatarSize="large" />
-      </section>
+      <>
+        <section data-testid="bots-intro" className="space-y-3 text-sm text-muted-foreground">
+          <FeedbackAskBubble surface="bots" activeDays={feedbackAskDays} avatarSize="large" />
+        </section>
+        <StickyRosterHost />
+      </>
     );
   }
   // Rotation day is computed HERE, in the component, from the dev clock —
@@ -98,74 +86,46 @@ function BotWelcomeBubble({ feedbackAskDays }: { feedbackAskDays: number | null 
   const host = rosterHost({ today });
 
   return (
-    <section data-testid="bots-intro" className="space-y-3 text-sm text-muted-foreground">
-      <div data-testid="bots-welcome-bubble">
-        <TrainBotBubble persona={host.persona} state="prompt" avatarSize="large">
-          {/* The info trigger sits inline at the END of the greeting it
-              expands (Train landing pattern). `align-middle` keeps the 16px
-              glyph on the text baseline when the sentence wraps. */}
-          <p>
-            {host.copy} {ROSTER_HUMAN_LIKE_LINE}{' '}
-            <span className="inline-flex align-middle">
-              <InfoPopover ariaLabel="About the bot opponents" testId="bots-intro-info">
-                <div className="max-w-xs space-y-2">
-                  {/* Non-technical engine explainer, kept in the register
-                      of AnalysisTabs.tsx's FlawChessInfoTooltip: no "Maia", no
-                      "MCTS", no "expectimax". It describes what the engine
-                      KNOWS (how players at a rating move), never that the
-                      bot calculates — 20 of the 36 personas run no search
-                      at all. */}
-                  <p>
-                    These bots are driven by the FlawChess Engine and play like human players, not
-                    like weakened engines. Beyond which move is objectively best, it models how real
-                    players at a given rating actually move: which moves they find, and which they
-                    miss.
-                  </p>
-                  <p>
-                    So a bot never plays perfectly and then throws in a random blunder, the way a
-                    dialed-down engine does. Its mistakes look like the ones you meet online.
-                  </p>
-                  <p>
-                    Each style tilts that further: Attackers press, Tricksters play for
-                    complications, Grinders trade down and never resign, Walls keep it quiet.
-                  </p>
-                </div>
-              </InfoPopover>
-            </span>
-          </p>
-        </TrainBotBubble>
-      </div>
-    </section>
-  );
-}
-
-/** The playing styles above the columns. They stay at the top of the screen while the cards scroll under them. */
-function StyleHeaderRow(): ReactElement {
-  const ref = useRef<HTMLDivElement>(null);
-  const isStuck = useIsStuck(ref);
-  return (
-    <div
-      ref={ref}
-      // The margins take the padding back, so the page looks the same until the row sticks.
-      className={cn(
-        'sticky top-0 z-20 col-span-4 -mx-4 -my-2 grid grid-cols-4 gap-2 px-4 py-2 sm:rounded-b-2xl',
-        // Only while it covers cards: over a theme's picture it would be a box.
-        isStuck && 'bg-background/80 backdrop-blur-sm',
-      )}
-      data-stuck={isStuck}
-      data-testid="bots-persona-header"
-    >
-      {STYLE_SECTION_ORDER.map((style) => (
-        <div
-          key={style}
-          data-testid={`bots-persona-header-${style.toLowerCase()}`}
-          className="text-center text-sm font-semibold tracking-wide"
-          style={{ color: STYLE_ACCENT[style] }}
-        >
-          {style}
+    <StickyRosterHost>
+      <section data-testid="bots-intro" className="space-y-3 text-sm text-muted-foreground">
+        <div data-testid="bots-welcome-bubble">
+          <TrainBotBubble persona={host.persona} state="prompt" avatarSize="large">
+            {/* The info trigger sits inline at the END of the greeting it
+                expands (Train landing pattern). `align-middle` keeps the 16px
+                glyph on the text baseline when the sentence wraps. */}
+            <p>
+              {host.copy} {ROSTER_HUMAN_LIKE_LINE}{' '}
+              <span className="inline-flex align-middle">
+                <InfoPopover ariaLabel="About the bot opponents" testId="bots-intro-info">
+                  <div className="max-w-xs space-y-2">
+                    {/* Non-technical engine explainer, kept in the register
+                        of AnalysisTabs.tsx's FlawChessInfoTooltip: no "Maia", no
+                        "MCTS", no "expectimax". It describes what the engine
+                        KNOWS (how players at a rating move), never that the
+                        bot calculates — 20 of the 36 personas run no search
+                        at all. */}
+                    <p>
+                      These bots are driven by the FlawChess Engine and play like human players, not
+                      like weakened engines. Beyond which move is objectively best, it models how real
+                      players at a given rating actually move: which moves they find, and which they
+                      miss.
+                    </p>
+                    <p>
+                      So a bot never plays perfectly and then throws in a random blunder, the way a
+                      dialed-down engine does. Its mistakes look like the ones you meet online.
+                    </p>
+                    <p>
+                      Each style tilts that further: Attackers press, Tricksters play for
+                      complications, Grinders trade down and never resign, Walls keep it quiet.
+                    </p>
+                  </div>
+                </InfoPopover>
+              </span>
+            </p>
+          </TrainBotBubble>
         </div>
-      ))}
-    </div>
+      </section>
+    </StickyRosterHost>
   );
 }
 
@@ -184,23 +144,7 @@ export function PersonaGrid({
     >
       <BotWelcomeBubble feedbackAskDays={feedbackAskDays ?? null} />
 
-      {/* Single grid-cols-4 container for the header row + all 9 rung body
-          rows, so columns align exactly and row/column gaps stay uniform
-          (8px) — separate from the outer flex column's gap-6.
-          The header spans row 1; RUNGS.flatMap(personasForRung)
-          fills the remaining rows rung-major (600 top -> 1800 bottom), no
-          row labels. */}
-      <div className="grid grid-cols-4 gap-2">
-        <StyleHeaderRow />
-        {RUNGS.flatMap((rung) => personasForRung(rung)).map((persona) => (
-          <PersonaCard
-            key={persona.id}
-            persona={persona}
-            onSelect={onSelectPersona}
-            winsForPersona={winsByPersona?.[persona.id]}
-          />
-        ))}
-      </div>
+      <PersonaRoster onSelectPersona={onSelectPersona} winsByPersona={winsByPersona} />
 
       <Button
         variant="brand-outline"

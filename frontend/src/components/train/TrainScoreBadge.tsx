@@ -47,21 +47,30 @@ function useCountUp(target: number, animate: boolean): number {
   return animate ? value : target;
 }
 
+/** `hero` leads a score screen; `compact` sits in a dialog or a card (Sparring), a bit larger in a wide container. */
+type BadgeSize = 'hero' | 'compact';
+const BADGE_SIZE_CLASS: Record<BadgeSize, string> = { hero: 'size-32 sm:size-36', compact: 'size-20 short:size-16 @min-[400px]:size-24' };
+const NUMBER_SIZE_CLASS: Record<BadgeSize, string> = { hero: 'text-4xl sm:text-5xl', compact: 'text-2xl short:text-xl @min-[400px]:text-3xl' };
+
 export function TrainScoreBadge({
   percentage,
   band,
   reducedMotion,
+  size = 'hero',
 }: {
   percentage: number;
   band: TrainRatingBand;
+  /** The final state at once, without the count-up. */
   reducedMotion: boolean;
+  size?: BadgeSize;
 }): ReactElement {
   const color = TRAIN_RATING_BAND_COLOR[band];
   const value = useCountUp(percentage, !reducedMotion);
   return (
     <div
       className={cn(
-        'relative flex size-32 shrink-0 items-center justify-center sm:size-36',
+        'relative flex shrink-0 items-center justify-center',
+        BADGE_SIZE_CLASS[size],
         !reducedMotion && 'animate-train-score-badge-pop',
       )}
       data-testid="train-score-badge"
@@ -101,7 +110,7 @@ export function TrainScoreBadge({
         )}
       </svg>
       <span
-        className="relative text-4xl font-bold leading-none tabular-nums sm:text-5xl"
+        className={cn('relative font-bold leading-none tabular-nums', NUMBER_SIZE_CLASS[size])}
         data-testid="train-score-percentage"
         style={{ color: TRAIN_RATING_BAND_INK[band] }}
       >

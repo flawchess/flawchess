@@ -105,9 +105,13 @@ export interface UseTrainLoopResult {
 export function useTrainLoop({
   isToday,
   canTrain,
+  pausesEngine,
 }: {
   isToday: boolean;
   canTrain: boolean;
+  /** A Sparring game is on screen: it brings its own engines, and iPhones have room for about three
+   * wasm memories per page. The puzzles' engine starts again on the way back to Today. */
+  pausesEngine: boolean;
 }): UseTrainLoopResult {
   // Adjusted during render so the effect below sees the flipped value on the
   // first pass, with no extra frame. Deliberately STATE rather than a ref
@@ -118,7 +122,7 @@ export function useTrainLoop({
   if (isToday && !todayVisited) setTodayVisited(true);
 
   const trainSession = useTrainSession();
-  const gradingEngine = useTrainGradingEngine({ enabled: canTrain && todayVisited });
+  const gradingEngine = useTrainGradingEngine({ enabled: canTrain && todayVisited && !pausesEngine });
   const [hasEnteredLoop, setHasEnteredLoop] = useState(false);
   const [showScoreScreen, setShowScoreScreen] = useState(false);
   // Analyze -> browser back: a cached solved reveal,

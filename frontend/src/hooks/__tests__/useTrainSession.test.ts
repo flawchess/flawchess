@@ -706,3 +706,37 @@ describe('useTrainSession — landing read vs Start compose (Phase 269)', () => 
     await waitFor(() => expect(result.current.isStartError).toBe(false));
   });
 });
+
+describe('useTrainSession: a re-read in the same moment as Start', () => {
+  it('is skipped, so that its answer cannot throw the player out of the session', async () => {
+    vi.mocked(trainApi.getCurrentSession).mockReset();
+    vi.mocked(trainApi.getCurrentSession).mockResolvedValue(currentOf(null));
+    vi.mocked(trainApi.composeOrResumeSession).mockReset();
+    vi.mocked(trainApi.composeOrResumeSession).mockResolvedValue(makeSession());
+    const { result } = renderHook(() => useTrainSession(), { wrapper: makeWrapper() });
+    act(() => {
+      void result.current.composeSession();
+      result.current.loadSession();
+    });
+    await waitFor(() => expect(result.current.session).not.toBeNull());
+    expect(trainApi.getCurrentSession).not.toHaveBeenCalled();
+    // Afterwards the landing reads again.
+    act(() => result.current.loadSession());
+    await waitFor(() => expect(trainApi.getCurrentSession).toHaveBeenCalledTimes(1));
+  });
+
+  it('is caught up when the start fails, and the error stays', async () => {
+    vi.mocked(trainApi.getCurrentSession).mockReset();
+    vi.mocked(trainApi.getCurrentSession).mockResolvedValue(currentOf(null));
+    vi.mocked(trainApi.composeOrResumeSession).mockReset();
+    vi.mocked(trainApi.composeOrResumeSession).mockRejectedValue(new Error('no session'));
+    const { result } = renderHook(() => useTrainSession(), { wrapper: makeWrapper() });
+    act(() => {
+      result.current.composeSession().catch(() => undefined);
+      result.current.loadSession();
+    });
+    await waitFor(() => expect(result.current.today).toBe('2026-07-25'));
+    expect(trainApi.getCurrentSession).toHaveBeenCalledTimes(1);
+    expect(result.current.isStartError).toBe(true);
+  });
+});

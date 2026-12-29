@@ -28,5 +28,5 @@ Merged and released on 2026-12-27. Details and reasons: `CONTEXT.md`, "Steps on 
   and a dump (main checkout, `temp/290/dump/`), `alembic_version` stayed at `d5b9f3a7c2e4`; checksums over all lines are the
   same before and after. Dev: 92,015 flaws, 119 MB to 19 MB. Benchmark: 5,948,736 flaws (4,813,220 lines,
   0 different), 6,149 MB to 1,011 MB, 87 s.
-- **L-2, clean-up:** the containers `flawchess-290-lab` (volume `flawchess-290-lab`) and `flawchess-290-test`, and the
-  worktree `../flawchess-290`.
+- **L-2 done 2026-12-28:** both containers, the volume and the worktree are removed. Logs, scripts and the three dumps are in the
+  main checkout, `temp/290/`.

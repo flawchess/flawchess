@@ -11,7 +11,8 @@
  *    for 2 (an inaccuracy still earned the guess point plus one move point) and orange for 1.
  *  - blunder check: the answer feedback is short, so the badge flies at once, and every gain is
  *    green (a correct call is not a partial score).
- * A 0 is a gray "+0" that pops in place in both: nothing flies, no coin.
+ * A 0 is a gray "+0" that pops in place in both: nothing flies, no coin. So does the red "−N" of a
+ * Sparring blunder, the only points below 0.
  */
 
 import { useEffect, useState } from 'react';
@@ -22,7 +23,7 @@ import {
   playCoins,
   usePointsFlight,
 } from '@/components/train/pointsFlight';
-import { blunderCheckFlashColors, trainPointsColors } from '@/components/train/trainPointsColors';
+import { blunderCheckFlashColors, signedPoints, trainPointsColors } from '@/components/train/trainPointsColors';
 import type { PointsColors } from '@/components/train/trainPointsColors';
 import { POINTS_FLIGHT_LAND_MS, POINTS_FLIGHT_MS } from '@/lib/blunderCheckDrill';
 import { prefersReducedMotion } from '@/lib/confetti';
@@ -107,7 +108,7 @@ export function TrainPointsFlash({
       data-testid="train-points-flash"
       data-flash-points={points}
     >
-      +{points}
+      {signedPoints(points)}
     </div>
   );
 }

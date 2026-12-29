@@ -79,3 +79,67 @@ async def test_the_drawn_arrow_and_the_overlay_search_as_live_requests(
     seen.clear()
     await threat_search.shared_pool_search(board, 1)
     assert seen == [False]
+
+
+async def test_reserved_workers_stay_free_of_background_searches() -> None:
+    """Phase 288 AC-2: while a live game runs, two of four workers take no background search."""
+    slots = _WorkerSlots(4)
+    for idx in range(4):
+        slots.put_nowait(idx)
+    slots.reserve(2, seconds=60)
+    drain = [asyncio.create_task(slots.get()) for _ in range(5)]
+    await _settle()
+
+    assert sum(task.done() for task in drain) == 2
+    assert slots.qsize() == 2
+    # The reserved ones answer a live request at once.
+    live = [await asyncio.wait_for(slots.get(interactive=True), 0.1) for _ in range(2)]
+
+    # A live worker that comes back stays reserved, a background one goes to the next in the queue.
+    slots.put_nowait(live[0])
+    await _settle()
+    assert sum(task.done() for task in drain) == 2
+    slots.put_nowait(drain[0].result())
+    await _settle()
+    assert sum(task.done() for task in drain) == 3
+    for task in drain:
+        task.cancel()
+
+
+async def test_background_searches_use_the_whole_pool_when_nobody_plays() -> None:
+    slots = _WorkerSlots(4)
+    for idx in range(4):
+        slots.put_nowait(idx)
+    drain = [asyncio.create_task(slots.get()) for _ in range(6)]
+    await _settle()
+
+    assert sum(task.done() for task in drain) == 4
+    for task in drain:
+        task.cancel()
+
+
+async def test_the_reservation_ends_by_itself(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = [100.0]
+    monkeypatch.setattr("app.services.engine.time.monotonic", lambda: clock[0])
+    slots = _WorkerSlots(4)
+    for idx in range(4):
+        slots.put_nowait(idx)
+    slots.reserve(2, seconds=60)
+    drain = [asyncio.create_task(slots.get()) for _ in range(6)]
+    await _settle()
+    assert sum(task.done() for task in drain) == 2
+
+    clock[0] += 61
+    slots.put_nowait(drain[0].result())
+    await _settle()
+    # The next release hands out every idle worker, not only the one that came back.
+    assert sum(task.done() for task in drain) == 5
+    for task in drain:
+        task.cancel()
+
+
+async def test_a_pool_of_one_has_nothing_to_reserve() -> None:
+    slots = _WorkerSlots(1)
+    slots.put_nowait(0)
+    slots.reserve(2, seconds=60)
+    assert await asyncio.wait_for(slots.get(), 0.1) == 0

@@ -25,6 +25,7 @@ const EXPECTED_STEP_IDS: FeatureRouteStepId[] = [
   'library-stats',
   'threat-check',
   'themes',
+  'sparring',
 ];
 
 const TEST_DATE = '2026-11-15';
