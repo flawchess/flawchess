@@ -3,7 +3,7 @@
  * (Phase 282 D-35).
  *
  * The rules are a normal history entry, so the browser's (and Android's) Back closes them too.
- * The landing stays mounted but hidden meanwhile, so the card's open Settings footer is still
+ * The landing stays mounted but hidden meanwhile, so the card's open Info part is still
  * open on return. Its scroll position is not: the hidden landing makes the page short, so the
  * browser drops it. This hook keeps it and puts it back.
  */

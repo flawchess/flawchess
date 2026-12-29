@@ -32,7 +32,7 @@ function NoticeBody(): ReactElement {
     >
       New: Threat Check. After each opponent move, spot what they threaten and draw it as an
       arrow. Your streak now needs just one finished mode a day, so pick whichever you like. You
-      can set the amount or turn Threat Check off in its settings.
+      can set the amount or turn Threat Check off on its card.
     </TrainLaunchNotice>
   );
 }

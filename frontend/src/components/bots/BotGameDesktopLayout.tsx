@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { PlayerBar } from '@/components/board/PlayerBar';
 import { BotGameBubble } from '@/components/bots/BotGameBubble';
 import { BotDrawOfferActions } from '@/components/bots/BotDrawOfferActions';
@@ -36,6 +36,10 @@ export interface BotGameDesktopLayoutProps extends BotPlayerRowInputs {
    * bottom bar carries those actions. */
   inPageControls: { boardControls: ReactElement; resign: ReactElement } | null;
   boardPx: number;
+  /** Takes the place of the bot's bubble over the move list (Sparring's coach). */
+  bubble?: ReactElement;
+  /** Shown in the row above the board, whoever's row that is (Sparring's points). */
+  topBadge?: ReactNode;
 }
 
 /**
@@ -58,7 +62,7 @@ export interface BotGameDesktopLayoutProps extends BotPlayerRowInputs {
 export function BotGameDesktopLayout({
   persona,
   playerName,
-  currentStrength,
+  playerRating,
   userColor,
   activeColor,
   flipped,
@@ -73,11 +77,13 @@ export function BotGameDesktopLayout({
   moveList,
   inPageControls,
   boardPx,
+  bubble,
+  topBadge,
 }: BotGameDesktopLayoutProps): ReactElement {
   const rowInputs: BotPlayerRowInputs = {
     persona,
     playerName,
-    currentStrength,
+    playerRating,
     userColor,
     activeColor,
     whiteClockMs,
@@ -98,12 +104,12 @@ export function BotGameDesktopLayout({
       style={{ gridTemplateColumns: gridColumns(boardPx, inPageControls !== null) }}
     >
       <div className="col-start-1 row-start-1 min-w-0">
-        <PlayerBar {...topRow} rating={null} fen={fen} />
+        <PlayerBar {...topRow} rating={null} fen={fen} badge={topBadge} />
       </div>
       <div className="col-start-1 row-start-2 min-w-0">{board}</div>
       <div className="relative col-start-2 row-start-2 min-w-0" data-testid="bot-game-side-column">
         <div className="absolute inset-0 flex flex-col gap-3">
-          <BotGameBubble persona={persona} line={botLine} actions={drawOfferActions} />
+          {bubble ?? <BotGameBubble persona={persona} line={botLine} actions={drawOfferActions} />}
           {moveList}
         </div>
       </div>

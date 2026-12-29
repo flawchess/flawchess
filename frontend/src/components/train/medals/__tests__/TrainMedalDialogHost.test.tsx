@@ -84,11 +84,29 @@ function renderHost(isGuest = false, client?: QueryClient): QueryClient {
   function Wrapper({ children }: { children: ReactNode }) {
     return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
   }
-  render(<TrainMedalDialogHost isGuest={isGuest} />, { wrapper: Wrapper });
+  render(<TrainMedalDialogHost isGuest={isGuest} next={<span data-testid="next-host" />} />, { wrapper: Wrapper });
   return queryClient;
 }
 
 describe('TrainMedalDialogHost', () => {
+  it('lets the next dialog in only once no medal is left to show', async () => {
+    renderHost();
+    expect(screen.queryByTestId('next-host')).toBeNull();
+    fireEvent.click(await screen.findByTestId('btn-train-medal-claim'));
+    expect(await screen.findByTestId('next-host')).not.toBeNull();
+  });
+
+  it.each([
+    ['no medals', false, () => (serverMedals = [])],
+    ['medals that could not be read', false, () => getSpy.mockRejectedValue(new Error('offline'))],
+    ['a guest', true, () => {}],
+  ])('lets the next dialog in with %s', async (_name, isGuest, arrange) => {
+    arrange();
+    renderHost(isGuest);
+    expect(await screen.findByTestId('next-host')).not.toBeNull();
+    expect(screen.queryByTestId('train-medal-dialog')).toBeNull();
+  });
+
   it('shows the dialog for a registered user with unclaimed medals', async () => {
     renderHost();
     await waitFor(() => expect(screen.getByTestId('train-medal-dialog')).not.toBeNull());

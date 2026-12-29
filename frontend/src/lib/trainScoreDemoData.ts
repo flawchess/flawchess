@@ -96,6 +96,8 @@ function leaderboard(
     blunder_check_score: board(null),
     threat_check_points: board(null),
     threat_check_score: board(null),
+    sparring_points: board(null),
+    sparring_score: board(null),
   };
 }
 

@@ -301,13 +301,6 @@ export const ANALYSIS_PENDING_TINT_CLASS = 'border border-amber-500/30 bg-amber-
 export const TRAIN_NAV_BADGE_DUE_CLASS = 'bg-red-500 text-white';
 export const TRAIN_NAV_BADGE_DONE_CLASS = 'bg-(--badge-done) text-white';
 
-// "Coming soon" teaser cards on the Train landing (`TrainTeaserCards`): a dashed, muted outline
-// that sets them apart from the playable mode cards. Also used on their "Coming soon" chip.
-export const TRAIN_TEASER_BORDER_CLASS = 'border border-dashed border-muted-foreground/40';
-// The teaser card's dark vignette: the edges fade toward black, so the card reads as half in shadow.
-export const TRAIN_TEASER_VIGNETTE_CLASS =
-  'bg-[radial-gradient(ellipse_at_center,transparent_30%,var(--vignette)_100%)]';
-
 export const ANALYSIS_PENDING_ICON_CLASS = 'text-warning-ink';
 
 // One-time "what changed" notice on the Train Today card (the blunder-check launch notice,
@@ -437,6 +430,7 @@ export const IMPERSONATION_PILL_BORDER = 'oklch(0.60 0.18 40)';
 
 import type { EloComboKey } from '@/types/endgames';
 import type { FlawSeverity } from '@/types/library';
+import type { BeltColor } from '@/types/sparring';
 import type { MedalKind } from '@/types/train';
 import type { TrainRatingBand } from '@/lib/trainScore';
 
@@ -867,6 +861,49 @@ export const MEDAL_PALETTES: Record<MedalKind, MedalPalette> = {
   gold: { face: 'oklch(0.86 0.16 90)', rim: 'oklch(0.72 0.15 72)', number: 'oklch(0.52 0.12 62)' },
   silver: { face: 'oklch(0.90 0.005 260)', rim: 'oklch(0.72 0.01 260)', number: 'oklch(0.50 0.015 260)' },
   bronze: { face: 'oklch(0.74 0.12 58)', rim: 'oklch(0.60 0.12 46)', number: 'oklch(0.44 0.09 40)' },
+};
+// Sparring's belts (Phase 291), the same in every theme like the medals. The edge is always clearly lighter or
+// darker than the face, so white shows on light surfaces and black on dark ones.
+interface BeltPalette {
+  face: string;
+  edge: string;
+  /** The row's rating on the belt. */
+  ink: string;
+}
+export const BELT_PALETTES: Record<BeltColor, BeltPalette> = {
+  white: { face: 'oklch(0.97 0.005 90)', edge: 'oklch(0.60 0.01 90)', ink: 'oklch(0.25 0 0)' },
+  yellow: { face: 'oklch(0.90 0.18 100)', edge: 'oklch(0.58 0.12 95)', ink: 'oklch(0.25 0.03 95)' },
+  orange: { face: 'oklch(0.73 0.19 52)', edge: 'oklch(0.47 0.13 48)', ink: 'oklch(0.18 0.03 50)' },
+  green: { face: 'oklch(0.55 0.15 150)', edge: 'oklch(0.80 0.13 150)', ink: 'oklch(1 0 0)' },
+  blue: { face: 'oklch(0.50 0.17 255)', edge: 'oklch(0.76 0.11 250)', ink: 'oklch(1 0 0)' },
+  purple: { face: 'oklch(0.46 0.20 305)', edge: 'oklch(0.75 0.13 305)', ink: 'oklch(1 0 0)' },
+  red: { face: 'oklch(0.53 0.22 27)', edge: 'oklch(0.77 0.13 25)', ink: 'oklch(1 0 0)' },
+  brown: { face: 'oklch(0.38 0.07 50)', edge: 'oklch(0.66 0.08 60)', ink: 'oklch(1 0 0)' },
+  black: { face: 'oklch(0.17 0 0)', edge: 'oklch(0.65 0 0)', ink: 'oklch(1 0 0)' },
+};
+/** Fades the bands of the drill cards (`ModeBand`): in full color they drew more attention than Start and the
+ * size buttons (288 D-98). Not plain gray, which looks cold on Classic's warm cards. Sparring's belt keeps its color. */
+export const MODE_BAND_TONE_CLASS = 'opacity-60 saturate-[0.35]';
+/** The bands' colors before the fade, the same in all themes, like the belts'. */
+export const JIGSAW_BAND = {
+  face: 'oklch(0.50 0.065 58)',
+  faceAlt: 'oklch(0.45 0.06 58)',
+  edge: 'oklch(0.72 0.07 70)',
+  loose: 'oklch(0.76 0.15 80)',
+  looseEdge: 'oklch(0.93 0.07 88)',
+};
+/** Close to Classic's board squares. Not the theme's own: in some themes the board's two square colors are the same, its picture has them. */
+export const THREAT_BAND = {
+  light: 'oklch(0.82 0.05 80)',
+  dark: 'oklch(0.61 0.07 62)',
+  whitePiece: 'oklch(0.99 0 0)',
+  blackPiece: 'oklch(0.20 0 0)',
+};
+/** The belt is not known: an outline in the page's muted text color. */
+export const BELT_NONE_PALETTE: BeltPalette = {
+  face: 'none',
+  edge: 'var(--muted-foreground)',
+  ink: 'var(--muted-foreground)',
 };
 export const MEDAL_RIBBON_LEFT = 'oklch(0.55 0.16 255)'; // blue strap
 export const MEDAL_RIBBON_RIGHT = 'oklch(0.58 0.20 25)'; // red strap

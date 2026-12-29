@@ -22,6 +22,9 @@ describe('parseTrainRoute', () => {
     ['/train/threat-check', { tab: 'threat-check' }],
     ['/train/threat-check/', { tab: 'threat-check' }],
     ['/train/threat-check/extra', null],
+    ['/train/sparring', { tab: 'sparring' }],
+    ['/train/sparring/', { tab: 'sparring' }],
+    ['/train/rules/sparring', { tab: 'rules', mode: 'sparring' }],
     // The modes' rules, opened from their cards (Phase 282 D-35).
     ['/train/rules/blunder-check', { tab: 'rules', mode: 'blunder_check' }],
     ['/train/rules/threat-check/', { tab: 'rules', mode: 'threat_check' }],

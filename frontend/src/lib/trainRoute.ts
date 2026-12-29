@@ -23,6 +23,7 @@ export type TrainRoute =
   | { tab: 'leaderboard' }
   | { tab: 'archive'; list: ArchiveList }
   | { tab: 'threat-check' }
+  | { tab: 'sparring' }
   | { tab: 'rules'; mode: RulesMode };
 
 /** Canonical path of each tab. Bookmarks, reminders and Umami pageview history
@@ -39,6 +40,9 @@ export const TRAIN_TAB_PATHS: Record<TrainTab, string> = {
  */
 export const THREAT_CHECK_DRILL_PATH = '/train/threat-check';
 
+/** Sparring's setup and game (Phase 288): no tab either, and a reload offers the game again. */
+export const SPARRING_PATH = '/train/sparring';
+
 /**
  * A mode's rules, opened from its card (Phase 282 D-35). No tab either: a full page like the
  * drill, so the browser's Back closes it.
@@ -46,6 +50,7 @@ export const THREAT_CHECK_DRILL_PATH = '/train/threat-check';
 export const TRAIN_RULES_PATHS: Record<RulesMode, string> = {
   blunder_check: '/train/rules/blunder-check',
   threat_check: '/train/rules/threat-check',
+  sparring: '/train/rules/sparring',
 };
 
 /** Path of the Parked list; Mastered is the Archive tab's own path. */
@@ -60,8 +65,10 @@ export function parseTrainRoute(pathname: string): TrainRoute | null {
   if (path === TRAIN_TAB_PATHS.archive) return { tab: 'archive', list: 'mastered' };
   if (path === ARCHIVE_PARKED_PATH) return { tab: 'archive', list: 'parked' };
   if (path === THREAT_CHECK_DRILL_PATH) return { tab: 'threat-check' };
+  if (path === SPARRING_PATH) return { tab: 'sparring' };
   if (path === TRAIN_RULES_PATHS.blunder_check) return { tab: 'rules', mode: 'blunder_check' };
   if (path === TRAIN_RULES_PATHS.threat_check) return { tab: 'rules', mode: 'threat_check' };
+  if (path === TRAIN_RULES_PATHS.sparring) return { tab: 'rules', mode: 'sparring' };
   return null;
 }
 

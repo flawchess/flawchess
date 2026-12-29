@@ -1,6 +1,6 @@
 ---
 id: SEED-261204-eji
-status: dormant
+status: promoted
 planted: 2026-12-04
 planted_during: explore session on Threat Check (SEED-261204-z0n)
 trigger_when: SEED-261224-b7s (bot strength from human games) is done. Explored and settled 2026-12-24, ready for promotion after that
@@ -9,6 +9,10 @@ depends_on: SEED-261224-b7s (bot strength, for the leaderboard rule D8)
 ---
 
 # SEED-261204-eji: Sparring, a scored thinking routine on top of a real game against a bot
+
+Promoted: 2026-12-24 to Phase 288 (`phases/288-sparring/`, branch `phase/288-sparring`), as one phase with
+schedule, streak and leaderboards (owner). The resignation switch below shipped on `main` before it
+(`e2b6734bc`).
 
 A Train mode where everything comes together: a normal game against one of the bots, with GM Noel
 Studer's thinking routine asked and scored on the way, "a game on top of a real game of chess".
@@ -90,7 +94,8 @@ Set aside:
   0 for the move). Built so that it can be removed again.
 - **D5 Move confirmation.** Preview, then confirm or take back; taking back before the confirmation is
   free. A safe move scores 1, a blunder 0. With live feedback on, the move after a wrong threat answer
-  does not score (neither points nor possible points), because the feedback was a hint.
+  does not score (neither points nor possible points), because the feedback was a hint. **Reversed on
+  2026-12-26 (D-76 of Phase 288):** it scores.
 - **D6 Time and time controls.** No drill timers: the game clock runs during the questions, and the
   player budgets it as in a real game. 10+0 and slower, no blitz.
 - **D7 Daily goal:** a slider from 0 to 3 games, default 1, which is also the most games a day. It can
@@ -115,7 +120,7 @@ Set aside:
 - **The game result** is shown but gives no points.
 
 Defaults (Claude, overridable):
-- D4: every critical position is asked, except a capture right after a capture, and each other
+- D4: every critical position is asked, except a capture right after a capture (since 2026-12-29 only a recapture on the same square), and each other
   position with a 25% chance. That is about 2 critical and 4 decoys a game, so "critical" is right
   about one time in three.
 - D2: the capacity is one or two reserved workers of the six, plus the existing front-of-queue rule for

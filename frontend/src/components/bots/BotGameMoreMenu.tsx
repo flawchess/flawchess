@@ -17,6 +17,8 @@ import { trackFeature } from '@/lib/analytics';
 interface BotGameMoreMenuProps {
   /** Returns to the bot roster and keeps the unfinished game's snapshot. */
   onLeave: () => void;
+  /** Where `onLeave` leads. */
+  leaveLabel?: string;
   onFlip: () => void;
 }
 
@@ -28,7 +30,11 @@ interface BotGameMoreMenuProps {
  */
 const FlipIcon = BOARD_CONTROL_ICONS.flip;
 
-export function BotGameMoreMenu({ onLeave, onFlip }: BotGameMoreMenuProps): ReactElement {
+export function BotGameMoreMenu({
+  onLeave,
+  leaveLabel = 'Back to bots',
+  onFlip,
+}: BotGameMoreMenuProps): ReactElement {
   const [open, setOpen] = useTrackedOpen(() => trackFeature('panel-open', { target: 'bot-game-more' }));
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -59,7 +65,7 @@ export function BotGameMoreMenu({ onLeave, onFlip }: BotGameMoreMenuProps): Reac
         <DropdownMenuContent side="top" align="end" data-testid="bot-game-more-menu">
           <DropdownMenuItem data-testid="bots-back" onSelect={onLeave}>
             <ArrowLeft aria-hidden="true" />
-            Back to bots
+            {leaveLabel}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem data-testid="bot-game-menu-settings" onSelect={openSettings}>

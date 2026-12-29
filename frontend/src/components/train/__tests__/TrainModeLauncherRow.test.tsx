@@ -14,6 +14,7 @@ import { TrainTodayActionsContext } from '@/components/train/trainTodayActions';
 import {
   BLUNDER_CHECK_MODE,
   PUZZLES_MODE,
+  SPARRING_MODE,
   THREAT_CHECK_MODE,
 } from '@/components/train/__tests__/trainProgressFixtures';
 import type { TrainModeProgress } from '@/types/train';
@@ -21,15 +22,18 @@ import type { TrainModeProgress } from '@/types/train';
 const startPuzzles = vi.fn();
 const startBlunderCheck = vi.fn();
 const startThreatCheck = vi.fn();
+const startSparring = vi.fn();
 const START_ACTIONS = {
   puzzles: startPuzzles,
   blunder_check: startBlunderCheck,
   threat_check: startThreatCheck,
+  sparring: startSparring,
 } as const;
 const BASE_PROGRESS: Record<TrainLauncherMode, TrainModeProgress> = {
   puzzles: PUZZLES_MODE,
   blunder_check: BLUNDER_CHECK_MODE,
   threat_check: THREAT_CHECK_MODE,
+  sparring: SPARRING_MODE,
 };
 
 afterEach(() => {
@@ -37,11 +41,14 @@ afterEach(() => {
   startPuzzles.mockReset();
   startBlunderCheck.mockReset();
   startThreatCheck.mockReset();
+  startSparring.mockReset();
 });
 
 function Wrapper({ children }: { children: ReactNode }): ReactNode {
   return (
-    <TrainTodayActionsContext.Provider value={{ startPuzzles, startBlunderCheck, startThreatCheck, openRules: vi.fn() }}>
+    <TrainTodayActionsContext.Provider
+      value={{ startPuzzles, startBlunderCheck, startThreatCheck, startSparring, openRules: vi.fn() }}
+    >
       {children}
     </TrainTodayActionsContext.Provider>
   );
@@ -146,6 +153,18 @@ describe.each(MODES)('TrainModeLauncherRow: $mode', ({ mode, slug, startId, resu
     expect(screen.queryByTestId(resumeId)).toBeNull();
   });
 
+  it('done with a game left: a failed Start says so in place of the points', () => {
+    renderRow('sparring', { state: 'done', remaining: 0 }, { startError: true, override: { action: 'start', status: null } });
+    expect(screen.getByTestId('train-launcher-status-sparring').textContent).toBe("Couldn't start. Please try again.");
+    expect(screen.queryByTestId('train-launcher-done-sparring')).toBeNull();
+  });
+
+  it('done with nothing to start: an older failed Start is not shown', () => {
+    renderRow('blunder_check', { state: 'done', remaining: 0 }, { startError: true });
+    expect(screen.getByTestId('train-launcher-done-blunder-check').textContent).toContain('Done today');
+    expect(screen.queryByTestId('train-launcher-status-blunder-check')).toBeNull();
+  });
+
   it('off: muted row saying Off with no Start, and no Turn on button without a handler', () => {
     renderRow(mode, { state: 'off', size: 0, remaining: 0, pending: 0 });
 
@@ -225,5 +244,22 @@ describe('Blunder Check pitch (Phase 251 UAT)', () => {
   it('is no longer on the row: it moved into the dismissable launch notice', () => {
     renderRow('blunder_check', { state: 'pending', first_session_done: false });
     expect(screen.queryByTestId('train-launcher-pitch-blunder-check')).toBeNull();
+  });
+});
+
+describe('TrainModeLauncherRow: a Sparring game in progress', () => {
+  const resume = { action: 'resume', status: 'Game in progress' } as const;
+
+  it('can be resumed after the mode was switched off', () => {
+    renderRow('sparring', { state: 'off' }, { override: resume, onTurnOn: vi.fn() });
+    expect(screen.getByTestId('train-launcher-row-sparring').textContent).toContain('Game in progress');
+    fireEvent.click(screen.getByTestId('btn-train-sparring-start'));
+    expect(startSparring).toHaveBeenCalledTimes(1);
+  });
+
+  it('without one the switched-off mode offers only to turn it on', () => {
+    renderRow('sparring', { state: 'off' }, { override: { action: null, status: 'No games left today' }, onTurnOn: vi.fn() });
+    expect(screen.getByTestId('btn-train-launcher-turn-on-sparring')).toBeTruthy();
+    expect(screen.queryByText('No games left today')).toBeNull();
   });
 });

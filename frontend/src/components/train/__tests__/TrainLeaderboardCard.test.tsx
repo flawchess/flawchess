@@ -62,6 +62,8 @@ function makeResponse(overrides: Partial<TrainLeaderboardResponse> = {}): TrainL
     blunder_check_score: EMPTY_BOARD,
     threat_check_points: EMPTY_BOARD,
     threat_check_score: EMPTY_BOARD,
+    sparring_points: EMPTY_BOARD,
+    sparring_score: EMPTY_BOARD,
     ...overrides,
   };
 }
@@ -1095,13 +1097,18 @@ const TC_RESPONSE = makeResponse({
 });
 
 describe('TrainLeaderboardCard three-way mode switch (Phase 282, AC-8)', () => {
-  it('offers Puzzles, Blunder Check and Threat Check, in that order, with Puzzles on', async () => {
+  it('offers the four modes in page order, with Puzzles on', async () => {
     respondWith(TC_RESPONSE);
     renderCard();
     await screen.findByTestId('train-leaderboard-card');
     const items = within(screen.getByTestId('train-leaderboard-mode')).getAllByRole('radio');
-    expect(items.map((item) => item.textContent)).toEqual(['Puzzles', 'Blunder Check', 'Threat Check']);
-    expect(items.map((item) => item.getAttribute('data-state'))).toEqual(['on', 'off', 'off']);
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Puzzles',
+      'Blunder Check',
+      'Threat Check',
+      'Sparring',
+    ]);
+    expect(items.map((item) => item.getAttribute('data-state'))).toEqual(['on', 'off', 'off', 'off']);
   });
 
   it('Threat Check shows its own Points board with sequence counts, not the other modes rows', async () => {

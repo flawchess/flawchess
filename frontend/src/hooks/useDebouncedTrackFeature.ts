@@ -16,7 +16,8 @@ interface PendingTrack<E extends FeatureEventName> {
 }
 
 /**
- * Trailing-debounced `trackFeature` for slider `onValueCommit` handlers ONLY.
+ * Trailing-debounced `trackFeature` for slider `onValueCommit` handlers and the Train size
+ * steppers ONLY.
  * Never debounce `onValueChange`: it drives the engines and must stay synchronous.
  *
  * The returned scheduler replaces any pending event, so a burst sends exactly one

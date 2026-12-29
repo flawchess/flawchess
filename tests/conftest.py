@@ -663,11 +663,32 @@ def threat_check_off(monkeypatch: pytest.MonkeyPatch) -> None:
     Threat Check session. A module asks for it with
     `pytestmark = pytest.mark.usefixtures("threat_check_off")`. Rows a test inserts by hand (the
     table's default applies there) set `threat_check_per_session=0` themselves. The three-mode
-    rule has its own tests, which do not use this fixture.
+    rule has its own tests, which do not use this fixture. Sparring (Phase 288) is off here too.
     """
     from app.repositories import train_repository
 
     monkeypatch.setattr(train_repository, "DEFAULT_THREAT_CHECK_PER_SESSION", 0)
+    monkeypatch.setattr(train_repository, "DEFAULT_SPARRING_GAMES_PER_DAY", 0)
+
+
+@pytest.fixture
+def sparring_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A settings row created on first touch gets Sparring switched off (Phase 288): for the tests
+    of the three modes before it, as `threat_check_off` above. Rows inserted by hand set
+    `sparring_games_per_day=0` themselves."""
+    from app.repositories import train_repository
+
+    monkeypatch.setattr(train_repository, "DEFAULT_SPARRING_GAMES_PER_DAY", 0)
+
+
+@pytest.fixture(autouse=True)
+def _no_sparring_helper_processes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Live Sparring grading runs in threads under test (Phase 288): a game started over HTTP would
+    otherwise spawn two helper processes per xdist worker. Tests of the helpers import the module's
+    functions themselves."""
+    from app.services import sparring_workers
+
+    monkeypatch.setattr(sparring_workers, "live_executor", lambda: None)
 
 
 @pytest.fixture(autouse=True)

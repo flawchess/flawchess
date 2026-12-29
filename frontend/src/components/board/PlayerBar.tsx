@@ -98,6 +98,9 @@ interface PlayerBarProps {
    * Omitted means no material display.
    */
   fen?: string;
+  /** A readout in the middle of the row (Sparring: the player's points, over the board). In the
+   * middle, because next to the bot's clock it would read as the bot's. */
+  badge?: ReactNode;
   testId?: string;
 }
 
@@ -119,6 +122,7 @@ export function PlayerBar({
   clockUrgent = false,
   rightSlotContent,
   fen,
+  badge,
   testId,
 }: PlayerBarProps): ReactElement {
   // The badge carries the side identity, so the ■/□ glyph
@@ -143,6 +147,7 @@ export function PlayerBar({
           rating !== null && <span className="text-muted-foreground"> ({rating})</span>
         )}
       </span>
+      {badge}
       {/* Right group: material imbalance sits immediately left
           of the clock badge, so both of the row's live readouts share one edge
           instead of the material hanging off the end of the name. */}

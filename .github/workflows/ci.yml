@@ -69,6 +69,11 @@ jobs:
           uv run python scripts/gen_threat_check_ts.py
           git diff --exit-code frontend/src/generated/threatCheck.ts
 
+      - name: Sparring rules drift check
+        run: |
+          uv run python scripts/gen_sparring_ts.py
+          git diff --exit-code frontend/src/generated/sparring.ts
+
       - name: Persona calibration drift check
         run: |
           uv run python scripts/gen_persona_calibration.py

@@ -152,11 +152,13 @@
 
 ## Active Phases
 
-No open milestone. Standalone phases continue absolute numbering from v2.37's Phase 286 (next: 291; 288 is Sparring, built on `phase/288-sparring`, not merged).
+No open milestone. Standalone phases continue absolute numbering from v2.37's Phase 286 (next: 292).
 
+- [x] **Phase 291: Belts for Sparring** (white to black on each of the nine rows of bots), merged 2026-12-29 together with Phase 288. SEED-261228-b3t. `phases/291-sparring-belts/`
 - [x] **Phase 290: Pack the pv lines in `game_flaws`** (JSONB to `smallint[]`, about 15 GB less on prod, no change in behaviour; also a maintenance notice while the API is down), merged and released 2026-12-27 (#596) ahead of Phase 288. SEED-261227-p6d section 1. `phases/290-pack-pv-lines/`
 
 - [x] **Phase 289: 12 new bots** (rows of about 800, 1800 and 2100, one bot per style, 36 bots at nine levels) with the bot ratings from games against humans, merged 2026-12-24 ahead of Phase 288. SEED-261224-n4r, SEED-261224-b7s. `phases/289-new-bots/`
+- [x] **Phase 288: Sparring** (a scored thinking routine over a live game against a bot, as the fourth Train mode), merged 2026-12-29. SEED-261204-eji, with the bot strength analysis of SEED-261224-b7s for its leaderboard rule. `phases/288-sparring/`
 - [x] **Phase 287: Light themes** (Frozen Lake, Zen Garden), closed 2026-12-23. `phases/287-light-themes/`
 
 Phase detail for every shipped milestone lives in `milestones/vX.Y-ROADMAP.md` and the per-milestone summaries in [MILESTONES.md](MILESTONES.md). Phase directories stay in `phases/` from v2.33 on (up to v2.32 they were archived under `milestones/vX.Y-phases/`).

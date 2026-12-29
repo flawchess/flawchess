@@ -40,6 +40,7 @@ import {
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { SPARRING_STORE_KEY } from '@/hooks/useSendFinishedGames';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
 // Flake fix: this file's raised per-test timeouts do NOT cover testing-library's
@@ -370,13 +371,17 @@ async function openMoreMenu(): Promise<void> {
   fireEvent.keyDown(await screen.findByTestId('bot-game-btn-more'), { key: 'Enter' });
 }
 
-function renderBots({ withBar = false }: { withBar?: boolean } = {}) {
+function renderBots({
+  withBar = false,
+  prepare,
+}: { withBar?: boolean; prepare?: (client: QueryClient) => void } = {}) {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
       mutations: { retryDelay: MUTATION_RETRY_DELAY_MS },
     },
   });
+  prepare?.(queryClient);
   const tree = () => (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={['/bots']}>
@@ -1195,6 +1200,33 @@ describe('store on finish', () => {
     // the drain effect a moment to run before asserting the negative.
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(botsApi.storeGame).toHaveBeenCalledTimes(1);
+  });
+
+  it('the mount drain waits while a Sparring game sends its last move', async () => {
+    vi.mocked(botsApi.storeGame).mockResolvedValue({ game_id: 1, created: true });
+    enqueuePendingStore(OWNER_KEY, {
+      gameUuid: 'sparring-game',
+      pgn: SAMPLE_PGN,
+      settings: ENTRY_SETTINGS,
+      enqueuedAt: Date.now(),
+    });
+    let lastMoveArrived: () => void = () => {};
+    renderBots({
+      prepare: (client) =>
+        void client
+          .getMutationCache()
+          .build(client, {
+            mutationKey: SPARRING_STORE_KEY,
+            mutationFn: () => new Promise<void>((resolve) => (lastMoveArrived = resolve)),
+          })
+          .execute(undefined),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(botsApi.storeGame).not.toHaveBeenCalled();
+
+    act(() => lastMoveArrived());
+    await waitFor(() => expect(botsApi.storeGame).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(pendingEntryCount()).toBe(0));
   });
 
   it('a FAILED finish-time store leaves the pending entry intact for the next mount to retry', async () => {

@@ -35,6 +35,8 @@ export const CURRENT_SNAPSHOT_VERSION = 1;
 
 export const BOT_GAME_SNAPSHOT_KEY_PREFIX = 'flawchess_bot_game:';
 
+const MS_PER_SECOND = 1000;
+
 /** Owner-scoped key, copied from `useUserFlag.ts`'s `storageKey` — a
  * different key per account means a cross-user resume is structurally
  * impossible, not merely guard-enforced. */
@@ -165,6 +167,23 @@ export function writeSnapshot(
   } catch {
     // QuotaExceededError / Safari private mode — degrade to no-resume
   }
+}
+
+/** The snapshot of a game that has not begun: no move, both clocks full. */
+export function newGameSnapshot(gameUuid: string, settings: BotGameSettings): BotGameSnapshot {
+  const baseMs = settings.baseSeconds * MS_PER_SECOND;
+  return {
+    version: CURRENT_SNAPSHOT_VERSION,
+    gameUuid,
+    settings,
+    pgn: new Chess().pgn(),
+    whiteClockMs: baseMs,
+    blackClockMs: baseMs,
+    movesSinceLastDecline: 0,
+    hasLeftBook: false,
+    hasFiredLowTime: false,
+    savedAt: Date.now(),
+  };
 }
 
 /** Removes the in-progress snapshot for `ownerKey` only. */

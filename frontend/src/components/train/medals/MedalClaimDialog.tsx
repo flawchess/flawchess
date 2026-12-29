@@ -6,33 +6,15 @@
  * Medals of every mode and board sit in one dialog, grouped under a heading per week
  * (newest first), each entry labelled with its mode and board (D-15).
  *
- * Claim and dismiss (close button, Escape, outside click) each call exactly one
- * of onClaim / onDismiss with the shown keys; a settled ref keeps one open
- * cycle to one callback even if Radix reports a close after a Claim. Names
- * never appear here, only the viewer's own medals.
- *
- * Claim path, in this order inside the tap: unlockAudio() (iOS
- * only allows Web Audio after a gesture), then the existing 'game-win' chime
- * once per tap whatever the medal count (unless muted), then confetti (unless
- * reduced motion; the canvas outlives the dialog), then the guarded onClaim.
- * Dismiss stays silent. No new audio asset or SoundEvent.
- *
- * `muted` and `reducedMotion` arrive as props (not read from hooks here) so the
- * demo can simulate them; playSound also checks the persisted mute preference
- * itself. No analytics event fires for Claim or dismiss: the
+ * Claim, dismiss, chime and confetti are the shared `CelebrationDialog`'s. Both callbacks get the shown keys.
+ * Names never appear here, only the viewer's own medals. No analytics event fires for Claim or dismiss: the
  * celebrated_at row is the record.
  */
-import { useEffect, useRef } from 'react';
 import type { ReactElement } from 'react';
-import { X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { CelebrationDialog } from '@/components/train/CelebrationDialog';
 import { MedalIcon } from '@/components/train/medals/MedalIcon';
-import { fireWinConfetti } from '@/lib/confetti';
-import { playSound, unlockAudio } from '@/lib/sounds';
 import { boardValueLabel } from '@/lib/trainLeaderboard';
 import {
-  CLAIM_BUTTON_LABEL,
   MEDAL_POP_STAGGER_MS,
   medalDialogTitle,
   medalEntryLabel,
@@ -118,75 +100,27 @@ export function MedalClaimDialog({
   onClaim,
   onDismiss,
 }: MedalClaimDialogProps): ReactElement {
-  // One callback per open cycle; reset whenever the dialog opens again.
-  const settledRef = useRef(false);
-  useEffect(() => {
-    if (open) settledRef.current = false;
-  }, [open]);
-
-  function settle(callback: (keys: MedalKey[]) => void): void {
-    if (settledRef.current) return;
-    settledRef.current = true;
-    callback(medalKeys(medals));
-  }
-
-  function handleClaim(): void {
-    // A second tap before the container closes the dialog must not replay the chime.
-    if (settledRef.current) return;
-    // Order matters: unlock inside the tap before anything plays (iOS).
-    unlockAudio();
-    if (!muted) playSound('game-win');
-    if (!reducedMotion) fireWinConfetti();
-    settle(onClaim);
-  }
-
-  function handleDismiss(): void {
-    settle(onDismiss);
-  }
-
   return (
-    <Dialog
+    <CelebrationDialog
       open={open}
-      onOpenChange={(next) => {
-        if (!next) handleDismiss();
-      }}
+      title={medalDialogTitle(medals.length)}
+      testId="train-medal-dialog"
+      claimTestId="btn-train-medal-claim"
+      sound="game-win"
+      muted={muted}
+      reducedMotion={reducedMotion}
+      onClaim={() => onClaim(medalKeys(medals))}
+      onDismiss={() => onDismiss(medalKeys(medals))}
     >
-      <DialogContent
-        showCloseButton={false}
-        aria-describedby={undefined}
-        data-testid="train-medal-dialog"
-      >
-        <DialogHeader>
-          <DialogTitle>{medalDialogTitle(medals.length)}</DialogTitle>
-        </DialogHeader>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="absolute top-2 right-2"
-          aria-label="Close"
-          data-testid="btn-train-medal-dialog-close"
-          onClick={handleDismiss}
-        >
-          <X />
-        </Button>
-        <div className="flex flex-col gap-4" data-testid="train-medal-dialog-list">
-          {groupMedalsByWeek(medals).map((group, weekIndex) => (
-            <MedalWeekSection
-              key={group.weekStart}
-              group={group}
-              weekIndex={weekIndex}
-              firstEntryIndex={entriesBefore(medals, group.weekStart)}
-              reducedMotion={reducedMotion}
-            />
-          ))}
-        </div>
-        {/* Last child: the footer bleeds to the dialog edges. */}
-        <DialogFooter>
-          <Button variant="default" data-testid="btn-train-medal-claim" onClick={handleClaim}>
-            {CLAIM_BUTTON_LABEL}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      {groupMedalsByWeek(medals).map((group, weekIndex) => (
+        <MedalWeekSection
+          key={group.weekStart}
+          group={group}
+          weekIndex={weekIndex}
+          firstEntryIndex={entriesBefore(medals, group.weekStart)}
+          reducedMotion={reducedMotion}
+        />
+      ))}
+    </CelebrationDialog>
   );
 }

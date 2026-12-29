@@ -1,7 +1,7 @@
 /**
  * TrainLaunchNotice: the tinted, dismissible line that announces a new Train mode above the mode
- * cards (Blunder Check in Phase 251, Threat Check in Phase 282). Presentational: the two notice
- * components decide when it shows and what the dismiss does.
+ * cards (Blunder Check in Phase 251, Threat Check in Phase 282, Sparring in Phase 288).
+ * Presentational: the notice components decide when it shows and what the dismiss does.
  */
 import type { ReactElement, ReactNode } from 'react';
 import { X } from 'lucide-react';
@@ -15,7 +15,7 @@ export function TrainLaunchNotice({
   onDismiss,
 }: {
   /** testid segment: `train-<slug>-notice`, `btn-train-<slug>-notice-dismiss`. */
-  slug: 'blunder-check' | 'threat-check';
+  slug: 'blunder-check' | 'threat-check' | 'sparring';
   children: ReactNode;
   onDismiss: () => void;
 }): ReactElement {

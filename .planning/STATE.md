@@ -5,13 +5,13 @@ with a phase's `SUMMARY.md` (see `CLAUDE.md` "Project Management"). The GSD-era 
 with its accumulated decisions, quick-task log and metrics up to the v2.32 close, is archived
 as `milestones/STATE-through-v2.32.md`.
 
-Workflow: vanilla Claude Code since 2026-11-26 (SEED-261122-v4c). Next phase number: 291.
+Workflow: vanilla Claude Code since 2026-11-26 (SEED-261122-v4c). Next phase number: 292.
 
 ## Current Position
 
-In progress: Phase 288 (Sparring, SEED-261204-eji) on `phase/288-sparring`, not merged, waits for the owner's UAT. The dev DB already has its two migrations, so a checkout of `main` does not know the DB's head. **When it takes in `main`:** the bot ratings (`cf7b61b0b`) are already there, and Sparring has to pass `personaBotSettings(persona)`, or the bottom row plays there without its sampling temperature and too strong. The finished versions of the files are on `phase/289-new-bots` (list in `phases/289-new-bots/UAT.md`, U-3).
+Last closed: Phase 288 (Sparring, SEED-261204-eji, the fourth Train mode) together with Phase 291 (belts for Sparring, SEED-261228-b3t), merged to `main` on 2026-12-29 in one commit; not released. It brings five migrations after Phase 290's `d3a7c5e9f1b2`: `b7d9f1a3c5e8`, `c4a8e2f6b1d3`, `d5b9f3a7c2e4`, `e7c1a5d9b3f6` and `f2d8b6c4a1e9`. The first takes a short lock on `games` and `users`, so deploy at a quiet hour. Open threads, in `phases/288-sparring/UAT.md` and `phases/291-sparring-belts/UAT.md`: U-6 grading speed and memory on prod after the first games (query there), U-5 a real phone (arrows, sounds, battery, an iPhone after a puzzle session), and the owner's longer-term questions (is a question at every move too much, are the belts' steps right after a few weeks).
 
-Last closed: Phase 290 (the pv lines in `game_flaws` packed as `smallint[]`, SEED-261227-p6d section 1, and a maintenance notice while the API is down; merged and released 2026-12-27 in #596, 6 min 54 s of downtime, prod's DB 44 GB to 27 GB, every line equal to the dump taken before). Open thread from it, in `phases/290-pack-pv-lines/UAT.md`: the Train query times after a few days. Dev and benchmark are converted too; both carry 288's migrations, so do not run Alembic on them from a checkout of `main`
+Before it: Phase 290 (the pv lines in `game_flaws` packed as `smallint[]`, SEED-261227-p6d section 1, and a maintenance notice while the API is down; merged and released 2026-12-27 in #596, 6 min 54 s of downtime, prod's DB 44 GB to 27 GB, every line equal to the dump taken before). Open thread from it, in `phases/290-pack-pv-lines/UAT.md`: the Train query times after a few days. Dev and benchmark are converted too, and both carry 288's migrations
 
 Before it: Phase 289 (12 new bots in three rows, about 800, 1800 and 2100, SEED-261224-n4r, and the bot ratings from games against humans, SEED-261224-b7s; merged to `main` 2026-12-24 ahead of Phase 288 and released the same day, #584; frontend and scripts only, no migration). Open threads from it, in `phases/289-new-bots/UAT.md`: U-2 a look at the 12 Exile portraits and the new lines. Later: correct the labels of the new rows from games against humans (`scripts/sparring/bot_strength.py`).
 
@@ -19,9 +19,9 @@ Before it: Phase 287 (light app themes Frozen Lake and Zen Garden; built 2026-12
 
 Status: v2.37 Train for New Players & App Themes closed 2026-12-23 (phases 283 to 286, releases #561 to #579; tag on the forward-port of #579, `79013973e`, identical to `origin/production`)
 
-Per-phase detail is in `MILESTONES.md`, `milestones/v2.37-ROADMAP.md` and each phase's `SUMMARY.md`. On `main` and waiting for a release: the bot resignation switch, the new page pictures and board arrows of the themes, the bot ratings from human games and the 12 new bots.
+Per-phase detail is in `MILESTONES.md`, `milestones/v2.37-ROADMAP.md` and each phase's `SUMMARY.md`. On `main` and waiting for a release: Sparring with its belts, the bot resignation switch, the new page pictures and board arrows of the themes, the bot ratings from human games and the 12 new bots.
 
-Last activity: 2026-12-27 - Phase 290 merged and released (#596), ahead of Phase 288
+Last activity: 2026-12-29 - Phases 288 and 291 merged to `main`
 
 Open threads carried forward (not blockers):
 

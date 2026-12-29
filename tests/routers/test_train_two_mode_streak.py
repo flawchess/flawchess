@@ -95,6 +95,7 @@ async def _seed_streak_holder(test_engine, user_id: int, *, bc_size: int) -> Non
             blunder_check_per_session=bc_size,
             # Phase 282: Threat Check off (the table's default of 3 would make it a required mode).
             threat_check_per_session=0,
+            sparring_games_per_day=0,
         )
         await session.execute(
             stmt.on_conflict_do_update(
@@ -106,6 +107,7 @@ async def _seed_streak_holder(test_engine, user_id: int, *, bc_size: int) -> Non
                     "pool_eligible_since": yesterday,
                     "blunder_check_per_session": bc_size,
                     "threat_check_per_session": 0,
+                    "sparring_games_per_day": 0,
                 },
             )
         )

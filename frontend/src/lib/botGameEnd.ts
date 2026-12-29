@@ -122,3 +122,10 @@ export function resultCopy(
   }
   return 'You resigned';
 }
+
+/** The player won; a draw and a game still going are no win. */
+export function isHumanWin(outcome: BotGameOutcome | null, userColor: MoverColor): boolean {
+  if (outcome === null) return false;
+  if (outcome.reason === 'draw') return false;
+  return outcome.winner === userColor;
+}

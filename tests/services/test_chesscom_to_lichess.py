@@ -38,6 +38,7 @@ from app.services.chesscom_to_lichess import (
     _invert_table2_column,
     composed_chesscom_to_lichess_grid,
     convert_chesscom_to_lichess,
+    lichess_rapid_equivalent,
     lookup_fide_from_chesscom_blitz,
     lookup_uscf_from_chesscom_blitz,
     normalize_to_lichess_blitz,
@@ -418,6 +419,21 @@ def test_composed_grid_fixes_rapid_inflation_bug() -> None:
 # source_tc literal (TimeControlBucket has no "daily" member — Daily games
 # bucket under whichever TC the DB assigned, typically "classical").
 # -----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("rating", "source_tc", "rapid"),
+    [
+        (1778, "rapid", 1778),
+        (1780, "blitz", 1930),
+        (1770, "bullet", 1930),
+        (1865, "classical", 1880),
+        (1029, "blitz", None),
+        (2851, "blitz", None),
+    ],
+)
+def test_lichess_rapid_equivalent(rating: int, source_tc: LichessTC, rapid: int | None) -> None:
+    assert lichess_rapid_equivalent(rating, source_tc) == rapid
 
 
 def test_normalize_to_lichess_blitz_chesscom_blitz_through_table2() -> None:

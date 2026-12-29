@@ -22,7 +22,7 @@
  * analytics call either: the celebrated_at row is the record.
  */
 import { useState } from 'react';
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { MedalClaimDialog } from '@/components/train/medals/MedalClaimDialog';
 import { useClaimMedals, useUnclaimedMedals } from '@/hooks/useTrainMedals';
 import { useUserProfile } from '@/hooks/useUserProfile';
@@ -30,7 +30,13 @@ import { prefersReducedMotion } from '@/lib/confetti';
 import { useMuted } from '@/lib/sounds';
 import type { MedalKey, UnclaimedMedal } from '@/types/train';
 
-export function TrainMedalDialogHost({ isGuest }: { isGuest: boolean }): ReactElement {
+export interface TrainMedalDialogHostProps {
+  isGuest: boolean;
+  /** Mounted once no medal is left to show, so that its own dialog never opens on top of this one. */
+  next?: ReactNode;
+}
+
+export function TrainMedalDialogHost({ isGuest, next }: TrainMedalDialogHostProps): ReactElement {
   const { data: profile } = useUserProfile();
   const impersonating = (profile?.impersonation ?? null) !== null;
   const enabled = !isGuest && profile !== undefined && !impersonating;
@@ -41,6 +47,7 @@ export function TrainMedalDialogHost({ isGuest }: { isGuest: boolean }): ReactEl
 
   const medals = unclaimed.data?.medals ?? [];
   const open = !closed && unclaimed.isFetchedAfterMount && medals.length > 0;
+  const isKnown = profile !== undefined && (!enabled || unclaimed.isFetchedAfterMount);
 
   // Bug fix: a successful claim prunes the claimed keys from the cached list
   // (useClaimMedals.onSuccess), so the live `medals` turns [] while the dialog is
@@ -57,13 +64,16 @@ export function TrainMedalDialogHost({ isGuest }: { isGuest: boolean }): ReactEl
   }
 
   return (
-    <MedalClaimDialog
-      open={open}
-      medals={open ? medals : shown}
-      muted={muted}
-      reducedMotion={prefersReducedMotion()}
-      onClaim={finish}
-      onDismiss={finish}
-    />
+    <>
+      <MedalClaimDialog
+        open={open}
+        medals={open ? medals : shown}
+        muted={muted}
+        reducedMotion={prefersReducedMotion()}
+        onClaim={finish}
+        onDismiss={finish}
+      />
+      {isKnown && !open && next}
+    </>
   );
 }

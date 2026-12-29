@@ -88,6 +88,7 @@ async def _hold_streak(test_engine, user_id: int, **overrides: object) -> None:
         "puzzles_per_session": 6,
         "blunder_check_per_session": 2,
         "threat_check_per_session": 0,
+        "sparring_games_per_day": 0,
         "streak_count": _STREAK,
         "shield_level": _SHIELD,
         "streak_settled_through": _day(-1),

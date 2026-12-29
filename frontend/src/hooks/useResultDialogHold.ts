@@ -25,17 +25,12 @@
  * `null` (no outcome yet) returns `false` — nothing to hold.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
+import { isHumanWin } from '@/lib/botGameEnd';
 import type { BotGameOutcome } from '@/lib/botGameEnd';
 import type { MoverColor } from '@/lib/liveFlaw';
 import { CONFETTI_DURATION_MS, prefersReducedMotion } from '@/lib/confetti';
-
-function isHumanWin(outcome: BotGameOutcome | null, userColor: MoverColor): boolean {
-  if (outcome === null) return false;
-  if (outcome.reason === 'draw') return false;
-  return outcome.winner === userColor;
-}
 
 function isBotCheckmate(outcome: BotGameOutcome | null, userColor: MoverColor): boolean {
   if (outcome === null) return false;
@@ -68,45 +63,24 @@ function holdDurationMs(outcome: BotGameOutcome, userColor: MoverColor): number 
  * one arrives (a human win with motion enabled, or a bot checkmate); `false`
  * otherwise (no outcome, a reduced-motion win, a loss on time or by
  * resignation, or a draw).
+ *
+ * Bug fix: the hold used to be state set in an effect, so the render that
+ * brought the outcome still said `false` and the dialog opened for one commit
+ * before it closed again. It is derived now, and only its end is state.
  */
 export function useResultDialogHold(
   outcome: BotGameOutcome | null,
   userColor: MoverColor,
 ): boolean {
-  const [held, setHeld] = useState(false);
-  // Tracks the outcome reference we've already started a hold for, so a
-  // re-render with the SAME outcome object never re-triggers the timer, but a
-  // fresh outcome (including after a reset to null) always does.
-  const startedForRef = useRef<BotGameOutcome | null>(null);
-  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [releasedOutcome, setReleasedOutcome] = useState<BotGameOutcome | null>(null);
+  const durationMs = outcome === null ? 0 : holdDurationMs(outcome, userColor);
+  const isHeld = durationMs > 0 && releasedOutcome !== outcome;
 
   useEffect(() => {
-    if (outcome === null) {
-      startedForRef.current = null;
-      setHeld(false);
-      return;
-    }
-    if (startedForRef.current === outcome) return; // already handled this outcome
-    startedForRef.current = outcome;
+    if (!isHeld) return;
+    const timer = setTimeout(() => setReleasedOutcome(outcome), durationMs);
+    return () => clearTimeout(timer);
+  }, [isHeld, outcome, durationMs]);
 
-    const durationMs = holdDurationMs(outcome, userColor);
-    if (durationMs === 0) {
-      setHeld(false);
-      return;
-    }
-
-    setHeld(true);
-    timeoutRef.current = setTimeout(() => {
-      setHeld(false);
-    }, durationMs);
-
-    return () => {
-      if (timeoutRef.current !== null) {
-        clearTimeout(timeoutRef.current);
-        timeoutRef.current = null;
-      }
-    };
-  }, [outcome, userColor]);
-
-  return held;
+  return isHeld;
 }

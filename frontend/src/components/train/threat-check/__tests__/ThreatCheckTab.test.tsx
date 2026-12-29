@@ -17,6 +17,7 @@ import { MemoryRouter } from 'react-router';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import {
   PHASE_251_PROGRESS_FIELDS,
+  SPARRING_MODE_OFF,
   THREAT_CHECK_MODE,
 } from '@/components/train/__tests__/trainProgressFixtures';
 import {
@@ -159,6 +160,7 @@ const SETTINGS: TrainSettingsResponse = {
   blunder_check_per_session: 6,
   blunder_check_level: null,
   threat_check_per_session: 3,
+  sparring_games_per_day: 0,
 };
 
 /** The progress a host reads its two gates from. */
@@ -177,6 +179,7 @@ function progressWith({
       ...PHASE_251_PROGRESS_FIELDS.modes,
       blunder_check: { ...PHASE_251_PROGRESS_FIELDS.modes.blunder_check, needs_level: needsLevel },
       threat_check: { ...THREAT_CHECK_MODE, first_session_done: firstSessionDone, state },
+      sparring: SPARRING_MODE_OFF,
     },
   } as TrainProgressResponse;
 }

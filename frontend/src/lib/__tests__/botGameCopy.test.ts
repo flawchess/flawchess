@@ -253,6 +253,14 @@ describe('the three terminal tables are distinct per outcome and tonally consist
     }
   });
 
+  it("'bot-won' never says that the game was long, close or hard, since it may have been a short rout", () => {
+    const COURSE_CLAIM =
+      /\b(long|full day|distance|close|either way|nearly|almost|barely|eventually|tough|workout|scrap|easy|earn|made me|held on|real (fight|test))\b/i;
+    for (const id of ALL_IDS) {
+      expect(BOT_LINE_TABLES['bot-won'][id], id).not.toMatch(COURSE_CLAIM);
+    }
+  });
+
   it("'bot-lost' never gloats over the player", () => {
     for (const id of ALL_IDS) {
       expect(BOT_LINE_TABLES['bot-lost'][id], id).not.toMatch(WRONG_TONE_FOR_BOT_LOST);

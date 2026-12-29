@@ -10,9 +10,9 @@
  * `pickBot` selects WHO speaks; the copy tables below say WHAT is said,
  * completely independent of the picked persona. That holds for the solve loop
  * and the score bubble. The /train LANDING has no rotating host any more: its
- * top bubble is Tank's (the intro welcome and the asks), and the mode and
- * teaser cards each have a fixed coach whose one line sits next to the card
- * (`TrainModeSettings`, `TrainTeaserCards`). Per-persona copy is the rule for
+ * top bubble is Tank's (the intro welcome and the asks), and the mode
+ * cards each have a fixed coach whose one line sits next to the card
+ * (`TrainModeSettings`). Per-persona copy is the rule for
  * the `/bots` game and roster surfaces, which `lib/botGameCopy.ts` owns.
  *
  * Casting: `BY_TEMPERAMENT` groups all 36 `PERSONA_REGISTRY`

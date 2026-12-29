@@ -12,6 +12,7 @@ in the fixture's teardown, verified empirically for this phase).
 
 from __future__ import annotations
 
+import datetime
 import io
 import uuid
 from typing import Literal
@@ -50,11 +51,12 @@ async def store_bot_game(
     is a test failure, not a branch to handle. TestInvalidPgn calls
     store_bot_game_or_reason directly to assert the reason code itself.
     """
-    result = await store_bot_game_or_reason(session, user_id, request)
+    result = await store_bot_game_or_reason(session, user_id, request, now_utc=_NOW)
     assert not isinstance(result, str), f"unexpected reject reason: {result}"
     return result
 
 
+_NOW = datetime.datetime(2026, 12, 24, 12, 0, tzinfo=datetime.UTC)
 _TEST_USER_ID = 92500  # unique ID for this test module
 _TEST_BOT_ELO = 1400
 _TC_STR = "180+2"  # parse_time_control("180+2") -> ("blitz", 260)
@@ -196,7 +198,7 @@ class TestInvalidPgn:
     async def test_missing_clock_returns_reason(self, db_session: AsyncSession) -> None:
         await ensure_test_user(db_session, _TEST_USER_ID + 3)
         response = await store_bot_game_or_reason(
-            db_session, _TEST_USER_ID + 3, _make_request(pgn=_PGN_MISSING_CLOCK)
+            db_session, _TEST_USER_ID + 3, _make_request(pgn=_PGN_MISSING_CLOCK), now_utc=_NOW
         )
         # FLAWCHESS-64: the reason is what makes the 422 diagnosable in Sentry.
         assert response == "missing_clk"

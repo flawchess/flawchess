@@ -446,6 +446,11 @@ export interface VariationTreeProps {
    * callers pass nothing, so their output is unchanged.
    */
   preview?: VariationTreePreview;
+  /**
+   * Something of the caller's at the right end of a main-line move's column (a Sparring turn's points,
+   * Phase 288 D-71). Vertical list only. Has to be stable, like every callback here.
+   */
+  renderMoveAccessory?: (nodeId: NodeId) => ReactNode;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -872,6 +877,7 @@ function VerticalTree({
   initialPly,
   topAlignSeq,
   onDeleteLine,
+  renderMoveAccessory,
 }: VariationTreeProps) {
   const activeRef = useRef<HTMLButtonElement | null>(null);
   const rootPlyVal = rootPly ?? 0;
@@ -978,8 +984,9 @@ function VerticalTree({
     // when the move also has a tactic chip (icon + chip read as complementary); the
     // chips themselves render on their own line below the row (renderChipLine).
     const severityFlaw = flawMarkerByNodeId?.get(nodeId);
+    const accessory = isVariation ? null : (renderMoveAccessory?.(nodeId) ?? null);
     return (
-      <span className="inline-flex items-center gap-0.5">
+      <span className={cn('items-center gap-0.5', accessory === null ? 'inline-flex' : 'flex')}>
         <button
           ref={isCurrent ? activeRef : undefined}
           data-testid={`variation-node-${nodeId}`}
@@ -1011,6 +1018,8 @@ function VerticalTree({
             style={{ color: tacticEnd.color }}
           />
         )}
+        {/* At the right end of the move's column; the margin keeps it off the next column and the scrollbar. */}
+        {accessory !== null && <span className="mr-3 ml-auto flex shrink-0">{accessory}</span>}
       </span>
     );
   };

@@ -2,8 +2,8 @@
  * BlunderCheckNotice: the Blunder Check launch notice (Phase 251 D-21), above the mode cards.
  *
  * It introduces blunder check to existing streak holders and tells them it now counts toward the
- * streak, with the amount set in the mode's settings (on the Blunder Check card, so the copy names
- * the settings, not a direction). The server decides when it shows (`blunder_check_notice`:
+ * streak, with the amount set on the Blunder Check card (so the copy names
+ * the card, not a direction). The server decides when it shows (`blunder_check_notice`:
  * existing streak users, 14-day window, hidden after a blunder-check completion or amount change);
  * dismissing hides it at once and tells the server. Renders nothing while the flag is off or the
  * progress has not loaded.
@@ -31,7 +31,7 @@ function NoticeBody(): ReactElement {
       }}
     >
       New: Blunder Check. Call each move of a real game before it is played: good or blunder? It
-      now counts toward your streak, and you can set the amount or turn it off in the Blunder Check settings.
+      now counts toward your streak, and you can set the amount or turn it off on the Blunder Check card.
     </TrainLaunchNotice>
   );
 }

@@ -86,55 +86,65 @@ describe('useTrainLoop', () => {
 
   it('does not read the session or enable the engine until Today is visited', () => {
     const { rerender } = renderHook((props) => useTrainLoop(props), {
-      initialProps: { isToday: false, canTrain: true },
+      initialProps: { isToday: false, canTrain: true, pausesEngine: false },
     });
     expect(mocks.loadSession).not.toHaveBeenCalled();
     expect(mocks.engineEnabled).toHaveBeenLastCalledWith(false);
 
-    rerender({ isToday: true, canTrain: true });
+    rerender({ isToday: true, canTrain: true, pausesEngine: false });
     expect(mocks.loadSession).toHaveBeenCalledTimes(1);
     expect(mocks.engineEnabled).toHaveBeenLastCalledWith(true);
 
     // One-way: leaving Today neither re-reads nor disables the engine.
-    rerender({ isToday: false, canTrain: true });
+    rerender({ isToday: false, canTrain: true, pausesEngine: false });
     expect(mocks.loadSession).toHaveBeenCalledTimes(1);
+    expect(mocks.engineEnabled).toHaveBeenLastCalledWith(true);
+  });
+
+  it('stops the engine while a Sparring game is on screen, and starts it again after', () => {
+    const { rerender } = renderHook((props) => useTrainLoop(props), {
+      initialProps: { isToday: true, canTrain: true, pausesEngine: false },
+    });
+    rerender({ isToday: false, canTrain: true, pausesEngine: true });
+    expect(mocks.engineEnabled).toHaveBeenLastCalledWith(false);
+    rerender({ isToday: true, canTrain: true, pausesEngine: false });
     expect(mocks.engineEnabled).toHaveBeenLastCalledWith(true);
   });
 
   it('keeps one requestSessionReread identity across renders', () => {
     const { result, rerender } = renderHook((props) => useTrainLoop(props), {
-      initialProps: { isToday: true, canTrain: true },
+      initialProps: { isToday: true, canTrain: true, pausesEngine: false },
     });
     const first = result.current.requestSessionReread;
-    rerender({ isToday: true, canTrain: true });
-    rerender({ isToday: false, canTrain: true });
+    rerender({ isToday: true, canTrain: true, pausesEngine: false });
+    rerender({ isToday: false, canTrain: true, pausesEngine: false });
     expect(result.current.requestSessionReread).toBe(first);
   });
 
   it('defers a requested re-read until Today is active again', () => {
     const { result, rerender } = renderHook((props) => useTrainLoop(props), {
-      initialProps: { isToday: true, canTrain: true },
+      initialProps: { isToday: true, canTrain: true, pausesEngine: false },
     });
     expect(mocks.loadSession).toHaveBeenCalledTimes(1);
-    rerender({ isToday: false, canTrain: true });
+    rerender({ isToday: false, canTrain: true, pausesEngine: false });
     mocks.loadSession.mockClear();
 
     act(() => result.current.requestSessionReread());
     expect(mocks.loadSession).toHaveBeenCalledTimes(0);
 
-    rerender({ isToday: true, canTrain: true });
+    rerender({ isToday: true, canTrain: true, pausesEngine: false });
     expect(mocks.loadSession).toHaveBeenCalledTimes(1);
     expect(mocks.resetSolve).toHaveBeenCalledTimes(1);
 
     // The flag is consumed: a further render does not re-read.
-    rerender({ isToday: true, canTrain: true });
+    rerender({ isToday: true, canTrain: true, pausesEngine: false });
     expect(mocks.loadSession).toHaveBeenCalledTimes(1);
   });
 
   it('Start composes the session before entering the loop (Phase 269)', async () => {
     mocks.composeSession.mockResolvedValue({ session_id: 9, puzzles: [{}] } as TrainSessionResponse);
     const { result } = renderHook((props) => useTrainLoop(props), {
-      initialProps: { isToday: true, canTrain: true },
+      initialProps: { isToday: true, canTrain: true, pausesEngine: false },
     });
     // The mount only reads; it never composes.
     expect(mocks.loadSession).toHaveBeenCalledTimes(1);
@@ -151,7 +161,7 @@ describe('useTrainLoop', () => {
   it('a failed Start compose is swallowed (surfaced by isStartError, never unhandled)', async () => {
     mocks.composeSession.mockRejectedValue(new Error('boom'));
     const { result } = renderHook((props) => useTrainLoop(props), {
-      initialProps: { isToday: true, canTrain: true },
+      initialProps: { isToday: true, canTrain: true, pausesEngine: false },
     });
 
     act(() => result.current.enterLoop());
@@ -162,11 +172,11 @@ describe('useTrainLoop', () => {
   it('a settings-save re-read is skipped while Start is composing (Phase 269 review)', () => {
     // Regression: the re-read replaced the session Start had just composed with null.
     const { result, rerender } = renderHook((props) => useTrainLoop(props), {
-      initialProps: { isToday: true, canTrain: true },
+      initialProps: { isToday: true, canTrain: true, pausesEngine: false },
     });
     mocks.loadSession.mockClear();
     mocks.isStarting = true;
-    rerender({ isToday: true, canTrain: true });
+    rerender({ isToday: true, canTrain: true, pausesEngine: false });
 
     act(() => result.current.requestSessionReread());
 
@@ -176,7 +186,7 @@ describe('useTrainLoop', () => {
   it('onEntered runs only when the compose brings puzzles; shouldEnter can veto', async () => {
     const onEntered = vi.fn();
     const { result } = renderHook((props) => useTrainLoop(props), {
-      initialProps: { isToday: true, canTrain: true },
+      initialProps: { isToday: true, canTrain: true, pausesEngine: false },
     });
 
     mocks.composeSession.mockResolvedValueOnce({ session_id: null, puzzles: [] } as unknown as TrainSessionResponse);

@@ -74,7 +74,9 @@ export type SoundEvent =
   | 'score-partial'
   | 'score-full'
   | 'coin'
-  | 'question';
+  | 'question'
+  | 'belt'
+  | 'sparring-start';
 
 // ─── Named constants ─────────────────────────────────────────────────────────
 
@@ -128,6 +130,10 @@ const SOUND_FILES: Record<SoundEvent, string> = {
   // The blunder-check question (the judged move's arrow appearing): the first two
   // tones of the former Walnut low-time clip (`LowTime` itself is the ticking clock again).
   question: 'Question',
+  // A new Sparring belt: a koto (scripts/gen_sparring_sounds.py). Longer than the others, it rings on after the claim.
+  belt: 'Belt',
+  // Start on the Sparring card: a shakuhachi from the same script. It plays on while the setup opens.
+  'sparring-start': 'Sparring',
 };
 
 const SOUND_EVENTS = Object.keys(SOUND_FILES) as SoundEvent[];

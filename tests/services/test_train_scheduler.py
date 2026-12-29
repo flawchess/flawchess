@@ -30,6 +30,7 @@ The streak machine is a per-scheduled-day tick + a 0-7 depletable shield:
 from __future__ import annotations
 
 import datetime
+import itertools
 import random
 
 import pytest
@@ -726,19 +727,16 @@ class TestTickDaysStreakResetNotice:
 
 
 @pytest.mark.parametrize(
-    ("puzzles_done", "bc_done", "tc_done"),
-    [
-        (puzzles, bc, tc)
-        for puzzles in (False, True)
-        for bc in (False, True)
-        for tc in (False, True)
-    ],
+    ("puzzles_done", "bc_done", "tc_done", "sparring_done"),
+    list(itertools.product((False, True), repeat=4)),
 )
 def test_day_is_complete_when_any_mode_is_done(
-    puzzles_done: bool, bc_done: bool, tc_done: bool
+    puzzles_done: bool, bc_done: bool, tc_done: bool, sparring_done: bool
 ) -> None:
     """Phase 282 D-30: one finished session of any mode completes the day; nothing done never
     does. Under the old every-mode rule (251 D-02, 282 D-19) e.g. (True, False, False) with
     all three modes on was not complete."""
-    expected = puzzles_done or bc_done or tc_done
-    assert day_is_complete(puzzles_done=puzzles_done, bc_done=bc_done, tc_done=tc_done) is expected
+    complete = day_is_complete(
+        puzzles_done=puzzles_done, bc_done=bc_done, tc_done=tc_done, sparring_done=sparring_done
+    )
+    assert complete is (puzzles_done or bc_done or tc_done or sparring_done)

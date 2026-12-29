@@ -731,7 +731,6 @@
     --next-move-arrow: rgba(255, 255, 255, 0.9);
     --timer-track: oklch(0.35 0.01 40);
     --freeze: oklch(0.82 0.10 230);
-    --vignette: oklch(0 0 0 / 0.6);
     --segment-ink: var(--surface-dark);
     --heatmap-veil: transparent;
     --swatch-black: var(--charcoal);
@@ -777,7 +776,6 @@
     --next-move-arrow: rgba(24, 32, 38, 0.82);
     --timer-track: #cdd3d3;
     --freeze: #1f85ad;
-    --vignette: oklch(1 0 0 / 0.55);
     --segment-ink: #17212a;
     --heatmap-veil: rgb(255 255 255 / 0.5);
     --swatch-black: #12181c;

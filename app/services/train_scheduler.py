@@ -121,6 +121,12 @@ DEFAULT_THREAT_CHECK_PER_SESSION: int = 6
 THREAT_CHECK_PER_SESSION_MAX: int = 18
 THREAT_CHECK_PER_SESSION_STEP: int = 3
 
+# Phase 288: Sparring as the fourth Train mode, counted in games a day (D7): the default for everyone,
+# the slider's upper bound, which is also the most games a day, and the launch notice's days.
+DEFAULT_SPARRING_GAMES_PER_DAY: int = 1
+SPARRING_GAMES_PER_DAY_MAX: int = 3
+SPARRING_NOTICE_DAYS: int = 14
+
 # The refusal of a settings change that would switch every mode off (251 D-05, 282 D-02).
 ALL_MODES_OFF_MESSAGE: str = "At least one Train mode must stay on"
 
@@ -605,7 +611,9 @@ def _judge_one_day(
     )
 
 
-def day_is_complete(*, puzzles_done: bool, bc_done: bool, tc_done: bool) -> bool:
+def day_is_complete(
+    *, puzzles_done: bool, bc_done: bool, tc_done: bool, sparring_done: bool
+) -> bool:
     """The any-mode rule (Phase 282 D-30): is a local day complete for the streak?
 
     A day counts once any one mode has a completed session dated that day. Until D-30 every
@@ -614,11 +622,13 @@ def day_is_complete(*, puzzles_done: bool, bc_done: bool, tc_done: bool) -> bool
     mode done and did not count. The size no longer matters: a mode at 0 is switched off, so it
     has no new sessions, and a leftover session finished after the switch-off still counts.
 
-    Pure: callers resolve the three inputs (`train_repository.complete_days_for` feeds
+    Sparring (Phase 288) is done once its daily goal of games is reached.
+
+    Pure: callers resolve the four inputs (`train_repository.complete_days_for` feeds
     `tick_days`, `train_repository.day_complete_on` feeds the eager credit and the reminder), so
     the lazy walk and the eager credit apply the same rule.
     """
-    return puzzles_done or bc_done or tc_done
+    return puzzles_done or bc_done or tc_done or sparring_done
 
 
 def settle_before_schedule_change(
@@ -762,6 +772,7 @@ __all__ = [
     "CROSS_MODE_COOLDOWN_DAYS",
     "ALL_MODES_OFF_MESSAGE",
     "DEFAULT_BLUNDER_CHECK_PER_SESSION",
+    "DEFAULT_SPARRING_GAMES_PER_DAY",
     "DEFAULT_THREAT_CHECK_PER_SESSION",
     "THREAT_CHECK_NOTICE_DAYS",
     "THREAT_CHECK_PER_SESSION_MAX",
@@ -779,6 +790,8 @@ __all__ = [
     "REMINDER_HOUR_MAX",
     "REMINDER_HOUR_MIN",
     "SHIELD_CAP",
+    "SPARRING_GAMES_PER_DAY_MAX",
+    "SPARRING_NOTICE_DAYS",
     "BlunderCheckLevel",
     "DayOutcome",
     "ItemState",

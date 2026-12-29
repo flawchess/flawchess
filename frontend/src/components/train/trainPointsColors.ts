@@ -9,6 +9,7 @@
  */
 
 import {
+  SEV_BLUNDER,
   SEV_INACCURACY,
   SEV_MISTAKE,
   TRAIN_POINTS_FG_ON_DARK,
@@ -38,14 +39,35 @@ export function trainPointsColors(points: number): PointsColors {
   return TRAIN_POINTS_FLASH_COLORS[points] ?? TRAIN_POINTS_FLASH_COLORS[0]!;
 }
 
+/** Points a Sparring blunder took back (Phase 288 D-90). No other mode has points below 0. */
+const LOST_POINTS_COLORS: PointsColors = { bg: SEV_BLUNDER, fg: TRAIN_POINTS_FG_ON_DARK };
+
+/** "+3", "+0", or "−3" with a real minus sign, as wide as the plus. */
+export function signedPoints(points: number): string {
+  return points < 0 ? `−${-points}` : `+${points}`;
+}
+
+/**
+ * Colors of points out of a maximum that varies, as on a Sparring turn (Phase 288 D-71): gray for
+ * none, yellow for a part, green for all, so 1 of 1 is green. Red for points taken back.
+ */
+export function pointsShareColors({ scored, possible }: { scored: number; possible: number }): PointsColors {
+  if (scored < 0) return LOST_POINTS_COLORS;
+  if (scored === 0) return trainPointsColors(0);
+  return trainPointsColors(scored < possible ? PUZZLE_PARTIAL_POINTS : PUZZLE_FULL_POINTS);
+}
+
+/** The puzzle score whose yellow stands for a partial score. */
+const PUZZLE_PARTIAL_POINTS = 2;
 /** The full puzzle score, whose green a blunder-check gain badge takes. */
 const PUZZLE_FULL_POINTS = 3;
 
 /**
  * A blunder-check board badge's colors: every gain (a Good call, a catch, a better move) in the
- * full-score green, since a correct call is not a partial score; gray at 0.
+ * full-score green, since a correct call is not a partial score; gray at 0, red below it (Sparring).
  */
 export function blunderCheckFlashColors(points: number): PointsColors {
+  if (points < 0) return LOST_POINTS_COLORS;
   return trainPointsColors(points > 0 ? PUZZLE_FULL_POINTS : 0);
 }
 
