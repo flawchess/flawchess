@@ -276,6 +276,15 @@ The same four cards as Blunder Check, over `threat_check_sessions`,
   `innerHTML`. To regrade the reports under the current rules, use
   `scripts/threat_check/triage_reports.py`.
 
+### Bot games and Sparring
+
+A finished Sparring game is stored like any other bot game. "Games per day" shows
+them as a segment of their own (`fetch_bot_games`, the link is
+`sparring_games.game_id`); its results, average bot rating and human score, the
+"Bot games" tile's human score and "Human score by bot rating" cover the regular
+games only, because Sparring prompts the player before each move. "Which opponent
+do they pick?" includes Sparring.
+
 ### Sparring metrics
 
 Six cards that answer two questions: is the mode played, and is its tuning right?

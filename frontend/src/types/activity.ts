@@ -124,6 +124,7 @@ export interface ActivityStatsPayload {
    */
   returning_users?: (string | number | null)[][];
   signups: (string | number | null)[][];
+  /** Bot games per day, `fetch_bot_games`: [day, games, users, avg_elo, human_wins, draws, sparring]. */
   bot: (string | number | null)[][];
   /**
    * Personalized Puzzles sessions per day, `fetch_train`: [day, sessions, users, completed,

@@ -15,9 +15,12 @@ import pytest_asyncio
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
+from app.models.bot_game_settings import BotGameSettings
+from app.models.game import Game
 from app.models.sparring import SparringGame, SparringTurn
 from app.models.threat_check import AnswerKind, AnswerResult, QuestionVerdict
 from app.models.user import User
+from app.services import activity_queries
 from app.services import activity_sparring as queries
 from app.services import sparring_live
 
@@ -323,3 +326,55 @@ async def test_switches_count_games_and_players(seed: Seeder) -> None:
         "check_blunder": [3, 0, 0],
         "live_feedback": [3, 1, 1],
     }
+
+
+async def _bot_game(seed: Seeder, user_id: int, result: str, elo: int) -> int:
+    """A stored bot game of the user as White, as the end of a game writes it."""
+    async with seed.maker() as session, session.begin():
+        game = Game(
+            user_id=user_id,
+            platform="flawchess",
+            platform_game_id=str(uuid.uuid4()),
+            pgn=f"1. e4 e5 {result}",
+            result=result,
+            user_color="white",
+            rated=False,
+            is_computer_game=True,
+            played_at=_NOW,
+        )
+        session.add(game)
+        await session.flush()
+        session.add(
+            BotGameSettings(
+                game_id=game.id, nominal_elo=elo, play_style_blend=0.5, tc_preset="600+0"
+            )
+        )
+        return game.id
+
+
+@pytest.mark.asyncio
+async def test_bot_games_keep_sparring_apart(seed: Seeder) -> None:
+    """Sparring games are counted on their own; results and ratings are the regular games'."""
+    elo, sparring_elo = 1111, 2222
+
+    async def read() -> tuple[list[list[typing.Any]], list[list[int]]]:
+        async with seed.engine.connect() as conn:
+            return (
+                await activity_queries.fetch_bot_games(conn, _DAY, _DAY),
+                await activity_queries.fetch_elo(conn, _DAY, _DAY),
+            )
+
+    assert await read() == ([], [])
+    one, two = await seed.user(), await seed.user()
+    enough = activity_queries.MIN_GAMES_PER_ELO
+    for i in range(enough):
+        await _bot_game(seed, one, "1-0" if i == 0 else "1/2-1/2" if i == 1 else "0-1", elo)
+    for i in range(enough):
+        game_id = await _bot_game(seed, two, "1-0", elo if i == 0 else sparring_elo)
+        await seed.game(two, outcome="win", game_id=game_id)
+    days, ladder = await read()
+
+    # [day, games, users, avg_elo, human_wins, draws, sparring]
+    assert days == [[_DAY.isoformat(), 2 * enough, 2, elo, 1, 1, enough]]
+    # The rating only Sparring games were played at has no bar.
+    assert ladder == [[elo, enough, 1, 1]]

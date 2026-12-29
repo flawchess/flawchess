@@ -531,8 +531,10 @@ export default function ActivityPage() {
       >
         <ActivityCard title="Games per day">
           <Note>
-            Result is from the human&apos;s side. Bot play is bursty: a handful of users play long
-            sets in one sitting.
+            Regular games by result, from the human&apos;s side, with finished Sparring games on top.
+            The average bot rating and the human score are those of the regular games; Sparring
+            has its own cards below. Bot play is bursty: a handful of users play long sets in one
+            sitting.
           </Note>
           <LegendHost id="bot-legend" />
           <ChartHost id="c-bot" />
@@ -541,13 +543,13 @@ export default function ActivityPage() {
         <div className="grid gap-4 lg:grid-cols-2">
           <ActivityCard title="Which opponent do they pick?">
             <Note>
-              Games by persona style, with the share of distinct users who tried each.
+              Games by persona style, Sparring included, with the share of distinct users who tried each.
             </Note>
             <ChartHost id="c-persona" />
           </ActivityCard>
           <ActivityCard title="Human score by bot rating">
             <Note>
-              Score = win + ½ draw. Ratings with fewer than 10 games are dropped. The ladder holds
+              Score = win + ½ draw, without Sparring games. Ratings with fewer than 10 games are dropped. The ladder holds
               except at 1700, where only 16 games have been played.
             </Note>
             <ChartHost id="c-elo" />
@@ -757,7 +759,7 @@ export default function ActivityPage() {
             <Note>
               Completed games count to the daily goal. Abandoned = left unfinished, or resigned
               before move 10. A game nobody finished is Open on its own day and the next, then
-              Abandoned. Finished games are also in the Bot games section above.
+              Abandoned. Finished games are also in &quot;Games per day&quot; of the Bot games section.
             </Note>
             <LegendHost id="sp-sessions-legend" />
             <ChartHost id="c-sp-sessions" />

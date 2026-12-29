@@ -530,19 +530,29 @@ async def fetch_signups(
 async def fetch_bot_games(
     conn: AsyncConnection, window_start: datetime.date, window_end: datetime.date
 ) -> list[list[Any]]:
-    """Daily bot games. Result is stored from White's side, so the human's
-    score is recovered by comparing ``user_color`` against ``result``."""
+    """Daily bot games: [day, games, users, avg_elo, human_wins, draws, sparring].
+
+    ``games`` and ``users`` cover all bot games, ``sparring`` of them are finished Sparring games
+    (Phase 288), which are stored like any other bot game. The average rating and the results are
+    those of the regular games only: Sparring prompts the player before each move, and its own card
+    has its results. ``avg_elo`` is null on a day with Sparring games alone.
+
+    Result is stored from White's side, so the human's score is recovered by comparing
+    ``user_color`` against ``result``."""
     return _table(
         await _rows(
             conn,
             """
             SELECT CAST(g.played_at AS date) AS day, count(*) AS games,
                    count(DISTINCT g.user_id) AS users,
-                   round(avg(b.nominal_elo)) AS avg_elo,
-                   count(*) FILTER (WHERE (g.user_color::text = 'white' AND g.result::text = '1-0')
-                                       OR (g.user_color::text = 'black' AND g.result::text = '0-1')) AS human_wins,
-                   count(*) FILTER (WHERE g.result::text = '1/2-1/2') AS draws
+                   round(avg(b.nominal_elo) FILTER (WHERE s.id IS NULL)) AS avg_elo,
+                   count(*) FILTER (WHERE s.id IS NULL
+                       AND ((g.user_color::text = 'white' AND g.result::text = '1-0')
+                            OR (g.user_color::text = 'black' AND g.result::text = '0-1'))) AS human_wins,
+                   count(*) FILTER (WHERE s.id IS NULL AND g.result::text = '1/2-1/2') AS draws,
+                   count(s.id) AS sparring
             FROM bot_game_settings b JOIN games g ON g.id = b.game_id
+            LEFT JOIN sparring_games s ON s.game_id = g.id
             WHERE g.played_at >= CAST(:cutoff AS date) AND g.played_at < CAST(:last AS date)
             GROUP BY 1 ORDER BY 1
             """,
@@ -1151,6 +1161,8 @@ async def fetch_persona(
 async def fetch_elo(
     conn: AsyncConnection, window_start: datetime.date, window_end: datetime.date
 ) -> list[list[int]]:
+    """Human results by bot rating: [elo, games, human_wins, draws]. Regular games only: in a Sparring
+    game the player is asked for threats and blunders, so its results would move the ladder."""
     rows = await _rows(
         conn,
         """
@@ -1160,6 +1172,7 @@ async def fetch_elo(
                count(*) FILTER (WHERE g.result::text = '1/2-1/2') AS draws
         FROM bot_game_settings b JOIN games g ON g.id = b.game_id
         WHERE g.played_at >= CAST(:cutoff AS date) AND g.played_at < CAST(:last AS date)
+          AND NOT EXISTS (SELECT 1 FROM sparring_games s WHERE s.game_id = g.id)
         GROUP BY 1 HAVING count(*) >= :floor ORDER BY 1
         """,
         cutoff=window_start,

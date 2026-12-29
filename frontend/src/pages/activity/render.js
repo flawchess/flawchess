@@ -39,7 +39,9 @@ function apply(payload){
   // tracked day falls on or after the selected window's start (the entrant cohort).
   // Sixth field `o` (origin): 1 when the user STARTED as a guest, registered since or not.
   ACT=payload.activity.map(([u,d,g,h,e,o=g])=>({u,d,g,h,e,o}));
-  SIGNUPS=payload.signups; BOT=payload.bot; TRAIN=payload.train; SOLVES=payload.solves;
+  SIGNUPS=payload.signups;
+  // `||0`: a server started before the Sparring column keeps serving without it.
+  BOT=payload.bot.map(r=>[...r.slice(0,6),r[6]||0]); TRAIN=payload.train; SOLVES=payload.solves;
   IMPORTS=payload.imports; PERSONA=payload.persona; ELO=payload.elo;
   TRAINFUN=payload.train_funnel;
   FUNNEL=payload.funnel;
@@ -188,6 +190,7 @@ const totals=()=>({
   botGames:BOT.reduce((s,r)=>s+r[1],0),
   botWins:BOT.reduce((s,r)=>s+r[4],0),
   botDraws:BOT.reduce((s,r)=>s+r[5],0),
+  botSparring:BOT.reduce((s,r)=>s+r[6],0),
   sessions:TRAIN.reduce((s,r)=>s+r[1],0),
   done:TRAIN.reduce((s,r)=>s+r[3],0),
   abandoned:TRAIN.reduce((s,r)=>s+r[4],0),
@@ -213,7 +216,7 @@ function tiles(dau,wau,mau,days,last){
     {k:"WAU · 7-day",v:wau[last],m:span(7),spark:wau.slice(-30),color:c.s2},
     {k:"MAU · 30-day",v:mau[last],m:span(30),spark:mau.slice(-30),color:c.s1},
     netFlowTile(),
-    {k:"Bot games",v:T.botGames,m:`${pctText(T.botWins+T.botDraws/2,T.botGames)} human score · ${D.bot_players} players`},
+    {k:"Bot games",v:T.botGames,m:`${num(T.botSparring)} of them Sparring · ${pctText(T.botWins+T.botDraws/2,T.botGames-T.botSparring)} human score in regular ones · ${D.bot_players} players`},
     {k:"Puzzle sessions",v:T.sessions,m:`${pctText(T.done,T.done+T.abandoned)} completed, rest abandoned`},
   ];
   // One card per entry, in this order: TILE_IDS in ActivityPage.tsx.
@@ -473,14 +476,16 @@ function renderBotCard(){
     emptyNote("#t-bot","No bot games in the selected range.");
     $("#bot-legend").innerHTML="";
   } else {
-    const bt=expand(BOT,5), [bg,bu,be,bw,bd]=bt.cols;
-    const bl=bg.map((g,i)=>g-bw[i]-bd[i]);
-    legend("#bot-legend",[{name:"Human win",color:c.win},{name:"Draw",color:c.draw},{name:"Bot win",color:c.loss}]);
+    const bt=expand(BOT,6), [bg,bu,be,bw,bd,bs]=bt.cols;
+    const bl=bg.map((g,i)=>g-bs[i]-bw[i]-bd[i]);
+    legend("#bot-legend",[{name:"Human win",color:c.win},{name:"Draw",color:c.draw},{name:"Bot win",color:c.loss},{name:"Sparring",color:c.s3}]);
     barChart($("#c-bot"),{labels:bt.labels,h:250,every:7,series:[
-      {name:"Human win",values:bw,color:c.win},{name:"Draw",values:bd,color:c.draw},{name:"Bot win",values:bl,color:c.loss}],
+      {name:"Human win",values:bw,color:c.win},{name:"Draw",values:bd,color:c.draw},{name:"Bot win",values:bl,color:c.loss},
+      {name:"Sparring",values:bs,color:c.s3}],
       extra:i=>[{k:"Players",v:bu[i]},{k:"Avg bot rating",v:be[i]||"—"}]});
-    table("#t-bot",["Date","Games","Players","Avg bot rating","Human score"],
-      BOT.map(r=>[long(r[0]),r[1],r[2],r[3],pctText(r[4]+r[5]/2,r[1])]).reverse());
+    table("#t-bot",["Date","Games","Regular","Sparring","Players","Avg bot rating","Human score"],
+      BOT.map(([day,games,players,elo,wins,draws,sparring])=>[long(day),games,games-sparring,sparring,players,
+        elo??DASH,pctText(wins+draws/2,games-sparring)]).reverse());
   }
 
   if(!PERSONA.length){
