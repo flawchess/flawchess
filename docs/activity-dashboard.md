@@ -2,7 +2,7 @@
 
 The superuser-only activity dashboard at **https://flawchess.com/activity**:
 the two long-term trends, rolling DAU/WAU/MAU, weekly user flow, retention, the signup → import funnel, guest conversion,
-bot games, Train sessions (Personalized Puzzles and Blunder Check; Threat Check in the account-age chart) and
+bot games, Train sessions (Personalized Puzzles, Blunder Check, Threat Check and Sparring) and
 imports. An internal analytics page, not a product
 feature.
 
@@ -16,6 +16,7 @@ It ships with the SPA and reads the production database in-process.
 | `app/services/activity_queries.py` | Every SQL query, returning JSON-able rows, plus the `Payload` TypedDict |
 | `app/services/activity_stats.py` | `build_readonly_engine()`, `build_payload()`, `StatsCache`, and the two tuning constants (`CACHE_TTL_SECONDS`, `PROMOTED_AT_SINCE`) |
 | `app/services/activity_trends.py` | The two trend queries of "Are we getting better?" |
+| `app/services/activity_sparring.py` | The Sparring queries |
 | `app/routers/admin_activity.py` | `GET /api/admin/activity/stats`, gated on `current_superuser` |
 | `frontend/src/pages/activity/ActivityPage.tsx` | React host: page shell, data fetch, range and audience controls |
 | `frontend/src/pages/activity/charts.js` | Chart toolkit: line, bar, diverging flow bar, grouped bar, horizontal bar, 100% stacked rows, funnel, sparkline. Classic script, not an ES module — the layout harness loads it via `vm.runInContext` |
@@ -99,7 +100,7 @@ assertion group at a time; the default is `all`.
   days" of the card above it. A point needs 20 users with that whole week
   behind them (`MIN_COHORT_USERS` in `render.js`).
 - **Completed sessions by account age** uses `TENURE_NEW_DAYS` and
-  `TENURE_ESTABLISHED_DAYS` in `activity_queries.py`; all three Train modes count (the outcome charts cover Personalized Puzzles and Blunder Check).
+  `TENURE_ESTABLISHED_DAYS` in `activity_queries.py`; all four Train modes count, Sparring with its completed games.
 - **Purged accounts stay in the funnel.** A purge (the guest cleanup after 30
   idle days, or `DELETE /api/games`) deletes the games and the `import_jobs`
   rows, but `users.first_import_started_at` and `users.lifetime_games_imported`
@@ -112,7 +113,7 @@ assertion group at a time; the default is `all`.
   guests in the guest funnel (69% with an imported game, against 44% of all
   guest sessions).
 - **A purge removes history from the feature charts.** A purged guest's bot
-  games, Train rows (all three modes) and import jobs are deleted, so the bot,
+  games, Train rows (all four modes) and import jobs are deleted, so the bot,
   Train and import charts lose that guest's part of every past day about 30
   days after the guest's last visit. The newest month therefore holds guest
   activity that older months no longer show. `user_activity` is not purged:
@@ -274,6 +275,38 @@ The same four cards as Blunder Check, over `threat_check_sessions`,
   `render.js`, because the comments are user text and `render.js` writes
   `innerHTML`. To regrade the reports under the current rules, use
   `scripts/threat_check/triage_reports.py`.
+
+### Sparring metrics
+
+Six cards that answer two questions: is the mode played, and is its tuning right?
+All rows are dated by the game's `session_date` (`app/services/activity_sparring.py`).
+
+- **Games by outcome** (`fetch_sparring_sessions`): Completed = `counts_to_goal`.
+  Abandoned = left unfinished, or resigned before move 10. An open game has no
+  expiry, so it counts as Open on its own day and the next (`OPEN_GAME_DAYS`),
+  then as Abandoned.
+- **First game and return** (`fetch_sparring_return`): players whose first-ever
+  game started in the range. The return share leaves out players whose first day
+  is still running.
+- **Score % per day and by question type** (`fetch_sparring_checks`): only the
+  points of a whole turn are stored, so the split into threats, guesses, critical
+  moves and blunders comes from the mode's own `score_turn`. Consequence: after a
+  change of the point rules these two cards show the older games by the new
+  rules, while boards, belts and the belt card keep the stored points. The
+  blunder check only takes points away, so it is shown as the share of moves
+  without a blunder.
+- **Games by belt threshold** (`fetch_sparring_game_scores`): the stored Score %
+  of completed games in steps of `BELT_LADDER`. Only games that could earn a belt
+  by setup and length (all three checks, `SCORE_FULL_GAME_POINTS`); lost and
+  drawn ones count too.
+- **Checks switched off** (`fetch_sparring_switches`): share of started games.
+
+**Reading the tuning:** a question type near 100% no longer tells players apart.
+"No threat" far above "Threat to find" means that players press No threat too
+readily, and "several good" far above "one critical" is the same for the guess.
+Most games Under 60% make the first belt too hard; a pile at Brown and Black
+makes the ladder too easy. One heavy player can carry a day: check the user count
+in the first card.
 
 ### User feedback
 

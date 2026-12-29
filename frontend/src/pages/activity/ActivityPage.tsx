@@ -560,8 +560,7 @@ export default function ActivityPage() {
         intro={
           <>
             Train has three drills, Personalized Puzzles, Blunder Check and Threat Check, each with
-            its own sessions, and Sparring, whose finished games count as sessions in the first
-            chart only. A session is Completed, Open (still inside its window) or Abandoned
+            its own sessions, and Sparring, where a session is one game. A session is Completed, Open (still inside its window) or Abandoned
             (started, not finished, window passed). Puzzle sessions nobody started are not
             counted, because opening the Train page composes one.
           </>
@@ -750,6 +749,79 @@ export default function ActivityPage() {
             {/* `?? []`: a server started before this key existed keeps serving without it. */}
             {data && <ThreatCheckReportList reports={data.threat_check_reports ?? []} />}
           </ActivityCard>
+        </div>
+
+        <div className="space-y-4 pt-2" data-testid="activity-train-sparring">
+          <h3 className="font-brand text-lg font-semibold">Sparring</h3>
+          <ActivityCard title="Sparring: games per day by outcome">
+            <Note>
+              Completed games count to the daily goal. Abandoned = left unfinished, or resigned
+              before move 10. A game nobody finished is Open on its own day and the next, then
+              Abandoned. Finished games are also in the Bot games section above.
+            </Note>
+            <LegendHost id="sp-sessions-legend" />
+            <ChartHost id="c-sp-sessions" />
+            <NumbersDetails id="t-sp-sessions" testId="activity-details-sp-sessions" />
+          </ActivityCard>
+          <ActivityCard title="Sparring: first game and return">
+            <Note>
+              Players whose first Sparring game started in the selected range. Somebody who started
+              recently has had little time to come back, so the return share is a floor for recent
+              ranges.
+            </Note>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <BigNumber label="First game completed">
+                <span className={BIG_NUMBER_VALUE_CLASS} id="sp-first-big"></span>
+                <span className={BIG_NUMBER_DETAIL_CLASS} id="sp-first-exp"></span>
+              </BigNumber>
+              <BigNumber label="Played again on a later day">
+                <span className={BIG_NUMBER_VALUE_CLASS} id="sp-return-big"></span>
+                <span className={BIG_NUMBER_DETAIL_CLASS} id="sp-return-exp"></span>
+              </BigNumber>
+            </div>
+          </ActivityCard>
+          <ActivityCard title="Sparring: score % per day, overall and by check">
+            <Note>
+              Points scored over points possible in the games started that day. Critical moves =
+              the guess and the move played after it. The blunder check has no points of its own, a
+              blunder takes back what its turn earned, so its line is the share of moves that were
+              no blunder. All games are scored by today&apos;s point rules, also those played before
+              a change.
+            </Note>
+            <LegendHost id="sp-score-legend" />
+            <ChartHost id="c-sp-score" />
+            <NumbersDetails id="t-sp-score" testId="activity-details-sp-score" />
+          </ActivityCard>
+          <ActivityCard title="Sparring: score % by question type">
+            <Note>
+              All answers in the selected range. The percentage is the Score % of the row, in the
+              last row the share of moves without a blunder. A row near 100% is too easy to tell
+              players apart. If &quot;No threat&quot; is far above &quot;Threat to find&quot;,
+              players press No threat too readily; the two guess rows compare the same way. Some
+              points = a smaller threat, or an inaccuracy at a critical move. Rows under 20 answers
+              are faded.
+            </Note>
+            <LegendHost id="sp-types-legend" />
+            <ChartHost id="c-sp-types" />
+            <NumbersDetails id="t-sp-types" testId="activity-details-sp-types" />
+          </ActivityCard>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <ActivityCard title="Sparring: games by belt threshold">
+              <Note>
+                Completed games by their Score %, in steps of the belt ladder. Wins and losses both
+                count, but only a win earns a belt, one color per game. Only full-length games with
+                all three checks on.
+              </Note>
+              <ChartHost id="c-sp-belts" />
+            </ActivityCard>
+            <ActivityCard title="Sparring: checks switched off">
+              <Note>
+                Share of games started with a check or the live feedback off. A check that many
+                switch off asks too much or teaches too little.
+              </Note>
+              <ChartHost id="c-sp-switches" />
+            </ActivityCard>
+          </div>
         </div>
       </ActivitySection>
 

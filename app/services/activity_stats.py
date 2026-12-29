@@ -15,6 +15,13 @@ from typing import Final
 
 from app.services import activity_queries as queries
 from app.services.activity_feedback import fetch_feedback
+from app.services.activity_sparring import (
+    fetch_sparring_checks,
+    fetch_sparring_game_scores,
+    fetch_sparring_return,
+    fetch_sparring_sessions,
+    fetch_sparring_switches,
+)
 from app.services.activity_threat_reports import fetch_threat_check_reports
 from app.services.activity_trends import fetch_guest_registration, fetch_returning_users
 
@@ -141,6 +148,15 @@ async def build_payload(
             threat_check_reports=await fetch_threat_check_reports(
                 conn, window.window_start, list_end
             ),
+            sparring_sessions=await fetch_sparring_sessions(
+                conn, window.window_start, end, today=today
+            ),
+            sparring_return=await fetch_sparring_return(
+                conn, window.window_start, end, today=today
+            ),
+            sparring_checks=await fetch_sparring_checks(conn, window.window_start, end),
+            sparring_game_scores=await fetch_sparring_game_scores(conn, window.window_start, end),
+            sparring_switches=await fetch_sparring_switches(conn, window.window_start, end),
             feedback=await fetch_feedback(conn, window.window_start, list_end),
             imports=await queries.fetch_imports(conn, window.window_start, end),
             persona=await queries.fetch_persona(conn, window.window_start, end),

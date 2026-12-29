@@ -458,6 +458,57 @@ function buildCases(fc) {
         }),
     },
     {
+      chart: "hbar",
+      name: "hbar sparring belts",
+      invoke: (host) =>
+        fc.hbar(host, {
+          rows: [
+            { label: "Under 60%", value: 12345, color: "#8A7A6B", sub: "100% of games · 12345 won" },
+            { label: "Orange 65%", value: 310, color: "#3C63D8", sub: "100% of games · 12345 won" },
+            { label: "Purple 80%", value: 0, color: "#3C63D8", sub: "0% of games · 0 won" },
+          ],
+        }),
+    },
+    {
+      chart: "stackRows",
+      name: "stackRows sparring question types",
+      invoke: (host) =>
+        fc.stackRows(host, {
+          rows: [
+            {
+              label: "Any move: no blunder",
+              value: "100%",
+              sub: "123,456 answers · small sample",
+              dim: true,
+              segments: [
+                { value: 1234, color: "#1F7A3D" },
+                { value: 1234, color: "#8A7A6B" },
+                { value: 1234, color: "#A8321F" },
+              ],
+            },
+            { label: "Critical move played", value: "—", sub: "None yet.", segments: [] },
+          ],
+        }),
+    },
+    {
+      chart: "stackRows",
+      name: "stackRows sparring switches",
+      invoke: (host) =>
+        fc.stackRows(host, {
+          rows: [
+            {
+              label: "Live feedback",
+              value: "100% off",
+              sub: "123,456 games · 123,456 players",
+              segments: [
+                { value: 1234, color: "#B44A8E" },
+                { value: 1234, color: "transparent" },
+              ],
+            },
+          ],
+        }),
+    },
+    {
       chart: "stackRows",
       name: "stackRows puzzle difficulty",
       invoke: (host) =>
