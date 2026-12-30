@@ -6,7 +6,7 @@
 import * as Sentry from '@sentry/react';
 import { MIN_BASE_SECONDS } from '@/generated/sparring';
 import { DEFAULT_BOT_MAY_RESIGN } from '@/lib/botDrawGate';
-import { DEFAULT_TC_PRESET_LABEL, TIME_CONTROL_PRESETS } from '@/lib/botTimeControlPresets';
+import { TIME_CONTROL_PRESETS } from '@/lib/botTimeControlPresets';
 import type { TimeControlPresetLabel } from '@/lib/botTimeControlPresets';
 import type { SparringConfig } from '@/lib/sparringRoutine';
 
@@ -16,6 +16,10 @@ const SETTINGS_KEY_PREFIX = 'flawchess_sparring_setup:';
 export const SPARRING_TC_PRESETS = TIME_CONTROL_PRESETS.filter(
   (preset) => preset.baseSeconds >= MIN_BASE_SECONDS,
 );
+
+/** D-100: not the bots' 10+0. The questions about double the time a move takes, so 10 minutes without
+ * an increment run out around move 35. */
+const DEFAULT_SPARRING_TC_LABEL: TimeControlPresetLabel = '10+5';
 
 export type ColorPreference = 'white' | 'black' | 'random';
 
@@ -28,7 +32,7 @@ export interface SparringSetup {
 
 export const DEFAULT_SPARRING_SETUP: SparringSetup = {
   colorPreference: 'random',
-  tcLabel: DEFAULT_TC_PRESET_LABEL,
+  tcLabel: DEFAULT_SPARRING_TC_LABEL,
   config: { threat: true, critical: true, blunder: true, liveFeedback: true },
   botMayResign: DEFAULT_BOT_MAY_RESIGN,
 };

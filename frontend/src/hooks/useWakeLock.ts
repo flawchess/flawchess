@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react';
 
 /**
  * Holds a screen wake lock for as long as the calling component is mounted, so
- * the OS does not dim or auto-lock the display.
+ * the OS does not dim or auto-lock the display. A component that outlives the
+ * state worth staying awake for passes `isActive`: false releases the lock.
  *
  * Intended for long, low-interaction reading states (studying a Train puzzle,
  * reading its reveal) where no touch input for 30s+ is normal and the default
@@ -16,10 +17,11 @@ import { useEffect, useRef } from 'react';
  * bugs, so they are swallowed: no Sentry capture, no user-facing error, no
  * return value to branch on.
  */
-export function useWakeLock(): void {
+export function useWakeLock(isActive = true): void {
   const sentinelRef = useRef<WakeLockSentinel | null>(null);
 
   useEffect(() => {
+    if (!isActive) return;
     let cancelled = false;
 
     const acquire = async (): Promise<void> => {
@@ -67,5 +69,5 @@ export function useWakeLock(): void {
       sentinelRef.current = null;
       if (sentinel) void sentinel.release().catch(() => {});
     };
-  }, []);
+  }, [isActive]);
 }

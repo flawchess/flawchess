@@ -24,6 +24,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ### Changed
 
+- Sparring: 10+5 is the time control set at the start, instead of 10+0. The questions take time, and many players ran short of it. If you have played before, your last choice stays.
 - Sparring: a game that is decided early keeps asking questions until 15 of your moves have scored. So a quick win offers more points, and is rarely too short for a belt.
 - Train: set how many puzzles, sequences or games you want per day right on each mode's card, with minus and plus buttons. The setting used to hide behind "Settings", where few found it; that part is now called "Info" and explains the mode.
 - Train: each drill's card has a picture of its own, to tell them apart at a glance: a strip of puzzle pieces with one that falls out, an evaluation that drops at a "??", and a rook attacking a queen, next to the belt on the Sparring card.
@@ -58,6 +59,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ### Fixed
 
+- Sparring: the phone no longer locks its screen while you think about a question or a move.
 - Bots and Sparring: a game that ended while the server was restarting could stay on your device, missing from the Library and without its belt, until you opened Train or Bots again. The app now sends it by itself from every page, as soon as the server is back.
 - Bots and Sparring: your piece lands on its square right away. Before, the bot's engine started to think before your move was drawn, which could hold the piece up, most of all on phones. The engine now waits until the piece has arrived.
 - Bots: when a game ends with a mate, the result no longer flashes up for a moment before you have seen the final position.

@@ -166,6 +166,8 @@ const SUMMARY: SparringSummaryResponse = {
   belt: null,
 } as unknown as SparringSummaryResponse;
 
+const LOST: BotGameOutcome = { reason: 'resignation', winner: 'black' };
+
 const LATER = {
   sparring: { gameUuid: 'uuid-1', config: ALL, routine: { ...INITIAL_ROUTINE, hasAnsweredThreat: true }, outbox: [] },
 } as unknown as ResumableSparringGame;
@@ -246,6 +248,23 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   localStorage.clear();
+});
+
+describe('SparringGame: the phone screen', () => {
+  it('stays on while the game runs, and may lock again once it is over', async () => {
+    const release = vi.fn(() => Promise.resolve());
+    const request = vi.fn(() => Promise.resolve({ release, addEventListener: vi.fn() }));
+    Object.defineProperty(navigator, 'wakeLock', { value: { request }, configurable: true });
+    try {
+      await mount();
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(release).not.toHaveBeenCalled();
+      await act(async () => fake.current.end(LOST));
+      expect(release).toHaveBeenCalledTimes(1);
+    } finally {
+      Reflect.deleteProperty(navigator, 'wakeLock');
+    }
+  });
 });
 
 describe('SparringGame: a turn', () => {
@@ -483,8 +502,6 @@ describe('SparringGame: a turn', () => {
 });
 
 describe('SparringGame: the end', () => {
-  const LOST: BotGameOutcome = { reason: 'resignation', winner: 'black' };
-
   // Players below 500 on chess.com have games but no rating; they were told to import their games.
   it.each([
     { hasGames: true, says: "can't work out your rating from your imported games" },

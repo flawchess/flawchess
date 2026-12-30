@@ -86,6 +86,30 @@ describe('useWakeLock', () => {
     expect(release).toHaveBeenCalledTimes(1);
   });
 
+  it('holds the lock only while active', async () => {
+    const first = createSentinel();
+    const second = createSentinel();
+    const request = vi.fn().mockResolvedValueOnce(first.sentinel).mockResolvedValueOnce(second.sentinel);
+    installWakeLock(request);
+
+    const { rerender } = renderHook(({ isActive }) => useWakeLock(isActive), {
+      initialProps: { isActive: false },
+    });
+    await flush();
+    expect(request).not.toHaveBeenCalled();
+
+    rerender({ isActive: true });
+    await flush();
+    expect(request).toHaveBeenCalledTimes(1);
+
+    rerender({ isActive: false });
+    expect(first.release).toHaveBeenCalledTimes(1);
+    // Back in the foreground, an inactive hook leaves the screen alone.
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    await flush();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   it('re-acquires after the browser releases the lock and the page becomes visible again', async () => {
     const first = createSentinel();
     const second = createSentinel();

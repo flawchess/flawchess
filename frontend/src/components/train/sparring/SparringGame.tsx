@@ -39,6 +39,7 @@ import { useResultStage } from '@/hooks/useResultStage';
 import { useCelebrateBelts } from '@/hooks/useSparringBelts';
 import { useSparringGame } from '@/hooks/useSparringGame';
 import type { SparringGameState } from '@/hooks/useSparringGame';
+import { useWakeLock } from '@/hooks/useWakeLock';
 import { trackFeature } from '@/lib/analytics';
 import { isHumanWin } from '@/lib/botGameEnd';
 import { engineGateRequired } from '@/lib/engine/engineAssetProgress';
@@ -285,6 +286,9 @@ export function SparringGame({
   });
   const celebrate = useCelebrateBelts();
   useMarkPlayActive();
+  // Bug fix: a long think without a touch let the phone lock its screen in the middle of a question.
+  // Only while the game runs: not at the resume gate, and not under the result dialog.
+  useWakeLock(game.live && game.outcome === null);
   useNoteSound(state.note);
 
   const isDesktop = useIsDesktop();
