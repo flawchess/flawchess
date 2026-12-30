@@ -285,6 +285,22 @@ async def test_any_accepted_arrow_of_a_multi_answer_threat(ctx: Ctx, clock: Cloc
 
 
 @pytest.mark.asyncio
+async def test_an_arrow_on_a_win_as_strong_as_the_key_scores_a_smaller_threats_points(
+    ctx: Ctx, clock: Clock
+) -> None:
+    """Rule round 10 (Disagree reports 5 and 22): it was a wrong arrow and ended the window."""
+    user_id, token = await ctx.user("tc-close")
+    question = SeedQuestion("threat", key_count=1, smaller_count=1, close=True)
+    session_id = await open_session(ctx, user_id, [([20, 22], [question, Q_THREAT])])
+    async with api_client(token) as client:
+        await begin(client, session_id)
+        clock.advance(2)
+        body = (await answer(client, session_id, 1, "arrow", null_moves(20)[1])).json()
+        assert (body["result"], body["points_awarded"]) == ("smaller_threat", SMALLER_THREAT_POINTS)
+        assert body["window_ended"] is False
+
+
+@pytest.mark.asyncio
 async def test_an_arrow_on_a_smaller_threat_scores_one_point_and_the_window_goes_on(
     ctx: Ctx, clock: Clock, monkeypatch: pytest.MonkeyPatch
 ) -> None:

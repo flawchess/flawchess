@@ -469,6 +469,9 @@ async def test_the_same_key_means_verdict_arrows_and_smaller_threats() -> None:
     assert regrade_service.same_key(stored, new)
     smaller = [{"move": "c1c2", "smaller": True}]
     assert not regrade_service.same_key(stored, dataclasses.replace(new, lines=smaller))
+    # Rule round 10: a win as strong as the key earns points too, so it is part of the key here.
+    close = [{"move": "c1c2", "close": True}]
+    assert not regrade_service.same_key(stored, dataclasses.replace(new, lines=close))
     assert not regrade_service.same_key(stored, dataclasses.replace(new, verdict=1))
     assert not regrade_service.same_key(stored, dataclasses.replace(new, key_ucis="a1a2"))
 

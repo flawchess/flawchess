@@ -940,8 +940,11 @@ def _first_grade(
             late=late,
             arrow_line_kind=arrow_line["kind"],
         )
-    # D-70: the smaller threats of the question, from its stored lines (none before D-70).
-    smaller_ucis = [str(line["move"]) for line in question.lines if line.get("smaller")]
+    # D-70: the smaller threats of the question, from its stored lines (none before D-70). Rule
+    # round 10: a win about as strong as the key earns the same points, though it is never drawn.
+    smaller_ucis = [
+        str(line["move"]) for line in question.lines if line.get("smaller") or line.get("close")
+    ]
     return grade_answer(
         verdict=verdict,
         key_ucis=key_ucis,

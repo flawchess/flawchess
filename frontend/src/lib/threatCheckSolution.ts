@@ -20,7 +20,7 @@ import { isFacepalmBlunder } from '@/lib/facepalm';
 import { NO_GAME_MOVE_HEAD, gameBlunderParts } from '@/lib/gameBlunderSentence';
 import type { GameBlunderPart, GameMoveHead } from '@/lib/gameBlunderSentence';
 import { NEXT_MOVE_ARROW, THREAT_CHECK_ARROW_DRAWN_WRONG, THREAT_CHECK_ARROW_KEY } from '@/lib/theme';
-import { isCorrect, lineSans, nullMoveFen, sameSquares } from '@/lib/threatCheckDrill';
+import { canTakeBack, isCorrect, lineSans, nullMoveFen, sameSquares } from '@/lib/threatCheckDrill';
 import {
   SMALLER_THREAT_ARROW_WIDTH,
   TRAIN_BEST_MOVE_ARROW_WIDTH,
@@ -565,6 +565,23 @@ function refutedCopy(question: ThreatSolutionQuestion, arrow: string): string | 
 }
 
 /**
+ * A drawn parry (D-65). Bug fix (Disagree reports 15 and 23): every parry was said to "only save a
+ * piece you could have taken", also a capture the player simply takes back (Bxf3 Nxf3). On prod 70
+ * of 87 parries drawn as a false alarm were captures, and the sentence fitted none of them well.
+ */
+function parryCopy(question: ThreatSolutionQuestion, arrow: string, line: ThreatGradedLine): string {
+  const passFen = nullMoveFen(question.fen);
+  if (arrow.includes('x')) {
+    const target = line.move.slice(2, SQUARES_LEN);
+    const recaptures = line.pv[1]?.slice(2, SQUARES_LEN) === target;
+    const reply = recaptures ? lineSans(passFen, line.pv)[1] : undefined;
+    if (reply !== undefined) return `${arrow} is no threat: you take back with ${reply}.`;
+    if (canTakeBack(passFen, line.move)) return `${arrow} is no threat: you can take back.`;
+  }
+  return `${arrow} only saves a piece you could have taken. That is no threat.`;
+}
+
+/**
  * A false alarm's copy follows the drawn move's own line. UAT: "wins nothing: no opponent move
  * wins material here" was shown for a move whose line won a pawn, and on borderline positions
  * whose near-threat moves do win material. D-65: a parry (the attacked piece steps aside, is
@@ -574,7 +591,7 @@ function falseAlarmExplanation(question: ThreatSolutionQuestion, arrow: string):
   const refuted = refutedCopy(question, arrow);
   if (refuted !== null) return refuted;
   const line = gradedLineFor(question, question.arrow_uci);
-  if (line?.parry === true) return `${arrow} only saves a piece you could have taken. That is no threat.`;
+  if (line?.parry === true) return parryCopy(question, arrow, line);
   const wins = line !== undefined && (line.mate_ply !== null || (line.material ?? 0) > 0);
   if (wins) return `${arrow} wins material, but the engine does not rate it a threat.`;
   if (question.verdict === 'unclear') {
@@ -628,6 +645,9 @@ export function questionExplanation(question: ThreatSolutionQuestion, refutation
       if (question.verdict === 'unclear') return 'Time ran out. The position was borderline, without a clear threat.';
       return shown === null ? 'Time ran out. There was no threat.' : `Time ran out. The threat was ${threat}.${also}`;
     case 'smaller_threat':
-      return `${arrow} is a threat, but there was a bigger one: ${threat}.${also}`;
+      // Rule round 10: about as strong as the key by the engine, so "a bigger one" would claim too much.
+      return gradedLineFor(question, question.arrow_uci)?.close === true
+        ? `${arrow} wins material too, but the main threat was ${threat}.${also}`
+        : `${arrow} is a threat, but there was a bigger one: ${threat}.${also}`;
   }
 }

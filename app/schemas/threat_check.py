@@ -139,6 +139,9 @@ class GradedLineWire(BaseModel):
     # 282 D-45: the engine refuted the move (it looked like a win and loses to the line's second
     # move). Absent in lines stored before rules version 3.
     refuted: bool = False
+    # Rule round 10: a forced win outside the key about as strong as the key. An arrow on it earns a
+    # smaller threat's points. Absent in lines stored before rules version 10.
+    close: bool = False
 
 
 class ReportRequest(BaseModel):

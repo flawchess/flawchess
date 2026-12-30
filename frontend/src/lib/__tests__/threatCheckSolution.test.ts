@@ -44,6 +44,7 @@ function line(move: string, over: Partial<ThreatGradedLine> = {}): ThreatGradedL
     pays: 0,
     smaller: false,
     refuted: false,
+    close: false,
     ...over,
   };
 }
@@ -128,6 +129,59 @@ describe('a drawn move the engine refutes (282 D-45)', () => {
     expect(questionExplanation(q, null)).toBe(
       'Bxf7+ is no threat: Ke7 is a strong answer. The threat was Qxf7#.',
     );
+  });
+});
+
+describe('a drawn parry (D-65, Disagree reports 15 and 23)', () => {
+  // Black to move; after the pass White's Bxf3 is met by Nxf3 or gxf3, and Be2 steps aside.
+  const TRADE_FEN = '4k3/8/8/8/6b1/5N2/6P1/4K3 w - - 0 1';
+  const parried = (pv: string[]) =>
+    question({
+      fen: TRADE_FEN,
+      verdict: 'none',
+      key_ucis: [],
+      lines: [line(pv[0] ?? '', { pv, kind: 'quiet', forced: false, parry: true, gain: 0.02 })],
+      answer: 'arrow',
+      arrow_uci: pv[0] ?? null,
+      result: 'false_alarm',
+    });
+
+  it('names the recapture for a capture the player takes back', () => {
+    expect(questionExplanation(parried(['g4f3', 'g2f3']), null)).toBe('Bxf3 is no threat: you take back with gxf3.');
+  });
+
+  it('says it can be taken back when the engine line plays something else first', () => {
+    expect(questionExplanation(parried(['g4f3', 'e1f2', 'f3g2']), null)).toBe('Bxf3 is no threat: you can take back.');
+  });
+
+  it('keeps the parry sentence for a quiet move', () => {
+    expect(questionExplanation(parried(['g4e6', 'f3e5']), null)).toBe(
+      'Be6 only saves a piece you could have taken. That is no threat.',
+    );
+  });
+});
+
+describe('a win about as strong as the key (rule round 10)', () => {
+  const drawn = (over: Partial<ThreatGradedLine>) =>
+    question({
+      key_ucis: [MATE_UCI],
+      lines: [line(MATE_UCI, { mate_ply: 1 }), line(BISHOP_UCI, { kind: 'near', material: 1, ...over })],
+      answer: 'arrow',
+      arrow_uci: BISHOP_UCI,
+      result: 'smaller_threat',
+      points_awarded: 1,
+    });
+
+  it('does not call the key bigger', () => {
+    expect(questionExplanation(drawn({ close: true }), null)).toBe(
+      'Bxf7+ wins material too, but the main threat was Qxf7#.',
+    );
+  });
+
+  it('is not listed or drawn as a smaller threat when it was not the answer', () => {
+    const missed = { ...drawn({ close: true }), answer: 'no_threat' as const, arrow_uci: null, result: 'missed' as const };
+    expect(questionExplanation(missed, null)).toBe('The opponent threatened Qxf7#.');
+    expect(smallerThreatUcis(missed)).toEqual([]);
   });
 });
 

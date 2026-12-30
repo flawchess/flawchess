@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 
 import chess
@@ -154,6 +155,32 @@ async def test_a_key_whose_own_confirmation_was_capped_stays_unclear() -> None:
         verdict, chess.Board(_ROOK_ON_QUEEN), _ELO, _sees_every_threat
     )
     assert (threat.verdict, threat.unclear_reason) == ("unclear", "node_cap")
+
+
+async def test_a_win_as_strong_as_the_key_counts_as_a_smaller_threat() -> None:
+    """Rule round 10 of the grader, as in the drill. Another near-threat stays a wrong arrow."""
+    verdict = _verdict()
+    board = chess.Board(_ROOK_ON_QUEEN)
+    assert (
+        await sparring_grading._threat_key(verdict, board, _ELO, _sees_every_threat)
+    ).smaller == ()
+    lines = tuple(replace(line, close=line.move == "h5f3") for line in verdict.lines)
+    close = await sparring_grading._threat_key(
+        replace(verdict, lines=lines), board, _ELO, _sees_every_threat
+    )
+    assert close.smaller == ("h5f3",)
+
+
+async def test_a_pawn_win_one_defence_holds_counts_next_to_an_unclear_key() -> None:
+    """Review of rule round 10: such a win costs little, so the arrow's own search called it a false
+    alarm, while the same arrow counts where no other threat stands next to it."""
+    verdict = _verdict()
+    lines = tuple(replace(line, held=line.move == "h5f3") for line in verdict.lines)
+    held, board = replace(verdict, lines=lines), chess.Board(_ROOK_ON_QUEEN)
+    asked = await sparring_grading._threat_key(held, board, _ELO, _sees_every_threat)
+    assert (asked.verdict, asked.smaller) == ("threat", ())
+    hidden = await sparring_grading._threat_key(held, board, _ELO, _sees_no_threat)
+    assert (hidden.verdict, hidden.smaller) == ("unclear", ("h5f3",))
 
 
 async def test_another_costly_line_next_to_an_unclear_key_gets_its_own_search() -> None:

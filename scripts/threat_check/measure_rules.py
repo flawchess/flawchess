@@ -64,6 +64,7 @@ from scripts.threat_check.calibrate import (  # noqa: E402
     BEFORE_D73,
     BEFORE_ROUND_5,
     BEFORE_ROUND_6,
+    BEFORE_ROUND_10,
     BEFORE_ROUND_7,
     Item,
     grade,
@@ -91,7 +92,9 @@ BEFORE_D69 = replace(
     parry_forced=False,
 )
 VARIANTS: dict[str, GraderRules] = {
-    "registry (round 7)": DEFAULT_RULES,
+    "registry (round 10)": DEFAULT_RULES,
+    "before round 10": BEFORE_ROUND_10,
+    "without: a contested pawn win is checked": replace(DEFAULT_RULES, small_win_needs_proof=False),
     "before round 7": BEFORE_ROUND_7,
     "before round 6": BEFORE_ROUND_6,
     "without: the engine's veto (D-45)": replace(DEFAULT_RULES, veto_cost=None),
@@ -375,6 +378,7 @@ def _mirror_grade(job: tuple[Item, bool]) -> tuple[str, str | None, bool]:
             rules,
             scores=calibrate.move_scores(each),
             scores_es_before=each.get("scores_es_before"),
+            defences=calibrate.move_defences(each),
         )
         for each in (item, mirror_item(item))
     ]

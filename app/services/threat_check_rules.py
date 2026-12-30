@@ -55,7 +55,11 @@ from app.services.eval_utils import eval_cp_to_expected_score
 #     is forced (FORCED_LOSS_MIN_MATERIAL). No key or verdict changes. No stored window of version
 #     8 holds an engine-only key, so the regrade confirms those from their evidence, and the
 #     anchors version 8 turned down are candidates again for the fill.
-THREAT_RULES_VERSION: Final[int] = 9
+# 10 = rule round 10 (2026-12-30), from the Disagree reports 5, 10, 17 and 22: a pawn win that only
+#     the material search sees and that a good defence holds is a near-threat (PAWN_HELD_ES_MARGIN,
+#     HELD_STAYS_ES_MARGIN), and an arrow on a win about as strong as the key earns a smaller
+#     threat's points (THREAT_CLOSE_WIN_MARGIN).
+THREAT_RULES_VERSION: Final[int] = 10
 
 # SEED-261220-e4v: the oldest rules version whose unserved windows are kept for a regrade. The app
 # deletes unserved windows below it (the rebuild of before). Raise it to the new version in a round
@@ -67,6 +71,7 @@ THREAT_RULES_VERSION: Final[int] = 9
 # no longer asked", so the regrade drops such a window and the fill builds it anew.
 # Rule round 9 leaves it at 7 too: it only asks more. A stored window may play a forced engine-only
 # threat in its lead through, as it did before.
+# Rule round 10 leaves it at 7: it only changes keys.
 THREAT_REGRADE_FROM_VERSION: Final[int] = 7
 
 # ---------------------------------------------------------------------------
@@ -104,6 +109,10 @@ THREAT_ES_DROP: Final[float] = 0.15
 # good for the opponent because the player needed their own move" (the UAT puzzle: four moves each
 # cost 0.4 to 0.5 because they parried the player's own threat).
 THREAT_STANDOUT_ES_MARGIN: Final[float] = 0.15
+# Rule round 10: a forced win outside the key counts as about as strong as the key when it costs the
+# player at most this much less than the costliest key move does (`threat_grader._is_close_win`).
+# About the spread between two searches of one move (report 16: 0.047 to 0.081).
+THREAT_CLOSE_WIN_MARGIN: Final[float] = 0.05
 # The engine test has one more condition without a number (D-65): a move that only takes away a
 # capture the player could have made with profit (a parry) never passes it. See
 # `threat_grader._is_parry`.
@@ -196,6 +205,15 @@ ENGINE_ONLY_KEYS_ASKED: Final[bool] = False
 FORCED_LOSS_MIN_MATERIAL: Final[int] = 2
 FORCED_LOSS_DEFENCES: Final[int] = 6
 FORCED_LOSS_ES_MARGIN: Final[float] = 0.10
+# Rule round 10: the same search, of the same number of defences, settles a pawn win that only the
+# material search sees and that the engine's own line does not end with. A defence within this much of
+# the best one that keeps the pawn takes the move out of the key (`threat_grader._is_held`). Narrower
+# than the margin above: a defence that costs 0.10 is worth about the pawn it keeps.
+PAWN_HELD_ES_MARGIN: Final[float] = 0.05
+# Such a win stays in the key all the same when it costs the player this much more than every threat
+# left beside it (`threat_grader._strongest_held`). Owner's spot-check of round 10: Rd3 costs 0.15 more
+# than Nd3 and has to stay (window 4644), Bxe2 0.001 more than Bxa2 and may leave (window 4292).
+HELD_STAYS_ES_MARGIN: Final[float] = 0.05
 # The Elo Maia reads a question at when the game has no rating to pin (10 of 326 own windows on
 # prod, never a pool window): Blunder Check's default level.
 THREAT_MAIA_DEFAULT_ELO: Final[float] = DEFAULT_USER_LEVEL_ELO

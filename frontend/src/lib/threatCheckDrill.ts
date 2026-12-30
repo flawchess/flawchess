@@ -92,6 +92,17 @@ export function lineSans(fen: string, ucis: readonly string[]): string[] {
   return sans;
 }
 
+/** Whether the other side has a legal capture on the square `uci` lands on, once it is played. */
+export function canTakeBack(fen: string, uci: string): boolean {
+  const board = new Chess(fen);
+  try {
+    board.move({ from: uci.slice(0, 2), to: uci.slice(2, SQUARES_LEN), promotion: uci.slice(SQUARES_LEN) || undefined });
+  } catch {
+    return false;
+  }
+  return board.moves({ verbose: true }).some((move) => move.to === uci.slice(2, SQUARES_LEN));
+}
+
 export function sameSquares(a: string | null, b: string | null): boolean {
   return a !== null && b !== null && a.slice(0, SQUARES_LEN) === b.slice(0, SQUARES_LEN);
 }

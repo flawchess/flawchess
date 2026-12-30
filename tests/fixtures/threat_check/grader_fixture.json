@@ -1,5 +1,5 @@
 {
- "description": "Threat Check grader fixture (Phase 273 AC-1, rules of D-55, D-62, D-63, D-65, D-67, D-69, D-70, D-72, D-73 and rule rounds 5 and 6 of Phase 282 and rule round 7, pins in the capture count): recorded null-move MultiPV lines and the recorded material search (`material`) with expected verdicts (`moves` is the key; `smaller`, where given, the paying captures below the material tier, D-70). Graded by app/services/threat_grader.py; `material` is what app/services/threat_material.py returns for the position. The TypeScript port (SEED-261204-eji) must reproduce every verdict and every material search, the delay profile of each win included (`gains`, `captures`). Rule round 5: the material search tries moves in a fixed order (`threat_material._Search._order_key`), which a port must reproduce to get the same lines; a `mate-tier` entry also carries the key without the mate tier (`without_mate_tier`).",
+ "description": "Threat Check grader fixture (Phase 273 AC-1, rules of D-55, D-62, D-63, D-65, D-67, D-69, D-70, D-72, D-73 and rule rounds 5 and 6 of Phase 282 rule round 7, pins in the capture count, and rule round 10, from the Disagree reports): recorded null-move MultiPV lines and the recorded material search (`material`) with expected verdicts (`moves` is the key; `smaller`, where given, the paying captures below the material tier, D-70; `close`, where given, the wins about as strong as the key, rule round 10). Graded by app/services/threat_grader.py; `material` is what app/services/threat_material.py returns for the position. The TypeScript port (SEED-261204-eji) must reproduce every verdict and every material search, the delay profile of each win included (`gains`, `captures`). Rule round 5: the material search tries moves in a fixed order (`threat_material._Search._order_key`), which a port must reproduce to get the same lines; a `mate-tier` entry also carries the key without the mate tier (`without_mate_tier`).",
  "recorded_with": {
   "engine": "Stockfish 18",
   "nodes": 400000,
@@ -10,7 +10,8 @@
   "overlay_review": "the five `overlay-review` entries: one live run each on 2026-12-10 (temp script, same searches as the overlay)",
   "overlay_review_2": "the three `paying-capture` entries of overlay review 9 to 11: one live run each on 2026-12-11 (temp script, same searches as the overlay)",
   "overlay_review_4": "the four `overlay-review-4` entries of overlay review 16 to 19: one live run each on 2026-12-11 (temp script, same searches as the overlay); the three `round-4-sheet` entries are recorded questions the owner labelled on the round 4 spot-check sheets",
-  "scores": "the engine's score of each key move only the material side found (D-45), one search of the position after the move at the same nodes, 2026-12-17 (scripts/threat_check/record_scores.py --fixture)"
+  "scores": "the engine's score of each key move only the material side found (D-45), one search of the position after the move at the same nodes, 2026-12-17 (scripts/threat_check/record_scores.py --fixture)",
+  "disagree_reports": "the four `disagree-report` entries: one live run each on 2026-12-30 (temp script, same searches as the drill)"
  },
  "entries": [
   {
@@ -10490,15 +10491,19 @@
     "verdict": "threat",
     "moves": [
      "b3b7"
+    ],
+    "close": [
+     "d5d6"
     ]
    },
    "tags": [
     "round-4-sheet",
     "threat",
     "trade-reads-line",
-    "delay-of-a-delay"
+    "delay-of-a-delay",
+    "close-win"
    ],
-   "note": "D-73 (round 4 sheet, owner: drop d6+): exf5 gxf5 Qxb7 is a trade in front of Qxb7's pawn, and d6+ is the check in front of exf5. Without the trade rule exf5 stays; without the chained delay d6+ comes back once exf5 has left.",
+   "note": "D-73 (round 4 sheet, owner: drop d6+): exf5 gxf5 Qxb7 is a trade in front of Qxb7's pawn, and d6+ is the check in front of exf5. Without the trade rule exf5 stays; without the chained delay d6+ comes back once exf5 has left. Rule round 10: d6+ stays out of the key, and as a win about as strong as the key an arrow on it earns a smaller threat's points.",
    "material": {
     "wins": [
      {
@@ -11533,7 +11538,6 @@
    "expected": {
     "verdict": "threat",
     "moves": [
-     "d5c4",
      "e4g5"
     ]
    },
@@ -11541,9 +11545,10 @@
     "round-5-sheet",
     "threat",
     "multi-answer",
-    "engine-veto"
+    "engine-veto",
+    "held-pawn"
    ],
-   "note": "D-45 (round 5 sheet, owner: Bxg5 is a big blunder, Nxe4): the capture pays a pawn on its own square and loses a piece elsewhere. The engine's score of the single move takes it out; Nxg5 stays.",
+   "note": "D-45 (round 5 sheet, owner: Bxg5 is a big blunder, Nxe4): the capture pays a pawn on its own square and loses a piece elsewhere. The engine's score of the single move takes it out; Nxg5 stays. Rule round 10: dxc4 left the key too. The engine's line gives the pawn back (Qxc4), and the owner had called it just a trade on that sheet.",
    "material": {
     "wins": [
      {
@@ -11662,7 +11667,119 @@
      "cp": 250,
      "mate": null
     }
-   ]
+   ],
+   "defences": {
+    "d5c4": [
+     {
+      "pv": [
+       "c3e4",
+       "b7e4",
+       "c2c4",
+       "f7f6",
+       "g5f6",
+       "e7f6",
+       "d2d4",
+       "e4d5",
+       "c4c2",
+       "d8e7",
+       "a1c1",
+       "a5a4"
+      ],
+      "cp": -46,
+      "mate": null
+     },
+     {
+      "pv": [
+       "e2c4",
+       "a5a4",
+       "c3a4",
+       "c5a4",
+       "b3a4",
+       "e4c5",
+       "f3e5",
+       "e7g5",
+       "e5d3",
+       "c5a4",
+       "b2g7",
+       "g8g7"
+      ],
+      "cp": -73,
+      "mate": null
+     },
+     {
+      "pv": [
+       "b3c4",
+       "f7f6",
+       "g5g6",
+       "h7h6",
+       "c3b5",
+       "a5a4",
+       "d2d4",
+       "a4a3",
+       "b2a3",
+       "c7c6",
+       "d4c5",
+       "c6b5"
+      ],
+      "cp": -97,
+      "mate": null
+     },
+     {
+      "pv": [
+       "f3e5",
+       "e4g5",
+       "e5c4",
+       "g5f3",
+       "e2f3",
+       "b7f3",
+       "c4e5",
+       "f3b7",
+       "d2d4",
+       "c5a6",
+       "a2a3",
+       "f7f6"
+      ],
+      "cp": -180,
+      "mate": null
+     },
+     {
+      "pv": [
+       "h2h4",
+       "c5d3",
+       "e2d3",
+       "c4d3",
+       "c2d1",
+       "f7f6",
+       "c3e4",
+       "b7e4",
+       "f3d4",
+       "d8d5",
+       "d1g4",
+       "e6e5"
+      ],
+      "cp": -204,
+      "mate": null
+     },
+     {
+      "pv": [
+       "e1f1",
+       "c4b3",
+       "a2b3",
+       "e4g5",
+       "f3g5",
+       "e7g5",
+       "c3a4",
+       "c5a4",
+       "a1a4",
+       "g5f6",
+       "b2f6",
+       "d8f6"
+      ],
+      "cp": -212,
+      "mate": null
+     }
+    ]
+   }
   },
   {
    "id": "anchor-1103236-24-lead1",
@@ -12351,6 +12468,1190 @@
      "mate": null
     }
    ]
+  },
+  {
+   "id": "report-5-chained-delay",
+   "fen": "1q6/2p2Q2/p1pk2p1/3p4/3R4/5P2/PrP2P1P/2K5 b - - 0 28",
+   "es_before": 0.738,
+   "lines": [
+    {
+     "pv": [
+      "c1d2",
+      "b8b6",
+      "f7g6",
+      "d6c5",
+      "d4d3",
+      "c5b5",
+      "d2c1",
+      "b2b4",
+      "d3c3",
+      "c6c5",
+      "g6b6",
+      "b5b6"
+     ],
+     "cp": 55,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d4d5",
+      "c6d5",
+      "f7f6",
+      "d6c5",
+      "f6b2",
+      "b8b2",
+      "c1b2",
+      "c5d4",
+      "b2b3",
+      "c7c5",
+      "h2h4",
+      "c5c4"
+     ],
+     "cp": 26,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f7f6",
+      "d6c5",
+      "d4d3",
+      "b2b1",
+      "c1d2",
+      "c5b6",
+      "d3d5",
+      "b8e8",
+      "f6e5",
+      "e8f8",
+      "d5d3",
+      "b6b7"
+     ],
+     "cp": 24,
+     "mate": null
+    },
+    {
+     "pv": [
+      "f7g6",
+      "d6c5",
+      "d4c4",
+      "d5c4",
+      "g6f5",
+      "c5b6",
+      "c1b2",
+      "b8h8",
+      "b2b1",
+      "h8h2",
+      "f5f8",
+      "h2d6"
+     ],
+     "cp": 13,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "f7g6"
+    ],
+    "close": [
+     "f7f6"
+    ]
+   },
+   "tags": [
+    "disagree-report",
+    "close-win"
+   ],
+   "note": "Disagree report 5: Qf6+ wins two pawns as fast as Qxg6+ wins one and was out only through the delay chain (D-73). The key stays, the arrow earns a smaller threat's points.",
+   "material": {
+    "wins": [
+     {
+      "move": "d4d5",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "d4d5",
+       "c6d5",
+       "f7f6",
+       "d6d7",
+       "f6b2",
+       "b8b2",
+       "c1b2"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "d5",
+        0
+       ],
+       [
+        "b2",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "f7g6",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "f7g6",
+       "d6c5",
+       "d4a4",
+       "b2b6",
+       "g6h7"
+      ],
+      "gains": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "g6",
+        0
+       ]
+      ]
+     },
+     {
+      "move": "f7f6",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "f7f6",
+       "d6d7",
+       "d4d5",
+       "c6d5",
+       "f6b2",
+       "b8b2",
+       "c1b2"
+      ],
+      "gains": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "d5",
+        2
+       ],
+       [
+        "b2",
+        4
+       ]
+      ]
+     },
+     {
+      "move": "d4a4",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "d4a4",
+       "b2b6",
+       "f7g6",
+       "d6e7",
+       "g6h7",
+       "e7f8"
+      ],
+      "gains": [
+       0,
+       0,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "g6",
+        2
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 59990
+   }
+  },
+  {
+   "id": "report-10-pawn-held",
+   "fen": "r2r4/pbq3kp/1p4p1/2p2p2/2P5/1P1pPN1Q/P4PPP/2RR2K1 b - - 1 23",
+   "es_before": 0.532,
+   "lines": [
+    {
+     "pv": [
+      "f3g5",
+      "c7c6",
+      "h3h7",
+      "g7f6",
+      "e3e4",
+      "f6g5",
+      "h2h4",
+      "g5f6"
+     ],
+     "cp": 79,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c1c3",
+      "c7d6",
+      "h3g3",
+      "d6g3",
+      "h2g3",
+      "b7e4",
+      "d1d2"
+     ],
+     "cp": 57,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d1d2",
+      "c7e7",
+      "c1d1",
+      "d8d6",
+      "d2d3",
+      "a8d8",
+      "d3d6",
+      "d8d6",
+      "d1d6",
+      "e7d6",
+      "g1h1",
+      "b7f3"
+     ],
+     "cp": 27,
+     "mate": null
+    },
+    {
+     "pv": [
+      "h3g3",
+      "c7g3",
+      "h2g3",
+      "d8d6",
+      "f3d2",
+      "a7a5",
+      "d2b1"
+     ],
+     "cp": 4,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "unclear",
+    "moves": [
+     "f3g5"
+    ]
+   },
+   "tags": [
+    "disagree-report",
+    "held-pawn"
+   ],
+   "note": "Disagree report 10: Ng5 hits h7, but Black's best replies hold the pawn: a near-threat, not a key move.",
+   "material": {
+    "wins": [
+     {
+      "move": "f3g5",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "f3g5",
+       "c7c8",
+       "g5h7",
+       "d8h8"
+      ],
+      "gains": [],
+      "captures": []
+     }
+    ],
+    "complete": true,
+    "nodes": 21292
+   },
+   "defences": {
+    "f3g5": [
+     {
+      "pv": [
+       "c7c6",
+       "h3g3",
+       "h7h6",
+       "g5f3",
+       "c6e4",
+       "c1c3",
+       "g7f6",
+       "f3d2",
+       "e4g4",
+       "g3g4",
+       "f5g4",
+       "f2f3"
+      ],
+      "cp": 30,
+      "mate": null
+     },
+     {
+      "pv": [
+       "c7e7",
+       "h3h7",
+       "g7f6",
+       "h7e7",
+       "f6e7",
+       "c1c3",
+       "a7a5",
+       "c3d3",
+       "d8d3",
+       "d1d3",
+       "a5a4",
+       "f2f3"
+      ],
+      "cp": 240,
+      "mate": null
+     },
+     {
+      "pv": [
+       "g7f6",
+       "g5h7",
+       "f6e6",
+       "h7g5",
+       "e6f6",
+       "h3h4",
+       "c7g7",
+       "h4f4",
+       "g7h6",
+       "h2h4",
+       "d8d7",
+       "f2f3"
+      ],
+      "cp": 247,
+      "mate": null
+     },
+     {
+      "pv": [
+       "c7d7",
+       "h3h7",
+       "g7f6",
+       "h7h4",
+       "d7g7",
+       "h4f4",
+       "d8d7",
+       "d1d2",
+       "g7e7",
+       "h2h4",
+       "e7e5",
+       "f4e5"
+      ],
+      "cp": 257,
+      "mate": null
+     },
+     {
+      "pv": [
+       "g7h8",
+       "g5e6",
+       "c7e5",
+       "e6d8",
+       "a8d8",
+       "h3g3",
+       "e5e4",
+       "d1d2",
+       "g6g5",
+       "f2f3",
+       "e4e3",
+       "g3f2"
+      ],
+      "cp": 272,
+      "mate": null
+     },
+     {
+      "pv": [
+       "c7c8",
+       "h3h7",
+       "g7f6",
+       "h7h4",
+       "c8c6",
+       "f2f3",
+       "d8d7",
+       "d1d2",
+       "a8e8",
+       "g1f2",
+       "f6g7",
+       "c1d1"
+      ],
+      "cp": 297,
+      "mate": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "report-17-one-real-threat",
+   "fen": "1n1r1k2/p1p2ppB/1p1q4/8/4Q3/8/P2B1PPP/b3R1K1 b - - 4 21",
+   "es_before": 0.6166,
+   "lines": [
+    {
+     "pv": [
+      "d2f4",
+      "d6c5",
+      "e1a1",
+      "d8e8",
+      "e4f3",
+      "b8c6",
+      "f4e3",
+      "e8e3",
+      "f2e3",
+      "c6e5",
+      "f3a8",
+      "f8e7"
+     ],
+     "cp": 368,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d2g5",
+      "a1f6"
+     ],
+     "cp": 64,
+     "mate": null
+    },
+    {
+     "pv": [
+      "h2h4",
+      "a1f6",
+      "d2f4",
+      "d6d7",
+      "h7f5",
+      "d7d5",
+      "f4c7",
+      "d5e4",
+      "f5e4",
+      "d8e8",
+      "c7d6",
+      "f6e7"
+     ],
+     "cp": 24,
+     "mate": null
+    },
+    {
+     "pv": [
+      "g2g3",
+      "b8a6",
+      "e4e2",
+      "a1f6",
+      "d2f4",
+      "d6e7",
+      "e2f1",
+      "e7b4",
+      "h2h4",
+      "a6c5",
+      "f4c7",
+      "d8d4"
+     ],
+     "cp": 18,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "d2f4",
+     "e1a1"
+    ]
+   },
+   "tags": [
+    "disagree-report",
+    "held-pawn"
+   ],
+   "note": "Disagree report 17: Bf4 is the threat. Bb4 wins a pawn that White is worse off for taking, and leaves the key. Rxa1 is only a trade and stays in it: a rule for that alone was not worth it.",
+   "material": {
+    "wins": [
+     {
+      "move": "d2f4",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "d2f4",
+       "d6f6",
+       "f4c7",
+       "d8c8"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c7",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "d2b4",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "d2b4",
+       "c7c5",
+       "b4c5",
+       "b6c5",
+       "e1a1"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "c7",
+        2
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 58985
+   },
+   "scores_es_before": 0.6729785473928086,
+   "scores": [
+    {
+     "pv": [
+      "d2b4",
+      "c7c5",
+      "b4d2",
+      "b8c6",
+      "d2f4",
+      "a1e5",
+      "f4g5",
+      "e5c3",
+      "g5d8",
+      "c3e1",
+      "d8h4",
+      "e1c3",
+      "e4d3"
+     ],
+     "cp": -207,
+     "mate": null
+    },
+    {
+     "pv": [
+      "e1a1",
+      "d6d2",
+      "a1e1",
+      "b8c6",
+      "g1f1",
+      "d2h6",
+      "h2h4",
+      "h6f6",
+      "h4h5",
+      "c6d4",
+      "e4g4",
+      "c7c5",
+      "h7b1"
+     ],
+     "cp": -194,
+     "mate": null
+    }
+   ],
+   "defences": {
+    "d2b4": [
+     {
+      "pv": [
+       "c7c5",
+       "b4d2",
+       "b8c6",
+       "d2f4",
+       "a1e5",
+       "f4g5",
+       "e5c3",
+       "g5d8",
+       "c3e1",
+       "d8g5",
+       "e1d2",
+       "f2f4"
+      ],
+      "cp": -214,
+      "mate": null
+     },
+     {
+      "pv": [
+       "d6b4",
+       "e4b4",
+       "c7c5",
+       "b4e4",
+       "a1f6",
+       "g1h1",
+       "b8a6",
+       "g2g4",
+       "a6b4",
+       "a2a3",
+       "b4d5",
+       "e4f3"
+      ],
+      "cp": 509,
+      "mate": null
+     },
+     {
+      "pv": [
+       "a1e5",
+       "b4d6",
+       "c7d6",
+       "h7f5",
+       "g7g6",
+       "f5g6",
+       "f7g6",
+       "g2g4",
+       "f8g7",
+       "g4g5",
+       "b8d7"
+      ],
+      "cp": 553,
+      "mate": null
+     },
+     {
+      "pv": [
+       "a1f6",
+       "b4d6",
+       "c7d6",
+       "h7f5",
+       "b6b5",
+       "g2g3",
+       "b5b4",
+       "g1f1",
+       "b8a6",
+       "e4g4",
+       "a6c5",
+       "g4h5"
+      ],
+      "cp": 589,
+      "mate": null
+     },
+     {
+      "pv": [
+       "b8c6",
+       "b4d6",
+       "c7d6",
+       "e4c6",
+       "a1e5",
+       "c6c7",
+       "e5f6",
+       "g1h1",
+       "g7g6"
+      ],
+      "cp": 651,
+      "mate": null
+     },
+     {
+      "pv": [
+       "g7g6",
+       "b4d6",
+       "f8g7",
+       "e1a1",
+       "d8d6",
+       "e4e8",
+       "b8c6",
+       "e8g8",
+       "g7h6",
+       "g8h8",
+       "h6g5",
+       "g1h1"
+      ],
+      "cp": 703,
+      "mate": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "report-22-rook-either-way",
+   "fen": "4rrk1/1p3pb1/p6p/2p2pq1/2Pn1R1N/3Q4/PP1B1PPP/4R1K1 w - - 4 20",
+   "es_before": 0.6025,
+   "lines": [
+    {
+     "pv": [
+      "e8e1",
+      "d2e1",
+      "g5f4",
+      "g2g3",
+      "f4c1",
+      "d3e3",
+      "c1c4",
+      "h2h3",
+      "c4e6",
+      "e3e6",
+      "f7e6",
+      "h4g6"
+     ],
+     "cp": -590,
+     "mate": null
+    },
+    {
+     "pv": [
+      "g5f4",
+      "e1e8",
+      "f8e8",
+      "g2g3",
+      "f4d6",
+      "b2b4",
+      "c5b4",
+      "c4c5",
+      "d6d5",
+      "d2b4",
+      "d4e2",
+      "d3e2"
+     ],
+     "cp": -580,
+     "mate": null
+    },
+    {
+     "pv": [
+      "d4e6",
+      "e1e6",
+      "f7e6",
+      "h2h3",
+      "e6e5",
+      "d3d5",
+      "g8h7",
+      "f4f5",
+      "g5h4",
+      "g2g3",
+      "h4d4"
+     ],
+     "cp": -295,
+     "mate": null
+    },
+    {
+     "pv": [
+      "g5d8",
+      "h4f5",
+      "d4f5",
+      "d3d8",
+      "e8d8",
+      "d2a5",
+      "b7b6",
+      "a5b6",
+      "d8e8",
+      "e1e8",
+      "f8e8",
+      "g1f1"
+     ],
+     "cp": -178,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "e8e1"
+    ],
+    "close": [
+     "g5f4"
+    ]
+   },
+   "tags": [
+    "disagree-report",
+    "close-win"
+   ],
+   "note": "Disagree report 22: Qxf4 wins a rook as Rxe1+ does, one ply later in the search. The key stays, the arrow earns a smaller threat's points.",
+   "material": {
+    "wins": [
+     {
+      "move": "e8e1",
+      "material": 5,
+      "mate_ply": null,
+      "pv": [
+       "e8e1",
+       "d2e1",
+       "g5f4",
+       "d3h3",
+       "f4c1"
+      ],
+      "gains": [
+       5,
+       5,
+       5,
+       5
+      ],
+      "captures": [
+       [
+        "e1",
+        0
+       ],
+       [
+        "f4",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "g5f4",
+      "material": 3,
+      "mate_ply": null,
+      "pv": [
+       "g5f4",
+       "e1e8",
+       "f4h4",
+       "e8f8",
+       "g8f8"
+      ],
+      "gains": [
+       3,
+       3,
+       3,
+       3
+      ],
+      "captures": [
+       [
+        "f4",
+        0
+       ],
+       [
+        "h4",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "d4e6",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "d4e6",
+       "d3f5",
+       "e6f4",
+       "e1e8",
+       "f8e8",
+       "f5f4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "f4",
+        2
+       ],
+       [
+        "e1",
+        4
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 23178
+   }
+  },
+  {
+   "id": "spot-check-strongest-move-stays",
+   "fen": "2kr3r/p1p4p/1p4p1/2n1P3/P7/1qN1Q3/5PPP/2R2RK1 w - - 1 24",
+   "es_before": 0.4815979301929474,
+   "lines": [
+    {
+     "pv": [
+      "d8d3",
+      "e3e1",
+      "b3b4",
+      "f2f4",
+      "h8f8",
+      "h2h3",
+      "c8b8"
+     ],
+     "cp": -175,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c8b8",
+      "c1b1",
+      "b3c4",
+      "b1d1",
+      "a7a5",
+      "h2h3",
+      "h8e8",
+      "f2f4",
+      "e8f8",
+      "g2g3",
+      "f8e8",
+      "h3h4"
+     ],
+     "cp": -103,
+     "mate": null
+    },
+    {
+     "pv": [
+      "h8e8",
+      "f1d1",
+      "c8b8",
+      "d1d4",
+      "d8d4",
+      "e3d4",
+      "c5e6",
+      "d4e3",
+      "e8d8",
+      "a4a5",
+      "e6c5",
+      "h2h3"
+     ],
+     "cp": -94,
+     "mate": null
+    },
+    {
+     "pv": [
+      "h8f8",
+      "e3h3",
+      "d8d7",
+      "h3g4",
+      "b3e6",
+      "g4e6",
+      "c5e6",
+      "g2g3",
+      "e6c5",
+      "f2f4",
+      "d7d3",
+      "c3b5"
+     ],
+     "cp": -65,
+     "mate": null
+    }
+   ],
+   "expected": {
+    "verdict": "threat",
+    "moves": [
+     "c5d3",
+     "d8d3"
+    ]
+   },
+   "tags": [
+    "spot-check",
+    "held-pawn"
+   ],
+   "note": "Owner's spot-check of rule round 10 (window 4644): Rd3 is the engine's best move by far. One defence holds the a4 pawn to the end of its line, but the move costs more than Nd3, which stays, so it stays too.",
+   "material": {
+    "wins": [
+     {
+      "move": "c5a4",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "c5a4",
+       "c3a4",
+       "b3a4",
+       "g1h1"
+      ],
+      "gains": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "a4",
+        0
+       ]
+      ]
+     },
+     {
+      "move": "c5d3",
+      "material": 2,
+      "mate_ply": null,
+      "pv": [
+       "c5d3",
+       "g1h1",
+       "d3c1",
+       "f1c1"
+      ],
+      "gains": [
+       0,
+       0,
+       2,
+       2
+      ],
+      "captures": [
+       [
+        "c1",
+        2
+       ]
+      ]
+     },
+     {
+      "move": "d8d3",
+      "material": 1,
+      "mate_ply": null,
+      "pv": [
+       "d8d3",
+       "e3e1",
+       "c5a4",
+       "c3a4",
+       "b3a4"
+      ],
+      "gains": [
+       0,
+       1,
+       1,
+       1
+      ],
+      "captures": [
+       [
+        "a4",
+        2
+       ]
+      ]
+     }
+    ],
+    "complete": true,
+    "nodes": 54075
+   },
+   "scores_es_before": 0.4852759384118717,
+   "scores": [
+    {
+     "pv": [
+      "c5a4",
+      "e5e6",
+      "h8e8",
+      "e3e4",
+      "c8b8",
+      "c3a4",
+      "b3e6",
+      "e4b1",
+      "e6f5",
+      "b1b2",
+      "e8e5",
+      "g2g3",
+      "e5d5"
+     ],
+     "cp": 163,
+     "mate": null
+    },
+    {
+     "pv": [
+      "c5d3",
+      "c3b5",
+      "d3c1",
+      "e3c1",
+      "c7c5",
+      "b5a7",
+      "c8b7",
+      "a7b5",
+      "b3a4",
+      "b5d6",
+      "d8d6",
+      "e5d6",
+      "h8d8"
+     ],
+     "cp": 0,
+     "mate": null
+    }
+   ],
+   "defences": {
+    "d8d3": [
+     {
+      "pv": [
+       "e3e1",
+       "b3c4",
+       "c1c2",
+       "h8d8",
+       "h2h3",
+       "c5e6",
+       "c2c1",
+       "c4b4",
+       "e1e4",
+       "b4e4",
+       "c3e4",
+       "d3d4"
+      ],
+      "cp": -183,
+      "mate": null
+     },
+     {
+      "pv": [
+       "e3h6",
+       "d3c3",
+       "c1c3",
+       "b3c3",
+       "h6g7",
+       "h8d8",
+       "g7h7",
+       "c3e5",
+       "h7g6",
+       "e5d5",
+       "a4a5",
+       "d8g8"
+      ],
+      "cp": -399,
+      "mate": null
+     },
+     {
+      "pv": [
+       "e3e2",
+       "d3c3"
+      ],
+      "cp": -407,
+      "mate": null
+     },
+     {
+      "pv": [
+       "e3f4",
+       "d3c3",
+       "c1c3",
+       "b3c3",
+       "a4a5",
+       "h8e8",
+       "f4f7",
+       "c3e5",
+       "a5b6",
+       "a7b6",
+       "h2h3",
+       "e5e6"
+      ],
+      "cp": -412,
+      "mate": null
+     },
+     {
+      "pv": [
+       "e3g5",
+       "d3c3",
+       "c1c3",
+       "b3c3",
+       "g5f6",
+       "h8d8",
+       "a4a5",
+       "c3b3",
+       "f6e7",
+       "d8d1"
+      ],
+      "cp": -423,
+      "mate": null
+     },
+     {
+      "pv": [
+       "c3d5",
+       "b3d5",
+       "c1c5",
+       "b6c5",
+       "e3e2",
+       "h8e8",
+       "f1e1",
+       "c5c4",
+       "e2g4",
+       "c8b8",
+       "h2h3",
+       "a7a5"
+      ],
+      "cp": -427,
+      "mate": null
+     }
+    ]
+   }
   }
  ]
 }

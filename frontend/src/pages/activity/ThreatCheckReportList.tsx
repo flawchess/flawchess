@@ -52,7 +52,9 @@ function ReportItem({ report }: { report: ThreatCheckReportRow }): ReactElement 
   return (
     <li className={REPORT_ITEM_CLASS} data-testid={`activity-tc-report-${report.id}`}>
       <div className="flex justify-between gap-3 text-sm">
-        <b>{reason ?? report.reason}</b>
+        <b>
+          #{report.id} · {reason ?? report.reason}
+        </b>
         <span className="whitespace-nowrap text-muted-foreground tabular-nums">{report.day}</span>
       </div>
       <ReportAuthor author={report} />
