@@ -264,6 +264,19 @@ async def search_move(
     return EngineLine(pv=(move_uci, *line.pv), cp=line.cp, mate=line.mate)
 
 
+async def search_defences(
+    null_board: chess.Board, move_uci: str, search: SearchFn
+) -> tuple[EngineLine, ...] | None:
+    """The engine's lines of the player's best replies to `move_uci`, at the veto's budget. Empty when
+    the move ends the game, None on failure."""
+    after = null_board.copy(stack=False)
+    after.push(chess.Move.from_uci(move_uci))
+    if after.is_game_over():
+        return ()
+    lines = await search(after, FORCED_LOSS_DEFENCES, deep=True)
+    return to_engine_lines(lines) if lines else None
+
+
 async def grade_with_veto(
     board: chess.Board,
     es_before: float,
@@ -281,17 +294,24 @@ async def grade_with_veto(
     that the cost compares two equal searches (D-48).
     About one question in eleven needs it; a move that leaves can let another one into the key,
     so it repeats until no new move is unscored. A move is searched once at most, so it ends.
+    A pawn win the engine's line speaks against (`ThreatVerdict.contested`, rule round 10) is settled
+    in the same loop by a search of the player's best defences.
     `need_complete` skips the searches for a verdict the caller drops anyway. `max_searches` bounds
     what a live request may spend: moves past it stay in the key unchecked. None when a search
     failed: an unchecked key must not be stored or cached."""
     null_board = null_move_board(board)
     scores: list[EngineLine] = []
+    defences: dict[str, tuple[EngineLine, ...]] = {}
     deep_es: float | None = None
     slots = asyncio.Semaphore(VETO_SEARCH_CONCURRENCY)
 
     async def _score(move: str) -> EngineLine | None:
         async with slots:
             return await search_move(null_board, move, search)
+
+    async def _defend(move: str) -> tuple[EngineLine, ...] | None:
+        async with slots:
+            return await search_defences(null_board, move, search)
 
     async def _base() -> float | None:
         if deep_es is not None:
@@ -314,14 +334,28 @@ async def grade_with_veto(
                 material=material,
                 scores=tuple(scores),
                 scores_es_before=deep_es,
+                defences=dict(defences),
             ),
         )
         searched = {line.pv[0] for line in scores}
         missing = [move for move in verdict.unscored if move not in searched]
+        contested = [move for move in verdict.contested if move not in defences]
         if max_searches is not None:
-            missing = missing[: max_searches - len(scores)]
-        if not missing or (need_complete and not verdict.complete):
+            left = max_searches - len(scores) - len(defences)
+            missing = missing[:left]
+            contested = contested[: left - len(missing)]
+        if not (missing or contested) or (need_complete and not verdict.complete):
             return verdict
+        if contested:
+            replies = await asyncio.gather(*(_defend(move) for move in contested))
+            settled = {
+                m: lines for m, lines in zip(contested, replies, strict=True) if lines is not None
+            }
+            if len(settled) < len(contested):
+                return None
+            defences |= settled
+        if not missing:
+            continue
         deep_es, found = await asyncio.gather(
             _base(), asyncio.gather(*(_score(move) for move in missing))
         )
@@ -348,13 +382,8 @@ async def prove_forced_losses(
     slots = asyncio.Semaphore(VETO_SEARCH_CONCURRENCY)
 
     async def _replies(move: str) -> tuple[EngineLine, ...] | None:
-        after = null_board.copy(stack=False)
-        after.push(chess.Move.from_uci(move))
-        if after.is_game_over():
-            return ()
         async with slots:
-            lines = await search(after, FORCED_LOSS_DEFENCES, deep=True)
-        return to_engine_lines(lines) if lines else None
+            return await search_defences(null_board, move, search)
 
     moves = tuple(line.move for line in verdict.lines if line.kind == "threat")
     replies = dict(

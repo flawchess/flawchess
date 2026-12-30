@@ -140,6 +140,8 @@ export interface ThreatGradedLine {
   smaller: boolean;
   /** 282 D-45: it looked like a win and the engine refuted it; the second move of `pv` is the refutation. */
   refuted: boolean;
+  /** Rule round 10: a forced win outside the key about as strong as the key; an arrow on it earns a smaller threat's points. */
+  close: boolean;
 }
 
 /** Phase 282 D-13: the one-tap reasons of a report (mirrors `REPORT_REASONS` on the server). */

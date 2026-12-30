@@ -23,6 +23,13 @@ find but clearly forced, I want to keep it in." An engine-only key is asked agai
 loses at least 2 points of material or gets mated (`FORCED_LOSS_MIN_MATERIAL` in `threat_check_rules.py`,
 with the measurement). Reports 12 to 14 stay out. The Maia cut stays as it is (owner).
 
+**Status 2026-12-30:** nine more reports (15 to 24) are in. Every report now has a row, a status and an
+"ignored on purpose" mark in `reports/threat-check/disagree-reports.md`, which also holds the analyses of
+15 to 24. Candidate 3 is item C there (reports 10 and 17), candidate 4 is item B, now wider (reports 5
+and 22). New: items A (parry copy), D (a trade counted as a win) and E (near-ties in the delay rule).
+Rule round 10 (rules version 10) settles candidates 3 and 4 and items A to C. D is left alone on purpose. Open: E and the triage
+script (F).
+
 ## Why This Matters
 
 The Disagree button exists to feed rule fixes. The first twelve reports are read here position by

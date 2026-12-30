@@ -1,7 +1,8 @@
 """Threat Check grader core (Phase 273 AC-1, rules of D-55): the committed fixture, the material
 search, the static exchange of the parry test (D-65), the delay test (D-67), the threshold
 boundaries, and rule round 5 (Phase 282 D-10, AC-4: colour symmetry, the confirmation's node cap,
-the mate tier) and round 6 (D-45, D-46: the engine's veto, a bigger win is no delay).
+the mate tier), round 6 (D-45, D-46: the engine's veto, a bigger win is no delay) and round 10
+(the Disagree reports 5, 10, 17 and 22).
 
 The fixture holds recorded engine lines (engine evals differ between machines) and the recorded
 material search, so these tests never run an engine.
@@ -23,6 +24,8 @@ from app.services import threat_search
 from app.services.engine import PvLine
 from app.services.eval_utils import eval_cp_to_expected_score
 from app.services.threat_check_rules import (
+    FORCED_LOSS_DEFENCES,
+    HELD_STAYS_ES_MARGIN,
     QUESTION_ES_HIGH,
     QUESTION_ES_LOW,
     THREAT_ES_DROP,
@@ -34,8 +37,11 @@ from app.services.threat_check_rules import (
     THREAT_VETO_NODES,
 )
 from app.services.threat_grader import (
+    _is_held,
+    _strongest_held,
     DEFAULT_RULES,
     EngineLine,
+    GradedLine,
     GraderRules,
     ThreatVerdict,
     capture_targets,
@@ -100,6 +106,8 @@ _REQUIRED_TAGS = (
     "engine-veto",
     "bigger-win",
     "smaller-veto",
+    "close-win",
+    "held-pawn",
 )
 _MIN_ENTRIES = 30
 # The material search is re-run only on entries this cheap (about a second each at most); the
@@ -111,8 +119,8 @@ _EPS = 1e-9
 _NO_WINS = MaterialSearch(wins=(), complete=True, nodes=0)
 # The rule tests below grade `_FEN` with a made-up material search, one rule at a time. The board
 # itself holds a paying capture (axb4), which D-70 would put in every key, so they grade without it;
-# the paying-capture rule has its own tests.
-_MADE_UP_WINS = replace(DEFAULT_RULES, paying_captures=False)
+# the paying-capture rule has its own tests. Nor is a made-up win in any engine line (rule round 10).
+_MADE_UP_WINS = replace(DEFAULT_RULES, paying_captures=False, small_win_needs_proof=False)
 
 
 def _lines(entry: dict[str, Any]) -> list[EngineLine]:
@@ -124,6 +132,14 @@ def _scores(entry: dict[str, Any]) -> list[EngineLine]:
     return [
         EngineLine(tuple(line["pv"]), line["cp"], line["mate"]) for line in entry.get("scores", [])
     ]
+
+
+def _defences(entry: dict[str, Any]) -> dict[str, list[EngineLine]]:
+    """Rule round 10: the engine's recorded best replies to each contested pawn win."""
+    return {
+        move: [EngineLine(tuple(line["pv"]), line["cp"], line["mate"]) for line in lines]
+        for move, lines in entry.get("defences", {}).items()
+    }
 
 
 def _recorded_material(entry: dict[str, Any]) -> MaterialSearch:
@@ -141,13 +157,19 @@ def test_fixture_verdict(entry: dict[str, Any]) -> None:
         material=_recorded_material(entry),
         scores=_scores(entry),
         scores_es_before=entry.get("scores_es_before"),
+        defences=_defences(entry),
     )
-    # D-45: the recording covers every move the veto asks for (`record_scores.py --fixture`).
+    # D-45: the recording covers every move the veto asks for (`record_scores.py --fixture`), and
+    # the defences to every contested pawn win (rule round 10).
     assert verdict.unscored == ()
+    assert verdict.contested == ()
     assert verdict.verdict == entry["expected"]["verdict"]
     assert sorted(verdict.moves) == entry["expected"]["moves"]
     # D-70: the paying captures below the material tier (drawn translucent on the analysis board).
     assert sorted(verdict.smaller) == entry["expected"].get("smaller", [])
+    # Rule round 10: the wins about as strong as the key (points for the arrow, never drawn).
+    close = sorted(line.move for line in verdict.lines if line.close)
+    assert close == entry["expected"].get("close", [])
 
 
 # Rule round 7: the rules as they were before it (the capture count blind to pins).
@@ -181,6 +203,7 @@ def _key(entry: dict[str, Any], rules: GraderRules) -> tuple[str, list[str]]:
         _recorded_material(entry),
         _scores(entry),
         entry.get("scores_es_before"),
+        _defences(entry),
     )
     return verdict.verdict, sorted(verdict.moves)
 
@@ -210,6 +233,7 @@ def _key_and_smaller(entry: dict[str, Any], rules: GraderRules) -> tuple[str, li
         _recorded_material(entry),
         _scores(entry),
         entry.get("scores_es_before"),
+        _defences(entry),
     )
     return verdict.verdict, sorted(verdict.moves), sorted(verdict.smaller)
 
@@ -1493,6 +1517,7 @@ def test_the_mirrored_position_gets_the_mirrored_search_and_key(entry: dict[str,
         material=recorded,
         scores=_scores(entry),
         scores_es_before=entry.get("scores_es_before"),
+        defences=_defences(entry),
     )
     mirror = classify_threat(
         mirrored_board,
@@ -1501,6 +1526,7 @@ def test_the_mirrored_position_gets_the_mirrored_search_and_key(entry: dict[str,
         material=material,
         scores=_scores(mirrored),
         scores_es_before=mirrored.get("scores_es_before"),
+        defences=_defences(mirrored),
     )
     assert mirror_difference(verdict, mirror) is None
 
@@ -1575,10 +1601,15 @@ def _cp_for_cost(cost: float) -> int:
     )
 
 
-def _veto_verdict(move: str, cost: float, material: MaterialSearch | None = None) -> ThreatVerdict:
+def _veto_verdict(
+    move: str,
+    cost: float,
+    material: MaterialSearch | None = None,
+    rules: GraderRules = DEFAULT_RULES,
+) -> ThreatVerdict:
     score = EngineLine((move, "g1f1"), _cp_for_cost(cost), None)
     return classify_threat(
-        chess.Board(_ROOK_TAKES_KNIGHT), 0.5, [], material=material, scores=[score]
+        chess.Board(_ROOK_TAKES_KNIGHT), 0.5, [], rules, material=material, scores=[score]
     )
 
 
@@ -1598,8 +1629,10 @@ def _quiet_win(mate_ply: int | None = None) -> MaterialSearch:
 
 
 def test_a_search_win_is_vetoed_below_the_noise_and_a_mate_never() -> None:
-    # The king move stands for any quiet win of the material search. Rxd4 pays too and stays.
-    assert "g8f8" in _veto_verdict("g8f8", THREAT_VETO_COST + 0.01, _quiet_win()).moves
+    # The king move stands for any quiet win of the material search. Rxd4 pays too and stays. Rule
+    # round 10 would ask the engine's line for the made-up pawn.
+    rules = replace(DEFAULT_RULES, small_win_needs_proof=False)
+    assert "g8f8" in _veto_verdict("g8f8", THREAT_VETO_COST + 0.01, _quiet_win(), rules).moves
     assert "g8f8" not in _veto_verdict("g8f8", THREAT_VETO_COST - 0.01, _quiet_win()).moves
     assert _veto_verdict("g8f8", -0.4, _quiet_win(mate_ply=2)).moves == ("g8f8",)
 
@@ -1631,6 +1664,8 @@ def test_a_key_move_shows_the_engines_line_once_it_is_scored() -> None:
         material=_recorded_material(entry),
         scores=_scores(entry),
         scores_es_before=entry.get("scores_es_before"),
+        # Rule round 10 takes dxc4 out: the engine's line gives the pawn back.
+        rules=replace(DEFAULT_RULES, small_win_needs_proof=False),
     )
     scored = {line["pv"][0]: tuple(line["pv"]) for line in entry["scores"]}
     kept = next(line for line in verdict.lines if line.move == "d5c4")
@@ -1872,3 +1907,205 @@ _PIECE_AND_PAWN: dict[str, Any] = {
     "fen": "rnbqk2r/ppp1ppbp/5np1/4p3/3P1B2/2N5/PPP2PPP/R2QKBNR w KQkq - 0 6",
     "material": {"wins": [], "complete": True, "nodes": 0},
 }
+
+
+# ---------------------------------------------------------------------------
+# Rule round 10 (the Disagree reports, reports/threat-check/disagree-reports.md)
+# ---------------------------------------------------------------------------
+
+_BEFORE_ROUND_10 = replace(DEFAULT_RULES, close_win_margin=None, small_win_needs_proof=False)
+
+
+def _line_of(entry: dict[str, Any], move: str, rules: GraderRules = DEFAULT_RULES) -> GradedLine:
+    verdict = classify_threat(
+        chess.Board(entry["fen"]),
+        entry["es_before"],
+        _lines(entry),
+        rules,
+        _recorded_material(entry),
+        _scores(entry),
+        entry.get("scores_es_before"),
+        _defences(entry),
+    )
+    return next(line for line in verdict.lines if line.move == move)
+
+
+@pytest.mark.parametrize(
+    ("entry_id", "arrow"),
+    [("report-5-chained-delay", "f7f6"), ("report-22-rook-either-way", "g5f4")],
+)
+def test_a_win_as_strong_as_the_key_earns_points_and_changes_no_key(
+    entry_id: str, arrow: str
+) -> None:
+    entry = _entry(entry_id)
+    assert _line_of(entry, arrow).close
+    assert not _line_of(entry, arrow).smaller
+    assert not _line_of(entry, arrow, _BEFORE_ROUND_10).close
+    assert _key_and_smaller(entry, DEFAULT_RULES) == _key_and_smaller(entry, _BEFORE_ROUND_10)
+
+
+@pytest.mark.parametrize("entry_id", ["report-5-chained-delay", "report-22-rook-either-way"])
+def test_only_a_win_near_the_keys_cost_is_close(entry_id: str) -> None:
+    entry = _entry(entry_id)
+    key = max(
+        line.gain or 0.0
+        for line in classify_threat(
+            chess.Board(entry["fen"]),
+            entry["es_before"],
+            _lines(entry),
+            material=_recorded_material(entry),
+        ).lines
+        if line.kind == "threat"
+    )
+    move = entry["expected"]["close"][0]
+    gap = key - (_line_of(entry, move).gain or 0.0)
+    assert _line_of(entry, move, replace(DEFAULT_RULES, close_win_margin=gap + _EPS)).close
+    if gap > 0:
+        assert not _line_of(entry, move, replace(DEFAULT_RULES, close_win_margin=gap - _EPS)).close
+
+
+def test_a_pawn_that_a_good_defence_holds_is_a_near_threat() -> None:
+    """Report 10: both answers count on the question, "No threat" among them."""
+    entry = _entry("report-10-pawn-held")
+    assert _key(entry, _BEFORE_ROUND_10) == ("threat", ["f3g5"])
+    assert _key(entry, DEFAULT_RULES) == ("unclear", ["f3g5"])
+
+
+def _with_defences(entry: dict[str, Any], defences: dict[str, Any]) -> ThreatVerdict:
+    return classify_threat(
+        chess.Board(entry["fen"]),
+        entry["es_before"],
+        _lines(entry),
+        material=_recorded_material(entry),
+        defences=defences,
+    )
+
+
+def test_a_contested_pawn_win_counts_until_its_defences_are_known() -> None:
+    """The engine's own line only raises the doubt: the pawn win stays in the key, and the caller is
+    told to search the defences. Nor do defences that all lose the pawn take it out."""
+    entry = _entry("report-10-pawn-held")
+    unknown = _with_defences(entry, {})
+    assert (unknown.verdict, unknown.moves) == ("threat", ("f3g5",))
+    assert unknown.contested == ("f3g5",)
+    # Black lets h7 go and White retreats: the line ends a pawn up for White.
+    loses = EngineLine(("d7d6", "h3h7", "g7f8", "h7h4", "f8g7", "h4h3"), 90, None)
+    settled = _with_defences(entry, {"f3g5": [loses]})
+    assert (settled.verdict, settled.contested) == ("threat", ())
+
+
+def test_a_defence_that_costs_too_much_does_not_hold_the_pawn() -> None:
+    entry = _entry("report-10-pawn-held")
+    loses = EngineLine(("d7d6", "h3h7", "g7f8", "h7h4", "f8g7", "h4h3"), 0, None)
+    holds = _defences(entry)["f3g5"][0].pv
+    # Black is the player: White's centipawns are what the defence costs.
+    es_even = player_es(0, None, chess.BLACK) or 0.0
+    near = next(cp for cp in range(200) if es_even - (player_es(cp, None, chess.BLACK) or 0) > 0.05)
+    good = _with_defences(entry, {"f3g5": [loses, EngineLine(holds, near - 1, None)]})
+    assert good.verdict == "unclear"
+    bad = _with_defences(entry, {"f3g5": [loses, EngineLine(holds, near, None)]})
+    assert bad.verdict == "threat"
+
+
+async def test_the_caller_searches_the_defences_of_a_contested_move() -> None:
+    entry = _entry("report-10-pawn-held")
+    question = chess.Board(entry["fen"])
+    after = null_move_board(question)
+    after.push(chess.Move.from_uci("f3g5"))
+    asked: list[tuple[str, int, bool]] = []
+
+    async def search(
+        board: chess.Board, multipv: int, *, deep: bool = False
+    ) -> Sequence[PvLine] | None:
+        asked.append((board.epd(), multipv, deep))
+        return [
+            PvLine(cp=r["cp"], mate=r["mate"], pv=tuple(r["pv"])) for r in entry["defences"]["f3g5"]
+        ]
+
+    async def grade(
+        search: threat_search.SearchFn, limit: int | None = None
+    ) -> ThreatVerdict | None:
+        lines, material = _lines(entry), _recorded_material(entry)
+        return await threat_search.grade_with_veto(
+            question, entry["es_before"], lines, material, search, max_searches=limit
+        )
+
+    verdict = await grade(search)
+    assert verdict is not None and (verdict.verdict, verdict.contested) == ("unclear", ())
+    assert asked == [(after.epd(), FORCED_LOSS_DEFENCES, True)]
+    # A live request that has spent its searches keeps the move in the key.
+    capped = await grade(search, 0)
+    assert capped is not None and capped.verdict == "threat"
+
+    async def failing(
+        board: chess.Board, multipv: int, *, deep: bool = False
+    ) -> Sequence[PvLine] | None:
+        return None
+
+    assert await grade(failing) is None
+
+
+def test_a_win_a_good_defence_holds_leaves_the_key_of_report_17() -> None:
+    """Rxa1 stays, though it is only a trade (Qxd2 takes a bishop back, and was no capture before the
+    pass: Qe7 mates). A rule for that changed 1 of 8,126 stored questions and was taken out again."""
+    entry = _entry("report-17-one-real-threat")
+    assert _key(entry, _BEFORE_ROUND_10) == ("threat", ["d2b4", "d2f4", "e1a1"])
+    assert _key(entry, DEFAULT_RULES) == ("threat", ["d2f4", "e1a1"])
+    # The win a good defence holds is a near-threat with the engine's line, not a refuted move.
+    held = _line_of(entry, "d2b4")
+    assert (held.kind, held.refuted, held.forced) == ("near", False, False)
+
+
+def test_a_held_win_stays_when_it_costs_more_than_the_threats_beside_it() -> None:
+    """Owner's spot-check of round 10: the engine's best move left the key by the doubt, and a move
+    that costs the player nothing stayed in it."""
+    entry = _entry("spot-check-strongest-move-stays")
+    assert _is_held(null_move_board(chess.Board(entry["fen"])), "d8d3", 1, _defences(entry)["d8d3"])
+    assert _key(entry, DEFAULT_RULES) == ("threat", ["c5d3", "d8d3"])
+
+
+@pytest.mark.parametrize(
+    ("left", "strongest"),
+    [
+        ({"b2b3": 0.1 - HELD_STAYS_ES_MARGIN - _EPS}, "a2a3"),
+        # About as strong: a tie decides nothing (window 4292, Bxe2 beside Bxa2).
+        ({"b2b3": 0.1 - HELD_STAYS_ES_MARGIN + _EPS}, None),
+        ({"b2b3": 0.0, "c2c3": 0.2}, None),
+        # Not scored yet: the caller searches it first.
+        ({"b2b3": None}, None),
+        # No threat left: the question is unclear, and the held move counts there.
+        ({}, None),
+    ],
+)
+def test_a_held_win_is_compared_with_every_threat_left(
+    left: dict[str, float | None], strongest: str | None
+) -> None:
+    line = _line_of(_entry("report-22-rook-either-way"), "e8e1")
+    graded = [replace(line, move=move, kind="threat") for move in left]
+    costs = {"a2a3": 0.1, "h2h3": 0.02} | {m: cost for m, cost in left.items() if cost is not None}
+    played = {move: (cost, (move,)) for move, cost in costs.items()}
+    assert _strongest_held(graded, {"a2a3", "h2h3"}, set(), played) == strongest
+    # A threat that is in doubt itself is settled first (window 4539).
+    assert _strongest_held(graded, {"a2a3", "h2h3"}, set(left), played) is None
+
+
+def test_a_bigger_search_win_is_never_contested() -> None:
+    """The owner's key of `anchor-404989-117`: b7 queens in a won pawn ending, past the end of the
+    engine's line. Only wins of the smallest size are checked."""
+    win = replace(_quiet_win().wins[0], material=8, gains=(0, 0, 0, 8))
+    kept = _veto_verdict("g8f8", 0.0, MaterialSearch(wins=(win,), complete=True, nodes=1))
+    assert "g8f8" in kept.moves
+    assert kept.contested == ()
+
+
+def test_a_win_is_close_to_the_costliest_key_move_of_either_test() -> None:
+    """Review of round 10: only the material search's key moves were looked at. Next to a key move
+    that the engine test alone puts there, and that costs far more, Qxf4 is not as strong."""
+    entry = _entry("report-22-rook-either-way")
+    lines = [line for line in entry["lines"] if line["pv"][0] != "g5d8"]
+    engine_only = {"pv": ["g5d8"], "cp": None, "mate": -9}
+    changed = {**entry, "lines": [engine_only, *lines]}
+    assert _line_of(changed, "g5d8").kind == "threat"
+    assert not _line_of(changed, "g5d8").forced
+    assert _line_of(entry, "g5f4").close
+    assert not _line_of(changed, "g5f4").close

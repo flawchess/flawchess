@@ -67,10 +67,13 @@ Item = dict[str, Any]
 # once at the registry depth and from one pawn, so a variant may only raise `min_material`.
 MATERIAL_ONLY = replace(DEFAULT_RULES, standout_es_margin=None)
 ENGINE_ONLY = replace(DEFAULT_RULES, min_material=None)
-# Each "before" has the later rules off as well: rule round 7 came after round 6, round 6 after
+# Each "before" has the later rules off as well: rule round 10 came after round 7 (rounds 8 and 9
+# changed no key), round 7 after round 6, round 6 after
 # round 5 (Phase 282 D-10), that after D-73, D-73 after D-72, D-72 after D-70, D-70 after D-69.
+# Rule round 10 (2026-12-30): the Disagree reports 5, 10, 17 and 22.
+BEFORE_ROUND_10 = replace(DEFAULT_RULES, close_win_margin=None, small_win_needs_proof=False)
 # Rule round 7 (2026-12-20): pins in the capture count.
-BEFORE_ROUND_7 = replace(DEFAULT_RULES, exchange_pins=False)
+BEFORE_ROUND_7 = replace(BEFORE_ROUND_10, exchange_pins=False)
 # Rule round 6 (Phase 282 D-45, D-46): the engine's veto, and a bigger win is no delay.
 BEFORE_ROUND_6 = replace(
     BEFORE_ROUND_7,
@@ -90,13 +93,14 @@ BEFORE_D73 = replace(
 )
 BEFORE_D72 = replace(BEFORE_D73, trade_first_delay=False, confirm_search_wins=False)
 VARIANTS: dict[str, GraderRules] = {
-    "D-55 to D-73 and rule rounds 5 to 7 (registry): material test or engine test": DEFAULT_RULES,
+    "D-55 to D-73 and rule rounds 5 to 10 (registry): material test or engine test": DEFAULT_RULES,
     "material test only": MATERIAL_ONLY,
     "engine test only": ENGINE_ONLY,
     "material test from 2 points": replace(DEFAULT_RULES, min_material=2),
     "no material tier (D-55 before D-62)": replace(DEFAULT_RULES, material_tier_margin=None),
     "no parry test (before D-65)": replace(DEFAULT_RULES, parry_test=False),
     "no delay test (before D-67)": replace(DEFAULT_RULES, delay_test=False),
+    "before rule round 10 (Disagree reports)": BEFORE_ROUND_10,
     "before rule round 7 (pins in the capture count)": BEFORE_ROUND_7,
     "before rule round 6 (Phase 282: engine veto, a bigger win is no delay)": BEFORE_ROUND_6,
     "before rule round 5 (Phase 282: move order, confirmation cap, mate tier)": BEFORE_ROUND_5,
@@ -145,18 +149,24 @@ def in_engine_lines(item: Item, line: GradedLine) -> bool:
 
 
 # What the engine's veto reads, by item id (`record_scores.py`, Phase 282 D-45, D-48), set by `main`:
-# the scores of single moves (`scores`) and the player's ES searched as deep (`scores_es_before`).
+# the scores of single moves (`scores`), the player's ES searched as deep (`scores_es_before`), and
+# the player's best defences to a contested pawn win (`defences`, rule round 10).
 # An item without an entry needs none under the registry.
 _SCORES: dict[str, dict[str, Any]] = {}
 
 
 def with_scores(item: Item) -> Item:
     """The item with its recorded scores. A fixture entry carries its own."""
-    return item if "scores" in item else {**item, **_SCORES.get(item["id"], {})}
+    own = "scores" in item or "defences" in item
+    return item if own else {**item, **_SCORES.get(item["id"], {})}
 
 
 def move_scores(item: Item) -> list[EngineLine]:
     return _to_lines(item.get("scores", []))
+
+
+def move_defences(item: Item) -> dict[str, list[EngineLine]]:
+    return {move: _to_lines(lines) for move, lines in item.get("defences", {}).items()}
 
 
 _GRADE_CACHE: dict[tuple[str, GraderRules], ThreatVerdict] = {}
@@ -231,6 +241,7 @@ def _grade_with_recorded_scores(item: Item, rules: GraderRules) -> ThreatVerdict
             material,
             tuple(used.values()),
             item.get("scores_es_before"),
+            move_defences(item),
         )
         found = {
             move: recorded_scores[move]

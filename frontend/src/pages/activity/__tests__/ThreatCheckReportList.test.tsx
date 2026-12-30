@@ -79,6 +79,11 @@ describe('ThreatCheckReportList', () => {
     expect(text).toContain('Rules v2 (older)');
   });
 
+  it('shows the report number', () => {
+    show([report({ id: 22 })]);
+    expect(screen.getByTestId('activity-tc-report-22').textContent).toContain('#22 · Not a real threat');
+  });
+
   it('names who made the report', () => {
     show([report()]);
     const text = screen.getByTestId('activity-tc-report-1').textContent;

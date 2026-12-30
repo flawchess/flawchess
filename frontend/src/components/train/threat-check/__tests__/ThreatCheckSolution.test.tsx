@@ -140,6 +140,7 @@ const MATE_LINE = {
   pays: 0,
   smaller: false,
   refuted: false,
+  close: false,
 };
 
 function question(over: Partial<ThreatSolutionQuestion> = {}): ThreatSolutionQuestion {

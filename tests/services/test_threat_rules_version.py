@@ -93,6 +93,10 @@ _PINNED: dict[int, str] = {
     # Rule round 9 (2026-12-25): an engine-only key is asked when its loss is forced
     # (FORCED_LOSS_MIN_MATERIAL, FORCED_LOSS_DEFENCES, FORCED_LOSS_ES_MARGIN).
     9: "67968d4a35462f5a",
+    # Rule round 10 (2026-12-30), the Disagree reports 5, 10, 17 and 22: a win about as strong as the
+    # key (THREAT_CLOSE_WIN_MARGIN), a pawn win that a good defence holds (PAWN_HELD_ES_MARGIN)
+    # unless it costs clearly more than the threats beside it (HELD_STAYS_ES_MARGIN).
+    10: "f1fcbc420743098c",
 }
 
 

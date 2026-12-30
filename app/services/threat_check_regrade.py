@@ -14,7 +14,7 @@ What happens to one window (`regrade_window`):
   anchor recorded as rejected when its own verdict says so, as the builder does ("deleted").
 - A session references it: its key and lines are history (Phase 282 D-11), and the session's
   possible points were frozen from its verdicts. It is graded in memory; with the same verdict,
-  key and smaller threats on every question it gets the current rules version and is served again
+  key, smaller threats and wins as strong as the key on every question it gets the current rules version and is served again
   ("confirmed"), otherwise nothing is written ("kept").
 - It is of the current rules and lacks evidence (a backfill): like a referenced one. A fresh
   search may read a position a little differently, and a key of the current rules is never
@@ -140,10 +140,15 @@ def stored_es(es_before: float) -> float:
 
 
 def _key(verdict: int, key_ucis: str, lines: Sequence[dict[str, object]]) -> tuple[object, ...]:
-    """What a served answer is scored against: the verdict, the accepted arrows and the smaller
-    threats (`threat_check_service` reads the latter off the lines)."""
-    smaller = frozenset(str(line["move"]) for line in lines if line.get("smaller"))
-    return (verdict, frozenset(key_ucis.split()), smaller)
+    """What a served answer is scored against: the verdict, the accepted arrows, the smaller
+    threats and the wins about as strong as the key (`threat_check_service` reads the last two off
+    the lines). Without the last one, a played window of before rule round 10 would be served again
+    with its old lines, and mark such an arrow wrong."""
+    smaller, close = (
+        frozenset(str(line["move"]) for line in lines if line.get(flag))
+        for flag in ("smaller", "close")
+    )
+    return (verdict, frozenset(key_ucis.split()), smaller, close)
 
 
 def same_key(stored: StoredQuestion, new: NewQuestion) -> bool:

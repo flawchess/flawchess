@@ -75,8 +75,8 @@ def grade_answer(
 
     Threat: an accepted arrow is caught, "No threat" is missed, any other arrow is a wrong arrow.
     D-70: the drill asks for the biggest threat, so an arrow on one of `smaller_ucis` (a capture
-    that pays on its own square, below the key's material tier) is a smaller threat: one point,
-    and the window goes on.
+    that pays on its own square, below the key's material tier, or a win about as strong as the key,
+    rule round 10) is a smaller threat: one point, and the window goes on.
     Unclear: "No threat" or a near-threat arrow is accepted (D-03), any other arrow a false alarm.
     None: "No threat" is correct, any arrow a false alarm.
 

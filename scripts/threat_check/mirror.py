@@ -41,6 +41,10 @@ def mirror_item(item: Item) -> Item:
         "lines": [_mirror_line(line) for line in item["lines"]],
         "scores": [_mirror_line(line) for line in item.get("scores", [])],
         "scores_es_before": item.get("scores_es_before"),
+        "defences": {
+            mirror_uci(move): [_mirror_line(line) for line in lines]
+            for move, lines in item.get("defences", {}).items()
+        },
     }
 
 
@@ -60,12 +64,15 @@ def mirror_difference(verdict: ThreatVerdict, mirror: ThreatVerdict) -> str | No
         return f"smaller {verdict.smaller} / mirror {mirror.smaller}"
     if (verdict.complete, _mirrored(verdict.unconfirmed)) != (mirror.complete, mirror.unconfirmed):
         return f"complete {verdict.complete} / {mirror.complete}"
+    if _mirrored(verdict.contested) != mirror.contested:
+        return f"contested {verdict.contested} / mirror {mirror.contested}"
     kinds = [
-        (mirror_uci(line.move), line.kind, line.delay, line.smaller, line.refuted)
+        (mirror_uci(line.move), line.kind, line.delay, line.smaller, line.refuted, line.close)
         for line in verdict.lines
     ]
     if kinds != [
-        (line.move, line.kind, line.delay, line.smaller, line.refuted) for line in mirror.lines
+        (line.move, line.kind, line.delay, line.smaller, line.refuted, line.close)
+        for line in mirror.lines
     ]:
         return "line kinds"
     return None

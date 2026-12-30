@@ -283,6 +283,7 @@ def line_json(line: GradedLine) -> dict[str, Any]:
         "pays": line.pays,
         "smaller": line.smaller,
         "refuted": line.refuted,
+        "close": line.close,
     }
 
 

@@ -79,6 +79,13 @@ class SeedQuestion:
     key_count: int = 1
     # D-70: smaller threats, the moves of `null_moves(ply)` right after the key.
     smaller_count: int = 0
+    # Rule round 10: that many of these are wins about as strong as the key instead, not smaller.
+    close: bool = False
+
+
+def _close_line(move: str) -> dict[str, Any]:
+    """A forced win outside the key, about as strong as the key (rule round 10)."""
+    return {**_line(move), "kind": "near", "forced": True, "close": True}
 
 
 def _smaller_line(move: str) -> dict[str, Any]:
@@ -120,6 +127,7 @@ def new_window(
     for idx, (ply, question) in enumerate(zip(question_plies, questions, strict=True), start=1):
         key = [] if question.verdict == "none" else null_moves(ply)[: question.key_count]
         smaller = null_moves(ply)[len(key) : len(key) + question.smaller_count]
+        outside = _close_line if question.close else _smaller_line
         seeded.append(
             NewQuestion(
                 idx=idx,
@@ -127,7 +135,7 @@ def new_window(
                 es_before=_ES,
                 verdict=int(_VERDICT[question.verdict]),
                 key_ucis=" ".join(key),
-                lines=[_line(move) for move in key] + [_smaller_line(move) for move in smaller],
+                lines=[_line(move) for move in key] + [outside(move) for move in smaller],
             )
         )
     return NewWindow(

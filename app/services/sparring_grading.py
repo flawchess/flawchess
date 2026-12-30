@@ -187,13 +187,20 @@ async def _unclear_reason(
     return None
 
 
-def _smaller_threats(verdict: ThreatVerdict) -> tuple[str, ...]:
-    """The real threats next to the key (D-13). After a capped search also the material wins the
-    engine confirms: whether one of them belongs into the key is what the cap left open, so an arrow
-    on it must not be called wrong (D-62)."""
-    if verdict.complete:
-        return verdict.smaller
-    wins = (line.move for line in verdict.lines if line.kind == "near" and line.forced)
+def _smaller_threats(verdict: ThreatVerdict, *, unclear: bool) -> tuple[str, ...]:
+    """The real threats next to the key (D-13), and a win about as strong as the key (rule round 10
+    of the grader), as the drill counts it. After a capped search also the material wins the engine
+    confirms: whether one of them belongs into the key is what the cap left open, so an arrow on it
+    must not be called wrong (D-62). Next to a key that is not asked for (`unclear`) also a pawn win
+    that one defence holds: where it stands alone the question is unclear and the arrow counts, and
+    a search of its own would call it a false alarm, since it costs little (review of round 10)."""
+    wins = (
+        line.move
+        for line in verdict.lines
+        if line.close
+        or (unclear and line.held)
+        or (not verdict.complete and line.kind == "near" and line.forced)
+    )
     return tuple(dict.fromkeys((*verdict.smaller, *wins)))
 
 
@@ -210,7 +217,7 @@ async def _threat_key(
     return ThreatGrade(
         verdict="threat" if reason is None else "unclear",
         moves=verdict.moves,
-        smaller=_smaller_threats(verdict),
+        smaller=_smaller_threats(verdict, unclear=reason is not None),
         # Bug fix (owner's UAT): next to an unclear key an arrow on another line that costs the threat
         # bar was a false alarm, while the same arrow outside the graded lines was accepted by its
         # own search. Such a line is left out here, so it gets that search too.

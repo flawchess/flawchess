@@ -29,10 +29,16 @@ the opponent to move:
    are the key (`_mate_tier`). A slower mate is a delay, a material win rides on the mate, and a
    paying capture is a smaller threat.
    The engine has a veto (Phase 282 D-45, `_vetoed`): the search counts material over a few plies
-   and the static exchange looks at one square, so both can take a blunder for a threat. A key move or smaller
-   threat outside the engine's lines is scored by a search of its own (`ThreatVerdict.unscored` names
-   them, the caller searches and grades again with ``scores``), and one that leaves the opponent
-   worse off than before the pass is refuted.
+   and the static exchange looks at one square, so both can take a blunder for a threat. A key move
+   or smaller threat outside the engine's lines is scored by a search of its own
+   (`ThreatVerdict.unscored` names them, the caller searches and grades again with ``scores``), and
+   one that leaves the opponent worse off than before the pass is refuted.
+   Rule round 10, from the Disagree reports: a pawn win that only the search sees, and that is gone
+   at the end of the engine's own line for the move, is `ThreatVerdict.contested`: the caller
+   searches the player's best defences and grades again with ``defences``. One good defence that
+   holds the pawn makes the move a near-threat (`_is_held`). And a forced win outside the key that
+   costs the player about as much as the key does is marked ``close`` (`_is_close_win`): the key
+   stays, and an arrow on that move earns a smaller threat's points.
 3. Engine test, on the lines of one MultiPV search: a move is a threat when it costs the player at
    least THREAT_ES_DROP expected score and at least THREAT_STANDOUT_ES_MARGIN more than the last
    (fourth-best) line does. ``gain`` is that cost: the player's ES before the question minus their
@@ -61,15 +67,17 @@ player's best replies to the threat get a search of their own, and every good on
 material (rule round 9, `with_forced_loss`). That changes the line, not the verdict or the key.
 
 Line kinds: ``threat`` (passes step 2 or 3), ``near`` (an engine line costing THREAT_ES_DROP that
-does not stand out, or that rides on a heavier forced win or delays another one), ``quiet`` (the
+does not stand out, or that rides on a heavier forced win or delays another one; or a pawn win that
+a good defence holds), ``quiet`` (the
 rest, a parry at any cost included). A forced win outside the engine's lines is a line of its own, with the material
 search's line as its PV and no engine score.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
+from types import MappingProxyType
 from typing import Literal
 
 import chess
@@ -80,8 +88,11 @@ from app.services.threat_check_rules import (
     FORCED_LOSS_ES_MARGIN,
     FORCED_LOSS_MIN_MATERIAL,
     MATERIAL_SEARCH_NODE_CAP,
+    HELD_STAYS_ES_MARGIN,
+    PAWN_HELD_ES_MARGIN,
     QUESTION_ES_HIGH,
     QUESTION_ES_LOW,
+    THREAT_CLOSE_WIN_MARGIN,
     THREAT_ES_DROP,
     THREAT_LINE_DEPTH,
     THREAT_MATERIAL_TIER_MARGIN,
@@ -105,6 +116,8 @@ from app.services.threat_material import (
 
 # `engine_delay` looks at the opponent's second and third move of an engine line (pv[2], pv[4]).
 _ENGINE_DELAY_PLIES = 5
+# From and to square of a UCI move, without the promotion piece.
+_SQUARES_LEN = 4
 
 Verdict = Literal["threat", "unclear", "none"]
 LineKind = Literal["threat", "near", "quiet"]
@@ -218,6 +231,16 @@ class GraderRules:
     # pinned to its own king, unless the capture keeps it on the pin line. The parry test's own
     # count (`capture_targets`) stays blind to pins on purpose (D-65).
     exchange_pins: bool = True
+    # Rule round 10 (2026-12-30), from the Disagree reports
+    # (`reports/threat-check/disagree-reports.md`). Each off value is a calibration variant.
+    # Reports 5 and 22: a forced win outside the key that costs the player at most this much less
+    # than the key does is marked `close`: an arrow on it earns a smaller threat's points
+    # (`_is_close_win`). None turns it off. It changes no key and draws no arrow.
+    close_win_margin: float | None = THREAT_CLOSE_WIN_MARGIN
+    # Reports 10 and 17: a search-only win of the smallest size that the engine's own line for the
+    # move does not end with (`_is_contested`), and that one good defence holds (`_is_held`), is no
+    # key move but a near-threat.
+    small_win_needs_proof: bool = True
 
 
 DEFAULT_RULES = GraderRules()
@@ -270,6 +293,14 @@ class GradedLine:
     # trainer drew it and its own line is below the veto's bar (`grade_line`). The line is the
     # engine's, so its second move is the refutation.
     refuted: bool = False
+    # Rule round 10: a forced win outside the key that is about as strong as the key by the engine.
+    # A drawn arrow on it earns a smaller threat's points. Never shown unless it was drawn: unlike
+    # `smaller` it is no answer the drill teaches (a check before the threat can be one). Sparring
+    # keeps it with the smaller threats, so its game review does draw it.
+    close: bool = False
+    # Rule round 10: a win of the smallest size that one good defence holds (`_is_held`): a
+    # near-threat whatever it costs.
+    held: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -292,6 +323,10 @@ class ThreatVerdict:
     # line scores yet, as UCI. The caller searches them and grades again with `scores`; until then
     # they count.
     unscored: tuple[str, ...] = ()
+    # Rule round 10: key moves that win a pawn by the search alone and not in the engine's own line,
+    # as UCI. The caller searches the player's best defences and grades again with `defences`; until
+    # then they count.
+    contested: tuple[str, ...] = ()
 
 
 def is_engine_only(verdict: ThreatVerdict) -> bool:
@@ -1055,6 +1090,42 @@ def _material_key(
     return top_tier, delays, (top_tier - delays) | in_tier
 
 
+def _is_close_win(
+    null_board: chess.Board,
+    win: ForcedWin,
+    gain: float,
+    key_moves: frozenset[str],
+    wins: Mapping[str, ForcedWin],
+    key_cost: float,
+    rules: GraderRules,
+) -> bool:
+    """Rule round 10 (`close_win_margin`): `win`, a forced win outside the key, is about as strong
+    as the key, whose costliest move costs the player `key_cost`.
+
+    Disagree report 22: Qxf4 won a rook by force, like the key move Rxe1+, and earned nothing. The
+    search counted 3 for it and 5 for the key move, by one ply of the same tactic. Report 5: Qf6+
+    won two pawns as fast as the key move Qxg6+ won another one, and was out as the delay of a third
+    move that is itself a delay (D-73). That chain stays: the owner took d6+ out of the key by it,
+    with the same profile (`anchor-2230789-37-lead2`). So the key does not change, and the arrow
+    earns a smaller threat's points.
+
+    What D-62 and D-67 took out of the key on purpose gets no credit: a rider or a waiting move wins
+    nothing at once (the profile's first entry), and a check or a trade in front of a key move that
+    wins no more than the key does is made redundant by it. Nor does another promotion on a key move's squares, which the arrow
+    matches already."""
+    if rules.close_win_margin is None or rules.min_material is None or not key_moves:
+        return False
+    if win.mate_ply is not None or not win.gains or win.gains[0] < rules.min_material:
+        return False
+    if gain < max(rules.threat_es_drop, key_cost - rules.close_win_margin):
+        return False
+    if any(move[:_SQUARES_LEN] == win.move[:_SQUARES_LEN] for move in key_moves):
+        return False
+    return not any(
+        _makes_redundant(null_board, wins[move], win, rules) for move in key_moves if move in wins
+    )
+
+
 def _grade_lines(
     null_board: chess.Board,
     es_before: float,
@@ -1119,6 +1190,21 @@ def _grade_lines(
                 smaller=line.pv[0] in paying and kind != "threat",
             )
         )
+    # A key move outside the engine's lines costs less than every line in them. One that is in the
+    # key by the engine test alone counts too: next to it a cheaper win is not close.
+    key_cost = max(
+        (gain for (_, _, gain), line in zip(costs, graded, strict=True) if line.kind == "threat"),
+        default=0.0,
+    )
+    if not mated:
+        graded = [
+            replace(line, close=True)
+            if (win := wins.get(line.move)) is not None
+            and not (line.kind == "threat" or line.parry or line.smaller)
+            and _is_close_win(null_board, win, gain, key_moves, wins, key_cost, rules)
+            else line
+            for (_, _, gain), line in zip(costs, graded, strict=True)
+        ]
     seen = {line.move for line in graded}
     # A forced win the engine's lines do not hold: a line of its own, with the search's line.
     graded += [
@@ -1192,6 +1278,100 @@ def _costs_the_plain_bar(line: GradedLine, rules: GraderRules) -> bool:
     return line.gain is not None and line.gain >= rules.threat_es_drop
 
 
+def _is_contested(
+    null_board: chess.Board,
+    line: GradedLine,
+    played: Mapping[str, tuple[float, tuple[str, ...]]],
+    rules: GraderRules,
+) -> bool:
+    """Rule round 10 (`small_win_needs_proof`): a win of the smallest size that costs less than the
+    threat bar, and that the engine's own line for the move does not end with. `played` holds what
+    the engine says about single moves: (cost, line).
+
+    That line is one reply of many, and another search of the same position can show another: it only
+    raises the doubt. The player's best defences settle it (`_is_held`). Only the smallest wins are
+    asked: a bigger one can lie past the end of the engine's line (`anchor-404989-117`: b7 queens in
+    a won pawn ending, the owner's answer, and twelve plies of king moves show nothing)."""
+    if not rules.small_win_needs_proof or line.material is None or rules.min_material is None:
+        return False
+    if line.material > rules.min_material or line.move not in played:
+        return False  # without an engine line `ThreatVerdict.unscored` asks for one first
+    cost, pv = played[line.move]
+    if cost >= rules.threat_es_drop:
+        return False
+    lost = _lost_material(null_board, pv)
+    return lost is not None and lost < line.material
+
+
+def _is_held(
+    null_board: chess.Board, move: str, material: int, defences: Sequence[EngineLine]
+) -> bool:
+    """Whether one good defence against `move` keeps the material: within PAWN_HELD_ES_MARGIN of the
+    best of `defences` (the engine's lines of the player's best replies), and not `material` down
+    at the end of its line. A line too short to tell keeps nothing.
+
+    Disagree report 10: Ng5 hit a pawn, one precise reply held it, and the engine did not take it.
+    Report 17: Bb4 won a pawn that White was worse off for taking.
+
+    Such a move becomes a near-threat, not nothing: a question with no other threat is unclear, so
+    that both "No threat" and the arrow count. The engine's line alone would have been too little:
+    of 96 key moves of stored questions that it speaks against, 28 win the pawn against every good
+    defence ("clean pawn wins are threats", the owner)."""
+    scored = [
+        (es, reply)
+        for reply in defences
+        if (es := player_es(reply.cp, reply.mate, not null_board.turn)) is not None
+    ]
+    best = max((es for es, _ in scored), default=0.0)
+    for es, reply in scored:
+        if es < best - PAWN_HELD_ES_MARGIN or _mated_ply(null_board, reply) is not None:
+            continue
+        lost = _lost_material(null_board, (move, *reply.pv))
+        if lost is not None and lost < material:
+            return True
+    return False
+
+
+@dataclass(frozen=True, slots=True)
+class _WinCheck:
+    """What `_refuted_wins` found, as UCI moves."""
+
+    # The forced wins that are none after all.
+    refuted: frozenset[str]
+    # Those among them that only a good defence of the engine speaks against: near-threats.
+    held: frozenset[str]
+    # Wins whose engine line speaks against them, without the defences that would settle it.
+    contested: frozenset[str]
+    # Wins whose confirmation hit the node cap.
+    capped: frozenset[str]
+
+
+def _strongest_held(
+    graded: Sequence[GradedLine],
+    held: Collection[str],
+    contested: Collection[str],
+    played: Mapping[str, tuple[float, tuple[str, ...]]],
+) -> str | None:
+    """The move of `held` that costs the player clearly more (HELD_STAYS_ES_MARGIN) than every threat
+    left in `graded`, None without one or without a threat left.
+
+    Owner's spot-check of round 10 (window 4644): Rd3 was the engine's best move by far (0.14), and
+    left the key because the best defence's line ended a move before the pawn fell. Nd3 stayed, which
+    costs the player nothing, so the best arrow on the board was a wrong one. That a defence holds
+    the pawn is a doubt, and it must not put a weaker move above the one the engine likes best. With
+    no threat left the question is unclear and the arrow counts anyway.
+
+    A threat without a score, or one that is `contested` itself, ends the comparison: the caller
+    searches it first and grades the question again. It may be held as well then, and the question
+    unclear (Rh3 behind Rg3+, window 4539). A mate has no score and outranks every pawn."""
+    left = [line.move for line in graded if line.kind == "threat"]
+    if not held or not left or any(m not in played or m in contested for m in left):
+        return None
+    strongest = max(sorted(held), key=lambda move: played[move][0])
+    top = max(played[move][0] for move in left)
+    return strongest if played[strongest][0] >= top + HELD_STAYS_ES_MARGIN else None
+
+
 def _refuted_wins(
     null_board: chess.Board,
     es_before: float,
@@ -1199,10 +1379,12 @@ def _refuted_wins(
     wins: dict[str, ForcedWin],
     targets: dict[chess.Square, int],
     paying: dict[str, int],
+    played: Mapping[str, tuple[float, tuple[str, ...]]],
+    defences: Mapping[str, Sequence[EngineLine]],
     rules: GraderRules,
-) -> tuple[frozenset[str], frozenset[str]]:
-    """`confirm_search_wins`: (the forced wins the defender wins back past the horizon, the wins
-    whose confirmation hit the node cap). Only a win
+) -> _WinCheck:
+    """`confirm_search_wins`: the forced wins that are none after all, because the defender wins the
+    material back past the horizon or (rule round 10) holds it by the engine. Only a win
     that is in the key by the search alone is looked at (a paying capture is a threat by what it
     takes, D-70; a mate is not material), and a win that leaves can let another one into the key
     (a rider, a delay), so the key is graded again until every such win in it is confirmed.
@@ -1221,6 +1403,9 @@ def _refuted_wins(
     refuted: set[str] = set()
     confirmed: set[str] = set()
     capped: set[str] = set()
+    held: set[str] = set()
+    kept: set[str] = set()
+    contested: set[str] = set()
     while True:
         left = {move: win for move, win in wins.items() if move not in refuted}
         graded = _grade_lines(null_board, es_before, lines, left, targets, paying, rules)
@@ -1235,8 +1420,28 @@ def _refuted_wins(
             and not (rules.confirm_spares_engine_lines and _costs_the_plain_bar(line, rules))
         ]
         if not unchecked:
-            return frozenset(refuted), frozenset(capped)
+            strongest = _strongest_held(graded, held, contested, played)
+            if strongest is not None:
+                # Back into the key, and through the confirmation it skipped as a held win.
+                kept.add(strongest)
+                held.remove(strongest)
+                refuted.remove(strongest)
+                continue
+            return _WinCheck(*map(frozenset, (refuted, held, contested - refuted, capped)))
+        doubted = {
+            line.move
+            for line in graded
+            if line.move in unchecked and _is_contested(null_board, line, played, rules)
+        }
         for move in unchecked:
+            if move in doubted and move not in defences:
+                contested.add(move)
+            elif move in doubted - kept and _is_held(
+                null_board, move, wins[move].material, defences[move]
+            ):
+                refuted.add(move)
+                held.add(move)
+                continue
             outcome = _won_back(null_board, wins[move], rules)
             (refuted if outcome == "wins" else confirmed).add(move)
             if outcome == "capped":
@@ -1273,17 +1478,20 @@ def _with_scores(
     graded: Sequence[GradedLine],
     scored: Sequence[tuple[EngineLine, float, float]],
     refuted: frozenset[str],
+    held: frozenset[str],
 ) -> tuple[GradedLine, ...]:
     """The graded lines with the engine's own searches of single moves (D-45) filled in: the engine's
     line and cost on a move the material side found (its own line can hold any reply that loses as
     much within its horizon), and a quiet line for each refuted move, so the solution shows what
-    refutes it."""
+    refutes it. A win that a good defence holds (`_is_held`) is a near-threat."""
     by_move = {line.pv[0]: (line, es_after, gain) for line, es_after, gain in scored}
     out: list[GradedLine] = []
     for line in graded:
         score = by_move.get(line.move) if line.gain is None else None
         if score is not None:
             line = replace(line, pv=score[0].pv, es_after=score[1], gain=score[2])
+        if line.move in held and line.kind == "quiet":
+            line = replace(line, kind="near", held=True)
         out.append(replace(line, refuted=True) if line.move in refuted else line)
     seen = {line.move for line in graded}
     out += [
@@ -1295,11 +1503,12 @@ def _with_scores(
             material=0,
             mate_ply=None,
             win_depth=None,
-            kind="quiet",
-            refuted=True,
+            kind="near" if move in held else "quiet",
+            held=move in held,
+            refuted=move in refuted,
         )
         for move, (line, es_after, gain) in by_move.items()
-        if move in refuted and move not in seen
+        if move in refuted | held and move not in seen
     ]
     return tuple(out)
 
@@ -1324,6 +1533,7 @@ def classify_threat(
     material: MaterialSearch | None = None,
     scores: Sequence[EngineLine] = (),
     scores_es_before: float | None = None,
+    defences: Mapping[str, Sequence[EngineLine]] = MappingProxyType({}),
 ) -> ThreatVerdict:
     """Grade one question (D-55). `board` is P with the player to move; never mutated. `material`
     is the material search of the null-move position; it is run here when not passed. A caller on
@@ -1331,7 +1541,8 @@ def classify_threat(
     search of its own, up to about a second per win. `scores` are the engine's lines of single
     moves outside `lines` (D-45): they can veto a move, and they never take part in the stand-out
     comparison. `scores_es_before` is the player's ES searched as deep as they were (D-48); their
-    cost is measured from it, and from `es_before` without it.
+    cost is measured from it, and from `es_before` without it. `defences` are the engine's lines of
+    the player's best replies to a `contested` move (rule round 10), by that move.
 
     Raises ValueError when the player is in check (the null move is illegal, D-18).
     """
@@ -1344,27 +1555,33 @@ def classify_threat(
     targets = _targets(board, rules)
     paying = _paying(null_board, rules)
     scored = _costs(null_board, es_before if scores_es_before is None else scores_es_before, scores)
-    cost = {line.pv[0]: gain for line, _, gain in scored}
-    cost |= {
-        line.pv[0]: gain
+    played = {line.pv[0]: (gain, line.pv) for line, _, gain in scored}
+    played |= {
+        line.pv[0]: (gain, line.pv)
         for line, _, gain in _costs(null_board, es_before, _distinct_first_moves(lines))
     }
+    cost = {move: gain for move, (gain, _) in played.items()}
     vetoed = _vetoed(cost, wins, paying, rules)
     wins = {move: win for move, win in wins.items() if move not in vetoed}
     paying = {move: gain for move, gain in paying.items() if move not in vetoed}
-    capped: frozenset[str] = frozenset()
+    check = _WinCheck(frozenset(), frozenset(), frozenset(), frozenset())
     if rules.confirm_search_wins:
-        refuted, capped = _refuted_wins(null_board, es_before, lines, wins, targets, paying, rules)
-        wins = {move: win for move, win in wins.items() if move not in refuted}
+        check = _refuted_wins(
+            null_board, es_before, lines, wins, targets, paying, played, defences, rules
+        )
+        wins = {move: win for move, win in wins.items() if move not in check.refuted}
     graded = _with_scores(
-        _grade_lines(null_board, es_before, lines, wins, targets, paying, rules), scored, vetoed
+        _grade_lines(null_board, es_before, lines, wins, targets, paying, rules),
+        scored,
+        vetoed,
+        check.held,
     )
     threats = _first_moves(graded, "threat")
     if threats:
         smaller = tuple(dict.fromkeys(line.move for line in graded if line.smaller))
         # G2: only a capped win that is still in the key leaves the key uncertain.
         unconfirmed = (
-            tuple(move for move in threats if move in capped)
+            tuple(move for move in threats if move in check.capped)
             if rules.confirm_cap_incomplete
             else ()
         )
@@ -1377,6 +1594,7 @@ def classify_threat(
             smaller,
             unconfirmed,
             unscored=_unscored(graded, rules),
+            contested=tuple(move for move in threats if move in check.contested),
         )
     near = _first_moves(graded, "near")
     if near:
