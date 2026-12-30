@@ -57,6 +57,7 @@ vi.mock('react-router', async (importOriginal) => ({
   useNavigate: () => navigateSpy,
 }));
 
+import { installFakeWakeLock } from '@/hooks/__tests__/fakeWakeLock';
 import type { BotGameSettings } from '@/hooks/useBotGame';
 import type { BotGameOutcome } from '@/lib/botGameEnd';
 import {
@@ -609,6 +610,22 @@ describe('Bots — setup/resume/new-game convergence', () => {
     expect(localStorage.getItem(snapshotKeyFor(ownerKey))).toBeNull();
     // Discard never touches the pending-store queue.
     expect(localStorage.getItem(pendingStoreKeyFor(ownerKey))).toBe(pendingStoreValue);
+  });
+
+  it('keeps the phone awake while the game runs, and no longer', async () => {
+    const { request, release, uninstall } = installFakeWakeLock();
+    try {
+      renderBots();
+      await waitFor(() => expect(screen.getByTestId('bots-persona-grid')).toBeTruthy());
+      expect(request).not.toHaveBeenCalled();
+      await startFromSetup();
+      await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+      expect(release).not.toHaveBeenCalled();
+      await act(async () => fakeGame.setOutcome({ reason: 'resignation', winner: 'white' }));
+      expect(release).toHaveBeenCalledTimes(1);
+    } finally {
+      uninstall();
+    }
   });
 
   it('new game returns to setup, not an instant restart', async () => {

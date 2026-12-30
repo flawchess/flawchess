@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { botsApi, sparringApi, trainApi } from '@/api/client';
 import type { ChessBoardProps } from '@/components/board/ChessBoard';
 import { PHASE_251_PROGRESS_FIELDS } from '@/components/train/__tests__/trainProgressFixtures';
+import { installFakeWakeLock } from '@/hooks/__tests__/fakeWakeLock';
 import { BELT_WAIT_MS } from '@/hooks/useResultStage';
 import { SparringGame } from '@/components/train/sparring/SparringGame';
 import type { SparringGameProps } from '@/components/train/sparring/SparringGame';
@@ -252,9 +253,7 @@ afterEach(() => {
 
 describe('SparringGame: the phone screen', () => {
   it('stays on while the game runs, and may lock again once it is over', async () => {
-    const release = vi.fn(() => Promise.resolve());
-    const request = vi.fn(() => Promise.resolve({ release, addEventListener: vi.fn() }));
-    Object.defineProperty(navigator, 'wakeLock', { value: { request }, configurable: true });
+    const { request, release, uninstall } = installFakeWakeLock();
     try {
       await mount();
       expect(request).toHaveBeenCalledTimes(1);
@@ -262,7 +261,7 @@ describe('SparringGame: the phone screen', () => {
       await act(async () => fake.current.end(LOST));
       expect(release).toHaveBeenCalledTimes(1);
     } finally {
-      Reflect.deleteProperty(navigator, 'wakeLock');
+      uninstall();
     }
   });
 });

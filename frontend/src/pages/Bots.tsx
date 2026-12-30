@@ -55,6 +55,7 @@ import { useBotGameBoardSize } from '@/hooks/useBotGameBoardSize';
 import { useIsDesktop, useIsTrainSideLayout } from '@/hooks/useIsDesktop';
 import { useResultDialogHold } from '@/hooks/useResultDialogHold';
 import { useUserProfile } from '@/hooks/useUserProfile';
+import { useWakeLock } from '@/hooks/useWakeLock';
 import { feedbackAskDays } from '@/lib/feedbackAsk';
 import { useBotPersonaWins, BOT_PERSONA_WINS_QUERY_KEY } from '@/hooks/useBotPersonaWins';
 import { useStoreBotGame, toStoreRequest } from '@/hooks/useStoreBotGame';
@@ -187,6 +188,8 @@ function BotsGame({
   // (`expect(fakeGame.newGame).not.toHaveBeenCalled()` on both result surfaces),
   // not by a linter.
   const game = useBotGame(settings, resume ?? undefined, ownerKey);
+  // Bug fix: a long think without a touch let the phone lock its screen in the middle of a game.
+  useWakeLock(game.live && game.outcome === null);
   const hasUnlockedAudioRef = useRef(false);
   // Holds the result modal closed for a short window after
   // a human win so the confetti (fired from useBotGame's finalizeGame) plays
