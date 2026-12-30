@@ -77,7 +77,7 @@ jobs:
       - name: Persona calibration drift check
         run: |
           uv run python scripts/gen_persona_calibration.py
-          git diff --exit-code frontend/src/generated/personaCalibration.ts reports/data/persona-calibration.json
+          git diff --exit-code frontend/src/generated/personaCalibration.ts app/services/persona_labels.py reports/data/persona-calibration.json
 
       - name: Python vulnerability scan (pip-audit)
         # CVE-2026-3219 is in pip itself, pulled transitively by `--with pip-audit`.

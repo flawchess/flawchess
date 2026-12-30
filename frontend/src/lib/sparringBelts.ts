@@ -12,6 +12,7 @@ import {
 } from '@/lib/personas/personaRegistry';
 import type { Rung } from '@/lib/personas/personaRegistry';
 import { notRankedReason } from '@/lib/sparringCopy';
+import type { PlayerRating } from '@/lib/sparringRating';
 import type { BeltColor, EarnedBelt, SparringBelt, SparringBeltKey, SparringGameBelt } from '@/types/sparring';
 
 /** The rating on a belt is rounded to this: the four bots of a row differ by up to 200. */
@@ -52,12 +53,12 @@ function bestBelt(belts: readonly SparringBeltKey[]): { belt: BeltColor; rung: R
 }
 
 /** A row at the player's level: at least one of its bots counts for the leaderboards, or there is no rating. */
-function isRowAtLevel(rung: Rung, playerRating: number | null): boolean {
+function isRowAtLevel(rung: Rung, playerRating: PlayerRating | null): boolean {
   return personasForRung(rung).some((bot) => notRankedReason(bot, playerRating) !== 'bot_too_weak');
 }
 
 /** The weakest row at the player's level; null without a rating, when no row counts. */
-export function firstRankedRow(playerRating: number | null): Rung | null {
+export function firstRankedRow(playerRating: PlayerRating | null): Rung | null {
   if (playerRating === null) return null;
   return RUNGS.find((rung) => isRowAtLevel(rung, playerRating)) ?? null;
 }
@@ -67,7 +68,7 @@ export function firstRankedRow(playerRating: number | null): Rung | null {
  * the level is unknown and there is no leaderboard to neglect, so every row counts. */
 export function cardBelt(
   belts: readonly SparringBeltKey[],
-  playerRating: number | null,
+  playerRating: PlayerRating | null,
 ): { belt: BeltColor; rung: Rung | null } {
   return bestBelt(belts.filter(({ rung }) => isRowAtLevel(rung, playerRating)));
 }

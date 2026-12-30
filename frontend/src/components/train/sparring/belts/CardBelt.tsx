@@ -8,6 +8,7 @@ import type { ReactElement } from 'react';
 import { useSparringBelts } from '@/hooks/useSparringBelts';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { beltName, cardBelt, rowRating } from '@/lib/sparringBelts';
+import { sparringRatingOf } from '@/lib/sparringRating';
 import { BELT_PALETTES } from '@/lib/theme';
 
 const EDGE_WIDTH = 1.5;
@@ -27,7 +28,7 @@ export function CardBelt(): ReactElement {
   const belts = useSparringBelts().data?.belts;
   const { data: profile } = useUserProfile();
   if (belts === undefined || profile === undefined) return <div className="mb-4 h-6 w-full" data-testid="sparring-card-belt" />;
-  const { belt, rung } = cardBelt(belts, profile.sparring_rating ?? null);
+  const { belt, rung } = cardBelt(belts, sparringRatingOf(profile));
   const { face, edge, ink } = BELT_PALETTES[belt];
   const cloth = { fill: face, stroke: edge, strokeWidth: EDGE_WIDTH, strokeLinejoin: 'round' as const };
   const seam = { borderColor: edge, borderTopWidth: STITCH_WIDTH, opacity: STITCH_OPACITY };

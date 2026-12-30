@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from typing import Final, cast
 
 import chess
@@ -20,14 +20,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.sparring import SparringGame, SparringTurn
 from app.models.threat_check import CORRECT_RESULTS, AnswerKind, AnswerResult, QuestionVerdict
-from app.models.user_rating_anchors import TimeControlBucket
 from app.repositories import (
     sparring_repository as repo,
     threat_check_repository,
     train_repository,
-    user_rating_anchors_repository,
 )
-from app.repositories.user_rating_anchors_repository import RatingAnchorRow
 from app.schemas.normalization import Color, GameResult, Termination
 from app.schemas.sparring import (
     AnswerRequest,
@@ -55,7 +52,6 @@ from app.schemas.sparring import (
     TurnState,
 )
 from app.services import engine, sparring_belts, sparring_live, sparring_workers
-from app.services.chesscom_to_lichess import lichess_rapid_equivalent
 from app.services.sparring_live import (
     board_at,
     facts_of,
@@ -65,11 +61,10 @@ from app.services.sparring_live import (
     score_of,
     settle,
 )
+from app.services.sparring_rating import not_ranked_reason, player_rating
 from app.services.sparring_rules import (
     ANSWER_WAIT_LIMIT_MS,
     ANSWER_WAIT_NETWORK_MARGIN_MS,
-    BOARD_ALWAYS_COUNTS_FROM,
-    BOARD_MAX_RATING_DEFICIT,
     GOAL_MIN_RESIGN_MOVE,
     RESERVATION_SECONDS,
     RESERVED_WORKERS,
@@ -120,36 +115,12 @@ class SparringInvalidError(Exception):
 # ---------------------------------------------------------------------------
 
 
-def not_ranked_reason(player_rating: int | None, bot_rating: int) -> NotRankedReason | None:
-    """D8: why the game does not count on the boards; None when it does."""
-    if player_rating is None:
-        return "no_rating"
-    if bot_rating >= BOARD_ALWAYS_COUNTS_FROM:
+def not_ranked_of(game: SparringGame) -> NotRankedReason | None:
+    """Why a started game does not count, as decided at its start: the player's rating may have changed, or its
+    source."""
+    if game.counts_points:
         return None
-    if bot_rating < player_rating - BOARD_MAX_RATING_DEFICIT:
-        return "bot_too_weak"
-    return None
-
-
-def sparring_rating(anchors: Mapping[TimeControlBucket, RatingAnchorRow]) -> int | None:
-    """D-53: the player's Lichess rapid rating for the rule above, the same for every Sparring game:
-    the rapid anchor, else the one with the most games, converted. The setup shows it before a time
-    control is chosen.
-
-    Not a blitz equivalent: in rapid games, and Sparring has no faster ones, the bots' labels fit the
-    players' rapid ratings (`reports/bots/bot-strength-2026-12-24.md`, "Blitz or rapid?")."""
-    if not anchors:
-        return None
-    rapid = anchors.get("rapid")
-    if rapid is not None:
-        return rapid.anchor_rating
-    bucket, anchor = max(
-        anchors.items(), key=lambda item: item[1].n_chesscom_games + item[1].n_lichess_games
-    )
-    converted = lichess_rapid_equivalent(anchor.anchor_rating, bucket)
-    # Outside the published range (1 of 104 such players on prod) an unconverted rating beats none,
-    # which would keep the player off the boards.
-    return anchor.anchor_rating if converted is None else converted
+    return "no_rating" if game.player_rating is None else "bot_too_weak"
 
 
 async def _day(session: AsyncSession, *, user_id: int, day: datetime.date) -> SparringDay:
@@ -184,7 +155,7 @@ async def start_game(
         day=await _day(session, user_id=user_id, day=game.session_date),
         counts_points=game.counts_points,
         counts_score=game.counts_score,
-        not_ranked=not_ranked_reason(game.player_rating, game.bot_rating),
+        not_ranked=not_ranked_of(game),
     )
 
 
@@ -203,9 +174,7 @@ async def _new_game(
     if await repo.slots_used(session, user_id=user_id, day=day, goal=goal) >= goal:
         raise SparringConflictError("daily_limit")
     await repo.abandon_open_games(session, user_id=user_id)
-    rating = sparring_rating(
-        await user_rating_anchors_repository.fetch_anchors_for_user(session, user_id=user_id)
-    )
+    rating = await player_rating(session, user_id=user_id)
     counts = not_ranked_reason(rating, request.bot_rating) is None
     all_checks = request.check_threat and request.check_critical and request.check_blunder
     game = SparringGame(
@@ -217,7 +186,7 @@ async def _new_game(
         user_is_white=request.user_color == "white",
         persona_id=request.persona_id,
         bot_rating=request.bot_rating,
-        player_rating=rating,
+        player_rating=None if rating is None else rating.value,
         tc_preset=request.tc_preset,
         check_threat=request.check_threat,
         check_critical=request.check_critical,
@@ -720,7 +689,7 @@ async def summary(
         ),
         counts_points=game.counts_points,
         counts_score=game.counts_score,
-        not_ranked=not_ranked_reason(game.player_rating, game.bot_rating),
+        not_ranked=not_ranked_of(game),
         counts_to_goal=game.counts_to_goal,
         day=await _day(session, user_id=user_id, day=game.session_date),
         belt=await sparring_belts.belt_of_game(

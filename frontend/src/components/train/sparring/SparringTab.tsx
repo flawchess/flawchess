@@ -26,6 +26,7 @@ import { personaCalibratedElo } from '@/lib/personas/personaRegistry';
 import type { Persona } from '@/lib/personas/personaRegistry';
 import { resolvePlayerName } from '@/lib/playerName';
 import { playSound, unlockAudio } from '@/lib/sounds';
+import { sparringRatingOf } from '@/lib/sparringRating';
 import type { SparringConfig } from '@/lib/sparringRoutine';
 import { writeSparringSetup } from '@/lib/sparringSetupSettings';
 import type { SparringSetup as Setup } from '@/lib/sparringSetupSettings';
@@ -97,7 +98,7 @@ export interface SparringTabProps {
 
 export function SparringTab({ profile, onViewChange, onExit, onStarted }: SparringTabProps): ReactElement {
   const ownerKey = profile.email;
-  const playerRating = profile.sparring_rating ?? null;
+  const playerRating = sparringRatingOf(profile);
   const queryClient = useQueryClient();
   const progress = useTrainProgress();
   const rulesGate = useRulesGate('sparring');
@@ -177,7 +178,7 @@ export function SparringTab({ profile, onViewChange, onExit, onStarted }: Sparri
         {...playing}
         ownerKey={ownerKey}
         playerName={resolvePlayerName(profile)}
-        playerRating={playerRating}
+        playerRating={playerRating?.value ?? null}
         hasGames={hasImportedGames(profile)}
         onLeave={onExit}
         onDiscard={() => {

@@ -3,7 +3,8 @@
 Reads `reports/data/persona-calibration.json` (Task 1's fit output — 36
 `PersonaId`-keyed entries, `scripts/calibration_persona_fit.py`) and produces
 `frontend/src/generated/personaCalibration.ts`: a `Record<PersonaId, {
-botElo: number; label: string }>`.
+botElo: number; label: string }>`, and `app/services/persona_labels.py`, the
+same labels as numbers for the server.
 
 Pipeline per style column: the 9 ratings must ascend by RUNG (not `bot_elo` —
 two rungs may already collide on `bot_elo` post-retargeting). A bot out of
@@ -40,6 +41,7 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 _INPUT = _REPO_ROOT / "reports" / "data" / "persona-calibration.json"
 _LOOKUP_JSON = _REPO_ROOT / "reports" / "data" / "persona-calibration.json"
 _TS_OUTPUT = _REPO_ROOT / "frontend" / "src" / "generated" / "personaCalibration.ts"
+_PY_OUTPUT = _REPO_ROOT / "app" / "services" / "persona_labels.py"
 
 # T-184-02-01 / D-08: every preset must consume exactly 36 personas across
 # exactly 4 styles x 9 rungs each — none may be silently dropped.
@@ -239,6 +241,30 @@ def _render_ts(artifact: dict[str, dict[str, Any]], measured: bool) -> str:
     )
 
 
+def _render_py(artifact: dict[str, dict[str, Any]]) -> str:
+    """The labels as numbers, for the server's rating estimate (`app/services/sparring_rating.py`)."""
+    entries = "\n".join(
+        f'    "{persona_id}": {artifact[persona_id]["label"].strip("~+")},'
+        for persona_id in _persona_ids_in_order(artifact)
+    )
+    return (
+        '"""AUTO-GENERATED, do not edit by hand: the bots\' ratings as shown to the player.\n'
+        "\n"
+        "Source: scripts/gen_persona_calibration.py, reports/data/persona-calibration.json\n"
+        "Regenerate with: uv run python scripts/gen_persona_calibration.py\n"
+        "\n"
+        "A game keeps the label of its day, and those from before 2026-12-24 were 200 to 600 too low. So whoever\n"
+        "rates a player by stored bot games reads the bot's rating here.\n"
+        '"""\n'
+        "\n"
+        "from typing import Final\n"
+        "\n"
+        "PERSONA_RATINGS: Final[dict[str, int]] = {\n"
+        f"{entries}\n"
+        "}\n"
+    )
+
+
 def main() -> None:
     check_mode = "--check" in sys.argv
     with open(_INPUT, encoding="utf-8") as f:
@@ -248,6 +274,7 @@ def main() -> None:
     outputs = [
         (_render_lookup_json(artifact, source_payload), _LOOKUP_JSON),
         (_render_ts(artifact, is_measured(personas)), _TS_OUTPUT),
+        (_render_py(artifact), _PY_OUTPUT),
     ]
     if check_mode:
         drifted = [

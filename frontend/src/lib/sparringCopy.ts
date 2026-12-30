@@ -12,6 +12,8 @@
 import {
   BOARD_ALWAYS_COUNTS_FROM,
   BOARD_MAX_RATING_DEFICIT,
+  BOARD_MAX_RATING_DEFICIT_ESTIMATED,
+  BOT_RATING_MIN_GAMES,
   MAX_SCORED_TURNS,
   ROUTINE_FROM_PLY,
 } from '@/generated/sparring';
@@ -20,6 +22,7 @@ import { displaySessionPercentage, resolveRatingBand } from '@/lib/trainScore';
 import type { TrainRatingBand } from '@/lib/trainScore';
 import { resultTone } from '@/lib/threatCheckDrill';
 import type { ResultTone } from '@/lib/threatCheckDrill';
+import type { PlayerRating } from '@/lib/sparringRating';
 import { RUNGS, personaCalibratedElo, personasForRung } from '@/lib/personas/personaRegistry';
 import type { Persona } from '@/lib/personas/personaRegistry';
 import type {
@@ -175,28 +178,36 @@ function idleCopy(state: RoutineState): string {
 }
 
 /** Why a game against this bot would not count (D8). Mirrors `not_ranked_reason` in
- * `app/services/sparring_service.py`; the server has the last word when the game starts. */
-export function notRankedReason(persona: Persona, playerRating: number | null): SparringNotRankedReason | null {
+ * `app/services/sparring_rating.py`; the server has the last word when the game starts. */
+export function notRankedReason(persona: Persona, playerRating: PlayerRating | null): SparringNotRankedReason | null {
   if (playerRating === null) return 'no_rating';
   const botRating = personaCalibratedElo(persona);
   if (botRating >= BOARD_ALWAYS_COUNTS_FROM) return null;
-  return botRating < playerRating - BOARD_MAX_RATING_DEFICIT ? 'bot_too_weak' : null;
+  const isEstimated = playerRating.source === 'bot_games';
+  const maxDeficit = isEstimated ? BOARD_MAX_RATING_DEFICIT_ESTIMATED : BOARD_MAX_RATING_DEFICIT;
+  return botRating < playerRating.value - maxDeficit ? 'bot_too_weak' : null;
 }
 
 /** The coach's line above the roster: the player's rating, and what it means for the choice. */
-export function rosterCopy(playerRating: number | null, hasGames: boolean): string {
+export function rosterCopy(playerRating: PlayerRating | null, hasGames: boolean): string {
   if (playerRating === null) {
     return hasGames
-      ? "Pick your sparring partner. I can't work out your rating from your imported games yet, so your games count for belts, but not for the leaderboards."
-      : "Pick your sparring partner. I don't know your rating yet: import your games if you want to be on the leaderboards.";
+      ? `Pick your sparring partner. I can't work out your rating from your imported games yet, so your games count for belts, but not for the leaderboards. After ${BOT_RATING_MIN_GAMES} games against the named bots on the Bots page I can estimate it.`
+      : `Pick your sparring partner. I don't know your rating yet: import your games, or play ${BOT_RATING_MIN_GAMES} against the named bots on the Bots page, if you want to be on the leaderboards.`;
   }
   const isAnyTooWeak = RUNGS.flatMap((rung) => personasForRung(rung)).some(
     (persona) => notRankedReason(persona, playerRating) !== null,
   );
+  // A rating from bot games leaves no margin, so a faded bot can be just a little weaker.
+  const faded = playerRating.source === 'bot_games' ? 'weaker than that' : 'too weak for you';
   const leaderboards = isAnyTooWeak
-    ? "The faded bots are too weak for you: they count for belts, but not for the leaderboards."
+    ? `The faded bots are ${faded}: they count for belts, but not for the leaderboards.`
     : 'All of these bots count for belts and the leaderboards.';
-  return `Pick your sparring partner. Your estimated rating is ~${playerRating}. ${leaderboards}`;
+  const rating =
+    playerRating.source === 'bot_games'
+      ? `Going by your bot games, your rating is ~${playerRating.value}.`
+      : `Your estimated rating is ~${playerRating.value}.`;
+  return `Pick your sparring partner. ${rating} ${leaderboards}`;
 }
 
 /** The setup dialog's warnings: a bot that is too weak (D-59), or a check that is off (D-80). Two rows

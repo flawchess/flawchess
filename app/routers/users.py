@@ -34,9 +34,8 @@ from app.schemas.users import (
     UserProfileResponse,
     UserProfileUpdate,
 )
-from app.services import feature_route_service, feedback_ask_service
+from app.services import feature_route_service, feedback_ask_service, sparring_rating
 from app.services.current_strength_service import resolve_current_strength_for_user
-from app.services.sparring_service import sparring_rating
 from app.users import current_active_user
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -100,6 +99,7 @@ async def _build_profile_response(
     current_strength = await resolve_current_strength_for_user(
         session, user_id=user.id, now_utc=now_utc, anchors=anchors
     )
+    rating = await sparring_rating.player_rating(session, user_id=user.id, anchors=anchors)
     ask = await feedback_ask_service.build_feedback_ask_snapshot(
         session, user, now_utc=now_utc, impersonated=impersonation is not None
     )
@@ -121,7 +121,8 @@ async def _build_profile_response(
         bot_games_in_lists=profile_row.bot_games_in_lists,
         bot_games_in_statistics=profile_row.bot_games_in_statistics,
         current_strength=current_strength,
-        sparring_rating=sparring_rating(anchors),
+        sparring_rating=None if rating is None else rating.value,
+        sparring_rating_source=None if rating is None else rating.source,
         active_days=ask.active_days,
         feedback_ask=ask.view,
         feature_route=feature_route_service.build_feature_route_view(user),

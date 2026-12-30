@@ -24,11 +24,11 @@ describe('sparringBelts', () => {
     const black = { rung: 600, belt: 'black' } as const;
     const yellow = { rung: 1400, belt: 'yellow' } as const;
     const top = { rung: 1800, belt: 'yellow' } as const;
-    expect(cardBelt([black, yellow], 1778)).toEqual(yellow);
-    expect(cardBelt([black], 1778)).toEqual({ belt: 'white', rung: null });
-    expect(cardBelt([black, yellow], 900)).toEqual(black);
+    expect(cardBelt([black, yellow], { value: 1778, source: 'imported_games' })).toEqual(yellow);
+    expect(cardBelt([black], { value: 1778, source: 'imported_games' })).toEqual({ belt: 'white', rung: null });
+    expect(cardBelt([black, yellow], { value: 900, source: 'imported_games' })).toEqual(black);
     // The strongest bots count at any rating.
-    expect(cardBelt([black, yellow, top], 3000)).toEqual(top);
+    expect(cardBelt([black, yellow, top], { value: 3000, source: 'imported_games' })).toEqual(top);
   });
 
   it('names the next colour and its score, and stops at black', () => {

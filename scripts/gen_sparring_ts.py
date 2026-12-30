@@ -31,6 +31,8 @@ _CONSTANTS: tuple[tuple[str, str], ...] = (
     ("MAX_SCORED_TURNS", "D10: scored moves a game at most"),
     ("GOAL_MIN_RESIGN_MOVE", "D7: a game resigned before this move does not count to the goal"),
     ("BOARD_MAX_RATING_DEFICIT", "D8: a bot weaker than the player by more does not count"),
+    ("BOARD_MAX_RATING_DEFICIT_ESTIMATED", "the same for a rating estimated from bot games"),
+    ("BOT_RATING_MIN_GAMES", "bot games from which a rating is estimated"),
     ("BOARD_ALWAYS_COUNTS_FROM", "D-54: bots from this rating up always count"),
     ("SCORE_QUALIFY_MIN_GAMES", "D-23: games a week from which the Score % is ranked"),
     ("SCORE_FULL_GAME_POINTS", "D-92: possible points of a full game, the least a belt needs"),

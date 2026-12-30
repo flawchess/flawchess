@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 
@@ -21,7 +22,8 @@ from app.repositories.train_leaderboard_repository import fetch_week_sparring_ag
 from app.repositories.user_rating_anchors_repository import RatingAnchorRow
 from app.services import sparring_live, train_medals
 from app.services.guest_cleanup_service import _purge_guest
-from app.services.sparring_service import not_ranked_reason, resigned_too_early, sparring_rating
+from app.services.sparring_rating import PlayerRating, not_ranked_reason, rating_from_anchors
+from app.services.sparring_service import resigned_too_early
 from app.services.threat_check_rules import THREAT_MAIA_DEFAULT_ELO
 from tests.blunder_check_seed import register_user
 from tests.sparring_api import BASE, Graders, Player, utc
@@ -371,11 +373,15 @@ async def test_the_launch_notice_ends_with_a_game_a_dismissal_or_a_new_goal(
 # ---------------------------------------------------------------------------
 
 
+def _imported(value: int) -> PlayerRating:
+    return PlayerRating(value, "imported_games")
+
+
 async def test_the_rating_rule() -> None:
     assert not_ranked_reason(None, 2400) == "no_rating"
-    assert not_ranked_reason(1650, 1400) is None
-    assert not_ranked_reason(1651, 1400) == "bot_too_weak"
-    assert not_ranked_reason(1200, 1400) is None
+    assert not_ranked_reason(_imported(1650), 1400) is None
+    assert not_ranked_reason(_imported(1651), 1400) == "bot_too_weak"
+    assert not_ranked_reason(_imported(1200), 1400) is None
 
 
 def _rated(bucket: TimeControlBucket, rating: int) -> dict[TimeControlBucket, RatingAnchorRow]:
@@ -383,9 +389,9 @@ def _rated(bucket: TimeControlBucket, rating: int) -> dict[TimeControlBucket, Ra
 
 
 async def test_a_rating_outside_the_conversion_table_is_used_as_it_is() -> None:
-    assert sparring_rating(_rated("bullet", 1770)) == 1930
-    assert sparring_rating(_rated("blitz", 1016)) == 1016
-    assert sparring_rating({}) is None
+    assert rating_from_anchors(_rated("bullet", 1770)) == 1930
+    assert rating_from_anchors(_rated("blitz", 1016)) == 1016
+    assert rating_from_anchors({}) is None
 
 
 @pytest.mark.parametrize(("rating", "elo"), [(1930, 1780.0), (None, THREAT_MAIA_DEFAULT_ELO)])
@@ -400,8 +406,8 @@ async def test_maia_reads_the_question_on_the_blitz_scale(
 
 async def test_the_top_row_counts_for_every_rated_player() -> None:
     """D-54: above 2600 no bot at all counted before, because "2400+" was compared as 2400."""
-    assert not_ranked_reason(2850, 2400) is None
-    assert not_ranked_reason(2850, 2350) == "bot_too_weak"
+    assert not_ranked_reason(_imported(2850), 2400) is None
+    assert not_ranked_reason(_imported(2850), 2350) == "bot_too_weak"
     assert not_ranked_reason(None, 2400) == "no_rating"
 
 
@@ -431,6 +437,104 @@ async def test_the_players_rating_is_the_rapid_one_else_a_rapid_equivalent(
     own = (await player.start(tc_preset="1800+20")).json()
     assert (await player.row(own["game_uuid"])).player_rating == 1600 == await shown()
     assert (own["counts_points"], own["counts_score"]) == (True, True)
+
+
+async def _bot_games(player: Player, wins: int, losses: int, **values: Any) -> None:
+    """Stored games of the player, who is Black, against a named bot."""
+    maker = async_sessionmaker(player.test_engine, expire_on_commit=False)
+    async with maker() as session, session.begin():
+        for index in range(wins + losses):
+            fields: dict[str, Any] = {
+                "platform": "flawchess",
+                "platform_game_id": str(uuid.uuid4()),
+                "pgn": "1. e4 e5 *",
+                "result": "0-1" if index < wins else "1-0",
+                "user_color": "black",
+                "time_control_bucket": "rapid",
+                "rated": False,
+                "is_computer_game": True,
+                "persona_id": "wall-1200",
+                "ply_count": 40,
+                "played_at": utc(20) + datetime.timedelta(minutes=index),
+                # Nothing left for the eval queue to pick up.
+                "evals_completed_at": utc(20),
+                "full_evals_completed_at": utc(20),
+            }
+            session.add(Game(user_id=player.user_id, **(fields | values)))
+
+
+async def _shown_rating(player: Player) -> tuple[int | None, str | None]:
+    profile = await player.call("GET", "/api/users/me/profile")
+    assert profile.status_code == 200, profile.text
+    body = profile.json()
+    return body["sparring_rating"], body["sparring_rating_source"]
+
+
+async def test_without_imported_games_the_rating_comes_from_bot_games(
+    new_player: NewPlayer, clock: Clock
+) -> None:
+    """The bot has to be as strong as the player then, and a rating from imported games always wins."""
+    player = await new_player(goal=3)
+    await _bot_games(player, 14, 15)
+    assert await _shown_rating(player) == (None, None)
+    before = (await player.start()).json()
+    assert (before["counts_points"], before["not_ranked"]) == (False, "no_rating")
+
+    # Half of 30 games against a bot of 1400.
+    await _bot_games(player, 1, 0)
+    rating, source = await _shown_rating(player)
+    assert (rating, source) == (1403, "bot_games")
+    strong = (await player.start(bot_rating=1450)).json()
+    assert (strong["counts_points"], strong["counts_score"], strong["not_ranked"]) == (
+        True,
+        True,
+        None,
+    )
+    assert (await player.row(strong["game_uuid"])).player_rating == rating
+    weak = (await player.start(bot_rating=1400)).json()
+    assert (weak["counts_points"], weak["not_ranked"]) == (False, "bot_too_weak")
+    # A game that has started keeps what was decided then.
+    assert (await player.row(before["game_uuid"])).counts_points is False
+
+    await _anchor(player.test_engine, player.user_id, "rapid", 1700)
+    assert await _shown_rating(player) == (1700, "imported_games")
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"persona_id": None},
+        {"persona_id": "wall-9999"},
+        {"ply_count": 19},
+        {"initial_fen": "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"},
+        {"platform": "lichess"},
+    ],
+    ids=["custom bot", "unknown bot", "too short", "chosen position", "another site"],
+)
+async def test_games_that_say_nothing_about_the_rating(
+    new_player: NewPlayer, clock: Clock, values: dict[str, Any]
+) -> None:
+    player = await new_player()
+    await _bot_games(player, 15, 15, **values)
+    assert await _shown_rating(player) == (None, None)
+
+
+async def test_sparring_games_do_not_make_a_rating(new_player: NewPlayer, clock: Clock) -> None:
+    """The questions help the player. Also without the link to the Library game."""
+    player = await new_player()
+    await _bot_games(player, 15, 14)
+    game = (await player.start()).json()["game_uuid"]
+    await _bot_games(player, 1, 0, platform_game_id=game)
+    assert await _shown_rating(player) == (None, None)
+    await _bot_games(player, 0, 1)
+    assert (await _shown_rating(player))[1] == "bot_games"
+
+
+async def test_only_the_latest_bot_games_count(new_player: NewPlayer, clock: Clock) -> None:
+    player = await new_player()
+    await _bot_games(player, 0, 100, played_at=utc(1))
+    await _bot_games(player, 50, 50)
+    assert (await _shown_rating(player))[0] == 1401
 
 
 async def _boards(player: Player) -> tuple[dict[str, Any], dict[str, Any]]:

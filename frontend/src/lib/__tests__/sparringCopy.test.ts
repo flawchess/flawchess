@@ -5,6 +5,7 @@ import {
   personaRatingIsLowerLimit,
 } from '@/lib/personas/personaRegistry';
 import { moveTone, noteCopy, notRankedReason, promptCopy, rosterCopy, scoreRating } from '@/lib/sparringCopy';
+import type { PlayerRating } from '@/lib/sparringRating';
 import { BOARD_ALWAYS_COUNTS_FROM } from '@/generated/sparring';
 import { INITIAL_ROUTINE } from '@/lib/sparringRoutine';
 import type { RoutineNote, RoutineState, SkipReason } from '@/lib/sparringRoutine';
@@ -163,14 +164,23 @@ describe('the Score % of a line', () => {
 });
 
 describe('the rating rule of the leaderboards', () => {
+  const imported = (value: number): PlayerRating => ({ value, source: 'imported_games' });
+  const fromBots = (value: number): PlayerRating => ({ value, source: 'bot_games' });
+
   // The bot's rating as shown, so that the test holds after a relabelling.
   const bot = { ...PERSONA_REGISTRY['wall-1200'], calibratedLabel: '~1400' };
 
   it('is the server’s: a bot more than 250 points below the player is too weak', () => {
-    expect(notRankedReason(bot, 1650)).toBeNull();
-    expect(notRankedReason(bot, 1651)).toBe('bot_too_weak');
-    expect(notRankedReason(bot, 900)).toBeNull();
+    expect(notRankedReason(bot, imported(1650))).toBeNull();
+    expect(notRankedReason(bot, imported(1651))).toBe('bot_too_weak');
+    expect(notRankedReason(bot, imported(900))).toBeNull();
     expect(notRankedReason(bot, null)).toBe('no_rating');
+  });
+
+  it('is stricter for a rating from bot games: the bot has to be as strong as the player', () => {
+    expect(notRankedReason(bot, fromBots(1400))).toBeNull();
+    expect(notRankedReason(bot, fromBots(1401))).toBe('bot_too_weak');
+    expect(notRankedReason(PERSONA_REGISTRY['wall-1800'], fromBots(2850))).toBeNull();
   });
 
   it('lets exactly the bots with a lower limit for a rating ("2400+") always count', () => {
@@ -179,24 +189,30 @@ describe('the rating rule of the leaderboards', () => {
     // Fails after a relabelling that moves the top row: change BOARD_ALWAYS_COUNTS_FROM with it.
     expect(always).toEqual(all.filter(personaRatingIsLowerLimit));
     expect(always).toHaveLength(4);
-    expect(all.filter((persona) => notRankedReason(persona, 3000) === null)).toEqual(always);
+    expect(all.filter((persona) => notRankedReason(persona, imported(3000)) === null)).toEqual(always);
   });
 
   it('holds for the rows of Phase 289 too: the bottom row counts for beginners only', () => {
     for (const persona of Object.values(PERSONA_REGISTRY).filter(({ rung }) => rung === 600)) {
-      expect(notRankedReason(persona, 850), persona.id).toBeNull();
-      expect(notRankedReason(persona, 1500), persona.id).toBe('bot_too_weak');
+      expect(notRankedReason(persona, imported(850)), persona.id).toBeNull();
+      expect(notRankedReason(persona, imported(1500)), persona.id).toBe('bot_too_weak');
     }
   });
 
   it('is said with the player’s rating', () => {
-    expect(rosterCopy(1778, true)).toMatch(/~1778\. The faded bots are too weak/);
-    expect(rosterCopy(800, true)).toMatch(/~800\. All of these bots count/);
-    expect(rosterCopy(3000, true)).toMatch(/~3000\. The faded bots are too weak/);
+    expect(rosterCopy(imported(1778), true)).toMatch(/~1778\. The faded bots are too weak/);
+    expect(rosterCopy(imported(800), true)).toMatch(/~800\. All of these bots count/);
+    expect(rosterCopy(imported(3000), true)).toMatch(/~3000\. The faded bots are too weak/);
   });
 
   it('without a rating asks for an import only from players who have not imported', () => {
     expect(rosterCopy(null, false)).toMatch(/import your games/);
     expect(rosterCopy(null, true)).toMatch(/can't work out your rating/);
+  });
+
+  it('says where a rating from bot games comes from, and how to get one', () => {
+    expect(rosterCopy(fromBots(1160), true)).toMatch(/Going by your bot games, your rating is ~1160\. The faded bots are weaker than that/);
+    expect(rosterCopy(null, false)).toMatch(/play 30 against the named bots/);
+    expect(rosterCopy(null, true)).toMatch(/After 30 games against the named bots/);
   });
 });

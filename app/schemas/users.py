@@ -11,6 +11,7 @@ from app.schemas.admin import ImpersonationContext
 from app.schemas.feature_route import FeatureRouteState
 from app.schemas.feedback_ask import FeedbackAskView
 from app.schemas.normalization import TimeControlBucket
+from app.schemas.sparring import SparringRatingSource
 
 
 class CurrentStrengthRung(BaseModel):
@@ -83,9 +84,11 @@ class UserProfileResponse(BaseModel):
     # not a bug); the frontend falls back to 1500. UI DEFAULT ONLY -- never
     # fed into bot move selection.
     current_strength: CurrentStrengthResponse | None = None
-    # The rating Sparring compares the bots with (Phase 288 D-53), a Lichess rapid rating. None without
-    # a rating anchor. Not `current_strength`, which is on the blitz scale and more recent.
+    # The rating Sparring compares the bots with (Phase 288 D-53), a Lichess rapid rating. None without a rating
+    # anchor and with too few bot games. Not `current_strength`, which is on the blitz scale and more recent.
     sparring_rating: int | None = None
+    # Where it comes from; a rating from bot games has a stricter rule for the leaderboards.
+    sparring_rating_source: SparringRatingSource | None = None
     # Distinct UTC activity days up to and including
     # today; the milestone-ask copy interpolates it.
     active_days: int

@@ -15,6 +15,9 @@ export type SparringBankReason = 'decided' | 'limit';
 /** Why a game does not count on the boards (D8). */
 export type SparringNotRankedReason = 'no_rating' | 'bot_too_weak';
 
+/** Where the player's rating comes from. */
+export type SparringRatingSource = 'imported_games' | 'bot_games';
+
 /** A move's quality after a critical question. Mirrors `MoveTier` in `app/services/train_score.py`. */
 export type SparringMoveTier = 'good' | 'inaccuracy' | 'wrong';
 

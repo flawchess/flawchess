@@ -148,6 +148,16 @@ describe('SparringTab: the leaderboards and the player’s rating', () => {
     expect((shown.game as SparringGameProps).playerRating).toBe(2000);
   });
 
+  it('says that the rating is from bot games, and mutes the bots below it', async () => {
+    // At 1400 imported games would let the bots from 1150 on count.
+    await mount({}, { ...PROFILE, sparring_rating: 1400, sparring_rating_source: 'bot_games' });
+    expect(screen.getByTestId('sparring-setup-copy').textContent).toContain('Going by your bot games, your rating is ~1400');
+    expect([isMuted('wall-1000'), isMuted('wall-1200')]).toEqual([true, false]);
+    await click('bots-persona-card-wall-1200');
+    await click('btn-sparring-start');
+    expect((shown.game as SparringGameProps).playerRating).toBe(1400);
+  });
+
   it('warns while a check is off, and only then', async () => {
     await mount({}, { ...PROFILE, sparring_rating: 2000 });
     await click('bots-persona-card-wall-1800');
@@ -211,7 +221,7 @@ describe('SparringTab: the scroll to the first bots that count for the leaderboa
   };
 
   it('starts at the top and puts the belt of that row right below the coach', async () => {
-    const rung = firstRankedRow(2000);
+    const rung = firstRankedRow({ value: 2000, source: 'imported_games' });
     expect(rung).toBeGreaterThan(600);
     expect(await opened(2000)).toBe(topOf(rung ?? 0) - HOST_HEIGHT - 8);
     expect(window.scrollTo).toHaveBeenCalledWith({ top: 0 });
