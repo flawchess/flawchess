@@ -8,12 +8,14 @@ settings saves take the trainer lock first (`threat_check_repository.lock_traine
 from __future__ import annotations
 
 import datetime
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
-from sqlalchemy import and_, func, not_, select, tuple_, update
+from sqlalchemy import and_, case, exists, func, not_, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.game import Game
 from app.models.sparring import SparringBelt, SparringGame, SparringTurn
+from app.models.user_rating_anchors import TimeControlBucket
 
 
 async def game_by_uuid(
@@ -63,6 +65,37 @@ async def turns_of(session: AsyncSession, *, sparring_game_id: int) -> Sequence[
         .execution_options(populate_existing=True)
     )
     return (await session.execute(stmt)).scalars().all()
+
+
+async def recent_bot_results(
+    session: AsyncSession, *, user_id: int, persona_ids: Collection[str], min_plies: int, limit: int
+) -> list[tuple[str, TimeControlBucket, float]]:
+    """The player's latest games against these bots, as (bot, time control, score). Without Sparring games, where
+    the questions help the player, and without games from a chosen position."""
+    is_draw = Game.result == "1/2-1/2"
+    is_win = (Game.result == "1-0") == (Game.user_color == "white")
+    in_sparring = exists().where(
+        SparringGame.user_id == Game.user_id, SparringGame.game_uuid == Game.platform_game_id
+    )
+    stmt = (
+        select(
+            Game.persona_id,
+            Game.time_control_bucket,
+            case((is_draw, 0.5), (is_win, 1.0), else_=0.0),
+        )
+        .where(
+            Game.user_id == user_id,
+            Game.platform == "flawchess",
+            Game.persona_id.in_(persona_ids),
+            Game.time_control_bucket.is_not(None),
+            Game.ply_count >= min_plies,
+            Game.initial_fen.is_(None),
+            not_(in_sparring),
+        )
+        .order_by(Game.played_at.desc())
+        .limit(limit)
+    )
+    return [(row[0], row[1], float(row[2])) for row in (await session.execute(stmt)).all()]
 
 
 async def abandon_open_games(session: AsyncSession, *, user_id: int) -> None:

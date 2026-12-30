@@ -1,5 +1,6 @@
 import type { ImpersonationContext } from '@/types/admin';
 import type { Platform, TimeControl } from '@/types/api';
+import type { SparringRatingSource } from '@/types/sparring';
 
 /** Provenance of a recent-games-derived current-strength estimate.
  * `converted` is False only for a native Lichess blitz rung; every other rung
@@ -105,8 +106,9 @@ export interface UserProfile {
   // UI DEFAULT ONLY — never fed into bot move selection.
   current_strength: CurrentStrength | null;
   // The rating Sparring compares the bots with, Lichess rapid; null without one. Another number than
-  // `current_strength`, which is on the blitz scale and more recent.
+  // `current_strength`, which is on the blitz scale and more recent. Read both through `sparringRatingOf`.
   sparring_rating: number | null;
+  sparring_rating_source: SparringRatingSource | null;
   // Distinct UTC activity days up to and including today, the number quoted
   // in the ask copy.
   active_days: number;

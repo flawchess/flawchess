@@ -19,6 +19,7 @@ import { useSparringBelts } from '@/hooks/useSparringBelts';
 import type { Persona } from '@/lib/personas/personaRegistry';
 import { currentBelt, firstRankedRow } from '@/lib/sparringBelts';
 import { notRankedReason, rosterCopy } from '@/lib/sparringCopy';
+import type { PlayerRating } from '@/lib/sparringRating';
 import type { SparringSetup as Setup } from '@/lib/sparringSetupSettings';
 
 const REFUSAL_COPY: Record<StartRefusal, string> = {
@@ -30,7 +31,7 @@ const REFUSAL_COPY: Record<StartRefusal, string> = {
 export interface SparringSetupProps {
   ownerKey: string | null;
   /** The rating the leaderboards compare the bots with, or null. */
-  playerRating: number | null;
+  playerRating: PlayerRating | null;
   /** The player has imported games. */
   hasGames: boolean;
   /** No game can be started now. */
@@ -42,7 +43,7 @@ export interface SparringSetupProps {
 }
 
 /** How belts are earned, and where the rating comes from: many players know their chess.com number only. */
-function SetupInfo({ hasRating }: { hasRating: boolean }): ReactElement {
+function SetupInfo({ playerRating }: { playerRating: PlayerRating | null }): ReactElement {
   return (
     <InfoPopover ariaLabel="About belts and your rating" testId="sparring-rating-info">
       <div className="max-w-xs space-y-2">
@@ -51,15 +52,19 @@ function SetupInfo({ hasRating }: { hasRating: boolean }): ReactElement {
           {BELT_LADDER[0][1]} or more) to black ({BELT_LADDER[BELT_LADDER.length - 1]?.[1]}). Win a full game with all three checks on to earn the next one, one
           belt per game. A belt is never lost.
         </p>
-        {hasRating && (
+        {playerRating !== null && (
           <>
             <p>
-              Your Lichess rapid rating is estimated from your imported games. Blitz and chess.com ratings are
-              usually lower and get converted.
+              {playerRating.source === 'bot_games'
+                ? 'Your Lichess rapid rating is estimated from your latest games against the named bots on the Bots page. Sparring games are left out. Once you have imported enough rated games, they are used instead.'
+                : 'Your Lichess rapid rating is estimated from your imported games. Blitz and chess.com ratings are usually lower and get converted.'}
             </p>
             <p>
-              A game counts for the leaderboards if the bot is at most {BOARD_MAX_RATING_DEFICIT} points below you. The{' '}
-              {BOARD_ALWAYS_COUNTS_FROM}+ bots always count. The Sparring card shows your best belt from the rows with
+              A game counts for the leaderboards if the bot is{' '}
+              {playerRating.source === 'bot_games'
+                ? 'at least as strong as you'
+                : `at most ${BOARD_MAX_RATING_DEFICIT} points below you`}
+              . The {BOARD_ALWAYS_COUNTS_FROM}+ bots always count. The Sparring card shows your best belt from the rows with
               such bots.
             </p>
           </>
@@ -92,7 +97,7 @@ export function SparringSetup({
         {refusal === null ? rosterCopy(playerRating, hasGames) : REFUSAL_COPY[refusal]}
         {refusal === null && (
           <span className="inline-flex pl-1 align-middle">
-            <SetupInfo hasRating={playerRating !== null} />
+            <SetupInfo playerRating={playerRating} />
           </span>
         )}
       </p>

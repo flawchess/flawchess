@@ -58,6 +58,12 @@
       "enabled": false
     },
     {
+      "description": "stockfish stays on 18.x by owner decision (2026-09-20): it is a vendored browser runtime with the same iOS, COEP and Cloudflare edge cache traps as onnxruntime-web, so a major needs a deliberate phase, not a dependency sweep. Minor and patch updates still flow.",
+      "matchPackageNames": ["stockfish"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
       "description": "Python is held at 3.14: the pinned onnxruntime 1.29.0 ships only cp314 wheels (>=1.30 segfaults on the Maia model, see the next rule). Lift this cap together with the onnxruntime bump.",
       "matchDepNames": ["python"],
       "allowedVersions": "<3.15"

@@ -94,6 +94,9 @@ MAX_SCORED_TURNS: Final[int] = 50
 GOAL_MIN_RESIGN_MOVE: Final[int] = 10
 # A game counts on the boards when the bot is at most this much weaker than the player.
 BOARD_MAX_RATING_DEFICIT: Final[int] = 250
+# The same for a rating that is only estimated from bot games: the bot has to be as strong as the player. The
+# estimate is about 110 points off, and one that is too low would let easier bots count than for the others.
+BOARD_MAX_RATING_DEFICIT_ESTIMATED: Final[int] = 0
 # D-54: bots from this rating up always count. It is the label of the top row ("2400+"), a lower
 # limit: how strong those bots are is not known, and nobody can pick a stronger one.
 BOARD_ALWAYS_COUNTS_FROM: Final[int] = 2400
@@ -105,6 +108,21 @@ SCORE_QUALIFY_MIN_GAMES: Final[int] = 3
 SCORE_FULL_GAME_POINTS: Final[int] = 11
 # D6: the slowest-first presets offered, 10+0 and slower. Seconds of base time.
 MIN_BASE_SECONDS: Final[int] = 600
+
+# ---------------------------------------------------------------------------
+# A rating from bot games, for players without one from imported games
+# ---------------------------------------------------------------------------
+
+# Measured on prod, 2026-12-30: for the 16 players with this many games and an imported rating the estimate
+# is 3 points below it on average, by 110 in either direction. With 20 games it is by 175.
+BOT_RATING_MIN_GAMES: Final[int] = 30
+# The latest games that count. More change nothing (as above), and the player may have improved.
+BOT_RATING_MAX_GAMES: Final[int] = 100
+# Shorter games are mostly given up, not lost. As in `scripts/sparring/bot_strength.py`.
+BOT_RATING_MIN_PLIES: Final[int] = 20
+# What is assumed before the first game. It keeps the estimate finite for a player who won or lost them all.
+BOT_RATING_PRIOR_MEAN: Final[float] = 1500.0
+BOT_RATING_PRIOR_SD: Final[float] = 350.0
 
 # ---------------------------------------------------------------------------
 # Belts (Phase 291, SEED-261228-b3t)

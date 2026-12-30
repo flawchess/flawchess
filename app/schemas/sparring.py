@@ -44,6 +44,8 @@ GameStatusWire = Literal["open", "finished", "abandoned"]
 GameOutcomeWire = Literal["win", "loss", "draw"]
 # Why a game does not count on the boards (D8).
 NotRankedReason = Literal["no_rating", "bot_too_weak"]
+# Where the player's rating comes from (`app/services/sparring_rating.py`).
+SparringRatingSource = Literal["imported_games", "bot_games"]
 # Phase 291: whether a win earned a belt, or what it lacked.
 BeltOutcome = Literal["earned", "too_low", "too_short", "checks_off"]
 
