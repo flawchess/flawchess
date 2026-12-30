@@ -4,7 +4,7 @@
  * The store request also closes the game on the server (D-17), after which no answer scores any
  * more. So the last move goes first: the store waits for it, a bounded time. The finished game is
  * already in the offline queue at that point (`finalizeGame`), so leaving during the wait or a
- * failed request loses nothing; the Train page or the bots page sends it (`useSendFinishedGames`).
+ * failed request loses nothing; the app sends it later (`useSendFinishedGames`).
  * Points of moves that had not arrived by then are lost (D-46).
  */
 
@@ -17,8 +17,7 @@ import { BOT_PERSONA_WINS_QUERY_KEY } from '@/hooks/useBotPersonaWins';
 import type { BotGameSettings, UseBotGameState } from '@/hooks/useBotGame';
 import { useTier1EnqueueForGame } from '@/hooks/useEnqueueGame';
 import { useSparringSummary } from '@/hooks/useSparring';
-import { SPARRING_STORE_KEY } from '@/hooks/useSendFinishedGames';
-import { shouldRetryStore, toStoreRequest } from '@/hooks/useStoreBotGame';
+import { FINISHED_GAME_STORE_KEY, shouldRetryStore, toStoreRequest } from '@/hooks/useStoreBotGame';
 import { TRAIN_LEADERBOARD_QUERY_KEY } from '@/hooks/useTrainLeaderboard';
 import { TRAIN_PROGRESS_QUERY_KEY } from '@/hooks/useTrainProgress';
 import { ROUTINE_FROM_PLY } from '@/generated/sparring';
@@ -87,7 +86,7 @@ interface FinishedGame {
 function useStoreFinishedGame(ownerKey: string | null) {
   const queryClient = useQueryClient();
   return useMutation<StoreBotGameResponse, Error, FinishedGame>({
-    mutationKey: SPARRING_STORE_KEY,
+    mutationKey: FINISHED_GAME_STORE_KEY,
     mutationFn: async ({ request, lastMove }) => {
       await lastMove;
       return botsApi.storeGame(request);

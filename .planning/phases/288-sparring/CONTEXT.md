@@ -323,6 +323,9 @@ threshold on expected score; a complete day stays complete). Further ones:
   - Dragging out a won game still does not pay: the extra questions end at 15.
   - The owner's first prod game was the occasion, but it is not changed by it: 22 scored turns before it was banked.
   - Games banked before this change stay as they were.
+- **D-100 10+5 is the default time control** (owner, 2026-12-30; amends D6, 10+0 stays on offer). First 16 hours on prod, 15 games of 12 players without the owner: at move 25 of a 10+0
+  game the median clock was 3:32 in Sparring (5 games) and 7:05 in regular bot games (61). 6 of the 7 finished 10-minute games past move 25 ended below 1:40, and half of the players chose something
+  slower than 10+0 themselves. A saved setup keeps its time control, and the bots page keeps 10+0.
 
 ## Deferred
 

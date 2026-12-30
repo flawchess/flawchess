@@ -335,6 +335,13 @@ describe('SparringTab: a start without an answer', () => {
 });
 
 describe('SparringTab', () => {
+  it('starts a 10+5 game when no time control is chosen (D-100)', async () => {
+    await mount();
+    await click('bots-persona-card-wall-1200');
+    await click('btn-sparring-start');
+    expect(vi.mocked(sparringApi.startGame).mock.calls[0]?.[0]).toMatchObject({ tc_preset: '600+5' });
+  });
+
   it('shows the setup, starts nothing by itself, and Start sends the chosen settings', async () => {
     const { onStarted, onViewChange } = await mount();
     expect(onViewChange).toHaveBeenLastCalledWith('setup');

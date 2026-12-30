@@ -30,7 +30,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useNavigate } from 'react-router';
-import { useIsMutating, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import { ChessBoard } from '@/components/board/ChessBoard';
 import { BoardControls } from '@/components/board/BoardControls';
@@ -55,11 +55,11 @@ import { useBotGameBoardSize } from '@/hooks/useBotGameBoardSize';
 import { useIsDesktop, useIsTrainSideLayout } from '@/hooks/useIsDesktop';
 import { useResultDialogHold } from '@/hooks/useResultDialogHold';
 import { useUserProfile } from '@/hooks/useUserProfile';
+import { useWakeLock } from '@/hooks/useWakeLock';
 import { feedbackAskDays } from '@/lib/feedbackAsk';
 import { useBotPersonaWins, BOT_PERSONA_WINS_QUERY_KEY } from '@/hooks/useBotPersonaWins';
-import { useDrainPendingStore, useStoreBotGame, toStoreRequest } from '@/hooks/useStoreBotGame';
+import { useStoreBotGame, toStoreRequest } from '@/hooks/useStoreBotGame';
 import { useTier1EnqueueForGame } from '@/hooks/useEnqueueGame';
-import { SPARRING_STORE_KEY } from '@/hooks/useSendFinishedGames';
 import { readSnapshot, clearSnapshot, type BotGameSnapshot } from '@/lib/botGameSnapshot';
 import { usePublishMobileBoardControls } from '@/lib/mobileBoardControls';
 import { useMarkPlayActive } from '@/lib/playActive';
@@ -188,6 +188,8 @@ function BotsGame({
   // (`expect(fakeGame.newGame).not.toHaveBeenCalled()` on both result surfaces),
   // not by a linter.
   const game = useBotGame(settings, resume ?? undefined, ownerKey);
+  // Bug fix: a long think without a touch let the phone lock its screen in the middle of a game.
+  useWakeLock(game.live && game.outcome === null);
   const hasUnlockedAudioRef = useRef(false);
   // Holds the result modal closed for a short window after
   // a human win so the confetti (fired from useBotGame's finalizeGame) plays
@@ -196,11 +198,11 @@ function BotsGame({
   const resultDialogHeld = useResultDialogHold(game.outcome, settings.userColor);
 
   // Store the finished game ON FINISH, not
-  // deferred to the next `/bots` mount.
+  // deferred to the app's resend (`useSendFinishedGames`).
   //
   // WHY this exists: `finalizeGame` (useBotGame.ts) only ENQUEUES the
   // finished game into localStorage — the actual POST would otherwise wait for
-  // the NEXT `/bots` mount's `useDrainPendingStore` drain (BotsPage, below), so
+  // the resend, so
   // the result screen's "Saved to your Library" row would have no signal to
   // gate on while the user is still looking at THIS result screen.
   //
@@ -216,7 +218,7 @@ function BotsGame({
   // a second one here).
   //
   // WHY `removePendingStore` on success: it is the double-POST fix. Without
-  // it, the next mount's drain would re-POST a game already stored. The
+  // it, the next resend would re-POST a game already stored. The
   // server is idempotent on `game_uuid`, so a stray double-POST
   // would be harmless — but harmless is not the bar; it must not
   // happen, and a call-count test pins it.
@@ -606,24 +608,6 @@ export default function BotsPage(): ReactElement {
     if (boot !== null) return;
     setBoot({ resume: readSnapshot(ownerKey), nonce: 0 });
   }, [isLoading, isError, ownerKey, boot]);
-
-  // Drain the pending-store queue on mount, before/independently of the
-  // gate — fires exactly once, after the profile has settled, regardless of
-  // whether a gate is shown. Silent in this phase (no UI); fire-and-forget,
-  // `drain()` never rethrows.
-  const { drain } = useDrainPendingStore(ownerKey);
-  // Bug fix (Phase 288 review): a Sparring game that has just ended waits for its last move before it
-  // is stored. Sent from here meanwhile, the game was closed and the points of that move were lost.
-  const isStoringSparring = useIsMutating({ mutationKey: SPARRING_STORE_KEY }) > 0;
-  const hasDrainedRef = useRef(false);
-  useEffect(() => {
-    // Never drain under a fallback `anon` key produced by a failed
-    // profile fetch — that would POST (or fail to find) the wrong user's queue.
-    if (isLoading || isError || isStoringSparring) return;
-    if (hasDrainedRef.current) return;
-    hasDrainedRef.current = true;
-    void drain();
-  }, [isLoading, isError, isStoringSparring, drain]);
 
   // Start (from SetupScreen's Start or PersonaDetailSurface's Play — the
   // SINGLE existing start path): remembers the chosen settings and

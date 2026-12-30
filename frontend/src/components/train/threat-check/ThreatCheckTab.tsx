@@ -41,6 +41,7 @@ import {
   useThreatCheckSession,
 } from '@/hooks/useThreatCheckSession';
 import { useTrainGradingEngine } from '@/hooks/useTrainGradingEngine';
+import { useWakeLock } from '@/hooks/useWakeLock';
 import { useLevelGate, useRulesGate } from '@/hooks/useTrainStartGates';
 import type { LevelGate, RulesGate } from '@/hooks/useTrainStartGates';
 import type { DrillProgress } from '@/lib/blunderCheckDrill';
@@ -288,6 +289,8 @@ export function ThreatCheckTab({
   // Everything but the score takes over the page, from the first paint: the tab bar does not
   // flash between the Start tap and the first window (as in Blunder Check).
   const immersive = state.phase !== 'done';
+  // The phone stays awake while the player looks for a threat or reads a solution.
+  useWakeLock(state.phase === 'running');
   // A random bot hosts each window, as in Blunder Check: it asks the questions and gives the
   // solution. Drawn here so the drill and the solution of one window share it.
   const hostKey = state.phase === 'running' ? `${state.run.sessionId}-${state.run.position}` : null;

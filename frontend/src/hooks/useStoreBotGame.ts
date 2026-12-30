@@ -1,7 +1,7 @@
 /**
  * useStoreBotGame — the frontend's call site of the `POST /bots/games`
  * endpoint, and the pending-store drain loop that decides — per HTTP outcome
- * — whether a queued finished game survives to the next page visit.
+ * — whether a queued finished game stays for the next pass.
  *
  * `useDrainPendingStore` is the ONLY consumer of `botPendingStore.removePendingStore`
  * — the queue entry's life is decided in exactly one place.
@@ -24,9 +24,13 @@ import { BOT_PERSONA_WINS_QUERY_KEY } from '@/hooks/useBotPersonaWins';
 import { personaForId, personaCalibratedElo } from '@/lib/personas/personaRegistry';
 
 /** Bounded in-session retries for a transient (network/5xx) store failure. A
- * pending entry blocks nothing — the real retry is "the user's next visit"
- * (the drain loop, not this count), so a low number is right. */
+ * pending entry blocks nothing — the real retry is the resend of the queue
+ * (`useSendFinishedGames`, not this count), so a low number is right. */
 export const MAX_STORE_RETRIES = 2;
+
+/** The store request of a game that has just ended, regular or Sparring. The resend of the queue
+ * (`useSendFinishedGames`) waits for it, so that no game is sent twice. */
+export const FINISHED_GAME_STORE_KEY = ['bots', 'store-finished'] as const;
 
 /** HTTP status the server returns for an invalid PGN (a client bug) — never
  * worth retrying, in-session or across visits. */
@@ -105,6 +109,7 @@ export function useStoreBotGame(): UseMutationResult<
   StoreBotGameRequest
 > {
   return useMutation<StoreBotGameResponse, Error, StoreBotGameRequest>({
+    mutationKey: FINISHED_GAME_STORE_KEY,
     mutationFn: botsApi.storeGame,
     retry: shouldRetryStore,
   });
@@ -121,7 +126,7 @@ export function useStoreBotGame(): UseMutationResult<
  * - 422 (invalid PGN, a client bug) -> remove. It can never succeed and
  *   would otherwise pin a permanent pending record. The global
  *   `MutationCache.onError` has already captured it to Sentry.
- * - 401 / 5xx / network error / anything else -> keep for the next visit.
+ * - 401 / 5xx / network error / anything else -> keep for the next try (`useSendFinishedGames`).
  *
  * Entries are drained sequentially (`for...of` + `await`), not via
  * `Promise.all` — the queue is capped at `MAX_PENDING_STORE_ENTRIES`, so
@@ -130,16 +135,16 @@ export function useStoreBotGame(): UseMutationResult<
  * (it is called fire-and-forget from a mount effect).
  *
  * Uses its own `useMutation` — deliberately WITHOUT `shouldRetryStore` —
- * rather than `useStoreBotGame()`. The drain's real "retry" IS the next
- * `/bots` mount, so exactly ONE attempt per entry per drain is what we want;
+ * rather than `useStoreBotGame()`. The drain's real "retry" is the next
+ * pass of `useSendFinishedGames`, so exactly ONE attempt per entry per drain is what we want;
  * the predicate's bounded in-flight retries would just multiply the HTTP
  * calls of a drain pass (up to `MAX_STORE_RETRIES + 1` per entry) while a
  * whole queue is being walked, for no durability gain.
  *
  * Invalidates `BOT_PERSONA_WINS_QUERY_KEY` once, after the drain loop
  * finishes, if AT LEAST ONE entry stored successfully (2xx). A queued/offline
- * game that drains successfully on a later `/bots` mount should also refresh
- * the win stars shown on that same mount — without this, a persona win
+ * game that drains successfully later should also refresh
+ * the win stars — without this, a persona win
  * stored only via the drain (never via the finish-time store, e.g. an
  * offline finish) would never invalidate the cache at all.
  */
@@ -164,7 +169,7 @@ export function useDrainPendingStore(ownerKey: string | null | undefined): {
         if (status === STATUS_UNPROCESSABLE) {
           removePendingStore(ownerKey, entry.gameUuid);
         }
-        // 401 / 5xx / network / non-axios: keep the entry, retry next visit.
+        // 401 / 5xx / network / non-axios: keep the entry for the next pass.
       }
     }
     if (anyStored) {

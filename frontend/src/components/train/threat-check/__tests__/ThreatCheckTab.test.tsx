@@ -31,6 +31,7 @@ import {
   saveThreatSolutionMarker,
   unseenSolutionPosition,
 } from '@/lib/threatCheckSolutionMarker';
+import { installFakeWakeLock } from '@/hooks/__tests__/fakeWakeLock';
 import type { ThreatSolutionView } from '@/lib/threatCheckSolutionMarker';
 import { PublishedRulesBar } from '@/components/train/__tests__/PublishedRulesBar';
 import { MODE_RULES } from '@/lib/trainRules';
@@ -323,6 +324,24 @@ describe('ThreatCheckTab with a Start request (the Today card\'s Start)', () => 
 
     await screen.findByTestId('drill-stub');
     expect(api.startSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the phone awake through the drill and the solution, and lets it sleep at the score', async () => {
+    api.startSession.mockResolvedValue({ ...FRESH_SESSION, window_count: 1, windows: [PENDING] });
+    const { request, release, uninstall } = installFakeWakeLock();
+    try {
+      renderTab(true);
+      expect(request).not.toHaveBeenCalled();
+      fireEvent.click(await screen.findByTestId('drill-stub-ended'));
+      await screen.findByTestId('solution-stub');
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(release).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTestId('solution-stub-next'));
+      await screen.findByTestId('end-stub');
+      expect(release).toHaveBeenCalledTimes(1);
+    } finally {
+      uninstall();
+    }
   });
 
   it('waits for the progress response before starting', async () => {

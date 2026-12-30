@@ -67,7 +67,6 @@ import { DEV_CLOCK_ENABLED } from '@/lib/devClock';
 import { feedbackAskDays } from '@/lib/feedbackAsk';
 import { unlockAudio } from '@/lib/sounds';
 import { hasOpenSparringGame } from '@/lib/sparringSnapshot';
-import { useSendFinishedGames } from '@/hooks/useSendFinishedGames';
 import {
   parseTrainRoute,
   SPARRING_PATH,
@@ -256,7 +255,6 @@ export default function TrainPage(): ReactElement {
   useEffect(() => {
     if (isToday && canTrain) prepareThreatCheck();
   }, [isToday, canTrain, prepareThreatCheck]);
-  useSendFinishedGames(profile?.email ?? null, isToday);
   const { trainSession, showLoop, showScoreScreen, restoredActive } = loop;
   const recordRouteStep = useRecordFeatureRoute();
   const showStartRouteDot = useRouteDot('control:train-start');

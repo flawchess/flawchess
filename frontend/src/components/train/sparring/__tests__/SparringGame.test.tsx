@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { botsApi, sparringApi, trainApi } from '@/api/client';
 import type { ChessBoardProps } from '@/components/board/ChessBoard';
 import { PHASE_251_PROGRESS_FIELDS } from '@/components/train/__tests__/trainProgressFixtures';
+import { installFakeWakeLock } from '@/hooks/__tests__/fakeWakeLock';
 import { BELT_WAIT_MS } from '@/hooks/useResultStage';
 import { SparringGame } from '@/components/train/sparring/SparringGame';
 import type { SparringGameProps } from '@/components/train/sparring/SparringGame';
@@ -166,6 +167,8 @@ const SUMMARY: SparringSummaryResponse = {
   belt: null,
 } as unknown as SparringSummaryResponse;
 
+const LOST: BotGameOutcome = { reason: 'resignation', winner: 'black' };
+
 const LATER = {
   sparring: { gameUuid: 'uuid-1', config: ALL, routine: { ...INITIAL_ROUTINE, hasAnsweredThreat: true }, outbox: [] },
 } as unknown as ResumableSparringGame;
@@ -246,6 +249,21 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   localStorage.clear();
+});
+
+describe('SparringGame: the phone screen', () => {
+  it('stays on while the game runs, and may lock again once it is over', async () => {
+    const { request, release, uninstall } = installFakeWakeLock();
+    try {
+      await mount();
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(release).not.toHaveBeenCalled();
+      await act(async () => fake.current.end(LOST));
+      expect(release).toHaveBeenCalledTimes(1);
+    } finally {
+      uninstall();
+    }
+  });
 });
 
 describe('SparringGame: a turn', () => {
@@ -483,8 +501,6 @@ describe('SparringGame: a turn', () => {
 });
 
 describe('SparringGame: the end', () => {
-  const LOST: BotGameOutcome = { reason: 'resignation', winner: 'black' };
-
   // Players below 500 on chess.com have games but no rating; they were told to import their games.
   it.each([
     { hasGames: true, says: "can't work out your rating from your imported games" },

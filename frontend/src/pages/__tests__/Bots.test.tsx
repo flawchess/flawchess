@@ -5,8 +5,8 @@
  * with no snapshot, a Discard from the resume gate, and "New game" from both
  * result surfaces all land on `SetupScreen` — never on an auto-started game.
  * The store-on-finish flow: a finished game POSTs
- * immediately and a subsequent `/bots` mount's drain does not re-POST
- * it (the double-POST regression).
+ * immediately and leaves the queue only when that worked. The resend of the
+ * queue belongs to the app (useSendFinishedGames.test.tsx), not to this page.
  *
  * `useBotGame` is mocked WHOLESALE — the real hook boots a WorkerPool and a
  * Maia queue and has no place in a page test (same approach as
@@ -15,11 +15,8 @@
  * `fakeGame.confirmLive`) and observe `BotsGame` re-render, without any real
  * engine machinery.
  *
- * `@/hooks/useStoreBotGame` and `useDrainPendingStore` are NOT mocked,
- * exercising the actual finish-time-store + mount-drain interaction
- * against a mocked `botsApi.storeGame`, since the whole point of the double-POST
- * test is that the two store paths interact correctly through the SAME
- * localStorage queue.
+ * `@/hooks/useStoreBotGame` is NOT mocked, exercising the actual finish-time
+ * store and the localStorage queue against a mocked `botsApi.storeGame`.
  *
  * `@sentry/react` is mocked (its ESM module namespace is not configurable) —
  * mirrors SetupScreen.test.tsx; `botGameSnapshot.ts` calls
@@ -40,7 +37,6 @@ import {
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { SPARRING_STORE_KEY } from '@/hooks/useSendFinishedGames';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
 // Flake fix: this file's raised per-test timeouts do NOT cover testing-library's
@@ -61,6 +57,7 @@ vi.mock('react-router', async (importOriginal) => ({
   useNavigate: () => navigateSpy,
 }));
 
+import { installFakeWakeLock } from '@/hooks/__tests__/fakeWakeLock';
 import type { BotGameSettings } from '@/hooks/useBotGame';
 import type { BotGameOutcome } from '@/lib/botGameEnd';
 import {
@@ -371,17 +368,13 @@ async function openMoreMenu(): Promise<void> {
   fireEvent.keyDown(await screen.findByTestId('bot-game-btn-more'), { key: 'Enter' });
 }
 
-function renderBots({
-  withBar = false,
-  prepare,
-}: { withBar?: boolean; prepare?: (client: QueryClient) => void } = {}) {
+function renderBots({ withBar = false }: { withBar?: boolean } = {}) {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
       mutations: { retryDelay: MUTATION_RETRY_DELAY_MS },
     },
   });
-  prepare?.(queryClient);
   const tree = () => (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={['/bots']}>
@@ -453,12 +446,8 @@ beforeEach(() => {
   // rather than hanging — tests that assert on refetch counts override this.
   vi.mocked(botsApi.getPersonaWins).mockReset();
   vi.mocked(botsApi.getPersonaWins).mockResolvedValue({});
-  // A safe default: the mount-drain effect fires on EVERY BotsPage
-  // mount now that `useDrainPendingStore` is unmocked. Tests that
-  // don't care about the store (e.g. the setup/discard convergence
-  // suite above) must not have a stray seeded pending-store entry silently
-  // consumed by an unconfigured mock resolving `undefined` as if it were a
-  // 2xx. Tests that DO care about the store override this explicitly.
+  // A safe default: an unconfigured mock would resolve `undefined` as if it were a
+  // 2xx. Tests that care about the store override this explicitly.
   vi.mocked(botsApi.storeGame).mockRejectedValue(axiosError(500));
   // apiClient.post backs useTier1EnqueueForGame's real
   // (unmocked) mutation. A benign default resolve — tests that exercise the
@@ -517,8 +506,7 @@ describe('Bots — profile fetch failure', () => {
     expect(screen.queryByTestId('setup-screen')).toBeNull();
     expect(screen.queryByTestId('bots-page-loading')).toBeNull();
 
-    // The anon snapshot was never consumed, and the mount-drain never fired
-    // against the anon queue.
+    // The anon snapshot was never consumed.
     expect(screen.queryByTestId('resume-gate')).toBeNull();
     expect(botsApi.storeGame).not.toHaveBeenCalled();
   });
@@ -622,6 +610,22 @@ describe('Bots — setup/resume/new-game convergence', () => {
     expect(localStorage.getItem(snapshotKeyFor(ownerKey))).toBeNull();
     // Discard never touches the pending-store queue.
     expect(localStorage.getItem(pendingStoreKeyFor(ownerKey))).toBe(pendingStoreValue);
+  });
+
+  it('keeps the phone awake while the game runs, and no longer', async () => {
+    const { request, release, uninstall } = installFakeWakeLock();
+    try {
+      renderBots();
+      await waitFor(() => expect(screen.getByTestId('bots-persona-grid')).toBeTruthy());
+      expect(request).not.toHaveBeenCalled();
+      await startFromSetup();
+      await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+      expect(release).not.toHaveBeenCalled();
+      await act(async () => fakeGame.setOutcome({ reason: 'resignation', winner: 'white' }));
+      expect(release).toHaveBeenCalledTimes(1);
+    } finally {
+      uninstall();
+    }
   });
 
   it('new game returns to setup, not an instant restart', async () => {
@@ -1066,11 +1070,7 @@ describe('store on finish', () => {
   /** Mirrors what the REAL `finalizeGame` (useBotGame.ts) does atomically at
    * finish: enqueue to localStorage AND set `outcome`/`pgn` together. Our
    * fake `useBotGame` mock never calls `enqueuePendingStore` itself (it has
-   * no finalize logic), so tests that need a queue entry present AT finish
-   * time (not before) call this instead of pre-seeding localStorage — pre-
-   * seeding before the game even starts would let the FIRST mount's own
-   * mount drain consume it before the game finishes, corrupting the call
-   * count this describe block exists to pin. */
+   * no finalize logic). */
   function finishAndEnqueue(gameUuid: string): void {
     act(() => {
       enqueuePendingStore(OWNER_KEY, {
@@ -1180,59 +1180,21 @@ describe('store on finish', () => {
     expect(botsApi.storeGame).not.toHaveBeenCalled();
   });
 
-  it('finish -> store succeeds -> remount does NOT re-POST (the double-POST regression)', async () => {
+  it('a stored game leaves the queue, so that it is not sent again (the double-POST regression)', async () => {
     vi.mocked(botsApi.storeGame).mockResolvedValue({ game_id: 1, created: true });
-
-    const { unmount } = renderBots();
+    renderBots();
     await startFromSetup();
 
     finishAndEnqueue(FAKE_GAME_UUID);
 
-    await waitFor(() => expect(botsApi.storeGame).toHaveBeenCalledTimes(1));
-    // The dedupe fix: the mutation's onSuccess removes the queue entry.
     await waitFor(() => expect(pendingEntryCount()).toBe(0));
-
-    unmount();
-    renderBots();
-
-    // The remount's mount-drain effect runs `useDrainPendingStore`'s
-    // `drain()` against an EMPTY queue — total call count stays at 1. Give
-    // the drain effect a moment to run before asserting the negative.
-    await new Promise((resolve) => setTimeout(resolve, 50));
     expect(botsApi.storeGame).toHaveBeenCalledTimes(1);
   });
 
-  it('the mount drain waits while a Sparring game sends its last move', async () => {
-    vi.mocked(botsApi.storeGame).mockResolvedValue({ game_id: 1, created: true });
-    enqueuePendingStore(OWNER_KEY, {
-      gameUuid: 'sparring-game',
-      pgn: SAMPLE_PGN,
-      settings: ENTRY_SETTINGS,
-      enqueuedAt: Date.now(),
-    });
-    let lastMoveArrived: () => void = () => {};
-    renderBots({
-      prepare: (client) =>
-        void client
-          .getMutationCache()
-          .build(client, {
-            mutationKey: SPARRING_STORE_KEY,
-            mutationFn: () => new Promise<void>((resolve) => (lastMoveArrived = resolve)),
-          })
-          .execute(undefined),
-    });
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(botsApi.storeGame).not.toHaveBeenCalled();
-
-    act(() => lastMoveArrived());
-    await waitFor(() => expect(botsApi.storeGame).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(pendingEntryCount()).toBe(0));
-  });
-
-  it('a FAILED finish-time store leaves the pending entry intact for the next mount to retry', async () => {
+  it('a FAILED finish-time store leaves the pending entry intact for the resend', async () => {
     vi.mocked(botsApi.storeGame).mockRejectedValue(axiosError(500));
 
-    const { unmount } = renderBots();
+    renderBots();
     await startFromSetup();
 
     finishAndEnqueue(FAKE_GAME_UUID);
@@ -1240,20 +1202,9 @@ describe('store on finish', () => {
     // `shouldRetryStore` bounds a 500 at MAX_STORE_RETRIES (2) in-flight
     // retries -> 3 total attempts before the mutation settles as failed.
     await waitFor(() => expect(botsApi.storeGame).toHaveBeenCalledTimes(3), { timeout: 8000 });
-    const countAfterFinish = vi.mocked(botsApi.storeGame).mock.calls.length;
 
     // onSuccess (the ONLY removal site) never fired — the entry SURVIVES.
     expect(pendingEntryCount()).toBe(1);
-
-    unmount();
-    vi.mocked(botsApi.storeGame).mockResolvedValue({ game_id: 1, created: true });
-    renderBots();
-
-    // The next mount's drain DOES attempt the surviving entry — proving the
-    // dedupe (onSuccess-only removal) did not cannibalize the durability
-    // fallback.
-    await waitFor(() => expect(botsApi.storeGame.mock.calls.length).toBeGreaterThan(countAfterFinish));
-    await waitFor(() => expect(pendingEntryCount()).toBe(0));
   }, 15000);
 
   // Regression (the reason `shouldRetryStore` no longer returns `true`
@@ -1261,9 +1212,9 @@ describe('store on finish', () => {
   // call site, so an unbounded 401 retry here meant `POST /bots/games` re-issued
   // forever while the result screen stayed mounted — never settling, so
   // `MutationCache.onError` never reached Sentry and `store.isSuccess` never
-  // flipped. The 401's durable retry is the next mount's drain, which
+  // flipped. The 401's durable retry is the resend of the queue, which
   // this test also pins by asserting the pending entry SURVIVES.
-  it('a 401 finish-time store is BOUNDED (no unbounded retry loop) and leaves the pending entry for the next mount', async () => {
+  it('a 401 finish-time store is BOUNDED (no unbounded retry loop) and leaves the pending entry for the resend', async () => {
     vi.mocked(botsApi.storeGame).mockRejectedValue(axiosError(401));
 
     renderBots();
@@ -1284,7 +1235,7 @@ describe('store on finish', () => {
     await new Promise((resolve) => setTimeout(resolve, MUTATION_RETRY_DELAY_MS * 30));
     expect(botsApi.storeGame).toHaveBeenCalledTimes(MAX_STORE_RETRIES + 1);
 
-    // onSuccess never fired — the entry survives for the next-visit drain.
+    // onSuccess never fired — the entry survives for the resend.
     expect(pendingEntryCount()).toBe(1);
   }, 15000);
 

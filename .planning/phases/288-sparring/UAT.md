@@ -83,7 +83,8 @@ FROM sparring_turns t
 WHERE t.graded_at IS NOT NULL;
 ```
 
-- [ ] `answers_without_grade` should stay below 0.05 (AC-1). If not, the knobs are in
+- [x] Read 2026-12-30: 414 turns, median 630 ms, 95% within 1.9 s, no answer without a grade.
+      `answers_without_grade` should stay below 0.05 (AC-1). If not, the knobs are in
       `app/services/sparring_rules.py`: `LIVE_VETO_NODES`, the material search's node cap, `RESERVED_WORKERS`.
 - [ ] Memory: the two helper processes and their fork server took about 104 MB on dev. Check `docker stats` for the
       backend after the first game.

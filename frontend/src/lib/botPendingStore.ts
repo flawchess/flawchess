@@ -2,7 +2,7 @@
  * botPendingStore — the bounded, owner-scoped finished-bot-game queue.
  *
  * A finished game is enqueued here by `finalizeGame` and POSTed to
- * `/bots/games` on the next `/bots` mount (the drain loop); the entry is
+ * `/bots/games` until it gets through (`useSendFinishedGames`); the entry is
  * removed only on a confirmed 2xx. This module is a SIBLING of
  * `botGameSnapshot.ts`, not a dependent — it reuses the same
  * guard/try-catch/owner-scoping shape but lives on a physically SEPARATE

@@ -57,6 +57,7 @@ import { isNavActive, type RouteNav } from '@/lib/featureRoute';
 import { useTrainProgress } from '@/hooks/useTrainProgress';
 import { useReminderResurfaceRedirect } from '@/hooks/useReminderResurface';
 import { useDevicePushResync } from '@/hooks/useDevicePushResync';
+import { useSendFinishedGames } from '@/hooks/useSendFinishedGames';
 import { useFirstTouchSync } from '@/hooks/useFirstTouchSync';
 import { distinctIdFromToken, identifyUser, navDestinationOf, trackFeature, type UmamiAccountType } from '@/lib/analytics';
 import type { UserProfile } from '@/types/users';
@@ -794,6 +795,8 @@ function ProtectedLayout() {
   // A device whose push_subscriptions row was pruned re-registers itself on the
   // next app load, with no user gesture.
   useDevicePushResync({ enabled: profile != null && !profile.is_guest });
+  // Finished bot games that could not be stored when they ended. Guests play them too.
+  useSendFinishedGames(profile?.email ?? null, location.pathname);
 
   // Identify the Umami session with users.id (JWT sub) plus the guest/registered
   // tag. Skipped while impersonating, via two guards: the JWT is_impersonation

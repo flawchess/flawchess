@@ -131,8 +131,7 @@ export const MIN_STORABLE_PLIES = 2;
  * Bug fix (Sentry FLAWCHESS-64): resigning — or flagging on time — before both
  * sides had moved still enqueued and POSTed the game, which the server
  * rejected with a 422 the user never saw. Each such game produced up to two
- * Sentry events (the finish-time store, then one drain retry on the next
- * `/bots` mount) and no Library row. Games this short carry no analysable
+ * Sentry events (the finish-time store, then one retry from the queue) and no Library row. Games this short carry no analysable
  * content, so dropping them client-side is the fix, not relaxing the gate.
  */
 export function isStorableBotGame(plyCount: number): boolean {
