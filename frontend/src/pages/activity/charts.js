@@ -355,11 +355,24 @@ function flowChart(host,{labels,up,down,h=280,fmt=num,every=1,title=long,extra=n
 // off a phone-width chart at the wide x0=94 origin, so narrow switches to a
 // stacked row: label/value share the top baseline, the bar spans the full
 // width, and the sub-line is left-anchored at x=0 where it has room.
+/* The bar of a row: one piece, or `segments` [{value,color}] stacked left to right that add up to
+   the row's value, with the 2px gap of the stacked columns between them. */
+function drawHbarBar(svg,r,x0,y,bw,h){
+  const parts=(r.segments||[{value:r.value,color:r.color}]).filter(s=>s.value);
+  if(!parts.length) parts.push({value:1,color:r.color});
+  const total=parts.reduce((a,s)=>a+s.value,0), width=Math.max(2,bw);
+  let x=x0;
+  parts.forEach((s,i)=>{
+    const sw=width*s.value/total, gap=i<parts.length-1?2:0;
+    svg.appendChild(el("rect",{x,y,width:Math.max(1,sw-gap),height:h,rx:Math.min(5,sw/2),fill:s.color}));
+    x+=sw;
+  });
+}
 function drawHbarRowWide(svg,r,y,w,max,fmt,c){
   const x0=HBAR_LEFT,x1=w-HBAR_RIGHT, bw=(x1-x0)*r.value/max;
   const lb=el("text",{x:x0-12,y:y+16,"text-anchor":"end",fill:c.ink,"font-size":14,"font-weight":600}); lb.textContent=r.label;
   svg.appendChild(lb);
-  svg.appendChild(el("rect",{x:x0,y:y,width:Math.max(2,bw),height:20,rx:5,fill:r.color}));
+  drawHbarBar(svg,r,x0,y,bw,20);
   const vt=el("text",{x:x0+bw+9,y:y+16,fill:c.ink3,"font-size":13.5});
   vt.textContent=fmt(r.value); svg.appendChild(vt);
   const sub=el("text",{x:x0,y:y+36,fill:c.ink3,"font-size":13}); sub.textContent=r.sub; svg.appendChild(sub);
@@ -369,8 +382,7 @@ function drawHbarRowNarrow(svg,r,y,w,max,fmt,c){
   svg.appendChild(lb);
   const vt=el("text",{x:w,y:y+14,"text-anchor":"end",fill:c.ink3,"font-size":13.5});
   vt.textContent=fmt(r.value); svg.appendChild(vt);
-  const bw=Math.max(2,w*r.value/max);
-  svg.appendChild(el("rect",{x:0,y:y+22,width:bw,height:18,rx:5,fill:r.color}));
+  drawHbarBar(svg,r,0,y+22,w*r.value/max,18);
   const sub=el("text",{x:0,y:y+58,fill:c.ink3,"font-size":13}); sub.textContent=r.sub; svg.appendChild(sub);
 }
 function hbar(host,{rows,h=null,fmt=num}){

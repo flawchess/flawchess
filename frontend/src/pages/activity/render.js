@@ -776,14 +776,19 @@ function renderSparringSessionsCard(){
     return;
   }
   const s=expand(SPSESS,7), [,users,done,left,open,wins,draws]=s.cols;
-  legend("#sp-sessions-legend",[{name:"Completed",color:c.win},{name:"Open",color:c.draw},{name:"Abandoned",color:c.loss}]);
+  // A completed game always has an outcome, so what is neither won nor drawn is lost.
+  const losses=done.map((n,i)=>n-wins[i]-draws[i]);
+  // Win, draw and loss as in the Bot games chart; the unfinished games get colors of their own.
+  legend("#sp-sessions-legend",[{name:"Human win",color:c.win},{name:"Draw",color:c.draw},{name:"Bot win",color:c.loss},
+    {name:"Open",color:c.s3},{name:"Abandoned",color:c.s4}]);
   barChart($("#c-sp-sessions"),{labels:s.labels,h:240,every:5,series:[
-    {name:"Completed",values:done,color:c.win},{name:"Open",values:open,color:c.draw},
-    {name:"Abandoned",values:left,color:c.loss}],
-    extra:i=>[{k:"Users",v:users[i]},{k:"Human score",v:pctText(wins[i]+draws[i]/2,done[i])}]});
-  table("#t-sp-sessions",["Date","Games","Users","Completed","Abandoned","Open","Human score"],
+    {name:"Human win",values:wins,color:c.win},{name:"Draw",values:draws,color:c.draw},
+    {name:"Bot win",values:losses,color:c.loss},
+    {name:"Open",values:open,color:c.s3},{name:"Abandoned",values:left,color:c.s4}],
+    extra:i=>[{k:"Completed",v:done[i]},{k:"Users",v:users[i]},{k:"Human score",v:pctText(wins[i]+draws[i]/2,done[i])}]});
+  table("#t-sp-sessions",["Date","Games","Users","Completed","Human win","Draw","Bot win","Open","Abandoned","Human score"],
     SPSESS.map(([day,games,nUsers,nDone,nLeft,nOpen,w,d])=>
-      [long(day),games,nUsers,nDone,nLeft,nOpen,pctText(w+d/2,nDone)]).reverse());
+      [long(day),games,nUsers,nDone,w,d,nDone-w-d,nOpen,nLeft,pctText(w+d/2,nDone)]).reverse());
 }
 
 function renderSparringReturnCard(){
@@ -873,12 +878,19 @@ function renderSparringBeltsCard(){
   const total=SPSCORES.reduce((sum,r)=>sum+r[2],0);
   if(!total){
     emptyNote("#c-sp-belts","No completed full-length games with all three checks in the selected range.");
+    $("#sp-belts-legend").innerHTML="";
     return;
   }
   const c=C();
-  hbar($("#c-sp-belts"),{rows:SPSCORES.map(([belt,from,games,wins])=>({
-    label:from?`${belt[0].toUpperCase()}${belt.slice(1)} ${from}%`:`Under ${SPSCORES[1][1]}%`,
-    value:games,color:from?c.s3:c.draw,sub:`${pctText(games,total)} of games \u00b7 ${wins} won`}))});
+  legend("#sp-belts-legend",[{name:"Human win",color:c.win},{name:"Draw",color:c.draw},{name:"Bot win",color:c.loss}]);
+  // `draws=0`: a server started before the draws column keeps serving without it.
+  hbar($("#c-sp-belts"),{rows:SPSCORES.map(([belt,from,games,wins,draws=0])=>{
+    const losses=games-wins-draws;
+    return {label:from?`${belt[0].toUpperCase()}${belt.slice(1)} ${from}%`:`Under ${SPSCORES[1][1]}%`,
+      value:games,color:c.draw,
+      segments:[{value:wins,color:c.win},{value:draws,color:c.draw},{value:losses,color:c.loss}],
+      sub:games?`${pctText(games,total)} of games \u00b7 ${wins} won, ${draws} drawn, ${losses} lost`:"No games"};
+  })});
 }
 
 const SP_SWITCH_LABELS={check_threat:"Threats",check_critical:"Critical",check_blunder:"Blunders",live_feedback:"Live feedback"};

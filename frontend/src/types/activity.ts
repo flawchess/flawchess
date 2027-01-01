@@ -198,7 +198,7 @@ export interface ActivityStatsPayload {
   sparring_return?: { players: number; completed_first: number; eligible: number; returned: number };
   /** Answers by day and question type: [day, type, count, full, part, points_scored, points_possible]. */
   sparring_checks?: (string | number)[][];
-  /** Completed games by the belt their Score % is good for: [belt, from_score, games, wins]. */
+  /** Completed games by the belt their Score % is good for: [belt, from_score, games, wins, draws]. */
   sparring_game_scores?: (string | number)[][];
   /** Games with a check or the live feedback off: [switch, games, games_off, users_off]. */
   sparring_switches?: (string | number)[][];

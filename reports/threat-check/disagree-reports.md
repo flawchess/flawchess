@@ -9,8 +9,8 @@ trainers, 16 of them the owner's, against 6,934 answers). Next pass: reports wit
 | Status | Meaning | Reports |
 |---|---|---|
 | **Open** | The report has a point and nothing covers it yet | 18 |
-| **Fixed, not deployed** | The change is made, players do not have it yet | 3, 5, 10, 15, 17, 22, 23 |
-| **Resolved** | A shipped change covers it | 8, 12, 13, 14 |
+| **Fixed, not deployed** | The change is made, players do not have it yet | none |
+| **Resolved** | A shipped change covers it | 3, 5, 8, 10, 12, 13, 14, 15, 17, 22, 23 |
 | **Ignore, proposed** | No change recommended, waiting for the owner | none |
 | **Ignored on purpose** | The owner decided to leave it, with the reason in the table | 1, 2, 4, 7, 11, 16, 20, 21, 24, and the Rxa1 part of 17 |
 
@@ -24,30 +24,30 @@ has over 30 rule settings by now, many of them from single positions, so count t
 ## Reports
 
 The number is the report's id. The activity dashboard shows it as "#22" in front of the reason.
-"Asked today" says whether the position would still be a question under rules version 9.
+"Asked today" says whether the position would still be a question under rules version 9, before this round.
 
 | Report | Date | By | Claim | Key shown | Is the claim right? | Asked today | Recommendation | Status | Ignored on purpose? |
 |---|---|---|---|---|---|---|---|---|---|
 | [1](../../.planning/seeds/SEED-261220-d5g-threat-check-disagree-report-triage.md#the-positions) | 12-17 | owner | f5 wins no material | f5 | No. f5 hits the queen that guards e4 and e2 | no (Maia 2%) | None | Ignored on purpose | Owner, 12-30: the key is right, only hard |
 | [2](../../.planning/seeds/SEED-261220-d5g-threat-check-disagree-report-triage.md#the-positions) | 12-17 | owner | Right, but very hard to see | Nxd3 | Partly. The pawn is won, but it costs White nothing | yes | None now. Read again with the one-pawn wins | Ignored on purpose | Owner, 12-30: hard but forced stays in (owner's rule of 12-25) |
-| [3](../../.planning/seeds/SEED-261220-d5g-threat-check-disagree-report-triage.md#the-positions) | 12-17 | owner | Nd7 may not force a win | Nd7, Bc4 | Yes, in part. The a2 pawn falls in most lines, but one good defence keeps it | yes | Done (C). Nd7 leaves the key, Bc4 stays | Fixed: rules version 10 | No |
+| [3](../../.planning/seeds/SEED-261220-d5g-threat-check-disagree-report-triage.md#the-positions) | 12-17 | owner | Nd7 may not force a win | Nd7, Bc4 | Yes, in part. The a2 pawn falls in most lines, but one good defence keeps it | yes | Done (C). Nd7 leaves the key, Bc4 stays | Resolved: rules version 10 | No |
 | [4](../../.planning/seeds/SEED-261220-d5g-threat-check-disagree-report-triage.md#the-positions) | 12-17 | owner | Bf6 only saves the bishop | Bf6 | No. The bishop was guarded, and Bf6 wins d5 | yes | None | Ignored on purpose | Owner, 12-30: the key is right |
-| [5](../../.planning/seeds/SEED-261220-d5g-threat-check-disagree-report-triage.md#the-positions) | 12-17 | owner | Qf6+ is as strong as Qxg6+ | Qxg6+ | **Yes** | yes | Done (B). An arrow on Qf6+ earns 1 point, the key stays | Fixed: rules version 10 | No |
+| [5](../../.planning/seeds/SEED-261220-d5g-threat-check-disagree-report-triage.md#the-positions) | 12-17 | owner | Qf6+ is as strong as Qxg6+ | Qxg6+ | **Yes** | yes | Done (B). An arrow on Qf6+ earns 1 point, the key stays | Resolved: rules version 10 | No |
 | [7](../../.planning/seeds/SEED-261220-d5g-threat-check-disagree-report-triage.md#the-positions) | 12-17 | other | Bxc6 should count (no comment) | Be6+, Nxf5 | No. Bxc6 threatens nothing | no (Maia 4%) | None | Ignored on purpose | Owner, 12-30: the grade is right |
 | [8](../../.planning/seeds/SEED-261220-d5g-threat-check-disagree-report-triage.md#the-positions) | 12-18 | owner | Bxe5 is just a trade, the knight is pinned | Bxe5 | **Yes**, a grader bug | yes, as "no threat" | Done | Resolved: rules version 7 | No |
-| [10](../../.planning/seeds/SEED-261220-d5g-threat-check-disagree-report-triage.md#the-positions) | 12-19 | owner | Ng5 does not really win h7 | Ng5 | **Yes**. Qc6 holds the pawn | yes | Done (C). "No threat" and Ng5 both count | Fixed: rules version 10 | No |
+| [10](../../.planning/seeds/SEED-261220-d5g-threat-check-disagree-report-triage.md#the-positions) | 12-19 | owner | Ng5 does not really win h7 | Ng5 | **Yes**. Qc6 holds the pawn | yes | Done (C). "No threat" and Ng5 both count | Resolved: rules version 10 | No |
 | [11](../../.planning/seeds/SEED-261220-d5g-threat-check-disagree-report-triage.md#the-positions) | 12-19 | owner | Unclear how h5 prevents the loss | Qa1 | Key right, the solution explains it badly | no (Maia 7%) | None for the grader. The copy idea stays in the seed | Ignored on purpose | Owner, 12-30: no longer asked |
 | [12](../../.planning/seeds/SEED-261220-d5g-threat-check-disagree-report-triage.md#the-positions) | 12-20 | owner | Ke4 wins no material | Ke4, Rf8+ | **Yes** | no (engine-only) | Done | Resolved: rules version 8 | No |
 | [13](../../.planning/seeds/SEED-261220-d5g-threat-check-disagree-report-triage.md#the-positions) | 12-20 | owner | No material win to see | a4, c4+ | **Yes** | no (engine-only) | Done | Resolved: rules version 8 | No |
 | [14](../../.planning/seeds/SEED-261220-d5g-threat-check-disagree-report-triage.md#the-positions) | 12-20 | owner | Rc1 wins nothing | Rc1, Ba3 | **Yes** | no (engine-only) | Done | Resolved: rules version 8 | No |
-| [15](#report-15) | 12-21 | owner | Grade right, feedback on Bxf3 wrong | unclear (Nxd4) | **Yes** | yes | Done (A) | Fixed: copy | No |
+| [15](#report-15) | 12-21 | owner | Grade right, feedback on Bxf3 wrong | unclear (Nxd4) | **Yes** | yes | Done (A) | Resolved: copy, release #609 | No |
 | [16](#report-16) | 12-21 | owner | Qxd3+ also wins the pawn | Nxd3 | Partly. It wins the pawn, but trades queens and helps White | yes | None | Ignored on purpose | Owner, 12-30: right pawn, wrong piece to take it |
-| [17](#report-17) | 12-21 | owner | Only Bf4 is a threat | Bf4, Bb4, Rxa1 | **Yes** | yes | Done for Bb4 (C). Rxa1 stays (D) | Fixed: rules version 10 | Rxa1 only (owner, 12-30): 1 stored question in 8,126 |
+| [17](#report-17) | 12-21 | owner | Only Bf4 is a threat | Bf4, Bb4, Rxa1 | **Yes** | yes | Done for Bb4 (C). Rxa1 stays (D) | Resolved: rules version 10 | Rxa1 only (owner, 12-30): 1 stored question in 8,126 |
 | [18](#report-18) | 12-22 | owner | Rxe1+ only delays Nxd6 | Nxd6, Rxe1+ | **Yes**, harmless | yes | Item E, low priority | Open | No |
 | [20](#report-20) | 12-22 | owner | Ba6 wins no material | Ba6 | No, but it is thin. The g7 pawn falls, for an equal position | yes | None now. Read again with the one-pawn wins | Ignored on purpose | Owner, 12-30: the key is right, thin (like 2) |
 | [21](#report-21) | 12-23 | other | Thought only immediate threats count | a4 | No, and the trainer half agrees. a4 traps the bishop | yes | None for the grader. Optional sentence in the rules text | Ignored on purpose | Owner, 12-30: the key is right |
-| [22](#report-22) | 12-26 | other | Qxf4 also wins a full rook | Rxe1+ | **Yes** | yes | Done (B). An arrow on Qxf4 earns 1 point, the key stays | Fixed: rules version 10 | No |
-| [23](#report-23) | 12-27 | other | Bxb7 wins a pawn | unclear (4 moves) | No, Nxb7 takes the bishop. But the feedback is wrong | yes | Done (A). The grade stays | Fixed: copy | Grade: proposed. Copy: no |
+| [22](#report-22) | 12-26 | other | Qxf4 also wins a full rook | Rxe1+ | **Yes** | yes | Done (B). An arrow on Qxf4 earns 1 point, the key stays | Resolved: rules version 10 | No |
+| [23](#report-23) | 12-27 | other | Bxb7 wins a pawn | unclear (4 moves) | No, Nxb7 takes the bishop. But the feedback is wrong | yes | Done (A). The grade stays | Resolved: copy, release #609 | Grade: proposed. Copy: no |
 | [24](#report-24) | 12-30 | other | Not a threat (no comment) | e5 | No. e5 is strong and stands out | yes | None | Ignored on purpose | Owner, 12-30: the key is right |
 
 Ids 6, 9 and 19 are missing in the database, most likely because a changed report uses up an id.
@@ -56,9 +56,9 @@ Ids 6, 9 and 19 are missing in the database, most likely because a changed repor
 
 | Item | Reports | What was wrong | What changed | State |
 |---|---|---|---|---|
-| **A. Parry sentence** | 15, 23 | "... only saves a piece you could have taken" was shown for captures you can simply take back: 70 of the 87 false alarms that got it | "Bxf3 is no threat: you take back with Nxf3." Quiet moves keep the old sentence | Fixed, copy only |
-| **B. An arrow as strong as the key** | 5, 22 | A move that forces material and costs the player about as much as the key earned nothing | It earns a smaller threat's point (1 instead of 3) and the sequence goes on. The key does not change, and the move is not drawn as a threat | Fixed, rules version 10 |
-| **C. A pawn that one defence holds** | 3, 10, 17 (Bb4) | A pawn win only the material search sees was a threat even when a good reply holds the pawn | The engine looks at the best defences. If one holds the pawn, the move leaves the key. With no other threat left, "No threat" and the arrow both count | Fixed, rules version 10 |
+| **A. Parry sentence** | 15, 23 | "... only saves a piece you could have taken" was shown for captures you can simply take back: 70 of the 87 false alarms that got it | "Bxf3 is no threat: you take back with Nxf3." Quiet moves keep the old sentence | Shipped 2026-12-30, copy only |
+| **B. An arrow as strong as the key** | 5, 22 | A move that forces material and costs the player about as much as the key earned nothing | It earns a smaller threat's point (1 instead of 3) and the sequence goes on. The key does not change, and the move is not drawn as a threat | Shipped 2026-12-30, rules version 10 |
+| **C. A pawn that one defence holds** | 3, 10, 17 (Bb4) | A pawn win only the material search sees was a threat even when a good reply holds the pawn | The engine looks at the best defences. If one holds the pawn, the move leaves the key. With no other threat left, "No threat" and the arrow both count | Shipped 2026-12-30, rules version 10 |
 | **D. A trade counted as a win** | 17 (Rxa1) | Rxa1 loses a piece in return, which is excused because Black "could take it before the pass too". That capture ran into mate | Nothing. A rule for it was built and taken out again, see below | Ignored on purpose |
 | **E. Near-ties in the delay rule** | 18 | A delay stays in the key when the engine rates it higher, even by 0.005 | Nothing yet. It would need a margin | Open, low priority |
 | **F. Triage script** | 1, 7, 11 to 14 | `triage_reports.py` does not apply the "not asked" rules of version 8, so it lists 1, 7, 11 and 13 as open | Nothing yet | Open, tooling |
@@ -97,9 +97,8 @@ Measured on the 2,001 recorded questions, on the 21 reports and on the 8,126 que
 - In Sparring, a move as strong as the key (B) is kept with the smaller threats. The coach answers "I have a
   bigger threat", and the game review draws it as a thin arrow.
 
-After the deploy: `scripts/threat_check/regrade_windows.py`, then `scripts/threat_check/fill_pool.py`.
-The regrade needs the engine for the contested pawn wins, whose defences no stored window has. Windows somebody
-has played keep their old key and points, and are not served again if the grading differs.
+Shipped on 2026-12-30 (release #609). The stored sequences were regraded and the pool refilled the same evening.
+Windows somebody has played keep their old key and points, and are not served again if the grading differs.
 
 ## Analyses, reports 15 to 24
 
