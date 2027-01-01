@@ -230,7 +230,7 @@ async def fetch_sparring_checks(
 async def fetch_sparring_game_scores(
     conn: AsyncConnection, window_start: datetime.date, window_end: datetime.date
 ) -> list[list[Any]]:
-    """Completed games by the belt their Score % is good for: [belt, from_score, games, wins].
+    """Completed games by the belt their Score % is good for: [belt, from_score, games, wins, draws].
 
     Always one row per belt, "white" (below the first threshold) first. Only games that could earn a
     belt by their setup and length: all three checks on and `SCORE_FULL_GAME_POINTS` possible points.
@@ -239,7 +239,8 @@ async def fetch_sparring_game_scores(
     rows = await _rows(
         conn,
         """
-        SELECT s.score, count(*) AS games, count(*) FILTER (WHERE s.outcome = 'win') AS wins
+        SELECT s.score, count(*) AS games, count(*) FILTER (WHERE s.outcome = 'win') AS wins,
+               count(*) FILTER (WHERE s.outcome = 'draw') AS draws
         FROM (
             SELECT g.outcome,
                    sum(t.points_scored) * 100 / sum(t.points_possible) AS score
@@ -254,11 +255,15 @@ async def fetch_sparring_game_scores(
         last=_end_exclusive(window_end),
         full_game=SCORE_FULL_GAME_POINTS,
     )
-    bands: list[list[Any]] = [["white", 0, 0, 0], *([b, needed, 0, 0] for b, needed in BELT_LADDER)]
-    for score, games, wins in rows:
+    bands: list[list[Any]] = [
+        ["white", 0, 0, 0, 0],
+        *([b, needed, 0, 0, 0] for b, needed in BELT_LADDER),
+    ]
+    for score, games, wins, draws in rows:
         band = next(b for b in reversed(bands) if score >= b[1])
         band[2] += int(games)
         band[3] += int(wins)
+        band[4] += int(draws)
     return bands
 
 

@@ -297,12 +297,13 @@ async def test_game_scores_spread_over_the_belts(seed: Seeder) -> None:
     await seed.game(user, turns=_score(20, 20))
     after = await read()
 
+    # [games, wins, draws]
     assert list(after)[:2] == ["white", "yellow"]
     delta = {belt: _delta(after[belt], before[belt]) for belt in after}
     assert {belt: row for belt, row in delta.items() if any(row)} == {
-        "white": [1, 0],
-        "yellow": [2, 1],
-        "black": [1, 1],
+        "white": [1, 0, 0],
+        "yellow": [2, 1, 1],
+        "black": [1, 1, 0],
     }
 
 

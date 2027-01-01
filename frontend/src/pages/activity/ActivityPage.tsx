@@ -757,9 +757,10 @@ export default function ActivityPage() {
           <h3 className="font-brand text-lg font-semibold">Sparring</h3>
           <ActivityCard title="Sparring: games per day by outcome">
             <Note>
-              Completed games count to the daily goal. Abandoned = left unfinished, or resigned
-              before move 10. A game nobody finished is Open on its own day and the next, then
-              Abandoned. Finished games are also in &quot;Games per day&quot; of the Bot games section.
+              Won, drawn and lost games are the completed ones, which count to the daily goal.
+              Abandoned = left unfinished, or resigned before move 10. A game nobody finished is
+              Open on its own day and the next, then Abandoned. Finished games are also in
+              &quot;Games per day&quot; of the Bot games section.
             </Note>
             <LegendHost id="sp-sessions-legend" />
             <ChartHost id="c-sp-sessions" />
@@ -810,10 +811,11 @@ export default function ActivityPage() {
           <div className="grid gap-4 lg:grid-cols-2">
             <ActivityCard title="Sparring: games by belt threshold">
               <Note>
-                Completed games by their Score %, in steps of the belt ladder. Wins and losses both
-                count, but only a win earns a belt, one color per game. Only full-length games with
-                all three checks on.
+                Completed games by their Score %, in steps of the belt ladder. Draws and losses
+                count too, but only a win earns a belt, one color per game. Only full-length games
+                with all three checks on.
               </Note>
+              <LegendHost id="sp-belts-legend" />
               <ChartHost id="c-sp-belts" />
             </ActivityCard>
             <ActivityCard title="Sparring: checks switched off">
