@@ -17,9 +17,9 @@ export const SPARRING_TC_PRESETS = TIME_CONTROL_PRESETS.filter(
   (preset) => preset.baseSeconds >= MIN_BASE_SECONDS,
 );
 
-/** D-100: not the bots' 10+0. The questions about double the time a move takes, so 10 minutes without
- * an increment run out around move 35. */
-const DEFAULT_SPARRING_TC_LABEL: TimeControlPresetLabel = '10+5';
+/** D-101: slower than the bots' 10+0, because the questions about double the time a move takes. At 10+5
+ * (D-100) 8 of the first 46 games were still lost on time, at 15+10 none of 22. */
+const DEFAULT_SPARRING_TC_LABEL: TimeControlPresetLabel = '15+10';
 
 export type ColorPreference = 'white' | 'black' | 'random';
 

@@ -27,7 +27,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ### Changed
 
-- Sparring: 10+5 is the time control set at the start, instead of 10+0. The questions take time, and many players ran short of it. If you have played before, your last choice stays.
+- Sparring: 15+10 is the time control set at the start, instead of 10+0 and then 10+5. The questions take time, and at 10+5 about one game in six was still lost on time. If you have played before, your last choice stays.
 - Sparring: a game that is decided early keeps asking questions until 15 of your moves have scored. So a quick win offers more points, and is rarely too short for a belt.
 - Train: set how many puzzles, sequences or games you want per day right on each mode's card, with minus and plus buttons. The setting used to hide behind "Settings", where few found it; that part is now called "Info" and explains the mode.
 - Train: each drill's card has a picture of its own, to tell them apart at a glance: a strip of puzzle pieces with one that falls out, an evaluation that drops at a "??", and a rook attacking a queen, next to the belt on the Sparring card.

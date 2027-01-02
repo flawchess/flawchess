@@ -326,6 +326,9 @@ threshold on expected score; a complete day stays complete). Further ones:
 - **D-100 10+5 is the default time control** (owner, 2026-12-30; amends D6, 10+0 stays on offer). First 16 hours on prod, 15 games of 12 players without the owner: at move 25 of a 10+0
   game the median clock was 3:32 in Sparring (5 games) and 7:05 in regular bot games (61). 6 of the 7 finished 10-minute games past move 25 ended below 1:40, and half of the players chose something
   slower than 10+0 themselves. A saved setup keeps its time control, and the bots page keeps 10+0.
+- **D-101 15+10 is the default time control** (owner, 2027-01-02; amends D-100). Prod up to that day, 99 finished games: 8 of 46 at 10+5 were lost on time (5 players, 8 of the 18 losses there),
+  2 of 23 at 10+0, none of 22 at 15+10 and none of 8 at 30+20. Regular bot games at 10+5 end that way in 2.4%. In 9 of the 10 timeouts the clock ran down steadily. Small numbers, and the players
+  at 15+10 chose it themselves. A saved setup keeps its time control, so this reaches new players.
 
 ## Deferred
 
