@@ -20,6 +20,7 @@ import {
   FlawTacticChip,
 } from '@/components/library/FlawChips';
 import { TagChip } from '@/components/library/TagChip';
+import { listPly } from '@/lib/gamePlies';
 import { platformPlyUrl } from '@/lib/platformLinks';
 import { buildFlawBoard, type FlawBoardInput } from '@/lib/flawBoard';
 import { TAG_DEFINITIONS } from '@/lib/tagDefinitions';
@@ -131,7 +132,7 @@ function FlawTags({ flaw, showMissed, showAllowed }: {
 
 /** Platform icon, linked to the exact ply on the platform when there is a URL. */
 function FlawPlatformLink({ flaw }: { flaw: FlawListItem }) {
-  const url = platformPlyUrl(flaw.platform, flaw.platform_url, flaw.ply, flaw.user_color);
+  const url = platformPlyUrl(flaw.platform, flaw.platform_url, listPly(flaw, flaw.ply), flaw.user_color);
   const icon = <PlatformIcon platform={flaw.platform} className="h-4 w-4" />;
   if (!url) return <span className="text-muted-foreground">{icon}</span>;
   return (

@@ -118,6 +118,7 @@ from app.services.openings_service import (
     MIN_GAMES_FOR_TIMELINE,
     derive_user_result,
 )
+from app.services.ply_numbering import WHITE_START_PLY, first_ply_from_fen, index_by_ply
 
 # ---------------------------------------------------------------------------
 # Eval chart helpers
@@ -137,24 +138,27 @@ def _derive_phase_transitions(positions: list[GamePosition]) -> PhaseTransitions
 
     Shared by _build_eval_series and _build_card so there is ONE derivation, not
     two — an unanalyzed card (no eval_series) still needs phase_transitions to
-    render the board's phase markers. No ply-0 transition: ply 0 is the initial
-    position, not a transition.
+    render the board's phase markers. The first ply is the start position, not a
+    transition (ply 1 when Black moves first).
     """
+    start_ply = positions[0].ply if positions else WHITE_START_PLY
     middlegame_ply: int | None = None
     endgame_ply: int | None = None
     for pos in positions:
-        if pos.phase == 1 and middlegame_ply is None and pos.ply > 0:
+        if pos.phase == 1 and middlegame_ply is None and pos.ply > start_ply:
             middlegame_ply = pos.ply
-        elif pos.phase == 2 and endgame_ply is None and pos.ply > 0:
+        elif pos.phase == 2 and endgame_ply is None and pos.ply > start_ply:
             endgame_ply = pos.ply
     return PhaseTransitions(middlegame_ply=middlegame_ply, endgame_ply=endgame_ply)
 
 
-def _best_move_identity_plies(positions: list[GamePosition]) -> set[int]:
+def _best_move_identity_plies(
+    positions: list[GamePosition], initial_fen: str | None = None
+) -> set[int]:
     """Plies where the played move identity-equals the stored engine best_move.
 
     Replays ONE chess.Board() over `positions` in ply
-    order. For each position with a move played, parses it via
+    order, from `initial_fen` in a custom-start game. For each position with a move played, parses it via
     board.parse_san(pos.move_san) on the PRE-move board and compares it by
     Move-object equality to chess.Move.from_uci(pos.best_move) — never a raw
     SAN==UCI string compare (they use different notations). Wrapped in
@@ -163,8 +167,10 @@ def _best_move_identity_plies(positions: list[GamePosition]) -> set[int]:
     since the board state can no longer be trusted past that point.
     """
     identity_plies: set[int] = set()
-    board = chess.Board()
     try:
+        # Bug fix (Phase 293): custom-start games were replayed from the standard start, so
+        # their "best" labels were missing or wrong.
+        board = chess.Board(initial_fen or chess.STARTING_FEN)
         for pos in positions:
             if pos.move_san is None:
                 continue
@@ -175,6 +181,17 @@ def _best_move_identity_plies(positions: list[GamePosition]) -> set[int]:
     except ValueError, chess.IllegalMoveError:
         return identity_plies
     return identity_plies
+
+
+def _book_ply_count(game: Game, moves: list[str] | None) -> int:
+    """Book depth of the game's moves; 0 for a custom start.
+
+    Bug fix (Phase 293): the book matches moves from the standard start, so a custom-start game
+    whose first moves read like an opening got book marks.
+    """
+    if not moves or game.initial_fen is not None:
+        return 0
+    return find_opening_ply_count(moves)
 
 
 def _build_eval_series(
@@ -231,7 +248,8 @@ def _build_eval_series(
     all_moves = _run_all_moves_pass(positions)
     # Plies where the played move identity-equals the
     # stored engine best_move — the noise-immune basis for the 'best' tier.
-    identity_plies = _best_move_identity_plies(positions)
+    identity_plies = _best_move_identity_plies(positions, game.initial_fen)
+    rows_by_index = index_by_ply(positions)  # _build_tags reads rows by ply
     eval_series: list[EvalPoint] = []
     flaw_markers: list[FlawMarker] = []
 
@@ -363,7 +381,7 @@ def _build_eval_series(
                     severity,
                     es_before,
                     es_after,
-                    positions,
+                    rows_by_index,
                     all_moves,
                     derive_user_result(game.result, game.user_color),
                     increment,
@@ -375,7 +393,7 @@ def _build_eval_series(
                     severity,
                     es_before,
                     es_after,
-                    positions,
+                    rows_by_index,
                     all_moves,
                     game,
                     increment,
@@ -746,7 +764,7 @@ def _build_card(
                     tactic_by_ply[ply] = tactic_entry
             # SAN mainline for client-side per-ply board reconstruction on chart
             # hover. move_san is None on the terminal position only — filter it out
-            # so moves[i] aligns with ply i (positions are ply-ordered). Quick
+            # so moves[i] is the move of eval_series[i] (positions are ply-ordered). Quick
             # computed BEFORE _build_eval_series (not after, as
             # previously) so opening_ply_count is available to gate the new
             # best/good tiers to out-of-book plies.
@@ -756,7 +774,7 @@ def _build_card(
                 positions,
                 tactic_by_ply=tactic_by_ply if tactic_by_ply else None,
                 best_moves_by_ply=best_moves_by_ply,
-                opening_ply_count=find_opening_ply_count(moves_data) if moves_data else 0,
+                opening_ply_count=_book_ply_count(game, moves_data),
                 facepalm_by_ply=facepalm_by_ply or None,
                 type_line_by_ply=_facepalm_type_lines(game, positions, facepalm_by_ply),
             )
@@ -817,7 +835,7 @@ def _build_card(
     # lookups against an already-loaded module-level trie (tens of
     # microseconds) — gating it to get_library_game alone would fork
     # _build_card's contract for no measurable gain.
-    opening_ply_count = find_opening_ply_count(moves_data) if moves_data else 0
+    opening_ply_count = _book_ply_count(game, moves_data)
 
     return GameFlawCard(
         game_id=game.id,
@@ -851,6 +869,7 @@ def _build_card(
         phase_transitions=phase_transition_data,
         moves=moves_data,
         initial_fen=game.initial_fen,
+        first_ply=(positions[0].ply if positions else first_ply_from_fen(game.initial_fen)),
         active_eval_status=active_eval_status,
         opening_ply_count=opening_ply_count,
     )

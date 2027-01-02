@@ -324,6 +324,8 @@ if (typeof Element.prototype.scrollIntoView !== 'function') {
 }
 
 import { botsApi, apiClient } from '@/api/client';
+import { buildAnalysisFenUrl } from '@/lib/analysisUrl';
+import { playFromHereUrl } from '@/lib/playFromHere';
 import BotsPage from '../Bots';
 
 // ─── Test helpers ────────────────────────────────────────────────────────────
@@ -368,7 +370,7 @@ async function openMoreMenu(): Promise<void> {
   fireEvent.keyDown(await screen.findByTestId('bot-game-btn-more'), { key: 'Enter' });
 }
 
-function renderBots({ withBar = false }: { withBar?: boolean } = {}) {
+function renderBots({ withBar = false, url = '/bots' }: { withBar?: boolean; url?: string } = {}) {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -377,7 +379,7 @@ function renderBots({ withBar = false }: { withBar?: boolean } = {}) {
   });
   const tree = () => (
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/bots']}>
+      <MemoryRouter initialEntries={[url]}>
         <TooltipProvider>
           <BotsPage />
           {withBar && <PublishedBotBar />}
@@ -1473,5 +1475,87 @@ describe('BotsGame — bottom-nav clearance', () => {
     // unfolded foldables (the bar covered the player row).
     expect(className).not.toContain('pb-20');
     expect(className).not.toContain('sm:pb-4');
+  });
+});
+
+describe('Bots — "Play from here" (Phase 293)', () => {
+  const START_FEN = 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3';
+  const url = playFromHereUrl(START_FEN, 'black')!;
+
+  async function playPersona(): Promise<void> {
+    fireEvent.click(await screen.findByTestId('bots-persona-card-grinder-1200'));
+    fireEvent.click(await screen.findByTestId('btn-persona-play'));
+    await screen.findByTestId('bots-page');
+  }
+
+  it('shows the position above the roster and starts a named bot from it', async () => {
+    renderBots({ url });
+    expect(await screen.findByTestId('bots-start-position')).toBeTruthy();
+    await playPersona();
+    expect(fakeGame.lastSettings).toMatchObject({
+      personaId: 'grinder-1200',
+      startFen: START_FEN,
+      userColor: 'black',
+      botMayResign: false,
+    });
+  });
+
+  it('starts a custom bot from it', async () => {
+    renderBots({ url });
+    fireEvent.click(await screen.findByTestId('bots-persona-custom'));
+    expect(await screen.findByTestId('bots-start-position')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('btn-start-game'));
+    await screen.findByTestId('bots-page');
+    expect(fakeGame.lastSettings).toMatchObject({ startFen: START_FEN, userColor: 'black', botMayResign: false });
+  });
+
+  it('removing the position gives a normal game', async () => {
+    renderBots({ url });
+    fireEvent.click(await screen.findByTestId('btn-clear-start-position'));
+    expect(screen.queryByTestId('bots-start-position')).toBeNull();
+    await playPersona();
+    expect(fakeGame.lastSettings?.startFen).toBeUndefined();
+    expect(fakeGame.lastSettings?.botMayResign).toBe(true);
+  });
+
+  it('removing it on the custom screen resets color and resign switch as well', async () => {
+    renderBots({ url });
+    fireEvent.click(await screen.findByTestId('bots-persona-custom'));
+    fireEvent.click(await screen.findByTestId('btn-clear-start-position'));
+    fireEvent.click(screen.getByTestId('btn-start-game'));
+    await screen.findByTestId('bots-page');
+    expect(fakeGame.lastSettings?.startFen).toBeUndefined();
+    expect(fakeGame.lastSettings?.botMayResign).toBe(true);
+  });
+
+  it('offers an unfinished game first, and keeps the position after a discard', async () => {
+    localStorage.setItem(snapshotKeyFor('user@example.com'), JSON.stringify(buildSnapshot()));
+    renderBots({ url });
+    expect(await screen.findByTestId('resume-gate')).toBeTruthy();
+    expect(screen.queryByTestId('bots-start-position')).toBeNull();
+    fireEvent.click(screen.getByTestId('btn-discard'));
+    fireEvent.click(screen.getByTestId('btn-discard-confirm'));
+    expect(await screen.findByTestId('bots-start-position')).toBeTruthy();
+    await playPersona();
+    expect(fakeGame.lastSettings?.startFen).toBe(START_FEN);
+  });
+
+  it('Rematch starts from the same position', async () => {
+    renderBots({ url });
+    await playPersona();
+    const first = fakeGame.lastSettings;
+    act(() => fakeGame.setOutcome({ reason: 'resignation', winner: 'white' }));
+    fireEvent.click(await screen.findByTestId('btn-rematch'));
+    await waitFor(() => expect(screen.queryByTestId('btn-rematch')).toBeNull());
+    expect(fakeGame.lastSettings).toEqual(first);
+    expect(fakeGame.lastSettings?.startFen).toBe(START_FEN);
+  });
+
+  it('Analyze opens the position when the game could not be stored', async () => {
+    renderBots({ url });
+    await playPersona();
+    act(() => fakeGame.setOutcome({ reason: 'resignation', winner: 'white' }));
+    fireEvent.click(await screen.findByTestId('btn-analyze-game'));
+    expect(navigateSpy).toHaveBeenCalledWith(buildAnalysisFenUrl(START_FEN, 'black'));
   });
 });

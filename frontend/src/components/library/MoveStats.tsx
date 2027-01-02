@@ -9,6 +9,7 @@ import {
   ACTIVE_FILTER_RING_CLASS,
 } from '@/lib/theme';
 import { FACEPALM_HIGH_CUTOFF } from '@/lib/facepalm';
+import { plyFromFen } from '@/lib/gamePlies';
 import {
   MOVE_STAT_CATEGORY_ORDER,
   severityCountsBySide,
@@ -224,8 +225,9 @@ export function MoveStats({
   onToggleCollapse,
   className,
 }: MoveStatsProps) {
-  const severityCounts = severityCountsBySide(game.flaw_markers ?? []);
-  const tierCounts = tierCountsBySide(game.eval_series ?? []);
+  const startPly = plyFromFen(game.initial_fen);
+  const severityCounts = severityCountsBySide(game.flaw_markers ?? [], startPly);
+  const tierCounts = tierCountsBySide(game.eval_series ?? [], startPly);
 
   // The user's own board color, scoping the mobile compact row's counts and
   // cycling to the user's moves.

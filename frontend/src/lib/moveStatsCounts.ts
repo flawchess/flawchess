@@ -85,13 +85,14 @@ function emptyTierCounts(): Record<MoveStatTier, number> {
  */
 export function severityCountsBySide(
   markers: FlawMarker[],
+  startPly: number,
 ): Record<MoveStatSide, Record<FlawMoveCategory, number>> {
   const out: Record<MoveStatSide, Record<FlawMoveCategory, number>> = {
     white: emptySeverityCounts(),
     black: emptySeverityCounts(),
   };
   for (const m of markers) {
-    const side = moverColorAtPly(m.ply);
+    const side = moverColorAtPly(m.ply, startPly);
     out[side][flawMoveCategory(m)]++;
   }
   return out;
@@ -107,6 +108,7 @@ export function severityCountsBySide(
  */
 export function tierCountsBySide(
   points: EvalPoint[],
+  startPly: number,
 ): Record<MoveStatSide, Record<MoveStatTier, number>> {
   const out: Record<MoveStatSide, Record<MoveStatTier, number>> = {
     white: emptyTierCounts(),
@@ -114,7 +116,7 @@ export function tierCountsBySide(
   };
   for (const p of points) {
     if (p.best_move_tier == null) continue;
-    const side = moverColorAtPly(p.ply);
+    const side = moverColorAtPly(p.ply, startPly);
     out[side][p.best_move_tier]++;
   }
   return out;

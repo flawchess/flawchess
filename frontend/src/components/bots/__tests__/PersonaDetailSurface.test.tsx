@@ -247,3 +247,40 @@ describe('PersonaDetailSurface — ELO disclosure popover copy', () => {
     expect(content.textContent).toContain('lower limit');
   });
 });
+
+describe('PersonaDetailSurface with a chosen start position (Phase 293)', () => {
+  const START = {
+    fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3',
+    userColor: 'black' as const,
+  };
+  const REMEMBERED = { colorPreference: 'white' as const, tcLabel: '5+3', botMayResign: true };
+
+  it('preselects the color of the position, and the bot may not resign', () => {
+    writePersonaSetupSettings(OWNER_KEY, REMEMBERED);
+    const { onStart } = renderSurface({ startPosition: START });
+    expect(screen.getByTestId('persona-color-black').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('switch-bot-may-resign').getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByTestId('persona-detail-color').textContent).toContain('Black to move');
+    fireEvent.click(screen.getByTestId('btn-persona-play'));
+    expect(onStart.mock.calls[0]?.[0]).toMatchObject({ userColor: 'black', botMayResign: false });
+  });
+
+  it('remembers the time control only', () => {
+    writePersonaSetupSettings(OWNER_KEY, REMEMBERED);
+    renderSurface({ startPosition: START });
+    fireEvent.click(screen.getByTestId('persona-tc-10-0'));
+    fireEvent.click(screen.getByTestId('btn-persona-play'));
+    const saved: unknown = JSON.parse(
+      localStorage.getItem(`${BOT_PERSONA_SETUP_SETTINGS_KEY_PREFIX}${OWNER_KEY}`) ?? 'null',
+    );
+    expect(saved).toEqual({ ...REMEMBERED, tcLabel: '10+0' });
+  });
+
+  it('lets the player change both', () => {
+    const { onStart } = renderSurface({ startPosition: START });
+    fireEvent.click(screen.getByTestId('persona-color-white'));
+    fireEvent.click(screen.getByTestId('switch-bot-may-resign'));
+    fireEvent.click(screen.getByTestId('btn-persona-play'));
+    expect(onStart.mock.calls[0]?.[0]).toMatchObject({ userColor: 'white', botMayResign: true });
+  });
+});

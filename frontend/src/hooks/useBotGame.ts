@@ -186,6 +186,9 @@ export interface BotGameSettings {
   /** The "Bot may resign" switch of the setup dialogs. Missing (a snapshot from
    * before the switch) reads as on. See `botResignPolicy`. */
   botMayResign?: boolean;
+  /** The position the game starts from ("Play from here", a full FEN). Missing: the standard
+   * start. Such a game never opens with the book, see `useBotGameSnapshot`. */
+  startFen?: string;
 }
 
 /** What a mode built on the bot game needs beyond a regular game (Sparring, Phase 288). A regular
@@ -307,8 +310,9 @@ export interface UseBotGameState {
 function replayToPly(
   moveHistory: string[],
   ply: number,
+  startFen: string | undefined,
 ): { fen: string; lastMove: { from: string; to: string } | null } {
-  const chess = new Chess();
+  const chess = new Chess(startFen);
   let lastMove: { from: string; to: string } | null = null;
   // chess.js 1.4 move() throws on illegal SAN, and moveHistory is restored
   // from localStorage (the resume path), so a stale or corrupted payload would
@@ -334,10 +338,17 @@ function replayToPly(
  * result once per mount (see the `restoredRef` lazy-ref pattern below) so a
  * resume replays the PGN exactly once, not once per re-render.
  */
-function initFromResume(resume: BotGameSnapshot | undefined): { chess: Chess; history: string[] } {
-  if (resume === undefined) return { chess: new Chess(), history: [] };
+function initFromResume(
+  resume: BotGameSnapshot | undefined,
+  startFen: string | undefined,
+): { chess: Chess; history: string[] } {
+  if (resume === undefined) return { chess: new Chess(startFen), history: [] };
   const chess = restoreChess(resume.pgn);
   return { chess, history: chess.history() };
+}
+
+function sideToMove(chess: Chess): MoverColor {
+  return chess.turn() === 'w' ? 'white' : 'black';
 }
 
 // ─── Hook ────────────────────────────────────────────────────────────────────
@@ -370,7 +381,7 @@ export function useBotGame(
   // during render) computes this exactly once, on the very first render,
   // then every seed below reads the same cached STATE value.
 
-  const [restored] = useState(() => initFromResume(resume));
+  const [restored] = useState(() => initFromResume(resume, settings.startFen));
   const { chess: restoredChess, history: restoredHistory } = restored;
   const restoredLivePly = restoredHistory.length;
 
@@ -408,9 +419,7 @@ export function useBotGame(
 
   const [moveHistory, setMoveHistory] = useState<string[]>(restoredHistory);
   const [viewedPly, setViewedPly] = useState(restoredLivePly);
-  const [activeColor, setActiveColor] = useState<MoverColor>(
-    restoredLivePly % 2 === 0 ? 'white' : 'black',
-  );
+  const [activeColor, setActiveColor] = useState<MoverColor>(() => sideToMove(restoredChess));
   const [outcome, setOutcome] = useState<BotGameOutcome | null>(null);
   const [pgn, setPgn] = useState<string | null>(null);
   const [isBotThinking, setIsBotThinking] = useState(false);
@@ -465,8 +474,8 @@ export function useBotGame(
   const liveGamePly = moveHistory.length;
 
   const { fen: position, lastMove } = useMemo(
-    () => replayToPly(moveHistory, viewedPly),
-    [moveHistory, viewedPly],
+    () => replayToPly(moveHistory, viewedPly, settings.startFen),
+    [moveHistory, viewedPly, settings.startFen],
   );
 
   const canOfferDrawNow = canOfferDrawGate(movesSinceLastDecline);
@@ -613,7 +622,7 @@ export function useBotGame(
 
   const newGame = useCallback((): void => {
     abortControllerRef.current?.abort();
-    chessRef.current = new Chess();
+    chessRef.current = new Chess(settings.startFen);
     // resetClock() (useBotGameClock) resets the clock bases, any in-progress
     // pause and the turn anchor in one call.
     resetClock();
@@ -624,15 +633,15 @@ export function useBotGame(
     // counter, the bot's outgoing offer, the own-offer cooldown and the
     // pending flag in one call.
     resetDrawOfferState();
-    // A fresh game re-enters the book.
-    hasLeftBookRef.current = false;
+    // A fresh game re-enters the book, unless it starts from a chosen position.
+    hasLeftBookRef.current = settings.startFen !== undefined;
     hasFiredLowTimeRef.current = false;
     // A new game is a new game — reusing the prior uuid would make the
     // server silently treat it as a duplicate of the game just discarded.
     setGameUuid(crypto.randomUUID());
     setMoveHistory([]);
     updateViewedPly(0);
-    setActiveColor('white');
+    setActiveColor(sideToMove(chessRef.current));
     setOutcome(null);
     setPgn(null);
     setIsBotThinking(false);
@@ -651,6 +660,7 @@ export function useBotGame(
     // props from useBotGameSnapshot (ref identity never changes) — listing
     // them changes nothing about when newGame is recreated.
   }, [
+    settings.startFen,
     resetClock,
     resetDrawOfferState,
     updateViewedPly,

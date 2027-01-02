@@ -46,7 +46,8 @@ import {
 import { PersonaEloDisclosurePopover } from '@/components/bots/PersonaEloDisclosurePopover';
 import type { BotGameSettings } from '@/hooks/useBotGame';
 import type { MoverColor } from '@/lib/liveFlaw';
-import { DEFAULT_BOT_MAY_RESIGN } from '@/lib/botDrawGate';
+import { DEFAULT_BOT_MAY_RESIGN, POSITION_BOT_MAY_RESIGN } from '@/lib/botDrawGate';
+import { sideToMoveLabel, type StartPosition } from '@/lib/playFromHere';
 import { BotResignSwitch } from '@/components/bots/BotResignSwitch';
 import { trackFeature } from '@/lib/analytics';
 import { cn } from '@/lib/utils';
@@ -135,10 +136,12 @@ function PersonaTcBucketGroup({
  * declarative, mirroring `SetupScreen.tsx`'s `useSetupScreenState`
  * precedent. Re-seeds from the persisted last-used values every time the
  * surface OPENS (not just on first mount) — a controlled dialog can stay
- * mounted across several open/close cycles for different personas. */
+ * mounted across several open/close cycles for different personas. With a chosen
+ * start position, the color and the resign switch come from it instead. */
 function usePersonaDetailState(
   ownerKey: string | null,
   open: boolean,
+  startPosition: StartPosition | null,
 ): {
   colorPreference: ColorPreference;
   tcLabel: string;
@@ -156,10 +159,12 @@ function usePersonaDetailState(
   useEffect(() => {
     if (!open) return;
     const saved = readPersonaSetupSettings(ownerKey) ?? DEFAULT_PERSONA_SETUP_SETTINGS;
-    setColorPreference(saved.colorPreference);
+    setColorPreference(startPosition?.userColor ?? saved.colorPreference);
     setTcLabel(saved.tcLabel);
-    setBotMayResign(saved.botMayResign ?? DEFAULT_BOT_MAY_RESIGN);
-  }, [open, ownerKey]);
+    setBotMayResign(
+      startPosition === null ? (saved.botMayResign ?? DEFAULT_BOT_MAY_RESIGN) : POSITION_BOT_MAY_RESIGN,
+    );
+  }, [open, ownerKey, startPosition]);
 
   return { colorPreference, tcLabel, setColorPreference, setTcLabel, botMayResign, setBotMayResign };
 }
@@ -170,6 +175,8 @@ export interface PersonaDetailSurfaceProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onStart: (settings: BotGameSettings) => void;
+  /** The chosen position of "Play from here". The caller puts it into the started game. */
+  startPosition?: StartPosition | null;
 }
 
 export function PersonaDetailSurface({
@@ -178,10 +185,11 @@ export function PersonaDetailSurface({
   open,
   onOpenChange,
   onStart,
+  startPosition = null,
 }: PersonaDetailSurfaceProps): ReactElement | null {
   const persona = useThemedPersona(registryPersona);
   const { colorPreference, tcLabel, setColorPreference, setTcLabel, botMayResign, setBotMayResign } =
-    usePersonaDetailState(ownerKey, open);
+    usePersonaDetailState(ownerKey, open, startPosition);
 
   // Hooks above run unconditionally on every render; this early return keeps
   // the JSX below persona-non-null without an outer conditional wrapper.
@@ -202,7 +210,13 @@ export function PersonaDetailSurface({
       colorPreference === 'random' ? (Math.random() < 0.5 ? 'white' : 'black') : colorPreference;
 
     // Persist the UNRESOLVED preference, mirroring SetupScreen's own choice.
-    writePersonaSetupSettings(ownerKey, { colorPreference, tcLabel, botMayResign });
+    // The color and the resign switch of a chosen position are not the player's habits, so
+    // only the time control is remembered then (Phase 293 D-05, D-06).
+    const remembered =
+      startPosition === null
+        ? { colorPreference, botMayResign }
+        : (readPersonaSetupSettings(ownerKey) ?? DEFAULT_PERSONA_SETUP_SETTINGS);
+    writePersonaSetupSettings(ownerKey, { ...remembered, tcLabel });
 
     onStart({
       ...personaBotSettings(persona),
@@ -275,7 +289,9 @@ export function PersonaDetailSurface({
             )}
 
             <div data-testid="persona-detail-color">
-              <p className="mb-1 text-sm text-muted-foreground">Play as</p>
+              <p className="mb-1 text-sm text-muted-foreground">
+                Play as{startPosition !== null && ` (${sideToMoveLabel(startPosition.fen)})`}
+              </p>
               <div className="grid grid-cols-3 gap-1">
                 {COLOR_OPTIONS.map((option) => {
                   const isActive = colorPreference === option.key;

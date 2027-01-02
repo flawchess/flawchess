@@ -214,6 +214,9 @@ class GameFlawCard(BaseModel):
     # SANs from the standard start is illegal and used to crash the analysis
     # board outright (Sentry FLAWCHESS-96).
     initial_fen: str | None = None
+    # Stored ply of moves[0]: 1 when Black moved first (Phase 293, D-18). Read from the rows,
+    # so a Black-to-move game that is not repaired yet says 0, which is what its plies use.
+    first_ply: int = 0
     # Active eval-job state for the on-demand analyze pill; null when no active job
     # (unanalyzed-and-unqueued, or already analyzed). The partial unique index
     # uq_eval_jobs_game_active guarantees at most one active row per game.
@@ -266,6 +269,9 @@ class FlawListItem(BaseModel):
     termination: str | None
     platform: str
     platform_url: str | None
+    # Ply of the game's first move: 1 when Black moved first (Phase 293, D-18). The platforms
+    # count half-moves from the start position, so the card's deep link subtracts it.
+    first_ply: int = 0
     white_username: str | None
     black_username: str | None
     user_color: str

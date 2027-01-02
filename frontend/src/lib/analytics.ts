@@ -458,6 +458,8 @@ export const ACTION_TARGETS = [
   'reminder-banner-dismiss',
   'persona-open',
   'custom-setup-open',
+  // Phase 293: the analysis board's More menu.
+  'play-from-here',
   'bot-resume',
   'bot-discard',
   'bot-rematch',

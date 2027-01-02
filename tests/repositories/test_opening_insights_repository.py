@@ -1444,7 +1444,7 @@ async def test_query_handles_custom_fen_ply0_gracefully(db_session: AsyncSession
 
 
 @pytest.mark.asyncio
-async def test_custom_start_game_does_not_win_the_sample_but_keeps_its_counts(
+async def test_custom_start_game_neither_wins_the_sample_nor_counts(
     db_session: AsyncSession,
 ) -> None:
     """Regression for the production eviction (Sentry FLAWCHESS-5E).
@@ -1457,13 +1457,8 @@ async def test_custom_start_game_does_not_win_the_sample_but_keeps_its_counts(
     dropped the ENTIRE transition. In prod that silently deleted a 50-game
     W34/D0/L16 Evans Gambit line from the user's insights.
 
-    Two independent things must hold, and the pairing is the point (landmine 3):
-
-    1. The sample representative is a STANDARD-START game, at the deeper ply.
-    2. The counts are UNCHANGED — the custom-start game legitimately reached this
-       position and still contributes to n/w/d/l. A fix that excluded the row
-       entirely would also pass assertion 1, which is why the counts are asserted
-       against the exact seeded totals rather than just "greater than zero".
+    Since Phase 293 (D-07) such a game is in no statistic, so the transition has exactly the
+    standard games: their sample, at the deeper ply, and their counts.
     """
     user_id = 10
     H_ENTRY = 610003
@@ -1525,31 +1520,19 @@ async def test_custom_start_game_does_not_win_the_sample_but_keeps_its_counts(
     assert sample_game_id != custom_game_id
     assert sample_game_id == min(standard_game_ids)
 
-    # (2) The counts still include the custom-start game.
-    expected_n = OPENING_INSIGHTS_MIN_GAMES_PER_CANDIDATE + 1
-    assert row.n == expected_n, (
-        f"custom-start games must keep contributing to the counts: expected n={expected_n} "
-        f"({OPENING_INSIGHTS_MIN_GAMES_PER_CANDIDATE} standard + 1 custom), got {row.n}"
-    )
+    # (2) The counts are the standard games'.
+    expected_n = OPENING_INSIGHTS_MIN_GAMES_PER_CANDIDATE
+    assert row.n == expected_n
     assert row.l == expected_n, "all seeded games are losses for black"
     assert row.w == 0
     assert row.d == 0
 
 
 @pytest.mark.asyncio
-async def test_all_custom_start_group_yields_null_sample_pair(
+async def test_all_custom_start_group_yields_no_transition(
     db_session: AsyncSession,
 ) -> None:
-    """When EVERY game in a group is custom-start, the filtered aggregate is NULL.
-
-    `MIN(...) FILTER (WHERE initial_fen IS NULL)`
-    evaluates to NULL when the filter excludes every row, and asyncpg surfaces
-    that as Python None rather than an empty list. This is the seed's stated
-    residual — the group has no replayable SAN path and cannot be rendered — so
-    the SQL contract is "NULL sample, counts intact", and dropping it is the
-    service layer's job (see
-    test_row_wrapping_drops_all_custom_group_without_raising).
-    """
+    """A position reached only by custom-start games is no opening insight (Phase 293 D-07)."""
     user_id = 10
     H_ENTRY = 620003
 
@@ -1576,16 +1559,7 @@ async def test_all_custom_start_group_yields_null_sample_pair(
         **_default_call_args("black"),
     )
 
-    target = [r for r in rows if r.entry_hash == H_ENTRY]
-    assert len(target) == 1
-    row = target[0]
-
-    assert row.sample_pair is None, (
-        "with no standard-start game in the group the filtered MIN must be NULL, "
-        f"got {row.sample_pair!r}"
-    )
-    # The counts are still computed — only the sample is unavailable.
-    assert row.n == OPENING_INSIGHTS_MIN_GAMES_PER_CANDIDATE
+    assert [r for r in rows if r.entry_hash == H_ENTRY] == []
 
 
 # ---------------------------------------------------------------------------

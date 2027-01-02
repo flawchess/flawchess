@@ -68,6 +68,10 @@ export const CUSTOM_BOT_RESIGN_POLICY: BotResignPolicy = {
 /** The switch in the bot dialogs is on until the player turns it off. */
 export const DEFAULT_BOT_MAY_RESIGN = true;
 
+/** In a game from a chosen position the switch starts off (Phase 293 D-06): from a won position
+ * past move 20 the bot would resign after 3 to 5 of its turns. */
+export const POSITION_BOT_MAY_RESIGN = false;
+
 /**
  * The bars this game's bot resigns by, or `null` when it never does: the player
  * turned the switch off. With the switch on a styled bot keeps its style's own

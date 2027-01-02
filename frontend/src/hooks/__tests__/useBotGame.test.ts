@@ -1739,6 +1739,91 @@ describe('useBotGame', () => {
 
   // ─── no-away-time ──────────────────────────────────
 
+  describe('start position (Phase 293)', () => {
+    const WHITE_TO_MOVE = 'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4';
+    const BLACK_TO_MOVE = 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3';
+    const from = (startFen: string, userColor: 'white' | 'black'): BotGameSettings => ({
+      ...DEFAULT_SETTINGS,
+      startFen,
+      userColor,
+    });
+
+    it.each([
+      ['White', WHITE_TO_MOVE, 'white', ['e1', 'g1']],
+      ['Black', BLACK_TO_MOVE, 'black', ['g8', 'f6']],
+    ] as const)('the player moves first when it is their turn (%s)', async (_side, fen, color, [from_, to]) => {
+      const { result } = renderHook(() => useBotGame(from(fen, color), undefined, 'owner'));
+      expect(result.current.position).toBe(fen);
+      expect(result.current.activeColor).toBe(color);
+      await advance(1_000);
+      expect(mockSelectBotMove).not.toHaveBeenCalled();
+      act(() => void result.current.attemptMove(from_, to));
+      expect(result.current.liveGamePly).toBe(1);
+      expect(result.current.activeColor).toBe(color === 'white' ? 'black' : 'white');
+    });
+
+    it.each([
+      ['White', WHITE_TO_MOVE, 'black', 'e1g1', 'O-O'],
+      ['Black', BLACK_TO_MOVE, 'white', 'g8f6', 'Nf6'],
+    ] as const)('the bot moves first when it is its turn (%s), without its book', async (_s, fen, color, uci, san) => {
+      // A book move would be found for an empty history: 'e4' is in the prefix set.
+      mockPolicy.mockResolvedValue(BOOK_POLICY_E4_ONLY);
+      mockSelectBotMove.mockResolvedValueOnce(uci);
+      const { result } = renderHook(() => useBotGame(from(fen, color), undefined, 'owner'));
+      await advance(REVEAL_DELAY_MAX_MS + 1);
+      expect(mockSelectBookMoveSpy).not.toHaveBeenCalled();
+      expect(mockSelectBotMove.mock.calls[0]?.[0]).toBe(fen);
+      expect(result.current.moveHistory).toEqual([san]);
+      expect(result.current.activeColor).toBe(color);
+    });
+
+    it.each([WHITE_TO_MOVE, BLACK_TO_MOVE])('a reload resumes at the same position (%s)', async (fen) => {
+      const color = fen === WHITE_TO_MOVE ? 'white' : 'black';
+      const [from_, to] = color === 'white' ? ['e1', 'g1'] : ['g8', 'f6'];
+      const first = renderHook(() => useBotGame(from(fen, color), undefined, 'owner'));
+      act(() => void first.result.current.attemptMove(from_, to));
+      const { position, moveHistory, activeColor } = first.result.current;
+      first.unmount();
+
+      const saved = readSnapshot('owner');
+      expect(saved?.settings.startFen).toBe(fen);
+      const second = renderHook(() => useBotGame(saved!.settings, saved!, 'owner'));
+      expect(second.result.current).toMatchObject({ position, moveHistory, activeColor, viewedPly: 1 });
+      act(() => second.result.current.viewPly(0));
+      expect(second.result.current.position).toBe(fen);
+    });
+
+    it('a tab hidden before the first move is resumed at the position too', () => {
+      const first = renderHook(() => useBotGame(from(BLACK_TO_MOVE, 'black'), undefined, 'owner'));
+      act(() => void window.dispatchEvent(new Event('pagehide')));
+      first.unmount();
+      const saved = readSnapshot('owner');
+      const second = renderHook(() => useBotGame(saved!.settings, saved!, 'owner'));
+      expect(second.result.current).toMatchObject({ position: BLACK_TO_MOVE, activeColor: 'black' });
+    });
+
+    it('the finished game carries the position in its PGN, and newGame starts from it again', async () => {
+      mockSelectBotMove.mockResolvedValueOnce('e1g1');
+      const { result } = renderHook(() => useBotGame(from(BLACK_TO_MOVE, 'black'), undefined, 'owner'));
+      act(() => void result.current.attemptMove('g8', 'f6'));
+      await advance(REVEAL_DELAY_MAX_MS + 1);
+      act(() => result.current.resign());
+      const [entry] = listPendingStore('owner');
+      expect(entry?.pgn).toContain('[SetUp "1"]');
+      expect(entry?.pgn).toContain(`[FEN "${BLACK_TO_MOVE}"]`);
+      const replayed = new Chess();
+      replayed.loadPgn(entry!.pgn);
+      expect(replayed.history()).toEqual(['Nf6', 'O-O']);
+
+      mockPolicy.mockResolvedValue(BOOK_POLICY_E4_ONLY);
+      act(() => result.current.newGame());
+      expect(result.current).toMatchObject({ position: BLACK_TO_MOVE, activeColor: 'black' });
+      act(() => void result.current.attemptMove('g8', 'f6'));
+      await advance(REVEAL_DELAY_MAX_MS + 1);
+      expect(mockSelectBookMoveSpy).not.toHaveBeenCalled();
+    });
+  });
+
   describe('no-away-time', () => {
     it('clock bases equal the snapshot exactly at mount, even hours of real wall-clock time after savedAt', () => {
       const HOURS_LATER_MS = 5 * 60 * 60 * 1000;

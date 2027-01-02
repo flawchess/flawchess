@@ -9,9 +9,9 @@ Workflow: vanilla Claude Code since 2026-11-26 (SEED-261122-v4c). Next phase num
 
 ## Current Position
 
-Open: Phase 293 (play a bot from any position on the analysis board, SEED-261108-n9t with SEED-149), promoted 2027-01-02. `phases/293-play-from-here/CONTEXT.md` holds D-01 to D-17 and AC-1 to AC-16; branch `phase/293-play-from-here`, no code yet. First step: settle how a Black-to-move start is numbered (D-18, DATA-GAPS #35).
+Last closed: Phase 293 (play a bot from any position on the analysis board, SEED-261108-n9t with SEED-149; custom-start games are in no statistic; Black-to-move games numbered from ply 1), built and merged to `main` 2027-01-02, **not released**. No migration. Open threads, in `phases/293-play-from-here/UAT.md`: L-1 the prod repair of 561 games (`scripts/repair_black_start_plies.py`) **directly after the deploy**, on the owner's word; L-2 AC-4 and DATA-GAPS #35 after the workers have analysed them again; L-3 the feature on a real phone.
 
-Last closed: Phase 292 ("Disagree?" reports for Sparring, shared with Threat Check, SEED-270102-xaa; built and released 2027-01-02, #611). One migration, `a4c8e1d5b7f3`: renames `threat_check_reports` (22 rows on prod) to `disagree_reports` and adds a foreign key to `sparring_turns`. Deferred, in `phases/292-disagree-reports/SUMMARY.md`: a turn whose move grading failed for good cannot be reported.
+Before it: Phase 292 ("Disagree?" reports for Sparring, shared with Threat Check, SEED-270102-xaa; built and released 2027-01-02, #611). One migration, `a4c8e1d5b7f3`: renames `threat_check_reports` (22 rows on prod) to `disagree_reports` and adds a foreign key to `sparring_turns`. Deferred, in `phases/292-disagree-reports/SUMMARY.md`: a turn whose move grading failed for good cannot be reported.
 
 Before it: Phase 288 (Sparring, SEED-261204-eji, the fourth Train mode) together with Phase 291 (belts for Sparring, SEED-261228-b3t), merged to `main` on 2026-12-29 in one commit and released the same day, #604. It brought five migrations after Phase 290's `d3a7c5e9f1b2`: `b7d9f1a3c5e8`, `c4a8e2f6b1d3`, `d5b9f3a7c2e4`, `e7c1a5d9b3f6` and `f2d8b6c4a1e9`. All on prod. Open threads, in `phases/288-sparring/UAT.md` and `phases/291-sparring-belts/UAT.md`: U-6 grading speed and memory on prod after the first games (query there), U-5 a real phone (arrows, sounds, battery, an iPhone after a puzzle session), and the owner's longer-term questions (is a question at every move too much, are the belts' steps right after a few weeks).
 
@@ -23,9 +23,9 @@ Before it: Phase 287 (light app themes Frozen Lake and Zen Garden; built 2026-12
 
 Status: v2.37 Train for New Players & App Themes closed 2026-12-23 (phases 283 to 286, releases #561 to #579; tag on the forward-port of #579, `79013973e`, identical to `origin/production`)
 
-Per-phase detail is in `MILESTONES.md`, `milestones/v2.37-ROADMAP.md` and each phase's `SUMMARY.md`. Nothing on `main` waits for a release.
+Per-phase detail is in `MILESTONES.md`, `milestones/v2.37-ROADMAP.md` and each phase's `SUMMARY.md`. On `main` and not released: Phase 293 and the Sparring default 15+10.
 
-Last activity: 2027-01-02 - Phase 293 promoted (play from any position, SEED-261108-n9t)
+Last activity: 2027-01-02 - Phase 293 merged to `main` (play from any position), waits for a release
 
 Open threads carried forward (not blockers):
 

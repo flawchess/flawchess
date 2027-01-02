@@ -172,3 +172,19 @@ describe('LibraryGameCard "Pasted" badge', () => {
     expect(badges[0]?.textContent).toBe('Pasted');
   });
 });
+
+describe('LibraryGameCard "From position" label (Phase 293)', () => {
+  const FROM = 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3';
+  const label = () => screen.queryAllByTestId(`library-from-position-${GAME_ID}`);
+
+  it('is on a game from a custom start position, in place of the unknown opening', () => {
+    renderCard(<LibraryGameCard game={makeGame({ platform: 'flawchess', initial_fen: FROM, opening_name: null })} />);
+    expect(label().map((el) => el.textContent)).toContain('From position');
+    expect(screen.queryByText('Unknown Opening')).toBeNull();
+  });
+
+  it('is on no other game', () => {
+    renderCard(<LibraryGameCard game={makeGame({ initial_fen: null })} />);
+    expect(label()).toEqual([]);
+  });
+});

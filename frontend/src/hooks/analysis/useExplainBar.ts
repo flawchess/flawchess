@@ -56,6 +56,8 @@ export interface UseExplainBarOptions {
   flawMarkers: FlawMarker[] | null | undefined;
   /** The page's currentMainlinePly (-1 off the main line). */
   landingPly: number;
+  /** Stored ply of the first move (`first_ply` of the game), added for the lines endpoint. */
+  firstPly: number;
 
   // ── Tactic line state ─────────────────────────────────────────────────
   pendingFlaw: PendingFlaw | null;
@@ -103,6 +105,7 @@ export function useExplainBar(options: UseExplainBarOptions): UseExplainBarResul
     gameId,
     flawMarkers,
     landingPly,
+    firstPly,
     pendingFlaw,
     focusedFlaw,
     openLines,
@@ -123,7 +126,11 @@ export function useExplainBar(options: UseExplainBarOptions): UseExplainBarResul
   // landing ply; the got-it state needs none. Same query key as the page's fetchFlaw
   // observer, so the Best/Punish click is a cache hit.
   const linesPly = eligibleExplainMarker(flawMarkers, landingPly) !== null ? landingPly : null;
-  const { data: tacticLines } = useTacticLines(gameId, linesPly, isGameMode && linesPly !== null);
+  const { data: tacticLines } = useTacticLines(
+    gameId,
+    linesPly === null ? null : linesPly + firstPly,
+    isGameMode && linesPly !== null,
+  );
 
   const state = useMemo(
     () =>

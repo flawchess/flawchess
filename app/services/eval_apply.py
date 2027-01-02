@@ -85,6 +85,7 @@ from app.core.pv_lines import PvNode, pack_pv_lines
 from app.services.maia_engine import score_move
 from app.services.normalization import is_correspondence_time_control
 from app.services.opening_lookup import find_opening_ply_count
+from app.services.ply_numbering import WHITE_START_PLY, first_ply, index_by_ply
 
 # Max drain ticks that may leave a non-terminal hole before
 # the game is stamped complete anyway (with one aggregated warning/Sentry event).
@@ -281,7 +282,7 @@ def _collect_full_ply_targets(
     the post-game board (the position after the final push). Under the post-move
     convention the last played move's stored eval is the eval of that terminal
     position, so it must be evaluated. The terminal target has `is_terminal=True`,
-    `ply = <number of plies played>` (the final game_positions row, which has no move),
+    `ply = the game's last ply` (the final game_positions row, which has no move),
     and is never dedup'd. Its eval is written as the last move's post-move eval (for
     lichess-eval games only when lichess gave that move none); its pv is written on the final row by `_write_flaw_pvs` when the last
     move is a flaw, for every game. The full-ply lanes (lease, atomic submit, local drain)
@@ -326,9 +327,13 @@ def _collect_full_ply_targets(
         # is what chess.com served, and the games are still importable and viewable.
         return []
     targets: list[_FullPlyEvalTarget] = []
-    ply_count = 0
-    for ply, node in enumerate(game.mainline()):
-        ply_count = ply + 1
+    # A row 0 in a Black-to-move game means rows from before the Phase 293 repair, numbered from
+    # 0. Following them keeps each board on its own full_hash: one ply off, the opening cache
+    # would store this position's eval under the next position's hash.
+    start_ply = WHITE_START_PLY if WHITE_START_PLY in ply_meta else first_ply(board)
+    last_ply = start_ply
+    for ply, node in enumerate(game.mainline(), start=start_ply):
+        last_ply = ply + 1
         meta = ply_meta.get(ply)
         if meta is not None:
             fh, cp, mt = meta
@@ -370,11 +375,12 @@ def _collect_full_ply_targets(
     # best move, never a flaw to assess. Games that ended by resignation/timeout
     # leave a normal (not game-over) final board, so the last move IS assessable
     # (a pre-resignation blunder gets its after-eval).
-    if include_terminal and ply_count > 0 and not board.is_game_over():
+    has_moves = last_ply > start_ply
+    if include_terminal and has_moves and not board.is_game_over():
         targets.append(
             _FullPlyEvalTarget(
                 game_id=game_id,
-                ply=ply_count,
+                ply=last_ply,
                 full_hash=0,
                 board=board.copy(),
                 eval_cp=None,
@@ -382,13 +388,13 @@ def _collect_full_ply_targets(
                 is_terminal=True,
             )
         )
-    elif include_terminal and ply_count > 0 and board.is_game_over():
+    elif include_terminal and has_moves and board.is_game_over():
         # The final board is game-over (checkmate/stalemate/insufficient
         # material), which means the last real move was the game-ending move. Its
         # post-move eval is the unevaluable terminal position — legitimately NULL,
-        # not a hole. Mark ends_game=True on the last real target (ply = ply_count - 1)
+        # not a hole. Mark ends_game=True on the last real target (ply = last_ply - 1)
         # so _apply_full_eval_results skips it in the failed_ply_count counter.
-        game_ending_ply = ply_count - 1
+        game_ending_ply = last_ply - 1
         for target in reversed(targets):
             if target.ply == game_ending_ply:
                 target.ends_game = True
@@ -1600,7 +1606,9 @@ async def refresh_game_flaw_counts_and_accuracy(
     # an interior eval hole (or a 0-move game) regardless of this pass's completion
     # stamp, so a holed game correctly leaves all four columns NULL while the
     # oracle-count UPDATE below still executes unconditionally.
-    accuracy_acpl_result = compute_game_accuracy_acpl(positions)
+    accuracy_acpl_result = compute_game_accuracy_acpl(
+        positions, custom_start=game.initial_fen is not None
+    )
 
     games_table = Game.__table__
     # Bug fix: DB errors here MUST propagate — if the oracle-count UPDATE
@@ -2286,7 +2294,7 @@ async def _refresh_blobs_completed(session: AsyncSession, game_id: int) -> None:
 
 def _replay_board_at_ply(pgn_text: str, game_id: int) -> dict[int, chess.Board] | None:
     """Replay a stored PGN to {ply: board before that ply's move}, plus the final board at
-    ply = number of moves; None on parse failure.
+    the game's last ply; None on parse failure.
 
     A raise here is a bug (stored PGN parsed cleanly at import), so it is captured to
     Sentry the same way _collect_full_ply_targets does; the caller returns an empty lease,
@@ -2304,14 +2312,16 @@ def _replay_board_at_ply(pgn_text: str, game_id: int) -> dict[int, chess.Board] 
 
     board_at_ply: dict[int, chess.Board] = {}
     board = pgn_game.board()
-    for ply, node in enumerate(pgn_game.mainline()):
+    ply = first_ply(board)
+    for node in pgn_game.mainline():
         board_at_ply[ply] = board.copy()
         board.push(node.move)
-    # Bug fix (Phase 274 review): the final position (ply = number of moves) was missing,
+        ply += 1
+    # Bug fix (Phase 274 review): the final position (the last ply) was missing,
     # so the allowed line of a last-move flaw had no start board and tier 4 stored it as a
     # permanent `[]` even when the final row held the refutation pv (engine and lichess-eval
     # games alike). A game-over final board has no pv and still becomes a sentinel below.
-    board_at_ply[len(board_at_ply)] = board.copy()
+    board_at_ply[ply] = board.copy()
     return board_at_ply
 
 
@@ -2609,6 +2619,7 @@ def _build_flaw_blob_tag_updates(
     exactly the keys it is given). The caller groups the result by key set before the
     executemany so no batch mixes column sets.
     """
+    positions = index_by_ply(positions)
     updates: list[dict[str, Any]] = []
     for flaw_ply, lines in null_lines.items():
         blob_pair = blob_map.get(flaw_ply)
@@ -3311,7 +3322,7 @@ async def _apply_bestmove_submit(
        the SAME `_eval_of_position_map` + `_collect_full_ply_targets` primitives
        `_build_bestmove_lease_positions` uses (lease and submit reconstruct
        from the identical source of truth, so they structurally agree).
-    3. Tamper guard: a submitted ply outside `[0, game_length)` is
+    3. Tamper guard: a submitted ply that is no move of the game is
        422'd before any write. An in-range ply that is NOT a real candidate is
        intentionally NOT rejected here — `_build_best_move_candidates`
        independently recomputes the candidate-ply set from `targets` +
@@ -3362,7 +3373,7 @@ async def _apply_bestmove_submit(
         include_terminal=False,
         stored_best_move_by_ply=stored_best_move_by_ply,
     )
-    game_length = len(targets)
+    move_plies = {t.ply for t in targets}
 
     # Position-keyed surrogate for a fresh engine pass: best_cp/mate
     # come from the inverse-shift reconstruction; best_uci is the row's OWN
@@ -3418,7 +3429,7 @@ async def _apply_bestmove_submit(
 
     # Structural in-range tamper guard, before any write.
     for e in body.evals:
-        if not (0 <= e.ply < game_length):
+        if e.ply not in move_plies:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Unknown or foreign ply",

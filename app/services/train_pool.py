@@ -78,6 +78,7 @@ from app.services.flaws_service import (
     MISTAKE_DROP,
     classify_severity,
 )
+from app.services.ply_numbering import first_ply
 
 # Low end of the ~20-25% expected-score band for the winnability floor.
 WINNABILITY_FLOOR_ES: float = 0.20
@@ -1058,12 +1059,13 @@ def _prior_position_lateral(
 def servable_blunder_predicates(
     expected_score: ColumnElement[float],
 ) -> tuple[ColumnElement[bool], ...]:
-    """The seven predicates that make a blunder servable as a Train puzzle (Phase 263 D-06).
+    """The eight predicates that make a blunder servable as a Train puzzle (Phase 263 D-06).
 
     Blunder severity, the mover is the game's owner (`player_only_gate`, never a hand-rolled
     `ply % 2`), a non-empty `missed_pv_lines` answer key, the dead band, second best not winning,
-    the difficulty floor (Phase 284 D-07, `difficulty_floor_admissible`) and the PRE-flaw-move
-    winnability floor on `expected_score`. One definition shared by the own
+    the difficulty floor (Phase 284 D-07, `difficulty_floor_admissible`), a game from the
+    standard start (Phase 293 D-07: a custom start can be a position no normal game reaches) and
+    the PRE-flaw-move winnability floor on `expected_score`. One definition shared by the own
     pool (`pool_entry_stmt`) and the foreign draw (`foreign_band_candidates_stmt`), so a foreign
     blunder can never pass a looser test than an own one. The caller scopes the rows (the owner's
     `GameFlaw.user_id`); `GameFlaw` and `Game` must be in the FROM clause.
@@ -1074,6 +1076,7 @@ def servable_blunder_predicates(
     """
     return (
         GameFlaw.severity == _SEVERITY_BLUNDER,
+        Game.initial_fen.is_(None),
         player_only_gate(GameFlaw.ply, Game.user_color),
         answer_key_present(GameFlaw.missed_pv_lines),
         dead_band_admissible(GameFlaw.missed_pv_lines, GameFlaw.ply),
@@ -1093,7 +1096,7 @@ def pool_entry_stmt(user_id: int) -> Select[tuple[GameFlaw, Game]]:
     == blunder, a non-empty `missed_pv_lines` answer-key blob, and the
     PRE-flaw-move position (a correlated LATERAL lookup,
     `_prior_position_lateral`, on `ply - 1`, LEFT-joined since a ply-0 flaw has
-    no `ply - 1` row to match) clearing `WINNABILITY_FLOOR_ES`. The six
+    no `ply - 1` row to match) clearing `WINNABILITY_FLOOR_ES`. The
     servability predicates live in `servable_blunder_predicates`, shared with
     the foreign draw.
 
@@ -1198,7 +1201,7 @@ def _foreign_servable_blunders_stmt(
     """Stage two of the foreign draw: servable blunders of the sampled games.
 
     Joins each sampled game to its OWNER's `game_flaws` rows (`GameFlaw.user_id == Game.user_id`)
-    and applies `servable_blunder_predicates`, the same six predicates `pool_entry_stmt` uses
+    and applies `servable_blunder_predicates`, the same predicates `pool_entry_stmt` uses
     (D-06, no extra servability predicate: no `full_evals_completed_at`, no facepalm cut, D-14).
     Selects light columns only: no PGN, no user id, no username (D-21), so nothing that
     identifies the owner leaves the statement.
@@ -1707,6 +1710,7 @@ def blob_pending_stmt(user_id: int) -> Select[tuple[int]]:
         .where(
             GameFlaw.user_id == user_id,
             GameFlaw.severity == _SEVERITY_BLUNDER,
+            Game.initial_fen.is_(None),
             player_only_gate(GameFlaw.ply, Game.user_color),
             answer_key_pending(GameFlaw.missed_pv_lines),
             expected_score >= WINNABILITY_FLOOR_ES,
@@ -1742,28 +1746,29 @@ def replay_at_ply(pgn: str, ply: int) -> PlyReplay | None:
 
     Args:
         pgn: The game's full PGN text.
-        ply: The half-move index to reconstruct the position at (0 = the
-            starting position).
+        ply: The ply to reconstruct the position at (the starting position is ply 0,
+            or 1 when Black moves first, see `ply_numbering`).
 
     Returns:
-        The replay, or None if the PGN could not be parsed or `ply` is past the
-        end of the game.
+        The replay, or None if the PGN could not be parsed or `ply` is outside
+        the game.
     """
     try:
         game = chess.pgn.read_game(io.StringIO(pgn))
         if game is None:
             return None
         moves = list(game.mainline_moves())
-        if ply > len(moves):
-            return None
         board = game.board()
-        for move in moves[:ply]:
+        index = ply - first_ply(board)
+        if not 0 <= index <= len(moves):
+            return None
+        for move in moves[:index]:
             board.push(move)
         fen = board.fen()
-        last_move_uci = moves[ply - 1].uci() if ply > 0 else None
-        if ply == len(moves):
+        last_move_uci = moves[index - 1].uci() if index > 0 else None
+        if index == len(moves):
             return PlyReplay(fen, last_move_uci, None, None, None)
-        next_move = moves[ply]
+        next_move = moves[index]
         next_move_san = board.san(next_move)
         board.push(next_move)
         return PlyReplay(

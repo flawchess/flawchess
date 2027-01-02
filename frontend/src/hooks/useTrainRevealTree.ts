@@ -45,6 +45,7 @@ import { useStockfishEngine } from '@/hooks/useStockfishEngine';
 import { useTreeMoveGrading } from '@/hooks/useTreeMoveGrading';
 import type { TreeSeedEval } from '@/hooks/useTreeMoveGrading';
 import { useEngineDisplaySettings } from '@/lib/engineSettings';
+import { plyFromFen } from '@/lib/gamePlies';
 import type { ExploreMoveSource } from '@/lib/trainTelemetry';
 import {
   DEFAULT_ROOT_FOCUS,
@@ -208,16 +209,6 @@ type ChipLineSpec = [key: RoleKey, uci: string];
 
 /** Never consulted: `canGoForward` only asks whether a target exists. */
 const NO_LAST_CHILDREN: ReadonlyMap<NodeId | null, NodeId> = new Map();
-
-/** Ply offset of a FEN, from its side-to-move and fullmove fields. */
-export function fenToPly(fen: string): number {
-  const parts = fen.split(' ');
-  const side = parts[1];
-  const fullmove = parts[5];
-  if (side === undefined || fullmove === undefined) return 0;
-  const ply = (Number(fullmove) - 1) * 2 + (side === 'b' ? 1 : 0);
-  return Number.isNaN(ply) ? 0 : ply;
-}
 
 /** The chip that owns the shown position (see module docs). */
 function deriveActiveChip(
@@ -715,7 +706,7 @@ export function useTrainRevealTree({
     chipMove,
     lastMove: board.lastMove,
     currentPathUcis,
-    rootPly: fenToPly(startFen),
+    rootPly: plyFromFen(startFen),
     selectChip,
     playMove,
     playLine,

@@ -12,6 +12,10 @@
  * markers) must therefore filter to the user's own plies, or it counts/shows the
  * opponent's gems/greats too. This helper is the single source of that parity rule
  * so no site duplicates the `ply % 2` expression.
+ *
+ * A game that Black started has Black's moves at the even list positions. Both helpers
+ * therefore take `startPly`, the plies before the first move (`plyFromFen(initial_fen)`,
+ * lib/gamePlies.ts). It is required so that no caller can forget it.
  */
 
 /**
@@ -20,10 +24,8 @@
  * ownership is undefined without a known user color, and the safe default for a
  * user-only filter is to exclude rather than over-count.
  */
-export function isUserPly(ply: number, userColor: 'white' | 'black' | string): boolean {
-  if (userColor === 'white') return ply % 2 === 0;
-  if (userColor === 'black') return ply % 2 === 1;
-  return false;
+export function isUserPly(ply: number, userColor: 'white' | 'black' | string, startPly: number): boolean {
+  return moverColorAtPly(ply, startPly) === userColor;
 }
 
 /**
@@ -34,6 +36,6 @@ export function isUserPly(ply: number, userColor: 'white' | 'black' | string): b
  * needed by the Move Stats component to bucket BOTH
  * players' counts, not just the user's.
  */
-export function moverColorAtPly(ply: number): 'white' | 'black' {
-  return ply % 2 === 0 ? 'white' : 'black';
+export function moverColorAtPly(ply: number, startPly: number): 'white' | 'black' {
+  return (ply + startPly) % 2 === 0 ? 'white' : 'black';
 }

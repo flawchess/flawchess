@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Chess } from 'chess.js';
-import { BookOpen, Calendar, Clock, Equal, ExternalLink, Hash, Minus, Plus, Search } from 'lucide-react';
+import { BookOpen, Calendar, Clock, Equal, ExternalLink, Hash, MapPin, Minus, Plus, Search } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -30,6 +30,7 @@ import type { MoveStatsCellRef } from '@/components/library/MoveStats';
 import { DESKTOP_BOARD_SIZE, DESKTOP_EVAL_CHART_HEIGHT_CLASS } from '@/lib/gameCardGeometry';
 import { flawMoveCategory } from '@/lib/moveStatsCounts';
 import type { MoveStatCategory, MoveStatSide } from '@/lib/moveStatsCounts';
+import { plyFromFen, storedPly } from '@/lib/gamePlies';
 import { moverColorAtPly } from '@/lib/plyOwnership';
 import { TagChip, TagLegend } from '@/components/library/TagChip';
 import { TacticMotifGroup } from '@/components/library/TacticMotifGroup';
@@ -117,9 +118,16 @@ interface PerPly {
  * moved piece sits at perPly[i].to, where the corner glyph marks flaws and best-move
  * tiers. Stops early on a malformed SAN — earlier plies still scrub.
  */
-function buildPerPly(moves: string[] | null): PerPly[] | null {
+function buildPerPly(moves: string[] | null, initialFen: string | null): PerPly[] | null {
   if (!moves || moves.length === 0) return null;
-  const chess = new Chess();
+  let chess: Chess;
+  try {
+    chess = new Chess(initialFen ?? undefined);
+  } catch {
+    // The server's rules for a start position are more lenient than chess.js (a move number
+    // of 0, for example). One such game must not take the whole list down.
+    return null;
+  }
   const out: PerPly[] = [];
   for (const san of moves) {
     let mv;
@@ -288,7 +296,10 @@ export function LibraryGameCard({
     }
   }, [isAnalyzed, isInFlight, isControlled, onInFlightChange, game.game_id]);
 
-  const perPly = useMemo(() => buildPerPly(game.moves), [game.moves]);
+  const perPly = useMemo(
+    () => buildPerPly(game.moves, game.initial_fen),
+    [game.moves, game.initial_fen],
+  );
   // Last eval'd ply = the eval-chart slider's max (and its default resting position
   // on the Games subtab). The chart trims trailing eval-less plies (trimToEvalRange),
   // so this is the last point with a non-null es. Used to decide whether the header
@@ -436,6 +447,7 @@ export function LibraryGameCard({
   // surface deliberately shows both players' cells.
   const categoryPlies = useMemo(() => {
     const m = new Map<string, number[]>();
+    const startPly = plyFromFen(game.initial_fen);
     const push = (category: MoveStatCategory, side: MoveStatSide, ply: number): void => {
       const key = categoryPliesKey(category, side);
       const arr = m.get(key);
@@ -443,15 +455,15 @@ export function LibraryGameCard({
       else m.set(key, [ply]);
     };
     for (const fm of game.flaw_markers ?? []) {
-      push(flawMoveCategory(fm), moverColorAtPly(fm.ply), fm.ply);
+      push(flawMoveCategory(fm), moverColorAtPly(fm.ply, startPly), fm.ply);
     }
     for (const pt of game.eval_series ?? []) {
       if (pt.best_move_tier == null) continue;
-      push(pt.best_move_tier, moverColorAtPly(pt.ply), pt.ply);
+      push(pt.best_move_tier, moverColorAtPly(pt.ply, startPly), pt.ply);
     }
     for (const arr of m.values()) arr.sort((a, b) => a - b);
     return m;
-  }, [game.flaw_markers, game.eval_series]);
+  }, [game.flaw_markers, game.eval_series, game.initial_fen]);
 
   // Gem/great/best/good tier per ply — drives the scrubbed-miniboard corner badge
   // (below). Sourced from eval_series.best_move_tier, which is POSITION-scoped
@@ -846,7 +858,7 @@ export function LibraryGameCard({
   // scrubbed back), omit the ply so the analysis board opens the game at ply 0. When
   // scrubbed to an earlier move, deep-link to that move's ply. isScrubbedBack already
   // means "slider is somewhere other than the last eval'd (end) ply".
-  const analyzePly = isScrubbedBack ? scrubPly : null;
+  const analyzePly = isScrubbedBack ? storedPly(game, scrubPly) : null;
   const analyzeTo = buildGameAnalysisUrl(game.game_id, analyzePly);
   const platformIconAndLink = (
     <span className="ml-auto shrink-0 flex items-center gap-1.5 text-muted-foreground">
@@ -913,14 +925,32 @@ export function LibraryGameCard({
     </CardHeader>
   );
 
-  // Opening line
+  // A custom-start game has no opening to look up, unless the platform named one.
+  const isFromPosition = game.initial_fen !== null;
+  const openingName =
+    game.opening_name ?? (isFromPosition ? null : <span className="italic">Unknown Opening</span>);
+  // Why such a game is in no statistic (Phase 293 D-14).
+  const fromPositionLabel = isFromPosition && (
+    <span data-testid={`library-from-position-${game.game_id}`}>From position</span>
+  );
+
+  // Opening line (below lg). The column is as narrow as 106px on a phone, so the label gets a
+  // line of its own there, which may wrap.
   const openingLine = (
-    <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-      <BookOpen className="h-3.5 w-3.5 shrink-0" />
-      <span className="truncate">
-        {game.opening_name ?? <span className="italic">Unknown Opening</span>}
-      </span>
-    </div>
+    <>
+      {openingName !== null && (
+        <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+          <BookOpen className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">{openingName}</span>
+        </div>
+      )}
+      {fromPositionLabel && (
+        <div className="flex items-start gap-1.5 text-sm text-muted-foreground">
+          <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          {fromPositionLabel}
+        </div>
+      )}
+    </>
   );
 
   // Metadata items
@@ -959,10 +989,21 @@ export function LibraryGameCard({
   // Used only by the desktop body; does not affect the body below lg.
   const desktopMetaStrip = (
     <div className="flex items-center gap-2 text-sm text-muted-foreground min-w-0">
-      <BookOpen className="h-3.5 w-3.5 shrink-0" />
-      <span className="truncate min-w-0">
-        {game.opening_name ?? <span className="italic">Unknown Opening</span>}
-      </span>
+      {openingName !== null && (
+        <>
+          <BookOpen className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate min-w-0">{openingName}</span>
+        </>
+      )}
+      {openingName !== null && fromPositionLabel && <span className="shrink-0">·</span>}
+      {fromPositionLabel && (
+        <span className="shrink-0">
+          <span className="inline-flex items-center gap-1">
+            <MapPin className="h-3.5 w-3.5 shrink-0" />
+            {fromPositionLabel}
+          </span>
+        </span>
+      )}
       {timeControlItem && <span className="shrink-0">·</span>}
       {timeControlItem && <span className="shrink-0">{timeControlItem}</span>}
       {moveCountItem && <span className="shrink-0">·</span>}
@@ -1159,6 +1200,7 @@ export function LibraryGameCard({
                   flawMarkers={game.flaw_markers}
                   phaseTransitions={game.phase_transitions}
                   moves={game.moves ?? []}
+                  initialFen={game.initial_fen}
                   flipped={game.user_color === 'black'}
                   userColor={userColor}
                   onActivePlyChange={setScrubPly}
@@ -1262,6 +1304,7 @@ export function LibraryGameCard({
                       flawMarkers={game.flaw_markers}
                       phaseTransitions={game.phase_transitions}
                       moves={game.moves ?? []}
+                      initialFen={game.initial_fen}
                       flipped={game.user_color === 'black'}
                       userColor={userColor}
                       onActivePlyChange={setScrubPly}

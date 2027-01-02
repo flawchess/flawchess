@@ -82,6 +82,7 @@ from app.services.flaws_service import (
 )
 from app.services.normalization import is_correspondence_time_control, parse_base_and_increment
 from app.services.openings_service import derive_user_result
+from app.services.ply_numbering import first_ply_from_fen
 from app.services.tactic_detector import (
     TacticMotif,
     TacticMotifInt,
@@ -1208,6 +1209,7 @@ def _build_flaw_item(
         termination=game.termination,
         platform=game.platform,
         platform_url=game.platform_url,
+        first_ply=first_ply_from_fen(game.initial_fen),
         white_username=game.white_username,
         black_username=game.black_username,
         user_color=game.user_color,
@@ -1523,6 +1525,8 @@ async def query_flaws(
         # Pasted games (stored rated=False) stay reachable in the Flaws list under
         # the Rated default; bot games are decided by include_bot_games (Phase 278).
         pasted_games_bypass_rated=True,
+        # Games from a chosen position stay in the list, with their own label (Phase 293).
+        include_custom_start=True,
     )
     base_stmt = base_stmt.where(GameFlaw.game_id.in_(game_filter_stmt))
 
@@ -2142,6 +2146,8 @@ async def query_filtered_games(
         # Pasted games (stored rated=False) stay reachable in the Games list under
         # the Rated default; bot games are decided by include_bot_games (Phase 278).
         pasted_games_bypass_rated=True,
+        # Games from a chosen position stay in the list, with their own label (Phase 293).
+        include_custom_start=True,
     )
 
     # Count total matching games (before pagination).

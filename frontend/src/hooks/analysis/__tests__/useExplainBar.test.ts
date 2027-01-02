@@ -168,6 +168,7 @@ function useHarness(game: GameFlawCard, initialPly: number) {
     gameId: GAME_ID,
     flawMarkers: game.flaw_markers,
     landingPly,
+    firstPly: 0,
     pendingFlaw,
     focusedFlaw,
     openLines,

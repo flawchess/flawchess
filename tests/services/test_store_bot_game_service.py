@@ -24,6 +24,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.models.bot_game_settings import BotGameSettings
 from app.models.game import Game
+from app.models.game_position import GamePosition
+from app.repositories.game_repository import count_wins_by_persona
 from app.repositories.user_rating_anchors_repository import upsert_anchor
 from app.repositories.user_repository import update_profile
 from app.schemas.bots import StoreBotGameRequest, StoreBotGameResponse
@@ -582,3 +584,61 @@ class TestPersonaNameAndCalibratedRating:
         headers = _reparse_stored_pgn(game.pgn)
         assert headers["Black"] == FLAWCHESS_BOT_USERNAME
         assert headers["BlackElo"] == str(_TEST_BOT_ELO)
+
+
+# ─── "Play from here" (Phase 293) ─────────────────────────────────────────────
+
+_START_BLACK = "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3"
+# As chess.js writes it, which numbers a first Black move "3. ...".
+_PGN_FROM_POSITION = (
+    f'[SetUp "1"]\n[FEN "{_START_BLACK}"]\n[Result "0-1"]\n'
+    '[Termination "resignation"]\n[TimeControl "180+2"]\n\n'
+    "3. ... Nf6 {[%clk 0:03:00]} 4. O-O {[%clk 0:02:58]} Bc5 {[%clk 0:02:56]} 0-1\n"
+)
+
+
+class TestGameFromChosenPosition:
+    """AC-13 and AC-14: stored with its start position, no opening, no star."""
+
+    async def test_start_position_and_plies_are_stored(self, db_session: AsyncSession) -> None:
+        await ensure_test_user(db_session, _TEST_USER_ID)
+        request = _make_request(pgn=_PGN_FROM_POSITION, user_color="black")
+        response = await store_bot_game(db_session, _TEST_USER_ID, request)
+
+        game = await db_session.get(Game, response.game_id)
+        assert game is not None
+        assert game.initial_fen == _START_BLACK
+        assert (game.opening_eco, game.opening_name) == (None, None)
+        rows = await db_session.execute(
+            select(GamePosition.ply, GamePosition.move_san, GamePosition.clock_seconds)
+            .where(GamePosition.game_id == game.id)
+            .order_by(GamePosition.ply)
+        )
+        # Black's first move has ply 1 (D-18), and every move keeps its own clock.
+        assert [tuple(row) for row in rows.all()] == [
+            (1, "Nf6", 180.0),
+            (2, "O-O", 178.0),
+            (3, "Bc5", 176.0),
+            (4, None, None),
+        ]
+        # The stamped PGN still opens at the position.
+        stored = chess.pgn.read_game(io.StringIO(game.pgn))
+        assert stored is not None
+        assert stored.board().fen() == _START_BLACK
+
+    async def test_a_win_earns_no_star(self, db_session: AsyncSession) -> None:
+        await ensure_test_user(db_session, _TEST_USER_ID)
+        persona = {"persona_id": "grinder-1200", "persona_name": "Test"}
+        for pgn, wins in ((_PGN_FROM_POSITION, {}), (_PGN_CHECKMATE, {"grinder-1200": 1})):
+            color = "black" if pgn is _PGN_FROM_POSITION else "white"
+            request = _make_request(pgn=pgn, user_color=color).model_copy(update=persona)
+            await store_bot_game(db_session, _TEST_USER_ID, request)
+            assert await count_wins_by_persona(db_session, _TEST_USER_ID) == wins
+
+    async def test_a_start_position_that_is_none_is_refused(self, db_session: AsyncSession) -> None:
+        await ensure_test_user(db_session, _TEST_USER_ID)
+        pgn = _PGN_CHECKMATE.replace("[Result", '[SetUp "1"]\n[FEN "nonsense"]\n[Result', 1)
+        result = await store_bot_game_or_reason(
+            db_session, _TEST_USER_ID, _make_request(pgn=pgn), now_utc=_NOW
+        )
+        assert result == "no_moves"

@@ -63,9 +63,10 @@ export function bestMoveDotSpec(
   point: EvalPoint,
   highlightedPlies?: ReadonlySet<number> | null,
   userColor?: 'white' | 'black',
+  startPly = 0,
 ): BestMoveDotSpec | null {
   if (!isRareMoveTier(point.best_move_tier) || point.es == null) return null;
-  if (userColor != null && !isUserPly(point.ply, userColor)) return null;
+  if (userColor != null && !isUserPly(point.ply, userColor, startPly)) return null;
   const highlightActive = highlightedPlies != null && highlightedPlies.size > 0;
   const matched = highlightActive && highlightedPlies!.has(point.ply);
   return {

@@ -39,15 +39,52 @@ analysed like any other game, and counts in no statistics.
   are not carried into the new game: they would count twice.
 - **D-17** A `trackFeature` event for the menu item, registered in `FeatureEventMap`.
 
-## To settle before code
+## D-18: how a Black-to-move start is numbered (settled 2027-01-02, Claude, overridable)
 
-**How a Black-to-move start is numbered.** Plies are numbered from 0 in `process_game_pgn` whatever the side to move,
-and all readers take an even ply as White's. Likely answer: the first move of such a game gets ply 1. First list what
-reads ply 0 or equates ply and list index: `ply_count`, the eval queue with lease, submit and entry evals, the resweep,
-`game_flaws`, `game_best_moves`, the flaw walk (`range(1, len(positions))` in `flaws_service`), the health canaries, the
-analysis board's main line, eval chart and `?ply=` links. The alternative is a start color that every reader looks up.
-Record the choice and its reasons here as D-18, and bring the owner in if it turns the phase into something much
-larger.
+**Choice: the first move of such a game gets ply 1.** An even ply stays White's everywhere. Rows run from 1 to
+N + 1 for N moves, there is no row 0, and `games.ply_count` stays "the last ply" (N + 1), which the resweep and the
+canaries rely on. Only the side to move counts, not the FEN's move number: the FEN's number is used for display only.
+
+**Why not a start color that readers look up:** the parity rule is the more widely used of the two assumptions. It is
+in about 70 calls of the SQL and Python helpers (`is_opponent_expr`, `mover_color_expr`, `mover_color_for_ply`, 35 of
+them in `library_repository`), and in raw SQL in the canaries and scripts. Each would need the game's start color, and
+a forgotten one would be silently wrong again, which is how #35 came about.
+
+**What equates ply and list index, and changes** (read in the code on 2027-01-02):
+
+| Place | Assumption | Change |
+|---|---|---|
+| `zobrist.process_game_pgn` | `enumerate` from 0, `ply_count = len(nodes)` | the source: start at 0 or 1 from `board.turn` |
+| `eval_apply._collect_full_ply_targets`, `_replay_board_at_ply` | PGN walk from 0; terminal ply = number of moves | same offset; terminal and game-ending ply from the last ply |
+| `eval_remote` lease (`fen_by_ply`) | PGN walk from 0, `terminal_ply = len(...)` | same offset. Workers only echo plies, so the fleet needs no update |
+| Submit guards (`game_length` in `eval_remote` and `eval_apply`) | valid plies are 0 to N - 1 | the plies of the game's own moves. Missed in the first reading, found by the AC-1 test: every submit for such a game would have been refused |
+| `eval_entry._snapshot_boards`, `_entry_eval_stored` | PGN walk from 0; "no row before the start" means ply 0 | same offset; the start is the first ply |
+| `maia_flaw_scoring` board rebuild | PGN walk from 0 | same offset |
+| `flaws_service` (fen map, flaw walk, tags, move time) and `eval_apply` pre-flaw eval | `positions[n]` is ply n | one helper puts an empty row in front, so index = ply holds again. `scripts/retag_flaws.py` already does this |
+| `accuracy_acpl` | start eval sits at position 0, White moves first | read the first ply from the rows |
+| `library_service` | moves replayed from the standard start, a phase change at ply 0 is no transition, book depth from the moves alone | use `initial_fen`; first ply instead of 0; book depth 0 for custom starts |
+| Canary h (`ply_gaps`) | the first ply is 0 | allow 1 for a Black-to-move start |
+| Frontend: analysis board, Library card, eval chart, gem sweep | `mainLine[ply]`, `moves[ply]` | stored plies are converted to list indexes where the game data arrives, and back for `?ply=` and the tactic lines. The few parity checks (`plyOwnership`, the chart label, the clocks) get the start side |
+
+**Checked, no change:** the resweep and canaries e, i, j, k (they use `ply_count` and ply differences), the eval cache,
+`game_best_moves`, SQL by ply. Threat Check and Sparring leave custom starts out. Blunder Check and the Train pool also
+equate ply and index, but lose these games through D-07.
+
+**Found on the way, for White-to-move starts too, and fixed here because AC-1, AC-2 and AC-6 need it:** the Library card
+and the "best" label replay the moves from the standard start; book moves are matched without looking at the start; and
+accuracy assumes a start eval of +0.15, so from a lost position the first move is charged with the whole deficit. For
+custom starts the first move is left neutral in accuracy and ACPL.
+
+**Known limit, not changed:** the eval of the start position is not stored, so the first move of a game never gets a
+mistake or blunder label. In "Play from here" that is the move from the chosen position. Storing it is a separate step
+(deferred).
+
+**Size:** 8 backend files, one canary check, about 10 frontend files. No migration, no worker update. Not much larger
+than planned.
+
+**Repair:** 592 games (558 of 29 registered users, 34 of 2 guests), 26,829 plies, 30 flaw rows, 9 best-move rows, no
+Train puzzle. Between the deploy and the repair these games are shown one move off, so the repair should follow the
+deploy directly.
 
 ## Order
 
@@ -58,9 +95,35 @@ larger.
 
 The feature must not be released before 1 and 2. Its games would be stored wrong and counted.
 
+## Progress
+
+- **Step 1, done 2027-01-02.** Numbering in backend, canary and frontend; AC-1 and the repair's AC-3 are tested. The
+  repair puts a game back to the state after a fresh import and queues it at the new `TIER_REPAIR` (after the users'
+  own requests). Shifting the stored evals instead would save engine time (about 27,000 positions), but would need its
+  own code for lines, flaws and best moves, and would not be comparable with a fresh analysis. Dry run on prod: 561 of
+  561 clean (`DATA-GAPS.md` #35).
+- **Step 2, done 2027-01-02.** `include_custom_start=False` in `apply_game_filters`; True only for the Library's two
+  lists. Also outside the shared filter: the ranked sample behind the endgame statistics and the percentiles
+  (`canonical_slice_sql`), the Train pool (own, other users' and pending puzzles), Blunder Check, the decoy puzzles,
+  bot stars. The percentiles of the about 110 users with such games refresh at their next import.
+- **Step 3, done 2027-01-02.** Choices made while building:
+  - The position travels in the URL (`/bots?fen=...&color=...`), so it survives a reload and the discard of an
+    unfinished game. Once the game starts it is `BotGameSettings.startFen`, which the saved game (still version 1, the
+    field is optional), the store queue and Rematch carry already.
+  - The standard start, whatever its counters, gives the plain roster and a normal game that counts.
+  - A bot game from a position gets no opening name: the lookup assumes the standard start.
+  - The server's PGN header stamping dropped `[SetUp]` and `[FEN]`. Found by the storage test, fixed in `bot_game_pgn.py`.
+  - A game with its own start position now opens on that position when the link names no ply, before its first move.
+    Every other game still opens on its first move. This also applies to imported custom-start games.
+  - When the game could not be stored, "Analyze" opens the start position without the moves.
+  - The "From position" label has its own line below `lg`, because the column is only about 106 px wide on a phone.
+
+Evidence per criterion: `SUMMARY.md`.
+
 ## Deferred
 
 - "Play from here" on the "Moves that Cost You" cards.
+- An eval for the start position, so that the first move can get a mistake or blunder label (D-18).
 - Practising a position repeatedly with goals or a schedule (SEED-184).
 - Sparring from a position.
 - Benchmark scripts (`gen_benchmarks.py`) leave custom starts in, as in SEED-149 D-04.

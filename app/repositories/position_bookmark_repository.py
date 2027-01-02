@@ -186,6 +186,9 @@ async def get_top_positions_for_color(
             GamePosition.user_id == user_id,
             GamePosition.ply.between(ply_min, ply_max),
             Game.user_color == color,
+            # Not through apply_game_filters, so the rule is repeated here: a game from a
+            # chosen position is in no statistic, and its moves are no opening (Phase 293).
+            Game.initial_fen.is_(None),
         )
         .group_by(color_hash_col)
         .having(func.count(GamePosition.game_id.distinct()) >= 2)
@@ -206,10 +209,12 @@ async def get_top_positions_for_color(
             break
         rep_stmt = (
             select(GamePosition.white_hash, GamePosition.black_hash, GamePosition.full_hash)
+            .join(Game, Game.id == GamePosition.game_id)
             .where(
                 GamePosition.user_id == user_id,
                 color_hash_col == row.color_hash,
                 GamePosition.ply.between(ply_min, ply_max),
+                Game.initial_fen.is_(None),
             )
             .limit(1)
         )
@@ -251,18 +256,28 @@ async def suggest_match_side(
     color_hash_val = white_hash if color == "white" else black_hash
 
     # Count games where the user's pieces are in this configuration
-    my_stmt = select(func.count(GamePosition.game_id.distinct())).where(
-        GamePosition.user_id == user_id,
-        color_hash_col == color_hash_val,
-        GamePosition.ply.between(ply_min, ply_max),
+    my_stmt = (
+        select(func.count(GamePosition.game_id.distinct()))
+        .join(Game, Game.id == GamePosition.game_id)
+        .where(
+            GamePosition.user_id == user_id,
+            color_hash_col == color_hash_val,
+            GamePosition.ply.between(ply_min, ply_max),
+            Game.initial_fen.is_(None),
+        )
     )
     my_hash_count = (await session.execute(my_stmt)).scalar_one() or 0
 
     # Count games where the exact full position appears
-    full_stmt = select(func.count(GamePosition.game_id.distinct())).where(
-        GamePosition.user_id == user_id,
-        GamePosition.full_hash == full_hash,
-        GamePosition.ply.between(ply_min, ply_max),
+    full_stmt = (
+        select(func.count(GamePosition.game_id.distinct()))
+        .join(Game, Game.id == GamePosition.game_id)
+        .where(
+            GamePosition.user_id == user_id,
+            GamePosition.full_hash == full_hash,
+            GamePosition.ply.between(ply_min, ply_max),
+            Game.initial_fen.is_(None),
+        )
     )
     full_hash_count = (await session.execute(full_stmt)).scalar_one() or 0
 

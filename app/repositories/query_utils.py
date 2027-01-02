@@ -199,6 +199,8 @@ def apply_game_filters(
     # Keyword-only, default False; only library_repository's two Library-list
     # query functions (query_flaws, query_filtered_games) set it True.
     pasted_games_bypass_rated: bool = False,
+    # Same two callers only: everything else is a statistic.
+    include_custom_start: bool = False,
     opponent_gap_min: int | None = None,
     opponent_gap_max: int | None = None,
     flaw_severity: Sequence[str] | None = None,
@@ -251,6 +253,12 @@ def apply_game_filters(
                  the Pasted chip on. They remain governed by the Platform filter
                  (the Pasted chip). Bot games need no bypass: include_bot_games
                  covers them.
+        include_custom_start: Whether games from a custom start position
+                 (games.initial_fen set: chess.com's custom positions, Play from
+                 here) are part of the population. False by default, whatever the
+                 bot-games setting: they start with the opening or more already
+                 decided, so they would distort every statistic (SEED-149, Phase
+                 293 D-07). Only the Library Games and Flaws lists pass True.
         opponent_gap_min: Lower bound (inclusive) on opponent_rating - user_rating.
                          None = unbounded below.
         opponent_gap_max: Upper bound (inclusive) on opponent_rating - user_rating.
@@ -332,6 +340,8 @@ def apply_game_filters(
         # Default population (no explicit platform filter) excludes pasted games.
         # FlawChess games are in it and are governed by include_bot_games below.
         stmt = stmt.where(Game.platform.notin_(DEFAULT_EXCLUDED_PLATFORMS))
+    if not include_custom_start:
+        stmt = stmt.where(Game.initial_fen.is_(None))
     bot_rated_condition = bot_and_rated_predicate(rated, include_bot_games)
     if bot_rated_condition is not None:
         if pasted_games_bypass_rated:

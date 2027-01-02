@@ -35,7 +35,8 @@
 -- and imported_at (canary p: best_moves_completed_at), never on blobs_completed_at (a probe on
 -- it ran over two minutes).
 --
--- Ply conventions the checks rely on: ply is 0-based and White moves on even plies. Row P
+-- Ply conventions the checks rely on: ply is 0-based and White moves on even plies (a game
+-- that starts with Black to move therefore begins at ply 1). Row P
 -- holds the eval of position P + 1 (after the move) and the best move and stored line of
 -- position P. The row with ply = ply_count is the final position: it never has a best move
 -- or an eval. Row ply_count - 1 holds the eval of the final position, which is legitimately
@@ -883,7 +884,8 @@ WITH g AS MATERIALIZED (
   LEFT JOIN game_positions p ON p.user_id = e.user_id AND p.game_id = e.id AND p.ply = e.entry_ply
   LEFT JOIN game_positions b ON b.user_id = e.user_id AND b.game_id = e.id AND b.ply = e.entry_ply - 1
   LEFT JOIN game_positions a ON a.user_id = e.user_id AND a.game_id = e.id AND a.ply = e.entry_ply + 1
-  WHERE e.entry_ply >= 1
+  -- b is missing when the middlegame begins at the start position: nothing holds that eval.
+  WHERE e.entry_ply >= 1 AND b.ply IS NOT NULL
 )
 SELECT 'engine, no full-eval stamp' AS games,
        's middlegame-entry eval on the entry row and none on the row before' AS "check",
@@ -945,7 +947,8 @@ ORDER BY v.ord;
 -- the same for them and they are close to half of the volume). Each cell is count/denominator.
 --   positions   games with moves in the PGN and no game_positions row
 --   ply_count   games whose ply_count is not their last ply
---   ply_gaps    games whose plies do not run 0, 1, 2, ... without a gap
+--   ply_gaps    games whose plies do not run 0, 1, 2, ... without a gap (1, 2, 3, ... when
+--               the start position has Black to move)
 --   phase, san  position rows without a phase; non-final rows without a move
 --     These five are structural: one of them is a defect at any volume, so they are judged
 --     below the games floor too.
@@ -966,6 +969,8 @@ ORDER BY v.ord;
 \echo [canaries h, i: games imported in ${CANARY_WINDOW_HOURS} h, per platform (count/denominator)]
 WITH g AS MATERIALIZED (
   SELECT g.id, g.user_id, g.platform, g.ply_count,
+         -- The ply of the first move: an even ply is White's (app/services/ply_numbering.py).
+         CASE WHEN split_part(g.initial_fen, ' ', 2) = 'b' THEN 1 ELSE 0 END AS first_ply,
          g.pgn ~ '(^|\n)[0-9]+\.' AS pgn_has_moves,
          g.time_control_str IS NOT NULL AS has_tc,
          g.time_control_str IS NOT NULL AND g.time_control_str !~ '/'
@@ -1000,7 +1005,7 @@ WITH g AS MATERIALIZED (
          count(*) FILTER (WHERE pgn_has_moves AND n_rows = 0) AS no_positions,
          count(*) FILTER (WHERE n_rows > 0) AS with_rows,
          count(*) FILTER (WHERE n_rows > 0 AND ply_count IS DISTINCT FROM max_ply) AS ply_count_off,
-         count(*) FILTER (WHERE n_rows > 0 AND (min_ply <> 0 OR n_rows <> max_ply + 1)) AS ply_gaps,
+         count(*) FILTER (WHERE n_rows > 0 AND (min_ply <> first_ply OR n_rows <> max_ply - first_ply + 1)) AS ply_gaps,
          coalesce(sum(n_rows), 0) AS pos_rows,
          coalesce(sum(phase_null), 0) AS phase_null,
          coalesce(sum(non_final_rows), 0) AS non_final_rows,

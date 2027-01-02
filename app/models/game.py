@@ -138,8 +138,8 @@ class Game(Base):
     # query_opening_transitions filters its sample representative on, and what
     # /analysis game mode reads to seed a custom-start game's board.
     # Populated by normalization.extract_initial_fen (chess.com/lichess, from the
-    # [SetUp "1"][FEN ...] header pair) and by normalize_pasted_game (from the
-    # already-derived root). Deliberately NOT indexed: the IS NULL predicate
+    # [SetUp "1"][FEN ...] header pair) and by normalize_pasted_game and
+    # normalize_flawchess_game_or_reason (from the already-derived root). Deliberately NOT indexed: the IS NULL predicate
     # matches ~99.95% of rows and Game is already joined in its only reader.
     initial_fen: Mapped[str | None] = mapped_column(Text)
 

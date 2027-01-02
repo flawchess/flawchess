@@ -222,9 +222,77 @@ describe('EvalChart initial tooltip reveal', () => {
     expect(screen.queryByTestId('eval-tooltip-7')).not.toBeNull();
   });
 
+  it.each([
+    [null, '2. Nf3'],
+    ['8/8/4k3/8/4P3/4K3/8/8 b - - 0 40', '41... Nf3'],
+    ['8/8/4k3/8/4P3/4K3/8/8 w - - 0 40', '41. Nf3'],
+  ])('numbers the move from the start position %s', (initialFen, label) => {
+    render(
+      <EvalChart
+        gameId={7}
+        evalSeries={series}
+        flawMarkers={[]}
+        phaseTransitions={{ middlegame_ply: null, endgame_ply: null }}
+        moves={['e4', 'e5', 'Nf3', 'Nc6']}
+        initialFen={initialFen}
+        initialPly={2}
+      />,
+    );
+    expect(screen.getByTestId('eval-tooltip-7').textContent).toContain(label);
+  });
+
   it('with noInitialTooltip stays quiet on load (the analysis page, where it covered the move-info strip)', () => {
     renderAt(true);
     expect(screen.queryByTestId('eval-tooltip-7')).toBeNull();
+  });
+});
+
+describe('EvalChart and the ply of its page', () => {
+  const series: EvalPoint[] = [0, 1, 2, 3].map((ply) => evalPoint({ ply, es: 0.5 }));
+  const sliderValue = (): string => screen.getByTestId<HTMLInputElement>('slider').value;
+  function mount(syncPly?: number | null) {
+    const onActivePlyChange = vi.fn();
+    render(
+      <EvalChart
+        gameId={8}
+        evalSeries={series}
+        flawMarkers={[]}
+        phaseTransitions={{ middlegame_ply: null, endgame_ply: null }}
+        moves={['e4', 'e5', 'Nf3', 'Nc6']}
+        sliderTestId="slider"
+        onActivePlyChange={onActivePlyChange}
+        syncPly={syncPly}
+      />,
+    );
+    return onActivePlyChange;
+  }
+
+  it('does not move a board that is at the start position', () => {
+    // Bug fix (Phase 293): it reported its last ply on mount, and the board jumped there.
+    expect(mount(null)).not.toHaveBeenCalled();
+    expect(sliderValue()).toBe('0');
+  });
+
+  it('follows the board back to the start position', () => {
+    const chart = (syncPly: number | null) => (
+      <EvalChart
+        gameId={8}
+        evalSeries={series}
+        flawMarkers={[]}
+        phaseTransitions={{ middlegame_ply: null, endgame_ply: null }}
+        moves={['e4', 'e5', 'Nf3', 'Nc6']}
+        sliderTestId="slider"
+        syncPly={syncPly}
+      />
+    );
+    const { rerender } = render(chart(3));
+    expect(sliderValue()).toBe('3');
+    rerender(chart(null));
+    expect(sliderValue()).toBe('0');
+  });
+
+  it('reports its resting ply when nobody else owns it (the Library card)', () => {
+    expect(mount()).toHaveBeenCalledWith(3);
   });
 });
 

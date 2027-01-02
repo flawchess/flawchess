@@ -2,6 +2,7 @@
 
 import datetime
 import io
+import itertools
 import logging
 from collections.abc import Sequence
 from typing import Any, Literal
@@ -31,6 +32,7 @@ from app.services.opening_eval import (
     finalize_opening_eval,
     resolve_eval_baseline_pawns,
 )
+from app.services.ply_numbering import first_ply
 from app.services.repertoire_recency import is_current, resolve_current_cutoffs
 from app.services.score_confidence import (
     compute_confidence_bucket,
@@ -562,11 +564,10 @@ async def _fetch_result_fens(
         if not game:
             continue
         board = game.board()
-        for i, move in enumerate(game.mainline_moves()):
+        # Bug fix (Phase 293): a Black-to-move game's first ply is 1, so counting the moves
+        # from 0 went one move past the position.
+        for move in itertools.islice(game.mainline_moves(), max(0, row.ply - first_ply(board))):
             board.push(move)
-            if i + 1 == row.ply:
-                # Pushed row.ply moves — now at the target ply position
-                break
         result_fens[row.full_hash] = board.board_fen()
 
     return result_fens

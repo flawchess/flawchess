@@ -5,9 +5,13 @@ import type { HorizontalMoveItem } from '@/components/board/HorizontalMoveList';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { trackFeature } from '@/lib/analytics';
+import { plyFromFen } from '@/lib/gamePlies';
 
 interface MoveListPanelProps {
   moveHistory: string[];
+  /** The position the game started from; missing for the standard start. The moves are numbered
+   * from it. */
+  startFen?: string;
   /** Ply of the actual live game position (never moves except via new moves). */
   liveGamePly: number;
   /** Ply currently displayed on the board — may differ from liveGamePly during
@@ -34,6 +38,7 @@ interface MoveListPanelProps {
  */
 export function MoveListPanel({
   moveHistory,
+  startFen,
   liveGamePly,
   viewedPly,
   onViewPly,
@@ -61,14 +66,16 @@ export function MoveListPanel({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [viewedPly, liveGamePly, onViewPly]);
 
+  const startPly = plyFromFen(startFen);
   const items: HorizontalMoveItem[] = moveHistory.map((san, idx) => {
     const ply = idx + 1;
-    const isWhite = idx % 2 === 0;
-    const moveNumber = Math.floor(idx / 2) + 1;
+    const isWhite = (startPly + idx) % 2 === 0;
+    const moveNumber = Math.floor((startPly + idx) / 2) + 1;
     return {
       key: ply,
       ply,
-      numberLabel: isWhite ? `${moveNumber}.` : null,
+      // Black's moves need a number only when the list begins with one.
+      numberLabel: isWhite ? `${moveNumber}.` : idx === 0 ? `${moveNumber}...` : null,
       san,
       // The active highlight always marks the LIVE game position, not the
       // view-only scroll-back cursor.

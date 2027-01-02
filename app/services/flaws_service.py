@@ -35,6 +35,7 @@ from app.services.forcing_line_gate import (
 )
 from app.services.normalization import parse_base_and_increment
 from app.services.openings_service import derive_user_result
+from app.services.ply_numbering import first_ply, index_by_ply
 from app.services.tactic_detector import detect_tactic_motif
 
 # ---------------------------------------------------------------------------
@@ -355,9 +356,10 @@ def _recompute_fen_map(pgn: str) -> dict[int, str]:
     if game is None:
         return {}
     board = game.board()
-    fens: dict[int, str] = {0: board.fen()}
+    start_ply = first_ply(board)
+    fens: dict[int, str] = {start_ply: board.fen()}
     try:
-        for ply, node in enumerate(game.mainline(), start=1):
+        for ply, node in enumerate(game.mainline(), start=start_ply + 1):
             board.push(node.move)
             fens[ply] = board.fen()
     except (ValueError, AssertionError) as exc:
@@ -395,6 +397,7 @@ def _run_all_moves_pass(
     mates by ~12-25% vs lichess; see MATE_LADDER_* constants). The Option B ES
     values are still recorded for the payload (impact tags, eval charts).
     """
+    positions = index_by_ply(positions)
     all_moves: dict[int, _MoveEntry] = {}
     for n in range(1, len(positions)):
         mover: Literal["white", "black"] = "white" if n % 2 == 0 else "black"
@@ -1177,6 +1180,9 @@ def classify_game_flaws(
     coverage = _compute_eval_coverage(positions)
     if coverage < EVAL_COVERAGE_MIN:
         return GameNotAnalyzed(reason="no_engine_analysis", eval_coverage=coverage)
+
+    # From here on list index == ply. After the coverage gate, which counts the real rows.
+    positions = index_by_ply(positions)
 
     # Build FEN map once and reuse for all flaw records
     fen_map = _recompute_fen_map(game.pgn)

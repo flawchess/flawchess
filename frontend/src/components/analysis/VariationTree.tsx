@@ -33,6 +33,7 @@ import { GemMoveBadge } from '@/components/analysis/GemMoveBadge';
 import { FacepalmGlyphBadge } from '@/components/analysis/FacepalmGlyphBadge';
 import { TacticLineChip } from '@/components/analysis/TacticLineChip';
 import { isFacepalmBlunder } from '@/lib/facepalm';
+import { plyFromFen } from '@/lib/gamePlies';
 import { moveLabel } from '@/lib/moveNumberLabel';
 import { qualityInk } from '@/lib/theme';
 import { cn } from '@/lib/utils';
@@ -472,17 +473,6 @@ interface SiblingBlock {
   /** Non-null only for a sub-fork (forkParentId itself is off mainLine): the fork
    *  parent's SAN, so the block shows where it diverges (no second indent level). */
   branchLabel: string | null;
-}
-
-/** Derive the ply offset of a position from its FEN (mirrors Analysis.tsx's fenToRootPly). */
-function plyFromFen(fen: string | undefined): number {
-  if (!fen) return 0;
-  const parts = fen.split(' ');
-  const side = parts[1];
-  const fullmove = parts[5];
-  if (side === undefined || fullmove === undefined) return 0;
-  const ply = (Number(fullmove) - 1) * 2 + (side === 'b' ? 1 : 0);
-  return Number.isNaN(ply) ? 0 : ply;
 }
 
 /** The lowest-id (insertion-order-first) child of `parentId`, or undefined if none. */

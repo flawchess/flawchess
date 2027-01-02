@@ -70,7 +70,9 @@ function isValidSettingsShape(value: unknown): value is BotGameSettings {
     typeof s.blend === 'number' &&
     typeof s.baseSeconds === 'number' &&
     typeof s.incrementSeconds === 'number' &&
-    (s.userColor === 'white' || s.userColor === 'black')
+    (s.userColor === 'white' || s.userColor === 'black') &&
+    // Missing in every game from the standard start, also in those saved before Phase 293.
+    (s.startFen === undefined || typeof s.startFen === 'string')
   );
 }
 

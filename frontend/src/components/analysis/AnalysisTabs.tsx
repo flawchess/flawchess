@@ -215,6 +215,7 @@ export function EvalChartPanel({
         flawMarkers={gameData.flaw_markers}
         phaseTransitions={gameData.phase_transitions}
         moves={gameData.moves}
+        initialFen={gameData.initial_fen}
         heightClass={heightClass}
         initialPly={initialPly}
         flipped={gameData.user_color === 'black'}

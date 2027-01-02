@@ -24,6 +24,7 @@ import type {
 import type { OutOfOpeningStatsResponse } from '@/types/openingOut';
 import type { EndgameGamesResponse, EndgameRankedStatsResponse, EndgameStatsResponse } from '@/types/endgames';
 import type { FacepalmScoreRequest, FacepalmScoreResponse } from '@/lib/liveFacepalm';
+import { toListPlies } from '@/lib/gamePlies';
 import type { FlawSeverityFilter, GameFlawCard, LibraryGamesResponse, FlawStatsResponse, LibraryFlawsResponse, FlawComparisonResponse, FacepalmComparisonResponse, TacticComparisonResponse, TacticLinesResponse } from '@/types/library';
 import type { OpponentStrengthRange } from '@/types/api';
 import { rangeToQueryParams } from '@/lib/opponentStrength';
@@ -686,7 +687,7 @@ export const libraryApi = {
         offset: params.offset ?? 0,
         limit: params.limit ?? 20,
       },
-    }).then(r => r.data),
+    }).then(r => ({ ...r.data, games: r.data.games.map(toListPlies) })),
 
   getFlawStats: (params: {
     time_control?: string[] | null;
@@ -804,5 +805,5 @@ export const libraryApi = {
 
   // Takes no query params.
   getGame: (gameId: number) =>
-    apiClient.get<GameFlawCard>(`/library/games/${gameId}`).then(r => r.data),
+    apiClient.get<GameFlawCard>(`/library/games/${gameId}`).then(r => toListPlies(r.data)),
 };

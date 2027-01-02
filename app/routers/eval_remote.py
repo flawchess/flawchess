@@ -54,14 +54,11 @@ _apply_full_eval_results (its targets and terminal donor are full-game, not entr
 
 import functools
 import hmac
-import io
 import logging
 from collections.abc import Sequence
 from datetime import datetime, timezone
 from typing import Annotated, Literal
 
-import chess
-import chess.pgn
 import sentry_sdk
 import sqlalchemy as sa
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
@@ -319,8 +316,8 @@ def _build_lease_positions(
 ) -> list[LeasePosition] | None:
     """Collect per-ply FEN positions from a game's PGN for the lease response.
 
-    Replays the PGN once to build a ply->board.fen() map, then merges with the
-    target list from _collect_full_ply_targets (include_terminal=True for every game,
+    One position per target of _collect_full_ply_targets, whose boards come from a single PGN
+    walk (include_terminal=True for every game,
     mirroring the submit side: an engine game needs the terminal as the last move's
     after-eval donor, and every game needs its pv as the refutation line of a last-move
     flaw; Phase 274, SEED-261205-t3l).
@@ -362,37 +359,14 @@ def _build_lease_positions(
     if not targets:
         return None
 
-    # Replay PGN to build ply -> FEN map (board.fen() = full FEN with turn/castling/ep).
-    # Pre-push board at ply N is the position BEFORE the move at ply N — the correct
-    # eval target position. The terminal position is the board AFTER the last push.
-    try:
-        game = chess.pgn.read_game(io.StringIO(pgn_text))
-    except Exception as exc:
-        # Stored PGN, already parsed at import: a raise is a bug, and None
-        # silently skips the lease for this game on every remote pickup.
-        sentry_sdk.set_tag("source", "remote_eval_worker")
-        sentry_sdk.set_context("remote_eval", {"game_id": game_id, "stage": "pgn_parse"})
-        sentry_sdk.capture_exception(exc)
-        return None
-    if game is None:
-        return None
-
-    fen_by_ply: dict[int, str] = {}
-    board = game.board()
-    for ply, node in enumerate(game.mainline()):
-        fen_by_ply[ply] = board.fen()  # pre-push board = position at ply
-        board.push(node.move)
-    # Terminal position: the board after the last push.
-    terminal_ply = len(fen_by_ply)
-    fen_by_ply[terminal_ply] = board.fen()
-
     all_positions: list[LeasePosition] = []
     filtered_positions: list[LeasePosition] = []
     for t in targets:
-        fen = fen_by_ply.get(t.ply)
-        if fen is None:
-            continue
-        pos = LeasePosition(ply=t.ply, fen=fen, is_terminal=t.is_terminal, move_uci=t.move_uci)
+        # The target's board is the position BEFORE the move at its ply (the final position for
+        # the terminal), with turn, castling and en-passant state.
+        pos = LeasePosition(
+            ply=t.ply, fen=t.board.fen(), is_terminal=t.is_terminal, move_uci=t.move_uci
+        )
         all_positions.append(pos)
         # The redundancy check never applies to lichess-eval games (see docstring) — every
         # position is always leased for them. OR in stored_eval_predates_engine (the
@@ -1300,7 +1274,7 @@ async def _apply_atomic_submit(
         include_terminal=True,
         stored_best_move_by_ply=stored_best_move_by_ply,
     )
-    game_length = sum(1 for t in targets if not t.is_terminal)
+    move_plies = {t.ply for t in targets if not t.is_terminal}
 
     # Worker supplies one (eval_cp, eval_mate, best_move, pv) tuple per ply, keyed
     # by position ply (the worker is a dumb FEN->eval function; the server owns all
@@ -1360,7 +1334,7 @@ async def _apply_atomic_submit(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=f"Malformed token: {node.token!r}",
             ) from exc
-        if not (0 <= node_flaw_ply < game_length):
+        if node_flaw_ply not in move_plies:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=f"Unknown or foreign token: {node.token!r}",
@@ -1372,7 +1346,7 @@ async def _apply_atomic_submit(
     # simply never reads it, mirroring how a foreign-but-in-range blob token is dropped at
     # the classify SQL join rather than 422'd.
     for second_best_entry in body.second_best:
-        if not (0 <= second_best_entry.ply < game_length):
+        if second_best_entry.ply not in move_plies:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Unknown or foreign second_best ply",

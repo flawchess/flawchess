@@ -360,7 +360,7 @@ def _recent_capped_per_tc_cte(snapshot_date: date | None, tc: TimeControlBucket)
                               ORDER BY g.played_at DESC) AS rn
     FROM games g
     JOIN selected_users su ON su.user_id = g.user_id
-    WHERE g.rated AND NOT g.is_computer_game
+    WHERE g.rated AND NOT g.is_computer_game AND g.initial_fen IS NULL
       AND g.white_rating IS NOT NULL AND g.black_rating IS NOT NULL
       AND g.played_at >= {recency}
       AND {equal_footing_filter_sql()}

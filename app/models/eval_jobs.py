@@ -9,16 +9,16 @@ from app.models.base import Base
 
 # Tier meanings (no magic numbers in consumers — use these constants):
 #   TIER_EXPLICIT = 1       — explicit user request (highest priority)
-#   (tier 2 is unused: it was an automatic recency window with no enqueue path
-#   left, so there is no tier-2 constant. The `tier` column and its
-#   ORDER BY tier ASC claim SQL are tier-agnostic and unaffected — a future
-#   tier-2 use would just need a new constant, no schema change.)
+#   TIER_REPAIR = 2         — games a repair script put back to unanalysed, so they do not wait
+#                             for the idle lottery (Phase 293). Claimed by the same
+#                             tier-ordered SQL as tier 1, after every user request.
 #   TIER_IDLE_BACKLOG = 3   — idle-backlog drain
 #   TIER_BLOB_BACKFILL = 4  — spare-capacity flaw-blob backfill
 #   TIER_BESTMOVE_BACKFILL = 5 — spare-capacity best-move backfill (lowest
 #   priority; the drain routes this tier to the minimal candidate-only path,
 #   see eval_drain.py)
 TIER_EXPLICIT: int = 1
+TIER_REPAIR: int = 2
 TIER_IDLE_BACKLOG: int = 3
 TIER_BLOB_BACKFILL: int = 4
 TIER_BESTMOVE_BACKFILL: int = 5
@@ -27,8 +27,8 @@ TIER_BESTMOVE_BACKFILL: int = 5
 class EvalJob(Base):
     """Priority queue / lease table for the full-ply eval drain.
 
-    Tier ordering: 1 (explicit request) > 3 (idle backlog) [tier 2 unused, see
-    the TIER_* constants comment above].
+    Tier ordering: 1 (explicit request) > 2 (repair) > 3 (idle backlog); see the TIER_*
+    constants comment above.
     Status lifecycle: pending -> leased -> completed | failed.
     Expired leases are requeued to 'pending' by a sweep at the top of each drain tick.
 

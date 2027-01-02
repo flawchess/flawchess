@@ -123,6 +123,7 @@ from app.services.maia_flaw_stats import (
     reply_spread,
 )
 from app.services.normalization import is_correspondence_time_control
+from app.services.ply_numbering import first_ply
 from app.services.trainer_level import trainer_level
 
 logger = logging.getLogger(__name__)
@@ -444,7 +445,7 @@ def replay_flaw_boards(
         return {}, "invalid_root"
     wanted = set(plies)
     found: dict[int, tuple[chess.Board, str]] = {}
-    for ply, node in enumerate(game.mainline()):
+    for ply, node in enumerate(game.mainline(), start=first_ply(board)):
         if len(found) == len(wanted):
             break
         if ply in wanted:

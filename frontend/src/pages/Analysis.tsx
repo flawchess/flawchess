@@ -45,6 +45,7 @@ import { useAnalysisEngineLines } from '@/hooks/analysis/useAnalysisEngineLines'
 import { useAnalysisRouteSeeding } from '@/hooks/analysis/useAnalysisRouteSeeding';
 import { useExplainBar } from '@/hooks/analysis/useExplainBar';
 import { useExplainLineEntry } from '@/hooks/analysis/useExplainLineEntry';
+import { playFromHereUrl } from '@/lib/playFromHere';
 import { AnalysisMoreMenu, type AnalysisPlatformLink } from '@/components/analysis/AnalysisMoreMenu';
 import { ExplainBar } from '@/components/analysis/ExplainBar';
 import { AnalysisPendingPill } from '@/components/library/AnalysisPendingPill';
@@ -83,6 +84,8 @@ import { useLiveFacepalm, withFacepalmMarker } from '@/hooks/analysis/useLiveFac
 import { bestLineCandidate } from '@/lib/liveFacepalm';
 import { useTacticLines, useLibraryGame } from '@/hooks/useLibrary';
 import { buildGameAnalysisUrl, buildPositionShareUrl } from '@/lib/analysisUrl';
+import { listPly, plyFromFen, storedPly } from '@/lib/gamePlies';
+import { moverColorAtPly } from '@/lib/plyOwnership';
 import { isSelfHostedPlatform, platformPositionUrl } from '@/lib/platformLinks';
 import type { PasteParseResult, PastedGameHeaders } from '@/lib/pastedGame';
 import { buildAnalysisPgn, gamePgnHeaders } from '@/lib/pgn';
@@ -278,24 +281,6 @@ function useAnalysisLayoutMode(): AnalysisLayoutMode {
     return () => mq.removeEventListener('change', update);
   }, []);
   return mode;
-}
-
-// ─── Root-ply helper ──────────────────────────────────────────────────────────
-
-/**
- * Derive the ply offset of a position from its FEN.
- * rootPly = (fullmoveNumber - 1) * 2 + (sideToMove === 'b' ? 1 : 0)
- * Used by EngineLines (startPly) and VariationTree (rootPly) to produce
- * correct move-number labels for opening-position entries.
- */
-function fenToRootPly(fen: string | undefined): number {
-  if (!fen) return 0;
-  const parts = fen.split(' ');
-  const side = parts[1];
-  const fullmove = parts[5];
-  if (side === undefined || fullmove === undefined) return 0;
-  const ply = (Number(fullmove) - 1) * 2 + (side === 'b' ? 1 : 0);
-  return Number.isNaN(ply) ? 0 : ply;
 }
 
 /**
@@ -571,17 +556,6 @@ export default function Analysis() {
     return buildFocusedPvLine(nodes, pvNodeIds, line.rootNodeId);
   }, [focusedFlaw, openLines, nodes, pvNodeIds]);
 
-  // Contextual PV fetch: lazy-fetch for inline chip expansion (unconditional hook call).
-  // Keyed on pendingFlaw when a line is being opened, else the focused (already-open)
-  // line — react-query caches per (gameId, ply), so re-focusing an already-opened line
-  // is a cache hit, not a re-fetch.
-  const fetchFlaw = pendingFlaw ?? focusedFlaw;
-  const {
-    data: contextualTacticData,
-    isFetching: contextualPending,
-    isError: contextualError,
-  } = useTacticLines(gameId, fetchFlaw?.ply ?? null, fetchFlaw != null && isGameMode);
-
   // Game-by-id fetch for full-game mode (existing endpoint, no new backend).
   // Unconditional hook call; enabled only when isGameMode (gameId is null otherwise).
   // `live: true` polls while analysis is pending/leased so a
@@ -590,6 +564,18 @@ export default function Analysis() {
     isGameMode ? gameId : null,
     { live: true },
   );
+
+  // Contextual PV fetch: lazy-fetch for inline chip expansion (unconditional hook call).
+  // Keyed on pendingFlaw when a line is being opened, else the focused (already-open)
+  // line — react-query caches per (gameId, ply), so re-focusing an already-opened line
+  // is a cache hit, not a re-fetch.
+  const fetchFlaw = pendingFlaw ?? focusedFlaw;
+  const linesPly = fetchFlaw ? storedPly(gameData, fetchFlaw.ply) : null;
+  const {
+    data: contextualTacticData,
+    isFetching: contextualPending,
+    isError: contextualError,
+  } = useTacticLines(gameId, linesPly, linesPly !== null && isGameMode);
 
   // This is "the EVAL DATA is ready", not "the game is ready" —
   // an unanalyzed game-mode card arrives with moves + phase_transitions but
@@ -808,7 +794,9 @@ export default function Analysis() {
   // the entry ply carried a user tactic chip): that parked the board in a hypothetical
   // sideline, one ply early for a missed tactic, so Back/Forward stepped through moves that
   // were never played. Tactic lines now open only from a chip or the Explain bar.
-  const initialAlignPly = initialPly ?? 0;
+  // `?ply=` carries a stored ply; from here on it is the move's place in the main line.
+  const entryPly = initialPly === null ? null : listPly(gameData, initialPly);
+  const initialAlignPly = entryPly ?? 0;
 
   // Orient the board to the player's color once. ONE
   // orientation source for BOTH modes: game mode learns the player's colour
@@ -828,7 +816,7 @@ export default function Analysis() {
   const { seededKeyRef, pasteHandoffConsumedRef } = useAnalysisRouteSeeding({
     isGameMode,
     gameId,
-    initialPly,
+    initialPly: entryPly,
     lineSans,
     rootFenSeed,
     autoOrientation,
@@ -840,6 +828,7 @@ export default function Analysis() {
     nextId,
     loadMainLine,
     goToNode,
+    goToRoot,
     insertPvLine,
     enterExplainLine,
     setBoardFlipped,
@@ -876,8 +865,8 @@ export default function Analysis() {
   // that.
   const engineAssetStatus = useEngineAssetStatus();
 
-  const rootPly = fenToRootPly(rootFen);
-  const currentPly = fenToRootPly(position);
+  const rootPly = plyFromFen(rootFen);
+  const currentPly = plyFromFen(position);
 
   const canGoForward = useMemo(() => {
     for (const node of nodes.values()) {
@@ -1158,8 +1147,7 @@ export default function Analysis() {
   }, [isGameMode, currentNodeId, mainLine, nodes, isOnMainLine]);
 
   // Per-side remaining clock at the current position. eval_series
-  // carries the mover's remaining clock per ply (even ply = White, odd = Black,
-  // 0-based on moves — same convention as game_positions.ply and mainLine indexing).
+  // carries the mover's remaining clock per move, addressed by its place in the main line.
   // Walk up to the current ply, keeping the latest clock seen for each side.
   // clock_seconds is null for imports without %clk (e.g. some chess.com games), so
   // that side simply shows no clock.
@@ -1167,16 +1155,17 @@ export default function Analysis() {
     const series = gameData?.eval_series;
     if (!isGameMode || series == null) return { white: null, black: null };
     const ply = evalChartPly ?? -1;
+    const startPly = plyFromFen(gameData?.initial_fen);
     let white: number | null = null;
     let black: number | null = null;
     for (const point of series) {
       if (point.ply > ply) break; // eval_series is ply-ascending
       if (point.clock_seconds == null) continue;
-      if (point.ply % 2 === 0) white = point.clock_seconds;
+      if (moverColorAtPly(point.ply, startPly) === 'white') white = point.clock_seconds;
       else black = point.clock_seconds;
     }
     return { white, black };
-  }, [isGameMode, gameData?.eval_series, evalChartPly]);
+  }, [isGameMode, gameData?.eval_series, gameData?.initial_fen, evalChartPly]);
 
   // Fast-forward stop set: blunder/mistake and gem/great plies. Both sides by
   // default, matching the board's both-sides highlight display; narrowed to the
@@ -1191,8 +1180,16 @@ export default function Analysis() {
       evalSeries: gameData?.eval_series,
       userColor: gameData?.user_color,
       ownMovesOnly: jumpOwnMovesOnly,
+      startPly: plyFromFen(gameData?.initial_fen),
     });
-  }, [isGameMode, gameData?.flaw_markers, gameData?.eval_series, gameData?.user_color, jumpOwnMovesOnly]);
+  }, [
+    isGameMode,
+    gameData?.flaw_markers,
+    gameData?.eval_series,
+    gameData?.user_color,
+    gameData?.initial_fen,
+    jumpOwnMovesOnly,
+  ]);
 
   // evalChartPly (not a raw currentPly) is deliberate: from a sideline it
   // resolves to the fork point, so a fast-forward started from a sideline
@@ -1347,6 +1344,7 @@ export default function Analysis() {
     gameId,
     flawMarkers: gameData?.flaw_markers,
     landingPly: currentMainlinePly,
+    firstPly: storedPly(gameData, 0),
     pendingFlaw,
     focusedFlaw,
     openLines,
@@ -1839,7 +1837,7 @@ export default function Analysis() {
   // whole tree, sidelines included: a pure jump, like the |‹ button elsewhere. Bug fix: it used to
   // land on the entry ply in game mode (mainLine[initialPly ?? 0], i.e. ply 1 when the URL had no
   // ?ply=) and on the END of the line in opening-line/free play, clearing sidelines on the way.
-  const handleReset = goToRoot;
+  const handleReset = () => goToRoot();
 
   const canReset = currentNodeId !== null;
 
@@ -2313,7 +2311,7 @@ export default function Analysis() {
     const mainLineIdx = currentNodeId !== null && isOnMainLine(currentNodeId) ? mainLine.indexOf(currentNodeId) : -1;
     return buildPositionShareUrl({
       gameId: isGameMode ? gameId : null,
-      mainLinePly: mainLineIdx >= 0 ? mainLineIdx : null,
+      mainLinePly: mainLineIdx >= 0 ? storedPly(gameData, mainLineIdx) : null,
       fen: position,
       orientation: boardFlipped ? 'black' : 'white',
     });
@@ -2346,6 +2344,8 @@ export default function Analysis() {
       getPgn={getPgn}
       getShareUrl={getShareUrl}
       platformLink={getPlatformLink()}
+      // The side at the bottom is the player's.
+      playFromHereUrl={playFromHereUrl(position, boardFlipped ? 'black' : 'white')}
     />
   );
   // The phone frame's board-controls footer (hasPhoneFooter): in flow at the end of the
@@ -2413,7 +2413,7 @@ export default function Analysis() {
       evalPending={evalPending}
       gameId={gameId}
       gameData={gameData}
-      initialPly={initialPly}
+      initialPly={entryPly}
       onActivePlyChange={handleEvalChartPlyChange}
       evalChartPly={evalChartPly}
       tagCommandedPly={tagCommandedPly}
