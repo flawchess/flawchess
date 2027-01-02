@@ -9,9 +9,9 @@ Workflow: vanilla Claude Code since 2026-11-26 (SEED-261122-v4c). Next phase num
 
 ## Current Position
 
-Open: Phase 292 ("Disagree?" reports for Sparring, shared with Threat Check, SEED-270102-xaa), promoted 2027-01-02. `phases/292-disagree-reports/CONTEXT.md` holds D-01 to D-17 and AC-1 to AC-14; branch `phase/292-disagree-reports`, no code yet.
+Last closed: Phase 292 ("Disagree?" reports for Sparring, shared with Threat Check, SEED-270102-xaa; built 2027-01-02, not released). One migration, `a4c8e1d5b7f3`: renames `threat_check_reports` (22 rows on prod) to `disagree_reports` and adds a foreign key to `sparring_turns`, so writes to that table are blocked for a moment. Deferred, in `phases/292-disagree-reports/SUMMARY.md`: a turn whose move grading failed for good cannot be reported.
 
-Last closed: Phase 288 (Sparring, SEED-261204-eji, the fourth Train mode) together with Phase 291 (belts for Sparring, SEED-261228-b3t), merged to `main` on 2026-12-29 in one commit; not released. It brings five migrations after Phase 290's `d3a7c5e9f1b2`: `b7d9f1a3c5e8`, `c4a8e2f6b1d3`, `d5b9f3a7c2e4`, `e7c1a5d9b3f6` and `f2d8b6c4a1e9`. The first takes a short lock on `games` and `users`, so deploy at a quiet hour. Open threads, in `phases/288-sparring/UAT.md` and `phases/291-sparring-belts/UAT.md`: U-6 grading speed and memory on prod after the first games (query there), U-5 a real phone (arrows, sounds, battery, an iPhone after a puzzle session), and the owner's longer-term questions (is a question at every move too much, are the belts' steps right after a few weeks).
+Before it: Phase 288 (Sparring, SEED-261204-eji, the fourth Train mode) together with Phase 291 (belts for Sparring, SEED-261228-b3t), merged to `main` on 2026-12-29 in one commit and released the same day, #604. It brought five migrations after Phase 290's `d3a7c5e9f1b2`: `b7d9f1a3c5e8`, `c4a8e2f6b1d3`, `d5b9f3a7c2e4`, `e7c1a5d9b3f6` and `f2d8b6c4a1e9`. All on prod. Open threads, in `phases/288-sparring/UAT.md` and `phases/291-sparring-belts/UAT.md`: U-6 grading speed and memory on prod after the first games (query there), U-5 a real phone (arrows, sounds, battery, an iPhone after a puzzle session), and the owner's longer-term questions (is a question at every move too much, are the belts' steps right after a few weeks).
 
 Before it: Phase 290 (the pv lines in `game_flaws` packed as `smallint[]`, SEED-261227-p6d section 1, and a maintenance notice while the API is down; merged and released 2026-12-27 in #596, 6 min 54 s of downtime, prod's DB 44 GB to 27 GB, every line equal to the dump taken before). Open thread from it, in `phases/290-pack-pv-lines/UAT.md`: the Train query times after a few days. Dev and benchmark are converted too, and both carry 288's migrations
 
@@ -21,9 +21,9 @@ Before it: Phase 287 (light app themes Frozen Lake and Zen Garden; built 2026-12
 
 Status: v2.37 Train for New Players & App Themes closed 2026-12-23 (phases 283 to 286, releases #561 to #579; tag on the forward-port of #579, `79013973e`, identical to `origin/production`)
 
-Per-phase detail is in `MILESTONES.md`, `milestones/v2.37-ROADMAP.md` and each phase's `SUMMARY.md`. On `main` and waiting for a release: Sparring with its belts, the bot resignation switch, the new page pictures and board arrows of the themes, the bot ratings from human games and the 12 new bots.
+Per-phase detail is in `MILESTONES.md`, `milestones/v2.37-ROADMAP.md` and each phase's `SUMMARY.md`. On `main` and waiting for a release: Phase 292.
 
-Last activity: 2027-01-02 - Phase 292 promoted (Disagree reports for Sparring, SEED-270102-xaa)
+Last activity: 2027-01-02 - Phase 292 closed (Disagree reports for Sparring, SEED-270102-xaa)
 
 Open threads carried forward (not blockers):
 

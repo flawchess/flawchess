@@ -9,9 +9,9 @@ import { sparringApi } from '@/api/client';
 import type { MoveNode, NodeId } from '@/hooks/useAnalysisBoard';
 import { useSparringReview } from '@/hooks/analysis/useSparringReview';
 import type { UseSparringReviewOptions } from '@/hooks/analysis/useSparringReview';
-import type { SparringScoreSheet, SparringTurnReview } from '@/types/sparring';
+import type { SparringReviewResponse, SparringScoreSheet, SparringTurnReview } from '@/types/sparring';
 
-vi.mock('@/api/client', () => ({ sparringApi: { getReview: vi.fn() } }));
+vi.mock('@/api/client', () => ({ sparringApi: { getReview: vi.fn(), reportTurn: vi.fn() } }));
 
 /** 21 moves were played; node ids are not the plies. */
 const MAIN_LINE: NodeId[] = Array.from({ length: 21 }, (_, ply) => ply + 100);
@@ -28,6 +28,8 @@ function turn(patch: Partial<SparringTurnReview>): SparringTurnReview {
     threat: null,
     critical: null,
     move: null,
+    report_reasons: [],
+    report: null,
     ...patch,
   };
 }
@@ -39,6 +41,7 @@ const LOST = turn({
   points: { scored: 1, possible: 4 },
   threat: { result: 'wrong_arrow', correct: false, points: { scored: 0, possible: 3 } },
   move: { is_blunder: false, tier: null, points: { scored: 1, possible: 1 } },
+  report_reasons: ['not_a_threat', 'other'],
 });
 const FULL = turn({
   ply: 16,
@@ -57,8 +60,7 @@ const SCORE: SparringScoreSheet = {
 
 const goToNode = vi.fn();
 
-function wrap(): (props: { children: ReactNode }) => ReactElement {
-  const client = new QueryClient();
+function wrap(client = new QueryClient()): (props: { children: ReactNode }) => ReactElement {
   return function Wrapper({ children }) {
     return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   };
@@ -77,15 +79,18 @@ async function mount(patch: Partial<UseSparringReviewOptions> = {}, turns = [UNS
     initialTurnPly: null,
     ...patch,
   };
+  const client = new QueryClient();
   const view = renderHook((props: UseSparringReviewOptions) => useSparringReview(props), {
     initialProps: options,
-    wrapper: wrap(),
+    wrapper: wrap(client),
   });
   if (turns.length > 0 && options.isBotGame) {
     await waitFor(() => expect(view.result.current.chips.size).toBeGreaterThan(0));
   }
   return {
     result: view.result,
+    client,
+    openGame: (gameId: number) => view.rerender({ ...options, gameId }),
     /** The board moves to the position after the move with this index. */
     goTo: (mainlinePly: number) => view.rerender({ ...options, mainlinePly }),
   };
@@ -240,5 +245,69 @@ describe('useSparringReview', () => {
     goTo(18);
     goTo(17);
     expect(result.current.breakdown).toBeNull();
+  });
+
+  // Phase 292
+  it('offers a report on a turn that lost points, not on others and not for a chip under the mouse', async () => {
+    const { result, goTo } = await mount();
+    goTo(17);
+    expect(result.current.turnReport).toMatchObject({ ply: 18, moveNumber: 10, reasons: ['not_a_threat', 'other'], report: null });
+    act(() => result.current.onChipHover(16));
+    expect(result.current.turnReport).toBeNull();
+    act(() => result.current.onChipHover(18));
+    expect(result.current.turnReport).not.toBeNull();
+    // Full points.
+    goTo(15);
+    expect(result.current.breakdown).not.toBeNull();
+    expect(result.current.turnReport).toBeNull();
+    // Elsewhere the lost turn is only previewed.
+    goTo(10);
+    act(() => result.current.onChipHover(18));
+    expect(result.current.breakdown).not.toBeNull();
+    expect(result.current.turnReport).toBeNull();
+  });
+
+  it('shows a sent report without loading the review again, and passes a failure on', async () => {
+    const { result, goTo } = await mount();
+    goTo(17);
+    const report = { reason: 'not_a_threat', comment: 'pinned' } as const;
+    vi.mocked(sparringApi.reportTurn).mockRejectedValueOnce(new Error('offline'));
+    await act(async () => {
+      await expect(result.current.turnReport?.onSubmit(report)).rejects.toThrow('offline');
+    });
+    expect(result.current.turnReport?.report).toBeNull();
+    vi.mocked(sparringApi.reportTurn).mockResolvedValue(report);
+    await act(async () => result.current.turnReport?.onSubmit(report));
+    expect(sparringApi.reportTurn).toHaveBeenLastCalledWith(5, 18, report);
+    await waitFor(() => expect(result.current.turnReport?.report).toEqual(report));
+    expect(sparringApi.getReview).toHaveBeenCalledTimes(1);
+  });
+
+  it('a refetch answered before the report does not take it back (review finding)', async () => {
+    const { result, client } = await mount({ mainlinePly: 17 });
+    let answerLate: (review: SparringReviewResponse) => void = () => undefined;
+    vi.mocked(sparringApi.getReview).mockReturnValueOnce(new Promise((resolve) => (answerLate = resolve)));
+    act(() => void client.invalidateQueries());
+    const report = { reason: 'not_a_threat', comment: null } as const;
+    vi.mocked(sparringApi.reportTurn).mockResolvedValue(report);
+    await act(async () => result.current.turnReport?.onSubmit(report));
+    await waitFor(() => expect(result.current.turnReport?.report).toEqual(report));
+    await act(async () => {
+      answerLate({ pending: 0, turns: [UNSCORED, FULL, LOST], score: SCORE });
+      // Query notifies its observers in a later task.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(result.current.turnReport?.report).toEqual(report);
+  });
+
+  it('sends a report for the game it was opened on (review finding)', async () => {
+    const { result, goTo, openGame } = await mount();
+    goTo(17);
+    const opened = result.current.turnReport;
+    openGame(6);
+    const report = { reason: 'not_a_threat', comment: null } as const;
+    vi.mocked(sparringApi.reportTurn).mockResolvedValue(report);
+    await act(async () => opened?.onSubmit(report));
+    expect(sparringApi.reportTurn).toHaveBeenCalledExactlyOnceWith(5, 18, report);
   });
 });

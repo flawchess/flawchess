@@ -72,7 +72,7 @@ assertion group at a time; the default is `all`.
   impersonation tokens). The page shell carries no data.
 - **Account identifiers only where a person wrote something.** The charts get no
   account identifiers: `fetch_activity` renumbers `user_id` densely per request.
-  The Threat Check reports and the user feedback carry the real user ID and
+  The Disagree reports and the user feedback carry the real user ID and
   username, so an admin can follow up. No email address is returned.
 - **No poll.** The page fetches once on mount and again only when someone clicks
   Refresh — `staleTime: Infinity`, `refetchOnWindowFocus: false`,
@@ -265,16 +265,6 @@ The same four cards as Blunder Check, over `threat_check_sessions`,
   (1 of 3 points, the window goes on) is its own segment. A wrong answer ends the
   window, so later questions are reached only by solvers who passed the earlier
   ones. Rows under `TC_DIFF_MIN_QUESTIONS` (20, `render.js`) are drawn faded.
-- **Disagree? reports** (`fetch_threat_check_reports`,
-  `app/services/activity_threat_reports.py`): all `threat_check_reports` rows of
-  the selected range, newest first, with the user ID and username of the
-  reporter, the key the solver saw, their answer and two links
-  to the analysis board: the game at the question (the bare FEN once the game is
-  deleted), and the board after a pass, which is what the grader judges. The
-  card is rendered by React (`ThreatCheckReportList.tsx`), not
-  `render.js`, because the comments are user text and `render.js` writes
-  `innerHTML`. To regrade the reports under the current rules, use
-  `scripts/threat_check/triage_reports.py`.
 
 ### Bot games and Sparring
 
@@ -323,12 +313,27 @@ in the first card.
 of the selected range, newest first: text, rating, entry point, user ID, username
 and the page it was left on. `page_url` comes from the client, so `FeedbackList.tsx`
 links it only when it resolves to this site and shows it as plain text otherwise.
-React renders this card too, for the same `innerHTML` reason as the reports.
+React renders this card too, because the text comes from users and `render.js`
+writes `innerHTML`; the Disagree reports below are rendered the same way.
+
+**Disagree reports** (`fetch_disagree_reports`,
+`app/services/activity_disagree_reports.py`): all `disagree_reports` rows of the
+selected range, newest first, from Threat Check solutions and from Sparring turns
+that lost points (Phase 292). Each row has its source, the user ID and username of
+the reporter, the key the player saw, their answer and two links to the analysis
+board: the game at the question (the bare FEN once the game is deleted), and the
+board after a pass, which is what the grader judges. A Sparring row also has the
+turn's points, the guess with its key, the move with its cost and the best move,
+because the game review shows them only to the player. Where no threat was graded
+(the check is off, or the player was in check) the key and the second link are
+missing. To regrade the reports about a threat under the current rules, use
+`scripts/threat_check/triage_reports.py`; reports about a guess or a move are only
+listed here.
 
 Both lists show the 3 newest entries and put the rest behind "More"
 (`ReportList.tsx`).
 
-In a preset range this list and the Disagree? reports have no end date: rows made
+In a preset range both lists have no end date: rows made
 under the dev clock carry its shifted date and would otherwise be missing. A
 custom range keeps its end date.
 

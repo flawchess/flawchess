@@ -11,10 +11,13 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 
-from app.models.threat_check import REPORT_COMMENT_MAX_LENGTH
-from app.repositories.threat_check_repository import ReportReason
+from app.schemas.disagree_report import (
+    DisagreeReportRequest,
+    DisagreeReportWire,
+    ThreatReportReason,
+)
 from app.schemas.blunder_check import BetterMoveTask, MoveTierWire
 from app.schemas.train import GameInfo, GameMoveFlaw
 from app.services.threat_check_service import (
@@ -144,30 +147,16 @@ class GradedLineWire(BaseModel):
     close: bool = False
 
 
-class ReportRequest(BaseModel):
+class ReportRequest(DisagreeReportRequest):
     """Phase 282 D-13: a disagreement with the key of one reached question."""
 
     question_idx: int = Field(ge=1, le=6)
-    reason: ReportReason
-    comment: str | None = Field(default=None, max_length=REPORT_COMMENT_MAX_LENGTH)
-
-    @field_validator("comment")
-    @classmethod
-    def _without_nul(cls, value: str | None) -> str | None:
-        """Bug fix (Phase 282 review): Postgres text cannot hold a NUL character, so a comment
-        with one failed in the database: a 500 and a Sentry event any user could trigger."""
-        return None if value is None else value.replace("\x00", "")
+    # Narrower than in the parent: a question has no guess and no move of its own.
+    reason: ThreatReportReason
 
 
-class ReportResponse(BaseModel):
+class ReportResponse(DisagreeReportWire):
     question_idx: int
-    reason: ReportReason
-    comment: str | None
-
-
-class QuestionReport(BaseModel):
-    reason: ReportReason
-    comment: str | None
 
 
 class SolutionQuestion(BaseModel):
@@ -189,7 +178,7 @@ class SolutionQuestion(BaseModel):
     # the last question, where the better-move result names it, and for a deleted game.
     best_uci: str | None = None
     # The trainer's own report on this question (Phase 282 D-13), so a reload shows it as sent.
-    report: QuestionReport | None = None
+    report: DisagreeReportWire | None = None
 
 
 class BetterMoveSolution(BaseModel):

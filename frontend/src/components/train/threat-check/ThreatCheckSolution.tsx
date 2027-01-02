@@ -49,7 +49,7 @@ import {
   BlunderCheckStage,
 } from '@/components/train/blunder-check/BlunderCheckStage';
 import { GameMoveLine, VerdictExtras } from '@/components/train/GameMoveLine';
-import { ThreatCheckReport } from '@/components/train/threat-check/ThreatCheckReport';
+import { DisagreeReport } from '@/components/train/DisagreeReport';
 import { TrainLineChips } from '@/components/train/TrainLineChips';
 import { TrainMoveTreeList } from '@/components/train/TrainMoveTreeList';
 import { TrainRevealControlsRow, TrainRevealFooter } from '@/components/train/TrainRevealActionBar';
@@ -65,6 +65,7 @@ import { buildTrainPuzzleAnalysisUrl } from '@/lib/analysisUrl';
 import type { DrillProgress } from '@/lib/blunderCheckDrill';
 import { lineModelOverlay } from '@/lib/blunderCheckSolution';
 import type { SolutionLineModel } from '@/lib/blunderCheckSolution';
+import { THREAT_CHECK_REASONS } from '@/lib/disagreeReasons';
 import { useEngineDisplaySettings } from '@/lib/engineSettings';
 import { terminalPositionEval } from '@/lib/liveFlaw';
 import { usePublishMobileBoardControls } from '@/lib/mobileBoardControls';
@@ -150,31 +151,46 @@ function StepChips({
   steps,
   active,
   onSelect,
+  action,
 }: {
   steps: StepChip[];
   active: number;
   onSelect: (position: number) => void;
+  /** Right of the last chip, always on its line. null keeps the room, so that no chip moves; undefined: none. */
+  action?: ReactNode;
 }): ReactElement {
+  const chips = steps.map((step, i) => (
+    <button
+      key={step.id}
+      type="button"
+      onClick={() => onSelect(i)}
+      // The line chips' selection look (TrainLineChips), one size down.
+      className={cn(
+        'cursor-pointer rounded-md border px-2 py-0.5 text-sm font-semibold transition-all hover:-translate-y-px',
+        i === active
+          ? 'border-brand-brown bg-brand-brown/25 ring-2 ring-inset ring-brand-brown hover:bg-brand-brown/30'
+          : 'border-border bg-card hover:bg-accent',
+      )}
+      data-testid={`threat-check-solution-move-chip-${step.id}`}
+      aria-pressed={i === active}
+    >
+      {step.label}
+    </button>
+  ));
   return (
     <div role="group" aria-label="Moves" className="flex flex-wrap gap-1.5" data-testid="threat-check-solution-move-chips">
-      {steps.map((step, i) => (
-        <button
-          key={step.id}
-          type="button"
-          onClick={() => onSelect(i)}
-          // The line chips' selection look (TrainLineChips), one size down.
-          className={cn(
-            'cursor-pointer rounded-md border px-2 py-0.5 text-sm font-semibold transition-all hover:-translate-y-px',
-            i === active
-              ? 'border-brand-brown bg-brand-brown/25 ring-2 ring-inset ring-brand-brown hover:bg-brand-brown/30'
-              : 'border-border bg-card hover:bg-accent',
-          )}
-          data-testid={`threat-check-solution-move-chip-${step.id}`}
-          aria-pressed={i === active}
-        >
-          {step.label}
-        </button>
-      ))}
+      {action === undefined ? (
+        chips
+      ) : (
+        <>
+          {chips.slice(0, -1)}
+          <div className="flex min-h-7 grow items-center gap-1.5">
+            {chips.at(-1)}
+            {/* A container, so that the button shows its label only where the line has room for it. */}
+            <div className="@container flex min-w-11 flex-1 justify-end">{action}</div>
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -456,17 +472,23 @@ export function ThreatCheckSolution({
             </TrainVerdictStrip>
           )}
           {/* The report button sits with the move chips: it is about the move that is selected. */}
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-            <StepChips steps={stepChips(solution)} active={steps.position} onSelect={steps.selectStep} />
-            {onReport !== undefined && !onReply && (
-              <ThreatCheckReport
-                key={question.question_idx}
-                questionIdx={question.question_idx}
-                report={question.report}
-                onSubmit={(report) => onReport(question.question_idx, report)}
-              />
-            )}
-          </div>
+          <StepChips
+            steps={stepChips(solution)}
+            active={steps.position}
+            onSelect={steps.selectStep}
+            action={
+              onReport &&
+              (onReply ? null : (
+                <DisagreeReport
+                  key={question.question_idx}
+                  title={`Disagree with move ${question.question_idx}?`}
+                  reasons={THREAT_CHECK_REASONS}
+                  report={question.report}
+                  onSubmit={(report) => onReport(question.question_idx, report)}
+                />
+              ))
+            }
+          />
           <div className="flex flex-col gap-4" data-testid="threat-check-solution-lines">
             {chips.length > 0 && (
               <TrainLineChips chips={chips} activeChip={tree.activeChip} onSelect={selectLine} sanOnlyGameMove={null} />

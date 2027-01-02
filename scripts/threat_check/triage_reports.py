@@ -1,8 +1,9 @@
-"""Triage the Threat Check reports: what a later rule already fixed, and what is still open
-(Phase 282, D-08, D-14).
+"""Triage the reports about a threat: what a later rule already fixed, and what is still open
+(Phase 282, D-08, D-14; with Sparring since Phase 292, D-09).
 
-Trainers report a question they disagree with from the solution screen
-(`threat_check_reports`: reason, optional comment, the rules version of the key they saw). This
+Players report a Threat Check question from the solution screen, and a Sparring turn from the game
+review (`disagree_reports`: reason, optional comment, the rules version of the key they saw). Of the
+Sparring reports only those with a threat reason are read: this script cannot judge a guess or a move. This
 script regrades every reported position with the real engine under the CURRENT rules and sorts the
 reports:
 
@@ -15,6 +16,11 @@ reports:
   `reports/threat-check/rule-candidates-*.md` (one entry per reported question, with every report
   on it: reason, comment, reported rules version, the trainer's answer), ready for labels.
 - not regraded: the engine failed, or the position asks no question under the current rules.
+
+A Sparring key is graded live, on a smaller budget, and the mode counts some threats as unclear. Two
+things follow. A threat that was only counted as unclear (`engine_only`, `maia_cut`) is compared as the
+threat the grader found. And a key whose search was cut off (`node_cap`) is never "fixed": the full
+search here differs from it without any new rule.
 
 Read-only on the database: every session opens with `default_transaction_read_only = on`. No user
 id or name is read. Comments are the trainers' own words; read the sheet before committing it.
@@ -35,7 +41,7 @@ import datetime
 import sys
 from collections import Counter
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
@@ -47,13 +53,14 @@ from sqlalchemy import select  # noqa: E402
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker  # noqa: E402
 
 from app.core.config import db_url_for_target  # noqa: E402
+from app.models.disagree_report import DisagreeReport  # noqa: E402
+from app.models.sparring import SparringGame, SparringTurn  # noqa: E402
 from app.models.threat_check import (  # noqa: E402
     AnswerKind,
     AnswerResult,
     QuestionVerdict,
     ThreatCheckAnswer,
     ThreatCheckQuestion,
-    ThreatCheckReport,
     ThreatCheckSessionWindow,
     ThreatCheckWindow,
 )
@@ -64,7 +71,7 @@ from app.services.threat_grader import ThreatVerdict, null_move_board  # noqa: E
 from app.services.threat_search import GradedQuestion, grade_question, pool_search  # noqa: E402
 from scripts.blunder_check.sample import make_readonly_engine  # noqa: E402
 
-Reason = Literal["not_a_threat", "threat_missed", "answer_should_count"]
+Reason = Literal["not_a_threat", "threat_missed", "answer_should_count", "other"]
 Status = Literal["fixed", "open", "not_regraded"]
 # (question board with the player to move, the stored ES before the question) -> the regrade.
 Regrader = Callable[[chess.Board, float], Awaitable[GradedQuestion | None]]
@@ -73,12 +80,18 @@ REASON_LABEL: dict[str, str] = {
     "not_a_threat": "Not a real threat",
     "threat_missed": "The solution missed a threat",
     "answer_should_count": "My answer should count",
+    "other": "Other",
 }
+# The reasons of a Sparring report that are about the threat (D-09).
+_SPARRING_REASONS: tuple[Reason, ...] = ("not_a_threat", "threat_missed", "answer_should_count")
 _VERDICT_NAME: dict[int, str] = {
     int(QuestionVerdict.NONE): "none",
     int(QuestionVerdict.UNCLEAR): "unclear",
     int(QuestionVerdict.THREAT): "threat",
 }
+# `SparringTurn.unclear_reason`: a threat the mode does not ask for, and a search that was cut off.
+_HIDDEN_THREATS = ("engine_only", "maia_cut")
+_CAPPED = "node_cap"
 _LICHESS = "https://lichess.org/analysis/standard/"
 _SHEET_LINE_PLIES = 7
 _SQUARES_LEN = 4
@@ -99,21 +112,19 @@ class Report:
 
 @dataclass
 class ReportedQuestion:
-    """One reported question (a window's question), with every report on it."""
+    """One reported question (a window's question or a Sparring turn), with every report on it."""
 
-    window_id: int
-    question_idx: int
+    item_id: str
     fen: str
     es_before: float
     old_verdict: str
     old_key: tuple[str, ...]
     old_lines: list[dict[str, Any]]
-    window_rules_version: int
+    # The rules the key was made under.
+    rules_version: int
     reports: list[Report] = field(default_factory=list)
-
-    @property
-    def item_id(self) -> str:
-        return f"report-w{self.window_id}-q{self.question_idx}"
+    # Sparring: why a threat counted as unclear, or why its search is incomplete.
+    unclear_reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -136,26 +147,26 @@ def _question_fen(window: ThreatCheckWindow, question: ThreatCheckQuestion) -> s
     return board.fen()
 
 
-async def load_reported(session: AsyncSession) -> list[ReportedQuestion]:
-    """Every reported question with its stored key and the reports on it, oldest first."""
+async def _reported_windows(session: AsyncSession) -> list[ReportedQuestion]:
+    """Every reported Threat Check question with its stored key and the reports on it, oldest first."""
     stmt = (
-        select(ThreatCheckReport, ThreatCheckWindow, ThreatCheckQuestion, ThreatCheckAnswer)
+        select(DisagreeReport, ThreatCheckWindow, ThreatCheckQuestion, ThreatCheckAnswer)
         .join(
             ThreatCheckSessionWindow,
-            ThreatCheckSessionWindow.id == ThreatCheckReport.session_window_id,
+            ThreatCheckSessionWindow.id == DisagreeReport.session_window_id,
         )
         .join(ThreatCheckWindow, ThreatCheckWindow.id == ThreatCheckSessionWindow.window_id)
         .join(
             ThreatCheckQuestion,
             (ThreatCheckQuestion.window_id == ThreatCheckWindow.id)
-            & (ThreatCheckQuestion.idx == ThreatCheckReport.question_idx),
+            & (ThreatCheckQuestion.idx == DisagreeReport.question_idx),
         )
         .outerjoin(
             ThreatCheckAnswer,
-            (ThreatCheckAnswer.session_window_id == ThreatCheckReport.session_window_id)
-            & (ThreatCheckAnswer.question_idx == ThreatCheckReport.question_idx),
+            (ThreatCheckAnswer.session_window_id == DisagreeReport.session_window_id)
+            & (ThreatCheckAnswer.question_idx == DisagreeReport.question_idx),
         )
-        .order_by(ThreatCheckReport.created_at, ThreatCheckReport.id)
+        .order_by(DisagreeReport.created_at, DisagreeReport.id)
     )
     by_question: dict[tuple[int, int], ReportedQuestion] = {}
     for report, window, question, answer in (await session.execute(stmt)).all():
@@ -163,14 +174,13 @@ async def load_reported(session: AsyncSession) -> list[ReportedQuestion]:
         item = by_question.get(key)
         if item is None:
             item = ReportedQuestion(
-                window_id=window.id,
-                question_idx=question.idx,
+                item_id=f"report-w{window.id}-q{question.idx}",
                 fen=_question_fen(window, question),
                 es_before=float(question.es_before),
                 old_verdict=_VERDICT_NAME[question.verdict],
                 old_key=tuple(question.key_ucis.split()),
                 old_lines=list(question.lines),
-                window_rules_version=window.rules_version,
+                rules_version=window.rules_version,
             )
             by_question[key] = item
         has_answer = answer is not None and answer.result is not None
@@ -187,6 +197,59 @@ async def load_reported(session: AsyncSession) -> list[ReportedQuestion]:
             )
         )
     return list(by_question.values())
+
+
+def _sparring_question(game: SparringGame, turn: SparringTurn) -> ReportedQuestion | None:
+    """The turn as a question; None without a threat grade."""
+    if turn.verdict is None or turn.es is None or turn.threat_rules_version is None:
+        return None
+    board = chess.Board()
+    for uci in game.moves.split()[: turn.ply]:
+        board.push_uci(uci)
+    hidden = turn.unclear_reason in _HIDDEN_THREATS
+    return ReportedQuestion(
+        item_id=f"report-s{turn.id}",
+        fen=board.fen(),
+        es_before=turn.es,
+        old_verdict="threat" if hidden else _VERDICT_NAME[turn.verdict],
+        old_key=tuple(turn.key_ucis.split()),
+        # A turn keeps no lines, only its key.
+        old_lines=[],
+        rules_version=turn.threat_rules_version,
+        unclear_reason=turn.unclear_reason,
+    )
+
+
+async def _reported_turns(session: AsyncSession) -> list[ReportedQuestion]:
+    """Every Sparring turn reported for its threat, oldest first. A turn has one report at most."""
+    stmt = (
+        select(DisagreeReport, SparringGame, SparringTurn)
+        .join(SparringTurn, SparringTurn.id == DisagreeReport.sparring_turn_id)
+        .join(SparringGame, SparringGame.id == SparringTurn.sparring_game_id)
+        .where(DisagreeReport.reason.in_(_SPARRING_REASONS))
+        .order_by(DisagreeReport.created_at, DisagreeReport.id)
+    )
+    questions: list[ReportedQuestion] = []
+    for report, game, turn in (await session.execute(stmt)).all():
+        question = _sparring_question(game, turn)
+        if question is None:
+            continue
+        question.reports.append(
+            Report(
+                reason=report.reason,
+                comment=report.comment,
+                rules_version=question.rules_version,
+                answer=None if turn.answer is None else AnswerKind(turn.answer),
+                arrow_uci=turn.arrow_uci,
+                result=None if turn.threat_result is None else AnswerResult(turn.threat_result),
+            )
+        )
+        questions.append(question)
+    return questions
+
+
+async def load_reported(session: AsyncSession) -> list[ReportedQuestion]:
+    return [*await _reported_windows(session), *await _reported_turns(session)]
 
 
 # ---------------------------------------------------------------------------
@@ -239,7 +302,7 @@ def report_status(question: ReportedQuestion, report: Report, verdict: ThreatVer
 
     Review fix (Phase 282): a window prepared under the current rules was regraded under the
     same rules, and engine noise between the two searches read as "fixed by a later rule"."""
-    if question.window_rules_version >= THREAT_RULES_VERSION:
+    if question.rules_version >= THREAT_RULES_VERSION or question.unclear_reason == _CAPPED:
         return "open"
     if verdict.verdict != question.old_verdict:
         return "fixed"
@@ -308,6 +371,11 @@ def _old_note(line: dict[str, Any]) -> str:
     return str(line["kind"]) + (f" ({', '.join(flags)})" if flags else "")
 
 
+def _new_lines(verdict: ThreatVerdict | None) -> list[dict[str, Any]]:
+    """The regraded lines in the stored shape, for a Sparring turn, which keeps none."""
+    return [] if verdict is None else [asdict(line) for line in verdict.lines]
+
+
 def _new_notes(verdict: ThreatVerdict | None) -> dict[str, str]:
     if verdict is None:
         return {}
@@ -369,6 +437,11 @@ def sheet_entry(number: int, item: Triaged) -> list[str]:
         "",
         f"{side} to move, ES {question.es_before:.2f}. [If {side} passes]({link})",
         "",
+        *(
+            [f"Sparring counted it as unclear: `{question.unclear_reason}`.", ""]
+            if question.unclear_reason is not None
+            else []
+        ),
         f"Verdict: {question.old_verdict} -> {new_verdict}. Key shown: {_names(board, old_key)}. "
         f"Leaves: **{_names(board, sorted(set(old_key) - set(new_key)))}**. "
         f"Joins: **{_names(board, sorted(set(new_key) - set(old_key)))}**. "
@@ -379,13 +452,13 @@ def sheet_entry(number: int, item: Triaged) -> list[str]:
         "| move | shown | now | cost (ES) | forced material | line |",
         "|---|---|---|---|---|---|",
     ]
-    for line in question.old_lines:
+    for line in question.old_lines or _new_lines(new):
         gain = line.get("gain")
         cost = "-" if gain is None else f"{float(gain):.3f}"
         material = line.get("material") if line.get("forced") else "-"
         move = str(line["move"])
         rows.append(
-            f"| {_san(board, move)} | {_old_note(line)} | {after.get(move, '-')} | {cost} "
+            f"| {_san(board, move)} | {_old_note(line) if question.old_lines else '-'} | {after.get(move, '-')} | {cost} "
             f"| {material} | {_san_line(board, line.get('pv') or [move])} |"
         )
     return [*rows, "", "Label: ", ""]
@@ -399,7 +472,7 @@ def render(items: Sequence[Triaged], *, db: str, today: datetime.date) -> str:
             per_reason[(report.reason, status)] += 1
     total = sum(per_reason.values())
     out = [
-        f"# Threat Check reports, triage ({today.isoformat()}, {db})",
+        f"# Reports about a threat, triage ({today.isoformat()}, {db})",
         "",
         f"{total} reports on {len(items)} questions, regraded under rules version "
         f"{THREAT_RULES_VERSION} by `scripts/threat_check/triage_reports.py`. Comments are the "

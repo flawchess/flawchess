@@ -32,6 +32,7 @@ from app.models.blunder_check import (
     WindowCase,
     WindowOutcome,
 )
+from app.models.disagree_report import DisagreeReport
 from app.models.drill_session import DrillSession
 from app.models.drill_solve import DrillMoveQuality, DrillSolve, DrillSource
 from app.models.feedback import Feedback
@@ -41,7 +42,6 @@ from app.models.threat_check import (
     QuestionVerdict,
     ThreatCheckAnswer,
     ThreatCheckQuestion,
-    ThreatCheckReport,
     ThreatCheckSession,
     ThreatCheckSessionWindow,
     ThreatCheckWindow,
@@ -52,8 +52,8 @@ from app.routers import admin_activity
 from app.services import activity_queries as queries
 from app.services import activity_trends as trends
 from app.services.activity_stats import StatsCache, build_payload, build_readonly_engine
+from app.services.activity_disagree_reports import fetch_disagree_reports
 from app.services.activity_feedback import fetch_feedback
-from app.services.activity_threat_reports import fetch_threat_check_reports
 from app.services.guest_service import create_guest_user
 from app.services.threat_check_rules import THREAT_RULES_VERSION
 from tests.blunder_check_seed import delete_blunder_check_sessions
@@ -156,7 +156,7 @@ def fake_payload(range_key: queries.SelectedRange = "all") -> queries.Payload:
         threat_check_sessions=[],
         threat_check_windows=[],
         threat_check_difficulty=[],
-        threat_check_reports=[],
+        disagree_reports=[],
         sparring_sessions=[],
         sparring_return={},
         sparring_checks=[],
@@ -2184,7 +2184,7 @@ async def test_fetch_threat_check_difficulty_splits_by_verdict_and_ownership(tes
 
 
 @pytest.mark.asyncio
-async def test_fetch_threat_check_reports_carries_position_key_and_answer(test_engine):
+async def test_fetch_disagree_reports_carries_position_key_and_answer(test_engine):
     """A report comes with its author, the position at its own question (not the window's start), the key and
     the answer in SAN, newest first; one made before the range is left out. The window's game is
     gone (game_id NULL), so the position comes from the snapshot.
@@ -2253,7 +2253,7 @@ async def test_fetch_threat_check_reports_carries_position_key_and_answer(test_e
                     answered_at=on_day,
                 )
             )
-            report = ThreatCheckReport(
+            report = DisagreeReport(
                 user_id=user_id,
                 session_window_id=served.id,
                 question_idx=2,
@@ -2274,7 +2274,7 @@ async def test_fetch_threat_check_reports_carries_position_key_and_answer(test_e
         newer = await seed(users[1], later, "answer_should_count", THREAT_RULES_VERSION)
         outside = await seed(users[2], before, "threat_missed", THREAT_RULES_VERSION)
         async with test_engine.connect() as conn:
-            rows = await fetch_threat_check_reports(conn, _OUTCOME_DAY, _OUTCOME_WINDOW_END)
+            rows = await fetch_disagree_reports(conn, _OUTCOME_DAY, _OUTCOME_WINDOW_END)
     finally:
         await delete_threat_check_rows(test_engine, user_ids=users, game_ids=[])
 
@@ -2286,6 +2286,7 @@ async def test_fetch_threat_check_reports_carries_position_key_and_answer(test_e
     board = "rnbqkb1r/ppp1pppp/5n2/3P4/8/8/PPPP1PPP/RNBQKBNR"
     assert mine[1] == {
         "id": older,
+        "source": "threat_check",
         "day": _OUTCOME_DAY.isoformat(),
         "user_id": users[0],
         "username": "reporter_cc",
@@ -2302,11 +2303,12 @@ async def test_fetch_threat_check_reports_carries_position_key_and_answer(test_e
         "key": ["Nxd5", "Qxd5"],
         "arrow": "Ne4",
         "result": "wrong_arrow",
+        "turn": None,
     }
 
 
 @pytest.mark.asyncio
-async def test_fetch_threat_check_reports_is_not_capped(test_engine):
+async def test_fetch_disagree_reports_is_not_capped(test_engine):
     """Every report of the range is listed: the card used to stop at the 10 newest."""
     count = 12
     at = datetime.datetime.combine(_OUTCOME_DAY, datetime.time(12), tzinfo=datetime.UTC)
@@ -2336,7 +2338,7 @@ async def test_fetch_threat_check_reports_is_not_capped(test_engine):
                     lines=[],
                 )
             )
-            reports: list[ThreatCheckReport] = []
+            reports: list[DisagreeReport] = []
             for user_id in users:
                 header = ThreatCheckSession(
                     user_id=user_id,
@@ -2358,7 +2360,7 @@ async def test_fetch_threat_check_reports_is_not_capped(test_engine):
                 session.add(served)
                 await session.flush()
                 reports.append(
-                    ThreatCheckReport(
+                    DisagreeReport(
                         user_id=user_id,
                         session_window_id=served.id,
                         question_idx=1,
@@ -2369,7 +2371,7 @@ async def test_fetch_threat_check_reports_is_not_capped(test_engine):
                 )
             session.add_all(reports)
         async with test_engine.connect() as conn:
-            rows = await fetch_threat_check_reports(conn, _OUTCOME_DAY, _OUTCOME_WINDOW_END)
+            rows = await fetch_disagree_reports(conn, _OUTCOME_DAY, _OUTCOME_WINDOW_END)
     finally:
         await delete_threat_check_rows(test_engine, user_ids=users, game_ids=[])
 
@@ -2482,7 +2484,7 @@ async def test_preset_range_lists_rows_dated_ahead_by_the_dev_clock(test_engine)
             )
             session.add_all([served, question])
             await session.flush()
-            report = ThreatCheckReport(
+            report = DisagreeReport(
                 user_id=user_id,
                 session_window_id=served.id,
                 question_idx=1,
@@ -2502,9 +2504,9 @@ async def test_preset_range_lists_rows_dated_ahead_by_the_dev_clock(test_engine)
         async with maker() as session, session.begin():
             await session.execute(delete(Feedback).where(Feedback.user_id == user_id))
 
-    assert report_id in [row["id"] for row in preset["threat_check_reports"]]
+    assert report_id in [row["id"] for row in preset["disagree_reports"]]
     assert user_id in [row["user_id"] for row in preset["feedback"]]
-    assert report_id not in [row["id"] for row in custom["threat_check_reports"]]
+    assert report_id not in [row["id"] for row in custom["disagree_reports"]]
     assert user_id not in [row["user_id"] for row in custom["feedback"]]
 
 

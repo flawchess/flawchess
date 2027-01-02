@@ -100,6 +100,14 @@ describe('ExplainBar with a Sparring turn', () => {
     expect(screen.queryByTestId('badge')).toBeNull();
   });
 
+  it('ends with the action of the turn, which the usual strip does not have', () => {
+    const action = <button type="button">Disagree</button>;
+    const { rerender } = render(<ExplainBar state={EXPLAIN} {...HANDLERS} sparringTurn={TURN} sparringAction={action} />);
+    expect(screen.getByRole('button', { name: 'Disagree' })).toBeTruthy();
+    rerender(<ExplainBar state={EXPLAIN} {...HANDLERS} sparringAction={action} />);
+    expect(screen.queryByRole('button', { name: 'Disagree' })).toBeNull();
+  });
+
   it('keeps the height of the buttons while a chip is only hovered', () => {
     const { rerender } = render(<ExplainBar state={EXPLAIN} {...HANDLERS} sparringTurn={TURN} isSparringPreview />);
     expect(screen.queryByTestId('analysis-explain-buttons-room')).not.toBeNull();

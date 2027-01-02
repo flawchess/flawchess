@@ -47,6 +47,7 @@ import chess
 import sentry_sdk
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.disagree_report import DisagreeReport
 from app.models.drill_solve import DrillMoveQuality
 from app.models.threat_check import (
     CORRECT_RESULTS,
@@ -55,16 +56,20 @@ from app.models.threat_check import (
     QuestionVerdict,
     ThreatCheckAnswer,
     ThreatCheckQuestion,
-    ThreatCheckReport,
     ThreatCheckSession,
     ThreatCheckSessionWindow,
     ThreatCheckWindow,
     WindowOutcome,
 )
-from app.repositories import blunder_check_repository, train_repository
+from app.repositories import (
+    blunder_check_repository,
+    disagree_report_repository,
+    train_repository,
+)
 from app.repositories import threat_check_repository as repo
 from app.repositories.blunder_check_repository import GameInfoRow
 from app.repositories.train_repository import RevealedFlaw, revealed_flaw_at
+from app.schemas.disagree_report import ReportReason
 from app.services import threat_check_prep as prep
 from app.services.blunder_check_grading import (
     MOVE_QUALITY_BY_TIER,
@@ -1462,7 +1467,7 @@ async def finish_session(
 
 @dataclass(frozen=True)
 class ReportData:
-    reason: repo.ReportReason
+    reason: ReportReason
     comment: str | None
 
 
@@ -1703,7 +1708,9 @@ async def window_solution(
     await _check_window_over(session, loaded, user_id=user_id, now_utc=now_utc)
     window = loaded.window
     await _fill_missing_arrow_lines(session, loaded)
-    reports = await repo.reports_for(session, user_id=user_id, session_window_id=loaded.served.id)
+    reports = await disagree_report_repository.reports_of_window(
+        session, user_id=user_id, session_window_id=loaded.served.id
+    )
     best_moves = await _earlier_best_moves(session, loaded)
     questions: list[SolutionQuestionData] = []
     for row in loaded.answers:
@@ -1763,10 +1770,10 @@ async def window_solution(
 # ---------------------------------------------------------------------------
 
 
-def _report_data(row: ThreatCheckReport | None) -> ReportData | None:
+def _report_data(row: DisagreeReport | None) -> ReportData | None:
     if row is None:
         return None
-    return ReportData(reason=cast(repo.ReportReason, row.reason), comment=row.comment)
+    return ReportData(reason=cast(ReportReason, row.reason), comment=row.comment)
 
 
 async def report_question(
@@ -1776,7 +1783,7 @@ async def report_question(
     session_id: int,
     position: int,
     question_idx: int,
-    reason: repo.ReportReason,
+    reason: ReportReason,
     comment: str | None,
     now_utc: datetime.datetime,
 ) -> ReportData:
@@ -1790,15 +1797,14 @@ async def report_question(
         row.question_idx == question_idx and row.result is not None for row in loaded.answers
     ):
         raise ThreatCheckNotFoundError
-    cleaned = (comment or "").strip() or None
-    await repo.upsert_report(
+    await disagree_report_repository.upsert_question_report(
         session,
         user_id=user_id,
         session_window_id=loaded.served.id,
         question_idx=question_idx,
         reason=reason,
-        comment=cleaned,
+        comment=comment,
         rules_version=loaded.window.rules_version,
         now_utc=now_utc,
     )
-    return ReportData(reason=reason, comment=cleaned)
+    return ReportData(reason=reason, comment=comment)

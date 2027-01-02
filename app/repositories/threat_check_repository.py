@@ -40,7 +40,6 @@ from app.models.threat_check import (
     ThreatCheckAnchorRejection,
     ThreatCheckAnswer,
     ThreatCheckQuestion,
-    ThreatCheckReport,
     ThreatCheckSession,
     ThreatCheckSessionWindow,
     ThreatCheckWindow,
@@ -58,7 +57,6 @@ from app.services.threat_check_rules import (
     UNCLEAR_POINTS,
 )
 
-ReportReason = Literal["not_a_threat", "threat_missed", "answer_should_count"]
 SessionStatus = Literal["prepared", "open", "completed", "expired"]
 
 _BLUNDER = _SEVERITY_INT["blunder"]
@@ -1455,44 +1453,6 @@ async def delete_window(session: AsyncSession, *, window_id: int) -> None:
     await session.execute(delete(ThreatCheckWindow).where(ThreatCheckWindow.id == window_id))
 
 
-# ---------------------------------------------------------------------------
-# Reports (Phase 282 D-08, D-13)
-# ---------------------------------------------------------------------------
-
-
-async def upsert_report(
-    session: AsyncSession,
-    *,
-    user_id: int,
-    session_window_id: int,
-    question_idx: int,
-    reason: ReportReason,
-    comment: str | None,
-    rules_version: int,
-    now_utc: datetime.datetime,
-) -> None:
-    """One report per user and question: a second one replaces the first (D-13)."""
-    stmt = pg_insert(ThreatCheckReport).values(
-        user_id=user_id,
-        session_window_id=session_window_id,
-        question_idx=question_idx,
-        reason=reason,
-        comment=comment,
-        rules_version=rules_version,
-        created_at=now_utc,
-    )
-    stmt = stmt.on_conflict_do_update(
-        constraint="uq_threat_check_reports_user_question",
-        set_={
-            "reason": stmt.excluded.reason,
-            "comment": stmt.excluded.comment,
-            "rules_version": stmt.excluded.rules_version,
-            "created_at": stmt.excluded.created_at,
-        },
-    )
-    await session.execute(stmt)
-
-
 async def best_moves_at(
     session: AsyncSession, *, game_id: int | None, plies: Sequence[int]
 ) -> dict[int, str]:
@@ -1506,14 +1466,3 @@ async def best_moves_at(
         GamePosition.best_move.is_not(None),
     )
     return {ply: best_move for ply, best_move in (await session.execute(stmt)).all()}
-
-
-async def reports_for(
-    session: AsyncSession, *, user_id: int, session_window_id: int
-) -> dict[int, ThreatCheckReport]:
-    """The trainer's own reports on one served window, by question index."""
-    stmt = select(ThreatCheckReport).where(
-        ThreatCheckReport.user_id == user_id,
-        ThreatCheckReport.session_window_id == session_window_id,
-    )
-    return {row.question_idx: row for row in (await session.execute(stmt)).scalars().all()}

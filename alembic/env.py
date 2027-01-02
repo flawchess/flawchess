@@ -32,11 +32,11 @@ from app.models.threat_check import (  # noqa: F401
     ThreatCheckAnchorRejection,
     ThreatCheckAnswer,
     ThreatCheckQuestion,
-    ThreatCheckReport,
     ThreatCheckSession,
     ThreatCheckSessionWindow,
     ThreatCheckWindow,
 )
+from app.models.disagree_report import DisagreeReport  # noqa: F401
 from app.models.sparring import SparringBelt, SparringGame, SparringTurn  # noqa: F401
 from app.models.drill_solve import DrillSolve  # noqa: F401
 from app.models.train_settings import TrainSettings  # noqa: F401

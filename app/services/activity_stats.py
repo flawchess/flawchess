@@ -22,7 +22,7 @@ from app.services.activity_sparring import (
     fetch_sparring_sessions,
     fetch_sparring_switches,
 )
-from app.services.activity_threat_reports import fetch_threat_check_reports
+from app.services.activity_disagree_reports import fetch_disagree_reports
 from app.services.activity_trends import fetch_guest_registration, fetch_returning_users
 
 # The date users.promoted_at started recording (see the migration in
@@ -145,9 +145,7 @@ async def build_payload(
             threat_check_difficulty=await queries.fetch_threat_check_difficulty(
                 conn, window.window_start, end
             ),
-            threat_check_reports=await fetch_threat_check_reports(
-                conn, window.window_start, list_end
-            ),
+            disagree_reports=await fetch_disagree_reports(conn, window.window_start, list_end),
             sparring_sessions=await fetch_sparring_sessions(
                 conn, window.window_start, end, today=today
             ),

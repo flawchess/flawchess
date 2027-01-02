@@ -18,8 +18,8 @@ import pytest
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.models.disagree_report import DisagreeReport
 from app.models.threat_check import (
-    ThreatCheckReport,
     ThreatCheckSession,
     ThreatCheckSessionWindow,
     ThreatCheckWindow,
@@ -280,10 +280,10 @@ async def test_open_session_keeps_its_key_and_served_points_are_unchanged(
 # ---------------------------------------------------------------------------
 
 
-async def _reports(test_engine: Any, user_id: int) -> list[ThreatCheckReport]:
+async def _reports(test_engine: Any, user_id: int) -> list[DisagreeReport]:
     maker = async_sessionmaker(test_engine, expire_on_commit=False)
     async with maker() as session:
-        stmt = select(ThreatCheckReport).where(ThreatCheckReport.user_id == user_id)
+        stmt = select(DisagreeReport).where(DisagreeReport.user_id == user_id)
         return list((await session.execute(stmt)).scalars().all())
 
 
@@ -415,6 +415,10 @@ async def test_report_refusals(ctx: Ctx, clock: Clock) -> None:
         await waste_better_move(client, session_id)
         unknown = await _report(client, session_id, {"question_idx": 1, "reason": "too_hard"})
         assert unknown.status_code == 422
+        # Phase 292: the reasons of a Sparring turn, and "Other" without a comment.
+        for reason in ("critical_guess_wrong", "move_good_enough", "other"):
+            refused = await _report(client, session_id, {"question_idx": 1, "reason": reason})
+            assert refused.status_code == 422
         long_comment = await _report(
             client,
             session_id,
@@ -432,6 +436,11 @@ async def test_report_refusals(ctx: Ctx, clock: Clock) -> None:
         foreign = await _report(client, session_id, {"question_idx": 1, "reason": "not_a_threat"})
         assert foreign.status_code == 404
     assert await _reports(ctx.test_engine, owner_id) == []
+    async with api_client(owner_token) as client:
+        other = await _report(
+            client, session_id, {"question_idx": 1, "reason": "other", "comment": "Too fast."}
+        )
+        assert other.status_code == 200
 
 
 @pytest.mark.asyncio
