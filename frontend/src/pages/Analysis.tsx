@@ -53,7 +53,9 @@ import { resolveMoveInfo } from '@/lib/moveInfo';
 import { useAnalysisBoardArrows } from '@/hooks/analysis/useAnalysisBoardArrows';
 import { usePositionThreats } from '@/hooks/analysis/usePositionThreats';
 import { useSparringReview } from '@/hooks/analysis/useSparringReview';
+import type { SparringTurnReport } from '@/hooks/analysis/useSparringReview';
 import { SparringStatsCard } from '@/components/analysis/SparringStatsCard';
+import { DisagreeButton, DisagreeForm } from '@/components/train/DisagreeReport';
 import { SparringTurnChip } from '@/components/analysis/SparringReviewChips';
 import { useStockfishEngine } from '@/hooks/useStockfishEngine';
 import type { StockfishEngineState } from '@/hooks/useStockfishEngine';
@@ -1744,7 +1746,14 @@ export default function Analysis() {
       eligibleExplainMarker(gameData?.flaw_markers, currentMainlinePly) !== null,
     initialTurnPly: sparringTurnPly,
   });
-  const { chips: sparringChips, onChipClick: onSparringChipClick, onChipHover: onSparringChipHover } = sparringReview;
+  const {
+    chips: sparringChips,
+    onChipClick: onSparringChipClick,
+    onChipHover: onSparringChipHover,
+    turnReport,
+  } = sparringReview;
+  const [reportForm, setReportForm] = useState<{ turn: SparringTurnReport; isOpen: boolean } | null>(null);
+  const reportButtonRef = useRef<HTMLButtonElement>(null);
   // Stable, a prop of the memoized VariationTree.
   const renderSparringChip = useCallback(
     (nodeId: NodeId): ReactNode => {
@@ -2487,6 +2496,16 @@ export default function Analysis() {
               moveInfo={moveInfo}
               sparringTurn={sparringReview.breakdown}
               isSparringPreview={sparringReview.isPreview}
+              sparringAction={
+                turnReport && (
+                  <DisagreeButton
+                    isReported={turnReport.report !== null}
+                    onClick={() => setReportForm({ turn: turnReport, isOpen: true })}
+                    ref={reportButtonRef}
+                    isCompact
+                  />
+                )
+              }
               pendingBadge={
                 isMobile && evalPending && gameId != null ? (
                   <AnalysisPendingPill gameId={gameId} leased={gameData.active_eval_status === 'leased'} />
@@ -2573,6 +2592,22 @@ export default function Analysis() {
   };
   const pasteModalNode = <PasteModalNode {...pasteModalNodeProps} />;
 
+  // Bug fix (Phase 292 review): not in the strip next to its button. When the analysis lands, the moves
+  // card is built anew (`moveListKey`) and Best and Punish can take the strip, and an open form went with
+  // its half-written comment. At the same place in both layouts, so turning the phone keeps it too.
+  const reportFormNode = reportForm && (
+    <DisagreeForm
+      key={reportForm.turn.ply}
+      open={reportForm.isOpen}
+      onOpenChange={(isOpen) => setReportForm({ ...reportForm, isOpen })}
+      buttonRef={reportButtonRef}
+      title={`Disagree with move ${reportForm.turn.moveNumber}?`}
+      reasons={reportForm.turn.reasons}
+      report={reportForm.turn.report}
+      onSubmit={reportForm.turn.onSubmit}
+    />
+  );
+
   const closeEngineGate = useCallback((): void => {
     setEngineGateOpen(false);
   }, []);
@@ -2640,6 +2675,7 @@ export default function Analysis() {
       >
         {pasteModalNode}
         {engineGateNode}
+        {reportFormNode}
         <main
           className={cn(
             'mx-auto w-full px-4 md:px-6',
@@ -2679,6 +2715,7 @@ export default function Analysis() {
     >
       {pasteModalNode}
       {engineGateNode}
+      {reportFormNode}
       {/* Board + eval bar. */}
       {/* Board block: source caps + top player, board, bottom player. Free play has no players — the caps show alone. */}
       <div

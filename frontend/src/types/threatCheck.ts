@@ -9,6 +9,7 @@
  */
 
 import type { BetterMoveTask, BetterMoveTier, GameInfo } from '@/types/blunderCheck';
+import type { DisagreeReportData, ThreatReportReason } from '@/types/disagreeReport';
 import type { GameMoveFlaw } from '@/types/train';
 
 export type ThreatVerdict = 'threat' | 'unclear' | 'none';
@@ -144,14 +145,8 @@ export interface ThreatGradedLine {
   close: boolean;
 }
 
-/** Phase 282 D-13: the one-tap reasons of a report (mirrors `REPORT_REASONS` on the server). */
-export type ThreatReportReason = 'not_a_threat' | 'threat_missed' | 'answer_should_count';
-
-/** The trainer's disagreement with one question's key. */
-export interface ThreatQuestionReport {
-  reason: ThreatReportReason;
-  comment: string | null;
-}
+/** The trainer's disagreement with one question's key (Phase 282 D-13). */
+export type ThreatQuestionReport = DisagreeReportData<ThreatReportReason>;
 
 export interface ThreatReportRequest extends ThreatQuestionReport {
   question_idx: number;

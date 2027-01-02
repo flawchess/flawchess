@@ -47,6 +47,15 @@ def _load_migration() -> ModuleType:
     return module
 
 
+def _load_later_migration() -> ModuleType:
+    path = _MIGRATION_PATH.with_name("20270102_120000_a4c8e1d5b7f3_phase_292_disagree_reports.py")
+    spec = importlib.util.spec_from_file_location("phase_292_disagree_reports", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def test_migration_chain() -> None:
     migration = _load_migration()
     assert migration.revision == _REVISION
@@ -56,6 +65,9 @@ def test_migration_chain() -> None:
 @pytest.mark.asyncio
 async def test_round_trip_and_existing_rows_read_version_one(db_session: AsyncSession) -> None:
     migration = _load_migration()
+    # Phase 292 renamed the table: back to the name this migration gave it.
+    for statement in _load_later_migration().DOWNGRADE_STATEMENTS:
+        await db_session.execute(sa.text(statement))
     assert (await db_session.execute(_HAS_COLUMN)).scalar_one() == 1
     assert (await db_session.execute(_HAS_TABLE)).scalar_one() is True
 
@@ -111,7 +123,7 @@ async def test_report_checks_reject_bad_rows(
     with pytest.raises(IntegrityError):
         await db_session.execute(
             sa.text(
-                "INSERT INTO threat_check_reports "
+                "INSERT INTO disagree_reports "
                 "(user_id, session_window_id, question_idx, reason, comment, rules_version) "
                 "VALUES (:uid, :swid, 1, :reason, :comment, 1)"
             ),

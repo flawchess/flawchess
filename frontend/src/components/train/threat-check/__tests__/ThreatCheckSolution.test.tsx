@@ -914,6 +914,17 @@ describe('the Reply step', () => {
     await act(async () => {});
   }
 
+  it('shares its line with the report button, and keeps the room for it while it is selected', async () => {
+    await renderReply(withReply(), vi.fn());
+    const line = screen.getByTestId(REPLY_CHIP).parentElement;
+    expect(screen.queryByTestId('btn-disagree')).toBeNull();
+    expect(line?.children).toHaveLength(2);
+    fireEvent.click(screen.getByTestId('threat-check-solution-move-chip-1'));
+    expect(screen.getByTestId(REPLY_CHIP).parentElement).toBe(line);
+    expect(line?.contains(screen.getByTestId('btn-disagree'))).toBe(true);
+    expect(line?.children).toHaveLength(2);
+  });
+
   it('opens the solution, with the move, the best one and the game blunder, and no threats', async () => {
     await renderReply(withReply(), vi.fn());
     const reply = screen.getByTestId(REPLY_CHIP);
@@ -936,7 +947,7 @@ describe('the Reply step', () => {
     );
     expect(screen.getByTestId('threat-check-solution-game-move').textContent).toContain('Nf6');
     // A report is about a question's threat, so Reply has none, and neither has it the question's grade.
-    expect(screen.queryByTestId('threat-check-btn-report')).toBeNull();
+    expect(screen.queryByTestId('btn-disagree')).toBeNull();
     expect(screen.queryByTestId('threat-check-solution-explanation')).toBeNull();
   });
 
@@ -964,7 +975,7 @@ describe('the Reply step', () => {
     expect(chipKeys()).toEqual(['threat']);
     expect(screen.queryByTestId('threat-check-solution-extras')).toBeNull();
     expect(screen.queryByTestId('threat-check-solution-better-move')).toBeNull();
-    expect(screen.getByTestId('threat-check-btn-report')).toBeTruthy();
+    expect(screen.getByTestId('btn-disagree')).toBeTruthy();
 
     fireEvent.click(screen.getByTestId('threat-check-solution-move-chip-1'));
     expect(chipKeys()).toEqual(['your', 'threat', 'best']);
@@ -1160,8 +1171,8 @@ describe('ThreatCheckSolution game line', () => {
 
 // Phase 282 D-08, AC-2: the report button on the solution.
 describe('ThreatCheckSolution report', () => {
-  const REPORT_BTN = 'threat-check-btn-report';
-  const SEND = 'threat-check-report-btn-send';
+  const REPORT_BTN = 'btn-disagree';
+  const SEND = 'disagree-btn-send';
 
   it('shows no report button without a report handler', async () => {
     await renderSolution(solution());
@@ -1179,12 +1190,12 @@ describe('ThreatCheckSolution report', () => {
     await renderSolution(two, onReport);
     // Opens on the question that ended the window: move 2.
     fireEvent.click(screen.getByTestId(REPORT_BTN));
-    const dialog = screen.getByTestId('threat-check-report-dialog');
+    const dialog = screen.getByTestId('disagree-dialog');
     expect(within(dialog).getByText('Disagree with move 2?')).toBeTruthy();
     // No reason picked yet: nothing can be sent.
     expect((screen.getByTestId(SEND) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByTestId('threat-check-report-reason-not-a-threat'));
-    fireEvent.change(screen.getByTestId('threat-check-report-comment'), {
+    fireEvent.click(screen.getByTestId('disagree-reason-not-a-threat'));
+    fireEvent.change(screen.getByTestId('disagree-comment'), {
       target: { value: '  The queen is pinned.  ' },
     });
     await act(async () => {
@@ -1192,7 +1203,7 @@ describe('ThreatCheckSolution report', () => {
     });
     expect(onReport).toHaveBeenCalledTimes(1);
     expect(onReport).toHaveBeenCalledWith(2, { reason: 'not_a_threat', comment: 'The queen is pinned.' });
-    expect(screen.queryByTestId('threat-check-report-dialog')).toBeNull();
+    expect(screen.queryByTestId('disagree-dialog')).toBeNull();
   });
 
   it('reports the question whose chip is selected', async () => {
@@ -1206,11 +1217,23 @@ describe('ThreatCheckSolution report', () => {
     await renderSolution(two, onReport);
     fireEvent.click(screen.getByTestId('threat-check-solution-move-chip-1'));
     fireEvent.click(screen.getByTestId(REPORT_BTN));
-    fireEvent.click(screen.getByTestId('threat-check-report-reason-threat-missed'));
+    fireEvent.click(screen.getByTestId('disagree-reason-threat-missed'));
     await act(async () => {
       fireEvent.click(screen.getByTestId(SEND));
     });
     expect(onReport).toHaveBeenCalledWith(1, { reason: 'threat_missed', comment: null });
+  });
+
+  it('offers the reasons about a threat and "Other"', async () => {
+    await renderSolution(solution(), vi.fn<OnReport>());
+    fireEvent.click(screen.getByTestId(REPORT_BTN));
+    const group = screen.getByRole('group', { name: 'Reason' });
+    expect([...group.querySelectorAll('button')].map((button) => button.textContent)).toEqual([
+      'Not a real threat',
+      'The solution missed a threat',
+      'My answer should count',
+      'Other',
+    ]);
   });
 
   it('opens a stored report for editing and marks the button as reported', async () => {
@@ -1219,12 +1242,12 @@ describe('ThreatCheckSolution report', () => {
       questions: [question({ report: { reason: 'answer_should_count', comment: 'I drew Qxf7.' } })],
     });
     await renderSolution(reported, onReport);
-    expect(screen.getByTestId(REPORT_BTN).textContent).toBe('Reported');
+    expect(screen.getByTestId(REPORT_BTN).textContent).toBe('🤔Reported');
     fireEvent.click(screen.getByTestId(REPORT_BTN));
     expect(
-      screen.getByTestId('threat-check-report-reason-answer-should-count').getAttribute('aria-pressed'),
+      screen.getByTestId('disagree-reason-answer-should-count').getAttribute('aria-pressed'),
     ).toBe('true');
-    expect((screen.getByTestId('threat-check-report-comment') as HTMLTextAreaElement).value).toBe('I drew Qxf7.');
+    expect((screen.getByTestId('disagree-comment') as HTMLTextAreaElement).value).toBe('I drew Qxf7.');
     expect(screen.getByTestId(SEND).textContent).toBe('Update');
   });
 
@@ -1237,30 +1260,30 @@ describe('ThreatCheckSolution report', () => {
     );
     await renderSolution(solution(), onReport);
     fireEvent.click(screen.getByTestId(REPORT_BTN));
-    fireEvent.click(screen.getByTestId('threat-check-report-reason-not-a-threat'));
+    fireEvent.click(screen.getByTestId('disagree-reason-not-a-threat'));
     fireEvent.click(screen.getByTestId(SEND));
 
     // Escape used to close the dialog here, and the error line with it.
-    fireEvent.keyDown(screen.getByTestId('threat-check-report-dialog'), { key: 'Escape' });
-    expect(screen.getByTestId('threat-check-report-dialog')).toBeTruthy();
+    fireEvent.keyDown(screen.getByTestId('disagree-dialog'), { key: 'Escape' });
+    expect(screen.getByTestId('disagree-dialog')).toBeTruthy();
     await act(async () => {
       fail(new Error('network'));
     });
-    expect(screen.getByTestId('threat-check-report-error')).toBeTruthy();
+    expect(screen.getByTestId('disagree-error')).toBeTruthy();
     // Once it has answered, Escape closes the dialog again.
-    fireEvent.keyDown(screen.getByTestId('threat-check-report-dialog'), { key: 'Escape' });
-    expect(screen.queryByTestId('threat-check-report-dialog')).toBeNull();
+    fireEvent.keyDown(screen.getByTestId('disagree-dialog'), { key: 'Escape' });
+    expect(screen.queryByTestId('disagree-dialog')).toBeNull();
   });
 
   it('keeps the dialog open with an error line when sending fails', async () => {
     const onReport = vi.fn<OnReport>().mockRejectedValue(new Error('network'));
     await renderSolution(solution(), onReport);
     fireEvent.click(screen.getByTestId(REPORT_BTN));
-    fireEvent.click(screen.getByTestId('threat-check-report-reason-not-a-threat'));
+    fireEvent.click(screen.getByTestId('disagree-reason-not-a-threat'));
     await act(async () => {
       fireEvent.click(screen.getByTestId(SEND));
     });
-    expect(screen.getByTestId('threat-check-report-error')).toBeTruthy();
-    expect(screen.getByTestId('threat-check-report-dialog')).toBeTruthy();
+    expect(screen.getByTestId('disagree-error')).toBeTruthy();
+    expect(screen.getByTestId('disagree-dialog')).toBeTruthy();
   });
 });

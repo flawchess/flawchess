@@ -36,6 +36,8 @@ import {
 } from '@/lib/engineSettings';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { sparringApi } from '@/api/client';
+import type { SparringReviewResponse } from '@/types/sparring';
 import type { GameFlawCard, EvalPoint, TacticLinesResponse } from '@/types/library';
 import { sniffPastedInput } from '@/lib/pastedGame';
 import { savePastedGameHandoff } from '@/lib/pastedGameHandoff';
@@ -2577,6 +2579,55 @@ describe('Live-polling analysis board with an in-place pending pill', () => {
     openMore();
     expect(screen.getByTestId('analysis-menu-flip')).toBeTruthy();
     expect(screen.queryByTestId('analysis-menu-open-on-platform')).toBeNull();
+  });
+
+  it('an open report form keeps its comment when the analysis lands (292 review)', async () => {
+    const part = { scored: 0, possible: 3 };
+    const review: SparringReviewResponse = {
+      pending: 0,
+      score: null,
+      turns: [
+        {
+          ply: 2,
+          threats: [],
+          smaller: [],
+          wrong_arrow: null,
+          points: part,
+          threat: { result: 'false_alarm', correct: false, points: part, hidden: null, no_clear_threat: false },
+          critical: null,
+          move: null,
+          report_reasons: ['not_a_threat', 'other'],
+          report: null,
+        },
+      ],
+    };
+    vi.spyOn(sparringApi, 'getReview').mockResolvedValue(review);
+    const moves = ['e4', 'e5', 'Nf3'];
+    libraryGameState.data = buildGame({
+      platform: 'flawchess',
+      analysis_state: 'no_engine_analysis',
+      severity_counts: null,
+      chips: [],
+      eval_series: null,
+      flaw_markers: null,
+      phase_transitions: null,
+      moves,
+      active_eval_status: 'pending',
+    });
+    // Stepped there, not opened by its chip: Best and Punish may take the strip.
+    renderAnalysis('/analysis?game_id=1&ply=1');
+    const button = await screen.findByTestId('btn-disagree');
+    fireEvent.click(button);
+    fireEvent.change(screen.getByTestId('disagree-comment'), { target: { value: 'half written' } });
+
+    libraryGameState.data = buildGame({ platform: 'flawchess', moves });
+    forceRerender();
+    expect(screen.queryByTestId('analyzing-1')).toBeNull();
+    // The strip and its button are new elements, the form is not.
+    expect(button.isConnected).toBe(false);
+    expect(screen.getByTestId<HTMLTextAreaElement>('disagree-comment').value).toBe('half written');
+    fireEvent.click(screen.getByTestId('disagree-btn-cancel'));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('btn-disagree')));
   });
 
   it('when the card flips from unanalyzed to analyzed with an IDENTICAL moves array, loadMainLine does not re-fire — the cursor and a user-built sideline survive, and the pill is replaced by the eval chart', () => {

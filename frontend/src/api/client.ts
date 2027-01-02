@@ -27,6 +27,7 @@ import type { FacepalmScoreRequest, FacepalmScoreResponse } from '@/lib/liveFace
 import type { FlawSeverityFilter, GameFlawCard, LibraryGamesResponse, FlawStatsResponse, LibraryFlawsResponse, FlawComparisonResponse, FacepalmComparisonResponse, TacticComparisonResponse, TacticLinesResponse } from '@/types/library';
 import type { OpponentStrengthRange } from '@/types/api';
 import { rangeToQueryParams } from '@/lib/opponentStrength';
+import type { DisagreeReportData } from '@/types/disagreeReport';
 import type { FeedbackRequest, FeedbackResponse } from '@/types/feedback';
 import type { StoreBotGameRequest, StoreBotGameResponse, PersonaWinsResponse } from '@/types/bots';
 import type {
@@ -552,6 +553,11 @@ export const sparringApi = {
   /** The turns of a finished Sparring game, by Library game id (D9, D-70). Empty for others. */
   getReview: (gameId: number) =>
     apiClient.get<SparringReviewResponse>(`/sparring/review/${gameId}`).then(r => r.data),
+  /** Phase 292: disagree with the grade of a turn that lost points; a second report replaces the first. */
+  reportTurn: (gameId: number, ply: number, data: DisagreeReportData) =>
+    apiClient
+      .post<DisagreeReportData>(`/sparring/review/${gameId}/turns/${ply}/report`, data)
+      .then(r => r.data),
 };
 
 /**

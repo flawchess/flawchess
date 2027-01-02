@@ -22,6 +22,7 @@ from app.core.database import get_async_session
 from app.core.dev_clock import dev_now_utc
 from app.models.user import User
 from app.schemas.blunder_check import BetterMoveRequest, BetterMoveResponse
+from app.schemas.disagree_report import DisagreeReportWire
 from app.schemas.threat_check import (
     AnsweredQuestion,
     AnswerRequest,
@@ -30,7 +31,6 @@ from app.schemas.threat_check import (
     GradedLineWire,
     PositionThreatsResponse,
     Prompt,
-    QuestionReport,
     ReportRequest,
     ReportResponse,
     SessionResultResponse,
@@ -419,7 +419,7 @@ async def window_solution(
                 best_uci=q.best_uci,
                 report=None
                 if q.report is None
-                else QuestionReport(reason=q.report.reason, comment=q.report.comment),
+                else DisagreeReportWire(reason=q.report.reason, comment=q.report.comment),
             )
             for q in data.questions
         ],

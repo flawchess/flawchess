@@ -105,6 +105,8 @@ type ExplainBarProps = {
   pendingBadge?: ReactNode;
   /** A Sparring turn's points (Phase 288 D-73), in the place of everything else. */
   sparringTurn?: TurnBreakdown | null;
+  /** The turn's "Disagree?" button (Phase 292), at the right end of the strip. */
+  sparringAction?: ReactNode;
   /**
    * The turn is only the chip under the mouse. The strip then keeps its height: a strip that
    * lost its button row would let the move list grow, and at its lower end the list would scroll
@@ -429,13 +431,19 @@ function MoveInfoContent({ info }: { info: MoveInfo }): ReactElement {
   );
 }
 
-export function ExplainBar({ sparringTurn = null, isSparringPreview = false, ...props }: ExplainBarProps): ReactElement | null {
+export function ExplainBar({
+  sparringTurn = null,
+  sparringAction = null,
+  isSparringPreview = false,
+  ...props
+}: ExplainBarProps): ReactElement | null {
   if (sparringTurn === null) return <MoveStrip {...props} />;
   const hasButtonRow = isSparringPreview && props.state.kind !== 'hidden';
   return (
     <BarShell state="sparring">
       <HeadlineRow>
         <SparringBreakdown turn={sparringTurn} isPreview={isSparringPreview} pendingBadge={props.pendingBadge} />
+        {sparringAction}
       </HeadlineRow>
       {hasButtonRow && <div aria-hidden="true" className="h-9" data-testid="analysis-explain-buttons-room" />}
     </BarShell>
@@ -450,7 +458,7 @@ function MoveStrip({
   stepper,
   moveInfo = null,
   pendingBadge,
-}: Omit<ExplainBarProps, 'sparringTurn' | 'isSparringPreview'>): ReactElement | null {
+}: Omit<ExplainBarProps, 'sparringTurn' | 'sparringAction' | 'isSparringPreview'>): ReactElement | null {
   if (state.kind === 'hidden') {
     if (moveInfo === null) return null;
     return (

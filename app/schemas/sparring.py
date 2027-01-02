@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator, model
 
 from app.models.sparring import BELT_RUNGS
 from app.schemas.bots import _MAX_BOT_ELO, _MAX_PERSONA_ID_LENGTH, _MIN_BOT_ELO
+from app.schemas.disagree_report import DisagreeReportWire, ReportReason
 from app.schemas.normalization import Color
 from app.services.sparring_rules import BELT_LADDER, MAX_TAKEN_BACK, MIN_BASE_SECONDS, BeltColor
 from app.services.train_score import MoveTier
@@ -282,6 +283,10 @@ class TurnReview(TurnFeedback):
     wrong_arrow: str | None
     # 0 of 0: nothing of the turn was scored.
     points: Points
+    # Phase 292: what the player can disagree with, by the parts that lost points. Empty: nothing.
+    report_reasons: list[ReportReason] = Field(default_factory=list)
+    # The player's own report.
+    report: DisagreeReportWire | None = None
 
 
 class SparringReviewResponse(BaseModel):

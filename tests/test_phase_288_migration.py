@@ -26,6 +26,8 @@ _GOAL_AT_START = "20261224_134500_c4a8e2f6b1d3_phase_288_sparring_goal_at_start.
 _TURN_RECORD = "20261225_150000_d5b9f3a7c2e4_phase_288_sparring_turn_record.py"
 # Its table refers to `sparring_games`, so it goes before that one does.
 _PHASE_291 = "20261228_180000_e7c1a5d9b3f6_phase_291_sparring_belts.py"
+# Its table refers to `sparring_turns`.
+_PHASE_292 = "20270102_120000_a4c8e1d5b7f3_phase_292_disagree_reports.py"
 # A Monday no other test finalizes.
 _WEEK = datetime.date(2001, 1, 8)
 
@@ -85,6 +87,7 @@ def test_migration_chain() -> None:
 @pytest.mark.asyncio
 async def test_round_trip_with_old_rows(db_session: AsyncSession) -> None:
     migration = _load_migration()
+    await _run(db_session, _load_migration(_PHASE_292).DOWNGRADE_STATEMENTS)
     await _run(db_session, _load_migration(_PHASE_291).DOWNGRADE_STATEMENTS)
     await _run(db_session, migration.DOWNGRADE_STATEMENTS)
     assert await _tables(db_session) == 0
@@ -190,6 +193,7 @@ async def test_downgrade_with_rows_the_old_schema_cannot_hold(db_session: AsyncS
             {"week": _WEEK, "board": board, "uid": user_id},
         )
 
+    await _run(db_session, _load_migration(_PHASE_292).DOWNGRADE_STATEMENTS)
     await _run(db_session, _load_migration(_PHASE_291).DOWNGRADE_STATEMENTS)
     await _run(db_session, migration.DOWNGRADE_STATEMENTS)
 

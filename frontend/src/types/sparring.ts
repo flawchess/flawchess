@@ -4,6 +4,7 @@
 
 import type { BELT_LADDER } from '@/generated/sparring';
 import type { Rung } from '@/lib/personas/personaRegistry';
+import type { DisagreeReason, DisagreeReportData } from '@/types/disagreeReport';
 import type { ThreatResult } from '@/types/threatCheck';
 
 /** Drill-only results are left out: a Sparring question has no clock of its own. */
@@ -206,6 +207,10 @@ export interface SparringTurnReview {
   threat: SparringThreatFeedback | null;
   critical: SparringCriticalFeedback | null;
   move: SparringMoveFeedback | null;
+  /** What the player can disagree with (Phase 292), by the parts that lost points; empty: nothing. */
+  report_reasons: DisagreeReason[];
+  /** The player's own report. */
+  report: DisagreeReportData | null;
 }
 
 export interface SparringReviewResponse {

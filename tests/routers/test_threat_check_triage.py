@@ -68,7 +68,7 @@ def _prepared_under_older_rules(
 ) -> list[triage.ReportedQuestion]:
     """The seeded windows are of the current rules; a later rule can only fix an older window."""
     for question in questions:
-        question.window_rules_version = THREAT_RULES_VERSION - 1
+        question.rules_version = THREAT_RULES_VERSION - 1
     return questions
 
 
@@ -205,14 +205,13 @@ _SMALLER = "g1f3"
 
 def _question(rules_version: int) -> triage.ReportedQuestion:
     return triage.ReportedQuestion(
-        window_id=1,
-        question_idx=1,
+        item_id="report-w1-q1",
         fen=chess.STARTING_FEN,
         es_before=0.5,
         old_verdict="threat",
         old_key=_KEY,
         old_lines=[],
-        window_rules_version=rules_version,
+        rules_version=rules_version,
     )
 
 

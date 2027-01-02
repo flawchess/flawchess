@@ -18,7 +18,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_async_session
 from app.core.dev_clock import dev_now_utc
 from app.models.user import User
+from app.schemas.disagree_report import DisagreeReportRequest, DisagreeReportWire
 from app.schemas.sparring import (
+    MAX_GAME_PLIES,
     AnswerRequest,
     CelebrateBeltsRequest,
     MoveRequest,
@@ -160,6 +162,27 @@ async def get_review(
     return await _guarded(
         session,
         service.review_of_game(session, user_id=user_id, game_id=game_id),
+        user_id=user_id,
+    )
+
+
+@router.post("/review/{game_id}/turns/{ply}/report", response_model=DisagreeReportWire)
+async def report_turn(
+    game_id: Annotated[int, Path(ge=1, le=_GAME_ID_MAX)],
+    ply: Annotated[int, Path(ge=0, le=MAX_GAME_PLIES)],
+    body: DisagreeReportRequest,
+    session: Db,
+    user: Trainer,
+    now_utc: NowUtc,
+) -> DisagreeReportWire:
+    """Phase 292: disagree with the grade of a turn that lost points. The row is the record: no
+    analytics or Sentry event is sent."""
+    user_id = user.id
+    return await _guarded(
+        session,
+        service.report_turn(
+            session, user_id=user_id, game_id=game_id, ply=ply, request=body, now_utc=now_utc
+        ),
         user_id=user_id,
     )
 

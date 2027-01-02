@@ -19,7 +19,7 @@ from app.models.drill_solve import DrillMoveQuality
 from app.models.threat_check import AnswerResult
 from app.models.threat_check import WindowOutcome as ThreatWindowOutcome
 from app.services.activity_feedback import FeedbackRow
-from app.services.activity_threat_reports import ThreatReportRow
+from app.services.activity_disagree_reports import DisagreeReportRow
 
 # Bot ratings with fewer games than this are dropped from the score-by-rating
 # chart -- below it a single session swings the number by tens of points.
@@ -162,12 +162,12 @@ class Payload(TypedDict):
     threat_check_sessions: list[list[Any]]
     threat_check_windows: list[list[Any]]
     threat_check_difficulty: list[list[Any]]
-    threat_check_reports: list[ThreatReportRow]
     sparring_sessions: list[list[Any]]
     sparring_return: dict[str, int]
     sparring_checks: list[list[Any]]
     sparring_game_scores: list[list[Any]]
     sparring_switches: list[list[Any]]
+    disagree_reports: list[DisagreeReportRow]
     feedback: list[FeedbackRow]
     imports: list[list[Any]]
     persona: list[list[Any]]

@@ -25,8 +25,8 @@ import {
   NumbersDetails,
   TileHost,
 } from './ActivityLayout';
+import { DisagreeReportList } from './DisagreeReportList';
 import { FeedbackList } from './FeedbackList';
-import { ThreatCheckReportList } from './ThreatCheckReportList';
 
 /** An explicit, Apply-committed start/end window. `null`
  * means the page is in preset mode, driven by `range` instead. */
@@ -740,17 +740,6 @@ export default function ActivityPage() {
             <ChartHost id="c-tc-difficulty" />
             <NumbersDetails id="t-tc-difficulty" testId="activity-details-tc-difficulty" />
           </ActivityCard>
-          <ActivityCard title="Threat Check: Disagree? reports" data-testid="activity-card-tc-reports">
-            <Note>
-              All reports in the selected range, newest first. The first link opens the position
-              the solver saw, the opponent having just moved: with Threat arrows switched on in
-              Settings, the board also draws the threats by the current rules. The second link is
-              the same board with the opponent to move again, which is what the rules judge, so
-              the engine shows the threat itself. Older rules = the key may have changed since.
-            </Note>
-            {/* `?? []`: a server started before this key existed keeps serving without it. */}
-            {data && <ThreatCheckReportList reports={data.threat_check_reports ?? []} />}
-          </ActivityCard>
         </div>
 
         <div className="space-y-4 pt-2" data-testid="activity-train-sparring">
@@ -853,7 +842,9 @@ export default function ActivityPage() {
       <ActivitySection
         title="User feedback"
         intro={
-          <>What users wrote, and the page they were on when they wrote it.
+          <>
+            What users wrote, with the page they were on, and the grades of Threat Check and Sparring
+            that players disagree with.
           </>
         }
       >
@@ -864,6 +855,18 @@ export default function ActivityPage() {
           </Note>
           {/* `?? []`: a server started before this key existed keeps serving without it. */}
           {data && <FeedbackList feedback={data.feedback ?? []} />}
+        </ActivityCard>
+        <ActivityCard title="Disagree reports" data-testid="activity-card-disagree-reports">
+          <Note>
+            All reports from Threat Check solutions and Sparring game reviews in the selected range,
+            newest first. The first link opens the position the player saw, the opponent having just
+            moved: with Threat arrows switched on in Settings, the board also draws the threats by the
+            current rules. The second link is the same board with the opponent to move again, which is
+            what the rules judge, so the engine shows the threat itself. Older rules = the key may
+            have changed since.
+          </Note>
+          {/* `?? []`: a server started before this key existed keeps serving without it. */}
+          {data && <DisagreeReportList reports={data.disagree_reports ?? []} />}
         </ActivityCard>
       </ActivitySection>
 

@@ -18,12 +18,19 @@ from typing import Final, cast
 import chess
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.disagree_report import DisagreeReport
 from app.models.sparring import SparringGame, SparringTurn
 from app.models.threat_check import CORRECT_RESULTS, AnswerKind, AnswerResult, QuestionVerdict
 from app.repositories import (
+    disagree_report_repository,
     sparring_repository as repo,
     threat_check_repository,
     train_repository,
+)
+from app.schemas.disagree_report import (
+    DisagreeReportRequest,
+    DisagreeReportWire,
+    ReportReason,
 )
 from app.schemas.normalization import Color, GameResult, Termination
 from app.schemas.sparring import (
@@ -90,6 +97,12 @@ _RESULT_WIRE: Final[dict[AnswerResult, ThreatResultWire]] = {
     AnswerResult.WRONG_ARROW: "wrong_arrow",
     AnswerResult.FALSE_ALARM: "false_alarm",
 }
+# What a player can disagree with when the threat part lost points.
+_THREAT_REASONS: Final[tuple[ReportReason, ...]] = (
+    "not_a_threat",
+    "threat_missed",
+    "answer_should_count",
+)
 # D-74: arrows on no threat at all. A smaller threat is drawn as one.
 _WRONG_ARROW_RESULTS: Final = frozenset({AnswerResult.WRONG_ARROW, AnswerResult.FALSE_ALARM})
 
@@ -698,7 +711,36 @@ async def summary(
     )
 
 
-def _review_of_turn(game: SparringGame, turn: SparringTurn) -> TurnReview:
+def _lost(part: Part | None) -> bool:
+    return part is not None and part.scored < part.possible
+
+
+def report_reasons(game: SparringGame, turn: SparringTurn) -> list[ReportReason]:
+    """What the player can disagree with (Phase 292 D-06, D-16): the reasons of the parts that lost points.
+    Empty for a turn with full points, one without points, and one whose grade is still on its way."""
+    score = score_of(game, turn)
+    if is_pending(game, turn) or score.scored >= score.possible:
+        return []
+    reasons: list[ReportReason] = []
+    if _lost(score.threat):
+        reasons.extend(_THREAT_REASONS)
+    if _lost(score.guess):
+        reasons.append("critical_guess_wrong")
+    # D-17: a blunder after a wrong threat answer is 0 of 0, there was nothing left to take back.
+    if score.is_blunder or _lost(score.critical_move):
+        reasons.append("move_good_enough")
+    return [*reasons, "other"]
+
+
+def _report_wire(row: DisagreeReport | None) -> DisagreeReportWire | None:
+    if row is None:
+        return None
+    return DisagreeReportWire(reason=cast(ReportReason, row.reason), comment=row.comment)
+
+
+def _review_of_turn(
+    game: SparringGame, turn: SparringTurn, report: DisagreeReport | None = None
+) -> TurnReview:
     has_threats = turn.verdict == QuestionVerdict.THREAT or turn.unclear_reason is not None
     score = score_of(game, turn)
     review = TurnReview(
@@ -710,6 +752,8 @@ def _review_of_turn(game: SparringGame, turn: SparringTurn) -> TurnReview:
         if score.threat is not None and turn.threat_result in _WRONG_ARROW_RESULTS
         else None,
         points=Points(scored=score.scored, possible=score.possible),
+        report_reasons=report_reasons(game, turn),
+        report=_report_wire(report),
     )
     _add_feedback(review, game, turn)
     return review
@@ -724,9 +768,44 @@ async def review_of_game(
     if game is None:
         return SparringReviewResponse(pending=0, turns=[], score=None)
     turns = await repo.turns_of(session, sparring_game_id=game.id)
-    reviews = [_review_of_turn(game, turn) for turn in turns]
+    reports = await disagree_report_repository.reports_of_sparring_game(
+        session, sparring_game_id=game.id
+    )
+    reviews = [_review_of_turn(game, turn, reports.get(turn.id)) for turn in turns]
     return SparringReviewResponse(
         pending=sum(is_pending(game, turn) for turn in turns),
         turns=[r for r in reviews if r.points.possible or r.threats or r.smaller],
         score=_score_sheet(game, [score_of(game, turn) for turn in turns]),
     )
+
+
+async def report_turn(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    game_id: int,
+    ply: int,
+    request: DisagreeReportRequest,
+    now_utc: datetime.datetime,
+) -> DisagreeReportWire:
+    """Store the player's disagreement with the grade of one turn (Phase 292 D-06, D-16). A second report
+    replaces the first. 409 `not_reportable` for a reason the review does not offer there."""
+    game = await repo.finished_game_of(session, user_id=user_id, game_id=game_id)
+    if game is None:
+        raise SparringNotFoundError
+    turns = await repo.turns_of(session, sparring_game_id=game.id)
+    turn = next((turn for turn in turns if turn.ply == ply), None)
+    if turn is None:
+        raise SparringNotFoundError
+    if request.reason not in report_reasons(game, turn):
+        raise SparringConflictError("not_reportable")
+    await disagree_report_repository.upsert_turn_report(
+        session,
+        user_id=user_id,
+        sparring_turn_id=turn.id,
+        reason=request.reason,
+        comment=request.comment,
+        rules_version=turn.threat_rules_version,
+        now_utc=now_utc,
+    )
+    return DisagreeReportWire(reason=request.reason, comment=request.comment)
