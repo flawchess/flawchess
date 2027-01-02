@@ -1,7 +1,7 @@
 # Phase 292 Summary: "Disagree?" reports for Sparring, shared with Threat Check
 
 Built on 2027-01-02 on the branch `phase/292-disagree-reports` from SEED-270102-xaa. Decisions D-01
-to D-17 and criteria AC-1 to AC-14 in `CONTEXT.md`. Not deployed.
+to D-17 and criteria AC-1 to AC-14 in `CONTEXT.md`. Released the same day, #611.
 
 ## What shipped
 
