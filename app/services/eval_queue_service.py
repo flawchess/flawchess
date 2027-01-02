@@ -1,17 +1,16 @@
 """Priority queue service for the full-ply eval drain.
 
-Tiered pick (tier 2 is unused: it had no enqueue source left, so there is no
-tier-2 constant):
+Tiered pick:
   Tier 1  (TIER_EXPLICIT)          — explicit user request
+  Tier 2  (TIER_REPAIR)            — games put back to unanalysed by a repair script
   Tier 3  (TIER_IDLE_BACKLOG)      — idle backlog (derived pick, no eval_jobs row)
   Tier 4  (TIER_BLOB_BACKFILL)     — flaw-blob backfill lottery (spare capacity)
   Tier 4b (TIER_BESTMOVE_BACKFILL) — best-move backfill lottery (spare capacity)
-Priority is tier-1 > tier-3 > tier-4 > tier-4b.
+Priority is tier-1 > tier-2 > tier-3 > tier-4 > tier-4b.
 
 Tier-1 uses SELECT FOR UPDATE OF … SKIP LOCKED against the eval_jobs table for
 a lock-safe, serialized claim contract; the claim SQL is tier-agnostic
-(`ORDER BY tier ASC`) so it would transparently pick up a future tier-2 row
-without any code changes.
+(`ORDER BY tier ASC`), so tier-2 rows come out of the same pick, after tier 1.
 
 Tier-3 is a *derived* pick via a SINGLE Efraimidis–Spirakis recency-weighted
 lottery over candidate users. A candidate user is anyone with EITHER a

@@ -112,6 +112,9 @@ export interface GameFlawCard {
   // thematic/custom-position games and pasted [SetUp] PGNs. Anything replaying
   // `moves` must seed from this, not from STARTING_FEN.
   initial_fen: string | null;
+  // The stored ply of moves[0]: 1 when Black moved first. Every other ply on this card is turned
+  // into a position in `moves` when the card arrives (toListPlies, lib/gamePlies.ts). Absent = 0.
+  first_ply?: number;
   // Active eval-job state for the on-demand analyze pill; null when no active job
   // (unanalyzed-and-unqueued, or already analyzed).
   active_eval_status: 'pending' | 'leased' | null;
@@ -300,6 +303,8 @@ export interface FlawListItem {
   termination: string | null;
   platform: string;
   platform_url: string | null;
+  /** Ply of the game's first move: 1 when Black moved first. Mirrors backend FlawListItem.first_ply. */
+  first_ply?: number;
   white_username: string | null;
   black_username: string | null;
   user_color: string;

@@ -33,6 +33,7 @@ PGN_ROUND = "-"
 # up serialization.
 PGN_VARIANT = "Standard"
 PGN_BOT_TITLE = "BOT"
+PGN_SETUP = "1"
 
 _PGN_DATE_FORMAT = "%Y.%m.%d"
 _PGN_TIME_FORMAT = "%H:%M:%S"
@@ -107,6 +108,10 @@ def _build_header_pairs(
         pairs.append(("WhiteTitle", PGN_BOT_TITLE))
 
     pairs.append(("Variant", PGN_VARIANT))
+    # "Play from here" (Phase 293): without the pair the moves would replay from the standard start.
+    if normalized.initial_fen is not None:
+        pairs.append(("SetUp", PGN_SETUP))
+        pairs.append(("FEN", normalized.initial_fen))
     pairs.append(("TimeControl", tc_preset))  # F-3: NOT normalized.time_control_str
 
     if normalized.opening_eco is not None:

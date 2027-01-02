@@ -27,9 +27,9 @@
  * precedence and boot plumbing above are untouched.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import { ChessBoard } from '@/components/board/ChessBoard';
@@ -67,7 +67,9 @@ import { removePendingStore } from '@/lib/botPendingStore';
 import { isStorableBotGame } from '@/lib/botGamePgn';
 import { resolvePlayerName } from '@/lib/playerName';
 import { playSound, unlockAudio } from '@/lib/sounds';
-import { buildAnalysisLineUrl, buildGameAnalysisUrl } from '@/lib/analysisUrl';
+import { buildAnalysisFenUrl, buildAnalysisLineUrl, buildGameAnalysisUrl } from '@/lib/analysisUrl';
+import { parseStartPosition, START_COLOR_PARAM, START_FEN_PARAM } from '@/lib/playFromHere';
+import { StartPositionCard } from '@/components/bots/StartPositionCard';
 
 /**
  * `personaFor` returns `undefined` for a
@@ -308,7 +310,12 @@ function BotsGame({
       // Store exhausted MAX_STORE_RETRIES (see useStoreBotGame.ts) — fall
       // back to the free-play ?line= URL so the user is never stranded
       // without a way to review the game.
-      navigate(buildAnalysisLineUrl(game.moveHistory, settings.userColor));
+      // A `?line=` starts at move 1, so a game from a chosen position opens at that position.
+      navigate(
+        settings.startFen === undefined
+          ? buildAnalysisLineUrl(game.moveHistory, settings.userColor)
+          : buildAnalysisFenUrl(settings.startFen, settings.userColor),
+      );
       return;
     }
     // onSettled (not onSuccess) is deliberate: an enqueue failure still opens
@@ -318,7 +325,7 @@ function BotsGame({
     enqueueTier1.mutate(storedGameId, {
       onSettled: () => navigate(buildGameAnalysisUrl(storedGameId)),
     });
-  }, [storedGameId, enqueueTier1, navigate, game.moveHistory, settings.userColor]);
+  }, [storedGameId, enqueueTier1, navigate, game.moveHistory, settings.userColor, settings.startFen]);
 
   // Rematch — the SAME pinned settings, via the single existing start
   // path (BotsPage's handleStart, passed down as onRematch).
@@ -429,6 +436,7 @@ function BotsGame({
   const moveList = (
     <MoveListPanel
       moveHistory={game.moveHistory}
+      startFen={settings.startFen}
       liveGamePly={game.liveGamePly}
       viewedPly={viewedPly}
       onViewPly={viewPly}
@@ -590,6 +598,21 @@ export default function BotsPage(): ReactElement {
   // the snapshot/boot plumbing above — both are additive, reset back to the
   // grid default whenever a fresh setup view is entered (Start/new
   // game/discard, below).
+  // "Play from here": the chosen position lives in the URL alone, so a reload and the discard of
+  // an unfinished game keep it (Phase 293 D-12). A started game has its own copy in its settings.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const startPosition = useMemo(() => parseStartPosition(searchParams), [searchParams]);
+  const clearStartPosition = useCallback((): void => {
+    setSearchParams(
+      (prev) => {
+        prev.delete(START_FEN_PARAM);
+        prev.delete(START_COLOR_PARAM);
+        return prev;
+      },
+      { replace: true },
+    );
+  }, [setSearchParams]);
+
   const [detailPersona, setDetailPersona] = useState<Persona | null>(null);
   const [showCustomSetup, setShowCustomSetup] = useState(false);
 
@@ -626,6 +649,14 @@ export default function BotsPage(): ReactElement {
     setDetailPersona(null);
     setBoot((prev) => ({ resume: null, nonce: (prev?.nonce ?? 0) + 1 }));
   }, []);
+
+  /** Play and Start of the setup view: the chosen position becomes part of the game. Rematch does
+   * not come through here, its settings have the position already. */
+  const handleSetupStart = useCallback(
+    (settings: BotGameSettings): void =>
+      handleStart(startPosition === null ? settings : { ...settings, startFen: startPosition.fen }),
+    [handleStart, startPosition],
+  );
 
   // "New game" from either result surface unmounts `BotsGame` and
   // returns to the setup view (prefilled from the key that Start
@@ -703,6 +734,9 @@ export default function BotsPage(): ReactElement {
   }
 
   if (startedSettings === null) {
+    const startPositionCard = startPosition !== null && (
+      <StartPositionCard position={startPosition} onClear={clearStartPosition} />
+    );
     // Custom entry: the unchanged SetupScreen, with a way back to
     // the grid. SetupScreen's own root/props are untouched — the back
     // affordance renders as a sibling above it, not a wrapper around it.
@@ -720,10 +754,16 @@ export default function BotsPage(): ReactElement {
               <ArrowLeft className="size-5" aria-hidden="true" />
             </Button>
           </div>
+          {startPosition !== null && (
+            <div className="mx-auto max-w-md px-4 pt-2">{startPositionCard}</div>
+          )}
           <SetupScreen
+            // The screen reads the position once, so dropping it starts the screen over.
+            key={startPosition?.fen ?? 'standard'}
             ownerKey={ownerKey}
             normalizedRating={profile?.current_strength?.rating ?? null}
-            onStart={handleStart}
+            onStart={handleSetupStart}
+            startPosition={startPosition}
           />
         </>
       );
@@ -740,6 +780,7 @@ export default function BotsPage(): ReactElement {
           onSelectCustom={() => setShowCustomSetup(true)}
           winsByPersona={winsByPersona}
           feedbackAskDays={feedbackAskDays(profile)}
+          startPositionCard={startPositionCard}
         />
         <PersonaDetailSurface
           persona={detailPersona}
@@ -748,7 +789,8 @@ export default function BotsPage(): ReactElement {
           onOpenChange={(open) => {
             if (!open) setDetailPersona(null);
           }}
-          onStart={handleStart}
+          onStart={handleSetupStart}
+          startPosition={startPosition}
         />
       </>
     );

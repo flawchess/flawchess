@@ -20,7 +20,7 @@ recent_capped AS (
                               ORDER BY g.played_at DESC) AS rn
     FROM games g
     JOIN selected_users su ON su.user_id = g.user_id
-    WHERE g.rated AND NOT g.is_computer_game
+    WHERE g.rated AND NOT g.is_computer_game AND g.initial_fen IS NULL
       AND g.white_rating IS NOT NULL AND g.black_rating IS NOT NULL
       AND g.played_at >= DATE '2026-05-26' - INTERVAL '36 months'
       AND abs((CASE WHEN g.user_color='white' THEN g.white_rating ELSE g.black_rating END) - (CASE WHEN g.user_color='white' THEN g.black_rating ELSE g.white_rating END)) <= 100
@@ -128,7 +128,7 @@ recent_capped_anchor AS (
                               ORDER BY g.played_at DESC) AS rn
     FROM games g
     JOIN selected_users su ON su.user_id = g.user_id
-    WHERE g.rated AND NOT g.is_computer_game
+    WHERE g.rated AND NOT g.is_computer_game AND g.initial_fen IS NULL
       AND g.white_rating IS NOT NULL AND g.black_rating IS NOT NULL
       AND g.played_at >= DATE '2026-05-26' - INTERVAL '36 months'
       AND abs((CASE WHEN g.user_color='white' THEN g.white_rating ELSE g.black_rating END) - (CASE WHEN g.user_color='white' THEN g.black_rating ELSE g.white_rating END)) <= 100

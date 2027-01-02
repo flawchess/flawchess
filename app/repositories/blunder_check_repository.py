@@ -552,7 +552,11 @@ async def pick_own_game_ids(
     the cross-mode cooldown, D-16) never count as such a blunder. `min_score` (with
     `require_facepalm`) is the probe's score floor; None drops the cut (Phase 261 exploration).
     """
-    stmt = select(Game.id).where(Game.user_id == user_id, Game.full_evals_completed_at.isnot(None))
+    stmt = select(Game.id).where(
+        Game.user_id == user_id,
+        Game.full_evals_completed_at.isnot(None),
+        Game.initial_fen.is_(None),
+    )
     if exclude_ids:
         stmt = stmt.where(Game.id.notin_(exclude_ids))
     if require_facepalm:
@@ -695,7 +699,8 @@ class CandidateGame:
 async def load_candidate_games(
     session: AsyncSession, game_ids: Sequence[int]
 ) -> list[CandidateGame]:
-    """Games by id, restricted to the analytics-included platforms, ordered by id."""
+    """Games by id, restricted to the analytics-included platforms and the standard start
+    (Phase 293 D-07), ordered by id."""
     if not game_ids:
         return []
     stmt = (
@@ -709,7 +714,11 @@ async def load_candidate_games(
             Game.black_rating,
             Game.pgn,
         )
-        .where(Game.id.in_(game_ids), Game.platform.in_(ANALYTICS_INCLUDED_PLATFORMS))
+        .where(
+            Game.id.in_(game_ids),
+            Game.platform.in_(ANALYTICS_INCLUDED_PLATFORMS),
+            Game.initial_fen.is_(None),
+        )
         .order_by(Game.id)
     )
     return [

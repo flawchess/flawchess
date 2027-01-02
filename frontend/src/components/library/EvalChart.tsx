@@ -45,6 +45,7 @@ import { toFacepalmPct, typeLinePartText } from '@/lib/facepalm';
 import { BlunderIcon, FacepalmBlunderIcon } from '@/components/icons/SeverityGlyphIcon';
 import { flawMarkerColor } from '@/lib/flawDotColor';
 import { flawMoveCategory } from '@/lib/moveStatsCounts';
+import { plyFromFen } from '@/lib/gamePlies';
 import { isUserPly } from '@/lib/plyOwnership';
 import { TAG_ICONS, getTagColor } from '@/lib/tagVisuals';
 import {
@@ -81,6 +82,8 @@ interface EvalChartProps {
   phaseTransitions: PhaseTransitions;
   /** SAN mainline (moves[i] = move at ply i) — labels the tooltip for any ply. */
   moves: string[];
+  /** The position `moves` start from (null = standard): colors and move numbers follow it. */
+  initialFen?: string | null;
   /**
    * Tailwind height class for the chart area only (e.g. 'h-[104px]' desktop card,
    * 'h-[114px]' mobile card, 'h-[120px]' analysis board). Chart height + the 16px
@@ -155,7 +158,9 @@ interface EvalChartProps {
    * slider parks at the given ply WITHOUT surfacing the tooltip or stealing focus
    * (unlike commandedPly). The analysis page passes the board's current main-line
    * ply (or the fork point on a sideline) so navigating the move list / board keeps
-   * the eval-chart slider in sync. Clamped into the eval'd ply range; null is a no-op.
+   * the eval-chart slider in sync. Clamped into the eval'd ply range. null = the board is at the
+   * game's start position: the slider parks at the first move. Leave it out for a chart that
+   * owns its ply.
    */
   syncPly?: number | null;
   /**
@@ -479,6 +484,7 @@ function buildDotRenderer(
 function buildBestMoveDotRenderer(
   highlightedPlies?: ReadonlySet<number> | null,
   userColor?: 'white' | 'black',
+  startPly = 0,
 ) {
   return function bestMoveDotRenderer(props: {
     cx?: number;
@@ -489,7 +495,7 @@ function buildBestMoveDotRenderer(
     if (!payload || cx == null || cy == null || !Number.isFinite(cx) || !Number.isFinite(cy)) {
       return <g key={`nobest-${String(payload?.ply ?? cx)}`} />;
     }
-    const spec = bestMoveDotSpec(payload, highlightedPlies, userColor);
+    const spec = bestMoveDotSpec(payload, highlightedPlies, userColor, startPly);
     if (!spec) return <g key={`nobest-${payload.ply}`} />;
     return (
       <circle
@@ -688,6 +694,7 @@ export function EvalChart({
   flawMarkers,
   phaseTransitions,
   moves,
+  initialFen,
   heightClass = 'h-[116px]',
   flipped = false,
   userColor,
@@ -713,7 +720,8 @@ export function EvalChart({
   // gem/great dots exactly like it does severity/tag dots. `userColor` scopes the
   // layer to the user's OWN plies (best_move_tier is position-scoped, so the
   // opponent's gems/greats are in the data and must be excluded).
-  const bestMoveDotRenderer = buildBestMoveDotRenderer(highlightedPlies, userColor);
+  const startPly = plyFromFen(initialFen);
+  const bestMoveDotRenderer = buildBestMoveDotRenderer(highlightedPlies, userColor, startPly);
 
   // Chart data trimmed to the eval'd ply range so the fill spans the full width
   // (see trimToEvalRange). Fall back to the raw series if every ply lacks an eval.
@@ -745,8 +753,14 @@ export function EvalChart({
   // syncPly (analysis board), seed from the current syncPly instead so a mount/remount
   // (e.g. a mobile tab switch after cycling tags) opens the slider on the board's actual
   // position, not the entry/last ply.
+  //
+  // Bug fix (Phase 293): null counts as controlled too. It means the board is at the game's
+  // start position, and reporting the resting ply back made the board jump to the last move.
+  const isParentControlled = syncPly !== undefined;
   const [sliderPly, setSliderPly] = useState<number>(
-    syncPly != null ? Math.min(Math.max(syncPly, sliderMin), sliderMax) : restingPly,
+    isParentControlled
+      ? Math.min(Math.max(syncPly ?? sliderMin, sliderMin), sliderMax)
+      : restingPly,
   );
   const [hoverPly, setHoverPly] = useState<number | null>(null);
 
@@ -782,7 +796,7 @@ export function EvalChart({
     // restingPly (initial/last ply), discarding the position the board is actually on —
     // e.g. after a mobile tab remount when cycling tags. Only the uncontrolled card
     // miniboard needs this mount echo.
-    if (syncPly != null) return;
+    if (isParentControlled) return;
     setSliderPly(restingPly);
     notifyActivePly(restingPly);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -791,15 +805,16 @@ export function EvalChart({
   // External sync: park the slider on a parent-driven ply when it changes — e.g.
   // the analysis board navigating via the move list. Unlike
   // commandedPly this never focuses the input or shows the tooltip (keyboard board
-  // navigation must not be stolen). Clamped into the eval'd range; null is a no-op.
+  // navigation must not be stolen). Clamped into the eval'd range; null (the start position) parks it
+  // at the first move. Left where it was, lifting a finger off the chart jumped to that ply.
   // Does NOT call notifyActivePly — echoing a parent-pushed ply straight back is the
   // render loop above.
   useEffect(() => {
-    if (syncPly == null) return;
+    if (syncPly === undefined) return;
     // While the user is previewing via chart hover/drag, hold the thumb still — the
     // slider only follows deliberate navigation (move-list click), not a hover sweep.
     if (previewingRef.current) return;
-    setSliderPly(Math.min(Math.max(syncPly, sliderMin), sliderMax));
+    setSliderPly(Math.min(Math.max(syncPly ?? sliderMin, sliderMin), sliderMax));
   }, [syncPly, sliderMin, sliderMax]);
 
   const activePly = hoverPly ?? sliderPly;
@@ -988,7 +1003,7 @@ export function EvalChart({
   // A mating move (SAN ends '#') has no engine eval — show "Checkmate" instead.
   // The "Eval:" label is rendered as a Cpu icon in the tooltip (see below).
   const evalStr = activeSan?.endsWith('#') ? 'Checkmate' : formatEvalBare(activePoint);
-  const moveLabel = formatMoveLabel(activePly, activeSan);
+  const moveLabel = formatMoveLabel(startPly + activePly, activeSan);
   // Flaw marker at activePly — all severities (blunder/mistake/inaccuracy) show their
   // flaw-detail line in the tooltip whenever the scrub lands on a flaw ply.
   const activeMarker = allMarkerMap.get(activePly);
@@ -1003,7 +1018,7 @@ export function EvalChart({
   const activeTier =
     activePoint != null &&
     isRareMoveTier(activePoint.best_move_tier) &&
-    (userColor == null || isUserPly(activePoint.ply, userColor))
+    (userColor == null || isUserPly(activePoint.ply, userColor, startPly))
       ? activePoint.best_move_tier
       : null;
   const tooltipTags = activeMarker ? activeMarker.tags.filter((t) => !PHASE_TAGS.has(t)) : [];

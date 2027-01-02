@@ -22,7 +22,7 @@ import { EngineLines, EngineLinesSkeleton } from '@/components/analysis/EngineLi
 import { VariationTree } from '@/components/analysis/VariationTree';
 import type { VariationTreePreview } from '@/components/analysis/VariationTree';
 import { useIsTrainSideLayout } from '@/hooks/useIsDesktop';
-import { fenToPly } from '@/hooks/useTrainRevealTree';
+import { plyFromFen } from '@/lib/gamePlies';
 import type { TrainRevealTree } from '@/hooks/useTrainRevealTree';
 import { useEngineDisplaySettings } from '@/lib/engineSettings';
 import { terminalPositionEval } from '@/lib/liveFlaw';
@@ -66,7 +66,7 @@ function TrainStockfishRow({
           maxLines={sfLines}
           isAnalyzing={false}
           // Without it the row numbers every line from "1."
-          startPly={fenToPly(tree.fen)}
+          startPly={plyFromFen(tree.fen)}
           baseFen={tree.fen}
           flipped={flipped}
           onMoveClick={tree.playLine}

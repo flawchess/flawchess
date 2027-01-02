@@ -29,6 +29,25 @@ function lastGetParams(spy: ReturnType<typeof vi.spyOn>): Record<string, unknown
   return (lastCall?.[1] as { params: Record<string, unknown> }).params;
 }
 
+describe('game cards arrive with plies as list positions', () => {
+  // Stored plies of a game Black started: 1, 2, ... (Phase 293, D-18).
+  const blackStart = { game_id: 5, first_ply: 1, eval_series: [{ ply: 1 }, { ply: 2 }], flaw_markers: [{ ply: 2 }], phase_transitions: null };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('getGame and getGames convert them', async () => {
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: blackStart });
+    const game = await libraryApi.getGame(5);
+    expect([game.first_ply, game.eval_series?.[0]?.ply, game.flaw_markers?.[0]?.ply]).toEqual([1, 0, 1]);
+
+    get.mockResolvedValue({ data: { games: [blackStart], matched_count: 1, offset: 0, limit: 20 } });
+    const listed = (await libraryApi.getGames({})).games[0];
+    expect([listed?.first_ply, listed?.eval_series?.[1]?.ply]).toEqual([1, 1]);
+  });
+});
+
 describe('libraryApi.getGames', () => {
   beforeEach(() => {
     vi.spyOn(apiClient, 'get').mockResolvedValue(EMPTY_GAMES_RESPONSE);

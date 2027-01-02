@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { ReactElement } from 'react';
-import { ArrowLeft, EllipsisVertical, MessageSquare, Settings } from 'lucide-react';
+import { ArrowLeft, Bot, EllipsisVertical, MessageSquare, Settings } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { PgnFenMenuItems, type PgnFenMenuItemsProps } from '@/components/analysis/AnalysisTabs';
 import {
@@ -51,6 +51,9 @@ export type AnalysisMoreMenuProps = PgnFenMenuItemsProps & {
    * free play, a pasted game, a FlawChess bot game.
    */
   platformLink?: AnalysisPlatformLink | null;
+  /** "Play from here": the bot roster with the shown position. Null disables the item: the game
+   * is over there, or the engine cannot play the position. */
+  playFromHereUrl: string | null;
   /**
    * Trigger shape. 'labelled' (default): the phone/tablet footer's icon-over-label column.
    * 'tile': an icon-only tile matching the desktop controls bar (`size="tile"`), where the
@@ -64,7 +67,7 @@ export type AnalysisMoreMenuProps = PgnFenMenuItemsProps & {
  * stands in for the page header (exit, settings, feedback), which phones drop to give the tab
  * panel its height. From lg (the 'tile' trigger) the header is back, so Settings and Feedback
  * drop out (the header holds both); Leave stays. It also holds the PGN/FEN tools and
- * board flip. Feedback is here because the page hides the bottom
+ * board flip, and "Play from here" (Phase 293). Feedback is here because the page hides the bottom
  * bar, so the More drawer's Feedback item is out of reach (Phase 267 UAT). Opens upward, so the last item is nearest the thumb;
  * Leave sits at the far end, behind a separator.
  */
@@ -73,6 +76,7 @@ const FlipIcon = BOARD_CONTROL_ICONS.flip;
 export function AnalysisMoreMenu({
   onFlip,
   platformLink = null,
+  playFromHereUrl,
   trigger = 'labelled',
   ...pgnFenProps
 }: AnalysisMoreMenuProps): ReactElement {
@@ -93,6 +97,11 @@ export function AnalysisMoreMenu({
   const openFeedback = (): void => {
     setFeedbackOpen(true);
     trackFeature('panel-open', { target: 'feedback' });
+  };
+  const playFromHere = (): void => {
+    if (playFromHereUrl === null) return;
+    trackFeature('action', { target: 'play-from-here' });
+    void navigate(playFromHereUrl);
   };
   const flip = (): void => {
     onFlip();
@@ -131,6 +140,14 @@ export function AnalysisMoreMenu({
             Leave analysis
           </DropdownMenuItem>
           <DropdownMenuSeparator />
+          <DropdownMenuItem
+            data-testid="analysis-menu-play-from-here"
+            disabled={playFromHereUrl === null}
+            onSelect={playFromHere}
+          >
+            <Bot aria-hidden="true" />
+            Play from here
+          </DropdownMenuItem>
           <PgnFenMenuItems {...pgnFenProps} />
           {/* A real link (new tab), so no onSelect: Umami binds the outbound event to the anchor. */}
           {platformLink != null && (

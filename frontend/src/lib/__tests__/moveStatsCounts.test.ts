@@ -72,7 +72,7 @@ describe('severityCountsBySide facepalm split', () => {
       marker({ ply: 4, severity: 'blunder', facepalm_score: null }),
       marker({ ply: 1, severity: 'blunder', facepalm_score: ABOVE_CUT }),
     ];
-    const result = severityCountsBySide(markers);
+    const result = severityCountsBySide(markers, 0);
     expect(result.white.facepalm).toBe(1);
     expect(result.white.blunder).toBe(2);
     expect(result.white.facepalm + result.white.blunder).toBe(3);
@@ -83,7 +83,7 @@ describe('severityCountsBySide facepalm split', () => {
 
 describe('severityCountsBySide', () => {
   it('returns both sides all-zero for an empty marker list', () => {
-    const result = severityCountsBySide([]);
+    const result = severityCountsBySide([], 0);
     expect(result.white).toEqual({ inaccuracy: 0, mistake: 0, blunder: 0, facepalm: 0 });
     expect(result.black).toEqual({ inaccuracy: 0, mistake: 0, blunder: 0, facepalm: 0 });
   });
@@ -93,7 +93,7 @@ describe('severityCountsBySide', () => {
       marker({ ply: 0, severity: 'blunder', is_user: false }),
       marker({ ply: 1, severity: 'mistake', is_user: true }),
     ];
-    const result = severityCountsBySide(markers);
+    const result = severityCountsBySide(markers, 0);
     expect(result.white.blunder).toBe(1);
     expect(result.black.mistake).toBe(1);
     expect(result.white.mistake).toBe(0);
@@ -103,7 +103,7 @@ describe('severityCountsBySide', () => {
   it('derives side from ply parity, not is_user', () => {
     // Opponent's (is_user=false) inaccuracy at an even ply still lands in white.
     const markers = [marker({ ply: 2, severity: 'inaccuracy', is_user: false })];
-    const result = severityCountsBySide(markers);
+    const result = severityCountsBySide(markers, 0);
     expect(result.white.inaccuracy).toBe(1);
     expect(result.black.inaccuracy).toBe(0);
   });
@@ -112,7 +112,7 @@ describe('severityCountsBySide', () => {
 describe('tierCountsBySide', () => {
   it('skips points with a null best_move_tier', () => {
     const points = [point({ ply: 0, best_move_tier: null }), point({ ply: 1, best_move_tier: null })];
-    const result = tierCountsBySide(points);
+    const result = tierCountsBySide(points, 0);
     expect(result.white).toEqual({ gem: 0, great: 0, best: 0, good: 0 });
     expect(result.black).toEqual({ gem: 0, great: 0, best: 0, good: 0 });
   });
@@ -124,7 +124,7 @@ describe('tierCountsBySide', () => {
       point({ ply: 2, best_move_tier: 'best' }), // white
       point({ ply: 3, best_move_tier: 'good' }), // black
     ];
-    const result = tierCountsBySide(points);
+    const result = tierCountsBySide(points, 0);
     expect(result.white.gem).toBe(1);
     expect(result.white.best).toBe(1);
     expect(result.black.great).toBe(1);

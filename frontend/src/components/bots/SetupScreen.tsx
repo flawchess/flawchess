@@ -35,7 +35,8 @@ import {
 } from '@/lib/botTimeControlPresets';
 import type { BotGameSettings } from '@/hooks/useBotGame';
 import type { MoverColor } from '@/lib/liveFlaw';
-import { DEFAULT_BOT_MAY_RESIGN } from '@/lib/botDrawGate';
+import { DEFAULT_BOT_MAY_RESIGN, POSITION_BOT_MAY_RESIGN } from '@/lib/botDrawGate';
+import { sideToMoveLabel, type StartPosition } from '@/lib/playFromHere';
 import { BotResignSwitch } from '@/components/bots/BotResignSwitch';
 import { trackFeature } from '@/lib/analytics';
 import { cn } from '@/lib/utils';
@@ -46,6 +47,9 @@ export interface SetupScreenProps {
   /** The caller's lichess-blitz-equivalent rating, or `null` for no anchor. */
   normalizedRating: number | null;
   onStart: (settings: BotGameSettings) => void;
+  /** The chosen position of "Play from here", read once at mount. The caller puts it into the
+   * started game. */
+  startPosition?: StartPosition | null;
 }
 
 type ColorPreference = BotSetupSettings['colorPreference'];
@@ -89,6 +93,8 @@ interface SetupScreenState {
   setTcLabel: (label: string) => void;
   botMayResign: boolean;
   setBotMayResign: (mayResign: boolean) => void;
+  /** The settings this screen opened with, before a chosen position changed any of them. */
+  initial: BotSetupSettings;
   /** The profile-derived ELO default (or the 1500 no-anchor fallback). */
   defaultElo: number;
   /** Resolves every control into a fully-resolved `BotGameSettings`. */
@@ -100,6 +106,7 @@ interface SetupScreenState {
 function useSetupScreenState(
   ownerKey: string | null,
   normalizedRating: number | null,
+  startPosition: StartPosition | null,
 ): SetupScreenState {
   // UI DEFAULT ONLY, not a bot-adaptivity signal: this default is
   // user-visible, user-overridable, and fixed for the game once chosen — it
@@ -118,11 +125,15 @@ function useSetupScreenState(
 
   const [botElo, setBotElo] = useState(initial.botElo);
   const [blend, setBlend] = useState(initial.blend);
-  const [colorPreference, setColorPreference] = useState<ColorPreference>(initial.colorPreference);
+  const [colorPreference, setColorPreference] = useState<ColorPreference>(
+    startPosition?.userColor ?? initial.colorPreference,
+  );
   const [tcLabel, setTcLabel] = useState(() =>
     labelForSeconds(initial.baseSeconds, initial.incrementSeconds),
   );
-  const [botMayResign, setBotMayResign] = useState(initial.botMayResign ?? DEFAULT_BOT_MAY_RESIGN);
+  const [botMayResign, setBotMayResign] = useState(
+    startPosition === null ? (initial.botMayResign ?? DEFAULT_BOT_MAY_RESIGN) : POSITION_BOT_MAY_RESIGN,
+  );
 
   const buildSettings = useCallback((): BotGameSettings => {
     const preset = findPresetByLabel(tcLabel) ?? findPresetByLabel(DEFAULT_TC_PRESET_LABEL);
@@ -149,6 +160,7 @@ function useSetupScreenState(
     setTcLabel,
     botMayResign,
     setBotMayResign,
+    initial,
     defaultElo,
     buildSettings,
   };
@@ -210,21 +222,28 @@ function TcBucketGroup({ bucket, activeLabel, onSelect }: TcBucketGroupProps): R
   );
 }
 
-export function SetupScreen({ ownerKey, normalizedRating, onStart }: SetupScreenProps): ReactElement {
-  const state = useSetupScreenState(ownerKey, normalizedRating);
+export function SetupScreen({
+  ownerKey,
+  normalizedRating,
+  onStart,
+  startPosition = null,
+}: SetupScreenProps): ReactElement {
+  const state = useSetupScreenState(ownerKey, normalizedRating, startPosition);
 
   const handleStart = (): void => {
     const settings = state.buildSettings();
     // Persist the UNRESOLVED color PREFERENCE — a returning Random user
     // stays on Random next visit, never pinned to whichever side
-    // this game's coin flip drew.
+    // this game's coin flip drew. The color and the resign switch of a chosen position
+    // are not the player's habits, so the remembered ones stay (Phase 293 D-05, D-06).
+    const remembered = startPosition === null ? state : state.initial;
     writeSetupSettings(ownerKey, {
       botElo: settings.botElo,
       blend: settings.blend,
       baseSeconds: settings.baseSeconds,
       incrementSeconds: settings.incrementSeconds,
-      colorPreference: state.colorPreference,
-      botMayResign: state.botMayResign,
+      colorPreference: remembered.colorPreference,
+      botMayResign: remembered.botMayResign,
     });
     onStart(settings);
   };
@@ -261,7 +280,9 @@ export function SetupScreen({ ownerKey, normalizedRating, onStart }: SetupScreen
       <PlayStyleControl blend={state.blend} onChange={state.setBlend} />
 
       <div data-testid="setup-color">
-        <p className="mb-1 text-sm text-muted-foreground">Play as</p>
+        <p className="mb-1 text-sm text-muted-foreground">
+          Play as{startPosition !== null && ` (${sideToMoveLabel(startPosition.fen)})`}
+        </p>
         <div className="grid grid-cols-3 gap-1">
           {COLOR_OPTIONS.map((option) => {
             const isActive = state.colorPreference === option.key;

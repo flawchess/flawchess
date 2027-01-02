@@ -7,6 +7,7 @@ import { TacticMotifGroup } from '@/components/library/TacticMotifGroup';
 import { ChipColumn } from '@/components/library/ChipColumn';
 import { TagChip, TagLegend } from '@/components/library/TagChip';
 import { tacticMotifLabel, TACTIC_FAMILY_FOR_MOTIF } from '@/lib/tacticComparisonMeta';
+import { plyFromFen } from '@/lib/gamePlies';
 import { moverColorAtPly } from '@/lib/plyOwnership';
 import type { GameFlawCard, FlawTag } from '@/types/library';
 import { trackFeature } from '@/lib/analytics';
@@ -176,6 +177,7 @@ export function AnalysisTagsPanel({
   // players' cells are deliberately surfaced here.
   const categoryPlies = useMemo(() => {
     const m = new Map<string, number[]>();
+    const startPly = plyFromFen(game.initial_fen);
     const push = (category: MoveStatCategory, side: MoveStatSide, ply: number): void => {
       const key = categoryPliesKey(category, side);
       const arr = m.get(key);
@@ -183,11 +185,11 @@ export function AnalysisTagsPanel({
       else m.set(key, [ply]);
     };
     for (const fm of markers) {
-      push(flawMoveCategory(fm), moverColorAtPly(fm.ply), fm.ply);
+      push(flawMoveCategory(fm), moverColorAtPly(fm.ply, startPly), fm.ply);
     }
     for (const pt of game.eval_series ?? []) {
       if (pt.best_move_tier == null) continue;
-      push(pt.best_move_tier, moverColorAtPly(pt.ply), pt.ply);
+      push(pt.best_move_tier, moverColorAtPly(pt.ply, startPly), pt.ply);
     }
     for (const arr of m.values()) arr.sort((a, b) => a - b);
     return m;

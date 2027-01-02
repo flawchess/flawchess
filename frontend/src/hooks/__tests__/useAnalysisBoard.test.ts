@@ -815,6 +815,19 @@ describe('useAnalysisBoard', () => {
     expect(mockPlaySound).not.toHaveBeenCalled();
   });
 
+  it('goToRoot({ silent: true }) plays nothing and keeps the audio unlock for a real gesture', () => {
+    const { result } = renderHook(() => useAnalysisBoard(ROOT_FEN));
+
+    act(() => { result.current.loadMainLine(MAIN_LINE_SANS, ROOT_FEN); });
+    mockPlaySound.mockClear();
+
+    act(() => { result.current.goToRoot({ silent: true }); });
+
+    expect(result.current.currentNodeId).toBeNull();
+    expect(mockPlaySound).not.toHaveBeenCalled();
+    expect(mockUnlockAudio).not.toHaveBeenCalled();
+  });
+
   it('a command leaving currentNodeId unchanged plays nothing (goToNode onto the current node; deleteSubtree of an untouched line)', () => {
     const { result } = renderHook(() => useAnalysisBoard(ROOT_FEN));
 

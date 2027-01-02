@@ -365,6 +365,7 @@ def _candidate_frame_stmt(
         .join(User, User.id == Game.user_id)
         .where(
             User.is_guest.is_(False),  # D-02: generation time only
+            Game.initial_fen.is_(None),  # Phase 293 D-07: no puzzle from a custom start
             GamePosition.phase == phase_code,
             GamePosition.ply >= min_ply,
             func.abs(GamePosition.eval_cp) <= HERRING_PREFILTER_ABS_CP,

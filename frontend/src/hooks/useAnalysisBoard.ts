@@ -92,7 +92,7 @@ export interface AnalysisBoardReturn {
    * altering nodes, mainLine, or rootFen. Used by tactic mode to land the
    * board at the decision position after loadMainLine seeds the stored PV.
    */
-  goToRoot: () => void;
+  goToRoot: (opts?: { silent?: boolean }) => void;
   loadMainLine: (sans: string[], newRootFen: string) => void;
   isOnMainLine: (nodeId: NodeId) => boolean;
   /**
@@ -471,8 +471,10 @@ export function useAnalysisBoard(
    * board at the decision position after loadMainLine seeds the stored PV so
    * the user steps forward toward the punchline.
    */
-  const goToRoot = useCallback((): void => {
-    unlockAudioOnce();
+  const goToRoot = useCallback((opts?: { silent?: boolean }): void => {
+    // URL seeding is no user gesture and must not use up the audio unlock (see goToNode).
+    if (opts?.silent === true) silentNavRef.current = { id: null };
+    else unlockAudioOnce();
     setState((prev) => ({ ...prev, currentNodeId: null }));
   }, []);
 

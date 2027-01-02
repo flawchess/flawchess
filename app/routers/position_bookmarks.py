@@ -52,9 +52,12 @@ async def _build_position_suggestion(
     # Find a representative game for this position
     stmt = (
         select(GamePosition.game_id, GamePosition.ply)
+        .join(Game, Game.id == GamePosition.game_id)
         .where(
             GamePosition.full_hash == full_hash,
             GamePosition.user_id == user_id,
+            # The moves of a bookmark are replayed from the standard start.
+            Game.initial_fen.is_(None),
         )
         .limit(1)
     )

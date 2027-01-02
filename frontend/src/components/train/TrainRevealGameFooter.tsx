@@ -22,6 +22,7 @@ import { ForeignGameFooter } from '@/components/train/blunder-check/BlunderCheck
 import { LoadError } from '@/components/ui/load-error';
 import { formatDateWithYear } from '@/lib/utils';
 import { formatTimeControl } from '@/lib/formatTimeControl';
+import { storedPly } from '@/lib/gamePlies';
 import { clockContextLine } from '@/lib/trainClockContext';
 import type { SolveResponse, TrainPuzzle } from '@/types/train';
 
@@ -92,7 +93,7 @@ export function TrainRevealGameFooter({
 
   // The puzzle's `ply` is the flawed move's ply; its eval-series point carries the
   // mover's clock after the move and the time spent on it.
-  const point = game?.eval_series?.find((p) => p.ply === puzzle.ply);
+  const point = game?.eval_series?.find((p) => storedPly(game, p.ply) === puzzle.ply);
   const clockLine = point ? clockContextLine(point.clock_seconds, point.move_seconds) : null;
 
   return (

@@ -645,14 +645,15 @@ def normalize_flawchess_game_or_reason(
 
     # [%clk] presence gate — require at least one clock reading
     # for BOTH colors. Derive the starting side-to-move from the
-    # board (game.board().turn) instead of assuming White always moves first —
+    # board (root.turn) instead of assuming White always moves first —
     # a client-supplied SetUp/FEN header pair can start the mainline from a
     # Black-to-move position, which would otherwise silently swap the
     # even/odd-index-to-color mapping (even indices are only White's plies
     # when White moves first).
+    root = game.board()
     clock_present = [node.clock() is not None for node in nodes]
     white_has_clock, black_has_clock = _clock_presence_by_color(
-        clock_present, start_white_to_move=game.board().turn
+        clock_present, start_white_to_move=root.turn
     )
     if not (white_has_clock and black_has_clock):
         return "missing_clk"  # expected 422 case, no Sentry capture
@@ -697,7 +698,10 @@ def normalize_flawchess_game_or_reason(
     # ply_count / result_fen are NOT NormalizedGame fields — _flush_batch's Stage 5
     # (_insert_games_and_build_position_rows -> process_game_pgn) re-parses the PGN and bulk-UPDATEs
     # both columns for every newly inserted game, this one included.
-    opening_eco, opening_name = find_opening(pgn_text)
+    # "Play from here" (Phase 293): the client puts the chosen position in [SetUp]/[FEN]. The
+    # opening lookup matches the moves from move 1, so it has no answer for such a game.
+    initial_fen = non_standard_root_fen(root.fen())
+    opening_eco, opening_name = find_opening(pgn_text) if initial_fen is None else (None, None)
 
     # Converted player rating goes in the player-color column; the bot's
     # rating (nominal dial, or a persona's calibrated rating) goes in the
@@ -741,10 +745,7 @@ def normalize_flawchess_game_or_reason(
         white_accuracy_imported=None,
         black_accuracy_imported=None,
         played_at=datetime.datetime.now(datetime.timezone.utc),
-        # Bot games are always played from the standard
-        # start — the Bots page has no custom-position entry point — so this
-        # stays NULL rather than being derived from the generated PGN.
-        initial_fen=None,
+        initial_fen=initial_fen,
     )
 
 

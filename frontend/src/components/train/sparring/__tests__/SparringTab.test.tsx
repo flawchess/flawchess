@@ -280,7 +280,7 @@ describe('SparringTab: left while the game is being started', () => {
     const { onStarted } = await mount();
     await click('bots-persona-card-wall-1200');
     await click('sparring-color-black');
-    await click('sparring-tc-15-10');
+    await click('sparring-tc-10-5');
     await click('btn-sparring-start');
     expect(await stored()).toBeNull();
     cleanup();
@@ -293,8 +293,8 @@ describe('SparringTab: left while the game is being started', () => {
       gameUuid: request?.game_uuid,
       settings: { userColor: 'black', personaId: 'wall-1200' },
       pgn: expect.not.stringContaining('1.'),
-      whiteClockMs: 900_000,
-      blackClockMs: 900_000,
+      whiteClockMs: 600_000,
+      blackClockMs: 600_000,
     });
     expect(resumable?.sparring).toMatchObject({ gameUuid: request?.game_uuid, config: { threat: true }, outbox: [] });
   });
@@ -338,18 +338,18 @@ describe('SparringTab: a start without an answer', () => {
     await mount();
     await click('bots-persona-card-wall-1200');
     await click('btn-sparring-start');
-    await click('sparring-tc-15-10');
+    await click('sparring-tc-10-5');
     await click('btn-sparring-start');
     expect(new Set(uuids()).size).toBe(2);
   });
 });
 
 describe('SparringTab', () => {
-  it('starts a 10+5 game when no time control is chosen (D-100)', async () => {
+  it('starts a 15+10 game when no time control is chosen (D-101)', async () => {
     await mount();
     await click('bots-persona-card-wall-1200');
     await click('btn-sparring-start');
-    expect(vi.mocked(sparringApi.startGame).mock.calls[0]?.[0]).toMatchObject({ tc_preset: '600+5' });
+    expect(vi.mocked(sparringApi.startGame).mock.calls[0]?.[0]).toMatchObject({ tc_preset: '900+10' });
   });
 
   it('shows the setup, starts nothing by itself, and Start sends the chosen settings', async () => {
@@ -359,7 +359,7 @@ describe('SparringTab', () => {
 
     await click('bots-persona-card-wall-1200');
     await click('sparring-color-black');
-    await click('sparring-tc-15-10');
+    await click('sparring-tc-10-5');
     await click('sparring-check-critical');
     await click('switch-sparring-live-feedback');
     expect(trackFeature.mock.calls.slice(-2)).toEqual([
@@ -372,7 +372,7 @@ describe('SparringTab', () => {
     expect(request).toMatchObject({
       user_color: 'black',
       persona_id: 'wall-1200',
-      tc_preset: '900+10',
+      tc_preset: '600+5',
       check_threat: true,
       check_critical: false,
       check_blunder: true,
@@ -380,7 +380,7 @@ describe('SparringTab', () => {
     });
     const game = shown.game as SparringGameProps;
     expect(game.gameUuid).toBe(request?.game_uuid);
-    expect(game.settings).toMatchObject({ userColor: 'black', baseSeconds: 900, incrementSeconds: 10, personaId: 'wall-1200' });
+    expect(game.settings).toMatchObject({ userColor: 'black', baseSeconds: 600, incrementSeconds: 5, personaId: 'wall-1200' });
     expect(game.config).toEqual({ threat: true, critical: false, blunder: true, liveFeedback: false });
     expect(game.resume).toBeNull();
     expect(onStarted).toHaveBeenCalledTimes(1);

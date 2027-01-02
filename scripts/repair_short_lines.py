@@ -100,6 +100,7 @@ from app.models.user import User  # noqa: E402, F401
 from app.models.game_position import DEDUP_MAX_PLY, GamePosition  # noqa: E402
 from app.services.engine import PV_CAP_PLIES, EnginePool  # noqa: E402
 from app.services.flaws_service import _run_all_moves_pass  # noqa: E402
+from app.services.ply_numbering import first_ply  # noqa: E402
 from app.services.eval_apply import (  # noqa: E402
     CACHED_PV_MIN_PLIES,
     FlawBlobLine,
@@ -375,7 +376,7 @@ def replay_boards(pgn: str, plies: Collection[int]) -> dict[int, chess.Board]:
     wanted = set(plies)
     boards: dict[int, chess.Board] = {}
     board = game.board()
-    ply = 0
+    ply = first_ply(board)
     for move in game.mainline_moves():
         if ply in wanted:
             boards[ply] = board.copy()
@@ -2173,7 +2174,7 @@ def post_move_boards(pgn: str) -> dict[int, chess.Board]:
         return {}
     board = game.board()
     boards: dict[int, chess.Board] = {}
-    for ply, move in enumerate(game.mainline_moves()):
+    for ply, move in enumerate(game.mainline_moves(), start=first_ply(board)):
         board.push(move)
         if not board.is_game_over():
             boards[ply] = board.copy()

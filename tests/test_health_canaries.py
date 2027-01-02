@@ -1090,6 +1090,25 @@ async def test_structural_import_defect_warns_below_the_floor(db_session: AsyncS
     assert by_platform["chess.com"]["verdict"] == "low n"
 
 
+async def test_black_to_move_start_begins_at_ply_one(db_session: AsyncSession) -> None:
+    """Phase 293 D-18: such a game has no row 0. Rows from 0 are the old numbering and warn."""
+    s = await _seed_healthy(db_session)
+    fen = "8/8/4k3/8/4P3/4K3/8/8 b - - 0 40"
+    await _sql(
+        db_session, "UPDATE games SET initial_fen = :f WHERE id = :g", f=fen, g=s.lichess_eval
+    )
+    rows = await _run(db_session)
+    lichess = {line["platform"]: line for line in rows["imports"]}["lichess"]
+    assert (lichess["ply_gaps"], lichess["warn_on"]) == ("1/2", "ply_gaps")
+    # Row 0 dropped: the plies run from 1 to the last one.
+    await _sql(
+        db_session, "DELETE FROM game_positions WHERE game_id = :g AND ply = 0", g=s.lichess_eval
+    )
+    rows = await _run(db_session)
+    lichess = {line["platform"]: line for line in rows["imports"]}["lichess"]
+    assert (lichess["ply_gaps"], lichess["warn_on"]) == ("0/2", "")
+
+
 @pytest.mark.parametrize(
     ("statement", "field"),
     [

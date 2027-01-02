@@ -58,7 +58,7 @@ class NormalizedGame(BaseModel):
     # Play!" games carry [SetUp "1"][FEN ...] but use standard rules, so the
     # variant filter passes them). None means the standard start — see
     # normalization.extract_initial_fen (platform imports) and non_standard_root_fen
-    # (pasted games).
+    # (pasted games and bot games played from a chosen position).
     initial_fen: str | None = None
     # per-game base clock fields (optional, default None)
     base_time_seconds: int | None = None

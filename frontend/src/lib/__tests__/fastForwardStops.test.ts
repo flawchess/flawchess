@@ -55,6 +55,7 @@ describe('computeFastForwardStops', () => {
       evalSeries: EVAL_SERIES,
       userColor: 'white',
       ownMovesOnly: false,
+      startPly: 0,
     });
     expect([...stops].sort((a, b) => a - b)).toEqual([4, 7, 10, 13]);
   });
@@ -65,6 +66,7 @@ describe('computeFastForwardStops', () => {
       evalSeries: EVAL_SERIES,
       userColor: 'white',
       ownMovesOnly: true,
+      startPly: 0,
     });
     expect([...stops].sort((a, b) => a - b)).toEqual([4, 10]);
   });
@@ -75,6 +77,7 @@ describe('computeFastForwardStops', () => {
       evalSeries: EVAL_SERIES,
       userColor: 'black',
       ownMovesOnly: true,
+      startPly: 0,
     });
     expect([...stops].sort((a, b) => a - b)).toEqual([7, 13]);
   });
@@ -87,6 +90,7 @@ describe('computeFastForwardStops', () => {
         evalSeries: EVAL_SERIES,
         userColor,
         ownMovesOnly: true,
+        startPly: 0,
       });
       expect([...stops].sort((a, b) => a - b)).toEqual([4, 7, 10, 13]);
     },
@@ -102,6 +106,7 @@ describe('computeFastForwardStops', () => {
         evalSeries: undefined,
         userColor: undefined,
         ownMovesOnly: false,
+        startPly: 0,
       }).size,
     ).toBe(0);
   });

@@ -594,6 +594,40 @@ class TestGetNextMoves:
         assert "/" in fen
 
     @pytest.mark.asyncio
+    async def test_result_fen_from_a_black_to_move_sample(self, db_session: AsyncSession) -> None:
+        """The sample game may have started with Black to move, so its first ply is 1 (Phase 293).
+
+        The replay used to count its moves from 0 and showed the position one move later.
+        """
+        source_hash, result_hash = 77777778, 77777702
+        start = "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2"
+        custom = await _seed_game_with_positions(
+            db_session,
+            pgn=f'[SetUp "1"]\n[FEN "{start}"]\n\n2... Nc6 3. Bb5 a6 *',
+            positions=[
+                {"ply": 1, "full_hash": source_hash, "move_san": "Nc6"},
+                {"ply": 2, "full_hash": result_hash, "move_san": "Bb5"},
+                {"ply": 3, "full_hash": 77777703, "move_san": "a6"},
+            ],
+        )
+        custom.initial_fen = start
+        await _seed_game_with_positions(
+            db_session,
+            pgn="1. e4 e5 2. Nf3 Nc6 *",
+            positions=[
+                {"ply": 3, "full_hash": source_hash, "move_san": "Nc6"},
+                {"ply": 4, "full_hash": result_hash, "move_san": None},
+            ],
+        )
+
+        request = NextMovesRequest(target_hash=source_hash)
+        response = await get_next_moves(db_session, user_id=1, request=request)
+
+        assert [(m.move_san, m.game_count) for m in response.moves] == [("Nc6", 1)]
+        expected = "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R"
+        assert response.moves[0].result_fen == expected
+
+    @pytest.mark.asyncio
     async def test_empty_position(self, db_session: AsyncSession) -> None:
         """Position with no games returns zeros and empty moves."""
         request = NextMovesRequest(target_hash=99999999)

@@ -8,7 +8,7 @@
  * controls here.
  */
 
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { format } from 'date-fns';
 import { PersonaRoster } from '@/components/bots/PersonaRoster';
 import { StickyRosterHost } from '@/components/bots/StickyRosterHost';
@@ -37,6 +37,8 @@ export interface PersonaGridProps {
    * this component still calls no query hook; the ask's only hook-bearing child
    * mounts only while active. Omitted/null renders the greeting as before. */
   feedbackAskDays?: number | null;
+  /** The chosen start position (`StartPositionCard`), above everything else. */
+  startPositionCard?: ReactNode;
 }
 
 /**
@@ -134,6 +136,7 @@ export function PersonaGrid({
   onSelectCustom,
   winsByPersona,
   feedbackAskDays,
+  startPositionCard,
 }: PersonaGridProps): ReactElement {
   return (
     // Bottom-nav clearance (mirrors SetupScreen.tsx's root pb-20 sm:pb-4
@@ -142,6 +145,8 @@ export function PersonaGrid({
       data-testid="bots-persona-grid"
       className="leaves-side-room mx-auto flex max-w-2xl flex-col gap-6 p-4 pb-20 sm:pb-4"
     >
+      {startPositionCard}
+
       <BotWelcomeBubble feedbackAskDays={feedbackAskDays ?? null} />
 
       <PersonaRoster onSelectPersona={onSelectPersona} winsByPersona={winsByPersona} />

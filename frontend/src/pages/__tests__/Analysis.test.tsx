@@ -38,6 +38,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { sparringApi } from '@/api/client';
 import type { SparringReviewResponse } from '@/types/sparring';
+import { toListPlies } from '@/lib/gamePlies';
 import type { GameFlawCard, EvalPoint, TacticLinesResponse } from '@/types/library';
 import { sniffPastedInput } from '@/lib/pastedGame';
 import { savePastedGameHandoff } from '@/lib/pastedGameHandoff';
@@ -353,12 +354,17 @@ const libraryGameById = new Map<number, GameFlawCard>();
 // Per-ply tactic-lines fixtures read at call time, so the Explain bar tests can register
 // the stored lines for a flaw ply. Empty by default (every other test sees no data).
 const tacticLinesByPly = new Map<number, TacticLinesResponse>();
+/** Every ply the page asked lines for. */
+const tacticLinePlies: number[] = [];
 vi.mock('@/hooks/useLibrary', () => ({
-  useTacticLines: (_gameId: number | null, ply: number | null, enabled: boolean) => ({
-    data: enabled && ply != null ? tacticLinesByPly.get(ply) : undefined,
-    isFetching: false,
-    isError: false,
-  }),
+  useTacticLines: (_gameId: number | null, ply: number | null, enabled: boolean) => {
+    if (enabled && ply != null) tacticLinePlies.push(ply);
+    return {
+      data: enabled && ply != null ? tacticLinesByPly.get(ply) : undefined,
+      isFetching: false,
+      isError: false,
+    };
+  },
   useLibraryGame: (gameId: number | null) => ({
     data: (gameId != null ? libraryGameById.get(gameId) : undefined) ?? libraryGameState.data,
     isError: false,
@@ -3559,6 +3565,7 @@ describe('Custom-start games in game mode', () => {
   }
 
   beforeEach(() => {
+    tacticLinePlies.length = 0;
     libraryGameById.clear();
     libraryGameState.data = undefined;
   });
@@ -3578,6 +3585,33 @@ describe('Custom-start games in game mode', () => {
 
     await waitFor(() => expect(moveListText()).toContain('Bxb4'));
     expect(moveListText()).toContain('c3');
+    // It opens on the chosen position itself, before the first move (Phase 293, AC-13).
+    await waitFor(() =>
+      expect(screen.getByTestId('analysis-variation-tree').querySelector('[aria-current="step"]')).toBeNull(),
+    );
+  });
+
+  it('opens a stored ply of a Black-to-move game on its move and asks for the lines by stored ply', async () => {
+    const base = buildGame();
+    libraryGameState.data = toListPlies(
+      buildGame({
+        moves: ['Bxb4', 'c3', 'Ba5'],
+        user_color: 'black',
+        initial_fen: EVANS_GAMBIT_FEN,
+        first_ply: 1,
+        eval_series: [1, 2, 3, 4].map((ply) => ({ ...base.eval_series![0]!, ply })),
+        flaw_markers: [{ ...base.flaw_markers![0]!, ply: 3, severity: 'mistake', move_san: 'Ba5' }],
+      }),
+    );
+
+    renderAnalysis('/analysis?game_id=1&ply=3');
+
+    await waitFor(() => expect(moveListText()).toContain('Ba5'));
+    const tree = screen.getByTestId('analysis-variation-tree');
+    await waitFor(() => expect(tree.querySelector('[aria-current="step"]')?.textContent).toContain('Ba5'));
+    expect(moveListText()).toMatch(/4\D+Bxb4.*5\D*c3/);
+    expect(tacticLinePlies).toContain(3);
+    expect(tacticLinePlies).not.toContain(2);
   });
 
   it('leaves standard-start games on the standard start (null initial_fen)', async () => {
@@ -3590,6 +3624,11 @@ describe('Custom-start games in game mode', () => {
 
     await waitFor(() => expect(moveListText()).toContain('e4'));
     expect(moveListText()).toContain('e5');
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('analysis-variation-tree').querySelector('[aria-current="step"]')?.textContent,
+      ).toContain('e4'),
+    );
   });
 });
 

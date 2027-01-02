@@ -46,16 +46,21 @@ const onOpenPasteModal = vi.fn();
 let dispose: (() => void) | null = null;
 
 /** A real browser router: Leave reads the entry index the router keeps in history.state. */
-function renderMenu(trigger: 'labelled' | 'tile' = 'labelled', platformLink: AnalysisPlatformLink | null = null) {
+function renderMenu(
+  trigger: 'labelled' | 'tile' = 'labelled',
+  platformLink: AnalysisPlatformLink | null = null,
+  playFromHereUrl: string | null = '/bots?fen=x&color=black',
+) {
   const router = createBrowserRouter([
     {
       path: '/analysis',
       element: (
-        <AnalysisMoreMenu trigger={trigger} onFlip={onFlip} onOpenPasteModal={onOpenPasteModal} fen="fen" getPgn={() => 'pgn'} getShareUrl={() => '/analysis?game_id=1&ply=2'} platformLink={platformLink} />
+        <AnalysisMoreMenu trigger={trigger} onFlip={onFlip} onOpenPasteModal={onOpenPasteModal} fen="fen" getPgn={() => 'pgn'} getShareUrl={() => '/analysis?game_id=1&ply=2'} platformLink={platformLink} playFromHereUrl={playFromHereUrl} />
       ),
     },
     { path: '/library', element: <div data-testid="library-page" /> },
     { path: '/train', element: <div data-testid="train-page" /> },
+    { path: '/bots', element: <div data-testid="bots-page" /> },
   ]);
   dispose = () => router.dispose();
   render(<RouterProvider router={router} />);
@@ -89,6 +94,7 @@ describe('AnalysisMoreMenu', () => {
     openMenu();
     expect(screen.getAllByRole('menuitem').map((item) => item.getAttribute('data-testid'))).toEqual([
       'analysis-menu-leave',
+      'analysis-menu-play-from-here',
       'analysis-menu-import',
       'analysis-menu-copy-pgn',
       'analysis-menu-copy-fen',
@@ -106,6 +112,7 @@ describe('AnalysisMoreMenu', () => {
     openMenu();
     expect(screen.getAllByRole('menuitem').map((item) => item.getAttribute('data-testid'))).toEqual([
       'analysis-menu-leave',
+      'analysis-menu-play-from-here',
       'analysis-menu-import',
       'analysis-menu-copy-pgn',
       'analysis-menu-copy-fen',
@@ -122,6 +129,7 @@ describe('AnalysisMoreMenu', () => {
     openMenu();
     expect(screen.getAllByRole('menuitem').map((item) => item.getAttribute('data-testid'))).toEqual([
       'analysis-menu-leave',
+      'analysis-menu-play-from-here',
       'analysis-menu-import',
       'analysis-menu-copy-pgn',
       'analysis-menu-copy-fen',
@@ -196,5 +204,23 @@ describe('AnalysisMoreMenu', () => {
     openMenu();
     fireEvent.click(screen.getByTestId('analysis-menu-leave'));
     await waitFor(() => expect(screen.getByTestId('library-page')).toBeTruthy());
+  });
+
+  it.each(['labelled', 'tile'] as const)('"Play from here" opens the bots page with the position (%s)', async (trigger) => {
+    const router = renderMenu(trigger);
+    openMenu();
+    fireEvent.click(screen.getByTestId('analysis-menu-play-from-here'));
+    await waitFor(() => expect(screen.getByTestId('bots-page')).toBeTruthy());
+    expect(router.state.location.search).toBe('?fen=x&color=black');
+    expect(track).toHaveBeenCalledWith('action', { page: 'analysis', target: 'play-from-here' });
+  });
+
+  it('"Play from here" is disabled where the game is over', () => {
+    renderMenu('labelled', null, null);
+    openMenu();
+    const item = screen.getByTestId('analysis-menu-play-from-here');
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(item);
+    expect(track).not.toHaveBeenCalledWith('action', expect.anything());
   });
 });

@@ -49,6 +49,7 @@ from app.models.game_position import GamePosition, eval_row_ply
 from app.repositories.game_flaws_repository import bulk_insert_game_flaws, flaw_record_to_row
 from app.services.eval_utils import selection_gate_clause
 from app.services.flaws_service import classify_game_flaws
+from app.services.ply_numbering import BLACK_START_PLY, first_ply
 from app.services.zobrist import PlyData
 
 logger = logging.getLogger(__name__)
@@ -84,13 +85,16 @@ class _TargetSpec:
 def _entry_eval_stored(ply: int, by_ply: dict[int, PlyData]) -> bool | None:
     """Whether the eval of the position at entry ply ``ply`` is already stored.
 
-    It lives on row ``ply - 1`` (post-move convention). None for a ply-0 entry (custom
-    start position): no row can hold it, so it is never a target (Phase 281, D-03).
+    It lives on row ``ply - 1`` (post-move convention). None for an entry at the start of a
+    custom-start game (ply 0, or ply 1 with Black to move): no row can hold it, so it is never
+    a target (Phase 281, D-03).
     Before Phase 281 this tested row ``ply`` itself, i.e. the eval of the NEXT position.
     """
     row_ply = eval_row_ply(ply)
     if row_ply is None:
         return None
+    if ply == BLACK_START_PLY and row_ply not in by_ply:
+        return None  # the first ply of a Black-to-move start
     row = by_ply.get(row_ply)
     return row is not None and (row["eval_cp"] is not None or row["eval_mate"] is not None)
 
@@ -137,7 +141,7 @@ def _collect_target_specs(plies_list: Sequence[PlyData]) -> list[_TargetSpec]:
 
 
 def _snapshot_boards(pgn_text: str, target_plies: set[int]) -> dict[int, chess.Board]:
-    """Parse PGN once and return board snapshots keyed by ply (0-indexed, pre-push).
+    """Parse PGN once and return board snapshots keyed by ply (pre-push).
 
     Plies not reached before the mainline ends are silently omitted — no
     Sentry (short games are expected). A PGN that *raises* on parse is
@@ -159,10 +163,10 @@ def _snapshot_boards(pgn_text: str, target_plies: set[int]) -> dict[int, chess.B
     board = game.board()
     snapshots: dict[int, chess.Board] = {}
     remaining = set(target_plies)
-    for i, node in enumerate(game.mainline()):
-        if i in remaining:
-            snapshots[i] = board.copy()
-            remaining.discard(i)
+    for ply, node in enumerate(game.mainline(), start=first_ply(board)):
+        if ply in remaining:
+            snapshots[ply] = board.copy()
+            remaining.discard(ply)
             if not remaining:
                 break
         board.push(node.move)

@@ -7,6 +7,8 @@ interface FastForwardStopInputs {
   evalSeries: readonly EvalPoint[] | null | undefined;
   userColor: string | null | undefined;
   ownMovesOnly: boolean;
+  /** Plies before the first move (`plyFromFen(initial_fen)`): odd when Black moved first. */
+  startPly: number;
 }
 
 /**
@@ -26,7 +28,7 @@ interface FastForwardStopInputs {
  * Jump run straight to the final move.
  */
 export function computeFastForwardStops(inputs: FastForwardStopInputs): Set<number> {
-  const { flawMarkers, evalSeries, userColor, ownMovesOnly } = inputs;
+  const { flawMarkers, evalSeries, userColor, ownMovesOnly, startPly } = inputs;
   const stops = new Set<number>();
   for (const fm of flawMarkers ?? []) {
     if (fm.severity === 'blunder' || fm.severity === 'mistake') stops.add(fm.ply);
@@ -35,5 +37,5 @@ export function computeFastForwardStops(inputs: FastForwardStopInputs): Set<numb
     if (isRareMoveTier(point.best_move_tier)) stops.add(point.ply);
   }
   if (!ownMovesOnly || (userColor !== 'white' && userColor !== 'black')) return stops;
-  return new Set([...stops].filter((ply) => isUserPly(ply, userColor)));
+  return new Set([...stops].filter((ply) => isUserPly(ply, userColor, startPly)));
 }

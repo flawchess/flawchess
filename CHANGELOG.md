@@ -24,10 +24,13 @@ in `YYYY-MM-DD` (Europe/Zurich).
 - The themes come alive beside the page, slowly: dust drifts through the lamplight in Classic, snow falls on Frozen Lake, now and then a maple leaf comes down in Zen Garden and cranes fly past the far mountains, sparks rise from the fire bowls in Pawn of Exile, the candle flickers over the books in Steampunk Library, and in Chess Clock players make their moves in the hall. The things in the page's corners move too: the hand of the wooden clock, the liquid in the globes, the flame in the lantern and the scroll on its hook. Only on wide screens with a mouse, and not when the system asks for reduced motion.
 - Sparring: disagree with the grading of a move in the game review. Each move that lost points has a 🤔 button next to its points, where you can say that the threat, the critical move answer or the verdict on your move is wrong. Your points stay as they are; the reports help to improve the grading.
 - Threat Check: the "Disagree?" button has the same 🤔, and a new reason, "Other", for everything the list does not cover.
+- Play a bot from any position on the analysis board. "Play from here" in the More menu opens the list of bots with the position: pick an opponent and play on, with either color. Rematch starts from the same position again. The game is saved to your Library and can be analyzed like any other, but counts in no statistics and earns no stars.
+- Library: games that started from a chosen position are labeled "From position".
 
 ### Changed
 
-- Sparring: 10+5 is the time control set at the start, instead of 10+0. The questions take time, and many players ran short of it. If you have played before, your last choice stays.
+- Statistics, Train and bookmark suggestions now leave out all games that started from a chosen position, also those imported from chess.com. They skewed your openings and endgames. You still find them in the Library, and on the analysis board they now open at their start position.
+- Sparring: 15+10 is the time control set at the start, instead of 10+0 and then 10+5. The questions take time, and at 10+5 about one game in six was still lost on time. If you have played before, your last choice stays.
 - Sparring: a game that is decided early keeps asking questions until 15 of your moves have scored. So a quick win offers more points, and is rarely too short for a belt.
 - Train: set how many puzzles, sequences or games you want per day right on each mode's card, with minus and plus buttons. The setting used to hide behind "Settings", where few found it; that part is now called "Info" and explains the mode.
 - Train: each drill's card has a picture of its own, to tell them apart at a glance: a strip of puzzle pieces with one that falls out, an evaluation that drops at a "??", and a rook attacking a queen, next to the belt on the Sparring card.
@@ -62,6 +65,7 @@ in `YYYY-MM-DD` (Europe/Zurich).
 
 ### Fixed
 
+- Games from a position where Black moves first had the two players mixed up: mistakes, accuracy and clocks went to the wrong side, and most mistakes were missing. New games are right. The older ones are analyzed again soon after the update.
 - Threat Check: three corrections from your "Disagree?" reports. A pawn that one good reply saves no longer has to be found: "No threat" counts there too. An arrow on a move that wins material and is about as strong as the threat itself earns a point instead of ending the sequence, in Sparring too. And when you draw a capture that you can simply take back, the explanation now says so.
 - Activity dashboard: the Threat Check reports show their number.
 - Bots, Sparring and Threat Check: the phone no longer locks its screen while you think.

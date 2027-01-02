@@ -119,9 +119,8 @@ export function toBackendTcStr(baseSeconds: number, incrementSeconds: number): s
  * The backend's `[%clk]` presence gate (`normalize_flawchess_game_or_reason`)
  * requires at least one clock reading from BOTH colors, so a game that ends
  * before both sides have moved can never be accepted — it 422s with
- * `missing_clk`/`no_moves`. A bot game always starts from the standard
- * position (`useBotGame` only ever constructs a bare `new Chess()`, no
- * SetUp/FEN entry point), so "both colors moved" is exactly "ply count >= 2".
+ * `missing_clk`/`no_moves`. The sides take turns whoever moves first, so "both
+ * colors moved" is exactly "ply count >= 2", also from a chosen position.
  */
 export const MIN_STORABLE_PLIES = 2;
 

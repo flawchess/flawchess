@@ -26,6 +26,7 @@ from app.repositories.position_bookmark_repository import (
     update_bookmark,
     update_match_side,
 )
+from app.routers.position_bookmarks import _build_position_suggestion
 from app.schemas.position_bookmarks import (
     BookmarkMatchSide,
     Color,
@@ -376,6 +377,50 @@ class TestSuggestions:
         assert results[0][3] >= results[1][3]  # game_count descending
 
     @pytest.mark.asyncio
+    async def test_games_from_a_chosen_position_do_not_count(
+        self, db_session: AsyncSession
+    ) -> None:
+        """Suggestions are openings from the standard start (Phase 293, D-07)."""
+        uid = 500
+        start = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+        reached_both_ways = {"ply": 4, "full_hash": 1101, "white_hash": 2101, "black_hash": 3101}
+        only_custom = {"ply": 2, "full_hash": 1102, "white_hash": 2102, "black_hash": 3102}
+        # Stored first, so an unfiltered representative row would be one of these.
+        for reply in range(2):
+            other = {"ply": 4, "full_hash": 1110 + reply, "white_hash": 2101, "black_hash": 3110}
+            custom = await _seed_game_with_positions(db_session, user_id=uid, positions=[other])
+            custom.initial_fen = start
+        for _ in range(3):
+            custom = await _seed_game_with_positions(
+                db_session, user_id=uid, positions=[reached_both_ways, only_custom]
+            )
+            custom.initial_fen = start
+            custom.pgn = f'[SetUp "1"]\n[FEN "{start}"]\n\n2. d4 exd4 3. c3 dxc3 *'
+        for _ in range(2):
+            standard = await _seed_game_with_positions(
+                db_session, user_id=uid, positions=[reached_both_ways]
+            )
+            standard.pgn = "1. e4 e5 2. Nf3 Nc6 *"
+        await db_session.flush()
+
+        results = await get_top_positions_for_color(
+            db_session,
+            user_id=uid,
+            color="white",
+            ply_min=2,
+            ply_max=8,
+            limit=5,
+            exclude_target_hashes=set(),
+        )
+        assert results == [(2101, 3101, 1101, 2)]
+
+        suggestion = await _build_position_suggestion(
+            db_session, uid, "white", 2101, 3101, 1101, game_count=2
+        )
+        assert suggestion is not None
+        assert suggestion.moves == ["e4", "e5", "Nf3", "Nc6"]
+
+    @pytest.mark.asyncio
     async def test_get_top_positions_excludes_hashes(self, db_session: AsyncSession) -> None:
         """get_top_positions_for_color excludes positions whose target hash (color hash) is in exclude_target_hashes."""
         uid = 501
@@ -520,6 +565,51 @@ class TestMatchSideHeuristic:
     New heuristic: if my_hash_count > 2 * full_hash_count, suggest 'mine'
     (opponent varies); otherwise suggest 'both' (consistent exact position).
     """
+
+    @pytest.mark.asyncio
+    async def test_match_side_ignores_games_from_a_chosen_position(
+        self, db_session: AsyncSession
+    ) -> None:
+        uid = 500
+        shared = {"ply": 4, "full_hash": 1201, "white_hash": 2201, "black_hash": 3201}
+        await _seed_game_with_positions(db_session, user_id=uid, positions=[shared])
+        for reply in range(3):
+            other = {"ply": 4, "full_hash": 1210 + reply, "white_hash": 2201, "black_hash": 3210}
+            custom = await _seed_game_with_positions(db_session, user_id=uid, positions=[other])
+            custom.initial_fen = "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"
+        await db_session.flush()
+
+        side = await suggest_match_side(
+            db_session,
+            user_id=uid,
+            color="white",
+            white_hash=2201,
+            black_hash=3201,
+            full_hash=1201,
+            ply_min=2,
+            ply_max=8,
+        )
+        assert side == "both"
+
+        # And the other way round: the exact position often, but only from a chosen one.
+        for reply in range(2):
+            other = {"ply": 4, "full_hash": 1220 + reply, "white_hash": 2201, "black_hash": 3220}
+            await _seed_game_with_positions(db_session, user_id=uid, positions=[other])
+        for _ in range(3):
+            custom = await _seed_game_with_positions(db_session, user_id=uid, positions=[shared])
+            custom.initial_fen = "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"
+        await db_session.flush()
+        side = await suggest_match_side(
+            db_session,
+            user_id=uid,
+            color="white",
+            white_hash=2201,
+            black_hash=3201,
+            full_hash=1201,
+            ply_min=2,
+            ply_max=8,
+        )
+        assert side == "mine"
 
     @pytest.mark.asyncio
     async def test_suggest_match_side_both_when_consistent(self, db_session: AsyncSession) -> None:

@@ -46,6 +46,7 @@ from app.services.blunder_check_rules import (
 from app.services.facepalm_material import MaterialSeries, gain_by_depth, loss_by_depth
 from app.services.facepalm_score import FacepalmType, facepalm_type_of
 from app.services.line_material import quiet_best_line_facts, quiet_line_facts
+from app.services.ply_numbering import first_ply
 
 TypeLine = Literal["allowed_material", "allowed_mate", "missed_material", "missed_mate"]
 
@@ -135,11 +136,12 @@ def board_before_ply(pgn: str, ply: int) -> tuple[chess.Board, chess.Move] | Non
     if parsed is None:
         return None
     board, moves = parsed
-    if ply >= len(moves):
+    index = ply - first_ply(board)
+    if not 0 <= index < len(moves):
         return None
-    for move in moves[:ply]:
+    for move in moves[:index]:
         board.push(move)
-    return board, moves[ply]
+    return board, moves[index]
 
 
 def stored_type_line_facts(
@@ -238,7 +240,7 @@ def stored_type_lines(pgn: str, blunders: Mapping[int, StoredBlunder]) -> dict[i
         return {}
     board, moves = parsed
     lines: dict[int, TypeLine] = {}
-    for ply, move in enumerate(moves):
+    for ply, move in enumerate(moves, start=first_ply(board)):
         blunder = blunders.get(ply)
         # The walkers copy the board, so the running one can be handed in.
         line = None if blunder is None else _blunder_type_line(board, move, blunder)

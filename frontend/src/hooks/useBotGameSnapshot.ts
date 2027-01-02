@@ -119,8 +119,10 @@ export function useBotGameSnapshot(options: UseBotGameSnapshotOptions): UseBotGa
    * cataloged prefix after the bot has already started searching, and a
    * history-derived check would silently re-enter the book. Reset only in
    * `newGame()`. Seeded from `resume.hasLeftBook` on a resume: a fresh
-   * `false` here would silently re-enter the book mid-game. */
-  const hasLeftBookRef = useRef(resume?.hasLeftBook ?? false);
+   * `false` here would silently re-enter the book mid-game. A game from a chosen
+   * position starts out of book: the book matches the moves from move 1, so an empty
+   * history would match the lines of the standard start (Phase 293 D-10). */
+  const hasLeftBookRef = useRef(resume?.hasLeftBook ?? settings.startFen !== undefined);
   /** The user's low-time sound fires exactly once per game. Seeded from
    * `resume.hasFiredLowTime` on a resume so a refresh cannot re-fire the
    * sound the user already heard this game. */

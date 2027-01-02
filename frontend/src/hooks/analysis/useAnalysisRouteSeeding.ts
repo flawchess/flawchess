@@ -71,6 +71,7 @@ export interface UseAnalysisRouteSeedingOptions {
   nextId: number;
   loadMainLine: (sans: string[], newRootFen: string) => void;
   goToNode: (id: NodeId, opts?: { silent?: boolean }) => void;
+  goToRoot: (opts?: { silent?: boolean }) => void;
   insertPvLine: (pvSans: string[], forkNodeId: NodeId) => void;
   /** Explain landing (useExplainLineEntry): fork preview then the first move for missed lines. */
   enterExplainLine: EnterExplainLine;
@@ -116,6 +117,7 @@ export function useAnalysisRouteSeeding(
     nextId,
     loadMainLine,
     goToNode,
+    goToRoot,
     insertPvLine,
     enterExplainLine,
     setBoardFlipped,
@@ -212,6 +214,12 @@ export function useAnalysisRouteSeeding(
     const key = `game:${gameId}`;
     if (seededKey.current !== key || navigatedInitialPlyKey.current === key) return;
     navigatedInitialPlyKey.current = key;
+    // A game from a chosen position opens on that position, not one move into it: nobody
+    // knows it by heart, unlike the standard start (Phase 293, AC-13).
+    if (initialPly === null && (gameData?.initial_fen ?? null) !== null) {
+      goToRoot({ silent: true });
+      return;
+    }
     const ply = initialPly ?? 0;
     // Always land on the game move at `ply`, even when it carries a tactic chip. Bug fix:
     // this used to open the chip's line automatically, which parked the board at the line's

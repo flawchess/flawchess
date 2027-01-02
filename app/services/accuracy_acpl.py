@@ -25,11 +25,13 @@ Sourced from scalachess/lila (the `AccuracyPercent` and `Cp.CEILING` definitions
 
 Eval semantics (post-move shift): `game_positions`
 row `ply=P` stores the eval of the position AFTER the move departing from ply
-P, i.e. the eval of position `P+1`. Position 0 (the initial position, before
-any move) has no stored eval and is seeded at `INITIAL_SEED_CP` (15 cp, the
-Stockfish-observed first-move advantage) with no mate. The move departing
-from ply P is White's iff P is even (mirrors `flaws_service._pov_cp_or_zero`'s
-White-POV -> mover-POV sign convention).
+P, i.e. the eval of position `P+1`. The start position (before any move) has no
+stored eval and is seeded at `INITIAL_SEED_CP` (15 cp, the
+Stockfish-observed first-move advantage) with no mate. In a custom-start game
+that seed would be a made-up eval, so its first move is taken as neutral. The
+move departing from ply P is White's iff P is even (mirrors
+`flaws_service._pov_cp_or_zero`'s White-POV -> mover-POV sign convention); a game
+that starts with Black to move has its first move on ply 1 (`ply_numbering`).
 
 No DB/IO — pure `math` over caller-supplied position rows (duck-typed via
 `PositionLike`, so tests can pass lightweight stand-ins without a DB session).
@@ -124,13 +126,9 @@ def _harmonic_mean(xs: Sequence[float]) -> float:
     return len(xs) / sum(1.0 / x for x in xs)
 
 
-def _other_color(color: Color) -> Color:
-    return "black" if color == "white" else "white"
-
-
-def _mover_at(ply: int, start_color: Color) -> Color:
+def _mover_at(ply: int) -> Color:
     """The color moving FROM this ply (departure ply, not arrival)."""
-    return start_color if ply % 2 == 0 else _other_color(start_color)
+    return "white" if ply % 2 == 0 else "black"
 
 
 # --- Win% ---------------------------------------------------------------------
@@ -185,11 +183,13 @@ def move_accuracy(before_win: float, after_win: float) -> float:
 # --- Windowed game-level accuracy ----------------------------------------------
 
 
-def compute_color_accuracy(win_seq_white_pov: Sequence[float], color: Color) -> float | None:
+def compute_color_accuracy(
+    win_seq_white_pov: Sequence[float], color: Color, start_color: Color = "white"
+) -> float | None:
     """Windowed-volatility-weighted game accuracy for one color.
 
     `win_seq_white_pov` is the White-POV Win% at every position 0..n_moves
-    (length n_moves + 1), seeded at position 0. Per-move weights are derived
+    (length n_moves + 1), seeded at position 0. `start_color` made the first move. Per-move weights are derived
     from a sliding window over this SAME White-POV sequence for both colors
     (pinned by the lichess accuracy fixture — not an independent
     per-color window). Returns None if this color made zero moves.
@@ -204,7 +204,7 @@ def compute_color_accuracy(win_seq_white_pov: Sequence[float], color: Color) -> 
     first_window = raw_windows[0] if raw_windows else win_seq_white_pov[:window_size]
     windows = [first_window] * pad_count + raw_windows
 
-    color_start = 0 if color == "white" else 1
+    color_start = 0 if color == start_color else 1
     accuracies: list[float] = []
     weights: list[float] = []
     for p in range(color_start, n_moves, 2):
@@ -235,15 +235,16 @@ def compute_color_acpl(losses: list[int]) -> int | None:
 
 
 def _is_hole_free(
-    eval_of_position: dict[int, tuple[int | None, int | None]], ply_count: int
+    eval_of_position: dict[int, tuple[int | None, int | None]], first: int, last: int
 ) -> bool:
     """True iff every INTERIOR before/after eval is resolvable (Complete-Sequence Gate).
 
-    Required positions are 1..ply_count-1 (each is simultaneously the "after"
-    of one move and the "before" of the next). Position ply_count (terminal)
+    `first` and `last` are the plies of the start and the final position. Required are
+    the positions between them (each is simultaneously the "after"
+    of one move and the "before" of the next). Position `last` (terminal)
     may legitimately be NULL when the final move ends the game (checkmate).
     """
-    for p in range(ply_count - 1):
+    for p in range(first, last - 1):
         cp, mate = eval_of_position.get(p + 1, (None, None))
         if cp is None and mate is None:
             return False
@@ -267,16 +268,25 @@ def _resolve_after_cp(pair: tuple[int | None, int | None] | None, mover: Color) 
 
 def _walk_moves(
     eval_of_position: dict[int, tuple[int | None, int | None]],
-    ply_count: int,
-    start_color: Color,
+    first: int,
+    last: int,
+    custom_start: bool,
 ) -> tuple[list[int], dict[Color, list[int]]]:
     """Walk every move, returning the White-POV cp sequence and per-color ACPL losses."""
-    white_pov_cps = [_resolve_white_pov_cp(*eval_of_position[0])]
+    # A custom start has an eval of its own that is not stored. Bug fix (Phase 293): the seed
+    # below charged its first move with the whole deficit of a lost start position. The eval
+    # after the move stands in, which makes that move neutral.
+    start_cp = (
+        _resolve_after_cp(eval_of_position.get(first + 1), _mover_at(first))
+        if custom_start
+        else INITIAL_SEED_CP
+    )
+    white_pov_cps = [start_cp]
     losses: dict[Color, list[int]] = {"white": [], "black": []}
 
-    for p in range(ply_count):
-        mover = _mover_at(p, start_color)
-        before_white_cp = white_pov_cps[p]
+    for p in range(first, last):
+        mover = _mover_at(p)
+        before_white_cp = white_pov_cps[-1]
         after_white_cp = _resolve_after_cp(eval_of_position.get(p + 1), mover)
         white_pov_cps.append(after_white_cp)
 
@@ -290,7 +300,7 @@ def _walk_moves(
 def compute_game_accuracy_acpl(
     positions: Sequence[PositionLike],
     *,
-    start_color: Color = "white",
+    custom_start: bool = False,
 ) -> AccuracyAcplResult | None:
     """Compute per-color accuracy and ACPL for one game, or None.
 
@@ -302,28 +312,30 @@ def compute_game_accuracy_acpl(
         completion stamp does NOT guarantee hole-free; this gate is the only
         authority).
 
-    `start_color` is always "white" for real games (standard chess always
-    starts with White); parametrized for testability / future variants.
+    `custom_start`: the game starts from another position than the standard one
+    (`games.initial_fen`), whose eval is not known.
     """
     if not positions:
         return None
 
-    eval_of_position: dict[int, tuple[int | None, int | None]] = {0: (INITIAL_SEED_CP, None)}
+    eval_of_position: dict[int, tuple[int | None, int | None]] = {}
     for pos in positions:
         eval_of_position[pos.ply + 1] = (pos.eval_cp, pos.eval_mate)
 
-    ply_count = max(pos.ply for pos in positions)
-    if ply_count == 0:
+    first = min(pos.ply for pos in positions)
+    last = max(pos.ply for pos in positions)
+    if last == first:
         return None
-    if not _is_hole_free(eval_of_position, ply_count):
+    if not _is_hole_free(eval_of_position, first, last):
         return None
 
-    white_pov_cps, losses = _walk_moves(eval_of_position, ply_count, start_color)
+    white_pov_cps, losses = _walk_moves(eval_of_position, first, last, custom_start)
+    start_color = _mover_at(first)
     win_seq = [win_pct(cp) for cp in white_pov_cps]
 
     return AccuracyAcplResult(
-        white_accuracy=compute_color_accuracy(win_seq, "white"),
-        black_accuracy=compute_color_accuracy(win_seq, "black"),
+        white_accuracy=compute_color_accuracy(win_seq, "white", start_color),
+        black_accuracy=compute_color_accuracy(win_seq, "black", start_color),
         white_acpl=compute_color_acpl(losses["white"]),
         black_acpl=compute_color_acpl(losses["black"]),
     )

@@ -635,14 +635,10 @@ async def query_opening_transitions(
     Alembic migration e925558020b9 (extended statistics) remains as
     belt-and-suspenders.
 
-    Custom-FEN games (chess.com thematic tournaments and custom-position "Let's
-    Play!" games with [SetUp "1"][FEN ...] PGN headers — ~176 of 344k prod
-    ply-0 rows, 0.05%) are NOT excluded here: they legitimately reached these
-    positions and must keep contributing to n/w/d/l. They are excluded from the
-    *sample representative* aggregate only, so the SAN prefix handed to the
-    service layer is always replayable from a standard board. Don't prefer them
-    as the representative (shallower ply): that takes the whole transition down
-    with them.
+    Games from a custom start position are left out by apply_game_filters (Phase 293 D-07).
+    The sample aggregate excludes them once more: such a game reaches a shared position at a
+    shallower ply, so it would win MIN() and its SAN prefix is not replayable from a standard
+    board, which takes the whole transition down with it.
 
     Returns one Row per surviving (entry_hash, move_san) pair with attrs:
         entry_hash: int        (gp.full_hash, never NULL in output)
@@ -703,17 +699,10 @@ async def query_opening_transitions(
             # one of the input arrays. Sorted (ply, game_id) so smaller ply wins
             # the tiebreak — gives the shallowest reachable prefix.
             #
-            # FILTER to standard-start games. A custom-FEN game reaches a shared entry position at a SHALLOWER ply than
-            # standard games (it skips the opening half-moves baked into its
-            # [SetUp]/[FEN] header), so an unfiltered MIN(ply) systematically
-            # preferred it as the representative — and its SAN prefix is
-            # unreplayable from chess.Board(), which dropped the ENTIRE
-            # transition, every game included (prod: a 50-game W34/D0/L16 Evans
-            # Gambit line, Sentry FLAWCHESS-5E). The filter is on THIS aggregate
-            # ONLY: custom-start games legitimately reached the position and must
-            # keep contributing to n/w/d/l below. Yields NULL when every game in
-            # the group is custom-start — handled explicitly in
-            # opening_insights_service._wrap_transition_row.
+            # FILTER to standard-start games: redundant since apply_game_filters (below) leaves
+            # custom starts out, kept because the SAN replay depends on it. Without it one
+            # custom-start game dropped whole transitions (prod: a 50-game W34/D0/L16 Evans
+            # Gambit line, Sentry FLAWCHESS-5E).
             func.min(pg_array([GamePosition.ply, GamePosition.game_id]))
             .filter(Game.initial_fen.is_(None))
             .label("sample_pair"),

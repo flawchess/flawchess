@@ -351,7 +351,8 @@ async def count_wins_by_persona(session: AsyncSession, user_id: int) -> dict[str
     """Return win counts grouped by persona_id for the given user.
 
     Excludes draws, losses, and rows where persona_id IS NULL (custom-mode
-    games never earn a persona win). The `platform == "flawchess"` predicate
+    games never earn a persona win), and games from a chosen start position, where the win
+    may have been on the board already (Phase 293 D-11). The `platform == "flawchess"` predicate
     is defense-in-depth — persona_id is
     only ever set on flawchess-platform rows, but this guards against a future
     bug where persona_id might accidentally get set on a non-flawchess path.
@@ -379,6 +380,7 @@ async def count_wins_by_persona(session: AsyncSession, user_id: int) -> dict[str
             Game.user_id == user_id,
             Game.persona_id.is_not(None),
             Game.platform == "flawchess",
+            Game.initial_fen.is_(None),
         )
         .group_by(Game.persona_id)
         # Without this HAVING, a persona group with played-but-never-won games

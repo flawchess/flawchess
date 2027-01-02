@@ -290,3 +290,28 @@ describe('SetupScreen feature events', () => {
     expect(track).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('SetupScreen with a chosen start position (Phase 293)', () => {
+  const START = {
+    fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3',
+    userColor: 'black' as const,
+  };
+
+  it('takes color and resign switch from the position and leaves the remembered ones alone', () => {
+    const remembered = {
+      ...DEFAULT_BOT_SETUP_SETTINGS,
+      botElo: 1500,
+      colorPreference: 'white' as const,
+      botMayResign: true,
+    };
+    writeSetupSettings('owner', remembered);
+    const onStart = vi.fn();
+    render(<SetupScreen ownerKey="owner" normalizedRating={null} onStart={onStart} startPosition={START} />);
+    expect(screen.getByTestId('setup-color-black').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('switch-bot-may-resign').getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(screen.getByTestId('setup-tc-blitz-5-3'));
+    fireEvent.click(screen.getByTestId('btn-start-game'));
+    expect(onStart.mock.calls[0]?.[0]).toMatchObject({ userColor: 'black', botMayResign: false });
+    expect(readSetupSettings('owner')).toEqual({ ...remembered, baseSeconds: 300, incrementSeconds: 3 });
+  });
+});

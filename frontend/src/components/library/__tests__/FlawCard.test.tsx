@@ -530,6 +530,20 @@ describe('FlawCard', () => {
       expect(screen.getByTestId('flaw-card-42-2')).toBeDefined();
     });
 
+    it('platform link counts half-moves from the start, also when Black moved first', () => {
+      const href = (first_ply: number): string => {
+        cleanup();
+        render(
+          <FlawCard
+            flaw={makeFlaw({ ply: 5, first_ply, platform: 'lichess', platform_url: 'https://lichess.org/abc', user_color: 'white' })}
+          />,
+        );
+        return screen.getByTestId('flaw-card-platform-link-42-5').getAttribute('href') ?? '';
+      };
+      expect(href(0)).toBe('https://lichess.org/abc#6');
+      expect(href(1)).toBe('https://lichess.org/abc#5');
+    });
+
     it('platform link has testid and aria-label', () => {
       render(<FlawCard flaw={makeFlaw()} />);
       const link = screen.getByTestId('flaw-card-platform-link-42-2');

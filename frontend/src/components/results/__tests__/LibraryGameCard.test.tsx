@@ -91,10 +91,12 @@ vi.mock('@/components/board/LazyMiniBoard', () => ({
   // Serialize the scrubbed-ply squareMarkers so corner-badge tier tests can assert
   // which glyph (gem/great/best/good/severity) the miniboard would render.
   LazyMiniBoard: ({
+    fen,
     size,
     squareMarkers,
     arrows,
   }: {
+    fen: string;
     size: number;
     arrows?: { from: string; to: string; color: string; label?: string; labelColor?: string }[];
     squareMarkers?: {
@@ -110,7 +112,7 @@ vi.mock('@/components/board/LazyMiniBoard', () => ({
     const tierOf = (m: NonNullable<typeof squareMarkers>[number]): string =>
       m.gem ? 'gem' : m.great ? 'great' : m.best ? 'best' : m.good ? 'good' : (m.severity ?? m.gameEnd ?? '');
     return (
-      <div data-testid="stub-mini-board" data-size={size}>
+      <div data-testid="stub-mini-board" data-size={size} data-fen={fen}>
         {(squareMarkers ?? []).map((m) => (
           <span key={m.square} data-testid={`mini-board-marker-${tierOf(m)}`} />
         ))}
@@ -133,7 +135,8 @@ vi.mock('@/components/board/LazyMiniBoard', () => ({
 import type { ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { LibraryGameCard } from '../LibraryGameCard';
-import type { GameFlawCard, FlawMarker } from '@/types/library';
+import { toListPlies } from '@/lib/gamePlies';
+import type { EvalPoint, GameFlawCard, FlawMarker } from '@/types/library';
 import { FACEPALM_HIGH_CUTOFF } from '@/lib/facepalm';
 import { DESKTOP_EVAL_CHART_HEIGHT_CLASS } from '@/lib/gameCardGeometry';
 import {
@@ -182,6 +185,50 @@ afterEach(() => {
 });
 
 const GAME_ID = 77;
+
+describe('a game from a Black-to-move position', () => {
+  // Evans Gambit after 4. b4.
+  const START = 'r1bqk1nr/pppp1ppp/2n5/2b1p3/1PB1P3/5N2/P1PP1PPP/RNBQK2R b KQkq b3 0 4';
+
+  function renderBlackStart(): void {
+    renderCard(
+      <LibraryGameCard
+        game={toListPlies({
+          ...makeGame([marker({ ply: 1, severity: 'blunder', is_user: false })]),
+          initial_fen: START,
+          first_ply: 1,
+          moves: ['Bxb4', 'c3', 'Ba5'],
+          eval_series: [1, 2, 3, 4].map(
+            (ply) => ({ ply, es: ply < 4 ? 0.5 : null, eval_cp: 0, eval_mate: null }) as EvalPoint,
+          ),
+        })}
+      />,
+    );
+  }
+
+  it('shows the boards from its own start and links the stored ply', () => {
+    renderBlackStart();
+    scrubCtl.ply = 1;
+    fireEvent.click(screen.getAllByTestId('stub-eval-chart')[0]!);
+    const fens = screen.getAllByTestId('stub-mini-board').map((b) => b.getAttribute('data-fen') ?? '');
+    expect(fens[0]).toMatch(/^r1bqk1nr\/pppp1ppp\/2n5\/4p3\/1bB1P3\/2P2N2\/P2P1PPP\/RNBQK2R/);
+    const link = document.querySelector('a[href*="game_id=77"]');
+    expect(link?.getAttribute('href')).toContain('ply=2');
+  });
+
+  it('survives a start position that chess.js refuses', () => {
+    // Valid for the server (python-chess), not for chess.js: the move number is 0.
+    const initial_fen = '4k3/8/8/8/8/8/4P3/4K3 b - - 0 0';
+    renderCard(<LibraryGameCard game={{ ...makeGame([]), initial_fen, result_fen: '8/3k4/8/8/8/8/4P3/4K3', first_ply: 1, moves: ['Kd7'] }} />);
+    expect(screen.getAllByTestId('stub-mini-board')[0]?.getAttribute('data-fen')).toBe('8/3k4/8/8/8/8/4P3/4K3');
+  });
+
+  it('counts the first move for Black', () => {
+    renderBlackStart();
+    expect(screen.getAllByTestId(`move-stats-cell-blunder-black-${GAME_ID}`)[0]?.textContent).toBe('1');
+    expect(screen.getAllByTestId(`move-stats-cell-blunder-white-${GAME_ID}`)[0]?.textContent).toBe('0');
+  });
+});
 
 function marker(overrides: Partial<FlawMarker>): FlawMarker {
   return {

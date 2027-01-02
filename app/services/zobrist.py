@@ -22,6 +22,7 @@ import sentry_sdk
 
 from app.repositories.endgame_repository import ENDGAME_PIECE_COUNT_THRESHOLD
 from app.services.endgame_service import _CLASS_TO_INT, classify_endgame_class
+from app.services.ply_numbering import first_ply
 from app.services.position_classifier import assign_game_phases, classify_position
 
 
@@ -58,7 +59,8 @@ class GameProcessingResult(TypedDict):
     """Game-level result returned by process_game_pgn.
 
     Contains the list of per-ply data plus game-level aggregates derived
-    from the same single PGN parse.
+    from the same single PGN parse. ``ply_count`` is the game's last ply: the number of
+    moves, plus one when Black moves first (`ply_numbering`).
     """
 
     plies: list[PlyData]
@@ -188,7 +190,12 @@ def process_game_pgn(pgn_text: str) -> GameProcessingResult | None:
     board = game.board()
     plies: list[PlyData] = []
 
-    for ply, node in enumerate(nodes):
+    # Bug fix (DATA-GAPS #35): this counted from 0 whatever the side to move, so in a game that
+    # starts with Black to move every ply belonged to the other color.
+    start_ply = first_ply(board)
+    last_ply = start_ply + len(nodes)
+
+    for ply, node in enumerate(nodes, start=start_ply):
         # 1. Pre-push: hashes from current board state
         wh, bh, fh = compute_hashes(board)
         # 2. Pre-push: classification from current board state
@@ -237,7 +244,7 @@ def process_game_pgn(pgn_text: str) -> GameProcessingResult | None:
 
     plies.append(
         PlyData(
-            ply=len(nodes),
+            ply=last_ply,
             white_hash=wh,
             black_hash=bh,
             full_hash=fh,
@@ -263,10 +270,9 @@ def process_game_pgn(pgn_text: str) -> GameProcessingResult | None:
         pd["phase"] = phase
 
     result_fen = board.board_fen()
-    ply_count = len(nodes)
 
     return GameProcessingResult(
         plies=plies,
         result_fen=result_fen,
-        ply_count=ply_count,
+        ply_count=last_ply,
     )
