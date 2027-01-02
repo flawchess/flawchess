@@ -2,7 +2,7 @@
 
 Built on 2027-01-02 on the branch `phase/293-play-from-here` from SEED-261108-n9t, with the statistics filter of
 SEED-149 and the fix for `DATA-GAPS.md` #35. Decisions D-01 to D-18 and criteria AC-1 to AC-16 in `CONTEXT.md`. No
-migration, no update of the workers.
+migration, no update of the workers. Released the same day, #612.
 
 ## What shipped
 

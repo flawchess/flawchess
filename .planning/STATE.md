@@ -9,7 +9,7 @@ Workflow: vanilla Claude Code since 2026-11-26 (SEED-261122-v4c). Next phase num
 
 ## Current Position
 
-Last closed: Phase 293 (play a bot from any position on the analysis board, SEED-261108-n9t with SEED-149; custom-start games are in no statistic; Black-to-move games numbered from ply 1), built and merged to `main` 2027-01-02, **not released**. No migration. Open threads, in `phases/293-play-from-here/UAT.md`: L-1 the prod repair of 561 games (`scripts/repair_black_start_plies.py`) **directly after the deploy**, on the owner's word; L-2 AC-4 and DATA-GAPS #35 after the workers have analysed them again; L-3 the feature on a real phone.
+Last closed: Phase 293 (play a bot from any position on the analysis board, SEED-261108-n9t with SEED-149; custom-start games are in no statistic; Black-to-move games numbered from ply 1), built, merged to `main` and released 2027-01-02, #612. No migration. Open threads, in `phases/293-play-from-here/UAT.md`: L-1 the prod repair of 561 games (`scripts/repair_black_start_plies.py`) on the owner's word, due now that the release is out; L-2 AC-4 and DATA-GAPS #35 after the workers have analysed them again; L-3 the feature on a real phone.
 
 Before it: Phase 292 ("Disagree?" reports for Sparring, shared with Threat Check, SEED-270102-xaa; built and released 2027-01-02, #611). One migration, `a4c8e1d5b7f3`: renames `threat_check_reports` (22 rows on prod) to `disagree_reports` and adds a foreign key to `sparring_turns`. Deferred, in `phases/292-disagree-reports/SUMMARY.md`: a turn whose move grading failed for good cannot be reported.
 
@@ -23,9 +23,9 @@ Before it: Phase 287 (light app themes Frozen Lake and Zen Garden; built 2026-12
 
 Status: v2.37 Train for New Players & App Themes closed 2026-12-23 (phases 283 to 286, releases #561 to #579; tag on the forward-port of #579, `79013973e`, identical to `origin/production`)
 
-Per-phase detail is in `MILESTONES.md`, `milestones/v2.37-ROADMAP.md` and each phase's `SUMMARY.md`. On `main` and not released: Phase 293 and the Sparring default 15+10.
+Per-phase detail is in `MILESTONES.md`, `milestones/v2.37-ROADMAP.md` and each phase's `SUMMARY.md`. Nothing on `main` waits for a release.
 
-Last activity: 2027-01-02 - Phase 293 merged to `main` (play from any position), waits for a release
+Last activity: 2027-01-02 - Phase 293 released (play from any position, #612)
 
 Open threads carried forward (not blockers):
 

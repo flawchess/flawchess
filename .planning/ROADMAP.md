@@ -154,7 +154,7 @@
 
 No open milestone. Standalone phases continue absolute numbering from v2.37's Phase 286 (next: 294).
 
-- [x] **Phase 293: Play a bot from any position on the analysis board** ("Play from here" in the More menu; also leaves custom-start games out of all statistics and repairs games that start with Black to move), built and merged 2027-01-02, not released; the prod repair follows the deploy. SEED-261108-n9t, SEED-149. `phases/293-play-from-here/`
+- [x] **Phase 293: Play a bot from any position on the analysis board** ("Play from here" in the More menu; also leaves custom-start games out of all statistics and repairs games that start with Black to move), built, closed and released 2027-01-02 (#612); the prod repair waits for the owner. SEED-261108-n9t, SEED-149. `phases/293-play-from-here/`
 - [x] **Phase 292: "Disagree?" reports for Sparring, shared with Threat Check** (a 🤔 button in the game review on turns that lost points, one table, one dashboard card), built, closed and released 2027-01-02 (#611). SEED-270102-xaa. `phases/292-disagree-reports/`
 - [x] **Phase 291: Belts for Sparring** (white to black on each of the nine rows of bots), merged 2026-12-29 together with Phase 288. SEED-261228-b3t. `phases/291-sparring-belts/`
 - [x] **Phase 290: Pack the pv lines in `game_flaws`** (JSONB to `smallint[]`, about 15 GB less on prod, no change in behaviour; also a maintenance notice while the API is down), merged and released 2026-12-27 (#596) ahead of Phase 288. SEED-261227-p6d section 1. `phases/290-pack-pv-lines/`

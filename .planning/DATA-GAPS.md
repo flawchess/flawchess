@@ -94,7 +94,7 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
   `mover_color_for_ply`, the move walk in `flaws_service`). With the colors swapped, a drop in the eval reads as a gain.
 - **Prevention:** a pipeline test with a Black-to-move start when custom starts were added (Phase 210).
 - **DBs:** prod. Benchmark and dev not checked.
-- **Fix:** on the phase branch (not released): the first move of a Black-to-move game gets ply 1, so an even ply is
+- **Fix:** released 2027-01-02 (#612): the first move of a Black-to-move game gets ply 1, so an even ply is
   White's everywhere (Phase 293, D-18). `tests/test_black_to_move_pipeline.py` plays one game and its mirror image
   through the import and the analysis.
 - **Repair:** `scripts/repair_black_start_plies.py`, to run right after the release that carries the fix. It rebuilds
@@ -103,7 +103,7 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
   the 592 have no moves, so nothing is stored for them.
 - **Canary:** h (`ply_gaps`) expects the first ply from the start position, so a game still numbered from 0 warns. It
   reads recent imports only; AC-4 of the phase checks the repaired games.
-- **State: open** (fix built, repair waits for the owner).
+- **State: open** (fix released, repair waits for the owner).
 
 ### 34. Facepalm scores not re-done after two repairs
 
