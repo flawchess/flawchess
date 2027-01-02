@@ -9,7 +9,7 @@ Workflow: vanilla Claude Code since 2026-11-26 (SEED-261122-v4c). Next phase num
 
 ## Current Position
 
-Last closed: Phase 293 (play a bot from any position on the analysis board, SEED-261108-n9t with SEED-149; custom-start games are in no statistic; Black-to-move games numbered from ply 1), built, merged to `main` and released 2027-01-02, #612. No migration. Open threads, in `phases/293-play-from-here/UAT.md`: L-1 the prod repair of 561 games (`scripts/repair_black_start_plies.py`) on the owner's word, due now that the release is out; L-2 AC-4 and DATA-GAPS #35 after the workers have analysed them again; L-3 the feature on a real phone.
+Last closed: Phase 293 (play a bot from any position on the analysis board, SEED-261108-n9t with SEED-149; custom-start games are in no statistic; Black-to-move games numbered from ply 1), built, merged to `main` and released 2027-01-02, #612. No migration. Open threads, in `phases/293-play-from-here/UAT.md`: only L-3, the feature on a real phone. The prod repair (561 games), AC-4 and DATA-GAPS #35 are done, 2027-01-02.
 
 Before it: Phase 292 ("Disagree?" reports for Sparring, shared with Threat Check, SEED-270102-xaa; built and released 2027-01-02, #611). One migration, `a4c8e1d5b7f3`: renames `threat_check_reports` (22 rows on prod) to `disagree_reports` and adds a foreign key to `sparring_turns`. Deferred, in `phases/292-disagree-reports/SUMMARY.md`: a turn whose move grading failed for good cannot be reported.
 

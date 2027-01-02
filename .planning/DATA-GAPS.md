@@ -22,7 +22,7 @@ with a known remainder), **not repaired** (fixed going forward only).
 
 | # | Incident | Discovered | One-ply? | DBs | Fix ran on | Phase / quick | Seed | Daily canary | State |
 |---|---|---|---|---|---|---|---|---|---|
-| 35 | [Black-to-move starts stored with swapped colors](#35-black-to-move-starts-stored-with-swapped-colors) | 2027-01-02 | no (color parity) | prod (benchmark not checked) | none | 293 | [n9t](seeds/SEED-261108-n9t-practice-position-vs-bot.md) | none | **open**: fix and repair script built (Phase 293), not released, not run on prod |
+| 35 | [Black-to-move starts stored with swapped colors](#35-black-to-move-starts-stored-with-swapped-colors) | 2027-01-02 | no (color parity) | prod (benchmark not checked) | none | 293 | [n9t](seeds/SEED-261108-n9t-practice-position-vs-bot.md) | none | **done** 2027-01-02 (prod: 561 games repaired, 533 analysed again) |
 | 34 | [Facepalm scores not re-done after two repairs](#34-facepalm-scores-not-re-done-after-two-repairs) | 2026-12-06 (counted), 2026-12-26 (measured) | no | both | single machine (ai-slim) | 271, #26 | none | none | **done** 2026-12-27 (prod: 228,853 games re-scored, 1,186 blunders got a score; benchmark: 35,544 and 7,791) |
 | 33 | [Insufficient-material claims stored as unknown](#33-insufficient-material-claims-stored-as-unknown) | 2026-12-23 | no | prod, dev (benchmark not checked) | none | none (direct fix) | none | none | **done** 2026-12-23 (58 prod games, 2 dev) |
 | 32 | [Flaw lines of a fat game written off](#32-flaw-lines-of-a-fat-game-written-off) | 2026-12-16 | no | prod (benchmark not checked) | none (1 game) | none (direct fix) | [073](seeds/closed/SEED-073-fat-game-flaw-blob-lease-500.md) | i (`[]` blobs, only when the day is small) | **fixed and repaired** 2026-12-16 (#556) |
@@ -103,7 +103,11 @@ Still missing: one accessor for "eval of position Q" that every reader uses (SEE
   the 592 have no moves, so nothing is stored for them.
 - **Canary:** h (`ply_gaps`) expects the first ply from the start position, so a game still numbered from 0 warns. It
   reads recent imports only; AC-4 of the phase checks the repaired games.
-- **State: open** (fix released, repair waits for the owner).
+- **State: done** for prod, 2027-01-02. 561 games repaired after the release (5 first, then 556; none skipped), the 533
+  with a queue job analysed again by 15:42 UTC (57 minutes). No game has a row 0 any more. Of the analysed
+  Black-to-move games with at least 20 plies, 414 of 427 (97%) have a flaw; White-to-move starts 802 of 856 (94%).
+  2,244 flaw rows instead of 30, and the blunder counts on `games` match them. The 28 guest games are renumbered only.
+  Benchmark and dev are still not checked.
 
 ### 34. Facepalm scores not re-done after two repairs
 

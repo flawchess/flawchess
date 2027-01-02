@@ -29,7 +29,7 @@ screenshots in `temp/293/uat/` (gitignored).
 | AC-1 | passed | `tests/test_black_to_move_pipeline.py`, `tests/services/test_ply_numbering.py`. App: Black's 4...Ng4 and 5...Qg5 stored as blunders at plies 3 and 5 by the real pipeline |
 | AC-2 | passed | `gamePlies`, `Analysis.test.tsx`, `EvalChart`. App: numbering, chart, markers, `?ply=5` opens 5...Qg5 (`c1-analysis.jpg`) |
 | AC-3 | passed | `tests/scripts/test_repair_black_start_plies.py`. Prod dry run: 561 of 561 clean, nothing written |
-| AC-4 | open | needs the prod repair, which needs the deploy first and the owner's decision (`UAT.md` L-1) |
+| AC-4 | passed | prod 2027-01-02, after the repair (561 games, none skipped) and the new analysis (533 of 533 done): 414 of 427 analysed Black-to-move games with 20 plies or more have a flaw (97%), against 802 of 856 White-to-move starts (94%). With the games that are not analysed: 94% against 93%. 2,244 flaw rows, 30 before |
 | AC-5 | passed | `tests/repositories/test_custom_start_exclusion.py`, fails for each query when the default is flipped |
 | AC-6 | passed | same file, `LibraryGameCardPastedBadge.test.tsx`. App: `c2-library.jpg`, `c3-library-375.jpg` |
 | AC-7 | passed | `test_the_train_pool_takes_no_puzzle_from_it` |
