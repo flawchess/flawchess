@@ -1,6 +1,6 @@
 ---
 id: SEED-149
-status: active
+status: promoted
 planted: 2026-08-15
 planted_during: /gsd-explore after Phase 210 shipped, triggered by weird analysis-board
   setups on three real prod games (odds games, a 1-ply fragment, pawns on the 3rd/6th rank)
@@ -15,6 +15,25 @@ supersedes: nothing — extends Phase 210 (CUSTOM-03), which filtered exactly on
 ---
 
 # SEED-149: Exclude custom-start games from all statistical analysis
+
+Promoted: 2027-01-02 to Phase 293 (`phases/293-play-from-here/`, D-07), together with SEED-261108-n9t.
+
+## Update 2027-01-02: built as part of SEED-261108-n9t
+
+The owner decided that this filter ships in the phase for "Play from here" (SEED-261108-n9t, D4), which creates
+custom-start games of our own. The decisions below stand. What changed since August:
+
+- **Size on prod:** 1,763 games of 111 users (was 522 of 35), still all chess.com.
+- **The trigger fired:** 5 `drill_items` come from custom-start games (was 0). Four start from the ordinary position
+  after 1. e4 d5, one from a made-up pawn setup (game 2446515).
+- **The open question at the end is answered:** lichess games are missing because the import drops every variant
+  other than `standard` (`app/services/normalization.py`, `variant_key != "standard"`). `initial_fen IS NOT NULL` is
+  complete for them.
+- **Line numbers and call counts below are stale.** `apply_game_filters` now also has callers in
+  `endgame_ranked_repository` and `blunder_check_repository`, and `library_repository` has 4 calls.
+  Threat Check and Sparring's rating estimate already filter on `initial_fen`.
+- **New beside it:** `count_wins_by_persona` (bot stars) needs the same check, and Black-to-move starts are stored
+  with swapped colors (`DATA-GAPS.md` #35), which the same phase repairs.
 
 ## Why This Matters
 

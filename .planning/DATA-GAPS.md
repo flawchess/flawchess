@@ -22,6 +22,7 @@ with a known remainder), **not repaired** (fixed going forward only).
 
 | # | Incident | Discovered | One-ply? | DBs | Fix ran on | Phase / quick | Seed | Daily canary | State |
 |---|---|---|---|---|---|---|---|---|---|
+| 35 | [Black-to-move starts stored with swapped colors](#35-black-to-move-starts-stored-with-swapped-colors) | 2027-01-02 | no (color parity) | prod (benchmark not checked) | none | 293 | [n9t](seeds/SEED-261108-n9t-practice-position-vs-bot.md) | none | **open**: not fixed, not repaired (planned in Phase 293) |
 | 34 | [Facepalm scores not re-done after two repairs](#34-facepalm-scores-not-re-done-after-two-repairs) | 2026-12-06 (counted), 2026-12-26 (measured) | no | both | single machine (ai-slim) | 271, #26 | none | none | **done** 2026-12-27 (prod: 228,853 games re-scored, 1,186 blunders got a score; benchmark: 35,544 and 7,791) |
 | 33 | [Insufficient-material claims stored as unknown](#33-insufficient-material-claims-stored-as-unknown) | 2026-12-23 | no | prod, dev (benchmark not checked) | none | none (direct fix) | none | none | **done** 2026-12-23 (58 prod games, 2 dev) |
 | 32 | [Flaw lines of a fat game written off](#32-flaw-lines-of-a-fat-game-written-off) | 2026-12-16 | no | prod (benchmark not checked) | none (1 game) | none (direct fix) | [073](seeds/closed/SEED-073-fat-game-flaw-blob-lease-500.md) | i (`[]` blobs, only when the day is small) | **fixed and repaired** 2026-12-16 (#556) |
@@ -77,6 +78,26 @@ samplers (SEED-145, SEED-153 ledgers; no stored data). Guards in place now:
 Still missing: one accessor for "eval of position Q" that every reader uses (SEED-261202-e4n).
 
 ## Incidents
+
+### 35. Black-to-move starts stored with swapped colors
+
+- **Seed / phase:** [n9t](seeds/SEED-261108-n9t-practice-position-vs-bot.md) (D5), Phase 293 (D-08).
+- **Discovered:** 2027-01-02, in the explore session on playing a bot from any position.
+- **Gap:** in a game whose start position has Black to move, every ply belongs to the wrong color. The mistakes of
+  both players are mostly missing, and whatever reads the mover from the ply (flaw side, clocks, the filters for
+  your own moves) has it reversed. Moves and positions are right. Accuracy, ACPL and the eval chart were not checked.
+- **Size:** prod 2027-01-02: 592 games of 31 users, all chess.com, 558 with a full analysis. Of the 438 with at least
+  20 plies, 22 (5%) have a flaw row; of the White-to-move custom starts of that length it is 802 of 868 (92%). The 592
+  games hold 30 flaw rows in total, which are suspect.
+- **Cause:** not one-ply-off. `process_game_pgn` (`app/services/zobrist.py`) numbers plies from 0 whatever the side to
+  move, while all readers take an even ply as White's move (`is_opponent_expr`, `mover_color_expr`,
+  `mover_color_for_ply`, the move walk in `flaws_service`). With the colors swapped, a drop in the eval reads as a gain.
+- **Prevention:** a pipeline test with a Black-to-move start when custom starts were added (Phase 210).
+- **DBs:** prod. Benchmark and dev not checked.
+- **Fix:** none yet. Newly imported games of this kind are still stored this way.
+- **Repair:** none yet. It needs a re-classification, not only shifted plies.
+- **Canary:** none.
+- **State: open.**
 
 ### 34. Facepalm scores not re-done after two repairs
 

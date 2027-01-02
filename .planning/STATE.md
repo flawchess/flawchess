@@ -5,9 +5,11 @@ with a phase's `SUMMARY.md` (see `CLAUDE.md` "Project Management"). The GSD-era 
 with its accumulated decisions, quick-task log and metrics up to the v2.32 close, is archived
 as `milestones/STATE-through-v2.32.md`.
 
-Workflow: vanilla Claude Code since 2026-11-26 (SEED-261122-v4c). Next phase number: 293.
+Workflow: vanilla Claude Code since 2026-11-26 (SEED-261122-v4c). Next phase number: 294.
 
 ## Current Position
+
+Open: Phase 293 (play a bot from any position on the analysis board, SEED-261108-n9t with SEED-149), promoted 2027-01-02. `phases/293-play-from-here/CONTEXT.md` holds D-01 to D-17 and AC-1 to AC-16; branch `phase/293-play-from-here`, no code yet. First step: settle how a Black-to-move start is numbered (D-18, DATA-GAPS #35).
 
 Last closed: Phase 292 ("Disagree?" reports for Sparring, shared with Threat Check, SEED-270102-xaa; built and released 2027-01-02, #611). One migration, `a4c8e1d5b7f3`: renames `threat_check_reports` (22 rows on prod) to `disagree_reports` and adds a foreign key to `sparring_turns`. Deferred, in `phases/292-disagree-reports/SUMMARY.md`: a turn whose move grading failed for good cannot be reported.
 
@@ -23,7 +25,7 @@ Status: v2.37 Train for New Players & App Themes closed 2026-12-23 (phases 283 t
 
 Per-phase detail is in `MILESTONES.md`, `milestones/v2.37-ROADMAP.md` and each phase's `SUMMARY.md`. Nothing on `main` waits for a release.
 
-Last activity: 2027-01-02 - Phase 292 closed (Disagree reports for Sparring, SEED-270102-xaa)
+Last activity: 2027-01-02 - Phase 293 promoted (play from any position, SEED-261108-n9t)
 
 Open threads carried forward (not blockers):
 
