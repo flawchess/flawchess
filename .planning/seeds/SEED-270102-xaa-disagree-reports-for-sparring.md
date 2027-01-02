@@ -1,6 +1,6 @@
 ---
 id: SEED-270102-xaa
-status: dormant
+status: promoted
 planted: 2027-01-02
 planted_during: explore session, no active phase
 trigger_when: ready, on the owner's word
@@ -8,6 +8,9 @@ scope: one small phase. One migration (rename and extend a table of about 22 row
 ---
 
 # SEED-270102-xaa: "Disagree?" reports for Sparring turns, shared with Threat Check
+
+Promoted: 2027-01-02 to Phase 292 (`phases/292-disagree-reports/`, branch `phase/292-disagree-reports`). Decisions are
+numbered anew there (D-01 to D-17, AC-1 to AC-14).
 
 Threat Check lets a player report a question whose answer they disagree with. A Sparring turn is graded by the same
 threat rules, plus a critical-move guess and a move verdict, and has no such report. Add it to the game review on the

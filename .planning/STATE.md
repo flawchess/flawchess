@@ -5,9 +5,11 @@ with a phase's `SUMMARY.md` (see `CLAUDE.md` "Project Management"). The GSD-era 
 with its accumulated decisions, quick-task log and metrics up to the v2.32 close, is archived
 as `milestones/STATE-through-v2.32.md`.
 
-Workflow: vanilla Claude Code since 2026-11-26 (SEED-261122-v4c). Next phase number: 292.
+Workflow: vanilla Claude Code since 2026-11-26 (SEED-261122-v4c). Next phase number: 293.
 
 ## Current Position
+
+Open: Phase 292 ("Disagree?" reports for Sparring, shared with Threat Check, SEED-270102-xaa), promoted 2027-01-02. `phases/292-disagree-reports/CONTEXT.md` holds D-01 to D-17 and AC-1 to AC-14; branch `phase/292-disagree-reports`, no code yet.
 
 Last closed: Phase 288 (Sparring, SEED-261204-eji, the fourth Train mode) together with Phase 291 (belts for Sparring, SEED-261228-b3t), merged to `main` on 2026-12-29 in one commit; not released. It brings five migrations after Phase 290's `d3a7c5e9f1b2`: `b7d9f1a3c5e8`, `c4a8e2f6b1d3`, `d5b9f3a7c2e4`, `e7c1a5d9b3f6` and `f2d8b6c4a1e9`. The first takes a short lock on `games` and `users`, so deploy at a quiet hour. Open threads, in `phases/288-sparring/UAT.md` and `phases/291-sparring-belts/UAT.md`: U-6 grading speed and memory on prod after the first games (query there), U-5 a real phone (arrows, sounds, battery, an iPhone after a puzzle session), and the owner's longer-term questions (is a question at every move too much, are the belts' steps right after a few weeks).
 
@@ -21,7 +23,7 @@ Status: v2.37 Train for New Players & App Themes closed 2026-12-23 (phases 283 t
 
 Per-phase detail is in `MILESTONES.md`, `milestones/v2.37-ROADMAP.md` and each phase's `SUMMARY.md`. On `main` and waiting for a release: Sparring with its belts, the bot resignation switch, the new page pictures and board arrows of the themes, the bot ratings from human games and the 12 new bots.
 
-Last activity: 2026-12-29 - Phases 288 and 291 merged to `main`
+Last activity: 2027-01-02 - Phase 292 promoted (Disagree reports for Sparring, SEED-270102-xaa)
 
 Open threads carried forward (not blockers):
 
